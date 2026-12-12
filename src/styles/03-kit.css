@@ -135,7 +135,7 @@
 .chart-legendbar .lg-out::before { background: var(--color-data-outflow); }
 .chart-legendbar .lg-balance::before { background: var(--color-data-inicio); }
 .chart-legendbar .lg-spend::before { background: var(--color-data-outflow); }
-.chart-legendbar .lg-fixed::before { background: var(--color-data-other); }
+.chart-legendbar .lg-fixed::before { background: var(--color-data-leisure); }
 .chart-legendbar .lg-flexible::before { background: var(--color-data-inicio); }
 .chart-legendbar .lg-holdings::before { background: var(--color-data-income); }
 .chart-legendbar .lg-debt::before { background: var(--color-data-outflow); }

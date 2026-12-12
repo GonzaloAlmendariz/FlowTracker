@@ -297,7 +297,10 @@
   --color-data-income-ink: var(--data-in);
   --color-data-outflow: var(--data-alert);
   --color-data-outflow-ink: var(--data-alert);
-  --color-data-inicio: var(--data-2);
+  /* La serie principal (saldo, presupuesto, margen) iba en piedra y los
+     gráficos de Análisis se leían en gris: ahora azul petróleo apagado. */
+  --data-serie: #3F6F86;
+  --color-data-inicio: var(--data-serie);
   /* Categorías con color propio (Gonzalo, 2026-12-12: «¿por qué las
      categorías no tienen color?»). Tonos apagados de luminosidad pareja,
      para que ninguno grite sobre la piedra; «Otros» sigue en piedra. */
@@ -322,6 +325,7 @@
   --data-5: #403F3B;
   --data-in: #9DB08F;
   --data-alert: #D98C78;
+  --data-serie: #8FB6C9;
   --color-ink-subtle: #93918A;
   --cat-food: #D9A866;
   --cat-housing: #8AA2BF;
@@ -593,15 +597,16 @@
 .tx-day-total { font-variant-numeric: tabular-nums; text-transform: none; font-weight: 510; }
 .transaction-list.is-by-day .transaction-row > time { display: none; }
 
-/* Datos en piedra (investigación 4, punto 7): el malva, el ocre y el
-   mostaza de la identidad anterior seguían pintando «Fijos», «Casa» y las
-   cuotas. Partes de un todo van en escalones de piedra; el color queda para
-   lo que significa algo (ingreso, alerta). */
+/* Datos con color (Gonzalo, 2026-12-12: «¿por qué se sigue viendo sin
+   color?»). Los escalones de piedra dejaban «Casa», «Casa · cuotas» y
+   «Fijos» en tres grises casi iguales. Ahora toman los mismos tonos apagados
+   de las categorías (--cat-*, claro y oscuro): Casa azul pizarra, Fijos
+   malva, Queda oliva, lo que falta en óxido. «Otros» sigue en piedra. */
 :root[data-material][data-material] {
-  --color-data-leisure: var(--data-3);
-  --color-data-housing: var(--data-2);
-  --color-data-food: var(--data-1);
-  --color-data-transport: var(--data-3);
+  --color-data-leisure: var(--cat-leisure);
+  --color-data-housing: var(--cat-housing);
+  --color-data-food: var(--cat-food);
+  --color-data-transport: var(--cat-transport);
   --color-data-other: var(--data-4);
 }
 
