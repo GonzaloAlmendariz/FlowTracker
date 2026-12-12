@@ -1,4 +1,8 @@
 import type { CSSProperties, ComponentPropsWithoutRef, ComponentType, ReactNode } from "react";
+import { lazy, Suspense } from "react";
+import { useMaterial } from "../lib/material";
+
+const ToggleVidrio = lazy(() => import("./ToggleVidrio"));
 import { IconContinue, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { AnimatedNumber } from "./Motion";
 import { MonthSelector } from "./MonthSelector";
@@ -142,5 +146,9 @@ export function SettingRow({ icon: Icon, title, detail, children }: { icon: Sema
 
 /** Accessible binary control used by preferences and the Living Kit. */
 export function Toggle({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean }) {
-  return <button className={`toggle ${checked ? "on" : ""}`} type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}><span /></button>;
+  const material = useMaterial();
+  const plain = <button className={`toggle ${checked ? "on" : ""}`} type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}><span /></button>;
+  /* Con «motor», el interruptor de vidrio de la librería (ToggleVidrio). */
+  if (material !== "motor") return plain;
+  return <Suspense fallback={plain}><ToggleVidrio checked={checked} onChange={onChange} label={label} disabled={disabled} /></Suspense>;
 }

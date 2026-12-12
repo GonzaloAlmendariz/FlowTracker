@@ -60,6 +60,32 @@ const apiProxy = process.env.FLOWTRACKER_API_PROXY === "1"
   : undefined;
 
 export default defineConfig({
+  /* Las partes de UI SDK que usa el kit de vidrio (src/vendor/liquid-glass),
+     preparadas de una vez: si Vite las descubre a mitad de visita, rehace sus
+     dependencias y la página queda con dos copias de React. */
+  optimizeDeps: {
+    include: [
+      "@ui-sdk/react/accordion",
+      "@ui-sdk/react/alert-dialog",
+      "@ui-sdk/react/button",
+      "@ui-sdk/react/carousel",
+      "@ui-sdk/react/checkbox",
+      "@ui-sdk/react/command",
+      "@ui-sdk/react/date-input",
+      "@ui-sdk/react/dialog",
+      "@ui-sdk/react/field",
+      "@ui-sdk/react/input",
+      "@ui-sdk/react/menu",
+      "@ui-sdk/react/popover",
+      "@ui-sdk/react/segmented-control",
+      "@ui-sdk/react/select",
+      "@ui-sdk/react/slider",
+      "@ui-sdk/react/switch",
+      "@ui-sdk/react/time-input",
+      "@ui-sdk/react/toast",
+      "@ui-sdk/react/toolbar"
+    ]
+  },
   plugins: [
     react(),
     tailwindcss(),
