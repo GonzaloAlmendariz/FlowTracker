@@ -1,0 +1,82 @@
+/* El recorrido de tu plata y el día tocado del ciclo (Gonzalo, 2026-12-12).
+ *
+ * Paleta sobria: la tinta de siempre para las cifras, el verde de lo que entra
+ * sólo en el signo, y el color de alarma sólo en lo que falta al final.
+ * Títulos, notas y botones centrados; botones a lo ancho, como las hojas. */
+
+.money-path { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+.money-path > .house-eyebrow { text-align: center; }
+.money-path ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.money-path-row {
+  display: grid;
+  grid-template-columns: 4.2em minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+  padding: 9px 0;
+  border-top: 1px solid var(--color-line-subtle);
+  font-size: var(--text-body, 15px);
+}
+.money-path-row.is-start { border-top: 0; }
+.money-path-date { color: var(--color-ink-subtle, var(--color-ink-muted)); font-size: var(--text-micro, 12px); font-variant-numeric: tabular-nums; }
+.money-path-label { color: var(--color-ink-primary); min-width: 0; overflow-wrap: anywhere; }
+.money-path-amount { font: 600 15px/1.2 var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); white-space: nowrap; text-align: right; }
+.money-path-row.is-in .money-path-amount { color: var(--tone-good-ink, var(--color-data-income)); }
+.money-path-row.is-end { border-top: 1.5px solid var(--color-ink-primary); padding-top: 11px; }
+.money-path-row.is-end .money-path-label { font-weight: 600; }
+.money-path-row.is-end .money-path-amount { font-size: 17px; }
+.money-path-row.is-end.is-short .money-path-amount,
+.money-path-row.is-end.is-short .money-path-label { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+.money-path-note {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  text-align: center;
+  color: var(--color-ink-muted);
+  font-size: var(--text-small, 13px);
+  line-height: 1.4;
+}
+.money-path-note b { color: var(--color-ink-primary); font-weight: 600; }
+.money-path-note .button-secondary { width: 100%; justify-content: center; }
+.money-path-hint { text-align: center; color: var(--color-ink-subtle, var(--color-ink-muted)); font-size: var(--text-micro, 12px); }
+
+/* Lo que falta como cifra grande: sobria, sin rojo entero; el rojo queda en
+   la última línea del recorrido. */
+.personal-available-figure.is-short strong { color: var(--color-ink-primary); }
+
+/* El gráfico se toca. */
+.personal-chart.is-pickable { cursor: pointer; touch-action: manipulation; }
+.personal-chart.is-pickable:focus-visible { outline: 2px solid var(--color-focus, var(--color-ink-primary)); outline-offset: 4px; border-radius: 8px; }
+.personal-chart-picked line { stroke: var(--color-ink-primary); stroke-width: 1.5; }
+.personal-chart-picked circle { fill: var(--color-surface-paper, #fff); stroke: var(--color-ink-primary); stroke-width: 2.2; }
+
+.cycle-day { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); margin-top: var(--space-2); text-align: center; }
+.cycle-day-hint { color: var(--color-ink-subtle, var(--color-ink-muted)); font-size: var(--text-micro, 12px); }
+.cycle-day-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+.cycle-day-head strong { font-weight: 600; font-size: var(--text-body, 15px); }
+.cycle-day-step {
+  width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent;
+  color: var(--color-ink-primary); font-size: 22px; line-height: 1; cursor: pointer;
+}
+.cycle-day-step:hover { background: var(--color-surface-sunken, rgba(0, 0, 0, 0.05)); }
+.cycle-day-rows { list-style: none; margin: 0; padding: 0; text-align: left; }
+.cycle-day-rows li {
+  display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2);
+  padding: 8px 0; border-top: 1px solid var(--color-line-subtle);
+}
+.cycle-day-rows li:first-child { border-top: 0; }
+.cycle-day-rows li > span { display: flex; flex-direction: column; min-width: 0; }
+.cycle-day-rows small { color: var(--color-ink-subtle, var(--color-ink-muted)); font-size: var(--text-micro, 12px); }
+.cycle-day-rows b { font: 600 15px/1.2 var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cycle-day-rows b.is-in { color: var(--tone-good-ink, var(--color-data-income)); }
+.cycle-day-rows li.is-pending .cycle-day-label { color: var(--color-ink-muted); }
+.cycle-day-empty { margin: 0; color: var(--color-ink-muted); }
+.cycle-day-balance { margin: 0; color: var(--color-ink-muted); }
+.cycle-day-balance b { color: var(--color-ink-primary); font-variant-numeric: tabular-nums; }
+.cycle-day-close { width: 100%; justify-content: center; }
+
+.take-out-form { display: flex; flex-direction: column; gap: var(--space-3); }
+.take-out-form .detail-note { text-align: center; }
+.take-out-form .detail-actions .button-primary { width: 100%; justify-content: center; }
