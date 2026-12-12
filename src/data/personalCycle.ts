@@ -50,6 +50,9 @@ export interface PersonalCycleView {
   /** El saldo real de cada día ya pasado del ciclo (hasta ayer). Con `points`
    *  arma la línea del ciclo entero: lo ocurrido y lo que viene. */
   history: { date: string; balanceMinor: Minor }[];
+  /** La proyección entera del ciclo, sueldo incluido: el saldo de un día
+   *  tocado después del sueldo sale de aquí, no de `points`, que se corta. */
+  forecast: { date: string; balanceMinor: Minor }[];
   /** Tus gastos frecuentes de los últimos 60 días, por nombre. */
   frequent: { label: string; amountMinor: Minor; count: number }[];
   /** El recorrido de tu plata hasta `untilDate`: lo que entra y lo que sale,
@@ -191,7 +194,8 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const days = Math.round((Date.parse(`${range.endDate}T12:00:00`) - Date.parse(`${range.startDate}T12:00:00`)) / 86_400_000) + 1;
   return {
     range, today, days, availableMinor, availablePerDayMinor: stage?.freePerDayMinor ?? availableMinor, daysLeft, untilDate,
-    openingMinor: outlook.openingMinor, shortfallMinor: stage?.shortfallMinor ?? 0, slices, marks, points, history, frequent, path, currency
+    openingMinor: outlook.openingMinor, shortfallMinor: stage?.shortfallMinor ?? 0, slices, marks, points, history, frequent, path, currency,
+    forecast: outlook.points.filter((point) => compareISO(point.date, range.endDate) <= 0)
   };
 };
 
@@ -222,7 +226,7 @@ export const cycleDayDetail = (doc: ProfileDocument, view: PersonalCycleView, da
   const { today, currency } = view;
   const future = compareISO(date, today) > 0;
   const past = view.history.slice(1).find((point) => point.date === date);
-  const ahead = view.points.filter((point) => compareISO(point.date, date) <= 0).at(-1);
+  const ahead = view.forecast.filter((point) => compareISO(point.date, date) <= 0).at(-1);
   const balanceMinor = !future && compareISO(date, today) < 0 && past
     ? past.balanceMinor
     : ahead?.balanceMinor ?? view.openingMinor;
@@ -237,12 +241,19 @@ export const cycleDayDetail = (doc: ProfileDocument, view: PersonalCycleView, da
   const rows: CycleDayRow[] = [];
   if (!future) {
     for (const m of doc.movements) {
-      if (!isLive(m) || m.date !== date || movementCurrency(doc, m) !== currency) continue;
+      if (!isLive(m) || m.date !== date) continue;
+      /* Una transferencia que llega de la casa nombra una cuenta de OTRO
+         libro: su moneda se lee del lado que es tuyo. */
+      const localSide = m.kind === "transfer" && m.from.profileId != null && m.from.profileId !== doc.profileId ? m.to : undefined;
+      const moneda = localSide?.kind === "account"
+        ? doc.accounts.find((account) => account.id === localSide.id)?.currency
+        : movementCurrency(doc, m);
+      if (moneda !== currency) continue;
       if (m.kind === "income") {
         rows.push({ id: m.id, label: m.note?.trim() || doc.incomeSources.find((source) => source.id === m.sourceId)?.name || "Ingreso", detail: accountName(m.accountId), amountMinor: m.amountMinor, sign: 1, pending: false });
       } else if (m.kind === "expense") {
         const onCard = m.paymentMethod === "credit";
-        rows.push({ id: m.id, label: m.note?.trim() || categoryName(m.categoryId) || "Gasto", detail: onCard ? `Con ${cardName(m.cardId) ?? "tarjeta"}` : accountName(m.accountId), amountMinor: m.amountMinor, sign: onCard ? 0 : -1, pending: false });
+        rows.push({ id: m.id, label: m.note?.trim() || categoryName(m.categoryId) || "Gasto", detail: onCard ? `Con ${cardName(m.cardId) ?? "tarjeta"}` : accountName(m.accountId), amountMinor: m.amountMinor, sign: onCard ? 0 : m.refundOf ? 1 : -1, pending: false });
       } else {
         const fromMine = isMine(m.from) && m.from.kind === "account";
         const toMine = isMine(m.to) && m.to.kind === "account";

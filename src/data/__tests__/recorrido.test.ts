@@ -53,5 +53,26 @@ describe("el recorrido de tu plata hasta el sueldo", () => {
     expect(visa.future).toBe(true);
     expect(visa.rows).toHaveLength(1);
     expect(visa.balanceMinor).toBe(49697 + 22783 - 81539);
+    expect(cycleDayDetail(d, view, "2026-12-24").balanceMinor).toBe(-13059);
+  });
+
+  it("con el sueldo a mitad del ciclo, el día del sueldo ya lo cuenta", () => {
+    const base = doc(true);
+    const d = { ...base, preferences: { ...base.preferences, startDayOfMonth: 1 } } as ProfileDocument;
+    const view = personalCycleView(d, paydayOutlook(d, "2026-12-12", "PEN", [back]));
+    expect(view.range.endDate).toBe("2026-12-31");
+    expect(cycleDayDetail(d, view, "2026-12-25").balanceMinor).toBe(-13059 + 310000);
+  });
+
+  it("lo que la casa te devolvió aparece en su día como plata que entra, y un reembolso también", () => {
+    const d = doc(true);
+    const con = { ...d, movements: [...d.movements,
+      { kind: "transfer", id: "dev", amountMinor: 22783, date: "2026-12-12", note: "La casa te devuelve: Cama", from: { kind: "account", id: "comun", profileId: "casa" }, to: { kind: "account", id: "bcp" }, createdAt: now, updatedAt: now },
+      { kind: "expense", id: "ref", amountMinor: 1000, date: "2026-12-12", paymentMethod: "debit", accountId: "bcp", categoryId: "com", behavior: "flexible", refundOf: "x", note: "Reembolso", createdAt: now, updatedAt: now }
+    ] } as unknown as ProfileDocument;
+    const view = personalCycleView(con, paydayOutlook(con, "2026-12-12", "PEN", []));
+    const rows = cycleDayDetail(con, view, "2026-12-12").rows;
+    expect(rows.find((row) => row.id === "dev")?.sign).toBe(1);
+    expect(rows.find((row) => row.id === "ref")?.sign).toBe(1);
   });
 });
