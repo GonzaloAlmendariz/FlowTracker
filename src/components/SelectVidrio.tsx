@@ -36,7 +36,7 @@ const enc = (v: string) => (v === "" ? VACIO : v);
 const dec = (v: string) => (v === VACIO ? "" : v);
 
 export default function SelectVidrio({ value, emit, options, groups, ariaLabel, placeholder, invalid, describedBy, triggerRef }: SelectVidrioProps) {
-  const popup = useGlassPopup({ matchWidth: true });
+  const popup = useGlassPopup({ matchWidth: true, opening: "grow" });
   let index = 0;
   // El ícono de la opción elegida va delante en el botón, como en el de Radix:
   // SelectValue de UI SDK sólo repite el texto.
