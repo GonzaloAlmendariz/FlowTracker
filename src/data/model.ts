@@ -275,6 +275,46 @@ type MovementDraft =
 
 // ---- entities ------------------------------------------------------------------
 
+/* Retomar desde hoy (Gonzalo, 2026-12-12): «estuve meses sin llenar y si ahora
+ * quiero llenar tengo que hacer trucos matemáticos».
+ *
+ * Un punto de partida es lo que la persona declara que HAY en un momento: el
+ * saldo que muestra su banco, la deuda que muestra su tarjeta. Desde ese
+ * momento la cuenta cuenta desde ahí; lo de antes queda en el libro, en los
+ * análisis y en su mes, pero ya no mueve el saldo de hoy, porque el saldo de
+ * hoy lo dijo el banco.
+ *
+ * No es un movimiento, a propósito: un «gasto de ajuste» de S/ 2 340 inflaba el
+ * mes en que se anotaba con plata que nadie gastó ese día. La diferencia entre
+ * lo que la app calculaba y lo declarado se DERIVA (`accountCheckpointViews`):
+ * si después se registra un gasto olvidado de octubre, la diferencia se achica
+ * sola y el saldo de hoy no se mueve.
+ *
+ * Vive en la propia cuenta (o tarjeta) y viaja con ella al sincronizar. No
+ * sube `SCHEMA_VERSION`: el esquema de cuenta y tarjeta es `looseObject`. */
+export interface AccountCheckpoint {
+  id: string;
+  /** El día del punto de partida (YYYY-MM-DD). Nunca futuro. */
+  date: string;
+  /** Cuándo se declaró (ms). Del mismo día, lo registrado ANTES ya está dentro
+   *  del saldo declarado; lo registrado después se suma o resta. */
+  at: number;
+  balanceMinor: Minor;
+}
+
+export interface CardCheckpoint {
+  id: string;
+  date: string;
+  at: number;
+  /** Deuda total ese día, por moneda: lo que dice el banco, con las cuotas
+   *  por facturar incluidas. */
+  debtMinorByCurrency: Record<string, Minor>;
+  /** De esa deuda, lo que ya facturó el estado cerrado y falta pagar («pago de
+   *  este mes»). El resto se reparte entre el estado abierto y las cuotas que
+   *  la app ya conoce. */
+  statementMinorByCurrency?: Record<string, Minor>;
+}
+
 export interface Account extends Versioned {
   name: string;
   bankName?: string;
@@ -289,6 +329,8 @@ export interface Account extends Versioned {
   iconKey: IconKey;
   emoji?: string;
   archived?: boolean;
+  /** Puntos de partida declarados después de abrir la cuenta. Ver `AccountCheckpoint`. */
+  checkpoints?: AccountCheckpoint[];
 }
 
 export interface CreditCard extends Versioned {
@@ -321,6 +363,8 @@ export interface CreditCard extends Versioned {
   annualRatePercent?: number;
   /** Minimum payment as a percent of the statement balance, e.g. 5. */
   minimumPaymentPercent?: number;
+  /** Puntos de partida declarados después de abrir la tarjeta. Ver `CardCheckpoint`. */
+  checkpoints?: CardCheckpoint[];
   colorRole: ColorRole;
   iconKey: IconKey;
   emoji?: string;
