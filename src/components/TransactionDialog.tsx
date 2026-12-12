@@ -764,10 +764,14 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               onConfirm={() => { setConfirmandoDescartar(false); onClose(); }}
             />
           )}
-          {!short && <div className="movement-switch" role="radiogroup" aria-label="Tipo de movimiento">
+          {/* Gasto o ingreso, siempre: el formulario corto lo escondía y el «+»
+              quedaba sólo para gastos, y si se abría como ingreso, tocar Gasto
+              hacía desaparecer el selector (Gonzalo, 2026-12-12: «asegúrate que
+              el más sea para gasto o para ingreso»). */}
+          <div className="movement-switch" role="radiogroup" aria-label="Tipo de movimiento">
             <button ref={(node) => { movementTypeRefs.current[0] = node; }} type="button" role="radio" tabIndex={type === "income" ? 0 : -1} className={type === "income" ? "selected" : ""} onClick={() => switchType("income")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 0)} aria-checked={type === "income"}><IconInflow /> {houseMembers?.length && onSubmitContribution && !initialMovement ? "Aporte" : "Ingreso"}</button>
             <button ref={(node) => { movementTypeRefs.current[1] = node; }} type="button" role="radio" tabIndex={type === "expense" ? 0 : -1} className={type === "expense" ? "selected expense" : ""} onClick={() => switchType("expense")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 1)} aria-checked={type === "expense"}><IconOutflow /> Gasto</button>
-          </div>}
+          </div>
 
           {submissionError && (
             <div ref={submissionErrorRef} className="form-error submission-error" role="alert" tabIndex={-1}>
