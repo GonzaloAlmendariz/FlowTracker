@@ -506,7 +506,9 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
 
         </>
       ) : (
-        <HouseCuotas doc={doc} cuotas={cuotas} members={members} currency={view.currency} />
+        <HouseCuotas doc={doc} cuotas={cuotas} members={members} currency={view.currency}
+          openable={(movementId) => view.partidas.find((partida) => partida.kind === "cuota" && partida.line.movementId === movementId)?.key}
+          onOpen={setEditing} />
       )}
 
       <DetailSheet open={Boolean(selected)} title={selected?.label ?? ""} onClose={() => setEditing(null)}>
@@ -611,6 +613,12 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
         <FieldError id={`${formId}-error`}>{error}</FieldError>
         <button className="button-primary" type="submit">Guardar</button>
       </form>
+      {isCuota && partida.line.movementId && (
+        <div className="house-cuota-finish">
+          <button type="button" className="button-secondary" onClick={() => { if (store.finishHouseCuotas(partida.line.movementId!, cycle)) onDone(); }}>Ya está pagada</button>
+          <small className="field-hint">Desde este ciclo deja de entrar al plan y al abono. Lo que ya pusiste no cambia.</small>
+        </div>
+      )}
       {rule && (
         <button type="button" className="house-row is-link" onClick={() => setFull(true)}>
           <span className="house-glyph" aria-hidden="true"><KindIcon kind={partida.kind} /></span>
@@ -643,7 +651,10 @@ function HouseSplit({ doc, members, currency, cycle }: { doc: ProfileDocument; m
 
 /* ──────────────────────────────────── cuotas ──────────────────────────────────── */
 
-function HouseCuotas({ doc, cuotas, members, currency }: { doc: ProfileDocument; cuotas: CuotaCycle[]; members: HouseMember[]; currency: string }) {
+/* «No me deja cliquearlo» (Gonzalo, 2026-12-12): la lista de cuotas era de
+   sólo lectura y el reparto de la cama (mitad y mitad) se elegía en Partidas.
+   Ahora cada compra abre la misma hoja, si tiene cuota en el ciclo que se ve. */
+function HouseCuotas({ doc, cuotas, members, currency, openable, onOpen }: { doc: ProfileDocument; cuotas: CuotaCycle[]; members: HouseMember[]; currency: string; openable?: (movementId: string) => string | undefined; onOpen?: (key: string) => void }) {
   const [capOpen, setCapOpen] = useState(false);
   const m = (minor: number) => money(minor, currency);
   const cap = doc.preferences.householdCuotaCapMinor;
@@ -668,7 +679,7 @@ function HouseCuotas({ doc, cuotas, members, currency }: { doc: ProfileDocument;
           {cap != null && <span className="house-chart-cap" style={{ bottom: `${pct(cap, top)}%` }}><b>Tope {m(cap)}</b></span>}
           {cuotas.map((c) => (
             <span key={c.cycle} className="house-chart-col">
-              <small>{c.totalMinor > 0 ? m(c.totalMinor).replace(/\.00$/, "") : "0"}</small>
+              <small>{c.totalMinor > 0 ? m(Math.round(c.totalMinor / 100) * 100).replace(/\.00$/, "") : "0"}</small>
               <i className={cap != null && c.totalMinor > cap ? "is-over" : c.totalMinor === 0 ? "is-zero" : undefined} style={{ height: `${pct(c.totalMinor, top)}%` }} />
               <em>{monthShort(c.cycle)}</em>
             </span>
@@ -679,13 +690,23 @@ function HouseCuotas({ doc, cuotas, members, currency }: { doc: ProfileDocument;
       {items.size > 0 ? (
         <ul className="house-card house-list">
           {[...items.values()].map((item) => (
-            <li key={item.movementId} className="house-row is-static">
-              <span className="house-glyph" aria-hidden="true"><KindIcon kind="cuota" /></span>
-              <span className="house-row-name">{item.label}<small><PersonDot member={memberOf(members, item.payerProfileId)} small dice={pagadoPor(memberOf(members, item.payerProfileId))} /> {item.count} cuotas</small></span>
-              <span className="house-row-figure"><strong>{m(item.amountMinor)}</strong><small>× {item.count}</small></span>
-              <span className="house-row-meta house-cuota-steps" aria-hidden="true">
-                {Array.from({ length: item.count }, (_, index) => <i key={index} className={index < item.index - 1 ? "is-done" : undefined} />)}
-              </span>
+            <li key={item.movementId}>
+              {(() => {
+                const key = openable?.(item.movementId);
+                const body = (
+                  <>
+                    <span className="house-glyph" aria-hidden="true"><KindIcon kind="cuota" /></span>
+                    <span className="house-row-name">{item.label}<small><PersonDot member={memberOf(members, item.payerProfileId)} small dice={pagadoPor(memberOf(members, item.payerProfileId))} /> {[`${item.count} cuotas`, splitLabel(doc.movements.find((mv) => mv.id === item.movementId && mv.kind === "expense")?.split, members)].filter(Boolean).join(" · ")}</small></span>
+                    <span className="house-row-figure"><strong>{m(item.amountMinor)}</strong><small>× {item.count}</small></span>
+                    <span className="house-row-meta house-cuota-steps" aria-hidden="true">
+                      {Array.from({ length: item.count }, (_, index) => <i key={index} className={index < item.index - 1 ? "is-done" : undefined} />)}
+                    </span>
+                  </>
+                );
+                return key && onOpen
+                  ? <button type="button" className="house-row" onClick={() => onOpen(key)} aria-haspopup="dialog">{body}</button>
+                  : <div className="house-row is-static">{body}</div>;
+              })()}
             </li>
           ))}
         </ul>

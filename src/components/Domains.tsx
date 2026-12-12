@@ -17,7 +17,7 @@ import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, avera
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
 import { addMonths, compareISO, daysBetween, financialMonthKeyOf, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
-import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument } from "../data/model";
+import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument, Split } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune, IconMore, IconDebt } from "../visual-kit/icons";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { KpiTile, ProgressRing } from "./KpiTile";
@@ -791,7 +791,7 @@ export function CreditView({ doc, tab = "resumen", shared = false, monthKey, mem
 interface HouseholdDeclaration {
   name: string;
   categories: { id: string; name: string }[];
-  declare: (cardId: string, planId: string, categoryId: string) => boolean;
+  declare: (cardId: string, planId: string, categoryId: string, split?: Split) => boolean;
 }
 
 /* Deudas › Cuotas (revamp F5). Eran cuatro fichas de cifra sin referencia,
@@ -805,7 +805,7 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
   const household: HouseholdDeclaration | undefined = casa ? {
     name: casa.name,
     categories: store.householdCategories(casa.id).map((category) => ({ id: category.id, name: category.name })),
-    declare: (cardId, planId, categoryId) => store.declareOpeningInstallmentsForHousehold({
+    declare: (cardId, planId, categoryId, split) => store.declareOpeningInstallmentsForHousehold({ split,
       cardId, planId, sharedProfileId: casa.id, payerProfileId: store.getSnapshot().registry.activeProfileId,
       /* Fijo: unas cuotas son el mismo monto cada ciclo mientras duren («van a
          salir de la cuenta mancomunada como un gasto fijo por tres meses»). */
@@ -1011,7 +1011,13 @@ function CreditCostDetail({ cost }: { cost: CreditCostView }) {
 function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentPlanView; household?: HouseholdDeclaration; onDone: () => void }) {
   const [eligiendo, setEligiendo] = useState(false);
   const [categoryId, setCategoryId] = useState(household?.categories[0]?.id ?? "");
+  /* «Una cuota puede ser 50-50 aunque el aporte sea 60-40» (Gonzalo): se
+     elige aquí mismo, sin tener que ir después a la casa. */
+  const [halves, setHalves] = useState(false);
   const puedeDeclarar = Boolean(plan.openingPlan && household && !plan.householdLabel);
+  const part = plan.householdLink && plan.perInstallmentMinor != null
+    ? store.householdPartOf(plan.householdLink.profileId, plan.householdLink.linkId, plan.perInstallmentMinor)
+    : undefined;
 
   /* Gonzalo, 2026-09-25: «más que "es de la casa" debería decir "Llevar a
      gasto compartido" y luego indicarte en un popup qué va a pasar si lo
@@ -1023,7 +1029,7 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
       event.preventDefault();
       if (!categoryId) return;
       const categoria = household.categories.find((category) => category.id === categoryId)?.name ?? "la casa";
-      if (household.declare(plan.openingPlan!.cardId, plan.openingPlan!.planId, categoryId)) {
+      if (household.declare(plan.openingPlan!.cardId, plan.openingPlan!.planId, categoryId, halves ? { mode: "even" } : undefined)) {
         publishAviso({ message: `${plan.label} ya es un gasto compartido de ${household.name}: entra en su plan como ${categoria}, ${plan.perInstallmentLabel} por ciclo mientras duren las cuotas, adelantado por ti.` });
         onDone();
       }
@@ -1041,6 +1047,14 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
           <Select value={categoryId} onChange={setCategoryId} ariaLabel="Categoría de la casa"
             options={household.categories.map((category) => ({ value: category.id, label: category.name }))} />
         </label>
+        <div className="field">
+          <span>Cómo se reparte</span>
+          <span className="house-seg household-part-mode" role="group" aria-label="Cómo se reparte">
+            <button type="button" aria-pressed={!halves} onClick={() => setHalves(false)}>Como el resto</button>
+            <button type="button" aria-pressed={halves} onClick={() => setHalves(true)}>Mitad y mitad</button>
+          </span>
+          <small className="field-hint">{halves ? "Cada cuota se paga a medias, aunque el aporte del ciclo sea otro." : "Cada cuota se reparte como el aporte del ciclo."}</small>
+        </div>
         <div className="detail-actions">
           <button type="submit" className="button-primary">Sí, llevarlo a gasto compartido</button>
           <button type="button" className="button-secondary" onClick={() => setEligiendo(false)}>Cancelar</button>
@@ -1063,11 +1077,16 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
         <div><dt>Financiado</dt><dd>{plan.financedLabel}</dd></div>
         <div><dt>Interés</dt><dd>{plan.interestFree ? "Sin intereses" : plan.interestLabel ?? NO_FIGURE}</dd></div>
         {plan.householdLabel && <div><dt>Para la casa</dt><dd>{plan.householdLabel}</dd></div>}
+        {part && <div><dt>Tu parte</dt><dd>{`${formatMoney(part.mineMinor, plan.currency)} por cuota`}</dd></div>}
+        {part && <div><dt>Cómo se reparte</dt><dd>{part.mode === "own" ? (part.percent === 50 ? "Mitad y mitad" : `${part.percent} % tú`) : `Como el resto (${part.percent} % tú)`}</dd></div>}
       </dl>
       {/* La otra mitad de la historia, dicha desde aquí: la tarjeta es tuya,
-          el gasto es de la casa, y la casa lo pone en su plan cada ciclo. */}
+          el gasto es de la casa, y lo que no es tuyo vuelve en tu abono. Lo
+          que se elige en la casa se lee aquí, con las mismas palabras. */}
       {plan.householdLabel && (
-        <p className="detail-note">La casa la tiene en su plan como gasto fijo: {plan.perInstallmentLabel} por ciclo mensual mientras duren las cuotas, y entra en el abono de cada integrante.</p>
+        <p className="detail-note">{part
+          ? `El banco te cobra ${plan.perInstallmentLabel} cada mes. Tu parte es ${formatMoney(part.mineMinor, plan.currency)}; los otros ${formatMoney(part.backMinor, plan.currency)} se descuentan de tu abono a ${household?.name ?? "la casa"}. Se cambia en ${household?.name ?? "la casa"} › Presupuesto › Cuotas.`
+          : `La casa la tiene en su plan como gasto fijo: ${plan.perInstallmentLabel} por ciclo mensual mientras duren las cuotas, y entra en el abono de cada integrante.`}</p>
       )}
       {puedeDeclarar && <button type="button" className="button-secondary" onClick={() => setEligiendo(true)}>Llevar a gasto compartido</button>}
     </section>
