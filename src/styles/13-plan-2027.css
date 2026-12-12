@@ -189,3 +189,97 @@
 .personal-chart-box .personal-chart-drop { font-size: 12px; }
 .personal-chart-box .personal-chart-end { font-size: 12px; }
 .personal-chart-box .personal-chart-today-label { font-size: 10px; }
+
+/* ---- Fase 4 · El detalle en el teléfono es una hoja inferior -------------
+ * Mide lo que trae hasta el 94 % de la pantalla; entra a media altura y sube
+ * arrastrando el asa o desplazando su cuerpo (TaskPrimitives › DetailSheet). */
+.detail-grabber { display: none; }
+@media (max-width: 760px) {
+  .detail-sheet.is-bottom {
+    top: auto; right: 0; left: 0; bottom: 0;
+    width: 100%;
+    height: auto;
+    max-height: 94dvh;
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -12px 40px -12px color-mix(in srgb, var(--color-ink-primary) 30%, transparent);
+    touch-action: none;
+    overflow: hidden;
+  }
+  .detail-sheet.is-bottom .detail-body { touch-action: pan-y; overscroll-behavior: contain; padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); }
+  .detail-sheet.is-bottom .detail-grabber {
+    display: grid; place-items: center;
+    position: absolute; top: 0; left: 0; right: 0; height: 22px; z-index: 3;
+    cursor: grab; touch-action: none;
+  }
+  .detail-sheet.is-bottom .detail-grabber i { width: 38px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+  .detail-sheet.is-bottom .detail-head {
+    min-height: 0;
+    padding: 22px var(--space-4) var(--space-2) var(--space-2);
+    border-radius: 22px 22px 0 0;
+    touch-action: none;
+  }
+  /* La cruz va a la derecha, como en las hojas de iOS; el título a la izquierda. */
+  .detail-sheet.is-bottom .detail-head { grid-template-columns: minmax(0, 1fr) auto var(--kit-touch-target); padding-left: var(--space-4); padding-right: var(--space-2); }
+  .detail-sheet.is-bottom .detail-head .detail-back { order: 3; width: 32px; height: 32px; justify-self: end; background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); }
+  .detail-sheet.is-bottom .detail-head h2 { order: 1; }
+  .detail-sheet.is-bottom .detail-head > :nth-child(3) { order: 2; }
+  .detail-sheet.is-bottom .detail-edge { display: none; }
+}
+@media (max-width: 760px) { :root[data-material][data-material] .detail-sheet.is-bottom { border-radius: 24px 24px 0 0; } }
+
+/* ---- Fase 4 · Cabecera compacta en el teléfono ---------------------------
+ * Título y mes en una sola fila (las flechas del mes se quitan: se cambia de
+ * mes tocando el mes o deslizando), para que el primer dato quede arriba. */
+@media (max-width: 760px) {
+  .main-content .page-intro.page-frame-header {
+    display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between;
+    gap: var(--space-3); min-height: 0; padding-block: var(--space-2) var(--space-2); margin-bottom: var(--space-2);
+  }
+  .main-content .page-intro.page-frame-header > div:first-child { min-width: 0; }
+  .main-content .page-intro.page-frame-header h1 { font-size: 22px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .main-content .page-intro.page-frame-header .month-selector { flex: 0 0 auto; margin: 0; }
+  .main-content .page-intro.page-frame-header .month-step { display: none; }
+  .main-content .page-intro.page-frame-header > p { display: none; }
+}
+
+/* ---- Fase 4 · Avisos del aparato (respaldo, versión nueva) ---------------- */
+.device-notices { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
+.device-notice {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-paper);
+  box-shadow: inset 0 0 0 1px var(--color-line-subtle);
+  font-size: var(--text-note); line-height: 1.4; color: var(--color-ink-muted);
+}
+.device-notice strong { display: block; color: var(--color-ink-primary); font-size: var(--text-body); }
+.device-notice-actions { display: inline-flex; gap: var(--space-2); }
+.device-notice button { min-height: 36px; padding-inline: var(--space-4); font-size: var(--text-note); }
+:root[data-material] .device-notice { background: var(--color-surface-ice, var(--color-surface-paper)); box-shadow: var(--glass-sheen-soft, none), inset 0 0 0 1px var(--glass-edge, var(--color-line-subtle)); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+@media (max-width: 760px) { .device-notice-actions { width: 100%; justify-content: flex-end; } }
+
+/* ---- Fase 4 · Cerrojo con Face ID ------------------------------------------ */
+.lock-gate {
+  position: fixed; inset: 0; z-index: 9999;
+  display: grid; place-items: center; padding: var(--space-5);
+  background: var(--color-surface-canvas);
+}
+:root[data-material] .lock-gate { background: radial-gradient(80% 60% at 50% 30%, rgb(255 255 255 / .5), transparent 70%), var(--color-surface-canvas); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); }
+.lock-gate-card { display: grid; justify-items: center; gap: var(--space-3); max-width: 320px; text-align: center; }
+.lock-gate-card h1 { margin: var(--space-3) 0 0; font: 650 22px/1.2 var(--font-display); color: var(--color-ink-primary); }
+.lock-gate-card p { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
+.lock-gate-card .button-primary { min-width: 200px; min-height: 48px; margin-top: var(--space-3); }
+.lock-gate-mark { width: 56px; height: 56px; display: block; }
+.lock-gate-mark svg { width: 100%; height: 100%; }
+
+/* ---- Fase 4 · Web de inicio que se siente nativa ---------------------------
+ * iOS 26 ya no tiñe sus barras con theme-color: las pinta con el fondo del
+ * documento, así que <html> lleva el color del lienzo. Sin rebote del cuerpo
+ * ni selección de texto accidental en la carcasa (barras, pestañas, +). */
+html { background-color: var(--color-surface-canvas); }
+@media (display-mode: standalone) {
+  html, body { overscroll-behavior: none; }
+  :is(.topbar, .bottom-nav, .floating-add, .compact-subtabs, .detail-head, .detail-grabber, .month-selector) {
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+}

@@ -1,5 +1,6 @@
 /* Movido desde App.tsx (antes vivía dentro del mismo archivo, que llegó a
    1 460 líneas). Sin cambios de comportamiento. */
+import { LockSetting } from "../components/PasskeyLock";
 import { useEffect, useRef, useSyncExternalStore, useState } from "react";
 import { IconBalance, IconTheme, IconPeriod, IconRecurring } from "../visual-kit/icons";
 import {
@@ -208,6 +209,10 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
           {profiles.find((profile) => profile.id === activeProfileId)?.kind !== "shared" && (
             <RemindersSetting disabled={dueReminderDays < 0} onChanged={() => window.dispatchEvent(new Event("flowtracker:reminders"))} />
           )}
+        </section>
+        <section className="paper-section route-surface settings-section">
+          <SectionHeading eyebrow="ESTE APARATO" title="Cerrojo" />
+          <LockSetting />
         </section>
       </div>}
       {tab === "perfiles" && <div className="settings-main">

@@ -379,7 +379,7 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
   return (
     <div className={`nav-drawer-layer ${open ? "is-open" : ""}`.trim()} aria-hidden={!open} inert={!open ? true : undefined}>
       <div className="nav-drawer-scrim" onClick={onClose} />
-      <div ref={panelRef} className="nav-drawer" role="dialog" aria-modal="true" aria-labelledby="nav-drawer-name">
+      <div ref={panelRef} className="nav-drawer" role={open ? "dialog" : undefined} aria-modal={open ? true : undefined} aria-labelledby="nav-drawer-name">
         <header className="nav-drawer-head">
           <span className="avatar nav-drawer-avatar" aria-hidden="true">{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span>
           <div className="nav-drawer-who">
