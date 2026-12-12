@@ -314,6 +314,7 @@ export function DetailSheet({ open, title, onClose, action, children }: {
   const phone = typeof window !== "undefined" && window.matchMedia?.("(max-width: 760px)").matches;
   const y = useMotionValue(0);
   const [tall, setTall] = useState(false);
+  const [withField, setWithField] = useState(false);
   const mediumOffset = useRef(0);
   const spring = { type: "spring" as const, stiffness: 420, damping: 40, mass: 0.9 };
   const snapTo = (next: "tall" | "medium") => {
@@ -327,7 +328,12 @@ export function DetailSheet({ open, title, onClose, action, children }: {
       const sheet = panelRef.current;
       if (!sheet) return;
       const height = sheet.getBoundingClientRect().height;
-      mediumOffset.current = Math.max(0, Math.round(height - window.innerHeight * 0.62));
+      /* Una hoja con un campo de texto abre entera: a media altura el campo
+         quedaba en la mitad de abajo, justo donde sube el teclado. */
+      const hasField = Boolean(sheet.querySelector('input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea'));
+      mediumOffset.current = hasField ? 0 : Math.max(0, Math.round(height - window.innerHeight * 0.62));
+      setWithField(hasField);
+      if (hasField) setTall(true);
       y.set(reduced ? mediumOffset.current : height);
       void animateValue(y, mediumOffset.current, reduced ? { duration: 0 } : spring);
     });
@@ -364,7 +370,7 @@ export function DetailSheet({ open, title, onClose, action, children }: {
         <div className="detail-layer" key="detail">
           <motion.div className="detail-scrim" onClick={onClose} aria-hidden="true"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration, ease: EASE_OUT }} />
-          <motion.div ref={panelRef} className={`detail-sheet ${phone ? "is-bottom" : ""} ${tall ? "is-tall" : ""}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId}
+          <motion.div ref={panelRef} className={`detail-sheet ${phone ? "is-bottom" : ""} ${tall ? "is-tall" : ""} ${phone && withField ? "has-field" : ""}`.replace(/\s+/g, " ").trim()} role="dialog" aria-modal="true" aria-labelledby={titleId}
             {...(phone ? phoneSheet : { ...deskSlide, transition: { duration, ease: EASE_OUT } })}>
             {phone && <span className="detail-grabber" aria-hidden="true" onPointerDown={(event) => { event.preventDefault(); dragControls.start(event); }}><i /></span>}
             <header className="detail-head" onPointerDown={phone ? startDrag : undefined}>
