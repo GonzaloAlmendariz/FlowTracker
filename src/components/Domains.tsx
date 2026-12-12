@@ -34,6 +34,7 @@ import { CardDebtSheet } from "./CardDebtSheet";
 import { RetakeSheet } from "./RetakeSheet";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
+import { MontoQueCambia } from "./RollingMoney";
 import { dateLong, dayMonthLabel, namesOfCounted, withDate } from "../data/format";
 
 const BarChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.BarChart })));
@@ -774,10 +775,10 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
 
 // ---- Crédito -------------------------------------------------------------------
 
-export function CreditView({ doc, tab = "resumen", shared = false, monthKey, members = [] }: { doc: ProfileDocument; tab?: string; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[] }) {
+export function CreditView({ doc, tab = "resumen", shared = false, monthKey, members = [], onNotify }: { doc: ProfileDocument; tab?: string; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
   if (tab === "compromisos") return <CreditCommitmentsView doc={doc} />;
   if (tab === "prestamos") return <LoansView doc={doc} />;
-  return <CreditSummaryView doc={doc} shared={shared} monthKey={monthKey} members={members} />;
+  return <CreditSummaryView doc={doc} shared={shared} monthKey={monthKey} members={members} onNotify={onNotify} />;
 }
 
 // Crédito › Compromisos — the forward half of the section. Resumen answers "what do I
@@ -1073,7 +1074,7 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
   );
 }
 
-function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { doc: ProfileDocument; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[] }) {
+function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNotify }: { doc: ProfileDocument; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
   const cards = cardViews(doc);
   // What Crédito answers in a house (ADR-0005 Enmienda 1): with which medium the
   // month's house spending was paid and whose it was — the question that decides which
@@ -1229,7 +1230,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
         <div className="panel-body">
           {cards.length ? (
             <div className="card-list">
-              {cards.map((card) => <CreditCardRow key={card.id} doc={doc} card={card} />)}
+              {cards.map((card) => <CreditCardRow key={card.id} doc={doc} card={card} onNotify={onNotify} />)}
             </div>
           ) : <PanelEmpty
               title="Aún no hay tarjetas"
@@ -1262,7 +1263,7 @@ function LedgerGroup({ title, entries, positive }: { title: string; entries: Car
   );
 }
 
-function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<typeof cardViews>[number] }) {
+function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: ReturnType<typeof cardViews>[number]; onNotify?: (message: string, undo?: boolean) => void }) {
   const allAccounts = accountViews(doc);
   const [paymentCurrency, setPaymentCurrency] = useState(card.currencyLanes[0]?.currency ?? card.currency);
   const selectedLane = card.currencyLanes.find((lane) => lane.currency === paymentCurrency) ?? card.currencyLanes[0];
@@ -1460,6 +1461,10 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       return;
     }
     setAmount(""); setPaymentErrors({}); setPaying(false);
+    /* P2 de microinteracciones: el pago se VE. La hoja se cierra, la deuda
+       rueda hacia abajo y la barra de la línea se encoge en su sitio; el aviso
+       dice qué pasó y deja deshacerlo. */
+    onNotify?.(`Pagaste ${formatMoney(validMinor, selectedLane?.currency ?? card.currency)} de ${card.name}.`, true);
   };
   const cancelCardRemoval = () => {
     setConfirmingRemoval(false);
@@ -1479,7 +1484,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
             montón de botones abajo que podrían verse más ordenados, quizás
             con unos tres puntos en la esquina»). Afuera queda sólo Pagar. */}
         <button type="button" className="card-menu-button" onClick={() => setMenuOpen(true)} aria-haspopup="dialog" aria-label={`Más acciones de ${card.name}`}><IconMore size={20} aria-hidden="true" /></button>
-        <div className="account-figures"><strong>{card.debtLabel}</strong><small>deuda total</small></div>
+        <div className="account-figures"><MontoQueCambia as="strong" text={card.debtLabel} /><small>deuda total</small></div>
       </header>
       <DetailSheet open={customizing} title={`Personalizar ${card.name}`} onClose={() => setCustomizing(false)}>
         <EntityColorPicker id={`card-color-${card.id}`} entity="tarjeta" name={card.name} value={card.colorRole} onChange={(colorRole) => store.upsertCard({ id: card.id, name: card.name, currency: card.currency, colorRole })} />
@@ -1607,8 +1612,8 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           <div><span>LÍNEA COMPARTIDA · <span className="eyebrow-code">{card.lineCurrency}</span></span><strong>{card.limitLabel}</strong></div>
         </header>
         <div className="shared-credit-line-values">
-          <div><span>{`Deuda total en ${card.lineCurrency}`}</span><strong>{card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)}</strong></div>
-          <div><span>{card.estimatedSharedLine ? "Disponible estimado" : "Disponible"}</span><strong>{card.availableLabel}</strong></div>
+          <div><span>{`Deuda total en ${card.lineCurrency}`}</span><MontoQueCambia as="strong" text={card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)} /></div>
+          <div><span>{card.estimatedSharedLine ? "Disponible estimado" : "Disponible"}</span><MontoQueCambia as="strong" text={card.availableLabel} /></div>
           <div><span>Línea usada</span><strong>{card.utilizationPercent == null ? "—" : `${card.utilizationPercent}%`}</strong></div>
         </div>
         {card.utilizationPercent != null
@@ -1631,7 +1636,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
         {card.currencyLanes.map((lane) => {
           return (
             <section className="credit-currency-lane" key={lane.currency} aria-labelledby={`${card.id}-${lane.currency}-title`}>
-              <header className="credit-currency-head"><strong id={`${card.id}-${lane.currency}-title`}>{lane.currency === "PEN" ? "Deuda en soles" : "Deuda en dólares"}</strong><span>{lane.debtLabel}</span></header>
+              <header className="credit-currency-head"><strong id={`${card.id}-${lane.currency}-title`}>{lane.currency === "PEN" ? "Deuda en soles" : "Deuda en dólares"}</strong><MontoQueCambia text={lane.debtLabel} /></header>
               {/* Cada casilla dice CUÁNDO se paga. No es un adorno: «pago de
                   este mes» y «pago del próximo» pueden distar un mes entero
                   —con cierre el 21 y pago el 15, dos deudas con dos días de
@@ -1648,7 +1653,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
                   mes + próximo estado + lo de más adelante. */}
               <div className="credit-figures">
                 <div>
-                  <span>Pago de este mes</span><strong>{lane.currentLabel}</strong>
+                  <span>Pago de este mes</span><MontoQueCambia as="strong" text={lane.currentLabel} />
                   {lane.currentMinor > 0 && (card.overdue
                     ? <small className="tone-bad-text">venció el {withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}</small>
                     : <small>se paga el {withDate(dateLabel, card.dueOfCurrent)}</small>)}

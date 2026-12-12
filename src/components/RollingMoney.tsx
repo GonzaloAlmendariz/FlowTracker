@@ -9,7 +9,7 @@
 // después del número, y el número rueda con el mismo formato es-PE. Si el
 // texto no es un número (el guion de «sin cifra»), se imprime tal cual.
 
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useRef } from "react";
 import { useMaterial } from "../lib/material";
 import { Cifra } from "./Cifra";
 
@@ -38,5 +38,23 @@ export function RollingMoney({ text, className }: { text: string; className?: st
       </Suspense>
       {parts.after}
     </span>
+  );
+}
+
+/* Un monto que cambia delante de ti (P2 de microinteracciones, «pago de
+   tarjeta que se ve»). Con «motor» gira dígito a dígito con RollingMoney; en
+   los demás materiales la cifra nueva baja a su sitio desde arriba —la deuda
+   «rueda hacia abajo»— en 260 ms. La primera vez que se pinta no se mueve: sólo
+   anima lo que cambió mientras mirabas. Con movimiento reducido, nada. */
+export function MontoQueCambia({ text, as = "span", className }: { text: string; as?: "span" | "strong"; className?: string }) {
+  const material = useMaterial();
+  const primero = useRef(text);
+  const Tag = as;
+  if (material === "motor") return <Tag className={className}><RollingMoney text={text} /></Tag>;
+  const cambio = text !== primero.current;
+  return (
+    <Tag className={className}>
+      {cambio ? <span key={text} className="monto-rueda">{text}</span> : text}
+    </Tag>
   );
 }

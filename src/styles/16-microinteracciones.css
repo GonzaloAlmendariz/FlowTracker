@@ -80,3 +80,23 @@ html.vt-pestana::view-transition-old(root), html.vt-pestana::view-transition-new
 .source-taxonomy.category-board > .category-board-group { grid-column: 1 / -1; }
 .flow-taxonomy:has(> .source-taxonomy) { margin-top: var(--space-2); }
 .flow-taxonomy > .source-taxonomy { margin-inline: 0; }
+
+/* ── P2 · Pago de tarjeta que se ve ─────────────────────────────────────
+   La cifra nueva baja a su sitio (MontoQueCambia) y la barra de la línea
+   ya se encoge con su transición de ancho (.budget-track span). */
+/* Los rótulos de las cifras son <span> (.credit-figures span, en versalitas
+   chicas): la cifra que rueda hereda todo de su <strong>, no de esa regla. */
+:root:is([data-material], :not([data-material])) .monto-rueda.monto-rueda {
+  font: inherit; color: inherit; letter-spacing: inherit; text-transform: none;
+}
+.monto-rueda {
+  display: inline-block;
+  animation: micro-rueda 260ms var(--ease-settle, cubic-bezier(.2, .8, .2, 1)) both;
+}
+@keyframes micro-rueda {
+  from { transform: translateY(-0.55em); opacity: 0; filter: blur(2px); }
+  to { transform: none; opacity: 1; filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .monto-rueda { animation: none; }
+}
