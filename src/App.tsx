@@ -236,6 +236,7 @@ export default function App() {
   }, []);
   const [expenseSearchRequest, setExpenseSearchRequest] = useState(0);
   const [labHash, setLabHash] = useState(() => window.location.hash); // dev-only #lab kit route
+  const openMovementRef = useRef<(type?: MovementType) => void>(() => {});
 
   const transactions = useMemo(() => displayTransactions(doc), [doc]);
   const categories = useMemo(() => displayCategories(doc), [doc]);
@@ -511,6 +512,16 @@ export default function App() {
     const onHash = () => {
       setLabHash(window.location.hash);
       if (window.location.hash.startsWith("#lab") || window.location.hash.startsWith("#captura")) return;
+      /* «#registrar»: el atajo del iPhone (o del ícono en Android) abre directo
+         el formulario corto de gasto, sobre Inicio. */
+      if (window.location.hash === "#registrar") {
+        const home = parseNavigationHash("");
+        window.history.replaceState(null, "", home.canonicalHash);
+        setRoute(home.route);
+        setSubTab(home.subTab);
+        window.requestAnimationFrame(() => openMovementRef.current("expense"));
+        return;
+      }
       const location = parseNavigationHash(window.location.hash);
       setRoute(location.route);
       setSubTab(location.subTab);
@@ -586,6 +597,7 @@ export default function App() {
     setDialogType(type);
     setDialogOpen(true);
   }, []);
+  openMovementRef.current = openMovement;
 
   /* Desde el libro de la casa: el gasto que alguien pagó con plata suya se
      registra en SU perfil (ADR-0009). Se cambia de perfil y se abre ahí el
