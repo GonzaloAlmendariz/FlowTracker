@@ -374,7 +374,10 @@ for (const ancho of [390, 600]) {
   await page.getByRole("button", { name: /Cargar demo completa/ }).click();
   await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
-  await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
+  /* El visor salió de Inicio (2026-12-12, Inicio de una sola página) y vive
+     en el kit (#lab): el contrato del gesto se comprueba ahí. */
+  await page.goto(`${baseUrl}/#lab`, { waitUntil: "networkidle" });
+  await page.locator(".carousel-viewport").first().scrollIntoViewIfNeeded();
   await page.waitForTimeout(600);
 
   const forma = await page.evaluate(() => {
@@ -395,7 +398,7 @@ for (const ancho of [390, 600]) {
     };
   });
 
-  const visor = await page.locator(".carousel-viewport").boundingBox();
+  const visor = await page.locator(".carousel-viewport").first().boundingBox();
   const cx = visor.x + visor.width / 2, cy = visor.y + visor.height / 2;
   await page.mouse.move(cx, cy);
   await page.mouse.down();
@@ -720,7 +723,10 @@ for (const tema of ["light", "dark"]) {
   await page.getByRole("button", { name: /Cargar demo completa/ }).click();
   await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
   await page.waitForTimeout(900);
-  await enter(page, "#inicio/tarjetas");
+  // El visor vive en el kit desde el 2026-12-12 (Inicio de una sola página).
+  await page.goto(`${baseUrl}/#lab`, { waitUntil: "networkidle" });
+  await page.locator(".carousel-viewport").first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
   const monton = await page.evaluate(() => {
     const visor = document.querySelector(".carousel-viewport");
     const activa = document.querySelector('.carousel-card[aria-hidden="false"]');

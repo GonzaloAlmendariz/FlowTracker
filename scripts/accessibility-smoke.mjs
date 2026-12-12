@@ -113,15 +113,12 @@ await page.keyboard.press("Escape");
 await page.waitForFunction(() => document.activeElement?.classList.contains("month-label"));
 record("month-picker-focus-return", await monthTrigger.evaluate((node) => node === document.activeElement), "Escape closes the month grid and returns focus to its trigger.");
 
-// Inicio: Resumen · Gasto · Ingreso · Calendario, en el riel y en la página.
-record("home-professional-tabs", await page.locator('[role="tab"]', { hasText: "Resumen" }).count() === 2
-  && await page.locator('[role="tab"]', { hasText: "Gasto" }).count() === 2
-  && await page.locator('[role="tab"]', { hasText: "Ingreso" }).count() === 2
-  && await page.locator('[role="tab"]', { hasText: "Calendario" }).count() === 2
-  && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Resumen" }).count() === 2,
-"Inicio exposes synchronized Resumen, Gasto, Ingreso and Calendario tabs in the rail and page tablist.");
-await page.getByRole("tab", { name: "Calendario" }).first().click();
-await page.getByRole("tabpanel", { name: "Inicio · Calendario" }).waitFor();
+// Inicio es una sola página (2026-12-12): sin pestañas; el Calendario vive en Plan › Próximos.
+record("home-professional-tabs", await page.locator('.main-content > .compact-subtabs [role="tab"]').count() === 0
+  && await page.getByRole("region", { name: "Inicio", exact: true }).count() === 1,
+"Inicio es una sola región, sin franja de pestañas que no elige nada.");
+await page.goto(`${baseUrl}/#plan/proximos`, { waitUntil: "networkidle" });
+await page.locator(".financial-calendar-instrument").first().waitFor();
 const calendarDays = page.locator(".financial-calendar-instrument .ov-cal-day:not(.muted)");
 const firstCalendarDay = calendarDays.first();
 const secondCalendarDay = calendarDays.nth(1);
@@ -162,12 +159,13 @@ const overviewPaperHeights = await page.evaluate(() => [".financial-calendar-ins
   return { selector, clientHeight: node.clientHeight, scrollHeight: node.scrollHeight };
 }));
 record("home-calendar-height", overviewPaperHeights.every((item) => item.scrollHeight <= item.clientHeight + 1), overviewPaperHeights);
-await page.getByRole("tab", { name: "Resumen" }).first().click();
-await page.getByRole("tabpanel", { name: "Inicio · Resumen" }).waitFor();
+await page.goto(`${baseUrl}/#inicio/resumen`, { waitUntil: "networkidle" });
+await page.getByRole("region", { name: "Inicio", exact: true }).waitFor();
 
 // Inicio ya no dibuja barras de progreso; Plan › Presupuesto sí.
 const progressProbe = await context.newPage();
-await progressProbe.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
+// Las barras de avance del presupuesto viven en Análisis › Presupuesto (2026-12-12).
+await progressProbe.goto(`${baseUrl}/#analisis/presupuesto`, { waitUntil: "networkidle" });
 await progressProbe.getByRole("progressbar").first().waitFor();
 const progressEvidence = await progressProbe.getByRole("progressbar").evaluateAll((nodes) => nodes.map((node) => ({
   label: node.getAttribute("aria-label"),
@@ -184,17 +182,22 @@ record("progress-track-semantics", progressEvidence.length > 0 && progressEviden
   && Boolean(item.valueText)), progressEvidence);
 await progressProbe.close();
 
-const carouselRegion = page.locator('.card-carousel[aria-roledescription="carrusel"]');
+/* El visor de tarjetas salió de Inicio (2026-12-12) y sigue en el kit (#lab):
+   su contrato de teclado y semántica se comprueba ahí, en otra pestaña. */
+const carouselPage = await context.newPage();
+await carouselPage.goto(`${baseUrl}/#lab`, { waitUntil: "networkidle" });
+await carouselPage.locator('.card-carousel[aria-roledescription="carrusel"]').first().waitFor();
+const carouselRegion = carouselPage.locator('.card-carousel[aria-roledescription="carrusel"]').first();
 const carouselNext = carouselRegion.locator('.carousel-arrow.down[aria-label^="Tarjeta siguiente:"]');
 const carouselStatus = carouselRegion.locator('.carousel-count[role="status"] .sr-only');
 const carouselSlides = carouselRegion.locator('.carousel-card[role="group"]');
 const carouselSlideCount = await carouselSlides.count();
 await carouselNext.focus();
-await page.keyboard.press("ArrowDown");
-await page.waitForFunction(() => document.querySelector('.carousel-count[role="status"] .sr-only')?.textContent?.trim().startsWith("2 de "));
+await carouselPage.keyboard.press("ArrowDown");
+await carouselPage.waitForFunction(() => document.querySelector('.carousel-count[role="status"] .sr-only')?.textContent?.trim().startsWith("2 de "));
 const secondCarouselStatus = (await carouselStatus.innerText()).trim();
-await page.keyboard.press("End");
-await page.waitForFunction((count) => document.querySelector('.carousel-count[role="status"] .sr-only')?.textContent?.trim().startsWith(`${count} de ${count}:`), carouselSlideCount);
+await carouselPage.keyboard.press("End");
+await carouselPage.waitForFunction((count) => document.querySelector('.carousel-count[role="status"] .sr-only')?.textContent?.trim().startsWith(`${count} de ${count}:`), carouselSlideCount);
 const lastCarouselStatus = (await carouselStatus.innerText()).trim();
 const activeCarouselSlide = carouselRegion.locator('.carousel-card[aria-hidden="false"]');
 record("carousel-slide-semantics", await carouselRegion.getAttribute("aria-labelledby") !== null
@@ -203,19 +206,21 @@ record("carousel-slide-semantics", await carouselRegion.getAttribute("aria-label
   && await activeCarouselSlide.getAttribute("aria-roledescription") === "diapositiva"
   && await activeCarouselSlide.getAttribute("aria-label") === lastCarouselStatus
   && await carouselStatus.locator("xpath=..").getAttribute("aria-live") === "polite", { carouselSlideCount, secondCarouselStatus, lastCarouselStatus });
-await page.keyboard.press("Home");
-await page.waitForFunction(() => document.querySelector('.carousel-count[role="status"] .sr-only')?.textContent?.trim().startsWith("1 de "));
+await carouselPage.keyboard.press("Home");
+await carouselPage.waitForFunction(() => document.querySelector('.carousel-count[role="status"] .sr-only')?.textContent?.trim().startsWith("1 de "));
 record("carousel-keyboard-navigation", await carouselNext.evaluate((node) => node === document.activeElement)
   && (await carouselStatus.innerText()).trim().startsWith(`1 de ${carouselSlideCount}:`), "Arrow keys, End and Home change slides without moving focus from the carousel control.");
+
+await carouselPage.close();
 
 const origin = page.locator(".add-command:visible").first();
 await origin.focus();
 await origin.click();
 await page.waitForTimeout(50);
-record("dialog-initial-focus", await page.locator('input[placeholder="Ej. mercado semanal"]').evaluate((node) => node === document.activeElement), "Initial focus moves to the description field.");
+record("dialog-initial-focus", await page.locator('.movement-dialog input[inputmode="decimal"]').first().evaluate((node) => node === document.activeElement), "Initial focus moves to the amount field (registro rápido: el monto primero).");
 await page.keyboard.press("Control+K");
 await page.waitForTimeout(50);
-record("modal-command-shortcut-priority", await page.locator(".cmdk-content").count() === 0 && await page.locator('input[placeholder="Ej. mercado semanal"]').evaluate((node) => node === document.activeElement), "The movement dialog keeps focus and suppresses a command palette beneath its modal layer.");
+record("modal-command-shortcut-priority", await page.locator(".cmdk-content").count() === 0 && await page.locator('.movement-dialog input[inputmode="decimal"]').first().evaluate((node) => node === document.activeElement), "The movement dialog keeps focus and suppresses a command palette beneath its modal layer.");
 const dateTrigger = page.getByRole("button", { name: "Fecha del movimiento" });
 await dateTrigger.click();
 await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "gridcell");
@@ -264,7 +269,7 @@ const describedError = await invalidDescription.getAttribute("aria-describedby")
 record("field-error-association", await invalidDescription.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(describedError) && await page.locator(`[id="${describedError}"]`).filter({ hasText: "Ingresa un monto mayor que cero" }).count() === 1, { describedError });
 const curvedFormStateEvidence = await page.evaluate(() => {
   const expectedRadius = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--radius-control"));
-  const targets = [...document.querySelectorAll(".movement-dialog .behavior-field button, .movement-dialog .form-error, .movement-dialog .recurrence-field, .movement-dialog .recurrence-note")]
+  const targets = [...document.querySelectorAll(".movement-dialog .behavior-field button, .movement-dialog .form-error, .movement-dialog .recurrence-field, .movement-dialog .recurrence-note, .movement-dialog .select-button, .movement-dialog .more-details")]
     .filter((node) => {
       const rect = node.getBoundingClientRect();
       const style = getComputedStyle(node);
@@ -282,7 +287,7 @@ curvedFormStateEvidence);
 await page.keyboard.press("Escape");
 record("dialog-focus-return", await origin.evaluate((node) => node === document.activeElement), "Escape closes the dialog and returns focus to the opening command.");
 await page.keyboard.press("Control+K");
-const commandInput = page.getByPlaceholder("Salta a una sección o ejecuta una acción…");
+const commandInput = page.getByPlaceholder("Busca una sección, una acción o escribe «taxi 12.50 yape»…");
 await commandInput.waitFor();
 record("command-shortcut-available", await commandInput.evaluate((node) => node === document.activeElement), "The same shortcut opens and focuses the command palette outside a modal workflow.");
 await page.keyboard.press("Control+K");
@@ -315,8 +320,8 @@ record("visual-kit-command-opens-catalog", visualKitCommandCount === 1
   && !visualKitMetrics.overflow, visualKitMetrics);
 const patternsConsumer = visualKitCatalog.locator('[data-kit-id="analysis-patterns"] .kit-catalog-live');
 await patternsConsumer.click();
-await page.waitForURL(/#movimientos\/gastos$/);
-await page.getByRole("tabpanel", { name: "Movimientos · Gastos" }).waitFor();
+await page.waitForURL(/#analisis\/gastos$/);
+await page.getByRole("tabpanel", { name: "Análisis · Gastos" }).waitFor();
 await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Gastos" }).first().waitFor({ state: "attached" });
 const selectedPatternTabs = page.locator('[role="tab"][aria-selected="true"]', { hasText: "Gastos" });
 record("visual-kit-opens-real-consumer", await selectedPatternTabs.count() === 2
@@ -329,7 +334,8 @@ record("visual-kit-opens-real-consumer", await selectedPatternTabs.count() === 2
    exacta para lector de pantalla, y las series se prenden y apagan con
    botones que dicen lo que hacen. Medido con la demo el 2026-09-23: 34
    paneles con gráfico en 8 pantallas, 34 con tabla. */
-const readingScreens = ["movimientos/todos", "movimientos/gastos", "movimientos/ingresos", "cuentas", "deudas/evolucion", "plan/presupuesto", "plan/metas", "inicio/calendario"];
+// Desde el 2026-12-12 las lecturas viven juntas en Análisis, una pestaña por pregunta.
+const readingScreens = ["analisis/flujo", "analisis/gastos", "analisis/ingresos", "analisis/patrimonio", "analisis/deudas", "analisis/presupuesto", "analisis/metas", "analisis/fechas"];
 const readingEvidence = [];
 for (const screen of readingScreens) {
   await page.goto(`${baseUrl}/#${screen}`, { waitUntil: "networkidle" });
@@ -354,7 +360,7 @@ record("readings-exact-tables",
     && readingEvidence.every((item) => item.charted > 0 && item.withoutTable.length === 0 && item.unnamedSeries === 0),
   readingEvidence);
 
-await page.goto(`${baseUrl}/#movimientos/gastos`, { waitUntil: "networkidle" });
+await page.goto(`${baseUrl}/#analisis/gastos`, { waitUntil: "networkidle" });
 const seriesToggle = page.locator('.readings .chart-series-controls[role="group"] button[aria-pressed="true"]:not(:disabled)').first();
 const seriesName = (await seriesToggle.getAttribute("aria-label"))?.replace(/^Ocultar serie /, "") ?? "";
 await seriesToggle.focus();
@@ -659,7 +665,8 @@ record("backup-error-semantics", await page.getByRole("alert").filter({ hasText:
    operables con teclado, dona inspeccionable— donde viven hoy. */
 // Ingresos se abre por su alias viejo `#analisis/ingresos-margen` a propósito: comprueba que el enlace de
 // Análisis siga llevando a sus lecturas (y que la ruta no quede sin gate).
-const readingRoutes = ["movimientos/todos", "movimientos/gastos", "analisis/ingresos-margen", "cuentas/resumen", "deudas/evolucion", "plan/presupuesto"];
+// 2026-12-12: Análisis vuelve a ser la casa de las lecturas.
+const readingRoutes = ["analisis/flujo", "analisis/gastos", "analisis/ingresos-margen", "analisis/patrimonio", "analisis/deudas", "analisis/presupuesto"];
 const chartEquivalents = [];
 for (const route of readingRoutes) {
   await page.goto(`${baseUrl}/#${route}`, { waitUntil: "networkidle" });
@@ -680,7 +687,7 @@ for (const route of readingRoutes) {
 record("chart-equivalents", chartEquivalents.every((item) => item.drawn > 0 && item.withTable === item.drawn)
   && chartEquivalents.some((item) => item.exactCells > 0), chartEquivalents);
 
-await page.goto(`${baseUrl}/#movimientos/todos`, { waitUntil: "networkidle" });
+await page.goto(`${baseUrl}/#analisis/flujo`, { waitUntil: "networkidle" });
 const seriesControls = page.getByRole("group", { name: "Series visibles" }).first();
 await seriesControls.waitFor();
 const firstSeriesName = ((await seriesControls.getByRole("button").first().getAttribute("aria-label")) ?? "").replace(/^Ocultar serie /, "");
@@ -697,7 +704,7 @@ record("chart-series-controls", await seriesControls.getByRole("button").count()
 await page.keyboard.press("Space");
 await seriesControls.getByRole("button", { name: `Ocultar serie ${firstSeriesName}` }).waitFor();
 
-await page.goto(`${baseUrl}/#movimientos/gastos`, { waitUntil: "networkidle" });
+await page.goto(`${baseUrl}/#analisis/gastos`, { waitUntil: "networkidle" });
 const donutLegend = page.locator(".donut-legend").first();
 await donutLegend.waitFor();
 const firstSlice = donutLegend.locator(".donut-legend-button").first();
@@ -831,6 +838,8 @@ await mobilePage.waitForFunction(() => !document.querySelector(".emoji-pop") && 
 record("emoji-picker-selection-return", await emojiTrigger.evaluate((node) => node === document.activeElement), "Keyboard selection closes the picker and returns focus to its trigger.");
 await mobilePage.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
 await mobilePage.locator(".add-command:visible").first().click();
+// La hora vive bajo «Más detalles» desde el registro rápido (2026-12-12).
+await mobilePage.getByRole("dialog").getByRole("button", { name: /^Más detalles/ }).click();
 const hourTrigger = mobilePage.getByRole("combobox", { name: "Hora del movimiento · horas" });
 const minuteTrigger = mobilePage.getByRole("combobox", { name: "Hora del movimiento · minutos" });
 await hourTrigger.click();

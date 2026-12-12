@@ -2678,7 +2678,7 @@ await runIteration({
   route: "overview",
   action: async (page) => {
     await page.keyboard.press("Control+K");
-    await page.getByPlaceholder("Salta a una sección o ejecuta una acción…").waitFor();
+    await page.getByPlaceholder("Busca una sección, una acción o escribe «taxi 12.50 yape»…").waitFor();
     await page.waitForTimeout(50);
   }
 });
