@@ -183,3 +183,9 @@
   .app-shell[data-domain="settings"] .settings-main > .settings-section { flex: 0 0 auto; }
 }
 .app-shell[data-domain="settings"] .account-settings .account-delete { margin-top: var(--space-2); }
+.personal-chart-box { width: 100%; min-width: 0; }
+/* Con el dibujo a 1:1, los rótulos se dicen en píxeles reales. */
+.personal-chart-box .personal-chart-axis { font-size: 11px; }
+.personal-chart-box .personal-chart-drop { font-size: 12px; }
+.personal-chart-box .personal-chart-end { font-size: 12px; }
+.personal-chart-box .personal-chart-today-label { font-size: 10px; }
