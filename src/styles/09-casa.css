@@ -201,3 +201,19 @@ button.house-card:active { transform: scale(0.995); }
 :root :is(.household-part-mode, .cuota-compare > .house-seg), :root[data-material][data-material] :is(.household-part-mode, .cuota-compare > .house-seg) { display: flex; width: 100%; }
 :root :is(.household-part-mode, .cuota-compare > .house-seg) > button, :root[data-material][data-material] :is(.household-part-mode, .cuota-compare > .house-seg) > button { flex: 1; white-space: nowrap; }
 .house-fresh-start { display: grid; gap: var(--space-2); justify-items: start; margin-top: var(--space-4); }
+
+/* Cuánto podrías ahorrar (Inicio, 2026-12-12). */
+.savings-room-figure { display: grid; gap: 2px; margin: 0 0 var(--space-3); }
+.savings-room-figure strong { font: 600 var(--text-display)/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.savings-room-figure span { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+.savings-room-steps { display: grid; gap: var(--space-1); margin: 0 0 var(--space-3); }
+.savings-room-steps > div { display: flex; justify-content: space-between; gap: var(--space-3); font: var(--text-foot)/1.4 var(--font-body); }
+.savings-room-steps dt { color: var(--color-ink-muted); }
+.savings-room-steps dd { margin: 0; font-variant-numeric: tabular-nums; }
+.savings-room-steps .is-total { padding-top: var(--space-1); border-top: 1px solid var(--color-line-subtle); font-weight: 600; }
+.savings-room-steps .is-total dt { color: var(--color-ink-primary); }
+.savings-room-goals { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); padding: 0; list-style: none; }
+.savings-room-goals li { display: flex; justify-content: space-between; gap: var(--space-3); font: var(--text-foot)/1.4 var(--font-body); }
+.savings-room-goals li > span { display: grid; }
+.savings-room-goals li > span:last-child { text-align: right; }
+.savings-room-goals small { color: var(--color-ink-muted); }
