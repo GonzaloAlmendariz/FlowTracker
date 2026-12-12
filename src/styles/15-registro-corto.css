@@ -52,3 +52,12 @@
 .revisar-gap-form .field > span small { font-size: var(--text-note); font-weight: 400; color: var(--color-ink-muted); }
 @media (pointer: coarse) { :root:is([data-material], :not([data-material])) .revisar-actions > .select-button { min-height: 44px; height: 44px; } }
 @media (min-width: 761px) { .revisar-actions > .select-button { flex: 0 1 320px; } }
+
+/* El número dentro de un campo con prefijo (S/) no es un segundo campo,
+ * tampoco con el foco: la regla de foco de los campos le daba fondo propio,
+ * y sus esquinas rectas asomaban dentro de la curva del campo del monto. */
+:root[data-material][data-material][data-material] .input-affix :is(input, select):is(:focus, :focus-visible, :focus-within) {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
