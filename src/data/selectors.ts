@@ -4590,7 +4590,10 @@ export const monthComparison = (doc: ProfileDocument, monthKey: string, currency
 /** La moneda de una regla recurrente: la de la cuenta que mueve. Sin cuenta viva
  *  no hay línea de caja que proyectar, y la regla no entra en el pronóstico. */
 export const recurringRuleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undefined =>
-  doc.accounts.find((account) => account.id === rule.accountId)?.currency;
+  doc.accounts.find((account) => account.id === rule.accountId)?.currency
+  /* Un fijo pagado con tarjeta va en la moneda que cobra esa tarjeta: Claude
+     en dólares con la Visa Oro se mostraba como S/ (2026-12-12). */
+  ?? (rule.cardId ? rule.cardCurrency ?? doc.creditCards.find((card) => card.id === rule.cardId)?.currency : undefined);
 
 /** La moneda en la que se suma el resumen de Recurrentes: la de la primera regla
  *  que declara cuenta, y PEN cuando no hay ninguna.
@@ -4601,8 +4604,11 @@ export const recurringRuleCurrency = (doc: ProfileDocument, rule: RecurringRule)
  *  y la pantalla se quedaba en blanco. Sin cuentas no se caía, porque el `find`
  *  interno no llegaba a ejecutar su callback: por eso ningún gate lo vio. */
 export const summaryCurrencyOf = (doc: ProfileDocument, rules: readonly RecurringRule[]): string => {
-  const withAccount = rules.find((rule) => recurringRuleCurrency(doc, rule));
-  return (withAccount && recurringRuleCurrency(doc, withAccount)) ?? "PEN";
+  /* La de una regla CON CUENTA: una pagada con la tarjeta en dólares no debe
+     pasar todo el resumen a dólares. */
+  const accountCurrency = (rule: RecurringRule) => doc.accounts.find((account) => account.id === rule.accountId)?.currency;
+  const withAccount = rules.find(accountCurrency);
+  return (withAccount && accountCurrency(withAccount)) ?? rules.map((rule) => recurringRuleCurrency(doc, rule)).find(Boolean) ?? "PEN";
 };
 
 export interface RecurringMonthlySummary {
