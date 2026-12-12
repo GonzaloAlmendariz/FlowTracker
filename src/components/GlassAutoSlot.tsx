@@ -2,6 +2,7 @@
 import { lazy, Suspense } from "react";
 import { useMaterial } from "../lib/material";
 import { RailGlide } from "./RailGlide";
+import { SegmentGlide } from "./SegmentGlide";
 
 const GlassAuto = lazy(() => import("./GlassAuto").then((m) => ({ default: m.GlassAuto })));
 
@@ -11,6 +12,7 @@ export function GlassAutoSlot() {
   return (
     <>
       <RailGlide />
+      <SegmentGlide />
       {material === "motor" && <Suspense fallback={null}><GlassAuto /></Suspense>}
     </>
   );
