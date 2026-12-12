@@ -27,6 +27,9 @@ import { PorRevisar, type PorRevisarHousehold } from "./PorRevisar";
 import type { DisplayCategory } from "../state/display";
 import { quickCaptureInbox, unrecordedGaps } from "../data/selectors";
 
+const TOPE_VENCIDAS = 3;
+const TOPE_FIJOS = 3;
+
 export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revisar }: {
   doc: ProfileDocument;
   /** Inicio › Por revisar: lo registrado con el formulario corto y lo sin
@@ -45,6 +48,7 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
 }) {
   const today = todayISO();
   const [retaking, setRetaking] = useState(false);
+  const [verTodas, setVerTodas] = useState(false);
   const pausa = useMemo(() => (canRetake ? registrationPause(doc, today) : null), [canRetake, doc, today]);
   const vencidas = useMemo(
     () => upcomingPayments(doc, today, 0).filter((payment) => payment.kind === "tarjeta" && payment.overdue),
@@ -60,47 +64,85 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
   const quienes = [...new Set(porCobrar.map((item) => item.owedBy).filter(Boolean))].slice(0, 3).join(", ");
 
   const hayRevisar = Boolean(revisar) && (quickCaptureInbox(doc).length > 0 || unrecordedGaps(doc).length > 0);
+  const nGastos = hayGasto ? upcomingDues(doc, today, 0, 3, "expense").filter((due) => due.overdue || due.daysAway <= 0).length : 0;
+  const nIngresos = hayIngreso ? upcomingDues(doc, today, 0, 3, "income").filter((due) => due.overdue || due.daysAway <= 0).length : 0;
   if (!pausa && !hayGasto && !hayIngreso && vencidas.length === 0 && porCobrar.length === 0 && !hayRevisar) return null;
 
+  /* 2026-12-12, Gonzalo en 3.1.0: «se ve tan mal y acumulado». Era una pila
+     de tarjetas sueltas: el aviso de retomar, una tarjeta por cada estado de
+     cuenta vencido con la misma frase dos veces cada una. Ahora es UNA
+     sección con su cuenta: retomar como aviso arriba, y debajo grupos densos
+     que dicen el motivo una sola vez, con «Ver las N» pasadas tres filas. */
+  const total = nGastos + nIngresos + vencidas.length + (porCobrar.length ? 1 : 0);
+  const visibles = verTodas ? vencidas : vencidas.slice(0, TOPE_VENCIDAS);
+  const monedasVencidas = new Map<string, number>();
+  for (const payment of vencidas) monedasVencidas.set(payment.currency, (monedasVencidas.get(payment.currency) ?? 0) + payment.amountMinor);
+  const totalVencidas = [...monedasVencidas.entries()].map(([currency, minor]) => formatMoney(minor, currency)).join(" · ");
+
   return (
-    <div className="por-resolver" aria-label="Por resolver" role="region">
+    <section className="por-resolver" aria-labelledby="por-resolver-title">
+      {total > 0 && (
+        <header className="por-resolver-head">
+          <h2 id="por-resolver-title">Por resolver</h2>
+          <span className="por-resolver-count" aria-label={`${total} ${total === 1 ? "pendiente" : "pendientes"}`}>{total}</span>
+        </header>
+      )}
+      {total === 0 && <h2 id="por-resolver-title" className="sr-only">Por resolver</h2>}
       {pausa && (
-        <ul className="por-resolver-links">
-          <li>
-            <button type="button" className="retake-link" onClick={() => setRetaking(true)} aria-haspopup="dialog">
-              <span><strong>Retomar desde hoy</strong><small>Escribe tus saldos de hoy y sigue desde ahí, sin reconstruir {pausa.days >= 60 ? "esos meses" : "esas semanas"}. Lo último registrado es del {dayMonthMaybeYear(pausa.lastDate, today)}</small></span>
-              <b>{pausa.days} días</b>
-              <IconOpen size={14} aria-hidden="true" />
-            </button>
-          </li>
-        </ul>
+        <button type="button" className="retake-banner" onClick={() => setRetaking(true)} aria-haspopup="dialog">
+          <span className="retake-banner-copy">
+            <strong>Retomar desde hoy</strong>
+            <small>{pausa.days} días sin registrar, desde el {dayMonthMaybeYear(pausa.lastDate, today)}. Escribe tus saldos de hoy y sigue desde ahí.</small>
+          </span>
+          <span className="retake-banner-go">Retomar</span>
+        </button>
       )}
       <RetakeSheet doc={doc} open={retaking} onClose={() => setRetaking(false)} onDone={onNotify} />
-      {hayGasto && <DuesBlock doc={doc} type="expense" daysAhead={0} onlyDue limit={3} title="Por confirmar" onNotify={onNotify} />}
-      {hayIngreso && <DuesBlock doc={doc} type="income" daysAhead={0} onlyDue limit={3} title="¿Llegó?" onNotify={onNotify} />}
-      {(vencidas.length > 0 || porCobrar.length > 0) && (
-        <ul className="por-resolver-links">
-          {vencidas.map((payment) => (
-            <li key={payment.id}>
-              <button type="button" onClick={() => onNavigate("tarjetas", "tarjetas")}>
-                <span><strong>{payment.label}</strong><small>Estado de cuenta vencido, sin pago registrado</small></span>
-                <b>{formatMoney(payment.amountMinor, payment.currency)}</b>
-                <IconOpen size={14} aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-          {porCobrar.length > 0 && (
-            <li>
-              <button type="button" onClick={() => onNavigate("cuentas", "resumen")}>
-                <span><strong>Por cobrar</strong><small>{quienes ? `Pendiente de ${quienes}` : `${porCobrar.length} ${porCobrar.length === 1 ? "gasto" : "gastos"} por otra persona`}</small></span>
-                <b>{cobrarTexto}</b>
-                <IconOpen size={14} aria-hidden="true" />
-              </button>
-            </li>
+      {total > 0 && (
+        <div className="por-resolver-card">
+          {hayGasto && <DuesBlock doc={doc} type="expense" daysAhead={0} onlyDue limit={TOPE_FIJOS} title="Fijos por confirmar" onNotify={onNotify} />}
+          {hayIngreso && <DuesBlock doc={doc} type="income" daysAhead={0} onlyDue limit={TOPE_FIJOS} title="¿Llegó?" onNotify={onNotify} />}
+          {vencidas.length > 0 && (
+            <section className="por-resolver-group" aria-labelledby="pr-vencidas">
+              <header className="por-resolver-group-head">
+                <h3 id="pr-vencidas">{vencidas.length === 1 ? "Tarjeta sin pagar" : `${vencidas.length} tarjetas sin pagar`}</h3>
+                <b>{totalVencidas}</b>
+                <small>Estado de cuenta vencido, sin pago registrado.</small>
+              </header>
+              <ul className="por-resolver-rows">
+                {visibles.map((payment) => (
+                  <li key={payment.id}>
+                    <button type="button" onClick={() => onNavigate("tarjetas", "tarjetas")} aria-label={`${payment.label}: ${formatMoney(payment.amountMinor, payment.currency)}, estado de cuenta vencido sin pago registrado`}>
+                      <span>{payment.label}</span>
+                      <b>{formatMoney(payment.amountMinor, payment.currency)}</b>
+                      <IconOpen size={13} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {vencidas.length > TOPE_VENCIDAS && (
+                <button type="button" className="por-resolver-more" onClick={() => setVerTodas((v) => !v)} aria-expanded={verTodas}>
+                  {verTodas ? "Ver menos" : `Ver las ${vencidas.length}`}
+                </button>
+              )}
+            </section>
           )}
-        </ul>
+          {porCobrar.length > 0 && (
+            <section className="por-resolver-group" aria-label="Por cobrar">
+              <ul className="por-resolver-rows">
+                <li>
+                  <button type="button" onClick={() => onNavigate("cuentas", "resumen")}>
+                    <span>Por cobrar<small>{quienes ? `Pendiente de ${quienes}` : `${porCobrar.length} ${porCobrar.length === 1 ? "gasto" : "gastos"} por otra persona`}</small></span>
+                    <b>{cobrarTexto}</b>
+                    <IconOpen size={13} aria-hidden="true" />
+                  </button>
+                </li>
+              </ul>
+            </section>
+          )}
+        </div>
       )}
       {revisar && <PorRevisar doc={doc} {...revisar} />}
-    </div>
+    </section>
   );
 }
