@@ -1904,8 +1904,10 @@ export const householdPartOfLinked = (
     ? splitWeights(expense.split, members)
     : members.map((id) => householdWeights(members, householdAgreementsOf(sharedDoc)).get(id) ?? 0);
   const total = weights.reduce((sum, weight) => sum + weight, 0);
-  const parts = shareOut(amountMinor, weights);
-  const mineMinor = parts[index] ?? 0;
+  /* Con el acuerdo general, la misma vara que la casa: porcentajes Y topes. */
+  const mineMinor = expense.split
+    ? shareOut(amountMinor, weights)[index] ?? 0
+    : householdShares(amountMinor, members, householdAgreementsOf(sharedDoc)).get(payerId) ?? 0;
   return { mineMinor, backMinor: amountMinor - mineMinor, mode: expense.split ? "own" : "general", percent: total > 0 ? Math.round((weights[index] / total) * 1000) / 10 : 0 };
 };
 
