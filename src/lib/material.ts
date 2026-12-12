@@ -3,8 +3,8 @@
 // ni toca el documento, porque se prueba en la Mac y en el iPhone por separado
 // y cada uno decide lo suyo.
 //
-//   actual  la app tal como está publicada (por defecto).
-//   vidrio  vidrio en lo que flota hecho con CSS (backdrop-filter), y lo plano
+//   actual  el papel de antes de la 3.0.1, para quien lo prefiera.
+//   vidrio  (por defecto) vidrio en lo que flota hecho con CSS (backdrop-filter), y lo plano
 //           integrado: paneles sin borde duro sobre un lienzo con tono.
 //   motor   lo mismo, y además TODOS los botones cápsula con el motor WebGL de
 //           bilalgursen/liquid-glass en modo `tinted` (src/vendor/liquid-glass):
@@ -21,8 +21,9 @@ export type Material = (typeof MATERIALS)[number];
 const KEY = "flowtracker.material";
 /* La vista previa (lib/preview.ts) es para mirar lo nuevo: abre con el vidrio
    completo, motor incluido (Gonzalo pidió las animaciones de la librería).
-   La app publicada sigue abriendo con «actual» hasta que se apruebe. */
-const POR_DEFECTO: Material = import.meta.env.VITE_VISTA_PREVIA === "1" ? "motor" : "actual";
+   La app publicada abre con «vidrio» desde la 3.0.1 (Gonzalo, 2026-12-12: «Vidrio
+   por defecto»); el motor sigue siendo opcional por su peso en el teléfono. */
+const POR_DEFECTO: Material = import.meta.env.VITE_VISTA_PREVIA === "1" ? "motor" : "vidrio";
 const listeners = new Set<() => void>();
 
 const isMaterial = (value: unknown): value is Material => typeof value === "string" && (MATERIALS as readonly string[]).includes(value);
