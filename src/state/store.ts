@@ -50,6 +50,7 @@ import {
   HOUSEHOLD_ADVANCE_GROUP_ID,
   accountInUse,
   categoryInUse,
+  mergeCategoryDoc,
   dependientesVivos,
   goalBackingIntegrityError,
   goalReturnPlan,
@@ -1825,6 +1826,16 @@ export class FlowStore {
       updatedAt: t
     };
     return this.commit({ ...doc, categories: [...doc.categories, created] });
+  }
+
+  /** Pasa todo lo de una categoría a otra y retira la primera (fase 7). Un solo Deshacer. */
+  mergeCategory(fromId: string, intoId: string): { moved: number } | null {
+    const doc = this.snapshot.document;
+    if (fromId === intoId) { this.reject("Elige otra categoría."); return null; }
+    const into = doc.categories.find((c) => c.id === intoId && c.deletedAt == null && !c.archived);
+    if (!into || !doc.categories.some((c) => c.id === fromId && c.deletedAt == null)) { this.reject("Esa categoría ya no está."); return null; }
+    const { doc: next, moved } = mergeCategoryDoc(doc, fromId, intoId, now());
+    return this.commit(next) ? { moved } : null;
   }
 
   removeCategory(id: string): boolean {

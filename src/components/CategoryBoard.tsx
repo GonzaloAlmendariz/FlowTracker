@@ -21,7 +21,7 @@ type Sheet =
   | { kind: "group"; id?: string }
   | { kind: "category"; id?: string; groupId: string };
 
-export function CategoryBoard({ doc }: { doc: ProfileDocument }) {
+export function CategoryBoard({ doc, onNotify }: { doc: ProfileDocument; onNotify?: (message: string, undo?: boolean) => void }) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // Casa al final: no entra al reparto.
   const groups = doc.categoryGroups.filter(live).sort((a, b) => Number(a.id === HOUSE_GROUP_ID) - Number(b.id === HOUSE_GROUP_ID) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
@@ -68,7 +68,7 @@ export function CategoryBoard({ doc }: { doc: ProfileDocument }) {
 
       <DetailSheet open={Boolean(sheet)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}>
         {sheet?.kind === "group" && <GroupForm doc={doc} id={sheet.id} onDone={() => setSheet(null)} />}
-        {sheet?.kind === "category" && <CategoryForm doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} />}
+        {sheet?.kind === "category" && <CategoryForm doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} onNotify={onNotify} />}
       </DetailSheet>
     </div>
   );
@@ -118,19 +118,29 @@ function GroupForm({ doc, id, onDone }: { doc: ProfileDocument; id?: string; onD
   );
 }
 
-function CategoryForm({ doc, id, groupId, onDone }: { doc: ProfileDocument; id?: string; groupId: string; onDone: () => void }) {
+function CategoryForm({ doc, id, groupId, onDone, onNotify }: { doc: ProfileDocument; id?: string; groupId: string; onDone: () => void; onNotify?: (message: string, undo?: boolean) => void }) {
   const category = id ? doc.categories.find((candidate) => candidate.id === id) : undefined;
   const [name, setName] = useState(category?.name ?? "");
   const [emoji, setEmoji] = useState(category?.emoji ?? "");
   const [group, setGroup] = useState(category?.groupId ?? groupId);
   const [error, setError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
+  const [mergeInto, setMergeInto] = useState("");
   const form = useRef<HTMLFormElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   // El foco vuelve al campo cuando el error YA se dibujó (aria-invalid puesto).
   useEffect(() => { if (error) input.current?.focus(); }, [error]);
   const groups = doc.categoryGroups.filter(live).filter((candidate) => candidate.id !== HOUSE_GROUP_ID);
+  const others = doc.categories.filter(live).filter((candidate) => candidate.id !== id).sort((a, b) => a.name.localeCompare(b.name, "es"));
+  const target = others.find((candidate) => candidate.id === mergeInto);
+  const merge = () => {
+    if (!id || !target) return;
+    const result = store.mergeCategory(id, target.id);
+    if (!result) { setError(store.getSnapshot().notice?.message ?? "No se pudo fusionar."); return; }
+    onNotify?.(`${category?.name ?? "La categoría"} se fusionó con ${target.name}: ${result.moved} ${result.moved === 1 ? "movimiento pasó" : "movimientos pasaron"}.`, true);
+    onDone();
+  };
   // Cuántas veces se usó: antes de renombrarla o retirarla, se sabe qué toca.
   const uses = id ? doc.movements.filter((movement) => movement.deletedAt == null && "categoryId" in movement && movement.categoryId === id).length : 0;
   const save = (event: React.FormEvent) => {
@@ -153,12 +163,22 @@ function CategoryForm({ doc, id, groupId, onDone }: { doc: ProfileDocument; id?:
         <Select value={group} onChange={setGroup} ariaLabel="Grupo de la categoría" options={groups.map((candidate) => ({ value: candidate.id, label: `${candidate.emoji ? `${candidate.emoji} ` : ""}${candidate.name}` }))} />
       </div>
       <button className="button-primary" type="submit">Guardar</button>
-      {id && (confirming
+      {/* Fase 7: con movimientos ya no se queda trabada: se fusiona con otra y
+          todo lo suyo (gastos, repartos, fijos, reglas, presupuesto) pasa allá. */}
+      {id && uses > 0 && (
+        <div className="category-merge">
+          <div className="field"><span>Fusionar con otra categoría</span>
+            <Select value={mergeInto} onChange={setMergeInto} ariaLabel="Categoría que recibe sus movimientos" placeholder="Elige a cuál pasan…"
+              options={others.map((candidate) => ({ value: candidate.id, label: candidate.name, emoji: candidate.emoji }))} />
+          </div>
+          {target && <button type="button" className="button-secondary" onClick={merge}>Pasar {uses === 1 ? "su movimiento" : `sus ${uses} movimientos`} a {target.name} y retirarla</button>}
+          <p className="detail-note">También pasan sus fijos, sus reglas automáticas y su presupuesto. Se puede deshacer.</p>
+        </div>
+      )}
+      {id && uses === 0 && (confirming
         ? <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la categoría ${category?.name ?? ""}`} title="¿Retirar la categoría?" detail="Deja de aparecer en tu plan y al registrar."
             confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => trigger.current?.focus()); }} onConfirm={() => { if (store.removeCategory(id)) onDone(); }} />
-        : <button ref={trigger} type="button" className="button-secondary" disabled={uses > 0} onClick={() => setConfirming(true)}>
-            {uses > 0 ? (uses === 1 ? "Para retirarla, cambia la categoría de su único movimiento" : `Para retirarla, cambia la categoría de sus ${uses} movimientos`) : "Retirar la categoría"}
-          </button>)}
+        : <button ref={trigger} type="button" className="button-secondary" onClick={() => setConfirming(true)}>Retirar la categoría</button>)}
     </form>
   );
 }
