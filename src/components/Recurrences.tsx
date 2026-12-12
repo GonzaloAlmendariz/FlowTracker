@@ -375,7 +375,7 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
           <div className="scope-chips rule-when" role="radiogroup" aria-labelledby={`${formId}-when`}>
             <button type="button" role="radio" aria-checked={conFecha} className={`scope-chip ${conFecha ? "is-on" : ""}`.trim()} onClick={() => setConFecha(true)}>Sí, un día fijo</button>
             <button type="button" role="radio" aria-checked={!conFecha} className={`scope-chip ${!conFecha ? "is-on" : ""}`.trim()} onClick={() => { setConFecha(false); setErrors((current) => ({ ...current, dueDay: undefined })); }}>
-              {type === "income" ? "No, durante el mes" : "No, presupuesto del mes"}
+              {type === "income" ? "No, durante el mes" : "No, sin día fijo"}
             </button>
           </div>
           {!conFecha && type === "expense" && (
