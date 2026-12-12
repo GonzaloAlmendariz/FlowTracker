@@ -1802,6 +1802,19 @@ describe("mudar el acuerdo del hogar sin perder el de nadie", () => {
     expect(acuerdos.some((a) => a.profileId === "renzo")).toBe(false);
     expect(acuerdos.find((a) => a.profileId === "yo")).toMatchObject({ contributionDay: 5 });
   });
+
+  it("guarda el porcentaje de cada quien y lo usa al repartir", async () => {
+    const { householdAgreementsOf, householdShares } = await import("../../data/selectors");
+    const store = conAcuerdoViejo();
+
+    store.setHouseholdAgreement("yo", { sharePercent: 60, contributionDay: 30 });
+
+    const acuerdos = householdAgreementsOf(store.getSnapshot().document);
+    expect(acuerdos.find((a) => a.profileId === "yo")).toMatchObject({ sharePercent: 60, contributionDay: 30 });
+    const parts = householdShares(100_000, ["yo", "renzo"], acuerdos.map((a) => (a.profileId === "renzo" ? { ...a, capMinor: undefined } : a)));
+    expect(parts.get("yo")).toBe(60_000);
+    expect(parts.get("renzo")).toBe(40_000);
+  });
 });
 
 /* De punta a punta por el escritor de verdad. La fusión por clave puede estar

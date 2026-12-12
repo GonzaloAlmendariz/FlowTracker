@@ -268,6 +268,43 @@ describe("the cash box is not the joint account", () => {
 // not about each purchase, and applying it purchase by purchase is what made the cents
 // drift. The cap is a CEILING, not a quota — he asked for it «por si alguno no puede
 // más», which is protection, so a cheap month must never charge somebody their cap.
+describe("household split by percentage (Gonzalo, 2026-12-12: «yo pago como el 60 %»)", () => {
+  it("charges each member their declared share of the cycle", () => {
+    const shares = householdShares(270_000, MEMBERS, [{ profileId: ME, sharePercent: 60 }, { profileId: YOU, sharePercent: 40 }]);
+
+    expect(shares.get(ME)).toBe(162_000);
+    expect(shares.get(YOU)).toBe(108_000);
+  });
+
+  it("gives whoever declared nothing what is left up to 100", () => {
+    const shares = householdShares(270_000, MEMBERS, [{ profileId: ME, sharePercent: 60 }]);
+
+    expect(shares.get(ME)).toBe(162_000);
+    expect(shares.get(YOU)).toBe(108_000);
+  });
+
+  it("never loses a cent when the percentages do not add up to 100", () => {
+    const shares = householdShares(100_001, MEMBERS, [{ profileId: ME, sharePercent: 50 }, { profileId: YOU, sharePercent: 30 }]);
+
+    expect((shares.get(ME) ?? 0) + (shares.get(YOU) ?? 0)).toBe(100_001);
+    expect(shares.get(ME)).toBe(62_501);
+  });
+
+  it("still treats a cap as a ceiling over the percentage", () => {
+    const shares = householdShares(300_000, MEMBERS, [{ profileId: ME, sharePercent: 60 }, { profileId: YOU, capMinor: 100_000 }]);
+
+    expect(shares.get(YOU)).toBe(100_000);
+    expect(shares.get(ME)).toBe(200_000);
+  });
+
+  it("splits evenly when someone takes 100 % but is capped", () => {
+    const shares = householdShares(300_000, MEMBERS, [{ profileId: ME, sharePercent: 100, capMinor: 200_000 }]);
+
+    expect(shares.get(ME)).toBe(200_000);
+    expect(shares.get(YOU)).toBe(100_000);
+  });
+});
+
 describe("household split rule with an optional cap", () => {
   const rule = [{ profileId: YOU, capMinor: 50_000 }];
 

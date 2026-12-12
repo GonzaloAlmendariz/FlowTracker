@@ -428,7 +428,7 @@ export class FlowStore {
    *
    *  Sin tope y sin día no hay acuerdo que guardar: la fila se marca borrada en
    *  vez de quedarse vacía, y así el borrado también viaja. */
-  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; contributionDay?: number }): boolean {
+  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; contributionDay?: number; sharePercent?: number }): boolean {
     const doc = this.snapshot.document;
     const t = now();
     const rows = doc.householdAgreements ?? [];
@@ -437,10 +437,10 @@ export class FlowStore {
        no el resolutor dejaría de mirarlo en cuanto exista una sola fila y los
        acuerdos de los demás se perderían de vista. */
     const base: HouseholdAgreement[] = rows.length > 0 ? rows : legacy.map((entry) => ({
-      id: uid("agree"), profileId: entry.profileId, capMinor: entry.capMinor, contributionDay: entry.contributionDay, updatedAt: t
+      id: uid("agree"), profileId: entry.profileId, capMinor: entry.capMinor, contributionDay: entry.contributionDay, sharePercent: entry.sharePercent, updatedAt: t
     }));
     const existing = base.find((row) => row.profileId === profileId && row.deletedAt == null);
-    const empty = agreement.capMinor == null && agreement.contributionDay == null;
+    const empty = agreement.capMinor == null && agreement.contributionDay == null && agreement.sharePercent == null;
     if (existing) {
       const next = base.map((row) => (row.id === existing.id
         ? { ...row, ...agreement, ...(empty ? { deletedAt: t } : { deletedAt: undefined }), updatedAt: t }

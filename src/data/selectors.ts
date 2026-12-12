@@ -1040,25 +1040,48 @@ const shareOut = (totalMinor: Minor, weights: number[]): Minor[] => {
  *  `preferences.householdSplitRule` para los documentos escritos antes de que
  *  existiera. Sin migración: reescribir el documento de alguien en silencio es
  *  justo lo que este producto no hace. */
-export const householdAgreementsOf = (doc: ProfileDocument): { profileId: string; capMinor?: Minor; contributionDay?: number }[] => {
+export const householdAgreementsOf = (doc: ProfileDocument): { profileId: string; capMinor?: Minor; contributionDay?: number; sharePercent?: number }[] => {
   const rows = (doc.householdAgreements ?? []).filter(isLive);
-  if (rows.length > 0) return rows.map(({ profileId, capMinor, contributionDay }) => ({ profileId, capMinor, contributionDay }));
+  if (rows.length > 0) return rows.map(({ profileId, capMinor, contributionDay, sharePercent }) => ({ profileId, capMinor, contributionDay, sharePercent }));
   return doc.preferences.householdSplitRule ?? [];
 };
 
-export const householdShares = (totalMinor: Minor, members: string[], rule?: { profileId: string; capMinor?: Minor }[]): Map<string, Minor> => {
+/** Lo que pesa cada integrante en el reparto (Gonzalo, 2026-12-12: «yo pago
+ *  como el 60 %»). Quien declaró un porcentaje pesa eso; los demás se reparten
+ *  en partes iguales lo que falte para 100. Sin ningún porcentaje todos pesan
+ *  lo mismo, que es el reparto parejo de siempre. */
+export const householdWeights = (members: string[], rule?: { profileId: string; sharePercent?: number }[]): Map<string, number> => {
+  const declared = new Map((rule ?? [])
+    .filter((entry) => entry.sharePercent != null && Number.isFinite(entry.sharePercent) && members.includes(entry.profileId))
+    .map((entry) => [entry.profileId, Math.max(0, Math.min(100, entry.sharePercent as number))]));
+  if (declared.size === 0) return new Map(members.map((id) => [id, 1]));
+  const others = members.filter((id) => !declared.has(id));
+  const taken = [...declared.values()].reduce((sum, value) => sum + value, 0);
+  const each = others.length > 0 ? Math.max(0, 100 - taken) / others.length : 0;
+  return new Map(members.map((id) => [id, declared.get(id) ?? each]));
+};
+
+export const householdShares = (totalMinor: Minor, members: string[], rule?: { profileId: string; capMinor?: Minor; sharePercent?: number }[]): Map<string, Minor> => {
   const shares = new Map<string, Minor>(members.map((id) => [id, 0]));
   if (members.length === 0 || totalMinor === 0) return shares;
   const capOf = new Map((rule ?? []).filter((entry) => entry.capMinor != null).map((entry) => [entry.profileId, entry.capMinor as Minor]));
+  const weightOf = householdWeights(members, rule);
   const sign = totalMinor < 0 ? -1 : 1;
   let rest = Math.abs(totalMinor);
   let free = [...members];
+  /* Los pesos de quienes siguen libres; si todos pesan cero (alguien declaró
+     100 % y tiene tope), lo que sobra se reparte parejo antes que perderse. */
+  const weightsOf = (ids: string[]) => {
+    const weights = ids.map((id) => weightOf.get(id) ?? 0);
+    return weights.some((weight) => weight > 0) ? weights : ids.map(() => 1);
+  };
 
   // A cap only means anything on money going out; a refunded month runs even.
   if (sign > 0) {
     for (let pass = 0; pass < members.length && free.length > 0; pass += 1) {
-      const even = Math.floor(rest / free.length);
-      const capped = free.filter((id) => capOf.has(id) && (capOf.get(id) as Minor) <= even);
+      const weights = weightsOf(free);
+      const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+      const capped = free.filter((id, index) => capOf.has(id) && (capOf.get(id) as Minor) <= Math.floor((rest * weights[index]) / totalWeight));
       if (capped.length === 0) break;
       for (const id of capped) {
         const cap = capOf.get(id) as Minor;
@@ -1070,7 +1093,7 @@ export const householdShares = (totalMinor: Minor, members: string[], rule?: { p
   }
 
   const receivers = free.length > 0 ? free : members;
-  const parts = shareOut(rest, receivers.map(() => 1));
+  const parts = shareOut(rest, free.length > 0 ? weightsOf(receivers) : receivers.map(() => 1));
   receivers.forEach((id, index) => shares.set(id, (shares.get(id) ?? 0) + parts[index]));
   return new Map([...shares].map(([id, value]) => [id, value * sign]));
 };

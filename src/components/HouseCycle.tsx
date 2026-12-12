@@ -564,7 +564,7 @@ function HouseSplit({ doc, members, currency }: { doc: ProfileDocument; members:
         <small className="field-hint">Este ciclo: {dayMonthLabel(range.startDate)} – {dayMonthLabel(range.endDate)}</small>
       </label>
       <ul className="task-row-list house-split-list">
-        {members.map((member) => <MemberAgreement key={member.id} doc={doc} member={member} currency={currency} />)}
+        {members.map((member) => <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} currency={currency} />)}
       </ul>
     </section>
   );

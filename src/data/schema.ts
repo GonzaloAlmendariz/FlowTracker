@@ -122,6 +122,7 @@ const householdAgreement = z.looseObject({
   id,
   profileId: id,
   capMinor: minor.nonnegative().optional(),
+  sharePercent: z.number().min(0).max(100).optional(),
   contributionDay: z.number().int().min(1).max(31).optional(),
   updatedAt: z.number()
 });

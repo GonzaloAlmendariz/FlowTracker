@@ -589,7 +589,7 @@ export interface Preferences {
    *  Vivía aquí y `preferences` se fusiona como UN objeto entero por
    *  `updatedAt`: dos personas tocando el acuerdo a la vez —que es justo lo que
    *  hacen, porque el acuerdo es ENTRE ellas— perdían una edición en silencio. */
-  householdSplitRule?: { profileId: string; capMinor?: Minor; contributionDay?: number }[];
+  householdSplitRule?: { profileId: string; capMinor?: Minor; contributionDay?: number; sharePercent?: number }[];
   /** Cuánto de cuotas acepta asumir la casa por ciclo. Un techo que se dibuja,
    *  no una regla que bloquee: «tenemos que saber cuánta deuda estamos
    *  dispuestos a asumir cada mes» (2026-09-26). Sin él, sólo se ven las cuotas. */
@@ -621,6 +621,10 @@ export interface Preferences {
  *  día en que se espera ese abono; sin él nada puede decir que no llegó. */
 export interface HouseholdAgreement extends Versioned {
   profileId: string;
+  /** Qué parte del ciclo pone esta persona, de 0 a 100 (Gonzalo, 2026-12-12:
+   *  «yo pago como el 60 %»). Quien no lo declara se reparte en partes iguales
+   *  lo que falte para 100. El tope sigue siendo un techo encima de esto. */
+  sharePercent?: number;
   capMinor?: Minor;
   contributionDay?: number;
 }

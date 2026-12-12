@@ -16,9 +16,9 @@ import { DetailSheet } from "./TaskPrimitives";
 
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { financialMonthLabel } from "../data/format";
-import { householdAgreementsOf } from "../data/selectors";
+import { householdAgreementsOf, householdFunding } from "../data/selectors";
 import { financialMonthKeyOf } from "../data/dates";
 import { todayISO } from "../data/dates";
 import { Select } from "./Select";
@@ -65,10 +65,10 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
       <DomainPanel className="household-agreements">
         <PanelHeading title="Aporte de cada integrante" />
         <div className="panel-body">
-          <p className="household-rule">Con tope, cada uno aporta lo menor entre su parte y ese tope; el resto lo cubren los demás. El día es cuando se espera el abono.</p>
+          <p className="household-rule">Cada uno pone su porcentaje del plan del ciclo; sin porcentaje, partes iguales. Con tope, aporta lo menor entre su parte y ese tope, y el resto lo cubren los demás. El día es cuando se espera el abono.</p>
           <ul className="task-row-list household-agreement-list">
             {members.map((member) => (
-              <MemberAgreement key={member.id} doc={doc} member={member} currency={currency} />
+              <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} currency={currency} />
             ))}
           </ul>
         </div>
@@ -79,33 +79,81 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
   );
 }
 
-export function MemberAgreement({ doc, member, currency }: { doc: ProfileDocument; member: { id: string; name: string }; currency: string }) {
+/** Un porcentaje legible: entero si lo es, con un decimal si no. */
+const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })} %`;
+
+export function MemberAgreement({ doc, member, memberIds, currency }: { doc: ProfileDocument; member: { id: string; name: string }; memberIds: string[]; currency: string }) {
   const rule = householdAgreementsOf(doc);
   const mine = rule.find((entry) => entry.profileId === member.id);
+  /* Lo que pone en el ciclo en curso, ya con su porcentaje y los topes: la
+     misma cifra que usan el abono de la casa y el «disponible» de su perfil. */
+  const cycle = financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1);
+  const funding = householdFunding(doc, cycle, memberIds, currency);
+  const targetMinor = funding.targetMinor;
+  const dueMinor = funding.members.find((row) => row.profileId === member.id)?.dueMinor ?? 0;
+  const realPct = targetMinor > 0 ? (dueMinor / targetMinor) * 100 : undefined;
+
   const [editing, setEditing] = useState(false);
+  const [mode, setMode] = useState<"pct" | "monto">("pct");
+  const [part, setPart] = useState(mine?.sharePercent != null ? String(Math.round(mine.sharePercent * 10) / 10) : "");
   const [cap, setCap] = useState(mine?.capMinor != null ? String(mine.capMinor / 100) : "");
   const [day, setDay] = useState(mine?.contributionDay != null ? String(mine.contributionDay) : "");
-  const [errors, setErrors] = useState<{ cap?: string; day?: string }>({});
+  const [errors, setErrors] = useState<{ part?: string; cap?: string; day?: string }>({});
   const formId = useId();
+
+  /* Se escribe como se piensa —«pongo 1,600» o «pongo 60 %»— y se guarda
+     siempre el porcentaje: el monto cambia con el plan de cada ciclo, la
+     proporción es lo que acordaron. */
+  const partPercent = (): number | undefined | null => {
+    if (!part.trim()) return undefined;
+    if (mode === "pct") {
+      const value = Number(part.replace(",", ".").replace("%", "").trim());
+      return Number.isFinite(value) && value >= 0 && value <= 100 ? Math.round(value * 10) / 10 : null;
+    }
+    const minor = parseMoneyToMinor(part, currency);
+    if (minor == null || minor < 0 || targetMinor <= 0 || minor > targetMinor) return null;
+    return Math.round((minor / targetMinor) * 1000) / 10;
+  };
+  /* Lo que ya declararon los demás: si con esto se pasan de 100, se dice antes
+     de guardar, porque la app los ajustará en proporción. */
+  const othersPct = rule.filter((entry) => entry.profileId !== member.id && memberIds.includes(entry.profileId) && entry.sharePercent != null)
+    .reduce((sum, entry) => sum + (entry.sharePercent ?? 0), 0);
+  const preview = (() => {
+    const value = partPercent();
+    if (value == null) return undefined;
+    if (othersPct > 0 && othersPct + value > 100.05) return `Con lo que declararon los demás suman ${pctLabel(othersPct + value)}: la app lo ajusta en proporción. Cambia también el de los demás para que sumen 100 %.`;
+    return mode === "pct"
+      ? targetMinor > 0 ? `≈ ${formatMoney(Math.round((targetMinor * value) / 100), currency)} de ${formatMoney(targetMinor, currency)} este ciclo` : undefined
+      : `Es el ${pctLabel(value)} de ${formatMoney(targetMinor, currency)}`;
+  })();
 
   const save = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const capMinor = cap.trim() ? parseMoneyToMinor(cap, currency) : undefined;
     const dayNumber = day.trim() ? Number(day) : undefined;
+    const sharePercent = partPercent();
     const next = {
+      part: sharePercent === null
+        ? mode === "pct" ? "Usa un porcentaje del 0 al 100." : targetMinor <= 0 ? "Arma primero el plan del ciclo, para saber de cuánto es." : `Escribe un monto hasta ${formatMoney(targetMinor, currency)}.`
+        : undefined,
       cap: cap.trim() && (capMinor == null || capMinor < 0) ? "Escribe un monto válido, o déjalo vacío si no hay tope." : undefined,
       day: dayNumber != null && !(Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 31) ? "Usa un día del 1 al 31." : undefined
     };
     if (Object.values(next).some(Boolean)) { setErrors(next); focusFirstInvalid(event.currentTarget); return; }
-    store.setHouseholdAgreement(member.id, { capMinor: capMinor ?? undefined, contributionDay: dayNumber });
+    store.setHouseholdAgreement(member.id, { sharePercent: sharePercent ?? undefined, capMinor: capMinor ?? undefined, contributionDay: dayNumber });
+    if (sharePercent != null) { setPart(String(sharePercent)); setMode("pct"); }
     setErrors({}); setEditing(false);
   };
 
-  const resumen = mine?.capMinor != null
-    ? `Pone hasta ${formatMoney(mine.capMinor, currency)}${mine.contributionDay ? `, el día ${mine.contributionDay}` : ""}`
-    : mine?.contributionDay
-      ? `Abona el día ${mine.contributionDay}; su parte se calcula sola`
-      : "Cubre lo que quede, sin tope ni día declarado";
+  const parte = targetMinor > 0 && realPct != null
+    ? `${formatMoney(dueMinor, currency)} este ciclo (${pctLabel(realPct)})`
+    : mine?.sharePercent != null ? `${pctLabel(mine.sharePercent)} del ciclo` : "Partes iguales";
+  const extras = [
+    mine?.sharePercent != null && targetMinor > 0 && realPct != null && Math.abs(realPct - mine.sharePercent) >= 0.1 ? `acordado ${pctLabel(mine.sharePercent)}` : undefined,
+    mine?.capMinor != null ? `hasta ${formatMoney(mine.capMinor, currency)}` : undefined,
+    mine?.contributionDay ? `el día ${mine.contributionDay}` : undefined
+  ].filter(Boolean);
+  const resumen = extras.length > 0 ? `${parte} · ${extras.join(" · ")}` : parte;
 
   return (
     <li className="task-row-item household-agreement">
@@ -116,10 +164,30 @@ export function MemberAgreement({ doc, member, currency }: { doc: ProfileDocumen
       </button>
       <DetailSheet open={editing} title={`Acuerdo de ${member.name}`} onClose={() => setEditing(false)}>
         <form className="household-agreement-form" onSubmit={save}>
+          <span className="house-seg household-part-mode" role="group" aria-label="Escribir su parte como">
+            <button type="button" aria-pressed={mode === "pct"} onClick={() => { setMode("pct"); setPart(""); }}>En %</button>
+            <button type="button" aria-pressed={mode === "monto"} onClick={() => { setMode("monto"); setPart(""); }} disabled={targetMinor <= 0}>En monto</button>
+          </span>
+          <label className={`field ${errors.part ? "is-error" : ""}`}>
+            <span>Su parte del ciclo</span>
+            <span className="input-affix">
+              <b>{mode === "pct" ? "%" : simboloDeMoneda(currency)}</b>
+              <input
+                autoFocus
+                inputMode="decimal"
+                value={part}
+                placeholder={mode === "pct" ? "partes iguales" : "monto que pone"}
+                onChange={(event) => { setPart(event.target.value); setErrors((current) => ({ ...current, part: undefined })); }}
+                aria-invalid={Boolean(errors.part)}
+                aria-describedby={`${formId}-part-hint${errors.part ? ` ${formId}-part-error` : ""}`}
+              />
+            </span>
+            <small className="field-hint" id={`${formId}-part-hint`}>{preview ?? (targetMinor > 0 ? `El plan de este ciclo suma ${formatMoney(targetMinor, currency)}. Vacío: lo que falte para 100 %, en partes iguales.` : "Vacío: lo que falte para 100 %, en partes iguales.")}</small>
+            <FieldError id={`${formId}-part-error`}>{errors.part}</FieldError>
+          </label>
           <label className={`field ${errors.cap ? "is-error" : ""}`}>
             <span>Pone hasta</span>
             <input
-              autoFocus
               inputMode="decimal"
               value={cap}
               placeholder="sin tope"
