@@ -21,6 +21,7 @@ import { Home, HomeSummary, CategoryBoard, PlanCycle, PlanUpcoming, type Upcomin
 import { CategoryRulesPanel } from "./routes/CategoryRules";
 import { AssetsPanel } from "./routes/Assets";
 import { descargarArchivo } from "./lib/download";
+import { useMaterial } from "./lib/material";
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
@@ -389,6 +390,7 @@ export default function App() {
     return () => mq.removeEventListener("change", onChange);
   }, []);
   const theme = doc.preferences.theme ?? (osDark ? "dark" : "light"); // OS default until the user picks
+  const material = useMaterial();
   const savePreference = useCallback(<K extends keyof Omit<ProfileDocument["preferences"], "updatedAt">>(key: K, value: ProfileDocument["preferences"][K]) => {
     const saved = store.setPreference(key, value);
     if (!saved) setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo guardar la preferencia.", tone: "error" });
@@ -441,8 +443,31 @@ export default function App() {
        sistema, así que una meta con `media` no bastaría: hay que seguir a lo
        que la app tiene puesto. */
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "dark" ? "#14161A" : "#F3EBD7");
-  }, [theme]);
+    /* Con el vidrio el lienzo es piedra y grafito, no crema: la franja sigue
+       al material (investigación 2: quedaba una banda crema sobre la piedra). */
+    const conVidrio = material !== "actual";
+    if (meta) meta.setAttribute("content", theme === "dark" ? (conVidrio ? "#121211" : "#14161A") : (conVidrio ? "#F2F1EE" : "#F3EBD7"));
+  }, [theme, material]);
+
+  /* Borde de desplazamiento (vidrio): marca cuándo las pestañas del teléfono
+     ya se pegaron bajo la cabecera, para desvanecer lo que pasa por detrás. */
+  useEffect(() => {
+    const root = document.documentElement;
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const tabs = document.querySelector<HTMLElement>(".main-content > .compact-subtabs");
+      const stuck = tabs
+        ? window.scrollY > 0 && tabs.getBoundingClientRect().top <= parseFloat(getComputedStyle(tabs).top) + 1
+        : window.scrollY > 4;
+      if (stuck) root.dataset.bordeScroll = "";
+      else delete root.dataset.bordeScroll;
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(check); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    check();
+    return () => { window.removeEventListener("scroll", onScroll); if (frame) cancelAnimationFrame(frame); };
+  }, []);
 
   useEffect(() => {
     const onHash = () => {

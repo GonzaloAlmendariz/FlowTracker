@@ -15,6 +15,7 @@ import {
   FieldError
 } from "../visual-kit/components";
 import { RemindersSetting } from "./RemindersSetting";
+import { setTransparencia, useMaterial, useTransparencia, type Transparencia } from "../lib/material";
 import { store } from "../state/useStore";
 import { financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import { deviceOwnerId, housemateIds } from "../data/ownership";
@@ -193,6 +194,7 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
         <section className="paper-section route-surface settings-section">
           <SectionHeading eyebrow="APARIENCIA" title="Tema" />
           <SettingRow icon={IconTheme} title="Tema oscuro" detail="Cambia entre claro y oscuro"><Toggle checked={theme === "dark"} onChange={(v) => setTheme(v ? "dark" : "light")} label="Activar tema oscuro" /></SettingRow>
+          <TransparenciaRow />
         </section>
         {/* «Animaciones» y «Vista compacta» salieron (Gonzalo, 2026-09-25): el
             movimiento sigue a la opción de «reducir movimiento» del teléfono.
@@ -289,5 +291,19 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
         </>
       )}
     </div>
+  );
+}
+
+/* Cuánto vidrio en lo que flota (cabecera, pestañas, barra y hojas). Sólo con
+   el vidrio puesto: en «actual» no hay transparencias que ajustar. */
+function TransparenciaRow() {
+  const material = useMaterial();
+  const value = useTransparencia();
+  if (material === "actual") return null;
+  return (
+    <SettingRow icon={IconTheme} title="Transparencia" detail="Cuánto se ve lo de abajo a través de la cabecera, las pestañas y la barra">
+      <Select value={value} onChange={(next) => setTransparencia(next as Transparencia)} ariaLabel="Transparencia del vidrio"
+        options={[{ value: "claro", label: "Claro" }, { value: "tintado", label: "Tintado" }, { value: "solido", label: "Sólido" }]} />
+    </SettingRow>
   );
 }
