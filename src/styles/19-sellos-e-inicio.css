@@ -142,3 +142,31 @@
   /* Una lista estirada empieza arriba, como toda lista. */
   :root:is([data-material], :not([data-material])) :is(.house-budget, .house-cycle) > .house-section > .house-card { align-content: start; justify-content: flex-start; }
 }
+
+/* Deudas › Cuotas: el gráfico de la izquierda mide lo que las dos tarjetas
+   de la derecha juntas; el gráfico se centra en lo que sobra. */
+@media (min-width: 1100px) {
+  :root:is([data-material], :not([data-material])) .commitments-view > .commitments-panel { align-self: stretch; }
+  :root:is([data-material], :not([data-material])) .commitments-view > .commitments-panel > .panel-body { display: flex; flex-direction: column; }
+  :root:is([data-material], :not([data-material])) .commitments-view > .commitments-panel > .panel-body > :is(.chart, figure, svg) { margin-block: auto; }
+}
+/* Costo de tu crédito: una lista como las demás, filas pegadas con su línea
+   divisoria; el hueco de 16 px dejaba la línea flotando entre dos filas. */
+:root:is([data-material], :not([data-material])) .cost-list { gap: 0; }
+/* Una sola cifra arriba (Plan › Fijos) ocupa la fila: antes quedaba en un
+   tercio, con dos tercios vacíos al lado. */
+:root:is([data-material], :not([data-material])) .domain-kpis:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+
+/* Filas de movimiento en el teléfono: nombre y monto en una línea, y los
+   datos (categoría · cuenta · etiquetas) en UNA línea más que se corta con
+   desvanecido, en vez de envolverse en dos o tres. El detalle completo está
+   al tocar la fila. */
+@media (max-width: 760px) {
+  :root:is([data-material], :not([data-material])) .transaction-copy > .tx-meta {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    white-space: nowrap;
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+  :root:is([data-material], :not([data-material])) .transaction-copy > .tx-meta > * { flex: none; }
+}
