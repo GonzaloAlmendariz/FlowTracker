@@ -282,10 +282,10 @@ const LEGACY_REDIRECTS: Record<string, string> = {
  *  perfil personal, porque la pregunta es la misma. */
 export const SHARED_ROUTE_TITLES: Partial<Record<RouteId, { eyebrow: string; title: string; subtitle: string }>> = {
   cuentas: { eyebrow: "CUENTA COMÚN", title: "La cuenta de la casa", subtitle: "Saldo de la cuenta mancomunada y su caja." },
-  movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos de la casa", subtitle: "Gastos y aportes de la casa en un solo registro." },
+  movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos", subtitle: "Gastos y aportes de la casa en un solo registro." },
   plan: { eyebrow: "PRESUPUESTO", title: "Presupuesto", subtitle: "Las partidas del ciclo y cómo se reparten." },
   hogar: { eyebrow: "CICLO", title: "Ciclo", subtitle: "Lo que queda de cada partida, el abono de cada uno y lo que viene." },
-  analisis: { eyebrow: "ANÁLISIS", title: "Análisis de la casa", subtitle: "En qué se fue y a qué ritmo." },
+  analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "En qué se fue y a qué ritmo." },
   categorias: { eyebrow: "CATEGORÍAS", title: "Categorías", subtitle: "Los grupos de la casa y sus categorías." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Reparto, integrantes y respaldos." }
 };
