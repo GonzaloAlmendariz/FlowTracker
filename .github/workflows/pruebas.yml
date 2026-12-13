@@ -1,0 +1,35 @@
+# Pruebas de FlowTracker en cada PR, antes de que nada llegue a main.
+#
+# Fusionar a main publica (deploy.yml), así que esto es lo que avisa antes:
+# las pruebas, incluida la revisión de diseño (src/__tests__/diseno.contract.test.ts,
+# ver docs/guia-diseno.md), y el build con su chequeo de tipos. No publica nada
+# ni usa secretos.
+name: Pruebas
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pruebas
+        run: npm test
+      - name: Build (con chequeo de tipos)
+        run: npm run build
