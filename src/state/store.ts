@@ -2207,7 +2207,7 @@ export class FlowStore {
       // Cambiar el préstamo no puede dejar inválido el desembolso que ya tenía.
       if (current) {
         const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...input } = current;
-        const check = validateMovement(input as MovementInput, withLoan, { movementId: current.id, enforceCurrentFunds: false });
+        const check = validateMovement(input as MovementInput, withLoan, { movementId: current.id, preservedIds: idsQueUsa(current), enforceCurrentFunds: false });
         if (!check.ok) return this.reject(check.errors[0]);
       }
       return this.commit(withLoan);
@@ -2220,14 +2220,24 @@ export class FlowStore {
       from: { kind: "loan", id: saved.id },
       to: { kind: "account", id: received.accountId }
     };
-    const check = validateMovement(input, withLoan, current ? { movementId: current.id } : {});
+    /* La cuenta de un desembolso ya guardado puede estar archivada: se
+       conserva, como al editar cualquier movimiento, para que cambiar el
+       nombre o la cuota del préstamo no obligue a mover un saldo pasado. */
+    const keep = current && current.to.id === received.accountId ? idsQueUsa(current) : undefined;
+    const check = validateMovement(input, withLoan, current ? { movementId: current.id, preservedIds: keep } : {});
     if (!check.ok) return this.reject(check.errors[0]);
-    const movement = (current
-      ? { ...current, ...input, updatedAt: t }
-      : { ...input, id: uid("mov"), createdAt: t, updatedAt: t }) as Movement;
+    /* Un id FIJO por préstamo: si dos aparatos le ponen cuenta al mismo
+       préstamo antes de sincronizar, la mezcla por id se queda con uno (el más
+       reciente) en vez de guardar dos desembolsos, que el documento rechazaría
+       y dejaría el sync detenido. Uno retirado antes se revive con el mismo id. */
+    const id = current?.id ?? `mov-desembolso-${saved.id}`;
+    const previous = withLoan.movements.find((m) => m.id === id);
+    const movement = (previous
+      ? { ...previous, ...input, deletedAt: undefined, updatedAt: t }
+      : { ...input, id, createdAt: t, updatedAt: t }) as Movement;
     return this.commit({
       ...withLoan,
-      movements: current ? withLoan.movements.map((m) => (m.id === current.id ? movement : m)) : [movement, ...withLoan.movements]
+      movements: previous ? withLoan.movements.map((m) => (m.id === id ? movement : m)) : [movement, ...withLoan.movements]
     });
   }
 

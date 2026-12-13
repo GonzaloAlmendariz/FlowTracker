@@ -7,6 +7,7 @@ import { FlowStore } from "../store";
 import { MemoryAdapter } from "../../data/repository";
 import { accountBalance, loanBalance, loanDisbursement, netWorthByCurrency } from "../../data/selectors";
 import { validateDocumentIntegrity } from "../../data/validate";
+import { mergeDocuments } from "../../sync/merge";
 
 const HOY = "2026-12-13";
 const preparado = () => {
@@ -61,5 +62,25 @@ describe("el dinero de un préstamo entra a la cuenta elegida", () => {
     s.undo();
     expect((doc(s).loans ?? []).filter((l) => l.deletedAt == null)).toEqual([]);
     expect(accountBalance(doc(s), "bcp", HOY)).toBe(50_000);
+  });
+
+  /* Revisión del PR #37: una cuenta archivada después no traba editar el
+     préstamo, y dos aparatos que le ponen cuenta no dejan dos desembolsos. */
+  it("editar el préstamo no exige mover un desembolso hecho a una cuenta archivada", () => {
+    const s = preparado();
+    s.upsertLoan(prestamo, { accountId: "bcp", amountMinor: 35_000 });
+    s.removeAccount("bcp");
+    expect(doc(s).accounts.find((a) => a.id === "bcp")?.archived).toBe(true);
+    expect(s.upsertLoan({ ...prestamo, name: "Yape" }, { accountId: "bcp", amountMinor: 35_000 })).toBe(true);
+    expect(s.upsertLoan({ ...prestamo, name: "Yape de nuevo" })).toBe(true);
+    expect(validateDocumentIntegrity(doc(s)).errors).toEqual([]);
+  });
+
+  it("dos aparatos que le ponen cuenta al mismo préstamo terminan con un solo desembolso", () => {
+    const uno = preparado(); uno.upsertLoan(prestamo, null); uno.upsertLoan(prestamo, { accountId: "bcp", amountMinor: 35_000 });
+    const dos = preparado(); dos.upsertLoan(prestamo, null); dos.upsertLoan(prestamo, { accountId: "ibk", amountMinor: 30_000 });
+    const fundido = mergeDocuments(doc(uno), doc(dos));
+    expect(fundido.movements.filter((m) => m.deletedAt == null && m.kind === "transfer")).toHaveLength(1);
+    expect(validateDocumentIntegrity(fundido).errors).toEqual([]);
   });
 });

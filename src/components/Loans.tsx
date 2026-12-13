@@ -266,7 +266,15 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
   const [costBy, setCostBy] = useState<"total" | "rate">(loan?.annualRatePercent != null ? "rate" : "total");
   const [openingAsOf, setOpeningAsOf] = useState(loan?.openingAsOf ?? todayISO());
   const [errors, setErrors] = useState<{ name?: string; balance?: string; receivedIn?: string; receivedAmount?: string; installment?: string; dueDay?: string; rate?: string }>({});
-  const currencyAccounts = accountViews(doc).filter((account) => account.currency === currency);
+  /* La cuenta que ya recibió el dinero sigue en la lista aunque se haya
+     archivado: el desembolso pasado no tiene por qué moverse. */
+  const keptAccount = disbursement && !accountViews(doc).some((account) => account.id === disbursement.to.id)
+    ? doc.accounts.find((account) => account.id === disbursement.to.id && account.currency === currency)
+    : undefined;
+  const currencyAccounts = [
+    ...accountViews(doc).filter((account) => account.currency === currency),
+    ...(keptAccount ? [{ id: keptAccount.id, name: `${keptAccount.name} (archivada)`, emoji: keptAccount.emoji }] : [])
+  ];
   const receivesIntoAccount = receivedIn !== "" && receivedIn !== NO_ACCOUNT;
   /* Lo que se devuelve de más, a la vista mientras se llena: es el costo del
      préstamo cuando no hay tasa que lo diga. */
