@@ -109,7 +109,9 @@ export function CycleTimeline({ startDate, endDate, today, days, events, label }
             </span>
           );
         })}
-        {!(inside && now > 92) && <span className="cycle-timeline-event is-end" style={{ left: "100%" }}><b>{endDay}</b><i /></span>}
+        {/* El número del cierre calla si «Hoy» o una fecha le caen encima: un
+            pago el último día ponía «24» sobre «24». */}
+        {!(inside && now > 92) && !clusters.some(({ at }) => at > 93) && <span className="cycle-timeline-event is-end" style={{ left: "100%" }}><b>{endDay}</b><i /></span>}
       </div>
     </figure>
   );
@@ -361,16 +363,21 @@ function PartidaDetail({ doc, partida, view, members, onAdd, color }: { doc: Pro
     : doc.categories.filter((c) => c.id === partida.categoryId);
   const transactions = displayTransactions(doc).filter((t) => partida.movementIds.includes(t.id));
   const dayOf = (date: string) => Math.round((Date.parse(`${date}T12:00:00`) - Date.parse(`${view.range.startDate}T12:00:00`)) / 86400000);
-  const span = Math.max(1, view.days - 1);
   const dueIn = partida.dueOn ? dayOf(partida.dueOn) - dayOf(view.today) : null;
-  const status = partida.kind === "bolsa" ? null
+  /* Una cuota no tiene fecha de pago en el ciclo: su gasto es la compra, de
+     otro ciclo. Se lee como «Cuota 3 de 5», no como «Pagado el 17 oct.». */
+  const cuota = partida.kind === "cuota" ? partida.spread : undefined;
+  const status = partida.kind === "bolsa" || partida.kind === "cuota" ? null
     : partida.paid ? `Pagado${partida.paidOn ? ` el ${dayMonthLabel(partida.paidOn)}` : ""}`
     : dueIn == null ? "Sin fecha" : dueIn < 0 ? `Venció hace ${-dueIn} ${dueIn === -1 ? "día" : "días"}` : dueIn === 0 ? "Vence hoy" : `Vence en ${dueIn} ${dueIn === 1 ? "día" : "días"}`;
+  const mark = partida.paidOn ?? partida.dueOn;
+  const line = partidaTimelineLayout({ start: view.range.startDate, end: view.range.endDate, today: view.today, mark });
+  const payers = partida.payers.map((id) => memberOf(members, id)).filter((member): member is HouseMember => Boolean(member));
   return (
     <section className="house-detail partida-detail" style={color ? ({ "--partida": color } as CSSProperties) : undefined}>
       <header className="partida-detail-head">
         <span className="house-glyph" aria-hidden="true">{partida.glyph ?? <KindIcon kind={partida.kind} />}</span>
-        <span className="house-chip"><KindIcon kind={partida.kind} />{KIND_LABEL[partida.kind]}{partida.estimated ? " · estimado" : ""}</span>
+        <span className="house-chip"><KindIcon kind={partida.kind} />{cuota ? `Cuota ${cuota.index} de ${cuota.count}` : KIND_LABEL[partida.kind]}{partida.estimated ? " · estimado" : ""}</span>
         {status && <span className={`house-chip ${partida.paid ? "is-done" : dueIn != null && dueIn <= 3 ? "is-soon" : ""}`.trim()}>{status}</span>}
       </header>
       {partida.kind === "bolsa" ? (
@@ -386,6 +393,25 @@ function PartidaDetail({ doc, partida, view, members, onAdd, color }: { doc: Pro
             <div><dt>Días</dt><dd>{daysLeft}</dd></div>
           </dl>
         </>
+      ) : cuota ? (
+        <>
+          <div className="partida-detail-figure">
+            <strong>{m(partida.spentMinor)}</strong>
+            <small>cuota de este ciclo</small>
+          </div>
+          {/* Cuántas van: lleno lo ya cobrado, la de este ciclo marcada. */}
+          <div className="partida-cuotas">
+            <span className="partida-cuotas-steps" role="img" aria-label={`Cuota ${cuota.index} de ${cuota.count}`}>
+              {Array.from({ length: cuota.count }, (_, k) => (
+                <i key={k} className={k + 1 < cuota.index ? "is-past" : k + 1 === cuota.index ? "is-now" : undefined} />
+              ))}
+            </span>
+            {partida.purchase && (
+              <p>{`Compra de ${m(partida.purchase.amountMinor)} del ${dayMonthLabel(partida.purchase.date)}, en ${cuota.count} cuotas. `}
+                {cuota.index >= cuota.count ? "Esta es la última." : `Después de esta ${cuota.count - cuota.index === 1 ? "queda 1" : `quedan ${cuota.count - cuota.index}`}.`}</p>
+            )}
+          </div>
+        </>
       ) : (
         <>
           <div className="partida-detail-figure">
@@ -395,16 +421,15 @@ function PartidaDetail({ doc, partida, view, members, onAdd, color }: { doc: Pro
           {/* Dónde cae la fecha en el ciclo, y dónde está hoy. */}
           <div className="partida-timeline" aria-hidden="true">
             <span className="partida-timeline-track" />
-            <span className="partida-timeline-past" style={{ width: `${pct(dayOf(view.today), span)}%` }} />
-            <span className="partida-timeline-today" style={{ left: `${pct(dayOf(view.today), span)}%` }}><b>Hoy</b></span>
-            {(partida.paidOn ?? partida.dueOn) && (
-              <span className={`partida-timeline-due ${partida.paid ? "is-done" : ""}`.trim()} style={{ left: `${pct(dayOf(partida.paidOn ?? partida.dueOn!), span)}%` }}>
-                <i>{partida.glyph ?? "•"}</i><b>{dayMonthLabel(partida.paidOn ?? partida.dueOn!)}</b>
+            <span className="partida-timeline-past" style={{ width: `${line.todayPct}%` }} />
+            <span className="partida-timeline-today" style={{ left: `${line.todayPct}%` }}><b>Hoy</b></span>
+            {mark && line.markPct != null && (
+              <span className={`partida-timeline-due ${partida.paid ? "is-done" : ""}`.trim()} style={{ left: `${line.markPct}%` }}>
+                <i>{partida.glyph ?? "•"}</i><b>{dayMonthLabel(mark)}</b>
               </span>
             )}
-            {/* Los extremos callan cuando «Hoy» cae encima. */}
-            {pct(dayOf(view.today), span) > 16 && <span className="partida-timeline-edge is-start">{dayMonthLabel(view.range.startDate)}</span>}
-            {pct(dayOf(view.today), span) < 84 && <span className="partida-timeline-edge is-end">{dayMonthLabel(view.range.endDate)}</span>}
+            {line.showStart && <span className="partida-timeline-edge is-start">{dayMonthLabel(view.range.startDate)}</span>}
+            {line.showEnd && <span className="partida-timeline-edge is-end">{dayMonthLabel(view.range.endDate)}</span>}
           </div>
         </>
       )}
@@ -416,14 +441,43 @@ function PartidaDetail({ doc, partida, view, members, onAdd, color }: { doc: Pro
       {transactions.length > 0
         ? <TransactionList transactions={transactions} people={peopleOf(members)} categories={categories} showDate />
         : <p className="house-quiet partida-detail-empty">Aún no hay gastos en esta partida este ciclo.</p>}
-      {partida.payers.length > 0 && (
-        <p className="house-payers">{partida.payers.map((id) => <PersonDot key={id} member={memberOf(members, id)} small dice={pagadoPor(memberOf(members, id))} />)}</p>
+      {/* Quién pagó, dicho con palabras: la cara sola, suelta bajo la lista,
+          no se entendía (Gonzalo, 2026-12-12). */}
+      {payers.length > 0 && (
+        <p className="house-payers">
+          {payers.map((member) => <PersonDot key={member.id} member={member} small />)}
+          <span>{payers.length === 1
+            ? (payers[0].you ? "Lo pagaste tú" : `Lo pagó ${payers[0].name}`)
+            : `Pagaron ${payers.map((member) => (member.you ? "tú" : member.name)).join(" y ")}`}</span>
+        </p>
       )}
       <div className="house-actions">
         <button type="button" className="button-primary" onClick={onAdd}>Registrar gasto</button>
       </div>
     </section>
   );
+}
+
+/** Dónde va cada cosa en la línea del ciclo de una partida, en porcentaje.
+ *  La fecha marcada sólo se dibuja si cae DENTRO del ciclo: una fuera de él
+ *  se pegaba al borde y tapaba la fecha de inicio («17 oct.» sobre «25 nov.»).
+ *  Y un extremo calla cuando «Hoy» o la fecha marcada le caen encima. */
+export function partidaTimelineLayout({ start, end, today, mark }: { start: string; end: string; today: string; mark?: string }) {
+  const day = (date: string) => Math.round(Date.parse(`${date}T12:00:00Z`) / 86_400_000);
+  const span = Math.max(1, day(end) - day(start));
+  const at = (date: string) => pct(day(date) - day(start), span);
+  const todayPct = at(today);
+  const markPct = mark && mark >= start && mark <= end ? at(mark) : undefined;
+  /* «Hoy» va arriba de la línea y sólo choca si está casi en el borde; la
+     fecha marcada va abajo, en la misma fila que los extremos, y su rótulo
+     («17 oct.») necesita más aire. */
+  const near = (value: number | undefined, edge: number, room: number) => value != null && Math.abs(value - edge) < room;
+  return {
+    todayPct,
+    markPct,
+    showStart: !near(todayPct, 0, 16) && !near(markPct, 0, 24),
+    showEnd: !near(todayPct, 100, 16) && !near(markPct, 100, 24)
+  };
 }
 
 /* ─────────────────────────────── 3 · Presupuesto ─────────────────────────────── */

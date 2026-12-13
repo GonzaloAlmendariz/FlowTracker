@@ -276,7 +276,7 @@
   .paper-section, .shared-credit-line, .credit-currency-lane, .diverging-readout,
   .personal-sync-setup, .personal-sync-browser-start, .lab-data-tools, .vidrio-lab-option,
   .settings-section, .route-surface, .empty-state, .panel-empty, .money-card, .overview-card,
-  .plan-group, .category-board, .cards-row, .partida-detail, .metric
+  .plan-group, .category-board, .cards-row, .metric
 ) {
   border-color: var(--glass-edge);
   box-shadow: var(--glass-sheen), var(--glass-drop);

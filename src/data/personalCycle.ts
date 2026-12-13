@@ -84,6 +84,8 @@ export interface PathRow {
   /** +1 entra, −1 sale. */
   sign: 1 | -1;
   overdue?: boolean;
+  /** Un atrasado entra hoy (`date`), pero vencía antes: esta es su fecha. */
+  dueOn?: string;
   cardId?: string;
   /** Las cuotas que trae ese pago de tarjeta (sólo las de apertura: son las
    *  que pueden ser de la casa sin haber pasado por el registro de un gasto). */
@@ -184,12 +186,13 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
       return {
         id: event.id, date: event.date, kind, label: event.label, amountMinor: event.amountMinor,
         sign: event.kind === "income" ? 1 as const : -1 as const,
-        ...(event.overdue ? { overdue: true } : {}),
+        ...(event.overdue ? { overdue: true, ...(event.dueOn ? { dueOn: event.dueOn } : {}) } : {}),
         ...(cardId ? { cardId } : {}),
         ...(parts.length > 0 ? { parts } : {})
       };
     })
-    .sort((a, b) => compareISO(a.date, b.date) || b.sign - a.sign);
+    /* Los atrasados entran todos hoy: entre ellos, del más antiguo al más nuevo. */
+    .sort((a, b) => compareISO(a.date, b.date) || compareISO(a.dueOn ?? a.date, b.dueOn ?? b.date) || b.sign - a.sign);
 
   const days = Math.round((Date.parse(`${range.endDate}T12:00:00`) - Date.parse(`${range.startDate}T12:00:00`)) / 86_400_000) + 1;
   return {
