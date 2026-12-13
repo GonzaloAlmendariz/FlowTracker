@@ -19,7 +19,7 @@ import {
   budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour,
   fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, type KnownCashEvent,
   monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding,
-  monthlyIncomeFixedVariable, monthlyIncomeStructure, repeatedExpenses, weeklyCategorySpend, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
+  monthlyIncomeFixedVariable, monthlyIncomeStructure, observedCompletedCycles, repeatedExpenses, weeklyCategorySpend, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
   spendingPressureMatrix, weeklyCashFlowProfile
 } from "../data/selectors";
 import { householdAsSpending } from "../data/houseSpending";
@@ -338,7 +338,8 @@ function MarginReadings({ ctx }: { ctx: ReadingContext }) {
 function WeeklyFlowReading({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
   const weeks = weeklyCashFlowProfile(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today);
-  const cerrados = ciclosCerrados(ctx.doc, ctx.monthKey, 6, ctx.today);
+  // Los mismos ciclos que promedia el gráfico: cerrados y con movimientos en esta moneda.
+  const cerrados = observedCompletedCycles(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today).map((c) => c.month);
   const peak = weeks.reduce<(typeof weeks)[number] | undefined>((top, w) => (!top || w.averageExpenseMinor > top.averageExpenseMinor ? w : top), undefined);
   return (
     <ChartPanel title="Ingresos y gastos por semana del ciclo" periodo={periodoCerrados(cerrados)} conclusion={peak && peak.averageExpenseMinor > 0 ? `La semana ${peak.weekIndex + 1} del ciclo es la de más gasto: ${m(peak.averageExpenseMinor)} en promedio.` : "Hace falta un ciclo completo con movimientos."}
@@ -420,7 +421,7 @@ function DeviationReading({ ctx }: { ctx: ReadingContext }) {
 function PressureReading({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
   const cells = spendingPressureMatrix(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today);
-  const cerrados = ciclosCerrados(ctx.doc, ctx.monthKey, 6, ctx.today);
+  const cerrados = observedCompletedCycles(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today).map((c) => c.month);
   const byWeek = [0, 1, 2, 3, 4].map((w) => cells.filter((c) => c.weekIndex === w).reduce((s, c) => s + c.amountMinor, 0));
   const peak = byWeek.indexOf(Math.max(...byWeek));
   const observed = cells[0]?.observedMonths ?? 0;
