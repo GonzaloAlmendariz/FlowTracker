@@ -45,6 +45,8 @@ interface HomeProps {
   /** Inicio de una sola página (2026-12-12): el filtro lo pone la cabecera de
    *  Inicio y aquí no se dibujan las fichas. */
   scopeKey?: string;
+  /** Con «Todas», Inicio ya muestra los últimos movimientos arriba (2026-12-13). */
+  hideRecent?: boolean;
 }
 
 const BASE = "PEN";
@@ -73,7 +75,7 @@ export const cycleReference = (reading: CategoryReading): FigureReference => {
   };
 };
 
-export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, scopeKey: controlledScope }: HomeProps) {
+export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, scopeKey: controlledScope, hideRecent = false }: HomeProps) {
   const today = todayISO();
   const kind = lens === "ingreso" ? "income" : "expense";
   /* El visor de tarjetas filtra todo lo de abajo (Gonzalo, 2026-09-22): al
@@ -241,7 +243,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
             : !scope || "cardId" in scope ? <DomainPanel className="home-task-nodebt"><div className="panel-body"><p className="home-task-note">{scope ? "Esta tarjeta no tiene deuda." : "No tienes deudas registradas."}</p></div></DomainPanel> : null}
         </div>
 
-        <DomainPanel className="home-task-recent">
+        {!hideRecent && <DomainPanel className="home-task-recent">
           <PanelHeading title="Últimos movimientos">
             <button type="button" className="panel-link" onClick={() => onNavigate("movimientos", "todos")}>Ver todos <IconOpen size={14} aria-hidden="true" /></button>
           </PanelHeading>
@@ -249,7 +251,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
             <TransactionList transactions={recent} categories={categories} emptyAction={() => onAdd("expense")} emptyActionLabel="Registrar un gasto"
               emptyLabel="Aún no hay movimientos en este ciclo" emptyDetail="Lo que registres aparece aquí, y se puede corregir tocándolo." onEdit={onEdit} onDelete={onDelete} showDate />
           </div>
-        </DomainPanel>
+        </DomainPanel>}
 
       </div>
 
