@@ -126,20 +126,7 @@ import { LabDataTools } from "./routes/LabDataTools";
 import { FluidezMeter } from "./components/FluidezMeter";
 import { GlassAutoSlot } from "./components/GlassAutoSlot";
 import { VISTA_PREVIA, VISTA_PREVIA_RAMA } from "./lib/preview";
-
-/* Funde el cambio de vista si el navegador sabe hacerlo y la persona no pidió
-   menos movimiento; si no, aplica el cambio en el acto. */
-function conTransicion(cambio: () => void) {
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-  const reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if (!doc.startViewTransition || reducido || document.documentElement.hasAttribute("data-sweep")) { cambio(); return; }
-  const raiz = document.documentElement;
-  raiz.classList.add("vt-pestana");
-  const vt = doc.startViewTransition(() => flushSync(cambio)) as { finished?: Promise<unknown> } | undefined;
-  const quitar = () => raiz.classList.remove("vt-pestana");
-  if (vt?.finished) vt.finished.then(quitar, quitar); else quitar();
-}
-
+import { conTransicion } from "./lib/transicionPestana";
 
 const routeIcons: Record<RouteId, typeof IconOverview> = {
   overview: IconOverview,
@@ -544,11 +531,10 @@ export default function App() {
         setSubTab(location.subTab);
       };
       /* Microinteracciones P1 (aprobada 2026-12-12): cambiar de pestaña funde
-         el contenido con View Transitions (Safari/iOS 18+, Chromium). Sólo se
-         anima el área principal; el riel y la barra quedan quietos. Sin API o
-         con movimiento reducido, el cambio es inmediato como antes. */
+         el contenido. Sólo se anima el área principal; el riel, la barra y el
+         «+» quedan quietos y vivos (ver `conTransicion`). */
       if (primeraRuta.current) { primeraRuta.current = false; aplicar(); }
-      else conTransicion(aplicar);
+      else conTransicion(() => flushSync(aplicar));
       tabMemory.current[location.route] = location.subTab;
       if (location.isAlias) window.history.replaceState(null, "", location.canonicalHash);
     };

@@ -31,19 +31,15 @@
   .movement-dialog, .movement-dialog.is-leaving, .dialog-backdrop.is-leaving { animation: none; transition: none; }
 }
 
-/* ---- Cambio de pestaña: View Transitions ------------------------------- */
-/* Sólo el contenido se funde; la raíz (riel, barra, cabecera) cambia en el
-   acto, así sus propias píldoras siguen animando en vivo. Sale rápido (120),
-   entra con la curva base (220) y sube 6 px, sin rebote. */
-html.vt-pestana .main-content { view-transition-name: contenido; }
-html.vt-pestana::view-transition-old(root), html.vt-pestana::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-::view-transition-old(contenido) { animation: micro-vt-out 120ms cubic-bezier(.4, 0, 1, 1) both; }
-::view-transition-new(contenido) { animation: micro-vt-in 220ms cubic-bezier(.23, 1, .32, 1) both; }
-::view-transition-group(contenido) { animation-duration: 220ms; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
-@keyframes micro-vt-out { to { opacity: 0; } }
-@keyframes micro-vt-in { from { opacity: 0; transform: translateY(6px); } }
+/* ---- Cambio de pestaña ------------------------------------------------ */
+/* Sólo el contenido entra: sube 6 px y aparece con la curva base (220). No es
+   una View Transition: esa pinta una foto del contenido encima de la barra de
+   abajo y la tapaba mientras duraba (2026-12-13). La barra, el «+» y el riel
+   no se tocan. */
+.main-content.entra-pestana { animation: micro-pestana-entra 220ms cubic-bezier(.23, 1, .32, 1) both; }
+@keyframes micro-pestana-entra { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  .main-content.entra-pestana { animation: none; }
 }
 
 /* ---- Categorías: + en la cabecera y fichas que se arrastran ------------- */
