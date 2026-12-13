@@ -3522,7 +3522,7 @@ export const incomeTimingProfile = (
   });
 };
 
-const observedCompletedCycles = (doc: ProfileDocument, anchorMonth: string, months: number, currency: string, today: string) =>
+export const observedCompletedCycles = (doc: ProfileDocument, anchorMonth: string, months: number, currency: string, today: string) =>
   Array.from({ length: months }, (_, index) => monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1)))
     .map((month) => ({ month, range: financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1) }))
     .filter(({ month, range }) => compareISO(range.endDate, today) < 0 && movementsForMonth(doc, month).some((movement) =>
