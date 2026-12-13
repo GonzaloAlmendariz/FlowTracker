@@ -127,6 +127,13 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     personalization is ratified and accessible. Unit, behavior, accessibility, Kit, house,
     phone, Safari, corrupt-data and desktop visual gates are current for schema v3.
 
+## Guía de diseño
+
+Any UI change follows `docs/guia-diseno.md` (in Spanish): the design and visual-review
+criteria shared with ArtTracker. Its first automated check is
+`src/__tests__/diseno.contract.test.ts`, and `.github/workflows/pruebas.yml` runs the tests
+and the build on every PR.
+
 ## Agentic OS — skills
 
 App-relevant skills are vendored in **`.claude/skills/`** (self-contained; the App Identity
