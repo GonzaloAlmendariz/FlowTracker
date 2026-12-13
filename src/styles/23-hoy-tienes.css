@@ -35,3 +35,15 @@
 .cash-now-row > strong.is-negative { color: var(--tone-bad-ink, var(--color-data-outflow)); }
 .cash-now-share { text-align: right; color: var(--color-ink-muted); font-size: var(--text-foot); font-variant-numeric: tabular-nums; }
 .cash-now-recent .panel-body { display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* Escritorio ancho: la hoja 13 fija «Disponible» y el gráfico en la fila 1 y
+ * «Por confirmar» en la 2, así que lo nuevo caía debajo del gráfico. Con la
+ * tarjeta presente, «En tus cuentas hoy» va a la izquierda y los movimientos a
+ * la derecha en la fila 1, y lo demás baja una fila. */
+@media (min-width: 1180px) {
+  .home-summary.is-single > .home-summary-body:has(> .cash-now) > .cash-now { grid-column: 1; grid-row: 1; margin: 0; min-width: 0; }
+  .home-summary.is-single > .home-summary-body:has(> .cash-now) > .cash-now-recent { grid-column: 2; grid-row: 1; margin: 0; min-width: 0; }
+  .home-summary.is-single > .home-summary-body:has(> .cash-now) .personal-available { grid-row: 2; }
+  .home-summary.is-single > .home-summary-body:has(> .cash-now) .personal-projection { grid-row: 2; }
+  .home-summary.is-single > .home-summary-body:has(> .cash-now) .por-resolver { grid-row: 3; }
+}
