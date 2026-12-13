@@ -19,7 +19,9 @@ import { addMonths, financialMonthKeyOf, financialMonthRange, todayISO } from ".
 import { formatMoney, NO_FIGURE } from "../data/money";
 import { monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
-import { accountBalance, cardDebtTrend } from "../data/selectors";
+import { accountBalance, cardDebtTrend, suggestedPaymentAccount } from "../data/selectors";
+import { store } from "../state/useStore";
+import { householdOf } from "../state/display";
 import { categoryReading, debtReading, juntarMonedasDeTarjeta, upcomingPayments, type ReadingScope } from "../data/readings";
 import { accountViews, cardViews } from "../state/views";
 import type { DisplayCategory } from "../state/display";
@@ -34,7 +36,7 @@ import { paydayOutlook } from "../data/outlook";
 import { savingsRoom } from "../data/savingsRoom";
 import { SavingsRoomPanel } from "./SavingsRoom";
 import type { KnownCashEvent } from "../data/selectors";
-import { PersonalCycleTop, type SimulateGroup } from "./PersonalCycle";
+import { PersonalCycleTop, type HomeHouseActions, type SimulateGroup } from "./PersonalCycle";
 import { personalCycleView } from "../data/personalCycle";
 import { CardDebtSheet } from "./CardDebtSheet";
 
@@ -186,6 +188,30 @@ export function HomeSummary({ doc, monthKey, onNavigate, outlookEvents, planGrou
     return hasSomething ? projected : null;
   }, [doc, today, outlookEvents]);
   const cycleView = useMemo(() => (outlook ? personalCycleView(doc, outlook) : null), [doc, outlook]);
+  /* Los dos actos que cruzan a la casa desde Inicio, en un solo paso cada uno
+     (Gonzalo, 2026-12-12: «los flujos entre perfiles deben ser un solo paso»). */
+  const house = useMemo((): HomeHouseActions | undefined => {
+    const registry = store.getSnapshot().registry;
+    const casa = householdOf(registry);
+    if (!casa) return undefined;
+    const me = registry.activeProfileId;
+    const accounts = doc.accounts.filter((account) => account.deletedAt == null && account.currency === BASE && account.liquidity !== "caja")
+      .map((account) => ({ id: account.id, name: account.name }));
+    return {
+      name: casa.name,
+      declaration: {
+        name: casa.name,
+        categories: store.householdCategories(casa.id).map((category) => ({ id: category.id, name: category.name })),
+        declare: (cardId, planId, categoryId, split) => store.declareOpeningInstallmentsForHousehold({ split,
+          cardId, planId, sharedProfileId: casa.id, payerProfileId: me, sharedCategoryId: categoryId, behavior: "fixed" })
+      },
+      accounts,
+      suggestedAccountId: (cardId) => (cardId ? suggestedPaymentAccount(doc, cardId, BASE) : undefined),
+      takeOut: (amountMinor, accountId, note) => store.addHouseholdSettlement({
+        sharedProfileId: casa.id, memberProfileId: me, amountMinor, date: today, note, target: { kind: "account", id: accountId }
+      })
+    };
+  }, [doc, today]);
   const savings = useMemo(() => (outlook ? savingsRoom(doc, outlook) : null), [doc, outlook]);
   const spend = categoryReading(doc, monthKey, "expense", BASE, today, scope);
   const earn = categoryReading(doc, monthKey, "income", BASE, today, scope);
@@ -266,7 +292,7 @@ export function HomeSummary({ doc, monthKey, onNavigate, outlookEvents, planGrou
             distribución): primero lo gastable hasta el sueldo, luego lo que
             pide una acción hoy, y el tablero del ciclo debajo. El patrimonio y
             «ingresos frente a gastos» viven en Análisis. */}
-        {cycleView && <PersonalCycleTop view={cycleView} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
+        {cycleView && <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
           cuotas={{
             cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
             freeMonthlyMinor: outlook?.salaryCycle?.freeMinor

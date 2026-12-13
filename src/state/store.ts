@@ -344,12 +344,23 @@ export class FlowStore {
     /* El monto de cada abono sigue la regla de la casa (2026-09-26): su parte
        menos lo que ya puso de su bolsillo desde el abono anterior. Sin esto la
        proyección personal restaba el abono entero y lo adelantado dos veces. */
-    return householdContributionCashEvents(sharedDoc, active.id, members, fromDate, horizonDays, currency, shared.name.trim() || "la casa")
+    const abonos = householdContributionCashEvents(sharedDoc, active.id, members, fromDate, horizonDays, currency, shared.name.trim() || "la casa")
       .map((event) => {
         const row = houseCycle(sharedDoc, financialMonthKeyOf(event.date, startDay), members, fromDate, currency).members.find((member) => member.profileId === active.id);
         return row ? { ...event, amountMinor: row.toDepositMinor } : event;
       })
       .filter((event) => event.amountMinor > 0);
+    /* Lo que la casa te debe devolver por una cuota con reparto propio (la
+       cama: Renzo pone su mitad y sale de la cuenta común hacia ti). Entra como
+       plata que llega HOY, porque ya está en la cuenta común: sin esto, «Hasta
+       tu próximo sueldo» decía que la Visa entera salía de tu bolsillo
+       (Gonzalo, 2026-12-12). */
+    const mine = houseCycle(sharedDoc, financialMonthKeyOf(fromDate, startDay), members, fromDate, currency).members.find((member) => member.profileId === active.id);
+    const back: KnownCashEvent[] = mine && mine.owedBackPendingMinor > 0
+      ? [{ id: `house-back:${shared.id}`, date: fromDate, kind: "income", amountMinor: mine.owedBackPendingMinor,
+          label: `${shared.name.trim() || "La casa"} te devuelve ${mine.owedBackItems.map((item) => item.label).join(", ") || "tu parte"}` }]
+      : [];
+    return [...back, ...abonos];
   }
 
   /** Tu parte de la casa en los próximos ciclos de la casa, con lo que sea
@@ -1972,10 +1983,14 @@ export class FlowStore {
     skipDues?: { ruleId: string; dates: string[] }[];
   }): boolean {
     const doc = this.snapshot.document;
-    /* La casa no: sus posiciones entre miembros se derivan sólo de movimientos
-       y cierran contra la cuenta común. Un saldo declarado rompería esa
-       identidad sin decir a quién le toca la diferencia. */
-    if (this.activeProfileKind() === "shared") return this.reject("En la casa no se retoma desde un saldo: las posiciones de cada quien salen de los movimientos.", "blocked");
+    /* La casa SÍ retoma su cuenta común (Gonzalo, 2026-12-12: «la casa también
+       está empezando de 0»). Lo que la casa lee por ciclo —el plan, los abonos,
+       lo adelantado— sale de movimientos y no se toca; sólo el saldo arranca
+       de lo que dice el banco. El precio, aceptado por él: la posición
+       acumulada entre miembros (que no se muestra en ninguna pantalla) deja de
+       cerrar contra la cuenta común antes del punto de partida. Tarjetas no:
+       la casa no tiene. */
+    if (this.activeProfileKind() === "shared" && (input.cards?.length ?? 0) > 0) return this.reject("La casa no tiene tarjetas: sólo su cuenta retoma desde un saldo.", "blocked");
     const date = input.date ?? todayISO();
     if (!isValidISODate(date)) return this.reject("La fecha no es válida.");
     if (date > todayISO()) return this.reject("El punto de partida no puede ser futuro: es lo que hay hoy o lo que hubo.");
