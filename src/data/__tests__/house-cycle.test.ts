@@ -122,6 +122,21 @@ describe("el ciclo de la casa", () => {
 
     expect(houseCuotas(doc, "2026-10", 5).map((c) => c.totalMinor)).toEqual([0, 24000, 24000, 24000, 0]);
   });
+
+  /* La cama (Gonzalo, 2026-12-12): la hoja de su cuota decía «Pagado el 17
+     oct.» en el ciclo del 25 nov. y ponía esa fecha, fuera del ciclo, encima
+     del «25 nov.». Una cuota no tiene fecha de pago en el ciclo: tiene la
+     compra de la que sale, para explicar S/ 400.07 junto a S/ 2,000.35. */
+  it("una cuota no se da por pagada en la fecha de la compra y dice de qué compra sale", () => {
+    const cama = adelanto("cama", 200035, "2026-10-17", "servicios", G, { householdSpread: { count: 5, startCycle: "2026-10" }, note: "Cama" });
+    const dic = houseCycle(casa([...compra, cama]), "2026-12", members, "2026-12-12");
+    const partida = dic.partidas.find((p) => p.kind === "cuota")!;
+    expect(partida).toMatchObject({ label: "Cama", spentMinor: 40007, spread: { index: 3, count: 5 } });
+    expect(partida.paidOn).toBeUndefined();
+    expect(partida.purchase).toEqual({ amountMinor: 200035, date: "2026-10-17" });
+    // Cinco cuotas iguales vuelven a dar la compra entera.
+    expect(partida.spentMinor * partida.spread!.count).toBe(partida.purchase!.amountMinor);
+  });
 });
 
 describe("la bolsa y los recibos del mismo grupo", () => {

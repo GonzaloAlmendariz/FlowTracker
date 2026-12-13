@@ -96,7 +96,7 @@ function useChartMotion(): boolean {
 }
 
 interface TTPayload { name?: string; value?: number; color?: string; stroke?: string; fill?: string; payload?: { fill?: string } }
-function ChartTip({ active, payload, label, unit = "S/", suffix = "", absoluteNames = [] }: { active?: boolean; payload?: TTPayload[]; label?: string | number; unit?: string; suffix?: string; absoluteNames?: string[] }) {
+export function ChartTip({ active, payload, label, unit = "S/", suffix = "", absoluteNames = [] }: { active?: boolean; payload?: TTPayload[]; label?: string | number; unit?: string; suffix?: string; absoluteNames?: string[] }) {
   if (!active || !payload?.length) return null;
   return (
     <div className="chart-tt">
@@ -104,7 +104,9 @@ function ChartTip({ active, payload, label, unit = "S/", suffix = "", absoluteNa
       {payload.map((p, i) => (
         <span key={i} className="chart-tt-row">
           <i style={{ background: p.color ?? p.stroke ?? p.payload?.fill ?? "var(--color-accent-primary)" }} />
-          {p.name ? `${p.name}: ` : ""}{fmtSerie(absoluteNames.includes(p.name ?? "") ? Math.abs(Number(p.value ?? 0)) : Number(p.value ?? 0), unit, suffix)}
+          {/* El monto no se parte: en el teléfono «S/» quedaba en una línea y
+              «28,630.90» en la otra. Se corta, si hace falta, antes del monto. */}
+          <span>{p.name ? `${p.name}: ` : ""}<b className="chart-tt-value">{fmtSerie(absoluteNames.includes(p.name ?? "") ? Math.abs(Number(p.value ?? 0)) : Number(p.value ?? 0), unit, suffix)}</b></span>
         </span>
       ))}
     </div>

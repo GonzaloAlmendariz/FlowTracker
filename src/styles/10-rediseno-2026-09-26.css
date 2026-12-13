@@ -483,6 +483,19 @@
 .partida-timeline-due { top: 23px; }
 .partida-timeline-due b { top: 34px; }
 
+/* La cuota de un gasto repartido (2026-12-12): cuántas van, en pasos
+   iguales, y de qué compra sale. Antes ponía la fecha de la compra en la
+   línea del ciclo, fuera de él, encima de la fecha de inicio. */
+.partida-cuotas { display: grid; gap: var(--space-2); }
+.partida-cuotas-steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1); height: 8px; }
+.partida-cuotas-steps i { border-radius: var(--radius-round); background: var(--color-surface-sunken); }
+.partida-cuotas-steps i.is-past { background: color-mix(in srgb, var(--partida) 45%, var(--color-surface-sunken)); }
+.partida-cuotas-steps i.is-now { background: var(--partida); }
+.partida-cuotas p { margin: 0; text-align: center; font: 500 var(--text-note)/1.45 var(--font-body); color: var(--color-ink-muted); }
+/* Quién pagó, con su cara y en palabras. */
+.house-payers { align-items: center; flex-wrap: wrap; }
+.house-payers > span:not(.house-person) { font: 500 var(--text-note) var(--font-body); color: var(--color-ink-muted); margin-left: var(--space-1); }
+
 /* Series de 1–2 puntos como lista (2026-09-26). */
 .compact-series { list-style: none; margin: 0; padding: 0; display: grid; }
 .compact-series > li { display: grid; gap: 8px; padding: var(--space-3) 0; }

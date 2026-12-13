@@ -178,21 +178,21 @@
   .paper-section, .shared-credit-line, .credit-currency-lane, .diverging-readout,
   .personal-sync-setup, .personal-sync-browser-start, .lab-data-tools, .vidrio-lab-option,
   .settings-section, .route-surface, .empty-state, .panel-empty, .money-card, .overview-card,
-  .plan-group, .cards-row, .partida-detail, .metric
+  .plan-group, .cards-row, .metric
 ) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 :root[data-material][data-material] :is(
   .domain-panel, .summary-stats, .house-card, .paper-section, .settings-section, .route-surface,
-  .overview-card, .plan-group, .partida-detail, .personal-sync-setup, .lab-data-tools
+  .overview-card, .plan-group, .personal-sync-setup, .lab-data-tools
 ):not(:is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface, .plan-group) *) {
   border-color: transparent;
   box-shadow: var(--contenido-anillo), 0 1px 2px rgb(28 28 26 / 0.04), 0 8px 24px -14px rgb(28 28 26 / 0.16);
 }
 :root[data-material][data-material][data-theme="dark"] :is(
   .domain-panel, .summary-stats, .house-card, .paper-section, .settings-section, .route-surface,
-  .overview-card, .plan-group, .partida-detail, .personal-sync-setup, .lab-data-tools
+  .overview-card, .plan-group, .personal-sync-setup, .lab-data-tools
 ):not(:is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface, .plan-group) *) {
   box-shadow: var(--contenido-anillo), 0 1px 2px rgb(0 0 0 / 0.3);
 }
@@ -440,14 +440,14 @@
 }
 :root[data-material][data-material] :is(
   .domain-panel, .summary-stats, .house-card, .paper-section, .settings-section, .route-surface,
-  .overview-card, .plan-group, .partida-detail, .personal-sync-setup, .lab-data-tools
+  .overview-card, .plan-group, .personal-sync-setup, .lab-data-tools
 ):not(:is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface, .plan-group) *) {
   border-radius: var(--radius-panel);
   box-shadow: var(--contenido-anillo), 0 1px 1px rgb(28 28 26 / 0.04), 0 2px 4px -1px rgb(28 28 26 / 0.04), 0 12px 32px -16px rgb(28 28 26 / 0.18);
 }
 :root[data-material][data-material][data-theme="dark"] :is(
   .domain-panel, .summary-stats, .house-card, .paper-section, .settings-section, .route-surface,
-  .overview-card, .plan-group, .partida-detail, .personal-sync-setup, .lab-data-tools
+  .overview-card, .plan-group, .personal-sync-setup, .lab-data-tools
 ):not(:is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface, .plan-group) *) {
   box-shadow: var(--contenido-anillo), inset 0 1px 0 rgb(255 255 255 / 0.04), 0 12px 32px -16px rgb(0 0 0 / 0.7);
 }
