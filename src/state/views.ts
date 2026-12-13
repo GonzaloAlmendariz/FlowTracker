@@ -183,6 +183,7 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
   const ledgerName = (ref: LedgerRef): string => {
     if (ref.kind === "account") return accounts.get(ref.id)?.name ?? "Cuenta archivada";
     if (ref.kind === "card") return cards.get(ref.id)?.name ?? "Tarjeta archivada";
+    if (ref.kind === "loan") return (doc.loans ?? []).find((loan) => loan.id === ref.id)?.name ?? "Préstamo retirado";
     return goals.get(ref.id)?.name ?? "Meta archivada";
   };
 

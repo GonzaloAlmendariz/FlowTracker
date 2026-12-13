@@ -92,3 +92,27 @@ compatibility, as the navigation contract already allows.
   assumptions it makes and stops where the data stops, per ADR-0004.
 - Being owed money by others — that is `reimbursable` ("me lo deben"), already informational
   and deliberately excluded from net worth.
+
+## Amendment (2026-12-13) — where the borrowed money went
+
+"Loan origination as an income event" stayed out of scope, and in practice that meant nobody
+recorded it: Gonzalo registered a S/ 400 Yape loan, its installment showed up in the forecast,
+and the S/ 350 never reached any account. The fix keeps the decision that receiving a loan is not
+income, and records it the way a payment is recorded — as a transfer, this time **out of** the loan:
+
+- The loan form asks *¿Dónde recibiste el dinero?* (an account in the loan's currency, or *No entró
+  a ninguna cuenta* for an old loan already in the balances or one that paid a seller directly),
+  plus *Monto que recibiste* when it differs from the balance. Editing a loan shows and corrects it.
+- `store.upsertLoan(loan, received)` writes the loan and its disbursement in one commit (one undo);
+  if the disbursement fails validation, neither is saved. `loanDisbursement(doc, loanId)` reads it.
+- The disbursement does **not** touch `loanBalance` (it is already inside `openingBalanceMinor`);
+  it only raises the receiving account, so net worth is unchanged by taking the loan.
+- Validation (D15) still refuses money out of a card. Out of a loan it now accepts exactly one
+  transfer per loan, into an account of this profile, and — when dated on or after the anchor —
+  no larger than the opening balance, so money still cannot be created without debt behind it.
+- Cost without a rate (Gonzalo, 2026-12-13, option 1 of two offered): the form asks *¿Qué sabes
+  del costo?* — *El total a devolver* or *La tasa* — and shows only that field, so the cost can
+  never be entered twice (interest accruing on top of a total that already includes it). In
+  *total* mode the balance is the total to repay, no TEA is stored, and *Te prestaron* is the
+  disbursement; the difference shows as *Devuelves de más*. No new field is stored: a loan with a
+  TEA opens in *La tasa*, any other in *El total a devolver*.

@@ -6,7 +6,7 @@
 // lets the importer QUARANTINE bad rows instead of dropping them silently.
 
 import { isPositiveMinor, isValidMinor } from "./money";
-import { isValidISODate } from "./dates";
+import { compareISO, isValidISODate } from "./dates";
 import { accountBalance, availableReal, cardCurrencies, cardDebt, goalReserved, ledgerCurrency } from "./selectors";
 import type {
   ExpenseMovement,
@@ -203,11 +203,27 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
     if (!refExists(doc, input.from, allowHistorical)) errors.push("El origen de la transferencia no existe o está archivado.");
     if (!refExists(doc, input.to, allowHistorical)) errors.push("El destino de la transferencia no existe o está archivado.");
     if (input.from.kind === input.to.kind && input.from.id === input.to.id) errors.push("Una transferencia no puede ir de un ledger a sí mismo.");
-    /* Ningún saldo descuenta lo que SALE de una tarjeta o de un préstamo:
-       aceptarlo creaba plata en la cuenta de destino sin deuda que la
-       respaldara (D15). Un avance de efectivo o un desembolso todavía no
-       tienen su propio registro; mientras tanto, no se aceptan. */
-    if (input.from.kind === "card" || input.from.kind === "loan") errors.push("Una transferencia no puede salir de una tarjeta ni de un préstamo.");
+    /* Ningún saldo descuenta lo que SALE de una tarjeta: aceptarlo creaba plata
+       en la cuenta de destino sin deuda que la respaldara (D15). Un avance de
+       efectivo todavía no tiene su propio registro; mientras tanto, no se acepta. */
+    if (input.from.kind === "card") errors.push("Una transferencia no puede salir de una tarjeta.");
+    /* El DESEMBOLSO de un préstamo sí tiene deuda detrás: lo que entró ya está
+       dentro de su saldo de apertura (2026-12-13, el préstamo de Yape que no
+       subió a ninguna cuenta). Se acepta sólo así —uno por préstamo, hacia una
+       cuenta tuya y, si es del día del ancla o después, no más de lo que se
+       debía— para que siga sin poder crearse plata de la nada. */
+    if (input.from.kind === "loan" && (input.from.profileId == null || input.from.profileId === doc.profileId)) {
+      const loan = (doc.loans ?? []).find((item) => item.id === input.from.id);
+      const toOwnAccount = input.to.kind === "account" && (input.to.profileId == null || input.to.profileId === doc.profileId);
+      if (!toOwnAccount) errors.push("El dinero de un préstamo solo puede entrar a una cuenta tuya.");
+      const otherDisbursement = doc.movements.some((movement) => movement.id !== context.movementId && movement.deletedAt == null
+        && movement.kind === "transfer" && movement.from.kind === "loan" && movement.from.id === input.from.id
+        && (movement.from.profileId == null || movement.from.profileId === doc.profileId));
+      if (otherDisbursement) errors.push("Este préstamo ya tiene registrado dónde entró su dinero.");
+      if (loan && compareISO(input.date, loan.openingAsOf) >= 0 && input.amountMinor > loan.openingBalanceMinor) {
+        errors.push("Lo que recibiste no puede ser más de lo que debes por el préstamo.");
+      }
+    }
     const fromCur = ledgerCurrency(doc, input.from);
     const toCur = ledgerCurrency(doc, input.to);
     if (fromCur && toCur && fromCur !== toCur) {

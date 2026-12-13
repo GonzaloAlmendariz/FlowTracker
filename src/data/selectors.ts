@@ -21,7 +21,8 @@ import type {
   RecurringRule,
   SavingsGoal,
   CategoryRule,
-  Asset
+  Asset,
+  TransferMovement
 } from "./model";
 import { addToTotals, splitMinor, type CurrencyTotals, type Minor } from "./money";
 import type { FinancialMonthRange } from "./dates";
@@ -1014,6 +1015,12 @@ const paymentsToLoan = (doc: ProfileDocument, loanId: string): { date: string; a
   }
   return out.sort((a, b) => compareISO(a.date, b.date));
 };
+
+/* Dónde entró el dinero del préstamo: la transferencia que SALE de él hacia
+   una cuenta tuya. No toca el saldo del préstamo —ya está dentro del saldo de
+   apertura—; sólo sube la cuenta que lo recibió. */
+export const loanDisbursement = (doc: ProfileDocument, loanId: string): TransferMovement | undefined =>
+  liveMovements(doc).find((m): m is TransferMovement => m.kind === "transfer" && legIs(m.from, "loan", loanId, doc));
 
 // Outstanding balance, DERIVED (never stored): walk month by month from the opening
 // anchor, accruing interest on the running balance and subtracting the payments
