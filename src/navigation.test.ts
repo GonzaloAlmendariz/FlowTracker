@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { BAR_DESTINATIONS, SHARED_BAR, defaultTabForRoute, isMonthScoped, parseNavigationHash, serializeNavigation } from "./navigation";
+import { BAR_DESTINATIONS, DRAWER_DESTINATIONS, SHARED_BAR, defaultTabForRoute, isMonthScoped, parseNavigationHash, serializeNavigation } from "./navigation";
 
 describe("navigation contract (identidad 4.1.0)", () => {
   it("la barra lleva cuatro destinos diarios, en los dos perfiles", () => {
-    expect(BAR_DESTINATIONS).toEqual(["overview", "movimientos", "plan", "tarjetas", "analisis"]);
+    expect(BAR_DESTINATIONS).toEqual(["overview", "movimientos", "plan", "tarjetas"]);
     expect(SHARED_BAR.map((entry) => entry.label)).toEqual(["Ciclo", "Movimientos", "Presupuesto", "Aportes"]);
+  });
+
+  it("Análisis sale de la barra pero conserva camino: panel lateral y riel (Gonzalo, 2026-12-13)", () => {
+    expect(BAR_DESTINATIONS).not.toContain("analisis");
+    expect(DRAWER_DESTINATIONS).toContain("analisis");
   });
 
   it.each([
