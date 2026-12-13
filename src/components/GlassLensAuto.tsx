@@ -42,10 +42,15 @@ function Mover({ host, children }: { host: HTMLElement; children: React.ReactNod
 
 type Track = { root: Root; mark: HTMLSpanElement; value: number; vertical: boolean };
 
-export function GlassLensAuto() {
+/* Con «vidrio» (el material por defecto) el lente va SOLO en la barra del
+   teléfono: la burbuja de vidrio que viaja de una pestaña a otra, como la
+   barra de Apple Music en iOS 26 (Gonzalo, 2026-12-13, con capturas). Con
+   «motor» va en todas las filas de LENS_TRACKS. GlassAutoSlot elige. */
+
+export function GlassLensAuto({ filas = LENS_TRACKS }: { filas?: string } = {}) {
   const material = useMaterial();
   useEffect(() => {
-    if (material !== "motor") return;
+    if (material === "actual") return;
     const tracks = new Map<HTMLElement, Track>();
     let frame = 0;
 
@@ -69,7 +74,7 @@ export function GlassLensAuto() {
     const sync = () => {
       frame = 0;
       for (const host of [...tracks.keys()]) if (!host.isConnected) unmount(host);
-      for (const host of document.querySelectorAll<HTMLElement>(LENS_TRACKS)) {
+      for (const host of document.querySelectorAll<HTMLElement>(filas)) {
         if (host.closest("[inert], .kit-touch-bar-preview, .kit-compact-subtabs")) continue;
         const options = [...host.querySelectorAll<HTMLElement>(OPTION)];
         if (options.length < 2) {
@@ -108,6 +113,6 @@ export function GlassLensAuto() {
       cancelAnimationFrame(frame);
       for (const host of [...tracks.keys()]) unmount(host);
     };
-  }, [material]);
+  }, [material, filas]);
   return null;
 }
