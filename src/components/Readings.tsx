@@ -14,12 +14,12 @@ import { formatMoney, simboloDeMoneda, toMajor } from "../data/money";
 import { composicionDelGasto } from "../data/readings";
 import { FIGURES, moneyLens } from "../data/figures";
 import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
-import { addDays, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "../data/dates";
+import { addDays, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, monthKeyOf, todayISO } from "../data/dates";
 import {
   budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour,
   fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, type KnownCashEvent,
   monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding,
-  monthlyIncomeFixedVariable, monthlyIncomeStructure, repeatedExpenses, weeklyCategorySpend, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
+  monthlyIncomeFixedVariable, monthlyIncomeStructure, observedCompletedCycles, repeatedExpenses, weeklyCategorySpend, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
   spendingPressureMatrix, weeklyCashFlowProfile
 } from "../data/selectors";
 import { householdAsSpending } from "../data/houseSpending";
@@ -102,8 +102,10 @@ export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, bas
    alto fijo se desplaza dentro de la tarjeta y aparece «Ver todo», que abre
    el mismo gráfico solo, en una hoja. En el teléfono la tarjeta mide lo que
    su contenido y el botón no aparece. */
-function ChartPanel({ title, conclusion, note, action, children, className = "" }: {
+function ChartPanel({ title, periodo, conclusion, note, action, children, className = "" }: {
   title: string;
+  /** Qué ciclos lee la tarjeta: «Ciclo de diciembre» o «De julio a diciembre». */
+  periodo?: string;
   conclusion: string;
   note?: ReactNode;
   action?: ReactNode;
@@ -132,6 +134,7 @@ function ChartPanel({ title, conclusion, note, action, children, className = "" 
         {desborda && <button type="button" className="button-secondary reading-ver-todo" onClick={() => setAbierto(true)}>Ver todo</button>}
       </PanelHeading>
       <div className="panel-body" ref={body}>
+        {periodo && <p className="reading-periodo">{periodo}</p>}
         <p className="chart-conclusion">{conclusion}</p>
         <Suspense fallback={<ChartLoading label="Cargando gráfico…" />}>{children}</Suspense>
         {note && <p className="chart-note">{note}</p>}
@@ -139,6 +142,7 @@ function ChartPanel({ title, conclusion, note, action, children, className = "" 
       {abierto && (
         <DetailSheet open title={title} onClose={() => setAbierto(false)}>
           <div className="reading-sheet-body">
+            {periodo && <p className="reading-periodo">{periodo}</p>}
             <p className="chart-conclusion">{conclusion}</p>
             <Suspense fallback={<ChartLoading label="Cargando gráfico…" />}>{children}</Suspense>
             {note && <p className="chart-note">{note}</p>}
@@ -216,6 +220,42 @@ const cycleDetail = (doc: ProfileDocument, monthKey: string) => {
 };
 const lastWhere = <T,>(rows: readonly T[], keep: (row: T) => boolean): T | undefined => [...rows].reverse().find(keep);
 
+/* Cada tarjeta dice qué ciclos lee (Gonzalo, 2026-12-13: con diciembre sin
+   gastos, «Concentración del gasto» mostraba seis ciclos y parecía otro mes).
+   Las que leen el ciclo elegido dicen «Ciclo de diciembre»; las que suman
+   varios dicen «De julio a diciembre», contando desde el primer registro. */
+export const periodoDe = (desde: string | undefined, hasta: string | undefined) => {
+  if (!desde || !hasta) return undefined;
+  if (desde === hasta) return `Ciclo de ${monthName(desde)}`;
+  /* Si el tramo cruza el año, los dos meses llevan el suyo: «De agosto a enero 2027» se leía como si agosto fuera de 2027. */
+  const nombre = desde.slice(0, 4) === hasta.slice(0, 4) ? monthName : monthLabelLong;
+  return `De ${nombre(desde)} a ${nombre(hasta)}`;
+};
+const periodoDeFilas = (rows: readonly { month: string }[]) => periodoDe(rows[0]?.month, rows.at(-1)?.month);
+const mesesEntre = (desde: string, hasta: string) =>
+  (Number(hasta.slice(0, 4)) - Number(desde.slice(0, 4))) * 12 + Number(hasta.slice(5, 7)) - Number(desde.slice(5, 7));
+/** Hasta `n` ciclos que terminan en el elegido, sin contar los anteriores al primer registro. */
+export const ventanaDeCiclos = (doc: ProfileDocument, monthKey: string, n: number) => {
+  const first = firstRecordMonth(doc);
+  const desdeCompleto = monthKeyOf(addMonths(`${monthKey}-01`, -(n - 1)));
+  const desde = first && first > desdeCompleto ? (first > monthKey ? monthKey : first) : desdeCompleto;
+  const ciclos = mesesEntre(desde, monthKey) + 1;
+  return { desde, hasta: monthKey, ciclos, periodo: periodoDe(desde, monthKey)! };
+};
+/** Los ciclos ya cerrados de esa ventana: los que leen los promedios por semana o por día. */
+const ciclosCerrados = (doc: ProfileDocument, monthKey: string, n: number, today: string) => {
+  const { desde, ciclos } = ventanaDeCiclos(doc, monthKey, n);
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  return Array.from({ length: ciclos }, (_, i) => monthKeyOf(addMonths(`${desde}-01`, i)))
+    .filter((month) => financialMonthRange(month, startDay).endDate < today);
+};
+const periodoCerrados = (months: string[]) => {
+  const p = periodoDe(months[0], months.at(-1));
+  return p ? (months.length === 1 ? `${p} (cerrado)` : `Ciclos cerrados: ${p.charAt(0).toLowerCase()}${p.slice(1)}`) : undefined;
+};
+const delCiclo = (ctx: ReadingContext) => periodoDe(ctx.monthKey, ctx.monthKey);
+const capitalizar = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
+
 // ---- Movimientos › Todos: el flujo ----------------------------------------------------
 
 function CashRouteReading({ ctx }: { ctx: ReadingContext }) {
@@ -239,7 +279,7 @@ function CashRouteReading({ ctx }: { ctx: ReadingContext }) {
   const grain = window.grain === "day" ? "día" : "ciclo";
   return (
     <>
-      <ChartPanel className="reading-wide" title={horizon === "month" ? "Saldo y gasto del ciclo mensual" : "Ingresos y gastos"} conclusion={conclusion}
+      <ChartPanel className="reading-wide" title={horizon === "month" ? "Saldo y gasto del ciclo mensual" : "Ingresos y gastos"} periodo={horizon === "month" ? delCiclo(ctx) : undefined} conclusion={conclusion}
         action={<TrendRangeControl value={horizon} onChange={setHorizon} />}
         note={<>{/* El botón en su propio renglón: con sus 44 px de toque metido en
           la frase, estiraba la línea y abría un hueco en medio de la nota. */}
@@ -252,7 +292,7 @@ function CashRouteReading({ ctx }: { ctx: ReadingContext }) {
               description={conclusion} />
           : <LineDuo unit={ctx.unit} a={points.map((p) => p.income)} b={points.map((p) => p.expense)} labels={points.map((p) => p.month)} aLabel="Ingresos" bLabel="Gastos" />}
       </ChartPanel>
-      <ChartPanel title={horizon === "month" ? "Margen acumulado del ciclo mensual" : "Margen acumulado"}
+      <ChartPanel title={horizon === "month" ? "Margen acumulado del ciclo mensual" : "Margen acumulado"} periodo={horizon === "month" ? delCiclo(ctx) : undefined}
         conclusion={points.length ? `El margen ${horizon === "month" ? "del ciclo" : `de ${span}`} es de ${margin >= 0 ? "" : "−"}${m(Math.round(Math.abs(margin) * 100))}.` : "Sin movimientos en el periodo."}>
         <AreaChart unit={ctx.unit} values={cumulative} labels={points.map((p) => p.month)} label={horizon === "month" ? "Saldo acumulado por día" : "Margen acumulado"}
           color={margin < 0 ? "var(--color-data-outflow)" : "var(--color-data-inicio)"} curve={horizon === "month" ? "step" : "smooth"} />
@@ -278,7 +318,7 @@ function MarginReadings({ ctx }: { ctx: ReadingContext }) {
   const lastRate = lastWhere(history, (p) => p.marginPercent != null);
   return (
     <>
-      <ChartPanel title="Margen por ciclo mensual" conclusion={known.length === 1 && best
+      <ChartPanel title="Margen por ciclo mensual" periodo={periodoDeFilas(history)} conclusion={known.length === 1 && best
         /* Con un solo ciclo, «positivo en 1 de 1 ciclos» y «el mayor» no dicen nada:
            se dice el margen de ese ciclo. */
         ? `En ${cycleName(best.month)}, el único ciclo completo, el margen fue ${best.marginMinor! >= 0 ? "de" : "negativo:"} ${m(best.marginMinor!)}.`
@@ -287,7 +327,7 @@ function MarginReadings({ ctx }: { ctx: ReadingContext }) {
         <MarginHistoryChart unit={ctx.unit} values={history.map((p) => p.marginMinor == null ? null : p.marginMinor / 100)} labels={history.map((p) => monthLabelShort(p.month))}
           incomeLabels={history.map((p) => p.incomeMinor == null ? "—" : m(p.incomeMinor))} expenseLabels={history.map((p) => p.expenseMinor == null ? "—" : m(p.expenseMinor))} />
       </ChartPanel>
-      <ChartPanel title="Margen sobre el ingreso" conclusion={lastRate ? `En ${cycleName(lastRate.month)}, el margen fue el ${lastRate.marginPercent}% del ingreso.` : "Hace falta un ciclo completo con ingresos."}
+      <ChartPanel title="Margen sobre el ingreso" periodo={periodoDeFilas(history)} conclusion={lastRate ? `En ${cycleName(lastRate.month)}, el margen fue el ${lastRate.marginPercent}% del ingreso.` : "Hace falta un ciclo completo con ingresos."}
         note="Sólo ciclos completos con ingreso.">
         <MarginRateChart values={history.map((p) => p.marginPercent)} labels={history.map((p) => monthLabelShort(p.month))} />
       </ChartPanel>
@@ -298,9 +338,11 @@ function MarginReadings({ ctx }: { ctx: ReadingContext }) {
 function WeeklyFlowReading({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
   const weeks = weeklyCashFlowProfile(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today);
+  // Los mismos ciclos que promedia el gráfico: cerrados y con movimientos en esta moneda.
+  const cerrados = observedCompletedCycles(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today).map((c) => c.month);
   const peak = weeks.reduce<(typeof weeks)[number] | undefined>((top, w) => (!top || w.averageExpenseMinor > top.averageExpenseMinor ? w : top), undefined);
   return (
-    <ChartPanel title="Ingresos y gastos por semana del ciclo" conclusion={peak && peak.averageExpenseMinor > 0 ? `La semana ${peak.weekIndex + 1} del ciclo es la de más gasto: ${m(peak.averageExpenseMinor)} en promedio.` : "Hace falta un ciclo completo con movimientos."}
+    <ChartPanel title="Ingresos y gastos por semana del ciclo" periodo={periodoCerrados(cerrados)} conclusion={peak && peak.averageExpenseMinor > 0 ? `La semana ${peak.weekIndex + 1} del ciclo es la de más gasto: ${m(peak.averageExpenseMinor)} en promedio.` : "Hace falta un ciclo completo con movimientos."}
       note="Promedio de ciclos completos. La semana 5 reúne los días después del 28.">
       <BarDuo unit={ctx.unit} a={weeks.map((w) => w.averageIncomeMinor / 100)} b={weeks.map((w) => w.averageExpenseMinor / 100)} labels={weeks.map((w) => `S${w.weekIndex + 1}`)}
         aLabel="Ingreso promedio" bLabel="Gasto promedio" aColor="var(--color-data-income)" bColor="var(--color-data-outflow)" aClass="lg-weekly-income" bClass="lg-weekly-expense" />
@@ -321,7 +363,7 @@ function CompositionReading({ ctx }: { ctx: ReadingContext }) {
   const total = sorted.reduce((s, x) => s + x.value, 0);
   const top = sorted[0];
   return (
-    <ChartPanel title="Gasto por categoría" conclusion={top && total > 0 ? `${top.label} representa el ${pct((top.value / total) * 100)} del gasto del ciclo.` : "Sin gastos en este ciclo."}>
+    <ChartPanel title="Gasto por categoría" periodo={delCiclo(ctx)} conclusion={top && total > 0 ? `${top.label} representa el ${pct((top.value / total) * 100)} del gasto del ciclo.` : "Sin gastos en este ciclo."}>
       <DonutKit label="En qué se fue este ciclo" segments={segments} />
     </ChartPanel>
   );
@@ -329,13 +371,21 @@ function CompositionReading({ ctx }: { ctx: ReadingContext }) {
 
 function ConcentrationReading({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
-  const rows = categoryConcentration(ctx.doc, ctx.monthKey, 6, ctx.cur);
+  const v = ventanaDeCiclos(ctx.doc, ctx.monthKey, 6);
+  const rows = categoryConcentration(ctx.doc, ctx.monthKey, v.ciclos, ctx.cur);
   const names = new Map(ctx.categories.map((c) => [c.id, c.name]));
   const colors = new Map(ctx.categories.map((c) => [c.id, c.color]));
   const named = rows.filter((r) => r.categoryId !== "__other__").length;
   const k = Math.min(3, named);
+  /* Con el ciclo elegido sin gastos, lo dice primero: lo de abajo es de los anteriores. */
+  const elegidoVacio = v.ciclos > 1 && k > 0 && categoryConcentration(ctx.doc, ctx.monthKey, 1, ctx.cur).length === 0;
+  const enCurso = financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1).endDate >= ctx.today;
+  const aviso = elegidoVacio ? `${capitalizar(monthName(ctx.monthKey))} ${enCurso ? "aún no tiene" : "no tiene"} gastos. ` : "";
+  const delTramo = v.ciclos === 1 ? "del ciclo"
+    : elegidoVacio ? (v.ciclos === 2 ? "del ciclo anterior" : `de los ${v.ciclos - 1} ciclos anteriores`)
+    : `de estos ${v.ciclos} ciclos`;
   return (
-    <ChartPanel title="Concentración del gasto" conclusion={!k ? "Sin gasto en 6 ciclos." : k === rows.length ? `Todo tu gasto de 6 ciclos está en ${k === 1 ? "una categoría" : `${k} categorías`}.` : `${k === 1 ? "Tu primera categoría suma" : `Tus ${k} primeras categorías suman`} el ${pct(rows[k - 1].cumulativePercent)} del gasto de 6 ciclos.`}
+    <ChartPanel title="Concentración del gasto" periodo={v.periodo} conclusion={!k ? (v.ciclos === 1 ? "Sin gastos en este ciclo." : `Sin gastos en ${v.ciclos} ciclos.`) : aviso + (k === rows.length ? `Todo tu gasto ${delTramo} está en ${k === 1 ? "una categoría" : `${k} categorías`}.` : `${k === 1 ? "Tu primera categoría suma" : `Tus ${k} primeras categorías suman`} el ${pct(rows[k - 1].cumulativePercent)} del gasto ${delTramo}.`)}
       note="De mayor a menor. «Otros» agrupa el resto.">
       <CategoryConcentrationChart shares={rows.map((r) => r.sharePercent)} cumulative={rows.map((r) => r.cumulativePercent)}
         labels={rows.map((r) => r.categoryId === "__other__" ? "Otros" : names.get(r.categoryId) ?? "Categoría")} amountLabels={rows.map((r) => m(r.amountMinor))}
@@ -345,11 +395,11 @@ function ConcentrationReading({ ctx }: { ctx: ReadingContext }) {
 }
 
 function FixedVariableReading({ ctx }: { ctx: ReadingContext }) {
-  const rows = monthlyExpenseStructure(ctx.doc, ctx.monthKey, 6, ctx.cur);
+  const rows = sinceFirstRecord(ctx.doc, monthlyExpenseStructure(ctx.doc, ctx.monthKey, 6, ctx.cur));
   const last = lastWhere(rows, (r) => r.fixedMinor + r.flexibleMinor > 0);
   const total = last ? last.fixedMinor + last.flexibleMinor : 0;
   return (
-    <ChartPanel title="Gastos fijos y variables" conclusion={!last ? "Sin gastos en 6 ciclos." : last.fixedMinor === 0 ? `En ${cycleName(last.month)} todo tu gasto fue variable.` : last.flexibleMinor === 0 ? `En ${cycleName(last.month)} todo tu gasto fue fijo.` : `En ${cycleName(last.month)}, el ${pct((last.fixedMinor / total) * 100)} fue gasto fijo y el ${pct((last.flexibleMinor / total) * 100)}, variable.`}
+    <ChartPanel title="Gastos fijos y variables" periodo={periodoDeFilas(rows)} conclusion={!last ? `Sin gastos en ${cyclesLabel(rows.length)}.` : last.fixedMinor === 0 ? `En ${cycleName(last.month)} todo tu gasto fue variable.` : last.flexibleMinor === 0 ? `En ${cycleName(last.month)} todo tu gasto fue fijo.` : `En ${cycleName(last.month)}, el ${pct((last.fixedMinor / total) * 100)} fue gasto fijo y el ${pct((last.flexibleMinor / total) * 100)}, variable.`}
       note="El alto de cada barra es el gasto del ciclo.">
       <StackedBarDuo unit={ctx.unit} a={rows.map((r) => r.fixedMinor / 100)} b={rows.map((r) => r.flexibleMinor / 100)} labels={rows.map((r) => monthLabelShort(r.month))} />
     </ChartPanel>
@@ -361,7 +411,7 @@ function DeviationReading({ ctx }: { ctx: ReadingContext }) {
   const rows = sinceFirstRecord(ctx.doc, monthlySpendingDeviation(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today));
   const far = rows.filter((r) => r.deviationMinor != null).reduce<(typeof rows)[number] | undefined>((top, r) => (!top || Math.abs(r.deviationMinor!) > Math.abs(top.deviationMinor!) ? r : top), undefined);
   return (
-    <ChartPanel title="Desviación del gasto por ciclo mensual" conclusion={far && far.deviationMinor ? `${cycleDetail(ctx.doc, far.month).split(" · ")[0]} fue el más alejado: ${m(Math.abs(far.deviationMinor))} ${far.deviationMinor > 0 ? "por encima" : "por debajo"} de tu promedio.` : rows.filter((r) => r.deviationMinor != null).length >= 2 ? "Tus ciclos completos gastaron lo mismo que su promedio." : "Hacen falta al menos dos ciclos completos con gasto."}
+    <ChartPanel title="Desviación del gasto por ciclo mensual" periodo={periodoDeFilas(rows)} conclusion={far && far.deviationMinor ? `${cycleDetail(ctx.doc, far.month).split(" · ")[0]} fue el más alejado: ${m(Math.abs(far.deviationMinor))} ${far.deviationMinor > 0 ? "por encima" : "por debajo"} de tu promedio.` : rows.filter((r) => r.deviationMinor != null).length >= 2 ? "Tus ciclos completos gastaron lo mismo que su promedio." : "Hacen falta al menos dos ciclos completos con gasto."}
       note="Sobre cero, el gasto del ciclo superó el promedio; bajo cero, quedó por debajo.">
       <SpendingDeviationChart unit={ctx.unit} values={rows.map((r) => r.deviationMinor == null ? null : r.deviationMinor / 100)} labels={rows.map((r) => monthLabelShort(r.month))} />
     </ChartPanel>
@@ -371,11 +421,12 @@ function DeviationReading({ ctx }: { ctx: ReadingContext }) {
 function PressureReading({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
   const cells = spendingPressureMatrix(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today);
+  const cerrados = observedCompletedCycles(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today).map((c) => c.month);
   const byWeek = [0, 1, 2, 3, 4].map((w) => cells.filter((c) => c.weekIndex === w).reduce((s, c) => s + c.amountMinor, 0));
   const peak = byWeek.indexOf(Math.max(...byWeek));
   const observed = cells[0]?.observedMonths ?? 0;
   return (
-    <ChartPanel title="Gasto por semana del ciclo" conclusion={observed && byWeek[peak] > 0 ? `La semana ${peak + 1} del ciclo concentra más gasto, en ${observed} ${observed === 1 ? "ciclo observado" : "ciclos observados"}.` : "Hace falta un ciclo completo con gastos."}
+    <ChartPanel title="Gasto por semana del ciclo" periodo={periodoCerrados(cerrados)} conclusion={observed && byWeek[peak] > 0 ? `La semana ${peak + 1} del ciclo concentra más gasto, en ${observed} ${observed === 1 ? "ciclo observado" : "ciclos observados"}.` : "Hace falta un ciclo completo con gastos."}
       note="S1–S5 son semanas de tu ciclo; L–D, días de la semana.">
       <SpendingPressureHeatmap observedMonths={observed} cells={cells.map((c) => ({ ...c, value: c.amountMinor / 100, amountLabel: m(c.amountMinor) }))} />
     </ChartPanel>
@@ -384,11 +435,12 @@ function PressureReading({ ctx }: { ctx: ReadingContext }) {
 
 function SpendingDaysReading({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
-  const rows = spendingDayConcentration(ctx.doc, ctx.monthKey, 6, ctx.cur, 7, ctx.today);
+  const v = ventanaDeCiclos(ctx.doc, ctx.monthKey, 6);
+  const rows = spendingDayConcentration(ctx.doc, ctx.monthKey, v.ciclos, ctx.cur, 7, ctx.today);
   const days = rows.filter((r) => r.date !== "__other__");
   const top = days[0];
   return (
-    <ChartPanel title="Días de mayor gasto" conclusion={days.length >= 2 && top ? `El ${dayMonthLabel(top.date)} fue tu día de más gasto en 6 ciclos: ${m(top.amountMinor)}, el ${pct(top.sharePercent)} del total.` : "Con menos de dos días de gasto no hay días que comparar."}>
+    <ChartPanel title="Días de mayor gasto" periodo={v.periodo} conclusion={days.length >= 2 && top ? `El ${dayMonthLabel(top.date)} fue tu día de más gasto en ${cyclesLabel(v.ciclos)}: ${m(top.amountMinor)}, el ${pct(top.sharePercent)} del total.` : "Con menos de dos días de gasto no hay días que comparar."}>
       <CategoryConcentrationChart shares={rows.map((r) => r.sharePercent)} cumulative={rows.map((r) => r.cumulativePercent)}
         labels={rows.map((r) => r.date === "__other__" ? "Otros días" : dayMonthLabel(r.date))} amountLabels={rows.map((r) => m(r.amountMinor))}
         caption="Concentración del gasto por fecha" itemLabel="Fecha" description="Participación y participación acumulada del gasto por fecha." />
@@ -404,7 +456,7 @@ function HourReading({ ctx }: { ctx: ReadingContext }) {
   return (
     /* «Se concentra» compara franjas: con una sola franja con gasto —un solo
        gasto con hora, por ejemplo— no hay concentración que afirmar. */
-    <ChartPanel title="Gasto por franja horaria" conclusion={!any ? "Ningún gasto de este ciclo tiene hora anotada; la hora es opcional al registrar."
+    <ChartPanel title="Gasto por franja horaria" periodo={delCiclo(ctx)} conclusion={!any ? "Ningún gasto de este ciclo tiene hora anotada; la hora es opcional al registrar."
       : bands.filter((b) => b > 0).length === 1 ? `Todo el gasto con hora cayó entre las ${String(peak * 3).padStart(2, "0")}:00 y las ${String(peak * 3 + 3).padStart(2, "0")}:00.`
       : `El gasto se concentra entre las ${String(peak * 3).padStart(2, "0")}:00 y las ${String(peak * 3 + 3).padStart(2, "0")}:00.`}>
       <BarChart unit={ctx.unit} values={bands.map((b) => b / 100)} labels={bands.map((_, i) => `${String(i * 3).padStart(2, "0")}h`)} highlight={any ? peak : undefined} label="Gasto por franja horaria" color="var(--color-data-outflow)"
@@ -422,7 +474,7 @@ function MediumReading({ ctx }: { ctx: ReadingContext }) {
   const refunds = Math.abs(rows.filter((r) => r.amountMinor < 0).reduce((s, r) => s + r.amountMinor, 0));
   const lead = positive[0];
   return (
-    <ChartPanel title="Gasto por medio de pago" conclusion={lead && total > 0 ? `${mediumKeyLabel(lead.key, lead.label)} representa el ${pct((lead.amountMinor / total) * 100)} del gasto del ciclo.` : "Sin gastos en este ciclo."}
+    <ChartPanel title="Gasto por medio de pago" periodo={delCiclo(ctx)} conclusion={lead && total > 0 ? `${mediumKeyLabel(lead.key, lead.label)} representa el ${pct((lead.amountMinor / total) * 100)} del gasto del ciclo.` : "Sin gastos en este ciclo."}
       note={refunds > 0 ? `Devoluciones descontadas: ${m(refunds)}.` : undefined}>
       <DonutKit label="Gasto por medio de pago" segments={positive.map((r, i) => ({ label: mediumKeyLabel(r.key, r.label), value: r.amountMinor / 100, color: KIT_MEDIUM_CHART_COLORS[i % KIT_MEDIUM_CHART_COLORS.length] }))} />
     </ChartPanel>
@@ -456,7 +508,7 @@ function RepeatedReading({ ctx }: { ctx: ReadingContext }) {
   const groupName = groupId ? ctx.doc.categoryGroups.find((group) => group.id === groupId)?.name : undefined;
   return (
     <>
-      <ChartPanel title="Lo que más se repite" conclusion={top
+      <ChartPanel title="Lo que más se repite" periodo={delCiclo(ctx)} conclusion={top
         ? `En el ciclo de ${monthName(ctx.monthKey)}, «${top.label}» se repitió ${top.count} veces: ${m(top.totalMinor)} en total.`
         : "Aún no hay gastos que se repitan en este ciclo."}
         note="Gastos variables con el mismo nombre, dos veces o más en el ciclo.">
@@ -464,7 +516,7 @@ function RepeatedReading({ ctx }: { ctx: ReadingContext }) {
           texts={{ frame: "Los gastos que más se repiten en el ciclo, con cuántas veces y su total.", caption: "Lo que más se repite", cols: ["Gasto", "Veces", "Monto típico y categoría", "Total"], empty: "Aún no hay gastos que se repitan en este ciclo." }} />
       </ChartPanel>
       {pair.length === 2 && pair[0].count > 0 && (
-        <ChartPanel title={`${groupName ?? "El grupo de lo más repetido"} por semana`}
+        <ChartPanel title={`${groupName ?? "El grupo de lo más repetido"} por semana`} periodo={delCiclo(ctx)}
           conclusion={`En el ciclo: ${pair.map((p) => `${p.category.name} ${p.count} ${p.count === 1 ? "vez" : "veces"} (${m(p.total)})`).join(" y ")}.`}
           note="Cada semana cuenta 7 días desde el inicio del ciclo.">
           <BarDuo unit={ctx.unit} a={weeks.map((week) => (week.byCategory[pair[0].category.id]?.totalMinor ?? 0) / 100)} b={weeks.map((week) => (week.byCategory[pair[1].category.id]?.totalMinor ?? 0) / 100)}
@@ -496,11 +548,11 @@ function PurchaseReadings({ ctx }: { ctx: ReadingContext }) {
   const refunds = rows.reduce((s, r) => s + (r.observed ? r.refundMinor : 0), 0);
   return (
     <>
-      <ChartPanel title="Compras y días con gasto" conclusion={last ? `En ${cycleName(last.month)} hiciste ${last.purchaseCount} ${last.purchaseCount === 1 ? "compra" : "compras"} en ${last.activeDays} ${last.activeDays === 1 ? "día" : "días"}.` : "Aún no hay compras registradas."}>
+      <ChartPanel title="Compras y días con gasto" periodo={periodoDeFilas(rows)} conclusion={last ? `En ${cycleName(last.month)} hiciste ${last.purchaseCount} ${last.purchaseCount === 1 ? "compra" : "compras"} en ${last.activeDays} ${last.activeDays === 1 ? "día" : "días"}.` : "Aún no hay compras registradas."}>
         <BarDuo a={rows.map((r) => obs(r, r.purchaseCount))} b={rows.map((r) => obs(r, r.activeDays))} labels={labels} aLabel="Compras" bLabel="Días con gasto" unit=""
           aColor="var(--color-data-outflow)" bColor="var(--color-data-leisure)" aClass="lg-weekly-expense" bClass="lg-fixed" />
       </ChartPanel>
-      <ChartPanel title="Compra mediana y promedio" conclusion={last ? (last.purchaseCount === 1 ? `En ${cycleName(last.month)} hubo una sola compra, de ${m(last.medianPurchaseMinor)}.` : `En ${cycleName(last.month)} la compra típica fue de ${m(last.medianPurchaseMinor)}; el promedio, ${m(last.averagePurchaseMinor)}.`) : "Aún no hay compras registradas."}
+      <ChartPanel title="Compra mediana y promedio" periodo={periodoDeFilas(rows)} conclusion={last ? (last.purchaseCount === 1 ? `En ${cycleName(last.month)} hubo una sola compra, de ${m(last.medianPurchaseMinor)}.` : `En ${cycleName(last.month)} la compra típica fue de ${m(last.medianPurchaseMinor)}; el promedio, ${m(last.averagePurchaseMinor)}.`) : "Aún no hay compras registradas."}
         note="La mediana deja la mitad de las compras por debajo y la mitad por encima; el promedio sube con las compras grandes.">
         <BarDuo unit={ctx.unit} a={rows.map((r) => obs(r, r.averagePurchaseMinor / 100))} b={rows.map((r) => obs(r, r.medianPurchaseMinor / 100))} labels={labels} aLabel="Promedio" bLabel="Mediana"
           aColor="var(--color-data-outflow)" bColor="var(--color-data-inicio)" aClass="lg-weekly-expense" bClass="lg-plan" />
@@ -509,12 +561,12 @@ function PurchaseReadings({ ctx }: { ctx: ReadingContext }) {
           muchas cosas»): sin ellas el gráfico repetía las compras junto a una
           serie vacía. No se retira: aparece el ciclo en que haya una. */}
       {refunds > 0 && (
-        <ChartPanel title="Compras y devoluciones" conclusion={`Se registraron devoluciones por ${m(refunds)} en ${cyclesLabel(rows.length)}.`}>
+        <ChartPanel title="Compras y devoluciones" periodo={periodoDeFilas(rows)} conclusion={`Se registraron devoluciones por ${m(refunds)} en ${cyclesLabel(rows.length)}.`}>
           <BarDuo unit={ctx.unit} a={rows.map((r) => obs(r, r.grossPurchaseMinor / 100))} b={rows.map((r) => obs(r, r.refundMinor / 100))} labels={labels} aLabel="Compras" bLabel="Devuelto"
             aColor="var(--color-data-outflow)" bColor="var(--color-data-income)" aClass="lg-weekly-expense" bClass="lg-weekly-income" />
         </ChartPanel>
       )}
-      <ChartPanel title="Compras de mayor monto" conclusion={topPurchases.length === 0 ? "Aún no hay compras registradas en este ciclo."
+      <ChartPanel title="Compras de mayor monto" periodo={delCiclo(ctx)} conclusion={topPurchases.length === 0 ? "Aún no hay compras registradas en este ciclo."
           : topPurchases.length === 1 ? `En ${cycleName(ctx.monthKey)} hubo una sola compra: ${topPurchases[0].label}, ${m(Math.round(topPurchases[0].amount * 100))}.`
           : `La compra más alta del ciclo de ${monthName(ctx.monthKey)} fue ${topPurchases[0].label} (${topPurchases[0].category}), ${m(Math.round(topPurchases[0].amount * 100))}.${purchasesInCycle.length >= 3 && p90Minor < Math.round(topPurchases[0].amount * 100) ? ` 9 de cada 10 compras costaron ${m(p90Minor)} o menos.` : ""}`}
         note="Las cinco compras más altas del ciclo, de mayor a menor.">
@@ -535,6 +587,7 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
   const habitual = structure.reduce((s, p) => s + p.habitualMinor, 0);
   const extra = structure.reduce((s, p) => s + p.extraordinaryMinor, 0);
   const timing = incomeTimingProfile(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today);
+  const cerrados = ciclosCerrados(ctx.doc, ctx.monthKey, 6, ctx.today);
   const half = timing.find((p) => p.cumulativePercent >= 50);
   /* Lo fijo (lo que llegó confirmando un ingreso fijo) y lo variable, por
      ciclo. Las clases de inglés fueron el 22 % del ciclo y no se leían en
@@ -545,25 +598,25 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
   const variableDetail = (thisCycle?.variableBySource ?? []).slice(0, 3).map((part) => `${sourceName.get(part.sourceId) ?? "Otra fuente"} ${m(part.amountMinor)}`).join(", ");
   return (
     <>
-      <ChartPanel title="Ingresos fijos y variables" conclusion={cycleIncome > 0
+      <ChartPanel title="Ingresos fijos y variables" periodo={periodoDeFilas(fixedVariable)} conclusion={cycleIncome > 0
         ? `En este ciclo, ${m(thisCycle!.fixedMinor)} fijo y ${m(thisCycle!.variableMinor)} variable (${pct((thisCycle!.variableMinor / cycleIncome) * 100)})${variableDetail ? `: ${variableDetail}` : ""}.`
         : "Aún no hay ingresos en este ciclo."}
         note="Fijo es lo que llegó como un ingreso fijo que declaraste; lo demás es variable.">
         <StackedBarDuo unit={ctx.unit} a={fixedVariable.map((p) => p.fixedMinor / 100)} b={fixedVariable.map((p) => p.variableMinor / 100)} labels={fixedVariable.map((p) => monthLabelShort(p.month))}
           aLabel="Fijo" bLabel="Variable" aColor="var(--color-data-income)" bColor="var(--color-data-leisure)" aClass="lg-habitual" bClass="lg-extraordinary" />
       </ChartPanel>
-      <ChartPanel title="Ingresos por fuente" conclusion={topSource ? `${sourceName.get(topSource.sourceId) ?? "Tu fuente principal"} aporta el ${pct(topSource.sharePercent)} de tus ingresos de ${cyclesLabel(structure.length)}.` : "Aún no hay ingresos registrados."}>
+      <ChartPanel title="Ingresos por fuente" periodo={periodoDeFilas(structure)} conclusion={topSource ? `${sourceName.get(topSource.sourceId) ?? "Tu fuente principal"} aporta el ${pct(topSource.sharePercent)} de tus ingresos de ${cyclesLabel(structure.length)}.` : "Aún no hay ingresos registrados."}>
         <CategoryConcentrationChart shares={sources.map((s) => s.sharePercent)} cumulative={sources.map((s) => s.cumulativePercent)}
           labels={sources.map((s) => s.sourceId === "__other__" ? "Otros" : sourceName.get(s.sourceId) ?? "Fuente")} amountLabels={sources.map((s) => m(s.amountMinor))}
           colors={sources.map(() => "var(--color-data-income)")}
           caption="Concentración por fuente de ingreso" itemLabel="Fuente" description="Participación y participación acumulada del ingreso por fuente." shareLabel="Parte del ingreso" />
       </ChartPanel>
-      <ChartPanel title="Ingresos habituales y extraordinarios" conclusion={habitual + extra > 0 ? `En ${cyclesLabel(structure.length)}, el ${pct((habitual / (habitual + extra)) * 100)} de tus ingresos fue habitual.` : "Aún no hay ingresos registrados."}
+      <ChartPanel title="Ingresos habituales y extraordinarios" periodo={periodoDeFilas(structure)} conclusion={habitual + extra > 0 ? `En ${cyclesLabel(structure.length)}, el ${pct((habitual / (habitual + extra)) * 100)} de tus ingresos fue habitual.` : "Aún no hay ingresos registrados."}
         note="«Extraordinario» es sólo lo que marcaste así.">
         <StackedBarDuo unit={ctx.unit} a={structure.map((p) => p.habitualMinor / 100)} b={structure.map((p) => p.extraordinaryMinor / 100)} labels={structure.map((p) => monthLabelShort(p.month))}
           aLabel="Habitual" bLabel="Extraordinario" aColor="var(--color-data-income)" bColor="var(--color-data-leisure)" aClass="lg-habitual" bClass="lg-extraordinary" />
       </ChartPanel>
-      <ChartPanel title="Ingresos acumulados en el ciclo" conclusion={half ? `Al día ${half.cycleDay} del ciclo ya se recibió la mitad de los ingresos.` : "Hace falta un ciclo completo con ingresos."}
+      <ChartPanel title="Ingresos acumulados en el ciclo" periodo={periodoCerrados(cerrados)} conclusion={half ? `Al día ${half.cycleDay} del ciclo ya se recibió la mitad de los ingresos.` : "Hace falta un ciclo completo con ingresos."}
         note="El día 1 es el inicio de tu ciclo.">
         <IncomeTimingChart values={timing.map((p) => p.cumulativePercent)} labels={timing.map((p) => `Día ${p.cycleDay}`)} amountLabels={timing.map((p) => m(p.incomeMinor))} />
       </ChartPanel>
@@ -698,27 +751,27 @@ export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
     <div className="readings">
       <Group ctx={ctx} title={ctx.shared ? "Evolución de la cuenta común" : "Evolución del saldo"}>
         {!ctx.shared && (
-          <ChartPanel className="reading-wide" title="Patrimonio neto" conclusion={seen.length > 1 ? `Tu patrimonio ${worthDelta >= 0 ? "subió" : "bajó"} ${m(Math.abs(worthDelta))} en ${seen.length - 1} ${seen.length - 1 === 1 ? "ciclo" : "ciclos"}.` : "Hace falta más de un ciclo registrado."}>
+          <ChartPanel className="reading-wide" title="Patrimonio neto" periodo={periodoDeFilas(worth)} conclusion={seen.length > 1 ? `Tu patrimonio ${worthDelta >= 0 ? "subió" : "bajó"} ${m(Math.abs(worthDelta))} en ${seen.length - 1} ${seen.length - 1 === 1 ? "ciclo" : "ciclos"}.` : "Hace falta más de un ciclo registrado."}>
             <NetWorthHistoryChart unit={ctx.unit} holdings={worth.map((p) => p.observed ? p.holdingsMinor / 100 : null)} debt={worth.map((p) => p.observed ? p.debtMinor / 100 : null)}
               netWorth={worth.map((p) => p.observed ? p.netWorthMinor / 100 : null)} labels={worth.map((p) => monthLabelShort(p.month))} shared={ctx.shared} />
           </ChartPanel>
         )}
-        <ChartPanel title="Meses de gasto cubiertos" conclusion={nowCoverage == null ? "Aún sin ciclos completos con gasto." : `Tu saldo cubre ${nowCoverage.toLocaleString("es-PE", { maximumFractionDigits: 1 })} ${Math.round(nowCoverage * 10) === 10 ? "mes" : "meses"} de gasto al ritmo reciente.`}
+        <ChartPanel title="Meses de gasto cubiertos" periodo={periodoDeFilas(coverage)} conclusion={nowCoverage == null ? "Aún sin ciclos completos con gasto." : `Tu saldo cubre ${nowCoverage.toLocaleString("es-PE", { maximumFractionDigits: 1 })} ${Math.round(nowCoverage * 10) === 10 ? "mes" : "meses"} de gasto al ritmo reciente.`}
           note="Cuánto duraría el saldo en cuentas al ritmo de gasto reciente. No fija una meta.">
           <CoverageHistoryChart values={coverage.map((p) => p.coverageMonths)} labels={coverage.map((p) => monthLabelShort(p.month))} />
         </ChartPanel>
-        <ChartPanel title="Saldo mínimo por ciclo mensual" conclusion={lowest ? `Tu punto más bajo fue ${m(lowest.minimumMinor)}, en ${cycleName(lowest.month)}.` : "Aún no hay ciclos con cuentas."}>
+        <ChartPanel title="Saldo mínimo por ciclo mensual" periodo={periodoDeFilas(low)} conclusion={lowest ? `Tu punto más bajo fue ${m(lowest.minimumMinor)}, en ${cycleName(lowest.month)}.` : "Aún no hay ciclos con cuentas."}>
           <AreaChart unit={ctx.unit} values={low.map((p) => obs(p, p.minimumMinor / 100))} labels={labels} label="Saldo mínimo" color="var(--color-data-inicio)" curve="step" />
         </ChartPanel>
-        <ChartPanel title="Saldo inicial frente al mínimo" conclusion={lastLow ? `En ${cycleName(lastLow.month)} empezaste con ${m(lastLow.openingMinor)} y bajaste hasta ${m(lastLow.minimumMinor)}.` : "Aún no hay ciclos con cuentas."}>
+        <ChartPanel title="Saldo inicial frente al mínimo" periodo={periodoDeFilas(low)} conclusion={lastLow ? `En ${cycleName(lastLow.month)} empezaste con ${m(lastLow.openingMinor)} y bajaste hasta ${m(lastLow.minimumMinor)}.` : "Aún no hay ciclos con cuentas."}>
           <BarDuo unit={ctx.unit} a={low.map((p) => obs(p, p.openingMinor / 100))} b={low.map((p) => obs(p, p.minimumMinor / 100))} labels={labels} aLabel="Al empezar" bLabel="Lo más bajo"
             aColor="var(--color-data-income)" bColor="var(--color-data-inicio)" aClass="lg-weekly-income" bClass="lg-plan" />
         </ChartPanel>
-        <ChartPanel title="Caída máxima del saldo" conclusion={deepest && deepest.maxDrawdownMinor > 0 ? `La caída más grande dentro de un ciclo fue de ${m(deepest.maxDrawdownMinor)}, en ${cycleName(deepest.month)}.` : "Sin caídas registradas."}
+        <ChartPanel title="Caída máxima del saldo" periodo={periodoDeFilas(low)} conclusion={deepest && deepest.maxDrawdownMinor > 0 ? `La caída más grande dentro de un ciclo fue de ${m(deepest.maxDrawdownMinor)}, en ${cycleName(deepest.month)}.` : "Sin caídas registradas."}
           note="La mayor bajada desde un saldo alto hasta uno posterior, dentro del mismo ciclo.">
           <BarChart unit={ctx.unit} values={low.map((p) => obs(p, p.maxDrawdownMinor / 100))} labels={labels} label="Caída máxima" color="var(--color-data-outflow)" />
         </ChartPanel>
-        <ChartPanel title="Días bajo el saldo inicial" conclusion={lastLow ? `En ${cycleName(lastLow.month)} pasaste ${lastLow.daysBelowOpening} ${lastLow.daysBelowOpening === 1 ? "día" : "días"} por debajo de tu saldo inicial${lastLow.negativeDays ? `, ${lastLow.negativeDays} en negativo` : ""}.` : "Aún no hay ciclos con cuentas."}>
+        <ChartPanel title="Días bajo el saldo inicial" periodo={periodoDeFilas(low)} conclusion={lastLow ? `En ${cycleName(lastLow.month)} pasaste ${lastLow.daysBelowOpening} ${lastLow.daysBelowOpening === 1 ? "día" : "días"} por debajo de tu saldo inicial${lastLow.negativeDays ? `, ${lastLow.negativeDays} en negativo` : ""}.` : "Aún no hay ciclos con cuentas."}>
           <BarDuo a={low.map((p) => obs(p, p.daysBelowOpening))} b={low.map((p) => obs(p, p.negativeDays))} labels={labels} aLabel="Bajo el inicial" bLabel="En negativo" unit=""
             aColor="var(--color-data-leisure)" bColor="var(--color-data-outflow)" aClass="lg-fixed" bClass="lg-weekly-expense" />
         </ChartPanel>
@@ -788,7 +841,7 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
     <div className="readings">
       <Group ctx={ctx} title="Seguimiento del presupuesto">
         {groups.length > 0 && (
-          <ChartPanel title="Gasto frente a presupuesto" conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "ya pasó su presupuesto" : "ya pasaron su presupuesto"}.` : "Todos los grupos van dentro de su presupuesto."}>
+          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "ya pasó su presupuesto" : "ya pasaron su presupuesto"}.` : "Todos los grupos van dentro de su presupuesto."}>
             <BarDuo unit={simboloDeMoneda(ctx.base)} a={groups.map((g) => g.usedMinor / 100)} b={groups.map((g) => g.budgetMinor / 100)} labels={groups.map((g) => groupName.get(g.id) ?? "Grupo")} aLabel="Gastado" bLabel="Presupuesto" />
           </ChartPanel>
         )}
@@ -804,7 +857,7 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
           monthlyTotal={formatMoney(fixedTotal, ctx.cur)}
           annualTotal={formatMoney(fixedTotal * 12, ctx.cur)}
         />
-        <ChartPanel title="Gastos fijos frente a ingresos" conclusion={lastBurden ? `En ${cycleName(lastBurden.month)}, tus gastos fijos fueron el ${lastBurden.burdenPercent}% de tus ingresos.` : "Hacen falta ciclos completos con ingresos."}>
+        <ChartPanel title="Gastos fijos frente a ingresos" periodo={periodoDeFilas(burden)} conclusion={lastBurden ? `En ${cycleName(lastBurden.month)}, tus gastos fijos fueron el ${lastBurden.burdenPercent}% de tus ingresos.` : "Hacen falta ciclos completos con ingresos."}>
           <CommitmentBurdenChart values={burden.map((p) => p.burdenPercent)} labels={burden.map((p) => monthLabelShort(p.month))}
             fixedLabels={burden.map((p) => p.fixedMinor == null ? "—" : m(p.fixedMinor))} incomeLabels={burden.map((p) => p.incomeMinor == null ? "—" : m(p.incomeMinor))} />
         </ChartPanel>

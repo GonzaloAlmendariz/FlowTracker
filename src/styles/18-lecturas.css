@@ -98,3 +98,6 @@
      para que las dos TARJETAS empiecen a la misma altura. */
   :root:is([data-material], :not([data-material])) .house-cycle > .house-abono:has(+ .house-section) { margin-top: calc(36px + var(--space-2)); }
 }
+
+/* Qué ciclos lee la tarjeta, sobre su conclusión (2026-12-13). */
+.reading-periodo { margin: 0 0 var(--space-1); color: var(--color-ink-muted); font: var(--text-foot) var(--font-display); }
