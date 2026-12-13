@@ -238,7 +238,10 @@ export const cycleDayDetail = (doc: ProfileDocument, view: PersonalCycleView, da
   const cardName = (id?: string) => doc.creditCards.find((card) => card.id === id)?.name;
   const isMine = (ref: { kind: string; id: string; profileId?: string }) => ref.profileId == null || ref.profileId === doc.profileId;
   const refName = (ref: { kind: string; id: string; profileId?: string }) =>
-    !isMine(ref) ? "la cuenta común" : ref.kind === "card" ? cardName(ref.id) ?? "tarjeta" : accountName(ref.id) ?? "cuenta";
+    !isMine(ref) ? "la cuenta común"
+      : ref.kind === "card" ? cardName(ref.id) ?? "tarjeta"
+      : ref.kind === "loan" ? (doc.loans ?? []).find((loan) => loan.id === ref.id)?.name ?? "préstamo"
+      : accountName(ref.id) ?? "cuenta";
   const categoryName = (id?: string) => doc.categories.find((category) => category.id === id)?.name;
 
   const rows: CycleDayRow[] = [];
