@@ -1236,7 +1236,8 @@ export default function App() {
                   onEdit: (movementId) => { const tx = transactions.find((candidate) => candidate.id === movementId); if (tx) editMovement(tx); },
                   onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
                 }} />}
-              renderTask={(scopeKey) => <Home lens="gasto" scopeKey={scopeKey} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
+              transactions={queryState === "empty" ? [] : transactions} onEdit={editMovement} onDelete={deleteMovement}
+              renderTask={(scopeKey) => <Home lens="gasto" scopeKey={scopeKey} hideRecent={scopeKey === "all"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
             {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
             {route === "plan" && isSharedProfile && (

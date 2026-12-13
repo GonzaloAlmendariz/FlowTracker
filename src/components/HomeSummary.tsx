@@ -39,6 +39,8 @@ import type { KnownCashEvent } from "../data/selectors";
 import { PersonalCycleTop, type HomeHouseActions, type SimulateGroup } from "./PersonalCycle";
 import { personalCycleView } from "../data/personalCycle";
 import { CardDebtSheet } from "./CardDebtSheet";
+import { CashNowCard, RecentMovesPanel } from "./CashNow";
+import type { DisplayTx } from "../state/display";
 
 const BASE = "PEN";
 
@@ -147,7 +149,7 @@ export function ScopeChips({ options, value, onChange }: { options: ScopeOption[
 
 // ---- el resumen ------------------------------------------------------------------
 
-export function HomeSummary({ doc, monthKey, onNavigate, outlookEvents, planGroups, renderTask, resolver }: {
+export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups, renderTask, resolver, transactions, onEdit, onDelete }: {
   doc: ProfileDocument;
   monthKey: string;
   categories: DisplayCategory[];
@@ -163,6 +165,11 @@ export function HomeSummary({ doc, monthKey, onNavigate, outlookEvents, planGrou
   renderTask?: (scopeKey: string) => ReactNode;
   /** Lo que pide una acción hoy («Por resolver»), sólo con «Todas». */
   resolver?: ReactNode;
+  /** Todos los movimientos, del más nuevo al más viejo: «Últimos movimientos»
+   *  de arriba no se corta en el ciclo. Sin esta prop no se muestra. */
+  transactions?: DisplayTx[];
+  onEdit?: (transaction: DisplayTx) => void;
+  onDelete?: (id: string) => boolean;
 }) {
   const today = todayISO();
   const [key, setKey] = useState("all");
@@ -292,7 +299,12 @@ export function HomeSummary({ doc, monthKey, onNavigate, outlookEvents, planGrou
             distribución): primero lo gastable hasta el sueldo, luego lo que
             pide una acción hoy, y el tablero del ciclo debajo. El patrimonio y
             «ingresos frente a gastos» viven en Análisis. */}
-        {cycleView && <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
+        {/* Primero cuánto tienes hoy y qué se movió último (Gonzalo,
+            2026-12-13, opción A): la proyección responde otra pregunta. */}
+        <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />
+        {transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
+          onSeeAll={() => onNavigate("movimientos", "todos")} onAdd={() => onAdd("expense")} />}
+                {cycleView && <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
           cuotas={{
             cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
             freeMonthlyMinor: outlook?.salaryCycle?.freeMinor
