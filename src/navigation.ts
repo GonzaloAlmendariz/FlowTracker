@@ -5,15 +5,17 @@ export type RouteId = "overview" | "movimientos" | "plan" | "tarjetas" | "cuenta
  * en el panel del avatar. `analisis` sigue siendo una ruta, pero ya no es un
  * destino: sus lecturas se reparten entre Inicio y los detalles (fase F7), y
  * mientras tanto se llega desde Inicio y desde Exportar. */
-/* Análisis vuelve a la barra (Gonzalo, 2026-12-12: «en el perfil personal
-   la barra debería tener un botón con el análisis; no hay forma de llegar»). */
-export const BAR_DESTINATIONS: readonly RouteId[] = ["overview", "movimientos", "plan", "tarjetas", "analisis"];
+/* Análisis volvió a la barra el 2026-12-12 porque no había forma de llegar.
+   El 2026-12-13 Gonzalo eligió «4 pestañas»: la barra vuelve a Inicio,
+   Movimientos, Plan y Deudas, y Análisis vive en el panel lateral (grupo
+   Ordenar) y en el riel de escritorio, así sigue teniendo camino. */
+export const BAR_DESTINATIONS: readonly RouteId[] = ["overview", "movimientos", "plan", "tarjetas"];
 /** El panel del avatar: lo ocasional. Casa y Exportar se agregan en la carcasa
  *  porque no son rutas de este perfil (Casa cambia de espacio; Exportar abre
  *  el reporte). */
 /* Categorías es su propia sección (Gonzalo, 2026-09-26): como pestaña de
    Ajustes cortaba la franja en el teléfono, y es lo que arma el plan. */
-export const DRAWER_DESTINATIONS: readonly RouteId[] = ["cuentas", "categorias", "settings"];
+export const DRAWER_DESTINATIONS: readonly RouteId[] = ["analisis", "cuentas", "categorias", "settings"];
 
 /** Casa existe como ruta sólo mientras el perfil activo es compartido; desde un
  *  perfil personal se llega cambiando de espacio en el panel del avatar. */

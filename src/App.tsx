@@ -1148,6 +1148,7 @@ export default function App() {
         drawerRoute("plan", liveCount(doc.savingsGoals) ? plural(liveCount(doc.savingsGoals), "meta", "metas") : "Aparta para algo", "metas", "Metas", IconWallet)
       ] },
       { title: "Ordenar", items: [
+        drawerRoute("analisis", "Tendencias y proyección", undefined, "Análisis", IconReports),
         drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "grupo", "grupos")} · ${plural(liveCount(doc.categories), "categoría", "categorías")}`, undefined, "Categorías", IconFilter),
         drawerRoute("plan", `${plural(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense").length, "gasto", "gastos")} · ${plural(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "income").length, "ingreso", "ingresos")}`, "fijos", "Gastos e ingresos fijos", IconRecurring),
         { key: "buscar", label: "Buscar movimientos", detail: "Por nombre, monto o categoría", icon: IconSearch, onSelect: openSearch }
