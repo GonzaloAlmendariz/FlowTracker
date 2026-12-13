@@ -130,13 +130,20 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
   );
 }
 
+/** La fecha de una fila del recorrido. Un atrasado dice también de cuándo es:
+ *  con sólo «Atrasado», dos meses sin pagar del mismo fijo («Diplomado UX»,
+ *  «Diplomado UX») se leían como la misma fila repetida (revisión, 12-dic). */
+export function pathDateLabel(row: Pick<PathRow, "date" | "overdue" | "dueOn">, today: string): string[] {
+  if (row.overdue) return ["Atrasado", dayMonthLabel(row.dueOn ?? row.date)];
+  return [row.date === today ? "Hoy" : dayMonthLabel(row.date)];
+}
+
 /** «¿Cuánto me falta de verdad?» (Gonzalo, 2026-12-12). Lo que tienes hoy,
  *  y cada cosa con fecha hasta el día antes del sueldo, en orden, hasta el
  *  resultado. Es la misma cuenta que la cifra de arriba, escrita entera. */
 function MoneyPath({ view, house, onDeclare, onTakeOut }: { view: PersonalCycleView; house?: HomeHouseActions; onDeclare: (part: CuotaPart) => void; onTakeOut: (row: PathRow) => void }) {
   const m = (minor: number) => formatMoney(minor, view.currency);
   const end = view.path.reduce((sum, row) => sum + row.sign * row.amountMinor, view.openingMinor);
-  const dateOf = (row: PathRow) => (row.date === view.today ? "Hoy" : dayMonthLabel(row.date));
   return (
     <div className="money-path">
       <span className="house-eyebrow">Tu plata hasta el sueldo</span>
@@ -148,7 +155,7 @@ function MoneyPath({ view, house, onDeclare, onTakeOut }: { view: PersonalCycleV
         </li>
         {view.path.map((row) => (
           <li key={row.id} className={`money-path-row ${row.sign > 0 ? "is-in" : "is-out"} ${row.kind === "back" ? "is-back" : ""}`.trim()}>
-            <span className="money-path-date">{row.overdue ? "Atrasado" : dateOf(row)}</span>
+            <span className="money-path-date">{pathDateLabel(row, view.today).map((part, index) => index ? <small key={index}>{part}</small> : part)}</span>
             <span className="money-path-label">{row.kind === "back" ? row.label.replace(/ te devuelve .*$/, " te devuelve") : row.label}</span>
             <b className="money-path-amount">{row.sign > 0 ? "+" : "−"}{m(row.amountMinor)}</b>
             {row.kind === "back" && (

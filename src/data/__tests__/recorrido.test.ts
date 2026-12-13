@@ -76,3 +76,16 @@ describe("el recorrido de tu plata hasta el sueldo", () => {
     expect(rows.find((row) => row.id === "ref")?.sign).toBe(1);
   });
 });
+
+describe("los atrasados del recorrido", () => {
+  /* Un fijo sin pagar dos meses salía dos veces como «Atrasado · Diplomado»,
+     igual las dos: entran hoy, pero cada uno dice cuándo vencía, en orden. */
+  it("dicen cuándo vencían y van del más antiguo al más nuevo", () => {
+    const base = doc(false);
+    const conAtraso = { ...base, recurringRules: [...base.recurringRules,
+      { id: "dip", label: "Diplomado", type: "expense", amountMinor: 42000, cadence: "monthly", dueDay: 5, categoryId: "tel", accountId: "bcp", paymentMethod: "debit", behavior: "fixed", startDate: "2026-11-01", updatedAt: now }] } as unknown as ProfileDocument;
+    const view = personalCycleView(conAtraso, paydayOutlook(conAtraso, "2026-12-12", "PEN"));
+    const dip = view.path.filter((row) => row.label === "Diplomado");
+    expect(dip.map((row) => [row.date, row.overdue, row.dueOn])).toEqual([["2026-12-12", true, "2026-11-05"], ["2026-12-12", true, "2026-12-05"]]);
+  });
+});
