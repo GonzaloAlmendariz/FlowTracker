@@ -7,9 +7,9 @@ import { Block, DetailSheet, ProgressRow, type FigureReference } from "./TaskPri
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { todayISO } from "../data/dates";
+import { compareISO, todayISO } from "../data/dates";
 import { dateLabel } from "../state/display";
-import { loanReading } from "../data/selectors";
+import { loanDisbursement, loanReading } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { ProfileDocument } from "../data/model";
 import { IconAdd, IconDebt, IconDelete } from "../visual-kit/icons";
@@ -21,6 +21,10 @@ import { ProgressTrack } from "./ProgressTrack";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { withDate } from "../data/format";
+
+/* La opción de «no entró a ninguna cuenta»: un préstamo antiguo cuyo dinero ya
+   está en tus saldos, o uno que pagó algo directamente (un auto, una casa). */
+const NO_ACCOUNT = "ninguna";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T) => r.deletedAt == null && !r.archived;
 
@@ -107,14 +111,14 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
         </div>
       </DomainPanel>
 
-      <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm onDone={() => setAdding(false)} /></DetailSheet>
+      <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm doc={doc} onDone={() => setAdding(false)} /></DetailSheet>
 
       <DetailSheet open={Boolean(open)} onClose={close}
         title={!open ? "" : screen?.step === "pagar" ? `Pagar ${open.loan.name}` : screen?.step === "editar" ? `Editar ${open.loan.name}` : open.loan.name}>
         {open && screen?.step === "pagar" && <LoanPaymentForm doc={doc} loan={open.loan} onDone={close} />}
-        {open && screen?.step === "editar" && <LoanForm loan={open.loan} onDone={() => setScreen({ id: open.loan.id, step: "detalle" })} />}
+        {open && screen?.step === "editar" && <LoanForm doc={doc} loan={open.loan} onDone={() => setScreen({ id: open.loan.id, step: "detalle" })} />}
         {open && (screen?.step === "detalle" || screen?.step === "retirar") && (
-          <LoanDetail loan={open.loan} reading={open.reading} confirming={screen.step === "retirar"}
+          <LoanDetail doc={doc} loan={open.loan} reading={open.reading} confirming={screen.step === "retirar"}
             onPay={() => setScreen({ id: open.loan.id, step: "pagar" })}
             onEdit={() => setScreen({ id: open.loan.id, step: "editar" })}
             onRemove={() => setScreen({ id: open.loan.id, step: "retirar" })}
@@ -126,11 +130,13 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
   );
 }
 
-function LoanDetail({ loan, reading, confirming, onPay, onEdit, onRemove, onCancelRemove, onRemoved }: {
-  loan: LoanOf; reading: LoanReadingOf; confirming: boolean;
+function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onRemove, onCancelRemove, onRemoved }: {
+  doc: ProfileDocument; loan: LoanOf; reading: LoanReadingOf; confirming: boolean;
   onPay: () => void; onEdit: () => void; onRemove: () => void; onCancelRemove: () => void; onRemoved: () => void;
 }) {
   const percent = Math.round(reading.progress * 100);
+  const received = loanDisbursement(doc, loan.id);
+  const receivedIn = received ? doc.accounts.find((account) => account.id === received.to.id)?.name : undefined;
   return (
     <section className="loan-detail">
       <ProgressTrack label={`Avance de ${loan.name}`} percent={percent} color={colorVar(loan.colorRole)} valueText={`${percent}% pagado`} />
@@ -146,6 +152,10 @@ function LoanDetail({ loan, reading, confirming, onPay, onEdit, onRemove, onCanc
         )}
         {reading.annualRatePercent != null && <div><dt>Tasa</dt><dd>{reading.annualRatePercent}% anual (TEA)</dd></div>}
         <div><dt>Pagado</dt><dd>{formatMoney(reading.paidMinor, loan.currency)}</dd></div>
+        {received && loan.openingBalanceMinor > (received.amountToMinor ?? received.amountMinor) && (
+          <div><dt>Devuelves de más</dt><dd>{formatMoney(loan.openingBalanceMinor - (received.amountToMinor ?? received.amountMinor), loan.currency)}</dd></div>
+        )}
+        {received && <div><dt>Lo recibiste en</dt><dd>{receivedIn ?? "Una cuenta retirada"} · {formatMoney(received.amountToMinor ?? received.amountMinor, loan.currency)}</dd></div>}
         {loan.lenderName && <div><dt>Prestamista</dt><dd>{loan.lenderName}</dd></div>}
       </dl>
       {confirming ? (
@@ -232,8 +242,15 @@ function LoanPaymentForm({ doc, loan, onDone }: { doc: ProfileDocument; loan: No
   );
 }
 
-function LoanForm({ loan, onDone }: { loan?: LoanOf; onDone: () => void }) {
+export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: LoanOf; onDone: () => void }) {
   const formId = useId();
+  /* Dónde entró el dinero. Al crear se elige siempre —sin opción marcada—,
+     porque antes el préstamo se guardaba sin preguntarlo y la plata no subía
+     a ninguna cuenta. Al editar se ve lo que ya tiene, y un préstamo guardado
+     sin cuenta se corrige aquí mismo. */
+  const disbursement = loan ? loanDisbursement(doc, loan.id) : undefined;
+  const [receivedIn, setReceivedIn] = useState(disbursement?.to.id ?? (loan ? NO_ACCOUNT : ""));
+  const [receivedAmount, setReceivedAmount] = useState(disbursement ? ((disbursement.amountToMinor ?? disbursement.amountMinor) / 100).toFixed(2) : "");
   const [name, setName] = useState(loan?.name ?? "");
   const [lender, setLender] = useState(loan?.lenderName ?? "");
   const [currency, setCurrency] = useState(loan?.currency ?? "PEN");
@@ -241,18 +258,47 @@ function LoanForm({ loan, onDone }: { loan?: LoanOf; onDone: () => void }) {
   const [installment, setInstallment] = useState(loan ? (loan.installmentMinor / 100).toFixed(2) : "");
   const [dueDay, setDueDay] = useState(String(loan?.dueDay ?? 10));
   const [rate, setRate] = useState(loan?.annualRatePercent != null ? String(loan.annualRatePercent) : "");
+  /* El costo se anota de UNA de dos maneras (Gonzalo, 2026-12-13: «a veces no
+     tengo el interés, solo el monto que voy a tener que devolver»): con la
+     tasa, o con el total a devolver. Nunca las dos, porque el interés se
+     sumaría encima de un total que ya lo trae. Un préstamo con tasa abre en
+     «La tasa»; uno sin ella, y uno nuevo, en «El total a devolver». */
+  const [costBy, setCostBy] = useState<"total" | "rate">(loan?.annualRatePercent != null ? "rate" : "total");
   const [openingAsOf, setOpeningAsOf] = useState(loan?.openingAsOf ?? todayISO());
-  const [errors, setErrors] = useState<{ name?: string; balance?: string; installment?: string; dueDay?: string; rate?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; balance?: string; receivedIn?: string; receivedAmount?: string; installment?: string; dueDay?: string; rate?: string }>({});
+  /* La cuenta que ya recibió el dinero sigue en la lista aunque se haya
+     archivado: el desembolso pasado no tiene por qué moverse. */
+  const keptAccount = disbursement && !accountViews(doc).some((account) => account.id === disbursement.to.id)
+    ? doc.accounts.find((account) => account.id === disbursement.to.id && account.currency === currency)
+    : undefined;
+  const currencyAccounts = [
+    ...accountViews(doc).filter((account) => account.currency === currency),
+    ...(keptAccount ? [{ id: keptAccount.id, name: `${keptAccount.name} (archivada)`, emoji: keptAccount.emoji }] : [])
+  ];
+  const receivesIntoAccount = receivedIn !== "" && receivedIn !== NO_ACCOUNT;
+  /* Lo que se devuelve de más, a la vista mientras se llena: es el costo del
+     préstamo cuando no hay tasa que lo diga. */
+  const typedBalance = parseMoneyToMinor(balance || "0", currency);
+  const typedReceived = receivedAmount.trim() ? parseMoneyToMinor(receivedAmount, currency) : typedBalance;
+  const extraMinor = typedBalance != null && typedReceived != null ? typedBalance - typedReceived : null;
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const balanceMinor = parseMoneyToMinor(balance || "0", currency);
     const installmentMinor = parseMoneyToMinor(installment || "0", currency);
     const day = Number(dueDay);
-    const ratePercent = rate.trim() ? Number(rate.replace(",", ".")) : undefined;
+    const ratePercent = costBy === "rate" && rate.trim() ? Number(rate.replace(",", ".")) : undefined;
+    const receivedMinor = receivedAmount.trim() ? parseMoneyToMinor(receivedAmount, currency) : balanceMinor;
     const next = {
       name: name.trim() ? undefined : "Escribe un nombre para el préstamo.",
-      balance: balanceMinor != null && balanceMinor > 0 ? undefined : "Ingresa el saldo pendiente actual.",
+      balance: balanceMinor != null && balanceMinor > 0 ? undefined : costBy === "total" ? "Ingresa el total que vas a devolver." : "Ingresa el saldo pendiente actual.",
+      receivedIn: receivedIn === "" ? "Elige la cuenta donde entró el dinero, o «No entró a ninguna cuenta»."
+        : receivesIntoAccount && !currencyAccounts.some((account) => account.id === receivedIn) ? `Elige una cuenta en ${currency}.`
+        : undefined,
+      receivedAmount: !receivesIntoAccount ? undefined
+        : receivedMinor == null || receivedMinor <= 0 ? "Ingresa un monto mayor que cero."
+        : balanceMinor != null && receivedMinor > balanceMinor && compareISO(disbursement?.date ?? openingAsOf, openingAsOf) >= 0 ? (costBy === "total" ? "Lo que te prestaron no puede ser más de lo que vas a devolver." : "Lo que recibiste no puede ser más de lo que debes.")
+        : undefined,
       installment: installmentMinor != null && installmentMinor >= 0 ? undefined : "Ingresa una cuota válida.",
       dueDay: Number.isInteger(day) && day >= 1 && day <= 28 ? undefined : "Usa un día del 1 al 28.",
       rate: ratePercent == null || (Number.isFinite(ratePercent) && ratePercent >= 0) ? undefined : "Ingresa una tasa anual válida."
@@ -272,12 +318,13 @@ function LoanForm({ loan, onDone }: { loan?: LoanOf; onDone: () => void }) {
       annualRatePercent: ratePercent,
       installmentMinor: installmentMinor ?? 0,
       dueDay: day
-    });
+    }, receivesIntoAccount ? { accountId: receivedIn, amountMinor: receivedMinor ?? 0 } : null);
     if (!saved) {
-      setErrors({ name: store.getSnapshot().notice?.message ?? "No se pudo guardar el préstamo." });
+      const message = store.getSnapshot().notice?.message ?? "No se pudo guardar el préstamo.";
+      setErrors(receivesIntoAccount ? { receivedIn: message } : { name: message });
       return;
     }
-    setName(""); setLender(""); setBalance(""); setInstallment(""); setRate(""); setErrors({}); onDone();
+    setName(""); setLender(""); setBalance(""); setInstallment(""); setRate(""); setReceivedIn(""); setReceivedAmount(""); setErrors({}); onDone();
   };
 
   return (
@@ -292,13 +339,62 @@ function LoanForm({ loan, onDone }: { loan?: LoanOf; onDone: () => void }) {
         <span>Moneda</span>
         <Select value={currency} onChange={setCurrency} ariaLabel="Moneda del préstamo" options={[{ value: "PEN", label: "Soles (PEN)" }, { value: "USD", label: "Dólares (USD)" }]} />
       </label>
+      <div className="field">
+        <span id={`${formId}-cost-label`}>¿Qué sabes del costo?</span>
+        <div className="scope-chips" role="radiogroup" aria-labelledby={`${formId}-cost-label`}>
+          {([["total", "El total a devolver"], ["rate", "La tasa"]] as const).map(([key, label]) => (
+            <button key={key} type="button" role="radio" aria-checked={costBy === key} className={`scope-chip ${costBy === key ? "is-on" : ""}`.trim()}
+              onClick={() => { setCostBy(key); setErrors((c) => ({ ...c, balance: undefined, rate: undefined })); }}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       <label className={`field ${errors.balance ? "is-error" : ""}`}>
-        <span>{loan ? "Saldo pendiente a la fecha de abajo" : "Saldo pendiente hoy"}</span>
+        <span>{costBy === "total"
+          ? (loan ? "Lo que falta devolver a la fecha de abajo" : "Total a devolver")
+          : (loan ? "Saldo pendiente a la fecha de abajo" : "Saldo pendiente hoy")}</span>
         <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
           <input inputMode="decimal" value={balance} onChange={(e) => { setBalance(e.target.value); setErrors((c) => ({ ...c, balance: undefined })); }} placeholder="0.00" aria-label="Saldo pendiente del préstamo" aria-invalid={Boolean(errors.balance)} aria-describedby={errors.balance ? `${formId}-balance-error` : undefined} />
         </span>
         <FieldError id={`${formId}-balance-error`}>{errors.balance}</FieldError>
       </label>
+      {costBy === "rate" && (
+        <label className={`field ${errors.rate ? "is-error" : ""}`}>
+          <span>Tasa anual (TEA) <small>opcional</small></span>
+          <span className="input-affix">
+            <input inputMode="decimal" value={rate} onChange={(e) => { setRate(e.target.value); setErrors((c) => ({ ...c, rate: undefined })); }} placeholder="14.5" aria-label="Tasa efectiva anual del préstamo" aria-invalid={Boolean(errors.rate)} aria-describedby={errors.rate ? `${formId}-rate-error` : undefined} />
+            <b>%</b>
+          </span>
+          <FieldError id={`${formId}-rate-error`}>{errors.rate}</FieldError>
+        </label>
+      )}
+      <label className={`field ${errors.receivedIn ? "is-error" : ""}`}>
+        <span>¿Dónde recibiste el dinero?</span>
+        <Select
+          value={receivedIn}
+          onChange={(value) => { setReceivedIn(value); setErrors((c) => ({ ...c, receivedIn: undefined })); }}
+          ariaLabel="Cuenta donde recibiste el dinero del préstamo"
+          placeholder="Elige una cuenta"
+          invalid={Boolean(errors.receivedIn)}
+          describedBy={errors.receivedIn ? `${formId}-received-in-error` : undefined}
+          options={[
+            ...currencyAccounts.map((account) => ({ value: account.id, label: account.name, emoji: account.emoji })),
+            { value: NO_ACCOUNT, label: "No entró a ninguna cuenta" }
+          ]}
+        />
+        <FieldError id={`${formId}-received-in-error`}>{errors.receivedIn}</FieldError>
+      </label>
+      {receivesIntoAccount && (
+        <label className={`field ${errors.receivedAmount ? "is-error" : ""}`}>
+          <span>{costBy === "total" ? "Te prestaron" : <>Monto que recibiste <small>si es distinto del saldo</small></>}</span>
+          <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
+            <input inputMode="decimal" value={receivedAmount} onChange={(e) => { setReceivedAmount(e.target.value); setErrors((c) => ({ ...c, receivedAmount: undefined })); }} placeholder={balance || "0.00"} aria-label="Monto que recibiste del préstamo" aria-invalid={Boolean(errors.receivedAmount)} aria-describedby={errors.receivedAmount ? `${formId}-received-amount-error` : undefined} />
+          </span>
+          {extraMinor != null && extraMinor > 0 && <small className="field-hint">{`Devuelves ${formatMoney(extraMinor, currency)} más de lo que te prestaron.`}</small>}
+          <FieldError id={`${formId}-received-amount-error`}>{errors.receivedAmount}</FieldError>
+        </label>
+      )}
       <label className={`field ${errors.installment ? "is-error" : ""}`}>
         <span>Cuota mensual</span>
         <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
@@ -310,14 +406,6 @@ function LoanForm({ loan, onDone }: { loan?: LoanOf; onDone: () => void }) {
         <span>Día de pago</span>
         <input inputMode="numeric" value={dueDay} onChange={(e) => { setDueDay(e.target.value); setErrors((c) => ({ ...c, dueDay: undefined })); }} aria-label="Día de pago del préstamo" aria-invalid={Boolean(errors.dueDay)} aria-describedby={errors.dueDay ? `${formId}-dueday-error` : undefined} />
         <FieldError id={`${formId}-dueday-error`}>{errors.dueDay}</FieldError>
-      </label>
-      <label className={`field ${errors.rate ? "is-error" : ""}`}>
-        <span>Tasa anual (TEA) <small>opcional</small></span>
-        <span className="input-affix">
-          <input inputMode="decimal" value={rate} onChange={(e) => { setRate(e.target.value); setErrors((c) => ({ ...c, rate: undefined })); }} placeholder="14.5" aria-label="Tasa efectiva anual del préstamo" aria-invalid={Boolean(errors.rate)} aria-describedby={errors.rate ? `${formId}-rate-error` : undefined} />
-          <b>%</b>
-        </span>
-        <FieldError id={`${formId}-rate-error`}>{errors.rate}</FieldError>
       </label>
       <div className="field">
         <span>Saldo medido el</span>

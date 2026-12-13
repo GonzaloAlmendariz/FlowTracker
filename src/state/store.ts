@@ -44,7 +44,7 @@ import {
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
@@ -2183,14 +2183,66 @@ export class FlowStore {
   }
 
   // ---- loans (ADR-0008) ----
-  upsertLoan(loan: Partial<Loan> & { name: string; currency: string; id?: string }): boolean {
+  /* `received` dice dónde entró el dinero del préstamo (su desembolso):
+     undefined lo deja como está, null lo quita, y una cuenta lo crea o lo
+     corrige. Préstamo y desembolso se guardan juntos —un solo «Deshacer»—,
+     y si el desembolso no pasa la validación no se guarda ninguno de los dos. */
+  upsertLoan(loan: Partial<Loan> & { name: string; currency: string; id?: string }, received?: { accountId: string; amountMinor: Minor } | null): boolean {
     const doc = this.snapshot.document;
     const t = now();
     const loans = doc.loans ?? [];
-    if (loan.id && loans.some((l) => l.id === loan.id)) {
-      return this.commit({ ...doc, loans: loans.map((l) => (l.id === loan.id ? { ...l, ...loan, name: loan.name.trim(), updatedAt: t } : l)) });
+    const existingLoan = loan.id ? loans.find((l) => l.id === loan.id) : undefined;
+    const saved: Loan = existingLoan
+      ? { ...existingLoan, ...loan, id: existingLoan.id, name: loan.name.trim(), updatedAt: t }
+      : this.newLoan(loan, t);
+    const withLoan: ProfileDocument = {
+      ...doc,
+      loans: existingLoan ? loans.map((l) => (l.id === saved.id ? saved : l)) : [...loans, saved]
+    };
+    const current = loanDisbursement(withLoan, saved.id);
+    if (received === null) {
+      return this.commit(current ? { ...withLoan, movements: tombstone(withLoan.movements, current.id) } : withLoan);
     }
-    const created: Loan = {
+    if (received === undefined) {
+      // Cambiar el préstamo no puede dejar inválido el desembolso que ya tenía.
+      if (current) {
+        const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...input } = current;
+        const check = validateMovement(input as MovementInput, withLoan, { movementId: current.id, preservedIds: idsQueUsa(current), enforceCurrentFunds: false });
+        if (!check.ok) return this.reject(check.errors[0]);
+      }
+      return this.commit(withLoan);
+    }
+    const input: MovementInput = {
+      kind: "transfer",
+      amountMinor: received.amountMinor,
+      date: current?.date ?? saved.openingAsOf,
+      note: current?.note ?? `Préstamo ${saved.name}`,
+      from: { kind: "loan", id: saved.id },
+      to: { kind: "account", id: received.accountId }
+    };
+    /* La cuenta de un desembolso ya guardado puede estar archivada: se
+       conserva, como al editar cualquier movimiento, para que cambiar el
+       nombre o la cuota del préstamo no obligue a mover un saldo pasado. */
+    const keep = current && current.to.id === received.accountId ? idsQueUsa(current) : undefined;
+    const check = validateMovement(input, withLoan, current ? { movementId: current.id, preservedIds: keep } : {});
+    if (!check.ok) return this.reject(check.errors[0]);
+    /* Un id FIJO por préstamo: si dos aparatos le ponen cuenta al mismo
+       préstamo antes de sincronizar, la mezcla por id se queda con uno (el más
+       reciente) en vez de guardar dos desembolsos, que el documento rechazaría
+       y dejaría el sync detenido. Uno retirado antes se revive con el mismo id. */
+    const id = current?.id ?? `mov-desembolso-${saved.id}`;
+    const previous = withLoan.movements.find((m) => m.id === id);
+    const movement = (previous
+      ? { ...previous, ...input, deletedAt: undefined, updatedAt: t }
+      : { ...input, id, createdAt: t, updatedAt: t }) as Movement;
+    return this.commit({
+      ...withLoan,
+      movements: previous ? withLoan.movements.map((m) => (m.id === id ? movement : m)) : [movement, ...withLoan.movements]
+    });
+  }
+
+  private newLoan(loan: Partial<Loan> & { name: string; currency: string; id?: string }, t: number): Loan {
+    return {
       id: loan.id ?? uid("loan"),
       name: loan.name.trim(),
       lenderName: loan.lenderName,
@@ -2206,7 +2258,6 @@ export class FlowStore {
       emoji: loan.emoji,
       updatedAt: t
     };
-    return this.commit({ ...doc, loans: [...loans, created] });
   }
 
   // Mirrors the card rule: an outstanding balance may not silently vanish from net worth.

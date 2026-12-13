@@ -1,6 +1,6 @@
 /* D15 · Lo que la validación dejaba entrar (por importación o sync) y rompía
- *   las cuentas: transferencias que SALEN de una tarjeta o un préstamo —ningún
- *   saldo las descuenta, así que creaban plata—, un monto recibido distinto
+ *   las cuentas: transferencias que SALEN de una tarjeta —ningún saldo las
+ *   descuenta, así que creaban plata; las de un préstamo, sólo su desembolso—, un monto recibido distinto
  *   del enviado en la misma moneda, cuotas con un mes imposible (daban
  *   «NaN-NaN-NaN», una cuota futura eterna) o sin tope, y días de cierre o
  *   pago fuera de 1–31.
@@ -21,9 +21,21 @@ const doc = emptyDoc({
 const errores = (input: object) => validateMovement(input as never, doc).errors;
 
 describe("validación de movimientos", () => {
-  it("una transferencia no puede salir de una tarjeta ni de un préstamo", () => {
+  it("una transferencia no puede salir de una tarjeta", () => {
     expect(errores({ kind: "transfer", amountMinor: 1_000, date: "2026-09-01", from: { kind: "card", id: "visa" }, to: { kind: "account", id: "acc" } })).not.toEqual([]);
-    expect(errores({ kind: "transfer", amountMinor: 1_000, date: "2026-09-01", from: { kind: "loan", id: "auto" }, to: { kind: "account", id: "acc" } })).not.toEqual([]);
+  });
+
+  /* 2026-12-13: el dinero de un préstamo entra a una cuenta (su desembolso),
+     pero sólo con deuda detrás: hacia una cuenta, uno por préstamo y no más
+     de lo que se debe. */
+  it("el dinero de un préstamo entra a una cuenta, sin pasar de lo que se debe", () => {
+    const desembolso = { kind: "transfer", amountMinor: 100_000, date: "2026-01-01", from: { kind: "loan", id: "auto" }, to: { kind: "account", id: "acc" } };
+    expect(errores(desembolso)).toEqual([]);
+    expect(errores({ ...desembolso, amountMinor: 100_001 })).not.toEqual([]);
+    expect(errores({ ...desembolso, to: { kind: "card", id: "visa" } })).not.toEqual([]);
+    const conUno = { ...doc, movements: [{ ...desembolso, id: "d1", createdAt: 0, updatedAt: 0 }] } as never;
+    expect(validateMovement({ ...desembolso, amountMinor: 1_000 } as never, conUno).errors).not.toEqual([]);
+    expect(validateMovement({ ...desembolso, amountMinor: 1_000 } as never, conUno, { movementId: "d1" }).errors).toEqual([]);
   });
 
   it("pagar la tarjeta o el préstamo desde una cuenta sigue valiendo", () => {
