@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { frequentPaymentKeys, paymentChoices } from "../paymentChoices";
+import type { Movement } from "../../data/model";
+
+const accounts = [
+  { id: "a1", name: "Efectivo", currency: "PEN" },
+  { id: "a2", name: "Cuenta sueldo · BCP", currency: "PEN", emoji: "🏦" },
+  { id: "a3", name: "Ahorros", currency: "USD" },
+  { id: "a4", name: "Vieja", currency: "PEN", archived: true }
+];
+const cards = [{ id: "v1", name: "Visa", currency: "PEN" }, { id: "v1", name: "Visa", currency: "USD" }];
+const instruments = [
+  { value: "yape", label: "Yape", emoji: "📱", accountId: "a2" },
+  { value: "suelto", label: "Otro medio" },
+  { value: "huerfano", label: "Plin", accountId: "no-existe" }
+];
+
+describe("la fila de la forma de pago", () => {
+  it("en un gasto trae cuentas, medios con cuenta y tarjetas, sin las archivadas", () => {
+    const keys = paymentChoices({ type: "expense", accounts, cards, instruments }).map((choice) => choice.key);
+    expect(keys).toEqual(["acc:a1", "acc:a2", "acc:a3", "medio:yape", "card:v1:PEN", "card:v1:USD"]);
+  });
+  it("en un ingreso trae solo cuentas", () => {
+    const keys = paymentChoices({ type: "income", accounts, cards, instruments }).map((choice) => choice.key);
+    expect(keys).toEqual(["acc:a1", "acc:a2", "acc:a3"]);
+  });
+  it("el medio lleva la cuenta de la que sale, y la moneda solo se dice si no es soles", () => {
+    const choices = paymentChoices({ type: "expense", accounts, cards, instruments });
+    expect(choices.find((choice) => choice.key === "medio:yape")?.accountId).toBe("a2");
+    expect(choices.find((choice) => choice.key === "acc:a3")?.label).toBe("Ahorros · USD");
+    expect(choices.find((choice) => choice.key === "acc:a1")?.label).toBe("Efectivo");
+  });
+  it("las más usadas van primero y el resto guarda su orden", () => {
+    const keys = paymentChoices({ type: "expense", accounts, cards, instruments, frequent: ["medio:yape", "card:v1", "acc:a3"] }).map((choice) => choice.key);
+    expect(keys).toEqual(["medio:yape", "card:v1:PEN", "card:v1:USD", "acc:a3", "acc:a1", "acc:a2"]);
+  });
+});
+
+describe("con qué pagas más", () => {
+  const base = { createdAt: 0, amountMinor: 100, description: "x" };
+  const movements = [
+    { ...base, id: "1", kind: "expense", date: "2026-12-01", paymentMethod: "debit", accountId: "a2", instrumentId: "yape", categoryId: "c" },
+    { ...base, id: "2", kind: "expense", date: "2026-12-02", paymentMethod: "debit", accountId: "a2", instrumentId: "yape", categoryId: "c" },
+    { ...base, id: "3", kind: "expense", date: "2026-12-03", paymentMethod: "credit", cardId: "v1", categoryId: "c" },
+    { ...base, id: "4", kind: "expense", date: "2026-12-04", paymentMethod: "debit", accountId: "a1", categoryId: "c", deletedAt: 5 },
+    { ...base, id: "5", kind: "expense", date: "2026-01-01", paymentMethod: "debit", accountId: "a1", categoryId: "c" },
+    { ...base, id: "6", kind: "income", date: "2026-12-05", accountId: "a2", sourceId: "s" }
+  ] as unknown as Movement[];
+  it("cuenta los gastos vivos desde la fecha, por medio, tarjeta o cuenta", () => {
+    expect(frequentPaymentKeys(movements, "expense", "2026-08-01")).toEqual(["medio:yape", "card:v1"]);
+  });
+  it("en ingresos cuenta la cuenta a la que entró", () => {
+    expect(frequentPaymentKeys(movements, "income", "2026-08-01")).toEqual(["acc:a2"]);
+  });
+});
