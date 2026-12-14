@@ -12,6 +12,7 @@ import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
 import { SALIDA_MS, sinMovimiento } from "../lib/salida";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
+import { paymentChoices, type PaymentChoice } from "../state/paymentChoices";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -62,6 +63,8 @@ interface TransactionDialogProps {
   /** Las categorías de gasto que más usas, la primera la más usada: el registro
    *  rápido las pone a la vista bajo el monto, sin pasar por el grupo. */
   frequentCategoryIds?: string[];
+  /** Con qué pagas más (y a qué cuenta te entra más), para ordenar la fila de la forma de pago. */
+  frequentPaymentKeys?: { expense: string[]; income: string[] };
   /** Soles por dólar, para leer un gasto en dólares contra su grupo. */
   usdRate?: number;
   initialType: "income" | "expense";
@@ -156,7 +159,7 @@ export function TransactionDialog(props: TransactionDialogProps) {
   return <TransactionDialogBody {...props} />;
 }
 
-function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, frequentCategoryIds = [] }: TransactionDialogProps & { leaving?: boolean }) {
+function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, frequentCategoryIds = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { if (!open) { setConfirmingDelete(false); setConfirmandoDescartar(false); } }, [open]);
@@ -237,6 +240,9 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
      pone al día con gastos de otros días, una hora inventada sería peor que
      ninguna: al cambiar la fecha, la propuesta se va. */
   const [timeProposed, setTimeProposed] = useState(false);
+  /* La forma de pago se elige cada vez (Gonzalo, 2026-12-13: «La elijo cada
+     vez»): un movimiento nuevo no la trae puesta y no se guarda sin un toque. */
+  const [paymentChosen, setPaymentChosen] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const selectedAccountId = accounts.some((account) => account.id === accountId) ? accountId : accounts[0]?.id ?? "";
@@ -341,6 +347,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     /* Lo último con que pagaste se recuerda en este aparato. */
     const remembered = initialMovement ? null : recordarPago();
     setPaymentMethod(initialMovement?.paymentMethod ?? (remembered?.method === "credit" && cards.some((card) => card.id === remembered.id) ? "credit" : "debit"));
+    setPaymentChosen(Boolean(initialMovement));
     setShowMore(Boolean(initialMovement));
     setDescription(initialMovement?.description ?? "");
     setAmount(initialMovement ? String(initialMovement.amount) : "");
@@ -388,8 +395,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
         setPaymentMethod("credit");
         setCardId(draft.cardId);
         setCardCurrency(draft.cardCurrency ?? cards.find((card) => card.id === draft.cardId)?.currency ?? "PEN");
+        setPaymentChosen(true);
       } else if (draft.accountId && accounts.some((account) => account.id === draft.accountId)) {
         setAccountId(draft.accountId);
+        setPaymentChosen(true);
       }
       if (draft.instrumentId) setInstrumentId(draft.instrumentId);
       if (draft.behavior) setBehavior(draft.behavior);
@@ -494,6 +503,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     setCategoryId(next === "expense" && !initialMovement ? "" : nextCategoryId);
     setCategoryGroupId(groupIdForCategory(nextCategoryId) || selectableCategoryGroups[0]?.id || "");
     setCategoryTransition("none");
+    /* Lo que se eligió para un gasto no dice a qué cuenta entró un ingreso. */
+    if (!initialMovement) setPaymentChosen(false);
     setErrors({});
     setSubmissionError(null);
   };
@@ -603,9 +614,34 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     const [y, m, d] = date.split("-").map(Number);
     return new Date(y!, (m ?? 1) - 1, d ?? 1).toLocaleDateString("es-PE", { day: "numeric", month: "short", year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" });
   })();
-  const pagoCorto = paymentMethod === "credit"
-    ? selectedCard?.name ?? "Tarjeta"
-    : instruments.find((option) => option.value === instrumentId)?.label ?? accounts.find((account) => account.id === selectedAccountId)?.name ?? "Cuenta";
+  /* La fila de la forma de pago: en todo movimiento NUEVO (corto o entero),
+     gasto o ingreso. Al editar sigue el selector, que ya trae la suya. */
+  const showPaymentChoices = !initialMovement && !asContribution;
+  const choices = showPaymentChoices
+    ? paymentChoices({ type, accounts, cards, instruments, frequent: frequentPaymentKeys?.[type] })
+    : [];
+  const paymentRow = showPaymentChoices && choices.length > 0;
+  const paymentMissing = paymentRow && !paymentChosen;
+  const selectedPaymentKey = paymentMissing ? ""
+    : type === "expense" && paymentMethod === "credit" ? `card:${selectedCardId}:${selectedCardCurrency}`
+    : type === "expense" && instrumentId && choices.some((choice) => choice.key === `medio:${instrumentId}`) ? `medio:${instrumentId}`
+    : `acc:${selectedAccountId}`;
+  const choosePayment = (choice: PaymentChoice) => {
+    clearError("funding");
+    setPaymentChosen(true);
+    if (choice.kind === "card") {
+      setPaymentMethod("credit");
+      setCardId(choice.id);
+      setCardCurrency(choice.currency ?? "PEN");
+      setInstrumentId("");
+      return;
+    }
+    setPaymentMethod("debit");
+    setAccountId(choice.accountId ?? choice.id);
+    setInstrumentId(choice.kind === "medio" ? choice.id : "");
+    /* Débito sale una sola vez: un plan de cuotas elegido con tarjeta se va. */
+    setInstallmentCount(1); setInstallmentInterest(""); clearError("installments");
+  };
   const pickQuickCategory = (id: string) => {
     const groupId = groupIdForCategory(id);
     if (groupId && groupId !== activeCategoryGroupId) { setCategoryGroupId(groupId); setCategoryTransition("none"); }
@@ -707,6 +743,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     if (type === "income" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de destino.";
     if (type === "expense" && paymentMethod === "debit" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de débito.";
     if (type === "expense" && paymentMethod === "credit" && !selectedCardId) nextErrors.funding = "Elige la tarjeta de crédito.";
+    if (paymentMissing) nextErrors.funding = type === "income" ? "Elige a qué cuenta entró." : "Elige con qué pagaste.";
     if (type === "expense" && reimbursable && !forHousehold && !owedBy.trim()) nextErrors.owedBy = "Escribe a quién se lo cobras.";
     if (type === "expense" && paymentMethod === "credit" && installmentCount >= 2 && installmentInterest.trim()) {
       // Empty stays valid on purpose — that is how "sin intereses" is expressed.
@@ -715,8 +752,9 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
-      /* Un error en algo que el corto no muestra abre el formulario entero. */
-      if (nextErrors.date || nextErrors.funding) { setShowMore(true); window.requestAnimationFrame(() => focusFirstInvalid(formRef.current)); return; }
+      /* Un error en algo que el corto no muestra abre el formulario entero.
+         La forma de pago ya está a la vista en el corto. */
+      if (nextErrors.date || (nextErrors.funding && !paymentRow)) { setShowMore(true); window.requestAnimationFrame(() => focusFirstInvalid(formRef.current)); return; }
       focusFirstInvalid(formRef.current);
       return;
     }
@@ -857,7 +895,32 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               <FieldError id={`${titleId}-funding-error`}>{errors.funding}</FieldError>
             </div>
           )}
-          {type === "income" && !asContribution && (
+          {paymentRow && (
+            <div className={`field field-wide payment-choices ${errors.funding ? "is-error" : ""}`}>
+              <span id={`${titleId}-payment-label`}>{type === "income" ? "Cuenta de destino" : "Pagado con"}</span>
+              <div className="payment-choice-row" role="group" aria-labelledby={`${titleId}-payment-label`}>
+                {choices.map((choice, index) => {
+                  const on = selectedPaymentKey === choice.key;
+                  return (
+                    <button
+                      type="button"
+                      key={choice.key}
+                      className={`chip payment-choice ${on ? "is-on" : ""}`.trim()}
+                      aria-pressed={on}
+                      aria-invalid={index === 0 && errors.funding ? true : undefined}
+                      aria-describedby={errors.funding ? `${titleId}-funding-error` : undefined}
+                      onClick={() => choosePayment(choice)}
+                    >
+                      {choice.emoji && <span aria-hidden="true">{choice.emoji}</span>}
+                      <span>{choice.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <FieldError id={`${titleId}-funding-error`}>{errors.funding}</FieldError>
+            </div>
+          )}
+          {type === "income" && !asContribution && !paymentRow && (
             <div className={`field ${errors.funding ? "is-error" : ""}`}>
               <span>Cuenta de destino</span>
               <Select value={selectedAccountId} onChange={(value) => { setAccountId(value); clearError("funding"); }} ariaLabel="Cuenta de destino" options={accounts.map((o) => ({ value: o.id, label: `${o.name} · ${o.currency}`, emoji: o.emoji }))} invalid={Boolean(errors.funding)} describedBy={errors.funding ? `${titleId}-funding-error` : undefined} />
@@ -870,7 +933,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               <Select value={incomeKind} onChange={(v) => { setIncomeKind(v as IncomeKind); setIncomeKindChosen(true); }} ariaLabel="Tipo de ingreso" options={INCOME_KIND_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
             </div>
           )}
-          {type === "expense" && !short && (
+          {type === "expense" && !paymentRow && (!short || showPaymentChoices) && (
             <div className={`field ${errors.funding ? "is-error" : ""}`}>
               <span>Pagado con</span>
               <Select
@@ -944,7 +1007,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                   setInstrumentId(value);
                   const cuenta = instruments.find((opcion) => opcion.value === value)?.accountId;
                   const existe = cuenta && accounts.some((opcion) => opcion.id === cuenta);
-                  if (existe) { clearError("funding"); setPaymentMethod("debit"); setAccountId(cuenta); }
+                  if (existe) { clearError("funding"); setPaymentMethod("debit"); setAccountId(cuenta); setPaymentChosen(true); }
                 }}
                 ariaLabel="Medio de pago"
                 options={[{ value: "", label: "Sin especificar" }, ...instruments]}
@@ -1247,8 +1310,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
           )}
             {short && (
               <button type="button" className="more-details short-summary" onClick={() => setShowMore(true)} aria-expanded={false}>
-                {fechaCorta}{time ? `, ${time}` : ""} · {pagoCorto}{paymentMethod === "credit" && installmentCount >= 2 ? ` · ${installmentCount} cuotas` : ""}
-                <small>Cambiar fecha, cuenta o más detalles</small>
+                {fechaCorta}{time ? `, ${time}` : ""}{paymentMethod === "credit" && installmentCount >= 2 ? ` · ${installmentCount} cuotas` : ""}
+                <small>Cambiar fecha o más detalles</small>
               </button>
             )}
             {!initialMovement && !showMore && !short && (
