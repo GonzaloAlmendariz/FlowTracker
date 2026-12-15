@@ -21,7 +21,12 @@
     inset-block: 0;
     right: 0;
     align-items: center;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-out);
   }
+  /* El vidrio ya las escondía en reposo; Papel (sin data-material) no, y sin
+     su columna se montaban sobre el monto. Aquí se esconden en todo material. */
+  .transaction-list.is-by-day .transaction-row.actionable:not(.selectable):is(:hover, :focus-within) > .transaction-actions:not(.transaction-select) { opacity: 1; }
   .transaction-list.is-by-day .transaction-row.actionable:not(.selectable) > .signed-amount { transition: opacity var(--motion-fast) var(--ease-out); }
   .transaction-list.is-by-day .transaction-row.actionable:not(.selectable):is(:hover, :focus-within) > .signed-amount { opacity: 0; }
 }
