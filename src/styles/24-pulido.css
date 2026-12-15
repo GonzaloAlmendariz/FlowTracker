@@ -1,0 +1,122 @@
+/* Pasada de pulido en laptop, iPad y teléfono (Gonzalo, 2026-12-15: «haz una
+ * pasada de pulido visual para laptop, iPad y phone»). Cada regla sale de una
+ * captura de las 23 rutas a 1280/1440, iPad vertical y horizontal, y teléfono
+ * claro y oscuro. Solo tokens: esta hoja empieza en cero en la revisión de
+ * diseño (docs/guia-diseno.md, sección 1). */
+
+/* 1. Lista por día con ratón: los botones de editar y borrar aparecían al pasar
+ *    el puntero, pero reservaban su columna siempre, así que los montos de
+ *    Inicio › Últimos movimientos quedaban 72 px adentro del borde y no
+ *    alineaban con el total del día, que sí va al borde. Ahora el monto va al
+ *    borde y, al pasar el puntero, los botones ocupan su lugar (como el correo
+ *    cambia la fecha por las acciones). En la tabla y en pantallas táctiles no
+ *    cambia nada. */
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
+  :root .transaction-list.is-by-day .transaction-row.transaction-row.actionable:not(.selectable) {
+    position: relative;
+    grid-template-columns: var(--space-8) minmax(0, 1fr) auto;
+  }
+  .transaction-list.is-by-day .transaction-row.actionable:not(.selectable) > .transaction-actions:not(.transaction-select) {
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    align-items: center;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-out);
+  }
+  /* El vidrio ya las escondía en reposo; Papel (sin data-material) no, y sin
+     su columna se montaban sobre el monto. Aquí se esconden en todo material. */
+  .transaction-list.is-by-day .transaction-row.actionable:not(.selectable):is(:hover, :focus-within) > .transaction-actions:not(.transaction-select) { opacity: 1; }
+  .transaction-list.is-by-day .transaction-row.actionable:not(.selectable) > .signed-amount { transition: opacity var(--motion-fast) var(--ease-out); }
+  .transaction-list.is-by-day .transaction-row.actionable:not(.selectable):is(:hover, :focus-within) > .signed-amount { opacity: 0; }
+}
+
+/* 2. Movimientos en tabla: la flecha de orden reservaba su ancho a la derecha
+ *    de «Monto», así que el rótulo quedaba 12 px adentro de los montos que
+ *    encabeza. En la columna de montos la flecha va antes del rótulo. */
+.tx-head.tx-head-amount { flex-direction: row-reverse; justify-content: flex-start; }
+
+/* 3. Un panel con contenido se mide por su contenido. El mínimo de 312 px es
+ *    para que un panel VACÍO tenga presencia; aplicado a todos dejaba «Ingresos
+ *    fijos» con una sola fila y un hueco debajo, e «Inversiones y bienes» (que
+ *    vacío es una línea de texto) como una caja enorme. */
+.domain-view > .domain-panel:not(:has(.empty-state)),
+.domain-view > .domain-cols > .domain-panel:not(:has(.empty-state)) { min-height: 0; }
+
+/* 4. Una segunda vista apilada debajo de otra no llena la ventana: Cuentas
+ *    pone «Inversiones y bienes» debajo de sus cuentas, y el mínimo de 100 %
+ *    la estiraba hasta empujar «Ver en Análisis» al fondo de la pantalla con
+ *    medio alto vacío en medio. */
+.page-frame-body > .domain-view ~ .domain-view { min-height: 0; flex-shrink: 0; margin-top: var(--space-4); }
+.page-frame-body > .domain-view ~ .domain-view > .domain-panel { flex: 0 0 auto; }
+
+/* 5. Inicio en escritorio: «Cuánto podrías ahorrar» quedaba solo en la
+ *    columna izquierda con la derecha vacía. Ocupa la fila entera y reparte
+ *    adentro: el resumen a la izquierda, las metas a la derecha. */
+@media (min-width: 1180px) {
+  .home-summary.is-single > .home-summary-body > .savings-room { grid-column: 1 / -1; }
+  .home-summary.is-single > .home-summary-body > .savings-room > .savings-room-body {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: start;
+    column-gap: var(--space-5);
+  }
+  .savings-room-body > .savings-room-goals { grid-column: 2; grid-row: 1 / span 3; grid-template-columns: minmax(0, 1fr); }
+  .savings-room-body > :not(.savings-room-goals) { grid-column: 1; }
+}
+
+/* 6. Rótulo de página: a 360 px partía en dos líneas frases cortas como la de
+ *    Categorías, con la segunda línea colgando a la derecha. */
+.page-intro p { max-width: min(60ch, 50%); text-wrap: balance; }
+
+/* 7. Riel de escritorio en pantallas bajas (laptop de 800-900 px de alto):
+ *    con las nueve lecturas de Análisis abiertas, «Más» quedaba escondido
+ *    debajo del botón de añadir. Las subpestañas se aprietan a 28 px para que
+ *    se vea más del riel; si aún no cabe, el riel se desplaza como antes. */
+@media (min-width: 1101px) and (max-height: 940px) and (pointer: fine) {
+  .nav-subtab.nav-subtab { min-height: calc(var(--space-6) + var(--space-1)); }
+  .nav-item.expanded { gap: var(--space-1); }
+}
+
+/* ---- Teléfono --------------------------------------------------------- */
+@media (max-width: 560px) {
+  /* 8. «En tus cuentas hoy»: la columna del porcentaje le quitaba ancho al
+   *    nombre («Cuenta su…», «Ahorros dól…»). El porcentaje baja debajo del
+   *    monto y el nombre se lee entero. */
+  .cash-now-row { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 0; }
+  .cash-now-row > .cash-now-dot { grid-row: 1 / span 2; }
+  .cash-now-row > .cash-now-name { grid-row: 1 / span 2; }
+  .cash-now-row > strong { grid-column: 3; grid-row: 1; text-align: right; }
+  .cash-now-row > .cash-now-share { grid-column: 3; grid-row: 2; }
+
+  /* 9. Tres botones en una cabecera (Cuentas y billeteras): quedaban dos
+   *    arriba y el principal solo y corto abajo. El que sobra ocupa la fila. */
+  .panel-actions.panel-actions > :last-child:nth-child(odd):not(:first-child) { grid-column: 1 / -1; }
+
+  /* 10. Tarjetas: «Línea usada» y «Más adelante» quedaban solos en una
+   *     segunda fila de una rejilla de dos. En el teléfono cada cifra es una
+   *     fila: rótulo a la izquierda, monto a la derecha. */
+  .shared-credit-line-values,
+  .credit-figures { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .shared-credit-line-values > div,
+  .credit-figures > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: var(--space-3);
+    row-gap: 0;
+    padding-block: var(--space-2);
+  }
+  .shared-credit-line-values > div + div,
+  .credit-figures > div + div { border-top: 1px solid var(--color-line-subtle); }
+  .shared-credit-line-values > div > strong,
+  .credit-figures > div > strong { grid-column: 2; grid-row: 1; text-align: right; }
+  .shared-credit-line-values > div > small,
+  .credit-figures > div > small { grid-column: 1 / -1; }
+}
+
+/* 11. Teléfono: los filtros secundarios («Todo en PEN», «Este ciclo», las
+ *     cuentas) se veían más grandes que las pestañas de la sección que tienen
+ *     encima. Bajan al tamaño de las pestañas para que se lean como segundo
+ *     nivel. */
+@media (max-width: 760px) {
+  :root[data-material][data-material] :is(.scope-chips:not(.rule-when), .movement-chips:not(.movement-active-filters)) > :is(.scope-chip, .chip) { font-size: var(--text-foot); }
+}
