@@ -20,10 +20,15 @@ export const cardDuesInCycle = (cards: readonly CardView[], cycle: { startDate: 
   cards.flatMap((card) => card.currencyLanes.flatMap((lane) => {
     const dues: CardDue[] = [];
     if (lane.currentMinor > 0) {
-      const overdue = card.dueOfCurrent < today;
+      /* `card.overdue` es la vara de la fila de la tarjeta (`overdueStatement`):
+         con el estado vencido el 5 y el vigente ya corrido al mes siguiente,
+         mirar sólo `dueOfCurrent` dejaba la cabecera en «A pagar: S/ 0.00»
+         mientras la fila decía «venció 5 dic.» (barrido, 2026-12-17). */
+      const overdue = card.overdue || card.dueOfCurrent < today;
+      const date = card.overdue && card.overdueOn ? card.overdueOn : card.dueOfCurrent;
       // Vencido: cuenta aunque haya vencido en un ciclo anterior; lo que vence más
       // allá del fin del ciclo no es de este ciclo.
-      if (overdue || card.dueOfCurrent <= cycle.endDate) dues.push({ cardId: card.id, date: card.dueOfCurrent, currency: lane.currency, amountMinor: lane.currentMinor, overdue });
+      if (overdue || date <= cycle.endDate) dues.push({ cardId: card.id, date, currency: lane.currency, amountMinor: lane.currentMinor, overdue });
     }
     if (lane.nextMinor > 0 && card.dueOfNext >= today && card.dueOfNext >= cycle.startDate && card.dueOfNext <= cycle.endDate) {
       dues.push({ cardId: card.id, date: card.dueOfNext, currency: lane.currency, amountMinor: lane.nextMinor, overdue: false });

@@ -68,6 +68,19 @@ describe("A pagar en Deudas", () => {
     expect(pen?.totalMinor).toBeGreaterThanOrEqual(owedNow);
   });
 
+  it("la cabecera cuenta lo vencido igual que la fila de la tarjeta", () => {
+    // 17 dic.: la Visa venció el 5 sin pagarse y su estado vigente ya corrió a
+    // enero. La fila decía «venció 5 dic.» y la cabecera «A pagar: S/ 0.00».
+    const hoy = "2026-12-17";
+    const doc = demo();
+    const cards = cardViews(doc, hoy);
+    const cycle = { startDate: "2026-12-01", endDate: "2026-12-31" };
+    const dues = cardDuesInCycle(cards, cycle, hoy);
+    for (const card of cards.filter((candidate) => candidate.overdue && candidate.currencyLanes.some((lane) => lane.currentMinor > 0))) {
+      expect(dues.some((due) => due.cardId === card.id && due.overdue && due.date === card.overdueOn)).toBe(true);
+    }
+  });
+
   it("lo que vence después del fin del ciclo no es de este ciclo", () => {
     const doc = demo();
     const cards = cardViews(doc, TODAY);
