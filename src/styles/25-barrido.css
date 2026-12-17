@@ -1,0 +1,177 @@
+/* Barrido de limpieza en iPhone, iPad y PC (Gonzalo, 2026-12-17: «haz un
+ * barrido de limpieza, en iPhone, iPad y PC completo, y en PC en diversas
+ * dimensiones»). Cada regla sale de capturas de las 28 rutas en 3 iPhone,
+ * 4 iPad y 7 anchos de PC (1024 a 2560), en claro y oscuro, perfil personal y
+ * casa. Solo tokens. */
+
+/* 1. Una vista con algo debajo (el enlace «Ver en Análisis») se mide por su
+ *    contenido. Con min-height 100 % y flex-shrink 1 se encogía al alto de la
+ *    ventana mientras su contenido seguía de largo, y el enlace se pintaba
+ *    ENCIMA de las filas de Movimientos y Plan (1024, iPad, 1280 al bajar). */
+.page-frame-body > .domain-view { flex-shrink: 0; }
+.page-frame-body > .domain-view:has(~ .lecturas-link) { min-height: 0; }
+
+/* 2. Inicio en escritorio: cada fila tiene la altura de su tarjeta principal y
+ *    la vecina se desplaza por dentro, en vez de estirar a la otra con un
+ *    hueco en blanco abajo (criterio de alturas fijas y simétricas).
+ *    Fila 1: «En tus cuentas hoy» manda; «Últimos movimientos» se desplaza.
+ *    Fila 2: el gráfico del ciclo manda; «Tu plata hasta el sueldo» se desplaza. */
+@media (min-width: 1180px) {
+  .home-summary.is-single > .home-summary-body:has(> .cash-now) > .cash-now-recent {
+    contain: size;
+    contain-intrinsic-block-size: 360px;
+    display: flex;
+    flex-direction: column;
+  }
+  .home-summary.is-single > .home-summary-body:has(> .cash-now) > .cash-now-recent > .panel-body {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .home-summary.is-single > .home-summary-body:has(> .cash-now) > .cash-now-recent > .panel-body > .transaction-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    mask-image: linear-gradient(to bottom, black calc(100% - var(--space-6)), transparent);
+    padding-bottom: var(--space-4);
+  }
+
+  .home-summary.is-single > .home-summary-body:has(.personal-projection) .personal-available:has(.money-path) {
+    contain: size;
+    contain-intrinsic-block-size: 420px;
+    display: flex;
+    flex-direction: column;
+  }
+  .home-summary.is-single > .home-summary-body:has(.personal-projection) .personal-available:has(.money-path) > .money-path {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .home-summary.is-single > .home-summary-body:has(.personal-projection) .personal-available:has(.money-path) > .money-path > ol {
+    flex: 1 1 auto;
+    min-height: calc(var(--space-9) * 2);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* 3. Pantallas muy anchas (1920 a 2560): el contenido llegaba a 1 480 px y se
+ *    quedaba pegado al riel, con hasta 800 px vacíos a la derecha. Ahora la
+ *    columna se centra en el espacio que deja el riel. */
+@media (min-width: 1800px) {
+  .app-shell .main-content {
+    margin-left: max(var(--shell-nav-width), calc((100vw - var(--content-max) - var(--shell-nav-collapsed)) / 2 + var(--shell-nav-width) / 2));
+  }
+  .app-shell.rail-collapsed .main-content {
+    margin-left: max(var(--shell-nav-collapsed), calc((100vw - var(--content-max) - var(--shell-nav-collapsed)) / 2 + var(--shell-nav-collapsed) / 2));
+  }
+}
+
+/* 4. Las vistas de trabajo (Plan, Categorías, la casa) se topaban en 1 240 px
+ *    centrados dentro de una página de 1 490: el título «Plan» y «Ver en
+ *    Análisis» empezaban 30 px a la izquierda de las tarjetas. Ocupan el ancho
+ *    de la página, como el resto. */
+:root { --w-trabajo: none; }
+
+/* 5. Categorías entre 761 y 1179 (PC de 1024, iPad): una columna de 720
+ *    centrada en una página de 900, corrida respecto del título. Llena el
+ *    ancho, y desde 1000 px reparte en dos columnas como en escritorio. */
+@media (min-width: 761px) and (max-width: 1179px) {
+  .category-board { max-width: none; }
+}
+@media (min-width: 1000px) and (max-width: 1179px) {
+  .category-board {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    align-items: start;
+    align-content: start;
+  }
+  .category-board > .house-budget-tools { grid-column: 1 / -1; }
+}
+
+/* 6. iPhone SE y mini (≤ 380 px): «Movimientos» no cabía en su pestaña por
+ *    2 px y salía «Movimien…». Sin el relleno lateral y un pelo más junto,
+ *    cabe entero. */
+@media (max-width: 380px) {
+  :root[data-material][data-material] .bottom-nav.touch-nav a { padding-inline: 0; }
+  :root[data-material][data-material] .bottom-nav.touch-nav .touch-nav-label { letter-spacing: -0.02em; }
+}
+@media (max-width: 380px) {
+  /* Y el título de la página («Tu ciclo mensual») junto a «Diciembre 2026»:
+     le faltaban 4 px y se cortaba en «Tu ciclo mens…». */
+  .main-content .page-intro.page-frame-header { gap: var(--space-2); }
+  .main-content .page-intro.page-frame-header > div:first-child { flex: 1 1 auto; }
+  .main-content .page-intro.page-frame-header h1 { letter-spacing: -0.01em; }
+  /* El ícono de calendario de «Diciembre 2026» sobra: la cápsula ya dice el mes. */
+  .main-content .page-intro.page-frame-header .month-label > svg { display: none; }
+}
+
+/* 7. Movimientos en tabla con ratón: la columna de editar/borrar (76 px)
+ *    quedaba vacía a la derecha de los montos mientras «Categoría» y «Cuenta»
+ *    se cortaban en «Herramientas…» y «Crédito · Visa…». Como en la lista por
+ *    día (24-pulido §1), los botones aparecen sobre el monto al pasar el
+ *    puntero y su columna se reparte entre las otras. */
+@media (min-width: 1180px) and (hover: hover) and (pointer: fine) {
+  .tx-table-head:not(.is-selecting),
+  .transaction-list.is-table .transaction-row:not(.selectable) {
+    grid-template-columns: 64px 36px minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) 128px;
+  }
+  .transaction-list.is-table .transaction-row:not(.selectable) { position: relative; }
+  .transaction-list.is-table .transaction-row:not(.selectable) > .transaction-actions:not(.transaction-select) {
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .transaction-list.is-table .transaction-row:not(.selectable) > .signed-amount { transition: opacity 160ms ease; }
+  .transaction-list.is-table .transaction-row:not(.selectable):is(:hover, :has(:focus-visible)) > .signed-amount { opacity: 0; }
+  /* Fuera del puntero (también la fila elegida, que se ve en el panel) el monto queda a la vista. */
+  .transaction-list.is-table .transaction-row:not(.selectable):not(:hover, :has(:focus-visible)) > .transaction-actions:not(.transaction-select) { opacity: 0; }
+}
+
+/* 8. Ajustes en escritorio: la columna de lectura (880 px) quedaba pegada a
+ *    la izquierda y el subtítulo del encabezado se iba al otro extremo de la
+ *    pantalla (a 800 px de su contenido en 1680). El título, las pestañas y
+ *    los grupos comparten una columna de 880, centrada en la página. */
+@media (min-width: 1180px) {
+  .app-shell[data-domain="settings"] .main-content > .page-frame-header { max-width: var(--w-lectura); width: 100%; }
+  .app-shell[data-domain="settings"] .main-content > :is(.page-frame-header, .compact-subtabs),
+  .app-shell[data-domain="settings"] .page-frame-body > .settings-grid {
+    margin-left: max(0px, calc((100% - var(--w-lectura)) / 2));
+  }
+  /* Con barras de desplazamiento clásicas (Windows) la reserva sólo a la
+     derecha corría los grupos 8 px respecto del título. */
+  .app-shell[data-domain="settings"] .page-frame-body { scrollbar-gutter: stable both-edges; }
+}
+
+/* 9. Ajustes en el teléfono: «Tipo de cambio manual», «Cómo ver tus montos»
+ *    o «Empezar de cero» se partían en dos renglones y su explicación quedaba
+ *    en una columna de 110 px, porque el botón o el selector se quedaba al
+ *    costado. Como ya hacían los selectores de Apariencia, el control baja
+ *    debajo del texto. */
+@media (max-width: 760px) {
+  :root .setting-row:has(> :is(.button-secondary, .setting-period-select)) {
+    grid-template-columns: var(--space-8) minmax(0, 1fr);
+    padding-block: var(--space-3);
+    row-gap: var(--space-2);
+  }
+  :root .setting-row > :is(.button-secondary, .setting-period-select) { grid-column: 2 / -1; justify-self: start; }
+}
+
+/* 10. La casa › Presupuesto en escritorio: las filas de «Gastos fijos» medían
+ *     lo que su texto (250 px de una tarjeta de 450) y el interruptor quedaba
+ *     a mitad de la tarjeta, con la línea divisoria cortada. La lista es una
+ *     rejilla y `justify-content: flex-start` encogía su única columna. */
+:root:is([data-material], :not([data-material])) :is(.house-budget, .house-cycle) > .house-section > .house-card.house-list { grid-template-columns: minmax(0, 1fr); }
+
+/* 11. El rótulo del perfil en el riel («Perfil: La casa») debía alinearse a su
+ *     borde izquierdo (11-vidrio), pero la regla general, más específica por
+ *     el `a` dentro de su :is(), lo volvía a centrar y se salía del riel por
+ *     la izquierda. Igual el de Ajustes por la derecha. */
+@media (hover: hover) {
+  :root[data-material] .sidebar .sidebar-profile-switcher[data-rail-tooltip]:is(:hover, :focus-visible)::after { transform: translate(0, 0) scale(1); }
+  :root[data-material] .sidebar .sidebar-settings-nav a[data-rail-tooltip]:is(:hover, :focus-visible)::after { transform: translate(0, 0) scale(1); }
+  :root[data-material] .app-shell.rail-collapsed .sidebar :is(.sidebar-profile-switcher, .sidebar-settings-nav a)[data-rail-tooltip]:is(:hover, :focus-visible)::after { transform: translate(0, -50%) scale(1); }
+}
