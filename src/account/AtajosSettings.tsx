@@ -13,9 +13,11 @@ import { store } from "../state/useStore";
 
 const fecha = (ms: number) => new Date(ms).toLocaleString("es-PE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-export function AtajosSettings() {
-  const [estado, setEstado] = useState<EstadoBuzon | null>(null);
-  const [clave, setClave] = useState<string | null>(null);
+/** `inicial`: el estado con que se dibuja antes de preguntar al servidor; lo
+ *  usan la prueba de la pantalla y la vista previa. */
+export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; clave?: string } } = {}) {
+  const [estado, setEstado] = useState<EstadoBuzon | null>(inicial?.estado ?? null);
+  const [clave, setClave] = useState<string | null>(inicial?.clave ?? null);
   const [confirmando, setConfirmando] = useState<"cambiar" | "apagar" | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState("");

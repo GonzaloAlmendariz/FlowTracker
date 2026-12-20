@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DesdeAtajos } from "../DesdeAtajos";
+import { AtajosSettings } from "../../account/AtajosSettings";
 import type { Category } from "../../data/model";
 import type { DisplayCategory } from "../../state/display";
 import type { CapturaDelAtajo } from "../../data/captures";
@@ -57,5 +58,37 @@ describe("Llegó del iPhone", () => {
   it("con dos o más completos ofrece anotarlos de un toque", () => {
     const html = pintar([captura({ comercio: "Tambo" }), captura({ id: "c2", monto: "8", categoria: "Taxi" })]);
     expect(html).toContain("Anotar todos");
+  });
+});
+
+describe("Ajustes › Cuenta › Atajos del iPhone", () => {
+  const conVentana = <T,>(fn: () => T): T => {
+    const g = globalThis as unknown as { window?: unknown };
+    const antes = g.window;
+    g.window = { location: { origin: "https://flowtracker.example", protocol: "https:" } };
+    try { return fn(); } finally { g.window = antes; }
+  };
+
+  it("recién creada, muestra la dirección y la clave una vez, con la guía", () => {
+    const html = conVentana(() => renderToStaticMarkup(<AtajosSettings inicial={{ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" }} />));
+    expect(html).toContain("https://flowtracker.example/api/sync/v1/capture");
+    expect(html).toContain("fta_prueba");
+    expect(html).toContain("no se vuelve a mostrar");
+    expect(html).toContain("Cómo armar los atajos");
+    expect(html).toContain("Todavía no llega ningún gasto.");
+  });
+
+  it("en uso, no vuelve a mostrar la clave y ofrece cambiarla o apagarla", () => {
+    const html = conVentana(() => renderToStaticMarkup(<AtajosSettings inicial={{ estado: { active: true, createdAt: llegada, lastUsedAt: llegada } }} />));
+    expect(html).not.toContain("fta_");
+    expect(html).toContain("Último gasto recibido");
+    expect(html).toContain("Crear otra clave");
+    expect(html).toContain("Apagar el buzón");
+  });
+
+  it("sin clave, ofrece crearla", () => {
+    const html = conVentana(() => renderToStaticMarkup(<AtajosSettings inicial={{ estado: { active: false } }} />));
+    expect(html).toContain("Crear clave para Atajos");
+    expect(html).not.toContain("Cómo armar los atajos");
   });
 });
