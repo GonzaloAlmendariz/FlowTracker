@@ -17,7 +17,8 @@ import { account } from "./controller";
 import { mensajeParaLaPersona } from "./session";
 import { store } from "../state/useStore";
 import type { ProfileDocument } from "../data/model";
-import { categoriasParaElAtajo, gastoDesdeCaptura, type CapturaDelAtajo } from "../data/captures";
+import { categoriasParaElAtajo, claveRecordada, gastoDesdeCaptura, posibleRepetido, type CapturaDelAtajo, type PagosRecordados } from "../data/captures";
+import { categoryRuleFor } from "../data/selectors";
 import { validateMovement } from "../data/validate";
 import { addMonths, todayISO } from "../data/dates";
 
@@ -28,6 +29,27 @@ export interface BuzonSnapshot {
 }
 
 const CLAVE_CATEGORIAS = "flowtracker.buzon.categorias";
+const CLAVE_PAGOS = "flowtracker.buzon.pagos";
+
+/** Con qué pagó la persona cada nombre de Wallet o cada medio, la última vez
+ *  que anotó uno en este aparato. Sólo afina la propuesta: no toca el libro. */
+export function pagosRecordados(): PagosRecordados {
+  try {
+    const valor = JSON.parse(localStorage.getItem(CLAVE_PAGOS) ?? "{}") as unknown;
+    if (!valor || typeof valor !== "object" || Array.isArray(valor)) return {};
+    return Object.fromEntries(Object.entries(valor).filter(([, v]) => typeof v === "string" && /^(acc|card):/.test(v))) as PagosRecordados;
+  } catch { return {}; }
+}
+
+function recordarPago(captura: CapturaDelAtajo, pagoKey: string): void {
+  const clave = claveRecordada(captura);
+  if (!clave) return;
+  try { localStorage.setItem(CLAVE_PAGOS, JSON.stringify({ ...pagosRecordados(), [clave]: pagoKey })); } catch { /* sin almacenamiento */ }
+}
+
+/** Lo elegido en una fila. `recordar`: que el comercio quede con esta
+ *  categoría de ahora en adelante (una regla de Plan › Categorías). */
+export interface Eleccion { pagoKey: string; categoryId: string; recordar?: boolean }
 
 class BuzonDeAtajos {
   private listeners = new Set<() => void>();
@@ -68,7 +90,7 @@ class BuzonDeAtajos {
 
   /** Anota el gasto con lo elegido en la fila. Devuelve un mensaje de error
    *  para la persona, o `null` si quedó anotado. */
-  async anotar(doc: ProfileDocument, captura: CapturaDelAtajo, elegido: { pagoKey: string; categoryId: string }): Promise<string | null> {
+  async anotar(doc: ProfileDocument, captura: CapturaDelAtajo, elegido: Eleccion): Promise<string | null> {
     const gasto = gastoDesdeCaptura(doc, captura, elegido);
     if ("error" in gasto) return gasto.error;
     const validez = validateMovement(gasto, doc);
@@ -95,8 +117,15 @@ class BuzonDeAtajos {
     if (cambio && !store.switchProfile(doc.profileId)) {
       return `No se pudo anotar porque cambiaste de perfil. Era ${captura.monto}${captura.comercio ? ` en ${captura.comercio}` : ""}: anótalo a mano.`;
     }
+    /* La regla va ANTES del gasto: así el «Deshacer» del aviso quita el gasto,
+       que es lo que se acaba de hacer, y la regla pedida se queda. Sólo si la
+       persona la pidió y todavía no decía lo mismo. */
+    if (elegido.recordar && captura.comercio && categoryRuleFor(store.getSnapshot().document, captura.comercio, "expense")?.categoryId !== elegido.categoryId) {
+      store.upsertCategoryRule({ match: captura.comercio, type: "expense", categoryId: elegido.categoryId });
+    }
     const anotado = store.addMovement(gasto);
     const motivo = store.getSnapshot().notice?.message;
+    if (anotado) recordarPago(captura, elegido.pagoKey);
     if (cambio) store.switchProfile(perfilActivo);
     /* Ya salió del buzón: si el libro lo rechazara ahora (no debería, se
        validó arriba contra el mismo documento), se avisa con lo que había. */
@@ -104,6 +133,22 @@ class BuzonDeAtajos {
       return `${motivo ?? "No se pudo anotar."} Era ${captura.monto}${captura.comercio ? ` en ${captura.comercio}` : ""}: anótalo a mano.`;
     }
     return null;
+  }
+
+  /** «Anotar todos»: uno tras otro, con lo elegido en cada fila. Se detiene
+   *  en el primero que falla, para no seguir sin red. Devuelve cuántos
+   *  quedaron anotados y el error, si hubo. */
+  async anotarVarios(doc: () => ProfileDocument, lote: { captura: CapturaDelAtajo; eleccion: Eleccion }[]): Promise<{ anotados: number; error?: string }> {
+    let anotados = 0;
+    for (const { captura, eleccion } of lote) {
+      /* Dos avisos del mismo pago llegados con minutos de diferencia: el
+         primero ya está en el libro y éste se le parece. Se deja en su fila. */
+      if (posibleRepetido(doc(), captura, eleccion)) continue;
+      const fallo = await this.anotar(doc(), captura, eleccion);
+      if (fallo) return { anotados, error: fallo };
+      anotados += 1;
+    }
+    return { anotados };
   }
 
   async descartar(captura: CapturaDelAtajo): Promise<string | null> {

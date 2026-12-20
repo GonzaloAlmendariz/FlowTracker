@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { categoriasParaElAtajo, gastoDesdeCaptura, leerCapturas, proponerGasto, type CapturaDelAtajo } from "../captures";
+import { categoriasParaElAtajo, gastoDesdeCaptura, leerCapturas, posibleRepetido, proponerGasto, type CapturaDelAtajo } from "../captures";
 import { validateMovement } from "../validate";
 import type { Category, PaymentInstrument } from "../model";
-import { T0, account, card, emptyDoc } from "./helpers";
+import { T0, account, card, emptyDoc, expense } from "./helpers";
 
 const cat = (id: string, name: string, emoji?: string, over: Partial<Category> = {}): Category =>
   ({ id, name, emoji, colorRole: "other", iconKey: "other", updatedAt: T0, ...over } as Category);
@@ -102,5 +102,36 @@ describe("categoriasParaElAtajo", () => {
   it("las frecuentes primero, sin archivadas ni repetidas", () => {
     expect(categoriasParaElAtajo(doc, ["taxi", "vieja", "taxi"])).toEqual(["🚕 Taxi", "🍔 Comida"]);
     expect(categoriasParaElAtajo(doc, [], 1)).toEqual(["🍔 Comida"]);
+  });
+});
+
+describe("lo que la persona eligió antes", () => {
+  it("gana al parecido de nombres, si sigue vivo", () => {
+    const p = proponerGasto(doc, captura({ tarjeta: "BCP Visa" }), { "bcp visa": "acc:ibk" });
+    expect(p.pago).toMatchObject({ key: "acc:ibk", method: "debit", accountId: "ibk" });
+    expect(p.pagoPorque).toBe("recordado");
+    // Una cuenta que ya no existe no cuenta.
+    expect(proponerGasto(doc, captura({ tarjeta: "BCP Visa" }), { "bcp visa": "acc:borrada" }).pago).toMatchObject({ key: "card:visa" });
+  });
+
+  it("con Yape recordado en su cuenta, conserva el medio", () => {
+    const p = proponerGasto(doc, captura({ medio: "Yape" }), { yape: "acc:bcp" });
+    expect(p.pago).toMatchObject({ accountId: "bcp", instrumentId: "yape" });
+  });
+});
+
+describe("posibleRepetido", () => {
+  const conGasto = (over = {}) => ({ ...doc, movements: [expense({ id: "m1", amountMinor: 1250, date: "2026-12-19", accountId: "bcp", note: "Tambo Larco", ...over })] });
+
+  it("avisa de un gasto igual de la víspera con el mismo pago o el mismo comercio", () => {
+    expect(posibleRepetido(conGasto(), captura(), { pagoKey: "acc:bcp" })?.id).toBe("m1");
+    expect(posibleRepetido(conGasto({ accountId: "ibk" }), captura({ comercio: "tambo larco" }), { pagoKey: "acc:bcp" })?.id).toBe("m1");
+  });
+
+  it("no avisa con otro monto, otro día lejano o nada en común", () => {
+    expect(posibleRepetido(conGasto({ amountMinor: 1300 }), captura(), { pagoKey: "acc:bcp" })).toBeUndefined();
+    expect(posibleRepetido(conGasto({ date: "2026-12-10" }), captura(), { pagoKey: "acc:bcp" })).toBeUndefined();
+    expect(posibleRepetido(conGasto({ accountId: "ibk", note: "Otra cosa" }), captura({ comercio: "Tambo" }), { pagoKey: "acc:bcp" })).toBeUndefined();
+    expect(posibleRepetido(conGasto({ deletedAt: T0 }), captura(), { pagoKey: "acc:bcp" })).toBeUndefined();
   });
 });

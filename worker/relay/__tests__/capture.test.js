@@ -131,6 +131,20 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       expect((await segunda.json()).error.code).toBe("capture-gone");
     });
 
+    it("el mismo pago dos veces seguidas queda una sola vez", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      const primera = await (await dejar(store, clave, { monto: "S/ 12.50", comercio: "Tambo" })).json();
+      const segunda = await dejar(store, clave, { monto: "S/ 12.50", comercio: "Tambo" });
+      expect(segunda.status).toBe(200);
+      const cuerpo = await segunda.json();
+      expect(cuerpo).toMatchObject({ id: primera.id, repetido: true });
+      // Otro comercio u otro monto sí es otro gasto.
+      expect((await dejar(store, clave, { monto: "S/ 12.50", comercio: "Oxxo" })).status).toBe(201);
+      expect(await pendientes(store, sesion)).toHaveLength(2);
+    });
+
     it("la clave del buzón no abre la cuenta", async () => {
       const store = nuevoStore();
       const sesion = await alta(store);
