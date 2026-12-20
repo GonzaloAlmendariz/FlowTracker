@@ -60,8 +60,8 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
 - Lo que llega queda **legible en el servidor** hasta que se anota o descarta,
   como los documentos de la cuenta. La limpieza diaria borra lo que tiene más
   de 60 días; borrar la cuenta borra el buzón. Tope de 300 pendientes.
-- Migración nueva `0006_buzon_atajos.sql`: hay que aplicarla antes de
-  desplegar el Worker.
+- Migración nueva `0006_buzon_atajos.sql`. El flujo de publicación de `main`
+  aplica las migraciones pendientes antes de desplegar el Worker.
 - La app de escritorio sólo envía GET y POST al relay: cada borrado tiene su
   ruta `POST …/delete` además del `DELETE`.
 - **Widget:** sin app nativa, el camino real es el widget de Atajos que lanza

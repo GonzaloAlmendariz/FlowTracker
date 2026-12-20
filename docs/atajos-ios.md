@@ -135,10 +135,12 @@ curl -X POST "DIRECCIÓN" \
 
 ## Para publicar
 
-Antes de desplegar el Worker hay que aplicar la migración nueva:
+Hay una migración nueva (`worker/migrations/0006_buzon_atajos.sql`). Al unir
+a `main`, el flujo «Publicar en Cloudflare» aplica las migraciones pendientes
+antes de publicar, así que no hace falta nada a mano. Desde la laptop sería:
 
 ```bash
-npm run cloudflare:migrate:remote   # aplica worker/migrations/0006_buzon_atajos.sql
+npm run cloudflare:migrate:remote
 npm run cloudflare:deploy
 ```
 
