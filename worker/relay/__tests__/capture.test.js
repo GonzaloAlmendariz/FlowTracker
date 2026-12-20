@@ -14,6 +14,8 @@ import { handleSyncRequest } from "../protocol.js";
 import { CAPTURE_MAX_PENDING, leerConstancia, leerMonto, normalizarCaptura } from "../capture.js";
 
 const origin = "https://flowtracker.example";
+/** «Hoy» para las pruebas que leen fechas: la constancia de ejemplo es de este día. */
+const HOY = Date.UTC(2026, 11, 20, 15);
 const env = { SYNC_ALLOWED_ORIGINS: origin, ACCOUNT_DEV_CODES: "1" };
 
 const pedir = (path, init = {}) => new Request(`${origin}/api/sync/v1${path}`, {
@@ -87,7 +89,7 @@ describe("el monto que manda el atajo", () => {
   });
 
   it("limpia textos, rechaza los demasiado largos y valida la fecha", () => {
-    const c = normalizarCaptura({ monto: "10", comercio: "  Tambo\n Larco ", nota: "", fecha: "2026-12-20" });
+    const c = normalizarCaptura({ monto: "10", comercio: "  Tambo\n Larco ", nota: "", fecha: "2026-12-20" }, HOY);
     expect(c).toEqual({ monto: "10", comercio: "Tambo Larco", fecha: "2026-12-20" });
     expect(() => normalizarCaptura({ monto: "10", comercio: "x".repeat(121) })).toThrow();
     expect(() => normalizarCaptura({ monto: "10", fecha: "2026-02-30" })).toThrow();
@@ -122,11 +124,11 @@ Plin`;
 
 describe("la constancia leída de una captura", () => {
   it("saca monto, a quién, fecha, operación y medio de Yape", () => {
-    expect(leerConstancia(YAPE)).toEqual({ medio: "Yape", monto: "25", moneda: "PEN", comercio: "Juan Carlos Pérez R.", fecha: "2026-12-20", operacion: "03512345" });
+    expect(leerConstancia(YAPE, HOY)).toEqual({ medio: "Yape", monto: "25", moneda: "PEN", comercio: "Juan Carlos Pérez R.", fecha: "2026-12-20", operacion: "03512345" });
   });
 
   it("y de Plin, aunque el símbolo quede en otra línea", () => {
-    expect(leerConstancia(PLIN)).toEqual({ medio: "Plin", monto: "18.50", moneda: "PEN", comercio: "María López", fecha: "2026-12-19", operacion: "PL98765432" });
+    expect(leerConstancia(PLIN, HOY)).toEqual({ medio: "Plin", monto: "18.50", moneda: "PEN", comercio: "María López", fecha: "2026-12-19", operacion: "PL98765432" });
   });
 
   it("salta la comisión en cero y no toma un celular por nombre", () => {

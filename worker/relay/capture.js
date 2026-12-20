@@ -103,13 +103,17 @@ const operacionValida = (valor) => {
  *  símbolo la decía. Devuelve el texto (no un número): la conversión exacta a
  *  céntimos es de la app. */
 export function leerMonto(valor) {
+  const devolucion = () => fallo(400, "refund-not-expense", "Eso parece una devolución, no un gasto: no se anotó.");
   if (typeof valor === "number") {
+    if (valor < 0) throw devolucion();
     if (!Number.isFinite(valor) || valor < 0.01 || valor > 100_000_000) throw fallo(400, "invalid-amount", "No entendí el monto: debe ser mayor que cero.");
     /* toFixed y no String: 1e-7 o 0.1 + 0.2 no son montos que la app lea. */
     return { monto: valor.toFixed(2), moneda: null };
   }
   const crudo = texto(valor, "monto");
   if (!crudo) throw fallo(400, "missing-amount", "Falta el monto.");
+  /* Wallet marca con signo menos un reembolso o una devolución. */
+  if (/^[-\u2212]/.test(crudo)) throw devolucion();
   let resto = crudo.replace(/\u00a0/g, " ");
   let moneda = null;
   const inicio = SIMBOLO_INICIAL.exec(resto);
@@ -148,44 +152,107 @@ export function leerMonto(valor) {
  * texto de iOS a veces parte una línea o junta dos; lo que no se encuentra se
  * deja vacío y la persona lo completa en Por revisar. */
 const MESES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, set: 9, sep: 9, oct: 10, nov: 11, dic: 12 };
-const ETIQUETA_NOMBRE = /^(?:enviado a|enviaste a|para|destinatario|beneficiario|a nombre de|yapeaste a|plineaste a|pagaste a|nombre)\s*:?\s*(.*)$/i;
-const ETIQUETA_OPERACION = /(?:n(?:ro|ú?m(?:ero)?)?\.?\s*[°º]?\s*(?:de\s*)?operaci[oó]n|c[oó]d(?:igo)?\.?\s*(?:de\s*)?operaci[oó]n|operaci[oó]n\s*n[°º.]?|n[°º]\s*op\.?)\s*:?\s*(.*)$/i;
-const NO_ES_NOMBRE = /yape|plin|pago|exitos|enviad|fecha|hora|c[oó]digo|operaci|celular|destino|datos|transacci|comisi|monto|total|seguridad|compart|listo|cuenta/i;
-const MONTO_EN_LINEA = /(S\/\.?|US\$|\$|€)\s*(\d[\d.,\s']*)/i;
+const ETIQUETA_NOMBRE = /^(?:enviado a|enviaste a|pagado a|pagaste a|le pagaste a|transferido a|transferiste a|yapeaste a|plineaste a|para|destinatario|nombre del destinatario|beneficiario|a nombre de|comercio|nombre)\s*:?\s*(.*)$/i;
+const ETIQUETA_OPERACION = /(?:n(?:ro|ú?m(?:ero)?)?\.?\s*[°º]?\s*(?:de\s*)?operaci[oó]n|c[oó]d(?:igo)?\.?\s*(?:de\s*)?operaci[oó]n|operaci[oó]n\s*n[°º.]?|n[°º]\s*op\.?|(?:id|c[oó]d(?:igo)?\.?|n(?:ro|ú?m(?:ero)?)?\.?\s*[°º]?)\s*(?:de\s*)?transacci[oó]n)\s*:?\s*(.*)$/i;
+const NO_ES_NOMBRE = /yape|plin|pago|exitos|enviad|fecha|hora|c[oó]digo|operaci|celular|destino|datos|transacci|comisi|monto|total|seguridad|compart|listo|cuenta|constancia|saldo|importe|ver detalle|volver|inicio|descargar/i;
+/* Un monto con su símbolo. El reconocimiento de texto a veces lee la «S» como
+   «5»; «5/ 25.00» con espacio es S/, «5/12/2026» sin espacio es una fecha. */
+const MONTO_EN_LINEA = /(S\/\.?|5\/(?=\s)|US\$|\$|€)\s*(\d[\d.,\sOo']*)/i;
+const SOLO_SIMBOLO = /^(S\/\.?|5\/|US\$|\$|€)$/i;
+/* Líneas con montos que no son lo pagado: el saldo de la cuenta, la comisión,
+   el tipo de cambio o los puntos que da el banco. */
+const NO_ES_EL_MONTO = /saldo|disponible|comisi[oó]n|l[ií]mite|tipo de cambio|cashback|puntos|millas|cuota/i;
+/* Líneas que dicen «esto es lo pagado»: si una trae monto, ésa gana. */
+const ES_EL_MONTO = /monto|importe|total|yapeaste|plineaste|pagaste|enviaste|transferiste/i;
 
 const dosDigitos = (n) => String(n).padStart(2, "0");
-const fechaDe = (texto) => {
-  const conMes = /(\d{1,2})\s*(?:de\s*)?(ene|feb|mar|abr|may|jun|jul|ago|set|sep|oct|nov|dic)[a-z]*\.?\s*(?:de\s*|del\s*)?(\d{4})/i.exec(texto);
-  const conBarras = /\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/.exec(texto);
-  const [d, m, y] = conMes ? [Number(conMes[1]), MESES[conMes[2].toLowerCase()], Number(conMes[3])]
-    : conBarras ? [Number(conBarras[1]), Number(conBarras[2]), Number(conBarras[3])] : [];
-  if (!y || !m || m > 12 || !d || d > 31) return undefined;
-  const iso = `${y}-${dosDigitos(m)}-${dosDigitos(d)}`;
-  try { return fechaValida(iso); } catch { return undefined; }
+
+/** La fecha de la constancia, si es una fecha posible: ni más de un día en el
+ *  futuro (el reloj del teléfono y el del servidor no siempre coinciden) ni de
+ *  hace más de un año, que es más bien otra captura vieja. */
+const fechaDe = (texto, ahora) => {
+  const hoy = new Date(ahora);
+  const conMes = /(\d{1,2})\s*(?:de\s*)?(ene|feb|mar|abr|may|jun|jul|ago|set|sep|oct|nov|dic)[a-z]*\.?(?:\s*(?:de\s*|del\s*)?(\d{4}))?/i.exec(texto);
+  const conBarras = /\b(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})\b/.exec(texto);
+  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(texto);
+  let partes = null;
+  if (conMes) partes = [Number(conMes[1]), MESES[conMes[2].toLowerCase()], conMes[3] ? Number(conMes[3]) : null];
+  else if (conBarras) partes = [Number(conBarras[1]), Number(conBarras[2]), conBarras[3].length === 2 ? 2000 + Number(conBarras[3]) : Number(conBarras[3])];
+  else if (iso) partes = [Number(iso[3]), Number(iso[2]), Number(iso[1])];
+  if (!partes) return undefined;
+  let [d, m, y] = partes;
+  /* Sin año («20 dic. 10:15»): el de hoy, o el anterior si así cae en el futuro. */
+  if (!y) {
+    y = hoy.getUTCFullYear();
+    if (Date.UTC(y, m - 1, d) > ahora + 86_400_000) y -= 1;
+  }
+  if (!m || m > 12 || !d || d > 31) return undefined;
+  let valida;
+  try { valida = fechaValida(`${y}-${dosDigitos(m)}-${dosDigitos(d)}`); } catch { return undefined; }
+  const ms = Date.UTC(y, m - 1, d);
+  if (ms > ahora + 86_400_000 || ms < ahora - 366 * 86_400_000) return undefined;
+  return valida;
 };
 
-export function leerConstancia(texto) {
+/** El monto de una línea, si lo tiene y no es cero. «25.OO» es «25.00». */
+const montoDeLinea = (simbolo, cifras) => {
+  const limpio = cifras.replace(/\s+/g, "").replace(/[Oo]/g, "0").replace(/[.,']+$/, "");
+  try {
+    return leerMonto(`${/^5\/$/.test(simbolo) ? "S/" : simbolo} ${limpio}`);
+  } catch { return null; }
+};
+
+/** Quién: sin asteriscos de enmascarado («Juan Pér***») y con tope. */
+const nombreLimpio = (valor) => {
+  /* «a Rosa Quispe»: la preposición queda en la línea del nombre. */
+  const limpio = String(valor ?? "").replace(/\*+/g, "").replace(/\s+/g, " ").trim().replace(/^(?:a|para)\s+(?=\p{Lu})/u, "");
+  if (!/\p{L}{2}/u.test(limpio) || NO_ES_NOMBRE.test(limpio) || /\d{3}/.test(limpio)) return undefined;
+  return limpio.slice(0, LARGOS.comercio);
+};
+
+export function leerConstancia(texto, ahora = Date.now()) {
   const lineas = String(texto ?? "").split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
   const todo = lineas.join("\n");
   const fuera = {};
-  if (/yape/i.test(todo)) fuera.medio = "Yape";
+
+  /* El medio es el de quien pagó. «Destino: Plin» en una constancia de Yape
+     dice adónde llegó la plata, no con qué se pagó: esas líneas no cuentan. */
+  const propias = lineas.filter((l, i) => !/destino/i.test(l) && !/^destino\b/i.test(lineas[i - 1] ?? ""));
+  const enPropias = propias.join("\n");
+  const yape = enPropias.search(/yape/i);
+  const plin = enPropias.search(/plin/i);
+  if (yape >= 0 && (plin < 0 || yape <= plin)) fuera.medio = "Yape";
+  else if (plin >= 0) fuera.medio = "Plin";
+  else if (/yape/i.test(todo)) fuera.medio = "Yape";
   else if (/plin/i.test(todo)) fuera.medio = "Plin";
 
-  /* El monto: el primero que no sea cero. Si el símbolo quedó solo en su
-     línea, el número viene en la siguiente. */
+  /* El monto: los que no son saldo ni comisión; de ésos, el de una línea que
+     dice «monto», «total» o «yapeaste» si la hay, y si no el primero. Si el
+     símbolo quedó solo en su línea, el número viene en la siguiente. */
+  const candidatos = [];
+  for (let i = 0; i < lineas.length; i += 1) {
+    const linea = lineas[i];
+    const anterior = lineas[i - 1] ?? "";
+    let simbolo = null;
+    let cifras = null;
+    let ultima = i;
+    const enLinea = MONTO_EN_LINEA.exec(linea);
+    if (enLinea) { simbolo = enLinea[1]; cifras = enLinea[2]; }
+    else if (SOLO_SIMBOLO.test(linea) && /^\d[\d.,\sOo']*$/.test(lineas[i + 1] ?? "")) { simbolo = linea; cifras = lineas[i + 1]; ultima = i + 1; }
+    if (!simbolo) continue;
+    /* La etiqueta puede estar en la misma línea o en la de arriba. */
+    if (NO_ES_EL_MONTO.test(linea) || (NO_ES_EL_MONTO.test(anterior) && !MONTO_EN_LINEA.test(anterior))) continue;
+    const leido = montoDeLinea(simbolo, cifras);
+    if (!leido) continue;
+    const marcado = ES_EL_MONTO.test(linea) || (ES_EL_MONTO.test(anterior) && !MONTO_EN_LINEA.test(anterior));
+    candidatos.push({ ...leido, marcado, ultima });
+  }
+  const elegido = candidatos.find((c) => c.marcado) ?? candidatos[0];
   let lineaDelMonto = -1;
-  for (let i = 0; i < lineas.length && lineaDelMonto < 0; i += 1) {
-    let encontrado = MONTO_EN_LINEA.exec(lineas[i]);
-    if (!encontrado && /^(S\/\.?|US\$|\$|€)$/i.test(lineas[i]) && /^\d[\d.,\s']*$/.test(lineas[i + 1] ?? "")) {
-      encontrado = [null, lineas[i], lineas[i + 1]];
-    }
-    if (!encontrado) continue;
-    try {
-      const { monto, moneda } = leerMonto(`${encontrado[1]} ${encontrado[2].replace(/\s+/g, "")}`);
-      fuera.monto = monto;
-      if (moneda) fuera.moneda = moneda;
-      lineaDelMonto = encontrado[0] === null ? i + 1 : i;
-    } catch { /* cero o ilegible: se sigue buscando */ }
+  if (elegido) {
+    fuera.monto = elegido.monto;
+    if (elegido.moneda) fuera.moneda = elegido.moneda;
+    lineaDelMonto = elegido.ultima;
   }
 
   /* A quién: primero una etiqueta («Enviado a», «Para»); si no, la línea
@@ -193,15 +260,16 @@ export function leerConstancia(texto) {
   for (let i = 0; i < lineas.length && !fuera.comercio; i += 1) {
     const etiqueta = ETIQUETA_NOMBRE.exec(lineas[i]);
     if (!etiqueta) continue;
-    const valor = etiqueta[1] || lineas[i + 1] || "";
-    if (/\p{L}{2}/u.test(valor) && !NO_ES_NOMBRE.test(valor) && !/\d{3}/.test(valor)) fuera.comercio = valor.slice(0, LARGOS.comercio);
+    const nombre = nombreLimpio(etiqueta[1] || lineas[i + 1] || "");
+    if (nombre) fuera.comercio = nombre;
   }
   if (!fuera.comercio && lineaDelMonto >= 0) {
     const siguiente = lineas[lineaDelMonto + 1] ?? "";
-    if (/\p{L}{2}/u.test(siguiente) && !/\d/.test(siguiente) && !NO_ES_NOMBRE.test(siguiente)) fuera.comercio = siguiente.slice(0, LARGOS.comercio);
+    const nombre = /\d/.test(siguiente) ? undefined : nombreLimpio(siguiente);
+    if (nombre) fuera.comercio = nombre;
   }
 
-  const fecha = fechaDe(todo);
+  const fecha = fechaDe(todo, ahora);
   if (fecha) fuera.fecha = fecha;
 
   for (let i = 0; i < lineas.length && !fuera.operacion; i += 1) {
@@ -215,11 +283,11 @@ export function leerConstancia(texto) {
 
 /** El cuerpo que manda el atajo, ya revisado. Las claves van en castellano
  *  porque son las que la persona escribe en Atajos. */
-export function normalizarCaptura(body) {
+export function normalizarCaptura(body, ahora = Date.now()) {
   /* Con `texto` (una constancia leída de una captura), lo que el atajo no
      mandó explícito sale de ahí; lo explícito siempre gana. */
   const crudo = textoDeConstancia(body.texto);
-  const leido = crudo ? leerConstancia(crudo) : {};
+  const leido = crudo ? leerConstancia(crudo, ahora) : {};
   if (crudo && body.monto == null && !leido.monto) throw fallo(400, "amount-not-found", "No pude leer el monto en la captura. Prueba con otra captura más nítida, o usa «Gasto rápido».");
   body = { ...leido, ...Object.fromEntries(Object.entries(body).filter(([k, v]) => k !== "texto" && v != null && v !== "")) };
   const { monto, moneda: delSimbolo } = leerMonto(body.monto);
@@ -264,8 +332,8 @@ const describir = (captura) => [
 /** POST /capture: el atajo deja un gasto. */
 async function recibir(request, env, store, enRuta) {
   const { accountId } = await claveDe(request, store, enRuta);
-  const captura = normalizarCaptura(await readJson(request));
   const ahora = Date.now();
+  const captura = normalizarCaptura(await readJson(request), ahora);
   const payload = JSON.stringify(captura);
   /* Wallet a veces dispara dos veces el mismo pago. El mismo pago de Wallet,
      de nuevo y en menos de dos minutos, es el mismo gasto: se contesta con el
