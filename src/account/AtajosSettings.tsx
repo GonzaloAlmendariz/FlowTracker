@@ -46,7 +46,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
 
   /* La dirección con la clave dentro: una sola cosa que pegar en Atajos. */
   const personal = clave ? `${direccionDelBuzon()}/${clave}` : "";
-  const comando = personal ? `node scripts/atajos/armar-atajos.mjs "${personal}"` : "";
+  const comando = personal ? `npm run atajos:armar -- "${personal}"` : "";
 
   const copiar = (texto: string, que: string) => {
     navigator.clipboard?.writeText(texto)
