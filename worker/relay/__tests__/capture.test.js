@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { MemoryRelayStore } from "../memory-store.js";
 import { D1RelayStore } from "../d1-store.js";
 import { handleSyncRequest } from "../protocol.js";
-import { CAPTURE_MAX_PENDING, leerMonto, normalizarCaptura } from "../capture.js";
+import { CAPTURE_MAX_PENDING, leerConstancia, leerMonto, normalizarCaptura } from "../capture.js";
 
 const origin = "https://flowtracker.example";
 const env = { SYNC_ALLOWED_ORIGINS: origin, ACCOUNT_DEV_CODES: "1" };
@@ -93,6 +93,57 @@ describe("el monto que manda el atajo", () => {
   });
 });
 
+/* Textos de constancias escritos a mano con el formato habitual de Yape y Plin,
+   como los devuelve «Extraer texto de la imagen». No son constancias reales. */
+const YAPE = `¡Yapeaste!
+S/ 25
+Juan Carlos Pérez R.
+20 dic. 2026 | 09:41 a. m.
+CÓDIGO DE SEGURIDAD
+4 1 7
+Datos de la transacción
+Nro. de celular
+*** *** 123
+Destino
+Yape
+Nro. de operación
+03512345`;
+const PLIN = `¡Pago exitoso!
+S/
+18.50
+Enviado a
+María López
+Fecha y hora
+19/12/2026 08:15 p.m.
+Código de operación: PL98765432
+Plin`;
+
+describe("la constancia leída de una captura", () => {
+  it("saca monto, a quién, fecha, operación y medio de Yape", () => {
+    expect(leerConstancia(YAPE)).toEqual({ medio: "Yape", monto: "25", moneda: "PEN", comercio: "Juan Carlos Pérez R.", fecha: "2026-12-20", operacion: "03512345" });
+  });
+
+  it("y de Plin, aunque el símbolo quede en otra línea", () => {
+    expect(leerConstancia(PLIN)).toEqual({ medio: "Plin", monto: "18.50", moneda: "PEN", comercio: "María López", fecha: "2026-12-19", operacion: "PL98765432" });
+  });
+
+  it("salta la comisión en cero y no toma un celular por nombre", () => {
+    const c = leerConstancia("Comisión S/ 0.00\nS/ 40.00\n987 654 321\nDestino Plin");
+    expect(c).toMatchObject({ monto: "40.00", medio: "Plin" });
+    expect(c.comercio).toBeUndefined();
+  });
+
+  it("lo explícito gana al texto, y el texto no se guarda", () => {
+    const c = normalizarCaptura({ texto: YAPE, categoria: "Taxi", comercio: "Taxi de Juan" });
+    expect(c).toMatchObject({ monto: "25", comercio: "Taxi de Juan", categoria: "Taxi", operacion: "03512345", medio: "Yape" });
+    expect(c).not.toHaveProperty("texto");
+  });
+
+  it("sin monto en el texto, lo dice", () => {
+    expect(() => normalizarCaptura({ texto: "una foto de mi gato" })).toThrow(/monto/);
+  });
+});
+
 for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], ["D1", () => new D1RelayStore(new SqliteD1())]]) {
   describe(`el buzón (${nombre})`, () => {
     it("recorre el camino entero: clave, gasto, lista y borrado", async () => {
@@ -143,6 +194,20 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       // Otro comercio u otro monto sí es otro gasto.
       expect((await dejar(store, clave, { monto: "S/ 12.50", comercio: "Oxxo" })).status).toBe(201);
       expect(await pendientes(store, sesion)).toHaveLength(2);
+    });
+
+    it("la misma constancia compartida otra vez no entra de nuevo", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      const primera = await (await dejar(store, clave, { texto: YAPE })).json();
+      // Otra lectura del texto, con la hora distinta: misma operación.
+      const otra = await dejar(store, clave, { texto: YAPE.replace("09:41", "09:42"), categoria: "Taxi" });
+      expect(otra.status).toBe(200);
+      expect((await otra.json()).id).toBe(primera.id);
+      const [item] = await pendientes(store, sesion);
+      expect(item).toMatchObject({ monto: "25", comercio: "Juan Carlos Pérez R.", operacion: "03512345", medio: "Yape" });
+      expect(item).not.toHaveProperty("texto");
     });
 
     it("la clave del buzón no abre la cuenta", async () => {
