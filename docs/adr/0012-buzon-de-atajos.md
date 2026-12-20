@@ -69,6 +69,22 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
    la imagen (`texto`). El Worker saca monto, a quién, fecha, operación y
    medio, y descarta el texto: trae nombres y celulares que el gasto no
    necesita. La operación evita que la misma constancia entre dos veces.
+   El lector prefiere la línea que dice monto o total, salta saldo y
+   comisión, y tolera los errores comunes del reconocimiento de texto. Sus
+   casos viven en `worker/relay/__tests__/constancias.test.js`, con datos
+   inventados: cada constancia que se lea mal se agrega ahí antes de arreglar.
+9. **La categoría propuesta tiene una base.** Sin categoría del atajo ni
+   regla, la app usa la categoría más repetida en ese comercio el último año
+   y, si no hay, una base de comercios comunes del Perú
+   (`src/data/comercios.ts`). La base no nombra categorías: dice el tipo de
+   comercio y busca la categoría de la persona por cómo suele llamarse. La
+   fila avisa cuando la propuesta sale sólo de la base. Es una sugerencia: la
+   persona la cambia, y con «Usar siempre» se vuelve una regla suya.
+10. **Frenos del servidor.** Más de 30 envíos en diez minutos por clave
+    reciben 429, contados en la clave misma (no en lo pendiente, que la app
+    vacía). Una fecha explícita en el futuro o de hace más de un año, y un
+    monto con signo menos (una devolución de Wallet), se rechazan con un
+    mensaje claro en vez de anotarse mal.
 
 ## Consecuencias
 

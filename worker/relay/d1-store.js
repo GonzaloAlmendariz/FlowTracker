@@ -532,6 +532,19 @@ Object.assign(D1RelayStore.prototype, {
     await this.db.prepare("UPDATE capture_keys SET categories = ? WHERE account_id = ?").bind(JSON.stringify(categories), accountId).run();
   },
 
+  /** Suma un envío a la ventana y devuelve cuántos van. En una sola sentencia,
+   *  para que dos envíos a la vez no lean la misma cuenta: SQLite evalúa cada
+   *  CASE con los valores de antes del UPDATE. */
+  async countCaptureAttempt(accountId, now, windowMs) {
+    const row = await this.db.prepare(
+      "UPDATE capture_keys SET "
+      + "window_count = CASE WHEN window_start < ? THEN 1 ELSE window_count + 1 END, "
+      + "window_start = CASE WHEN window_start < ? THEN ? ELSE window_start END "
+      + "WHERE account_id = ? RETURNING window_count"
+    ).bind(now - windowMs, now - windowMs, now, accountId).first();
+    return row ? row.window_count : 0;
+  },
+
   async touchCaptureKey(accountId, now) {
     await this.db.prepare("UPDATE capture_keys SET last_used_at = ? WHERE account_id = ?").bind(now, accountId).run();
   },
