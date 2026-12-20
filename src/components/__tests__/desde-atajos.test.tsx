@@ -32,6 +32,9 @@ describe("Llegó del iPhone", () => {
   it("muestra el comercio, el monto, la tarjeta de Wallet y lo propuesto", () => {
     const html = pintar([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })]);
     expect(html).toContain("Llegó del iPhone · 1");
+    // El monto es un botón para corregirlo si se leyó mal.
+    expect(html).toMatch(/aria-label="Corregir el monto, S\/\s12[.,]50"/);
+    expect(html).toContain("hoy, 09:41 · Apple Pay, BCP Visa");
     expect(html).toContain("Tambo Larco");
     expect(html).toContain("BCP Visa");
     expect(html).toMatch(/12[.,]50/);
@@ -68,6 +71,10 @@ describe("Llegó del iPhone", () => {
     const html = pintar([captura({ comercio: "Tambo Larco" }), captura({ id: "c2", monto: "7", comercio: "Tambo Larco" })], conGasto);
     expect(html).toContain("Ya hay un gasto igual");
     expect(html).not.toContain("Anotar todos");
+    // Una sola vez el punto, aunque la fecha ya termine en punto.
+    expect(html).not.toMatch(/\.\. Si es el mismo/);
+    const ayer = pintar([captura({ comercio: "Tambo Larco" })], { ...doc, movements: [expense({ amountMinor: 1250, date: "2026-12-19", accountId: "bcp", note: "Tambo Larco", categoryId: "comida" })] });
+    expect(ayer).toMatch(/del 19 dic\. Si es el mismo, descártalo\./);
   });
 
   it("con dos o más completos ofrece anotarlos de un toque", () => {
@@ -94,20 +101,24 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
   it("recién activado, pasos simples con el enlace para copiar", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" });
     expect(html).toContain("Copiar mi enlace");
-    expect(html).toContain("https://flowtracker.example/api/sync/v1/capture/fta_prueba");
+    // El enlace largo no se muestra de entrada: basta el botón; se ve si se pide.
+    expect(html).not.toContain("fta_prueba");
+    expect(html).toContain("Ver el enlace");
     expect(html).toContain("Ponlo en tu pantalla de inicio");
-    expect(html).toContain("Todavía no llega ningún gasto.");
+    expect(html).toContain("Activo, todavía sin gastos");
     // Sin enlaces de iCloud configurados, lo dice en palabras simples.
     expect(html).toContain("todavía no están listos para agregar con un toque");
     // Lo técnico queda plegado en «Más opciones».
-    expect(html).toMatch(/<details[^>]*><summary>Más opciones<\/summary>/);
+    expect(html).toMatch(/<details[^>]*><summary><span>Más opciones<\/span>/);
   });
 
   it("en otro aparato no muestra el enlace y explica cómo conseguir uno", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada } });
     expect(html).not.toContain("fta_");
     expect(html).toContain("solo se puede copiar en el aparato donde lo activaste");
-    expect(html).toContain("Funcionando: el último gasto llegó el");
+    expect(html).toContain("Funcionando, el último llegó el");
+    // Con un gasto ya llegado, el paso de agregar los atajos se ve hecho.
+    expect(html).toContain('<li class="is-hecho"><strong>Agrega los atajos</strong>');
   });
 
   it("el camino principal no usa palabras técnicas", () => {

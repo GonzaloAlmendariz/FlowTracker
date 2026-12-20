@@ -56,6 +56,8 @@ export interface Eleccion {
   recordar?: boolean;
   /** `false` si la persona dice que no es el fijo que la app reconoció. */
   fijo?: boolean;
+  /** El monto corregido en la fila, si el que llegó estaba mal leído. */
+  monto?: string;
 }
 
 class BuzonDeAtajos {
@@ -97,7 +99,10 @@ class BuzonDeAtajos {
 
   /** Anota el gasto con lo elegido en la fila. Devuelve un mensaje de error
    *  para la persona, o `null` si quedó anotado. */
-  async anotar(doc: ProfileDocument, captura: CapturaDelAtajo, elegido: Eleccion): Promise<string | null> {
+  async anotar(doc: ProfileDocument, llegada: CapturaDelAtajo, elegido: Eleccion): Promise<string | null> {
+    /* El monto corregido en la fila reemplaza al que llegó; el id sigue siendo
+       el del buzón, que es lo que se borra allá. */
+    const captura = elegido.monto ? { ...llegada, monto: elegido.monto } : llegada;
     const gasto = gastoDesdeCaptura(doc, captura, elegido);
     if ("error" in gasto) return gasto.error;
     const validez = validateMovement(gasto, doc);
@@ -152,7 +157,7 @@ class BuzonDeAtajos {
     for (const { captura, eleccion } of lote) {
       /* Dos avisos del mismo pago llegados con minutos de diferencia: el
          primero ya está en el libro y éste se le parece. Se deja en su fila. */
-      if (posibleRepetido(doc(), captura, eleccion)) continue;
+      if (posibleRepetido(doc(), eleccion.monto ? { ...captura, monto: eleccion.monto } : captura, eleccion)) continue;
       const fallo = await this.anotar(doc(), captura, eleccion);
       if (fallo) return { anotados, error: fallo };
       anotados += 1;

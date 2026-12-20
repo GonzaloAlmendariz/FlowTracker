@@ -12,7 +12,7 @@
 
 import { useMemo, useState } from "react";
 import type { ProfileDocument } from "../data/model";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthMaybeYear } from "../data/format";
 import { todayISO } from "../data/dates";
 import { categoryRuleFor } from "../data/selectors";
@@ -22,7 +22,7 @@ import type { DisplayCategory } from "../state/display";
 import { buzon, pagosRecordados, type BuzonSnapshot, type Eleccion } from "../account/buzon";
 import { store } from "../state/useStore";
 import { Select } from "./Select";
-import { IconConfirmed } from "../visual-kit/icons";
+import { IconConfirmed, IconEdit, IconWarning } from "../visual-kit/icons";
 
 const VISIBLES = 5;
 
@@ -43,14 +43,19 @@ export function DesdeAtajos({ doc, categories, estado, onNotify }: {
 
   const recordados = useMemo(() => pagosRecordados(), [estado.items]);
   const filas = useMemo(() => estado.items.map((captura) => {
-    const propuesta = proponerGasto(doc, captura, recordados);
     const cambio = cambios[captura.id] ?? {};
+    /* Con el monto corregido se busca otra vez el fijo y el repetido: el
+       reconocimiento de texto pudo leer 25 donde decía 2.50. */
+    const efectiva = cambio.monto ? { ...captura, monto: cambio.monto } : captura;
+    const propuesta = proponerGasto(doc, efectiva, recordados);
     const eleccion: Eleccion = {
       pagoKey: cambio.pagoKey ?? propuesta.pago?.key ?? "",
       categoryId: cambio.categoryId ?? propuesta.categoryId ?? "",
-      recordar: cambio.recordar
+      recordar: cambio.recordar,
+      fijo: cambio.fijo,
+      monto: cambio.monto
     };
-    const repetido = posibleRepetido(doc, captura, { pagoKey: eleccion.pagoKey });
+    const repetido = posibleRepetido(doc, efectiva, { pagoKey: eleccion.pagoKey });
     return { captura, propuesta, eleccion, repetido };
   }), [doc, estado.items, cambios, recordados]);
 
@@ -102,6 +107,14 @@ export function DesdeAtajos({ doc, categories, estado, onNotify }: {
   );
 }
 
+/** De dónde llegó, en palabras: lo que la persona reconoce de su iPhone. */
+function origenDe(captura: CapturaDelAtajo): string {
+  if (captura.tarjeta) return `Apple Pay, ${captura.tarjeta}`;
+  if (captura.operacion) return `Constancia de ${captura.medio ?? "pago"}`;
+  if (captura.medio) return captura.medio;
+  return "Gasto rápido";
+}
+
 function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, categoryOptions, pagoOptions, ocupado, onCambio, onNotify }: {
   doc: ProfileDocument;
   captura: CapturaDelAtajo;
@@ -118,6 +131,8 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const today = todayISO();
   const [error, setError] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
+  const [corrigiendo, setCorrigiendo] = useState(false);
+  const [montoEscrito, setMontoEscrito] = useState("");
   const { pagoKey, categoryId } = eleccion;
 
   const category = categories.find((c) => c.id === categoryId);
@@ -125,12 +140,12 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
     ? doc.accounts.find((a) => `acc:${a.id}` === pagoKey)?.currency
     : doc.creditCards.find((c) => `card:${c.id}` === pagoKey)?.currency;
   const moneda = captura.moneda ?? monedaDelPago ?? "PEN";
-  const minor = parseMoneyToMinor(captura.monto, moneda);
-  const monto = minor != null ? formatMoney(minor, moneda) : `${captura.moneda ?? ""} ${captura.monto}`.trim();
+  const montoActual = eleccion.monto ?? captura.monto;
+  const minor = parseMoneyToMinor(montoActual, moneda);
+  const monto = minor != null ? formatMoney(minor, moneda) : `${captura.moneda ?? ""} ${montoActual}`.trim();
   const comercio = nombreDeComercio(captura.comercio);
   const titulo = comercio ?? category?.name ?? "Gasto del atajo";
   const cuando = `${propuesta.date === today ? "hoy" : dayMonthMaybeYear(propuesta.date, today)}${propuesta.time ? `, ${propuesta.time}` : ""}`;
-  const via = captura.tarjeta ?? captura.medio;
   /* «Siempre así» sólo tiene sentido con un comercio y si la regla de hoy no
      dice ya esa categoría. */
   const reglaActual = captura.comercio ? categoryRuleFor(doc, captura.comercio, "expense")?.categoryId : undefined;
@@ -138,9 +153,20 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   /* La base de comercios sólo adivina por el nombre: se dice, para que nadie
      anote «Comer fuera» sin mirarlo. */
   const sugerida = propuesta.categoriaPorque === "comercio" && categoryId === propuesta.categoryId;
+  /* «del 19 dic.» ya termina en punto: no se le pone otro. */
   const repetidoTexto = repetido
-    ? `Ya hay un gasto igual${repetido.note ? `, «${repetido.note}»,` : ""} ${repetido.date === today ? "de hoy" : `del ${dayMonthMaybeYear(repetido.date, today)}`}. Si es el mismo, descártalo.`
+    ? `Ya hay un gasto igual${repetido.note ? `, «${repetido.note}»,` : ""} ${repetido.date === today ? "de hoy" : `del ${dayMonthMaybeYear(repetido.date, today)}`}`.replace(/\.?$/, ". Si es el mismo, descártalo.")
     : null;
+
+  const guardarMonto = () => {
+    const limpio = montoEscrito.trim();
+    if (!limpio) { setCorrigiendo(false); return; }
+    const leido = parseMoneyToMinor(limpio, moneda);
+    if (leido == null || leido <= 0) { setError("Escribe el monto como 12.50."); return; }
+    onCambio({ monto: limpio });
+    setCorrigiendo(false);
+    setError(null);
+  };
 
   const anotar = async () => {
     setError(null);
@@ -160,45 +186,77 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   };
 
   return (
-    <li aria-busy={ocupado || undefined}>
+    <li className="desde-atajos-fila" aria-busy={ocupado || undefined}>
       <div className="revisar-main" role="group" aria-label={`${titulo}, ${monto}`}>
         <span className="revisar-emoji" aria-hidden="true">{category?.emoji ?? "•"}</span>
-        <span className="revisar-copy"><strong>{titulo}</strong><small>{cuando}{via ? ` · ${via}` : ""}</small></span>
-        <b>{monto}</b>
+        <span className="revisar-copy"><strong>{titulo}</strong><small>{cuando} · {origenDe(captura)}</small></span>
+        {corrigiendo ? null : (
+          <button type="button" className="desde-atajos-monto" disabled={ocupado}
+            aria-label={`Corregir el monto, ${monto}`}
+            onClick={() => { setMontoEscrito(montoActual); setCorrigiendo(true); setError(null); }}>
+            <b>{monto}</b><IconEdit size={13} aria-hidden="true" />
+          </button>
+        )}
       </div>
-      {repetidoTexto && <p className="desde-atajos-aviso">{repetidoTexto}</p>}
-      <div className="revisar-actions">
-        <Select quiet value={pagoKey} placeholder="¿Con qué se pagó?" ariaLabel={`Con qué se pagó ${titulo}`} options={pagoOptions}
-          onChange={(value) => { onCambio({ pagoKey: value }); setError(null); }} />
-      </div>
+
+      {corrigiendo && (
+        <div className="desde-atajos-corregir">
+          <span className="input-affix"><b>{simboloDeMoneda(moneda)}</b>
+            <input inputMode="decimal" autoFocus value={montoEscrito} aria-label={`Monto de ${titulo}`}
+              onChange={(e) => { setMontoEscrito(e.target.value); setError(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter") guardarMonto(); if (e.key === "Escape") setCorrigiendo(false); }} />
+          </span>
+          <button type="button" className="button-secondary" onClick={guardarMonto}>Listo</button>
+        </div>
+      )}
+
+      {repetidoTexto && (
+        <p className="desde-atajos-alerta"><IconWarning size={14} aria-hidden="true" /><span>{repetidoTexto}</span></p>
+      )}
+
       {confirmando ? (
-        <div className="revisar-actions">
-          <span className="desde-atajos-pregunta">Se quita de la lista sin anotarse.</span>
-          <button type="button" className="button-secondary" disabled={ocupado} onClick={() => void descartar()}>Sí, descartar</button>
-          <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(false)}>Cancelar</button>
+        <div className="desde-atajos-confirmar">
+          <span>Se quita de la lista sin anotarse.</span>
+          <div className="desde-atajos-botones">
+            <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(false)}>Cancelar</button>
+            <button type="button" className="button-danger" disabled={ocupado} onClick={() => void descartar()}>Sí, descartar</button>
+          </div>
         </div>
       ) : (
-        <div className="revisar-actions">
-          <Select quiet value={categoryId} placeholder="Categoría" ariaLabel={`Categoría de ${titulo}`} options={categoryOptions}
-            onChange={(value) => { onCambio({ categoryId: value }); setError(null); }} />
-          <button type="button" className="button-secondary revisar-ok" disabled={ocupado} onClick={() => void anotar()}>
-            <IconConfirmed size={14} aria-hidden="true" /> Anotar
-          </button>
-          <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(true)}>Descartar</button>
-        </div>
-      )}
-      {sugerida && !confirmando && <p className="desde-atajos-sugerida">Categoría sugerida por el tipo de comercio. Cámbiala si no es.</p>}
-      {propuesta.fijo && !confirmando && (
-        <label className="checkbox desde-atajos-recordar">
-          <input type="checkbox" checked={eleccion.fijo !== false} disabled={ocupado} onChange={(e) => onCambio({ fijo: e.target.checked })} />
-          <span>Es mi fijo «{propuesta.fijo.label}» ({propuesta.fijo.dueOn === today ? "vence hoy" : `${propuesta.fijo.dueOn < today ? "venció" : "vence"} el ${dayMonthMaybeYear(propuesta.fijo.dueOn, today)}`})</span>
-        </label>
-      )}
-      {puedeRecordar && !confirmando && (
-        <label className="checkbox desde-atajos-recordar">
-          <input type="checkbox" checked={Boolean(eleccion.recordar)} disabled={ocupado} onChange={(e) => onCambio({ recordar: e.target.checked })} />
-          <span>Usar siempre {category?.name ?? "esta categoría"} para «{comercio}»</span>
-        </label>
+        <>
+          <div className="desde-atajos-elegir">
+            <Select quiet value={pagoKey} placeholder="¿Con qué se pagó?" ariaLabel={`Con qué se pagó ${titulo}`} options={pagoOptions}
+              onChange={(value) => { onCambio({ pagoKey: value }); setError(null); }} />
+            <Select quiet value={categoryId} placeholder="Categoría" ariaLabel={`Categoría de ${titulo}`} options={categoryOptions}
+              onChange={(value) => { onCambio({ categoryId: value }); setError(null); }} />
+          </div>
+
+          {(sugerida || propuesta.fijo || puedeRecordar || eleccion.monto) && (
+            <div className="desde-atajos-notas">
+              {eleccion.monto && <p>Monto corregido: llegó como {captura.monto}.</p>}
+              {sugerida && <p>Categoría sugerida por el tipo de comercio.</p>}
+              {propuesta.fijo && (
+                <label className="checkbox">
+                  <input type="checkbox" checked={eleccion.fijo !== false} disabled={ocupado} onChange={(e) => onCambio({ fijo: e.target.checked })} />
+                  <span>Es mi fijo «{propuesta.fijo.label}» ({propuesta.fijo.dueOn === today ? "vence hoy" : `${propuesta.fijo.dueOn < today ? "venció" : "vence"} el ${dayMonthMaybeYear(propuesta.fijo.dueOn, today)}`})</span>
+                </label>
+              )}
+              {puedeRecordar && (
+                <label className="checkbox">
+                  <input type="checkbox" checked={Boolean(eleccion.recordar)} disabled={ocupado} onChange={(e) => onCambio({ recordar: e.target.checked })} />
+                  <span>Usar siempre {category?.name ?? "esta categoría"} para «{comercio}»</span>
+                </label>
+              )}
+            </div>
+          )}
+
+          <div className="desde-atajos-botones">
+            <button type="button" className="text-button" disabled={ocupado} onClick={() => setConfirmando(true)}>Descartar</button>
+            <button type="button" className="button-secondary revisar-ok" disabled={ocupado} onClick={() => void anotar()}>
+              <IconConfirmed size={14} aria-hidden="true" /> Anotar
+            </button>
+          </div>
+        </>
       )}
       {error && <p className="form-error" role="alert">{error}</p>}
     </li>

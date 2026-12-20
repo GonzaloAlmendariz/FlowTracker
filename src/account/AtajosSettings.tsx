@@ -18,6 +18,7 @@ import { direccionDelBuzon, mensajeParaLaPersona, type EstadoBuzon } from "./ses
 import { subirCategoriasDelAtajo } from "./buzon";
 import { ENLACES_DE_ATAJOS, hayEnlacesDeAtajos } from "./atajosEnlaces";
 import { store } from "../state/useStore";
+import { IconConfirmed, IconDisclosure } from "../visual-kit/icons";
 
 const CLAVE_LOCAL = "flowtracker.buzon.clave";
 
@@ -81,18 +82,45 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
     recargar();
   });
 
-  const copiar = (texto: string, listo: string) => {
-    setError("");
-    navigator.clipboard?.writeText(texto)
-      .then(() => setAviso(listo))
-      .catch(() => setError("No se pudo copiar. Mantén presionado el texto de abajo y toca «Copiar»."));
+  /* «Copiado» en el mismo botón, un momento: el aviso de abajo queda fuera de
+     la vista en un teléfono y la persona no sabe si funcionó. */
+  const [copiado, setCopiado] = useState<"enlace" | "comando" | null>(null);
+  const [enlaceCopiadoAlgunaVez, setEnlaceCopiadoAlgunaVez] = useState(false);
+  const [verEnlace, setVerEnlace] = useState(false);
+  useEffect(() => {
+    if (!copiado) return;
+    const t = setTimeout(() => setCopiado(null), 2_500);
+    return () => clearTimeout(t);
+  }, [copiado]);
+
+  const copiar = (texto: string, cual: "enlace" | "comando") => {
+    setError(""); setAviso("");
+    const sinPortapapeles = () => {
+      setVerEnlace(true);
+      setError("No se pudo copiar solo. Mantén presionado el enlace de abajo y toca «Copiar».");
+    };
+    /* Sin portapapeles (un navegador viejo o una página sin permiso) la
+       promesa ni existe: se muestra el enlace para copiarlo a mano. */
+    if (!navigator.clipboard?.writeText) { sinPortapapeles(); return; }
+    navigator.clipboard.writeText(texto)
+      .then(() => { setCopiado(cual); if (cual === "enlace") setEnlaceCopiadoAlgunaVez(true); })
+      .catch(sinPortapapeles);
   };
 
   const activo = Boolean(estado?.active || claveNueva);
 
+  const funcionando = Boolean(estado?.lastUsedAt);
   return (
     <div className="account-houses atajos-settings">
-      <h3>Anotar gastos desde el iPhone</h3>
+      <div className="atajos-cabecera">
+        <h3>Anotar gastos desde el iPhone</h3>
+        {estado?.active && (
+          <p className={`atajos-estado${funcionando ? " is-ok" : ""}`} role="status">
+            <span className="atajos-punto" aria-hidden="true" />
+            {funcionando ? `Funcionando, el último llegó el ${fecha(estado.lastUsedAt!)}` : "Activo, todavía sin gastos"}
+          </p>
+        )}
+      </div>
       <p className="account-note">
         Anota un gasto en dos toques desde la pantalla de inicio, o mandando la captura del comprobante de Yape o Plin.
         Todo llega a Inicio para que lo revises: nada se anota solo.
@@ -104,13 +132,20 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         </div>
       ) : (
         <ol className="atajos-pasos">
-          <li>
+          <li className={enlaceCopiadoAlgunaVez || funcionando ? "is-hecho" : undefined}>
             <strong>Copia tu enlace</strong>
             {clave ? (
               <>
                 <span className="account-note">Es solo tuyo: no lo compartas.</span>
-                <button className="button-primary" type="button" onClick={() => copiar(enlace, "Listo, tu enlace está copiado.")}>Copiar mi enlace</button>
-                <input className="atajos-enlace" readOnly value={enlace} aria-label="Tu enlace" onFocus={(e) => e.currentTarget.select()} />
+                <div className="atajos-botones">
+                  <button className="button-primary" type="button" onClick={() => copiar(enlace, "enlace")}>
+                    {copiado === "enlace" ? <><IconConfirmed size={16} aria-hidden="true" /> Copiado</> : "Copiar mi enlace"}
+                  </button>
+                  <button className="text-button" type="button" aria-expanded={verEnlace} onClick={() => setVerEnlace((v) => !v)}>
+                    {verEnlace ? "Ocultar" : "Ver el enlace"}
+                  </button>
+                </div>
+                {verEnlace && <input className="atajos-enlace" readOnly value={enlace} aria-label="Tu enlace" onFocus={(e) => e.currentTarget.select()} />}
               </>
             ) : (
               <span className="account-note">
@@ -118,15 +153,17 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
               </span>
             )}
           </li>
-          <li>
+          <li className={funcionando ? "is-hecho" : undefined}>
             <strong>Agrega los atajos</strong>
             {hayEnlacesDeAtajos() ? (
               <>
                 <span className="account-note">
                   Se abre la app Atajos. Toca «Agregar atajo». Cuando te pida tu enlace, mantén presionado el espacio en blanco, toca «Pegar» y luego «Listo».
                 </span>
-                {ENLACES_DE_ATAJOS.gastoRapido && <a className="button-secondary" href={ENLACES_DE_ATAJOS.gastoRapido} target="_blank" rel="noreferrer">Agregar «Gasto rápido»</a>}
-                {ENLACES_DE_ATAJOS.comprobante && <a className="button-secondary" href={ENLACES_DE_ATAJOS.comprobante} target="_blank" rel="noreferrer">Agregar «Comprobante»</a>}
+                <div className="atajos-botones">
+                  {ENLACES_DE_ATAJOS.gastoRapido && <a className="button-secondary" href={ENLACES_DE_ATAJOS.gastoRapido} target="_blank" rel="noreferrer">Agregar «Gasto rápido»</a>}
+                  {ENLACES_DE_ATAJOS.comprobante && <a className="button-secondary" href={ENLACES_DE_ATAJOS.comprobante} target="_blank" rel="noreferrer">Agregar «Comprobante»</a>}
+                </div>
               </>
             ) : (
               <span className="account-note">
@@ -149,57 +186,55 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         </ol>
       )}
 
-      {estado?.active && (
-        <p className="account-note atajos-estado">
-          {estado.lastUsedAt
-            ? `Funcionando: el último gasto llegó el ${fecha(estado.lastUsedAt)}.`
-            : "Todavía no llega ningún gasto. Prueba con «Gasto rápido»."}
-        </p>
-      )}
-
       {activo && (
         <details className="atajos-guia">
-          <summary>Más opciones</summary>
+          <summary><span>Más opciones</span><IconDisclosure size={16} aria-hidden="true" /></summary>
+          <div className="atajos-guia-cuerpo">
+            <p className="account-note"><strong>Anotar solo cuando pagas con Apple Pay o Yape.</strong> El iPhone no deja agregarlo con un toque; se arma una vez en la app Atajos, en la pestaña «Automatización»:</p>
+            <ol className="account-note">
+              <li>Toca «Nueva automatización» y elige «App». Elige Yape y marca «Se cierra». Elige «Ejecutar inmediatamente». Como acción, elige «Ejecutar atajo», luego «Gasto rápido», y escribe <code>Yape</code> donde dice entrada.</li>
+              <li>Plin está dentro de la app de tu banco: haz lo mismo con esa app y escribe <code>Plin</code>.</li>
+              <li>Para Apple Pay, elige «Wallet» y tus tarjetas. Los pasos están en la guía de FlowTracker; conviene que los haga quien configura la app.</li>
+            </ol>
 
-          <p className="account-note"><strong>Anotar solo cuando pagas con Apple Pay o Yape.</strong> El iPhone no deja agregarlo con un toque; se arma una vez en la app Atajos, en la pestaña «Automatización»:</p>
-          <ol className="account-note">
-            <li>Toca «Nueva automatización» y elige «App». Elige Yape y marca «Se cierra». Elige «Ejecutar inmediatamente». Como acción, elige «Ejecutar atajo», luego «Gasto rápido», y escribe <code>Yape</code> donde dice entrada.</li>
-            <li>Plin está dentro de la app de tu banco: haz lo mismo con esa app y escribe <code>Plin</code>.</li>
-            <li>Para Apple Pay, elige «Wallet» y tus tarjetas. Los pasos están en la guía de FlowTracker; conviene que los haga quien configura la app.</li>
-          </ol>
+            <p className="account-note"><strong>Para quien configura FlowTracker.</strong> En la Mac, dentro de la carpeta de FlowTracker, <code>npm run atajos:armar</code> arma los dos atajos para compartir y los deja en iCloud Drive. Agrégalos en tu iPhone, copia el enlace de iCloud de cada uno y ponlos en <code>src/account/atajosEnlaces.ts</code>: entonces el paso 2 muestra los botones. La guía completa está en <code>docs/atajos-ios.md</code>.</p>
+            {comandoPersonal && (
+              <div className="atajos-botones">
+                <button className="button-secondary" type="button" onClick={() => copiar(comandoPersonal, "comando")}>
+                  {copiado === "comando" ? <><IconConfirmed size={16} aria-hidden="true" /> Copiado</> : "Copiar comando para la Mac"}
+                </button>
+              </div>
+            )}
 
-          <p className="account-note"><strong>Para quien configura FlowTracker.</strong> En la Mac, dentro de la carpeta de FlowTracker, <code>npm run atajos:armar</code> arma los dos atajos para compartir y los deja en iCloud Drive. Agrégalos en tu iPhone, copia el enlace de iCloud de cada uno y ponlos en <code>src/account/atajosEnlaces.ts</code>: entonces el paso 2 muestra los botones. La guía completa está en <code>docs/atajos-ios.md</code>.</p>
-          {comandoPersonal && (
-            <>
-              <p className="account-note">Para armarlos con este enlace ya puesto (sin la pregunta al agregarlos):</p>
-              <button className="button-secondary" type="button" onClick={() => copiar(comandoPersonal, "Comando copiado.")}>Copiar comando para la Mac</button>
-            </>
-          )}
-
-          {confirmando === "nuevo" ? (
-            <div className="panel-actions">
-              <p className="account-note">Los atajos que ya agregaste dejan de funcionar hasta que los vuelvas a agregar con el enlace nuevo.</p>
-              <button className="button-secondary" type="button" disabled={ocupado} onClick={activar}>Sí, crear uno nuevo</button>
-              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
-            </div>
-          ) : confirmando === "apagar" ? (
-            <div className="panel-actions">
-              <p className="account-note">Los atajos dejan de mandar gastos. Lo que ya llegó sigue en Inicio.</p>
-              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
-                await account.deleteCaptureKey();
-                setClaveNueva(null);
-                guardarClave(null);
-                setAviso("Listo, quedó apagado.");
-                recargar();
-              })}>Sí, apagar</button>
-              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
-            </div>
-          ) : (
-            <div className="panel-actions">
-              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("nuevo")}>Crear un enlace nuevo</button>
-              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("apagar")}>Apagar</button>
-            </div>
-          )}
+            {confirmando === "nuevo" ? (
+              <div className="atajos-confirmar">
+                <p className="account-note">Los atajos que ya agregaste dejan de funcionar hasta que los vuelvas a agregar con el enlace nuevo.</p>
+                <div className="atajos-botones">
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={activar}>Sí, crear uno nuevo</button>
+                </div>
+              </div>
+            ) : confirmando === "apagar" ? (
+              <div className="atajos-confirmar">
+                <p className="account-note">Los atajos dejan de mandar gastos. Lo que ya llegó sigue en Inicio.</p>
+                <div className="atajos-botones">
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+                  <button className="button-danger" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
+                    await account.deleteCaptureKey();
+                    setClaveNueva(null);
+                    guardarClave(null);
+                    setAviso("Listo, quedó apagado.");
+                    recargar();
+                  })}>Sí, apagar</button>
+                </div>
+              </div>
+            ) : (
+              <div className="atajos-botones">
+                <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("nuevo")}>Crear un enlace nuevo</button>
+                <button className="button-danger" type="button" disabled={ocupado} onClick={() => setConfirmando("apagar")}>Apagar</button>
+              </div>
+            )}
+          </div>
         </details>
       )}
 
