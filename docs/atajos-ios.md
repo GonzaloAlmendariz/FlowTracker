@@ -120,6 +120,32 @@ curl -X POST "DIRECCIÓN" \
   -d '{"monto":"S/ 12.50","comercio":"Tambo","tarjeta":"BCP Visa"}'
 ```
 
+## Lo que la app aprende de ti
+
+- **Con qué pagaste:** si cambias la tarjeta o la cuenta de un gasto que dijo
+  «BCP Visa», la próxima vez que llegue «BCP Visa» viene con lo que elegiste.
+  Se recuerda en cada aparato.
+- **En qué categoría:** al anotar un gasto con comercio, la fila ofrece
+  «Siempre esta categoría para el comercio». Marcado, crea una regla en Plan ›
+  Categorías y los siguientes de ese comercio llegan ya clasificados.
+- **Repetidos:** si el mismo gasto llega dos veces en menos de dos minutos, el
+  buzón lo guarda una sola vez. Si el libro ya tiene un gasto igual (mismo
+  monto, día cercano, mismo pago o comercio), la fila lo avisa y «Anotar
+  todos» lo deja para que lo decidas tú. Dos compras idénticas en el mismo
+  comercio en menos de dos minutos se juntan en una: anota la otra a mano.
+
+## Si algo no funciona
+
+| Lo que ves | Qué hacer |
+| --- | --- |
+| El atajo dice «Esa clave del buzón ya no sirve» | Se creó otra clave o se apagó el buzón. Crea una en Ajustes › Cuenta y pégala en tus atajos. |
+| «No entendí el monto» | El monto llegó vacío o con letras. Revisa que el campo `monto` use la variable del importe o la entrada del número. |
+| «El buzón está lleno» | Hay 300 gastos sin revisar. Abre FlowTracker y anótalos o descártalos. |
+| El atajo de Apple Pay no corre | Revisa que la automatización esté en **Ejecutar inmediatamente** y que la tarjeta esté marcada. Wallet a veces no avisa; ese gasto se anota a mano. |
+| No aparece nada en Inicio | Entra a tu cuenta en FlowTracker y abre Inicio con conexión. El bloque sólo se ve en tu perfil personal, no en el de la casa. |
+| La fila no trae la tarjeta | El nombre de Wallet no se parece al de FlowTracker. Elígela una vez y la próxima vendrá sola. |
+| «Ya se anotó o se descartó desde otro aparato» | Lo anotaste en otro teléfono o en la laptop. No hay que hacer nada. |
+
 ## Lo que conviene saber
 
 - **Wallet no es perfecto.** Hay reportes de que el disparador a veces llega
