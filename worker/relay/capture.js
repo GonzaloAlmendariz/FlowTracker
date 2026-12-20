@@ -36,6 +36,10 @@ export const CAPTURE_MAX_PENDING = 300;
 export const CAPTURE_RETENTION_DAYS = 60;
 /** Lo mismo dentro de esta ventana es un disparo repetido, no otro gasto. */
 export const CAPTURE_REPEAT_WINDOW_MS = 2 * 60_000;
+/** Envíos seguidos que acepta una clave: de sobra para una persona que paga
+ *  varias cosas en un rato, y un freno si una automatización se dispara sin
+ *  parar o alguien más tiene la clave. */
+export const CAPTURE_BURST = Object.freeze({ max: 30, windowMs: 10 * 60_000 });
 /** Categorías que el atajo ofrece en su lista de un toque. */
 export const CAPTURE_MAX_CATEGORIES = 12;
 
@@ -79,6 +83,18 @@ const fechaValida = (valor) => {
   const real = new Date(Date.UTC(y, m - 1, d));
   if (real.getUTCFullYear() !== y || real.getUTCMonth() !== m - 1 || real.getUTCDate() !== d) throw fallo(400, "invalid-date", "Esa fecha no existe.");
   return valor;
+};
+
+/** Una fecha que el atajo mandó explícita: ni de más de un día adelante (el
+ *  reloj del teléfono y el del servidor pueden diferir unas horas) ni de hace
+ *  más de un año. Una fecha así casi siempre es un campo mal elegido en la
+ *  automatización, y es mejor decirlo que anotar el gasto en otro año. */
+const fechaCercana = (iso, ahora) => {
+  if (!iso) return iso;
+  const ms = Date.parse(`${iso}T00:00:00Z`);
+  if (ms > ahora + 86_400_000) throw fallo(400, "future-date", "Esa fecha está en el futuro. Revisa la fecha que manda el atajo.");
+  if (ms < ahora - 366 * 86_400_000) throw fallo(400, "old-date", "Esa fecha es de hace más de un año. Revisa la fecha que manda el atajo.");
+  return iso;
 };
 
 /** El texto de una captura conserva sus saltos de línea: la lectura se guía
@@ -302,7 +318,7 @@ export function normalizarCaptura(body, ahora = Date.now()) {
     categoria: texto(body.categoria, "categoria"),
     nota: texto(body.nota, "nota"),
     operacion: operacionValida(body.operacion),
-    fecha: fechaValida(body.fecha)
+    fecha: fechaCercana(fechaValida(body.fecha), ahora)
   };
   return Object.fromEntries(Object.entries(captura).filter(([, v]) => v !== undefined));
 }
@@ -333,6 +349,10 @@ const describir = (captura) => [
 async function recibir(request, env, store, enRuta) {
   const { accountId } = await claveDe(request, store, enRuta);
   const ahora = Date.now();
+  /* Se cuenta antes de leer el cuerpo: también los envíos mal armados. */
+  if (await store.countCaptureAttempt(accountId, ahora, CAPTURE_BURST.windowMs) > CAPTURE_BURST.max) {
+    throw fallo(429, "too-many-captures", "Llegaron demasiados gastos seguidos. Espera unos minutos y vuelve a intentarlo.");
+  }
   const captura = normalizarCaptura(await readJson(request), ahora);
   const payload = JSON.stringify(captura);
   /* Wallet a veces dispara dos veces el mismo pago. El mismo pago de Wallet,

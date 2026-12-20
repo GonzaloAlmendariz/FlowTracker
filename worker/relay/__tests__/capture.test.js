@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { MemoryRelayStore } from "../memory-store.js";
 import { D1RelayStore } from "../d1-store.js";
 import { handleSyncRequest } from "../protocol.js";
-import { CAPTURE_MAX_PENDING, leerConstancia, leerMonto, normalizarCaptura } from "../capture.js";
+import { CAPTURE_BURST, CAPTURE_MAX_PENDING, leerConstancia, leerMonto, normalizarCaptura } from "../capture.js";
 
 const origin = "https://flowtracker.example";
 /** «Hoy» para las pruebas que leen fechas: la constancia de ejemplo es de este día. */
@@ -171,6 +171,34 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       const borrar = await handleSyncRequest(pedir(`/accounts/captures/${items[0].id}`, { method: "DELETE", headers: conToken(sesion) }), env, store);
       expect(borrar.status).toBe(204);
       expect(await pendientes(store, sesion)).toEqual([]);
+    });
+
+    it("frena los envíos seguidos aunque la app vacíe el buzón entre uno y otro", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      for (let i = 0; i < CAPTURE_BURST.max; i += 1) {
+        expect((await dejar(store, clave, { monto: String(i + 1) })).status).toBe(201);
+        if (i % 10 === 0) {
+          for (const item of await pendientes(store, sesion)) {
+            await handleSyncRequest(pedir(`/accounts/captures/${item.id}/delete`, { method: "POST", headers: conToken(sesion) }), env, store);
+          }
+        }
+      }
+      const de_mas = await dejar(store, clave, { monto: "1" });
+      expect(de_mas.status).toBe(429);
+      expect((await de_mas.json()).mensaje).toMatch(/demasiados gastos seguidos/);
+    });
+
+    it("rechaza con un mensaje claro una fecha en el futuro o de hace años", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      const futura = await dejar(store, clave, { monto: "5", fecha: "2099-01-01" });
+      expect(futura.status).toBe(400);
+      expect((await futura.json()).mensaje).toMatch(/futuro/);
+      const vieja = await dejar(store, clave, { monto: "5", fecha: "2001-01-01" });
+      expect((await vieja.json()).mensaje).toMatch(/más de un año/);
     });
 
     it("sólo el primero que lo saca del buzón recibe el visto bueno para anotarlo", async () => {

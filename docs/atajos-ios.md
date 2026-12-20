@@ -128,8 +128,10 @@ registrar.
 | `fecha` | no | `AAAA-MM-DD`. Sin ella, vale el día y la hora de llegada |
 
 Respuestas: `201` con `mensaje` si llegó (`200` con `repetido` si ya estaba); `400` con el motivo si el monto u
-otro campo no se entiende; `401` si la clave ya no sirve; `429` si el buzón
-tiene 300 gastos sin revisar.
+otro campo no se entiende, si la fecha está en el futuro o es de hace más de
+un año, o si el monto lleva signo menos (una devolución); `401` si la clave ya
+no sirve; `429` si el buzón tiene 300 gastos sin revisar o si llegaron más de
+30 envíos en diez minutos.
 
 Para probar sin iPhone:
 
@@ -144,6 +146,14 @@ curl -X POST "TU_ENLACE_PERSONAL" \
 - **Con qué pagaste:** si cambias la tarjeta o la cuenta de un gasto que dijo
   «BCP Visa», la próxima vez que llegue «BCP Visa» viene con lo que elegiste.
   Se recuerda en cada aparato.
+- **La categoría que viene propuesta:** si el atajo no la manda, la app la
+  busca en este orden: una regla tuya para ese comercio; la categoría que más
+  usaste en ese mismo comercio el último año (sin importar la sucursal:
+  «TAMBO+ 0345» y «Tambo Larco» son Tambo); y, si nunca anotaste ahí, una
+  base de más de 200 comercios comunes en el Perú (`src/data/comercios.ts`)
+  que dice de qué tipo es y busca tu categoría con ese nombre. Cuando sale
+  sólo de esa base, la fila dice «Categoría sugerida por el tipo de
+  comercio». Un pago por Yape a «Carlos Wong» no se toma por el supermercado.
 - **En qué categoría:** al anotar un gasto con comercio, la fila ofrece
   «Siempre esta categoría para el comercio». Marcado, crea una regla en Plan ›
   Categorías y los siguientes de ese comercio llegan ya clasificados.
@@ -166,6 +176,11 @@ curl -X POST "TU_ENLACE_PERSONAL" \
 | El atajo de Apple Pay no corre | Revisa que la automatización esté en **Ejecutar inmediatamente** y que la tarjeta esté marcada. Wallet a veces no avisa; ese gasto se anota a mano. |
 | No aparece nada en Inicio | Entra a tu cuenta en FlowTracker y abre Inicio con conexión. El bloque sólo se ve en tu perfil personal, no en el de la casa. |
 | La fila no trae la tarjeta | El nombre de Wallet no se parece al de FlowTracker. Elígela una vez y la próxima vendrá sola. |
+| «Llegaron demasiados gastos seguidos» | Llegaron más de 30 en diez minutos. Espera un rato. Si no fuiste tú, en Ajustes › Cuenta › Más opciones crea un enlace nuevo. |
+| «Eso parece una devolución» | Wallet mandó un reembolso (monto con signo menos). No se anota como gasto. |
+| «Esa fecha está en el futuro» | En la automatización, el campo `fecha` usa otra variable. Quítalo: sin fecha vale el momento en que llegó. |
+| La constancia llegó sin nombre o sin fecha | El texto de la captura no se leyó bien. Complétalo en la fila. Si pasa siempre con un banco, anótalo en `worker/relay/__tests__/constancias.test.js` (con datos inventados) para arreglar el lector. |
+| El atajo falla sin señal | No queda nada a medias: vuelve a tocarlo con señal. Lo que ya llegó al buzón aparece al abrir la app o al volver la conexión. |
 | «Ya se anotó o se descartó desde otro aparato» | Lo anotaste en otro teléfono o en la laptop. No hay que hacer nada. |
 
 ## Lo que conviene saber

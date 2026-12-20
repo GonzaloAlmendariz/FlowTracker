@@ -208,8 +208,15 @@ export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): Buzon
     if (!listo) return;
     void buzon.refresh();
     const alVolver = () => { if (document.visibilityState === "visible") void buzon.refresh(); };
+    /* Al volver la señal: lo que se mandó desde el iPhone mientras no había
+       red ya está en el buzón y la app lo trae sin esperar otra visita. */
+    const alConectar = () => { void buzon.refresh(); };
     document.addEventListener("visibilitychange", alVolver);
-    return () => document.removeEventListener("visibilitychange", alVolver);
+    window.addEventListener("online", alConectar);
+    return () => {
+      document.removeEventListener("visibilitychange", alVolver);
+      window.removeEventListener("online", alConectar);
+    };
   }, [listo, estado.lastSyncedAt]);
 
   useEffect(() => {

@@ -17,7 +17,13 @@ CREATE TABLE IF NOT EXISTS capture_keys (
   -- sube (las más usadas); el atajo sólo las lee.
   categories TEXT NOT NULL DEFAULT '[]',
   created_at INTEGER NOT NULL,
-  last_used_at INTEGER
+  last_used_at INTEGER,
+  -- Cuántos envíos llegaron en la ventana que empezó en window_start: el tope
+  -- de envíos seguidos, por si una automatización se dispara sin parar o la
+  -- clave se filtró. Va aquí y no contando capture_items porque la app vacía
+  -- el buzón al anotar y la cuenta volvería a cero.
+  window_start INTEGER NOT NULL DEFAULT 0,
+  window_count INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS capture_items (

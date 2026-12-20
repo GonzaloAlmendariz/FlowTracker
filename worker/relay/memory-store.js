@@ -306,6 +306,13 @@ Object.assign(MemoryRelayStore.prototype, {
     const clave = this.clavesBuzon().get(accountId);
     if (clave) clave.categories = [...categories];
   },
+  async countCaptureAttempt(accountId, now, windowMs) {
+    const clave = this.clavesBuzon().get(accountId);
+    if (!clave) return 0;
+    if (!clave.windowStart || clave.windowStart < now - windowMs) { clave.windowStart = now; clave.windowCount = 0; }
+    clave.windowCount = (clave.windowCount ?? 0) + 1;
+    return clave.windowCount;
+  },
   async touchCaptureKey(accountId, now) {
     const clave = this.clavesBuzon().get(accountId);
     if (clave) clave.lastUsedAt = now;
