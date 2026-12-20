@@ -210,6 +210,18 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       expect(item).not.toHaveProperty("texto");
     });
 
+    it("la dirección personal lleva la clave dentro: sin encabezados", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      const r = await handleSyncRequest(desdeElAtajo(`/capture/${clave}`, { method: "POST", body: JSON.stringify({ monto: "3.50" }) }), env, store);
+      expect(r.status).toBe(201);
+      const lista = await handleSyncRequest(desdeElAtajo(`/capture/${clave}/categories`), env, store);
+      expect(lista.status).toBe(200);
+      const falsa = `fta_${"A".repeat(43)}`;
+      expect((await handleSyncRequest(desdeElAtajo(`/capture/${falsa}`, { method: "POST", body: JSON.stringify({ monto: "1" }) }), env, store)).status).toBe(401);
+    });
+
     it("la clave del buzón no abre la cuenta", async () => {
       const store = nuevoStore();
       const sesion = await alta(store);
