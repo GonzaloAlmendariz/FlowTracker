@@ -18,6 +18,7 @@ import { store } from "../state/useStore";
 import { SectionHeading } from "../components/ProductPrimitives";
 import { account } from "./controller";
 import { CambiosSinSubir } from "./localWipe";
+import { AtajosSettings } from "./AtajosSettings";
 import { mensajeParaLaPersona, type InvitacionPendiente } from "./session";
 
 export function AccountSettings() {
@@ -153,6 +154,8 @@ export function AccountSettings() {
           ))}
         </div>
       )}
+
+      <AtajosSettings />
 
       {invitaciones.length > 0 && (
         <div className="account-houses">

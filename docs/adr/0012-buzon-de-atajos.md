@@ -1,0 +1,75 @@
+# ADR-0012 — El buzón de Atajos: gastos que llegan del iPhone y esperan revisión
+
+- Estado: **propuesto** (rama `claude/atajos-ios-buzon`). Lo acepta Gonzalo al unir el PR.
+- Fecha: 2026-12-20.
+- Decisión humana que lo origina: Gonzalo, 2026-12-20, sobre registrar gastos
+  solos con Atajos de iOS (Apple Pay por Wallet; Yape y Plin al cerrar la
+  app): «Investiga y aplícalo en el canal de apps». Después sumó un registro
+  sencillo con sus rubros más comunes y un widget. A la propuesta del buzón
+  respondió «hazlo».
+- Se apoya en [ADR-0010](0010-cuentas-con-correo-y-datos-en-servidor.md): el
+  buzón vive en la cuenta y con su mismo modelo de confianza.
+- Guía para armar los atajos: [`docs/atajos-ios.md`](../atajos-ios.md).
+
+## Contexto
+
+En el iPhone, FlowTracker es una web instalada en la pantalla de inicio, no
+una app nativa. Eso cierra tres caminos que una app nativa tendría:
+
+- **Acción propia en Atajos (App Intents):** sólo la ofrecen las apps nativas.
+- **Abrir la app con los datos en un enlace:** «Abrir URL» desde Atajos abre
+  Safari, que no comparte el almacenamiento con la web instalada. El esquema
+  `webapp://` no está documentado y, en arranque en frío, ignora la ruta.
+- **Widget propio (WidgetKit):** también sólo para apps nativas.
+
+Lo que un atajo sí puede hacer, sin abrir nada y aun con el iPhone bloqueado
+(«Ejecutar inmediatamente»), es **Obtener contenido de URL**. Y FlowTracker ya
+tiene un servidor (el Worker con D1) y cuentas con correo.
+
+## Decisión
+
+1. **Un buzón por cuenta en el Worker.** `POST /api/sync/v1/capture` recibe un
+   gasto propuesto con una **clave del buzón** (`fta_…`, 256 bits). El
+   servidor guarda el hash de la clave, nunca la clave. Crear otra clave
+   invalida la anterior; apagarla corta la entrada.
+2. **La clave sólo escribe en el buzón** y lee la lista de un toque. No es una
+   sesión: no abre `/accounts/*`. Va pegada dentro de atajos que se respaldan
+   y se comparten sin pensarlo, así que vale lo mínimo.
+3. **Nada se anota solo.** Lo que llega es una propuesta. La app la muestra en
+   Inicio › Por revisar › «Llegó del iPhone», con el pago y la categoría
+   deducidos (nombre de la tarjeta de Wallet, medio de Cuentas y medios,
+   reglas de categoría), y la persona toca Anotar o Descartar. Razón: el
+   disparador de Wallet tiene reportes de llegar tarde y de dispararse con
+   pagos rechazados; un gasto falso en el libro mueve saldos y proyecciones.
+4. **Al anotar: validar, borrar del buzón, escribir en el libro**, en ese
+   orden. Al revés, un fallo de red entre los pasos dejaba el gasto anotado y
+   la propuesta en el buzón, y otro aparato la ofrecía de nuevo (duplicado).
+5. **La lista de un toque la sube la app.** Las categorías más usadas en 120
+   días, como etiquetas «emoji nombre». El atajo «Gasto rápido» la lee con la
+   misma clave y la ofrece con «Elegir de la lista». El servidor no recibe
+   ningún identificador del libro.
+6. **El monto se valida dos veces.** El Worker rechaza lo que no es un monto
+   positivo, para que el atajo muestre el motivo en el momento; la conversión
+   exacta a céntimos la hace la app con `parseMoneyToMinor`, en la moneda de
+   la cuenta o tarjeta elegida, y no mezcla monedas.
+
+## Consecuencias
+
+- Hace falta **cuenta** (ADR-0010). Sin cuenta, la app no tiene a qué
+  servidor preguntar; el registro rápido sigue igual que antes.
+- Lo que llega queda **legible en el servidor** hasta que se anota o descarta,
+  como los documentos de la cuenta. La limpieza diaria borra lo que tiene más
+  de 60 días; borrar la cuenta borra el buzón. Tope de 300 pendientes.
+- Migración nueva `0006_buzon_atajos.sql`: hay que aplicarla antes de
+  desplegar el Worker.
+- La app de escritorio sólo envía GET y POST al relay: cada borrado tiene su
+  ruta `POST …/delete` además del `DELETE`.
+- **Widget:** sin app nativa, el camino real es el widget de Atajos que lanza
+  «Gasto rápido». Un widget propio exigiría envolver la app en una nativa
+  (Swift o Capacitor), firmarla y distribuirla con una cuenta de Apple
+  Developer. No se hace sin una decisión aparte.
+
+## Fuera de esta decisión
+
+- Leer la constancia de Yape o Plin desde una captura (texto de la imagen).
+- Leer los correos del banco por cada consumo o Plin.
