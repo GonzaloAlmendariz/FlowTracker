@@ -82,7 +82,7 @@
 .desde-atajos-pregunta { flex: 1 1 auto; min-width: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
 .desde-atajos .form-error { margin: 0; padding-left: calc(32px + var(--space-3)); }
 .desde-atajos li[aria-busy="true"] { opacity: .6; }
-.desde-atajos-aviso { margin: 0; padding-left: calc(32px + var(--space-3)); color: var(--color-ink-muted); font-size: var(--text-note); }
+.desde-atajos-aviso, .desde-atajos-sugerida { margin: 0; padding-left: calc(32px + var(--space-3)); color: var(--color-ink-muted); font-size: var(--text-note); }
 .desde-atajos-recordar { padding-left: calc(32px + var(--space-3)); font-size: var(--text-note); }
 
 /* Ajustes › Cuenta › Atajos del iPhone: la guía corta, plegada. */

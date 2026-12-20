@@ -15,6 +15,7 @@ import type { ExpenseMovement, ProfileDocument } from "./model";
 import { parseMoneyToMinor } from "./money";
 import { cardCurrencies, categoryRuleFor, normalizeForMatch } from "./selectors";
 import type { ExpenseInput } from "./validate";
+import { categoriaParaTipo, comercioConocido, normalizar } from "./comercios";
 
 /** Un gasto que dejó el atajo, como lo devuelve el servidor. */
 export interface CapturaDelAtajo {
@@ -76,6 +77,10 @@ export type PagoPropuesto =
 export interface PropuestaDeGasto {
   pago?: PagoPropuesto;
   categoryId?: string;
+  /** De dónde salió la categoría: la eligió la persona en el atajo, la dice
+   *  una regla, es la que usó antes en ese comercio, o es la sugerencia de la
+   *  base de comercios. La fila avisa cuando es sólo esto último. */
+  categoriaPorque?: "atajo" | "regla" | "historial" | "comercio";
   /** Por qué se eligió el pago: «por la tarjeta que dijo Wallet». Para la fila. */
   pagoPorque?: "recordado" | "tarjeta" | "medio" | "moneda";
   date: string;
@@ -132,6 +137,56 @@ function categoriaNombrada(doc: ProfileDocument, dicha: string): string | undefi
   const sinSimbolos = normalizeForMatch(dicha.replace(/[^\p{L}\p{N}\s]/gu, " "));
   return vivas.find((c) => normalizeForMatch(c.name) === sinSimbolos)?.id
     ?? mejor(vivas, (c) => coincide(c.name, sinSimbolos))?.id;
+}
+
+/** «Carlos Wong» por Yape es una persona, no el supermercado: con Yape o Plin
+ *  y sin tarjeta, un patrón de una sola palabra dentro de un nombre más largo
+ *  no cuenta. «Tambo» a secas por Yape sí. */
+const esPersonaConApellidoDeComercio = (captura: CapturaDelAtajo, patron: string): boolean =>
+  !captura.tarjeta && /yape|plin/i.test(captura.medio ?? "") && !patron.includes(" ") && normalizar(captura.comercio ?? "") !== patron;
+
+/** La categoría que la persona usó antes en ese mismo comercio, en el último
+ *  año: la más repetida y, si empatan, la más reciente. Se busca el comercio
+ *  en la nota de lo anotado, que es donde el buzón y la persona lo escriben. */
+function categoriaPorHistorial(doc: ProfileDocument, claves: readonly string[], fecha: string): string | undefined {
+  if (!claves.length) return undefined;
+  const desde = `${Number(fecha.slice(0, 4)) - 1}${fecha.slice(4)}`;
+  const vivas = new Set(doc.categories.filter(vivo).map((c) => c.id));
+  const cuenta = new Map<string, { n: number; ultimo: string }>();
+  for (const m of doc.movements) {
+    if (m.kind !== "expense" || m.deletedAt != null || !m.note || !m.categoryId || !vivas.has(m.categoryId) || m.date < desde) continue;
+    const nota = ` ${normalizar(m.note)} `;
+    if (!claves.some((clave) => nota.includes(` ${clave} `))) continue;
+    const previo = cuenta.get(m.categoryId) ?? { n: 0, ultimo: "" };
+    cuenta.set(m.categoryId, { n: previo.n + 1, ultimo: m.date > previo.ultimo ? m.date : previo.ultimo });
+  }
+  let elegida: string | undefined;
+  let tope = { n: 0, ultimo: "" };
+  for (const [id, dato] of cuenta) {
+    if (dato.n > tope.n || (dato.n === tope.n && dato.ultimo > tope.ultimo)) { elegida = id; tope = dato; }
+  }
+  return elegida;
+}
+
+/** La categoría propuesta, de lo más firme a lo más tentativo: la que eligió
+ *  la persona en el atajo, la de una regla, la que usó antes en ese comercio
+ *  y, por último, la que sugiere la base de comercios comunes. */
+function categoriaPropuesta(doc: ProfileDocument, captura: CapturaDelAtajo, fecha: string): Pick<PropuestaDeGasto, "categoryId" | "categoriaPorque"> {
+  const nombrada = captura.categoria ? categoriaNombrada(doc, captura.categoria) : undefined;
+  if (nombrada) return { categoryId: nombrada, categoriaPorque: "atajo" };
+  if (!captura.comercio) return {};
+  const regla = categoryRuleFor(doc, captura.comercio, "expense")?.categoryId;
+  if (regla) return { categoryId: regla, categoriaPorque: "regla" };
+  const conocido = comercioConocido(captura.comercio);
+  const util = conocido && !esPersonaConApellidoDeComercio(captura, conocido.patron) ? conocido : undefined;
+  /* Sin los números de la sucursal o del terminal: «TAMBO 0345 LARCO» y
+     «Tambo Larco» son el mismo sitio. */
+  const propio = normalizar(captura.comercio).split(" ").filter((p) => !/\d/.test(p)).join(" ");
+  const claves = [...new Set([propio.length >= 3 ? propio : "", util?.patron ?? ""].filter(Boolean))];
+  const antes = categoriaPorHistorial(doc, claves, fecha);
+  if (antes) return { categoryId: antes, categoriaPorque: "historial" };
+  const sugerida = util ? categoriaParaTipo(doc.categories, util.tipo)?.id : undefined;
+  return sugerida ? { categoryId: sugerida, categoriaPorque: "comercio" } : {};
 }
 
 /** Lo que la persona ya eligió antes para un nombre de Wallet o un medio:
@@ -199,10 +254,9 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
     if (cuenta) { pago = { key: `acc:${cuenta.id}`, method: "debit", accountId: cuenta.id }; pagoPorque = "moneda"; }
   }
 
-  const categoryId = (captura.categoria ? categoriaNombrada(doc, captura.categoria) : undefined)
-    ?? (captura.comercio ? categoryRuleFor(doc, captura.comercio, "expense")?.categoryId : undefined);
+  const { categoryId, categoriaPorque } = categoriaPropuesta(doc, captura, date);
 
-  return { pago, pagoPorque, categoryId, date, time, note };
+  return { pago, pagoPorque, categoryId, categoriaPorque, date, time, note };
 }
 
 /** El gasto que se anota al tocar «Anotar», con lo que la persona dejó
