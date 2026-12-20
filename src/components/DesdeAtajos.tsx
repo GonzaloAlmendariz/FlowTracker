@@ -22,7 +22,8 @@ import type { DisplayCategory } from "../state/display";
 import { buzon, pagosRecordados, type BuzonSnapshot, type Eleccion } from "../account/buzon";
 import { store } from "../state/useStore";
 import { Select } from "./Select";
-import { IconConfirmed, IconEdit, IconWarning } from "../visual-kit/icons";
+import { IconConfirmed } from "../visual-kit/icons";
+import { Toggle } from "./ProductPrimitives";
 
 const VISIBLES = 5;
 
@@ -99,7 +100,7 @@ export function DesdeAtajos({ doc, categories, estado, onNotify }: {
         ))}
       </ul>
       {filas.length > VISIBLES && (
-        <button type="button" className="text-button revisar-more" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
+        <button type="button" className="button-secondary revisar-more" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
           {abierto ? "Ver menos" : `Ver ${filas.length - VISIBLES} más`}
         </button>
       )}
@@ -190,13 +191,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
       <div className="revisar-main" role="group" aria-label={`${titulo}, ${monto}`}>
         <span className="revisar-emoji" aria-hidden="true">{category?.emoji ?? "•"}</span>
         <span className="revisar-copy"><strong>{titulo}</strong><small>{cuando} · {origenDe(captura)}</small></span>
-        {corrigiendo ? null : (
-          <button type="button" className="desde-atajos-monto" disabled={ocupado}
-            aria-label={`Corregir el monto, ${monto}`}
-            onClick={() => { setMontoEscrito(montoActual); setCorrigiendo(true); setError(null); }}>
-            <b>{monto}</b><IconEdit size={13} aria-hidden="true" />
-          </button>
-        )}
+        <b>{monto}</b>
       </div>
 
       {corrigiendo && (
@@ -210,18 +205,16 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
         </div>
       )}
 
-      {repetidoTexto && (
-        <p className="desde-atajos-alerta"><IconWarning size={14} aria-hidden="true" /><span>{repetidoTexto}</span></p>
-      )}
+      {repetidoTexto && <p className="desde-atajos-nota">{repetidoTexto}</p>}
 
       {confirmando ? (
-        <div className="desde-atajos-confirmar">
-          <span>Se quita de la lista sin anotarse.</span>
+        <>
+          <p className="desde-atajos-nota">Se quita de la lista sin anotarse.</p>
           <div className="desde-atajos-botones">
+            <button type="button" className="button-secondary" disabled={ocupado} onClick={() => void descartar()}>Sí, descartar</button>
             <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(false)}>Cancelar</button>
-            <button type="button" className="button-danger" disabled={ocupado} onClick={() => void descartar()}>Sí, descartar</button>
           </div>
-        </div>
+        </>
       ) : (
         <>
           <div className="desde-atajos-elegir">
@@ -231,30 +224,33 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
               onChange={(value) => { onCambio({ categoryId: value }); setError(null); }} />
           </div>
 
-          {(sugerida || propuesta.fijo || puedeRecordar || eleccion.monto) && (
-            <div className="desde-atajos-notas">
-              {eleccion.monto && <p>Monto corregido: llegó como {captura.monto}.</p>}
-              {sugerida && <p>Categoría sugerida por el tipo de comercio.</p>}
-              {propuesta.fijo && (
-                <label className="checkbox">
-                  <input type="checkbox" checked={eleccion.fijo !== false} disabled={ocupado} onChange={(e) => onCambio({ fijo: e.target.checked })} />
-                  <span>Es mi fijo «{propuesta.fijo.label}» ({propuesta.fijo.dueOn === today ? "vence hoy" : `${propuesta.fijo.dueOn < today ? "venció" : "vence"} el ${dayMonthMaybeYear(propuesta.fijo.dueOn, today)}`})</span>
-                </label>
-              )}
-              {puedeRecordar && (
-                <label className="checkbox">
-                  <input type="checkbox" checked={Boolean(eleccion.recordar)} disabled={ocupado} onChange={(e) => onCambio({ recordar: e.target.checked })} />
-                  <span>Usar siempre {category?.name ?? "esta categoría"} para «{comercio}»</span>
-                </label>
-              )}
+          {eleccion.monto && <p className="desde-atajos-nota">Monto corregido: llegó como {captura.monto}.</p>}
+          {sugerida && <p className="desde-atajos-nota">Categoría sugerida por el tipo de comercio.</p>}
+
+          {/* Las opciones de la fila con el interruptor de la app (Toggle), como
+              en Plan y en la casa: nunca una casilla del navegador. */}
+          {propuesta.fijo && (
+            <div className="desde-atajos-opcion">
+              <span>Es mi fijo «{propuesta.fijo.label}», {propuesta.fijo.dueOn === today ? "vence hoy" : `${propuesta.fijo.dueOn < today ? "venció" : "vence"} el ${dayMonthMaybeYear(propuesta.fijo.dueOn, today)}`}</span>
+              <Toggle checked={eleccion.fijo !== false} disabled={ocupado} onChange={(valor) => onCambio({ fijo: valor })}
+                label={`Contar como el fijo ${propuesta.fijo.label}`} />
+            </div>
+          )}
+          {puedeRecordar && (
+            <div className="desde-atajos-opcion">
+              <span>Usar siempre {category?.name ?? "esta categoría"} para «{comercio}»</span>
+              <Toggle checked={Boolean(eleccion.recordar)} disabled={ocupado} onChange={(valor) => onCambio({ recordar: valor })}
+                label={`Usar siempre ${category?.name ?? "esta categoría"} para ${comercio}`} />
             </div>
           )}
 
           <div className="desde-atajos-botones">
-            <button type="button" className="text-button" disabled={ocupado} onClick={() => setConfirmando(true)}>Descartar</button>
             <button type="button" className="button-secondary revisar-ok" disabled={ocupado} onClick={() => void anotar()}>
               <IconConfirmed size={14} aria-hidden="true" /> Anotar
             </button>
+            <button type="button" className="button-secondary" disabled={ocupado}
+              onClick={() => { setMontoEscrito(montoActual); setCorrigiendo(true); setError(null); }}>Cambiar monto</button>
+            <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(true)}>Descartar</button>
           </div>
         </>
       )}
