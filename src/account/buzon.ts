@@ -90,14 +90,14 @@ class BuzonDeAtajos {
     /* El gasto es del perfil que se validó. Si mientras esperaba la red la
        persona cambió de perfil, se vuelve a ése un momento para escribirlo y
        luego al que eligió: escribir en el activo lo dejaba en otro libro. */
-    const elegido = store.getSnapshot().document.profileId;
-    const cambio = elegido !== doc.profileId;
+    const perfilActivo = store.getSnapshot().document.profileId;
+    const cambio = perfilActivo !== doc.profileId;
     if (cambio && !store.switchProfile(doc.profileId)) {
       return `No se pudo anotar porque cambiaste de perfil. Era ${captura.monto}${captura.comercio ? ` en ${captura.comercio}` : ""}: anótalo a mano.`;
     }
     const anotado = store.addMovement(gasto);
     const motivo = store.getSnapshot().notice?.message;
-    if (cambio) store.switchProfile(elegido);
+    if (cambio) store.switchProfile(perfilActivo);
     /* Ya salió del buzón: si el libro lo rechazara ahora (no debería, se
        validó arriba contra el mismo documento), se avisa con lo que había. */
     if (!anotado) {
