@@ -107,6 +107,18 @@ export function AtajosSettings() {
         </div>
       )}
 
+      {(estado?.active || clave) && (
+        <details className="atajos-guia">
+          <summary>Cómo armar los atajos</summary>
+          <p className="account-note">En los tres, la acción es <strong>Obtener contenido de URL</strong> con la dirección de arriba, el encabezado <code>Authorization</code> con el valor <code>Bearer</code>, un espacio y tu clave, y un cuerpo <strong>JSON</strong>.</p>
+          <ol className="account-note">
+            <li><strong>Apple Pay:</strong> Automatización › Wallet, con tus tarjetas y «Ejecutar inmediatamente». Método POST; campos <code>monto</code>, <code>comercio</code> y <code>tarjeta</code> con las variables del pago.</li>
+            <li><strong>Gasto rápido:</strong> un atajo que pide la lista a la dirección terminada en <code>/categories</code> (método GET), te deja elegir una con «Elegir de la lista», pide el monto y manda <code>monto</code>, <code>categoria</code> y <code>medio</code> (la entrada del atajo). Ponlo como widget de Atajos.</li>
+            <li><strong>Yape y Plin:</strong> Automatización › App › Yape › «Se cierra», que ejecuta Gasto rápido con la entrada <code>Yape</code>. Igual con Plin.</li>
+          </ol>
+        </details>
+      )}
+
       {aviso && <p className="account-note" role="status">{aviso}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
     </div>
