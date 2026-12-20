@@ -8,6 +8,7 @@ describe("los atajos armados por código", () => {
   it("acepta sólo la dirección personal del buzón", () => {
     expect(validarDireccion(`${DIRECCION}?x=1`)).toBe(DIRECCION);
     expect(() => validarDireccion("https://flowtracker.example/api/sync/v1/capture")).toThrow(/dirección personal/);
+    expect(validarDireccion(`http://localhost:5173/api/sync/v1/capture/fta_${"a".repeat(43)}`)).toContain("localhost");
     expect(() => validarDireccion(`http://flowtracker.example/api/sync/v1/capture/fta_${"a".repeat(43)}`)).toThrow(/https/);
   });
 

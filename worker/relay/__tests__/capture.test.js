@@ -70,11 +70,13 @@ describe("el monto que manda el atajo", () => {
     expect(leerMonto("US$ 8.99")).toEqual({ monto: "8.99", moneda: "USD" });
     expect(leerMonto("25,90")).toEqual({ monto: "25,90", moneda: null });
     expect(leerMonto("40 soles")).toEqual({ monto: "40", moneda: "PEN" });
-    expect(leerMonto(15.5)).toEqual({ monto: "15.5", moneda: null });
+    expect(leerMonto(15.5)).toEqual({ monto: "15.50", moneda: null });
+    expect(leerMonto("12.345,67")).toEqual({ monto: "12.345,67", moneda: null });
+    expect(leerMonto("1,500")).toEqual({ monto: "1,500", moneda: null });
   });
 
   it("rechaza lo que no es un monto mayor que cero", () => {
-    for (const malo of ["", "abc", "-12", "0", "0,00", "12e3", "S/ -5", -3, 0, Number.NaN]) {
+    for (const malo of ["", "abc", "-12", "0", "0,00", "12e3", "S/ -5", "1.2.3", "0.001", "12,345,67", "999999999999", -3, 0, 0.0000001, Number.NaN]) {
       expect(() => leerMonto(malo), String(malo)).toThrow();
     }
   });
@@ -186,14 +188,17 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       const store = nuevoStore();
       const sesion = await alta(store);
       const clave = await crearClave(store, sesion);
-      const primera = await (await dejar(store, clave, { monto: "S/ 12.50", comercio: "Tambo" })).json();
-      const segunda = await dejar(store, clave, { monto: "S/ 12.50", comercio: "Tambo" });
+      const primera = await (await dejar(store, clave, { monto: "S/ 12.50", comercio: "Tambo", tarjeta: "BCP Visa" })).json();
+      const segunda = await dejar(store, clave, { monto: "S/ 12.50", comercio: "Tambo", tarjeta: "BCP Visa" });
       expect(segunda.status).toBe(200);
       const cuerpo = await segunda.json();
       expect(cuerpo).toMatchObject({ id: primera.id, repetido: true });
       // Otro comercio u otro monto sí es otro gasto.
-      expect((await dejar(store, clave, { monto: "S/ 12.50", comercio: "Oxxo" })).status).toBe(201);
-      expect(await pendientes(store, sesion)).toHaveLength(2);
+      expect((await dejar(store, clave, { monto: "S/ 12.50", comercio: "Oxxo", tarjeta: "BCP Visa" })).status).toBe(201);
+      // Sin tarjeta (Gasto rápido), dos cafés iguales seguidos son dos gastos.
+      expect((await dejar(store, clave, { monto: "8", categoria: "Comida" })).status).toBe(201);
+      expect((await dejar(store, clave, { monto: "8", categoria: "Comida" })).status).toBe(201);
+      expect(await pendientes(store, sesion)).toHaveLength(4);
     });
 
     it("la misma constancia compartida otra vez no entra de nuevo", async () => {

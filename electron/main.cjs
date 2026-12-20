@@ -212,7 +212,9 @@ function installPersonalSyncBridge() {
    found» y la puerta decía «No se pudo contactar con el servidor» (Gonzalo,
    2026-09-23). Las peticiones de la cuenta pasan por aquí hacia el relay
    publicado, con el origen de la app, que el relay ya autoriza. */
-const ACCOUNT_PATH = /^\/(register|login|logout|me|data|password|verify(\/resend)?|invitations(\/(accept|preview))?|reset(\/confirm)?)$/;
+/* El buzón de Atajos (ADR-0012) va por aquí también: la clave y lo que llegó.
+   Sus borrados son POST «…/delete» porque este puente sólo lleva GET y POST. */
+const ACCOUNT_PATH = /^\/(register|login|logout|me|data|password|verify(\/resend)?|invitations(\/(accept|preview))?|reset(\/confirm)?|capture-key(\/(delete|categories))?|captures(\/[A-Za-z0-9_-]{1,64}\/delete)?)$/;
 
 function installAccountBridge() {
   ipcMain.handle("flowtracker:account-request", async (event, payload) => {

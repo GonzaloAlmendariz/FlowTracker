@@ -143,7 +143,9 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
     if (!pagoKey) { setError("Elige con qué se pagó."); return; }
     const fallo = await buzon.anotar(doc, captura, { ...eleccion, recordar: puedeRecordar && eleccion.recordar });
     if (fallo) setError(fallo);
-    else onNotify?.(`${titulo}: anotado.`, true);
+    /* Si se cambió de perfil mientras se anotaba, el gasto se escribió en el
+       otro libro y el «Deshacer» de aquí ya no lo alcanza: no se ofrece. */
+    else onNotify?.(`${titulo}: anotado.`, store.getSnapshot().document.profileId === doc.profileId);
   };
   const descartar = async () => {
     setError(null);

@@ -85,7 +85,7 @@ const comun = (acciones, { clases, tipos, glifo, color }) => ({
 /** La dirección personal: `https://…/api/sync/v1/capture/fta_…`. */
 export function validarDireccion(direccion) {
   const url = new URL(direccion);
-  if (url.protocol !== "https:" && url.hostname !== "127.0.0.1") throw new Error("La dirección debe empezar con https://");
+  if (url.protocol !== "https:" && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) throw new Error("La dirección debe empezar con https://");
   if (!/\/api\/sync\/v1\/capture\/fta_[A-Za-z0-9_-]{43}$/.test(url.pathname)) {
     throw new Error("Esa no parece la dirección personal del buzón: cópiala de Ajustes › Cuenta › Atajos del iPhone.");
   }
