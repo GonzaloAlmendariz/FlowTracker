@@ -133,6 +133,9 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
      dice ya esa categoría. */
   const reglaActual = captura.comercio ? categoryRuleFor(doc, captura.comercio, "expense")?.categoryId : undefined;
   const puedeRecordar = Boolean(captura.comercio && categoryId && reglaActual !== categoryId);
+  /* La base de comercios sólo adivina por el nombre: se dice, para que nadie
+     anote «Comer fuera» sin mirarlo. */
+  const sugerida = propuesta.categoriaPorque === "comercio" && categoryId === propuesta.categoryId;
   const repetidoTexto = repetido
     ? `Ya hay un gasto igual${repetido.note ? `, «${repetido.note}»,` : ""} ${repetido.date === today ? "de hoy" : `del ${dayMonthMaybeYear(repetido.date, today)}`}. Si es el mismo, descártalo.`
     : null;
@@ -182,6 +185,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
           <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(true)}>Descartar</button>
         </div>
       )}
+      {sugerida && !confirmando && <p className="desde-atajos-sugerida">Categoría sugerida por el tipo de comercio. Cámbiala si no es.</p>}
       {puedeRecordar && !confirmando && (
         <label className="checkbox desde-atajos-recordar">
           <input type="checkbox" checked={Boolean(eleccion.recordar)} disabled={ocupado} onChange={(e) => onCambio({ recordar: e.target.checked })} />
