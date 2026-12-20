@@ -12,51 +12,71 @@ Los nombres de las acciones pueden variar un poco según la versión de iOS.
 En iOS 26 el disparador de pagos se llama **Wallet**; antes se llamaba
 **Transacción**.
 
-## La forma rápida (unos 5 minutos)
+## Para quien usa la app (todo desde el iPhone)
 
-1. **La dirección.** En FlowTracker: **Ajustes › Cuenta › Atajos del iPhone ›
-   Crear clave para Atajos**. Aparece **tu dirección personal** (termina en
-   `/capture/fta_…`). Lleva la clave dentro: es lo único que necesitan los
-   atajos. Se muestra una sola vez; si la pierdes, crea otra.
-2. **Los atajos, ya armados.** En tu Mac, en la carpeta de FlowTracker, pega
-   el comando que la misma pantalla te deja copiar:
+En FlowTracker: **Ajustes › Cuenta › Anotar gastos desde el iPhone**.
 
-   ```bash
-   npm run atajos:armar -- "TU_DIRECCIÓN_PERSONAL"
-   ```
+1. Toca **Activar**.
+2. Toca **Copiar mi enlace**.
+3. Toca **Agregar «Gasto rápido»**. Se abre la app Atajos: toca **Agregar
+   atajo**. Cuando pida el enlace, mantén presionado el espacio en blanco,
+   toca **Pegar** y luego **Listo**. Repite con **Agregar «Comprobante»**.
+4. Pon **Gasto rápido** en la pantalla de inicio: mantén presionado un
+   espacio vacío › **Editar** › **Agregar widget** › **Atajos** › **Gasto
+   rápido**.
+5. Para un comprobante de Yape o Plin: abre la captura, toca **Compartir** y
+   elige **Comprobante**.
 
-   Deja en el Escritorio, en «Atajos de FlowTracker», dos archivos firmados:
-   **FlowTracker · Gasto rápido** y **FlowTracker · Desde captura**. Pásalos
-   al iPhone por AirDrop y tócalos para importarlos.
-3. **Las automatizaciones** (iOS no deja importarlas). En Atajos ›
-   **Automatización › Nueva automatización**, siempre con **Ejecutar
-   inmediatamente**:
-   - **App › Yape › Se cierra** → acción **Ejecutar atajo › FlowTracker ·
-     Gasto rápido**, con la entrada `Yape`. Repite con **Plin**.
-   - **Wallet** (antes **Transacción**), con tus tarjetas → acción **Obtener
-     contenido de URL**: URL = tu dirección personal, método **POST**, cuerpo
-     **JSON** con tres campos de texto: `monto` = Importe, `comercio` =
-     Comercio, `tarjeta` = Tarjeta o pase (las variables del pago).
-4. **El widget.** Mantén presionada la pantalla de inicio › **Editar ›
-   Agregar widget › Atajos** › **FlowTracker · Gasto rápido**.
+La pantalla dice «Funcionando» cuando llega el primer gasto. Los botones del
+paso 3 aparecen cuando quien configura FlowTracker preparó los atajos (abajo).
+
+## Para quien configura FlowTracker (una vez)
+
+1. En la Mac, en la carpeta de FlowTracker: `npm run atajos:armar`. Arma los
+   dos atajos **para compartir** (no llevan el enlace de nadie: lo preguntan
+   al agregarse), los firma y los deja en iCloud Drive › «Atajos de
+   FlowTracker».
+2. En tu iPhone, abre cada archivo desde **Archivos › iCloud Drive** y
+   agrégalo (pega tu enlace cuando lo pida).
+3. En Atajos, mantén presionado cada atajo › **Compartir** › **Copiar enlace
+   de iCloud**.
+4. Pega los dos enlaces en `src/account/atajosEnlaces.ts` y publica. Desde
+   ahí, el paso 3 de Ajustes muestra los botones **Agregar**.
+
+Con `npm run atajos:armar -- "<enlace>"` sale una versión personal, con el
+enlace ya puesto y sin pregunta. Esa no se comparte: lleva la llave del
+buzón.
+
+### Las automatizaciones (opcionales)
+
+iOS no deja agregarlas con un toque: se arman una vez en Atajos ›
+**Automatización › Nueva automatización**, siempre con **Ejecutar
+inmediatamente**.
+
+- **Yape:** **App › Yape › Se cierra** → **Ejecutar atajo › Gasto rápido**,
+  con la entrada `Yape`.
+- **Plin** no tiene app propia: vive dentro de la app de tu banco
+  (Interbank, BBVA, Scotiabank…). La misma automatización con **App › la app
+  de tu banco › Se cierra** y la entrada `Plin`. Si pagas con Plin desde dos
+  bancos, una por cada app, con el nombre que ese medio tiene en FlowTracker
+  (por ejemplo «Plin Interbank»).
+- **Apple Pay:** **Wallet** (antes **Transacción**), con tus tarjetas →
+  **Obtener contenido de URL**: URL = el enlace personal, método **POST**,
+  cuerpo **JSON** con tres campos de texto: `monto` = Importe, `comercio` =
+  Comercio, `tarjeta` = Tarjeta o pase.
 
 La primera vez que cada atajo se conecta, iOS pregunta si puede hacerlo:
 elige **Permitir siempre**.
 
-«Desde captura» aparece en la hoja de **Compartir** de cualquier imagen:
-abre la constancia de Yape o Plin, compártela y elige el atajo.
-
-Los nombres de las acciones pueden variar un poco según la versión de iOS.
-
 ## Armarlos a mano (sin Mac)
 
-En todos, la acción que manda es **Obtener contenido de URL** con tu dirección
+En todos, la acción que manda es **Obtener contenido de URL** con tu enlace
 personal, método **POST** y cuerpo **JSON**. No hace falta ningún encabezado.
 
 **FlowTracker · Gasto rápido** (en los detalles: **Recibir entrada de:
 Texto**, y si no hay entrada, **continuar**):
 
-1. **Obtener contenido de URL**: tu dirección personal seguida de
+1. **Obtener contenido de URL**: tu enlace personal seguida de
    `/categories`, método **GET**.
 2. **Obtener valor de diccionario** `categorias`.
 3. **Elegir de la lista** con ese valor. Pregunta: «¿En qué?».
@@ -66,7 +86,7 @@ Texto**, y si no hay entrada, **continuar**):
    atajo**.
 6. **Obtener valor de diccionario** `mensaje` y **Mostrar notificación**.
 
-**FlowTracker · Desde captura** (en los detalles: **Mostrar en hoja de
+**FlowTracker · Comprobante** (en los detalles: **Mostrar en hoja de
 Compartir**, que reciba **Imágenes**):
 
 1. **Extraer texto de la imagen** de la **Entrada del atajo**.
@@ -83,7 +103,7 @@ Compartir**, que reciba **Imágenes**):
   cuatro meses; se actualiza sola cuando abres la app. Con la entrada `Yape`
   o `Plin`, busca ese medio en **Cuentas y medios › Medios** y propone la
   cuenta de la que sale.
-- **Desde captura:** del texto de la constancia saca el monto, a quién
+- **Comprobante:** del texto de la constancia saca el monto, a quién
   pagaste, la fecha, el número de operación y si fue Yape o Plin. El texto en
   sí no se guarda. El número de operación va en la nota («op. 03512345»),
   y la misma constancia no entra dos veces.
@@ -114,7 +134,7 @@ tiene 300 gastos sin revisar.
 Para probar sin iPhone:
 
 ```bash
-curl -X POST "TU_DIRECCIÓN_PERSONAL" \
+curl -X POST "TU_ENLACE_PERSONAL" \
   -H "Content-Type: application/json" \
   -d '{"monto":"S/ 12.50","comercio":"Tambo","tarjeta":"BCP Visa"}'
 ```
@@ -137,12 +157,12 @@ curl -X POST "TU_DIRECCIÓN_PERSONAL" \
 
 | Lo que ves | Qué hacer |
 | --- | --- |
-| El atajo dice «Esa clave del buzón ya no sirve» | Se creó otra clave o se apagó el buzón. Crea una en Ajustes › Cuenta y vuelve a correr el comando de la Mac (o pega la dirección nueva en tus atajos). |
-| «No encontré el monto en la constancia» | La captura salió borrosa o recortada. Prueba con otra, o usa Gasto rápido. |
+| El atajo dice «Este atajo ya no está conectado a tu FlowTracker» | Se creó un enlace nuevo o se apagó. En Ajustes, copia tu enlace y vuelve a agregar los atajos. |
+| «No pude leer el monto en la captura» | La captura salió borrosa o recortada. Prueba con otra, o usa Gasto rápido. |
 | Mi Mac dice que no encuentra `shortcuts` | Hace falta macOS 12 o más nuevo. Sin eso, arma los atajos a mano (arriba). |
 | El iPhone no deja importar el archivo | Abre Ajustes › Atajos y revisa que permita atajos compartidos, o ármalos a mano. |
 | «No entendí el monto» | El monto llegó vacío o con letras. Revisa que el campo `monto` use la variable del importe o la entrada del número. |
-| «El buzón está lleno» | Hay 300 gastos sin revisar. Abre FlowTracker y anótalos o descártalos. |
+| «Tienes muchos gastos sin revisar» | Hay 300 gastos sin revisar. Abre FlowTracker y anótalos o descártalos. |
 | El atajo de Apple Pay no corre | Revisa que la automatización esté en **Ejecutar inmediatamente** y que la tarjeta esté marcada. Wallet a veces no avisa; ese gasto se anota a mano. |
 | No aparece nada en Inicio | Entra a tu cuenta en FlowTracker y abre Inicio con conexión. El bloque sólo se ve en tu perfil personal, no en el de la casa. |
 | La fila no trae la tarjeta | El nombre de Wallet no se parece al de FlowTracker. Elígela una vez y la próxima vendrá sola. |

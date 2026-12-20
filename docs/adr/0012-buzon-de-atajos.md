@@ -53,14 +53,19 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
    exacta a céntimos la hace la app con `parseMoneyToMinor`, en la moneda de
    la cuenta o tarjeta elegida, y no mezcla monedas.
 
-7. **Una sola cosa que pegar.** La clave puede ir en el encabezado o dentro
-   de la dirección (`/capture/fta_…`). La pantalla muestra la dirección
-   personal, con la clave dentro, porque en Atajos añadir un encabezado son
-   varios toques más. `scripts/atajos/armar-atajos.mjs` arma en la Mac los
-   atajos «Gasto rápido» y «Desde captura» con esa dirección y los firma con
-   `shortcuts sign`; las automatizaciones (Wallet, al cerrar una app) iOS no
-   deja importarlas.
-8. **Constancias de Yape y Plin.** El atajo «Desde captura» manda el texto de
+7. **Lo pone en marcha alguien sin experiencia, desde el iPhone.** Gonzalo,
+   2026-12-20: «la app la usa alguien que no tiene idea de cómo manejar
+   algunas herramientas». La clave va dentro de un **enlace personal**
+   (`/capture/fta_…`), así que no hay encabezados que poner. Quien configura
+   arma una vez los atajos **para compartir** (`npm run atajos:armar`, en la
+   Mac): no llevan el enlace de nadie y lo **preguntan al agregarse**. Publica
+   sus enlaces de iCloud en `src/account/atajosEnlaces.ts`. En Ajustes, la otra
+   persona toca Activar, Copiar mi enlace y Agregar, y pega cuando Atajos lo
+   pide. Lo técnico queda plegado en «Más opciones». Las automatizaciones
+   (Wallet, al cerrar una app) siguen siendo a mano: iOS no deja importarlas.
+   Los errores del atajo vuelven con `mensaje` en palabras simples, porque es
+   lo que muestra su aviso.
+8. **Constancias de Yape y Plin.** El atajo «Comprobante» manda el texto de
    la imagen (`texto`). El Worker saca monto, a quién, fecha, operación y
    medio, y descarta el texto: trae nombres y celulares que el gasto no
    necesita. La operación evita que la misma constancia entre dos veces.

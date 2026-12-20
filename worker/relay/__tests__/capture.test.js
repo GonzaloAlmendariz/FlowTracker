@@ -156,7 +156,7 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
 
       const r = await dejar(store, clave, { monto: "S/ 12.50", comercio: "Tambo", tarjeta: "BCP Visa" });
       expect(r.status).toBe(201);
-      expect((await r.json()).mensaje).toContain("PEN 12.50 en Tambo");
+      expect((await r.json()).mensaje).toBe("Listo: S/ 12.50 en Tambo. Revísalo en FlowTracker.");
 
       const items = await pendientes(store, sesion);
       expect(items).toHaveLength(1);
@@ -247,6 +247,18 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
 
       await handleSyncRequest(pedir("/accounts/capture-key", { method: "DELETE", headers: conToken(sesion) }), env, store);
       expect((await dejar(store, nueva, { monto: "5" })).status).toBe(401);
+    });
+
+    it("los errores traen `mensaje` en palabras simples, para el aviso del atajo", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      await crearClave(store, sesion);
+      const vieja = `fta_${"B".repeat(43)}`;
+      const r = await handleSyncRequest(desdeElAtajo(`/capture/${vieja}`, { method: "POST", body: JSON.stringify({ monto: "5" }) }), env, store);
+      expect(r.status).toBe(401);
+      const cuerpo = await r.json();
+      expect(cuerpo.mensaje).toMatch(/ya no está conectado/);
+      expect(cuerpo.mensaje).not.toMatch(/clave|buzón/);
     });
 
     it("un monto sin sentido vuelve con un motivo que el atajo puede mostrar", async () => {
