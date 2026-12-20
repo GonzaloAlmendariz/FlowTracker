@@ -29,6 +29,8 @@ export interface CapturaDelAtajo {
   medio?: string;
   categoria?: string;
   nota?: string;
+  /** El número de operación de una constancia de Yape o Plin. */
+  operacion?: string;
   fecha?: string;
 }
 
@@ -57,6 +59,7 @@ export function leerCapturas(raw: unknown): CapturaDelAtajo[] {
       medio: textoOpcional(r.medio),
       categoria: textoOpcional(r.categoria),
       nota: textoOpcional(r.nota),
+      operacion: textoOpcional(r.operacion),
       fecha: fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : undefined
     });
   }
@@ -142,7 +145,9 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
   const llegada = fechaLocal(captura.receivedAt);
   const date = captura.fecha ?? llegada.date;
   const time = captura.fecha ? undefined : llegada.time;
-  const note = [captura.comercio, captura.nota].filter(Boolean).join(" · ") || undefined;
+  /* El número de operación va en la nota: es lo que se busca en el
+     estado de cuenta para cuadrar, y lo que delata un gasto repetido. */
+  const note = [captura.comercio, captura.nota, captura.operacion ? `op. ${captura.operacion}` : undefined].filter(Boolean).join(" · ") || undefined;
 
   const cuentas = doc.accounts.filter((a) => vivo(a) && a.liquidity !== "caja");
   const tarjetas = doc.creditCards.filter(vivo);
@@ -278,6 +283,13 @@ export function posibleRepetido(
   captura: CapturaDelAtajo,
   elegido: { pagoKey?: string } = {}
 ): ExpenseMovement | undefined {
+  /* La misma operación ya anotada es el mismo gasto, sin importar el día
+     ni el monto que leyó el reconocimiento de texto. */
+  if (captura.operacion) {
+    const marca = normalizeForMatch(`op. ${captura.operacion}`);
+    const igual = doc.movements.find((m): m is ExpenseMovement => m.kind === "expense" && m.deletedAt == null && normalizeForMatch(m.note ?? "").includes(marca));
+    if (igual) return igual;
+  }
   const propuesta = proponerGasto(doc, captura);
   const pagoKey = elegido.pagoKey ?? propuesta.pago?.key;
   const [tipo, id] = (pagoKey ?? "").split(/:(.*)/s);

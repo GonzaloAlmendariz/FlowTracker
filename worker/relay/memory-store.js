@@ -315,6 +315,13 @@ Object.assign(MemoryRelayStore.prototype, {
     this.itemsBuzon().push({ accountId, ...item });
     return true;
   },
+  async captureIdByOperation(accountId, operacion) {
+    for (const i of this.itemsBuzon()) {
+      if (i.accountId !== accountId) continue;
+      try { if (JSON.parse(i.payload).operacion === operacion) return i.id; } catch { /* fila rara: se ignora */ }
+    }
+    return null;
+  },
   async recentCaptureId(accountId, payload, since) {
     return this.itemsBuzon().find((i) => i.accountId === accountId && i.payload === payload && i.receivedAt >= since)?.id ?? null;
   },

@@ -39,7 +39,7 @@ export const CAPTURE_REPEAT_WINDOW_MS = 2 * 60_000;
 /** Categorías que el atajo ofrece en su lista de un toque. */
 export const CAPTURE_MAX_CATEGORIES = 12;
 
-const LARGOS = Object.freeze({ monto: 40, comercio: 120, tarjeta: 80, medio: 40, categoria: 80, nota: 200 });
+const LARGOS = Object.freeze({ monto: 40, comercio: 120, tarjeta: 80, medio: 40, categoria: 80, nota: 200, operacion: 40, texto: 4000 });
 
 /* Lo que se escribió con letras o con símbolo. «S/», «soles» y «PEN» son lo
    mismo; «$» solo se lee como dólar, que es como lo muestra Wallet cuando la
@@ -81,6 +81,24 @@ const fechaValida = (valor) => {
   return valor;
 };
 
+/** El texto de una captura conserva sus saltos de línea: la lectura se guía
+ *  por ellos. Sólo se quitan los demás caracteres de control. */
+const textoDeConstancia = (valor) => {
+  if (valor == null || valor === "") return undefined;
+  if (typeof valor !== "string") throw fallo(400, "invalid-field", "El campo «texto» debe ser texto.");
+  if (valor.length > LARGOS.texto) throw fallo(400, "field-too-long", "El texto de la constancia es demasiado largo.");
+  // eslint-disable-next-line no-control-regex
+  const limpio = valor.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim();
+  return limpio || undefined;
+};
+
+const operacionValida = (valor) => {
+  const limpio = texto(valor, "operacion")?.replace(/\s+/g, "").toUpperCase();
+  if (limpio === undefined) return undefined;
+  if (!/^[A-Z0-9-]{4,40}$/.test(limpio)) throw fallo(400, "invalid-operation", "El número de operación sólo lleva letras, números y guiones.");
+  return limpio;
+};
+
 /** El monto tal como lo mandó el atajo, limpio de símbolos, y la moneda si el
  *  símbolo la decía. Devuelve el texto (no un número): la conversión exacta a
  *  céntimos es de la app. */
@@ -102,9 +120,93 @@ export function leerMonto(valor) {
   return { monto: resto, moneda };
 }
 
+/* ---- La constancia de Yape o Plin, leída de una captura -------------------
+ *
+ * El atajo «Desde captura» recibe la imagen que la persona comparte, usa
+ * «Extraer texto de la imagen» y manda ese texto en `texto`. Aquí se sacan el
+ * monto, a quién se pagó, la fecha, el número de operación y el medio. El
+ * texto en sí NO se guarda: trae nombres y números de celular ajenos que el
+ * gasto no necesita.
+ *
+ * Se escribió con el formato habitual de las constancias de Yape y Plin
+ * («S/ 25», el nombre debajo, «Nro. de operación»). El reconocimiento de
+ * texto de iOS a veces parte una línea o junta dos; lo que no se encuentra se
+ * deja vacío y la persona lo completa en Por revisar. */
+const MESES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, set: 9, sep: 9, oct: 10, nov: 11, dic: 12 };
+const ETIQUETA_NOMBRE = /^(?:enviado a|enviaste a|para|destinatario|beneficiario|a nombre de|yapeaste a|plineaste a|pagaste a|nombre)\s*:?\s*(.*)$/i;
+const ETIQUETA_OPERACION = /(?:n(?:ro|ú?m(?:ero)?)?\.?\s*[°º]?\s*(?:de\s*)?operaci[oó]n|c[oó]d(?:igo)?\.?\s*(?:de\s*)?operaci[oó]n|operaci[oó]n\s*n[°º.]?|n[°º]\s*op\.?)\s*:?\s*(.*)$/i;
+const NO_ES_NOMBRE = /yape|plin|pago|exitos|enviad|fecha|hora|c[oó]digo|operaci|celular|destino|datos|transacci|comisi|monto|total|seguridad|compart|listo|cuenta/i;
+const MONTO_EN_LINEA = /(S\/\.?|US\$|\$|€)\s*(\d[\d.,\s']*)/i;
+
+const dosDigitos = (n) => String(n).padStart(2, "0");
+const fechaDe = (texto) => {
+  const conMes = /(\d{1,2})\s*(?:de\s*)?(ene|feb|mar|abr|may|jun|jul|ago|set|sep|oct|nov|dic)[a-z]*\.?\s*(?:de\s*|del\s*)?(\d{4})/i.exec(texto);
+  const conBarras = /\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/.exec(texto);
+  const [d, m, y] = conMes ? [Number(conMes[1]), MESES[conMes[2].toLowerCase()], Number(conMes[3])]
+    : conBarras ? [Number(conBarras[1]), Number(conBarras[2]), Number(conBarras[3])] : [];
+  if (!y || !m || m > 12 || !d || d > 31) return undefined;
+  const iso = `${y}-${dosDigitos(m)}-${dosDigitos(d)}`;
+  try { return fechaValida(iso); } catch { return undefined; }
+};
+
+export function leerConstancia(texto) {
+  const lineas = String(texto ?? "").split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const todo = lineas.join("\n");
+  const fuera = {};
+  if (/yape/i.test(todo)) fuera.medio = "Yape";
+  else if (/plin/i.test(todo)) fuera.medio = "Plin";
+
+  /* El monto: el primero que no sea cero. Si el símbolo quedó solo en su
+     línea, el número viene en la siguiente. */
+  let lineaDelMonto = -1;
+  for (let i = 0; i < lineas.length && lineaDelMonto < 0; i += 1) {
+    let encontrado = MONTO_EN_LINEA.exec(lineas[i]);
+    if (!encontrado && /^(S\/\.?|US\$|\$|€)$/i.test(lineas[i]) && /^\d[\d.,\s']*$/.test(lineas[i + 1] ?? "")) {
+      encontrado = [null, lineas[i], lineas[i + 1]];
+    }
+    if (!encontrado) continue;
+    try {
+      const { monto, moneda } = leerMonto(`${encontrado[1]} ${encontrado[2].replace(/\s+/g, "")}`);
+      fuera.monto = monto;
+      if (moneda) fuera.moneda = moneda;
+      lineaDelMonto = encontrado[0] === null ? i + 1 : i;
+    } catch { /* cero o ilegible: se sigue buscando */ }
+  }
+
+  /* A quién: primero una etiqueta («Enviado a», «Para»); si no, la línea
+     que sigue al monto, que en Yape es el nombre. */
+  for (let i = 0; i < lineas.length && !fuera.comercio; i += 1) {
+    const etiqueta = ETIQUETA_NOMBRE.exec(lineas[i]);
+    if (!etiqueta) continue;
+    const valor = etiqueta[1] || lineas[i + 1] || "";
+    if (/\p{L}{2}/u.test(valor) && !NO_ES_NOMBRE.test(valor) && !/\d{3}/.test(valor)) fuera.comercio = valor.slice(0, LARGOS.comercio);
+  }
+  if (!fuera.comercio && lineaDelMonto >= 0) {
+    const siguiente = lineas[lineaDelMonto + 1] ?? "";
+    if (/\p{L}{2}/u.test(siguiente) && !/\d/.test(siguiente) && !NO_ES_NOMBRE.test(siguiente)) fuera.comercio = siguiente.slice(0, LARGOS.comercio);
+  }
+
+  const fecha = fechaDe(todo);
+  if (fecha) fuera.fecha = fecha;
+
+  for (let i = 0; i < lineas.length && !fuera.operacion; i += 1) {
+    const etiqueta = ETIQUETA_OPERACION.exec(lineas[i]);
+    if (!etiqueta) continue;
+    const valor = (etiqueta[1] || lineas[i + 1] || "").replace(/\s+/g, "");
+    if (/^[A-Z0-9-]{4,40}$/i.test(valor) && /\d/.test(valor)) fuera.operacion = valor.toUpperCase();
+  }
+  return fuera;
+}
+
 /** El cuerpo que manda el atajo, ya revisado. Las claves van en castellano
  *  porque son las que la persona escribe en Atajos. */
 export function normalizarCaptura(body) {
+  /* Con `texto` (una constancia leída de una captura), lo que el atajo no
+     mandó explícito sale de ahí; lo explícito siempre gana. */
+  const crudo = textoDeConstancia(body.texto);
+  const leido = crudo ? leerConstancia(crudo) : {};
+  if (crudo && body.monto == null && !leido.monto) throw fallo(400, "amount-not-found", "No encontré el monto en la constancia. Prueba con una captura más nítida.");
+  body = { ...leido, ...Object.fromEntries(Object.entries(body).filter(([k, v]) => k !== "texto" && v != null && v !== "")) };
   const { monto, moneda: delSimbolo } = leerMonto(body.monto);
   const explicita = body.moneda == null || body.moneda === "" ? null : monedaDe(body.moneda);
   if (body.moneda != null && body.moneda !== "" && !explicita) throw fallo(400, "invalid-currency", "La moneda debe ser PEN, USD o EUR.");
@@ -116,6 +218,7 @@ export function normalizarCaptura(body) {
     medio: texto(body.medio, "medio"),
     categoria: texto(body.categoria, "categoria"),
     nota: texto(body.nota, "nota"),
+    operacion: operacionValida(body.operacion),
     fecha: fechaValida(body.fecha)
   };
   return Object.fromEntries(Object.entries(captura).filter(([, v]) => v !== undefined));
@@ -145,7 +248,10 @@ async function recibir(request, env, store) {
      red se corta después de que el servidor ya guardó. Lo mismo, de nuevo y
      en menos de dos minutos, es el mismo gasto: se contesta con el que ya
      estaba en vez de guardar otro. */
-  const previo = await store.recentCaptureId(accountId, payload, ahora - CAPTURE_REPEAT_WINDOW_MS);
+  /* La misma constancia compartida dos veces lleva el mismo número de
+     operación: es el mismo gasto, llegue cuando llegue mientras esté pendiente. */
+  const previo = (captura.operacion ? await store.captureIdByOperation(accountId, captura.operacion) : null)
+    ?? await store.recentCaptureId(accountId, payload, ahora - CAPTURE_REPEAT_WINDOW_MS);
   if (previo) {
     return jsonResponse(request, env, { ok: true, id: previo, repetido: true, mensaje: `Ya estaba en FlowTracker: ${describir(captura)}.` });
   }

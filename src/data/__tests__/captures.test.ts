@@ -135,3 +135,12 @@ describe("posibleRepetido", () => {
     expect(posibleRepetido(conGasto({ deletedAt: T0 }), captura(), { pagoKey: "acc:bcp" })).toBeUndefined();
   });
 });
+
+describe("constancias con número de operación", () => {
+  it("la operación va en la nota y delata la misma constancia ya anotada", () => {
+    const c = captura({ comercio: "Juan Pérez", medio: "Yape", operacion: "03512345" });
+    expect(proponerGasto(doc, c).note).toBe("Juan Pérez · op. 03512345");
+    const anotado = { ...doc, movements: [expense({ id: "m9", amountMinor: 999, date: "2026-11-01", accountId: "ibk", note: "Juan Pérez · op. 03512345" })] };
+    expect(posibleRepetido(anotado, c)?.id).toBe("m9");
+  });
+});
