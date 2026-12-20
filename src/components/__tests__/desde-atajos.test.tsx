@@ -32,8 +32,8 @@ describe("Llegó del iPhone", () => {
   it("muestra el comercio, el monto, la tarjeta de Wallet y lo propuesto", () => {
     const html = pintar([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })]);
     expect(html).toContain("Llegó del iPhone · 1");
-    // El monto es un botón para corregirlo si se leyó mal.
-    expect(html).toMatch(/aria-label="Corregir el monto, S\/\s12[.,]50"/);
+    // Se corrige el monto con un botón del kit, no tocando la cifra.
+    expect(html).toContain("Cambiar monto</button>");
     expect(html).toContain("hoy, 09:41 · Apple Pay, BCP Visa");
     expect(html).toContain("Tambo Larco");
     expect(html).toContain("BCP Visa");
@@ -50,8 +50,10 @@ describe("Llegó del iPhone", () => {
     const conFijo = emptyDoc({ ...doc, recurringRules: [{ id: "nf", label: "Netflix", type: "expense", amountMinor: 4_490, cadence: "monthly", dueDay: 18, startDate: "2026-01-01", categoryId: "taxi", updatedAt: T0 } as never] });
     const html = pintar([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo);
     expect(html).toContain("<strong>Netflix</strong>");
-    expect(html).toContain("Es mi fijo «Netflix» (venció el 18 dic.)");
-    expect(html).toMatch(/<input type="checkbox" checked=""/);
+    expect(html).toContain("Es mi fijo «Netflix», venció el 18 dic.");
+    // El interruptor de la app, encendido; nunca una casilla del navegador.
+    expect(html).toMatch(/class="toggle on"[^>]*role="switch" aria-checked="true"/);
+    expect(html).not.toContain('type="checkbox"');
   });
 
   it("avisa cuando la categoría es sólo la sugerencia de la base de comercios", () => {
@@ -59,6 +61,13 @@ describe("Llegó del iPhone", () => {
     const html = pintar([captura({ comercio: "PLAZA VEA SAN ISIDRO", tarjeta: "Visa BCP" })], conMercado);
     expect(html).toContain("<strong>Plaza Vea</strong>");
     expect(html).toContain("Categoría sugerida por el tipo de comercio");
+  });
+
+  it("usa sólo piezas de la app: interruptores y botones del kit, sin casillas ni botones con forma de enlace", () => {
+    const muchas = Array.from({ length: 7 }, (_, i) => captura({ id: `x${i}`, comercio: "Oxxo", categoria: "🚕 Taxi", monto: String(10 + i) }));
+    const html = pintar(muchas);
+    expect(html).toContain('role="switch"');
+    expect(html).not.toMatch(/type="checkbox"|text-button|button-danger/);
   });
 
   it("ofrece recordar la categoría cuando no hay regla para el comercio", () => {
@@ -101,24 +110,23 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
   it("recién activado, pasos simples con el enlace para copiar", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" });
     expect(html).toContain("Copiar mi enlace");
-    // El enlace largo no se muestra de entrada: basta el botón; se ve si se pide.
-    expect(html).not.toContain("fta_prueba");
-    expect(html).toContain("Ver el enlace");
+    expect(html).toContain("https://flowtracker.example/api/sync/v1/capture/fta_prueba");
     expect(html).toContain("Ponlo en tu pantalla de inicio");
-    expect(html).toContain("Activo, todavía sin gastos");
+    expect(html).toContain("<dt>Estado</dt><dd>Activo, sin gastos todavía</dd>");
     // Sin enlaces de iCloud configurados, lo dice en palabras simples.
     expect(html).toContain("todavía no están listos para agregar con un toque");
     // Lo técnico queda plegado en «Más opciones».
-    expect(html).toMatch(/<details[^>]*><summary><span>Más opciones<\/span>/);
+    expect(html).toMatch(/<details class="personal-sync-advanced atajos-guia"><summary>.*Más opciones<\/summary>/);
+    // Las piezas de Ajustes › Cuenta: ni pasos con marcas ni botones con forma de enlace.
+    expect(html).not.toMatch(/text-button|type="checkbox"|<ol/);
   });
 
   it("en otro aparato no muestra el enlace y explica cómo conseguir uno", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada } });
     expect(html).not.toContain("fta_");
     expect(html).toContain("solo se puede copiar en el aparato donde lo activaste");
-    expect(html).toContain("Funcionando, el último llegó el");
-    // Con un gasto ya llegado, el paso de agregar los atajos se ve hecho.
-    expect(html).toContain('<li class="is-hecho"><strong>Agrega los atajos</strong>');
+    expect(html).toContain("<dt>Estado</dt><dd>Funcionando</dd>");
+    expect(html).toContain("<dt>Último gasto</dt>");
   });
 
   it("el camino principal no usa palabras técnicas", () => {
