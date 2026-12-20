@@ -78,14 +78,30 @@ class BuzonDeAtajos {
       await account.discardCapture(captura.id);
     } catch (causa) {
       this.ocupar(captura.id, false);
+      /* Otro aparato ya lo anotó o descartó: se quita de la lista y aquí no
+         se escribe nada, o el gasto quedaría dos veces. */
+      if ((causa as { code?: string }).code === "capture-gone") {
+        this.emit({ items: this.snapshot.items.filter((item) => item.id !== captura.id) });
+      }
       return mensajeParaLaPersona(causa, "No se pudo anotar: revisa tu conexión e inténtalo otra vez.");
     }
     this.emit({ items: this.snapshot.items.filter((item) => item.id !== captura.id) });
     this.ocupar(captura.id, false);
+    /* El gasto es del perfil que se validó. Si mientras esperaba la red la
+       persona cambió de perfil, se vuelve a ése un momento para escribirlo y
+       luego al que eligió: escribir en el activo lo dejaba en otro libro. */
+    const elegido = store.getSnapshot().document.profileId;
+    const cambio = elegido !== doc.profileId;
+    if (cambio && !store.switchProfile(doc.profileId)) {
+      return `No se pudo anotar porque cambiaste de perfil. Era ${captura.monto}${captura.comercio ? ` en ${captura.comercio}` : ""}: anótalo a mano.`;
+    }
+    const anotado = store.addMovement(gasto);
+    const motivo = store.getSnapshot().notice?.message;
+    if (cambio) store.switchProfile(elegido);
     /* Ya salió del buzón: si el libro lo rechazara ahora (no debería, se
        validó arriba contra el mismo documento), se avisa con lo que había. */
-    if (!store.addMovement(gasto)) {
-      return `${store.getSnapshot().notice?.message ?? "No se pudo anotar."} Era ${captura.monto}${captura.comercio ? ` en ${captura.comercio}` : ""}: anótalo a mano.`;
+    if (!anotado) {
+      return `${motivo ?? "No se pudo anotar."} Era ${captura.monto}${captura.comercio ? ` en ${captura.comercio}` : ""}: anótalo a mano.`;
     }
     return null;
   }
@@ -97,6 +113,11 @@ class BuzonDeAtajos {
       this.emit({ items: this.snapshot.items.filter((item) => item.id !== captura.id) });
       return null;
     } catch (causa) {
+      /* Ya no estaba: para descartar, eso es lo mismo que lograrlo. */
+      if ((causa as { code?: string }).code === "capture-gone") {
+        this.emit({ items: this.snapshot.items.filter((item) => item.id !== captura.id) });
+        return null;
+      }
       return mensajeParaLaPersona(causa, "No se pudo descartar: revisa tu conexión.");
     } finally {
       this.ocupar(captura.id, false);
