@@ -44,6 +44,10 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
     recargar();
   });
 
+  /* La dirección con la clave dentro: una sola cosa que pegar en Atajos. */
+  const personal = clave ? `${direccionDelBuzon()}/${clave}` : "";
+  const comando = personal ? `node scripts/atajos/armar-atajos.mjs "${personal}"` : "";
+
   const copiar = (texto: string, que: string) => {
     navigator.clipboard?.writeText(texto)
       .then(() => setAviso(`${que} copiada.`))
@@ -60,15 +64,21 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
 
       {clave && (
         <div className="account-form" role="status">
-          <p className="account-note">Copia la clave ahora: no se vuelve a mostrar. Pégala en tus atajos junto con la dirección.</p>
-          <label>Dirección
-            <input readOnly value={direccionDelBuzon()} onFocus={(e) => e.currentTarget.select()} />
+          <p className="account-note">
+            Ésta es tu dirección personal: lleva la clave dentro, así que es lo único que necesitan tus atajos.
+            Cópiala ahora, porque no se vuelve a mostrar. Si la pierdes, crea otra.
+          </p>
+          <label>Tu dirección personal
+            <input readOnly value={personal} onFocus={(e) => e.currentTarget.select()} />
           </label>
-          <button className="button-secondary" type="button" onClick={() => copiar(direccionDelBuzon(), "Dirección")}>Copiar dirección</button>
-          <label>Clave
-            <input readOnly value={clave} onFocus={(e) => e.currentTarget.select()} />
+          <button className="button-primary" type="button" onClick={() => copiar(personal, "Dirección")}>Copiar dirección</button>
+          <p className="account-note">
+            <strong>La forma rápida, con tu Mac:</strong> en la carpeta de FlowTracker, corre este comando. Deja en tu Escritorio los atajos «Gasto rápido» y «Desde captura» ya armados y firmados; pásalos al iPhone por AirDrop y tócalos para importarlos.
+          </p>
+          <label>Comando para la Mac
+            <input readOnly value={comando} onFocus={(e) => e.currentTarget.select()} />
           </label>
-          <button className="button-secondary" type="button" onClick={() => copiar(clave, "Clave")}>Copiar clave</button>
+          <button className="button-secondary" type="button" onClick={() => copiar(comando, "Comando")}>Copiar comando</button>
         </div>
       )}
 
@@ -112,12 +122,13 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
       {(estado?.active || clave) && (
         <details className="atajos-guia">
           <summary>Cómo armar los atajos</summary>
-          <p className="account-note">En los tres, la acción es <strong>Obtener contenido de URL</strong> con la dirección de arriba, el encabezado <code>Authorization</code> con el valor <code>Bearer</code>, un espacio y tu clave, y un cuerpo <strong>JSON</strong>.</p>
+          <p className="account-note">Con la forma rápida sólo quedan las automatizaciones, que iOS no deja importar. Se crean en Atajos › Automatización › Nueva, con «Ejecutar inmediatamente»:</p>
           <ol className="account-note">
-            <li><strong>Apple Pay:</strong> Automatización › Wallet, con tus tarjetas y «Ejecutar inmediatamente». Método POST; campos <code>monto</code>, <code>comercio</code> y <code>tarjeta</code> con las variables del pago.</li>
-            <li><strong>Gasto rápido:</strong> un atajo que pide la lista a la dirección terminada en <code>/categories</code> (método GET), te deja elegir una con «Elegir de la lista», pide el monto y manda <code>monto</code>, <code>categoria</code> y <code>medio</code> (la entrada del atajo). Ponlo como widget de Atajos.</li>
-            <li><strong>Yape y Plin:</strong> Automatización › App › Yape › «Se cierra», que ejecuta Gasto rápido con la entrada <code>Yape</code>. Igual con Plin.</li>
+            <li><strong>Al cerrar Yape:</strong> App › Yape › «Se cierra». Acción: Ejecutar atajo › FlowTracker · Gasto rápido, con la entrada <code>Yape</code>. Igual con Plin.</li>
+            <li><strong>Apple Pay:</strong> Wallet, con tus tarjetas. Acción: Obtener contenido de URL a tu dirección personal, método POST, cuerpo JSON con <code>monto</code>, <code>comercio</code> y <code>tarjeta</code> tomados del pago.</li>
+            <li><strong>Widget:</strong> mantén presionada la pantalla de inicio › Agregar widget › Atajos › FlowTracker · Gasto rápido.</li>
           </ol>
+          <p className="account-note">Sin Mac, los dos atajos se arman a mano: los pasos están en la guía de FlowTracker (docs/atajos-ios.md).</p>
         </details>
       )}
 

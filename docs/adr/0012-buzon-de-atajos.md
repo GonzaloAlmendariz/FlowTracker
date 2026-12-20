@@ -53,6 +53,18 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
    exacta a céntimos la hace la app con `parseMoneyToMinor`, en la moneda de
    la cuenta o tarjeta elegida, y no mezcla monedas.
 
+7. **Una sola cosa que pegar.** La clave puede ir en el encabezado o dentro
+   de la dirección (`/capture/fta_…`). La pantalla muestra la dirección
+   personal, con la clave dentro, porque en Atajos añadir un encabezado son
+   varios toques más. `scripts/atajos/armar-atajos.mjs` arma en la Mac los
+   atajos «Gasto rápido» y «Desde captura» con esa dirección y los firma con
+   `shortcuts sign`; las automatizaciones (Wallet, al cerrar una app) iOS no
+   deja importarlas.
+8. **Constancias de Yape y Plin.** El atajo «Desde captura» manda el texto de
+   la imagen (`texto`). El Worker saca monto, a quién, fecha, operación y
+   medio, y descarta el texto: trae nombres y celulares que el gasto no
+   necesita. La operación evita que la misma constancia entre dos veces.
+
 ## Consecuencias
 
 - Hace falta **cuenta** (ADR-0010). Sin cuenta, la app no tiene a qué
@@ -71,5 +83,4 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
 
 ## Fuera de esta decisión
 
-- Leer la constancia de Yape o Plin desde una captura (texto de la imagen).
 - Leer los correos del banco por cada consumo o Plin.

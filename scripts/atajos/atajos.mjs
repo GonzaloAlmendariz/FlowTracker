@@ -1,0 +1,148 @@
+/* Los atajos de FlowTracker, armados por código (ADR-0012, docs/atajos-ios.md).
+ *
+ * Armar un atajo a mano en el iPhone son decenas de toques: buscar acciones,
+ * poner el método, escribir cada campo del JSON. Aquí se describen como datos
+ * y salen como el archivo `.shortcut` que la app Atajos sabe importar. Llevan
+ * la dirección personal del buzón ya puesta, así que no hay nada que pegar.
+ *
+ * Dos atajos, los que se pueden importar:
+ *   · «FlowTracker · Gasto rápido»: elige categoría, escribe el monto, listo.
+ *     Es el del widget y el que corren las automatizaciones de Yape y Plin
+ *     (con la entrada «Yape» o «Plin»).
+ *   · «FlowTracker · Desde captura»: en la hoja de Compartir de una imagen;
+ *     lee el texto de la constancia y lo manda.
+ *
+ * Las automatizaciones (Wallet, «al cerrar Yape») no se pueden importar en
+ * iOS: se crean en la pestaña Automatización y su única acción es correr uno
+ * de estos atajos, o la petición de Apple Pay de tres campos.
+ *
+ * El formato del archivo es el plist de Atajos (WFWorkflowActions). iOS sólo
+ * importa archivos firmados: `armar-atajos.mjs` los firma en la Mac con
+ * `shortcuts sign`, que viene con macOS.
+ */
+
+import { randomUUID } from "node:crypto";
+
+const OBJ = "\uFFFC"; // el marcador que Atajos usa para «aquí va una variable»
+
+/** Una variable: la salida de una acción anterior, o la entrada del atajo. */
+const salida = (uuid, nombre) => ({ Type: "ActionOutput", OutputUUID: uuid, OutputName: nombre });
+const entradaDelAtajo = () => ({ Type: "ExtensionInput" });
+
+/** Texto con variables dentro: `partes` mezcla textos y variables. */
+export function textoConVariables(...partes) {
+  let string = "";
+  const attachmentsByRange = {};
+  for (const parte of partes) {
+    if (typeof parte === "string") { string += parte; continue; }
+    attachmentsByRange[`{${string.length}, 1}`] = parte;
+    string += OBJ;
+  }
+  return { Value: { string, attachmentsByRange }, WFSerializationType: "WFTextTokenString" };
+}
+
+/** Una variable sola, como entrada de una acción. */
+const variable = (valor) => ({ Value: valor, WFSerializationType: "WFTextTokenAttachment" });
+
+/** El cuerpo JSON de «Obtener contenido de URL»: campos de texto. */
+const cuerpoJson = (campos) => ({
+  Value: {
+    WFDictionaryFieldValueItems: Object.entries(campos).map(([clave, valor]) => ({
+      WFItemType: 0,
+      WFKey: textoConVariables(clave),
+      WFValue: textoConVariables(valor)
+    }))
+  },
+  WFSerializationType: "WFDictionaryFieldValue"
+});
+
+const accion = (id, parametros) => ({ WFWorkflowActionIdentifier: `is.workflow.actions.${id}`, WFWorkflowActionParameters: parametros });
+
+/** El final común: muestra lo que contestó el buzón («Listo para revisar…»). */
+function avisoDeRespuesta(respuesta) {
+  const mensaje = randomUUID();
+  return [
+    accion("getvalueforkey", { UUID: mensaje, WFInput: variable(salida(respuesta, "Contents of URL")), WFDictionaryKey: "mensaje", WFGetDictionaryValueType: "Value" }),
+    accion("notification", { WFNotificationActionTitle: "FlowTracker", WFNotificationActionBody: textoConVariables(salida(mensaje, "Dictionary Value")) })
+  ];
+}
+
+const comun = (acciones, { clases, tipos, glifo, color }) => ({
+  WFWorkflowClientVersion: "2302.0.4",
+  WFWorkflowMinimumClientVersion: 900,
+  WFWorkflowMinimumClientVersionString: "900",
+  WFWorkflowIcon: { WFWorkflowIconStartColor: color, WFWorkflowIconGlyphNumber: glifo },
+  WFWorkflowImportQuestions: [],
+  WFWorkflowInputContentItemClasses: clases,
+  WFWorkflowOutputContentItemClasses: [],
+  WFWorkflowTypes: tipos,
+  WFQuickActionSurfaces: [],
+  WFWorkflowHasShortcutInputVariables: true,
+  WFWorkflowHasOutputFallback: false,
+  WFWorkflowActions: acciones
+});
+
+/** La dirección personal: `https://…/api/sync/v1/capture/fta_…`. */
+export function validarDireccion(direccion) {
+  const url = new URL(direccion);
+  if (url.protocol !== "https:" && url.hostname !== "127.0.0.1") throw new Error("La dirección debe empezar con https://");
+  if (!/\/api\/sync\/v1\/capture\/fta_[A-Za-z0-9_-]{43}$/.test(url.pathname)) {
+    throw new Error("Esa no parece la dirección personal del buzón: cópiala de Ajustes › Cuenta › Atajos del iPhone.");
+  }
+  return `${url.origin}${url.pathname}`;
+}
+
+export function gastoRapido(direccion) {
+  const base = randomUUID(), lista = randomUUID(), categorias = randomUUID(), elegida = randomUUID(), monto = randomUUID(), envio = randomUUID();
+  return comun([
+    accion("gettext", { UUID: base, WFTextActionText: direccion }),
+    accion("downloadurl", { UUID: lista, WFURL: textoConVariables(salida(base, "Text"), "/categories"), WFHTTPMethod: "GET" }),
+    accion("getvalueforkey", { UUID: categorias, WFInput: variable(salida(lista, "Contents of URL")), WFDictionaryKey: "categorias", WFGetDictionaryValueType: "Value" }),
+    accion("choosefromlist", { UUID: elegida, WFInput: variable(salida(categorias, "Dictionary Value")), WFChooseFromListActionPrompt: "¿En qué?" }),
+    accion("ask", { UUID: monto, WFAskActionPrompt: "¿Cuánto?", WFInputType: "Number" }),
+    accion("downloadurl", {
+      UUID: envio,
+      WFURL: textoConVariables(salida(base, "Text")),
+      WFHTTPMethod: "POST",
+      WFHTTPBodyType: "JSON",
+      WFJSONValues: cuerpoJson({ monto: salida(monto, "Provided Input"), categoria: salida(elegida, "Chosen Item"), medio: entradaDelAtajo() })
+    }),
+    ...avisoDeRespuesta(envio)
+  ], { clases: ["WFStringContentItem"], tipos: ["NCWidget", "WatchKit"], glifo: 59511, color: 4282601983 });
+}
+
+export function desdeCaptura(direccion) {
+  const base = randomUUID(), texto = randomUUID(), envio = randomUUID();
+  return comun([
+    accion("gettext", { UUID: base, WFTextActionText: direccion }),
+    accion("extracttextfromimage", { UUID: texto, WFImage: variable(entradaDelAtajo()) }),
+    accion("downloadurl", {
+      UUID: envio,
+      WFURL: textoConVariables(salida(base, "Text")),
+      WFHTTPMethod: "POST",
+      WFHTTPBodyType: "JSON",
+      WFJSONValues: cuerpoJson({ texto: salida(texto, "Text from Image") })
+    }),
+    ...avisoDeRespuesta(envio)
+  ], { clases: ["WFImageContentItem"], tipos: ["ActionExtension"], glifo: 59446, color: 4282601983 });
+}
+
+export const ATAJOS = [
+  { archivo: "FlowTracker · Gasto rápido.shortcut", armar: gastoRapido },
+  { archivo: "FlowTracker · Desde captura.shortcut", armar: desdeCaptura }
+];
+
+/* ---- plist XML, sin dependencias ---- */
+const escapar = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function nodo(valor, sangria) {
+  const s = "\t".repeat(sangria);
+  if (valor === true) return `${s}<true/>`;
+  if (valor === false) return `${s}<false/>`;
+  if (typeof valor === "number") return `${s}<integer>${Math.trunc(valor)}</integer>`;
+  if (typeof valor === "string") return `${s}<string>${escapar(valor)}</string>`;
+  if (Array.isArray(valor)) return valor.length ? `${s}<array>\n${valor.map((v) => nodo(v, sangria + 1)).join("\n")}\n${s}</array>` : `${s}<array/>`;
+  const claves = Object.keys(valor);
+  if (!claves.length) return `${s}<dict/>`;
+  return `${s}<dict>\n${claves.map((k) => `${s}\t<key>${escapar(k)}</key>\n${nodo(valor[k], sangria + 1)}`).join("\n")}\n${s}</dict>`;
+}
+export const plist = (valor) => `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n${nodo(valor, 0)}\n</plist>\n`;

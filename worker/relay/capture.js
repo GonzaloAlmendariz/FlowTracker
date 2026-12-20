@@ -227,8 +227,13 @@ export function normalizarCaptura(body) {
 const nuevoId = () => crypto.randomUUID().replace(/-/g, "");
 const nuevaClave = () => `fta_${bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)))}`;
 
-async function claveDe(request, store) {
-  const token = bearerToken(request);
+/** La clave viaja en el encabezado o dentro de la dirección. La dirección con
+ *  la clave dentro existe para que armar un atajo sea pegar UNA cosa: en
+ *  Atajos, añadir un encabezado son cinco toques más y el primer tropiezo. */
+const CLAVE_EN_RUTA = /^fta_[A-Za-z0-9_-]{43}$/;
+
+async function claveDe(request, store, enRuta) {
+  const token = enRuta ?? bearerToken(request);
   if (!token) throw fallo(401, "missing-capture-key", "Falta la clave del buzón de FlowTracker.");
   const clave = await store.captureKeyByHash(await hashToken(token));
   if (!clave) throw fallo(401, "invalid-capture-key", "Esa clave del buzón ya no sirve. Crea otra en Ajustes › Cuenta.");
@@ -239,8 +244,8 @@ const describir = (captura) => [captura.moneda ? `${captura.moneda} ${captura.mo
   .filter(Boolean).join(" ");
 
 /** POST /capture: el atajo deja un gasto. */
-async function recibir(request, env, store) {
-  const { accountId } = await claveDe(request, store);
+async function recibir(request, env, store, enRuta) {
+  const { accountId } = await claveDe(request, store, enRuta);
   const captura = normalizarCaptura(await readJson(request));
   const ahora = Date.now();
   const payload = JSON.stringify(captura);
@@ -263,8 +268,8 @@ async function recibir(request, env, store) {
 }
 
 /** GET /capture/categories: la lista de un toque del atajo. */
-async function categoriasDelAtajo(request, env, store) {
-  const { categories } = await claveDe(request, store);
+async function categoriasDelAtajo(request, env, store, enRuta) {
+  const { categories } = await claveDe(request, store, enRuta);
   return jsonResponse(request, env, { categorias: categories });
 }
 
@@ -333,7 +338,10 @@ export async function handleCaptureAccountRoute(request, env, store, parts, sesi
 /** Las rutas que usa el atajo, sin sesión: la clave del buzón es la capability. */
 export async function handleCaptureRoute(request, env, store, parts) {
   if (parts[0] !== "capture") return null;
-  if (request.method === "POST" && parts.length === 1) return await recibir(request, env, store);
-  if (request.method === "GET" && parts.length === 2 && parts[1] === "categories") return await categoriasDelAtajo(request, env, store);
+  /* /capture/fta_…[/categories]: la dirección personal, con la clave dentro. */
+  const enRuta = parts[1] && CLAVE_EN_RUTA.test(parts[1]) ? parts[1] : undefined;
+  const resto = enRuta ? [parts[0], ...parts.slice(2)] : parts;
+  if (request.method === "POST" && resto.length === 1) return await recibir(request, env, store, enRuta);
+  if (request.method === "GET" && resto.length === 2 && resto[1] === "categories") return await categoriasDelAtajo(request, env, store, enRuta);
   throw fallo(404, "route-not-found", "Ruta del buzón desconocida.");
 }

@@ -12,83 +12,81 @@ Los nombres de las acciones pueden variar un poco según la versión de iOS.
 En iOS 26 el disparador de pagos se llama **Wallet**; antes se llamaba
 **Transacción**.
 
-## 0. La clave del buzón
+## La forma rápida (unos 5 minutos)
 
-1. En FlowTracker: **Ajustes › Cuenta › Atajos del iPhone › Crear clave para Atajos**.
-2. Copia la **dirección** y la **clave**. La clave se muestra una sola vez.
-3. Si pierdes la clave, o compartiste un atajo que la lleva, toca
-   **Crear otra clave**: la anterior deja de servir al instante.
+1. **La dirección.** En FlowTracker: **Ajustes › Cuenta › Atajos del iPhone ›
+   Crear clave para Atajos**. Aparece **tu dirección personal** (termina en
+   `/capture/fta_…`). Lleva la clave dentro: es lo único que necesitan los
+   atajos. Se muestra una sola vez; si la pierdes, crea otra.
+2. **Los atajos, ya armados.** En tu Mac, en la carpeta de FlowTracker, pega
+   el comando que la misma pantalla te deja copiar:
 
-En lo que sigue, `DIRECCIÓN` es la dirección copiada (termina en
-`/api/sync/v1/capture`) y `CLAVE` es la clave (empieza con `fta_`).
+   ```bash
+   node scripts/atajos/armar-atajos.mjs "TU_DIRECCIÓN_PERSONAL"
+   ```
 
-## 1. Apple Pay, sin tocar nada
+   Deja en el Escritorio, en «Atajos de FlowTracker», dos archivos firmados:
+   **FlowTracker · Gasto rápido** y **FlowTracker · Desde captura**. Pásalos
+   al iPhone por AirDrop y tócalos para importarlos.
+3. **Las automatizaciones** (iOS no deja importarlas). En Atajos ›
+   **Automatización › Nueva automatización**, siempre con **Ejecutar
+   inmediatamente**:
+   - **App › Yape › Se cierra** → acción **Ejecutar atajo › FlowTracker ·
+     Gasto rápido**, con la entrada `Yape`. Repite con **Plin**.
+   - **Wallet** (antes **Transacción**), con tus tarjetas → acción **Obtener
+     contenido de URL**: URL = tu dirección personal, método **POST**, cuerpo
+     **JSON** con tres campos de texto: `monto` = Importe, `comercio` =
+     Comercio, `tarjeta` = Tarjeta o pase (las variables del pago).
+4. **El widget.** Mantén presionada la pantalla de inicio › **Editar ›
+   Agregar widget › Atajos** › **FlowTracker · Gasto rápido**.
 
-En la app Atajos: **Automatización › Nueva automatización › Wallet**.
-
-1. Elige las tarjetas que quieres seguir y deja **Ejecutar inmediatamente**.
-2. Agrega la acción **Obtener contenido de URL**:
-   - URL: `DIRECCIÓN`
-   - Método: **POST**
-   - Encabezados: `Authorization` con el valor `Bearer CLAVE` (con el espacio).
-   - Cuerpo de la solicitud: **JSON**, con estos campos de tipo **Texto**
-     (los nombres de las variables de Wallet pueden variar un poco: son el
-     monto, el comercio y la tarjeta del pago):
-     - `monto`: la variable **Entrada del atajo › Importe**
-     - `comercio`: **Entrada del atajo › Comercio**
-     - `tarjeta`: **Entrada del atajo › Tarjeta o pase**
-3. (Opcional) **Obtener valor de diccionario** `mensaje` y luego
-   **Mostrar notificación** con ese valor, para ver que llegó.
-
-La primera vez iOS pregunta si el atajo puede conectarse a tu servidor:
+La primera vez que cada atajo se conecta, iOS pregunta si puede hacerlo:
 elige **Permitir siempre**.
 
-Si el nombre de la tarjeta en Wallet se parece al de tu tarjeta o cuenta en
-FlowTracker («BCP Visa» y «Visa BCP Signature»), la fila ya viene con ella.
-Si además tienes una regla de categoría para ese comercio (Plan › Categorías
-› Reglas), viene con la categoría puesta.
+«Desde captura» aparece en la hoja de **Compartir** de cualquier imagen:
+abre la constancia de Yape o Plin, compártela y elige el atajo.
 
-## 2. «Gasto rápido»: tus rubros a un toque
+Los nombres de las acciones pueden variar un poco según la versión de iOS.
 
-Este atajo es el que usan el widget y las automatizaciones de Yape y Plin.
-Crea un atajo nuevo llamado **Gasto rápido**:
+## Armarlos a mano (sin Mac)
 
-1. **Obtener contenido de URL**: `DIRECCIÓN/categories`, método **GET**, con
-   el mismo encabezado `Authorization: Bearer CLAVE`.
-2. **Obtener valor de diccionario** `categorias` de lo anterior.
+En todos, la acción que manda es **Obtener contenido de URL** con tu dirección
+personal, método **POST** y cuerpo **JSON**. No hace falta ningún encabezado.
+
+**FlowTracker · Gasto rápido** (en los detalles: **Recibir entrada de:
+Texto**, y si no hay entrada, **continuar**):
+
+1. **Obtener contenido de URL**: tu dirección personal seguida de
+   `/categories`, método **GET**.
+2. **Obtener valor de diccionario** `categorias`.
 3. **Elegir de la lista** con ese valor. Pregunta: «¿En qué?».
 4. **Solicitar entrada** de tipo **Número**. Pregunta: «¿Cuánto?».
-5. **Obtener contenido de URL**: `DIRECCIÓN`, método **POST**, mismo
-   encabezado, cuerpo **JSON** con:
-   - `monto`: la entrada solicitada
-   - `categoria`: el elemento elegido
-   - `medio`: **Entrada del atajo** (así sabe si vino de Yape o de Plin)
-6. (Opcional) **Mostrar notificación** con el valor `mensaje`.
+5. **Obtener contenido de URL** (POST, JSON): `monto` = la entrada
+   solicitada, `categoria` = el elemento elegido, `medio` = **Entrada del
+   atajo**.
+6. **Obtener valor de diccionario** `mensaje` y **Mostrar notificación**.
 
-En los detalles del atajo, activa **Recibir entrada de: Texto** y elige que,
-si no hay entrada, **continúe**.
+**FlowTracker · Desde captura** (en los detalles: **Mostrar en hoja de
+Compartir**, que reciba **Imágenes**):
 
-La lista la arma FlowTracker con tus categorías más usadas de los últimos
-cuatro meses y la actualiza sola cuando abres la app.
+1. **Extraer texto de la imagen** de la **Entrada del atajo**.
+2. **Obtener contenido de URL** (POST, JSON): `texto` = el texto extraído.
+3. **Obtener valor de diccionario** `mensaje` y **Mostrar notificación**.
 
-## 3. Al cerrar Yape o Plin
+## Qué hace FlowTracker con lo que llega
 
-**Automatización › Nueva automatización › App**:
-
-1. Elige **Yape** y marca **Se cierra**. Deja **Ejecutar inmediatamente**.
-2. Agrega **Ejecutar atajo › Gasto rápido** con la entrada de texto `Yape`.
-3. Repite con **Plin** (o la app de tu banco), con la entrada `Plin`.
-
-Al salir de Yape te pregunta en qué y cuánto. Si no pagaste nada, toca
-**Cancelar** y no se manda nada.
-
-FlowTracker busca un medio llamado igual en **Cuentas y medios › Medios** y
-anota el gasto en la cuenta de la que sale.
-
-## 4. El widget
-
-En la pantalla de inicio: mantén presionado › **Editar › Agregar widget ›
-Atajos**, y elige **Gasto rápido**. Un toque y te pregunta en qué y cuánto.
+- **Apple Pay:** si el nombre de la tarjeta en Wallet se parece al de tu
+  tarjeta o cuenta («BCP Visa» y «Visa BCP Signature»), la fila ya viene con
+  ella. Una regla de categoría para el comercio (Plan › Categorías › Reglas)
+  pone la categoría.
+- **Gasto rápido:** la lista son tus categorías más usadas de los últimos
+  cuatro meses; se actualiza sola cuando abres la app. Con la entrada `Yape`
+  o `Plin`, busca ese medio en **Cuentas y medios › Medios** y propone la
+  cuenta de la que sale.
+- **Desde captura:** del texto de la constancia saca el monto, a quién
+  pagaste, la fecha, el número de operación y si fue Yape o Plin. El texto en
+  sí no se guarda. El número de operación va en la nota («op. 03512345»),
+  y la misma constancia no entra dos veces.
 
 FlowTracker no puede tener un widget propio mientras sea una web instalada:
 iOS sólo da widgets a apps nativas. El widget de Atajos hace lo mismo para
@@ -105,17 +103,18 @@ registrar.
 | `medio` | no | «Yape», «Plin»: un medio de Cuentas y medios |
 | `categoria` | no | El nombre de una categoría, con o sin emoji |
 | `nota` | no | Texto libre |
+| `texto` | no | El texto de una constancia de Yape o Plin; de ahí salen los campos que falten. No se guarda |
+| `operacion` | no | El número de operación de la constancia |
 | `fecha` | no | `AAAA-MM-DD`. Sin ella, vale el día y la hora de llegada |
 
-Respuestas: `201` con `mensaje` si llegó; `400` con el motivo si el monto u
+Respuestas: `201` con `mensaje` si llegó (`200` con `repetido` si ya estaba); `400` con el motivo si el monto u
 otro campo no se entiende; `401` si la clave ya no sirve; `429` si el buzón
 tiene 300 gastos sin revisar.
 
 Para probar sin iPhone:
 
 ```bash
-curl -X POST "DIRECCIÓN" \
-  -H "Authorization: Bearer CLAVE" \
+curl -X POST "TU_DIRECCIÓN_PERSONAL" \
   -H "Content-Type: application/json" \
   -d '{"monto":"S/ 12.50","comercio":"Tambo","tarjeta":"BCP Visa"}'
 ```
@@ -138,7 +137,10 @@ curl -X POST "DIRECCIÓN" \
 
 | Lo que ves | Qué hacer |
 | --- | --- |
-| El atajo dice «Esa clave del buzón ya no sirve» | Se creó otra clave o se apagó el buzón. Crea una en Ajustes › Cuenta y pégala en tus atajos. |
+| El atajo dice «Esa clave del buzón ya no sirve» | Se creó otra clave o se apagó el buzón. Crea una en Ajustes › Cuenta y vuelve a correr el comando de la Mac (o pega la dirección nueva en tus atajos). |
+| «No encontré el monto en la constancia» | La captura salió borrosa o recortada. Prueba con otra, o usa Gasto rápido. |
+| Mi Mac dice que no encuentra `shortcuts` | Hace falta macOS 12 o más nuevo. Sin eso, arma los atajos a mano (arriba). |
+| El iPhone no deja importar el archivo | Abre Ajustes › Atajos y revisa que permita atajos compartidos, o ármalos a mano. |
 | «No entendí el monto» | El monto llegó vacío o con letras. Revisa que el campo `monto` use la variable del importe o la entrada del número. |
 | «El buzón está lleno» | Hay 300 gastos sin revisar. Abre FlowTracker y anótalos o descártalos. |
 | El atajo de Apple Pay no corre | Revisa que la automatización esté en **Ejecutar inmediatamente** y que la tarjeta esté marcada. Wallet a veces no avisa; ese gasto se anota a mano. |
@@ -172,8 +174,5 @@ npm run cloudflare:deploy
 
 ## Siguiente fase (no incluida)
 
-- **Leer la constancia de Yape o Plin:** compartir la captura a un atajo que
-  use **Extraer texto de la imagen** y mande monto y destinatario. El buzón
-  ya lo acepta; falta armar y probar el atajo con capturas reales.
 - **Correos del banco:** leer el aviso de cada Plin o consumo. Pide conectar
   el correo y decidir qué banco, así que queda para después.
