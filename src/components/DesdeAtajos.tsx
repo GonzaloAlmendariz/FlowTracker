@@ -17,6 +17,7 @@ import { dayMonthMaybeYear } from "../data/format";
 import { todayISO } from "../data/dates";
 import { categoryRuleFor } from "../data/selectors";
 import { posibleRepetido, proponerGasto, type CapturaDelAtajo, type PropuestaDeGasto } from "../data/captures";
+import { nombreDeComercio } from "../data/comercios";
 import type { DisplayCategory } from "../state/display";
 import { buzon, pagosRecordados, type BuzonSnapshot, type Eleccion } from "../account/buzon";
 import { store } from "../state/useStore";
@@ -126,7 +127,8 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const moneda = captura.moneda ?? monedaDelPago ?? "PEN";
   const minor = parseMoneyToMinor(captura.monto, moneda);
   const monto = minor != null ? formatMoney(minor, moneda) : `${captura.moneda ?? ""} ${captura.monto}`.trim();
-  const titulo = captura.comercio ?? category?.name ?? "Gasto del atajo";
+  const comercio = nombreDeComercio(captura.comercio);
+  const titulo = comercio ?? category?.name ?? "Gasto del atajo";
   const cuando = `${propuesta.date === today ? "hoy" : dayMonthMaybeYear(propuesta.date, today)}${propuesta.time ? `, ${propuesta.time}` : ""}`;
   const via = captura.tarjeta ?? captura.medio;
   /* «Siempre así» sólo tiene sentido con un comercio y si la regla de hoy no
@@ -186,10 +188,16 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
         </div>
       )}
       {sugerida && !confirmando && <p className="desde-atajos-sugerida">Categoría sugerida por el tipo de comercio. Cámbiala si no es.</p>}
+      {propuesta.fijo && !confirmando && (
+        <label className="checkbox desde-atajos-recordar">
+          <input type="checkbox" checked={eleccion.fijo !== false} disabled={ocupado} onChange={(e) => onCambio({ fijo: e.target.checked })} />
+          <span>Es mi fijo «{propuesta.fijo.label}» ({propuesta.fijo.dueOn === today ? "vence hoy" : `${propuesta.fijo.dueOn < today ? "venció" : "vence"} el ${dayMonthMaybeYear(propuesta.fijo.dueOn, today)}`})</span>
+        </label>
+      )}
       {puedeRecordar && !confirmando && (
         <label className="checkbox desde-atajos-recordar">
           <input type="checkbox" checked={Boolean(eleccion.recordar)} disabled={ocupado} onChange={(e) => onCambio({ recordar: e.target.checked })} />
-          <span>Usar siempre {category?.name ?? "esta categoría"} para «{captura.comercio}»</span>
+          <span>Usar siempre {category?.name ?? "esta categoría"} para «{comercio}»</span>
         </label>
       )}
       {error && <p className="form-error" role="alert">{error}</p>}

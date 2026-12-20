@@ -126,3 +126,73 @@ export function categoriaParaTipo(categorias: readonly Category[], tipo: TipoDeC
 
 /** Cuántos comercios conoce la base (para la guía y las pruebas). */
 export const COMERCIOS_CONOCIDOS = PATRONES.length;
+
+/* Cómo se escribe la marca cuando su patrón, puesto en mayúscula inicial, no
+   queda bien («apple com bill» es Apple; «kfc» es KFC). */
+const COMO_SE_ESCRIBE: Readonly<Record<string, string>> = {
+  "uber trip": "Uber", "uber eats": "Uber Eats", "apple com bill": "Apple", "apple com": "Apple", "icloud": "iCloud",
+  "hipermercados tottus": "Tottus", "tienda mass": "Mass", "h y m": "H&M", "kfc": "KFC", "mcdonalds": "McDonald's",
+  "mc donalds": "McDonald's", "papa johns": "Papa John's", "chilis": "Chili's", "norkys": "Norky's", "roky": "Roky's",
+  "rokys": "Roky's", "dominos": "Domino's", "pedidosya": "PedidosYa", "pedidos ya": "PedidosYa", "indrive": "inDrive",
+  "indriver": "inDrive", "didi": "DiDi", "didi food": "DiDi Food", "smartfit": "Smart Fit", "hbo": "HBO", "hbo max": "HBO Max",
+  "youtube": "YouTube", "youtube premium": "YouTube Premium", "chatgpt": "ChatGPT", "openai": "OpenAI", "claude ai": "Claude",
+  "uvk": "UVK", "latam": "LATAM", "jetsmart": "JetSMART", "jet smart": "JetSMART", "petroperu": "Petroperú", "petro peru": "Petroperú",
+  "pucp": "PUCP", "upc": "UPC", "upch": "UPCH", "usil": "USIL", "unmsm": "UNMSM", "ulima": "U. de Lima", "oxxo": "OXXO",
+  "casaideas": "Casaideas", "casa ideas": "Casaideas", "coolbox": "Coolbox", "ishop": "iShop", "tiendas efe": "Efe",
+  "la curacao": "La Curacao", "smart fit": "Smart Fit", "suiza lab": "Suiza Lab", "laboratorio roe": "Laboratorio Roe",
+  "sky airline": "Sky Airline", "movil bus": "Movil Bus", "disney plus": "Disney+", "star plus": "Star+", "google one": "Google One",
+  "google play": "Google Play", "amazon prime": "Amazon Prime", "prime video": "Prime Video", "win internet": "WIN",
+  "wow peru": "WOW", "mi market": "Mi Market", "listo": "Listo!", "tambo": "Tambo", "repshop": "Repshop", "dog chow": "Dog Chow"
+};
+
+/* Patrones que son una palabra común y no una marca: «Panadería Santa Rosa»
+   no se reduce a «Panaderia». */
+const GENERICOS = new Set([
+  "bodega", "mercado", "minimarket", "market", "restaurant", "restaurante", "chifa", "cevicheria", "polleria", "sangucheria",
+  "cafeteria", "cafe", "coffee", "the coffee", "panaderia", "taxi", "estacionamiento", "peaje", "grifo", "botica", "boticas",
+  "farmacia", "clinica", "laboratorio", "dental", "odontolog", "oftalmolog", "optica", "gimnasio", "gym", "ferreteria",
+  "universidad", "instituto", "libreria", "veterinaria", "veterinario", "mascotas", "pet shop", "petshop", "hotel", "corredor"
+].map(normalizar));
+
+/* Lo que Wallet agrega al final del nombre y no dice nada: la ciudad y el país. */
+const COLA_DE_LUGAR = /(?:\s+(?:lima|lim|pe|per|peru|callao|arequipa|cusco|trujillo|piura))+$/i;
+
+const MENORES = new Set(["de", "del", "la", "las", "los", "el", "y", "e", "en"]);
+const mayusculaInicial = (texto: string) => texto.split(" ").map((palabra, i) =>
+  i > 0 && MENORES.has(palabra) ? palabra : palabra.replace(/^\p{L}/u, (a) => a.toLocaleUpperCase("es-PE"))).join(" ");
+
+/** El nombre del comercio para mostrar y guardar en la nota. Una marca que la
+ *  base conoce queda con su nombre («TAMBO+ 0345 LARCO LIMA PE» → «Tambo»).
+ *  Sólo se toca lo que vino todo en mayúsculas, como lo escribe Wallet: una
+ *  marca conocida queda con su nombre y lo demás pierde los números de
+ *  sucursal y el «LIMA PE» del final. Lo escrito por una persona («Rosa
+ *  Quispe», «Tambo Larco») se deja tal cual. */
+export function nombreDeComercio(crudo: string | undefined): string | undefined {
+  const original = crudo?.replace(/\s+/g, " ").trim();
+  if (!original) return undefined;
+  /* Escrito por una persona (no todo en mayúsculas): tal cual, con la
+     sucursal que haya puesto. */
+  const letras = original.replace(/[^\p{L}]/gu, "");
+  if (!letras || letras !== letras.toLocaleUpperCase("es-PE")) return original;
+  const conocido = comercioConocido(original);
+  if (conocido && !GENERICOS.has(conocido.patron)) {
+    return COMO_SE_ESCRIBE[conocido.patron] ?? mayusculaInicial(conocido.patron);
+  }
+  const limpio = original
+    .replace(/[*#_]+/g, " ")
+    .split(/\s+/)
+    .filter((palabra) => !/\d/.test(palabra))
+    .join(" ")
+    .replace(COLA_DE_LUGAR, "")
+    .replace(/[\s.,/-]+$/, "")
+    .trim();
+  return limpio ? mayusculaInicial(limpio.toLocaleLowerCase("es-PE")) : original;
+}
+
+/** Lo que se guarda como regla al marcar «Usar siempre»: la marca si la base
+ *  la conoce (vale para todas las sucursales) y si no, el nombre limpio. */
+export function claveDeRegla(crudo: string): string {
+  const conocido = comercioConocido(crudo);
+  if (conocido && !GENERICOS.has(conocido.patron)) return conocido.patron;
+  return nombreDeComercio(crudo) ?? crudo;
+}

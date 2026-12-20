@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { COMERCIOS_CONOCIDOS, categoriaParaTipo, comercioConocido, normalizar } from "../comercios";
-import { proponerGasto, type CapturaDelAtajo } from "../captures";
+import { COMERCIOS_CONOCIDOS, categoriaParaTipo, claveDeRegla, comercioConocido, nombreDeComercio, normalizar } from "../comercios";
+import { gastoDesdeCaptura, proponerGasto, type CapturaDelAtajo } from "../captures";
+import { confirmedRecurrenceDates } from "../selectors";
+import type { RecurringRule } from "../model";
 import type { Category, PaymentInstrument } from "../model";
 import { T0, account, emptyDoc, expense } from "./helpers";
 
@@ -118,5 +120,77 @@ describe("la categoría que propone el buzón", () => {
 
   it("un comercio que nadie conoce llega sin categoría", () => {
     expect(proponerGasto(emptyDoc(base), captura({ comercio: "Inversiones Pérez SAC" })).categoryId).toBeUndefined();
+  });
+});
+
+describe("nombreDeComercio", () => {
+  it.each([
+    ["TAMBO+ 0345 LARCO LIMA PE", "Tambo"],
+    ["UBER *TRIP", "Uber"],
+    ["APPLE.COM/BILL", "Apple"],
+    ["NETFLIX.COM", "Netflix"],
+    ["PLAZA VEA SAN ISIDRO", "Plaza Vea"],
+    ["LUZ DEL SUR", "Luz del Sur"],
+    ["KFC JOCKEY PLAZA", "KFC"],
+    ["INVERSIONES ANDINAS 2024 SAC LIMA PE", "Inversiones Andinas Sac"],
+    ["PANADERIA SANTA ROSA 12 LIMA", "Panaderia Santa Rosa"],
+    ["Rosa Quispe", "Rosa Quispe"],
+    ["Tambo Larco", "Tambo Larco"],
+    ["Panadería Santa Rosa", "Panadería Santa Rosa"]
+  ])("«%s» se muestra «%s»", (crudo, limpio) => {
+    expect(nombreDeComercio(crudo)).toBe(limpio);
+  });
+
+  it("vacío no inventa nada", () => {
+    expect(nombreDeComercio("  ")).toBeUndefined();
+    expect(nombreDeComercio(undefined)).toBeUndefined();
+    expect(nombreDeComercio("1234")).toBe("1234");
+  });
+
+  it("la regla guarda la marca, que vale para todas las sucursales", () => {
+    expect(claveDeRegla("TAMBO+ 0345 LARCO LIMA PE")).toBe("tambo");
+    expect(claveDeRegla("Tambo Larco")).toBe("tambo");
+    expect(claveDeRegla("INVERSIONES ANDINAS 2024 LIMA PE")).toBe("Inversiones Andinas");
+    expect(claveDeRegla("Rosa Quispe")).toBe("Rosa Quispe");
+  });
+});
+
+describe("un gasto que paga un fijo de Plan", () => {
+  const netflix: RecurringRule = { id: "netflix", label: "Netflix", type: "expense", amountMinor: 4_490, cadence: "monthly", dueDay: 18, startDate: "2026-01-01", categoryId: "subs", paymentMethod: "debit", accountId: "bcp", updatedAt: T0 } as RecurringRule;
+  const gym: RecurringRule = { id: "gym", label: "Gimnasio", type: "expense", amountMinor: 14_900, cadence: "monthly", dueDay: 22, startDate: "2026-01-01", categoryId: "salud", paymentMethod: "debit", accountId: "bcp", updatedAt: T0 } as RecurringRule;
+  const doc = emptyDoc({
+    accounts: [{ ...account("bcp"), name: "BCP" }],
+    categories: [cat("subs", "Suscripciones"), cat("salud", "Salud", { iconKey: "health" }), cat("otros", "Otros")],
+    recurringRules: [netflix, gym]
+  });
+  const captura = (over: Partial<CapturaDelAtajo> = {}): CapturaDelAtajo => ({ id: "c", receivedAt: new Date(2026, 11, 20, 9, 0).getTime(), monto: "44.90", ...over });
+
+  it("lo reconoce por el nombre y el monto, y pone la categoría del fijo", () => {
+    const p = proponerGasto(doc, captura({ comercio: "NETFLIX.COM", tarjeta: "BCP" }));
+    expect(p.fijo).toEqual({ ruleId: "netflix", label: "Netflix", dueOn: "2026-12-18" });
+    expect(p).toMatchObject({ categoryId: "subs", categoriaPorque: "fijo" });
+  });
+
+  it("al anotarlo, la fecha del fijo queda confirmada", () => {
+    const gasto = gastoDesdeCaptura(doc, captura({ comercio: "NETFLIX.COM" }), { pagoKey: "acc:bcp", categoryId: "subs" }, T0);
+    expect(gasto).toMatchObject({ recurringRuleId: "netflix", behavior: "fixed" });
+    const anotado = { ...(gasto as object), id: "nuevo", updatedAt: T0, createdAt: T0 } as never;
+    const despues = emptyDoc({ ...doc, movements: [anotado] });
+    expect(confirmedRecurrenceDates(despues, netflix, ["2026-12-18"]).has("2026-12-18")).toBe(true);
+  });
+
+  it("si la persona dice que no es ése, no se ata", () => {
+    const gasto = gastoDesdeCaptura(doc, captura({ comercio: "NETFLIX.COM" }), { pagoKey: "acc:bcp", categoryId: "subs", fijo: false }, T0);
+    expect(gasto).toMatchObject({ behavior: "flexible", recurringRuleId: undefined });
+  });
+
+  it("con Gasto rápido, por la categoría elegida", () => {
+    expect(proponerGasto(doc, captura({ monto: "149", categoria: "Salud" })).fijo?.ruleId).toBe("gym");
+  });
+
+  it("un monto muy distinto, o un nombre que no se parece, no es el fijo", () => {
+    expect(proponerGasto(doc, captura({ comercio: "NETFLIX.COM", monto: "90" })).fijo).toBeUndefined();
+    expect(proponerGasto(doc, captura({ comercio: "Tambo", monto: "44.90" })).fijo).toBeUndefined();
+    expect(proponerGasto(doc, captura({ monto: "44.90", categoria: "Otros" })).fijo).toBeUndefined();
   });
 });

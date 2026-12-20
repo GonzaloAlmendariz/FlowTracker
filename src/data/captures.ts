@@ -13,9 +13,11 @@
 
 import type { ExpenseMovement, ProfileDocument } from "./model";
 import { parseMoneyToMinor } from "./money";
-import { cardCurrencies, categoryRuleFor, normalizeForMatch } from "./selectors";
+import { cardCurrencies, categoryRuleFor, confirmedRecurrenceDates, normalizeForMatch, upcomingDues } from "./selectors";
+import { recurringOccurrenceDates } from "./recurrenceSchedule";
+import { addDays } from "./dates";
 import type { ExpenseInput } from "./validate";
-import { categoriaParaTipo, comercioConocido, normalizar } from "./comercios";
+import { categoriaParaTipo, comercioConocido, nombreDeComercio, normalizar } from "./comercios";
 
 /** Un gasto que dejó el atajo, como lo devuelve el servidor. */
 export interface CapturaDelAtajo {
@@ -80,7 +82,10 @@ export interface PropuestaDeGasto {
   /** De dónde salió la categoría: la eligió la persona en el atajo, la dice
    *  una regla, es la que usó antes en ese comercio, o es la sugerencia de la
    *  base de comercios. La fila avisa cuando es sólo esto último. */
-  categoriaPorque?: "atajo" | "regla" | "historial" | "comercio";
+  categoriaPorque?: "atajo" | "regla" | "fijo" | "historial" | "comercio";
+  /** Un gasto fijo de Plan que este gasto paga: al anotarlo, esa fecha queda
+   *  confirmada y deja de avisarse como pendiente. */
+  fijo?: { ruleId: string; label: string; dueOn: string };
   /** Por qué se eligió el pago: «por la tarjeta que dijo Wallet». Para la fila. */
   pagoPorque?: "recordado" | "tarjeta" | "medio" | "moneda";
   date: string;
@@ -171,12 +176,14 @@ function categoriaPorHistorial(doc: ProfileDocument, claves: readonly string[], 
 /** La categoría propuesta, de lo más firme a lo más tentativo: la que eligió
  *  la persona en el atajo, la de una regla, la que usó antes en ese comercio
  *  y, por último, la que sugiere la base de comercios comunes. */
-function categoriaPropuesta(doc: ProfileDocument, captura: CapturaDelAtajo, fecha: string): Pick<PropuestaDeGasto, "categoryId" | "categoriaPorque"> {
+function categoriaPropuesta(doc: ProfileDocument, captura: CapturaDelAtajo, fecha: string, fijoId?: string): Pick<PropuestaDeGasto, "categoryId" | "categoriaPorque"> {
   const nombrada = captura.categoria ? categoriaNombrada(doc, captura.categoria) : undefined;
   if (nombrada) return { categoryId: nombrada, categoriaPorque: "atajo" };
-  if (!captura.comercio) return {};
-  const regla = categoryRuleFor(doc, captura.comercio, "expense")?.categoryId;
+  const regla = captura.comercio ? categoryRuleFor(doc, captura.comercio, "expense")?.categoryId : undefined;
   if (regla) return { categoryId: regla, categoriaPorque: "regla" };
+  const delFijo = fijoId ? doc.recurringRules?.find((r) => r.id === fijoId)?.categoryId : undefined;
+  if (delFijo && doc.categories.some((c) => c.id === delFijo && vivo(c))) return { categoryId: delFijo, categoriaPorque: "fijo" };
+  if (!captura.comercio) return {};
   const conocido = comercioConocido(captura.comercio);
   const util = conocido && !esPersonaConApellidoDeComercio(captura, conocido.patron) ? conocido : undefined;
   /* Sin los números de la sucursal o del terminal: «TAMBO 0345 LARCO» y
@@ -187,6 +194,44 @@ function categoriaPropuesta(doc: ProfileDocument, captura: CapturaDelAtajo, fech
   if (antes) return { categoryId: antes, categoriaPorque: "historial" };
   const sugerida = util ? categoriaParaTipo(doc.categories, util.tipo)?.id : undefined;
   return sugerida ? { categoryId: sugerida, categoriaPorque: "comercio" } : {};
+}
+
+/** El gasto fijo de Plan que este gasto paga, si lo hay: uno que vence en la
+ *  semana (o quedó atrasado), cuyo nombre se parece al comercio («Netflix» y
+ *  «NETFLIX.COM») o cuya categoría es la que eligió el atajo, y con un monto a
+ *  menos de 20 % del previsto (la misma vara con que Plan reconoce un recibo).
+ *  Sin nombre ni categoría que lo ate, un monto parecido no basta. */
+function fijoQuePaga(doc: ProfileDocument, captura: CapturaDelAtajo, fecha: string, pago?: PagoPropuesto): PropuestaDeGasto["fijo"] {
+  const reglas = doc.recurringRules ?? [];
+  if (!reglas.length) return undefined;
+  const nombre = normalizar(nombreDeComercio(captura.comercio) ?? "");
+  const marca = comercioConocido(captura.comercio)?.patron;
+  const categoria = captura.categoria ? categoriaNombrada(doc, captura.categoria) : undefined;
+  const monedaDelPago = pago?.method === "credit"
+    ? doc.creditCards.find((c) => c.id === pago.cardId)?.currency
+    : pago ? doc.accounts.find((a) => a.id === pago.accountId)?.currency : undefined;
+  const moneda = captura.moneda ?? monedaDelPago ?? doc.accounts[0]?.currency ?? "PEN";
+  const minor = parseMoneyToMinor(captura.monto, moneda);
+  if (minor == null || minor <= 0) return undefined;
+  for (const due of upcomingDues(doc, fecha, 7, 3, "expense")) {
+    const regla = reglas.find((r) => r.id === due.ruleId);
+    if (!regla || due.amountMinor <= 0) continue;
+    const etiqueta = ` ${normalizar(regla.label)} `;
+    const porNombre = (nombre.length > 2 && (etiqueta.includes(` ${nombre} `) || coincide(regla.label, nombre) >= 60))
+      || (marca !== undefined && etiqueta.includes(` ${marca} `));
+    const porCategoria = categoria !== undefined && regla.categoryId === categoria;
+    if (!porNombre && !porCategoria) continue;
+    if (Math.abs(minor - due.amountMinor) > due.amountMinor * 0.2) continue;
+    /* La fecha que paga es la pendiente más cercana al gasto: el Netflix del
+       20 de diciembre es el del 18 de diciembre aunque noviembre siga sin
+       confirmar. */
+    const fechas = recurringOccurrenceDates(regla, addDays(fecha, 7)).filter((d) => d >= addDays(fecha, -45));
+    const confirmadas = confirmedRecurrenceDates(doc, regla, fechas);
+    const distancia = (d: string) => Math.abs(Date.parse(`${d}T00:00:00Z`) - Date.parse(`${fecha}T00:00:00Z`));
+    const dueOn = fechas.filter((d) => !confirmadas.has(d)).sort((a, b) => distancia(a) - distancia(b))[0] ?? due.dueOn;
+    return { ruleId: regla.id, label: regla.label, dueOn };
+  }
+  return undefined;
 }
 
 /** Lo que la persona ya eligió antes para un nombre de Wallet o un medio:
@@ -205,7 +250,7 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
   const time = captura.fecha ? undefined : llegada.time;
   /* El número de operación va en la nota: es lo que se busca en el
      estado de cuenta para cuadrar, y lo que delata un gasto repetido. */
-  const note = [captura.comercio, captura.nota, captura.operacion ? `op. ${captura.operacion}` : undefined].filter(Boolean).join(" · ") || undefined;
+  const note = [nombreDeComercio(captura.comercio), captura.nota, captura.operacion ? `op. ${captura.operacion}` : undefined].filter(Boolean).join(" · ") || undefined;
 
   const cuentas = doc.accounts.filter((a) => vivo(a) && a.liquidity !== "caja");
   const tarjetas = doc.creditCards.filter(vivo);
@@ -254,9 +299,10 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
     if (cuenta) { pago = { key: `acc:${cuenta.id}`, method: "debit", accountId: cuenta.id }; pagoPorque = "moneda"; }
   }
 
-  const { categoryId, categoriaPorque } = categoriaPropuesta(doc, captura, date);
+  const fijo = fijoQuePaga(doc, captura, date, pago);
+  const { categoryId, categoriaPorque } = categoriaPropuesta(doc, captura, date, fijo?.ruleId);
 
-  return { pago, pagoPorque, categoryId, categoriaPorque, date, time, note };
+  return { pago, pagoPorque, categoryId, categoriaPorque, fijo, date, time, note };
 }
 
 /** El gasto que se anota al tocar «Anotar», con lo que la persona dejó
@@ -264,10 +310,12 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
 export function gastoDesdeCaptura(
   doc: ProfileDocument,
   captura: CapturaDelAtajo,
-  elegido: { pagoKey: string; categoryId: string },
+  elegido: { pagoKey: string; categoryId: string; fijo?: boolean },
   ahora = Date.now()
 ): ExpenseInput | { error: string } {
   const propuesta = proponerGasto(doc, captura);
+  /* El fijo se ata salvo que la persona diga que no es ése. */
+  const fijo = propuesta.fijo && elegido.fijo !== false ? doc.recurringRules?.find((r) => r.id === propuesta.fijo!.ruleId) : undefined;
   if (!elegido.categoryId || !doc.categories.some((c) => c.id === elegido.categoryId && vivo(c))) return { error: "Elige una categoría." };
   const [tipo, id] = elegido.pagoKey.split(/:(.*)/s);
   const base = {
@@ -276,7 +324,8 @@ export function gastoDesdeCaptura(
     time: propuesta.time,
     note: propuesta.note,
     categoryId: elegido.categoryId,
-    behavior: "flexible" as const,
+    behavior: fijo ? (fijo.behavior ?? "fixed") : ("flexible" as const),
+    recurringRuleId: fijo?.id,
     reviewedAt: ahora
   };
 
@@ -357,7 +406,7 @@ export function posibleRepetido(
   const minor = parseMoneyToMinor(captura.monto, moneda);
   if (minor == null) return undefined;
   const dia = Date.parse(`${propuesta.date}T00:00:00Z`);
-  const comercio = captura.comercio ? normalizeForMatch(captura.comercio) : "";
+  const comercio = captura.comercio ? normalizeForMatch(nombreDeComercio(captura.comercio) ?? "") : "";
   return doc.movements.find((m): m is ExpenseMovement => {
     if (m.kind !== "expense" || m.deletedAt != null || m.amountMinor !== minor) return false;
     if (Math.abs(Date.parse(`${m.date}T00:00:00Z`) - dia) > 86_400_000) return false;

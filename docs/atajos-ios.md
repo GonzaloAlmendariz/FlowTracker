@@ -154,9 +154,19 @@ curl -X POST "TU_ENLACE_PERSONAL" \
   que dice de qué tipo es y busca tu categoría con ese nombre. Cuando sale
   sólo de esa base, la fila dice «Categoría sugerida por el tipo de
   comercio». Un pago por Yape a «Carlos Wong» no se toma por el supermercado.
+- **Nombres limpios:** Wallet manda nombres como «TAMBO+ 0345 LARCO LIMA PE».
+  La fila y la nota dicen «Tambo»; un nombre que no es de una marca conocida
+  pierde los números de sucursal y el «LIMA PE». Lo que escribe una persona
+  (Yape, Gasto rápido) se deja tal cual.
+- **Tus fijos:** si el gasto se parece a un fijo de Plan que vence en la
+  semana o quedó atrasado (mismo nombre, o la misma categoría en Gasto
+  rápido, y un monto a menos de 20 % del previsto), la fila dice «Es mi fijo
+  «Netflix» (vence el …)» y, al anotarlo, esa fecha queda pagada en Plan ›
+  Fijos. Desmarcado, se anota como un gasto más.
 - **En qué categoría:** al anotar un gasto con comercio, la fila ofrece
   «Siempre esta categoría para el comercio». Marcado, crea una regla en Plan ›
-  Categorías y los siguientes de ese comercio llegan ya clasificados.
+  Categorías con la marca («tambo», no la sucursal), y los siguientes de ese
+  comercio llegan ya clasificados en cualquier local.
 - **Repetidos:** si el mismo gasto llega dos veces en menos de dos minutos, el
   buzón lo guarda una sola vez. Si el libro ya tiene un gasto igual (mismo
   monto, día cercano, mismo pago o comercio), la fila lo avisa y «Anotar
