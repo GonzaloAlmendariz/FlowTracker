@@ -118,6 +118,19 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       expect(await pendientes(store, sesion)).toEqual([]);
     });
 
+    it("sólo el primero que lo saca del buzón recibe el visto bueno para anotarlo", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      await dejar(store, clave, { monto: "9" });
+      const [item] = await pendientes(store, sesion);
+      const sacar = () => handleSyncRequest(pedir(`/accounts/captures/${item.id}/delete`, { method: "POST", headers: conToken(sesion) }), env, store);
+      expect((await sacar()).status).toBe(204);
+      const segunda = await sacar();
+      expect(segunda.status).toBe(404);
+      expect((await segunda.json()).error.code).toBe("capture-gone");
+    });
+
     it("la clave del buzón no abre la cuenta", async () => {
       const store = nuevoStore();
       const sesion = await alta(store);

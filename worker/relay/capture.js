@@ -202,7 +202,11 @@ export async function handleCaptureAccountRoute(request, env, store, parts, sesi
       return jsonResponse(request, env, { items });
     }
     if ((m === "DELETE" && parts.length === 3) || (m === "POST" && parts.length === 4 && parts[3] === "delete")) {
-      await store.deleteCaptureItem(sesion.accountId, parts[2]);
+      /* Quien lo borra es quien lo anota: si dos aparatos tocan «Anotar» a la
+         vez, sólo el que de verdad lo sacó del buzón recibe el 204. El otro
+         recibe 404 y no escribe nada, o el gasto quedaría dos veces. */
+      const borrado = await store.deleteCaptureItem(sesion.accountId, parts[2]);
+      if (!borrado) throw fallo(404, "capture-gone", "Ese gasto ya se anotó o se descartó desde otro aparato.");
       return emptyResponse(request, env);
     }
   }
