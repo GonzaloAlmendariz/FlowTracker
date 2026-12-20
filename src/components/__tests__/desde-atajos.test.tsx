@@ -73,7 +73,7 @@ describe("Ajustes › Cuenta › Atajos del iPhone", () => {
     const html = conVentana(() => renderToStaticMarkup(<AtajosSettings inicial={{ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" }} />));
     expect(html).toContain("https://flowtracker.example/api/sync/v1/capture/fta_prueba");
     expect(html).toContain("no se vuelve a mostrar");
-    expect(html).toContain("node scripts/atajos/armar-atajos.mjs &quot;https://flowtracker.example/api/sync/v1/capture/fta_prueba&quot;");
+    expect(html).toContain("npm run atajos:armar -- &quot;https://flowtracker.example/api/sync/v1/capture/fta_prueba&quot;");
     expect(html).toContain("Cómo armar los atajos");
     expect(html).toContain("Todavía no llega ningún gasto.");
   });

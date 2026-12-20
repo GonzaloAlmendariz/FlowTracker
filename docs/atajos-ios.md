@@ -22,7 +22,7 @@ En iOS 26 el disparador de pagos se llama **Wallet**; antes se llamaba
    el comando que la misma pantalla te deja copiar:
 
    ```bash
-   node scripts/atajos/armar-atajos.mjs "TU_DIRECCIÓN_PERSONAL"
+   npm run atajos:armar -- "TU_DIRECCIÓN_PERSONAL"
    ```
 
    Deja en el Escritorio, en «Atajos de FlowTracker», dos archivos firmados:
