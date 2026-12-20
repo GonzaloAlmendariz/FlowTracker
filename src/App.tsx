@@ -116,6 +116,7 @@ import {
   type RouteId
 } from "./navigation";
 import { AVISO_EVENT, peekAviso, publishAviso, takeAviso, takeInvitationToken } from "./account/session";
+import { useBuzonDeAtajos } from "./account/buzon";
 import { reminderItems, reminderMessage } from "./lib/dueReminder";
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture } from "./sync/personal/surfaces";
@@ -959,6 +960,9 @@ export default function App() {
      de #lab/data a la app sumaba un hook entre dos renders y React tiraba la
      pantalla entera («Rendered more hooks than during the previous render»). */
   const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0);
+  /* El buzón de Atajos (ADR-0012): lo que dejó un atajo del iPhone, en
+     Inicio. También es un hook: va antes de los `return` tempranos. */
+  const buzonDeAtajos = useBuzonDeAtajos(doc, activeProfile?.kind !== "shared");
 
   if (personalSyncState.role === "phone-capture" || labHash.startsWith("#captura")) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -1240,6 +1244,11 @@ export default function App() {
                   categories,
                   household: ownHousehold && sharedProfileForCategories && householdCategoryOptions ? { id: ownHousehold.id, name: ownHousehold.name, categories: householdCategoryOptions } : undefined,
                   onEdit: (movementId) => { const tx = transactions.find((candidate) => candidate.id === movementId); if (tx) editMovement(tx); },
+                  onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
+                }}
+                atajos={isSharedProfile ? undefined : {
+                  estado: buzonDeAtajos,
+                  categories,
                   onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
                 }} />}
               transactions={queryState === "empty" ? [] : transactions} onEdit={editMovement} onDelete={deleteMovement}

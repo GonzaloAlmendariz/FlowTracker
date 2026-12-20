@@ -1,0 +1,205 @@
+/* El buzón de Atajos (ADR-0012).
+ *
+ * Lo que se cuida aquí: que la clave del buzón sólo sirva para dejar gastos y
+ * leer la lista del atajo (nunca para leer la cuenta), que cambiarla deje sin
+ * efecto la anterior, que un monto sin sentido se rechace en el momento, y
+ * que el mismo contrato valga en memoria y en D1.
+ */
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it } from "vitest";
+import { MemoryRelayStore } from "../memory-store.js";
+import { D1RelayStore } from "../d1-store.js";
+import { handleSyncRequest } from "../protocol.js";
+import { CAPTURE_MAX_PENDING, leerMonto, normalizarCaptura } from "../capture.js";
+
+const origin = "https://flowtracker.example";
+const env = { SYNC_ALLOWED_ORIGINS: origin, ACCOUNT_DEV_CODES: "1" };
+
+const pedir = (path, init = {}) => new Request(`${origin}/api/sync/v1${path}`, {
+  ...init,
+  headers: { ...(init.origin === false ? {} : { Origin: origin }), ...(init.body ? { "Content-Type": "application/json" } : {}), ...init.headers }
+});
+const conToken = (token) => ({ Authorization: `Bearer ${token}` });
+
+/* El atajo no manda Origin: Atajos no es un navegador. */
+const desdeElAtajo = (path, init = {}) => pedir(path, { ...init, origin: false });
+
+async function alta(store, email = "gonzalo@ejemplo.pe") {
+  const r = await handleSyncRequest(pedir("/accounts/register", { method: "POST", body: JSON.stringify({ email, password: "una-clave-larga" }) }), env, store);
+  const { devCode } = await r.json();
+  const v = await handleSyncRequest(pedir("/accounts/verify", { method: "POST", body: JSON.stringify({ email, code: devCode }) }), env, store);
+  return (await v.json()).token;
+}
+
+async function crearClave(store, sesion) {
+  const r = await handleSyncRequest(pedir("/accounts/capture-key", { method: "POST", headers: conToken(sesion) }), env, store);
+  expect(r.status).toBe(201);
+  return (await r.json()).key;
+}
+
+const dejar = (store, clave, body) => handleSyncRequest(desdeElAtajo("/capture", { method: "POST", body: JSON.stringify(body), headers: conToken(clave) }), env, store);
+const pendientes = async (store, sesion) => (await (await handleSyncRequest(pedir("/accounts/captures", { headers: conToken(sesion) }), env, store)).json()).items;
+
+class SqliteStatement {
+  constructor(database, sql) { this.database = database; this.sql = sql; this.parameters = []; }
+  bind(...parameters) { this.parameters = parameters; return this; }
+  async first() { return this.database.prepare(this.sql).get(...this.parameters) ?? null; }
+  async run() { const result = this.database.prepare(this.sql).run(...this.parameters); return { meta: { changes: Number(result.changes) } }; }
+  async all() { return { results: this.database.prepare(this.sql).all(...this.parameters) }; }
+}
+class SqliteD1 {
+  constructor() {
+    this.database = new DatabaseSync(":memory:");
+    for (const archivo of ["0001_initial_sync_relay.sql", "0002_accounts.sql", "0003_shared_profiles.sql", "0004_verificacion_y_miembros.sql", "0005_recovery_vaults.sql", "0006_buzon_atajos.sql"]) {
+      this.database.exec(readFileSync(new URL(`../../migrations/${archivo}`, import.meta.url), "utf8"));
+    }
+  }
+  prepare(sql) { return new SqliteStatement(this.database, sql); }
+  async batch(statements) {
+    this.database.exec("BEGIN IMMEDIATE");
+    try { const out = []; for (const s of statements) out.push(await s.run()); this.database.exec("COMMIT"); return out; }
+    catch (error) { this.database.exec("ROLLBACK"); throw error; }
+  }
+}
+
+describe("el monto que manda el atajo", () => {
+  it("entiende los formatos de Wallet y de quien escribe", () => {
+    expect(leerMonto("S/ 12.50")).toEqual({ monto: "12.50", moneda: "PEN" });
+    expect(leerMonto("S/\u00a01,234.90")).toEqual({ monto: "1,234.90", moneda: "PEN" });
+    expect(leerMonto("US$ 8.99")).toEqual({ monto: "8.99", moneda: "USD" });
+    expect(leerMonto("25,90")).toEqual({ monto: "25,90", moneda: null });
+    expect(leerMonto("40 soles")).toEqual({ monto: "40", moneda: "PEN" });
+    expect(leerMonto(15.5)).toEqual({ monto: "15.5", moneda: null });
+  });
+
+  it("rechaza lo que no es un monto mayor que cero", () => {
+    for (const malo of ["", "abc", "-12", "0", "0,00", "12e3", "S/ -5", -3, 0, Number.NaN]) {
+      expect(() => leerMonto(malo), String(malo)).toThrow();
+    }
+  });
+
+  it("la moneda escrita gana al símbolo, y una moneda desconocida es un error", () => {
+    expect(normalizarCaptura({ monto: "$ 10", moneda: "PEN" }).moneda).toBe("PEN");
+    expect(() => normalizarCaptura({ monto: "10", moneda: "BTC" })).toThrow();
+  });
+
+  it("limpia textos, rechaza los demasiado largos y valida la fecha", () => {
+    const c = normalizarCaptura({ monto: "10", comercio: "  Tambo\n Larco ", nota: "", fecha: "2026-12-20" });
+    expect(c).toEqual({ monto: "10", comercio: "Tambo Larco", fecha: "2026-12-20" });
+    expect(() => normalizarCaptura({ monto: "10", comercio: "x".repeat(121) })).toThrow();
+    expect(() => normalizarCaptura({ monto: "10", fecha: "2026-02-30" })).toThrow();
+    expect(() => normalizarCaptura({ monto: "10", comercio: { a: 1 } })).toThrow();
+  });
+});
+
+for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], ["D1", () => new D1RelayStore(new SqliteD1())]]) {
+  describe(`el buzón (${nombre})`, () => {
+    it("recorre el camino entero: clave, gasto, lista y borrado", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      expect(clave).toMatch(/^fta_[A-Za-z0-9_-]{43}$/);
+
+      const r = await dejar(store, clave, { monto: "S/ 12.50", comercio: "Tambo", tarjeta: "BCP Visa" });
+      expect(r.status).toBe(201);
+      expect((await r.json()).mensaje).toContain("PEN 12.50 en Tambo");
+
+      const items = await pendientes(store, sesion);
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ monto: "12.50", moneda: "PEN", comercio: "Tambo", tarjeta: "BCP Visa" });
+
+      const estado = await (await handleSyncRequest(pedir("/accounts/capture-key", { headers: conToken(sesion) }), env, store)).json();
+      expect(estado.active).toBe(true);
+      expect(estado.lastUsedAt).toBeTruthy();
+
+      const borrar = await handleSyncRequest(pedir(`/accounts/captures/${items[0].id}`, { method: "DELETE", headers: conToken(sesion) }), env, store);
+      expect(borrar.status).toBe(204);
+      expect(await pendientes(store, sesion)).toEqual([]);
+    });
+
+    it("la clave del buzón no abre la cuenta", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      for (const ruta of ["/accounts/data", "/accounts/me", "/accounts/captures"]) {
+        const r = await handleSyncRequest(pedir(ruta, { headers: conToken(clave) }), env, store);
+        expect(r.status, ruta).toBe(401);
+      }
+    });
+
+    it("cambiar la clave deja sin efecto la anterior, y apagarla también", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const vieja = await crearClave(store, sesion);
+      const nueva = await crearClave(store, sesion);
+      expect((await dejar(store, vieja, { monto: "5" })).status).toBe(401);
+      expect((await dejar(store, nueva, { monto: "5" })).status).toBe(201);
+
+      await handleSyncRequest(pedir("/accounts/capture-key", { method: "DELETE", headers: conToken(sesion) }), env, store);
+      expect((await dejar(store, nueva, { monto: "5" })).status).toBe(401);
+    });
+
+    it("un monto sin sentido vuelve con un motivo que el atajo puede mostrar", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      const r = await dejar(store, clave, { monto: "hola" });
+      expect(r.status).toBe(400);
+      expect((await r.json()).error.message).toMatch(/monto/);
+      expect(await pendientes(store, sesion)).toEqual([]);
+    });
+
+    it("cada cuenta ve sólo su buzón", async () => {
+      const store = nuevoStore();
+      const gonzalo = await alta(store, "gonzalo@ejemplo.pe");
+      const otra = await alta(store, "otra@ejemplo.pe");
+      const clave = await crearClave(store, gonzalo);
+      await dejar(store, clave, { monto: "7" });
+      expect(await pendientes(store, otra)).toEqual([]);
+      const [item] = await pendientes(store, gonzalo);
+      await handleSyncRequest(pedir(`/accounts/captures/${item.id}`, { method: "DELETE", headers: conToken(otra) }), env, store);
+      expect(await pendientes(store, gonzalo)).toHaveLength(1);
+    });
+
+    it("la lista de un toque: la app la sube y el atajo la lee", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      const subir = await handleSyncRequest(pedir("/accounts/capture-key/categories", {
+        method: "POST", headers: conToken(sesion), body: JSON.stringify({ categories: ["🍔 Comida", "🚕 Taxi", "🍔 Comida", ""] })
+      }), env, store);
+      expect(subir.status).toBe(204);
+      const leer = await handleSyncRequest(desdeElAtajo("/capture/categories", { headers: conToken(clave) }), env, store);
+      expect(await leer.json()).toEqual({ categorias: ["🍔 Comida", "🚕 Taxi"] });
+      // Cambiar la clave no borra la lista.
+      const nueva = await crearClave(store, sesion);
+      expect(await (await handleSyncRequest(desdeElAtajo("/capture/categories", { headers: conToken(nueva) }), env, store)).json()).toEqual({ categorias: ["🍔 Comida", "🚕 Taxi"] });
+    });
+
+    it("lleno, el buzón lo dice en vez de seguir guardando", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      const { accountId } = await store.captureKeyByHash(await (await import("../accounts.js")).hashToken(clave));
+      for (let i = 0; i < CAPTURE_MAX_PENDING; i += 1) {
+        await store.addCaptureItem(accountId, { id: `item${String(i).padStart(12, "0")}`, payload: "{\"monto\":\"1\"}", receivedAt: i }, CAPTURE_MAX_PENDING);
+      }
+      const r = await dejar(store, clave, { monto: "5" });
+      expect(r.status).toBe(429);
+    });
+
+    it("la limpieza se lleva lo viejo y borrar la cuenta se lleva el buzón", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      await dejar(store, clave, { monto: "5" });
+      await store.purgeExpired(Date.now() + 61 * 86_400_000);
+      expect(await pendientes(store, sesion)).toEqual([]);
+
+      await dejar(store, clave, { monto: "6" });
+      await handleSyncRequest(pedir("/accounts/me/delete", { method: "POST", headers: conToken(sesion), body: JSON.stringify({ password: "una-clave-larga" }) }), env, store);
+      expect((await dejar(store, clave, { monto: "5" })).status).toBe(401);
+    });
+  });
+}

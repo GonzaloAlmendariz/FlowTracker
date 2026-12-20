@@ -75,3 +75,10 @@
 .movement-dialog .payment-choice > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 :root:is([data-material], :not([data-material])) .movement-dialog .payment-choices.is-error .payment-choice { border-color: var(--color-status-danger); }
 @media (pointer: coarse) { :root:is([data-material], :not([data-material])) .movement-dialog .payment-choice { min-height: 44px; } }
+
+/* Inicio › Por revisar › «Llegó del iPhone» (ADR-0012): las mismas filas que
+ * Por revisar. La cabecera de la fila no es un botón: se anota abajo. */
+.desde-atajos .revisar-main { cursor: default; }
+.desde-atajos-pregunta { flex: 1 1 auto; min-width: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
+.desde-atajos .form-error { margin: 0; padding-left: calc(32px + var(--space-3)); }
+.desde-atajos li[aria-busy="true"] { opacity: .6; }
