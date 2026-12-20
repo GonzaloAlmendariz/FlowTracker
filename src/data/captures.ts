@@ -11,7 +11,7 @@
  * alguien lo mira.
  */
 
-import type { ProfileDocument } from "./model";
+import type { ExpenseMovement, ProfileDocument } from "./model";
 import { parseMoneyToMinor } from "./money";
 import { cardCurrencies, categoryRuleFor, normalizeForMatch } from "./selectors";
 import type { ExpenseInput } from "./validate";
@@ -74,7 +74,7 @@ export interface PropuestaDeGasto {
   pago?: PagoPropuesto;
   categoryId?: string;
   /** Por qué se eligió el pago: «por la tarjeta que dijo Wallet». Para la fila. */
-  pagoPorque?: "tarjeta" | "medio" | "moneda";
+  pagoPorque?: "recordado" | "tarjeta" | "medio" | "moneda";
   date: string;
   time?: string;
   note?: string;
@@ -128,8 +128,17 @@ function categoriaNombrada(doc: ProfileDocument, dicha: string): string | undefi
     ?? mejor(vivas, (c) => coincide(c.name, sinSimbolos))?.id;
 }
 
+/** Lo que la persona ya eligió antes para un nombre de Wallet o un medio:
+ *  «BCP Visa» → `card:visa`. La clave es el nombre normalizado. */
+export type PagosRecordados = Readonly<Record<string, string>>;
+
+export const claveRecordada = (captura: Pick<CapturaDelAtajo, "tarjeta" | "medio">): string | undefined => {
+  const dicho = captura.tarjeta ?? captura.medio;
+  return dicho ? normalizeForMatch(dicho) : undefined;
+};
+
 /** Lo que el atajo dejó, leído contra el libro: con qué y en qué se anotaría. */
-export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo): PropuestaDeGasto {
+export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, recordados: PagosRecordados = {}): PropuestaDeGasto {
   const llegada = fechaLocal(captura.receivedAt);
   const date = captura.fecha ?? llegada.date;
   const time = captura.fecha ? undefined : llegada.time;
@@ -141,9 +150,22 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo): P
   let pago: PagoPropuesto | undefined;
   let pagoPorque: PropuestaDeGasto["pagoPorque"];
 
+  /* 0. Lo que la persona eligió la última vez para este mismo nombre: gana a
+        cualquier parecido, si esa cuenta o tarjeta sigue viva. */
+  const recordada = claveRecordada(captura);
+  const elegidaAntes = recordada ? recordados[recordada] : undefined;
+  if (elegidaAntes) {
+    const [tipo, id] = elegidaAntes.split(/:(.*)/s);
+    if (tipo === "card" && tarjetas.some((c) => c.id === id)) pago = { key: elegidaAntes, method: "credit", cardId: id };
+    if (tipo === "acc" && cuentas.some((a) => a.id === id)) {
+      const medio = captura.medio ? mejor(medios.filter((m) => m.accountId === id), (m) => coincide(m.name, captura.medio!)) : undefined;
+      pago = { key: elegidaAntes, method: "debit", accountId: id, instrumentId: medio?.id };
+    }
+    if (pago) pagoPorque = "recordado";
+  }
   /* 1. Lo que dijo Wallet: el nombre de la tarjeta. Puede ser de crédito o
         una de débito que en la app es su cuenta. */
-  if (captura.tarjeta) {
+  if (!pago && captura.tarjeta) {
     const tarjeta = mejor(tarjetas, (c) => coincide(c.name, captura.tarjeta!));
     const cuenta = mejor(cuentas, (a) => coincide(a.name, captura.tarjeta!));
     const pTarjeta = tarjeta ? coincide(tarjeta.name, captura.tarjeta) : 0;
@@ -215,7 +237,10 @@ export function gastoDesdeCaptura(
     if (amountMinor == null || amountMinor <= 0) return { error: "No se entiende el monto que mandó el atajo." };
     /* El medio sólo si sale de esta misma cuenta: si la persona cambió la
        cuenta en la fila, el Yape propuesto ya no es cierto. */
-    const instrumentId = propuesta.pago?.method === "debit" && propuesta.pago.accountId === cuenta.id ? propuesta.pago.instrumentId : undefined;
+    const medio = captura.medio
+      ? mejor((doc.paymentInstruments ?? []).filter((m) => vivo(m) && m.accountId === cuenta.id), (m) => coincide(m.name, captura.medio!))
+      : undefined;
+    const instrumentId = medio?.id ?? (propuesta.pago?.method === "debit" && propuesta.pago.accountId === cuenta.id ? propuesta.pago.instrumentId : undefined);
     return { ...base, amountMinor, paymentMethod: "debit", accountId: cuenta.id, instrumentId };
   }
 
@@ -242,4 +267,32 @@ export function categoriasParaElAtajo(doc: ProfileDocument, frecuentes: readonly
     if (fuera.length >= tope) break;
   }
   return fuera;
+}
+
+/** ¿Ya está en el libro? Wallet a veces avisa dos veces, y a veces la persona
+ *  ya lo anotó a mano antes de abrir el buzón. Busca un gasto vivo del mismo
+ *  monto, del mismo día o del anterior o siguiente, que además coincida en el
+ *  pago elegido o en el comercio. Sólo avisa: decidir es de la persona. */
+export function posibleRepetido(
+  doc: ProfileDocument,
+  captura: CapturaDelAtajo,
+  elegido: { pagoKey?: string } = {}
+): ExpenseMovement | undefined {
+  const propuesta = proponerGasto(doc, captura);
+  const pagoKey = elegido.pagoKey ?? propuesta.pago?.key;
+  const [tipo, id] = (pagoKey ?? "").split(/:(.*)/s);
+  const moneda = captura.moneda
+    ?? (tipo === "card" ? doc.creditCards.find((c) => c.id === id)?.currency : doc.accounts.find((a) => a.id === id)?.currency)
+    ?? "PEN";
+  const minor = parseMoneyToMinor(captura.monto, moneda);
+  if (minor == null) return undefined;
+  const dia = Date.parse(`${propuesta.date}T00:00:00Z`);
+  const comercio = captura.comercio ? normalizeForMatch(captura.comercio) : "";
+  return doc.movements.find((m): m is ExpenseMovement => {
+    if (m.kind !== "expense" || m.deletedAt != null || m.amountMinor !== minor) return false;
+    if (Math.abs(Date.parse(`${m.date}T00:00:00Z`) - dia) > 86_400_000) return false;
+    const mismoPago = (tipo === "card" && m.cardId === id) || (tipo === "acc" && m.accountId === id);
+    const mismoComercio = comercio.length > 2 && normalizeForMatch(m.note ?? "").includes(comercio);
+    return mismoPago || mismoComercio;
+  });
 }

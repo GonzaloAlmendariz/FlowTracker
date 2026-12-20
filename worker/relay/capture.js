@@ -34,6 +34,8 @@ const fallo = (status, code, message) => Object.assign(new Error(message), { sta
 export const CAPTURE_MAX_PENDING = 300;
 /** Lo que nadie miró en este tiempo se va en la limpieza diaria. */
 export const CAPTURE_RETENTION_DAYS = 60;
+/** Lo mismo dentro de esta ventana es un disparo repetido, no otro gasto. */
+export const CAPTURE_REPEAT_WINDOW_MS = 2 * 60_000;
 /** Categorías que el atajo ofrece en su lista de un toque. */
 export const CAPTURE_MAX_CATEGORIES = 12;
 
@@ -138,8 +140,17 @@ async function recibir(request, env, store) {
   const { accountId } = await claveDe(request, store);
   const captura = normalizarCaptura(await readJson(request));
   const ahora = Date.now();
+  const payload = JSON.stringify(captura);
+  /* Wallet a veces dispara dos veces el mismo pago, y Atajos reintenta si la
+     red se corta después de que el servidor ya guardó. Lo mismo, de nuevo y
+     en menos de dos minutos, es el mismo gasto: se contesta con el que ya
+     estaba en vez de guardar otro. */
+  const previo = await store.recentCaptureId(accountId, payload, ahora - CAPTURE_REPEAT_WINDOW_MS);
+  if (previo) {
+    return jsonResponse(request, env, { ok: true, id: previo, repetido: true, mensaje: `Ya estaba en FlowTracker: ${describir(captura)}.` });
+  }
   const id = nuevoId();
-  const guardado = await store.addCaptureItem(accountId, { id, payload: JSON.stringify(captura), receivedAt: ahora }, CAPTURE_MAX_PENDING);
+  const guardado = await store.addCaptureItem(accountId, { id, payload, receivedAt: ahora }, CAPTURE_MAX_PENDING);
   if (!guardado) throw fallo(429, "inbox-full", "El buzón está lleno. Abre FlowTracker y revisa lo pendiente.");
   await store.touchCaptureKey(accountId, ahora);
   return jsonResponse(request, env, { ok: true, id, mensaje: `Listo para revisar en FlowTracker: ${describir(captura)}.` }, 201);

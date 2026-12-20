@@ -315,6 +315,9 @@ Object.assign(MemoryRelayStore.prototype, {
     this.itemsBuzon().push({ accountId, ...item });
     return true;
   },
+  async recentCaptureId(accountId, payload, since) {
+    return this.itemsBuzon().find((i) => i.accountId === accountId && i.payload === payload && i.receivedAt >= since)?.id ?? null;
+  },
   async captureItems(accountId) {
     return this.itemsBuzon().filter((i) => i.accountId === accountId)
       .sort((a, b) => a.receivedAt - b.receivedAt)

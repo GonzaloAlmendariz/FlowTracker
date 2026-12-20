@@ -546,6 +546,12 @@ Object.assign(D1RelayStore.prototype, {
     return Number(result?.meta?.changes ?? 0) > 0;
   },
 
+  async recentCaptureId(accountId, payload, since) {
+    const row = await this.db.prepare("SELECT item_id FROM capture_items WHERE account_id = ? AND payload = ? AND received_at >= ? LIMIT 1")
+      .bind(accountId, payload, since).first();
+    return row ? row.item_id : null;
+  },
+
   async captureItems(accountId) {
     const { results } = await this.db.prepare("SELECT item_id, payload, received_at FROM capture_items WHERE account_id = ? ORDER BY received_at ASC")
       .bind(accountId).all();
