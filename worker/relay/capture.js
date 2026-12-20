@@ -104,8 +104,9 @@ const operacionValida = (valor) => {
  *  céntimos es de la app. */
 export function leerMonto(valor) {
   if (typeof valor === "number") {
-    if (!Number.isFinite(valor) || valor <= 0 || valor > 100_000_000) throw fallo(400, "invalid-amount", "No entendí el monto: debe ser mayor que cero.");
-    return { monto: String(valor), moneda: null };
+    if (!Number.isFinite(valor) || valor < 0.01 || valor > 100_000_000) throw fallo(400, "invalid-amount", "No entendí el monto: debe ser mayor que cero.");
+    /* toFixed y no String: 1e-7 o 0.1 + 0.2 no son montos que la app lea. */
+    return { monto: valor.toFixed(2), moneda: null };
   }
   const crudo = texto(valor, "monto");
   if (!crudo) throw fallo(400, "missing-amount", "Falta el monto.");
@@ -117,6 +118,20 @@ export function leerMonto(valor) {
   if (fin) { moneda = moneda ?? monedaDe(fin[1]); resto = resto.slice(0, fin.index); }
   resto = resto.trim();
   if (!/^[\d.,\s']+$/.test(resto) || !/[1-9]/.test(resto)) throw fallo(400, "invalid-amount", "No entendí el monto: debe ser un número mayor que cero.");
+  /* La misma forma que acepta la app al anotarlo (parseMoneyToMinor): miles
+     agrupados de a tres, a lo más dos decimales y un solo separador decimal.
+     Sin esto, «1.2.3» o «0.001» decían «Listo» y la fila nunca se anotaba. */
+  const compacto = resto.replace(/[\s']/g, "");
+  const formas = [
+    [/^\d+(?:[.,]\d{1,2})?$/, (t) => t.replace(",", ".")],
+    [/^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d{1,2})?$/, (t) => t.replace(/,/g, "")],
+    [/^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d{1,2})?$/, (t) => t.replace(/\./g, "").replace(",", ".")]
+  ];
+  const forma = formas.find(([patron]) => patron.test(compacto));
+  if (!forma) throw fallo(400, "invalid-amount", "No entendí el monto: escríbelo como 12.50 o 1,234.90.");
+  const valorNumerico = Number(forma[1](compacto));
+  if (!(valorNumerico >= 0.01)) throw fallo(400, "invalid-amount", "No entendí el monto: debe ser mayor que cero.");
+  if (valorNumerico > 100_000_000) throw fallo(400, "invalid-amount", "Ese monto es demasiado grande.");
   return { monto: resto, moneda };
 }
 
@@ -249,14 +264,15 @@ async function recibir(request, env, store, enRuta) {
   const captura = normalizarCaptura(await readJson(request));
   const ahora = Date.now();
   const payload = JSON.stringify(captura);
-  /* Wallet a veces dispara dos veces el mismo pago, y Atajos reintenta si la
-     red se corta después de que el servidor ya guardó. Lo mismo, de nuevo y
-     en menos de dos minutos, es el mismo gasto: se contesta con el que ya
-     estaba en vez de guardar otro. */
+  /* Wallet a veces dispara dos veces el mismo pago. El mismo pago de Wallet,
+     de nuevo y en menos de dos minutos, es el mismo gasto: se contesta con el
+     que ya estaba en vez de guardar otro. */
   /* La misma constancia compartida dos veces lleva el mismo número de
      operación: es el mismo gasto, llegue cuando llegue mientras esté pendiente. */
+  /* La ventana de dos minutos sólo vale para lo que trae tarjeta (Wallet):
+     dos cafés iguales anotados con «Gasto rápido» uno tras otro son dos. */
   const previo = (captura.operacion ? await store.captureIdByOperation(accountId, captura.operacion) : null)
-    ?? await store.recentCaptureId(accountId, payload, ahora - CAPTURE_REPEAT_WINDOW_MS);
+    ?? (captura.tarjeta ? await store.recentCaptureId(accountId, payload, ahora - CAPTURE_REPEAT_WINDOW_MS) : null);
   if (previo) {
     return jsonResponse(request, env, { ok: true, id: previo, repetido: true, mensaje: `Ya estaba en FlowTracker: ${describir(captura)}.` });
   }

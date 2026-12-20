@@ -40,7 +40,13 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
     const nueva = await account.createCaptureKey();
     setClave(nueva.key);
     /* La lista de un toque vive junto a la clave: se sube ya, sin esperar a Inicio. */
-    await subirCategoriasDelAtajo(store.getSnapshot().document, { forzar: true }).catch(() => {});
+    const { registry, document } = store.getSnapshot();
+    /* Sólo desde un perfil personal: los gastos del atajo se anotan ahí, y las
+       categorías de la casa no existen en ese libro. Desde la casa, la lista
+       se sube al abrir Inicio en el perfil personal. */
+    if (registry.profiles.find((p) => p.id === registry.activeProfileId)?.kind !== "shared") {
+      await subirCategoriasDelAtajo(document, { forzar: true }).catch(() => {});
+    }
     recargar();
   });
 

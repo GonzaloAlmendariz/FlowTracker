@@ -286,8 +286,9 @@ export function posibleRepetido(
   /* La misma operación ya anotada es el mismo gasto, sin importar el día
      ni el monto que leyó el reconocimiento de texto. */
   if (captura.operacion) {
-    const marca = normalizeForMatch(`op. ${captura.operacion}`);
-    const igual = doc.movements.find((m): m is ExpenseMovement => m.kind === "expense" && m.deletedAt == null && normalizeForMatch(m.note ?? "").includes(marca));
+    /* La operación entera: «op. 0351234» no es «op. 03512345». */
+    const marca = new RegExp(`(?:^|\\s)op\\. ${captura.operacion.toLowerCase().replace(/[^a-z0-9-]/g, "")}(?![a-z0-9-])`);
+    const igual = doc.movements.find((m): m is ExpenseMovement => m.kind === "expense" && m.deletedAt == null && marca.test(normalizeForMatch(m.note ?? "")));
     if (igual) return igual;
   }
   const propuesta = proponerGasto(doc, captura);

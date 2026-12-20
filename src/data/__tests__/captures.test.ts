@@ -142,5 +142,7 @@ describe("constancias con número de operación", () => {
     expect(proponerGasto(doc, c).note).toBe("Juan Pérez · op. 03512345");
     const anotado = { ...doc, movements: [expense({ id: "m9", amountMinor: 999, date: "2026-11-01", accountId: "ibk", note: "Juan Pérez · op. 03512345" })] };
     expect(posibleRepetido(anotado, c)?.id).toBe("m9");
+    // Una operación más corta que empieza igual es otra.
+    expect(posibleRepetido(anotado, { ...c, operacion: "0351234", monto: "1" })).toBeUndefined();
   });
 });
