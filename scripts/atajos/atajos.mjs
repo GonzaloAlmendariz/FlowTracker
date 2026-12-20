@@ -3,14 +3,22 @@
  * Armar un atajo a mano en el iPhone son decenas de toques: buscar acciones,
  * poner el método, escribir cada campo del JSON. Aquí se describen como datos
  * y salen como el archivo `.shortcut` que la app Atajos sabe importar. Llevan
- * la dirección personal del buzón ya puesta, así que no hay nada que pegar.
+ * el enlace personal ya puesto o, en la versión para compartir, lo preguntan.
  *
  * Dos atajos, los que se pueden importar:
  *   · «FlowTracker · Gasto rápido»: elige categoría, escribe el monto, listo.
  *     Es el del widget y el que corren las automatizaciones de Yape y Plin
  *     (con la entrada «Yape» o «Plin»).
- *   · «FlowTracker · Desde captura»: en la hoja de Compartir de una imagen;
- *     lee el texto de la constancia y lo manda.
+ *   · «FlowTracker · Comprobante»: en la hoja de Compartir de una imagen;
+ *     lee el texto de la constancia de Yape o Plin y lo manda.
+ *
+ * Dos versiones:
+ *   · personal: con una dirección ya puesta (la de quien los arma);
+ *   · para compartir (sin dirección): al agregarlo, Atajos le PREGUNTA a cada
+ *     persona su enlace. Es la que se publica con un enlace de iCloud para que
+ *     alguien sin experiencia lo agregue con un toque desde FlowTracker. Nunca
+ *     lleva el enlace de nadie: una pregunta de importación muestra el valor
+ *     que tenía el atajo, y ese valor sería la llave del buzón ajeno.
  *
  * Las automatizaciones (Wallet, «al cerrar Yape») no se pueden importar en
  * iOS: se crean en la pestaña Automatización y su única acción es correr uno
@@ -67,12 +75,18 @@ function avisoDeRespuesta(respuesta) {
   ];
 }
 
-const comun = (acciones, { clases, tipos, glifo, color }) => ({
+export const PREGUNTA_ENLACE = "Pega aquí tu enlace de FlowTracker. Lo copias en FlowTracker › Ajustes › Cuenta › Anotar gastos desde el iPhone › Copiar mi enlace.";
+
+/** La pregunta que hace Atajos al agregar la versión para compartir: llena
+ *  la primera acción (el texto con el enlace). */
+const preguntaDelEnlace = () => [{ ActionIndex: 0, Category: "Parameter", DefaultValue: "", ParameterKey: "WFTextActionText", Text: PREGUNTA_ENLACE }];
+
+const comun = (acciones, { clases, tipos, glifo, color, preguntas = [] }) => ({
   WFWorkflowClientVersion: "2302.0.4",
   WFWorkflowMinimumClientVersion: 900,
   WFWorkflowMinimumClientVersionString: "900",
   WFWorkflowIcon: { WFWorkflowIconStartColor: color, WFWorkflowIconGlyphNumber: glifo },
-  WFWorkflowImportQuestions: [],
+  WFWorkflowImportQuestions: preguntas,
   WFWorkflowInputContentItemClasses: clases,
   WFWorkflowOutputContentItemClasses: [],
   WFWorkflowTypes: tipos,
@@ -87,15 +101,16 @@ export function validarDireccion(direccion) {
   const url = new URL(direccion);
   if (url.protocol !== "https:" && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) throw new Error("La dirección debe empezar con https://");
   if (!/\/api\/sync\/v1\/capture\/fta_[A-Za-z0-9_-]{43}$/.test(url.pathname)) {
-    throw new Error("Esa no parece la dirección personal del buzón: cópiala de Ajustes › Cuenta › Atajos del iPhone.");
+    throw new Error("Ese no parece el enlace personal: cópialo en FlowTracker › Ajustes › Cuenta › Anotar gastos desde el iPhone › Copiar mi enlace.");
   }
   return `${url.origin}${url.pathname}`;
 }
 
+/** Sin `direccion`, la versión para compartir: pregunta el enlace al agregarse. */
 export function gastoRapido(direccion) {
   const base = randomUUID(), lista = randomUUID(), categorias = randomUUID(), elegida = randomUUID(), monto = randomUUID(), envio = randomUUID();
   return comun([
-    accion("gettext", { UUID: base, WFTextActionText: direccion }),
+    accion("gettext", { UUID: base, WFTextActionText: direccion ?? "" }),
     accion("downloadurl", { UUID: lista, WFURL: textoConVariables(salida(base, "Text"), "/categories"), WFHTTPMethod: "GET" }),
     accion("getvalueforkey", { UUID: categorias, WFInput: variable(salida(lista, "Contents of URL")), WFDictionaryKey: "categorias", WFGetDictionaryValueType: "Value" }),
     accion("choosefromlist", { UUID: elegida, WFInput: variable(salida(categorias, "Dictionary Value")), WFChooseFromListActionPrompt: "¿En qué?" }),
@@ -108,13 +123,13 @@ export function gastoRapido(direccion) {
       WFJSONValues: cuerpoJson({ monto: salida(monto, "Provided Input"), categoria: salida(elegida, "Chosen Item"), medio: entradaDelAtajo() })
     }),
     ...avisoDeRespuesta(envio)
-  ], { clases: ["WFStringContentItem"], tipos: ["NCWidget", "WatchKit"], glifo: 59511, color: 4282601983 });
+  ], { clases: ["WFStringContentItem"], tipos: ["NCWidget", "WatchKit"], glifo: 59511, color: 4282601983, preguntas: direccion ? [] : preguntaDelEnlace() });
 }
 
-export function desdeCaptura(direccion) {
+export function comprobante(direccion) {
   const base = randomUUID(), texto = randomUUID(), envio = randomUUID();
   return comun([
-    accion("gettext", { UUID: base, WFTextActionText: direccion }),
+    accion("gettext", { UUID: base, WFTextActionText: direccion ?? "" }),
     accion("extracttextfromimage", { UUID: texto, WFImage: variable(entradaDelAtajo()) }),
     accion("downloadurl", {
       UUID: envio,
@@ -124,12 +139,12 @@ export function desdeCaptura(direccion) {
       WFJSONValues: cuerpoJson({ texto: salida(texto, "Text from Image") })
     }),
     ...avisoDeRespuesta(envio)
-  ], { clases: ["WFImageContentItem"], tipos: ["ActionExtension"], glifo: 59446, color: 4282601983 });
+  ], { clases: ["WFImageContentItem"], tipos: ["ActionExtension"], glifo: 59446, color: 4282601983, preguntas: direccion ? [] : preguntaDelEnlace() });
 }
 
 export const ATAJOS = [
   { archivo: "FlowTracker · Gasto rápido.shortcut", armar: gastoRapido },
-  { archivo: "FlowTracker · Desde captura.shortcut", armar: desdeCaptura }
+  { archivo: "FlowTracker · Comprobante.shortcut", armar: comprobante }
 ];
 
 /* ---- plist XML, sin dependencias ---- */

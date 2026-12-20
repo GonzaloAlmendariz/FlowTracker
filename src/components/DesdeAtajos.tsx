@@ -80,7 +80,7 @@ export function DesdeAtajos({ doc, categories, estado, onNotify }: {
         <div><span className="eyebrow">DE TUS ATAJOS</span><h2 id="desde-atajos-title">Llegó del iPhone · {estado.items.length}</h2></div>
         {listas.length > 1 && (
           <button type="button" disabled={enLote} onClick={() => void anotarTodos()}>
-            {listas.length === filas.length ? "Anotar todos" : `Anotar los ${listas.length} completos`}
+            {listas.length === filas.length ? "Anotar todos" : `Anotar los ${listas.length} listos`}
           </button>
         )}
       </header>
@@ -134,7 +134,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const reglaActual = captura.comercio ? categoryRuleFor(doc, captura.comercio, "expense")?.categoryId : undefined;
   const puedeRecordar = Boolean(captura.comercio && categoryId && reglaActual !== categoryId);
   const repetidoTexto = repetido
-    ? `Ya hay un gasto igual${repetido.note ? `, «${repetido.note}»,` : ""} del ${repetido.date === today ? "hoy" : dayMonthMaybeYear(repetido.date, today)}. Si es el mismo, descártalo.`
+    ? `Ya hay un gasto igual${repetido.note ? `, «${repetido.note}»,` : ""} ${repetido.date === today ? "de hoy" : `del ${dayMonthMaybeYear(repetido.date, today)}`}. Si es el mismo, descártalo.`
     : null;
 
   const anotar = async () => {
@@ -168,7 +168,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
       </div>
       {confirmando ? (
         <div className="revisar-actions">
-          <span className="desde-atajos-pregunta">Se borra sin anotarse.</span>
+          <span className="desde-atajos-pregunta">Se quita de la lista sin anotarse.</span>
           <button type="button" className="button-secondary" disabled={ocupado} onClick={() => void descartar()}>Sí, descartar</button>
           <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(false)}>Cancelar</button>
         </div>
@@ -185,7 +185,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
       {puedeRecordar && !confirmando && (
         <label className="checkbox desde-atajos-recordar">
           <input type="checkbox" checked={Boolean(eleccion.recordar)} disabled={ocupado} onChange={(e) => onCambio({ recordar: e.target.checked })} />
-          <span>Siempre {category?.name ?? "esta categoría"} para «{captura.comercio}»</span>
+          <span>Usar siempre {category?.name ?? "esta categoría"} para «{captura.comercio}»</span>
         </label>
       )}
       {error && <p className="form-error" role="alert">{error}</p>}

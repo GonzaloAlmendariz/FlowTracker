@@ -40,12 +40,12 @@ describe("Llegó del iPhone", () => {
     expect(html).toContain("Anotar</button>");
     expect(html).toContain("Descartar</button>");
     // La regla ya dice Comida: no hace falta ofrecer «Siempre…».
-    expect(html).not.toContain("Siempre Comida");
+    expect(html).not.toContain("siempre Comida");
   });
 
   it("ofrece recordar la categoría cuando no hay regla para el comercio", () => {
     const html = pintar([captura({ comercio: "Oxxo", categoria: "🚕 Taxi" })]);
-    expect(html).toContain("Siempre Taxi para «Oxxo»");
+    expect(html).toContain("Usar siempre Taxi para «Oxxo»");
   });
 
   it("avisa si el libro ya tiene un gasto igual, y entonces no ofrece anotar todos", () => {
@@ -61,34 +61,43 @@ describe("Llegó del iPhone", () => {
   });
 });
 
-describe("Ajustes › Cuenta › Atajos del iPhone", () => {
+describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
   const conVentana = <T,>(fn: () => T): T => {
     const g = globalThis as unknown as { window?: unknown };
     const antes = g.window;
     g.window = { location: { origin: "https://flowtracker.example", protocol: "https:" } };
     try { return fn(); } finally { g.window = antes; }
   };
+  const pintarAjustes = (inicial: NonNullable<Parameters<typeof AtajosSettings>[0]>["inicial"]) => conVentana(() => renderToStaticMarkup(<AtajosSettings inicial={inicial} />));
 
-  it("recién creada, muestra la dirección y la clave una vez, con la guía", () => {
-    const html = conVentana(() => renderToStaticMarkup(<AtajosSettings inicial={{ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" }} />));
+  it("sin activar, un solo botón: Activar", () => {
+    const html = pintarAjustes({ estado: { active: false } });
+    expect(html).toContain("Activar</button>");
+    expect(html).not.toContain("Copiar mi enlace");
+  });
+
+  it("recién activado, pasos simples con el enlace para copiar", () => {
+    const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" });
+    expect(html).toContain("Copiar mi enlace");
     expect(html).toContain("https://flowtracker.example/api/sync/v1/capture/fta_prueba");
-    expect(html).toContain("no se vuelve a mostrar");
-    expect(html).toContain("npm run atajos:armar -- &quot;https://flowtracker.example/api/sync/v1/capture/fta_prueba&quot;");
-    expect(html).toContain("Cómo armar los atajos");
+    expect(html).toContain("Ponlo en tu pantalla de inicio");
     expect(html).toContain("Todavía no llega ningún gasto.");
+    // Sin enlaces de iCloud configurados, lo dice en palabras simples.
+    expect(html).toContain("todavía no están listos para agregar con un toque");
+    // Lo técnico queda plegado en «Más opciones».
+    expect(html).toMatch(/<details[^>]*><summary>Más opciones<\/summary>/);
   });
 
-  it("en uso, no vuelve a mostrar la clave y ofrece cambiarla o apagarla", () => {
-    const html = conVentana(() => renderToStaticMarkup(<AtajosSettings inicial={{ estado: { active: true, createdAt: llegada, lastUsedAt: llegada } }} />));
+  it("en otro aparato no muestra el enlace y explica cómo conseguir uno", () => {
+    const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada } });
     expect(html).not.toContain("fta_");
-    expect(html).toContain("Último gasto recibido");
-    expect(html).toContain("Crear otra clave");
-    expect(html).toContain("Apagar el buzón");
+    expect(html).toContain("solo se puede copiar en el aparato donde lo activaste");
+    expect(html).toContain("Funcionando: el último gasto llegó el");
   });
 
-  it("sin clave, ofrece crearla", () => {
-    const html = conVentana(() => renderToStaticMarkup(<AtajosSettings inicial={{ estado: { active: false } }} />));
-    expect(html).toContain("Crear clave para Atajos");
-    expect(html).not.toContain("Cómo armar los atajos");
+  it("el camino principal no usa palabras técnicas", () => {
+    const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" });
+    const principal = html.slice(0, html.indexOf("<details"));
+    for (const palabra of ["buzón", "clave", "JSON", "POST", "URL", "terminal", "npm"]) expect(principal, palabra).not.toContain(palabra);
   });
 });

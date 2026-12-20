@@ -1,140 +1,205 @@
-/* Ajustes › Cuenta › Atajos del iPhone (ADR-0012).
+/* Ajustes › Cuenta › Anotar gastos desde el iPhone (ADR-0012).
  *
- * La clave del buzón se ve UNA vez, al crearla: el servidor guarda sólo su
- * hash, igual que con las sesiones. Si se pierde, se crea otra y la anterior
- * deja de servir; es también lo que hay que hacer si el atajo se compartió
- * con alguien por error. */
+ * Escrito para quien no maneja herramientas técnicas (Gonzalo, 2026-12-20:
+ * «la app la usa alguien que no tiene idea de cómo manejar algunas
+ * herramientas»). Por eso: pasos numerados, botones y palabras de todos los
+ * días. Nada de «clave», «dirección», «buzón» ni comandos en el camino
+ * principal; lo técnico (armar los atajos en la Mac, crear un enlace nuevo,
+ * apagarlo) queda plegado en «Más opciones», para quien configura.
+ *
+ * El enlace personal lleva dentro la llave del buzón. El servidor guarda sólo
+ * su hash, así que se puede volver a copiar únicamente en el aparato donde se
+ * activó (se recuerda junto a la sesión de la cuenta). Si se pierde, se crea
+ * uno nuevo y el anterior deja de servir. */
 
 import { useCallback, useEffect, useState } from "react";
 import { account } from "./controller";
 import { direccionDelBuzon, mensajeParaLaPersona, type EstadoBuzon } from "./session";
 import { subirCategoriasDelAtajo } from "./buzon";
+import { ENLACES_DE_ATAJOS, hayEnlacesDeAtajos } from "./atajosEnlaces";
 import { store } from "../state/useStore";
 
-const fecha = (ms: number) => new Date(ms).toLocaleString("es-PE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const CLAVE_LOCAL = "flowtracker.buzon.clave";
+
+/** La llave vive en este aparato junto a la sesión de la cuenta, que ya da
+ *  más acceso que ella: dejarla aquí no abre nada nuevo. Si se crea otra en
+ *  otro aparato, la de aquí deja de coincidir y no se ofrece. */
+function claveGuardada(): { clave: string; createdAt: number } | null {
+  try {
+    const valor = JSON.parse(localStorage.getItem(CLAVE_LOCAL) ?? "null") as { clave?: unknown; createdAt?: unknown } | null;
+    return valor && typeof valor.clave === "string" && /^fta_[A-Za-z0-9_-]{43}$/.test(valor.clave) && typeof valor.createdAt === "number"
+      ? { clave: valor.clave, createdAt: valor.createdAt } : null;
+  } catch { return null; }
+}
+function guardarClave(valor: { clave: string; createdAt: number } | null): void {
+  try { if (valor) localStorage.setItem(CLAVE_LOCAL, JSON.stringify(valor)); else localStorage.removeItem(CLAVE_LOCAL); } catch { /* sin almacenamiento */ }
+}
+
+const fecha = (ms: number) => new Date(ms).toLocaleString("es-PE", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
 /** `inicial`: el estado con que se dibuja antes de preguntar al servidor; lo
  *  usan la prueba de la pantalla y la vista previa. */
 export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; clave?: string } } = {}) {
   const [estado, setEstado] = useState<EstadoBuzon | null>(inicial?.estado ?? null);
-  const [clave, setClave] = useState<string | null>(inicial?.clave ?? null);
-  const [confirmando, setConfirmando] = useState<"cambiar" | "apagar" | null>(null);
+  const [claveNueva, setClaveNueva] = useState<string | null>(inicial?.clave ?? null);
+  const [confirmando, setConfirmando] = useState<"nuevo" | "apagar" | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState("");
   const [error, setError] = useState("");
 
+  /* La llave que conoce este aparato: la recién creada, o la guardada si sigue
+     siendo la vigente. */
+  const guardada = claveGuardada();
+  const clave = claveNueva ?? (guardada && estado?.active && estado.createdAt === guardada.createdAt ? guardada.clave : null);
+  const enlace = clave ? `${direccionDelBuzon()}/${clave}` : "";
+  const comandoPersonal = enlace ? `npm run atajos:armar -- "${enlace}"` : "";
+
   const recargar = useCallback(() => {
     account.captureKeyStatus().then(setEstado).catch(() => setEstado(null));
   }, []);
-  useEffect(() => { recargar(); }, [recargar]);
+  useEffect(() => { if (!inicial?.estado) recargar(); }, [recargar, inicial?.estado]);
 
   const hacer = async (accion: () => Promise<void>) => {
     if (ocupado) return;
     setOcupado(true); setError(""); setAviso("");
     try { await accion(); }
-    catch (causa) { setError(mensajeParaLaPersona(causa, "No se pudo completar.")); }
+    catch (causa) { setError(mensajeParaLaPersona(causa, "No se pudo completar. Revisa tu conexión e inténtalo otra vez.")); }
     finally { setOcupado(false); setConfirmando(null); }
   };
 
-  const crear = () => void hacer(async () => {
+  const activar = () => void hacer(async () => {
     const nueva = await account.createCaptureKey();
-    setClave(nueva.key);
-    /* La lista de un toque vive junto a la clave: se sube ya, sin esperar a Inicio. */
+    setClaveNueva(nueva.key);
+    guardarClave({ clave: nueva.key, createdAt: nueva.createdAt });
+    /* La lista de categorías del atajo vive junto a la llave: se sube ya.
+       Sólo desde un perfil personal, porque los gastos se anotan ahí; desde
+       la casa se sube al abrir Inicio en el perfil personal. */
     const { registry, document } = store.getSnapshot();
-    /* Sólo desde un perfil personal: los gastos del atajo se anotan ahí, y las
-       categorías de la casa no existen en ese libro. Desde la casa, la lista
-       se sube al abrir Inicio en el perfil personal. */
     if (registry.profiles.find((p) => p.id === registry.activeProfileId)?.kind !== "shared") {
       await subirCategoriasDelAtajo(document, { forzar: true }).catch(() => {});
     }
     recargar();
   });
 
-  /* La dirección con la clave dentro: una sola cosa que pegar en Atajos. */
-  const personal = clave ? `${direccionDelBuzon()}/${clave}` : "";
-  const comando = personal ? `npm run atajos:armar -- "${personal}"` : "";
-
-  const copiar = (texto: string, que: string) => {
+  const copiar = (texto: string, listo: string) => {
+    setError("");
     navigator.clipboard?.writeText(texto)
-      .then(() => setAviso(`${que} copiada.`))
-      .catch(() => setError("No se pudo copiar. Mantén presionado el texto para copiarlo."));
+      .then(() => setAviso(listo))
+      .catch(() => setError("No se pudo copiar. Mantén presionado el texto de abajo y toca «Copiar»."));
   };
+
+  const activo = Boolean(estado?.active || claveNueva);
 
   return (
     <div className="account-houses atajos-settings">
-      <h3>Atajos del iPhone</h3>
+      <h3>Anotar gastos desde el iPhone</h3>
       <p className="account-note">
-        Un atajo puede dejar aquí lo que pagas con Apple Pay, Yape o Plin. Lo encuentras en Inicio › Por revisar y decides si se anota. Nada se anota solo.
-        Lo que manda el atajo se guarda en el servidor, igual que tus perfiles, hasta que lo anotas o lo descartas.
+        Anota un gasto en dos toques desde la pantalla de inicio, o mandando la captura del comprobante de Yape o Plin.
+        Todo llega a Inicio para que lo revises: nada se anota solo.
       </p>
 
-      {clave && (
-        <div className="account-form" role="status">
-          <p className="account-note">
-            Ésta es tu dirección personal: lleva la clave dentro, así que es lo único que necesitan tus atajos.
-            Cópiala ahora, porque no se vuelve a mostrar. Si la pierdes, crea otra.
-          </p>
-          <label>Tu dirección personal
-            <input readOnly value={personal} onFocus={(e) => e.currentTarget.select()} />
-          </label>
-          <button className="button-primary" type="button" onClick={() => copiar(personal, "Dirección")}>Copiar dirección</button>
-          <p className="account-note">
-            <strong>La forma rápida, con tu Mac:</strong> en la carpeta de FlowTracker, corre este comando. Deja en tu Escritorio los atajos «Gasto rápido» y «Desde captura» ya armados y firmados; pásalos al iPhone por AirDrop y tócalos para importarlos.
-          </p>
-          <label>Comando para la Mac
-            <input readOnly value={comando} onFocus={(e) => e.currentTarget.select()} />
-          </label>
-          <button className="button-secondary" type="button" onClick={() => copiar(comando, "Comando")}>Copiar comando</button>
-        </div>
-      )}
-
-      {estado?.active ? (
-        <p className="account-note">
-          Buzón activo desde el {fecha(estado.createdAt ?? Date.now())}.{" "}
-          {estado.lastUsedAt ? `Último gasto recibido: ${fecha(estado.lastUsedAt)}.` : "Todavía no llega ningún gasto."}
-        </p>
-      ) : estado && !clave ? (
-        <p className="account-note">Todavía no tienes clave para tus atajos.</p>
-      ) : null}
-
-      {confirmando === "cambiar" ? (
+      {!activo ? (
         <div className="panel-actions">
-          <p className="account-note">Los atajos que usan la clave actual dejan de funcionar hasta que les pegues la nueva.</p>
-          <button className="button-secondary" type="button" disabled={ocupado} onClick={crear}>Sí, crear otra</button>
-          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
-        </div>
-      ) : confirmando === "apagar" ? (
-        <div className="panel-actions">
-          <p className="account-note">Tus atajos dejan de poder mandar gastos. Lo que ya llegó sigue en Inicio.</p>
-          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
-            await account.deleteCaptureKey();
-            setClave(null);
-            setAviso("Buzón apagado.");
-            recargar();
-          })}>Sí, apagar</button>
-          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
-        </div>
-      ) : estado?.active ? (
-        <div className="panel-actions">
-          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("cambiar")}>Crear otra clave</button>
-          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("apagar")}>Apagar el buzón</button>
+          <button className="button-primary" type="button" disabled={ocupado || !estado} onClick={activar}>Activar</button>
         </div>
       ) : (
-        <div className="panel-actions">
-          <button className="button-secondary" type="button" disabled={ocupado || !estado} onClick={crear}>Crear clave para Atajos</button>
-        </div>
+        <ol className="atajos-pasos">
+          <li>
+            <strong>Copia tu enlace</strong>
+            {clave ? (
+              <>
+                <span className="account-note">Es solo tuyo: no lo compartas.</span>
+                <button className="button-primary" type="button" onClick={() => copiar(enlace, "Listo, tu enlace está copiado.")}>Copiar mi enlace</button>
+                <input className="atajos-enlace" readOnly value={enlace} aria-label="Tu enlace" onFocus={(e) => e.currentTarget.select()} />
+              </>
+            ) : (
+              <span className="account-note">
+                Tu enlace solo se puede copiar en el aparato donde lo activaste. Para copiarlo aquí, abre «Más opciones» y toca «Crear un enlace nuevo»; después vuelve a agregar los atajos.
+              </span>
+            )}
+          </li>
+          <li>
+            <strong>Agrega los atajos</strong>
+            {hayEnlacesDeAtajos() ? (
+              <>
+                <span className="account-note">
+                  Se abre la app Atajos. Toca «Agregar atajo». Cuando te pida tu enlace, mantén presionado el espacio en blanco, toca «Pegar» y luego «Listo».
+                </span>
+                {ENLACES_DE_ATAJOS.gastoRapido && <a className="button-secondary" href={ENLACES_DE_ATAJOS.gastoRapido} target="_blank" rel="noreferrer">Agregar «Gasto rápido»</a>}
+                {ENLACES_DE_ATAJOS.comprobante && <a className="button-secondary" href={ENLACES_DE_ATAJOS.comprobante} target="_blank" rel="noreferrer">Agregar «Comprobante»</a>}
+              </>
+            ) : (
+              <span className="account-note">
+                Los atajos todavía no están listos para agregar con un toque. Quien configura FlowTracker puede prepararlos desde «Más opciones».
+              </span>
+            )}
+          </li>
+          <li>
+            <strong>Ponlo en tu pantalla de inicio</strong>
+            <span className="account-note">
+              Mantén presionado un espacio vacío de la pantalla de inicio, toca «Editar» y luego «Agregar widget». Busca «Atajos» y elige «Gasto rápido».
+            </span>
+          </li>
+          <li>
+            <strong>Para mandar un comprobante</strong>
+            <span className="account-note">
+              Abre la captura del comprobante de Yape o Plin, toca el botón de compartir y elige «Comprobante».
+            </span>
+          </li>
+        </ol>
       )}
 
-      {(estado?.active || clave) && (
+      {estado?.active && (
+        <p className="account-note atajos-estado">
+          {estado.lastUsedAt
+            ? `Funcionando: el último gasto llegó el ${fecha(estado.lastUsedAt)}.`
+            : "Todavía no llega ningún gasto. Prueba con «Gasto rápido»."}
+        </p>
+      )}
+
+      {activo && (
         <details className="atajos-guia">
-          <summary>Cómo armar los atajos</summary>
-          <p className="account-note">Con la forma rápida sólo quedan las automatizaciones, que iOS no deja importar. Se crean en Atajos › Automatización › Nueva, con «Ejecutar inmediatamente»:</p>
+          <summary>Más opciones</summary>
+
+          <p className="account-note"><strong>Anotar solo cuando pagas con Apple Pay o Yape.</strong> El iPhone no deja agregarlo con un toque; se arma una vez en la app Atajos, en la pestaña «Automatización»:</p>
           <ol className="account-note">
-            <li><strong>Al cerrar Yape:</strong> App › Yape › «Se cierra». Acción: Ejecutar atajo › FlowTracker · Gasto rápido, con la entrada <code>Yape</code>. Igual con Plin.</li>
-            <li><strong>Apple Pay:</strong> Wallet, con tus tarjetas. Acción: Obtener contenido de URL a tu dirección personal, método POST, cuerpo JSON con <code>monto</code>, <code>comercio</code> y <code>tarjeta</code> tomados del pago.</li>
-            <li><strong>Widget:</strong> mantén presionada la pantalla de inicio › Agregar widget › Atajos › FlowTracker · Gasto rápido.</li>
+            <li>Toca «Nueva automatización» y elige «App». Elige Yape y marca «Se cierra». Elige «Ejecutar inmediatamente». Como acción, elige «Ejecutar atajo», luego «Gasto rápido», y escribe <code>Yape</code> donde dice entrada.</li>
+            <li>Plin está dentro de la app de tu banco: haz lo mismo con esa app y escribe <code>Plin</code>.</li>
+            <li>Para Apple Pay, elige «Wallet» y tus tarjetas. Los pasos están en la guía de FlowTracker; conviene que los haga quien configura la app.</li>
           </ol>
-          <p className="account-note">Sin Mac, los dos atajos se arman a mano: los pasos están en la guía de FlowTracker (docs/atajos-ios.md).</p>
+
+          <p className="account-note"><strong>Para quien configura FlowTracker.</strong> En la Mac, dentro de la carpeta de FlowTracker, <code>npm run atajos:armar</code> arma los dos atajos para compartir y los deja en iCloud Drive. Agrégalos en tu iPhone, copia el enlace de iCloud de cada uno y ponlos en <code>src/account/atajosEnlaces.ts</code>: entonces el paso 2 muestra los botones. La guía completa está en <code>docs/atajos-ios.md</code>.</p>
+          {comandoPersonal && (
+            <>
+              <p className="account-note">Para armarlos con este enlace ya puesto (sin la pregunta al agregarlos):</p>
+              <button className="button-secondary" type="button" onClick={() => copiar(comandoPersonal, "Comando copiado.")}>Copiar comando para la Mac</button>
+            </>
+          )}
+
+          {confirmando === "nuevo" ? (
+            <div className="panel-actions">
+              <p className="account-note">Los atajos que ya agregaste dejan de funcionar hasta que los vuelvas a agregar con el enlace nuevo.</p>
+              <button className="button-secondary" type="button" disabled={ocupado} onClick={activar}>Sí, crear uno nuevo</button>
+              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+            </div>
+          ) : confirmando === "apagar" ? (
+            <div className="panel-actions">
+              <p className="account-note">Los atajos dejan de mandar gastos. Lo que ya llegó sigue en Inicio.</p>
+              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
+                await account.deleteCaptureKey();
+                setClaveNueva(null);
+                guardarClave(null);
+                setAviso("Listo, quedó apagado.");
+                recargar();
+              })}>Sí, apagar</button>
+              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+            </div>
+          ) : (
+            <div className="panel-actions">
+              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("nuevo")}>Crear un enlace nuevo</button>
+              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("apagar")}>Apagar</button>
+            </div>
+          )}
         </details>
       )}
 

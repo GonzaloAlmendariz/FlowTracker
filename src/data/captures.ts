@@ -89,6 +89,9 @@ const fechaLocal = (ms: number) => {
   return { date: `${d.getFullYear()}-${dosDigitos(d.getMonth() + 1)}-${dosDigitos(d.getDate())}`, time: `${dosDigitos(d.getHours())}:${dosDigitos(d.getMinutes())}` };
 };
 
+const NOMBRE_DE_MONEDA: Record<string, string> = { PEN: "soles", USD: "dólares", EUR: "euros" };
+const enPalabras = (moneda: string) => NOMBRE_DE_MONEDA[moneda] ?? moneda;
+
 const vivo = (r: { deletedAt?: number; archived?: boolean }) => r.deletedAt == null && !r.archived;
 
 /** ¿Se refieren a lo mismo? «BCP Visa Signature» y «Visa BCP», «Yape» y
@@ -228,18 +231,18 @@ export function gastoDesdeCaptura(
     if (!tarjeta) return { error: "Elige con qué se pagó." };
     const monedas = cardCurrencies(tarjeta);
     const moneda = captura.moneda ?? tarjeta.currency;
-    if (!monedas.includes(moneda)) return { error: `Este gasto vino en ${moneda} y ${tarjeta.name} no registra consumos en esa moneda.` };
+    if (!monedas.includes(moneda)) return { error: `Este gasto está en ${enPalabras(moneda)} y ${tarjeta.name} no tiene consumos en esa moneda. Elige otra tarjeta o cuenta.` };
     const amountMinor = parseMoneyToMinor(captura.monto, moneda);
-    if (amountMinor == null || amountMinor <= 0) return { error: "No se entiende el monto que mandó el atajo." };
+    if (amountMinor == null || amountMinor <= 0) return { error: "No se entiende el monto. Descártalo y anótalo a mano." };
     return { ...base, amountMinor, paymentMethod: "credit", cardId: tarjeta.id, cardCurrency: monedas.length > 1 ? moneda : undefined };
   }
 
   if (tipo === "acc") {
     const cuenta = doc.accounts.find((a) => a.id === id && vivo(a));
     if (!cuenta) return { error: "Elige con qué se pagó." };
-    if (captura.moneda && captura.moneda !== cuenta.currency) return { error: `Este gasto vino en ${captura.moneda} y ${cuenta.name} es en ${cuenta.currency}.` };
+    if (captura.moneda && captura.moneda !== cuenta.currency) return { error: `Este gasto está en ${enPalabras(captura.moneda)} y ${cuenta.name} es en ${enPalabras(cuenta.currency)}. Elige otra cuenta o tarjeta.` };
     const amountMinor = parseMoneyToMinor(captura.monto, cuenta.currency);
-    if (amountMinor == null || amountMinor <= 0) return { error: "No se entiende el monto que mandó el atajo." };
+    if (amountMinor == null || amountMinor <= 0) return { error: "No se entiende el monto. Descártalo y anótalo a mano." };
     /* El medio sólo si sale de esta misma cuenta: si la persona cambió la
        cuenta en la fila, el Yape propuesto ya no es cierto. */
     const medio = captura.medio

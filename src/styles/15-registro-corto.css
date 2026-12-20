@@ -89,3 +89,11 @@
 .atajos-guia summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .atajos-guia ol { margin: 0; padding-left: 1.2em; display: grid; gap: var(--space-2); }
 .atajos-guia code { font-size: .92em; overflow-wrap: anywhere; }
+
+/* «Anotar gastos desde el iPhone»: pasos numerados con su botón debajo. */
+.atajos-pasos { margin: 0; padding-left: 1.4em; display: grid; gap: var(--space-4); }
+.atajos-pasos > li { display: grid; gap: var(--space-2); justify-items: start; }
+.atajos-pasos > li > strong { font-weight: 600; }
+.atajos-pasos a.button-secondary { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+.atajos-enlace { width: 100%; font-size: var(--text-note); color: var(--color-ink-muted); }
+.atajos-estado { font-weight: 600; }

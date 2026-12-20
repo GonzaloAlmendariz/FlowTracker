@@ -220,7 +220,7 @@ export function normalizarCaptura(body) {
      mandó explícito sale de ahí; lo explícito siempre gana. */
   const crudo = textoDeConstancia(body.texto);
   const leido = crudo ? leerConstancia(crudo) : {};
-  if (crudo && body.monto == null && !leido.monto) throw fallo(400, "amount-not-found", "No encontré el monto en la constancia. Prueba con una captura más nítida.");
+  if (crudo && body.monto == null && !leido.monto) throw fallo(400, "amount-not-found", "No pude leer el monto en la captura. Prueba con otra captura más nítida, o usa «Gasto rápido».");
   body = { ...leido, ...Object.fromEntries(Object.entries(body).filter(([k, v]) => k !== "texto" && v != null && v !== "")) };
   const { monto, moneda: delSimbolo } = leerMonto(body.monto);
   const explicita = body.moneda == null || body.moneda === "" ? null : monedaDe(body.moneda);
@@ -249,14 +249,17 @@ const CLAVE_EN_RUTA = /^fta_[A-Za-z0-9_-]{43}$/;
 
 async function claveDe(request, store, enRuta) {
   const token = enRuta ?? bearerToken(request);
-  if (!token) throw fallo(401, "missing-capture-key", "Falta la clave del buzón de FlowTracker.");
+  if (!token) throw fallo(401, "missing-capture-key", "Este atajo no está conectado a FlowTracker. Vuelve a agregarlo desde FlowTracker › Ajustes › Cuenta.");
   const clave = await store.captureKeyByHash(await hashToken(token));
-  if (!clave) throw fallo(401, "invalid-capture-key", "Esa clave del buzón ya no sirve. Crea otra en Ajustes › Cuenta.");
+  if (!clave) throw fallo(401, "invalid-capture-key", "Este atajo ya no está conectado a tu FlowTracker. Vuelve a agregarlo desde FlowTracker › Ajustes › Cuenta.");
   return clave;
 }
 
-const describir = (captura) => [captura.moneda ? `${captura.moneda} ${captura.monto}` : captura.monto, captura.comercio ? `en ${captura.comercio}` : null]
-  .filter(Boolean).join(" ");
+const SIMBOLOS = { PEN: "S/", USD: "US$", EUR: "€" };
+const describir = (captura) => [
+  `${SIMBOLOS[captura.moneda] ?? "S/"} ${captura.monto}`,
+  captura.comercio ? `en ${captura.comercio}` : captura.categoria ? `en ${captura.categoria}` : null
+].filter(Boolean).join(" ");
 
 /** POST /capture: el atajo deja un gasto. */
 async function recibir(request, env, store, enRuta) {
@@ -274,13 +277,13 @@ async function recibir(request, env, store, enRuta) {
   const previo = (captura.operacion ? await store.captureIdByOperation(accountId, captura.operacion) : null)
     ?? (captura.tarjeta ? await store.recentCaptureId(accountId, payload, ahora - CAPTURE_REPEAT_WINDOW_MS) : null);
   if (previo) {
-    return jsonResponse(request, env, { ok: true, id: previo, repetido: true, mensaje: `Ya estaba en FlowTracker: ${describir(captura)}.` });
+    return jsonResponse(request, env, { ok: true, id: previo, repetido: true, mensaje: `Ya lo tenías en FlowTracker: ${describir(captura)}.` });
   }
   const id = nuevoId();
   const guardado = await store.addCaptureItem(accountId, { id, payload, receivedAt: ahora }, CAPTURE_MAX_PENDING);
-  if (!guardado) throw fallo(429, "inbox-full", "El buzón está lleno. Abre FlowTracker y revisa lo pendiente.");
+  if (!guardado) throw fallo(429, "inbox-full", "Tienes muchos gastos sin revisar. Abre FlowTracker y revísalos en Inicio.");
   await store.touchCaptureKey(accountId, ahora);
-  return jsonResponse(request, env, { ok: true, id, mensaje: `Listo para revisar en FlowTracker: ${describir(captura)}.` }, 201);
+  return jsonResponse(request, env, { ok: true, id, mensaje: `Listo: ${describir(captura)}. Revísalo en FlowTracker.` }, 201);
 }
 
 /** GET /capture/categories: la lista de un toque del atajo. */
@@ -354,10 +357,24 @@ export async function handleCaptureAccountRoute(request, env, store, parts, sesi
 /** Las rutas que usa el atajo, sin sesión: la clave del buzón es la capability. */
 export async function handleCaptureRoute(request, env, store, parts) {
   if (parts[0] !== "capture") return null;
+  /* El atajo muestra `mensaje` en su aviso. Un error que sólo trajera
+     `error.message` haría fallar el atajo con «no se encontró el valor», que
+     no le dice nada a nadie: el motivo va también en `mensaje`. */
+  try {
+    return await rutaDelAtajo(request, env, store, parts);
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) throw error;
+    const mensaje = String(error?.message ?? "No se pudo mandar el gasto.");
+    return jsonResponse(request, env, { error: { code: error?.code ?? "request-failed", message: mensaje }, mensaje }, status);
+  }
+}
+
+async function rutaDelAtajo(request, env, store, parts) {
   /* /capture/fta_…[/categories]: la dirección personal, con la clave dentro. */
   const enRuta = parts[1] && CLAVE_EN_RUTA.test(parts[1]) ? parts[1] : undefined;
   const resto = enRuta ? [parts[0], ...parts.slice(2)] : parts;
   if (request.method === "POST" && resto.length === 1) return await recibir(request, env, store, enRuta);
   if (request.method === "GET" && resto.length === 2 && resto[1] === "categories") return await categoriasDelAtajo(request, env, store, enRuta);
-  throw fallo(404, "route-not-found", "Ruta del buzón desconocida.");
+  throw fallo(404, "route-not-found", "Este atajo no está bien armado. Vuelve a agregarlo desde FlowTracker › Ajustes › Cuenta.");
 }
