@@ -43,6 +43,21 @@ describe("Llegó del iPhone", () => {
     expect(html).not.toContain("siempre Comida");
   });
 
+  it("limpia el nombre que manda Wallet y reconoce un fijo de Plan", () => {
+    const conFijo = emptyDoc({ ...doc, recurringRules: [{ id: "nf", label: "Netflix", type: "expense", amountMinor: 4_490, cadence: "monthly", dueDay: 18, startDate: "2026-01-01", categoryId: "taxi", updatedAt: T0 } as never] });
+    const html = pintar([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo);
+    expect(html).toContain("<strong>Netflix</strong>");
+    expect(html).toContain("Es mi fijo «Netflix» (venció el 18 dic.)");
+    expect(html).toMatch(/<input type="checkbox" checked=""/);
+  });
+
+  it("avisa cuando la categoría es sólo la sugerencia de la base de comercios", () => {
+    const conMercado = emptyDoc({ ...doc, categories: [...doc.categories, cat("super", "Supermercado", "🛒")] });
+    const html = pintar([captura({ comercio: "PLAZA VEA SAN ISIDRO", tarjeta: "Visa BCP" })], conMercado);
+    expect(html).toContain("<strong>Plaza Vea</strong>");
+    expect(html).toContain("Categoría sugerida por el tipo de comercio");
+  });
+
   it("ofrece recordar la categoría cuando no hay regla para el comercio", () => {
     const html = pintar([captura({ comercio: "Oxxo", categoria: "🚕 Taxi" })]);
     expect(html).toContain("Usar siempre Taxi para «Oxxo»");

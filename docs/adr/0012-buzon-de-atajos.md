@@ -80,7 +80,13 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
    comercio y busca la categoría de la persona por cómo suele llamarse. La
    fila avisa cuando la propuesta sale sólo de la base. Es una sugerencia: la
    persona la cambia, y con «Usar siempre» se vuelve una regla suya.
-10. **Frenos del servidor.** Más de 30 envíos en diez minutos por clave
+10. **Nombres y fijos.** Lo que llega todo en mayúsculas (Wallet) se muestra
+    y se guarda con el nombre de la marca o sin sucursal ni ciudad; lo escrito
+    por una persona no se toca. La regla de «Usar siempre» guarda la marca. Un
+    gasto que se parece a un fijo pendiente de Plan (nombre o categoría, y
+    monto a ±20 %) se ata con `recurringRuleId` y confirma esa fecha, salvo
+    que la persona lo desmarque.
+11. **Frenos del servidor.** Más de 30 envíos en diez minutos por clave
     reciben 429, contados en la clave misma (no en lo pendiente, que la app
     vacía). Una fecha explícita en el futuro o de hace más de un año, y un
     monto con signo menos (una devolución de Wallet), se rechazan con un

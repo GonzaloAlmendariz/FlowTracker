@@ -19,6 +19,7 @@ import { store } from "../state/useStore";
 import type { ProfileDocument } from "../data/model";
 import { categoriasParaElAtajo, claveRecordada, gastoDesdeCaptura, posibleRepetido, type CapturaDelAtajo, type PagosRecordados } from "../data/captures";
 import { categoryRuleFor } from "../data/selectors";
+import { claveDeRegla, nombreDeComercio } from "../data/comercios";
 import { validateMovement } from "../data/validate";
 import { addMonths, todayISO } from "../data/dates";
 
@@ -49,7 +50,13 @@ function recordarPago(captura: CapturaDelAtajo, pagoKey: string): void {
 
 /** Lo elegido en una fila. `recordar`: que el comercio quede con esta
  *  categoría de ahora en adelante (una regla de Plan › Categorías). */
-export interface Eleccion { pagoKey: string; categoryId: string; recordar?: boolean }
+export interface Eleccion {
+  pagoKey: string;
+  categoryId: string;
+  recordar?: boolean;
+  /** `false` si la persona dice que no es el fijo que la app reconoció. */
+  fijo?: boolean;
+}
 
 class BuzonDeAtajos {
   private listeners = new Set<() => void>();
@@ -115,13 +122,15 @@ class BuzonDeAtajos {
     const perfilActivo = store.getSnapshot().document.profileId;
     const cambio = perfilActivo !== doc.profileId;
     if (cambio && !store.switchProfile(doc.profileId)) {
-      return `No se pudo anotar porque cambiaste de perfil. Era ${captura.monto}${captura.comercio ? ` en ${captura.comercio}` : ""}: anótalo a mano.`;
+      return `No se pudo anotar porque cambiaste de perfil. Era ${captura.monto}${captura.comercio ? ` en ${nombreDeComercio(captura.comercio)}` : ""}: anótalo a mano.`;
     }
     /* La regla va ANTES del gasto: así el «Deshacer» del aviso quita el gasto,
        que es lo que se acaba de hacer, y la regla pedida se queda. Sólo si la
        persona la pidió y todavía no decía lo mismo. */
+    /* La regla guarda la marca («tambo»), no la sucursal que dijo Wallet
+       («TAMBO+ 0345 LARCO»): así vale para todas. */
     if (elegido.recordar && captura.comercio && categoryRuleFor(store.getSnapshot().document, captura.comercio, "expense")?.categoryId !== elegido.categoryId) {
-      store.upsertCategoryRule({ match: captura.comercio, type: "expense", categoryId: elegido.categoryId });
+      store.upsertCategoryRule({ match: claveDeRegla(captura.comercio), type: "expense", categoryId: elegido.categoryId });
     }
     const anotado = store.addMovement(gasto);
     const motivo = store.getSnapshot().notice?.message;
@@ -130,7 +139,7 @@ class BuzonDeAtajos {
     /* Ya salió del buzón: si el libro lo rechazara ahora (no debería, se
        validó arriba contra el mismo documento), se avisa con lo que había. */
     if (!anotado) {
-      return `${motivo ?? "No se pudo anotar."} Era ${captura.monto}${captura.comercio ? ` en ${captura.comercio}` : ""}: anótalo a mano.`;
+      return `${motivo ?? "No se pudo anotar."} Era ${captura.monto}${captura.comercio ? ` en ${nombreDeComercio(captura.comercio)}` : ""}: anótalo a mano.`;
     }
     return null;
   }
