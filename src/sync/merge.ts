@@ -6,6 +6,8 @@
 // regardless of who syncs first. (Automerge/Yjs is the documented upgrade path if true
 // concurrent multi-user editing is ever approved.)
 
+import { fundirRegistro } from "./camposMarcados";
+import { repararDocumento } from "./reparar";
 import { SYNC_ARRAYS, type Preferences, type Profile, type ProfileDocument, type Registry, type Versioned } from "../data/model";
 
 // Total order over two versions of the same record: newer updatedAt wins; on a tie a
@@ -23,13 +25,14 @@ export function better<T extends Versioned>(x: T, y: T): T {
   return JSON.stringify(x) >= JSON.stringify(y) ? x : y;
 }
 
-// Merge two lists of versioned records by id under the total order above. Tombstones
+// Merge two lists of versioned records by id under the total order above — field by field
+// when the records say when each field was written (`camposMarcados.ts`). Tombstones
 // are retained (never resurrected) so a delete on one device propagates.
 export function mergeById<T extends Versioned>(local: T[], remote: T[]): T[] {
   const winner = new Map<string, T>();
   for (const rec of [...local, ...remote]) {
     const cur = winner.get(rec.id);
-    winner.set(rec.id, cur ? better(rec, cur) : rec);
+    winner.set(rec.id, cur ? fundirRegistro(cur, rec, better) : rec);
   }
   return [...winner.values()];
 }
@@ -47,6 +50,25 @@ export function mergeById<T extends Versioned>(local: T[], remote: T[]): T[] {
  *  que esto es una fuga que aún no ha ocurrido. Se cierra ANTES porque después
  *  sería una migración: el tema de uno ya estaría escrito en el libro del otro. */
 const DEVICE_LOCAL_PREFERENCES = ["motion", "compact", "theme", "combinedCurrencyView", "preferredCurrency"] as const;
+
+const estable = (valor: unknown): unknown => {
+  if (Array.isArray(valor)) return valor.map(estable);
+  if (!valor || typeof valor !== "object") return valor;
+  return Object.fromEntries(Object.entries(valor).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, estable(v)]));
+};
+
+/** Lo que dos aparatos comparten de un documento, en una forma que no depende
+ *  del orden de las filas ni de las claves: sirve para saber si al servidor le
+ *  falta algo de lo de aquí. Fuera quedan la marca de guardado y lo que es de
+ *  cada aparato (el tema), que nunca coincide entre dos personas. */
+export function contenidoCompartido(document: ProfileDocument): string {
+  const { meta: _meta, preferences, ...resto } = document;
+  const { updatedAt: _u, fieldUpdatedAt: _f, ...prefs } = preferences as unknown as Record<string, unknown>;
+  for (const clave of DEVICE_LOCAL_PREFERENCES) delete prefs[clave];
+  const colecciones = Object.fromEntries(Object.entries(resto).map(([clave, valor]) => [clave,
+    Array.isArray(valor) ? [...valor as { id?: string }[]].sort((a, b) => ((a.id ?? "") < (b.id ?? "") ? -1 : 1)) : valor]));
+  return JSON.stringify(estable({ ...colecciones, prefs }));
+}
 
 /** El objeto entero gana por `updatedAt` —no hay marca de tiempo por campo— y
  *  luego este aparato recupera lo suyo.
@@ -129,6 +151,7 @@ function acotarMarcas<T extends Versioned>(records: T[], tope: number): T[] {
     return {
       ...record,
       updatedAt: Math.min(record.updatedAt, tope),
+      ...(record.fieldUpdatedAt ? { fieldUpdatedAt: Object.fromEntries(Object.entries(record.fieldUpdatedAt).map(([campo, t]) => [campo, Math.min(t, tope)])) } : {}),
       ...(record.deletedAt != null ? { deletedAt: Math.min(record.deletedAt, tope) } : {})
     };
   });
@@ -151,11 +174,14 @@ export function mergeDocuments(local: ProfileDocument, remote: ProfileDocument, 
     );
   }
   const preferences = mergePreferences(local.preferences, remote.preferences);
-  return {
+  /* Dos registros que cada uno por su lado estaban bien pueden no estarlo
+     juntos: dos cajas, dos acuerdos de la misma persona, un fijo cuya categoría
+     borró el otro. Se arregla aquí, igual en los dos aparatos. */
+  return repararDocumento({
     ...merged,
     preferences,
     meta: { updatedAt: Math.max(local.meta.updatedAt, remote.meta.updatedAt), schemaVersion: local.meta.schemaVersion }
-  };
+  });
 }
 
 // Drop tombstones older than `ttlMs` to keep documents from growing forever. Safe only

@@ -1,0 +1,179 @@
+/* Fundir un registro CAMPO POR CAMPO, no entero (2026-12-21).
+ *
+ * El libro de la casa lo escriben dos personas a la vez. Con «gana el registro
+ * más nuevo», si él corregía el monto de un gasto mientras ella le cambiaba la
+ * categoría, una de las dos correcciones desaparecía sin decir nada; y si uno
+ * borraba lo que el otro recategorizaba, el gasto volvía a medias y la caja de
+ * la casa dejaba de valer cero. Las preferencias ya lo resolvían con una marca
+ * por campo (`Preferences.fieldUpdatedAt`): esto lleva la misma idea a los
+ * registros.
+ *
+ * Cómo se lee `fieldUpdatedAt` en un registro:
+ *   · `"*"` es la marca de todo lo que no aparece aparte;
+ *   · cada grupo de campos editado lleva la suya.
+ * Un registro sin marcas, o cuyas marcas no llegan hasta su `updatedAt`, lo
+ * escribió un build anterior: vale entero con su `updatedAt`, la regla de
+ * siempre.
+ *
+ * Los campos que sólo tienen sentido juntos viajan juntos: el monto con su
+ * reparto entre categorías, el medio de pago con su cuenta o su tarjeta. */
+import { SYNC_ARRAYS, type ProfileDocument, type SyncArrayKey, type Versioned } from "../data/model";
+
+export const TODO = "*";
+
+const DINERO = ["amountMinor", "amountToMinor", "splits", "from", "to"];
+const MEDIO = ["paymentMethod", "accountId", "cardId", "cardCurrency", "installments", "paymentMedium", "instrumentId"];
+const SALDO = ["openingBalanceMinor", "openingAsOf", "checkpoints", "currency"];
+const grupos = new Map<string, string>([
+  ...DINERO.map((campo) => [campo, "amountMinor"] as const),
+  ...MEDIO.map((campo) => [campo, "paymentMethod"] as const),
+  ...SALDO.map((campo) => [campo, "openingBalanceMinor"] as const)
+]);
+const grupoDe = (campo: string): string => grupos.get(campo) ?? campo;
+
+/** Las colecciones que se funden por campo. Tarjetas, préstamos, metas y bienes
+ *  no: sus campos dependen unos de otros y son del libro de una sola persona. */
+const POR_CAMPO: ReadonlySet<string> = new Set<SyncArrayKey>([
+  "movements", "accounts", "categories", "categoryGroups", "recurringRules", "householdPlan", "householdAgreements"
+]);
+
+const SIN_CAMPO = new Set(["id", "updatedAt", "createdAt", "fieldUpdatedAt"]);
+/* Cambiar qué ES un registro (de gasto a ingreso) lo cambia entero. */
+const IDENTIDAD = ["kind", "type"];
+
+type Suelto = Record<string, unknown>;
+const suelto = (registro: Versioned) => registro as unknown as Suelto;
+const igual = (a: unknown, b: unknown) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const cambiaDeIdentidad = (a: Versioned, b: Versioned) => IDENTIDAD.some((campo) => !igual(suelto(a)[campo], suelto(b)[campo]));
+
+/** Las marcas de un registro, si cuentan toda su historia. */
+export function marcasDe(registro: Versioned): Record<string, number> | undefined {
+  const marcas = registro.fieldUpdatedAt;
+  if (!marcas || marcas[TODO] == null) return undefined;
+  return Math.max(...Object.values(marcas)) === registro.updatedAt ? marcas : undefined;
+}
+
+/** Cuándo se escribió por última vez el grupo de `campo`. */
+export function marcaDeCampo(registro: Versioned, campo: string): number {
+  const marcas = marcasDe(registro);
+  return marcas ? marcas[grupoDe(campo)] ?? marcas[TODO] : registro.updatedAt;
+}
+
+/** `siguiente` con la marca de lo que cambió respecto de `previo`. */
+export function marcarRegistro<T extends Versioned>(previo: T, siguiente: T): T {
+  if (siguiente.updatedAt <= previo.updatedAt) return siguiente;
+  if (cambiaDeIdentidad(previo, siguiente)) return sinMarcas(siguiente);
+  const a = suelto(previo);
+  const b = suelto(siguiente);
+  const marcas: Record<string, number> = { ...(marcasDe(previo) ?? { [TODO]: previo.updatedAt }) };
+  for (const campo of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (!SIN_CAMPO.has(campo) && !igual(a[campo], b[campo])) marcas[grupoDe(campo)] = siguiente.updatedAt;
+  }
+  // Guardar sin cambiar nada: la marca del registro sigue contando toda su historia.
+  if (Math.max(...Object.values(marcas)) !== siguiente.updatedAt) return previo;
+  return { ...siguiente, fieldUpdatedAt: marcas };
+}
+
+function sinMarcas<T extends Versioned>(registro: T): T {
+  if (registro.fieldUpdatedAt === undefined) return registro;
+  const { fieldUpdatedAt: _marcas, ...resto } = registro;
+  return resto as T;
+}
+
+/** Cambia campos de un registro dejando su marca. Para lo que escribe la propia
+ *  fusión: con el mismo `t` en los dos aparatos, los dos escriben lo mismo. */
+export const conCambios = <T extends Versioned>(registro: T, cambios: Partial<T>, t: number): T =>
+  marcarRegistro(registro, { ...registro, ...cambios, updatedAt: t });
+
+/** Pone las marcas en una colección entera, comparando con cómo estaba. Lo que
+ *  no se tocó conserva su identidad, así que casi todo se salta sin mirar. */
+export function marcarColeccion<T extends Versioned>(clave: string, antes: T[] | undefined, ahora: T[] | undefined): T[] | undefined {
+  if (!ahora || ahora === antes || !POR_CAMPO.has(clave)) return ahora;
+  const previos = new Map((antes ?? []).map((registro) => [registro.id, registro]));
+  let tocado = false;
+  const salida = ahora.map((registro) => {
+    const previo = previos.get(registro.id);
+    const marcado = previo === registro ? registro : previo ? marcarRegistro(previo, registro) : sinMarcas(registro);
+    if (marcado !== registro) tocado = true;
+    return marcado;
+  });
+  return tocado ? salida : ahora;
+}
+
+/** `registro` con lo que cambió entre `antes` y `despues`, por grupos enteros. */
+export function traerCambios<T extends Versioned>(registro: T, antes: T | undefined, despues: T): T {
+  if (!antes) return despues;
+  const a = suelto(antes);
+  const b = suelto(despues);
+  const campos = [...new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(registro)])].filter((campo) => !SIN_CAMPO.has(campo));
+  const cambiados = new Set(campos.filter((campo) => !igual(a[campo], b[campo])).map(grupoDe));
+  if (!cambiados.size) return registro;
+  const salida: Suelto = { ...suelto(registro) };
+  for (const campo of campos) {
+    if (!cambiados.has(grupoDe(campo))) continue;
+    if (b[campo] === undefined) delete salida[campo];
+    else salida[campo] = b[campo];
+  }
+  return salida as unknown as T;
+}
+
+/** Las marcas de todo un libro antes de guardarlo. Devuelve el mismo objeto si
+ *  no hizo falta ninguna. */
+export function marcarCambios(antes: ProfileDocument, ahora: ProfileDocument): ProfileDocument {
+  let salida = ahora;
+  for (const clave of SYNC_ARRAYS) {
+    const marcada = marcarColeccion(clave, antes[clave] as Versioned[], ahora[clave] as Versioned[]);
+    if (marcada !== ahora[clave]) salida = { ...salida, [clave]: marcada };
+  }
+  return salida;
+}
+
+/** Funde dos versiones del mismo registro. `enteros` decide cuando no hay
+ *  marcas que comparar: la regla de siempre. */
+export function fundirRegistro<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) => T): T {
+  if (x === y) return x;
+  const deX = marcasDe(x);
+  const deY = marcasDe(y);
+  if ((!deX && !deY) || cambiaDeIdentidad(x, y)) return enteros(x, y);
+  const mx = deX ?? { [TODO]: x.updatedAt };
+  const my = deY ?? { [TODO]: y.updatedAt };
+  const a = suelto(x);
+  const b = suelto(y);
+  // En un empate decide una comparación que no depende de quién funde primero.
+  const base = mx[TODO] !== my[TODO] ? (mx[TODO] > my[TODO] ? x : y) : textoDe(a) >= textoDe(b) ? x : y;
+
+  const campos = new Set([...Object.keys(a), ...Object.keys(b)]);
+  const porGrupo = new Map<string, string[]>();
+  for (const campo of campos) if (!SIN_CAMPO.has(campo)) porGrupo.set(grupoDe(campo), [...(porGrupo.get(grupoDe(campo)) ?? []), campo]);
+  const marcas: Record<string, number> = { [TODO]: Math.max(mx[TODO], my[TODO]) };
+  const salida: Suelto = { ...suelto(base) };
+  delete salida.fieldUpdatedAt;
+  for (const [grupo, suyos] of porGrupo) {
+    if (mx[grupo] == null && my[grupo] == null) continue; // va con la base
+    const tx = mx[grupo] ?? mx[TODO];
+    const ty = my[grupo] ?? my[TODO];
+    const elegido = tx !== ty ? (tx > ty ? a : b) : desempate(grupo, suyos, a, b);
+    marcas[grupo] = Math.max(tx, ty);
+    for (const campo of suyos) {
+      if (elegido[campo] === undefined) delete salida[campo];
+      else salida[campo] = elegido[campo];
+    }
+  }
+  /* Una marca de un grupo que en ninguno de los dos existe ya (se borró el
+     campo) sigue contando: si no, volvería de un aparato que no se enteró. */
+  for (const marcasSuyas of [mx, my]) for (const [grupo, t] of Object.entries(marcasSuyas)) marcas[grupo] = Math.max(marcas[grupo] ?? 0, t);
+  salida.updatedAt = Math.max(x.updatedAt, y.updatedAt);
+  salida.fieldUpdatedAt = marcas;
+  return salida as unknown as T;
+}
+
+const textoDe = (registro: Suelto): string => {
+  const { fieldUpdatedAt: _m, updatedAt: _u, ...resto } = registro;
+  return JSON.stringify(Object.keys(resto).sort().map((campo) => [campo, resto[campo]]));
+};
+
+function desempate(grupo: string, campos: string[], a: Suelto, b: Suelto): Suelto {
+  if (grupo === "deletedAt") return a.deletedAt != null ? a : b;
+  const valor = (r: Suelto) => JSON.stringify(campos.slice().sort().map((campo) => r[campo] ?? null));
+  return valor(a) >= valor(b) ? a : b;
+}

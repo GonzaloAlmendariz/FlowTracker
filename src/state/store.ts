@@ -6,7 +6,7 @@
 // deleted, earmark reservations can't exceed a real balance.
 
 import { refreshHouseholdLabels } from "../data/householdLabels";
-import { deviceOwnerId } from "../data/ownership";
+import { deviceOwnerId, houseOf } from "../data/ownership";
 import { houseCycle } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
@@ -48,7 +48,9 @@ import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, 
 import { addDays, addMonths, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
-import { invertirHacia } from "./undoInverse";
+import { marcarCambios } from "../sync/camposMarcados";
+import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
+import { absorberCambios, invertirHacia } from "./undoInverse";
 import {
   HOUSEHOLD_ADVANCE_CATEGORY_ID,
   HOUSEHOLD_ADVANCE_GROUP_ID,
@@ -80,6 +82,8 @@ export interface StoreSnapshot {
 }
 
 const now = () => Date.now();
+
+const CASA_CERRADA = "Ya no formas parte de esta casa: puedes mirar lo anotado, pero no cambiarlo. Pide que te inviten otra vez.";
 /* ~48 KB de `data:` URL: una foto cuadrada de 128 px en JPEG cabe de sobra, y
    el registro completo sigue siendo pequeño con varios espacios. */
 const AVATAR_MAX_CHARS = 160_000; // por debajo del FOTO_MAX del servidor (200 000)
@@ -110,6 +114,9 @@ interface CommitOpts {
   pushUndo?: boolean;
   clearUndo?: boolean;
   notice?: StoreNotice | null;
+  /** Lo que se guarda llegó de otro aparato: ya trae sus marcas por campo, y lo
+   *  que cambió entra también en las fotos del deshacer (ver `absorberEnFotos`). */
+  remote?: boolean;
   /** El OTRO libro que este acto tocó, como estaba antes. Deshacer lo devuelve
    *  junto con el activo: un acto de la casa vive en dos libros y volver a
    *  medias rompe el invariante de la caja. */
@@ -198,7 +205,7 @@ export class FlowStore {
       if (fresh) current = fresh;
     }
     if (current === doc) return doc;
-    const stamped: ProfileDocument = { ...current, meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } };
+    const stamped: ProfileDocument = { ...marcarCambios(doc, current), meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } };
     return this.repo.saveProfile(stamped).ok ? stamped : doc;
   }
 
@@ -259,7 +266,10 @@ export class FlowStore {
 
   private commit(document: ProfileDocument, opts: CommitOpts = {}): boolean {
     const registry = opts.registry ?? this.snapshot.registry;
-    const stamped: ProfileDocument = { ...this.fundirConDisco(document), meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } };
+    if (!opts.remote && this.houseClosed(document.profileId)) return this.reject(CASA_CERRADA, "blocked");
+    const antes = this.snapshot.document;
+    const marcado = opts.remote || antes.profileId !== document.profileId ? document : marcarCambios(antes, document);
+    const stamped: ProfileDocument = { ...this.fundirConDisco(marcado), meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } };
     const write = this.repo.saveProfile(stamped);
     if (!write.ok) return this.reportWriteFailure(write);
 
@@ -272,6 +282,7 @@ export class FlowStore {
       }
     }
 
+    if (opts.remote) this.absorberEnFotos(antes, stamped);
     if (opts.clearUndo) this.clearUndoState();
     else if (opts.pushUndo !== false) {
       this.undoStack.push(this.snapshot.document);
@@ -302,11 +313,29 @@ export class FlowStore {
      bloque copiado en cinco escritores (X1). */
   private commitAct(activeNext: ProfileDocument, other: { next: ProfileDocument; base: ProfileDocument } | undefined, at: number): boolean {
     if (!other) return this.commit(activeNext);
-    const write = this.repo.saveProfile({ ...other.next, meta: { updatedAt: at, schemaVersion: SCHEMA_VERSION } });
+    if (this.houseClosed(other.next.profileId)) return this.reject(CASA_CERRADA, "blocked");
+    const write = this.repo.saveProfile({ ...marcarCambios(other.base, other.next), meta: { updatedAt: at, schemaVersion: SCHEMA_VERSION } });
     if (!write.ok) return this.reportWriteFailure(write);
     const committed = this.commit(activeNext, { undoCompanion: other.base });
     if (!committed) this.repo.saveProfile(other.base);
     return committed;
+  }
+
+  /** ¿Es una casa de la que ya no formas parte? Se mira, no se escribe. */
+  private houseClosed(profileId: string): boolean {
+    return this.snapshot.registry.profiles.find((profile) => profile.id === profileId)?.detachedAt != null;
+  }
+
+  /* Deshacer vuelve a una FOTO del libro. Lo que llegó de la otra persona
+     después de esa foto no estaba en ella, así que deshacer un gasto propio
+     borraba también el que ella acababa de registrar. Cada registro que trae la
+     sincronización entra en las fotos tal como llegó: deshacer sólo deshace lo
+     de este aparato. */
+  private absorberEnFotos(antes: ProfileDocument, despues: ProfileDocument): void {
+    if (antes.profileId !== despues.profileId || !this.undoStack.length) return;
+    const poner = (foto: ProfileDocument): ProfileDocument => absorberCambios(foto, antes, despues);
+    this.undoStack = this.undoStack.map((foto) => (foto.profileId === despues.profileId ? poner(foto) : foto));
+    this.undoCompanions = this.undoCompanions.map((foto) => (foto?.profileId === despues.profileId ? poner(foto) : foto));
   }
 
   private setNotice(notice: StoreNotice | null) {
@@ -335,7 +364,7 @@ export class FlowStore {
     const registry = this.snapshot.registry;
     const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
     if (active?.kind !== "personal") return [];
-    const shared = registry.profiles.find((profile) => profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(active.id));
+    const shared = houseOf(registry, active.id);
     if (!shared) return [];
     const sharedDoc = this.repo.loadProfile(shared.id);
     if (!sharedDoc) return [];
@@ -369,7 +398,7 @@ export class FlowStore {
     const registry = this.snapshot.registry;
     const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
     if (active?.kind !== "personal") return [];
-    const shared = registry.profiles.find((profile) => profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(active.id));
+    const shared = houseOf(registry, active.id);
     const sharedDoc = shared ? this.repo.loadProfile(shared.id) : null;
     if (!shared || !sharedDoc) return [];
     const members = shared.linkedProfileIds ?? [];
@@ -438,8 +467,10 @@ export class FlowStore {
     if (existing) {
       return this.commit({ ...doc, householdPlan: plan.map((item) => (item.id === existing.id ? { ...item, ...line, id: existing.id, updatedAt: t } : item)) });
     }
+    // La partida de un fijo en un ciclo es UNA: el mismo id en los dos teléfonos.
+    const fijo = line.ruleId ? `plan-${line.cycle}-${line.ruleId}` : undefined;
     const created: HouseholdPlanLine = {
-      id: line.id ?? uid("plan"),
+      id: line.id ?? (fijo && !plan.some((item) => item.id === fijo) ? fijo : uid("plan")),
       cycle: line.cycle,
       ruleId: line.ruleId,
       label: line.label.trim(),
@@ -505,7 +536,7 @@ export class FlowStore {
    *
    *  Sin tope y sin día no hay acuerdo que guardar: la fila se marca borrada en
    *  vez de quedarse vacía, y así el borrado también viaja. */
-  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; contributionDay?: number; sharePercent?: number }): boolean {
+  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; contributionDay?: number; sharePercent?: number }, options: { restTo?: string } = {}): boolean {
     const doc = this.snapshot.document;
     const t = now();
     const rows = doc.householdAgreements ?? [];
@@ -513,19 +544,27 @@ export class FlowStore {
     /* La primera escritura arrastra lo que hubiera en el campo viejo, porque si
        no el resolutor dejaría de mirarlo en cuanto exista una sola fila y los
        acuerdos de los demás se perderían de vista. */
+    /* Con la fecha del campo viejo, no la de hoy: si los dos arrastran a la vez,
+       la fila que nadie editó no le gana a la que el otro acaba de cambiar. */
+    const legacyAt = doc.preferences.fieldUpdatedAt?.householdSplitRule ?? Math.min(doc.preferences.updatedAt, t - 1);
     const base: HouseholdAgreement[] = rows.length > 0 ? rows : legacy.map((entry) => ({
-      id: uid("agree"), profileId: entry.profileId, capMinor: entry.capMinor, contributionDay: entry.contributionDay, sharePercent: entry.sharePercent, updatedAt: t
+      id: uid("agree"), profileId: entry.profileId, capMinor: entry.capMinor, contributionDay: entry.contributionDay, sharePercent: entry.sharePercent, updatedAt: legacyAt
     }));
+    /* En una casa de dos, declarar la parte de uno deja al otro con lo que
+       falta. En el mismo acto: en dos, un «Deshacer» dejaba la suma en otra
+       cosa que 100. */
+    const libre = agreement.sharePercent == null || !options.restTo ? base
+      : base.map((row) => (row.profileId === options.restTo && row.deletedAt == null && row.sharePercent != null ? { ...row, sharePercent: undefined, updatedAt: t } : row));
     const existing = base.find((row) => row.profileId === profileId && row.deletedAt == null);
     const empty = agreement.capMinor == null && agreement.contributionDay == null && agreement.sharePercent == null;
     if (existing) {
-      const next = base.map((row) => (row.id === existing.id
+      const next = libre.map((row) => (row.id === existing.id
         ? { ...row, ...agreement, ...(empty ? { deletedAt: t } : { deletedAt: undefined }), updatedAt: t }
         : row));
       return this.commit({ ...doc, householdAgreements: next });
     }
-    if (empty) return this.commit({ ...doc, householdAgreements: base });
-    return this.commit({ ...doc, householdAgreements: [...base, { id: uid("agree"), profileId, ...agreement, updatedAt: t }] });
+    if (empty) return this.commit({ ...doc, householdAgreements: libre });
+    return this.commit({ ...doc, householdAgreements: [...libre, { id: uid("agree"), profileId, ...agreement, updatedAt: t }] });
   }
 
   /** Retirar sin borrar: deja de ofrecerse al registrar y no toca el historial.
@@ -571,13 +610,18 @@ export class FlowStore {
   undo(): boolean {
     const foto = this.undoStack.at(-1);
     if (!foto) return false;
+    if (this.houseClosed(foto.profileId) || this.houseClosed(this.undoCompanions.at(-1)?.profileId ?? "")) return this.reject(CASA_CERRADA, "blocked");
     /* No se repone la foto: se escribe el cambio inverso con marcas de ahora,
        para que la sincronización no lo revierta (E2, ver `invertirHacia`). */
     const t = now();
-    const prev = this.fundirConDisco(invertirHacia(this.snapshot.document, foto, t));
+    /* Con marca sólo en lo que vuelve atrás: deshacer mi cambio de categoría no
+       pisa el monto que la otra persona corrigió mientras tanto. */
+    const actual = this.snapshot.document;
+    const prev = this.fundirConDisco(marcarCambios(actual, invertirHacia(actual, foto, t)));
     const fotoCompanera = this.undoCompanions.at(-1);
     const actualCompanero = fotoCompanera ? this.repo.loadProfile(fotoCompanera.profileId) : null;
-    const companion = fotoCompanera ? invertirHacia(actualCompanero ?? fotoCompanera, fotoCompanera, t) : undefined;
+    const companion = fotoCompanera
+      ? marcarCambios(actualCompanero ?? fotoCompanera, invertirHacia(actualCompanero ?? fotoCompanera, fotoCompanera, t)) : undefined;
     const write = this.repo.saveProfile(prev);
     if (!write.ok) return this.reportWriteFailure(write);
     /* El otro libro del mismo acto. Si su escritura falla se revierte la
@@ -1034,7 +1078,11 @@ export class FlowStore {
     const check = validateMovement(movement, doc);
     if (!check.ok) return this.reject(check.errors[0]);
     const t = now();
-    return this.commit({ ...doc, movements: [{ ...movement, id: uid("mov"), createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements] });
+    /* El pago de un fijo en una fecha es UN hecho: si los dos lo confirman a la
+       vez, cada uno en su teléfono, es el mismo gasto y no dos. */
+    const fijo = `mov-${rule.id}-${input.date}`;
+    const id = doc.movements.some((m) => m.id === fijo) ? uid("mov") : fijo;
+    return this.commit({ ...doc, movements: [{ ...movement, id, createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements] });
   }
 
   /* Dar por cerrada una fecha de un gasto fijo SIN registrar gasto: «este mes
@@ -1060,8 +1108,16 @@ export class FlowStore {
     const holders = [...new Set(profile.linkedProfileIds ?? [])];
     if (!holders.length) return null;
     const t = now();
+    /* Con el mismo nombre en los dos teléfonos: si los dos registran el primer
+       adelanto sin señal, nace UNA caja y no dos. */
+    const id = `caja-${doc.profileId}`;
+    const retirada = doc.accounts.find((account) => account.id === id);
+    if (retirada) {
+      const { deletedAt: _deletedAt, ...viva } = retirada;
+      return { document: { ...doc, accounts: doc.accounts.map((account) => (account.id === id ? { ...viva, updatedAt: t } : account)) }, cashBoxId: id };
+    }
     const cashBox: Account = {
-      id: uid("acc"),
+      id,
       name: "Caja de la casa",
       kind: "cash",
       liquidity: "caja",
@@ -1900,8 +1956,15 @@ export class FlowStore {
     // La pierna del otro libro: la del miembro que adelantó, o la de la casa.
     const otherId = this.linkedProfileIdFor(doc, linkId);
     const other = otherId ? this.repo.loadProfile(otherId) : undefined;
-    const conPierna = other && other.movements.some((movement) => movement.linkId === linkId && movement.deletedAt == null);
-    return this.commitAct({ ...doc, movements: drop(doc.movements) }, conPierna && other ? { next: { ...other, movements: drop(other.movements) }, base: other } : undefined, t);
+    const next = { ...doc, movements: drop(doc.movements) };
+    if (!other) return this.commitAct(next, undefined, t);
+    /* `alinearConLaCasa` además suelta las cuotas de apertura que se habían
+       declarado de la casa: borradas allá, seguían «declaradas» aquí y no había
+       cómo volver a llevarlas. */
+    const conPierna = { ...other, movements: drop(other.movements) };
+    const otherNext = this.activeProfileKind() === "shared" ? alinearConLaCasa(conPierna, next).document : conPierna;
+    const cambia = otherNext !== conPierna || other.movements.some((movement) => movement.linkId === linkId && movement.deletedAt == null);
+    return this.commitAct(next, cambia ? { next: otherNext, base: other } : undefined, t);
   }
 
   /** El perfil al otro lado de un `linkId`: la casa nombra al miembro en la pierna de
@@ -1919,12 +1982,22 @@ export class FlowStore {
     return undefined;
   }
 
+  /** Repone un movimiento borrado. Uno de la casa vuelve ENTERO, como se borró:
+   *  reponer una sola pierna dejaba la caja descuadrada. */
   restoreMovement(id: string): boolean {
     const doc = this.snapshot.document;
-    const prospective = { ...doc, movements: doc.movements.map((m) => (m.id === id ? { ...m, deletedAt: undefined, updatedAt: now() } : m)) };
-    const prepared = prepareDocument(prospective, doc.profileId, this.snapshot.registry);
+    const target = doc.movements.find((movement) => movement.id === id);
+    if (!target) return this.reject("Ese movimiento ya no está.");
+    const { linkId } = target;
+    const t = now();
+    const reponer = (list: Movement[]): Movement[] => list.map((movement) =>
+      (movement.id === id || (linkId && movement.linkId === linkId)) && movement.deletedAt != null ? { ...movement, deletedAt: undefined, updatedAt: t } : movement);
+    const prepared = prepareDocument({ ...doc, movements: reponer(doc.movements) }, doc.profileId, this.snapshot.registry);
     if (prepared.error) return this.reject(prepared.error, "blocked");
-    return this.commit(prepared.document);
+    const otherId = linkId ? this.linkedProfileIdFor(doc, linkId) : undefined;
+    const other = otherId ? this.repo.loadProfile(otherId) : undefined;
+    const suya = other?.movements.some((movement) => movement.linkId === linkId && movement.deletedAt != null);
+    return this.commitAct(prepared.document, other && suya ? { next: { ...other, movements: reponer(other.movements) }, base: other } : undefined, t);
   }
 
   // ---- accounts ----
@@ -2660,9 +2733,11 @@ export class FlowStore {
       const mismo = JSON.stringify({ ...prepared.document, meta: null }) === JSON.stringify({ ...this.snapshot.document, meta: null });
       const mismoRegistro = !registry || JSON.stringify(registry) === JSON.stringify(this.snapshot.registry);
       if (mismo && mismoRegistro) return true;
-      return this.commit(prepared.document, { pushUndo: false, ...(registry ? { registry } : {}) });
+      return this.commit(prepared.document, { pushUndo: false, remote: true, ...(registry ? { registry } : {}) });
     }
+    const previo = this.repo.loadProfile(profileId);
     if (!this.repo.saveProfile(prepared.document).ok) return this.reject("No se pudo guardar lo que bajó de tu cuenta.");
+    if (previo) this.absorberEnFotos(previo, prepared.document);
     if (registry) {
       const write = this.repo.saveRegistry(registry);
       if (!write.ok) return this.reject("No se pudo guardar la lista de perfiles de tu cuenta.");
@@ -2703,7 +2778,15 @@ export class FlowStore {
    *  El perfil entra como `shared` y sin integrantes locales: quién lo
    *  comparte vive en otra cuenta, no en este aparato. */
   adoptSharedProfile(profileId: string, name: string): boolean {
-    if (this.snapshot.registry.profiles.some((profile) => profile.id === profileId)) return true;
+    const conocida = this.snapshot.registry.profiles.find((profile) => profile.id === profileId);
+    if (conocida) {
+      // Volver a una casa de la que habías salido: lo de aquí se funde con lo de allá.
+      if (conocida.detachedAt == null) return true;
+      return this.adoptRegistry({
+        ...this.snapshot.registry,
+        profiles: this.snapshot.registry.profiles.map((profile) => (profile.id === profileId ? { ...profile, detachedAt: undefined, updatedAt: now() } : profile))
+      });
+    }
     const t = now();
     const profile: Profile = {
       id: profileId, name: name.trim() || "Espacio compartido", kind: "shared",
@@ -2744,6 +2827,91 @@ export class FlowStore {
     return true;
   }
 
+  /** Termina en tu libro personal lo que la otra persona hizo en la casa: un
+   *  gasto tuyo que borró o corrigió (`sync/household/alinear.ts`). Lo llama la
+   *  sincronización después de aplicar lo que bajó. */
+  alignOwnBooks(): { house: string; cambios: CambioDeLaCasa[] }[] {
+    const { registry } = this.snapshot;
+    const mio = deviceOwnerId(registry);
+    const out: { house: string; cambios: CambioDeLaCasa[] }[] = [];
+    if (!mio) return out;
+    for (const casa of registry.profiles) {
+      if (casa.kind !== "shared" || casa.detachedAt != null || !(casa.linkedProfileIds ?? []).includes(mio)) continue;
+      const personal = this.documentOf(mio);
+      const libro = this.documentOf(casa.id);
+      if (!personal || !libro) continue;
+      const { document, cambios } = alinearConLaCasa(personal, libro);
+      if (document === personal) continue;
+      // Con marca nueva: es un cambio de este aparato y tiene que subir.
+      if (!this.adoptRemoteDocument(mio, { ...document, meta: { ...document.meta, updatedAt: now() } })) continue;
+      if (cambios.length) out.push({ house: casa.name.trim() || "la casa", cambios });
+    }
+    return out;
+  }
+
+  /** Quitar de este aparato una casa de la que ya no formas parte. La de la
+   *  otra persona no se toca: sólo se va la copia que quedó aquí. */
+  forgetHouse(id: string): boolean {
+    const { registry } = this.snapshot;
+    const casa = registry.profiles.find((profile) => profile.id === id);
+    if (casa?.kind !== "shared" || casa.detachedAt == null) return this.reject("Primero sal de esa casa en Ajustes › Cuenta.", "blocked");
+    if (registry.activeProfileId === id) {
+      const mio = deviceOwnerId(registry);
+      if (!mio || !this.switchProfile(mio)) return this.reject("No se pudo abrir tu perfil personal.");
+    }
+    const actual = this.snapshot.registry;
+    if (!this.adoptRegistry({ ...actual, profiles: actual.profiles.filter((profile) => profile.id !== id) })) return false;
+    this.repo.removeProfile(id);
+    return true;
+  }
+
+  /** Seguir por tu cuenta con una casa de la que ya no formas parte: porque
+   *  quien la creó borró su cuenta, o porque cada uno sigue por su lado.
+   *
+   *  Nace una casa TUYA con todo lo anotado y otro identificador: con el mismo,
+   *  se confundiría con la original si algún día te vuelven a invitar. Tu libro
+   *  personal pasa a apuntar a la nueva en el mismo acto. */
+  keepHouse(id: string): string | null {
+    const { registry } = this.snapshot;
+    const casa = registry.profiles.find((profile) => profile.id === id);
+    const mio = deviceOwnerId(registry);
+    const libro = this.documentOf(id);
+    const personal = mio ? this.documentOf(mio) : null;
+    if (casa?.kind !== "shared" || casa.detachedAt == null || !mio || !libro || !personal) {
+      this.reject("Esta casa sigue siendo compartida: no hace falta quedarte con una copia.", "blocked");
+      return null;
+    }
+    const t = now();
+    const nuevo = uid("p");
+    const cambiar = <T,>(valor: T): T => {
+      if (typeof valor === "string") return (valor === id ? nuevo : valor) as T;
+      if (!valor || typeof valor !== "object") return valor;
+      if (Array.isArray(valor)) { const lista = valor.map(cambiar); return (lista.some((v, i) => v !== valor[i]) ? lista : valor) as T; }
+      const pares = Object.entries(valor).map(([clave, v]) => [clave, cambiar(v)] as const);
+      return pares.some(([clave, v]) => v !== (valor as Record<string, unknown>)[clave]) ? Object.fromEntries(pares) as T : valor;
+    };
+    const copia: ProfileDocument = { ...cambiar(libro), profileId: nuevo, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } };
+    const conMarca = <T extends { updatedAt: number }>(lista: T[]): T[] => lista.map((fila) => { const otra = cambiar(fila); return otra === fila ? fila : { ...otra, updatedAt: t }; });
+    const miLibro = marcarCambios(personal, { ...personal, movements: conMarca(personal.movements), creditCards: conMarca(personal.creditCards), meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
+    const { detachedAt: _fuera, sharedFrom: _de, personMap: _mapa, ...sola } = casa;
+
+    const guardada = this.repo.saveProfile(copia);
+    if (!guardada.ok) { this.reportWriteFailure(guardada); return null; }
+    const mia = this.repo.saveProfile(miLibro);
+    if (!mia.ok) { this.repo.removeProfile(nuevo); this.reportWriteFailure(mia); return null; }
+    const siguiente: Registry = {
+      ...registry, activeProfileId: nuevo,
+      profiles: registry.profiles.map((profile) => (profile.id === id ? { ...sola, id: nuevo, updatedAt: t } : profile))
+    };
+    if (!this.adoptRegistry(siguiente)) {
+      this.repo.saveProfile(personal);
+      this.repo.removeProfile(nuevo);
+      return null;
+    }
+    this.repo.removeProfile(id);
+    return nuevo;
+  }
+
   switchProfile(id: string): boolean {
     if (id === this.snapshot.registry.activeProfileId) return true;
     const loaded = this.repo.loadProfile(id);
@@ -2772,7 +2940,8 @@ export class FlowStore {
     const merged = mergeDocuments(this.snapshot.document, remote);
     const prepared = prepareDocument(merged, this.snapshot.document.profileId, this.snapshot.registry);
     if (prepared.error) return this.reject(prepared.error, "blocked");
-    return this.commit(prepared.document);
+    // Lo que llega de otro aparato no es una acción de quien usa éste: no se deshace.
+    return this.commit(prepared.document, { pushUndo: false, remote: true });
   }
 
   // A phone-capture device has authority over movements only. Validate the merged ledger
@@ -2818,7 +2987,7 @@ export class FlowStore {
     const notice = rechazados.length
       ? { kind: "blocked" as const, message: `${rechazados.length === 1 ? "1 cambio del teléfono no se pudo aplicar" : `${rechazados.length} cambios del teléfono no se pudieron aplicar`} y quedó fuera: ${rechazados[0]}. Lo demás sí entró.` }
       : undefined;
-    return this.commit({ ...local, movements }, { pushUndo: false, ...(notice ? { notice } : {}) });
+    return this.commit({ ...local, movements }, { pushUndo: false, remote: true, ...(notice ? { notice } : {}) });
   }
 
   replaceActive(document: ProfileDocument): boolean {

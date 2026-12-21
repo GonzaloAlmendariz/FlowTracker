@@ -146,11 +146,12 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
       day: dayNumber != null && !(Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 31) ? "Usa un día del 1 al 31." : undefined
     };
     if (Object.values(next).some(Boolean)) { setErrors(next); focusFirstInvalid(event.currentTarget); return; }
-    store.setHouseholdAgreement(member.id, { sharePercent: sharePercent ?? undefined, capMinor: capMinor ?? undefined, contributionDay: dayNumber });
-    /* El otro queda con lo que falta: si tenía un % propio, se le quita. */
-    const otherRow = other ? rule.find((entry) => entry.profileId === other.id) : undefined;
-    if (sharePercent != null && otherRow?.sharePercent != null) {
-      store.setHouseholdAgreement(other!.id, { sharePercent: undefined, capMinor: otherRow.capMinor, contributionDay: otherRow.contributionDay });
+    /* Una sola escritura: el otro queda con lo que falta para 100 y su % propio
+       se borra en el mismo acto. Eran dos, y si la segunda no entraba la casa
+       se quedaba sumando 115 %. */
+    if (!store.setHouseholdAgreement(member.id, { sharePercent: sharePercent ?? undefined, capMinor: capMinor ?? undefined, contributionDay: dayNumber }, { restTo: other?.id })) {
+      setErrors({ part: store.getSnapshot().notice?.message ?? "No se pudo guardar. Inténtalo otra vez." });
+      return;
     }
     if (sharePercent != null) { setPart(String(sharePercent)); setMode("pct"); }
     setErrors({}); setEditing(false);
