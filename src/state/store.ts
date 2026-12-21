@@ -45,10 +45,12 @@ import {
 } from "../data/model";
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
+import { devolucionesConSuGasto } from "./storeRules";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
 import { availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementTotalAt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, financialMonthKeyOf, isValidISODate, monthKeyOf, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
+import { dayMonthLabel } from "../data/format";
 import { mergeDocuments } from "../sync/merge";
 import { invertirHacia } from "./undoInverse";
 import {
@@ -66,6 +68,7 @@ import {
   mediumOf,
   normalizeGoalOwnership,
   prepareDocument,
+  sinNombreViejo,
   tombstone
 } from "./storeRules";
 
@@ -1483,6 +1486,16 @@ export class FlowStore {
       deletedAt: existing.deletedAt
     } as Movement;
 
+    /* El mes en que empezó a cobrarse un plan de cuotas es del banco, no del
+     * formulario, que lo recalcula con el día de cierre de HOY. Corregir la nota
+     * de una compra en cuotas la corría de estado de cuenta si la tarjeta había
+     * cambiado de cierre o el plan se declaró a mano. Sólo se recalcula si
+     * cambia la compra: otra fecha u otra tarjeta. */
+    if (movement.kind === "expense" && existing.kind === "expense" && movement.installments && existing.installments
+      && movement.date === existing.date && movement.cardId === existing.cardId) {
+      movement.installments = { ...movement.installments, startMonth: existing.installments.startMonth };
+    }
+
     /* Una pierna de un hecho de varias no se edita sola: cambiar aquí el monto
      * dejaba a las otras con el viejo y la caja descuadrada. Borrar el adelanto
      * entero y registrarlo de nuevo sí es un camino completo, y desde `4e802ff`
@@ -1490,7 +1503,7 @@ export class FlowStore {
     if (existing.linkId && input.amountMinor !== existing.amountMinor) {
       return this.reject("Un gasto de la casa se registra en dos libros a la vez: bórralo y regístralo con el monto correcto.", "blocked");
     }
-    const prospectiveDocument = { ...doc, movements: doc.movements.map((candidate) => (candidate.id === id ? movement : candidate)) };
+    const prospectiveDocument = { ...doc, movements: devolucionesConSuGasto(doc.movements.map((candidate) => (candidate.id === id ? movement : candidate)), new Set([id]), now()) };
     const dependentRefunds = prospectiveDocument.movements.filter((candidate) => candidate.deletedAt == null && candidate.kind === "expense" && candidate.refundOf === id);
     for (const refund of dependentRefunds) {
       const dependentResult = validateMovement(refund, prospectiveDocument, { movementId: refund.id });
@@ -1511,7 +1524,10 @@ export class FlowStore {
     if (existing.kind === "expense" && existing.splits?.length) {
       return this.reject("Este gasto está repartido entre varias categorías: ábrelo para cambiarlas.", "blocked");
     }
-    const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = existing;
+    const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...datos } = existing;
+    const rest = sinNombreViejo(datos, existing.kind === "expense"
+      ? this.snapshot.document.categories.find((c) => c.id === existing.categoryId)?.name
+      : this.snapshot.document.incomeSources.find((source) => source.id === existing.sourceId)?.name);
     /* Desde Por revisar, elegir la categoría es confirmarla: un solo acto, un
        solo deshacer. */
     const reviewed = options?.review ? { reviewedAt: now() } : {};
@@ -1565,8 +1581,9 @@ export class FlowStore {
     const t = now();
     const twin = rules.find((rule) => rule.deletedAt == null && rule.id !== input.id && rule.type === input.type && normalizeForMatch(rule.match) === normalizeForMatch(match));
     const targetId = input.id ?? twin?.id;
-    if (targetId && rules.some((rule) => rule.id === targetId)) {
-      return this.commit({ ...doc, categoryRules: rules.map((rule) => (rule.id === targetId ? { ...rule, match, type: input.type, categoryId: input.categoryId, updatedAt: t } : rule)) });
+    if (targetId && rules.some((rule) => rule.id === targetId && rule.deletedAt == null)) {
+      // Corregir el texto hasta igualar otra regla la reemplaza: no quedan gemelas.
+      return this.commit({ ...doc, categoryRules: rules.map((rule) => (twin && rule.id === twin.id && twin.id !== targetId ? { ...rule, deletedAt: t, updatedAt: t } : rule.id === targetId ? { ...rule, match, type: input.type, categoryId: input.categoryId, updatedAt: t } : rule)) });
     }
     return this.commit({ ...doc, categoryRules: [...rules, { id: uid("crule"), match, type: input.type, categoryId: input.categoryId, updatedAt: t }] });
   }
@@ -1650,8 +1667,12 @@ export class FlowStore {
     const caja = new Set(doc.accounts.filter((a) => a.liquidity === "caja").map((a) => a.id));
     const houseAdvance = (m: Movement) => shared && m.kind === "expense" && Boolean(m.linkId && m.paidBy && m.accountId && caja.has(m.accountId));
     const payers = new Set<string>();
-    const movements = doc.movements.map((m) => {
+    const nombres = new Map(doc.categories.map((c) => [c.id, c.name]));
+    const cambiados = new Set<string>();
+    const recategorizados = doc.movements.map((m) => {
       if (!wanted.has(m.id) || m.deletedAt != null) return m;
+      // Una devolución elegida junto con su gasto va con él: no es un omitido.
+      if (m.kind === "expense" && m.refundOf && wanted.has(m.refundOf)) return m;
       if (m.kind !== "expense" || (m.linkId && !houseAdvance(m)) || (m.splits?.length ?? 0) > 0) { skipped += 1; return m; }
       if (houseAdvance(m) && m.paidBy && m.categoryId !== categoryId) payers.add(m.paidBy);
       if (m.categoryId === categoryId) return m;
@@ -1659,8 +1680,10 @@ export class FlowStore {
       const check = validateMovement({ ...rest, categoryId } as MovementInput, doc, { movementId: m.id, enforceCurrentFunds: false });
       if (!check.ok) { skipped += 1; return m; }
       changed += 1;
-      return { ...m, categoryId, updatedAt: stamp };
+      cambiados.add(m.id);
+      return { ...sinNombreViejo(m, nombres.get(m.categoryId)), categoryId, updatedAt: stamp };
     });
+    const movements = devolucionesConSuGasto(recategorizados, cambiados, stamp);
     if (changed === 0) {
       this.reject(skipped ? "Ninguno de los elegidos puede cambiar de categoría así: ábrelos uno por uno." : "Ya estaban en esa categoría.");
       return null;
@@ -1672,6 +1695,28 @@ export class FlowStore {
     const book = books[0];
     const relabeled = book ? refreshHouseholdLabels(book, next, stamp) : null;
     return this.commitAct(next, book && relabeled ? { next: relabeled, base: book } : undefined, stamp) ? { changed, skipped } : null;
+  }
+
+  /** Pasar varios ingresos a otra fuente en UN acto (la regla automática que se
+   *  aplica a lo ya registrado). Uno por uno eran tantos «Deshacer» como
+   *  ingresos, y si fallaba a la mitad quedaba hecho a medias. */
+  reassignIncomeSource(ids: string[], sourceId: string): { changed: number; skipped: number } | null {
+    const doc = this.snapshot.document;
+    if (!doc.incomeSources.some((source) => source.id === sourceId && source.deletedAt == null && !source.archived)) { this.reject("Esa fuente ya no existe."); return null; }
+    const wanted = new Set(ids);
+    const nombres = new Map(doc.incomeSources.map((source) => [source.id, source.name]));
+    const stamp = now();
+    let changed = 0;
+    let skipped = 0;
+    const movements = doc.movements.map((m) => {
+      if (!wanted.has(m.id) || m.deletedAt != null) return m;
+      if (m.kind !== "income" || m.linkId) { skipped += 1; return m; }
+      if (m.sourceId === sourceId) return m;
+      changed += 1;
+      return { ...sinNombreViejo(m, nombres.get(m.sourceId)), sourceId, updatedAt: stamp };
+    });
+    if (changed === 0) { this.reject("No hay ingresos que cambiar de fuente."); return null; }
+    return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
   }
 
   /** Añade UNA etiqueta a varios movimientos. No toca el hecho —monto, fecha,
@@ -1748,7 +1793,9 @@ export class FlowStore {
       const first = pick(expenses[0]!);
       return expenses.every((m) => pick(m) === first) ? first : undefined;
     };
-    const notes = common((m) => m.note?.trim() || undefined);
+    /* Sin nota, todos se llaman como su categoría: seis pasajes juntos siguen
+       diciendo «Pasaje ×6». */
+    const notes = common((m) => m.note?.trim() || doc.categories.find((c) => c.id === m.categoryId)?.name);
     const tags = [...new Set(expenses.flatMap((m) => m.tags ?? []))];
     const sameDay = expenses.every((m) => m.date === last.date);
     const input: MovementInput = {
@@ -1878,8 +1925,12 @@ export class FlowStore {
 
   removeMovement(id: string): boolean {
     const doc = this.snapshot.document;
-    const hasLiveRefunds = doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id);
-    if (hasLiveRefunds) return this.reject("Retira primero los reembolsos asociados a este gasto.", "blocked");
+    /* Se dice cuál: «los reembolsos asociados» obligaba a buscarlos en la lista. */
+    const devoluciones = doc.movements.filter((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id);
+    if (devoluciones.length) {
+      const [primera] = devoluciones;
+      return this.reject(`Retira primero ${devoluciones.length === 1 ? "su devolución" : `sus ${devoluciones.length} devoluciones`}: "${primera!.note?.trim() || "Devolución"}", del ${dayMonthLabel(primera!.date)}${devoluciones.length > 1 ? ", y las demás" : ""}.`, "blocked");
+    }
 
     /* Un adelanto de la casa NO es un movimiento: son tres piernas que describen un
      * solo hecho —el gasto contra la caja, la reposición que la deja en cero, y lo

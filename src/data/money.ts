@@ -96,6 +96,19 @@ export const parseMoneyToMinor = (input: string, currency: string): Minor | null
   return negativo ? -minor : minor;
 };
 
+/* Por qué no se puede guardar un monto escrito a mano, o `undefined` si vale.
+ * «12.505» o «12a» no son «menos que cero»: decir «Ingresa un monto mayor que
+ * cero» ante algo que no se entendió deja a la persona sin saber qué corregir. */
+export const errorDeMonto = (raw: string, currency: string): string | undefined => {
+  const minor = parseMoneyToMinor(raw, currency);
+  if (minor == null && raw.trim()) return "No se entiende el monto. Escríbelo así: 12.50";
+  return minor == null || minor <= 0 ? "Ingresa un monto mayor que cero." : undefined;
+};
+
+/** El monto guardado, como se escribe en un campo: 12.5 es «12.50» y 45 es «45». */
+export const montoEditable = (major: number | undefined): string =>
+  major == null || !Number.isFinite(major) ? "" : Number.isInteger(major) ? String(major) : major.toFixed(2);
+
 // Integer-safe sum. Caller guarantees a single currency.
 export const sumMinor = (values: Minor[]): Minor => values.reduce((a, b) => a + b, 0);
 

@@ -18,6 +18,31 @@ export function idsQueUsa(movement: Movement): Set<string> {
   return ids;
 }
 
+/* Una devolución lleva la categoría del gasto que devuelve (`validateMovement`
+ * lo exige). Al reclasificar el gasto, sus devoluciones van con él, en el mismo
+ * acto. Antes el gasto con «Me lo devolvió» no se podía reclasificar desde su
+ * fila («invalidaría un reembolso»), y desde la selección de varios sí, pero
+ * dejaba la devolución en la categoría vieja: un documento que la revisión de
+ * integridad rechaza al restaurar o sincronizar. */
+export function devolucionesConSuGasto(movements: Movement[], cambiados: ReadonlySet<string>, stamp: number): Movement[] {
+  const categoria = new Map<string, string>();
+  for (const m of movements) if (cambiados.has(m.id) && m.kind === "expense") categoria.set(m.id, m.categoryId);
+  if (!categoria.size) return movements;
+  return movements.map((m) => {
+    const nueva = m.deletedAt == null && m.kind === "expense" && m.refundOf ? categoria.get(m.refundOf) : undefined;
+    return nueva && m.kind === "expense" && m.categoryId !== nueva ? { ...m, categoryId: nueva, updatedAt: stamp } : m;
+  });
+}
+
+/* Sin descripción, un gasto se llama como su categoría. Los guardados antes
+ * llevan ese nombre escrito como nota: al cambiar de categoría se retira, para
+ * que no quede un «Comida» que ya es Taxi. Una nota de verdad no se toca. */
+export function sinNombreViejo<T extends { note?: string }>(movement: T, nombreAnterior: string | undefined): T {
+  const nota = movement.note?.trim();
+  if (!nota || !nombreAnterior || nota.localeCompare(nombreAnterior.trim(), "es", { sensitivity: "base" }) !== 0) return movement;
+  return { ...movement, note: undefined };
+}
+
 export function tombstone<T extends { id: string; updatedAt: number; deletedAt?: number }>(list: T[], id: string): T[] {
   const t = Date.now();
   return list.map((r) => (r.id === id ? { ...r, deletedAt: t, updatedAt: t } : r));

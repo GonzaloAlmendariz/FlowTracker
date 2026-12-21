@@ -10,7 +10,14 @@
 :root:is([data-material], :not([data-material])) .movement-dialog .more-details.short-summary small { grid-column: 1; font-size: 13px; }
 :root:is([data-material], :not([data-material])) .movement-dialog .more-details.short-summary::after { grid-column: 2; grid-row: 1 / span 2; }
 .dialog-body.is-quick > .short-house { order: 3; margin-top: var(--space-3); }
+/* La pregunta de descartar va arriba, también en el registro nuevo: sin esto
+ * tomaba el orden de los demás campos y salía debajo de las categorías. */
+.dialog-body.is-quick > .inline-delete-confirm { order: -1; }
 .dialog-body.is-quick > .short-house .reimbursable-toggle { min-height: 44px; }
+.dialog-body.is-quick .form-grid > .quick-repeat { order: -1; grid-column: 1 / -1; }
+/* Si el nombre es largo se acorta él, nunca el monto. */
+.movement-dialog .quick-repeat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.movement-dialog .quick-repeat .payment-choice > b { flex: none; font: inherit; font-variant-numeric: tabular-nums; }
 .quick-category-more .category-icon { color: var(--color-ink-muted); font-weight: 700; }
 
 /* Inicio › Por revisar. Filas como las de «Por confirmar»: separadas por una
@@ -34,6 +41,8 @@
 .revisar-actions .button-secondary { min-height: 40px; }
 .revisar-ok { display: inline-flex; align-items: center; gap: 6px; }
 .revisar-more { justify-self: start; }
+/* El camino a tu perfil, desde el libro de la casa: la pregunta y su botón. */
+.movement-dialog .paid-by-member { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin-top: var(--space-3); }
 .revisar-gap { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-sunken); min-width: 0; }
 .revisar-gap p { margin: 0; display: grid; gap: 2px; }
 .revisar-gap small { color: var(--color-ink-muted); font-size: var(--text-note); }

@@ -2043,7 +2043,8 @@ export const householdCyclePlan = (
          varía poco («la luz no viene igual»), no un 33 % como el gas frente al
          internet. */
       const seLlamaAsi = (m: ExpenseMovement) => {
-        const nota = nombre(m.note);
+        // Sin descripción, un gasto se llama como su categoría.
+        const nota = nombre(m.note) || nombre(doc.categories.find((c) => c.id === m.categoryId)?.name);
         const porNombre = Boolean(recibo) && Boolean(nota) && (nota.includes(recibo) || recibo.includes(nota));
         const porMonto = rule.amountMinor > 0 && Math.abs(m.amountMinor - rule.amountMinor) <= rule.amountMinor * 0.2;
         return porNombre || porMonto;
@@ -3649,16 +3650,19 @@ export interface RepeatedExpense { label: string; count: number; totalMinor: Min
  * 2026-10-03: 9 taxis fueron el 48 % de su gasto propio y los pasajes de S/ 1,
  * la mayoría de las filas). Mismo criterio que los atajos de «Simular un
  * gasto», que ahora lo usan: sin fijos, sin adelantos a la casa, sin
- * devoluciones y sólo con nombre. Ordenado por veces y, a igual veces, por el
+ * devoluciones y sin nota se llama como su categoría. Ordenado por veces y, a igual veces, por el
  * monto típico. Sólo mide. */
 export const repeatedExpenses = (doc: ProfileDocument, fromDate: string, toDate: string, currency?: string): RepeatedExpense[] => {
   const byName = new Map<string, { label: string; amounts: Minor[]; categoryId: string; last: string }>();
+  const nombres = new Map(doc.categories.map((c) => [c.id, c.name]));
   for (const m of doc.movements) {
     if (m.deletedAt != null || m.kind !== "expense" || m.refundOf || m.advanceFor || m.behavior === "fixed") continue;
-    if (compareISO(m.date, fromDate) < 0 || compareISO(m.date, toDate) > 0 || !m.note?.trim()) continue;
+    if (compareISO(m.date, fromDate) < 0 || compareISO(m.date, toDate) > 0) continue;
+    const nombre = m.note?.trim() || nombres.get(m.categoryId)?.trim();
+    if (!nombre) continue;
     if (currency && movementCurrency(doc, m) !== currency) continue;
-    const key = m.note.trim().toLocaleLowerCase("es-PE");
-    const entry = byName.get(key) ?? { label: m.note.trim(), amounts: [], categoryId: m.categoryId, last: m.date };
+    const key = nombre.toLocaleLowerCase("es-PE");
+    const entry = byName.get(key) ?? { label: nombre, amounts: [], categoryId: m.categoryId, last: m.date };
     entry.amounts.push(m.amountMinor);
     if (compareISO(m.date, entry.last) >= 0) { entry.last = m.date; entry.categoryId = m.categoryId; }
     byName.set(key, entry);

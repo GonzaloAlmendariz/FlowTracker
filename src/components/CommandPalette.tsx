@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Command } from "cmdk";
 import { parseQuickLine, type QuickLineContext } from "../lib/quickLine";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { dayMonthLabel } from "../data/format";
 import type { MovementDraft } from "./TransactionDialog";
 import { NAVIGATION, type RouteId } from "../navigation";
 import {
@@ -83,6 +84,7 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
   const quickLabel = quick ? [
     quick.type === "income" ? "Registrar ingreso" : "Registrar gasto",
     quick.description ? `«${quick.description}»` : "",
+    quick.date ? dayMonthLabel(quick.date) : "",
     formatMoney(parseMoneyToMinor(quick.amount, "PEN") ?? 0, quick.cardCurrency ?? "PEN"),
     quickContext?.categories.find((c) => c.id === quick.categoryId)?.name,
     quickContext?.instruments.find((i) => i.value === quick.instrumentId)?.label
