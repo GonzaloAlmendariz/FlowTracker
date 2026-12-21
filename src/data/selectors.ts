@@ -302,6 +302,26 @@ export const statementCloseOf = (dateISO: string, closingDay: number): string =>
 // The dated close that bills the statement of a given financial month (YYYY-MM).
 const statementCloseOfMonth = (monthKey: string, closingDay: number): string => dayInMonthOf(`${monthKey}-01`, closingDay);
 
+/* Los días de la tarjeta, en el mes del estado que se pregunta. Una tarjeta que
+ * nunca cambió de días responde siempre lo mismo que `closingDay` y `dueDay`. */
+type CardCycle = Pick<CreditCard, "closingDay" | "dueDay" | "pastCycles">;
+export const cardDaysIn = (card: CardCycle, monthKey: string): { closingDay: number; dueDay: number } =>
+  [...(card.pastCycles ?? [])].sort((a, b) => compareISO(a.until, b.until)).find((past) => compareISO(monthKey, past.until) <= 0) ?? card;
+const cardCloseOfMonth = (card: CardCycle, monthKey: string): string => statementCloseOfMonth(monthKey, cardDaysIn(card, monthKey).closingDay);
+/** El cierre que factura lo de una fecha: el primero en esa fecha o después. */
+export const cardCloseOf = (card: CardCycle, dateISO: string): string => {
+  const own = cardCloseOfMonth(card, monthKeyOf(dateISO));
+  return compareISO(dateISO, own) <= 0 ? own : cardCloseOfMonth(card, shiftMonthKey(monthKeyOf(dateISO), 1));
+};
+/** El último cierre que ya ocurrió; si hoy es día de cierre, ese ya cuenta. */
+export const cardLastClose = (card: CardCycle, today: string): string => {
+  const own = cardCloseOfMonth(card, monthKeyOf(today));
+  return compareISO(own, today) <= 0 ? own : cardCloseOfMonth(card, shiftMonthKey(monthKeyOf(today), -1));
+};
+/** Cuándo se paga el estado que cerró en una fecha. */
+export const cardDueForClose = (card: CardCycle, closeISO: string): string =>
+  dueDateForClose(closeISO, cardDaysIn(card, monthKeyOf(closeISO)).dueDay);
+
 const shiftMonthKey = (monthKey: string, months: number): string => monthKeyOf(addMonths(`${monthKey}-01`, months));
 /** Cuántos meses hay de una clave AAAA-MM a otra. Negativo si la segunda es
  *  anterior. */
@@ -413,7 +433,7 @@ const applyPlanRefunds = (m: ExpenseMovement, closes: string[], refunds: Expense
 };
 
 const planCloses = (m: ExpenseMovement, card: CreditCard): string[] =>
-  Array.from({ length: m.installments!.count }, (_, index) => statementCloseOfMonth(shiftMonthKey(m.installments!.startMonth, index), card.closingDay));
+  Array.from({ length: m.installments!.count }, (_, index) => cardCloseOfMonth(card, shiftMonthKey(m.installments!.startMonth, index)));
 
 const planRefundsCache = new WeakMap<ProfileDocument, Map<string, Map<string, PlanRefund>>>();
 /** Por tarjeta: cómo quedó cada compra en cuotas que tuvo devoluciones. */
@@ -464,7 +484,7 @@ const computeCardCharges = (doc: ProfileDocument, cardId: string, currency?: str
         movementId: `apertura:${plan.id}`,
         label: plan.label,
         purchaseDate: card.openingAsOf,
-        billedOn: statementCloseOfMonth(shiftMonthKey(plan.startMonth, index), card.closingDay),
+        billedOn: cardCloseOfMonth(card, shiftMonthKey(plan.startMonth, index)),
         amountMinor: plan.amountMinor,
         currency: plan.currency,
         installment: { index: index + 1, count: plan.count }
@@ -489,7 +509,7 @@ const computeCardCharges = (doc: ProfileDocument, cardId: string, currency?: str
           movementId: m.id,
           label,
           purchaseDate: m.date,
-          billedOn: statementCloseOfMonth(shiftMonthKey(plan.startMonth, index), card.closingDay),
+          billedOn: cardCloseOfMonth(card, shiftMonthKey(plan.startMonth, index)),
           amountMinor: live * sign,
           currency: lane,
           installment: { index: index + 1, count: plan.count },
@@ -504,7 +524,7 @@ const computeCardCharges = (doc: ProfileDocument, cardId: string, currency?: str
         movementId: m.id,
         label,
         purchaseDate: m.date,
-        billedOn: statementCloseOf(m.date, card.closingDay),
+        billedOn: cardCloseOf(card, m.date),
         amountMinor: leftover != null ? -leftover : financedAmountOf(m) * sign,
         currency: lane,
         categoryId: m.categoryId
@@ -534,7 +554,7 @@ export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: str
 
 /** El cierre del estado que queda ABIERTO el día de un punto de partida. */
 const checkpointOpenClose = (card: CreditCard, dateISO: string): string =>
-  statementCloseOf(addDays(lastStatementClose(dateISO, card.closingDay), 1), card.closingDay);
+  cardCloseOf(card, addDays(cardLastClose(card, dateISO), 1));
 
 /** La deuda «suelta» con la que arranca la tarjeta: la de apertura, o la del
  *  último punto de partida repartida entre el estado ya cerrado y el abierto.
@@ -543,13 +563,13 @@ export interface CardOpeningPart { amountMinor: Minor; billedOn: string; date: s
 export const cardOpeningParts = (doc: ProfileDocument, card: CreditCard, lane: string): CardOpeningPart[] => {
   const cp = checkpointAt(card.checkpoints);
   if (!cp) {
-    return [{ amountMinor: cardOpeningDebtForCurrency(card, lane), billedOn: statementCloseOf(card.openingAsOf, card.closingDay), date: card.openingAsOf, label: "Deuda anterior al registro" }];
+    return [{ amountMinor: cardOpeningDebtForCurrency(card, lane), billedOn: cardCloseOf(card, card.openingAsOf), date: card.openingAsOf, label: "Deuda anterior al registro" }];
   }
   const total = cp.debtMinorByCurrency[lane] ?? 0;
   const statement = Math.max(0, Math.min(total, cp.statementMinorByCurrency?.[lane] ?? 0));
   const carried = cardCharges(doc, card.id, lane).filter((charge) => charge.carried).reduce((sum, charge) => sum + charge.amountMinor, 0);
   return [
-    { amountMinor: statement, billedOn: lastStatementClose(cp.date, card.closingDay), date: cp.date, label: "Estado cerrado al retomar" },
+    { amountMinor: statement, billedOn: cardLastClose(card, cp.date), date: cp.date, label: "Estado cerrado al retomar" },
     { amountMinor: Math.max(0, total - statement - carried), billedOn: checkpointOpenClose(card, cp.date), date: cp.date, label: "Deuda al retomar" }
   ].filter((part) => part.amountMinor !== 0);
 };
@@ -803,7 +823,7 @@ export const futureInstallmentBalance = (doc: ProfileDocument, cardId: string, t
   const card = cardById(doc, cardId);
   if (!card) return 0;
   const lane = currency ?? card.currency;
-  const nextClose = statementCloseOf(today, card.closingDay);
+  const nextClose = cardCloseOf(card, today);
   let future = 0;
   for (const charge of cardAllocation(doc, cardId, lane, today).charges) {
     if (compareISO(charge.billedOn, nextClose) > 0) future += charge.amountMinor;
@@ -894,9 +914,9 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
   const card = cardById(doc, cardId);
   if (!card) return null;
   const lane = currency ?? card.currency;
-  const lastClose = lastStatementClose(today, card.closingDay);
-  const previousClose = dayInMonthOf(addMonths(lastClose, -1), card.closingDay);
-  const nextClose = statementCloseOf(today, card.closingDay);
+  const lastClose = cardLastClose(card, today);
+  const previousClose = cardCloseOfMonth(card, shiftMonthKey(monthKeyOf(lastClose), -1));
+  const nextClose = cardCloseOf(card, today);
   const { charges } = cardAllocation(doc, cardId, lane, today);
   const openingParts = cardOpeningParts(doc, card, lane);
 
@@ -918,7 +938,7 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
     });
     const carry = amountMinor - lines.reduce((sum, line) => sum + line.amountMinor, 0);
     if (carry !== 0) lines.push({ id: `saldo:${key}`, kind: "carry", label: carry > 0 ? carryLabels[0] : carryLabels[1], amountMinor: carry });
-    return { key, amountMinor, closeOn, dueOn: closeOn ? dueDateForClose(closeOn, card.dueDay) : undefined, lines };
+    return { key, amountMinor, closeOn, dueOn: closeOn ? cardDueForClose(card, closeOn) : undefined, lines };
   };
 
   const parts = [
@@ -939,6 +959,11 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
 export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayISO()): string | undefined => {
   const card = cardById(doc, cardId);
   if (!card) return undefined;
+  if (card.pastCycles?.length) {
+    let close = cardLastClose(card, addMonths(`${monthKeyOf(today)}-01`, -1));
+    for (let guard = 0; guard < 6 && compareISO(cardDueForClose(card, close), today) < 0; guard += 1) close = cardCloseOf(card, addDays(close, 1));
+    return cardDueForClose(card, close);
+  }
   const thisMonth = dayInMonthOf(today, card.dueDay);
   return compareISO(thisMonth, today) >= 0 ? thisMonth : dayInMonthOf(addMonths(today, 1), card.dueDay);
 };
@@ -958,11 +983,11 @@ export const overdueStatement = (doc: ProfileDocument, cardId: string, today = t
      2026-10-03). Mirar sólo el último cerrado hacía que, al cerrar el
      siguiente, lo impago se fundiera con «Pago de este mes» y dejara de
      leerse vencido. */
-  let close = lastStatementClose(today, card.closingDay);
-  let dueOn = dueDateForClose(close, card.dueDay);
+  let close = cardLastClose(card, today);
+  let dueOn = cardDueForClose(card, close);
   for (let guard = 0; compareISO(dueOn, today) >= 0 && guard < 3; guard += 1) {
-    close = lastStatementClose(addDays(close, -1), card.closingDay);
-    dueOn = dueDateForClose(close, card.dueDay);
+    close = cardLastClose(card, addDays(close, -1));
+    dueOn = cardDueForClose(card, close);
   }
   if (compareISO(dueOn, today) >= 0) return null;
   // Lo cobrado hasta ese cierre, menos TODO lo pagado hasta hoy: los pagos van primero a lo más viejo.
@@ -1011,7 +1036,7 @@ export interface CardEntry {
 export const cardLedger = (doc: ProfileDocument, cardId: string, today = todayISO()): CardEntry[] => {
   const card = cardById(doc, cardId);
   if (!card) return [];
-  const nextClose = statementCloseOf(today, card.closingDay);
+  const nextClose = cardCloseOf(card, today);
   const out: CardEntry[] = cardCurrencies(card).flatMap((lane) => cardAllocation(doc, cardId, lane, today).charges).map((charge) => ({
     id: charge.installment ? `${charge.movementId}:${charge.installment.index}` : charge.movementId,
     date: charge.purchaseDate,
@@ -1182,7 +1207,7 @@ export const installmentOutlook = (
         interestMinor,
         remainingMinor,
         nextDueMonth: pending[0] ? monthKeyOf(pending[0].billedOn) : undefined,
-        nextPaidOn: pending[0] ? dueDateForClose(pending[0].billedOn, card.dueDay) : undefined
+        nextPaidOn: pending[0] ? cardDueForClose(card, pending[0].billedOn) : undefined
       });
       if (remainingMinor !== 0) addToTotals(committedMinorByCurrency, currency, remainingMinor);
       if (pending.length) addToTotals(interestMinorByCurrency, currency, Math.round((interestMinor * pending.length) / charges.length));
@@ -4609,10 +4634,10 @@ export const knownCashForecast = (
   for (const card of doc.creditCards.filter(isLive)) {
     const firstDue = nextDueDate(doc, card.id, fromDate);
     if (!firstDue) continue;
-    const openClose = compareISO(statementCloseOf(fromDate, card.closingDay), fromDate) > 0
-      ? statementCloseOf(fromDate, card.closingDay)
-      : statementCloseOf(addDays(fromDate, 1), card.closingDay);
-    const openDue = dueDateForClose(openClose, card.dueDay);
+    const openClose = compareISO(cardCloseOf(card, fromDate), fromDate) > 0
+      ? cardCloseOf(card, fromDate)
+      : cardCloseOf(card, addDays(fromDate, 1));
+    const openDue = cardDueForClose(card, openClose);
     const closedMinor = currentStatementBalance(doc, card.id, fromDate, currency);
     const openMinor = nextStatementAccruing(doc, card.id, fromDate, currency);
     const push = (date: string, amountMinor: Minor, open: boolean) => {

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { motion } from "motion/react";
 import { EASE_OUT, MOTION_DURATION, useMotionReduced } from "./Motion";
 import { cardViews } from "../state/views";
-import { confirmedRecurrenceDates } from "../data/selectors";
+import { cardDaysIn, confirmedRecurrenceDates } from "../data/selectors";
 import { factOr, formatMoney, NO_FIGURE } from "../data/money";
 import { currency, displayCategories, displayTransactions } from "../state/display";
 import { addDays, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "../data/dates";
@@ -93,9 +93,10 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   cardViews(doc).forEach((c) => {
     cardColor.set(c.name, c.color);
     calendarMonths.forEach((calendarMonth) => {
-      const date = dayInMonthOf(`${calendarMonth}-01`, c.dueDay);
+      const days = cardDaysIn(c, calendarMonth);
+      const date = dayInMonthOf(`${calendarMonth}-01`, days.dueDay);
       if (isWithinRange(date, period)) due.set(date, [...(due.get(date) ?? []), c.name]);
-      const close = dayInMonthOf(`${calendarMonth}-01`, c.closingDay);
+      const close = dayInMonthOf(`${calendarMonth}-01`, days.closingDay);
       if (isWithinRange(close, period)) closing.set(close, [...(closing.get(close) ?? []), c.name]);
     });
   });

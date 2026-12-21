@@ -47,6 +47,11 @@ const creditCard = z.looseObject({
   // Un día fuera del mes rompía el calendario de la tarjeta entero (D15).
   closingDay: z.number().int().min(1).max(31),
   dueDay: z.number().int().min(1).max(31),
+  pastCycles: z.array(z.looseObject({
+    until: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    closingDay: z.number().int().min(1).max(31),
+    dueDay: z.number().int().min(1).max(31)
+  })).optional(),
   annualRatePercent: z.number().nonnegative().optional(),
   minimumPaymentPercent: z.number().positive().max(100).optional(),
   /* Cuotas que ya venían con la tarjeta. Opcional: un documento anterior a

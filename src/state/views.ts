@@ -4,11 +4,11 @@
 
 import { memoByDoc } from "../data/memo";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import type { AccountKind, ColorRole, LedgerRef, Liquidity, OpeningInstallmentPlan, ProfileDocument } from "../data/model";
+import type { AccountKind, ColorRole, CreditCard, LedgerRef, Liquidity, OpeningInstallmentPlan, ProfileDocument } from "../data/model";
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
-import { dueDateForClose, lastStatementClose, overdueStatement, cardOpeningDebtForCurrency,
+import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpeningDebtForCurrency,
   accountBalance,
   movementsBeforeOpening,
   availableCredit,
@@ -27,8 +27,7 @@ import { dueDateForClose, lastStatementClose, overdueStatement, cardOpeningDebtF
   nextStatementAccruing,
   overcommittedSavings,
   goalProgress,
-  utilization,
-  statementCloseOf
+  utilization
 } from "../data/selectors";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
@@ -284,6 +283,7 @@ export interface CardView {
   estimatedSharedLine: boolean;
   fxAsOf?: string;
   closingDay: number;
+  pastCycles?: CreditCard["pastCycles"];
   /** La fecha de la deuda de apertura: decide en qué estado de cuenta cae. */
   openingAsOf: string;
   /** Cuándo se paga cada casilla. No es el mismo mes: pueden distar uno. */
@@ -379,6 +379,7 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       estimatedSharedLine,
       fxAsOf: estimatedSharedLine ? doc.preferences.manualFxRate?.asOf : undefined,
       closingDay: c.closingDay,
+      pastCycles: c.pastCycles,
       dueDay: c.dueDay,
       // La fecha de la deuda de apertura decide en qué estado de cuenta cae.
       openingAsOf: c.openingAsOf,
@@ -386,8 +387,8 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
          decía: «pago de este mes» y «pago del próximo» pueden estar separados
          por un mes entero. Con la Visa Clásica (cierra 21, paga 15) eso hacía
          que dos deudas con dos días de diferencia se leyeran igual. */
-      dueOfCurrent: dueDateForClose(lastStatementClose(today, c.closingDay), c.dueDay),
-      dueOfNext: dueDateForClose(statementCloseOf(today, c.closingDay), c.dueDay),
+      dueOfCurrent: cardDueForClose(c, cardLastClose(c, today)),
+      dueOfNext: cardDueForClose(c, cardCloseOf(c, today)),
       overdue: cardCurrencies(c).some((currency) => overdueStatement(doc, c.id, today, currency) != null),
       overdueOn: cardCurrencies(c).map((currency) => overdueStatement(doc, c.id, today, currency)?.dueOn).find(Boolean),
       openingInstallments: c.openingInstallments ?? [],
@@ -440,7 +441,7 @@ export interface CreditCalendarView {
 export const creditCalendarView = (doc: ProfileDocument, today = todayISO()): CreditCalendarView => {
   const dates: CreditKeyDate[] = [];
   for (const card of doc.creditCards.filter(live)) {
-    const cierre = statementCloseOf(today, card.closingDay);
+    const cierre = cardCloseOf(card, today);
     const pago = nextDueDate(doc, card.id, today);
     const lane = card.currency;
     const comun = { cardId: card.id, cardName: card.name, colorRole: card.colorRole };
