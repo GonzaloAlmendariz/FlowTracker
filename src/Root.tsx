@@ -114,13 +114,20 @@ export function Root() {
     let cancelado = false;
     let mirando = false;
     let ultima = 0;
+    let espera: ReturnType<typeof setTimeout> | undefined;
+    const tapada = () => Boolean(document.querySelector('[aria-modal="true"]'));
+    /* Con otra ventana abierta no se pregunta encima: se vuelve a mirar luego. */
+    const masTarde = () => { clearTimeout(espera); espera = setTimeout(() => { ultima = 0; void mirar(); }, 20_000); };
     const mirar = async () => {
-      if (mirando || Date.now() - ultima < CADA_CUANTO_BUSCAR || takeInvitationToken() || document.querySelector('[aria-modal="true"]')) return;
+      if (cancelado || mirando || Date.now() - ultima < CADA_CUANTO_BUSCAR || takeInvitationToken()) return;
+      if (tapada()) { masTarde(); return; }
       mirando = true;
       ultima = Date.now();
       try {
         const inv = invitacionPorPreguntar(await account.receivedInvitations().catch(() => []), invitacionesParaLuego());
         if (!inv || cancelado) return;
+        // Entre pedirla y recibirla se pudo abrir el formulario de un gasto.
+        if (tapada()) { masTarde(); return; }
         await responderRecibida(inv, {
           confirmar: (vista) => new Promise<boolean>((resolve) => { if (cancelado) resolve(false); else setPregunta({ vista, responder: resolve }); }),
           aceptar: () => account.acceptInvitation({ id: inv.id }),
@@ -133,7 +140,7 @@ export function Root() {
     const alVolver = () => { if (document.visibilityState === "visible") void mirar(); };
     void mirar();
     document.addEventListener("visibilitychange", alVolver);
-    return () => { cancelado = true; document.removeEventListener("visibilitychange", alVolver); };
+    return () => { cancelado = true; clearTimeout(espera); document.removeEventListener("visibilitychange", alVolver); };
   }, [anonimo, alDia]);
 
   if (anonimo) return <AccountGate />;
