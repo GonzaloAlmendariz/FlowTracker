@@ -40,10 +40,26 @@ describe("archivo de emergencia", () => {
 
   it("restaura todo en un aparato vacío", () => {
     const { adapter, store } = aparato();
+    /* Otro momento: con el reloj quieto, los dos perfiles sembrados salían con el
+       mismo id y no se veía que el del aparato nuevo sobraba. */
+    vi.useFakeTimers({ now: Date.now() + 60_000 });
     const nuevo = new FlowStore(new MemoryAdapter());
+    vi.useRealTimers();
     expect(nuevo.restoreFile(JSON.parse(JSON.stringify(volcar(adapter))))).toMatchObject({ partial: false });
     const vivos = (s: FlowStore) => s.getSnapshot().registry.profiles.map((p) => [p.name, s.documentOf(p.id)!.movements.map((m) => [m.id, m.amountMinor])]);
     expect(vivos(nuevo)).toEqual(vivos(store));
+  });
+
+  it("un perfil del aparato donde ya se anotó algo se queda", () => {
+    const { adapter, store } = aparato();
+    vi.useFakeTimers({ now: Date.now() + 60_000 });
+    const nuevo = new FlowStore(new MemoryAdapter());
+    vi.useRealTimers();
+    const d = nuevo.getSnapshot().document;
+    expect(nuevo.addMovement({ kind: "expense", amountMinor: 900, date: "2026-12-01", paymentMethod: "debit", accountId: d.accounts[0].id, categoryId: d.categories[0].id, behavior: "flexible" })).toBe(true);
+    nuevo.restoreFile(volcar(adapter));
+    expect(nuevo.getSnapshot().registry.profiles).toHaveLength(store.getSnapshot().registry.profiles.length + 1);
+    expect(nuevo.documentOf(d.profileId)!.movements).toHaveLength(1);
   });
 
   it("aparta los movimientos que no se entienden y lo dice", () => {
