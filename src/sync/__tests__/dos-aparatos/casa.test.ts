@@ -207,6 +207,30 @@ describe("sin señal", () => {
     expect(gastos(documento(a)).map((m) => m.note)).toEqual(["pan"]);
   });
 
+  it("un perfil que no se puede subir no detiene a los demás ni aparece vacío en tu otro aparato", async () => {
+    const { banco, g, a, casa, documento, abrir } = await montar();
+    const pedirDeVerdad = globalThis.fetch;
+    let viaje = "";
+    await banco.en(g, () => { viaje = g.store.createProfile("Viaje", "personal")!.id; });
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => String(init?.body ?? "").includes(`"documents":[{"profileId":"${viaje}"`)
+      ? new Response(JSON.stringify({ error: { code: "document-too-large", message: "Ese perfil es demasiado grande para subirlo de una vez." } }), { status: 413, headers: { "Content-Type": "application/json" } })
+      : pedirDeVerdad(url, init));
+    await abrir(g, g.yo);
+    await banco.en(g, () => { adelanta(g, casa, 5_000, "pan"); });
+    await banco.sincronizar(g, a);
+    expect(fase(g)).toBe("error");
+    expect(g.account.getSnapshot().message).toContain("Viaje");
+    expect(gastos(documento(a)).map((m) => m.note)).toEqual(["pan"]);
+    const otro = await banco.otroAparatoDe(g);
+    expect(otro.store.getSnapshot().registry.profiles.map((p) => p.name)).not.toContain("Viaje");
+    // En cuanto entra, sube completo.
+    vi.stubGlobal("fetch", pedirDeVerdad);
+    await banco.sincronizar(g, otro);
+    expect(fase(g)).toBe("ready");
+    expect(otro.store.getSnapshot().registry.profiles.map((p) => p.name)).toContain("Viaje");
+    expect(banco.leer(otro, () => otro.store.documentOf(viaje))).toBeTruthy();
+  });
+
   it("con la app abierta se entera sola de lo que el otro anotó", async () => {
     const { banco, g, a, casa, documento, abrir } = await montar();
     await abrir(a, a.yo);

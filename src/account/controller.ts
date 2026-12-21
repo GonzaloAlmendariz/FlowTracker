@@ -493,6 +493,7 @@ class AccountController {
          gasto quedaba en tu teléfono, con la app diciendo «al día». */
       const registro: Registry = store.getSnapshot().registry;
       const problemas: string[] = [];
+      let faltaUnoNuevo = false;
       let pisaba = false;
       for (const perfil of registro.profiles) {
         if (perfil.detachedAt != null || sinAplicar.has(perfil.id)) continue;
@@ -518,6 +519,7 @@ class AccountController {
           const codigo = (causa as { code?: string } | null)?.code;
           if (!codigo || ["invalid-session", "missing-session", "offline"].includes(codigo)) throw causa;
           problemas.push(`${perfil.name.trim() || "Un perfil"}: ${mensajeParaLaPersona(causa, "no se pudo subir.")}`);
+          if (!this.revisiones.has(perfil.id)) faltaUnoNuevo = true;
         }
       }
       /* El registro va después de los documentos que nombra, y sólo si cambió.
@@ -528,7 +530,8 @@ class AccountController {
         registroParaSubir.activeProfileId = deviceOwnerId(registro) ?? registroParaSubir.profiles[0]?.id ?? registro.activeProfileId;
       }
       const huella = JSON.stringify(registroParaSubir);
-      if (huella !== this.ultimaSubida) {
+      // Un registro que nombrara un perfil que nunca subió lo abriría vacío en otro aparato.
+      if (huella !== this.ultimaSubida && !faltaUnoNuevo) {
         await pushRemote(sesion.token, { registry: registroParaSubir, documents: [] });
         this.ultimaSubida = huella;
       }
