@@ -8,7 +8,7 @@ import { demoDocument, seedDocument, seedHouseholdDocument, type ProfileDocument
 import { accountBalance } from "../../data/selectors";
 import { isValidDocumentShape } from "../../data/schema";
 import { mergeDocuments, mergeRegistries } from "../../sync/merge";
-import { todayISO } from "../../data/dates";
+import { addDays, todayISO } from "../../data/dates";
 
 const freshStore = () => new FlowStore(new MemoryAdapter());
 const doc = (s: FlowStore) => s.getSnapshot().document;
@@ -88,6 +88,9 @@ describe("\"Ahora no\"", () => {
   it("deja lo gastado hoy hasta que haya un saldo o un ingreso", () => {
     const s = freshStore();
     s.setPreference("firstSteps", "later");
+    expect(firstStepsStage(doc(s))).toBe("spent");
+    // El sueldo del mes que viene todavía no es plata en la cuenta.
+    s.addMovement({ kind: "income", amountMinor: 100_000, date: addDays(todayISO(), 10), accountId: "acc-bank", sourceId: "src-salary" });
     expect(firstStepsStage(doc(s))).toBe("spent");
     s.addMovement({ kind: "income", amountMinor: 100_000, date: todayISO(), accountId: "acc-bank", sourceId: "src-salary" });
     expect(firstStepsStage(doc(s))).toBeNull();
