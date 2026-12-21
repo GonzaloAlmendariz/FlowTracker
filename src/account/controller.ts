@@ -14,6 +14,8 @@
  * permite registrar en el metro sin señal, y ADR-0010 lo mantiene explícito.
  */
 
+import { marcarAparatoConocido } from "./device";
+import { listReceivedInvitations, type InvitacionRecibida } from "./session";
 import { store } from "../state/useStore";
 import { mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
@@ -90,6 +92,7 @@ class AccountController {
   async boot(): Promise<void> {
     const sesion = loadSession();
     if (!sesion) { this.emit({ phase: "anonymous", email: undefined }); return; }
+    marcarAparatoConocido();
     this.session = sesion;
     this.emit({ phase: "working", email: sesion.email, message: "Poniendo tus datos al día…" });
     this.escuchar();
@@ -153,6 +156,13 @@ class AccountController {
     return (await listInvitations(sesion.token)).invitations;
   }
 
+  /** Las que otras personas mandaron al correo de esta cuenta y siguen vivas. */
+  async receivedInvitations(): Promise<InvitacionRecibida[]> {
+    const sesion = this.session;
+    if (!sesion) return [];
+    return (await listReceivedInvitations(sesion.token)).invitations ?? [];
+  }
+
   async cancelInvitation(id: string): Promise<void> {
     const sesion = this.session;
     if (!sesion) throw new Error("Primero entra a tu cuenta.");
@@ -207,7 +217,7 @@ class AccountController {
   }
 
   /** Acepta una invitación y deja el espacio visible en este aparato. */
-  async acceptInvitation(codigo: string): Promise<string> {
+  async acceptInvitation(codigo: string | { id: string }): Promise<string> {
     const sesion = this.session;
     if (!sesion) throw new Error("Entra a tu cuenta para aceptar la invitación.");
     /* Se dice al servidor cuál es TU perfil personal: si la casa no te tenía
