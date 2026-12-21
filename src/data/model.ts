@@ -887,7 +887,8 @@ export const seedCategoryGroups = (now: number): CategoryGroup[] => [
 ];
 
 /* Los macrogrupos DE LA CASA, con los nombres que le puso su dueño el
- * 2026-09-20. Propios y no heredados: una casa no tiene «Estilo de vida» ni
+ * 2026-09-20, salvo el de su gata: una casa ajena nacía con "Comida de
+ * Antonia" (2026-12-21). La suya, ya creada, conserva los suyos. Propios y no heredados: una casa no tiene «Estilo de vida» ni
  * «Finanzas», y heredarlos dejaba dos cajones vacíos para siempre.
  *
  * Ids con prefijo `hg-`/`h-` a propósito: hasta hoy los dos libros nacían con
@@ -899,7 +900,7 @@ export const seedHouseholdCategoryGroups = (now: number): CategoryGroup[] => [
   { id: "hg-vivienda", name: "Vivienda y servicios", colorRole: "housing", emoji: "🏠", sortOrder: 0, updatedAt: now },
   { id: "hg-alimentacion", name: "Alimentación", colorRole: "food", emoji: "🍽️", sortOrder: 1, updatedAt: now },
   { id: "hg-aseo", name: "Aseo y limpieza", colorRole: "services", emoji: "🧽", sortOrder: 2, updatedAt: now },
-  { id: "hg-antonia", name: "Antonia", colorRole: "other", emoji: "🐈", sortOrder: 3, updatedAt: now }
+  { id: "hg-mascotas", name: "Mascotas", colorRole: "other", emoji: "🐈", sortOrder: 3, updatedAt: now }
 ];
 
 // What a shared home actually spends on. Deliberately shorter than the personal set and
@@ -912,8 +913,8 @@ export const seedHouseholdCategories = (now: number): Category[] => [
   { id: "h-despensa", name: "Despensa", groupId: "hg-alimentacion", colorRole: "food", iconKey: "food", emoji: "🍽️", sortOrder: 3, updatedAt: now },
   { id: "h-limpieza", name: "Limpieza", groupId: "hg-aseo", colorRole: "services", iconKey: "services", emoji: "🧽", sortOrder: 4, updatedAt: now },
   { id: "h-aseo", name: "Aseo personal", groupId: "hg-aseo", colorRole: "health", iconKey: "health", emoji: "🧴", sortOrder: 5, updatedAt: now },
-  { id: "h-antonia", name: "Comida de Antonia", groupId: "hg-antonia", colorRole: "other", iconKey: "other", emoji: "🐈", sortOrder: 6, updatedAt: now },
-  { id: "h-veterinario", name: "Veterinario", groupId: "hg-antonia", colorRole: "health", iconKey: "health", emoji: "🩺", sortOrder: 7, updatedAt: now }
+  { id: "h-mascota", name: "Comida de la mascota", groupId: "hg-mascotas", colorRole: "other", iconKey: "other", emoji: "🐈", sortOrder: 6, updatedAt: now },
+  { id: "h-veterinario", name: "Veterinario", groupId: "hg-mascotas", colorRole: "health", iconKey: "health", emoji: "🩺", sortOrder: 7, updatedAt: now }
 ];
 
 /* Los ids se conservan aunque el nombre y el grupo cambien: lo guardado es una

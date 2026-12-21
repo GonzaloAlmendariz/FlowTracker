@@ -297,7 +297,7 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
               <dl className="personal-sync-facts">
                 <div><dt>Perfil conectado</dt><dd>{sync.profileName}</dd></div>
                 <div><dt>Cambios pendientes</dt><dd>{sync.pending}</dd></div>
-                <div><dt>Última sincronización</dt><dd>{lastSyncLabel(sync.lastSyncedAt)}</dd></div>
+                <div><dt>Guardado por última vez</dt><dd>{lastSyncLabel(sync.lastSyncedAt)}</dd></div>
               </dl>
             </>
           )}

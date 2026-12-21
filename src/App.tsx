@@ -95,6 +95,7 @@ import { assignedTotal, groupAmount, groupPlan } from "./data/groupPlan";
 import { deviceOwnerId, openableProfiles } from "./data/ownership";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
+import { mustChooseProfile } from "./data/startProfile";
 import { dayMonthLabel } from "./data/format";
 import type { Installments, ManualFxRate, ProfileDocument } from "./data/model";
 import {
@@ -221,9 +222,10 @@ export default function App() {
     window.addEventListener(AVISO_EVENT, alAviso);
     return () => window.removeEventListener(AVISO_EVENT, alAviso);
   }, []);
-  /* Quien llega por una invitación va directo a la casa: el selector de
-     perfiles en medio sólo le hacía elegir lo que ya eligió al aceptar. */
-  const [profileHubOpen, setProfileHubOpen] = useState(() => openableProfiles(snapshot.registry).length > 1 && !takeInvitationToken() && !peekAviso()?.enterProfile);
+  /* Se abre en el último perfil. El selector queda para cuando se pide desde el
+     menú de la foto, o si el último ya no se puede abrir; quien llega por una
+     invitación ya eligió, así que va directo a la casa. */
+  const [profileHubOpen, setProfileHubOpen] = useState(() => mustChooseProfile(snapshot.registry) && !takeInvitationToken() && !peekAviso()?.enterProfile);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [dialogDraft, setDialogDraft] = useState<MovementDraft | null>(null);
