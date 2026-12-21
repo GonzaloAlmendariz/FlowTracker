@@ -5,7 +5,7 @@
  * decide App. */
 import type { UpcomingDue } from "../data/selectors";
 
-export interface ReminderItem { label: string; dueOn: string; amountMinor: number; overdue?: boolean; kind?: "tarjeta" }
+export interface ReminderItem { label: string; dueOn: string; amountMinor: number; overdue?: boolean; partlyPaid?: boolean; kind?: "tarjeta" }
 
 const when = (daysAway: number, dueLabel: string) => daysAway === 0 ? "hoy" : daysAway === 1 ? "mañana" : daysAway < 7 ? `en ${daysAway} días` : `el ${dueLabel}`;
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -27,7 +27,7 @@ export function reminderItems(dues: readonly UpcomingDue[], houseEvents: readonl
 export function reminderMessage(items: readonly ReminderItem[], today: string, money: (minor: number) => string, dateLabel: (iso: string) => string): string | null {
   if (!items.length) return null;
   const phrase = (item: ReminderItem) => item.kind === "tarjeta"
-    ? `la ${item.label} venció el ${dateLabel(item.dueOn)} sin pago registrado (${money(item.amountMinor)})`
+    ? `la ${item.label} venció el ${dateLabel(item.dueOn)} ${item.partlyPaid ? `y falta pagar ${money(item.amountMinor)}` : `sin pago registrado (${money(item.amountMinor)})`}`
     : item.overdue
     ? `${item.label} quedó sin registrar (vencía el ${dateLabel(item.dueOn)})`
     : `${item.label} ${when(daysBetween(today, item.dueOn), dateLabel(item.dueOn))} (${money(item.amountMinor)})`;

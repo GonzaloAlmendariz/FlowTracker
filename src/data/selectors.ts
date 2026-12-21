@@ -17,6 +17,7 @@ import type {
   PaidWith,
   PaymentInstrument,
   Preferences,
+  CardStatementRecord,
   ProfileDocument,
   RecurringRule,
   SavingsGoal,
@@ -304,7 +305,10 @@ const statementCloseOfMonth = (monthKey: string, closingDay: number): string => 
 
 /* Los días de la tarjeta, en el mes del estado que se pregunta. Una tarjeta que
  * nunca cambió de días responde siempre lo mismo que `closingDay` y `dueDay`. */
-type CardCycle = Pick<CreditCard, "closingDay" | "dueDay" | "pastCycles">;
+type CardCycle = Pick<CreditCard, "closingDay" | "dueDay" | "pastCycles" | "statements">;
+/** El estado del banco que anotó la persona para un cierre, si lo anotó. */
+export const cardStatementOf = (card: Pick<CreditCard, "statements">, closeISO: string): CardStatementRecord | undefined =>
+  card.statements?.find((statement) => monthKeyOf(statement.closeOn) === monthKeyOf(closeISO));
 export const cardDaysIn = (card: CardCycle, monthKey: string): { closingDay: number; dueDay: number } =>
   [...(card.pastCycles ?? [])].sort((a, b) => compareISO(a.until, b.until)).find((past) => compareISO(monthKey, past.until) <= 0) ?? card;
 const cardCloseOfMonth = (card: CardCycle, monthKey: string): string => statementCloseOfMonth(monthKey, cardDaysIn(card, monthKey).closingDay);
@@ -320,7 +324,7 @@ export const cardLastClose = (card: CardCycle, today: string): string => {
 };
 /** Cuándo se paga el estado que cerró en una fecha. */
 export const cardDueForClose = (card: CardCycle, closeISO: string): string =>
-  dueDateForClose(closeISO, cardDaysIn(card, monthKeyOf(closeISO)).dueDay);
+  cardStatementOf(card, closeISO)?.dueOn ?? dueDateForClose(closeISO, cardDaysIn(card, monthKeyOf(closeISO)).dueDay);
 
 const shiftMonthKey = (monthKey: string, months: number): string => monthKeyOf(addMonths(`${monthKey}-01`, months));
 /** Cuántos meses hay de una clave AAAA-MM a otra. Negativo si la segunda es
@@ -790,11 +794,45 @@ export const previewPrepaidPlans = (doc: ProfileDocument, cardId: string, lane: 
   return [...out.values()];
 };
 
+/** Lo pagado DESPUÉS de un cierre: es lo que el banco cuenta para ese estado. */
+const paidSinceClose = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today: string): Minor =>
+  paymentsToCard(doc, card, lane, today).filter((payment) => compareISO(payment.date, closeISO) > 0).reduce((sum, payment) => sum + payment.minor, 0);
+
+/** Lo que falta para completar el pago mínimo que dice el banco en un cierre.
+ *  Sin estado anotado no se sabe, y se responde `undefined`: no se supone. */
+export const bankMinimumLeft = (doc: ProfileDocument, cardId: string, closeISO: string, today = todayISO(), currency?: string): Minor | undefined => {
+  const card = cardById(doc, cardId);
+  const lane = currency ?? card?.currency;
+  const minimum = card && lane ? cardStatementOf(card, closeISO)?.minimumMinorByCurrency?.[lane] : undefined;
+  return card && lane && minimum != null ? Math.max(0, minimum - paidSinceClose(doc, card, lane, closeISO, today)) : undefined;
+};
+
+/** Lo que la app calcula que cobró un estado el día de su cierre: lo facturado
+ *  hasta entonces menos lo pagado hasta entonces. `undefined` si un punto de
+ *  partida posterior ya resumió ese cierre: ahí no hay contra qué comparar. */
+export const statementTotalAt = (doc: ProfileDocument, cardId: string, closeISO: string, currency?: string): Minor | undefined => {
+  const card = cardById(doc, cardId);
+  if (!card) return undefined;
+  const lane = currency ?? card.currency;
+  const cp = checkpointAt(card.checkpoints);
+  if (cp && compareISO(cp.date, closeISO) >= 0) return undefined;
+  const { charges, paidMinor } = cardAllocation(doc, cardId, lane, closeISO);
+  const billed = [...cardOpeningParts(doc, card, lane), ...charges].filter((part) => compareISO(part.billedOn, closeISO) <= 0).reduce((sum, part) => sum + part.amountMinor, 0);
+  return Math.max(0, billed - paidMinor);
+};
+
+/** Ya pasó el último día de pago del estado cerrado y se pagó el mínimo del
+ *  banco: lo que quedó no está vencido, lo financia el banco y viene en el
+ *  próximo estado. */
+const restIsFinanced = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today: string): boolean =>
+  compareISO(cardDueForClose(card, closeISO), today) < 0 && bankMinimumLeft(doc, card.id, closeISO, today, lane) === 0;
+
 // "Pago de este mes": debt from statements that have already closed and remain unpaid.
 export const currentStatementBalance = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): Minor => {
   const card = cardById(doc, cardId);
   if (!card) return 0;
   const lane = currency ?? card.currency;
+  if (restIsFinanced(doc, card, lane, cardLastClose(card, today), today)) return 0;
   /* La deuda de apertura se factura en SU cierre, igual que cualquier
      consumo. Antes bastaba con que su fecha no fuera futura para darla por
      facturada, y eso es una regla distinta de la del resto de la tarjeta:
@@ -947,7 +985,7 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
       ["Saldo pendiente de estados anteriores", "Lo que ya pagaste de este estado"], lastClose),
     build("next", nextStatementAccruing(doc, cardId, today, lane),
       (billedOn) => compareISO(billedOn, today) > 0 && compareISO(billedOn, nextClose) <= 0,
-      ["Ajuste del estado abierto", "Pagos adelantados a este estado"], compareISO(nextClose, today) > 0 ? nextClose : undefined),
+      [restIsFinanced(doc, card, lane, lastClose, today) ? "Saldo que financia el banco" : "Ajuste del estado abierto", "Pagos adelantados a este estado"], compareISO(nextClose, today) > 0 ? nextClose : undefined),
     build("later", futureInstallmentBalance(doc, cardId, today, lane),
       (billedOn) => compareISO(billedOn, nextClose) > 0,
       ["Ajuste de cuotas por facturar", "Pagos adelantados a estas cuotas"])
@@ -959,7 +997,7 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
 export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayISO()): string | undefined => {
   const card = cardById(doc, cardId);
   if (!card) return undefined;
-  if (card.pastCycles?.length) {
+  if (card.pastCycles?.length || card.statements?.length) {
     let close = cardLastClose(card, addMonths(`${monthKeyOf(today)}-01`, -1));
     for (let guard = 0; guard < 6 && compareISO(cardDueForClose(card, close), today) < 0; guard += 1) close = cardCloseOf(card, addDays(close, 1));
     return cardDueForClose(card, close);
@@ -974,7 +1012,7 @@ export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayI
  *  mes siguiente como si nada, Tarjetas lo borraba de «A pagar hasta…» y los
  *  avisos lo saltaban. Gonzalo tenía la Visa Oro y la Mastercard vencidas el
  *  1 oct. y ninguna pantalla lo decía. Una sola vara para todas. */
-export const overdueStatement = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): { dueOn: string; amountMinor: Minor } | null => {
+export const overdueStatement = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): { dueOn: string; amountMinor: Minor; partlyPaid?: true } | null => {
   const card = cardById(doc, cardId);
   if (!card) return null;
   const lane = currency ?? card.currency;
@@ -989,7 +1027,7 @@ export const overdueStatement = (doc: ProfileDocument, cardId: string, today = t
     close = cardLastClose(card, addDays(close, -1));
     dueOn = cardDueForClose(card, close);
   }
-  if (compareISO(dueOn, today) >= 0) return null;
+  if (compareISO(dueOn, today) >= 0 || restIsFinanced(doc, card, lane, close, today)) return null;
   // Lo cobrado hasta ese cierre, menos TODO lo pagado hasta hoy: los pagos van primero a lo más viejo.
   let billed = cardOpeningParts(doc, card, lane)
     .filter((part) => compareISO(part.billedOn, close) <= 0)
@@ -999,7 +1037,7 @@ export const overdueStatement = (doc: ProfileDocument, cardId: string, today = t
     if (compareISO(charge.billedOn, close) <= 0) billed += charge.amountMinor;
   }
   const amountMinor = Math.max(0, Math.min(billed - paidMinor, cardDebt(doc, cardId, undefined, lane)));
-  return amountMinor > 0 ? { dueOn, amountMinor } : null;
+  return amountMinor > 0 ? { dueOn, amountMinor, ...(paidSinceClose(doc, card, lane, close, today) > 0 ? { partlyPaid: true as const } : {}) } : null;
 };
 
 /** La cuenta que «Pagar tarjeta» propone (2026-10-03). No supone: lee.
@@ -4270,6 +4308,10 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
       // Las cuotas de apertura son deuda: sin convertirlas, una lavadora en
       // dólares desaparecía de la tarjeta y el patrimonio subía (D8).
       openingInstallments: card.openingInstallments?.map((plan) => ({ ...plan, currency: target, amountMinor: need(plan.amountMinor, plan.currency) })),
+      statements: card.statements?.map((statement) => {
+        const sum = (byCurrency: Record<string, Minor>) => ({ [target]: Object.entries(byCurrency).reduce((total, [currency, minor]) => total + need(minor, currency), 0) });
+        return { ...statement, totalMinorByCurrency: sum(statement.totalMinorByCurrency), minimumMinorByCurrency: statement.minimumMinorByCurrency && sum(statement.minimumMinorByCurrency) };
+      }),
       // Un punto de partida es deuda declarada: se convierte como la de apertura.
       checkpoints: card.checkpoints?.map((cp) => {
         const sum = (byCurrency?: Record<string, Minor>) => byCurrency
@@ -4574,6 +4616,8 @@ export interface KnownCashEvent {
    *  debiéndose o sigue por llegar; `dueOn` guarda la fecha original. */
   overdue?: boolean;
   dueOn?: string;
+  /** Una tarjeta vencida con algún pago después del cierre, pero no entero. */
+  partlyPaid?: boolean;
 }
 
 /* Cómo se nombra cada evento conocido.
@@ -4649,7 +4693,7 @@ export const knownCashForecast = (
        vencimiento y la proyección lo daba por pagable el mes siguiente (D11). */
     const vencido = overdueStatement(doc, card.id, fromDate, currency);
     if (vencido) {
-      events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: vencido.dueOn, overdue: true, label: `Pago ${card.name} (vencido)`, amountMinor: vencido.amountMinor, kind: "cardDue" });
+      events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: vencido.dueOn, overdue: true, ...(vencido.partlyPaid ? { partlyPaid: true } : {}), label: `Pago ${card.name} (vencido)`, amountMinor: vencido.amountMinor, kind: "cardDue" });
     }
     // Lo cerrado que todavía no vence: el estado cerrado menos lo que ya está vencido.
     const closedRest = Math.max(0, closedMinor - (vencido?.amountMinor ?? 0));

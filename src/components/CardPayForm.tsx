@@ -6,13 +6,14 @@ import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
 import { withDate } from "../data/format";
-import { creditCostReading, paymentCost, previewPrepaidPlans, suggestedPaymentAccount } from "../data/selectors";
+import { bankMinimumLeft, cardLastClose, creditCostReading, paymentCost, previewPrepaidPlans, suggestedPaymentAccount } from "../data/selectors";
 import { dateLabel } from "../state/display";
 import { store } from "../state/useStore";
 import { accountViews, type CardView } from "../state/views";
 import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Select } from "./Select";
+import { categoryOptions, feesCategoryId } from "./CardStatementForm";
 
 const accountOptions = (accounts: { id: string; name: string; currency: string }[]) => accounts.map((a) => ({ value: a.id, label: `${a.name} · ${a.currency}` }));
 
@@ -47,12 +48,17 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
   const [payDate, setPayDate] = useState(todayISO());
   /* Con otra moneda no se supone un tipo de cambio: se escribe cuánto salió. */
   const [leftAccount, setLeftAccount] = useState("");
+  /* Pagar más de lo que se debe: saldo a favor, o intereses que faltaba anotar. */
+  const [overAs, setOverAs] = useState("");
   const [excessTo, setExcessTo] = useState<"quotas" | "next">("quotas");
   const paymentFormId = useId();
   const [paymentErrors, setPaymentErrors] = useState<{ from?: string; amount?: string; left?: string }>({});
   const payLane = selectedLane?.currency ?? card.currency;
   const costReading = creditCostReading(doc, card.id, payLane);
-  const minimumMinor = costReading?.minimumPaymentMinor;
+  /* El mínimo que dice el banco, si se anotó, menos lo ya pagado desde el
+     cierre. Si no, el que se estima con el porcentaje de la tarjeta. */
+  const bankMinimum = (selectedLane?.currentMinor ?? 0) > 0 ? bankMinimumLeft(doc, card.id, cardLastClose(card, todayISO()), todayISO(), payLane) : undefined;
+  const minimumMinor = bankMinimum ?? costReading?.minimumPaymentMinor;
   /* Fase 6: lo que cuesta pagar menos que el estado, a la vista antes de pagar. */
   const statementMinor = selectedLane?.currentMinor ?? 0;
   const typedMinor = parseMoneyToMinor(amount, payLane) ?? 0;
@@ -72,13 +78,14 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
   const prepaidLine = prepaidPlans.map((plan) => plan.removedCount > 0
     ? `quita ${plan.removedCount} ${plan.removedCount === 1 ? "cuota" : "cuotas"} del final de ${plan.label}`
     : `baja ${formatMoney(plan.cutMinor, payLane)} de la última cuota de ${plan.label}`).join(" y ");
+  const overMinor = Math.max(0, typedMinor - Math.max(0, selectedLane?.debtMinor ?? 0));
   const fromCurrency = allAccounts.find((account) => account.id === fromId)?.currency ?? payLane;
   const crossCurrency = fromCurrency !== payLane;
   const leftMinor = crossCurrency ? parseMoneyToMinor(leftAccount, fromCurrency) : undefined;
   const payOptions: Array<{ key: "month" | "all" | "minimum" | "other"; label: string; minor?: number; hint: string; disabled?: boolean }> = [
     { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `Estado cerrado · ${card.overdue ? "venció" : "vence"} el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
     { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Deja la tarjeta en cero, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
-    ...(minimumMinor != null && minimumMinor > 0 ? [{ key: "minimum" as const, label: "Pago mínimo", minor: Math.min(minimumMinor, selectedLane?.debtMinor ?? minimumMinor), hint: "Lo que queda genera intereses" }] : []),
+    ...(minimumMinor != null && minimumMinor > 0 ? [{ key: "minimum" as const, label: "Pago mínimo", minor: Math.min(minimumMinor, selectedLane?.debtMinor ?? minimumMinor), hint: bankMinimum != null ? "El que dice tu estado del banco" : "Estimado. Lo que queda genera intereses" }] : []),
     { key: "other", label: "Otra cantidad", hint: "Una parte de la deuda, el monto que tú decidas" }
   ];
   const pay = (event: React.FormEvent<HTMLFormElement>) => {
@@ -95,7 +102,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
       return;
     }
     const validMinor = minor ?? 0;
-    const saved = store.addMovement({ kind: "transfer", amountMinor: crossCurrency ? leftMinor! : validMinor, ...(crossCurrency ? { amountToMinor: validMinor } : {}), date: payDate || todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency }, ...(prepaidPlans.length > 0 && excessTo === "next" ? { excessTo } : {}) });
+    const saved = store.payCard({ kind: "transfer", amountMinor: crossCurrency ? leftMinor! : validMinor, ...(crossCurrency ? { amountToMinor: validMinor } : {}), date: payDate || todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency }, ...(prepaidPlans.length > 0 && excessTo === "next" ? { excessTo } : {}) }, overMinor > 0 && overAs ? { amountMinor: overMinor, categoryId: overAs } : undefined);
     if (!saved) {
       setPaymentErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar el pago." });
       return;
@@ -133,6 +140,15 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
           <FieldError id={`${paymentFormId}-left-error`}>{paymentErrors.left}</FieldError></label>
       )}
       {costLine && <p className="pay-cost field-wide" role="status">{costLine}</p>}
+      {overMinor > 0 && (
+        <div className="field field-wide">
+          <span>Pagas {formatMoney(overMinor, payLane)} más de lo que debes en la app</span>
+          <Select value={overAs} onChange={setOverAs} ariaLabel="Qué es lo que pagas de más" options={[
+            { value: "", label: "Queda a mi favor en la tarjeta" },
+            { value: feesCategoryId(doc), label: `Son intereses o comisiones, registrar en ${categoryOptions(doc).find((option) => option.value === feesCategoryId(doc))?.label ?? "gastos"}` }
+          ]} />
+        </div>
+      )}
       {prepaidPlans.length > 0 && (
         <div className="field field-wide">
           <span>Lo que pagas de más</span>
