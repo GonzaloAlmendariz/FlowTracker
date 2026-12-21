@@ -846,10 +846,10 @@ export default function App() {
       return;
     }
     try {
-      const parsed = JSON.parse(await file.text()) as Parameters<typeof store.restoreEverything>[0];
-      const restored = store.restoreEverything(parsed);
+      const parsed = JSON.parse(await file.text()) as Parameters<typeof store.restoreFile>[0];
+      const restored = store.restoreFile(parsed);
       setToast(restored
-        ? { message: `Restaurados ${parsed.registry?.profiles?.length ?? 0} perfiles con sus enlaces.`, tone: "success" }
+        ? { message: restored.message, tone: restored.partial ? "info" : "success" }
         : { message: store.getSnapshot().notice?.message ?? "Ese archivo no es un respaldo completo.", tone: "error" });
     } catch {
       setToast({ message: "No se pudo leer el archivo.", tone: "error" });
@@ -857,7 +857,7 @@ export default function App() {
   }, []);
 
   const restoreBackup = useCallback((data: ProfileDocument) => {
-    const restored = store.replaceActive(data);
+    const restored = store.restoreActive(data);
     setToast({ message: restored ? `Respaldo restaurado: ${data.movements.filter((m) => m.deletedAt == null).length} movimientos.` : store.getSnapshot().notice?.message ?? "El respaldo no cumple las reglas de integridad.", tone: restored ? "success" : "error" });
     return restored;
   }, []);
