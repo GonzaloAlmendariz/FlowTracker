@@ -63,10 +63,13 @@ const shrinkImage = async (file: File): Promise<Blob> => {
   }
 };
 
+/** Fotos y PDF. Un SVG no: puede llevar código, y se abre dentro de la app. */
+export const esAdjuntable = (type: string): boolean => type === "application/pdf" || (/^image\/[a-z0-9.+-]{1,40}$/i.test(type) && !/svg/i.test(type));
+
 export type AttachResult = { ok: true } | { ok: false; error: string };
 
 export async function addAttachment(profileId: string, movementId: string, file: File): Promise<AttachResult> {
-  if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
+  if (!esAdjuntable(file.type)) {
     return { ok: false, error: "Sólo fotos o PDF." };
   }
   const blob = await shrinkImage(file);
