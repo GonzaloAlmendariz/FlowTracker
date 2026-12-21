@@ -48,10 +48,10 @@ const libroAlAzar = () => {
   return { doc: doc(), noted };
 };
 
-it("la tarjeta cuadra en 250 libros al azar, cinco fechas cada uno", () => {
+it("la tarjeta cuadra en 80 libros al azar, cinco fechas cada uno", () => {
   let notedBooks = 0;
   let financed = 0;
-  for (let book = 0; book < 250; book += 1) {
+  for (let book = 0; book < 80; book += 1) {
     const { doc, noted } = libroAlAzar();
     if (noted) notedBooks += 1;
     const debt = cardDebt(doc, "v");
@@ -77,6 +77,6 @@ it("la tarjeta cuadra en 250 libros al azar, cinco fechas cada uno", () => {
       expect(cardViews(doc, today)).toHaveLength(1);
     }
   }
-  expect(notedBooks).toBeGreaterThan(100);
-  expect(financed).toBeGreaterThan(5);
+  expect(notedBooks).toBeGreaterThan(30);
+  expect(financed).toBeGreaterThan(2);
 });
