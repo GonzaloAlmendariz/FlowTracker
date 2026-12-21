@@ -359,6 +359,23 @@ export interface PastCardCycle {
   dueDay: number;
 }
 
+/** Lo que dice el estado de cuenta del banco, anotado por la persona (dic. 2026).
+ *
+ *  La app no puede saber los intereses, comisiones ni el pago mínimo: los pone
+ *  el banco. Con esto deja de suponerlos. Uno por mes de cierre. */
+export interface CardStatementRecord {
+  id: string;
+  /** El cierre, según los días de la tarjeta. Se busca por su mes. */
+  closeOn: string;
+  at: number;
+  /** Último día de pago impreso, si no es el de siempre (feriados). */
+  dueOn?: string;
+  totalMinorByCurrency: Record<string, Minor>;
+  minimumMinorByCurrency?: Record<string, Minor>;
+  /** Los gastos que creó la diferencia con lo que calculaba la app. */
+  differenceIds?: string[];
+}
+
 export interface CreditCard extends Versioned {
   name: string;
   issuerName?: string;
@@ -376,6 +393,8 @@ export interface CreditCard extends Versioned {
   dueDay: number; // payment due day (1..31)
   /** Días anteriores, si el banco los cambió. Opcional y sin migración. */
   pastCycles?: PastCardCycle[];
+  /** Estados de cuenta anotados. Opcional y sin migración. */
+  statements?: CardStatementRecord[];
   openingDebtMinor: Minor; // >= 0
   openingDebtMinorByCurrency?: Record<string, Minor>;
   openingAsOf: string;

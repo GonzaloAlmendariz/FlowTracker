@@ -34,6 +34,7 @@ import {
   type ProfileDocument,
   type Installments,
   type Loan,
+  type CardStatementRecord,
   type PastCardCycle,
   type PaymentInstrument,
   type RecurringRule,
@@ -45,7 +46,7 @@ import {
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementTotalAt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, financialMonthKeyOf, isValidISODate, monthKeyOf, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
@@ -2182,6 +2183,89 @@ export class FlowStore {
         return before === after || m.installments.startMonth !== before ? m : { ...m, installments: { ...m.installments, startMonth: after }, updatedAt: t };
       })
     });
+  }
+
+  /** Anota lo que dice el estado del banco para un cierre (dic. 2026).
+   *
+   *  Si el banco cobra más de lo que calculaba la app, la diferencia se guarda
+   *  como gasto de la tarjeta en `differenceCategoryId`, con la fecha del
+   *  cierre: así la deuda cuadra. Sin categoría sólo se anota. Si cobra menos,
+   *  no se toca nada: falta un pago o una devolución, y eso no se inventa.
+   *  Volver a guardar el mismo cierre reemplaza lo anterior. */
+  saveCardStatement(cardId: string, input: { closeOn: string; dueOn?: string; totalMinorByCurrency: Record<string, Minor>; minimumMinorByCurrency?: Record<string, Minor>; differenceCategoryId?: string }): boolean {
+    const doc = this.snapshot.document;
+    const card = doc.creditCards.find((candidate) => candidate.id === cardId && candidate.deletedAt == null);
+    if (!card) return this.reject("Esa tarjeta ya no existe.");
+    if (!isValidISODate(input.closeOn) || input.closeOn > todayISO()) return this.reject("Ese estado de cuenta todavía no cierra.");
+    const totals = Object.entries(input.totalMinorByCurrency);
+    if (totals.length === 0) return this.reject("Escribe el pago total que dice tu estado de cuenta.");
+    if ([...totals, ...Object.entries(input.minimumMinorByCurrency ?? {})].some(([, minor]) => !Number.isInteger(minor) || minor < 0)) return this.reject("Revisa los montos del estado de cuenta.");
+    if (Object.entries(input.minimumMinorByCurrency ?? {}).some(([currency, minor]) => minor > (input.totalMinorByCurrency[currency] ?? 0))) return this.reject("El pago mínimo no puede ser mayor que el pago total.");
+    if (input.dueOn != null && (!isValidISODate(input.dueOn) || input.dueOn <= input.closeOn)) return this.reject("El último día de pago va después del cierre.");
+    const t = now();
+    const without = this.withoutStatement(doc, card, input.closeOn, t);
+    const added: Movement[] = [];
+    if (input.differenceCategoryId) {
+      for (const [currency, totalMinor] of totals) {
+        const computed = statementTotalAt(without, cardId, input.closeOn, currency);
+        if (computed == null || totalMinor <= computed) continue;
+        const expense: MovementInput = { kind: "expense", amountMinor: totalMinor - computed, date: input.closeOn, paymentMethod: "credit", cardId, cardCurrency: currency, categoryId: input.differenceCategoryId, behavior: "flexible", note: "Diferencia con el estado del banco" };
+        const check = validateMovement(expense, without);
+        if (!check.ok) return this.reject(check.errors[0]);
+        added.push({ ...expense, id: uid("mov"), createdAt: t, updatedAt: t } as Movement);
+      }
+    }
+    const usual = dueDateForClose(input.closeOn, cardDaysIn(card, monthKeyOf(input.closeOn)).dueDay);
+    const statement: CardStatementRecord = {
+      id: uid("est"), closeOn: input.closeOn, at: t,
+      ...(input.dueOn && input.dueOn !== usual ? { dueOn: input.dueOn } : {}),
+      totalMinorByCurrency: { ...input.totalMinorByCurrency },
+      ...(input.minimumMinorByCurrency && Object.keys(input.minimumMinorByCurrency).length ? { minimumMinorByCurrency: { ...input.minimumMinorByCurrency } } : {}),
+      ...(added.length ? { differenceIds: added.map((m) => m.id) } : {})
+    };
+    return this.commit({
+      ...without,
+      movements: [...added, ...without.movements],
+      creditCards: without.creditCards.map((candidate) => candidate.id === cardId ? { ...candidate, statements: [...(candidate.statements ?? []), statement], updatedAt: t } : candidate)
+    });
+  }
+
+  /** Quita lo anotado para un cierre, y el gasto que había creado su diferencia. */
+  removeCardStatement(cardId: string, closeOn: string): boolean {
+    const doc = this.snapshot.document;
+    const card = doc.creditCards.find((candidate) => candidate.id === cardId && candidate.deletedAt == null);
+    if (!card || !cardStatementOf(card, closeOn)) return this.reject("Ese estado de cuenta ya no está anotado.");
+    return this.commit(this.withoutStatement(doc, card, closeOn, now()));
+  }
+
+  private withoutStatement(doc: ProfileDocument, card: CreditCard, closeOn: string, t: number): ProfileDocument {
+    const previous = cardStatementOf(card, closeOn);
+    if (!previous) return doc;
+    const refunded = new Set(doc.movements.flatMap((m) => m.deletedAt == null && m.kind === "expense" && m.refundOf ? [m.refundOf] : []));
+    const gone = new Set((previous.differenceIds ?? []).filter((id) => !refunded.has(id)));
+    const left = card.statements!.filter((statement) => statement !== previous);
+    return {
+      ...doc,
+      movements: doc.movements.map((m) => gone.has(m.id) && m.deletedAt == null ? { ...m, deletedAt: t, updatedAt: t } : m),
+      creditCards: doc.creditCards.map((candidate) => candidate.id === card.id ? { ...candidate, statements: left.length ? left : undefined, updatedAt: t } : candidate)
+    };
+  }
+
+  /** Paga una tarjeta y, si el pago pasa de la deuda porque el banco cobró
+   *  intereses o comisiones, los registra en el mismo acto (un solo Deshacer). */
+  payCard(payment: Extract<MovementInput, { kind: "transfer" }>, charge?: { amountMinor: Minor; categoryId: string }): boolean {
+    const doc = this.snapshot.document;
+    const t = now();
+    const inputs: MovementInput[] = [];
+    if (charge) inputs.push({ kind: "expense", amountMinor: charge.amountMinor, date: payment.date, paymentMethod: "credit", cardId: payment.to.id, cardCurrency: payment.to.currency, categoryId: charge.categoryId, behavior: "flexible", note: "Intereses y comisiones de la tarjeta" });
+    inputs.push(payment);
+    let next = doc;
+    for (const input of inputs) {
+      const check = validateMovement(input, next);
+      if (!check.ok) return this.reject(check.errors[0]);
+      next = { ...next, movements: [{ ...input, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...next.movements] };
+    }
+    return this.commit(next);
   }
 
   // ---- payment instruments ----

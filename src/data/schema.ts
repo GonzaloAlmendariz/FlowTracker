@@ -52,6 +52,13 @@ const creditCard = z.looseObject({
     closingDay: z.number().int().min(1).max(31),
     dueDay: z.number().int().min(1).max(31)
   })).optional(),
+  statements: z.array(z.looseObject({
+    id: z.string().min(1),
+    closeOn: iso,
+    dueOn: iso.optional(),
+    totalMinorByCurrency: z.record(z.string(), z.number().int().nonnegative()),
+    minimumMinorByCurrency: z.record(z.string(), z.number().int().nonnegative()).optional()
+  })).optional(),
   annualRatePercent: z.number().nonnegative().optional(),
   minimumPaymentPercent: z.number().positive().max(100).optional(),
   /* Cuotas que ya venían con la tarjeta. Opcional: un documento anterior a

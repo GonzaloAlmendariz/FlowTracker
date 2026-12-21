@@ -55,7 +55,7 @@ export const buildReminders = (
         id: `vencido:${pago}:${event.dueOn}`,
         date: today,
         title: `${pago} vencido`,
-        body: `Venció el ${dayMonthLabel(event.dueOn)} y no hay un pago registrado: ${m(event.amountMinor)}.`
+        body: `Venció el ${dayMonthLabel(event.dueOn)} y ${event.partlyPaid ? `falta pagar ${m(event.amountMinor)}` : `no hay un pago registrado: ${m(event.amountMinor)}`}.`
       });
       continue;
     }
