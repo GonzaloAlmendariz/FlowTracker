@@ -16,7 +16,9 @@ import type { ProfileDocument, Split } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel, financialMonthLabel, monthLabelLong } from "../data/format";
 import { financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
-import type { CuotaCycle, CycleEvent, HouseCycle, Partida } from "../data/houseCycle";
+import { gastosRepetidos } from "../data/gastoRepetido";
+import { HouseDuplicates } from "./HouseDuplicates";
+import { ciclosDelAbono, type CuotaCycle, type CycleEvent, type HouseCycle, type Partida } from "../data/houseCycle";
 import { accountOptions, displayCategories, displayTransactions } from "../state/display";
 import { store } from "../state/useStore";
 import { householdAgreementsOf } from "../data/selectors";
@@ -179,6 +181,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
       {partidas.length > 0 && <NeedCard view={view} members={members} partidas={partidas} cycleName={monthLabelLong(view.cycle).split(" ")[0]} />}
       {partidas.length > 0 && <HouseSpendChart doc={doc} view={view} partidas={partidas} colorOf={partidaColor} />}
 
+      <HouseDuplicates doc={doc} pares={gastosRepetidos(doc, view.range)} members={members} />
       <AbonoCard view={view} members={members} onOpen={onOpenAportes} onSetup={onOpenBudget} />
 
       {partidas.length === 0 && view.plan.unplanned.length === 0 ? (
@@ -812,7 +815,7 @@ function CapForm({ cap, currency, onDone }: { cap?: number; currency: string; on
 
 export function HouseAportes({ view, members, contributions, unassigned, onRegister, onReturned }: {
   view: HouseCycle; members: HouseMember[];
-  contributions: Array<{ movementId: string; profileId: string; date: string; amountMinor: number }>;
+  contributions: Array<{ movementId: string; profileId: string; date: string; amountMinor: number; early?: boolean }>;
   unassigned: Array<{ id: string; amountMinor: number; date: string }>;
   onRegister: () => void; onReturned?: () => void;
 }) {
@@ -863,6 +866,7 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
                 {row.depositedMinor > 0 && <span><i className="is-person" />{member?.you ? "Depositaste" : "Depositó"} {m(row.depositedMinor)}</span>}
                 {row.toDepositMinor > 0 && <span><i className="is-due" />{member?.you ? "Te falta poner" : "Le falta poner"} {m(row.toDepositMinor)}</span>}
                 {row.toDepositMinor === 0 && row.shareMinor > 0 && <span><CheckIcon /> {member?.you ? "Ya pusiste tu parte" : "Ya puso su parte"} ({m(row.shareMinor)})</span>}
+                {row.overMinor > 0 && <span>{member?.you ? "Pusiste" : "Puso"} {m(row.overMinor)} de más</span>}
               </span>
             </div>
           );
@@ -936,7 +940,7 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
                 <li key={entry.movementId} style={personStyle(member?.tone)}>
                   <button type="button" className="house-row" onClick={() => setEditingAporte(entry.movementId)} aria-haspopup="dialog">
                     <PersonDot member={member} />
-                    <span className="house-row-name">{member?.name ?? "Integrante"}<small>{dayMonthLabel(entry.date)}{withoutOrigin.has(entry.movementId) ? " · falta de qué cuenta salió" : ""}</small></span>
+                    <span className="house-row-name">{member?.name ?? "Integrante"}<small>{dayMonthLabel(entry.date)}{entry.early ? ", por adelantado" : ""}{withoutOrigin.has(entry.movementId) ? " · falta de qué cuenta salió" : ""}</small></span>
                     <span className="house-row-figure"><strong>{m(entry.amountMinor)}</strong></span>
                   </button>
                 </li>
@@ -944,7 +948,7 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
               return (
                 <li key={entry.movementId} className="house-row is-static" style={personStyle(member?.tone)}>
                   <PersonDot member={member} />
-                  <span className="house-row-name">{member?.name ?? "Integrante"}<small>{dayMonthLabel(entry.date)}</small></span>
+                  <span className="house-row-name">{member?.name ?? "Integrante"}<small>{dayMonthLabel(entry.date)}{entry.early ? ", por adelantado" : ""}</small></span>
                   <span className="house-row-figure"><strong>{m(entry.amountMinor)}</strong></span>
                 </li>
               );
@@ -994,6 +998,11 @@ function AporteForm({ movementId, profileId, currency, onDone }: { movementId: s
   const [from, setFrom] = useState(origin ?? accounts[0]?.id ?? "");
   const [error, setError] = useState<string>();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const casa = store.getSnapshot().document;
+  const startDay = casa.preferences.startDayOfMonth ?? 1;
+  const ciclos = ciclosDelAbono(casa, date);
+  const [ciclo, setCiclo] = useState(leg?.kind === "transfer" ? leg.houseCycle : undefined);
+  const cicloActual = ciclo && ciclos.includes(ciclo) ? ciclo : ciclos[0];
   if (!leg) return null;
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -1001,7 +1010,7 @@ function AporteForm({ movementId, profileId, currency, onDone }: { movementId: s
     const minor = parseMoneyToMinor(amount, currency);
     if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
     if (!from) { setError("Tu perfil personal no tiene una cuenta en esta moneda."); return; }
-    if (store.editHouseholdContribution({ movementId, fromAccountId: from, amountMinor: minor, date, note })) onDone();
+    if (store.editHouseholdContribution({ movementId, fromAccountId: from, amountMinor: minor, date, note, houseCycle: cicloActual })) onDone();
     else setError(store.getSnapshot().notice?.message ?? "No se pudo guardar el abono.");
   };
 
@@ -1015,6 +1024,16 @@ function AporteForm({ movementId, profileId, currency, onDone }: { movementId: s
         <span>Fecha</span>
         <DateField value={date} onChange={setDate} ariaLabel="Fecha del abono" />
       </div>
+      {ciclos.length > 1 && (
+        <div className="field">
+          <span id={`${formId}-ciclo`}>Cuenta para el ciclo</span>
+          <div className="scope-chips" role="radiogroup" aria-labelledby={`${formId}-ciclo`}>
+            {ciclos.map((cycle) => (
+              <button key={cycle} type="button" role="radio" aria-checked={cycle === cicloActual} className={`scope-chip ${cycle === cicloActual ? "is-on" : ""}`.trim()} onClick={() => setCiclo(cycle)}>{financialMonthLabel(cycle, startDay)}</button>
+            ))}
+          </div>
+        </div>
+      )}
       <label className="field">
         <span>Nota <small>opcional</small></span>
         <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={72} placeholder="Ej. abono del 30" />

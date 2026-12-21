@@ -439,6 +439,19 @@ Object.assign(D1RelayStore.prototype, {
     return (results ?? []).map((row) => ({ profileId: row.profile_id, payload: row.payload, documentUpdatedAt: row.document_updated_at, revision: row.revision }));
   },
 
+  /** Los documentos propios y los que se ven por invitación, sólo con su revisión.
+   *  Con un id en los dos lados manda el propio, igual que al bajar. */
+  async visibleRevisions(accountId) {
+    const { results } = await this.db.prepare(`SELECT profile_id, revision, 1 AS propio FROM account_documents WHERE account_id = ?
+      UNION ALL
+      SELECT d.profile_id, d.revision, 0 AS propio FROM account_profile_shares s
+        JOIN account_documents d ON d.account_id = s.owner_account_id AND d.profile_id = s.profile_id
+        WHERE s.member_account_id = ?`).bind(accountId, accountId).all();
+    const filas = new Map();
+    for (const row of [...(results ?? [])].sort((a, b) => a.propio - b.propio)) filas.set(row.profile_id, { profileId: row.profile_id, revision: row.revision });
+    return [...filas.values()];
+  },
+
   async putRegistry(accountId, payload, now) {
     await this.db.prepare(`INSERT INTO account_registry (account_id, payload, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(account_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`)
@@ -465,6 +478,16 @@ Object.assign(D1RelayStore.prototype, {
   async invitationByHash(tokenHash, now) {
     return invitationRow(await this.db.prepare("SELECT * FROM account_invitations WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
       .bind(tokenHash, now).first());
+  },
+
+  /** Un documento propio, y sólo propio: el de una casa vive en la fila de su dueño. */
+  async deleteDocument(accountId, profileId) {
+    await this.db.prepare("DELETE FROM account_documents WHERE account_id = ? AND profile_id = ?").bind(accountId, profileId).run();
+  },
+
+  /** ¿Invitó alguna vez esta cuenta a ese espacio? Usadas y vencidas cuentan. */
+  async hasInvitedTo(ownerAccountId, profileId) {
+    return Boolean(await this.db.prepare("SELECT 1 AS si FROM account_invitations WHERE owner_account_id = ? AND profile_id = ? LIMIT 1").bind(ownerAccountId, profileId).first());
   },
 
   /** Consume la invitación: sólo sirve una vez y sólo si no venció. */

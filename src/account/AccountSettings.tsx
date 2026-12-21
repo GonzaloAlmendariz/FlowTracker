@@ -21,6 +21,7 @@ import { account } from "./controller";
 import { CambiosSinSubir } from "./localWipe";
 import { AtajosSettings } from "./AtajosSettings";
 import { mensajeParaLaPersona, type InvitacionPendiente } from "./session";
+import { SalirSinSubir } from "./salir";
 
 export function AccountSettings() {
   const estado = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
@@ -59,6 +60,17 @@ export function AccountSettings() {
     catch (causa) { setError(mensajeParaLaPersona(causa, "No se pudo completar.")); }
     finally { setOcupado(false); }
   }, [ocupado]);
+
+  const salirDe = (profileId: string, aunqueFalte = false) => void hacer(async () => {
+    try {
+      await account.leaveHouse(profileId, { aunqueFalte });
+    } catch (causa) {
+      if (causa instanceof SalirSinSubir) { setConfirmando(`salir-igual:${profileId}`); return; }
+      throw causa;
+    }
+    setConfirmando(null);
+    setAviso(`Saliste de ${nombreDe(profileId)}.`);
+  });
 
   const situacion = estado.phase === "working" ? "Sincronizando…"
     : estado.phase === "offline" ? "Sin conexión"
@@ -114,7 +126,7 @@ export function AccountSettings() {
           <h3>Espacios compartidos</h3>
           {(estado.houses ?? []).map((casa) => (
             <div key={casa.profileId} className="account-house">
-              <p><strong>{nombreDe(casa.profileId)}</strong>{casa.owned ? " · tuyo" : " · te invitaron"}</p>
+              <p><strong>{nombreDe(casa.profileId)}</strong>{casa.owned ? ", creada por ti" : ", te invitaron"}</p>
               {casa.owned ? (
                 casa.members.length === 0 ? <p className="account-note">Nadie más entró con invitación.</p> : (
                   <ul>
@@ -123,12 +135,13 @@ export function AccountSettings() {
                       return (
                         <li key={m.id}>
                           <span>{m.name}{m.email ? ` · ${m.email}` : ""}</span>
+                          {confirmando === clave && <p className="account-note">Conserva en su aparato lo anotado hasta hoy, pero no verá nada nuevo ni podrá escribir. Puedes volver a invitar a {m.name} cuando quieras.</p>}
                           {confirmando === clave ? (
                             <span className="panel-actions">
                               <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
                                 await account.removeHouseMember(casa.profileId, m.id);
                                 setConfirmando(null);
-                                setAviso(`${m.name} ya no ve ni escribe en ${nombreDe(casa.profileId)}.`);
+                                setAviso(`${m.name} ya no ve ni escribe en ${nombreDe(casa.profileId)}. Para que vuelva, envía otra invitación desde Ajustes › Perfiles.`);
                               })}>Sí, quitar</button>
                               <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
                             </span>
@@ -140,14 +153,16 @@ export function AccountSettings() {
                     })}
                   </ul>
                 )
+              ) : confirmando === `salir-igual:${casa.profileId}` ? (
+                <div className="panel-actions">
+                  <p className="form-error" role="alert">Lo último que anotaste todavía no subió. Si sales ahora, la otra persona no lo verá.</p>
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Esperar</button>
+                  <button className="button-danger" type="button" disabled={ocupado} onClick={() => salirDe(casa.profileId, true)}>Salir igual</button>
+                </div>
               ) : confirmando === `salir:${casa.profileId}` ? (
                 <div className="panel-actions">
-                  <p className="account-note">Dejarás de ver lo que se anote ahí. Lo que ya está en este aparato se queda.</p>
-                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
-                    await account.leaveHouse(casa.profileId);
-                    setConfirmando(null);
-                    setAviso(`Saliste de ${nombreDe(casa.profileId)}.`);
-                  })}>Sí, salir</button>
+                  <p className="account-note">Dejarás de ver lo que se anote ahí y ya no podrás cambiar nada. Lo que ya está en este aparato se queda para mirarlo.</p>
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => salirDe(casa.profileId)}>Sí, salir</button>
                   <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
                 </div>
               ) : (
@@ -200,7 +215,7 @@ export function AccountSettings() {
         <form className="account-form" onSubmit={(e) => { e.preventDefault(); void hacer(() => account.deleteAccount(claveBorrar)); }}>
           <p className="account-note">
             Se borra tu cuenta del servidor con todo lo que guardaba: tus perfiles, las casas que creaste (quienes entraron dejan de verlas)
-            y tus invitaciones. No se puede deshacer. Escribe tu contraseña para confirmar.
+            y tus invitaciones. También se borra lo que haya en este aparato. No se puede deshacer. Escribe tu contraseña para confirmar.
           </p>
           <label>Contraseña<input type="password" autoComplete="current-password" value={claveBorrar} onChange={(e) => setClaveBorrar(e.target.value)} /></label>
           <div className="panel-actions">

@@ -12,6 +12,7 @@ import { cardCloseOf, cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, 
 import { addMonths, datesInRange, financialMonthKeyOf, financialMonthToDate, todayISO } from "../data/dates";
 import { errorDeMonto, formatMoney, parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
 import type { MovementInput } from "../data/validate";
+import { houseOf } from "../data/ownership";
 
 const CUR = "PEN";
 
@@ -689,7 +690,7 @@ export interface OwnHousehold { id: string; name: string; members: { id: string;
 export const householdOf = (registry: Registry): OwnHousehold | undefined => {
   const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
   if (active?.kind !== "personal") return undefined;
-  const shared = registry.profiles.find((profile) => profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(active.id));
+  const shared = houseOf(registry, active.id);
   if (!shared) return undefined;
   return {
     id: shared.id,

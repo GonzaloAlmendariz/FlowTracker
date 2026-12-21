@@ -143,6 +143,35 @@ export function ensureSharedProfiles(registry: Registry, documents: RemoteData["
   };
 }
 
+/** ¿Sigues en cada casa a la que entraste? Lo dice el servidor: lo que comparten
+ *  contigo llega con `sharedFrom`, y una casa que llegaba así y dejó de llegar
+ *  es una de la que ya no formas parte.
+ *
+ *  Sin esto, al salir (o si te quitaban) la casa seguía contando como tuya: la
+ *  app intentaba subirla, el servidor respondía «conflicto» y volvía a
+ *  intentarlo sin parar, y tras recargar la guardaba como un libro propio con el
+ *  mismo identificador, que impedía aceptar otra invitación a la misma casa. */
+export function reconcileMembership(registry: Registry, documents: RemoteData["documents"], now = Date.now()): { registry: Registry; left: Profile[] } {
+  const compartidos = new Map(documents.filter((d) => d.sharedFrom).map((d) => [d.profileId, d.sharedFrom!]));
+  const left: Profile[] = [];
+  let changed = false;
+  const profiles = registry.profiles.map((profile) => {
+    if (profile.kind !== "shared") return profile;
+    const dueno = compartidos.get(profile.id);
+    if (dueno) {
+      if (profile.sharedFrom === dueno && profile.detachedAt == null) return profile;
+      changed = true;
+      const { detachedAt: _fuera, ...dentro } = profile;
+      return { ...dentro, sharedFrom: dueno };
+    }
+    if (!profile.sharedFrom || profile.detachedAt != null) return profile;
+    changed = true;
+    left.push(profile);
+    return { ...profile, detachedAt: now };
+  });
+  return { registry: changed ? { ...registry, profiles } : registry, left };
+}
+
 const base = () => `${window.location.origin}/api/sync/v1/accounts`;
 
 const CLAVE_RESET = "flowtracker.v3.account.reset";
@@ -272,7 +301,7 @@ export function mensajeParaLaPersona(causa: unknown, cuandoNoSeSabe: string): st
 async function enviar(ruta: string, init: RequestInit, token?: string): Promise<Response> {
   const escritorio = window.flowTrackerDesktop?.accountRequest;
   if (escritorio) {
-    const r = await escritorio({ path: ruta, method: init.method === "POST" ? "POST" : "GET", ...(typeof init.body === "string" ? { body: init.body } : {}), ...(token ? { token } : {}) });
+    const r = await escritorio({ path: ruta, method: init.method === "POST" || init.method === "DELETE" ? init.method : "GET", ...(typeof init.body === "string" ? { body: init.body } : {}), ...(token ? { token } : {}) });
     return new Response(r.status === 204 || !r.body ? null : r.body, { status: r.status, headers: { "Content-Type": "application/json" } });
   }
   return fetch(`${base()}${ruta}`, {
@@ -286,7 +315,15 @@ async function enviar(ruta: string, init: RequestInit, token?: string): Promise<
 }
 
 async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): Promise<T> {
-  const response = await enviar(ruta, init, token);
+  let response: Response;
+  try {
+    response = await enviar(ruta, init, token);
+  } catch (causa) {
+    /* Con la señal a medias el navegador dice que hay red y la petición muere
+       igual. No es un problema de la cuenta: lo registrado está guardado aquí. */
+    console.warn("sin respuesta del servidor", causa);
+    throw Object.assign(new Error("No hay conexión con tu cuenta en este momento."), { code: "offline" });
+  }
   if (response.status === 204) return undefined as T;
   /* Un 200 que NO trae JSON no es una respuesta vacía: es que no se habló
      con la API. Devolver `{}` en ese caso hacía que el código siguiera como
@@ -412,6 +449,9 @@ export function clearInvitationToken(): void {
   try { localStorage.removeItem(CLAVE_INVITACION); sessionStorage.removeItem(CLAVE_INVITACION); } catch { /* nada que limpiar */ }
 }
 
+/** Qué revisión tiene hoy cada documento en el servidor, sin bajar ninguno. */
+export const fetchRevisions = (token: string) => pedir<{ revisions: { profileId: string; revision: number }[] }>("/revisions", {}, token);
+
 export const fetchRemote = (token: string) => pedir<RemoteData>("/data", {}, token);
 
 /** `baseRevision`: la revisión que este aparato leyó; si en el servidor ya hay
@@ -427,14 +467,15 @@ export const pushRemote = (token: string, payload: { registry?: Registry; docume
  *  y por marca de tiempo, sin que gane «el último que habló». */
 export function mergeRemoteIntoLocal(
   locales: Map<string, ProfileDocument>,
-  remotos: RemoteData["documents"]
+  remotos: RemoteData["documents"],
+  now = Date.now()
 ): { profileId: string; document: ProfileDocument }[] {
   const salida: { profileId: string; document: ProfileDocument }[] = [];
   for (const remoto of remotos) {
     const local = locales.get(remoto.profileId);
     salida.push({
       profileId: remoto.profileId,
-      document: local ? mergeDocuments(local, remoto.document) : remoto.document
+      document: local ? mergeDocuments(local, remoto.document, now) : remoto.document
     });
   }
   return salida;

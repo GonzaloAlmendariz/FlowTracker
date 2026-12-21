@@ -279,6 +279,17 @@ async function bajar(request, env, store) {
   });
 }
 
+/** Qué revisión tiene cada documento que esta cuenta ve, sin mandar ninguno.
+ *
+ *  Con la casa abierta en los dos teléfonos, lo que uno anotaba no aparecía en
+ *  el otro hasta que éste tocara algo. Preguntar seguido con `/data` baja todos
+ *  los libros enteros cada vez; esto pesa unas decenas de bytes, y sólo si algo
+ *  cambió se baja lo demás. */
+async function revisiones(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  return jsonResponse(request, env, { revisions: await store.visibleRevisions(sesion.accountId) });
+}
+
 async function subir(request, env, store) {
   const sesion = await sesionDe(request, store);
   const body = await readJson(request);
@@ -472,6 +483,32 @@ async function verInvitacion(request, env, store) {
   });
 }
 
+/** ¿El espacio que esta cuenta guarda con ese id es una copia de la casa a la
+ *  que la invitan? Sólo si lo tiene como espacio compartido —nunca el libro
+ *  personal— y si las dos listas de integrantes coinciden en alguien que no es
+ *  ella: ese identificador sólo lo conoce quien estuvo en esa casa. */
+async function esCopiaDeLaCasa(store, accountId, invitacion) {
+  /* Nunca al revés: quien tiene la casa ORIGINAL no la pierde por aceptar la
+     invitación de alguien que se quedó con una copia. Es la original si dio
+     acceso a otros, si ya invitó a alguien o si nació en su cuenta: el id de un
+     perfil es la hora en que se creó (`p-<ms>`), y en el registro de quien
+     entró invitado esa casa es siempre posterior. */
+  if ((await store.sharesOwnedBy(accountId)).some((s) => s.profileId === invitacion.profileId)) return false;
+  if (await store.hasInvitedTo(accountId, invitacion.profileId)) return false;
+  const mios = perfilesDelRegistro(await store.registry(accountId));
+  const suyos = perfilesDelRegistro(await store.registry(invitacion.ownerAccountId));
+  const copia = mios.find((p) => p.id === invitacion.profileId);
+  const casa = suyos.find((p) => p.id === invitacion.profileId);
+  // Guardado pero ya fuera de su lista de perfiles: no es el libro de nadie.
+  if (mios.length && !copia) return true;
+  if (copia?.kind !== "shared" || casa?.kind !== "shared") return false;
+  const nacio = /^p-(\d+)$/.exec(copia.id);
+  if (!nacio || !(Number(copia.createdAt) > Number(nacio[1]))) return false;
+  const propios = new Set(mios.filter((p) => p.kind === "personal" && !p.remote).map((p) => p.id));
+  const deLaCasa = new Set(casa.linkedProfileIds ?? []);
+  return (copia.linkedProfileIds ?? []).some((id) => !propios.has(id) && deLaCasa.has(id));
+}
+
 /** Aceptar una invitación: la cuenta que la abre gana acceso al perfil, y
  *  la casa aprende quién es. */
 async function aceptarInvitacion(request, env, store) {
@@ -496,8 +533,12 @@ async function aceptarInvitacion(request, env, store) {
   /* Quien ya tiene un espacio suyo con ese mismo id no puede sumarse a otro:
      los dos libros se confundirían, y es justo lo que un id conocido
      permitía para desviar el libro personal de alguien. Tampoco se gasta:
-     el enlace sigue sirviendo si el choque se resuelve. */
-  if (vigente.ownerAccountId !== sesion.accountId && await store.documentOf(sesion.accountId, vigente.profileId)) {
+     el enlace sigue sirviendo si el choque se resuelve.
+     La excepción es la copia que dejó esa MISMA casa: al quitar a alguien, su
+     app la subía a su cuenta como propia, y desde entonces toda invitación
+     nueva se rechazaba para siempre. */
+  const chocaCon = vigente.ownerAccountId !== sesion.accountId ? await store.documentOf(sesion.accountId, vigente.profileId) : null;
+  if (chocaCon && !await esCopiaDeLaCasa(store, sesion.accountId, vigente)) {
     throw fallo(409, "profile-id-conflict", "Ya tienes un espacio propio con el mismo identificador que este. Pide a quien te invitó que te envíe una invitación nueva.");
   }
   const invitacion = await store.consumeInvitation(hash, ahora());
@@ -510,6 +551,8 @@ async function aceptarInvitacion(request, env, store) {
      tampoco se registra una compartición consigo mismo. */
   if (invitacion.ownerAccountId !== sesion.accountId) {
     await store.addShare(invitacion.ownerAccountId, invitacion.profileId, sesion.accountId, ahora(), { houseProfileId, localProfileId, memberName });
+    // Con la casa de verdad otra vez a la vista, la copia suelta sólo la taparía.
+    if (chocaCon) await store.deleteDocument(sesion.accountId, invitacion.profileId);
   }
   /* Las repetidas de esa misma casa se gastan con ésta: si no, al salir de la
      casa la app volvería a ofrecer una vieja. */
@@ -649,6 +692,7 @@ export async function handleAccountRoute(request, env, store, parts) {
   if (m === "POST" && parts[1] === "logout" && parts.length === 2) return await salir(request, env, store);
   if (m === "GET" && parts[1] === "me" && parts.length === 2) return await quienSoy(request, env, store);
   if (m === "GET" && parts[1] === "data" && parts.length === 2) return await bajar(request, env, store);
+  if (m === "GET" && parts[1] === "revisions" && parts.length === 2) return await revisiones(request, env, store);
   if (m === "POST" && parts[1] === "data" && parts.length === 2) return await subir(request, env, store);
   if (m === "POST" && parts[1] === "me" && parts[2] === "delete" && parts.length === 3) return await borrarCuenta(request, env, store);
   if (m === "GET" && parts[1] === "invitations" && parts[2] === "received" && parts.length === 3) return await invitacionesRecibidas(request, env, store);

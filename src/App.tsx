@@ -135,6 +135,7 @@ import { FluidezMeter } from "./components/FluidezMeter";
 import { GlassAutoSlot } from "./components/GlassAutoSlot";
 import { VISTA_PREVIA, VISTA_PREVIA_RAMA } from "./lib/preview";
 import { conTransicion } from "./lib/transicionPestana";
+import { houseOf } from "./data/ownership";
 
 const routeIcons: Record<RouteId, typeof IconOverview> = {
   overview: IconOverview,
@@ -262,8 +263,7 @@ export default function App() {
    *
    * Sólo categorías: ningún saldo ni cuenta ajena cruza, así que no abre nada
    * que ADR-0005 cierre. */
-  const sharedProfileForCategories = snapshot.registry.profiles.find((profile) =>
-    profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(snapshot.registry.activeProfileId))?.id;
+  const sharedProfileForCategories = houseOf(snapshot.registry, snapshot.registry.activeProfileId)?.id;
   /* El abono acordado a la casa entra a TU proyección de caja (Inicio ›
      Calendario): el acuerdo vive en el libro compartido, la plata sale del tuyo. */
   const householdCashEvents = useMemo(
@@ -1239,6 +1239,7 @@ export default function App() {
             action={{ label: "Cerrar", onAction: () => store.clearNotice() }}
           >{snapshot.notice.message}</StatusBanner>
         )}
+        {activeProfile?.detachedAt != null && <StatusBanner tone="info" action={{ label: "Ver opciones", onAction: () => navigate("settings", "perfiles") }}>Ya no formas parte de {activeProfileName}. Puedes mirar lo anotado hasta que saliste, pero no cambiarlo.</StatusBanner>}
         {queryState === "offline" && <StatusBanner tone="info" icon={IconOffline}>Sin conexión. Estás viendo los datos guardados en este navegador.</StatusBanner>}
         {queryState === "error" && <StatusBanner tone="error" action={{ label: "Reintentar", onAction: recoverFromFixtureError }}>No pudimos actualizar una fuente. Tus datos guardados siguen disponibles.</StatusBanner>}
         <PageIntro {...routeTitle} monthScoped={isMonthScoped(route, subTab)} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={doc.preferences.startDayOfMonth ?? 1} />
