@@ -22,12 +22,13 @@ const usable = (doc: ProfileDocument): Account[] => doc.accounts.filter((account
 export const balanceDeclared = (doc: ProfileDocument): boolean =>
   usable(doc).some((account) => account.openingBalanceMinor !== 0 || (account.checkpoints?.length ?? 0) > 0);
 
-export const firstStepsStage = (doc: ProfileDocument): FirstStepsStage | null => {
+export const firstStepsStage = (doc: ProfileDocument, today: string = todayISO()): FirstStepsStage | null => {
   const mark = doc.preferences.firstSteps;
   if ((mark !== "pending" && mark !== "later") || usable(doc).length === 0 || balanceDeclared(doc)) return null;
   if (mark === "pending") return "ask";
-  // Con un ingreso registrado el saldo ya parte de algo que la persona escribió.
-  return doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "income") ? null : "spent";
+  // Con un ingreso que ya llegó, el saldo parte de algo que la persona escribió.
+  // Uno fechado adelante todavía no suma: el saldo seguiría en rojo.
+  return doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "income" && movement.date <= today) ? null : "spent";
 };
 
 export interface FirstStepsForm {
