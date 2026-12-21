@@ -241,6 +241,18 @@ Object.assign(MemoryRelayStore.prototype, {
     return { ...inv };
   },
 
+  async visibleRevisions(accountId) {
+    const filas = new Map();
+    for (const share of this.comparticiones().filter((s) => s.memberAccountId === accountId)) {
+      const doc = await this.documentOf(share.ownerAccountId, share.profileId);
+      if (doc) filas.set(doc.profileId, { profileId: doc.profileId, revision: doc.revision });
+    }
+    for (const doc of await this.documents(accountId)) filas.set(doc.profileId, { profileId: doc.profileId, revision: doc.revision });
+    return [...filas.values()];
+  },
+
+  async deleteDocument(accountId, profileId) { this.docs().delete(`${accountId}::${profileId}`); },
+
   async hasInvitedTo(ownerAccountId, profileId) {
     return [...this.invitaciones().values()].some((i) => i.ownerAccountId === ownerAccountId && i.profileId === profileId);
   },
@@ -279,18 +291,6 @@ Object.assign(MemoryRelayStore.prototype, {
   async shareOwnerOf(memberAccountId, profileId) {
     return this.comparticiones().find((s) => s.memberAccountId === memberAccountId && s.profileId === profileId)?.ownerAccountId ?? null;
   },
-
-  async visibleRevisions(accountId) {
-    const filas = new Map();
-    for (const share of this.comparticiones().filter((s) => s.memberAccountId === accountId)) {
-      const doc = await this.documentOf(share.ownerAccountId, share.profileId);
-      if (doc) filas.set(doc.profileId, { profileId: doc.profileId, revision: doc.revision });
-    }
-    for (const doc of await this.documents(accountId)) filas.set(doc.profileId, { profileId: doc.profileId, revision: doc.revision });
-    return [...filas.values()];
-  },
-
-  async deleteDocument(accountId, profileId) { this.docs().delete(`${accountId}::${profileId}`); },
 
   async documentOf(accountId, profileId) {
     return (await this.documents(accountId)).find((d) => d.profileId === profileId) ?? null;

@@ -456,6 +456,11 @@ Object.assign(D1RelayStore.prototype, {
       .bind(tokenHash, now).first());
   },
 
+  /** Un documento propio, y sólo propio: el de una casa vive en la fila de su dueño. */
+  async deleteDocument(accountId, profileId) {
+    await this.db.prepare("DELETE FROM account_documents WHERE account_id = ? AND profile_id = ?").bind(accountId, profileId).run();
+  },
+
   /** ¿Invitó alguna vez esta cuenta a ese espacio? Usadas y vencidas cuentan. */
   async hasInvitedTo(ownerAccountId, profileId) {
     return Boolean(await this.db.prepare("SELECT 1 AS si FROM account_invitations WHERE owner_account_id = ? AND profile_id = ? LIMIT 1").bind(ownerAccountId, profileId).first());
@@ -503,11 +508,6 @@ Object.assign(D1RelayStore.prototype, {
     const row = await this.db.prepare("SELECT owner_account_id FROM account_profile_shares WHERE member_account_id = ? AND profile_id = ?")
       .bind(memberAccountId, profileId).first();
     return row ? row.owner_account_id : null;
-  },
-
-  /** Un documento propio, y sólo propio: el de una casa vive en la fila de su dueño. */
-  async deleteDocument(accountId, profileId) {
-    await this.db.prepare("DELETE FROM account_documents WHERE account_id = ? AND profile_id = ?").bind(accountId, profileId).run();
   },
 
   async documentOf(accountId, profileId) {

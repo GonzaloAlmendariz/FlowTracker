@@ -13,7 +13,6 @@ import { AccountGate } from "./account/AccountGate";
 import { InvitationPrompt } from "./account/InvitationPrompt";
 import { canjearInvitacion } from "./account/invitationFlow";
 import { useSalida } from "./lib/salida";
-import { CasaSoloAqui } from "./account/localWipe";
 import { RESET_EVENT, publishAviso, clearInvitationToken, mensajeParaLaPersona, previewInvitation, takeInvitationToken, takeResetToken, type VistaInvitacion } from "./account/session";
 
 const App = lazy(() => import("./App"));
@@ -45,8 +44,8 @@ export function Root() {
       if (!takeResetToken()) return;
       /* Cerrar sesión ahora borra lo local; con cambios sin subir no se pierde
          nada en silencio: se avisa y el enlace sigue sirviendo después. */
-      void account.logout().catch((causa) => publishAviso({
-        message: causa instanceof CasaSoloAqui ? causa.message : "Tienes cambios sin subir a tu cuenta. Conéctate, espera a que suban y vuelve a abrir el enlace del correo.",
+      void account.logout().catch(() => publishAviso({
+        message: "Tienes cambios sin subir a tu cuenta. Conéctate, espera a que suban y vuelve a abrir el enlace del correo.",
         tone: "error"
       }));
     };
