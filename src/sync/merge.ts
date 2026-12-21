@@ -157,6 +157,15 @@ function acotarMarcas<T extends Versioned>(records: T[], tope: number): T[] {
   });
 }
 
+/** `document` con sus marcas acotadas como las deja una fusión hecha a `now`.
+ *  Sirve para comparar: contra el original, un reloj adelantado en el otro
+ *  aparato parecía un cambio nuevo en cada vuelta, y los dos subían sin parar. */
+export function conMarcasAcotadas(document: ProfileDocument, now: number): ProfileDocument {
+  const salida = { ...document } as unknown as Record<string, unknown>;
+  for (const key of SYNC_ARRAYS) if (document[key]) salida[key] = acotarMarcas(document[key] as Versioned[], now + MAX_CLOCK_SKEW_MS);
+  return salida as unknown as ProfileDocument;
+}
+
 export function mergeDocuments(local: ProfileDocument, remote: ProfileDocument, now: number = Date.now()): ProfileDocument {
   if (local.profileId !== remote.profileId) return local;
   if (remote.meta.schemaVersion !== local.meta.schemaVersion) return local;

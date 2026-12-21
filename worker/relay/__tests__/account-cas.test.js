@@ -95,27 +95,33 @@ for (const [nombre, crear] of [["memoria", () => new MemoryRelayStore()], ["D1",
       const store = crear();
       const token = await alta(store);
       const perfiles = (casa) => ({ activeProfileId: "g", schemaVersion: 1, profiles: [{ id: "g", name: "Gonzalo", kind: "personal" }, casa] });
-      const casa = { id: "p1", name: "Casita", kind: "shared", linkedProfileIds: ["g", "r"] };
-      const primera = await pedir(store, post("/accounts/data", { documents: [doc(10, "casa", 0)], registry: perfiles(casa) }, token));
+      const CASA = "p-1000"; // creada a la hora 1000: el registro de Gonzalo lo dice igual
+      const casa = { id: CASA, name: "Casita", kind: "shared", linkedProfileIds: ["g", "r"], createdAt: 1000 };
+      const copia = { ...casa, createdAt: 5000 }; // en el de quien entró invitado, después
+      const libro = (updatedAt, marca) => ({ profileId: CASA, document: { profileId: CASA, marca, meta: { updatedAt } }, updatedAt, baseRevision: 0 });
+      const primera = await pedir(store, post("/accounts/data", { documents: [libro(10, "casa")], registry: perfiles(casa) }, token));
       expect(primera.status).toBe(200);
       const otra = await pedir(store, post("/accounts/register", { email: "r@ejemplo.pe", password: "una-clave-larga" }));
       const suyo = (await pedir(store, post("/accounts/verify", { email: "r@ejemplo.pe", code: otra.body.devCode }))).body.token;
       const suRegistro = (p1) => ({ activeProfileId: "r", schemaVersion: 1, profiles: [{ id: "r", name: "Renzo", kind: "personal" }, p1] });
-      const invitar = async () => (await pedir(store, post("/accounts/invitations", { profileId: "p1", label: "Casita" }, token))).body.token;
+      const invitar = async () => (await pedir(store, post("/accounts/invitations", { profileId: CASA, label: "Casita" }, token))).body.token;
       const aceptar = (codigo) => pedir(store, post("/accounts/invitations/accept", { token: codigo, localProfileId: "r", localName: "Renzo" }, suyo));
 
       // Un libro personal con ese id no se entrega a nadie, y la invitación no se gasta.
-      await pedir(store, post("/accounts/data", { documents: [doc(20, "suyo", 0)], registry: suRegistro({ id: "p1", name: "Mío", kind: "personal" }) }, suyo));
+      await pedir(store, post("/accounts/data", { documents: [libro(20, "suyo")], registry: suRegistro({ id: CASA, name: "Mío", kind: "personal" }) }, suyo));
       const codigo = await invitar();
       expect((await aceptar(codigo)).body.error.code).toBe("profile-id-conflict");
       // Una casa propia con gente que no conozco, tampoco.
-      await pedir(store, post("/accounts/data", { documents: [], registry: suRegistro({ ...casa, linkedProfileIds: ["r", "x"] }) }, suyo));
+      await pedir(store, post("/accounts/data", { documents: [], registry: suRegistro({ ...copia, linkedProfileIds: ["r", "x"] }) }, suyo));
+      expect((await aceptar(codigo)).status).toBe(409);
+      // Si nació en su cuenta es la original, y aceptar no se la quita.
+      await pedir(store, post("/accounts/data", { documents: [], registry: suRegistro(casa) }, suyo));
       expect((await aceptar(codigo)).status).toBe(409);
       // La copia de esta misma casa, sí.
-      await pedir(store, post("/accounts/data", { documents: [], registry: suRegistro(casa) }, suyo));
+      await pedir(store, post("/accounts/data", { documents: [], registry: suRegistro(copia) }, suyo));
       expect((await aceptar(codigo)).status).toBe(200);
       const { documents } = (await pedir(store, get("/accounts/data", suyo))).body;
-      expect(documents).toMatchObject([{ profileId: "p1", sharedFrom: "g@ejemplo.pe", document: { marca: "casa" } }]);
+      expect(documents).toMatchObject([{ profileId: CASA, sharedFrom: "g@ejemplo.pe", document: { marca: "casa" } }]);
     });
   });
 }

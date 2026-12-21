@@ -47,7 +47,7 @@ import { validateAccountHolders, validateDocumentIntegrity, validateMovement, ty
 import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
-import { mergeDocuments } from "../sync/merge";
+import { contenidoCompartido, mergeDocuments } from "../sync/merge";
 import { marcarCambios } from "../sync/camposMarcados";
 import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
 import { absorberCambios, invertirHacia } from "./undoInverse";
@@ -266,7 +266,9 @@ export class FlowStore {
 
   private commit(document: ProfileDocument, opts: CommitOpts = {}): boolean {
     const registry = opts.registry ?? this.snapshot.registry;
-    if (!opts.remote && this.houseClosed(document.profileId)) return this.reject(CASA_CERRADA, "blocked");
+    if (!opts.remote && this.houseClosed(document.profileId)
+      // El tema, la foto o de quién es el aparato no son cosa de la casa.
+      && (document.profileId !== this.snapshot.document.profileId || contenidoCompartido(document) !== contenidoCompartido(this.snapshot.document))) return this.reject(CASA_CERRADA, "blocked");
     const antes = this.snapshot.document;
     const marcado = opts.remote || antes.profileId !== document.profileId ? document : marcarCambios(antes, document);
     const stamped: ProfileDocument = { ...this.fundirConDisco(marcado), meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } };
@@ -313,7 +315,10 @@ export class FlowStore {
      bloque copiado en cinco escritores (X1). */
   private commitAct(activeNext: ProfileDocument, other: { next: ProfileDocument; base: ProfileDocument } | undefined, at: number): boolean {
     if (!other) return this.commit(activeNext);
-    if (this.houseClosed(other.next.profileId)) return this.reject(CASA_CERRADA, "blocked");
+    /* A una casa cerrada no se le anota nada nuevo; lo TUYO que ya estaba se
+       puede borrar o corregir, y la copia de aquí lo acompaña para seguir
+       cuadrando. A la otra persona no le llega: esa copia no se sube. */
+    if (this.houseClosed(other.next.profileId) && other.next.movements.length > other.base.movements.length) return this.reject(CASA_CERRADA, "blocked");
     const write = this.repo.saveProfile({ ...marcarCambios(other.base, other.next), meta: { updatedAt: at, schemaVersion: SCHEMA_VERSION } });
     if (!write.ok) return this.reportWriteFailure(write);
     const committed = this.commit(activeNext, { undoCompanion: other.base });
@@ -610,7 +615,11 @@ export class FlowStore {
   undo(): boolean {
     const foto = this.undoStack.at(-1);
     if (!foto) return false;
-    if (this.houseClosed(foto.profileId) || this.houseClosed(this.undoCompanions.at(-1)?.profileId ?? "")) return this.reject(CASA_CERRADA, "blocked");
+    if (this.houseClosed(foto.profileId)) {
+      this.clearUndoState();
+      this.snapshot = { ...this.snapshot, canUndo: false };
+      return this.reject(CASA_CERRADA, "blocked");
+    }
     /* No se repone la foto: se escribe el cambio inverso con marcas de ahora,
        para que la sincronización no lo revierta (E2, ver `invertirHacia`). */
     const t = now();
@@ -2012,12 +2021,13 @@ export class FlowStore {
     const { linkId } = target;
     const t = now();
     const reponer = (list: Movement[]): Movement[] => list.map((movement) =>
-      (movement.id === id || (linkId && movement.linkId === linkId)) && movement.deletedAt != null ? { ...movement, deletedAt: undefined, updatedAt: t } : movement);
+      // Un ingreso que se convirtió en aporte dejó su lápida con el mismo `linkId`: ésa no vuelve.
+      (movement.id === id || (linkId && movement.linkId === linkId && movement.kind !== "income")) && movement.deletedAt != null ? { ...movement, deletedAt: undefined, updatedAt: t } : movement);
     const prepared = prepareDocument({ ...doc, movements: reponer(doc.movements) }, doc.profileId, this.snapshot.registry);
     if (prepared.error) return this.reject(prepared.error, "blocked");
     const otherId = linkId ? this.linkedProfileIdFor(doc, linkId) : undefined;
     const other = otherId ? this.repo.loadProfile(otherId) : undefined;
-    const suya = other?.movements.some((movement) => movement.linkId === linkId && movement.deletedAt != null);
+    const suya = other?.movements.some((movement) => movement.linkId === linkId && movement.kind !== "income" && movement.deletedAt != null);
     return this.commitAct(prepared.document, other && suya ? { next: { ...other, movements: reponer(other.movements) }, base: other } : undefined, t);
   }
 
@@ -2864,8 +2874,18 @@ export class FlowStore {
       const { document, cambios } = alinearConLaCasa(personal, libro);
       if (document === personal) continue;
       // Con marca nueva: es un cambio de este aparato y tiene que subir.
-      if (!this.adoptRemoteDocument(mio, { ...document, meta: { ...document.meta, updatedAt: now() } })) continue;
-      if (cambios.length) out.push({ house: casa.name.trim() || "la casa", cambios });
+      const adoptar = (libroMio: ProfileDocument) => this.adoptRemoteDocument(mio, { ...libroMio, meta: { ...libroMio.meta, updatedAt: now() } });
+      let hechos = cambios;
+      if (!adoptar(document)) {
+        /* Uno que no se puede aplicar no frena a los demás: acto por acto. */
+        hechos = [];
+        for (const linkId of new Set(document.movements.filter((m, i) => m !== personal.movements[i]).map((m) => m.linkId))) {
+          const uno = alinearConLaCasa(this.documentOf(mio)!, { ...libro, movements: libro.movements.filter((m) => m.linkId === linkId) });
+          if (adoptar(uno.document)) hechos.push(...uno.cambios);
+        }
+        this.clearNotice();
+      }
+      if (hechos.length) out.push({ house: casa.name.trim() || "la casa", cambios: hechos });
     }
     return out;
   }
@@ -2903,7 +2923,10 @@ export class FlowStore {
       return null;
     }
     const t = now();
-    const nuevo = uid("p");
+    /* El mismo id si se hace en dos aparatos de la misma cuenta: con uno al azar
+       nacían dos casas y el libro personal apuntaba sólo a una. */
+    const derivado = `${id}-${mio}`;
+    const nuevo = derivado.length > 100 || registry.profiles.some((profile) => profile.id === derivado) ? uid("p") : derivado;
     const cambiar = <T,>(valor: T): T => {
       if (typeof valor === "string") return (valor === id ? nuevo : valor) as T;
       if (!valor || typeof valor !== "object") return valor;

@@ -456,6 +456,11 @@ Object.assign(D1RelayStore.prototype, {
       .bind(tokenHash, now).first());
   },
 
+  /** ¿Invitó alguna vez esta cuenta a ese espacio? Usadas y vencidas cuentan. */
+  async hasInvitedTo(ownerAccountId, profileId) {
+    return Boolean(await this.db.prepare("SELECT 1 AS si FROM account_invitations WHERE owner_account_id = ? AND profile_id = ? LIMIT 1").bind(ownerAccountId, profileId).first());
+  },
+
   /** Consume la invitación: sólo sirve una vez y sólo si no venció. */
   async consumeInvitation(tokenHash, now) {
     const marcado = await this.db.prepare("UPDATE account_invitations SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")

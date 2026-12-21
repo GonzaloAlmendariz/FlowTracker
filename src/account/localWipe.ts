@@ -70,3 +70,11 @@ export class CasaSoloAqui extends Error {
     this.name = "CasaSoloAqui";
   }
 }
+
+/** Salir de una casa con algo sin subir: después ya no hay cómo subirlo. */
+export class SalirSinSubir extends Error {
+  constructor() {
+    super("Lo último que anotaste todavía no subió, y si sales ahora la otra persona no lo verá. Revisa tu conexión e inténtalo otra vez.");
+    this.name = "SalirSinSubir";
+  }
+}
