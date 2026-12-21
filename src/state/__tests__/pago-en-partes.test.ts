@@ -4,6 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter } from "../../data/repository";
+import type { ProfileDocument } from "../../data/model";
+import { mergeDocuments } from "../../sync/merge";
 import { knownCashForecast, ruleState, upcomingDues } from "../../data/selectors";
 
 const HOY = "2026-11-08";
@@ -45,6 +47,30 @@ describe("un fijo pagado en partes", () => {
     pagar(70_000);
     expect(vence()).toEqual([]);
     expect(upcomingDues(doc(), "2026-12-04", 7).map((due) => [due.dueOn, due.amountMinor])).toEqual([["2026-12-05", 150_000]]);
+  });
+
+  /* Cada uno en su teléfono, sin haberse visto: el mismo libro, abierto dos veces. */
+  const enDosTelefonos = (uno: number | undefined, otro: number | undefined, partial?: boolean) => {
+    const a = abrir();
+    const base = structuredClone(a.doc());
+    const b = new FlowStore(new MemoryAdapter());
+    expect(b.replaceActive(base)).toBe(true);
+    const pagarEn = (store: FlowStore, amountMinor?: number) => store.postRecurrence({ ruleId: a.rule().id, date: "2026-11-05", amountMinor, partial });
+    expect([pagarEn(a.store, uno), pagarEn(b, otro)]).toEqual([true, true]);
+    const suyo = { ...b.getSnapshot().document, profileId: a.doc().profileId };
+    const [ida, vuelta] = [mergeDocuments(a.doc(), suyo), mergeDocuments(suyo, a.doc())];
+    const pagos = (d: ProfileDocument) => d.movements.filter((m) => m.deletedAt == null && m.date === "2026-11-05").map((m) => m.amountMinor).sort();
+    expect(pagos(ida)).toEqual(pagos(vuelta));
+    return { pagos: pagos(ida), vence: upcomingDues(ida, HOY, 7).map((due) => due.amountMinor) };
+  };
+
+  it("dos partes pagadas a la vez en dos teléfonos se suman, no se pisan", () => {
+    expect(enDosTelefonos(75_000, 50_000, true)).toEqual({ pagos: [50_000, 75_000], vence: [25_000] });
+    expect(enDosTelefonos(75_000, 75_000, true)).toEqual({ pagos: [75_000, 75_000], vence: [] });
+  });
+
+  it("el pago completo confirmado en los dos teléfonos cuenta una vez", () => {
+    expect(enDosTelefonos(undefined, undefined)).toEqual({ pagos: [150_000], vence: [] });
   });
 
   it("un solo Deshacer devuelve el pago y la fecha", () => {
