@@ -66,6 +66,10 @@ export interface Versioned {
   id: string;
   updatedAt: number;
   deletedAt?: number;
+  /** Cuándo se editó cada campo, para que dos personas que tocan campos
+   *  distintos del mismo registro no se pisen (`sync/camposMarcados.ts`). Lo
+   *  pone el store al guardar; nadie más lo escribe a mano. */
+  fieldUpdatedAt?: Record<string, number>;
 }
 
 // ---- ledger references ---------------------------------------------------------
@@ -574,6 +578,14 @@ export interface Profile {
    *  aparato → identificador en el libro. El sync lo aplica en la frontera;
    *  lo guardado aquí usa siempre los identificadores de este aparato. */
   personMap?: Record<string, string>;
+  /** Una casa de otra persona, a la que entraste por invitación: su correo.
+   *  Es lo que distingue «esta casa no es mía y el servidor dejó de dármela»
+   *  de «esta casa es mía y todavía no subió». */
+  sharedFrom?: string;
+  /** Ya no formas parte de esa casa (saliste, te quitaron o la borraron). Lo
+   *  anotado se puede mirar, pero no se escribe, no se sube y no cuenta en tu
+   *  libro. Volver a entrar lo quita. */
+  detachedAt?: number;
   currency: string; // base/display currency
   locale: string;
   createdAt: number;

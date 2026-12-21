@@ -7,6 +7,7 @@
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
 import { normalizeTags } from "../data/model";
+import { houseOf } from "../data/ownership";
 import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthKeyOf, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
@@ -604,7 +605,7 @@ export interface OwnHousehold { id: string; name: string; members: { id: string;
 export const householdOf = (registry: Registry): OwnHousehold | undefined => {
   const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
   if (active?.kind !== "personal") return undefined;
-  const shared = registry.profiles.find((profile) => profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(active.id));
+  const shared = houseOf(registry, active.id);
   if (!shared) return undefined;
   return {
     id: shared.id,

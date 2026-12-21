@@ -110,7 +110,7 @@ export function AccountSettings() {
           <h3>Espacios compartidos</h3>
           {(estado.houses ?? []).map((casa) => (
             <div key={casa.profileId} className="account-house">
-              <p><strong>{nombreDe(casa.profileId)}</strong>{casa.owned ? " · tuyo" : " · te invitaron"}</p>
+              <p><strong>{nombreDe(casa.profileId)}</strong>{casa.owned ? ", creada por ti" : ", te invitaron"}</p>
               {casa.owned ? (
                 casa.members.length === 0 ? <p className="account-note">Nadie más entró con invitación.</p> : (
                   <ul>
@@ -119,12 +119,13 @@ export function AccountSettings() {
                       return (
                         <li key={m.id}>
                           <span>{m.name}{m.email ? ` · ${m.email}` : ""}</span>
+                          {confirmando === clave && <p className="account-note">Conserva en su aparato lo anotado hasta hoy, pero no verá nada nuevo ni podrá escribir. Puedes volver a invitar a {m.name} cuando quieras.</p>}
                           {confirmando === clave ? (
                             <span className="panel-actions">
                               <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
                                 await account.removeHouseMember(casa.profileId, m.id);
                                 setConfirmando(null);
-                                setAviso(`${m.name} ya no ve ni escribe en ${nombreDe(casa.profileId)}.`);
+                                setAviso(`${m.name} ya no ve ni escribe en ${nombreDe(casa.profileId)}. Para que vuelva, envía otra invitación desde Ajustes › Perfiles.`);
                               })}>Sí, quitar</button>
                               <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
                             </span>
@@ -138,7 +139,7 @@ export function AccountSettings() {
                 )
               ) : confirmando === `salir:${casa.profileId}` ? (
                 <div className="panel-actions">
-                  <p className="account-note">Dejarás de ver lo que se anote ahí. Lo que ya está en este aparato se queda.</p>
+                  <p className="account-note">Dejarás de ver lo que se anote ahí y ya no podrás cambiar nada. Lo que ya está en este aparato se queda para mirarlo.</p>
                   <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
                     await account.leaveHouse(casa.profileId);
                     setConfirmando(null);

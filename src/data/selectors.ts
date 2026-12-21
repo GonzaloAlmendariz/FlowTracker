@@ -1384,7 +1384,10 @@ export const householdCommonAccountId = (doc: ProfileDocument, members: string[]
   // The cash box also lists every member as a holder, so without this it would be
   // picked as the joint account on day one — and every settlement would be aimed at
   // the one account that must always read zero.
-  const candidates = doc.accounts.filter(isLive).filter((account) => account.liquidity !== "caja");
+  /* Por identificador y no por el orden de la lista: tras juntar lo de dos
+     teléfonos el orden no es el mismo, y cada uno elegía una cuenta común
+     distinta cuando hay más de una. */
+  const candidates = doc.accounts.filter(isLive).filter((account) => account.liquidity !== "caja").sort((a, b) => (a.id < b.id ? -1 : 1));
   const shared = (account: typeof candidates[number]) => members.filter((member) => (account.holderProfileIds ?? []).includes(member)).length;
   const full = candidates.find((account) => shared(account) === members.length);
   if (full) return full.id;

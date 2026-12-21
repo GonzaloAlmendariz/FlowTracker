@@ -482,7 +482,10 @@ describe("store integrity guards", () => {
     expect(s.getSnapshot().document.savingsGoals[0]).toMatchObject({ ownerProfileId: current.profileId, participantProfileIds: [current.profileId] });
   });
 
-  it("rejects a remote merge that would introduce invalid aggregate refunds", () => {
+  /* Antes se rechazaba el libro ENTERO: si las dos personas de la casa anotaban
+     la misma devolución a la vez, ese aparato no volvía a sincronizar. Ahora
+     entra todo lo demás y se retira la que no cabe. */
+  it("does not let a remote refund that exceeds the original stay alive", () => {
     const s = freshStore();
     expect(s.addMovement(expenseInput(10_000))).toBe(true);
     const originalId = s.getSnapshot().document.movements[0].id;
@@ -491,8 +494,10 @@ describe("store integrity guards", () => {
     const remoteRefund = { ...current.movements[0], id: "remote-refund", amountMinor: 5_000, updatedAt: Date.now() + 10_000 };
     const remote = { ...current, movements: [remoteRefund, ...current.movements], meta: { ...current.meta, updatedAt: Date.now() + 10_000 } };
 
-    expect(s.mergeRemote(remote)).toBe(false);
-    expect(s.getSnapshot().document.movements.some((movement) => movement.id === "remote-refund")).toBe(false);
+    expect(s.mergeRemote(remote)).toBe(true);
+    const refunds = s.getSnapshot().document.movements.filter((movement) => movement.kind === "expense" && movement.refundOf === originalId && movement.deletedAt == null);
+    expect(refunds.reduce((sum, movement) => sum + movement.amountMinor, 0)).toBeLessThanOrEqual(10_000);
+    expect(refunds).toHaveLength(1);
   });
 
   it("rejects corrupt prospective documents across ledger, goal, allocation, and recurrence references", () => {
