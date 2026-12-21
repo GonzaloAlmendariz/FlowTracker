@@ -32,7 +32,7 @@ import type { BuzonSnapshot } from "../account/buzon";
 const TOPE_VENCIDAS = 3;
 const TOPE_FIJOS = 3;
 
-export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revisar, atajos }: {
+export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revisar, atajos, atajosEnOtroPerfil }: {
   doc: ProfileDocument;
   /** Inicio › Por revisar: lo registrado con el formulario corto y lo sin
    *  registrar de un punto de partida. Vive aquí, en la misma región, para
@@ -46,6 +46,9 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
   /** Lo que dejaron los atajos del iPhone (ADR-0012), con las categorías del
    *  libro para elegir. Sólo con perfil personal y sesión de cuenta. */
   atajos?: { estado: BuzonSnapshot; categories: DisplayCategory[]; onNotify?: (message: string, undoable?: boolean) => void };
+  /** Desde el perfil de la casa: cuántos gastos del iPhone esperan en el
+   *  personal, donde se anotan, y cómo ir allá. */
+  atajosEnOtroPerfil?: { cantidad: number; onIr: () => void };
   /** La casa no retoma desde un saldo (ver `store.retakeFrom`). */
   canRetake?: boolean;
   onNavigate: (route: RouteId, tab?: string) => void;
@@ -72,7 +75,8 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
   const nGastos = hayGasto ? upcomingDues(doc, today, 0, 3, "expense").filter((due) => due.overdue || due.daysAway <= 0).length : 0;
   const nIngresos = hayIngreso ? upcomingDues(doc, today, 0, 3, "income").filter((due) => due.overdue || due.daysAway <= 0).length : 0;
   const hayAtajos = (atajos?.estado.items.length ?? 0) > 0;
-  if (!pausa && !hayGasto && !hayIngreso && vencidas.length === 0 && porCobrar.length === 0 && !hayRevisar && !hayAtajos) return null;
+  const enOtroPerfil = atajosEnOtroPerfil && atajosEnOtroPerfil.cantidad > 0 ? atajosEnOtroPerfil : undefined;
+  if (!pausa && !hayGasto && !hayIngreso && vencidas.length === 0 && porCobrar.length === 0 && !hayRevisar && !hayAtajos && !enOtroPerfil) return null;
 
   /* 2026-12-12, Gonzalo en 3.1.0: «se ve tan mal y acumulado». Era una pila
      de tarjetas sueltas: el aviso de retomar, una tarjeta por cada estado de
@@ -81,7 +85,7 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
      que dicen el motivo una sola vez, con «Ver las N» pasadas tres filas. */
   /* Una tarjeta con deuda en soles y en dólares es UNA fila con los dos montos. */
   const tarjetasVencidas = juntarMonedasDeTarjeta(vencidas);
-  const total = nGastos + nIngresos + tarjetasVencidas.length + (porCobrar.length ? 1 : 0);
+  const total = nGastos + nIngresos + tarjetasVencidas.length + (porCobrar.length ? 1 : 0) + (enOtroPerfil ? 1 : 0);
   const visibles = verTodas ? tarjetasVencidas : tarjetasVencidas.slice(0, TOPE_VENCIDAS);
   const monedasVencidas = new Map<string, number>();
   for (const payment of vencidas) monedasVencidas.set(payment.currency, (monedasVencidas.get(payment.currency) ?? 0) + payment.amountMinor);
@@ -133,6 +137,19 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
                   {verTodas ? "Ver menos" : `Ver las ${tarjetasVencidas.length}`}
                 </button>
               )}
+            </section>
+          )}
+          {enOtroPerfil && (
+            <section className="por-resolver-group" aria-label="Gastos del iPhone">
+              <ul className="por-resolver-rows">
+                <li>
+                  <button type="button" onClick={enOtroPerfil.onIr}>
+                    <span>Gastos del iPhone<small>{enOtroPerfil.cantidad === 1 ? "Espera" : "Esperan"} en tu perfil personal. Toca para ir y anotarlos.</small></span>
+                    <b>{enOtroPerfil.cantidad}</b>
+                    <IconOpen size={13} aria-hidden="true" />
+                  </button>
+                </li>
+              </ul>
             </section>
           )}
           {porCobrar.length > 0 && (

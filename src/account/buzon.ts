@@ -211,15 +211,31 @@ export async function subirCategoriasDelAtajo(doc: ProfileDocument, { forzar = f
   try { localStorage.setItem(CLAVE_CATEGORIAS, texto); } catch { /* sin almacenamiento */ }
 }
 
-/** Inicio: trae el buzón y mantiene al día la lista del atajo. Sólo con un
- *  perfil personal: el gasto de una tarjeta o un Yape es de alguien. */
+/** El número del ícono de FlowTracker en la pantalla de inicio: cuántos
+ *  gastos del iPhone esperan. iOS lo muestra en una web instalada desde la
+ *  versión 16.4; donde no existe, no pasa nada. */
+function ponerNumeroEnElIcono(n: number): void {
+  const nav = (typeof navigator === "undefined" ? undefined : navigator) as (Navigator & {
+    setAppBadge?: (n?: number) => Promise<void>;
+    clearAppBadge?: () => Promise<void>;
+  }) | undefined;
+  if (!nav?.setAppBadge || !nav.clearAppBadge) return;
+  void (n > 0 ? nav.setAppBadge(n) : nav.clearAppBadge()).catch(() => { /* sin permiso: nada */ });
+}
+
+/** Inicio: trae el buzón y mantiene al día la lista del atajo. El buzón es de
+ *  la cuenta, no del perfil: se trae también desde el perfil de la casa, para
+ *  poder avisar ahí que hay gastos esperando en el personal. La lista de un
+ *  toque del atajo sólo se sube desde un perfil personal, porque el gasto de
+ *  una tarjeta o un Yape es de alguien. */
 export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): BuzonSnapshot {
   const estado = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
   const snapshot = useSyncExternalStore(buzon.subscribe, buzon.getSnapshot, buzon.getSnapshot);
-  const listo = estado.phase === "ready" && personal;
+  const conCuenta = estado.phase === "ready";
+  const listo = conCuenta && personal;
 
   useEffect(() => {
-    if (!listo) return;
+    if (!conCuenta) return;
     void buzon.refresh();
     const alVolver = () => { if (document.visibilityState === "visible") void buzon.refresh(); };
     /* Al volver la señal: lo que se mandó desde el iPhone mientras no había
@@ -231,7 +247,10 @@ export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): Buzon
       document.removeEventListener("visibilitychange", alVolver);
       window.removeEventListener("online", alConectar);
     };
-  }, [listo, estado.lastSyncedAt]);
+  }, [conCuenta, estado.lastSyncedAt]);
+
+  const pendientes = conCuenta ? snapshot.items.length : 0;
+  useEffect(() => { ponerNumeroEnElIcono(pendientes); }, [pendientes]);
 
   useEffect(() => {
     if (!listo) return;
@@ -241,5 +260,5 @@ export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): Buzon
     return () => clearTimeout(t);
   }, [listo, doc]);
 
-  return listo ? snapshot : { items: [], ocupados: snapshot.ocupados };
+  return conCuenta ? snapshot : { items: [], ocupados: snapshot.ocupados };
 }

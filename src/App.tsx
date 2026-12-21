@@ -963,6 +963,9 @@ export default function App() {
   /* El buzón de Atajos (ADR-0012): lo que dejó un atajo del iPhone, en
      Inicio. También es un hook: va antes de los `return` tempranos. */
   const buzonDeAtajos = useBuzonDeAtajos(doc, activeProfile?.kind !== "shared");
+  /* Los gastos del iPhone se anotan en el perfil personal: desde la casa, Inicio
+     sólo avisa que esperan allá y lleva con un toque. */
+  const perfilPersonalId = snapshot.registry.profiles.find((profile) => profile.kind !== "shared")?.id;
 
   if (personalSyncState.role === "phone-capture" || labHash.startsWith("#captura")) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -1246,6 +1249,10 @@ export default function App() {
                   onEdit: (movementId) => { const tx = transactions.find((candidate) => candidate.id === movementId); if (tx) editMovement(tx); },
                   onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
                 }}
+                atajosEnOtroPerfil={isSharedProfile && buzonDeAtajos.items.length > 0 && perfilPersonalId ? {
+                  cantidad: buzonDeAtajos.items.length,
+                  onIr: () => { if (!store.switchProfile(perfilPersonalId)) setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo abrir tu perfil personal.", tone: "error" }); }
+                } : undefined}
                 atajos={isSharedProfile ? undefined : {
                   estado: buzonDeAtajos,
                   categories,
