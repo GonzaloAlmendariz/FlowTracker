@@ -8,6 +8,7 @@ import { validateDocumentIntegrity } from "../../data/validate";
 import { cardViews } from "../views";
 import { CardPayForm } from "../../components/CardPayForm";
 import { CardDaysForm } from "../../components/CardDaysForm";
+import { FinancialCalendar } from "../../components/OverviewCalendar";
 import { account, card, emptyDoc, expense, ref } from "../../data/__tests__/helpers";
 
 const doc = (s: FlowStore) => s.getSnapshot().document;
@@ -53,6 +54,24 @@ describe("cambiar los días", () => {
     s.setCardCycle("visa", { closingDay: 31, dueDay: 25, fromMonth: "2026-10" });
     const visa = doc(s).creditCards[0]!;
     expect(["2026-05-01", "2026-06-01", "2026-09-01", "2026-10-01", "2026-11-01"].map((date) => cardCloseOf(visa, date))).toEqual(["2026-05-15", "2026-06-20", "2026-09-20", "2026-10-31", "2026-11-30"]);
+  });
+  it("si el estado nuevo se paga antes que el anterior, la próxima fecha es la más cercana", () => {
+    const s = preparado([]);
+    s.addMovement(compra(s, 10_000, "2026-10-10")); // cierra el 20 oct y se paga el 15 nov
+    s.setCardCycle("visa", { closingDay: 20, dueDay: 15 });
+    s.addMovement(compra(s, 5_000, "2026-11-03")); // con los días nuevos cierra el 5 nov y se paga el 10
+    s.setCardCycle("visa", { closingDay: 5, dueDay: 10, fromMonth: "2026-11" });
+    expect(nextDueDate(doc(s), "visa", "2026-11-01")).toBe("2026-11-10");
+    expect(nextDueDate(doc(s), "visa", "2026-11-11")).toBe("2026-11-15");
+    // El 12 nov sólo venció lo del estado nuevo.
+    expect(overdueStatement(doc(s), "visa", "2026-11-12")).toMatchObject({ dueOn: "2026-11-10", amountMinor: 5_000 });
+    expect(overdueStatement(doc(s), "visa", "2026-11-16")).toMatchObject({ amountMinor: 15_000 });
+  });
+  it("el calendario marca el pago del estado que toca, no el día nuevo", () => {
+    const visa = card("visa", { closingDay: 20, dueDay: 8, pastCycles: [{ until: "2026-10", closingDay: 15, dueDay: 5 }] });
+    const html = renderToStaticMarkup(<FinancialCalendar expanded monthKey="2026-11" doc={emptyDoc({ creditCards: [visa] })} />);
+    const marcas = [...html.matchAll(/ov-cal-num">(\d+)<\/span><\/span><span class="ov-cal-event[^>]*>(Paga|Cierra)/g)].map((match) => `${match[2]} ${match[1]}`);
+    expect(marcas).toEqual(["Paga 5", "Cierra 20"]);
   });
   it("no acepta un día que no existe", () => {
     const s = preparado();
