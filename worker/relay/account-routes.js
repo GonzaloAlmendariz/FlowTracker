@@ -21,6 +21,7 @@ import {
   derivePassword, emailIsValid, hashToken, newReset, newSession, newVerification,
   normalizeEmail, passwordIsValid, passwordMatches, verificationMatches
 } from "./accounts.js";
+import { handleCaptureAccountRoute } from "./capture.js";
 import { sendAccountExistsEmail, sendInvitationEmail, sendResetEmail, sendVerificationEmail } from "./mail.js";
 
 const fallo = (status, code, message) => Object.assign(new Error(message), { status, code });
@@ -632,6 +633,9 @@ async function salirDeCasa(request, env, store, profileId) {
 
 export async function handleAccountRoute(request, env, store, parts) {
   if (parts[0] !== "accounts") return null;
+  /* El buzón de Atajos (ADR-0012): la clave y lo que llegó, vistos desde la cuenta. */
+  const delBuzon = await handleCaptureAccountRoute(request, env, store, parts, sesionDe);
+  if (delBuzon) return delBuzon;
   const m = request.method;
   if (m === "POST" && parts[1] === "register" && parts.length === 2) return await registrar(request, env, store);
   if (m === "POST" && parts[1] === "login" && parts.length === 2) return await entrar(request, env, store);

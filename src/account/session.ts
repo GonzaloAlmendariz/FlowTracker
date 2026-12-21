@@ -469,3 +469,22 @@ export function mergeRemoteIntoLocal(
   }
   return salida;
 }
+
+// ---- el buzón de Atajos (ADR-0012) -----------------------------------------------
+
+/** Lo que se sabe de la clave del buzón de esta cuenta. */
+export interface EstadoBuzon { active: boolean; createdAt?: number; lastUsedAt?: number | null; categories?: string[] }
+
+/** La dirección a la que el atajo manda los gastos. En la app de escritorio
+ *  es la web publicada, la misma que usan los enlaces de invitación. */
+export const direccionDelBuzon = (): string => `${origenDeEnlaces()}/api/sync/v1/capture`;
+
+export const captureKeyStatus = (token: string) => pedir<EstadoBuzon>("/capture-key", {}, token);
+export const createCaptureKey = (token: string) => pedir<{ key: string; createdAt: number }>("/capture-key", { method: "POST" }, token);
+/* POST «…/delete» y no DELETE: la app de escritorio sólo lleva GET y POST. */
+export const deleteCaptureKey = (token: string) => pedir<void>("/capture-key/delete", { method: "POST" }, token);
+export const setCaptureCategories = (token: string, categories: string[]) =>
+  pedir<void>("/capture-key/categories", { method: "POST", body: JSON.stringify({ categories }) }, token);
+export const fetchCaptures = (token: string) => pedir<unknown>("/captures", {}, token);
+export const discardCapture = (token: string, id: string) =>
+  pedir<void>(`/captures/${encodeURIComponent(id)}/delete`, { method: "POST" }, token);
