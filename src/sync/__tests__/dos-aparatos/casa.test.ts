@@ -223,8 +223,10 @@ describe("sin señal", () => {
     expect(gastos(documento(a)).map((m) => m.note)).toEqual(["pan"]);
     const otro = await banco.otroAparatoDe(g);
     expect(otro.store.getSnapshot().registry.profiles.map((p) => p.name)).not.toContain("Viaje");
-    // En cuanto entra, sube completo.
+    // En cuanto entra —se achicó, o cambió algo—, sube completo.
     vi.stubGlobal("fetch", pedirDeVerdad);
+    await abrir(g, viaje);
+    await banco.en(g, () => { expect(g.store.upsertAccount({ name: "Efectivo del viaje", currency: "PEN", kind: "cash", openingBalanceMinor: 0, openingAsOf: "2026-12-01" })).toBe(true); });
     await banco.sincronizar(g, otro);
     expect(fase(g)).toBe("ready");
     expect(otro.store.getSnapshot().registry.profiles.map((p) => p.name)).toContain("Viaje");
