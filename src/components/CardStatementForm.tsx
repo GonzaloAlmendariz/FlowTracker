@@ -9,7 +9,7 @@ import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { addDays, compareISO, todayISO } from "../data/dates";
 import { withDate } from "../data/format";
-import { cardDueForClose, cardLastClose, cardStatementOf, statementTotalAt } from "../data/selectors";
+import { cardDueForClose, cardLastClose, cardStatementOf, statementGap, statementTotalAt } from "../data/selectors";
 import { dateLabel } from "../state/display";
 import { store } from "../state/useStore";
 import type { CardView } from "../state/views";
@@ -61,8 +61,8 @@ export function CardStatementForm({ doc, card, onDone }: { doc: ProfileDocument;
     const rawMinimum = draft.minimums[lane.currency]?.trim() ?? "";
     const minimumMinor = rawMinimum ? parseMoneyToMinor(rawMinimum, lane.currency) : undefined;
     const computed = statementTotalAt(doc, card.id, closeOn, lane.currency);
-    const computedMinor = computed == null ? undefined : Math.max(0, computed - ownDifference(lane.currency));
-    return { currency: lane.currency, totalMinor, minimumMinor, computedMinor, gapMinor: totalMinor != null && computedMinor != null ? totalMinor - computedMinor : 0 };
+    const computedMinor = computed == null ? undefined : computed - ownDifference(lane.currency);
+    return { currency: lane.currency, totalMinor, minimumMinor, computedMinor, gapMinor: totalMinor != null && computedMinor != null ? statementGap(totalMinor, computedMinor) : 0 };
   });
   const over = lanes.filter((lane) => lane.gapMinor > 0);
   const under = lanes.filter((lane) => lane.gapMinor < 0);
@@ -94,7 +94,7 @@ export function CardStatementForm({ doc, card, onDone }: { doc: ProfileDocument;
       {lanes.map((lane) => (
         <Fragment key={lane.currency}>
           <label className="field"><span>Pago total del mes · {lane.currency}</span><span className="input-affix"><b>{simboloDeMoneda(lane.currency)}</b><input inputMode="decimal" autoComplete="off" value={draft.totals[lane.currency] ?? ""} onChange={(event) => change("totals", lane.currency, event.target.value)} placeholder="0.00" aria-invalid={Boolean(error) && lane.totalMinor == null} /></span>
-            {lane.computedMinor != null && <small className="field-hint">La app calcula {formatMoney(lane.computedMinor, lane.currency)}</small>}</label>
+            {lane.computedMinor != null && <small className="field-hint">{lane.computedMinor < 0 ? `La app calcula ${formatMoney(-lane.computedMinor, lane.currency)} a tu favor` : `La app calcula ${formatMoney(lane.computedMinor, lane.currency)}`}</small>}</label>
           <label className="field"><span>Pago mínimo · {lane.currency}</span><span className="input-affix"><b>{simboloDeMoneda(lane.currency)}</b><input inputMode="decimal" autoComplete="off" value={draft.minimums[lane.currency] ?? ""} onChange={(event) => change("minimums", lane.currency, event.target.value)} placeholder="0.00" aria-invalid={Boolean(error) && lane.minimumMinor === null} /></span></label>
         </Fragment>
       ))}
