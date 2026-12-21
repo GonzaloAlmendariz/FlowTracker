@@ -23,10 +23,10 @@ export const movementsCsv = (transactions: readonly DisplayTx[], categories: rea
     transaction.date,
     transaction.description,
     nombreDelTipo(transaction),
-    categories.find((category) => category.id === transaction.categoryId)?.name ?? "Otros",
+    categories.find((category) => category.id === transaction.categoryId)?.name ?? (transaction.householdLabel ? `Para la casa: ${transaction.householdLabel}` : transaction.categoryName ?? "Otros"),
     nombreDelComportamiento(transaction.behavior),
     transaction.currency,
-    (transaction.type === "expense" ? expenseEffect(transaction) : transaction.amount).toFixed(2)
+    expenseEffect(transaction).toFixed(2)
   ]);
   return [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
 };

@@ -17,12 +17,12 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { RollingMoney } from "./RollingMoney";
 import { addMonths, financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import { formatMoney, NO_FIGURE } from "../data/money";
-import { monthLabelShort } from "../data/format";
+import { monthLabelLong, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { accountBalance, cardDebtTrend, suggestedPaymentAccount } from "../data/selectors";
 import { store } from "../state/useStore";
 import { householdOf } from "../state/display";
-import { categoryReading, debtReading, juntarMonedasDeTarjeta, upcomingPayments, type ReadingScope } from "../data/readings";
+import { debtReading, juntarMonedasDeTarjeta, upcomingPayments } from "../data/readings";
 import { accountViews, cardViews } from "../state/views";
 import type { DisplayCategory } from "../state/display";
 import type { RouteId } from "../navigation";
@@ -33,6 +33,7 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { DebtBands, PaymentRow, issuerMonogram, type IssuerBadgeProps } from "./TaskPrimitives";
 import type { UpcomingPayment } from "../data/readings";
 import { paydayOutlook } from "../data/outlook";
+import { accountFlow } from "../data/accountFlow";
 import { savingsRoom } from "../data/savingsRoom";
 import { SavingsRoomPanel } from "./SavingsRoom";
 import type { KnownCashEvent } from "../data/selectors";
@@ -178,7 +179,6 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   const accounts = useMemo(() => accountViews(doc), [doc]);
   const card = key.startsWith("card:") ? cards.find((c) => c.id === key.slice(5)) : undefined;
   const acct = key.startsWith("account:") ? accounts.find((a) => a.id === key.slice(8)) : undefined;
-  const scope: ReadingScope | undefined = card ? { cardId: card.id } : acct ? { accountId: acct.id } : undefined;
 
   /* Las cifras de cabecera leen con el mismo lente que las lecturas de abajo
      y que el Calendario: con «Todo en PEN», los dólares entran convertidos y
@@ -220,8 +220,6 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
     };
   }, [doc, today]);
   const savings = useMemo(() => (outlook ? savingsRoom(doc, outlook) : null), [doc, outlook]);
-  const spend = categoryReading(doc, monthKey, "expense", BASE, today, scope);
-  const earn = categoryReading(doc, monthKey, "income", BASE, today, scope);
 
   let body: ReactNode;
   if (card) {
@@ -261,8 +259,16 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   } else if (acct) {
     const trend = monthEnds(today, 6, doc.preferences.startDayOfMonth ?? 1).filter((m) => m.asOf >= acct.openingAsOf).map((m) => ({ label: m.label, minor: accountBalance(doc, acct.id, m.asOf) }));
     const change = changeSentence(trend, acct.currency, "Tu saldo", true);
-    const inMinor = earn.totalMinor;
-    const outMinor = spend.totalMinor;
+    const cycle = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
+    const { inMinor, outMinor, transferInMinor, transferOutMinor } = accountFlow(doc, acct.id, cycle, today);
+    const money = (minor: number) => formatMoney(minor, acct.currency);
+    const current = monthKey === financialMonthKeyOf(today, doc.preferences.startDayOfMonth ?? 1);
+    /* Lo que no es ingreso ni gasto se dice aparte: sin eso, «Salió S/ 5,000»
+       parece gasto y no coincide con la cifra de abajo. */
+    const moved = [
+      transferInMinor > 0 && `${money(transferInMinor)} de lo que entró`,
+      transferOutMinor > 0 && `${money(transferOutMinor)} de lo que salió`
+    ].filter(Boolean).join(" y ");
     const flowMax = Math.max(1, inMinor, outMinor);
     body = (
       <>
@@ -274,13 +280,14 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
           </div>
         </section>
         <DomainPanel className="summary-flow">
-          <PanelHeading title="Este ciclo" />
+          <PanelHeading title={current ? "Este ciclo mensual" : `Ciclo mensual de ${monthLabelLong(monthKey)}`} />
           <div className="panel-body">
-            <p className="detail-conclusion">{inMinor === 0 && outMinor === 0 ? "Sin movimientos en esta cuenta durante el ciclo." : `Ingresos: ${formatMoney(inMinor, BASE)}; salidas: ${formatMoney(outMinor, BASE)}.`}</p>
+            <p className="detail-conclusion">{inMinor === 0 && outMinor === 0 ? "Sin movimientos en esta cuenta durante el ciclo." : `Entraron ${money(inMinor)} y salieron ${money(outMinor)}.`}</p>
             <div className="flow-bars">
-              <div><span>Ingresos</span><span className="flow-bar"><span className="is-in" style={{ width: `${(inMinor / flowMax) * 100}%` }} /></span><strong>{inMinor ? formatMoney(inMinor, BASE) : NO_FIGURE}</strong></div>
-              <div><span>Salidas</span><span className="flow-bar"><span className="is-out" style={{ width: `${(outMinor / flowMax) * 100}%` }} /></span><strong>{outMinor ? formatMoney(outMinor, BASE) : NO_FIGURE}</strong></div>
+              <div><span>Entró</span><span className="flow-bar"><span className="is-in" style={{ width: `${(inMinor / flowMax) * 100}%` }} /></span><strong>{inMinor ? money(inMinor) : NO_FIGURE}</strong></div>
+              <div><span>Salió</span><span className="flow-bar"><span className="is-out" style={{ width: `${(outMinor / flowMax) * 100}%` }} /></span><strong>{outMinor ? money(outMinor) : NO_FIGURE}</strong></div>
             </div>
+            {moved && <p className="chart-note">{moved} es dinero que cambió de lugar: pagos de tarjeta, metas u otras cuentas. No cuenta como ingreso ni gasto.</p>}
           </div>
         </DomainPanel>
         <DomainPanel className="summary-trend">

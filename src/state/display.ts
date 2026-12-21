@@ -9,6 +9,7 @@ import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, Incom
 import { normalizeTags } from "../data/model";
 import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthKeyOf, financialMonthToDate, todayISO } from "../data/dates";
+import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
 import type { MovementInput } from "../data/validate";
 
@@ -191,6 +192,13 @@ export const displayCategories = (doc: ProfileDocument): DisplayCategory[] => [
     .map(toDisplayCategory)
 ];
 
+/** Para LEER lo ya registrado: también las retiradas. Un gasto de una categoría
+ *  archivada salía como «Otros» o «Categoría» en Análisis. */
+export const displayCategoriesForReading = (doc: ProfileDocument): DisplayCategory[] => [
+  ...doc.incomeSources.map(sourceToDisplayCategory),
+  ...doc.categories.map((category) => category.id === HOUSE_SPEND_CATEGORY_ID ? { ...toDisplayCategory(category), color: colorVar("housing") } : toDisplayCategory(category))
+];
+
 export const displayCategoryGroups = (doc: ProfileDocument): DisplayCategoryGroup[] => doc.categoryGroups
   .filter(liveVisible)
   .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
@@ -211,13 +219,33 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
       /* Y el ABONO a la casa: sale de tu cuenta hacia el libro compartido y se
          cuenta como gasto tuyo (2026-09-26), así que tiene que verse aquí. */
       const abono = !m.forHousehold && m.from.kind === "account" && m.from.profileId == null
-        && m.to.profileId != null && m.to.profileId !== doc.profileId;
+        && m.to.profileId != null && m.to.profileId !== doc.profileId
+        /* En el libro de la CASA la otra punta es una persona: devolverle lo que
+           adelantó no es otro gasto. Salía como «Abono a la casa» y se sumaba
+           encima del gasto que ya estaba en la lista. */
+        && m.to.id !== m.to.profileId;
+      /* Y lo que la casa te DEVOLVIÓ: entra a tu cuenta y baja lo que pusiste.
+         No estaba en ninguna lista, así que Movimientos decía un gasto mayor
+         que Análisis y la plata aparecía en la cuenta sin explicación. En el
+         libro de la casa la otra punta es una persona (`id` = su perfil) y eso
+         es un aporte: no entra aquí. */
+      const devuelto = !m.forHousehold && m.to.kind === "account" && (m.to.profileId == null || m.to.profileId === doc.profileId)
+        && m.from.profileId != null && m.from.profileId !== doc.profileId && m.from.id !== m.from.profileId;
+      if (devuelto) {
+        const movementCur = ledgerCurrency(doc, m.to) ?? CUR;
+        out.push({
+          id: m.id, description: m.note ?? "La casa te devolvió", amount: toMajor(m.amountToMinor ?? m.amountMinor, movementCur), currency: movementCur,
+          type: "household", refund: true, categoryId: "", date: m.date, note: m.note, accountId: m.to.id,
+          paymentLabel: accName.get(m.to.id), householdLabel: "Devolución", householdEmoji: "🏦"
+        });
+        continue;
+      }
       if (!m.forHousehold && !abono) continue;
       if (abono || !m.forHousehold) {
         const movementCur = ledgerCurrency(doc, m.from) ?? CUR;
         out.push({
           id: m.id, description: m.note ?? "Abono a la casa", amount: toMajor(m.amountMinor, movementCur), currency: movementCur,
-          type: "household", categoryId: "", date: m.date, note: m.note,
+          type: "household", categoryId: "", date: m.date, note: m.note, accountId: m.from.id,
           paymentLabel: accName.get(m.from.id), householdLabel: "Abono", householdEmoji: "🏦"
         });
         continue;
@@ -232,6 +260,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
         categoryId: "",
         date: m.date,
         note: m.note,
+        accountId: m.from.kind === "account" ? m.from.id : undefined,
         paymentLabel: m.from.kind === "account" ? accName.get(m.from.id) : undefined,
         householdLabel: m.forHousehold.categoryLabel,
         householdEmoji: m.forHousehold.categoryEmoji,
@@ -664,4 +693,15 @@ export const filaDeReparto = (categoryId: string, amount: string): FilaDeReparto
 export const hayAlgoEscrito = (inicial: { description?: string; amount?: number } | null | undefined, actual: { description: string; amount: string }): boolean => {
   if (!inicial) return actual.description.trim() !== "" || actual.amount.trim() !== "";
   return actual.description.trim() !== (inicial.description ?? "").trim() || actual.amount.trim() !== (inicial.amount != null ? String(inicial.amount) : "");
+};
+
+/** ¿Este movimiento suma en la cifra de esta categoría? También por su parte de
+ *  un gasto dividido y, en tu libro, por lo que pusiste para la casa, que se
+ *  lee en una sola línea (data/houseSpending). Así la lista que abre una
+ *  categoría es la que explica su cifra. */
+export const countsInCategory = (tx: DisplayTx, categoryId: string, kind: "income" | "expense", shared = false): boolean => {
+  if (kind === "income") return tx.type === "income" && tx.categoryId === categoryId;
+  if (tx.type === "income") return false;
+  if (!shared && (tx.type === "household" || tx.householdLabel)) return categoryId === HOUSE_SPEND_CATEGORY_ID;
+  return tx.splits?.length ? tx.splits.some((part) => part.categoryId === categoryId) : tx.categoryId === categoryId;
 };

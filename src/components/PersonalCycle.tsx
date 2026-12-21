@@ -88,7 +88,7 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
           </p>
         )}
         {view.path.length > 0 && (
-          <MoneyPath view={view} house={house} onDeclare={setDeclaring} onTakeOut={setTakingOut} />
+          <MoneyPath view={view} onlyOneCurrency={Boolean(doc?.accounts.some((account) => account.deletedAt == null && !account.archived && account.currency !== view.currency))} house={house} onDeclare={setDeclaring} onTakeOut={setTakingOut} />
         )}
         {total > 0 && faltan === 0 && view.path.length === 0 && (
           <>
@@ -141,7 +141,7 @@ export function pathDateLabel(row: Pick<PathRow, "date" | "overdue" | "dueOn">, 
 /** «¿Cuánto me falta de verdad?» (Gonzalo, 2026-12-12). Lo que tienes hoy,
  *  y cada cosa con fecha hasta el día antes del sueldo, en orden, hasta el
  *  resultado. Es la misma cuenta que la cifra de arriba, escrita entera. */
-function MoneyPath({ view, house, onDeclare, onTakeOut }: { view: PersonalCycleView; house?: HomeHouseActions; onDeclare: (part: CuotaPart) => void; onTakeOut: (row: PathRow) => void }) {
+function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut }: { view: PersonalCycleView; /** Hay cuentas en otra moneda y aquí no entran: se dice, o la cifra no coincide con «En tus cuentas hoy». */ onlyOneCurrency?: boolean; house?: HomeHouseActions; onDeclare: (part: CuotaPart) => void; onTakeOut: (row: PathRow) => void }) {
   const m = (minor: number) => formatMoney(minor, view.currency);
   const end = view.path.reduce((sum, row) => sum + row.sign * row.amountMinor, view.openingMinor);
   return (
@@ -150,7 +150,7 @@ function MoneyPath({ view, house, onDeclare, onTakeOut }: { view: PersonalCycleV
       <ol aria-label="Tu plata hasta el sueldo">
         <li className="money-path-row is-start">
           <span className="money-path-date">Hoy</span>
-          <span className="money-path-label">Tienes en tus cuentas</span>
+          <span className="money-path-label">{onlyOneCurrency ? `Tienes en tus cuentas en ${view.currency === "PEN" ? "soles" : view.currency}` : "Tienes en tus cuentas"}</span>
           <b className="money-path-amount">{m(view.openingMinor)}</b>
         </li>
         {view.path.map((row) => (
