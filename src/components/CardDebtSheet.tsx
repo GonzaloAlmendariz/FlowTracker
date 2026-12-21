@@ -178,7 +178,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
     const rows: Row[] = history.map((entry) => ({
       id: entry.id,
       date: entry.date,
-      label: `${entry.type === "refund" ? "Devolución · " : ""}${entry.label}${entry.installments ? ` · en ${entry.installments} cuotas` : ""}`,
+      label: `${entry.type === "refund" && !/^devoluci[oó]n/i.test(entry.label) ? "Devolución · " : ""}${entry.label}${entry.installments ? ` · en ${entry.installments} cuotas` : ""}`,
       amountMinor: entry.amountMinor,
       currency: entry.currency,
       out: entry.type === "purchase"

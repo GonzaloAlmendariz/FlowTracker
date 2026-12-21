@@ -487,6 +487,8 @@ export interface InstallmentPlanView {
    *  poder declararlas de la casa. Una compra registrada aquí no lo necesita:
    *  ésa ya se declara al registrarla. */
   openingPlan?: { cardId: string; planId: string };
+  /** La tarjeta, cuando es una compra propia registrada aquí: se puede corregir. */
+  editableOnCard?: string;
   /** Declarado gasto de la casa: el tipo de gasto, como lo llama la casa. */
   householdLabel?: string;
   /** El vínculo con el gasto en el libro de la casa, para leer tu parte. */
@@ -571,6 +573,7 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       interestFree: plan.interestMinor === 0,
       nextDueLabel: plan.nextDueMonth ? monthLabelOf(plan.nextDueMonth) : undefined,
       ...planDeApertura(doc, plan.movementId),
+      editableOnCard: doc.movements.some((m) => m.id === plan.movementId && m.kind === "expense" && !m.linkId && !m.advanceFor) ? plan.cardId : undefined,
       nextPaidOn: plan.nextPaidOn
     }))
   };
