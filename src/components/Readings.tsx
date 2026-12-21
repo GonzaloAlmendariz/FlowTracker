@@ -686,6 +686,8 @@ export function DebtReadings({ ctx }: { ctx: ReadingContext }) {
   const flow = monthlyCardFlow(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today).filter((p) => !anchors.length || p.month >= anchors[0]);
   const first = flow[0]?.totalDebtMinor ?? 0;
   const last = flow.at(-1)?.totalDebtMinor ?? 0;
+  // Una deuda que nació y se pagó entre los dos extremos también existió.
+  const peak = flow.reduce<(typeof flow)[number] | undefined>((top, p) => (!top || p.totalDebtMinor > top.totalDebtMinor ? p : top), undefined);
   const charges = flow.reduce((s, p) => s + p.chargesMinor, 0);
   const payments = flow.reduce((s, p) => s + p.paymentsMinor, 0);
   const cards = cardViews(ctx.doc, ctx.today);
@@ -694,7 +696,9 @@ export function DebtReadings({ ctx }: { ctx: ReadingContext }) {
   return (
     <div className="domain-view readings" id="credit-panel" role="tabpanel" aria-label="Evolución de la deuda">
       <Group ctx={ctx} title="Evolución de la deuda">
-        <ChartPanel className="reading-wide" title="Deuda total por ciclo mensual" periodo={periodoDeFilas(flow)} conclusion={!anchors.length || (first === 0 && last === 0) ? "No hay deuda registrada." : flow.length < 2 ? `Tu deuda es de ${m(last)}; registras desde ${flow[0] ? cycleName(flow[0].month) : "este ciclo"}, y desde el próximo ciclo se verá cómo cambia.` : last === first ? `Tu deuda está igual que en ${cycleName(flow[0].month)}: ${m(last)}.` : `Tu deuda ${last > first ? "subió" : "bajó"} ${m(Math.abs(last - first))} desde ${cycleName(flow[0].month)}; ${cierre} ${m(last)}.`}
+        <ChartPanel className="reading-wide" title="Deuda total por ciclo mensual" periodo={periodoDeFilas(flow)} conclusion={!anchors.length || !peak || peak.totalDebtMinor === 0 ? "No hay deuda registrada."
+          : first === 0 && last === 0 ? `${momento(ctx) === "pasado" ? `Al cierre de ${monthName(ctx.monthKey)} no debías nada` : "Hoy no debes nada"}; lo más alto fue ${m(peak.totalDebtMinor)}, en ${cycleName(peak.month)}.`
+          : flow.length < 2 ? `Tu deuda es de ${m(last)}; registras desde ${flow[0] ? cycleName(flow[0].month) : "este ciclo"}, y desde el próximo ciclo se verá cómo cambia.` : last === first ? `Tu deuda está igual que en ${cycleName(flow[0].month)}: ${m(last)}.` : `Tu deuda ${last > first ? "subió" : "bajó"} ${m(Math.abs(last - first))} desde ${cycleName(flow[0].month)}; ${cierre} ${m(last)}.`}
           note="Tarjetas y préstamos al cierre de cada ciclo; el ciclo actual termina hoy.">
           <AreaChart unit={ctx.unit} values={flow.map((p) => p.totalDebtMinor / 100)} labels={flow.map((p) => monthLabelShort(p.month))} label="Deuda total" color="var(--color-data-outflow)" curve="step" />
         </ChartPanel>
