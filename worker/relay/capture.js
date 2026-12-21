@@ -315,7 +315,7 @@ export function normalizarCaptura(body, ahora = Date.now()) {
     comercio: texto(body.comercio, "comercio"),
     tarjeta: texto(body.tarjeta, "tarjeta"),
     medio: texto(body.medio, "medio"),
-    categoria: texto(body.categoria, "categoria"),
+    categoria: body.categoria === CATEGORIA_PARA_DESPUES ? undefined : texto(body.categoria, "categoria"),
     nota: texto(body.nota, "nota"),
     operacion: operacionValida(body.operacion),
     fecha: fechaCercana(fechaValida(body.fecha), ahora)
@@ -390,10 +390,27 @@ async function recibir(request, env, store, enRuta) {
   return jsonResponse(request, env, { ok: true, id, mensaje: `Listo: ${describir(captura)}. Revísalo en FlowTracker.` }, 201);
 }
 
-/** GET /capture/categories: la lista de un toque del atajo. */
+/** Lo que el atajo ofrece si la app todavía no subió las categorías (nunca
+ *  se abrió Inicio en el perfil personal). Elegirlo manda el gasto sin
+ *  categoría y se elige en la app. */
+export const CATEGORIA_PARA_DESPUES = "Elegir después en FlowTracker";
+
+/** GET /capture/categories: la lista de un toque del atajo.
+ *
+ *  Atajos no sabe leer un error aquí: «Elegir de la lista» con una lista vacía
+ *  o ausente se cae con un mensaje que nadie entiende. Por eso esta ruta
+ *  contesta SIEMPRE una lista. Sin categorías, una sola opción para elegir
+ *  después. Con el atajo desconectado, una sola opción que dice el problema;
+ *  al elegirla, el envío recibe el mismo motivo y el aviso lo muestra. No
+ *  entrega ningún dato: sólo texto fijo. */
 async function categoriasDelAtajo(request, env, store, enRuta) {
-  const { categories } = await claveDe(request, store, enRuta);
-  return jsonResponse(request, env, { categorias: categories });
+  try {
+    const { categories } = await claveDe(request, store, enRuta);
+    return jsonResponse(request, env, { categorias: categories.length ? categories : [CATEGORIA_PARA_DESPUES] });
+  } catch (error) {
+    if (Number(error?.status) !== 401) throw error;
+    return jsonResponse(request, env, { categorias: [error.message], mensaje: error.message });
+  }
 }
 
 /** Lo de la clave y del buzón visto desde dentro de la cuenta. `sesion` ya

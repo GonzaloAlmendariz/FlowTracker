@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { MemoryRelayStore } from "../memory-store.js";
 import { D1RelayStore } from "../d1-store.js";
 import { handleSyncRequest } from "../protocol.js";
-import { CAPTURE_BURST, CAPTURE_MAX_PENDING, leerConstancia, leerMonto, normalizarCaptura } from "../capture.js";
+import { CAPTURE_BURST, CAPTURE_MAX_PENDING, CATEGORIA_PARA_DESPUES, leerConstancia, leerMonto, normalizarCaptura } from "../capture.js";
 
 const origin = "https://flowtracker.example";
 /** «Hoy» para las pruebas que leen fechas: la constancia de ejemplo es de este día. */
@@ -326,6 +326,26 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       // Cambiar la clave no borra la lista.
       const nueva = await crearClave(store, sesion);
       expect(await (await handleSyncRequest(desdeElAtajo("/capture/categories", { headers: conToken(nueva) }), env, store)).json()).toEqual({ categorias: ["🍔 Comida", "🚕 Taxi"] });
+    });
+
+    it("la lista del atajo nunca llega vacía ni como error que Atajos no sepa mostrar", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      // Sin categorías subidas todavía: una opción para elegir después.
+      const sinLista = await (await handleSyncRequest(desdeElAtajo(`/capture/${clave}/categories`), env, store)).json();
+      expect(sinLista).toEqual({ categorias: [CATEGORIA_PARA_DESPUES] });
+      // Elegirla manda el gasto sin categoría.
+      await dejar(store, clave, { monto: "4", categoria: CATEGORIA_PARA_DESPUES });
+      const [item] = await pendientes(store, sesion);
+      expect(item).not.toHaveProperty("categoria");
+      // Con el atajo desconectado, la única opción dice el problema y el envío lo repite.
+      const falsa = `fta_${"B".repeat(43)}`;
+      const r = await handleSyncRequest(desdeElAtajo(`/capture/${falsa}/categories`), env, store);
+      expect(r.status).toBe(200);
+      const cuerpo = await r.json();
+      expect(cuerpo.categorias).toHaveLength(1);
+      expect(cuerpo.categorias[0]).toMatch(/ya no está conectado/);
     });
 
     it("lleno, el buzón lo dice en vez de seguir guardando", async () => {
