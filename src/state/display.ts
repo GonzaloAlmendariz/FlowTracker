@@ -4,12 +4,12 @@
 // income/expense views (Phase C surfaces them in Crédito/Cuentas/Ahorros). Amounts
 // are shown in major units (display only); the store keeps integer-minor truth.
 
+import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
 import { normalizeTags } from "../data/model";
 import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthKeyOf, financialMonthToDate, todayISO } from "../data/dates";
-import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
 import type { MovementInput } from "../data/validate";
 
