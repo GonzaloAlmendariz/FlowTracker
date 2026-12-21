@@ -48,10 +48,9 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
   const applyToPast = (rule: CategoryRule) => {
     const ids = pendingFor(doc, rule);
     if (!ids.length) return;
-    const ok = rule.type === "expense"
-      ? store.recategorizeMovements(ids, rule.categoryId) != null
-      : ids.every((id) => store.recategorizeMovement(id, rule.categoryId));
-    onNotify(ok ? `${ids.length} ${ids.length === 1 ? "movimiento pasó" : "movimientos pasaron"} a ${nameOf(rule)}.` : store.getSnapshot().notice?.message ?? "No se pudo aplicar la regla.", ok && rule.type === "expense");
+    // Un solo acto en los dos casos: un «Deshacer» lo devuelve entero.
+    const done = rule.type === "expense" ? store.recategorizeMovements(ids, rule.categoryId) : store.reassignIncomeSource(ids, rule.categoryId);
+    onNotify(done ? `${done.changed} ${done.changed === 1 ? "movimiento pasó" : "movimientos pasaron"} a ${nameOf(rule)}.` : store.getSnapshot().notice?.message ?? "No se pudo aplicar la regla.", Boolean(done));
   };
 
   return (
@@ -94,9 +93,9 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
                 return (
                   <li key={rule.id} className="task-row-item">
                     <div className="task-row category-rule-row">
-                      <span className="task-row-name">«{rule.match}»<small>{rule.type === "expense" ? "Gasto" : "Ingreso"} → {nameOf(rule)}</small></span>
+                      <span className="task-row-name">"{rule.match}"<small>{rule.type === "expense" ? "Gasto" : "Ingreso"} → {nameOf(rule)}</small></span>
                       {pending > 0 && (
-                        <button type="button" className="text-button" onClick={() => applyToPast(rule)}>
+                        <button type="button" className="button-secondary" onClick={() => applyToPast(rule)}>
                           Aplicar a {pending} {pending === 1 ? "registrado" : "registrados"}
                         </button>
                       )}

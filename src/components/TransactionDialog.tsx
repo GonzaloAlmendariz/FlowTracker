@@ -2,8 +2,9 @@ import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEv
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
 import { IconClose, IconConfirmed, IconDelete, IconInflow, IconOutflow } from "../visual-kit/icons";
-import { todayISO } from "../data/dates";
-import { INCOME_KIND_OPTIONS, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import { addDays, todayISO } from "../data/dates";
+import { dayMonthLabel } from "../data/format";
+import { INCOME_KIND_OPTIONS, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
@@ -11,8 +12,8 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
 import { SALIDA_MS, sinMovimiento } from "../lib/salida";
-import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { paymentChoices, type PaymentChoice } from "../state/paymentChoices";
+import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
+import { categoriasALaVista, paymentChoices, type PaymentChoice } from "../state/paymentChoices";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -34,7 +35,7 @@ interface TransactionDialogProps {
    *  Scotiabank— se registra desde el perfil personal, y la pantalla no lo
    *  decía (Gonzalo, 2026-09-26: «no me queda claro cuál es el procedimiento»).
    *  Con esto lo dice, y ofrece el camino. */
-  paidByMember?: { houseName: string; onRecordFromPersonal: () => void };
+  paidByMember?: { houseName: string; onRecordFromPersonal: (draft: MovementDraft) => void };
   /** Los nombres a los que ya se les cobró algo: se sugieren al escribir. */
   receivableNames?: string[];
   /** Las categorías del libro de la CASA. Un gasto de la casa se clasifica allí, no
@@ -108,18 +109,6 @@ const horaDeAhora = (): string => {
 };
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-const PAGO_RECORDADO = "flowtracker.lastPaidWith";
-/** Con qué pagaste el último gasto en este aparato (cuenta o tarjeta). */
-function recordarPago(): { method: "debit" | "credit"; id: string } | null {
-  try {
-    const value = JSON.parse(localStorage.getItem(PAGO_RECORDADO) ?? "null") as { method?: string; id?: string } | null;
-    return value && (value.method === "debit" || value.method === "credit") && typeof value.id === "string" ? { method: value.method, id: value.id } : null;
-  } catch { return null; }
-}
-function guardarPago(method: "debit" | "credit", id: string | undefined) {
-  if (!id) return;
-  try { localStorage.setItem(PAGO_RECORDADO, JSON.stringify({ method, id })); } catch { /* sin almacenamiento */ }
-}
 
 export interface MovementDraft {
   type: "income" | "expense";
@@ -131,6 +120,8 @@ export interface MovementDraft {
   cardCurrency?: string;
   instrumentId?: string;
   behavior?: "fixed" | "flexible";
+  /** AAAA-MM-DD. Sin ella, hoy. */
+  date?: string;
 }
 
 /* Microinteracciones (investigación 5, P0, aprobada 2026-12-12): la hoja de
@@ -254,16 +245,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     : accounts.find((account) => account.id === selectedAccountId)?.currency ?? "PEN";
   const currencySymbol = simboloDeMoneda(selectedCurrency);
 
-  /* Lo que falta por repartir, en vivo. El único error posible del reparto es
-     que no sume el total, y sin esto sólo se descubre al guardar. */
-  const splitRestLabel = (() => {
-    if (categorySplits.length === 0) return "";
-    const total = parseMoneyToMinor(amount, selectedCurrency ?? "PEN") ?? 0;
-    const declarado = categorySplits.reduce((sum, row) => sum + (row.amount.trim() ? parseMoneyToMinor(row.amount, selectedCurrency ?? "PEN") ?? 0 : 0), 0);
-    const resto = total - declarado;
-    if (resto === 0) return "Cuadra con el total";
-    return resto > 0 ? `Falta repartir ${formatMoney(resto, selectedCurrency ?? "PEN")}` : `Te pasaste por ${formatMoney(-resto, selectedCurrency ?? "PEN")}`;
-  })();
+  const splitRestLabel = restoDelReparto(categorySplits, amount, selectedCurrency ?? "PEN", (id) => categories.find((category) => category.id === id)?.name);
   const incomeCategories = categories.filter((category) => category.isIncome);
   /* Un gasto de la casa se clasifica en el libro de la casa: mientras el conmutador
    * esté encendido, las categorías que se ofrecen son las de ella. Sin esto la
@@ -335,6 +317,26 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     setIncomeKind(tipoDeIngresoInicial(selectedCategory, fixedIncomeSourceIds ?? new Set()));
   }, [open, initialMovement, incomeKindChosen, type, selectedCategory, fixedIncomeSourceIds]);
 
+  /* Lo que hay en el formulario, para saber si cerrar perdería algo. Se compara
+     con cómo abrió: al editar, cambiar la categoría, la fecha o la cuenta y
+     rozar fuera cerraba sin preguntar, porque sólo se miraban la descripción y
+     el monto. `apertura` cambia en el mismo cuadro en que el formulario queda
+     con sus valores iniciales, y ahí se guarda la huella. */
+  const huella = JSON.stringify([type, description.trim(), parseMoneyToMinor(amount, selectedCurrency) ?? amount.trim(), categoryId, behavior, paymentMethod,
+    paymentMethod === "credit" ? [cardId, cardCurrency, installmentCount, installmentInterest.trim()] : accountId, instrumentId, incomeKindChosen ? incomeKind : "", date, time,
+    tags.trim(), reimbursable, owedBy.trim(), categorySplits.map((row) => [row.categoryId, row.amount.trim()])]);
+  const [apertura, setApertura] = useState(0);
+  const huellaInicial = useRef("");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { huellaInicial.current = huella; }, [apertura]);
+  /* El cierre se lee por referencia: quien abre el diálogo suele pasar una
+     función nueva en cada dibujo, y con ella en las dependencias el formulario
+     volvía a cero en plena escritura (en la captura del teléfono bastaba con
+     que terminara una sincronización). */
+  const alCerrar = useRef(onClose);
+  alCerrar.current = onClose;
+  const pedirCierreRef = useRef<() => void>(() => {});
+
   useEffect(() => {
     if (!open) return;
     // A household leg never reaches this dialog (App refuses to open it), but the type
@@ -344,13 +346,11 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       initialMovement?.type === "household" ? "expense" : initialMovement?.type ?? initialType;
     setType(startType);
     setBehavior(initialMovement?.behavior ?? "flexible");
-    /* Lo último con que pagaste se recuerda en este aparato. */
-    const remembered = initialMovement ? null : recordarPago();
-    setPaymentMethod(initialMovement?.paymentMethod ?? (remembered?.method === "credit" && cards.some((card) => card.id === remembered.id) ? "credit" : "debit"));
+    setPaymentMethod(initialMovement?.paymentMethod ?? "debit");
     setPaymentChosen(Boolean(initialMovement));
     setShowMore(Boolean(initialMovement));
-    setDescription(initialMovement?.description ?? "");
-    setAmount(initialMovement ? String(initialMovement.amount) : "");
+    setDescription(initialMovement ? notaPropia(initialMovement.note, initialMovement.categoryName) : "");
+    setAmount(montoEditable(initialMovement?.amount));
     /* Un gasto NUEVO no trae categoría puesta: con «Alimentación» marcada de
        antemano, monto y guardar mandaba todo a comida sin que nadie lo eligiera. */
     const startCategoryId = initialMovement?.categoryId ?? (startType === "expense" ? "" : defaultCategoryFor(startType));
@@ -362,19 +362,20 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     setRuleHint(null);
     // U4: al abrir, quién aporta vuelve a ser alguien de ESTA casa.
     setContributor((actual) => aportanteValido(houseMembers, actual));
-    setAccountId(initialMovement?.accountId ?? (remembered?.method === "debit" && accounts.some((account) => account.id === remembered.id) ? remembered.id : accounts[0]?.id) ?? "");
-    setCardId(initialMovement?.cardId ?? (remembered?.method === "credit" && cards.some((card) => card.id === remembered.id) ? remembered.id : cards[0]?.id) ?? "");
+    setAccountId(initialMovement?.accountId ?? accounts[0]?.id ?? "");
+    setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
     setCardCurrency(initialMovement?.currency ?? cards[0]?.currency ?? "PEN");
     setMedium(initialMovement?.medium ?? "");
     setInstrumentId(initialMovement?.instrumentId ?? "");
     setInstallmentCount(initialMovement?.installmentCount ?? 1);
-    setInstallmentInterest(initialMovement?.installmentInterestAmount != null ? String(initialMovement.installmentInterestAmount) : "");
+    setInstallmentInterest(initialMovement?.installmentInterestAmount != null ? montoEditable(initialMovement.installmentInterestAmount) : "");
     setReimbursable(initialMovement?.reimbursable ?? false);
     setOwedBy(initialMovement?.owedBy ?? "");
     setTags(initialMovement?.tags?.join(", ") ?? "");
     setPendingFiles([]);
-    setCategorySplits((initialMovement?.splits ?? []).map((split) => filaDeReparto(split.categoryId, String(split.amountMinor / 100))));
-    setForHousehold(Boolean(startForHousehold && household && !initialMovement && startType === "expense"));
+    setCategorySplits((initialMovement?.splits ?? []).map((split) => filaDeReparto(split.categoryId, montoEditable(split.amountMinor / 100))));
+    const abreParaLaCasa = Boolean(startForHousehold && household && !initialMovement && startType === "expense");
+    setForHousehold(abreParaLaCasa);
     setSplitMode("even");
     setSplitAmounts({});
     setIncomeKind(initialMovement?.incomeKind ?? "otro");
@@ -388,7 +389,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       setAmount(draft.amount ?? "");
       if (draft.categoryId) {
         setCategoryId(draft.categoryId);
-        setCategoryGroupId(groupIdForCategory(draft.categoryId) || selectableCategoryGroups[0]?.id || "");
+        // De la casa, el grupo es de su libro: se resuelve al dibujar, por la categoría.
+        setCategoryGroupId(abreParaLaCasa ? "" : groupIdForCategory(draft.categoryId) || selectableCategoryGroups[0]?.id || "");
         setCategoryChosen(true);
       }
       if (draft.cardId && cards.some((card) => card.id === draft.cardId)) {
@@ -402,9 +404,11 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       }
       if (draft.instrumentId) setInstrumentId(draft.instrumentId);
       if (draft.behavior) setBehavior(draft.behavior);
+      if (draft.date && draft.date !== todayISO()) { setDate(draft.date); setTime(""); }
     }
     setErrors({});
     setSubmissionError(null);
+    setApertura((n) => n + 1);
     const previous = document.activeElement as HTMLElement | null;
     const frame = requestAnimationFrame(() => (initialMovement || asContribution ? descriptionRef : amountRef).current?.focus());
     const handleKey = (event: KeyboardEvent) => {
@@ -414,7 +418,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       const isFieldOverlay = Boolean(target?.closest(".datefield-pop, .select-list, .emoji-pop"));
       // Portaled field controls own the first Escape. Closing the parent in the same
       // key event would discard the user's in-progress movement and break focus return.
-      if (event.key === "Escape" && !event.defaultPrevented && !isFieldOverlay) onClose();
+      if (event.key === "Escape" && !event.defaultPrevented && !isFieldOverlay) pedirCierreRef.current();
       if (event.key === "Tab") {
         const dialog = closeRef.current?.closest('[role="dialog"]');
         const focusable = dialog?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]');
@@ -434,14 +438,20 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       previous?.focus();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialType, initialMovement, draft, onClose]);
+  }, [open, initialType, initialMovement, draft]);
 
   if (!open) return null;
+  /* U8.9: con algo escrito no se descarta sin preguntar. Vale para todas las
+     salidas: tocar fuera, arrastrar, la ✕ y Escape. Un Escape sobre la pregunta
+     la cierra y deja el formulario como estaba. */
+  const sePerderiaAlgo = initialMovement
+    ? huella !== huellaInicial.current
+    : hayAlgoEscrito(null, { description, amount }) || tags.trim() !== "" || pendingFiles.length > 0 || categorySplits.length > 0;
   const pedirCierre = () => {
-    /* U8.9: con algo escrito no se descarta sin preguntar, tampoco arrastrando. */
-    if (hayAlgoEscrito(initialMovement, { description, amount })) setConfirmandoDescartar(true);
-    else onClose();
+    if (sePerderiaAlgo) setConfirmandoDescartar(true);
+    else alCerrar.current();
   };
+  pedirCierreRef.current = () => { if (confirmandoDescartar) setConfirmandoDescartar(false); else pedirCierre(); };
   const empezarArrastre = (event: ReactPointerEvent<HTMLElement>) => {
     if (leaving || event.button !== 0 || !window.matchMedia?.("(max-width: 760px)").matches) return;
     if ((event.target as HTMLElement).closest("button, a, input, select, textarea, [role='radio']")) return;
@@ -466,8 +476,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       const dy = ultimo.y - inicio.y;
       const velocidad = (ultimo.y - previo.y) / Math.max(1, ultimo.t - previo.t);
       if (dy > 110 || (dy > 24 && velocidad > 0.6)) {
-        if (hayAlgoEscrito(initialMovement, { description, amount })) { hoja.style.setProperty("--drag-y", "0px"); setConfirmandoDescartar(true); }
-        else onClose();
+        if (sePerderiaAlgo) hoja.style.setProperty("--drag-y", "0px");
+        pedirCierre();
         return;
       }
       hoja.style.setProperty("--drag-y", "0px");
@@ -481,12 +491,14 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     ...(cards.length ? [{ label: "Tarjetas · crédito", options: cards.map((o) => ({ value: `card:${encodeURIComponent(o.id)}:${o.currency}`, label: `${o.name} · ${o.currency}`, emoji: o.emoji })) }] : [])
   ];
 
-  const applyRule = (text: string, forType: "income" | "expense" = type) => {
-    if (categoryChosen || !suggestCategory || (forType === "expense" && forHousehold)) return;
+  const applyRule = (text: string, forType: "income" | "expense" = type, elegida = categoryChosen) => {
+    if (elegida || !suggestCategory || (forType === "expense" && forHousehold)) return;
     const hit = suggestCategory(text, forType);
     const pool = forType === "income" ? incomeCategories : expenseCategories;
     if (!hit || !pool.some((item) => item.id === hit.categoryId)) {
-      if (ruleHint) { setRuleHint(null); }
+      /* La puso la regla y el texto ya no la cumple: se va con ella. Quedaba
+         marcada una categoría que nadie había elegido. */
+      if (ruleHint && forType === type) { setRuleHint(null); setCategoryId(forType === "expense" ? "" : firstIncomeId); }
       return;
     }
     if (hit.categoryId !== categoryId) {
@@ -498,13 +510,24 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   };
 
   const switchType = (next: "income" | "expense") => {
+    if (next === type) return; // tocar el que ya está no borra lo elegido
     setType(next);
-    const nextCategoryId = defaultCategoryFor(next);
-    setCategoryId(next === "expense" && !initialMovement ? "" : nextCategoryId);
+    /* Al corregir, volver al tipo que tenía devuelve su categoría; pasar un
+       ingreso a gasto la pide, en vez de poner «Alimentación» sola. */
+    const suya = initialMovement?.type === next ? initialMovement.categoryId : undefined;
+    const nextCategoryId = suya ?? defaultCategoryFor(next);
+    setCategoryId(suya ?? (next === "expense" ? "" : nextCategoryId));
     setCategoryGroupId(groupIdForCategory(nextCategoryId) || selectableCategoryGroups[0]?.id || "");
     setCategoryTransition("none");
-    /* Lo que se eligió para un gasto no dice a qué cuenta entró un ingreso. */
-    if (!initialMovement) setPaymentChosen(false);
+    setRuleHint(null);
+    if (!initialMovement) {
+      /* Lo que se eligió para un gasto no dice a qué cuenta entró un ingreso, ni
+         de qué fuente vino: se vuelve a elegir, y la regla de ese tipo propone. */
+      setPaymentChosen(false);
+      setInstrumentId("");
+      setCategoryChosen(false);
+      applyRule(description, next, false);
+    }
     setErrors({});
     setSubmissionError(null);
   };
@@ -536,6 +559,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       : onCreateCategory?.(nombre, activeCategoryGroupId === UNGROUPED_CATEGORY_GROUP_ID ? undefined : activeCategoryGroupId);
     if (!id) { setErrorNuevo("No se pudo crear."); return; }
     setCategoryId(id);
+    /* Crearla es elegirla: una regla ya no la cambia al seguir escribiendo. */
+    setCategoryChosen(true);
+    setRuleHint(null);
+    clearError("category");
     setNombreNuevo(""); setErrorNuevo(undefined); setCreando(false);
   };
 
@@ -569,6 +596,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     if (group.id !== activeCategoryGroupId) {
       setCategoryGroupId(group.id);
       setCategoryId("");
+      setRuleHint(null);
       setCategoryTransition(transition);
     }
     if (focus) categoryGroupRefs.current[index]?.focus();
@@ -596,24 +624,28 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
 
   /* Registro rápido (2026-12-12): las más usadas, a un toque y sin el paso del
      grupo. De 42 gastos reales, la categoría quedaba a ~1 550 px en el teléfono. */
+  /* Con pocas en el historial se completan con las primeras de cada grupo, para
+     que un libro recién abierto también registre a un toque. */
   /* Con «Es de la casa» encendido las de siempre son las de la casa: son
      pocas y ninguna es tuya, así que van las primeras en su orden. */
   const quickCategories = !initialMovement && type === "expense"
     ? (houseCategoriesOn
       ? expenseCategories.slice(0, 7)
-      : frequentCategoryIds.map((id) => expenseCategories.find((category) => category.id === id)).filter((category): category is DisplayCategory => Boolean(category)).slice(0, 7))
+      : categoriasALaVista(expenseCategories, frequentCategoryIds))
     : [];
   /* El formulario corto: un gasto nuevo, sin «Más detalles». Lo demás —fecha,
      cuenta, descripción, cuotas, reparto— toma lo de siempre y se completa
      después en Inicio › Por revisar. */
   const short = !initialMovement && !asContribution && type === "expense" && !showMore;
   const showTaxonomy = !short || allCategories || quickCategories.length < 3;
-  const fechaCorta = (() => {
-    const today = todayISO();
-    if (date === today) return "Hoy";
-    const [y, m, d] = date.split("-").map(Number);
-    return new Date(y!, (m ?? 1) - 1, d ?? 1).toLocaleDateString("es-PE", { day: "numeric", month: "short", year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" });
-  })();
+  const hoy = todayISO();
+  const ayer = addDays(hoy, -1);
+  const cambiarFecha = (value: string) => {
+    setDate(value);
+    clearError("date");
+    // Una hora inventada para otro día sería peor que ninguna.
+    if (timeProposed) setTime(value === todayISO() ? horaDeAhora() : "");
+  };
   /* La fila de la forma de pago: en todo movimiento NUEVO (corto o entero),
      gasto o ingreso. Al editar sigue el selector, que ya trae la suya. */
   const showPaymentChoices = !initialMovement && !asContribution;
@@ -621,11 +653,22 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     ? paymentChoices({ type, accounts, cards, instruments, frequent: frequentPaymentKeys?.[type] })
     : [];
   const paymentRow = showPaymentChoices && choices.length > 0;
-  const paymentMissing = paymentRow && !paymentChosen;
+  /* Con una sola cuenta y nada más no hay qué elegir: ya está elegida. En el
+     libro de la casa sí se toca: ahí la otra respuesta es «lo pagué yo». */
+  const unicaForma = choices.length === 1 && choices[0]!.kind === "account" && !paidByMember;
+  const paymentMissing = paymentRow && !paymentChosen && !unicaForma;
   const selectedPaymentKey = paymentMissing ? ""
     : type === "expense" && paymentMethod === "credit" ? `card:${selectedCardId}:${selectedCardCurrency}`
     : type === "expense" && instrumentId && choices.some((choice) => choice.key === `medio:${instrumentId}`) ? `medio:${instrumentId}`
     : `acc:${selectedAccountId}`;
+  /* Un medio que sale de una cuenta no acompaña a otra: «Yape» quedaba escrito
+     en un gasto que salió de Interbank. Los que no declaran cuenta (una
+     transferencia) sí siguen valiendo; y tocar la cuenta misma es decir que
+     salió de ella, sin el medio. */
+  const medioQueSigue = (id: string, cuenta: string, alEditar = false): string => {
+    const suya = instruments.find((option) => option.value === id)?.accountId;
+    return !suya || (alEditar && suya === cuenta) ? id : "";
+  };
   const choosePayment = (choice: PaymentChoice) => {
     clearError("funding");
     setPaymentChosen(true);
@@ -638,7 +681,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     }
     setPaymentMethod("debit");
     setAccountId(choice.accountId ?? choice.id);
-    setInstrumentId(choice.kind === "medio" ? choice.id : "");
+    setInstrumentId((actual) => choice.kind === "medio" ? choice.id : medioQueSigue(actual, choice.accountId ?? choice.id));
     /* Débito sale una sola vez: un plan de cuotas elegido con tarjeta se va. */
     setInstallmentCount(1); setInstallmentInterest(""); clearError("installments");
   };
@@ -722,7 +765,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     if (asContribution) {
       const contributionErrors: FormErrors = {};
       const minor = parseMoneyToMinor(amount, selectedCurrency);
-      if (minor == null || minor <= 0) contributionErrors.amount = "Ingresa un monto mayor que cero.";
+      const montoMalo = errorDeMonto(amount, selectedCurrency);
+      if (montoMalo) contributionErrors.amount = montoMalo;
       if (!date) contributionErrors.date = "Elige una fecha.";
       if (!contributor || aportanteValido(houseMembers, contributor) !== contributor) contributionErrors.category = "Elige quién aporta.";
       if (contributionAccounts && !selectedContributionAccountId) contributionErrors.funding = "Tu perfil personal no tiene una cuenta en esta moneda de la que pueda salir el aporte.";
@@ -735,9 +779,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     }
     const nextErrors: FormErrors = {};
     /* La descripción es opcional (Gonzalo, 2026-12-12, investigación de
-       microinteracciones): vacía, el movimiento se llama como su categoría. */
-    const parsedAmount = parseMoneyToMinor(amount, selectedCurrency);
-    if (parsedAmount == null || parsedAmount <= 0) nextErrors.amount = "Ingresa un monto mayor que cero.";
+       microinteracciones): vacía, el movimiento se llama como su categoría. Se
+       guarda vacía: cada pantalla ya pone el nombre de la categoría de HOY. */
+    const montoMalo = errorDeMonto(amount, selectedCurrency);
+    if (montoMalo) nextErrors.amount = montoMalo;
     if (!date) nextErrors.date = "Elige una fecha.";
     if (!selectedCategory) nextErrors.category = type === "income" ? "Elige una fuente de ingreso." : "Elige una categoría.";
     if (type === "income" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de destino.";
@@ -758,9 +803,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       focusFirstInvalid(formRef.current);
       return;
     }
-    if (!initialMovement && type === "expense" && !forHousehold) guardarPago(paymentMethod, paymentMethod === "credit" ? selectedCardId : selectedAccountId);
-    const nombreDeCategoria = availableCategories.find((item) => item.id === selectedCategory)?.name ?? (type === "income" ? "Ingreso" : "Gasto");
-    const saveError = onSubmit({ description: description.trim() || nombreDeCategoria, amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !forHousehold });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !forHousehold });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -787,7 +830,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             <span className="eyebrow">{initialMovement ? "CORREGIR MOVIMIENTO" : "REGISTRAR MOVIMIENTO"}</span>
             <h2 id={titleId}>{initialMovement ? `Editar ${type === "income" ? "ingreso" : "gasto"}` : type === "income" ? (asContribution ? "Nuevo aporte" : "Nuevo ingreso") : "Nuevo gasto"}</h2>
           </div>
-          <button ref={closeRef} className="icon-button" onClick={onClose} aria-label="Cerrar formulario"><IconClose size={19} /></button>
+          <button ref={closeRef} className="icon-button" onClick={pedirCierre} aria-label="Cerrar formulario"><IconClose size={19} /></button>
         </header>
         <form ref={formRef} className="dialog-form" onSubmit={submit} noValidate>
           <div className={`dialog-body ${initialMovement ? "" : "is-quick"} ${showMore || errors.owedBy || errors.installments ? "show-more" : ""}`.replace(/\s+/g, " ").trim()}>
@@ -795,8 +838,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
           {confirmandoDescartar && (
             <InlineDeleteConfirmation
               ariaLabel="Confirmar descartar lo escrito"
-              title="¿Descartar lo escrito?"
-              detail="Tocaste fuera del formulario. Si lo descartas, no se guarda nada."
+              title={initialMovement ? "¿Descartar los cambios?" : "¿Descartar lo escrito?"}
+              detail={initialMovement ? "El movimiento queda como estaba." : "Si lo descartas, no se guarda nada."}
               confirmLabel="Descartar"
               onCancel={() => setConfirmandoDescartar(false)}
               onConfirm={() => { setConfirmandoDescartar(false); onClose(); }}
@@ -828,10 +871,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
           <div className="form-grid">
             {!short && <label className={`field field-wide ${errors.description ? "is-error" : ""}`}>
               <span>{asContribution ? <>Nota <small>opcional</small></> : <>Descripción <small>opcional</small></>}</span>
-              <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); applyRule(event.target.value); }} placeholder={asContribution ? "Ej. abono del 30" : "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
+              <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); applyRule(event.target.value); }} placeholder={asContribution ? "Ej. abono del 30" : initialMovement?.categoryName ?? "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
               <FieldError id={`${titleId}-description-error`}>{errors.description}</FieldError>
             </label>}
-            {ruleHint && <p className="field-hint field-wide rule-hint" aria-live="polite">{type === "income" ? "Fuente" : "Categoría"} según tu regla «{ruleHint}».</p>}
+            {ruleHint && <p className="field-hint field-wide rule-hint" aria-live="polite">{type === "income" ? "Fuente" : "Categoría"} según tu regla "{ruleHint}".</p>}
             <label className={`field money-input ${errors.amount ? "is-error" : ""}`}>
               <span>Monto</span>
               <span className="input-affix"><b>{currencySymbol}</b><input ref={amountRef} value={amount} onChange={(event) => { setAmount(event.target.value); clearError("amount"); }} inputMode="decimal" placeholder="0.00" aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>
@@ -839,7 +882,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             </label>
             {quickCategories.length >= 3 && (
               <div className="field field-wide quick-categories">
-                <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Categorías de ${household?.name ?? "la casa"}` : "Tus categorías de siempre"}</span>
+                <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Categorías de ${household?.name ?? "la casa"}` : frequentCategoryIds.length >= 3 ? "Tus categorías de siempre" : "Categoría"}</span>
                 <div className="category-grid quick-category-grid" role="group" aria-labelledby={`${titleId}-quick-label`}>
                   {quickCategories.map((category) => {
                     const Icon = category.icon;
@@ -862,7 +905,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             )}
             {!short && <div className={`field ${errors.date ? "is-error" : ""}`}>
               <span>Fecha</span>
-              <DateField value={date} onChange={(value) => { setDate(value); clearError("date"); if (timeProposed) setTime(value === todayISO() ? horaDeAhora() : ""); }} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
+              <DateField value={date} onChange={cambiarFecha} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
               <FieldError id={`${titleId}-date-error`}>{errors.date}</FieldError>
             </div>}
             <div className="field is-extra">
@@ -938,7 +981,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               <span>Pagado con</span>
               <Select
                 value={paymentMethod === "credit" ? `card:${encodeURIComponent(selectedCardId)}:${selectedCardCurrency}` : `acc:${selectedAccountId}`}
-                onChange={(value) => { clearError("funding"); if (value.startsWith("card:")) { const separator = value.lastIndexOf(":"); setPaymentMethod("credit"); setCardId(decodeURIComponent(value.slice(5, separator))); setCardCurrency(value.slice(separator + 1)); } else { setPaymentMethod("debit"); setAccountId(value.slice(4)); /* Debit money leaves the account once: drop any plan picked while a card was selected. */ setInstallmentCount(1); setInstallmentInterest(""); clearError("installments"); } }}
+                onChange={(value) => { clearError("funding"); if (value.startsWith("card:")) { const separator = value.lastIndexOf(":"); setPaymentMethod("credit"); setCardId(decodeURIComponent(value.slice(5, separator))); setCardCurrency(value.slice(separator + 1)); } else { setPaymentMethod("debit"); setAccountId(value.slice(4)); setInstrumentId((actual) => medioQueSigue(actual, value.slice(4), true)); if (instrumentId) setMedium(""); /* Debit money leaves the account once: drop any plan picked while a card was selected. */ setInstallmentCount(1); setInstallmentInterest(""); clearError("installments"); } }}
                 ariaLabel="Pagado con"
                 groups={paymentSourceGroups}
                 invalid={Boolean(errors.funding)}
@@ -948,13 +991,14 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             </div>
           )}
           {type === "expense" && !initialMovement && paidByMember && (
-            <p className="field-note">
-              ¿Lo pagaste con tu tarjeta o tu cuenta?{" "}
-              <button type="button" className="text-link" onClick={paidByMember.onRecordFromPersonal}>Regístralo desde tu perfil</button>
-            </p>
+            <div className="field-note paid-by-member">
+              ¿Lo pagaste con tu tarjeta o tu cuenta?
+              {/* Lo escrito va con él: antes se empezaba de cero en el otro perfil. */}
+              <button type="button" className="button-secondary" onClick={() => paidByMember.onRecordFromPersonal({ type: "expense", description: description.trim() || undefined, amount: amount.trim() || undefined, categoryId: selectedCategory || undefined, date })}>Registrarlo desde tu perfil</button>
+            </div>
           )}
 
-          {type === "expense" && paymentMethod === "credit" && !short && (
+          {type === "expense" && paymentMethod === "credit" && !paymentMissing && !short && (
             <div className={`field ${errors.householdInstallments ? "is-error" : ""}`}>
               <span>Cuotas</span>
               <Select
@@ -1005,6 +1049,9 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                 value={instrumentId}
                 onChange={(value) => {
                   setInstrumentId(value);
+                  /* El medio antiguo (una clave suelta) se resolvía aunque aquí se
+                     eligiera otro o ninguno: elegir manda sobre él. */
+                  setMedium("");
                   const cuenta = instruments.find((opcion) => opcion.value === value)?.accountId;
                   const existe = cuenta && accounts.some((opcion) => opcion.id === cuenta);
                   if (existe) { clearError("funding"); setPaymentMethod("debit"); setAccountId(cuenta); setPaymentChosen(true); }
@@ -1308,10 +1355,23 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               )}
             </div>
           )}
+            {/* Ponerse al día con lo de ayer es lo más común después de lo de hoy,
+                y pedía abrir el formulario entero y luego el calendario. */}
+            {short && (
+              <div className="field field-wide payment-choices short-date">
+                <span id={`${titleId}-short-date`}>Fecha</span>
+                <div className="payment-choice-row" role="group" aria-labelledby={`${titleId}-short-date`}>
+                  {([["Hoy", hoy], ["Ayer", ayer]] as const).map(([label, value]) => (
+                    <button key={label} type="button" className={`chip payment-choice ${date === value ? "is-on" : ""}`.trim()} aria-pressed={date === value} onClick={() => cambiarFecha(value)}><span>{label}</span></button>
+                  ))}
+                  <button type="button" className={`chip payment-choice ${date !== hoy && date !== ayer ? "is-on" : ""}`.trim()} aria-pressed={date !== hoy && date !== ayer} onClick={() => setShowMore(true)}><span>{date !== hoy && date !== ayer ? dayMonthLabel(date) : "Otro día"}</span></button>
+                </div>
+              </div>
+            )}
             {short && (
               <button type="button" className="more-details short-summary" onClick={() => setShowMore(true)} aria-expanded={false}>
-                {fechaCorta}{time ? `, ${time}` : ""}{paymentMethod === "credit" && installmentCount >= 2 ? ` · ${installmentCount} cuotas` : ""}
-                <small>Cambiar fecha o más detalles</small>
+                Más detalles
+                <small>descripción, cuotas, hora, reparto o voucher</small>
               </button>
             )}
             {!initialMovement && !showMore && !short && (

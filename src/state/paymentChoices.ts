@@ -71,6 +71,38 @@ export function paymentChoices(input: {
     .map(({ choice }) => choice);
 }
 
+/** Las categorías a la vista del registro rápido: las que más usas, y si aún
+ *  son pocas se completan con las primeras de cada grupo, de grupo en grupo.
+ *  Con un libro recién abierto la fila salía vacía y el registro pedía grupo y
+ *  después categoría; así también empieza a un toque.
+ *
+ *  No cuentan los adelantos de la casa ni las devoluciones: nadie los clasificó
+ *  a mano, y ponían «Para la casa» entre «tus categorías de siempre». */
+export function categoriasFrecuentes(movements: readonly Movement[], since: string): string[] {
+  const counts = new Map<string, number>();
+  for (const movement of movements) {
+    if (movement.deletedAt != null || movement.kind !== "expense" || movement.date < since || !movement.categoryId) continue;
+    if (movement.advanceFor || movement.refundOf) continue;
+    counts.set(movement.categoryId, (counts.get(movement.categoryId) ?? 0) + 1);
+  }
+  return [...counts].sort((x, y) => y[1] - x[1]).map(([id]) => id);
+}
+
+export function categoriasALaVista<T extends { id: string; groupId?: string }>(categories: readonly T[], frequent: readonly string[], limit = 7): T[] {
+  const elegidas = frequent.map((id) => categories.find((category) => category.id === id)).filter((category): category is T => Boolean(category)).slice(0, limit);
+  const porGrupo = new Map<string, T[]>();
+  for (const category of categories) {
+    if (elegidas.includes(category)) continue;
+    const grupo = category.groupId ?? "";
+    porGrupo.set(grupo, [...(porGrupo.get(grupo) ?? []), category]);
+  }
+  const filas = [...porGrupo.values()];
+  for (let vuelta = 0; elegidas.length < limit && filas.some((fila) => fila.length > vuelta); vuelta++) {
+    for (const fila of filas) if (fila[vuelta] && elegidas.length < limit) elegidas.push(fila[vuelta]!);
+  }
+  return elegidas;
+}
+
 /** Con qué se pagó (o a dónde entró) cada movimiento de los últimos meses, de más a menos usado. */
 export function frequentPaymentKeys(movements: readonly Movement[], kind: "income" | "expense", since: string): string[] {
   const counts = new Map<string, number>();
