@@ -1038,13 +1038,18 @@ export class FlowStore {
     const check = validateMovement(movement, doc);
     if (!check.ok) return this.reject(check.errors[0]);
     const t = now();
+    /* El pago de un fijo en una fecha es UN hecho: si los dos lo confirman a la
+       vez, cada uno en su teléfono, es el mismo gasto y no dos. Dos PARTES del
+       mismo pago sí son dos, y con el mismo id una se comería a la otra. */
+    const fijo = `mov-${rule.id}-${input.date}`;
+    const id = input.partial || inParts || doc.movements.some((m) => m.id === fijo) ? uid("mov") : fijo;
     /* Una parte abre la fecha; decir «ya está completo» con menos de lo que falta la cierra. */
     const add = (list: readonly string[] | undefined) => [...new Set([...(list ?? []), input.date])].sort();
     const parts = input.partial && !inParts ? { partialDates: add(rule.partialDates) }
       : inParts && !input.partial && amountMinor < dueAmountOf(doc, rule)(input.date) ? { skippedDates: add(rule.skippedDates) } : undefined;
     return this.commit({
       ...doc,
-      movements: [{ ...movement, id: uid("mov"), createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements],
+      movements: [{ ...movement, id, createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements],
       ...(parts ? { recurringRules: doc.recurringRules.map((candidate) => (candidate.id === rule.id ? { ...candidate, ...parts, updatedAt: t } : candidate)) } : {})
     });
   }
