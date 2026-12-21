@@ -16,7 +16,7 @@ import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthMaybeYear } from "../data/format";
 import { todayISO } from "../data/dates";
 import { categoryRuleFor } from "../data/selectors";
-import { posibleRepetido, proponerGasto, type CapturaDelAtajo, type PropuestaDeGasto } from "../data/captures";
+import { posibleRepetido, proponerGasto, seBorraPronto, type CapturaDelAtajo, type PropuestaDeGasto } from "../data/captures";
 import { nombreDeComercio } from "../data/comercios";
 import type { DisplayCategory } from "../state/display";
 import { buzon, pagosRecordados, type BuzonSnapshot, type Eleccion } from "../account/buzon";
@@ -157,6 +157,8 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
      anote «Comer fuera» sin mirarlo. */
   const sugerida = propuesta.categoriaPorque === "comercio" && categoryId === propuesta.categoryId;
   /* «del 19 dic.» ya termina en punto: no se le pone otro. */
+  /* Lo que lleva casi dos meses sin anotarse se borra solo: se avisa antes. */
+  const borrado = seBorraPronto(captura);
   const repetidoTexto = repetido
     ? `Ya hay un gasto igual${repetido.note ? `, "${repetido.note}",` : ""} ${repetido.date === today ? "de hoy" : `del ${dayMonthMaybeYear(repetido.date, today)}`}`.replace(/\.?$/, ". Si es el mismo, descártalo.")
     : null;
@@ -203,11 +205,13 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
               onChange={(e) => { setMontoEscrito(e.target.value); setError(null); }}
               onKeyDown={(e) => { if (e.key === "Enter") guardarMonto(); if (e.key === "Escape") setCorrigiendo(false); }} />
           </span>
-          <button type="button" className="button-secondary" onClick={guardarMonto}>Listo</button>
+          <button type="button" className="button-secondary" onClick={guardarMonto}>Guardar monto</button>
+          <button type="button" className="button-secondary" onClick={() => { setCorrigiendo(false); setError(null); }}>Cancelar</button>
         </div>
       )}
 
       {repetidoTexto && <p className="desde-atajos-nota">{repetidoTexto}</p>}
+      {borrado && <p className="desde-atajos-nota">Si no lo anotas, se borra solo {borrado === today ? "hoy" : `el ${dayMonthMaybeYear(borrado, today)}`}.</p>}
 
       {confirmando ? (
         <>

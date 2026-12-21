@@ -85,7 +85,7 @@
 .desde-atajos li[aria-busy="true"] { opacity: .6; }
 .desde-atajos-fila > :not(.revisar-main) { margin: 0 0 0 calc(32px + var(--space-3)); min-width: 0; }
 
-.desde-atajos-corregir { display: flex; align-items: center; gap: var(--space-2); }
+.desde-atajos-corregir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .desde-atajos-corregir .input-affix { flex: 0 1 220px; min-width: 0; }
 .desde-atajos-corregir input { width: 100%; }
 .desde-atajos-corregir .button-secondary { min-height: 40px; }
