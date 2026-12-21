@@ -2090,6 +2090,47 @@ export class FlowStore {
     });
   }
 
+  /* Primeros pasos (2026-12-21): cuánta plata hay hoy y si Yape o Plin salen de
+     esa cuenta, en UN solo acto que se deshace entero. El saldo que se escribe
+     es el de HOY aunque ya haya gastos registrados: una cuenta sin uso cambia su
+     saldo inicial, y una con movimientos recibe un punto de partida, igual que
+     `retakeFrom`. No escribe movimientos ni toca otras cuentas. */
+  declareFirstBalances(input: { balances: { id: string; balanceMinor: Minor }[]; wallets?: { instrumentIds: string[]; accountId: string } }): boolean {
+    const doc = this.snapshot.document;
+    if (this.activeProfileKind() === "shared") return this.reject("Los primeros pasos son de tu perfil personal.", "blocked");
+    if (!input.balances.length) return this.reject("Escribe cuánto tienes.");
+    const today = todayISO();
+    const t = now();
+    const alive = (id: string) => doc.accounts.find((account) => account.id === id && account.deletedAt == null && !account.archived);
+    for (const entry of input.balances) {
+      const account = alive(entry.id);
+      if (!account) return this.reject("Esa cuenta ya no existe.");
+      if (!Number.isInteger(entry.balanceMinor) || entry.balanceMinor < 0) return this.reject(`Revisa el monto de ${account.name}.`);
+    }
+    const linked = new Set(input.wallets?.instrumentIds ?? []);
+    if (linked.size && !alive(input.wallets!.accountId)) return this.reject("Esa cuenta ya no existe.");
+    const byId = new Map(input.balances.map((entry) => [entry.id, entry.balanceMinor]));
+    return this.commit({
+      ...doc,
+      accounts: doc.accounts.map((account) => {
+        const balanceMinor = byId.get(account.id);
+        if (balanceMinor == null) return account;
+        if (!accountInUse(doc, account.id) && !account.checkpoints?.length) return { ...account, openingBalanceMinor: balanceMinor, openingAsOf: today, updatedAt: t };
+        const date = account.openingAsOf > today ? account.openingAsOf : today;
+        return { ...account, checkpoints: [...(account.checkpoints ?? []), { id: uid("cp"), date, at: t, balanceMinor }], updatedAt: t };
+      }),
+      paymentInstruments: (doc.paymentInstruments ?? []).map((instrument) => (linked.has(instrument.id) && instrument.deletedAt == null
+        ? { ...instrument, accountId: input.wallets!.accountId, updatedAt: t }
+        : instrument)),
+      preferences: {
+        ...doc.preferences,
+        firstSteps: "done",
+        fieldUpdatedAt: { ...doc.preferences.fieldUpdatedAt, firstSteps: t },
+        updatedAt: t
+      }
+    });
+  }
+
   /* Empezar de cero en la casa (Gonzalo, 2026-12-12: «cortar cuentas desde el
      30»). Un solo acto que ⌘Z devuelve entero: fija el día del corte y, si se
      da, el saldo real de la cuenta común ese día como punto de partida. Lo
