@@ -550,7 +550,8 @@ export const installmentPlanOf = (
 
 // Build a store MovementInput from the dialog form. Expenses can be debit (from an
 // account) or credit (raising a card's debt); income lands in the chosen account.
-export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): MovementInput | { error: string } => {
+/** `editingId`: el movimiento que se corrige, si no es uno nuevo. */
+export const buildMovementInput = (form: MovementForm, doc: ProfileDocument, editingId?: string): MovementInput | { error: string } => {
   const selectedCurrency = form.type === "expense" && form.paymentMethod === "credit"
     ? form.cardCurrency ?? doc.creditCards.find((card) => card.id === form.cardId)?.currency
     : doc.accounts.find((account) => account.id === form.accountId)?.currency;
@@ -571,7 +572,14 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
     const card = doc.creditCards.find((candidate) => candidate.id === form.cardId);
     const planned = installmentPlanOf(form, card, selectedCurrency ?? CUR);
     if (planned && "error" in planned) return planned;
-    const installments = planned;
+    /* El mes en que empezó a cobrarse un plan de cuotas es del banco: este
+     * formulario no lo pregunta y lo calculaba con el día de cierre de HOY.
+     * Corregir la nota de una compra la corría de estado de cuenta. Sólo se
+     * recalcula si cambia la compra: otra fecha u otra tarjeta. El store no lo
+     * decide, porque otra pantalla sí deja elegir ese mes. */
+    const before = editingId ? doc.movements.find((candidate) => candidate.id === editingId) : undefined;
+    const samePurchase = before?.kind === "expense" && before.installments && before.date === form.date && before.cardId === form.cardId;
+    const installments = planned && samePurchase ? { ...planned, startMonth: before.installments!.startMonth } : planned;
     const creditSplit = buildSplit(form, amountMinor, selectedCurrency ?? CUR);
     if (creditSplit && "error" in creditSplit) return creditSplit;
     const creditCategories = buildCategorySplits(form, amountMinor, selectedCurrency ?? CUR);

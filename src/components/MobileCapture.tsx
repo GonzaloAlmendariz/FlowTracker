@@ -73,7 +73,7 @@ export function MobileCapture() {
   };
 
   const submitMovement = (form: MovementForm): string | null => {
-    const input = buildMovementInput(form, doc);
+    const input = buildMovementInput(form, doc, editing?.id);
     if ("error" in input) return input.error;
     const saved = editing ? store.editMovement(editing.id, input) : store.addMovement(input);
     if (!saved) return store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";

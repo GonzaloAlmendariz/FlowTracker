@@ -8,7 +8,7 @@ import { validateDocumentIntegrity } from "../../data/validate";
 import { householdCyclePlan, repeatedExpenses } from "../../data/selectors";
 import { errorDeMonto, montoEditable } from "../../data/money";
 import { emptyDoc, account } from "../../data/__tests__/helpers";
-import type { Movement, ProfileDocument } from "../../data/model";
+import type { ExpenseMovement, Movement, ProfileDocument } from "../../data/model";
 import { buildMovementInput, categoriasQueUsa, displayCategories, displayTransactions, notaPropia, restoDelReparto, type MovementForm } from "../display";
 import { categoriasALaVista, categoriasFrecuentes, gastosQueRepites } from "../paymentChoices";
 
@@ -208,16 +208,22 @@ describe("corregir una compra en cuotas", () => {
     expect(s.addMovement({ ...compra, installments: { count: 6, startMonth: "2026-06" } })).toBe(true);
     return { s, id: s.getSnapshot().document.movements[0]!.id };
   };
-  const delForm = (s: FlowStore, over: Partial<MovementForm>) => buildMovementInput(form({ amount: "600", paymentMethod: "credit", cardId: "visa", cardCurrency: "PEN", installmentCount: 6, ...over }), s.getSnapshot().document) as never;
+  const delForm = (s: FlowStore, id: string, over: Partial<MovementForm>) => buildMovementInput(form({ amount: "600", paymentMethod: "credit", cardId: "visa", cardCurrency: "PEN", installmentCount: 6, ...over }), s.getSnapshot().document, id) as never;
   it("cambiar la nota no corre las cuotas de mes", () => {
     const { s, id } = conCuotas();
-    expect(s.editMovement(id, delForm(s, { description: "Monitor" }))).toBe(true);
+    expect(s.editMovement(id, delForm(s, id, { description: "Monitor" }))).toBe(true);
     expect(vivo(s, id)).toMatchObject({ note: "Monitor", installments: { count: 6, startMonth: "2026-06" } });
   });
   it("cambiar la fecha sí las recalcula", () => {
     const { s, id } = conCuotas();
-    expect(s.editMovement(id, delForm(s, { date: "2026-09-10" }))).toBe(true);
+    expect(s.editMovement(id, delForm(s, id, { date: "2026-09-10" }))).toBe(true);
     expect(vivo(s, id)).toMatchObject({ installments: { startMonth: "2026-10" } });
+  });
+  it("quien elige el mes a propósito lo cambia, sin tocar la fecha", () => {
+    const { s, id } = conCuotas();
+    const { id: _id, createdAt: _c, updatedAt: _u, ...compra } = vivo(s, id) as ExpenseMovement;
+    expect(s.editMovement(id, { ...compra, installments: { count: 6, startMonth: "2026-08" } })).toBe(true);
+    expect(vivo(s, id)).toMatchObject({ date: "2026-07-03", installments: { count: 6, startMonth: "2026-08" } });
   });
 });
 

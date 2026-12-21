@@ -1484,16 +1484,6 @@ export class FlowStore {
       deletedAt: existing.deletedAt
     } as Movement;
 
-    /* El mes en que empezó a cobrarse un plan de cuotas es del banco, no del
-     * formulario, que lo recalcula con el día de cierre de HOY. Corregir la nota
-     * de una compra en cuotas la corría de estado de cuenta si la tarjeta había
-     * cambiado de cierre o el plan se declaró a mano. Sólo se recalcula si
-     * cambia la compra: otra fecha u otra tarjeta. */
-    if (movement.kind === "expense" && existing.kind === "expense" && movement.installments && existing.installments
-      && movement.date === existing.date && movement.cardId === existing.cardId) {
-      movement.installments = { ...movement.installments, startMonth: existing.installments.startMonth };
-    }
-
     /* Una pierna de un hecho de varias no se edita sola: cambiar aquí el monto
      * dejaba a las otras con el viejo y la caja descuadrada. Borrar el adelanto
      * entero y registrarlo de nuevo sí es un camino completo, y desde `4e802ff`
