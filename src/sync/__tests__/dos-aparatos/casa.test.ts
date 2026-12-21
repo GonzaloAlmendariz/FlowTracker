@@ -347,6 +347,134 @@ describe("salir, quitar y volver", () => {
   });
 });
 
+describe("lo que encontró la segunda revisión", () => {
+  const quitarla = async (t: Awaited<ReturnType<typeof montar>>) => t.banco.en(t.g, () => t.g.account.removeHouseMember(t.casa, t.g.account.getSnapshot().houses![0].members[0].id));
+
+  it("cerrar sesión justo después de que te quiten también avisa: se entera al sincronizar", async () => {
+    const t = await montar();
+    await quitarla(t);
+    await expect(t.banco.en(t.a, () => t.a.account.logout())).rejects.toThrow("sólo está en este aparato");
+    expect(t.a.store.documentOf(t.casa)).toBeTruthy();
+  });
+
+  it("salir espera a que suba lo último, aunque el otro escriba en medio", async () => {
+    const { banco, g, a, casa, documento, abrir } = await montar();
+    await abrir(g, g.yo); await abrir(a, a.yo);
+    await banco.en(a, () => { adelanta(a, casa, 3_000, "gas"); });
+    banco.antesDeSubir(a, () => banco.en(g, async () => { adelanta(g, casa, 5_000, "pan"); await g.account.syncNow(); }));
+    await banco.en(a, () => a.account.leaveHouse(casa));
+    await banco.sincronizar(g);
+    expect(gastos(documento(g)).map((m) => m.note).sort()).toEqual(["gas", "pan"]);
+  });
+
+  it("sin señal no te saca de la casa dejando atrás lo que no subió", async () => {
+    const { banco, a, casa, abrir } = await montar();
+    await abrir(a, a.yo);
+    a.sinSenal = true;
+    await banco.en(a, () => { adelanta(a, casa, 3_000, "gas"); });
+    await expect(banco.en(a, () => a.account.leaveHouse(casa))).rejects.toThrow("todavía no subió");
+    expect(a.store.getSnapshot().registry.profiles.find((p) => p.id === casa)?.detachedAt).toBeUndefined();
+  });
+
+  it("un teléfono con la hora adelantada no pone a los dos a subir sin parar", async () => {
+    const { banco, g, a, casa, documento, abrir } = await montar();
+    await abrir(a, a.yo); await abrir(g, g.yo);
+    const MEDIA_HORA = 30 * 60_000;
+    banco.reloj.avanzar(MEDIA_HORA);
+    await banco.en(a, async () => { adelanta(a, casa, 3_000, "gas"); await a.account.syncNow(); });
+    vi.setSystemTime(Date.now() - MEDIA_HORA);
+    await banco.sincronizar(g, a, g, a);
+    g.peticiones.length = 0; a.peticiones.length = 0;
+    for (let i = 0; i < 4; i += 1) { await banco.sincronizar(g); await banco.sincronizar(a); }
+    expect([...g.peticiones, ...a.peticiones].filter((p) => p.metodo === "POST")).toEqual([]);
+    expect(gastos(documento(g)).map((m) => m.note)).toEqual(["gas"]);
+  });
+
+  it("fuera de la casa todavía puedes corregir y borrar lo tuyo, pero no anotarle nada nuevo", async () => {
+    const { banco, a, casa, documento, abrir } = await montar();
+    await abrir(a, a.yo);
+    await banco.en(a, () => { adelanta(a, casa, 3_000, "gas"); adelanta(a, casa, 4_000, "pan"); });
+    await banco.en(a, () => a.account.leaveHouse(casa));
+    await abrir(a, a.yo);
+    const mio = (nota: string) => vivos(documento(a, a.yo).movements).find((m) => m.note === nota)!;
+    await banco.en(a, () => {
+      expect(adelanta(a, casa, 1_000, "luz")).toBeFalsy();
+      expect(a.store.editHouseholdAdvance({ movementId: mio("pan").id, amountMinor: 4_500, date: "2026-12-05", note: "pan" })).toBeTruthy();
+      expect(a.store.removeMovement(mio("gas").id)).toBe(true);
+      expect(a.store.undo()).toBe(true);
+      expect(a.store.removeMovement(mio("gas").id)).toBe(true);
+    });
+    expect(vivos(documento(a, a.yo).movements).map((m) => m.amountMinor)).toEqual([4_500]);
+    expect(caja(documento(a))).toBe(0);
+  });
+
+  it("con esa casa abierta, el tema y la foto se pueden cambiar", async () => {
+    const { banco, a, casa, abrir } = await montar();
+    await banco.en(a, () => a.account.leaveHouse(casa));
+    await abrir(a, casa);
+    await banco.en(a, () => {
+      expect(a.store.setPreference("theme", "dark")).toBe(true);
+      expect(a.store.setPreference("startDayOfMonth", 25)).toBe(false);
+    });
+  });
+
+  it("seguir por mi cuenta desde mis dos aparatos hace una casa, no dos", async () => {
+    const { banco, a, casa, documento, abrir } = await montar();
+    await abrir(a, a.yo);
+    await banco.en(a, () => { adelanta(a, casa, 3_000, "gas"); });
+    const a2 = await banco.otroAparatoDe(a);
+    await banco.en(a, () => a.account.leaveHouse(casa));
+    await banco.sincronizar(a2);
+    const ids = [await banco.en(a, () => a.store.keepHouse(casa)), await banco.en(a2, () => a2.store.keepHouse(casa))];
+    expect(ids[0]).toBe(ids[1]);
+    await banco.sincronizar(a, a2, a, a2);
+    for (const x of [a, a2]) {
+      expect(x.store.getSnapshot().registry.profiles.filter((p) => p.kind === "shared").map((p) => p.id)).toEqual([ids[0]]);
+      expect(gastos(documento(x, ids[0]!))).toHaveLength(1);
+      expect(fase(x)).toBe("ready");
+    }
+  });
+
+  it("los dos confirman el mismo fijo y uno deshace el suyo: queda el del otro, una vez", async () => {
+    const { banco, g, a, casa, documento, abrir } = await montar();
+    await abrir(g, casa); await abrir(a, casa);
+    const comun = documento(g).accounts[0].id;
+    await banco.en(g, () => { expect(g.store.upsertRecurringRule({ ...fijo(documento(g), "Luz", 9_000), paymentMethod: "debit", accountId: comun } as Parameters<typeof g.store.upsertRecurringRule>[0])).toBeTruthy(); });
+    await banco.sincronizar(g, a);
+    const { id: ruleId } = vivos(documento(g).recurringRules)[0];
+    const confirma = (x: Aparato, amountMinor: number) => banco.en(x, () => { expect(x.store.postRecurrence({ ruleId, date: "2026-12-05", amountMinor }), x.store.getSnapshot().notice?.message).toBe(true); });
+    await confirma(g, 9_000);
+    banco.reloj.avanzar();
+    await confirma(a, 9_500);
+    await banco.en(g, () => { g.store.undo(); });
+    await banco.sincronizar(g, a, g);
+    for (const x of [g, a]) expect(gastos(documento(x)).map((m) => m.amountMinor)).toEqual([9_500]);
+    // Y borrarlo a propósito, ya siendo el mismo, sí lo borra.
+    await banco.en(g, () => { g.store.removeMovement(gastos(documento(g))[0].id); });
+    await banco.sincronizar(g, a);
+    expect(gastos(documento(a))).toEqual([]);
+  });
+});
+
+describe("dos correcciones seguidas de la otra persona", () => {
+  it("la segunda también llega, aunque la primera se aplicara después de hacerse", async () => {
+    const { banco, g, a, casa, documento, abrir } = await montar();
+    await abrir(a, a.yo);
+    await banco.en(a, () => { adelanta(a, casa, 3_000, "gas"); });
+    await banco.sincronizar(a, g);
+    await abrir(g, casa);
+    const corrige = (amountMinor: number) => banco.en(g, () => { expect(g.store.editHouseholdAdvance({ movementId: gastos(documento(g))[0].id, amountMinor, date: "2026-12-05", note: "gas" })).toBeTruthy(); });
+    await corrige(4_000);
+    await banco.sincronizar(g);
+    banco.reloj.avanzar(10_000);
+    await corrige(5_000); // todavía sin subir
+    banco.reloj.avanzar(10_000);
+    await banco.sincronizar(a); // Ale aplica la primera, más tarde que la segunda
+    await banco.sincronizar(g, a);
+    expect(vivos(documento(a, a.yo).movements).map((m) => m.amountMinor)).toEqual([5_000]);
+  });
+});
+
 describe("quitar a alguien tiene vuelta atrás", () => {
   /** Lo que hacía la versión anterior en el aparato de quien fue quitado: subir
    *  la casa a su propia cuenta, como si fuera suya. */
@@ -382,7 +510,18 @@ describe("quitar a alguien tiene vuelta atrás", () => {
     expect(fase(a)).toBe("ready");
   });
 
-  it("pero nadie puede usar una invitación para quedarse con un libro personal ajeno", async () => {
+  it("pero quien se quedó con una copia no le quita la casa a quien la creó", async () => {
+    const { banco, g, a, casa, documento } = await montar();
+    await banco.en(g, () => g.account.removeHouseMember(casa, g.account.getSnapshot().houses![0].members[0].id));
+    await subirCopiaSuelta(banco, a, casa);
+    const { token } = await banco.en(a, () => a.account.invite({ profileId: casa, label: "Casita" }));
+    await expect(banco.en(g, () => g.account.acceptInvitation(token))).rejects.toThrow("identificador");
+    await banco.sincronizar(g);
+    expect(g.store.getSnapshot().registry.profiles.find((p) => p.id === casa)).not.toHaveProperty("sharedFrom");
+    expect(documento(g).accounts.length).toBeGreaterThan(0);
+  });
+
+  it("ni nadie puede usar una invitación para quedarse con un libro personal ajeno", async () => {
     const { banco, g, a, casa } = await montar();
     const intruso = await banco.aparato("Intruso", "i@ejemplo.pe");
     // El intruso inventa una casa con el identificador del libro personal de Ale.
@@ -436,7 +575,7 @@ describe("quitar a alguien tiene vuelta atrás", () => {
 describe("uso al azar en dos teléfonos", () => {
   const azar = (semilla: number) => () => { semilla = (semilla * 1_664_525 + 1_013_904_223) % 4_294_967_296; return semilla / 4_294_967_296; };
 
-  it.each([1, 7, 42, 99, 2026, 5150, 7_922, 1_213_816].map((semilla, i) => ({ semilla, lugar: i % 2 === 1 })))("semilla $semilla, con lugar previo: $lugar", async ({ semilla, lugar }) => {
+  it.each([1, 7, 42, 99, 2026, 5150, 7_922, 1_213_816, 253_419, 657_288].map((semilla, i) => ({ semilla, lugar: i % 2 === 1 })))("semilla $semilla, con lugar previo: $lugar", async ({ semilla, lugar }) => {
     const { banco, g, a, casa, documento, abrir, persona, deLaCasa } = await montar({ lugar });
     const r = azar(semilla);
     const uno = <T,>(lista: T[]): T | undefined => lista[Math.floor(r() * lista.length)];

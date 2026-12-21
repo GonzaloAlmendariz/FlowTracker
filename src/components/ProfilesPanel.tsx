@@ -172,7 +172,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
                 {(open.linkedProfileIds ?? []).map((id) => (
                   <li key={id}>
                     <strong>{nameOf.get(id) ?? "Integrante"}</strong>
-                    <span>{id === ownerId ? "Tú" : salio(open, id) ? "Hoy no tiene acceso" : personOf.get(id)?.remote ? "Entró con su cuenta" : "Aún no entra con su cuenta"}</span>
+                    <span>{id === ownerId ? "Tú" : salio(open, id) ? "Sin acceso con su cuenta" : personOf.get(id)?.remote ? "Entró con su cuenta" : "Aún no entra con su cuenta"}</span>
                   </li>
                 ))}
               </ul>

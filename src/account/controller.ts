@@ -15,13 +15,13 @@
  */
 
 import { store } from "../state/useStore";
-import { contenidoCompartido, mergeRegistries } from "../sync/merge";
+import { conMarcasAcotadas, contenidoCompartido, mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import { avisoDeLaCasa } from "../sync/household/avisos";
 import { SCHEMA_VERSION } from "../data/model";
 import { MENSAJE_ESQUEMA_NUEVO } from "../sync/schemaGate";
-import { CLAVE_DUENO, CambiosSinSubir, CasaSoloAqui, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
+import { CLAVE_DUENO, CambiosSinSubir, CasaSoloAqui, SalirSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
 import {
   acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, fetchRevisions, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
   mensajeParaLaPersona, mergeRemoteIntoLocal, publishAviso, pushRemote, reconcileHouses, reconcileMembership, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
@@ -180,12 +180,12 @@ class AccountController {
   }
 
   /** Salir de una casa ajena. Lo ya anotado sigue en este aparato. */
-  async leaveHouse(profileId: string): Promise<void> {
+  async leaveHouse(profileId: string, { aunqueFalte = false }: { aunqueFalte?: boolean } = {}): Promise<void> {
     const sesion = this.session;
     if (!sesion) throw new Error("Primero entra a tu cuenta.");
     /* Lo último que anotaste sube antes de salir: después ya no hay cómo, y la
        otra persona se quedaba sin ese gasto. */
-    await this.syncNow();
+    if (!await this.ponerseAlDia() && !aunqueFalte) throw new SalirSinSubir();
     this.saliendoDe.add(profileId);
     try {
       await leaveHouse(sesion.token, profileId);
@@ -289,15 +289,15 @@ class AccountController {
   async logout({ force = false, borrarCasas = false }: { force?: boolean; borrarCasas?: boolean } = {}): Promise<void> {
     const sesion = this.session;
     if (sesion) {
-      const sueltas = store.getSnapshot().registry.profiles.filter((perfil) => perfil.detachedAt != null);
-      if (!force && !borrarCasas && sueltas.length) throw new CasaSoloAqui(sueltas.map((perfil) => perfil.name.trim() || "la casa"));
       if (this.temporizador) { clearTimeout(this.temporizador); this.temporizador = undefined; }
       // Una corrida en vuelo pudo empezar antes del último cambio: se espera y se corre otra.
       await this.enVuelo?.catch(() => {});
-      await this.syncNow().catch(() => {});
-      // Si otro aparato escribió en medio, queda otra vuelta en camino: también se espera.
-      for (let i = 0; i <= CHOQUES_SEGUIDOS && this.enVuelo; i += 1) await this.enVuelo.catch(() => {});
-      if (!force && this.snapshot.phase !== "ready") throw new CambiosSinSubir();
+      const alDia = await this.ponerseAlDia();
+      /* Después de sincronizar, no antes: es ahí donde este aparato se entera de
+         que ya no forma parte de una casa. */
+      const sueltas = store.getSnapshot().registry.profiles.filter((perfil) => perfil.detachedAt != null);
+      if (!force && !borrarCasas && sueltas.length) throw new CasaSoloAqui(sueltas.map((perfil) => perfil.name.trim() || "la casa"));
+      if (!force && !alDia) throw new CambiosSinSubir();
     }
     this.soltarSesion();
     await borrarDatosLocales();
@@ -305,6 +305,14 @@ class AccountController {
     // aquí ya estás fuera, que es lo que pediste.
     if (sesion) await logoutAccount(sesion.token).catch(() => {});
     recargar();
+  }
+
+  /** Sincroniza y espera a que termine de verdad: si otro aparato escribió en
+   *  medio queda otra vuelta en camino. ¿Subió todo? */
+  private async ponerseAlDia(): Promise<boolean> {
+    await this.syncNow().catch(() => {});
+    for (let i = 0; i <= CHOQUES_SEGUIDOS + 1 && this.enVuelo; i += 1) await this.enVuelo.catch(() => {});
+    return this.snapshot.phase === "ready";
   }
 
   private escuchar(): void {
@@ -427,8 +435,9 @@ class AccountController {
       /* Una casa a la que entraste por invitación llega con los nombres del
          libro; se traduce a los de este aparato ANTES de fundir. */
       const entrantes = remoto.documents.map((d) => (d.sharedFrom ? { ...d, document: translateSharedIn(d.document, perfilDe(d.profileId), "local") } : d));
-      const fundidos = mergeRemoteIntoLocal(locales, entrantes);
-      const enServidor = new Map(entrantes.map((d) => [d.profileId, { updatedAt: d.updatedAt, contenido: contenidoCompartido(d.document) }]));
+      const ahora = Date.now();
+      const fundidos = mergeRemoteIntoLocal(locales, entrantes, ahora);
+      const enServidor = new Map(entrantes.map((d) => [d.profileId, { updatedAt: d.updatedAt, contenido: contenidoCompartido(conMarcasAcotadas(d.document, ahora)) }]));
       /* Lo que el servidor tiene HOY, no lo que tuvo alguna vez: una revisión
          vieja de algo que ya no está ahí daba conflicto en cada vuelta. */
       this.revisiones = new Map(remoto.documents.map((d) => [d.profileId, d.revision]));

@@ -15,7 +15,8 @@ import type { HouseMember } from "./HouseholdHome";
 export function HouseDuplicates({ doc, pares, members }: { doc: ProfileDocument; pares: GastoRepetido[]; members: HouseMember[] }) {
   const [abierto, setAbierto] = useState<string | null>(null);
   const [error, setError] = useState<string>();
-  if (pares.length === 0) return null;
+  const cerrada = store.getSnapshot().registry.profiles.some((profile) => profile.id === doc.profileId && profile.detachedAt != null);
+  if (pares.length === 0 || cerrada) return null;
   const par = pares.find(({ primero, segundo }) => `${primero.id}·${segundo.id}` === abierto);
   const nombreDe = (m: ExpenseMovement) => {
     const quien = members.find((member) => member.id === m.paidBy);
@@ -55,7 +56,7 @@ export function HouseDuplicates({ doc, pares, members }: { doc: ProfileDocument;
             <p className="detail-note">Si es la misma compra, quita la que sobra: deja la de quien pagó de verdad. Si son dos, no se vuelve a preguntar.</p>
             <FieldError id="house-duplicates-error">{error}</FieldError>
             <div className="detail-actions">
-              <button type="button" className="button-secondary" onClick={() => { if (store.markDistinctExpenses(par.primero.id, par.segundo.id)) cerrar(); }}>Son dos gastos distintos</button>
+              <button type="button" className="button-secondary" onClick={() => { if (store.markDistinctExpenses(par.primero.id, par.segundo.id)) cerrar(); else setError(store.getSnapshot().notice?.message ?? "No se pudo guardar la respuesta."); }}>Son dos gastos distintos</button>
               {[par.primero, par.segundo].map((m) => (
                 <button key={m.id} type="button" className="button-danger" onClick={() => quitar(m)}><IconDelete /> {nombreDe(m) === "ti" ? "Quitar el tuyo" : `Quitar el de ${nombreDe(m)}`}</button>
               ))}

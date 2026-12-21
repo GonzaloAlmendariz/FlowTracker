@@ -241,6 +241,10 @@ Object.assign(MemoryRelayStore.prototype, {
     return { ...inv };
   },
 
+  async hasInvitedTo(ownerAccountId, profileId) {
+    return [...this.invitaciones().values()].some((i) => i.ownerAccountId === ownerAccountId && i.profileId === profileId);
+  },
+
   async consumeInvitation(tokenHash, now) {
     const inv = this.invitaciones().get(tokenHash);
     if (!inv || inv.usedAt || inv.expiresAt <= now) return null;

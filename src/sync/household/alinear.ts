@@ -10,7 +10,7 @@
  * mismo que habrías visto si lo hubieran hecho aquí. Sólo mira piernas tuyas
  * que ya apuntan a esa casa, y nunca inventa una que no estaba. */
 import type { ExpenseMovement, Movement, ProfileDocument } from "../../data/model";
-import { conCambios, marcaDeCampo, marcasDe } from "../camposMarcados";
+import { copiarCampos, marcaDeCampo, marcasDe } from "../camposMarcados";
 
 export interface CambioDeLaCasa {
   tipo: "borrado" | "repuesto" | "corregido";
@@ -43,7 +43,6 @@ export function alinearConLaCasa(personal: ProfileDocument, casa: ProfileDocumen
     if (!mio.linkId || !apuntaALaCasa(mio, casa.profileId)) return mio;
     const acto = actos.get(mio.linkId);
     if (!acto) return mio; // La casa no lo conoce: no hay nada que decir de él.
-    const ultima = Math.max(...acto.map((m) => m.updatedAt));
     const vivas = acto.filter(vivo);
     const currency = monedaDe(personal, mio);
     const etiqueta = mio.note?.trim() || mio.forHousehold?.categoryLabel || "un gasto";
@@ -57,7 +56,7 @@ export function alinearConLaCasa(personal: ProfileDocument, casa: ProfileDocumen
       const borrado = Math.max(...acto.map((m) => marcaDeCampo(m, "deletedAt")));
       if ((mias ? mias.deletedAt ?? 0 : mio.updatedAt) > borrado) return mio;
       cambios.push({ tipo: "borrado", etiqueta, antesMinor: mio.amountMinor, ahoraMinor: 0, currency });
-      return conCambios(mio, { deletedAt: borrado }, Math.max(ultima, mio.updatedAt) + 1);
+      return copiarCampos(mio, { deletedAt: borrado }, () => borrado);
     }
     /* La casa lo tiene vivo con algo más nuevo que mi borrado: alguien lo
        repuso. Con mi borrado más nuevo, lo que falta es que llegue a la casa. */
@@ -65,7 +64,7 @@ export function alinearConLaCasa(personal: ProfileDocument, casa: ProfileDocumen
     if (!vivo(mio)) {
       const repuesto = Math.max(...vivas.map((m) => { const suyas = marcasDe(m); return suyas ? suyas.deletedAt ?? 0 : m.updatedAt; }));
       if (repuesto <= marcaDeCampo(mio, "deletedAt")) return mio;
-      siguiente = conCambios(mio, { deletedAt: undefined }, Math.max(ultima, mio.updatedAt) + 1);
+      siguiente = copiarCampos(mio, { deletedAt: undefined }, () => repuesto);
       cambios.push({ tipo: "repuesto", etiqueta, antesMinor: 0, ahoraMinor: mio.amountMinor, currency });
     }
 
@@ -76,7 +75,6 @@ export function alinearConLaCasa(personal: ProfileDocument, casa: ProfileDocumen
     const editado = (campo: "amountMinor" | "date" | "note" | "time") =>
       fuente.fieldUpdatedAt?.[campo] != null && fuente.fieldUpdatedAt[campo] > marcaDeCampo(siguiente, campo);
     const nuevo: Partial<ExpenseMovement> = {};
-    const t = Math.max(siguiente.updatedAt, ultima) + 1;
     const enCuotas = siguiente.kind === "expense" && Boolean(siguiente.installments);
     if (editado("amountMinor") && fuente.amountMinor !== siguiente.amountMinor && !enCuotas) nuevo.amountMinor = fuente.amountMinor;
     if (editado("date") && fuente.date !== siguiente.date && !enCuotas) nuevo.date = fuente.date;
@@ -84,7 +82,7 @@ export function alinearConLaCasa(personal: ProfileDocument, casa: ProfileDocumen
     if (siguiente.kind === "expense" && fuente.kind === "expense" && editado("time") && fuente.time !== siguiente.time) nuevo.time = fuente.time;
     if (!Object.keys(nuevo).length) return siguiente;
     if (nuevo.amountMinor != null) cambios.push({ tipo: "corregido", etiqueta, antesMinor: siguiente.amountMinor, ahoraMinor: nuevo.amountMinor, currency });
-    return conCambios(siguiente, nuevo as Partial<Movement>, t);
+    return copiarCampos(siguiente, nuevo as Partial<Movement>, (campo) => marcaDeCampo(fuente, campo));
   });
 
   /* Las cuotas que ya venían en la tarjeta y se declararon de la casa: si la
