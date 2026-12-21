@@ -354,6 +354,13 @@ Object.assign(D1RelayStore.prototype, {
     return (results ?? []).map((row) => ({ ...invitationRow(row), tokenHash: row.token_hash, createdAt: row.created_at }));
   },
 
+  /** Las vivas dirigidas a un correo, la más nueva primero. */
+  async invitationsFor(inviteeEmail, now) {
+    const { results } = await this.db.prepare("SELECT * FROM account_invitations WHERE invitee_email = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 20")
+      .bind(inviteeEmail, now).all();
+    return (results ?? []).map((row) => ({ ...invitationRow(row), tokenHash: row.token_hash, createdAt: row.created_at }));
+  },
+
   async cancelInvitation(ownerAccountId, tokenHash) {
     const r = await this.db.prepare("DELETE FROM account_invitations WHERE owner_account_id = ? AND token_hash = ?").bind(ownerAccountId, tokenHash).run();
     return Number(r.meta?.changes ?? 0) > 0;
