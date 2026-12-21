@@ -266,6 +266,17 @@ describe("lo que más repites", () => {
     expect(gastosQueRepites(d, "2026-07-10")).toEqual([{ label: "Pasaje", amountMinor: 100, categoryId: "pasaje", emoji: "🚌" }]);
     expect(gastosQueRepites(d, "2026-12-10")).toEqual([]);
   });
+  it.each([
+    ["de la casa", { linkId: "casa-1" }],
+    ["repartido", { splits: [{ categoryId: "comida", amountMinor: 1_000 }, { categoryId: "pasaje", amountMinor: 2_000 }] }],
+    ["que te deben", { reimbursable: true, owedBy: "Renzo" }]
+  ])("un gasto %s no se ofrece: un toque lo anotaría como simple y tuyo", (_, over) => {
+    const otros = ["05", "06", "07"].map((dia) => uno(`x${dia}`, `2026-07-${dia}`, { categoryId: "comida", note: "Súper", amountMinor: 3_000, ...over }));
+    const simples = otros.map((m) => ({ ...m, linkId: undefined, splits: undefined, reimbursable: undefined }));
+    const con = (lista: unknown[]) => gastosQueRepites({ ...d, movements: [...d.movements, ...lista] } as ProfileDocument, "2026-07-10").map((g) => g.label);
+    expect(con(simples)).toContain("Súper");
+    expect(con(otros)).not.toContain("Súper");
+  });
 });
 
 describe("el monto", () => {
