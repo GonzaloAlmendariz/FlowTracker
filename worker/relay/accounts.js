@@ -48,6 +48,44 @@ export const emailIsValid = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(valu
  *  es peor que una frase larga. */
 export const passwordIsValid = (value) => typeof value === "string" && value.length >= 8 && value.length <= 400;
 
+/* Las que prueba primero quien adivina: las más repetidas en filtraciones
+   públicas, sus versiones en castellano y el nombre de la app. Se comparan sin
+   mayúsculas y sin lo que se suele pegar al final («Contraseña123!»). */
+const COMUNES = new Set(["password", "passw0rd", "contrasena", "contraseña", "clave", "miclave", "clavesecreta", "secreto", "qwerty", "qwertyuiop", "asdfghjkl", "qazwsx", "qazwsxedc", "iloveyou", "teamo", "tequiero", "bienvenido", "bienvenida", "welcome", "admin", "administrador", "usuario", "futbol", "football", "baseball", "princesa", "princess", "superman", "batman", "pokemon", "dragon", "monkey", "sunshine", "whatever", "letmein", "abcdefgh", "abcdefghi", "peru", "perulima", "lima", "alianzalima", "alianza", "universitario", "flowtracker", "flow", "tracker", "casita"]);
+
+const esFila = (texto) => {
+  // Todo igual, o de uno en uno para arriba o para abajo: 11111111, 12345678, abcdefgh, 98765432.
+  const pasos = new Set([...texto].slice(1).map((c, i) => c.charCodeAt(0) - texto.charCodeAt(i)));
+  return pasos.size === 1 && [0, 1, -1].includes([...pasos][0]);
+};
+
+/** Qué tiene de malo una contraseña NUEVA, dicho para la persona; `null` si
+ *  sirve. Sólo al elegirla: quien ya tiene una corta o común sigue entrando. */
+export function passwordProblem(value, email = "") {
+  if (!passwordIsValid(value)) return "La contraseña necesita al menos 8 caracteres.";
+  const texto = value.normalize("NFC").toLocaleLowerCase("es-PE").trim();
+  const base = texto.replace(/[\d\W_]+$/u, "").replace(/^[\d\W_]+/u, "");
+  const usuario = String(email).split("@")[0].toLocaleLowerCase("es-PE");
+  const facil = "Esa contraseña es fácil de adivinar. Prueba con tres o cuatro palabras que no vayan juntas.";
+  if (/^\d+$/.test(texto) && texto.length < 12) return facil;
+  if (esFila(texto) || new Set(texto).size < 4 || /^(?:1234567890?|0123456789|0987654321)+\d*$/.test(texto)) return facil;
+  if (COMUNES.has(texto) || (texto.length < 16 && COMUNES.has(base))) return facil;
+  if (texto === email.toLocaleLowerCase("es-PE") || (usuario.length >= 4 && (base === usuario || texto === usuario))) return "La contraseña no puede ser tu propio correo.";
+  return null;
+}
+
+/** De qué aparato viene una sesión, en palabras y sin más detalle que ése: es
+ *  lo que Ajustes muestra para reconocer el teléfono perdido. */
+export function deviceLabel(userAgent) {
+  const ua = String(userAgent ?? "");
+  const sistema = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android"
+    : /Macintosh|Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux|CrOS/.test(ua) ? "Computadora" : null;
+  if (!sistema) return null;
+  if (/Electron\//.test(ua)) return `App de ${sistema}`;
+  const navegador = /Edg(?:A|iOS)?\//.test(ua) ? "Edge" : /Firefox\/|FxiOS\//.test(ua) ? "Firefox" : /Chrome\/|CriOS\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : null;
+  return navegador ? `${sistema}, ${navegador}` : sistema;
+}
+
 export async function derivePassword(password, saltB64, iterations) {
   const salt = saltB64 ? base64UrlToBytes(saltB64) : crypto.getRandomValues(new Uint8Array(16));
   const rounds = iterations ?? PBKDF2_ITERATIONS;

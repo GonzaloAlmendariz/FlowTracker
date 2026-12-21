@@ -26,6 +26,7 @@ import { account } from "../account/controller";
 import { PersonalSyncSettings } from "../sync/personal/surfaces";
 import { HouseholdSyncSettings } from "../sync/household/surfaces";
 import { AccountSettings } from "../account/surfaces";
+import { VoucherPhotos } from "../components/VoucherPhotos";
 import { readBackupFile } from "./appShared";
 import { HouseFreshStartSheet } from "../components/HouseholdAgreements";
 import { RetakeSheet } from "../components/RetakeSheet";
@@ -290,7 +291,9 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
             onReset={onReset}
             profileCount={profiles.length}
             movementCount={document.movements.filter((movement) => movement.deletedAt == null).length}
-          />
+          >
+            <VoucherPhotos />
+          </DataResilienceWorkspace>
         </>
       )}
     </div>
