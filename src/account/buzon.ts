@@ -182,13 +182,19 @@ class BuzonDeAtajos {
     }
     const anotado = store.addMovement(gasto, { id });
     const motivo = store.getSnapshot().notice?.message;
+    const libro = store.getSnapshot().document;
     if (cambio) store.switchProfile(perfilActivo);
     /* Nada salió del buzón todavía: si el libro lo rechaza, la fila se queda
        y se puede corregir o volver a intentar. */
     if (!anotado) return motivo ?? "No se pudo anotar.";
     recordarPago(captura, elegido.pagoKey);
     this.quitar(captura.id);
-    void this.limpiar(captura.id);
+    /* Con el total del mes encendido, el resumen nuevo (que ya cuenta este
+       gasto y lo nombra) sube ANTES de sacarlo del buzón: si se sacara
+       primero y la app se cerrara, el servidor no tendría el gasto en
+       ninguno de los dos lados. Si la subida falla, se limpia igual; el
+       resumen viejo más lo pendiente sigue siendo correcto. */
+    void (totalEncendido ? subirResumenDelMes(libro).catch(() => {}) : Promise.resolve()).then(() => this.limpiar(captura.id));
     return null;
   }
 
@@ -369,11 +375,25 @@ export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): Buzon
     if (!listo) return;
     /* Con retardo: no compite con la carga de Inicio y junta los cambios de
        una racha de registros en una sola subida. */
-    const t = setTimeout(() => {
+    let pendiente = true;
+    const subir = () => {
+      if (!pendiente) return;
+      pendiente = false;
       void subirCategoriasDelAtajo(doc).catch(() => {});
       void subirResumenDelMes(doc).catch(() => {});
-    }, 5_000);
-    return () => clearTimeout(t);
+    };
+    const t = setTimeout(subir, 5_000);
+    /* Si la app se cierra o pasa a segundo plano antes de los cinco segundos,
+       se sube ya: un gasto anotado a mano no queda fuera del total del atajo
+       hasta la próxima visita. */
+    const alSalir = () => { if (document.visibilityState === "hidden") subir(); };
+    window.addEventListener("pagehide", subir);
+    document.addEventListener("visibilitychange", alSalir);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("pagehide", subir);
+      document.removeEventListener("visibilitychange", alSalir);
+    };
   }, [listo, doc]);
 
   return conCuenta ? visibles : { items: [], ocupados: snapshot.ocupados };

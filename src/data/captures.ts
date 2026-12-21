@@ -448,10 +448,16 @@ export interface ResumenDelMes {
   diaDeInicio: number;
   base: string;
   gastado: Record<string, number>;
+  /** Los gastos del buzón que este libro ya tiene en el periodo (por el id de
+   *  la captura). Si el buzón todavía no se limpió de alguno, el servidor no
+   *  lo suma dos veces. */
+  incluidos?: string[];
   zona?: string;
 }
 
 const MONEDAS_DEL_TOTAL = new Set(["PEN", "USD", "EUR"]);
+/** Lo que el buzón guarda como mucho (CAPTURE_MAX_PENDING en el Worker). */
+const TOPE_DE_INCLUIDOS = 300;
 
 export function resumenDelMes(doc: ProfileDocument, base: string, hoy = todayISO(), zona?: string): ResumenDelMes {
   const diaDeInicio = doc.preferences.startDayOfMonth ?? 1;
@@ -460,12 +466,19 @@ export function resumenDelMes(doc: ProfileDocument, base: string, hoy = todayISO
   for (const [moneda, minor] of Object.entries(totals(doc, periodo.monthKey).expenseAccrualMinor)) {
     if (MONEDAS_DEL_TOTAL.has(moneda) && Number.isSafeInteger(minor) && minor !== 0) gastado[moneda] = minor;
   }
+  const incluidos = doc.movements
+    .filter((m) => m.deletedAt == null && m.id.startsWith("atajo-") && m.date >= periodo.startDate && m.date <= periodo.endDate)
+    .map((m) => m.id.slice("atajo-".length))
+    .filter((id) => /^[A-Za-z0-9_-]{1,64}$/.test(id))
+    .sort()
+    .slice(-TOPE_DE_INCLUIDOS);
   return {
     desde: periodo.startDate,
     hasta: periodo.endDate,
     diaDeInicio,
     base: MONEDAS_DEL_TOTAL.has(base) ? base : "PEN",
     gastado,
+    ...(incluidos.length ? { incluidos } : {}),
     ...(zona ? { zona } : {})
   };
 }
