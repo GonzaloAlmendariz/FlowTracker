@@ -63,7 +63,9 @@ inmediatamente**.
 - **Apple Pay:** **Wallet** (antes **Transacción**), con tus tarjetas →
   **Obtener contenido de URL**: URL = el enlace personal, método **POST**,
   cuerpo **JSON** con tres campos de texto: `monto` = Importe, `comercio` =
-  Comercio, `tarjeta` = Tarjeta o pase.
+  Comercio, `tarjeta` = Tarjeta o pase. Para ver el aviso de «Listo» al pagar,
+  agrega después **Obtener valor del diccionario** (clave `mensaje`) y
+  **Mostrar notificación** con ese valor.
 
 La primera vez que cada atajo se conecta, iOS pregunta si puede hacerlo:
 elige **Permitir siempre**.
@@ -191,6 +193,9 @@ curl -X POST "TU_ENLACE_PERSONAL" \
 | «Esa fecha está en el futuro» | En la automatización, el campo `fecha` usa otra variable. Quítalo: sin fecha vale el momento en que llegó. |
 | La constancia llegó sin nombre o sin fecha | El texto de la captura no se leyó bien. Complétalo en la fila. Si pasa siempre con un banco, anótalo en `worker/relay/__tests__/constancias.test.js` (con datos inventados) para arreglar el lector. |
 | El atajo falla sin señal | No queda nada a medias: vuelve a tocarlo con señal. Lo que ya llegó al buzón aparece al abrir la app o al volver la conexión. |
+| Gasto rápido sólo ofrece «Elegir después en FlowTracker» | La app todavía no subió tus categorías. Abre FlowTracker en tu perfil personal y espera unos segundos en Inicio. Mientras tanto, lo que mandes llega sin categoría y la eliges al anotar. |
+| La única opción de la lista dice que el atajo ya no está conectado | Se creó un enlace nuevo o se apagó. En Ajustes, copia tu enlace y vuelve a agregar el atajo. |
+| Ajustes dice «No se pudo revisar si está activo» | No hay conexión con FlowTracker en este momento. Toca «Intentar de nuevo» cuando tengas señal. |
 | «Ya se anotó o se descartó desde otro aparato» | Lo anotaste en otro teléfono o en la laptop. No hay que hacer nada. |
 
 ## Lo que conviene saber
