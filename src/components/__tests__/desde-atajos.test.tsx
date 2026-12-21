@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 /* Por resolver abre su hoja de retomar con un portal, que no se dibuja en el
    servidor: aquí basta con que no esté. */
@@ -25,6 +25,9 @@ const categories = [
   { id: "taxi", name: "Taxi", emoji: "🚕", color: "olive", icon: () => null, isIncome: false }
 ] as unknown as DisplayCategory[];
 const llegada = new Date(2026, 11, 20, 9, 41).getTime();
+/* «hoy» para estas pruebas es el día en que llegaron los gastos de ejemplo. */
+beforeAll(() => { vi.useFakeTimers({ now: new Date(2026, 11, 20, 15, 0), toFake: ["Date"] }); });
+afterAll(() => { vi.useRealTimers(); });
 const captura = (over: Partial<CapturaDelAtajo>): CapturaDelAtajo => ({ id: "c1", receivedAt: llegada, monto: "12.50", ...over });
 const pintar = (items: CapturaDelAtajo[], d = doc) =>
   renderToStaticMarkup(<DesdeAtajos doc={d} categories={categories} estado={{ items, ocupados: new Set() }} />);
@@ -134,6 +137,13 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     expect(html).toContain("solo se puede copiar en el aparato donde lo activaste");
     expect(html).toContain("<dt>Estado</dt><dd>Funcionando</dd>");
     expect(html).toContain("<dt>Último gasto</dt>");
+  });
+
+  it("sin conexión lo dice y ofrece intentar de nuevo, en vez de dejar Activar apagado", () => {
+    const html = pintarAjustes({ sinRespuesta: true });
+    expect(html).toContain("No se pudo revisar si está activo. Revisa tu conexión.");
+    expect(html).toContain("Intentar de nuevo</button>");
+    expect(html).not.toContain(">Activar<");
   });
 
   it("el camino principal no usa palabras técnicas", () => {

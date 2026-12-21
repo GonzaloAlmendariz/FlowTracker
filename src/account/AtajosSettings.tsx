@@ -12,10 +12,10 @@
  * activó (se recuerda junto a la sesión de la cuenta). Si se pierde, se crea
  * uno nuevo y el anterior deja de servir. */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { account } from "./controller";
 import { direccionDelBuzon, mensajeParaLaPersona, type EstadoBuzon } from "./session";
-import { subirCategoriasDelAtajo } from "./buzon";
+import { buzon, subirCategoriasDelAtajo } from "./buzon";
 import { ENLACES_DE_ATAJOS, hayEnlacesDeAtajos } from "./atajosEnlaces";
 import { store } from "../state/useStore";
 import { IconDisclosure } from "../visual-kit/icons";
@@ -40,7 +40,8 @@ const fecha = (ms: number) => new Date(ms).toLocaleString("es-PE", { day: "numer
 
 /** `inicial`: el estado con que se dibuja antes de preguntar al servidor; lo
  *  usan la prueba de la pantalla y la vista previa. */
-export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; clave?: string } } = {}) {
+export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; clave?: string; sinRespuesta?: boolean } } = {}) {
+  const buzonActual = useSyncExternalStore(buzon.subscribe, buzon.getSnapshot, buzon.getSnapshot);
   const [estado, setEstado] = useState<EstadoBuzon | null>(inicial?.estado ?? null);
   const [claveNueva, setClaveNueva] = useState<string | null>(inicial?.clave ?? null);
   const [confirmando, setConfirmando] = useState<"nuevo" | "apagar" | null>(null);
@@ -55,10 +56,14 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
   const enlace = clave ? `${direccionDelBuzon()}/${clave}` : "";
   const comandoPersonal = enlace ? `npm run atajos:armar -- "${enlace}"` : "";
 
+  /* Sin red el estado no llega: se dice y se ofrece reintentar, en vez de
+     dejar «Activar» apagado sin explicación. */
+  const [sinRespuesta, setSinRespuesta] = useState(inicial?.sinRespuesta ?? false);
   const recargar = useCallback(() => {
-    account.captureKeyStatus().then(setEstado).catch(() => setEstado(null));
+    setSinRespuesta(false);
+    account.captureKeyStatus().then(setEstado).catch(() => { setEstado(null); setSinRespuesta(true); });
   }, []);
-  useEffect(() => { if (!inicial?.estado) recargar(); }, [recargar, inicial?.estado]);
+  useEffect(() => { if (!inicial?.estado && !inicial?.sinRespuesta) recargar(); }, [recargar, inicial?.estado, inicial?.sinRespuesta]);
 
   const hacer = async (accion: () => Promise<void>) => {
     if (ocupado) return;
@@ -105,6 +110,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
   const activo = Boolean(estado?.active || claveNueva);
 
   const funcionando = Boolean(estado?.lastUsedAt);
+  const esperando = buzonActual.items.length;
   /* Hecho con lo que ya usa Ajustes › Cuenta: el estado en `account-state`,
      cada parte separada como `account-house`, notas `account-note` y los
      botones del kit en `panel-actions`. Sin pasos numerados con marcas ni
@@ -121,10 +127,16 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         <dl className="account-state">
           <div><dt>Estado</dt><dd>{funcionando ? "Funcionando" : "Activo, sin gastos todavía"}</dd></div>
           {funcionando && <div><dt>Último gasto</dt><dd>{fecha(estado.lastUsedAt!)}</dd></div>}
+          {esperando > 0 && <div><dt>En Inicio</dt><dd>{esperando === 1 ? "1 gasto por revisar" : `${esperando} gastos por revisar`}</dd></div>}
         </dl>
       )}
 
-      {!activo ? (
+      {!activo && sinRespuesta ? (
+        <div className="panel-actions">
+          <p className="account-note">No se pudo revisar si está activo. Revisa tu conexión.</p>
+          <button className="button-secondary" type="button" onClick={recargar}>Intentar de nuevo</button>
+        </div>
+      ) : !activo ? (
         <div className="panel-actions">
           <button className="button-primary" type="button" disabled={ocupado || !estado} onClick={activar}>Activar</button>
         </div>
@@ -185,7 +197,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         <details className="personal-sync-advanced atajos-guia">
           <summary><IconDisclosure aria-hidden="true" /> Más opciones</summary>
           <div>
-          <p className="account-note"><strong>Anotar solo cuando pagas con Apple Pay o Yape.</strong> El iPhone no deja agregarlo con un toque; se arma una vez en la app Atajos, en la pestaña "Automatización".</p>
+          <p className="account-note"><strong>Para que se anote sin abrir nada al pagar con Apple Pay, Yape o Plin.</strong> El iPhone no deja agregarlo con un toque; se arma una vez en la app Atajos, en la pestaña "Automatización".</p>
           <p className="account-note">Con Yape: toca "Nueva automatización" y elige "App". Elige Yape y marca "Se cierra". Elige "Ejecutar inmediatamente". Como acción, elige "Ejecutar atajo", luego "Gasto rápido", y escribe <code>Yape</code> donde dice entrada.</p>
           <p className="account-note">Con Plin: está dentro de la app de tu banco. Haz lo mismo con esa app y escribe <code>Plin</code>.</p>
           <p className="account-note">Con Apple Pay: elige "Wallet" y tus tarjetas. Los pasos están en la guía de FlowTracker; conviene que los haga quien configura la app.</p>
