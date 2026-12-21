@@ -18,6 +18,7 @@ import { marcarAparatoConocido } from "./device";
 import { listReceivedInvitations, type InvitacionRecibida } from "./session";
 import { store } from "../state/useStore";
 import { mergeRegistries } from "../sync/merge";
+import { countAttachments } from "../data/attachments";
 import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import { SCHEMA_VERSION } from "../data/model";
@@ -28,11 +29,11 @@ import {
   type EstadoBuzon
 } from "./session";
 import { pedirRevisarEnlace } from "./enlaceVivo";
-import { CLAVE_DUENO, CambiosSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
+import { CLAVE_DUENO, CambiosSinSubir, FotosSinCopia, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
 import {
-  acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
+  acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, listSessions, closeSession, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
   mensajeParaLaPersona, mergeRemoteIntoLocal, pushRemote, reconcileHouses, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
-  type AccountSession, type DatosInvitacion, type HouseInfo, type Invitacion, type InvitacionPendiente
+  type AccountSession, type AparatoConectado, type DatosInvitacion, type HouseInfo, type Invitacion, type InvitacionPendiente
 } from "./session";
 import { conMarcasAcotadas, contenidoCompartido } from "../sync/merge";
 import { avisoDeLaCasa } from "../sync/household/avisos";
@@ -223,6 +224,19 @@ class AccountController {
     pedirRevisarEnlace("sesiones");
   }
 
+  /** Los aparatos con la sesión abierta, el más reciente primero. */
+  async connectedDevices(): Promise<AparatoConectado[]> {
+    const sesion = this.session;
+    if (!sesion) return [];
+    return (await listSessions(sesion.token)).sessions ?? [];
+  }
+
+  async closeDevice(id: string): Promise<void> {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Primero entra a tu cuenta.");
+    await closeSession(sesion.token, id);
+  }
+
   /** Cambia la contraseña y se queda con la sesión nueva que devuelve. */
   async changePassword(current: string, password: string): Promise<void> {
     const sesion = this.session;
@@ -331,8 +345,13 @@ class AccountController {
   /** Cerrar sesión: sube lo pendiente y, si subió, borra lo de esta cuenta
    *  en este aparato (Gonzalo: «estoy de acuerdo con tu propuesta de borrar
    *  al salir»). Si no pudo subir —sin red, un error— NO borra y lo dice con
-   *  `CambiosSinSubir`; `force` borra igual. */
-  async logout({ force = false }: { force?: boolean } = {}): Promise<void> {
+   *  `CambiosSinSubir`; `force` borra igual.
+   *
+   *  Las fotos de los vouchers no están en la cuenta: sin decir qué hacer con
+   *  ellas no se borra nada y se avisa con `FotosSinCopia`. */
+  async logout({ force = false, fotos }: { force?: boolean; fotos?: "borrar" | "conservar" } = {}): Promise<void> {
+    const cuantas = fotos ? 0 : await countAttachments();
+    if (cuantas > 0) throw new FotosSinCopia(cuantas);
     const sesion = this.session;
     if (sesion) {
       if (this.temporizador) { clearTimeout(this.temporizador); this.temporizador = undefined; }
@@ -346,7 +365,7 @@ class AccountController {
       if (!force && !alDia) throw new CambiosSinSubir();
     }
     this.soltarSesion();
-    await borrarDatosLocales();
+    await borrarDatosLocales({ conservarFotos: fotos === "conservar" });
     // Se avisa al servidor después de soltar la sesión local: si la red falla,
     // aquí ya estás fuera, que es lo que pediste.
     if (sesion) await logoutAccount(sesion.token).catch(() => {});

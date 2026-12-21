@@ -15,6 +15,7 @@
  */
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { armarArchivoDeEmergencia } from "../data/emergencyBackup";
 import { descargarArchivo } from "../lib/download";
 
 interface Props {
@@ -26,15 +27,10 @@ interface Props {
 interface State { error?: Error }
 
 /** El respaldo se arma leyendo el almacenamiento en crudo, sin pasar por el
- *  store ni por el modelo: aquí ya sabemos que algo de eso no se pudo leer. */
+ *  store: aquí ya sabemos que algo no se pudo leer. Qué entra —sólo los
+ *  perfiles, nunca la sesión— lo decide `data/emergencyBackup.ts`. */
 function descargarRespaldo(): void {
-  const datos: Record<string, string> = {};
-  for (let i = 0; i < localStorage.length; i += 1) {
-    const clave = localStorage.key(i);
-    if (clave?.startsWith("flowtracker.")) datos[clave] = localStorage.getItem(clave) ?? "";
-  }
-  const contenido = JSON.stringify({ schema: "flowtracker.local-storage-dump", exportedAt: new Date().toISOString(), datos }, null, 2);
-  descargarArchivo(`${contenido}\n`, "flowtracker-respaldo-de-emergencia.json", "application/json");
+  descargarArchivo(`${JSON.stringify(armarArchivoDeEmergencia(localStorage), null, 2)}\n`, "flowtracker-respaldo-de-emergencia.json", "application/json");
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -92,7 +88,7 @@ export class ErrorBoundary extends Component<Props, State> {
             </button>
           </div>
           <p className="crash-foot">
-            Si vuelve a pasar, envía el respaldo descargado junto con el mensaje de arriba.
+            El respaldo trae todos tus movimientos. Guárdalo y restáuralo desde Ajustes, en Respaldo.
           </p>
         </div>
       </div>

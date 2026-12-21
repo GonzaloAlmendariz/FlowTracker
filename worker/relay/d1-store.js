@@ -290,13 +290,28 @@ Object.assign(D1RelayStore.prototype, {
   },
 
   async createSession(accountId, session) {
-    await this.db.prepare("INSERT INTO account_sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
-      .bind(session.tokenHash, accountId, session.createdAt, session.expiresAt).run();
+    await this.db.prepare("INSERT INTO account_sessions (token_hash, account_id, created_at, expires_at, device, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(session.tokenHash, accountId, session.createdAt, session.expiresAt, session.device ?? null, session.createdAt).run();
   },
 
   async sessionByHash(tokenHash, now) {
     const row = await this.db.prepare("SELECT * FROM account_sessions WHERE token_hash = ? AND expires_at > ?").bind(tokenHash, now).first();
-    return row ? { accountId: row.account_id, expiresAt: row.expires_at } : null;
+    return row ? { accountId: row.account_id, expiresAt: row.expires_at, lastSeenAt: row.last_seen_at ?? null } : null;
+  },
+
+  async touchSession(tokenHash, now, device) {
+    await this.db.prepare("UPDATE account_sessions SET last_seen_at = ?, device = COALESCE(?, device) WHERE token_hash = ?").bind(now, device ?? null, tokenHash).run();
+  },
+
+  async sessionsOf(accountId, now) {
+    const { results } = await this.db.prepare("SELECT * FROM account_sessions WHERE account_id = ? AND expires_at > ? ORDER BY COALESCE(last_seen_at, created_at) DESC").bind(accountId, now).all();
+    return (results ?? []).map((row) => ({ tokenHash: row.token_hash, device: row.device ?? null, createdAt: row.created_at, lastSeenAt: row.last_seen_at ?? null, expiresAt: row.expires_at }));
+  },
+
+  /** Sólo una sesión de ESTA cuenta: el id de otra no la cierra. */
+  async deleteSessionOf(accountId, tokenHash) {
+    const r = await this.db.prepare("DELETE FROM account_sessions WHERE account_id = ? AND token_hash = ?").bind(accountId, tokenHash).run();
+    return Number(r.meta?.changes ?? 0) > 0;
   },
 
   async deleteSession(tokenHash) {
@@ -320,7 +335,7 @@ Object.assign(D1RelayStore.prototype, {
       this.db.prepare("DELETE FROM account_invitations WHERE owner_account_id = ?").bind(accountId),
       this.db.prepare("DELETE FROM capture_items WHERE account_id = ?").bind(accountId),
       this.db.prepare("DELETE FROM capture_keys WHERE account_id = ?").bind(accountId),
-      this.db.prepare("DELETE FROM account_attempts WHERE email = ?").bind(cuenta?.email ?? ""),
+      this.db.prepare("DELETE FROM account_attempts WHERE email IN (?, ?)").bind(cuenta?.email ?? "", `dentro:${accountId}`),
       this.db.prepare("DELETE FROM accounts WHERE account_id = ?").bind(accountId)
     ]);
   },

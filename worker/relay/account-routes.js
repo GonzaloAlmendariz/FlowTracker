@@ -18,8 +18,8 @@
 import { allowedOrigins, emptyResponse, jsonResponse, readJson, bearerToken } from "./util.js";
 import {
   BLOCK_MINUTES, MAX_FAILURES, PBKDF2_ITERATIONS, VERIFY_MAX_ATTEMPTS, VERIFY_RESEND_SECONDS,
-  derivePassword, emailIsValid, hashToken, newReset, newSession, newVerification,
-  normalizeEmail, passwordIsValid, passwordMatches, verificationMatches
+  derivePassword, deviceLabel, emailIsValid, hashToken, newReset, newSession, newVerification,
+  normalizeEmail, passwordMatches, passwordProblem, verificationMatches
 } from "./accounts.js";
 import { handleCaptureAccountRoute } from "./capture.js";
 import { sendAccountExistsEmail, sendInvitationEmail, sendResetEmail, sendVerificationEmail } from "./mail.js";
@@ -31,13 +31,43 @@ const ahora = () => Date.now();
 /** El documento entero cabe de sobra en el límite de petición que ya existe,
  *  pero se comprueba aquí para dar un motivo que se entienda. */
 const MAX_DOC_CHARS = 900_000;
+const VISTA_CADA_MS = 3_600_000;
 
 async function sesionDe(request, store) {
   const token = bearerToken(request);
   if (!token) throw fallo(401, "missing-session", "Hace falta iniciar sesión.");
   const sesion = await store.sessionByHash(await hashToken(token), ahora());
   if (!sesion) throw fallo(401, "invalid-session", "La sesión venció o no es válida.");
+  /* Cuándo se usó cada aparato, para la lista de Ajustes. Una escritura por
+     hora como mucho: la app sincroniza seguido. */
+  if (ahora() - (sesion.lastSeenAt ?? 0) > VISTA_CADA_MS) await store.touchSession(await hashToken(token), ahora(), deviceLabel(request.headers.get("user-agent")));
   return sesion;
+}
+
+/** Abre una sesión y anota desde qué aparato. */
+async function abrirSesion(request, store, accountId, remember) {
+  const sesion = await newSession(ahora(), remember);
+  await store.createSession(accountId, { ...sesion, device: deviceLabel(request.headers.get("user-agent")) });
+  return sesion;
+}
+
+const exigirBuenaClave = (password, email) => {
+  const problema = passwordProblem(password, email);
+  if (problema) throw fallo(400, "weak-password", problema);
+};
+
+/** Comprobar la contraseña de quien ya está dentro, con el mismo freno que al
+ *  entrar: una sesión abierta en un aparato ajeno no puede servir para probar
+ *  contraseñas sin límite. Lleva su propia cuenta de intentos, para que
+ *  equivocarse aquí no le cierre la entrada a los demás aparatos. */
+const intentosDentro = (accountId) => `dentro:${accountId}`;
+async function comprobarClaveActual(store, cuenta, password, mensaje) {
+  const clave = intentosDentro(cuenta.accountId);
+  if (!await store.claimLoginAttempt(clave, ahora(), MAX_FAILURES, BLOCK_MINUTES * 60_000)) {
+    throw fallo(429, "too-many-attempts", "Demasiados intentos. Espera unos minutos.");
+  }
+  if (typeof password !== "string" || !await passwordMatches(password, cuenta)) throw fallo(401, "invalid-credentials", mensaje);
+  await store.saveAttempt(clave, { failures: 0, blockedUntil: null });
 }
 
 /** Manda (o vuelve a mandar) el código de verificación.
@@ -60,7 +90,7 @@ async function registrar(request, env, store) {
   const body = await readJson(request);
   const email = normalizeEmail(body.email);
   if (!emailIsValid(email)) throw fallo(400, "invalid-email", "Ese correo no parece válido.");
-  if (!passwordIsValid(body.password)) throw fallo(400, "weak-password", "La contraseña necesita al menos 8 caracteres.");
+  exigirBuenaClave(body.password, email);
 
   const derived = await derivePassword(body.password);
   const accountId = idNuevo();
@@ -121,8 +151,7 @@ async function entrar(request, env, store) {
     throw Object.assign(fallo(403, "email-unverified", "Falta confirmar tu correo. Te enviamos un código de seis cifras."), { extra });
   }
 
-  const sesion = await newSession(ahora(), body.remember !== false);
-  await store.createSession(cuenta.accountId, sesion);
+  const sesion = await abrirSesion(request, store, cuenta.accountId, body.remember !== false);
   return jsonResponse(request, env, { token: sesion.token, email, expiresAt: sesion.expiresAt });
 }
 
@@ -144,8 +173,7 @@ async function verificar(request, env, store) {
   }
   await store.markVerified(cuenta.accountId, ahora());
   await store.deleteVerification(cuenta.accountId);
-  const sesion = await newSession(ahora(), body.remember !== false);
-  await store.createSession(cuenta.accountId, sesion);
+  const sesion = await abrirSesion(request, store, cuenta.accountId, body.remember !== false);
   return jsonResponse(request, env, { token: sesion.token, email: cuenta.email, expiresAt: sesion.expiresAt });
 }
 
@@ -358,7 +386,8 @@ async function pedirReposicion(request, env, store) {
 
 async function cambiarClave(request, env, store) {
   const body = await readJson(request);
-  if (!passwordIsValid(body.password)) throw fallo(400, "weak-password", "La contraseña necesita al menos 8 caracteres.");
+  // Antes de gastar el enlace: con una clave rechazada, el mismo enlace sigue sirviendo.
+  exigirBuenaClave(body.password);
   if (typeof body.token !== "string" || !body.token) throw fallo(400, "invalid-token", "Falta el código del enlace.");
   const reset = await store.consumeReset(await hashToken(body.token), ahora());
   if (!reset) throw fallo(400, "invalid-token", "Ese enlace ya se usó o venció. Pide otro.");
@@ -372,8 +401,8 @@ async function cambiarClave(request, env, store) {
   await store.deleteSessionsOf(reset.accountId);
   const cuenta = await store.accountById(reset.accountId);
   await store.saveAttempt(cuenta.email, { failures: 0, blockedUntil: null });
-  const sesion = await newSession(ahora());
-  await store.createSession(reset.accountId, sesion);
+  await store.saveAttempt(intentosDentro(reset.accountId), { failures: 0, blockedUntil: null });
+  const sesion = await abrirSesion(request, store, reset.accountId);
   return jsonResponse(request, env, { token: sesion.token, email: cuenta.email, expiresAt: sesion.expiresAt });
 }
 
@@ -573,18 +602,15 @@ async function aceptarInvitacion(request, env, store) {
 async function cambiarClaveDesdeDentro(request, env, store) {
   const sesion = await sesionDe(request, store);
   const body = await readJson(request);
-  if (!passwordIsValid(body.password)) throw fallo(400, "weak-password", "La contraseña necesita al menos 8 caracteres.");
   const cuenta = await store.accountById(sesion.accountId);
   if (!cuenta) throw fallo(401, "invalid-session", "La sesión venció o no es válida.");
-  if (typeof body.current !== "string" || !await passwordMatches(body.current, cuenta)) {
-    throw fallo(401, "invalid-credentials", "La contraseña actual no coincide.");
-  }
+  exigirBuenaClave(body.password, cuenta.email);
+  await comprobarClaveActual(store, cuenta, body.current, "La contraseña actual no coincide.");
   await store.setPassword(sesion.accountId, await derivePassword(body.password), ahora());
   // Los enlaces de reposición pendientes se pidieron para la contraseña de antes.
   await store.invalidateResetsOf(sesion.accountId, ahora());
   await store.deleteSessionsOf(sesion.accountId);
-  const nueva = await newSession(ahora());
-  await store.createSession(sesion.accountId, nueva);
+  const nueva = await abrirSesion(request, store, sesion.accountId);
   return jsonResponse(request, env, { token: nueva.token, email: cuenta.email, expiresAt: nueva.expiresAt });
 }
 
@@ -597,6 +623,24 @@ async function cerrarOtrasSesiones(request, env, store) {
   return jsonResponse(request, env, { ok: true });
 }
 
+/** Los aparatos con la sesión abierta. El `id` es el hash guardado —no el
+ *  token—: sirve para cerrarla, no para usarla. */
+async function misSesiones(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  const propia = await hashToken(bearerToken(request));
+  const vivas = await store.sessionsOf(sesion.accountId, ahora());
+  return jsonResponse(request, env, {
+    sessions: vivas.map((s) => ({ id: s.tokenHash, device: s.device ?? null, createdAt: s.createdAt, lastSeenAt: s.lastSeenAt ?? s.createdAt, current: s.tokenHash === propia }))
+  });
+}
+
+/** Cerrar la sesión de un aparato en particular. */
+async function cerrarSesionDe(request, env, store, id) {
+  const sesion = await sesionDe(request, store);
+  if (!await store.deleteSessionOf(sesion.accountId, id)) throw fallo(404, "session-not-found", "Ese aparato ya no tenía la sesión abierta.");
+  return jsonResponse(request, env, { ok: true });
+}
+
 /** Borrar la cuenta: pide la contraseña actual (una sesión abierta en un
  *  aparato prestado no debe bastar) y borra todo lo suyo del servidor. */
 async function borrarCuenta(request, env, store) {
@@ -604,9 +648,7 @@ async function borrarCuenta(request, env, store) {
   const body = await readJson(request);
   const cuenta = await store.accountById(sesion.accountId);
   if (!cuenta) throw fallo(401, "invalid-session", "La sesión venció o no es válida.");
-  if (typeof body.password !== "string" || !await passwordMatches(body.password, cuenta)) {
-    throw fallo(401, "invalid-credentials", "La contraseña no coincide.");
-  }
+  await comprobarClaveActual(store, cuenta, body.password, "La contraseña no coincide.");
   await store.deleteAccount(sesion.accountId);
   return jsonResponse(request, env, { ok: true });
 }
@@ -700,6 +742,8 @@ export async function handleAccountRoute(request, env, store, parts) {
   if (m === "DELETE" && parts[1] === "invitations" && parts.length === 3) return await anularInvitacion(request, env, store, parts[2]);
   if (m === "DELETE" && parts[1] === "shares" && parts.length === 5 && parts[3] === "members") return await quitarMiembro(request, env, store, parts[2], parts[4]);
   if (m === "DELETE" && parts[1] === "shares" && parts.length === 3) return await salirDeCasa(request, env, store, parts[2]);
+  if (m === "GET" && parts[1] === "sessions" && parts.length === 2) return await misSesiones(request, env, store);
+  if (m === "DELETE" && parts[1] === "sessions" && parts.length === 3) return await cerrarSesionDe(request, env, store, parts[2]);
   if (m === "POST" && parts[1] === "sessions" && parts[2] === "revoke-others" && parts.length === 3) return await cerrarOtrasSesiones(request, env, store);
   if (m === "POST" && parts[1] === "password" && parts.length === 2) return await cambiarClaveDesdeDentro(request, env, store);
   if (m === "POST" && parts[1] === "invitations" && parts.length === 2) return await invitar(request, env, store);

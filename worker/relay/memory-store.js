@@ -147,7 +147,20 @@ Object.assign(MemoryRelayStore.prototype, {
     this.intentos().set(email, { failures, blockedUntil: failures >= max ? now + blockMs : null });
     return true;
   },
-  async createSession(accountId, session) { this.sesiones().set(session.tokenHash, { accountId, expiresAt: session.expiresAt }); },
+  async createSession(accountId, session) { this.sesiones().set(session.tokenHash, { accountId, createdAt: session.createdAt, expiresAt: session.expiresAt, device: session.device ?? null, lastSeenAt: session.createdAt }); },
+  async touchSession(tokenHash, now, device) {
+    const s = this.sesiones().get(tokenHash);
+    if (s) Object.assign(s, { lastSeenAt: now, device: device ?? s.device });
+  },
+  async sessionsOf(accountId, now) {
+    return [...this.sesiones()].filter(([, s]) => s.accountId === accountId && s.expiresAt > now)
+      .map(([tokenHash, s]) => ({ tokenHash, ...s }))
+      .sort((a, b) => (b.lastSeenAt ?? b.createdAt) - (a.lastSeenAt ?? a.createdAt));
+  },
+  async deleteSessionOf(accountId, tokenHash) {
+    if (this.sesiones().get(tokenHash)?.accountId !== accountId) return false;
+    return this.sesiones().delete(tokenHash);
+  },
   async sessionByHash(tokenHash, now) {
     const s = this.sesiones().get(tokenHash);
     return s && s.expiresAt > now ? { ...s } : null;
@@ -171,6 +184,7 @@ Object.assign(MemoryRelayStore.prototype, {
     this._shares = this.comparticiones().filter((s) => s.ownerAccountId !== accountId && s.memberAccountId !== accountId);
     for (const [k, v] of this.invitaciones()) if (v.ownerAccountId === accountId) this.invitaciones().delete(k);
     if (cuenta) this.intentos().delete(cuenta.email);
+    this.intentos().delete(`dentro:${accountId}`);
   },
   async deleteSessionsOf(accountId) {
     for (const [hash, s] of this.sesiones()) if (s.accountId === accountId) this.sesiones().delete(hash);

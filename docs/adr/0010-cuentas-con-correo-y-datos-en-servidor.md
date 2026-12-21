@@ -153,3 +153,28 @@ invitarlo no es intuitiva y creo que no funciona».
   en D1 ANTES de publicar el Worker. `ACCOUNT_DEV_CODES=1` existe sólo para el
   relay de pruebas locales (devuelve el código en la respuesta) y nunca se
   configura en producción.
+
+## Enmienda 3 — Aparatos conectados, contraseña y respaldos (propuesta, 2026-12-21)
+
+Sale de una revisión de seguridad y respaldo que pidió Gonzalo. La acepta él al
+unir el PR.
+
+- **Aparatos conectados.** Cada sesión guarda el tipo de aparato y el navegador
+  («iPhone, Safari») y cuándo se usó por última vez, con una escritura por hora
+  como mucho. No se guarda la dirección IP ni el lugar. `GET /accounts/sessions`
+  los lista y `DELETE /accounts/sessions/:id` cierra uno; el `id` es el hash
+  guardado, que no sirve para entrar.
+- **La contraseña nueva** se compara con una lista corta de las más repetidas,
+  con series y con el propio correo. Sólo al elegirla: quien ya tenía una fácil
+  sigue entrando.
+- **Comprobar la contraseña desde dentro** (cambiarla o borrar la cuenta) lleva
+  el mismo freno que la entrada, con su propia cuenta de intentos.
+- **La app de escritorio** deja pasar las acciones de la cuenta que llevan un
+  identificador en la ruta. La lista vive en `electron/policy.cjs` y una prueba
+  la compara con las llamadas de `src/account/session.ts`.
+- **El archivo de la pantalla de error** lleva sólo los perfiles, y se restaura
+  con "Restaurar todos los perfiles".
+- **Las fotos de los vouchers** siguen sólo en el aparato. Se bajan y se
+  restauran en Ajustes › Respaldo, y cerrar sesión pregunta antes de borrarlas.
+- **Despliegue:** aplicar `worker/migrations/0007_aparatos_conectados.sql` ANTES
+  de publicar el Worker, que es lo que ya hace `deploy.yml`.
