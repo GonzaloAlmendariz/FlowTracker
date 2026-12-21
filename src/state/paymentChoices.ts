@@ -21,6 +21,9 @@ export interface PaymentChoice {
   emoji?: string;
   /** La cuenta de la que sale (cuenta: ella misma; medio: la que declara). */
   accountId?: string;
+  /** La cuenta y el medio que se llaman igual («Efectivo») son un solo botón, y
+   *  elegirlo guarda los dos: el gasto sigue contando como pagado en efectivo. */
+  instrumentId?: string;
   /** Moneda de la tarjeta para esta opción. */
   currency?: string;
 }
@@ -63,6 +66,8 @@ export function paymentChoices(input: {
          botones iguales. Queda la cuenta, y hereda lo usado que estaba el medio. */
       const gemela = accounts.find((account) => account.id === instrument.accountId && mismoNombre(account.name, instrument.label));
       if (gemela) {
+        const suya = base.find((choice) => choice.id === gemela.id);
+        if (suya) suya.instrumentId ??= instrument.value;
         const usada = Math.min(rank.get(paymentKey.account(gemela.id)) ?? Infinity, rank.get(paymentKey.medio(instrument.value)) ?? Infinity);
         if (usada !== Infinity) rank.set(paymentKey.account(gemela.id), usada);
         continue;

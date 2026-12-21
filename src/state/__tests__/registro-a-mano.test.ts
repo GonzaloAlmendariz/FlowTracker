@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter } from "../../data/repository";
 import { validateDocumentIntegrity } from "../../data/validate";
+import { householdCyclePlan, repeatedExpenses } from "../../data/selectors";
 import { errorDeMonto, montoEditable } from "../../data/money";
 import { emptyDoc, account } from "../../data/__tests__/helpers";
 import type { Movement, ProfileDocument } from "../../data/model";
@@ -47,6 +48,14 @@ describe("reclasificar un gasto que ya te devolvieron", () => {
     expect(s.undo()).toBe(true);
     expect(vivo(s, original)).toMatchObject({ categoryId: "food" });
     expect(vivo(s, devolucion)).toMatchObject({ categoryId: "food" });
+  });
+
+  it("borrarlo dice qué devolución hay que retirar antes", () => {
+    const { s, original, devolucion } = conDevolucion();
+    expect(s.removeMovement(original)).toBe(false);
+    expect(s.getSnapshot().notice?.message).toMatch(/su devolución: "Devolución de Rocco", del 4 /);
+    expect(s.removeMovement(devolucion)).toBe(true);
+    expect(s.removeMovement(original)).toBe(true);
   });
 
   it("si se eligen los dos, ninguno cuenta como omitido", () => {
@@ -92,6 +101,27 @@ describe("un gasto sin descripción se llama como su categoría de hoy", () => {
   });
 });
 
+describe("sin nota, las lecturas lo siguen encontrando", () => {
+  const cat = (id: string, name: string) => ({ id, name, colorRole: "other", iconKey: "other", updatedAt: 1 });
+  const gastoDe = (id: string, categoryId: string, amountMinor: number) => ({ ...gasto, id, accountId: "a", categoryId, amountMinor, createdAt: 1, updatedAt: 1 });
+
+  it("se cuenta entre lo que más se repite, con el nombre de su categoría", () => {
+    const d = emptyDoc({ accounts: [account("a")], categories: [cat("pasaje", "Pasaje")], movements: [gastoDe("1", "pasaje", 100), gastoDe("2", "pasaje", 100)] } as unknown as Partial<ProfileDocument>);
+    expect(repeatedExpenses(d, "2026-07-01", "2026-07-31")).toEqual([{ label: "Pasaje", count: 2, totalMinor: 200, medianMinor: 100, categoryId: "pasaje" }]);
+  });
+
+  it("un recibo que varía se reconoce como el pago de su fijo", () => {
+    const d = emptyDoc({
+      accounts: [account("a")], categories: [cat("luz", "Luz")], movements: [gastoDe("1", "luz", 13_000)],
+      recurringRules: [{ id: "r", type: "expense", label: "Luz", amountMinor: 10_000, currency: "PEN", cadence: "monthly", startDate: "2026-01-01", dueDay: 3, categoryId: "luz", behavior: "fixed", updatedAt: 1 }]
+    } as unknown as Partial<ProfileDocument>);
+    const plan = JSON.stringify(householdCyclePlan(d, "2026-07"));
+    const conNota = JSON.stringify(householdCyclePlan({ ...d, movements: d.movements.map((m) => ({ ...m, note: "Luz" })) }, "2026-07"));
+    expect(plan.replaceAll('"note":"Luz"', "")).toBe(conNota.replaceAll('"note":"Luz"', ""));
+    expect(plan).toContain("13000");
+  });
+});
+
 describe("corregir algo con la categoría o la fuente archivada", () => {
   const doc = () => emptyDoc({
     accounts: [account("a")],
@@ -130,6 +160,9 @@ describe("el reparto entre categorías no se pierde a medias", () => {
   });
   it("la única parte sin monto se lleva el resto", () => {
     expect(repartir(["food", "60"], ["taxi", ""])).toMatchObject({ splits: [{ categoryId: "food", amountMinor: 6_000 }, { categoryId: "taxi", amountMinor: 4_000 }] });
+  });
+  it("quitar una parte y dejar una sola se avisa, no guarda el gasto entero en otra", () => {
+    expect(repartir(["food", "60"])).toEqual({ error: expect.stringMatching(/falta la otra categoría/) });
   });
   it("si no queda resto, o si no suma, no se guarda", () => {
     expect(repartir(["food", "100"], ["taxi", ""])).toHaveProperty("error");
@@ -198,6 +231,10 @@ describe("corregir una regla", () => {
     expect(s.upsertCategoryRule({ id: uber.id, match: "Tambo", type: "expense", categoryId: "taxi" })).toBe(true);
     expect(vivas()).toHaveLength(1);
     expect(vivas()[0]).toMatchObject({ id: uber.id, match: "Tambo", categoryId: "taxi" });
+    // Borrada mientras se corregía (aquí o en otro aparato): guardar la crea de nuevo.
+    s.removeCategoryRule(uber.id);
+    expect(s.upsertCategoryRule({ id: uber.id, match: "uber eats", type: "expense", categoryId: "food" })).toBe(true);
+    expect(vivas().map((r) => r.match)).toEqual(["uber eats"]);
   });
 });
 
