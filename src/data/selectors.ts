@@ -903,20 +903,27 @@ export const MINIMUM_DIVISOR = 36;
 const minimumCapital = (looseMinor: Minor, currency: string, divisor = MINIMUM_DIVISOR): Minor =>
   Math.min(looseMinor, Math.max(currency === "USD" ? 1_000 : currency === "PEN" ? 3_000 : 0, Math.ceil(looseMinor / divisor)));
 
-const estimateMinimumAt = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, withArrears = true): Minor => {
+/** Las cuotas que factura un cierre, ya sin lo adelantado ni lo devuelto. */
+const quotasBilledBy = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today = closeISO): Minor =>
+  cardAllocation(doc, card.id, lane, today).charges.filter((charge) => charge.installment && charge.billedOn === closeISO).reduce((sum, charge) => sum + charge.amountMinor, 0);
+/** Lo pagado desde un cierre que todavía baja la deuda calculada: sin lo que ya
+ *  resume un punto de partida, que descontarlo otra vez dejaría el mínimo corto. */
+const countedSince = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today: string): Minor =>
+  paymentsToCard(doc, card, lane, today).filter((payment) => compareISO(payment.date, closeISO) > 0).reduce((sum, payment) => sum + payment.minor, 0);
+
+const estimateMinimumAt = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, monthsBack = 24): Minor => {
   const totalMinor = statementBalanceAt(doc, card, lane, closeISO);
   if (totalMinor <= 0) return 0;
   const previousClose = cardLastClose(card, addDays(closeISO, -1));
-  const quotas = Math.min(totalMinor, cardAllocation(doc, card.id, lane, closeISO).charges
-    .filter((charge) => charge.installment && compareISO(charge.billedOn, previousClose) > 0 && compareISO(charge.billedOn, closeISO) <= 0)
-    .reduce((sum, charge) => sum + charge.amountMinor, 0));
-  const paid = paidSinceClose(doc, card, lane, previousClose, closeISO);
+  const quotas = Math.min(totalMinor, quotasBilledBy(doc, card, lane, closeISO));
+  const counted = countedSince(doc, card, lane, previousClose, closeISO);
   /* Lo que venía de antes: el mínimo anterior que no se pagó se exige entero, y
-     con la TEA se suma el interés de un mes de lo que quedó financiado. Si ya
+     arrastra a su vez el de los meses de atrás. Con la TEA se suma el interés
+     de un mes de lo que quedó financiado. Si ya
      anotaste el estado del banco, sus intereses están en la deuda. */
-  const carried = Math.max(0, Math.min(totalMinor - quotas, statementBalanceAt(doc, card, lane, previousClose) - paid));
-  const previousMinimum = cardStatementOf(card, previousClose)?.minimumMinorByCurrency?.[lane] ?? (withArrears && carried > 0 ? estimateMinimumAt(doc, card, lane, previousClose, false) : 0);
-  const arrears = withArrears ? Math.min(carried, Math.max(0, previousMinimum - paid)) : 0;
+  const carried = Math.max(0, Math.min(totalMinor - quotas, statementBalanceAt(doc, card, lane, previousClose) - counted));
+  const previousMinimum = cardStatementOf(card, previousClose)?.minimumMinorByCurrency?.[lane] ?? (monthsBack > 0 && carried > 0 ? estimateMinimumAt(doc, card, lane, previousClose, monthsBack - 1) : 0);
+  const arrears = Math.min(carried, Math.max(0, previousMinimum - paidSinceClose(doc, card, lane, previousClose, closeISO)));
   const interest = card.annualRatePercent && !cardStatementOf(card, closeISO) ? Math.round(carried * monthlyRateFromAnnual(card.annualRatePercent)) : 0;
   const loose = totalMinor - quotas - arrears;
   return Math.min(totalMinor, minimumCapital(loose, lane, card.minimumPaymentDivisor) + quotas + arrears + interest);
@@ -934,7 +941,8 @@ export const statementMinimum = (doc: ProfileDocument, cardId: string, today = t
   const bank = cardStatementOf(card, close)?.minimumMinorByCurrency?.[lane];
   const percent = card.minimumPaymentPercent;
   const minimumMinor = bank ?? (percent ? Math.round(statementBalanceAt(doc, card, lane, close) * (percent / 100)) : estimateMinimumAt(doc, card, lane, close));
-  const leftMinor = Math.min(currentMinor, Math.max(0, minimumMinor - paidSinceClose(doc, card, lane, close, today)));
+  const paid = bank != null ? paidSinceClose(doc, card, lane, close, today) : countedSince(doc, card, lane, close, today);
+  const leftMinor = Math.min(currentMinor, Math.max(0, minimumMinor - paid));
   return { minimumMinor, leftMinor, source: bank != null ? "banco" : percent ? "porcentaje" : "estimado" };
 };
 
@@ -3213,7 +3221,13 @@ export const creditCostReading = (
       reading.minimumSource = "porcentaje";
       reading.payoff = simulatePayoff(revolvingMinor, monthlyRate, card.minimumPaymentPercent);
     } else if (revolvingMinor > 0) {
-      reading.payoff = simulateMinimumRoute(revolvingMinor, monthlyRate, lane, card.minimumPaymentDivisor);
+      /* Las cuotas del estado cerrado y las del próximo se pagan enteras en su
+         mes: no se estiran con el mínimo, así que no entran en la ruta. */
+      const close = cardLastClose(card, today);
+      const quotas = Math.min(currentStatementBalance(doc, cardId, today, lane), quotasBilledBy(doc, card, lane, close, today))
+        + Math.min(nextStatementAccruing(doc, cardId, today, lane), quotasBilledBy(doc, card, lane, cardCloseOf(card, addDays(close, 1)), today));
+      const route = simulateMinimumRoute(Math.max(0, revolvingMinor - quotas), monthlyRate, lane, card.minimumPaymentDivisor);
+      reading.payoff = { ...route, months: Math.max(route.months, quotas > 0 ? 1 : 0), totalPaidMinor: route.totalPaidMinor + Math.min(quotas, revolvingMinor) };
     }
   }
   return reading;

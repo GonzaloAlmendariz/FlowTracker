@@ -38,6 +38,11 @@ describe("pago mínimo estimado", () => {
     // Pagado en su fecha: sólo la parte de lo que queda.
     expect(statementMinimum(libro({}, [compra("a", 360_000, "2026-10-20"), pago("p", 10_000, "2026-12-04")]), "visa", hoy)!.minimumMinor).toBe(Math.ceil(350_000 / 36));
   });
+  it("tres estados sin pagar arrastran todos los mínimos", () => {
+    const doc = libro({}, [compra("a", 360_000, "2026-10-20")]);
+    const dic = 10_000 + Math.ceil(350_000 / 36);
+    expect(statementMinimum(doc, "visa", "2027-01-12")!.minimumMinor).toBe(dic + Math.ceil((360_000 - dic) / 36));
+  });
   it("con la TEA suma el interés de lo que quedó financiado", () => {
     const doc = libro({ annualRatePercent: 80 }, [compra("a", 360_000, "2026-10-20"), pago("p", 10_000, "2026-12-04")]);
     expect(statementMinimum(doc, "visa", hoy)!.minimumMinor).toBe(Math.ceil(350_000 / 36) + Math.round(350_000 * monthlyRateFromAnnual(80)));
@@ -45,6 +50,11 @@ describe("pago mínimo estimado", () => {
   it("el dato del banco manda, y lo ya pagado se descuenta", () => {
     const doc = libro({ statements: [{ id: "e", closeOn: "2026-12-10", at: 0, totalMinorByCurrency: { PEN: 360_000 }, minimumMinorByCurrency: { PEN: 14_250 } }] }, [compra("a", 360_000, "2026-11-20"), pago("p", 4_000, "2026-12-18")]);
     expect(statementMinimum(doc, "visa", hoy)).toEqual({ minimumMinor: 14_250, leftMinor: 10_250, source: "banco" });
+  });
+  it("tras ajustar la deuda, un pago ya resumido no se descuenta dos veces", () => {
+    const doc = libro({ checkpoints: [{ id: "cp", date: "2026-12-15", at: 99, debtMinorByCurrency: { PEN: 350_000 }, statementMinorByCurrency: { PEN: 350_000 } }] },
+      [compra("a", 360_000, "2026-11-20", { createdAt: 1 }), { ...pago("p", 10_000, "2026-12-12"), createdAt: 2 }]);
+    expect(statementMinimum(doc, "visa", hoy)!.leftMinor).toBe(Math.ceil(350_000 / 36));
   });
   it("el costo del crédito dice el mínimo aunque no haya tasa", () => {
     expect(creditCostReading(libro({}, [compra("a", 360_000, "2026-11-20")]), "visa", "PEN", hoy)).toMatchObject({ minimumPaymentMinor: 10_000, minimumSource: "estimado" });
@@ -58,6 +68,12 @@ describe("pagando sólo el mínimo", () => {
     expect(route.totalInterestMinor).toBeGreaterThan(880_000);
     expect(route.totalInterestMinor).toBeLessThan(890_000);
     expect(route.totalPaidMinor).toBe(500_000 + route.totalInterestMinor);
+  });
+  it("las cuotas facturadas se pagan enteras: no alargan la ruta", () => {
+    const doc = libro({ annualRatePercent: 80 }, [compra("b", 10_000, "2026-10-20", { installments: { count: 2, startMonth: "2026-12" } })]);
+    const reading = creditCostReading(doc, "visa", "PEN", "2026-12-20")!;
+    expect(reading.minimumPaymentMinor).toBe(5_000);
+    expect(reading.payoff).toEqual({ months: 1, totalInterestMinor: 0, totalPaidMinor: 10_000, amortizes: true });
   });
   it("sin deuda no hay ruta", () => {
     expect(simulateMinimumRoute(0, 0.05, "PEN")).toEqual({ months: 0, totalInterestMinor: 0, totalPaidMinor: 0, amortizes: true });
