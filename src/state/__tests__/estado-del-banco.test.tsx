@@ -69,6 +69,24 @@ describe("la diferencia con el banco", () => {
     expect(cardDebt(doc(s), "visa")).toBe(90_000);
     expect(doc(s).creditCards[0]!.statements).toHaveLength(1);
   });
+  it("con saldo a favor en la app, la diferencia lo incluye", () => {
+    const s = preparado();
+    pagar(s, 100_000, "2026-12-01");
+    const compra = doc(s).movements.find((m) => m.kind === "expense")!;
+    s.addMovement({ kind: "expense", amountMinor: 5_000, date: "2026-12-05", paymentMethod: "credit", cardId: "visa", cardCurrency: "PEN", categoryId: "other", behavior: "flexible", refundOf: compra.id });
+    expect(statementTotalAt(doc(s), "visa", "2026-12-10")).toBe(-5_000);
+    anotar(s, { totalMinorByCurrency: { PEN: 0 }, minimumMinorByCurrency: undefined });
+    expect(cardDebt(doc(s), "visa")).toBe(-5_000);
+    anotar(s, { totalMinorByCurrency: { PEN: 3_000 }, minimumMinorByCurrency: undefined });
+    expect(statementTotalAt(doc(s), "visa", "2026-12-10")).toBe(3_000);
+  });
+  it("una devolución posterior al cierre también baja lo vencido", () => {
+    const s = preparado(1, 29); // la compra del 20 nov cierra el 1 dic y vence el 29
+    const compra = doc(s).movements.find((m) => m.kind === "expense")!;
+    s.addMovement({ kind: "expense", amountMinor: 100_000, date: "2026-12-15", paymentMethod: "credit", cardId: "visa", cardCurrency: "PEN", categoryId: "other", behavior: "flexible", refundOf: compra.id });
+    expect(cardDebt(doc(s), "visa")).toBe(0);
+    expect(overdueStatement(doc(s), "visa", "2027-01-05")).toBeNull();
+  });
   it("rechaza lo que no puede ser", () => {
     const s = preparado();
     expect(anotar(s, { minimumMinorByCurrency: { PEN: 200_000 } })).toBe(false);
