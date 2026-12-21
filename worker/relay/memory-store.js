@@ -319,7 +319,9 @@ Object.assign(MemoryRelayStore.prototype, {
   },
   async addCaptureItem(accountId, item, max) {
     if (this.itemsBuzon().filter((i) => i.accountId === accountId).length >= max) return false;
-    this.itemsBuzon().push({ accountId, ...item });
+    if (item.operacion && this.itemsBuzon().some((i) => i.accountId === accountId && JSON.parse(i.payload).operacion === item.operacion)) return false;
+    const { operacion: _operacion, ...guardado } = item;
+    this.itemsBuzon().push({ accountId, ...guardado });
     return true;
   },
   async captureIdByOperation(accountId, operacion) {

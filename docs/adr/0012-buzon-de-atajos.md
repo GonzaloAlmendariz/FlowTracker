@@ -86,7 +86,16 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
     gasto que se parece a un fijo pendiente de Plan (nombre o categoría, y
     monto a ±20 %) se ata con `recurringRuleId` y confirma esa fecha, salvo
     que la persona lo desmarque.
-11. **Frenos del servidor.** Más de 30 envíos en diez minutos por clave
+11. **Anotar sin perder ni duplicar.** El gasto se escribe PRIMERO en el
+    libro, con el id `atajo-<id del buzón>`, y después se borra del buzón. Si
+    la respuesta del servidor se pierde, el gasto ya está anotado y la fila no
+    vuelve (el libro tiene su id); el borrado se reintenta solo. Si dos
+    aparatos anotan lo mismo, escriben el mismo id y la sincronización (LWW
+    por id) deja uno. El servidor rechaza en la misma sentencia que inserta
+    una segunda constancia con el mismo número de operación, aunque lleguen a
+    la vez. Crear o apagar el enlace hace que la app vuelva a subir la lista
+    de categorías del atajo.
+12. **Frenos del servidor.** Más de 30 envíos en diez minutos por clave
     reciben 429, contados en la clave misma (no en lo pendiente, que la app
     vacía). Una fecha explícita en el futuro o de hace más de un año, y un
     monto con signo menos (una devolución de Wallet), se rechazan con un

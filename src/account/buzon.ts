@@ -12,14 +12,14 @@
  * puede volver a intentar.
  */
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { account } from "./controller";
 import { mensajeParaLaPersona } from "./session";
 import { store } from "../state/useStore";
 import type { ProfileDocument } from "../data/model";
-import { categoriasParaElAtajo, claveRecordada, gastoDesdeCaptura, posibleRepetido, type CapturaDelAtajo, type PagosRecordados } from "../data/captures";
+import { categoriasParaElAtajo, claveRecordada, gastoDesdeCaptura, idDelGasto, posibleRepetido, type CapturaDelAtajo, type PagosRecordados } from "../data/captures";
 import { categoryRuleFor } from "../data/selectors";
-import { claveDeRegla, nombreDeComercio } from "../data/comercios";
+import { claveDeRegla } from "../data/comercios";
 import { validateMovement } from "../data/validate";
 import { addMonths, todayISO } from "../data/dates";
 
@@ -99,53 +99,78 @@ class BuzonDeAtajos {
 
   /** Anota el gasto con lo elegido en la fila. Devuelve un mensaje de error
    *  para la persona, o `null` si quedó anotado. */
+  /** Quita una fila de la lista que se ve, sin tocar el servidor. */
+  private quitar(id: string): void {
+    this.emit({ items: this.snapshot.items.filter((item) => item.id !== id) });
+  }
+
+  /** Borra del buzón algo que ya está en el libro. Si falla (sin red), la fila
+   *  sigue oculta porque el libro ya tiene su gasto, y se vuelve a intentar en
+   *  la próxima vuelta del buzón (`useBuzonDeAtajos`). */
+  limpiar(id: string): Promise<void> {
+    if (this.limpiando.has(id)) return Promise.resolve();
+    this.limpiando.add(id);
+    return account.discardCapture(id)
+      .then(() => this.quitar(id))
+      .catch((causa) => {
+        /* Ya no estaba: limpio igual. Sin red: queda oculto y se reintenta
+           cuando vuelva a cambiar la lista o el libro. */
+        if ((causa as { code?: string }).code === "capture-gone") this.quitar(id);
+      })
+      .finally(() => { this.limpiando.delete(id); });
+  }
+  private limpiando = new Set<string>();
+
+  /** Anota el gasto con lo elegido en la fila. Devuelve un mensaje de error
+   *  para la persona, o `null` si quedó anotado.
+   *
+   *  El orden importa: PRIMERO se escribe en el libro, con un id que sale del
+   *  gasto del buzón (`idDelGasto`), y DESPUÉS se borra del buzón. Así:
+   *  - sin red, o si la respuesta del servidor se pierde, el gasto ya está
+   *    anotado y la fila no vuelve (el libro tiene su id); se limpia después;
+   *  - si dos aparatos anotan lo mismo a la vez, los dos escriben el MISMO id
+   *    y la sincronización deja uno solo.
+   *  Antes se borraba primero: una respuesta perdida dejaba el gasto borrado
+   *  del buzón y sin anotar. */
   async anotar(doc: ProfileDocument, llegada: CapturaDelAtajo, elegido: Eleccion): Promise<string | null> {
     /* El monto corregido en la fila reemplaza al que llegó; el id sigue siendo
-       el del buzón, que es lo que se borra allá. */
+       el del buzón. */
     const captura = elegido.monto ? { ...llegada, monto: elegido.monto } : llegada;
+    const id = idDelGasto(captura.id);
+    /* Ya está en el libro (anotado aquí antes, o en otro aparato y
+       sincronizado): sólo falta limpiarlo del buzón. */
+    if (doc.movements.some((m) => m.id === id)) {
+      this.quitar(captura.id);
+      void this.limpiar(captura.id);
+      return null;
+    }
     const gasto = gastoDesdeCaptura(doc, captura, elegido);
     if ("error" in gasto) return gasto.error;
     const validez = validateMovement(gasto, doc);
     if (!validez.ok) return validez.errors[0] ?? "No se pudo anotar.";
-    this.ocupar(captura.id, true);
-    try {
-      await account.discardCapture(captura.id);
-    } catch (causa) {
-      this.ocupar(captura.id, false);
-      /* Otro aparato ya lo anotó o descartó: se quita de la lista y aquí no
-         se escribe nada, o el gasto quedaría dos veces. */
-      if ((causa as { code?: string }).code === "capture-gone") {
-        this.emit({ items: this.snapshot.items.filter((item) => item.id !== captura.id) });
-      }
-      return mensajeParaLaPersona(causa, "No se pudo anotar: revisa tu conexión e inténtalo otra vez.");
-    }
-    this.emit({ items: this.snapshot.items.filter((item) => item.id !== captura.id) });
-    this.ocupar(captura.id, false);
-    /* El gasto es del perfil que se validó. Si mientras esperaba la red la
-       persona cambió de perfil, se vuelve a ése un momento para escribirlo y
-       luego al que eligió: escribir en el activo lo dejaba en otro libro. */
+    /* El gasto es del perfil que se validó. Si no es el activo (la fila se
+       dibujó con otro libro), se vuelve a ése un momento para escribirlo. */
     const perfilActivo = store.getSnapshot().document.profileId;
     const cambio = perfilActivo !== doc.profileId;
     if (cambio && !store.switchProfile(doc.profileId)) {
-      return `No se pudo anotar porque cambiaste de perfil. Era ${captura.monto}${captura.comercio ? ` en ${nombreDeComercio(captura.comercio)}` : ""}: anótalo a mano.`;
+      return "No se pudo anotar porque cambiaste de perfil. Vuelve a tu perfil personal e inténtalo otra vez.";
     }
     /* La regla va ANTES del gasto: así el «Deshacer» del aviso quita el gasto,
        que es lo que se acaba de hacer, y la regla pedida se queda. Sólo si la
-       persona la pidió y todavía no decía lo mismo. */
-    /* La regla guarda la marca («tambo»), no la sucursal que dijo Wallet
-       («TAMBO+ 0345 LARCO»): así vale para todas. */
+       persona la pidió y todavía no decía lo mismo. La regla guarda la marca
+       («tambo»), no la sucursal que dijo Wallet («TAMBO+ 0345 LARCO»). */
     if (elegido.recordar && captura.comercio && categoryRuleFor(store.getSnapshot().document, captura.comercio, "expense")?.categoryId !== elegido.categoryId) {
       store.upsertCategoryRule({ match: claveDeRegla(captura.comercio), type: "expense", categoryId: elegido.categoryId });
     }
-    const anotado = store.addMovement(gasto);
+    const anotado = store.addMovement(gasto, { id });
     const motivo = store.getSnapshot().notice?.message;
-    if (anotado) recordarPago(captura, elegido.pagoKey);
     if (cambio) store.switchProfile(perfilActivo);
-    /* Ya salió del buzón: si el libro lo rechazara ahora (no debería, se
-       validó arriba contra el mismo documento), se avisa con lo que había. */
-    if (!anotado) {
-      return `${motivo ?? "No se pudo anotar."} Era ${captura.monto}${captura.comercio ? ` en ${nombreDeComercio(captura.comercio)}` : ""}: anótalo a mano.`;
-    }
+    /* Nada salió del buzón todavía: si el libro lo rechaza, la fila se queda
+       y se puede corregir o volver a intentar. */
+    if (!anotado) return motivo ?? "No se pudo anotar.";
+    recordarPago(captura, elegido.pagoKey);
+    this.quitar(captura.id);
+    void this.limpiar(captura.id);
     return null;
   }
 
@@ -196,6 +221,14 @@ export function categoriasFrecuentes(doc: ProfileDocument): string[] {
     counts.set(movement.categoryId, (counts.get(movement.categoryId) ?? 0) + 1);
   }
   return [...counts].sort((x, y) => y[1] - x[1]).map(([id]) => id);
+}
+
+/** Olvida qué lista se subió. Al crear o apagar el enlace, la lista del
+ *  servidor puede no ser la que este aparato recuerda: así la próxima visita a
+ *  Inicio en el perfil personal la sube otra vez. Sin esto, activar desde el
+ *  perfil de la casa dejaba el atajo con sólo «Elegir después». */
+export function olvidarCategoriasSubidas(): void {
+  try { localStorage.removeItem(CLAVE_CATEGORIAS); } catch { /* sin almacenamiento */ }
 }
 
 /** Sube al servidor la lista de un toque del atajo si cambió desde la última
@@ -249,7 +282,22 @@ export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): Buzon
     };
   }, [conCuenta, estado.lastSyncedAt]);
 
-  const pendientes = conCuenta ? snapshot.items.length : 0;
+  /* Lo que el libro ya tiene (anotado aquí sin poder avisar al servidor, o en
+     otro aparato y ya sincronizado) no se muestra y se limpia del buzón. */
+  const yaAnotados = useMemo(() => {
+    const ids = new Set(doc.movements.map((m) => m.id));
+    return new Set(snapshot.items.filter((item) => ids.has(idDelGasto(item.id))).map((item) => item.id));
+  }, [doc, snapshot.items]);
+  useEffect(() => {
+    if (!conCuenta) return;
+    for (const id of yaAnotados) void buzon.limpiar(id);
+  }, [conCuenta, yaAnotados]);
+  const visibles = useMemo(
+    () => (yaAnotados.size ? { ...snapshot, items: snapshot.items.filter((item) => !yaAnotados.has(item.id)) } : snapshot),
+    [snapshot, yaAnotados]
+  );
+
+  const pendientes = conCuenta ? visibles.items.length : 0;
   useEffect(() => { ponerNumeroEnElIcono(pendientes); }, [pendientes]);
 
   useEffect(() => {
@@ -260,5 +308,5 @@ export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): Buzon
     return () => clearTimeout(t);
   }, [listo, doc]);
 
-  return conCuenta ? snapshot : { items: [], ocupados: snapshot.ocupados };
+  return conCuenta ? visibles : { items: [], ocupados: snapshot.ocupados };
 }
