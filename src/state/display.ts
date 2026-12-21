@@ -6,7 +6,7 @@
 
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
+import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, Movement, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
 import { normalizeTags } from "../data/model";
 import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthKeyOf, financialMonthToDate, todayISO } from "../data/dates";
@@ -204,6 +204,22 @@ export const displayCategoryGroups = (doc: ProfileDocument): DisplayCategoryGrou
   .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
   .map(toDisplayCategoryGroup);
 
+/* Del más nuevo al más viejo, también DENTRO del día. Sólo se miraba la fecha,
+ * y el mismo día quedaba en el orden en que cada libro lo guardó: tras unir dos
+ * aparatos, el café de la mañana salía encima de la cena. Manda la hora anotada;
+ * sin ella, la de registro si se anotó ese mismo día; al final, lo registrado
+ * último va primero. */
+const newestFirst = (movements: readonly Movement[]): Movement[] => movements
+  .filter((m) => m.deletedAt == null)
+  .map((m) => {
+    if (m.time) return { m, key: `${m.date}T${m.time}` };
+    // Lima va siempre cinco horas detrás de UTC; con miles de filas, un formateador por fila pesa.
+    const noted = Number.isFinite(m.createdAt) ? new Date(m.createdAt - 5 * 3_600_000).toISOString().slice(0, 16) : "";
+    return { m, key: noted.startsWith(m.date) ? noted : `${m.date}T` };
+  })
+  .sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : (b.m.createdAt || 0) - (a.m.createdAt || 0)))
+  .map(({ m }) => m);
+
 export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
   const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
   const srcName = new Map(doc.incomeSources.map((s) => [s.id, s.name]));
@@ -211,8 +227,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
   const cardName = new Map(doc.creditCards.map((c) => [c.id, c.name]));
   const recurringRule = new Map(doc.recurringRules.filter((rule) => rule.deletedAt == null).map((rule) => [rule.id, rule]));
   const out: DisplayTx[] = [];
-  for (const m of doc.movements) {
-    if (m.deletedAt != null) continue;
+  for (const m of newestFirst(doc.movements)) {
     if (m.kind === "transfer") {
       // Only the legs that ARE a house expense somebody paid. An ordinary transfer
       // between his own accounts is plumbing and stays out of the list, as before.
@@ -289,7 +304,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
         houseAdvance: Boolean(m.advanceFor && m.linkId && !m.installments) || undefined });
     }
   }
-  return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  return out;
 };
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];

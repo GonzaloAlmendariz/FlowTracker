@@ -10,9 +10,10 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { amountsLabel, movementMatcher, movementTotals } from "../state/movementSearch";
 import { compareISO } from "../data/dates";
+import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
-import type { DisplayCategory, DisplayCategoryGroup, DisplayTx } from "../state/display";
+import { countsInCategory, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx } from "../state/display";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { FlowSearch } from "./FlowSearch";
 import { TransactionList } from "./TransactionList";
@@ -24,6 +25,15 @@ import { useCoincide } from "../lib/viewport";
 import { MovementAside, type SortKey, sortMovements, MovementsTableHead } from "./MovementsDesk";
 
 export type MovementsTab = "todos" | "gastos" | "ingresos";
+
+/** Con qué filtros se abre la lista cuando se llega desde otra pantalla. */
+export interface MovementsFilter { categoryId?: string; source?: string; history?: boolean }
+
+/* Un pedido (buscar, abrir filtrado) se atiende una vez. La lista se vuelve a
+   montar en cada visita: sin esto, tras usar «Buscar» una vez, el teclado se
+   abría solo cada vez que entrabas a Movimientos. */
+let searchServed = 0;
+let filterServed = 0;
 
 const effect = (tx: DisplayTx) => (tx.refund ? -tx.amount : tx.amount);
 
@@ -38,7 +48,7 @@ const parseAmount = (value: string): number | null => {
   return minor != null && minor >= 0 ? minor / 100 : null;
 };
 
-export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, shared = false, people }: {
+export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, filterRequest, shared = false, people }: {
   tab: string;
   /** En la casa: quién es quién, para decir quién pagó cada gasto. */
   people?: ReadonlyMap<string, string>;
@@ -61,6 +71,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   /** Movimientos con voucher en este dispositivo. */
   attachedIds?: ReadonlySet<string>;
   searchRequest?: number;
+  /** Abrir ya filtrado: `id` cambia con cada pedido. */
+  filterRequest?: MovementsFilter & { id: number };
   shared?: boolean;
 }) {
   const filterId = useId();
@@ -118,24 +130,30 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     if (isIncome !== (tab === "ingresos")) setCategoryFilter("");
   }, [tab, categoryFilter, categories]);
 
-  const passes = useMemo(() => {
-    const matchesQuery = movementMatcher(q, categories);
+  /* «g:<id>» es el grupo entero: cualquier categoría suya, también en un reparto. */
+  const inFilter = useMemo(() => {
+    if (!categoryFilter) return undefined;
     const groupOfCategory = new Map(categories.map((c) => [c.id, c.groupId]));
+    return (id: string) => categoryFilter.startsWith("g:") ? groupOfCategory.get(id) === categoryFilter.slice(2) : id === categoryFilter;
+  }, [categories, categoryFilter]);
+  const passes = useMemo(() => {
+    const matchesQuery = movementMatcher(q, categories, undefined, people);
+    // Al revés («hasta» menor que «desde») se entiende igual, en vez de dejar la lista en blanco.
+    const [low, high] = min != null && max != null && min > max ? [max, min] : [min, max];
+    const [since, until] = fromDate && toDate && compareISO(fromDate, toDate) > 0 ? [toDate, fromDate] : [fromDate, toDate];
     return (tx: DisplayTx) => {
       if (source && tx.paymentLabel !== source) return false;
-      if (categoryFilter) {
-        // «g:<id>» es el grupo entero: cualquier categoría suya, también en un reparto.
-        const matches = (id: string) => categoryFilter.startsWith("g:") ? groupOfCategory.get(id) === categoryFilter.slice(2) : id === categoryFilter;
-        if (!matches(tx.categoryId) && !tx.splits?.some((part) => matches(part.categoryId))) return false;
-      }
-      if (min != null && tx.amount < min) return false;
-      if (max != null && tx.amount > max) return false;
-      if (fromDate && compareISO(tx.date, fromDate) < 0) return false;
-      if (toDate && compareISO(tx.date, toDate) > 0) return false;
+      if (categoryFilter === HOUSE_SPEND_CATEGORY_ID && !shared) {
+        if (!countsInCategory(tx, HOUSE_SPEND_CATEGORY_ID, "expense")) return false;
+      } else if (inFilter && !(tx.splits?.length ? tx.splits.some((part) => inFilter(part.categoryId)) : inFilter(tx.categoryId))) return false;
+      if (low != null && tx.amount < low) return false;
+      if (high != null && tx.amount > high) return false;
+      if (since && compareISO(tx.date, since) < 0) return false;
+      if (until && compareISO(tx.date, until) > 0) return false;
       if (tagFilter && !tx.tags?.includes(tagFilter)) return false;
       return matchesQuery(tx);
     };
-  }, [categories, source, q, categoryFilter, min, max, fromDate, toDate, tagFilter]);
+  }, [categories, people, shared, source, q, categoryFilter, inFilter, min, max, fromDate, toDate, tagFilter]);
   const visible = useMemo(() => ofType.filter(passes), [ofType, passes]);
   /* Las etiquetas que existen en el alcance elegido: un filtro por una etiqueta
      que no aparece en ninguna fila sería un control muerto. */
@@ -157,6 +175,9 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     const inCycle = new Set(transactions.map((tx) => tx.id));
     return allTransactions.filter((tx) => !inCycle.has(tx.id) && ofTab(tx) && passes(tx)).length;
   }, [history, filtering, allTransactions, transactions, ofTab, passes]);
+  /* Lo que pusiste para la casa no es una categoría tuya, pero sí una pregunta:
+     se ofrece como filtro cuando hay algo que mostrar. */
+  const offersHouse = useMemo(() => !shared && tab !== "ingresos" && (categoryFilter === HOUSE_SPEND_CATEGORY_ID || (allTransactions ?? transactions).some((tx) => tx.type === "household" || tx.householdLabel)), [shared, tab, categoryFilter, allTransactions, transactions]);
   const seeElsewhere = elsewhere > 0 ? (visible.length ? `Ver ${elsewhere} más en todo el historial` : `Ver ${elsewhere} en todo el historial`) : "";
   const categoryOptions = useMemo(() => [
     { value: "all", label: "Todas las categorías" },
@@ -180,10 +201,11 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     return [
       { label: "Todo", options: [{ value: "all", label: "Todas las categorías" }] },
       ...expenses,
+      ...(offersHouse && !categories.some((c) => c.id === HOUSE_SPEND_CATEGORY_ID) ? [{ label: "Casa", options: [{ value: HOUSE_SPEND_CATEGORY_ID, label: "🏠 Para la casa" }] }] : []),
       ...(loose.length ? [{ label: "Sin grupo", options: loose.map((c) => ({ value: c.id, label: label(c) })) }] : []),
       ...(sources.length ? [{ label: "Ingresos", options: sources.map((c) => ({ value: c.id, label: label(c) })) }] : [])
     ];
-  }, [categories, categoryGroups, tab]);
+  }, [categories, categoryGroups, tab, offersHouse]);
   /* Lo elegido que ya no se ve (otro filtro, otro alcance) deja de estar
      elegido: una acción masiva nunca toca filas que la pantalla no muestra. */
   useEffect(() => {
@@ -255,7 +277,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const categoryLabel = (() => {
     if (!categoryFilter) return "";
     if (categoryFilter.startsWith("g:")) return `Todo ${categoryGroups.find((group) => group.id === categoryFilter.slice(2))?.name ?? "el grupo"}`;
-    return categories.find((category) => category.id === categoryFilter)?.name ?? "Categoría";
+    return categories.find((category) => category.id === categoryFilter)?.name ?? (categoryFilter === HOUSE_SPEND_CATEGORY_ID ? "Para la casa" : "Categoría");
   })();
   const activeFilters = [
     categoryFilter && { key: "cat", label: categoryLabel, clear: () => setCategoryFilter("") },
@@ -268,15 +290,23 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const clearFine = () => { setCategoryFilter(""); setMinAmount(""); setMaxAmount(""); setFromDate(""); setToDate(""); setTagFilter(""); };
 
   useEffect(() => {
-    if (searchRequest <= 0) return;
-    const frame = window.requestAnimationFrame(() => document.getElementById("transaction-search")?.focus());
+    if (searchRequest <= searchServed) return;
+    const frame = window.requestAnimationFrame(() => { searchServed = searchRequest; document.getElementById("transaction-search")?.focus(); });
     return () => window.cancelAnimationFrame(frame);
   }, [searchRequest]);
+  useEffect(() => {
+    if (!filterRequest || filterRequest.id <= filterServed) return;
+    filterServed = filterRequest.id;
+    setQuery(""); setMinAmount(""); setMaxAmount(""); setFromDate(""); setToDate(""); setTagFilter("");
+    setCategoryFilter(filterRequest.categoryId ?? "");
+    setSource(filterRequest.source ?? "");
+    setScope(filterRequest.history ? "todo" : "ciclo");
+  }, [filterRequest]);
 
   /* Cuántos son y cuánto suman, también al buscar o filtrar: «¿cuánto llevo en
      taxis?» se responde justo ahí. Cada moneda dice la suya; antes un gasto en
      dólares estaba en la lista y no en la suma. */
-  const totals = movementTotals(visible);
+  const totals = movementTotals(visible, inFilter);
   const summary = [
     filtering ? `${visible.length} de ${ofType.length}` : `${visible.length} ${visible.length === 1 ? "movimiento" : "movimientos"}`,
     tab !== "ingresos" && totals.spent.length ? `gastos ${amountsLabel(totals.spent)}` : "",

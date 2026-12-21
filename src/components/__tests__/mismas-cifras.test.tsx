@@ -3,7 +3,9 @@ import { createElement as h } from "react";
 import { prerenderToNodeStream } from "react-dom/static";
 import type { ReactElement } from "react";
 import { Home } from "../Home";
+import { MonthReport } from "../MonthReport";
 import { TransactionList } from "../TransactionList";
+import { sortMovements } from "../MovementsDesk";
 import { AccountReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "../Readings";
 import { countsInCategory, displayCategories, displayTransactions } from "../../state/display";
 import { movementTotals } from "../../state/movementSearch";
@@ -87,6 +89,43 @@ describe("el gasto del ciclo es uno solo en toda la app", () => {
     expect(abre("vieja")).toEqual(["musica"]);
     const deLaCasa = cycle.filter((row) => countsInCategory(row, HOUSE_SPEND_CATEGORY_ID, "expense"));
     expect(movementTotals(deLaCasa).spent).toEqual([{ currency: "PEN", minor: 87_050 }]);
+  });
+});
+
+describe("Inicio por grupo", () => {
+  it("el gasto de un grupo retirado va a «Sin grupo»: la lista suma la cifra de arriba", async () => {
+    const grouped = emptyDoc({ ...doc, movements: [expense({ amountMinor: 4_000, accountId: "sueldo", categoryId: "food", date: "2026-12-02" })],
+      categories: [category("food", "Alimentación", { groupId: "g" })], categoryGroups: [{ id: "g", name: "Esenciales", colorRole: "food", archived: true, updatedAt: 1 } as unknown as (typeof doc.categoryGroups)[number]] });
+    const html = await render(h(Home, { lens: "gasto", scopeKey: "all", hideRecent: true, doc: grouped, monthKey: MES, transactions: displayTransactions(grouped), categories: displayCategories(grouped), onNavigate: noop, onEdit: noop, onDelete: () => true, onAdd: noop }));
+    expect(html).toContain("Sin grupo Alimentación");
+  });
+});
+
+describe("el informe del mes", () => {
+  const Report = ({ month }: { month: string }) => h(MonthReport, { ctx: useReadingContext(doc, month, "PEN", categories) });
+  it("reparte lo dividido igual que Análisis y su tabla suma el total", async () => {
+    const html = await render(h(Report, { month: MES }));
+    expect(html).toContain("Salud S/ 30.00");
+    expect(html).toContain("Alimentación S/ 70.00");
+    expect(html).toContain("Total S/ 2,970.50");
+  });
+  it("con el ciclo a medias compara con el anterior hasta el mismo día, y lo dice", async () => {
+    expect(await render(h(Report, { month: MES }))).toContain("frente a lo que iba al 21 nov.");
+    expect(await render(h(Report, { month: "2026-11" }))).toContain("frente a octubre");
+  });
+});
+
+describe("dentro del día, lo último va primero", () => {
+  const at = (id: string, over: object) => ({ ...expense({ id, amountMinor: 100, accountId: "sueldo", date: "2026-12-20" }), ...over });
+  const lima = (time: string, day = "2026-12-20") => Date.parse(`${day}T${time}:00-05:00`);
+  // Guardados en cualquier orden, como quedan al unir dos aparatos.
+  const day = displayTransactions(emptyDoc({ accounts: [account("sueldo")], movements: [
+    at("cafe", { time: "08:10" }), at("cena", { time: "20:30", createdAt: lima("09:00", "2026-12-21") }), at("almuerzo", { createdAt: lima("13:15") }), at("sin-hora", { createdAt: lima("10:00", "2026-12-21") })
+  ] }));
+  it("por la hora anotada o, sin ella, la de registro de ese día", () => expect(day.map((row) => row.id)).toEqual(["cena", "almuerzo", "cafe", "sin-hora"]));
+  it("y la tabla ordenada por fecha lo respeta y lo voltea entero", () => {
+    expect(sortMovements(day, "date", -1, []).map((row) => row.id)).toEqual(day.map((row) => row.id));
+    expect(sortMovements(day, "date", 1, []).map((row) => row.id)).toEqual(day.map((row) => row.id).reverse());
   });
 });
 

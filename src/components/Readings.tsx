@@ -11,7 +11,7 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, simboloDeMoneda, toMajor } from "../data/money";
-import { composicionDelGasto } from "../data/readings";
+import { categoryReading, composicionDelGasto } from "../data/readings";
 import { FIGURES, moneyLens } from "../data/figures";
 import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
 import { addDays, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, monthKeyOf, todayISO } from "../data/dates";
@@ -375,8 +375,11 @@ function CompositionReading({ ctx }: { ctx: ReadingContext }) {
   const segments = sorted.length <= 5 ? sorted : [...sorted.slice(0, 4), { label: "Otros", value: sorted.slice(4).reduce((s, x) => s + x.value, 0), color: "var(--color-data-other)" }];
   const total = sorted.reduce((s, x) => s + x.value, 0);
   const top = sorted[0];
+  // Una categoría que sólo tuvo devoluciones no cabe en una dona, pero sí cambia el total del ciclo.
+  const returned = categoryReading(ctx.doc, ctx.monthKey, "expense", ctx.cur, ctx.today).rows.filter((row) => row.amountMinor < 0)
+    .map((row) => `${ctx.categories.find((c) => c.id === row.id)?.name ?? "Sin categoría"} (${money(ctx)(-row.amountMinor)})`);
   return (
-    <ChartPanel title="Gasto por categoría" periodo={delCiclo(ctx)} conclusion={top && total > 0 ? `${top.label} representa el ${pct((top.value / total) * 100)} del gasto del ciclo.` : "Sin gastos en este ciclo."}>
+    <ChartPanel title="Gasto por categoría" note={returned.length ? `No entra en el gráfico porque te devolvieron más de lo que gastaste: ${returned.join(", ")}.` : undefined} periodo={delCiclo(ctx)} conclusion={top && total > 0 ? `${top.label} representa el ${pct((top.value / total) * 100)} del gasto del ciclo.` : "Sin gastos en este ciclo."}>
       <DonutKit label="En qué se fue este ciclo" segments={segments} />
     </ChartPanel>
   );

@@ -100,7 +100,9 @@ const matchesDate = (date: string, termino: Extract<Termino, { kind: "fecha" }>)
 export const movementMatcher = (
   query: string,
   categories: readonly Pick<DisplayCategory, "id" | "name">[],
-  today: string = todayISO()
+  today: string = todayISO(),
+  /** En la casa, el nombre de quien pagó: «luz María». */
+  people?: ReadonlyMap<string, string>
 ): ((tx: DisplayTx) => boolean) => {
   const terminos = parseMovementQuery(query, today);
   if (!terminos.length) return () => true;
@@ -109,7 +111,7 @@ export const movementMatcher = (
     const texto = normalizeSearch([
       tx.description, tx.note, names.get(tx.categoryId) ?? tx.categoryName, ...(tx.splits ?? []).map((part) => names.get(part.categoryId)),
       tx.householdLabel, tx.householdLabel || tx.type === "household" ? "para la casa" : undefined,
-      tx.paymentLabel, tx.paymentMethod === "credit" ? "credito tarjeta" : undefined, tx.mediumLabel, tx.owedBy, tx.reimbursable ? "por cobrar" : undefined,
+      tx.paymentLabel, tx.paymentMethod === "credit" ? "credito tarjeta" : undefined, tx.mediumLabel, tx.owedBy, tx.paidBy ? people?.get(tx.paidBy) : undefined, tx.reimbursable ? "por cobrar" : undefined,
       tx.refund ? "reembolso devolucion" : undefined, (tx.installmentCount ?? 0) >= 2 ? "cuotas" : undefined,
       ...(tx.tags ?? []).map((tag) => `#${tag}`)
     ].filter(Boolean).join(" "));
@@ -140,11 +142,17 @@ const enOrden = (totals: Map<string, number>) => [...totals].filter(([, minor]) 
   .sort(([a], [b]) => Number(b === "PEN") - Number(a === "PEN") || a.localeCompare(b)).map(([currency, minor]) => ({ currency, minor }));
 
 /** Lo que suma una lista de movimientos, sin mezclar monedas ni callar ninguna. */
-export const movementTotals = (transactions: readonly DisplayTx[]): MovementTotals => {
+export const movementTotals = (
+  transactions: readonly DisplayTx[],
+  /** Con una categoría elegida, un gasto dividido suma sólo la parte que le toca. */
+  counts?: (categoryId: string) => boolean
+): MovementTotals => {
   const spent = new Map<string, number>();
   const earned = new Map<string, number>();
   for (const tx of transactions) {
-    const minor = toMinor(tx.amount, tx.currency);
+    const minor = counts && tx.splits?.length
+      ? tx.splits.filter((part) => counts(part.categoryId)).reduce((sum, part) => sum + part.amountMinor, 0)
+      : toMinor(tx.amount, tx.currency);
     if (tx.type === "income") earned.set(tx.currency, (earned.get(tx.currency) ?? 0) + minor);
     else spent.set(tx.currency, (spent.get(tx.currency) ?? 0) + (tx.refund ? -minor : minor));
   }
