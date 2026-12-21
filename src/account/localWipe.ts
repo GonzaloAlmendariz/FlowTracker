@@ -61,3 +61,12 @@ export class CambiosSinSubir extends Error {
     this.name = "CambiosSinSubir";
   }
 }
+
+/** Una casa de la que ya no formas parte no está en tu cuenta: la única copia es
+ *  la de este aparato, y cerrar sesión la borraría sin forma de recuperarla. */
+export class CasaSoloAqui extends Error {
+  constructor(readonly casas: string[]) {
+    super(`Lo anotado en ${casas.join(" y ")} sólo está en este aparato, porque ya no formas parte de esa casa. Para conservarlo, abre Ajustes › Perfiles y elige "Seguir por mi cuenta".`);
+    this.name = "CasaSoloAqui";
+  }
+}

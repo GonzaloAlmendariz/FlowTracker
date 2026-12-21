@@ -21,7 +21,7 @@ import { deviceOwnerId } from "../data/ownership";
 import { avisoDeLaCasa } from "../sync/household/avisos";
 import { SCHEMA_VERSION } from "../data/model";
 import { MENSAJE_ESQUEMA_NUEVO } from "../sync/schemaGate";
-import { CLAVE_DUENO, CambiosSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
+import { CLAVE_DUENO, CambiosSinSubir, CasaSoloAqui, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
 import {
   acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, fetchRevisions, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
   mensajeParaLaPersona, mergeRemoteIntoLocal, publishAviso, pushRemote, reconcileHouses, reconcileMembership, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
@@ -286,13 +286,17 @@ class AccountController {
    *  en este aparato (Gonzalo: «estoy de acuerdo con tu propuesta de borrar
    *  al salir»). Si no pudo subir —sin red, un error— NO borra y lo dice con
    *  `CambiosSinSubir`; `force` borra igual. */
-  async logout({ force = false }: { force?: boolean } = {}): Promise<void> {
+  async logout({ force = false, borrarCasas = false }: { force?: boolean; borrarCasas?: boolean } = {}): Promise<void> {
     const sesion = this.session;
     if (sesion) {
+      const sueltas = store.getSnapshot().registry.profiles.filter((perfil) => perfil.detachedAt != null);
+      if (!force && !borrarCasas && sueltas.length) throw new CasaSoloAqui(sueltas.map((perfil) => perfil.name.trim() || "la casa"));
       if (this.temporizador) { clearTimeout(this.temporizador); this.temporizador = undefined; }
       // Una corrida en vuelo pudo empezar antes del último cambio: se espera y se corre otra.
       await this.enVuelo?.catch(() => {});
       await this.syncNow().catch(() => {});
+      // Si otro aparato escribió en medio, queda otra vuelta en camino: también se espera.
+      for (let i = 0; i <= CHOQUES_SEGUIDOS && this.enVuelo; i += 1) await this.enVuelo.catch(() => {});
       if (!force && this.snapshot.phase !== "ready") throw new CambiosSinSubir();
     }
     this.soltarSesion();

@@ -325,6 +325,16 @@ describe("salir, quitar y volver", () => {
     }
   });
 
+  it("cerrar sesión no borra en silencio la única copia de una casa que ya no compartes", async () => {
+    const { banco, a, casa } = await montar();
+    await banco.en(a, () => a.account.leaveHouse(casa));
+    await expect(banco.en(a, () => a.account.logout())).rejects.toThrow("sólo está en este aparato");
+    expect(a.store.documentOf(casa)).toBeTruthy();
+    await banco.en(a, () => { a.store.forgetHouse(casa); });
+    await banco.en(a, () => a.account.logout());
+    expect(a.account.getSnapshot().phase).toBe("anonymous");
+  });
+
   it("quitar la casa de este aparato no toca la de la otra persona", async () => {
     const { banco, g, a, casa, documento, abrir } = await montar();
     await abrir(a, casa);
