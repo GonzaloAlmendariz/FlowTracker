@@ -66,6 +66,10 @@ export interface Versioned {
   id: string;
   updatedAt: number;
   deletedAt?: number;
+  /** Cuándo se editó cada campo, para que dos personas que tocan campos
+   *  distintos del mismo registro no se pisen (`sync/camposMarcados.ts`). Lo
+   *  pone el store al guardar; nadie más lo escribe a mano. */
+  fieldUpdatedAt?: Record<string, number>;
 }
 
 // ---- ledger references ---------------------------------------------------------
@@ -263,6 +267,9 @@ export interface ExpenseMovement extends MovementBase {
    *  the payer's own outflow, but not their own consumption, so the personal analysis
    *  can net it out without guessing. Never written into a shared document. */
   advanceFor?: string;
+  /** Sólo en la casa: gastos con los que se parecía y alguien dijo que son otros.
+   *  Viaja con el libro, así que la pregunta se contesta una vez entre los dos. */
+  distinctFrom?: string[];
 }
 
 export interface TransferMovement extends MovementBase {
@@ -276,6 +283,10 @@ export interface TransferMovement extends MovementBase {
    *  pasa de dos); `next` cuando la persona le pidió al banco dejarlo a favor
    *  de los próximos estados. Opcional y sin migración. */
   excessTo?: "next";
+  /** Sólo en un abono a la casa: el ciclo (`YYYY-MM`) al que corresponde, cuando
+   *  no es el de su fecha. Quien deposita el 24 lo del ciclo que abre el 25 está
+   *  poniendo su parte del que viene, no el doble de la que ya puso. */
+  houseCycle?: string;
 }
 
 export type Movement = IncomeMovement | ExpenseMovement | TransferMovement;
@@ -615,6 +626,14 @@ export interface Profile {
    *  aparato → identificador en el libro. El sync lo aplica en la frontera;
    *  lo guardado aquí usa siempre los identificadores de este aparato. */
   personMap?: Record<string, string>;
+  /** Una casa de otra persona, a la que entraste por invitación: su correo.
+   *  Es lo que distingue «esta casa no es mía y el servidor dejó de dármela»
+   *  de «esta casa es mía y todavía no subió». */
+  sharedFrom?: string;
+  /** Ya no formas parte de esa casa (saliste, te quitaron o la borraron). Lo
+   *  anotado se puede mirar, pero no se escribe, no se sube y no cuenta en tu
+   *  libro. Volver a entrar lo quita. */
+  detachedAt?: number;
   currency: string; // base/display currency
   locale: string;
   createdAt: number;

@@ -31,7 +31,7 @@ describe("la cuota que dice el banco", () => {
   it("corregir la compra cambia el plan sin perder nada más de ella", () => {
     const s = preparado();
     const { id, createdAt: _c, updatedAt: _u, ...rest } = buscar(s, "Laptop");
-    expect(s.editMovement(id, { ...rest, installments: { count: 6, startMonth: "2027-01", interestMinor: 30_000 } })).toBe(true);
+    expect(s.editMovement(id, { ...rest, installments: { count: 6, startMonth: "2027-01", interestMinor: 30_000 } }, { eligioMesDeCuotas: true })).toBe(true);
     expect(cardDebt(doc(s), "visa")).toBe(20_000 + 330_000 + 5_000);
     expect(installmentOutlook(doc(s), "2026-12", 12, "2026-12-20").plans[0]).toMatchObject({ count: 6, perInstallmentMinor: 55_000, paidCount: 0, nextPaidOn: "2027-02-05" });
     s.editMovement(id, { ...rest, installments: undefined });

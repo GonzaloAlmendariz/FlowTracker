@@ -14,6 +14,7 @@ import { InvitationPrompt } from "./account/InvitationPrompt";
 import { canjearInvitacion, responderRecibida } from "./account/invitationFlow";
 import { dejarParaLuego, invitacionPorPreguntar, invitacionesParaLuego } from "./account/received";
 import { useSalida } from "./lib/salida";
+import { CasaSoloAqui } from "./account/localWipe";
 import { RESET_EVENT, publishAviso, clearInvitationToken, mensajeParaLaPersona, previewInvitation, takeInvitationToken, takeResetToken, type VistaInvitacion } from "./account/session";
 
 const App = lazy(() => import("./App"));
@@ -47,9 +48,11 @@ export function Root() {
     const revisar = () => {
       if (!takeResetToken()) return;
       /* Cerrar sesión ahora borra lo local; con cambios sin subir no se pierde
-         nada en silencio: se avisa y el enlace sigue sirviendo después. */
-      void account.logout().catch(() => publishAviso({
-        message: "Tienes cambios sin subir a tu cuenta. Conéctate, espera a que suban y vuelve a abrir el enlace del correo.",
+         nada en silencio: se avisa y el enlace sigue sirviendo después. Las
+         fotos de los vouchers se quedan: es la misma persona y va a volver a
+         entrar ahora mismo. */
+      void account.logout({ fotos: "conservar" }).catch((causa) => publishAviso({
+        message: causa instanceof CasaSoloAqui ? causa.message : "Tienes cambios sin subir a tu cuenta. Conéctate, espera a que suban y vuelve a abrir el enlace del correo.",
         tone: "error"
       }));
     };

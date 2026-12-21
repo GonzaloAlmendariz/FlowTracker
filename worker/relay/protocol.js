@@ -14,6 +14,7 @@ import {
 } from "./util.js";
 import { validatePublicEnvelope } from "./rules.js";
 import { handleAccountRoute } from "./account-routes.js";
+import { handleCaptureRoute } from "./capture.js";
 
 export const SYNC_BASE_PATH = "/api/sync/v1";
 export const isSyncPath = (pathname) => pathname === SYNC_BASE_PATH || pathname.startsWith(`${SYNC_BASE_PATH}/`);
@@ -171,6 +172,9 @@ export async function handleSyncRequest(request, env, store) {
        ni capability, ni ruta, ni modelo de confianza. */
     const deCuenta = await handleAccountRoute(request, env, store, parts);
     if (deCuenta) return deCuenta;
+    /* El atajo del iPhone escribe en el buzón con su propia clave (ADR-0012). */
+    const delAtajo = await handleCaptureRoute(request, env, store, parts);
+    if (delAtajo) return delAtajo;
     if (request.method === "POST" && parts.length === 1 && parts[0] === "workspaces") return await provision(request, env, store);
     /* El sobre de recuperación se pide sin capability: el lookupId, derivado
        del código de 256 bits, ES la capability (Y6). */

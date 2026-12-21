@@ -1786,7 +1786,10 @@ export const householdCommonAccountId = (doc: ProfileDocument, members: string[]
   // The cash box also lists every member as a holder, so without this it would be
   // picked as the joint account on day one — and every settlement would be aimed at
   // the one account that must always read zero.
-  const candidates = doc.accounts.filter(isLive).filter((account) => account.liquidity !== "caja");
+  /* Por identificador y no por el orden de la lista: tras juntar lo de dos
+     teléfonos el orden no es el mismo, y cada uno elegía una cuenta común
+     distinta cuando hay más de una. */
+  const candidates = doc.accounts.filter(isLive).filter((account) => account.liquidity !== "caja").sort((a, b) => (a.id < b.id ? -1 : 1));
   const shared = (account: typeof candidates[number]) => members.filter((member) => (account.holderProfileIds ?? []).includes(member)).length;
   const full = candidates.find((account) => shared(account) === members.length);
   if (full) return full.id;
@@ -1810,6 +1813,8 @@ export interface HouseholdContribution {
   profileId: string; // who deposited
   amountMinor: Minor;
   accountId: string; // the joint account it landed in
+  /** Depositado antes de que abriera el ciclo al que corresponde. */
+  early?: boolean;
 }
 
 // What each member actually deposited into the house's accounts this month. A
@@ -2542,8 +2547,11 @@ export const householdContributionDues = (
 
 export const householdContributions = (doc: ProfileDocument, monthKey: string, members: string[], currency = "PEN"): HouseholdContribution[] => {
   const out: HouseholdContribution[] = [];
-  for (const m of movementsForMonth(doc, monthKey)) {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  for (const m of liveMovements(doc)) {
     if (m.kind !== "transfer") continue;
+    const byDate = financialMonthKeyOf(m.date, startDay);
+    if ((m.houseCycle ?? byDate) !== monthKey) continue;
     const from = m.from;
     if (from.profileId == null || from.profileId === doc.profileId) continue;
     if (!members.includes(from.profileId)) continue;
@@ -2558,7 +2566,8 @@ export const householdContributions = (doc: ProfileDocument, monthKey: string, m
       date: m.date,
       profileId: from.profileId,
       amountMinor: m.amountToMinor ?? m.amountMinor,
-      accountId: m.to.id
+      accountId: m.to.id,
+      ...(byDate !== monthKey ? { early: true } : {})
     });
   }
   return out.sort((a, b) => compareISO(b.date, a.date));

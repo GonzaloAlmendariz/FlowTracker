@@ -25,7 +25,9 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     **`0009-household-member-advances`** (the cash box, the opaque `profileId` handle, the
     cumulative position and its identity), **`0010-cuentas-con-correo-y-datos-en-servidor`**
     (propuesto: cuenta con correo y contraseña, documentos legibles en el servidor,
-    reposición por correo); `docs/execution-plan-v3.md`,
+    reposición por correo), **`0012-buzon-de-atajos`** (propuesto: los atajos del iPhone
+    dejan gastos en un buzón de la cuenta y la persona los anota en Inicio › Por revisar;
+    guía en `docs/atajos-ios.md`); `docs/execution-plan-v3.md`,
     `docs/redesign-note-accountant-validated-v2.md`.
 - **v3 data rebuild — shipped on branch `feat/v3-data-foundation` (Phases A–F).** The UI now
   runs on a single clean data layer (`useSyncExternalStore`); the legacy `src/types.ts` +
@@ -104,6 +106,12 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     tokens del relay cifrados bajo ella—, y una traducción persona ↔ perfil local en la
     frontera, porque el libro nombraba a cada quien con identificadores que sólo existen en su
     aparato. Verificado con dos navegadores y el relay real: `npm run qa:hogar-sync`.
+  - **La casa en dos aparatos a la vez** (enmienda del 2026-12-21 a ADR-0010): se funde campo
+    por campo (`src/sync/camposMarcados.ts`), se repara lo que junto no cuadra
+    (`src/sync/reparar.ts`) y el libro personal sigue a la casa
+    (`src/sync/household/alinear.ts`). Todo escritor pasa por `commit`/`commitAct`, que ponen
+    las marcas. Se prueba con dos copias de la app contra el relay en memoria, también al azar:
+    `src/sync/__tests__/dos-aparatos/`.
   - **Proyección y uso diario (2026-09-24, rama `claude/app-audit-expense-projections-bfszv7`)**:
     `confirmedRecurrenceDates` es la única vara de «¿ya ocurrió esta fecha?» (avisos y
     proyección); lo confirmado no se cuenta dos veces, lo atrasado entra hoy, y los
@@ -164,6 +172,7 @@ npm run identity:compile   # regenerate identity artifacts
 npm run qa:visual | qa:house | qa:a11y | qa:behavior | qa:kit | qa:empty
 npm run qa:phone | qa:safari | qa:corrupto | qa:hogar | qa:ciclo
 npm run qa:hogar-sync   # dos navegadores + relay real: el libro de la casa cruza
+npm run atajos:armar -- "https://…/api/sync/v1/capture/fta_…"   # en la Mac: arma y firma los atajos de iOS (ADR-0012)
 
 # Validate the identity manifest against the vendored schema:
 cd .claude/skills/create-app-identity && node ../../scripts/validate-identity.mjs "$PWD/../../../identity.json"

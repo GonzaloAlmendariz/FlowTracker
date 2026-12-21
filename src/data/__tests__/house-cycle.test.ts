@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { houseCuotas, houseCycle } from "../houseCycle";
+import { ciclosDelAbono, cicloSugeridoDelAbono, houseCuotas, houseCycle } from "../houseCycle";
+import { addDays, datesInRange, financialMonthKeyOf, financialMonthRange } from "../dates";
+import { householdContributions } from "../selectors";
+import { gastosRepetidos } from "../gastoRepetido";
 import type { ProfileDocument } from "../model";
 
 /* El caso de Gonzalo y Rocco, 2026-09-26: ciclo del 25 al 24, abono el 30,
@@ -228,5 +231,89 @@ describe("una cuota con reparto propio se devuelve, no se descuenta", () => {
     const gonzalo = houseCycle(casa([lavadora], tope), "2026-12", members, "2026-12-12").members.find((row) => row.profileId === G)!;
     expect(gonzalo.advancedMinor).toBe(24000);
     expect(gonzalo.owedBackMinor).toBe(0);
+  });
+});
+
+/* Quien deposita el 24 lo del ciclo que abre el 25 veía «puso el doble» en el
+   que cerraba y «no llegó» en el que abría. */
+describe("el abono que llega antes de que abra su ciclo", () => {
+  // Ciclo 2026-10: del 25 set. al 24 oct. A cada uno le tocan S/ 955.
+  const parte = 95_500;
+  const puesta = [abono("a1", parte, "2026-09-30", G)];
+
+  it("con la parte de este ciclo ya puesta, es del que viene", () => {
+    const doc = casa(puesta);
+    expect(ciclosDelAbono(doc, "2026-10-23")).toEqual(["2026-10", "2026-11"]);
+    expect(cicloSugeridoDelAbono(doc, members, G, "2026-10-23")).toBe("2026-11");
+    const con = casa([...puesta, { ...abono("a2", parte, "2026-10-23", G), houseCycle: "2026-11" }]);
+    const este = houseCycle(con, "2026-10", members, "2026-10-26").members[0];
+    const que = houseCycle(con, "2026-11", members, "2026-10-26").members[0];
+    expect([este.depositedMinor, este.overMinor]).toEqual([parte, 0]);
+    expect(que.depositedMinor).toBe(parte);
+    expect(que.toDepositMinor).toBe(0);
+    expect(householdContributions(con, "2026-11", members)).toMatchObject([{ movementId: "a2", early: true }]);
+    // La plata es la misma: el saldo de la cuenta común no depende del ciclo.
+    expect(houseCycle(con, "2026-11", members, "2026-10-26").commonBalanceMinor).toBe(parte * 2);
+  });
+
+  it("si todavía le falta poner en éste, o falta mucho para el siguiente, es de éste", () => {
+    expect(cicloSugeridoDelAbono(casa([]), members, G, "2026-10-23")).toBeUndefined();
+    expect(cicloSugeridoDelAbono(casa(puesta), members, G, "2026-10-05")).toBeUndefined();
+    expect(cicloSugeridoDelAbono(casa(puesta), members, R, "2026-10-23")).toBeUndefined();
+  });
+
+  it("lo puesto de más en el ciclo se dice", () => {
+    const fila = houseCycle(casa([abono("a1", parte + 20_000, "2026-09-30", G)]), "2026-10", members, "2026-10-05").members[0];
+    expect([fila.toDepositMinor, fila.overMinor]).toEqual([0, 20_000]);
+  });
+});
+
+/* El ciclo con cualquier día de apertura y de depósito, incluidos 29, 30 y 31 y
+   el paso por febrero: cada día pertenece a un ciclo y sólo a uno, y cada sol
+   adelantado se descuenta de un depósito y sólo de uno. */
+describe("ningún día ni ningún sol se cuenta dos veces", () => {
+  const ciclos = (desde: string, cuantos: number, startDay: number) => Array.from({ length: cuantos }).reduce<string[]>((lista) =>
+    [...lista, financialMonthKeyOf(addDays(financialMonthRange(lista.at(-1)!, startDay).endDate, 1), startDay)], [desde]);
+
+  it.each([1, 5, 15, 25, 28, 29, 30, 31])("abriendo el día %i", (startDay) => {
+    const lista = ciclos("2027-11", 6, startDay); // cruza un febrero bisiesto
+    for (let i = 1; i < lista.length; i += 1) {
+      expect(financialMonthRange(lista[i], startDay).startDate).toBe(addDays(financialMonthRange(lista[i - 1], startDay).endDate, 1));
+    }
+    const dias = datesInRange("2027-12-15", "2028-03-15");
+    for (const dia of dias) expect(lista.filter((c) => { const r = financialMonthRange(c, startDay); return dia >= r.startDate && dia <= r.endDate; })).toEqual([financialMonthKeyOf(dia, startDay)]);
+
+    for (const contributionDay of [1, 14, 24, 28, 29, 30, 31]) {
+      const doc = casa(dias.map((dia, i) => adelanto(`m${i}`, 100, dia, "mercado")), {
+        preferences: { motion: true, compact: false, startDayOfMonth: startDay, updatedAt: now },
+        householdAgreements: [{ id: "a", profileId: G, contributionDay, updatedAt: now }]
+      } as Partial<ProfileDocument>);
+      const adelantado = lista.reduce((suma, c) => suma + houseCycle(doc, c, members, "2028-12-31").members[0].advancedMinor, 0);
+      expect(adelantado, `depósito el ${contributionDay}`).toBe(dias.length * 100);
+    }
+  });
+});
+
+describe("¿es el mismo gasto?", () => {
+  const octubre = { startDate: "2026-09-25", endDate: "2026-10-24" };
+  const pares = (...movements: unknown[]) => gastosRepetidos(casa(movements), octubre).map((par) => [par.primero.id, par.segundo.id]);
+  const uno = adelanto("a", 8_450, "2026-10-05", "mercado", G);
+
+  it("pregunta por el mismo monto, anotado por los dos, con un día de diferencia a lo más", () => {
+    expect(pares(uno, adelanto("b", 8_450, "2026-10-06", "mercado", R))).toEqual([["a", "b"]]);
+    expect(pares(uno, adelanto("b", 8_450, "2026-10-05", "despensa", R, { note: "Wong" }))).toEqual([]);
+    expect(pares({ ...uno, note: "wong" }, adelanto("b", 8_450, "2026-10-05", "despensa", R, { note: "Wong" }))).toEqual([["a", "b"]]);
+  });
+
+  it("no molesta con lo que claramente son dos", () => {
+    expect(pares(uno, adelanto("b", 8_450, "2026-10-07", "mercado", R))).toEqual([]); // dos días
+    expect(pares(uno, adelanto("b", 8_450, "2026-10-05", "mercado", G))).toEqual([]); // la misma persona
+    expect(pares(uno, adelanto("b", 8_451, "2026-10-05", "mercado", R))).toEqual([]); // otro monto
+    expect(pares(uno, adelanto("b", 8_450, "2026-10-05", "mercado", R, { distinctFrom: ["a"] }))).toEqual([]);
+    expect(pares(uno, adelanto("b", 8_450, "2026-10-05", "mercado", R), adelanto("c", 8_450, "2026-10-05", "mercado", R, { refundOf: "b" }))).toEqual([]);
+  });
+
+  it("con tres iguales pregunta por un par a la vez", () => {
+    expect(pares(uno, adelanto("b", 8_450, "2026-10-05", "mercado", R), adelanto("c", 8_450, "2026-10-05", "mercado", undefined, { accountId: "comun" }))).toEqual([["a", "b"]]);
   });
 });

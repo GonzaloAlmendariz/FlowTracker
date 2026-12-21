@@ -1,0 +1,266 @@
+/* Inicio › Por revisar › «Llegó del iPhone» (ADR-0012).
+ *
+ * Lo que dejó un atajo del iPhone —Apple Pay, al cerrar Yape o Plin— espera
+ * aquí como propuesta. La fila ya trae con qué se pagó y la categoría cuando
+ * se pudo saber (lo que elegiste la última vez para esa tarjeta, la tarjeta
+ * que dijo Wallet, el Yape que sale de tal cuenta, una regla que reconoce al
+ * comercio); un toque en «Anotar» lo pasa al libro.
+ *
+ * Nada de esto mueve un saldo hasta ese toque: Wallet a veces avisa de un pago
+ * que el banco rechazó, o dos veces del mismo, y «Descartar» es la salida. Si
+ * el libro ya tiene un gasto igual, la fila lo dice antes de anotarlo. */
+
+import { useMemo, useState } from "react";
+import type { ProfileDocument } from "../data/model";
+import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
+import { dayMonthMaybeYear } from "../data/format";
+import { todayISO } from "../data/dates";
+import { categoryRuleFor } from "../data/selectors";
+import { posibleRepetido, proponerGasto, seBorraPronto, type CapturaDelAtajo, type PropuestaDeGasto } from "../data/captures";
+import { nombreDeComercio } from "../data/comercios";
+import type { DisplayCategory } from "../state/display";
+import { buzon, pagosRecordados, type BuzonSnapshot, type Eleccion } from "../account/buzon";
+import { store } from "../state/useStore";
+import { Select } from "./Select";
+import { IconConfirmed } from "../visual-kit/icons";
+import { Toggle } from "./ProductPrimitives";
+
+const VISIBLES = 5;
+const MONEDA_EN_PALABRAS: Record<string, string> = { PEN: "soles", USD: "dólares", EUR: "euros" };
+
+type Opcion = { value: string; label: string; emoji?: string };
+
+export function DesdeAtajos({ doc, categories, estado, onNotify }: {
+  doc: ProfileDocument;
+  categories: DisplayCategory[];
+  estado: BuzonSnapshot;
+  onNotify?: (message: string, undoable?: boolean) => void;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  /* Lo elegido en cada fila vive aquí y no en la fila: «Anotar todos» tiene
+     que anotar lo que se ve, incluido lo que la persona cambió. */
+  const [cambios, setCambios] = useState<Record<string, Partial<Eleccion>>>({});
+  const [errorLote, setErrorLote] = useState<string | null>(null);
+  const [enLote, setEnLote] = useState(false);
+
+  const recordados = useMemo(() => pagosRecordados(), [estado.items]);
+  const filas = useMemo(() => estado.items.map((captura) => {
+    const cambio = cambios[captura.id] ?? {};
+    /* Con el monto corregido se busca otra vez el fijo y el repetido: el
+       reconocimiento de texto pudo leer 25 donde decía 2.50. */
+    const efectiva = cambio.monto ? { ...captura, monto: cambio.monto } : captura;
+    const propuesta = proponerGasto(doc, efectiva, recordados);
+    const eleccion: Eleccion = {
+      pagoKey: cambio.pagoKey ?? propuesta.pago?.key ?? "",
+      categoryId: cambio.categoryId ?? propuesta.categoryId ?? "",
+      recordar: cambio.recordar,
+      fijo: cambio.fijo,
+      monto: cambio.monto
+    };
+    const repetido = posibleRepetido(doc, efectiva, { pagoKey: eleccion.pagoKey });
+    return { captura, propuesta, eleccion, repetido };
+  }), [doc, estado.items, cambios, recordados]);
+
+  if (!estado.items.length) return null;
+  const visibles = abierto ? filas : filas.slice(0, VISIBLES);
+  const categoryOptions: Opcion[] = categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.name, emoji: c.emoji }));
+  const pagoOptions: Opcion[] = [
+    ...doc.accounts.filter((a) => a.deletedAt == null && !a.archived && a.liquidity !== "caja").map((a) => ({ value: `acc:${a.id}`, label: `${a.name} (${MONEDA_EN_PALABRAS[a.currency] ?? a.currency})`, emoji: a.emoji })),
+    ...doc.creditCards.filter((c) => c.deletedAt == null && !c.archived).map((c) => ({ value: `card:${c.id}`, label: c.name, emoji: c.emoji }))
+  ];
+  /* «Anotar todos» sólo con lo que ya está completo y no se parece a algo
+     anotado: lo dudoso se decide fila por fila. */
+  const listas = filas.filter((f) => f.eleccion.pagoKey && f.eleccion.categoryId && !f.repetido && !estado.ocupados.has(f.captura.id));
+  const cambiar = (id: string, parte: Partial<Eleccion>) => setCambios((actual) => ({ ...actual, [id]: { ...actual[id], ...parte } }));
+
+  const anotarTodos = async () => {
+    setErrorLote(null);
+    setEnLote(true);
+    const { anotados, error } = await buzon.anotarVarios(() => store.getSnapshot().document, listas.map(({ captura, eleccion }) => ({ captura, eleccion })));
+    setEnLote(false);
+    if (error) setErrorLote(anotados ? `Se anotaron ${anotados}. ${error}` : error);
+    else onNotify?.(`${anotados} ${anotados === 1 ? "gasto anotado" : "gastos anotados"}.`);
+  };
+
+  return (
+    <section className="paper-section por-revisar desde-atajos" aria-labelledby="desde-atajos-title" aria-busy={enLote || undefined}>
+      <header className="section-heading">
+        {/* La cuenta va en la misma pastilla que «Por resolver», no tras un punto medio (guía, sección 8). */}
+        <div><span className="eyebrow">DE TUS ATAJOS</span><h2 id="desde-atajos-title">Llegó del iPhone <span className="por-resolver-count" aria-label={`${estado.items.length} ${estado.items.length === 1 ? "gasto" : "gastos"}`}>{estado.items.length}</span></h2></div>
+        {listas.length > 1 && (
+          <button type="button" disabled={enLote} onClick={() => void anotarTodos()}>
+            {listas.length === filas.length ? "Anotar todos" : `Anotar los ${listas.length} listos`}
+          </button>
+        )}
+      </header>
+      {errorLote && <p className="form-error" role="alert">{errorLote}</p>}
+      <ul className="revisar-list">
+        {visibles.map(({ captura, propuesta, eleccion, repetido }) => (
+          <FilaDeAtajo key={captura.id} doc={doc} captura={captura} propuesta={propuesta} eleccion={eleccion} repetido={repetido}
+            categories={categories} categoryOptions={categoryOptions} pagoOptions={pagoOptions}
+            ocupado={enLote || estado.ocupados.has(captura.id)} onCambio={(parte) => cambiar(captura.id, parte)} onNotify={onNotify} />
+        ))}
+      </ul>
+      {filas.length > VISIBLES && (
+        <button type="button" className="button-secondary revisar-more" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
+          {abierto ? "Ver menos" : `Ver ${filas.length - VISIBLES} más`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** De dónde llegó, en palabras: lo que la persona reconoce de su iPhone. */
+function origenDe(captura: CapturaDelAtajo): string {
+  if (captura.tarjeta) return `Apple Pay con ${captura.tarjeta}`;
+  if (captura.operacion) return `Constancia de ${captura.medio ?? "pago"}`;
+  if (captura.medio) return captura.medio;
+  return "Gasto rápido";
+}
+
+function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, categoryOptions, pagoOptions, ocupado, onCambio, onNotify }: {
+  doc: ProfileDocument;
+  captura: CapturaDelAtajo;
+  propuesta: PropuestaDeGasto;
+  eleccion: Eleccion;
+  repetido?: ReturnType<typeof posibleRepetido>;
+  categories: DisplayCategory[];
+  categoryOptions: Opcion[];
+  pagoOptions: Opcion[];
+  ocupado: boolean;
+  onCambio: (parte: Partial<Eleccion>) => void;
+  onNotify?: (message: string, undoable?: boolean) => void;
+}) {
+  const today = todayISO();
+  const [error, setError] = useState<string | null>(null);
+  const [confirmando, setConfirmando] = useState(false);
+  const [corrigiendo, setCorrigiendo] = useState(false);
+  const [montoEscrito, setMontoEscrito] = useState("");
+  const { pagoKey, categoryId } = eleccion;
+
+  const category = categories.find((c) => c.id === categoryId);
+  const monedaDelPago = pagoKey.startsWith("acc:")
+    ? doc.accounts.find((a) => `acc:${a.id}` === pagoKey)?.currency
+    : doc.creditCards.find((c) => `card:${c.id}` === pagoKey)?.currency;
+  const moneda = captura.moneda ?? monedaDelPago ?? "PEN";
+  const montoActual = eleccion.monto ?? captura.monto;
+  const minor = parseMoneyToMinor(montoActual, moneda);
+  const monto = minor != null ? formatMoney(minor, moneda) : `${captura.moneda ?? ""} ${montoActual}`.trim();
+  const comercio = nombreDeComercio(captura.comercio);
+  const titulo = comercio ?? category?.name ?? "Gasto del atajo";
+  const cuando = `${propuesta.date === today ? "hoy" : dayMonthMaybeYear(propuesta.date, today)}${propuesta.time ? ` a las ${propuesta.time}` : ""}`;
+  /* «Siempre así» sólo tiene sentido con un comercio y si la regla de hoy no
+     dice ya esa categoría. */
+  const reglaActual = captura.comercio ? categoryRuleFor(doc, captura.comercio, "expense")?.categoryId : undefined;
+  const puedeRecordar = Boolean(captura.comercio && categoryId && reglaActual !== categoryId);
+  /* La base de comercios sólo adivina por el nombre: se dice, para que nadie
+     anote «Comer fuera» sin mirarlo. */
+  const sugerida = propuesta.categoriaPorque === "comercio" && categoryId === propuesta.categoryId;
+  /* «del 19 dic.» ya termina en punto: no se le pone otro. */
+  /* Lo que lleva casi dos meses sin anotarse se borra solo: se avisa antes. */
+  const borrado = seBorraPronto(captura);
+  const repetidoTexto = repetido
+    ? `Ya hay un gasto igual${repetido.note ? `, "${repetido.note}",` : ""} ${repetido.date === today ? "de hoy" : `del ${dayMonthMaybeYear(repetido.date, today)}`}`.replace(/\.?$/, ". Si es el mismo, descártalo.")
+    : null;
+
+  const guardarMonto = () => {
+    const limpio = montoEscrito.trim();
+    if (!limpio) { setCorrigiendo(false); return; }
+    const leido = parseMoneyToMinor(limpio, moneda);
+    if (leido == null || leido <= 0) { setError("Escribe el monto como 12.50."); return; }
+    onCambio({ monto: limpio });
+    setCorrigiendo(false);
+    setError(null);
+  };
+
+  const anotar = async () => {
+    setError(null);
+    if (!categoryId) { setError("Elige una categoría."); return; }
+    if (!pagoKey) { setError("Elige con qué se pagó."); return; }
+    const fallo = await buzon.anotar(doc, captura, { ...eleccion, recordar: puedeRecordar && eleccion.recordar });
+    if (fallo) setError(fallo);
+    /* Si se cambió de perfil mientras se anotaba, el gasto se escribió en el
+       otro libro y el «Deshacer» de aquí ya no lo alcanza: no se ofrece. */
+    else onNotify?.(`${titulo}: anotado.`, store.getSnapshot().document.profileId === doc.profileId);
+  };
+  const descartar = async () => {
+    setError(null);
+    const fallo = await buzon.descartar(captura);
+    if (fallo) { setError(fallo); setConfirmando(false); }
+    else onNotify?.(`${titulo}: descartado.`);
+  };
+
+  return (
+    <li className="desde-atajos-fila" aria-busy={ocupado || undefined}>
+      <div className="revisar-main" role="group" aria-label={`${titulo}, ${monto}`}>
+        <span className="revisar-emoji" aria-hidden="true">{category?.emoji ?? "•"}</span>
+        <span className="revisar-copy"><strong>{titulo}</strong><small>{origenDe(captura)}, {cuando}</small></span>
+        <b>{monto}</b>
+      </div>
+
+      {corrigiendo && (
+        <div className="desde-atajos-corregir">
+          <span className="input-affix"><b>{simboloDeMoneda(moneda)}</b>
+            <input inputMode="decimal" autoFocus value={montoEscrito} aria-label={`Monto de ${titulo}`}
+              onChange={(e) => { setMontoEscrito(e.target.value); setError(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter") guardarMonto(); if (e.key === "Escape") setCorrigiendo(false); }} />
+          </span>
+          <button type="button" className="button-secondary" onClick={guardarMonto}>Guardar monto</button>
+          <button type="button" className="button-secondary" onClick={() => { setCorrigiendo(false); setError(null); }}>Cancelar</button>
+        </div>
+      )}
+
+      {repetidoTexto && <p className="desde-atajos-nota">{repetidoTexto}</p>}
+      {borrado && <p className="desde-atajos-nota">{`Si no lo anotas, se borra solo ${borrado === today ? "hoy" : `el ${dayMonthMaybeYear(borrado, today)}`}`.replace(/\.?$/, ".")}</p>}
+
+      {confirmando ? (
+        <>
+          <p className="desde-atajos-nota">Se quita de la lista sin anotarse.</p>
+          <div className="desde-atajos-botones">
+            <button type="button" className="button-secondary" disabled={ocupado} onClick={() => void descartar()}>Sí, descartar</button>
+            <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(false)}>Cancelar</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="desde-atajos-elegir">
+            <Select quiet value={pagoKey} placeholder="¿Con qué se pagó?" ariaLabel={`Con qué se pagó ${titulo}`} options={pagoOptions}
+              onChange={(value) => { onCambio({ pagoKey: value }); setError(null); }} />
+            <Select quiet value={categoryId} placeholder="Categoría" ariaLabel={`Categoría de ${titulo}`} options={categoryOptions}
+              onChange={(value) => { onCambio({ categoryId: value }); setError(null); }} />
+          </div>
+
+          {eleccion.monto && <p className="desde-atajos-nota">Monto corregido: llegó como {captura.monto}.</p>}
+          {sugerida && <p className="desde-atajos-nota">Categoría sugerida por el tipo de comercio.</p>}
+
+          {/* Las opciones de la fila con el interruptor de la app (Toggle), como
+              en Plan y en la casa: nunca una casilla del navegador. */}
+          {propuesta.fijo && (
+            <div className="desde-atajos-opcion">
+              <span>Es mi fijo "{propuesta.fijo.label}", {propuesta.fijo.dueOn === today ? "vence hoy" : `${propuesta.fijo.dueOn < today ? "venció" : "vence"} el ${dayMonthMaybeYear(propuesta.fijo.dueOn, today)}`}</span>
+              <Toggle checked={eleccion.fijo !== false} disabled={ocupado} onChange={(valor) => onCambio({ fijo: valor })}
+                label={`Contar como el fijo ${propuesta.fijo.label}`} />
+            </div>
+          )}
+          {puedeRecordar && (
+            <div className="desde-atajos-opcion">
+              <span>Usar siempre {category?.name ?? "esta categoría"} para "{comercio}"</span>
+              <Toggle checked={Boolean(eleccion.recordar)} disabled={ocupado} onChange={(valor) => onCambio({ recordar: valor })}
+                label={`Usar siempre ${category?.name ?? "esta categoría"} para ${comercio}`} />
+            </div>
+          )}
+
+          <div className="desde-atajos-botones">
+            <button type="button" className="button-secondary revisar-ok" disabled={ocupado} onClick={() => void anotar()}>
+              <IconConfirmed size={14} aria-hidden="true" /> Anotar
+            </button>
+            <button type="button" className="button-secondary" disabled={ocupado}
+              onClick={() => { setMontoEscrito(montoActual); setCorrigiendo(true); setError(null); }}>Cambiar monto</button>
+            <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(true)}>Descartar</button>
+          </div>
+        </>
+      )}
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </li>
+  );
+}

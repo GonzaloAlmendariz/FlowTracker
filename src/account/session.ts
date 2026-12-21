@@ -142,6 +142,35 @@ export function ensureSharedProfiles(registry: Registry, documents: RemoteData["
   };
 }
 
+/** ¿Sigues en cada casa a la que entraste? Lo dice el servidor: lo que comparten
+ *  contigo llega con `sharedFrom`, y una casa que llegaba así y dejó de llegar
+ *  es una de la que ya no formas parte.
+ *
+ *  Sin esto, al salir (o si te quitaban) la casa seguía contando como tuya: la
+ *  app intentaba subirla, el servidor respondía «conflicto» y volvía a
+ *  intentarlo sin parar, y tras recargar la guardaba como un libro propio con el
+ *  mismo identificador, que impedía aceptar otra invitación a la misma casa. */
+export function reconcileMembership(registry: Registry, documents: RemoteData["documents"], now = Date.now()): { registry: Registry; left: Profile[] } {
+  const compartidos = new Map(documents.filter((d) => d.sharedFrom).map((d) => [d.profileId, d.sharedFrom!]));
+  const left: Profile[] = [];
+  let changed = false;
+  const profiles = registry.profiles.map((profile) => {
+    if (profile.kind !== "shared") return profile;
+    const dueno = compartidos.get(profile.id);
+    if (dueno) {
+      if (profile.sharedFrom === dueno && profile.detachedAt == null) return profile;
+      changed = true;
+      const { detachedAt: _fuera, ...dentro } = profile;
+      return { ...dentro, sharedFrom: dueno };
+    }
+    if (!profile.sharedFrom || profile.detachedAt != null) return profile;
+    changed = true;
+    left.push(profile);
+    return { ...profile, detachedAt: now };
+  });
+  return { registry: changed ? { ...registry, profiles } : registry, left };
+}
+
 const base = () => `${window.location.origin}/api/sync/v1/accounts`;
 
 const CLAVE_RESET = "flowtracker.v3.account.reset";
@@ -271,7 +300,7 @@ export function mensajeParaLaPersona(causa: unknown, cuandoNoSeSabe: string): st
 async function enviar(ruta: string, init: RequestInit, token?: string): Promise<Response> {
   const escritorio = window.flowTrackerDesktop?.accountRequest;
   if (escritorio) {
-    const r = await escritorio({ path: ruta, method: init.method === "POST" ? "POST" : "GET", ...(typeof init.body === "string" ? { body: init.body } : {}), ...(token ? { token } : {}) });
+    const r = await escritorio({ path: ruta, method: init.method === "POST" || init.method === "DELETE" ? init.method : "GET", ...(typeof init.body === "string" ? { body: init.body } : {}), ...(token ? { token } : {}) });
     return new Response(r.status === 204 || !r.body ? null : r.body, { status: r.status, headers: { "Content-Type": "application/json" } });
   }
   return fetch(`${base()}${ruta}`, {
@@ -285,7 +314,15 @@ async function enviar(ruta: string, init: RequestInit, token?: string): Promise<
 }
 
 async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): Promise<T> {
-  const response = await enviar(ruta, init, token);
+  let response: Response;
+  try {
+    response = await enviar(ruta, init, token);
+  } catch (causa) {
+    /* Con la señal a medias el navegador dice que hay red y la petición muere
+       igual. No es un problema de la cuenta: lo registrado está guardado aquí. */
+    console.warn("sin respuesta del servidor", causa);
+    throw Object.assign(new Error("No hay conexión con tu cuenta en este momento."), { code: "offline" });
+  }
   if (response.status === 204) return undefined as T;
   /* Un 200 que NO trae JSON no es una respuesta vacía: es que no se habló
      con la API. Devolver `{}` en ese caso hacía que el código siguiera como
@@ -366,6 +403,26 @@ export const leaveHouse = (token: string, profileId: string) =>
 export const revokeOtherSessions = (token: string) =>
   pedir<{ ok: true }>("/sessions/revoke-others", { method: "POST", body: "{}" }, token);
 
+/** Un aparato con la sesión abierta en esta cuenta. `id` lo cierra; no sirve
+ *  para entrar. */
+export interface AparatoConectado { id: string; device: string | null; createdAt: number; lastSeenAt: number; current: boolean }
+
+export const listSessions = (token: string) =>
+  pedir<{ sessions: AparatoConectado[] }>("/sessions", {}, token);
+
+export const closeSession = (token: string, id: string) =>
+  pedir<{ ok: true }>(`/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+
+/** Una copia de cómo estaba un perfil: `dia` la nombra al pedirla, `storedAt`
+ *  es cuándo se guardó lo que contiene. */
+export interface CopiaAnterior { dia: string; storedAt: number }
+
+export const listCopies = (token: string, profileId: string) =>
+  pedir<{ copies: CopiaAnterior[] }>(`/copies/${encodeURIComponent(profileId)}`, {}, token);
+
+export const fetchCopy = (token: string, profileId: string, dia: string) =>
+  pedir<{ storedAt: number; document: ProfileDocument }>(`/copies/${encodeURIComponent(profileId)}/${encodeURIComponent(dia)}`, {}, token);
+
 /** Cambiar la contraseña sabiendo la actual. Devuelve una sesión nueva:
  *  el servidor echa a las demás, incluida la que hizo la petición. */
 export const changePassword = (token: string, current: string, password: string) =>
@@ -411,6 +468,9 @@ export function clearInvitationToken(): void {
   try { localStorage.removeItem(CLAVE_INVITACION); sessionStorage.removeItem(CLAVE_INVITACION); } catch { /* nada que limpiar */ }
 }
 
+/** Qué revisión tiene hoy cada documento en el servidor, sin bajar ninguno. */
+export const fetchRevisions = (token: string) => pedir<{ revisions: { profileId: string; revision: number }[] }>("/revisions", {}, token);
+
 export const fetchRemote = (token: string) => pedir<RemoteData>("/data", {}, token);
 
 /** `baseRevision`: la revisión que este aparato leyó; si en el servidor ya hay
@@ -438,3 +498,22 @@ export function mergeRemoteIntoLocal(
   }
   return salida;
 }
+
+// ---- el buzón de Atajos (ADR-0012) -----------------------------------------------
+
+/** Lo que se sabe de la clave del buzón de esta cuenta. */
+export interface EstadoBuzon { active: boolean; createdAt?: number; lastUsedAt?: number | null; categories?: string[] }
+
+/** La dirección a la que el atajo manda los gastos. En la app de escritorio
+ *  es la web publicada, la misma que usan los enlaces de invitación. */
+export const direccionDelBuzon = (): string => `${origenDeEnlaces()}/api/sync/v1/capture`;
+
+export const captureKeyStatus = (token: string) => pedir<EstadoBuzon>("/capture-key", {}, token);
+export const createCaptureKey = (token: string) => pedir<{ key: string; createdAt: number }>("/capture-key", { method: "POST" }, token);
+/* POST «…/delete» y no DELETE: la app de escritorio sólo lleva GET y POST. */
+export const deleteCaptureKey = (token: string) => pedir<void>("/capture-key/delete", { method: "POST" }, token);
+export const setCaptureCategories = (token: string, categories: string[]) =>
+  pedir<void>("/capture-key/categories", { method: "POST", body: JSON.stringify({ categories }) }, token);
+export const fetchCaptures = (token: string) => pedir<unknown>("/captures", {}, token);
+export const discardCapture = (token: string, id: string) =>
+  pedir<void>(`/captures/${encodeURIComponent(id)}/delete`, { method: "POST" }, token);

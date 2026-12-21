@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { ATAJOS, PREGUNTA_ENLACE, comprobante, gastoRapido, plist, textoConVariables, validarDireccion } from "../atajos/atajos.mjs";
+
+const DIRECCION = `https://flowtracker.example/api/sync/v1/capture/fta_${"a".repeat(43)}`;
+const ids = (atajo) => atajo.WFWorkflowActions.map((a) => a.WFWorkflowActionIdentifier.replace("is.workflow.actions.", ""));
+
+describe("los atajos armados por código", () => {
+  it("acepta sólo la dirección personal del buzón", () => {
+    expect(validarDireccion(`${DIRECCION}?x=1`)).toBe(DIRECCION);
+    expect(() => validarDireccion("https://flowtracker.example/api/sync/v1/capture")).toThrow(/enlace personal/);
+    expect(validarDireccion(`http://localhost:5173/api/sync/v1/capture/fta_${"a".repeat(43)}`)).toContain("localhost");
+    expect(() => validarDireccion(`http://flowtracker.example/api/sync/v1/capture/fta_${"a".repeat(43)}`)).toThrow(/https/);
+  });
+
+  it("Gasto rápido: lista, elegir, monto, enviar y avisar", () => {
+    const atajo = gastoRapido(DIRECCION);
+    expect(ids(atajo)).toEqual(["gettext", "downloadurl", "getvalueforkey", "choosefromlist", "ask", "downloadurl", "getvalueforkey", "notification"]);
+    expect(atajo.WFWorkflowActions[0].WFWorkflowActionParameters.WFTextActionText).toBe(DIRECCION);
+    const envio = atajo.WFWorkflowActions[5].WFWorkflowActionParameters;
+    expect(envio).toMatchObject({ WFHTTPMethod: "POST", WFHTTPBodyType: "JSON" });
+    const campos = envio.WFJSONValues.Value.WFDictionaryFieldValueItems.map((i) => i.WFKey.Value.string);
+    expect(campos).toEqual(["monto", "categoria", "medio"]);
+    expect(atajo.WFWorkflowTypes).toContain("NCWidget");
+  });
+
+  it("Comprobante: lee el texto de la imagen compartida y lo manda", () => {
+    const atajo = comprobante(DIRECCION);
+    expect(ids(atajo)).toEqual(["gettext", "extracttextfromimage", "downloadurl", "getvalueforkey", "notification"]);
+    expect(atajo.WFWorkflowTypes).toEqual(["ActionExtension"]);
+    expect(atajo.WFWorkflowInputContentItemClasses).toEqual(["WFImageContentItem"]);
+  });
+
+  it("la versión para compartir no lleva ningún enlace y lo pregunta al agregarse", () => {
+    for (const { armar } of ATAJOS) {
+      const atajo = armar();
+      expect(atajo.WFWorkflowActions[0].WFWorkflowActionParameters.WFTextActionText).toBe("");
+      expect(atajo.WFWorkflowImportQuestions).toEqual([{ ActionIndex: 0, Category: "Parameter", DefaultValue: "", ParameterKey: "WFTextActionText", Text: PREGUNTA_ENLACE }]);
+      expect(JSON.stringify(atajo)).not.toContain("fta_");
+    }
+    // La personal no pregunta nada.
+    expect(gastoRapido(DIRECCION).WFWorkflowImportQuestions).toEqual([]);
+  });
+
+  it("cada variable apunta a una acción anterior del mismo atajo", () => {
+    for (const { armar } of ATAJOS) {
+      const atajo = armar(DIRECCION);
+      const vistos = new Set();
+      const revisar = (valor) => {
+        if (!valor || typeof valor !== "object") return;
+        if (valor.Type === "ActionOutput") expect(vistos.has(valor.OutputUUID)).toBe(true);
+        Object.values(valor).forEach(revisar);
+      };
+      for (const a of atajo.WFWorkflowActions) {
+        revisar(a.WFWorkflowActionParameters);
+        if (a.WFWorkflowActionParameters.UUID) vistos.add(a.WFWorkflowActionParameters.UUID);
+      }
+    }
+  });
+
+  it("las variables caen donde está su marcador", () => {
+    const t = textoConVariables({ Type: "ExtensionInput" }, "/categories");
+    expect(t.Value.string).toBe("\uFFFC/categories");
+    expect(Object.keys(t.Value.attachmentsByRange)).toEqual(["{0, 1}"]);
+  });
+
+  it("el plist escapa el texto y no deja nada sin cerrar", () => {
+    const xml = plist({ a: "x & <y>", b: [1, true], c: {} });
+    expect(xml).toContain("<string>x &amp; &lt;y&gt;</string>");
+    expect(xml.match(/<dict>/g)?.length).toBe(xml.match(/<\/dict>/g)?.length);
+  });
+});

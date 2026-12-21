@@ -26,6 +26,8 @@ import { account } from "../account/controller";
 import { PersonalSyncSettings } from "../sync/personal/surfaces";
 import { HouseholdSyncSettings } from "../sync/household/surfaces";
 import { AccountSettings } from "../account/surfaces";
+import { PreviousDays } from "../account/PreviousDays";
+import { VoucherPhotos } from "../components/VoucherPhotos";
 import { readBackupFile } from "./appShared";
 import { HouseFreshStartSheet } from "../components/HouseholdAgreements";
 import { RetakeSheet } from "../components/RetakeSheet";
@@ -227,6 +229,10 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
           ownerId={deviceOwnerId(store.getSnapshot().registry)}
           housemates={housemateIds(store.getSnapshot().registry)}
           onSetOwner={(profileId) => store.setDeviceOwner(profileId)}
+          joined={estadoCuenta.houses ? new Map(profiles.filter((profile) => profile.kind === "shared" && !profile.sharedFrom)
+            .map((profile) => [profile.id, new Set(estadoCuenta.houses!.find((house) => house.owned && house.profileId === profile.id)?.members.map((member) => member.id))])) : undefined}
+          onKeepHouse={(profileId) => Boolean(store.keepHouse(profileId))}
+          onForgetHouse={(profileId) => store.forgetHouse(profileId)}
           onCreate={(name, kind, linkedProfileIds) => Boolean(store.createProfile(name, kind, linkedProfileIds))}
           onSwitch={(profileId) => store.switchProfile(profileId)}
           onRename={(profileId, name) => store.upsertProfile({ id: profileId, name })}
@@ -290,7 +296,10 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
             onReset={onReset}
             profileCount={profiles.length}
             movementCount={document.movements.filter((movement) => movement.deletedAt == null).length}
-          />
+          >
+            <PreviousDays profileId={document.profileId} shared={Boolean(houseMemberIds)} />
+            <VoucherPhotos />
+          </DataResilienceWorkspace>
         </>
       )}
     </div>

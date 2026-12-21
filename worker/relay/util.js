@@ -3,6 +3,8 @@ const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
 export const LIMITS = Object.freeze({
   requestBytes: 1024 * 1024,
+  /** Sólo la subida de documentos de la cuenta, que lleva un perfil entero. */
+  documentRequestBytes: 5 * 1024 * 1024,
   maxPushEvents: 100,
   maxPullEvents: 500,
   defaultPullEvents: 100,
@@ -51,13 +53,13 @@ export const bearerToken = (request) => {
   return match?.[1] ?? null;
 };
 
-export async function readJson(request) {
+export async function readJson(request, maxBytes = LIMITS.requestBytes) {
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().startsWith("application/json")) throw Object.assign(new Error("JSON requerido."), { status: 415, code: "json-required" });
   const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > LIMITS.requestBytes) throw Object.assign(new Error("Request demasiado grande."), { status: 413, code: "request-too-large" });
+  if (declared > maxBytes) throw Object.assign(new Error("Lo que se envió es demasiado grande."), { status: 413, code: "request-too-large" });
   const text = await request.text();
-  if (enc.encode(text).byteLength > LIMITS.requestBytes) throw Object.assign(new Error("Request demasiado grande."), { status: 413, code: "request-too-large" });
+  if (text.length > maxBytes || enc.encode(text).byteLength > maxBytes) throw Object.assign(new Error("Lo que se envió es demasiado grande."), { status: 413, code: "request-too-large" });
   let body;
   try {
     body = JSON.parse(text);
@@ -107,6 +109,12 @@ export function responseHeaders(request, env, extra = {}) {
 export const jsonResponse = (request, env, value, status = 200, extra = {}) => new Response(
   JSON.stringify(value),
   { status, headers: responseHeaders(request, env, { "Content-Type": "application/json; charset=utf-8", ...extra }) }
+);
+
+/** Como `jsonResponse`, para un cuerpo que ya es JSON escrito. */
+export const rawJsonResponse = (request, env, texto, status = 200) => new Response(
+  texto,
+  { status, headers: responseHeaders(request, env, { "Content-Type": "application/json; charset=utf-8" }) }
 );
 
 export const emptyResponse = (request, env, status = 204) => new Response(null, { status, headers: responseHeaders(request, env) });
