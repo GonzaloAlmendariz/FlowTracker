@@ -410,6 +410,8 @@ export interface CreditCard extends Versioned {
   annualRatePercent?: number;
   /** Minimum payment as a percent of the statement balance, e.g. 5. */
   minimumPaymentPercent?: number;
+  /** Entre cuánto divide el banco la deuda para el pago mínimo. Sin él, 36. */
+  minimumPaymentDivisor?: number;
   /** Puntos de partida declarados después de abrir la tarjeta. Ver `CardCheckpoint`. */
   checkpoints?: CardCheckpoint[];
   colorRole: ColorRole;

@@ -6,7 +6,7 @@ import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
 import { withDate } from "../data/format";
-import { bankMinimumLeft, cardLastClose, creditCostReading, paymentCost, previewPrepaidPlans, suggestedPaymentAccount } from "../data/selectors";
+import { creditCostReading, paymentCost, statementMinimum, previewPrepaidPlans, suggestedPaymentAccount } from "../data/selectors";
 import { dateLabel } from "../state/display";
 import { store } from "../state/useStore";
 import { accountViews, type CardView } from "../state/views";
@@ -55,10 +55,9 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
   const [paymentErrors, setPaymentErrors] = useState<{ from?: string; amount?: string; left?: string }>({});
   const payLane = selectedLane?.currency ?? card.currency;
   const costReading = creditCostReading(doc, card.id, payLane);
-  /* El mínimo que dice el banco, si se anotó, menos lo ya pagado desde el
-     cierre. Si no, el que se estima con el porcentaje de la tarjeta. */
-  const bankMinimum = (selectedLane?.currentMinor ?? 0) > 0 ? bankMinimumLeft(doc, card.id, cardLastClose(card, todayISO()), todayISO(), payLane) : undefined;
-  const minimumMinor = bankMinimum ?? costReading?.minimumPaymentMinor;
+  /* Lo que falta del mínimo de este estado: el del banco si se anotó; si no,
+     estimado, y se dice. Sin un estado por pagar no hay mínimo. */
+  const minimum = statementMinimum(doc, card.id, todayISO(), payLane);
   /* Fase 6: lo que cuesta pagar menos que el estado, a la vista antes de pagar. */
   const statementMinor = selectedLane?.currentMinor ?? 0;
   const typedMinor = parseMoneyToMinor(amount, payLane) ?? 0;
@@ -85,7 +84,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
   const payOptions: Array<{ key: "month" | "all" | "minimum" | "other"; label: string; minor?: number; hint: string; disabled?: boolean }> = [
     { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `Estado cerrado · ${card.overdue ? "venció" : "vence"} el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
     { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Deja la tarjeta en cero, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
-    ...(minimumMinor != null && minimumMinor > 0 ? [{ key: "minimum" as const, label: "Pago mínimo", minor: Math.min(minimumMinor, selectedLane?.debtMinor ?? minimumMinor), hint: bankMinimum != null ? "El que dice tu estado del banco" : "Estimado. Lo que queda genera intereses" }] : []),
+    ...(minimum && minimum.leftMinor > 0 && minimum.leftMinor < (selectedLane?.currentMinor ?? 0) ? [{ key: "minimum" as const, label: minimum.source === "banco" ? "Pago mínimo" : "Pago mínimo estimado", minor: minimum.leftMinor, hint: minimum.source === "banco" ? "El que dice tu estado del banco" : "Mira el exacto en tu estado de cuenta" }] : []),
     { key: "other", label: "Otra cantidad", hint: "Una parte de la deuda, el monto que tú decidas" }
   ];
   const pay = (event: React.FormEvent<HTMLFormElement>) => {

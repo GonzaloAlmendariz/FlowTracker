@@ -2144,6 +2144,7 @@ export class FlowStore {
       openingInstallments: card.openingInstallments,
       annualRatePercent: card.annualRatePercent,
       minimumPaymentPercent: card.minimumPaymentPercent,
+      minimumPaymentDivisor: card.minimumPaymentDivisor,
       colorRole: card.colorRole ?? "debt",
       iconKey: card.iconKey ?? "card",
       emoji: card.emoji,
