@@ -1,0 +1,35 @@
+/* Lo que el calendario de Plan › Próximos anuncia y todavía no se registró.
+ *
+ * Leía sólo los gastos mensuales con día y no miraba la fecha de fin: un curso
+ * terminado seguía apareciendo, y ni la limpieza de los sábados ni el seguro
+ * anual ni el sueldo salían nunca. Ahora usa las mismas fechas que los avisos y
+ * la proyección. */
+import { compareISO, dayInMonthOf, isWithinRange, monthKeyOf } from "./dates";
+import type { Minor } from "./money";
+import type { ProfileDocument } from "./model";
+import { recurringOccurrenceDates } from "./recurrenceSchedule";
+import { confirmedRecurrenceDates, isLive, isUndatedRule, loanDuesInRange, recurringRuleCurrency } from "./selectors";
+
+export interface PlannedDate { date: string; label: string; kind: "fijo" | "cobro"; amountMinor: Minor; currency: string }
+
+export const plannedInRange = (doc: ProfileDocument, range: { startDate: string; endDate: string }, today: string): PlannedDate[] => {
+  const out: PlannedDate[] = [];
+  for (const rule of doc.recurringRules.filter(isLive)) {
+    if (isUndatedRule(rule)) continue;
+    const dates = recurringOccurrenceDates(rule, range.endDate).filter((date) => isWithinRange(date, range));
+    if (dates.length === 0) continue;
+    const done = confirmedRecurrenceDates(doc, rule, dates);
+    for (const date of dates) {
+      if (!done.has(date)) out.push({ date, label: rule.label, kind: rule.type === "income" ? "cobro" : "fijo", amountMinor: rule.amountMinor, currency: recurringRuleCurrency(doc, rule) ?? "PEN" });
+    }
+  }
+  for (const loan of (doc.loans ?? []).filter(isLive)) {
+    for (const month of new Set([monthKeyOf(range.startDate), monthKeyOf(range.endDate)])) {
+      const date = dayInMonthOf(`${month}-01`, loan.dueDay);
+      if (!isWithinRange(date, range) || compareISO(date, today) < 0) continue;
+      const amountMinor = loanDuesInRange(doc, loan.id, { startDate: date, endDate: date }, today);
+      if (amountMinor > 0) out.push({ date, label: `Cuota ${loan.name}`, kind: "fijo", amountMinor, currency: loan.currency });
+    }
+  }
+  return out.sort((a, b) => compareISO(a.date, b.date) || a.label.localeCompare(b.label, "es"));
+};

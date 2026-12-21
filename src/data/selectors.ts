@@ -2503,6 +2503,32 @@ export const ruleNextStatus = (doc: ProfileDocument, rule: RecurringRule, today 
   return { primera, estado: omitida ? "omitida" : "registrada", next: nextRuleOccurrence(rule, addDays(primera, 1)) };
 };
 
+/** En qué va un fijo hoy, para las listas que sólo lo nombran. */
+export interface RuleState { kind: "atrasado" | "pendiente" | "pagado" | "omitido" | "sin-dia" | "terminado"; date?: string; next?: string }
+export const ruleState = (doc: ProfileDocument, rule: RecurringRule, today = todayISO()): RuleState => {
+  if (!isUndatedRule(rule)) {
+    const floor = addDays(today, -DUES_LOOKBACK_DAYS);
+    const dates = recurringOccurrenceDates(rule, addDays(today, -1)).filter((date) => compareISO(date, floor) >= 0);
+    const confirmed = confirmedRecurrenceDates(doc, rule, dates);
+    const missed = dates.find((date) => !confirmed.has(date));
+    if (missed) return { kind: "atrasado", date: missed };
+  }
+  if (ruleHasEnded(rule, today)) return { kind: "terminado", date: rule.endDate };
+  if (isUndatedRule(rule)) return { kind: "sin-dia" };
+  const { primera, estado, next } = ruleNextStatus(doc, rule, today);
+  if (estado === "pendiente") return { kind: "pendiente", date: next };
+  return { kind: estado === "omitida" ? "omitido" : "pagado", date: primera, next };
+};
+
+const STATE_ORDER: Record<RuleState["kind"], number> = { atrasado: 0, pendiente: 1, pagado: 2, omitido: 2, "sin-dia": 3, terminado: 4 };
+/** Los fijos en el orden en que piden algo: lo atrasado, lo que vence, lo ya
+ *  pagado, lo que no tiene día y lo terminado. */
+export const rulesByState = (doc: ProfileDocument, rules: readonly RecurringRule[], today = todayISO()): { rule: RecurringRule; state: RuleState }[] =>
+  rules.map((rule) => ({ rule, state: ruleState(doc, rule, today) }))
+    .sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind]
+      || compareISO(a.state.next ?? a.state.date ?? "", b.state.next ?? b.state.date ?? "")
+      || a.rule.label.localeCompare(b.rule.label, "es"));
+
 /** Las fechas de fijos (gastos e ingresos) que quedaron sin confirmar antes de
  *  `today`, con la misma vara y la misma ventana que `upcomingDues`. Al volver
  *  de una pausa son ruido: el saldo declarado ya resume lo que pasó, y pedir
@@ -2926,7 +2952,9 @@ export const goalProgress = (doc: ProfileDocument, goalId: string): GoalProgress
   const target = goal.targetMode === "monthsOfExpenses" && goal.monthsOfExpenses
     ? (goal.monthsOfExpenses * (averageMonthlyExpense(doc)[goal.currency] ?? 0))
     : goal.targetAmountMinor;
-  const percent = target > 0 ? Math.round((reserved / target) * 100) : 0;
+  /* 100 % es llegar: con S/ 996 de S/ 1,000 el redondeo daba la meta por completa. */
+  const exact = target > 0 ? Math.round((reserved / target) * 100) : 0;
+  const percent = reserved < target ? Math.min(99, exact) : exact;
   return { reservedMinor: reserved, targetMinor: target, percent, currency: goal.currency };
 };
 
@@ -3842,6 +3870,16 @@ export const monthlyGoalFunding = (
 // Pace is an arithmetic comparison, not a return forecast: the recent value is
 // explicit net funding averaged over the last N financial months; the required
 // value is today's remaining target divided by calendar months to the saved date.
+// A goal younger than the sample is averaged over the months it has existed: S/ 300
+// in its first month read as "S/ 100 al mes" and called a goal on track slow.
+const monthsSinceFirstFunding = (doc: ProfileDocument, goalId: string, today: string): number => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const dates = [
+    ...doc.savingsAllocations.filter((item) => isLive(item) && item.goalId === goalId).map((item) => item.date),
+    ...liveMovements(doc).filter((m) => m.kind === "transfer" && legIs(m.to, "savings", goalId, doc)).map((m) => m.date)
+  ].filter((date) => compareISO(date, today) <= 0).sort(compareISO);
+  return dates[0] ? monthsBetweenKeys(financialMonthKeyOf(dates[0], startDay), financialMonthKeyOf(today, startDay)) + 1 : Number.POSITIVE_INFINITY;
+};
 export const goalFundingPace = (
   doc: ProfileDocument,
   today = todayISO(),
@@ -3849,12 +3887,12 @@ export const goalFundingPace = (
   sampleMonths = 3
 ): GoalFundingPacePoint[] => {
   const anchorMonth = financialMonthKeyOf(today, doc.preferences.startDayOfMonth ?? 1);
-  const sample = Math.max(1, sampleMonths);
   return doc.savingsGoals
     .filter((goal) => isLive(goal) && goal.currency === currency && Boolean(goal.targetDate))
     .flatMap((goal) => {
       const progress = goalProgress(doc, goal.id);
       if (!progress || !goal.targetDate || progress.targetMinor <= 0) return [];
+      const sample = Math.max(1, Math.min(sampleMonths, monthsSinceFirstFunding(doc, goal.id, today)));
       let netFundingMinor = 0;
       for (let index = sample - 1; index >= 0; index--) {
         const month = monthKeyOf(addMonths(`${anchorMonth}-01`, -index));

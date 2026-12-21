@@ -19,6 +19,8 @@ export interface UpcomingFixedItem {
   amountMinor: Minor;
   /** «US$ 20.00», «4 veces», «falta tu tipo de cambio». */
   note?: string;
+  /** Sin tipo de cambio: el monto no entró en la suma. */
+  unconverted?: true;
   categoryId?: string;
 }
 
@@ -80,14 +82,14 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
 
   /* Dice el monto en la moneda de la pantalla y, si no era ésa, cuánto es en la
      suya. Sin tipo de cambio no se inventa: suma 0 y la línea lo dice. */
-  const stated = (minor: Minor, own: string, times: number): { amountMinor: Minor; note?: string } => {
+  const stated = (minor: Minor, own: string, times: number): Pick<UpcomingFixedItem, "amountMinor" | "note" | "unconverted"> => {
     const converted = convertMinor(minor, own, currency, doc.preferences);
     const notes = [
       own !== currency ? formatMoney(minor, own) : undefined,
       times > 1 ? `${times} veces` : undefined,
       converted == null ? "falta tu tipo de cambio" : undefined
     ].filter(Boolean);
-    return { amountMinor: converted ?? 0, ...(notes.length ? { note: notes.join(", ") } : {}) };
+    return { amountMinor: converted ?? 0, ...(notes.length ? { note: notes.join(", ") } : {}), ...(converted == null ? { unconverted: true as const } : {}) };
   };
 
   return cycles.map((entry) => {

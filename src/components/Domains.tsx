@@ -2022,7 +2022,8 @@ function GoalRow({ goal, accounts, shared = false, pace }: { goal: ReturnType<ty
   };
   /* El ritmo: lo que vienes aportando al mes contra lo que hace falta al mes
      para llegar a la fecha. Palabra, ícono y cifras: el color no va solo. */
-  const paceWord = !pace ? null
+  const paceWord = goal.targetMinor > 0 && goal.reservedMinor >= goal.targetMinor ? { tone: "good", text: "Meta completa" }
+    : !pace ? null
     : pace.overdue ? { tone: "bad", text: `Venció · faltan ${formatMoney(pace.remainingMinor, goal.currency)}` }
     : pace.recentAverageMinor >= pace.requiredMonthlyMinor ? { tone: "good", text: `Bien · aportas ${formatMoney(pace.recentAverageMinor, goal.currency)}/mes` }
     : { tone: "bad", text: `Va lento · aportas ${formatMoney(pace.recentAverageMinor, goal.currency)}/mes, necesitas ${formatMoney(pace.requiredMonthlyMinor, goal.currency)}` };
@@ -2033,6 +2034,10 @@ function GoalRow({ goal, accounts, shared = false, pace }: { goal: ReturnType<ty
   const sourceOptions = sourceAccounts.map((account) => ({ value: account.id, label: `${account.name} · Disponible ${account.availableLabel}` }));
   const [contributing, setContributing] = useState(false);
   const [amount, setAmount] = useState("");
+  /* Sacar una parte: la única forma de usar lo apartado era retirar la meta
+     entera y volver a crearla. */
+  const [taking, setTaking] = useState(false);
+  const canTake = goal.reservedMinor > 0;
   const [fromId, setFromId] = useState(goal.backingAccountId ?? eligibleAccounts[0]?.id ?? "");
   const contributionFormId = useId();
   const [contributionErrors, setContributionErrors] = useState<{ from?: string; amount?: string }>({});
@@ -2041,8 +2046,9 @@ function GoalRow({ goal, accounts, shared = false, pace }: { goal: ReturnType<ty
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, goal.currency);
     const nextErrors = {
-      from: fromId ? undefined : `Elige la cuenta desde la que ${goal.funding === "earmark" ? "reservarás" : "aportarás"}.`,
-      amount: !minor || minor <= 0 ? `Ingresa un monto para ${goal.funding === "earmark" ? "reservar" : "aportar"}.` : undefined
+      from: fromId ? undefined : taking ? "Elige la cuenta que lo recibe." : `Elige la cuenta desde la que ${goal.funding === "earmark" ? "reservarás" : "aportarás"}.`,
+      amount: !minor || minor <= 0 ? `Ingresa un monto para ${taking ? "sacar" : goal.funding === "earmark" ? "reservar" : "aportar"}.`
+        : taking && minor > goal.reservedMinor ? `Tienes ${goal.reservedLabel} en esta meta.` : undefined
     };
     if (nextErrors.from || nextErrors.amount) {
       setContributionErrors(nextErrors);
@@ -2051,13 +2057,15 @@ function GoalRow({ goal, accounts, shared = false, pace }: { goal: ReturnType<ty
     }
     const validMinor = minor ?? 0;
     if (goal.funding === "earmark") {
-      const saved = store.allocateSavings(goal.id, validMinor, todayISO());
+      const saved = store.allocateSavings(goal.id, taking ? -validMinor : validMinor, todayISO());
       if (!saved) {
         setContributionErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar la reserva." });
         return;
       }
     } else if (fromId) {
-      const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, date: todayISO(), from: { kind: "account", id: fromId }, to: { kind: "savings", id: goal.id }, goalId: goal.id });
+      const own = { kind: "account" as const, id: fromId };
+      const pot = { kind: "savings" as const, id: goal.id };
+      const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, date: todayISO(), from: taking ? pot : own, to: taking ? own : pot, goalId: goal.id });
       if (!saved) {
         setContributionErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte." });
         return;
@@ -2082,9 +2090,9 @@ function GoalRow({ goal, accounts, shared = false, pace }: { goal: ReturnType<ty
         />
         <strong>{goal.reservedLabel} <small>/ {goal.targetLabel}</small></strong>
         {paceWord && <span className={`ref-line goal-pace tone-${paceWord.tone}`}>{paceWord.text}</span>}
-        <div className="goal-row-actions">{/* Acciones con texto (fase 5): tres iconos sueltos no decían qué hacía cada uno. */}<button className="row-action is-text" onClick={() => setContributing(true)} aria-label={`Aportar a ${goal.name}`}>{goal.funding === "earmark" ? "Reservar" : "Aportar"}</button><button className="row-action is-text" onClick={openGoalEditor} aria-label={`Editar ${goal.name}`} aria-haspopup="dialog">Editar</button><button id={`remove-goal-${goal.id}`} className="row-action is-text danger" onClick={() => setConfirmingRemoval(!confirmingRemoval)} aria-label={`Retirar meta ${goal.name}`} aria-expanded={confirmingRemoval}>Retirar</button></div>
+        <div className="goal-row-actions">{/* Acciones con texto (fase 5): tres iconos sueltos no decían qué hacía cada uno. */}<button className="row-action is-text" onClick={() => { setTaking(false); setAmount(""); setContributionErrors({}); setContributing(true); }} aria-label={`Aportar a ${goal.name}`} aria-haspopup="dialog">{goal.funding === "earmark" ? "Reservar" : "Aportar"}</button><button className="row-action is-text" onClick={openGoalEditor} aria-label={`Editar ${goal.name}`} aria-haspopup="dialog">Editar</button><button id={`remove-goal-${goal.id}`} className="row-action is-text danger" onClick={() => setConfirmingRemoval(!confirmingRemoval)} aria-label={`Retirar meta ${goal.name}`} aria-expanded={confirmingRemoval}>Retirar</button></div>
       </article>
-      {confirmingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la meta ${goal.name}`} title="¿Retirar esta meta?" detail={goal.reservedMinor > 0 ? (goal.funding === "earmark" ? `${goal.reservedLabel} se liberará en su cuenta de origen y quedará registrado.` : `${goal.reservedLabel} volverá a sus cuentas de origen. Si este saldo antiguo no tiene origen trazable, se descartará sin inventar una devolución.`) : "La meta se retirará; su historial permanecerá trazable."} confirmLabel={goal.reservedMinor > 0 ? (goal.funding === "earmark" ? "Retirar y liberar" : "Retirar a la fuerza") : "Retirar meta"} onCancel={() => { setConfirmingRemoval(false); window.requestAnimationFrame(() => document.getElementById(`remove-goal-${goal.id}`)?.focus()); }} onConfirm={() => { const removed = store.removeGoal(goal.id, { forceUntraceable: true }); if (removed) setConfirmingRemoval(false); window.requestAnimationFrame(() => document.getElementById(removed ? "new-goal" : `remove-goal-${goal.id}`)?.focus()); }} />}
+      {confirmingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la meta ${goal.name}`} title="¿Retirar esta meta?" detail={goal.reservedMinor > 0 ? (goal.funding === "earmark" ? `${goal.reservedLabel} se liberará en su cuenta de origen y quedará registrado.` : `${goal.reservedLabel} volverá a sus cuentas de origen. Si este saldo antiguo no tiene origen trazable, se descartará sin inventar una devolución.`) : "La meta se retirará; su historial permanecerá trazable."} confirmLabel={goal.reservedMinor > 0 ? (goal.funding === "earmark" ? "Retirar y liberar" : "Retirar y devolver") : "Retirar meta"} onCancel={() => { setConfirmingRemoval(false); window.requestAnimationFrame(() => document.getElementById(`remove-goal-${goal.id}`)?.focus()); }} onConfirm={() => { const removed = store.removeGoal(goal.id, { forceUntraceable: true }); if (removed) setConfirmingRemoval(false); window.requestAnimationFrame(() => document.getElementById(removed ? "new-goal" : `remove-goal-${goal.id}`)?.focus()); }} />}
       <DetailSheet open={editingGoal} title={`Editar ${goal.name}`} onClose={() => setEditingGoal(false)}>
         <form onSubmit={saveGoal}>
           <label className="field"><span>Nombre</span><input value={goalName} onChange={(e) => { setGoalName(e.target.value); setGoalError(undefined); }} /></label>
@@ -2095,13 +2103,19 @@ function GoalRow({ goal, accounts, shared = false, pace }: { goal: ReturnType<ty
           <button className="button-secondary" type="button" onClick={() => setEditingGoal(false)}>Cancelar</button>
         </form>
       </DetailSheet>
-      <DetailSheet open={contributing} title={`Aportar a ${goal.name}`} onClose={() => setContributing(false)}>
+      <DetailSheet open={contributing} title={taking ? `Sacar de ${goal.name}` : `Aportar a ${goal.name}`} onClose={() => setContributing(false)}>
         <form className="category-edit-form goal-contribution-form" onSubmit={contribute}>
-          <label className={`field ${contributionErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setContributionErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Cuenta de origen" options={sourceOptions} invalid={Boolean(contributionErrors.from)} describedBy={contributionErrors.from ? `${contributionFormId}-from-error` : undefined} /><FieldError id={`${contributionFormId}-from-error`}>{contributionErrors.from}</FieldError></label>
-          <label className={`field ${contributionErrors.amount ? "is-error" : ""}`}><span>{goal.funding === "earmark" ? "Reservar" : "Aportar"}</span><span className="input-affix"><b>{simboloDeMoneda(goal.currency)}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setContributionErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" autoFocus aria-invalid={Boolean(contributionErrors.amount)} aria-describedby={contributionErrors.amount ? `${contributionFormId}-amount-error` : undefined} /></span><FieldError id={`${contributionFormId}-amount-error`}>{contributionErrors.amount}</FieldError></label>
+          {canTake && (
+            <div className="scope-chips rule-when field-wide" role="radiogroup" aria-label={`Qué hacer con ${goal.name}`}>
+              <button type="button" role="radio" aria-checked={!taking} className={`scope-chip ${!taking ? "is-on" : ""}`.trim()} onClick={() => { setTaking(false); setContributionErrors({}); }}>{goal.funding === "earmark" ? "Reservar" : "Aportar"}</button>
+              <button type="button" role="radio" aria-checked={taking} className={`scope-chip ${taking ? "is-on" : ""}`.trim()} onClick={() => { setTaking(true); setContributionErrors({}); }}>Sacar</button>
+            </div>
+          )}
+          <label className={`field ${contributionErrors.from ? "is-error" : ""}`}><span>{taking ? "Vuelve a" : "Desde"}</span><Select value={fromId} onChange={(value) => { setFromId(value); setContributionErrors((current) => ({ ...current, from: undefined })); }} ariaLabel={taking ? "Cuenta que lo recibe" : "Cuenta de origen"} options={sourceOptions} invalid={Boolean(contributionErrors.from)} describedBy={contributionErrors.from ? `${contributionFormId}-from-error` : undefined} /><FieldError id={`${contributionFormId}-from-error`}>{contributionErrors.from}</FieldError></label>
+          <label className={`field ${contributionErrors.amount ? "is-error" : ""}`}><span>{taking ? "Monto a sacar" : goal.funding === "earmark" ? "Reservar" : "Aportar"}</span><span className="input-affix"><b>{simboloDeMoneda(goal.currency)}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setContributionErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" autoFocus aria-invalid={Boolean(contributionErrors.amount)} aria-describedby={contributionErrors.amount ? `${contributionFormId}-amount-error` : undefined} /></span><FieldError id={`${contributionFormId}-amount-error`}>{contributionErrors.amount}</FieldError></label>
           <div className="category-edit-actions">
             <button className="button-secondary" type="button" onClick={() => setContributing(false)}>Cancelar</button>
-            <button className="button-primary" type="submit"><IconAdd size={14} /> {goal.funding === "earmark" ? "Reservar" : "Aportar"}</button>
+            <button className="button-primary" type="submit">{taking ? "Sacar" : goal.funding === "earmark" ? "Reservar" : "Aportar"}</button>
           </div>
         </form>
       </DetailSheet>
