@@ -105,7 +105,7 @@ try {
   await editar();
   await page.getByLabel("Monto en soles").fill("99,00");
   await fondo(); await page.waitForTimeout(300);
-  out.conCambiosPregunta = (await page.locator(".movement-dialog").count()) === 1 && (await page.getByText("¿Descartar lo escrito?").count()) === 1;
+  out.conCambiosPregunta = (await page.locator(".movement-dialog").count()) === 1 && (await page.getByText("¿Descartar los cambios?").count()) === 1;
   await page.getByRole("button", { name: "Conservar" }).click(); await page.waitForTimeout(200);
   out.conservarSigue = (await page.locator(".movement-dialog").count()) === 1 && (await page.getByLabel("Monto en soles").inputValue()) === "99,00";
   await fondo(); await page.waitForTimeout(200);

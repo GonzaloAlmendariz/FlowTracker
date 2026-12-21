@@ -60,6 +60,7 @@ import {
   accountOptions, fuentesDeIngresoFijo, instrumentOptions,
   buildMovementInput,
   cardOptions,
+  categoriasQueUsa,
   displayCategories,
   displayCategoryGroups,
   displayTransactions,
@@ -68,12 +69,13 @@ import {
   type MovementForm,
   
   householdOf,
+  notaPropia,
   installmentPlanOf,
   mesTrasCambioDeDia
 } from "./state/display";
 import { accountViews } from "./state/views";
 import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo, knownCashForecast } from "./data/selectors";
-import { formatMoney, parseMoneyToMinor } from "./data/money";
+import { formatMoney, montoEditable, parseMoneyToMinor } from "./data/money";
 import { DeviceNotices } from "./components/DeviceNotices";
 import { LockGate } from "./components/PasskeyLock";
 import { markBackup } from "./lib/deviceSafety";
@@ -83,7 +85,7 @@ import { MonthReport } from "./components/MonthReport";
 import { LecturasLink } from "./components/LecturasLink";
 import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
 import type { MovementDraft } from "./components/TransactionDialog";
-import { frequentPaymentKeys } from "./state/paymentChoices";
+import { categoriasFrecuentes, frequentPaymentKeys } from "./state/paymentChoices";
 import { categoryRuleFor, householdFunding, isHouseAdvanceLeg, overdueStatement, upcomingDues } from "./data/selectors";
 import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { paydayOutlook } from "./data/outlook";
@@ -203,6 +205,8 @@ export default function App() {
   const [houseAdvanceId, setHouseAdvanceId] = useState<string | null>(null);
   const [dialogType, setDialogType] = useState<MovementType>("expense");
   const [dialogForHousehold, setDialogForHousehold] = useState(false);
+  /** El diálogo se abrió desde Por revisar para completar ese gasto. */
+  const [completando, setCompletando] = useState(false);
   const [editing, setEditing] = useState<DisplayTx | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   useEffect(() => {
@@ -321,20 +325,14 @@ export default function App() {
     [sharedProfileForCategories, doc]
   );
   const categoryGroups = useMemo(() => displayCategoryGroups(doc), [doc]);
+  /* Las del diálogo: al corregir entran las que el movimiento ya usa aunque estén archivadas. */
+  const dialogCategories = useMemo(() => (editing ? displayCategories(doc, categoriasQueUsa(editing)) : categories), [doc, editing, categories]);
   const editingAccountId = editing?.accountId;
   const editingCardId = editing?.cardId;
   const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc, { accountId: editingAccountId }), [doc, editingAccountId]);
   const fixedIncomeSources = useMemo(() => fuentesDeIngresoFijo(doc), [doc]);
-  /* Las ocho categorías de gasto más usadas en los últimos 120 días, para el registro rápido. */
-  const frequentCategoryIds = useMemo(() => {
-    const since = addMonths(todayISO(), -4);
-    const counts = new Map<string, number>();
-    for (const movement of doc.movements) {
-      if (movement.deletedAt != null || movement.kind !== "expense" || movement.date < since || !movement.categoryId) continue;
-      counts.set(movement.categoryId, (counts.get(movement.categoryId) ?? 0) + 1);
-    }
-    return [...counts].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([id]) => id);
-  }, [doc.movements]);
+  /* Las categorías de gasto que más usas en los últimos cuatro meses, para el registro rápido. */
+  const frequentCategoryIds = useMemo(() => categoriasFrecuentes(doc.movements, addMonths(todayISO(), -4)), [doc.movements]);
   /* Con qué pagas más y a qué cuenta te entra más, en los mismos 120 días: ordena la fila de la forma de pago. */
   const frequentPayments = useMemo(() => {
     const since = addMonths(todayISO(), -4);
@@ -608,6 +606,7 @@ export default function App() {
   const openMovement = useCallback((type: MovementType = "expense") => {
     setToast(null);
     setEditing(null);
+    setCompletando(false);
     setDialogDraft(null);
     setDialogForHousehold(false);
     setDialogType(type);
@@ -630,7 +629,7 @@ export default function App() {
     return [...seen.values()].sort((a, b) => a.localeCompare(b, "es"));
   }, [doc]);
 
-  const recordHouseExpenseFromPersonal = useCallback((personalId: string) => {
+  const recordHouseExpenseFromPersonal = useCallback((personalId: string, draft: MovementDraft) => {
     setDialogOpen(false);
     setEditing(null);
     if (!store.switchProfile(personalId)) {
@@ -638,6 +637,9 @@ export default function App() {
       return;
     }
     window.requestAnimationFrame(() => {
+      /* Lo que ya se escribió va con la persona; y si no escribió nada, tampoco
+         reaparece el borrador de un registro anterior. */
+      setDialogDraft(draft);
       setDialogForHousehold(true);
       setDialogType("expense");
       setDialogOpen(true);
@@ -658,10 +660,18 @@ export default function App() {
     }
     if (transaction.type === "household") return;
     setToast(null);
+    setCompletando(false);
     setEditing(transaction);
     setDialogType(transaction.type);
     setDialogOpen(true);
   }, []);
+
+  /* «Completar» desde Por revisar: abrir el gasto, ponerle lo que falta y
+     guardarlo ES revisarlo. Pedía además volver a la lista y tocar «Listo». */
+  const completeMovement = useCallback((transaction: DisplayTx) => {
+    editMovement(transaction);
+    setCompletando(true);
+  }, [editMovement]);
 
   const closeMovement = useCallback(() => {
     setDialogOpen(false);
@@ -737,23 +747,24 @@ export default function App() {
       if (!advanced) return store.getSnapshot().notice?.message ?? "No se pudo guardar el gasto de la casa.";
       setDialogOpen(false);
       setEditing(null);
-      setToast({ message: `Gasto de ${household.name} guardado.` });
+      setToast({ message: `Gasto de ${household.name} guardado.`, action: deshacerAccion() });
       return null;
     }
     const input = buildMovementInput(form, doc);
     if ("error" in input) return input.error;
-    const ok = editing ? store.editMovement(editing.id, input) : store.addMovement(input);
+    const revisado = Boolean(editing && completando);
+    const ok = editing ? store.editMovement(editing.id, revisado && input.kind === "expense" ? { ...input, reviewedAt: Date.now() } : input) : store.addMovement(input);
     if (ok) {
       setDialogOpen(false);
       setEditing(null);
       setToast({ message: editing
-        ? "Movimiento actualizado."
+        ? revisado ? "Gasto completo y revisado." : "Movimiento actualizado."
         : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado.`,
         action: deshacerAccion() });
       return null;
     }
     return store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
-  }, [doc, editing, deshacerAccion]);
+  }, [doc, editing, completando, deshacerAccion]);
 
   /* Deshacer es uno solo para toda la app: lo que el store guardó como último
      acto —un gasto guardado, una edición, varios recategorizados, una regla
@@ -912,7 +923,7 @@ export default function App() {
   const repeatLast = lastExpense ? {
     label: `${lastExpense.description} · ${formatMoney(Math.round(lastExpense.amount * 100), lastExpense.currency)}`,
     draft: {
-      type: "expense" as const, description: lastExpense.description, amount: String(lastExpense.amount), categoryId: lastExpense.splits?.length ? undefined : lastExpense.categoryId,
+      type: "expense" as const, description: notaPropia(lastExpense.note, lastExpense.categoryName) || undefined, amount: montoEditable(lastExpense.amount), categoryId: lastExpense.splits?.length ? undefined : lastExpense.categoryId,
       ...(lastExpense.paymentMethod === "credit" ? { cardId: lastExpense.cardId, cardCurrency: lastExpense.currency } : { accountId: lastExpense.accountId }),
       instrumentId: lastExpense.instrumentId, behavior: lastExpense.behavior
     }
@@ -1239,7 +1250,7 @@ export default function App() {
                 revisar={{
                   categories,
                   household: ownHousehold && sharedProfileForCategories && householdCategoryOptions ? { id: ownHousehold.id, name: ownHousehold.name, categories: householdCategoryOptions } : undefined,
-                  onEdit: (movementId) => { const tx = transactions.find((candidate) => candidate.id === movementId); if (tx) editMovement(tx); },
+                  onEdit: (movementId) => { const tx = transactions.find((candidate) => candidate.id === movementId); if (tx) completeMovement(tx); },
                   onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
                 }} />}
               transactions={queryState === "empty" ? [] : transactions} onEdit={editMovement} onDelete={deleteMovement}
@@ -1300,7 +1311,7 @@ export default function App() {
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
       <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <TransactionDialog open={dialogOpen} groupPulse={groupPulse} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} usdRate={doc.preferences.manualFxRate?.rates.USD} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: () => recordHouseExpenseFromPersonal(houseMemberPersonalId) } : undefined} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
+      <TransactionDialog open={dialogOpen} groupPulse={groupPulse} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} usdRate={doc.preferences.manualFxRate?.rates.USD} categories={dialogCategories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: (draft) => recordHouseExpenseFromPersonal(houseMemberPersonalId, draft) } : undefined} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
         profileId={doc.profileId}
         onAttachPending={(files) => {
           /* El movimiento recién guardado es el primero del libro (`addMovement`

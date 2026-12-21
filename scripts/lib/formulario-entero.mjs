@@ -5,6 +5,6 @@
 export async function formularioEntero(page) {
   const dialog = page.getByRole("dialog").last();
   await dialog.waitFor();
-  const abrir = dialog.getByRole("button", { name: /Cambiar fecha, cuenta o más detalles/ });
+  const abrir = dialog.getByRole("button", { name: /^Más detalles/ });
   if (await abrir.count()) await abrir.click();
 }

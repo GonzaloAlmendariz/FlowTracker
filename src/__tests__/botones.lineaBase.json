@@ -1,0 +1,10 @@
+{
+  "components/Domains.tsx": 1,
+  "components/HouseComments.tsx": 2,
+  "components/HouseholdHome.tsx": 1,
+  "components/Movements.tsx": 2,
+  "components/OverviewPrimitives.tsx": 1,
+  "components/Readings.tsx": 1,
+  "components/RetakeSheet.tsx": 1,
+  "routes/Assets.tsx": 1
+}
