@@ -76,6 +76,19 @@ describe("archivo de emergencia", () => {
     expect(nuevo.documentOf(conDatos.id)!.movements).toHaveLength(total - 2);
   });
 
+  it("si se aparta un gasto, su devolución también, y lo demás entra", () => {
+    const { adapter, store } = aparato();
+    const perfil = store.getSnapshot().registry.profiles.find((p) => store.documentOf(p.id)!.movements.some((m) => m.kind === "expense" && m.refundOf))!;
+    const roto = structuredClone(store.documentOf(perfil.id)!);
+    const devolucion = roto.movements.find((m) => m.kind === "expense" && m.refundOf) as { id: string; refundOf: string };
+    (roto.movements.find((m) => m.id === devolucion.refundOf) as { date: string }).date = "sin fecha";
+    const nuevo = new FlowStore(new MemoryAdapter());
+    expect(nuevo.restoreFile(volcar(adapter, { [profileKey(perfil.id)]: JSON.stringify(roto) }))).toMatchObject({ partial: true });
+    const quedan = nuevo.documentOf(perfil.id)!.movements.map((m) => m.id);
+    expect(quedan).toHaveLength(roto.movements.length - 2);
+    expect(quedan).not.toContain(devolucion.id);
+  });
+
   it("un perfil roto no borra el que ya estaba en el aparato", () => {
     const { adapter, store } = aparato();
     const [uno, otro] = store.getSnapshot().registry.profiles;
