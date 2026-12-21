@@ -15,6 +15,9 @@
 .dialog-body.is-quick > .inline-delete-confirm { order: -1; }
 .dialog-body.is-quick > .short-house .reimbursable-toggle { min-height: 44px; }
 .dialog-body.is-quick .form-grid > .quick-repeat { order: -1; grid-column: 1 / -1; }
+/* Si el nombre es largo se acorta él, nunca el monto. */
+.movement-dialog .quick-repeat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.movement-dialog .quick-repeat .payment-choice > b { flex: none; font: inherit; font-variant-numeric: tabular-nums; }
 .quick-category-more .category-icon { color: var(--color-ink-muted); font-weight: 700; }
 
 /* Inicio › Por revisar. Filas como las de «Por confirmar»: separadas por una

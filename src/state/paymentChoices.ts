@@ -107,10 +107,13 @@ export function categoriasFrecuentes(movements: readonly Movement[], since: stri
 
 /** «Lo que más repites», para volver a anotarlo de un toque: el pasaje de S/ 1
  *  dos veces al día se escribía entero cada vez. Tres veces o más en dos meses,
- *  con el monto típico y sólo si su categoría sigue vigente. */
+ *  con el monto típico y sólo si su categoría sigue vigente. Lo de la casa, lo
+ *  repartido, lo que te deben y las cuotas no cuentan: un toque los anotaría
+ *  como un gasto simple y tuyo, y dejaría fuera la otra parte. */
 export function gastosQueRepites(doc: ProfileDocument, today: string, limit = 3): GastoRepetido[] {
   const vigentes = new Map(doc.categories.filter((c) => c.deletedAt == null && !c.archived).map((c) => [c.id, c]));
-  return repeatedExpenses(doc, addDays(today, -60), today, "PEN")
+  const simples = doc.movements.filter((m) => m.kind === "expense" && !m.linkId && !m.splits?.length && !m.reimbursable && !m.installments);
+  return repeatedExpenses({ ...doc, movements: simples }, addDays(today, -60), today, "PEN")
     .filter((entry) => entry.count >= 3 && vigentes.has(entry.categoryId))
     .slice(0, limit)
     .map((entry) => ({ label: entry.label, amountMinor: entry.medianMinor, categoryId: entry.categoryId, emoji: vigentes.get(entry.categoryId)!.emoji }));

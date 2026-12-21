@@ -919,7 +919,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                       clearError("amount");
                     }}>
                       {gasto.emoji && <span aria-hidden="true">{gasto.emoji}</span>}
-                      <span>{gasto.label} {formatMoney(gasto.amountMinor, "PEN")}</span>
+                      <span className="quick-repeat-name">{gasto.label}</span>
+                      <b>{formatMoney(gasto.amountMinor, "PEN")}</b>
                     </button>
                   ))}
                 </div>
