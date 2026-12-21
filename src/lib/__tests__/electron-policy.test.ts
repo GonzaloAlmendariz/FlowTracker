@@ -54,6 +54,11 @@ describe("la app de escritorio puede hacer todo lo que ofrece Ajustes › Cuenta
     expect(llamadas.filter(({ metodo, ruta }) => !pasa(metodo, ruta))).toEqual([]);
   });
 
+  it("ver las invitaciones que esperan a esta cuenta, sólo para leerlas", () => {
+    expect(policy.allowAccountAction("GET", "/invitations/received")).toBe(true);
+    expect(policy.allowAccountAction("POST", "/invitations/received")).toBe(false);
+  });
+
   it("y nada más: ni otro método, ni otra ruta, ni rutas armadas a mano", () => {
     for (const [metodo, ruta] of [
       ["DELETE", "/data"], ["PUT", "/shares/abc"], ["GET", "/me/delete"], ["DELETE", "/shares/../workspaces"], ["DELETE", "/shares/a/b/c"],
