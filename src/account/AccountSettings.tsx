@@ -17,8 +17,9 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { store } from "../state/useStore";
 import { SectionHeading } from "../components/ProductPrimitives";
 import { account } from "./controller";
-import { CambiosSinSubir, CasaSoloAqui, SalirSinSubir } from "./localWipe";
+import { CambiosSinSubir } from "./localWipe";
 import { mensajeParaLaPersona, type InvitacionPendiente } from "./session";
+import { SalirSinSubir } from "./salir";
 
 export function AccountSettings() {
   const estado = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
@@ -33,13 +34,11 @@ export function AccountSettings() {
   /* Cerrar sesión borra lo de esta cuenta en este aparato; si quedaron
      cambios sin subir, se pregunta antes de perderlos. */
   const [sinSubir, setSinSubir] = useState(false);
-  const [casaSoloAqui, setCasaSoloAqui] = useState("");
-  const cerrarSesion = (force = false, borrarCasas = false) => void hacer(async () => {
+  const cerrarSesion = (force = false) => void hacer(async () => {
     try {
-      await account.logout({ force, borrarCasas });
+      await account.logout({ force });
     } catch (causa) {
       if (causa instanceof CambiosSinSubir) { setSinSubir(true); return; }
-      if (causa instanceof CasaSoloAqui) { setCasaSoloAqui(causa.message); return; }
       throw causa;
     }
   });
@@ -193,17 +192,6 @@ export function AccountSettings() {
               </li>
             ))}
           </ul>
-        </div>
-      )}
-
-      {casaSoloAqui && (
-        <div className="account-form" role="alert">
-          <p className="form-error">{casaSoloAqui}</p>
-          <div className="panel-actions">
-            <a className="button-primary" href="#settings/perfiles">Abrir Perfiles</a>
-            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setCasaSoloAqui("")}>Cancelar</button>
-            <button className="button-danger" type="button" disabled={ocupado} onClick={() => cerrarSesion(false, true)}>Cerrar sesión y borrarlo</button>
-          </div>
         </div>
       )}
 

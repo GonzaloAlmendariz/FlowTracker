@@ -25,20 +25,4 @@ function allowPermission(permission, requestingUrl, isTrustedRendererUrl) {
   return permission === "notifications" && Boolean(requestingUrl) && isTrustedRendererUrl(requestingUrl);
 }
 
-/* Lo que la ventana puede pedirle a la cuenta sobre la casa y las sesiones. Las
-   pantallas existían y en la app de escritorio no hacían nada: quitar a alguien,
-   salir de una casa y anular una invitación van con DELETE, que el puente
-   convertía en GET, y las otras no estaban en la lista. */
-const ID = "[A-Za-z0-9._~%-]{1,200}";
-const RUTAS_DE_CUENTA = [
-  ["GET", /^\/revisions$/],
-  ["POST", /^\/me\/delete$/],
-  ["POST", /^\/sessions\/revoke-others$/],
-  ["DELETE", new RegExp(`^/invitations/${ID}$`)],
-  ["DELETE", new RegExp(`^/shares/${ID}(/members/${ID})?$`)]
-];
-const isHouseAccountRequest = (method, accountPath) =>
-  typeof accountPath === "string" && RUTAS_DE_CUENTA.some(([verb, ruta]) => verb === method && ruta.test(accountPath));
-
-module.exports = {
-  isHouseAccountRequest, devServerUrl, qaMode, smokeMode, allowPermission };
+module.exports = { devServerUrl, qaMode, smokeMode, allowPermission };

@@ -104,7 +104,7 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     tokens del relay cifrados bajo ella—, y una traducción persona ↔ perfil local en la
     frontera, porque el libro nombraba a cada quien con identificadores que sólo existen en su
     aparato. Verificado con dos navegadores y el relay real: `npm run qa:hogar-sync`.
-  - **La casa en dos aparatos a la vez** (enmienda del 2026-12-21 a ADR-0010): se funde campo
+  - **La casa en dos aparatos a la vez** (`docs/adr/0014-la-casa-en-dos-aparatos.md`): se funde campo
     por campo (`src/sync/camposMarcados.ts`), se repara lo que junto no cuadra
     (`src/sync/reparar.ts`) y el libro personal sigue a la casa
     (`src/sync/household/alinear.ts`). Todo escritor pasa por `commit`/`commitAct`, que ponen
