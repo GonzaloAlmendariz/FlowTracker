@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { store } from "../state/useStore";
 import { SectionHeading } from "../components/ProductPrimitives";
 import { account } from "./controller";
+import { ReceivedInvitations } from "./ReceivedInvitations";
 import { CambiosSinSubir } from "./localWipe";
 import { mensajeParaLaPersona, type InvitacionPendiente } from "./session";
 
@@ -78,6 +79,8 @@ export function AccountSettings() {
         Al cerrar sesión se borran de este aparato; siguen en tu cuenta y vuelven al entrar.
       </p>
       {estado.message && <p className={estado.phase === "error" ? "form-error" : "account-note"} role={estado.phase === "error" ? "alert" : undefined}>{estado.message}</p>}
+
+      <ReceivedInvitations />
 
       {cambiando ? (
         <form className="account-form" onSubmit={(e) => { e.preventDefault(); void hacer(async () => {

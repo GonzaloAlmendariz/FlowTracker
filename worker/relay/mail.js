@@ -108,6 +108,7 @@ export function sendInvitationEmail(env, { to, inviter, inviterEmail, label, lin
       `Abre este enlace para unirte: ${link}`,
       "",
       "Si todavía no tienes cuenta, la creas con este mismo correo en el mismo paso.",
+      "Si ya tienes FlowTracker en tu pantalla de inicio, también puedes abrirlo y entrar con este correo: la invitación te espera ahí.",
       ...(inviterEmail ? [`La invitación la envió la cuenta ${inviterEmail}.`] : []),
       "La invitación vence en tres días y sirve una sola vez."
     ].join("\n"),
@@ -116,7 +117,7 @@ export function sendInvitationEmail(env, { to, inviter, inviterEmail, label, lin
       parrafos: [
         escapar(saludo),
         `${escapar(quien)} te invitó a llevar juntos las cuentas de <strong>${escapar(label)}</strong> en FlowTracker: los gastos de la casa, los aportes de cada uno y lo que queda en la cuenta común.`,
-        "Si todavía no tienes cuenta, la creas con este mismo correo en el mismo paso.",
+        "Si todavía no tienes cuenta, la creas con este mismo correo en el mismo paso. Si ya tienes FlowTracker en tu pantalla de inicio, también puedes abrirlo y entrar con este correo: la invitación te espera ahí.",
         ...(inviterEmail ? [`La invitación la envió la cuenta ${escapar(inviterEmail)}.`] : [])
       ],
       boton: { texto: `Unirme a ${label}`, href: link },

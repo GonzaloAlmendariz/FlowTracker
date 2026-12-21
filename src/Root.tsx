@@ -11,11 +11,15 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExtern
 import { account } from "./account/controller";
 import { AccountGate } from "./account/AccountGate";
 import { InvitationPrompt } from "./account/InvitationPrompt";
-import { canjearInvitacion } from "./account/invitationFlow";
+import { canjearInvitacion, responderRecibida } from "./account/invitationFlow";
+import { dejarParaLuego, invitacionPorPreguntar, invitacionesParaLuego } from "./account/received";
 import { useSalida } from "./lib/salida";
 import { RESET_EVENT, publishAviso, clearInvitationToken, mensajeParaLaPersona, previewInvitation, takeInvitationToken, takeResetToken, type VistaInvitacion } from "./account/session";
 
 const App = lazy(() => import("./App"));
+
+/** Al volver a la app, cada cuánto se pregunta si llegó una invitación. */
+const CADA_CUANTO_BUSCAR = 5 * 60_000;
 
 export function Root() {
   const estado = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
@@ -99,6 +103,38 @@ export function Root() {
     window.addEventListener(RESET_EVENT, canjear);
     return () => { cancelado = true; window.removeEventListener(RESET_EVENT, canjear); };
   }, [anonimo]);
+
+  /* Y las que esperan en el servidor a este correo: quien abrió el enlace en
+     Safari y entró por la app instalada nunca le trajo el código. Se mira tras
+     la primera sincronización y al volver a la app, sin tapar otra ventana
+     abierta. Si falla, no se dice nada: siguen en Ajustes › Cuenta. */
+  const alDia = estado.lastSyncedAt != null;
+  useEffect(() => {
+    if (anonimo || !alDia) return;
+    let cancelado = false;
+    let mirando = false;
+    let ultima = 0;
+    const mirar = async () => {
+      if (mirando || Date.now() - ultima < CADA_CUANTO_BUSCAR || takeInvitationToken() || document.querySelector('[aria-modal="true"]')) return;
+      mirando = true;
+      ultima = Date.now();
+      try {
+        const inv = invitacionPorPreguntar(await account.receivedInvitations().catch(() => []), invitacionesParaLuego());
+        if (!inv || cancelado) return;
+        await responderRecibida(inv, {
+          confirmar: (vista) => new Promise<boolean>((resolve) => { if (cancelado) resolve(false); else setPregunta({ vista, responder: resolve }); }),
+          aceptar: () => account.acceptInvitation({ id: inv.id }),
+          luego: () => { if (!cancelado) dejarParaLuego(inv.id); },
+          avisar: (message, tone, enterProfile) => { if (!cancelado) publishAviso({ message, tone, enterProfile }); },
+          fallo: (causa) => mensajeParaLaPersona(causa, "No se pudo aceptar la invitación.")
+        });
+      } finally { mirando = false; }
+    };
+    const alVolver = () => { if (document.visibilityState === "visible") void mirar(); };
+    void mirar();
+    document.addEventListener("visibilitychange", alVolver);
+    return () => { cancelado = true; document.removeEventListener("visibilitychange", alVolver); };
+  }, [anonimo, alDia]);
 
   if (anonimo) return <AccountGate />;
   /* Con sesión se entra aunque la sincronización todavía no haya terminado o
