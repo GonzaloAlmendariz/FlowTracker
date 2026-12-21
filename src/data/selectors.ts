@@ -808,7 +808,8 @@ export const bankMinimumLeft = (doc: ProfileDocument, cardId: string, closeISO: 
 };
 
 /** Lo que la app calcula que cobró un estado el día de su cierre: lo facturado
- *  hasta entonces menos lo pagado hasta entonces. `undefined` si un punto de
+ *  hasta entonces menos lo pagado hasta entonces; negativo si quedó saldo a tu
+ *  favor. `undefined` si un punto de
  *  partida posterior ya resumió ese cierre: ahí no hay contra qué comparar. */
 export const statementTotalAt = (doc: ProfileDocument, cardId: string, closeISO: string, currency?: string): Minor | undefined => {
   const card = cardById(doc, cardId);
@@ -818,8 +819,11 @@ export const statementTotalAt = (doc: ProfileDocument, cardId: string, closeISO:
   if (cp && compareISO(cp.date, closeISO) >= 0) return undefined;
   const { charges, paidMinor } = cardAllocation(doc, cardId, lane, closeISO);
   const billed = [...cardOpeningParts(doc, card, lane), ...charges].filter((part) => compareISO(part.billedOn, closeISO) <= 0).reduce((sum, part) => sum + part.amountMinor, 0);
-  return Math.max(0, billed - paidMinor);
+  return billed - paidMinor;
 };
+/** Cuánto más (o menos) cobra el banco que lo que calcula la app. Con saldo a
+ *  favor el papel dice cero: eso cuadra, no es una diferencia. */
+export const statementGap = (bankMinor: Minor, computedMinor: Minor): Minor => bankMinor === 0 && computedMinor < 0 ? 0 : bankMinor - computedMinor;
 
 /** Ya pasó el último día de pago del estado cerrado y se pagó el mínimo del
  *  banco: lo que quedó no está vencido, lo financia el banco y viene en el
@@ -1036,7 +1040,9 @@ export const overdueStatement = (doc: ProfileDocument, cardId: string, today = t
   for (const charge of charges) {
     if (compareISO(charge.billedOn, close) <= 0) billed += charge.amountMinor;
   }
-  const amountMinor = Math.max(0, Math.min(billed - paidMinor, cardDebt(doc, cardId, undefined, lane)));
+  /* Nunca más que lo que falta de los estados cerrados: una devolución abonada
+     en un estado posterior ya bajó la deuda, y lo vencido con ella. */
+  const amountMinor = Math.max(0, Math.min(billed - paidMinor, currentStatementBalance(doc, cardId, today, lane)));
   return amountMinor > 0 ? { dueOn, amountMinor, ...(paidSinceClose(doc, card, lane, close, today) > 0 ? { partlyPaid: true as const } : {}) } : null;
 };
 
