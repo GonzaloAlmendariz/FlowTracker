@@ -30,6 +30,8 @@ export interface InstrumentOption { value: string; label: string; emoji?: string
 const conMoneda = (name: string, currency: string | undefined) =>
   currency && currency !== "PEN" ? `${name} · ${currency}` : name;
 
+const mismoNombre = (a: string, b: string) => a.trim().localeCompare(b.trim(), "es", { sensitivity: "base" }) === 0;
+
 /* Las tarjetas se cuentan por tarjeta, no por moneda: los gastos antiguos no
    guardan la moneda de la tarjeta. */
 const rankKey = (choice: PaymentChoice) => choice.kind === "card" ? `card:${choice.id}` : choice.key;
@@ -51,11 +53,20 @@ export function paymentChoices(input: {
   const accounts = input.accounts.filter((account) => !account.archived);
   const accountIds = new Set(accounts.map((account) => account.id));
   const base: PaymentChoice[] = accounts.map((account) => ({ key: paymentKey.account(account.id), kind: "account", id: account.id, label: conMoneda(account.name, account.currency), emoji: account.emoji, accountId: account.id }));
+  const rank = new Map((input.frequent ?? []).map((key, index) => [key, index]));
   if (input.type === "expense") {
     /* Sólo los medios que declaran una cuenta viva: elegir uno ya dice de
        dónde salió la plata. Los que no la declaran siguen en «Más detalles». */
     for (const instrument of input.instruments) {
       if (!instrument.accountId || !accountIds.has(instrument.accountId)) continue;
+      /* «Efectivo» cuenta y «Efectivo» medio son la misma plata: salían dos
+         botones iguales. Queda la cuenta, y hereda lo usado que estaba el medio. */
+      const gemela = accounts.find((account) => account.id === instrument.accountId && mismoNombre(account.name, instrument.label));
+      if (gemela) {
+        const usada = Math.min(rank.get(paymentKey.account(gemela.id)) ?? Infinity, rank.get(paymentKey.medio(instrument.value)) ?? Infinity);
+        if (usada !== Infinity) rank.set(paymentKey.account(gemela.id), usada);
+        continue;
+      }
       base.push({ key: paymentKey.medio(instrument.value), kind: "medio", id: instrument.value, label: instrument.label, emoji: instrument.emoji, accountId: instrument.accountId });
     }
     for (const card of input.cards) {
@@ -63,7 +74,6 @@ export function paymentChoices(input: {
       base.push({ key: paymentKey.card(card.id, card.currency), kind: "card", id: card.id, label: conMoneda(card.name, card.currency), emoji: card.emoji, currency: card.currency });
     }
   }
-  const rank = new Map((input.frequent ?? []).map((key, index) => [key, index]));
   const rankOf = (choice: PaymentChoice) => rank.get(rankKey(choice)) ?? Infinity;
   return base
     .map((choice, index) => ({ choice, index }))

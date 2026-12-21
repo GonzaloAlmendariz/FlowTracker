@@ -759,7 +759,8 @@ export default function App() {
       setEditing(null);
       setToast({ message: editing
         ? revisado ? "Gasto completo y revisado." : "Movimiento actualizado."
-        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado.`,
+        /* Con otra fecha puede no salir en la lista que se está viendo: se dice. */
+        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.date === todayISO() ? "" : ` con fecha ${dayMonthLabel(form.date)}`}.`,
         action: deshacerAccion() });
       return null;
     }
@@ -1366,7 +1367,7 @@ export default function App() {
       <ToastNotice
         message={toast?.message ?? ""}
         tone={toast?.tone}
-        action={toast?.action ? { label: toast.action.label, onAction: () => { toast.action?.run(); setToast(null); } } : undefined}
+        action={toast?.action ? { label: toast.action.label, onAction: () => { toast.action?.run(); } } : undefined}
         onDismiss={() => setToast(null)}
       />
       </div>

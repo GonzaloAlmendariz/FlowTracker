@@ -1483,6 +1483,16 @@ export class FlowStore {
       deletedAt: existing.deletedAt
     } as Movement;
 
+    /* El mes en que empezó a cobrarse un plan de cuotas es del banco, no del
+     * formulario, que lo recalcula con el día de cierre de HOY. Corregir la nota
+     * de una compra en cuotas la corría de estado de cuenta si la tarjeta había
+     * cambiado de cierre o el plan se declaró a mano. Sólo se recalcula si
+     * cambia la compra: otra fecha u otra tarjeta. */
+    if (movement.kind === "expense" && existing.kind === "expense" && movement.installments && existing.installments
+      && movement.date === existing.date && movement.cardId === existing.cardId) {
+      movement.installments = { ...movement.installments, startMonth: existing.installments.startMonth };
+    }
+
     /* Una pierna de un hecho de varias no se edita sola: cambiar aquí el monto
      * dejaba a las otras con el viejo y la caja descuadrada. Borrar el adelanto
      * entero y registrarlo de nuevo sí es un camino completo, y desde `4e802ff`
@@ -1569,7 +1579,8 @@ export class FlowStore {
     const twin = rules.find((rule) => rule.deletedAt == null && rule.id !== input.id && rule.type === input.type && normalizeForMatch(rule.match) === normalizeForMatch(match));
     const targetId = input.id ?? twin?.id;
     if (targetId && rules.some((rule) => rule.id === targetId)) {
-      return this.commit({ ...doc, categoryRules: rules.map((rule) => (rule.id === targetId ? { ...rule, match, type: input.type, categoryId: input.categoryId, updatedAt: t } : rule)) });
+      // Corregir el texto hasta igualar otra regla la reemplaza: no quedan gemelas.
+      return this.commit({ ...doc, categoryRules: rules.map((rule) => (twin && rule.id === twin.id && twin.id !== targetId ? { ...rule, deletedAt: t, updatedAt: t } : rule.id === targetId ? { ...rule, match, type: input.type, categoryId: input.categoryId, updatedAt: t } : rule)) });
     }
     return this.commit({ ...doc, categoryRules: [...rules, { id: uid("crule"), match, type: input.type, categoryId: input.categoryId, updatedAt: t }] });
   }

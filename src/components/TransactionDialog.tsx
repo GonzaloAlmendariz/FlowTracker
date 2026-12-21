@@ -108,6 +108,7 @@ const horaDeAhora = (): string => {
   return `${String(now.getHours()).padStart(2, "0")}:${String(Math.floor(now.getMinutes() / 5) * 5).padStart(2, "0")}`;
 };
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
+const FORMAS_A_LA_VISTA = 7;
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
 
 export interface MovementDraft {
@@ -185,6 +186,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   /* El formulario corto (2026-12-12, «registrar en tres toques»): monto,
      categoría, guardar. La lista completa de categorías se abre con «Otra». */
   const [allCategories, setAllCategories] = useState(false);
+  /* Con muchas formas de pago se ven las que más usas; el resto, a un toque. */
+  const [allPayments, setAllPayments] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
@@ -357,6 +360,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     setCategoryId(startCategoryId);
     setCategoryGroupId(groupIdForCategory(startCategoryId || defaultCategoryFor(startType)) || selectableCategoryGroups[0]?.id || "");
     setAllCategories(false);
+    setAllPayments(false);
     setCategoryTransition("none");
     setCategoryChosen(Boolean(initialMovement));
     setRuleHint(null);
@@ -662,6 +666,11 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     : type === "expense" && paymentMethod === "credit" ? `card:${selectedCardId}:${selectedCardCurrency}`
     : type === "expense" && instrumentId && choices.some((choice) => choice.key === `medio:${instrumentId}`) ? `medio:${instrumentId}`
     : `acc:${selectedAccountId}`;
+  /* Más de ocho cápsulas eran cuatro filas en el teléfono: se ven las siete más
+     usadas y la elegida, aunque no esté entre ellas. */
+  const choicesALaVista = allPayments || choices.length <= FORMAS_A_LA_VISTA + 1
+    ? choices
+    : choices.filter((choice, index) => index < FORMAS_A_LA_VISTA || choice.key === selectedPaymentKey);
   /* Un medio que sale de una cuenta no acompaña a otra: «Yape» quedaba escrito
      en un gasto que salió de Interbank. Los que no declaran cuenta (una
      transferencia) sí siguen valiendo; y tocar la cuenta misma es decir que
@@ -790,7 +799,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     if (type === "expense" && paymentMethod === "debit" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de débito.";
     if (type === "expense" && paymentMethod === "credit" && !selectedCardId) nextErrors.funding = "Elige la tarjeta de crédito.";
     if (paymentMissing) nextErrors.funding = type === "income" ? "Elige a qué cuenta entró." : "Elige con qué pagaste.";
-    if (type === "expense" && reimbursable && !forHousehold && !owedBy.trim()) nextErrors.owedBy = "Escribe a quién se lo cobras.";
+    /* Los «por cobrar» de antes no guardaban a quién: corregirles otra cosa no
+       lo exige ahora. Marcarlo hoy, sí. */
+    const cobroSinNombre = Boolean(initialMovement?.reimbursable && !initialMovement.owedBy);
+    if (type === "expense" && reimbursable && !forHousehold && !owedBy.trim() && !cobroSinNombre) nextErrors.owedBy = "Escribe a quién se lo cobras.";
     if (type === "expense" && paymentMethod === "credit" && installmentCount >= 2 && installmentInterest.trim()) {
       // Empty stays valid on purpose — that is how "sin intereses" is expressed.
       const parsedInterest = parseMoneyToMinor(installmentInterest, selectedCurrency);
@@ -943,7 +955,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             <div className={`field field-wide payment-choices ${errors.funding ? "is-error" : ""}`}>
               <span id={`${titleId}-payment-label`}>{type === "income" ? "Cuenta de destino" : "Pagado con"}</span>
               <div className="payment-choice-row" role="group" aria-labelledby={`${titleId}-payment-label`}>
-                {choices.map((choice, index) => {
+                {choicesALaVista.map((choice, index) => {
                   const on = selectedPaymentKey === choice.key;
                   return (
                     <button
@@ -960,6 +972,9 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                     </button>
                   );
                 })}
+                {choicesALaVista.length < choices.length && (
+                  <button type="button" className="chip payment-choice" aria-label={type === "income" ? "Otra cuenta" : "Otra forma de pago"} aria-expanded={false} onClick={() => setAllPayments(true)}><span>Otra</span></button>
+                )}
               </div>
               <FieldError id={`${titleId}-funding-error`}>{errors.funding}</FieldError>
             </div>
@@ -1391,7 +1406,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               : <span>{initialMovement ? "El balance se recalculará al guardar."
                   /* Con cuenta (ADR-0010) lo guardado viaja a la cuenta: «sólo en
                      este navegador» era falso desde que entrar exige sesión. */
-                  : short ? "Lo completas luego en Por revisar."
+                  : short && !forHousehold ? "Lo completas luego en Por revisar."
                   : loadSession() ? "Se guarda en tu cuenta." : "Se guardará sólo en este navegador."}</span>}
             {/* Una sola salida (HIG de hojas, investigación 2): la ✕ de arriba y
                 Escape ya cierran; «Cancelar» abajo era la segunda puerta. */}
