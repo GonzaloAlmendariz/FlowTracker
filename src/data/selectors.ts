@@ -339,7 +339,99 @@ export interface CardCharge {
   /** Cuota anterior a un punto de partida que todavía no se factura: ya está
    *  dentro de la deuda declarada, y aquí sólo dice CUÁNDO se cobra. */
   carried?: boolean;
+  /** Lo que una devolución o un adelanto ya le quitó a esta cuota. La cuota
+   *  sigue en el plan aunque quede en cero, para poder decir cuántas se
+   *  quitaron. */
+  cutMinor?: Minor;
 }
+
+/* Quita `minor` de las cuotas empezando por la ÚLTIMA. Así reduce el plazo, que
+ * es lo que hace un pago anticipado (Reglamento de Tarjetas de la SBS, art. 5,
+ * num. 9.3): la cuota del próximo mes sigue siendo la misma y el plan termina
+ * antes. Devuelve lo que no cupo. */
+const cutFromEnd = (amounts: Minor[], minor: Minor, allowed: (index: number) => boolean): Minor => {
+  let left = minor;
+  for (let i = amounts.length - 1; i >= 0 && left > 0; i -= 1) {
+    if (!allowed(i) || amounts[i]! <= 0) continue;
+    const cut = Math.min(amounts[i]!, left);
+    amounts[i]! -= cut;
+    left -= cut;
+  }
+  return left;
+};
+
+/** Devoluciones a la tarjeta de cada compra en cuotas, de la más antigua a la más nueva. */
+const refundsByPlan = (doc: ProfileDocument, cardId: string): Map<string, ExpenseMovement[]> => {
+  const plans = new Set(liveExpenses(doc)
+    .filter((m) => m.paymentMethod === "credit" && m.cardId === cardId && !m.refundOf && (m.installments?.count ?? 1) > 1)
+    .map((m) => m.id));
+  const out = new Map<string, ExpenseMovement[]>();
+  if (plans.size === 0) return out;
+  for (const m of liveExpenses(doc)) {
+    if (!m.refundOf || !plans.has(m.refundOf) || m.paymentMethod !== "credit" || m.cardId !== cardId || (m.installments?.count ?? 1) > 1) continue;
+    out.set(m.refundOf, [...(out.get(m.refundOf) ?? []), m]);
+  }
+  for (const list of out.values()) list.sort((a, b) => compareISO(a.date, b.date) || a.createdAt - b.createdAt);
+  return out;
+};
+
+/* Una compra en cuotas devuelta: lo devuelto sale de las cuotas que todavía no
+ * se facturan, de la última hacia atrás. Cada banco lo reparte a su manera y no
+ * hay regla pública, así que se elige lo prudente: la próxima cuota se sigue
+ * mostrando como por pagar. Si se devolvió TODA la compra, el interés de las
+ * cuotas que no llegaron a facturarse tampoco se cobra. */
+interface PlanRefund {
+  shares: Minor[];
+  /** Por devolución, lo que no cupo en las cuotas: queda como abono suelto. */
+  leftovers: Map<string, Minor>;
+  waivedInterestMinor: Minor;
+  waivedOn?: string;
+}
+const applyPlanRefunds = (m: ExpenseMovement, closes: string[], refunds: ExpenseMovement[], card: CreditCard): PlanRefund => {
+  const shares = splitMinor(financedAmountOf(m), m.installments!.count);
+  const leftovers = new Map<string, Minor>();
+  const cp = checkpointAt(card.checkpoints);
+  const planAbsorbed = cp != null && absorbedBy(m, cp);
+  const carryAfter = cp ? checkpointOpenClose(card, cp.date) : undefined;
+  for (const refund of refunds) {
+    /* Compra resumida por un punto de partida y devolución posterior: de esa
+       compra sólo siguen vivas las cuotas que el punto de partida arrastra. */
+    const from = planAbsorbed && !absorbedBy(refund, cp!) && carryAfter && compareISO(carryAfter, refund.date) > 0 ? carryAfter : refund.date;
+    leftovers.set(refund.id, cutFromEnd(shares, refund.amountMinor, (i) => compareISO(closes[i]!, from) > 0));
+  }
+  const last = refunds.at(-1)!;
+  const refunded = refunds.reduce((sum, refund) => sum + refund.amountMinor, 0);
+  let waivedInterestMinor = 0;
+  if (refunded >= m.amountMinor && !(planAbsorbed && !absorbedBy(last, cp!))) {
+    shares.forEach((share, i) => {
+      if (compareISO(closes[i]!, last.date) <= 0) return;
+      waivedInterestMinor += share;
+      shares[i] = 0;
+    });
+  }
+  return { shares, leftovers, waivedInterestMinor, waivedOn: waivedInterestMinor > 0 ? last.date : undefined };
+};
+
+const planCloses = (m: ExpenseMovement, card: CreditCard): string[] =>
+  Array.from({ length: m.installments!.count }, (_, index) => statementCloseOfMonth(shiftMonthKey(m.installments!.startMonth, index), card.closingDay));
+
+const planRefundsCache = new WeakMap<ProfileDocument, Map<string, Map<string, PlanRefund>>>();
+/** Por tarjeta: cómo quedó cada compra en cuotas que tuvo devoluciones. */
+const planRefundsOf = (doc: ProfileDocument, card: CreditCard): Map<string, PlanRefund> => {
+  let byCard = planRefundsCache.get(doc);
+  if (!byCard) { byCard = new Map(); planRefundsCache.set(doc, byCard); }
+  let plans = byCard.get(card.id);
+  if (!plans) {
+    plans = new Map();
+    const refunds = refundsByPlan(doc, card.id);
+    if (refunds.size > 0) for (const m of liveExpenses(doc)) {
+      const list = refunds.get(m.id);
+      if (list) plans.set(m.id, applyPlanRefunds(m, planCloses(m, card), list, card));
+    }
+    byCard.set(card.id, plans);
+  }
+  return plans;
+};
 
 const chargeLabelOf = (_doc: ProfileDocument, m: ExpenseMovement, catName: Map<string, string>): string =>
   m.note?.trim() || catName.get(m.categoryId) || "Consumo";
@@ -379,6 +471,7 @@ const computeCardCharges = (doc: ProfileDocument, cardId: string, currency?: str
       }, cp != null);
     }
   }
+  const planRefunds = planRefundsOf(doc, card);
   for (const m of liveMovements(doc)) {
     if (m.kind !== "expense" || m.paymentMethod !== "credit" || m.cardId !== cardId) continue;
     const absorbed = cp != null && absorbedBy(m, cp);
@@ -389,25 +482,30 @@ const computeCardCharges = (doc: ProfileDocument, cardId: string, currency?: str
     const plan = m.installments;
     if (plan && plan.count > 1) {
       const shares = splitMinor(financedAmountOf(m), plan.count);
+      const refunded = planRefunds.get(m.id)?.shares;
       shares.forEach((share, index) => {
+        const live = refunded?.[index] ?? share;
         keep({
           movementId: m.id,
           label,
           purchaseDate: m.date,
           billedOn: statementCloseOfMonth(shiftMonthKey(plan.startMonth, index), card.closingDay),
-          amountMinor: share * sign,
+          amountMinor: live * sign,
           currency: lane,
           installment: { index: index + 1, count: plan.count },
-          categoryId: m.categoryId
+          categoryId: m.categoryId,
+          ...(live !== share ? { cutMinor: share - live } : {})
         }, absorbed);
       });
     } else {
+      const leftover = m.refundOf ? planRefunds.get(m.refundOf)?.leftovers.get(m.id) : undefined;
+      if (leftover === 0) continue; // toda la devolución se fue en cuotas por facturar
       keep({
         movementId: m.id,
         label,
         purchaseDate: m.date,
         billedOn: statementCloseOf(m.date, card.closingDay),
-        amountMinor: financedAmountOf(m) * sign,
+        amountMinor: leftover != null ? -leftover : financedAmountOf(m) * sign,
         currency: lane,
         categoryId: m.categoryId
       }, absorbed);
@@ -423,7 +521,7 @@ const chargesCache = new WeakMap<ProfileDocument, Map<string, CardCharge[]>>();
 /** Los cargos que forman la deuda de hoy: sin lo que ya resume un punto de
  *  partida, salvo las cuotas que todavía no se facturan. */
 export const billableCharges = (doc: ProfileDocument, cardId: string, currency?: string): CardCharge[] =>
-  cardCharges(doc, cardId, currency).filter((charge) => !charge.absorbed || charge.carried);
+  cardCharges(doc, cardId, currency).filter((charge) => (!charge.absorbed || charge.carried) && charge.amountMinor !== 0);
 
 export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: string): CardCharge[] => {
   let byKey = chargesCache.get(doc);
@@ -507,6 +605,12 @@ export const cardDebt = (doc: ProfileDocument, cardId: string, asOf?: string, cu
   const within = upTo(asOf);
   const cp = checkpointAt(card.checkpoints, asOf);
   let debt = cp ? cp.debtMinorByCurrency[lane] ?? 0 : cardOpeningDebtForCurrency(card, lane) + openingInstallmentsTotal(card, lane);
+  for (const [planId, refund] of planRefundsOf(doc, card)) {
+    if (!refund.waivedOn || !within(refund.waivedOn)) continue;
+    const plan = doc.movements.find((m) => m.id === planId)!;
+    if ((cp && absorbedBy(plan, cp)) || movementCurrency(doc, plan) !== lane) continue;
+    debt -= refund.waivedInterestMinor;
+  }
   for (const m of liveMovements(doc)) {
     if (!within(m.date)) continue;
     if (cp && absorbedBy(m, cp)) continue;
@@ -551,6 +655,121 @@ export const availableCredit = (doc: ProfileDocument, cardId: string): Minor | n
   return debt == null ? null : Math.max(0, card.creditLimitMinor - debt);
 };
 
+/* Qué hace un pago que pasa de lo que se debe hoy (dic. 2026).
+ *
+ * Pagar S/ 600 cuando el estado cobra S/ 100 no borra las cuotas de los
+ * próximos cinco meses: la regla de la SBS (Reglamento de Tarjetas, art. 5,
+ * num. 9.3) manda el exceso primero a los consumos sin cuotas y, si lo que
+ * sobra pasa de DOS cuotas, lo toma como pago anticipado y quita cuotas del
+ * final, empezando por la compra de tasa más alta y, a igual tasa, la más
+ * antigua. Con dos cuotas o menos queda a favor para lo que se facture después.
+ *
+ * La app restaba siempre de lo más próximo: decía «el mes que viene no pagas
+ * nada» y la hoja de Cuotas seguía contando las once. Aquí el pago recorta las
+ * cuotas una sola vez y todas las lecturas parten de ese mismo calendario.
+ * Quien le pidió otra cosa a su banco lo dice al pagar (`excessTo`). */
+export interface PrepaidPlan { movementId: string; label: string; cutMinor: Minor; removedCount: number }
+export interface CardAllocation {
+  /** Los cargos que cuentan para la deuda, con las cuotas ya recortadas. */
+  charges: CardCharge[];
+  /** Cuánto de los pagos se fue en quitar cuotas: ya no descuenta estados. */
+  prepaidMinor: Minor;
+  /** Lo recortado por pago, `movementId:índice` → céntimos. */
+  cuts: Map<string, Minor>;
+}
+type CardPayment = Pick<TransferMovement, "date" | "createdAt" | "excessTo"> & { minor: Minor };
+
+const allocatePayments = (doc: ProfileDocument, card: CreditCard, lane: string, payments: CardPayment[]): CardAllocation => {
+  const charges = billableCharges(doc, card.id, lane);
+  const none: CardAllocation = { charges, prepaidMinor: 0, cuts: new Map() };
+  if (payments.length === 0 || !charges.some((charge) => charge.installment && charge.amountMinor > 0 && compareISO(charge.billedOn, payments[0]!.date) > 0)) return none;
+  const amounts = charges.map((charge) => charge.amountMinor);
+  const parts = cardOpeningParts(doc, card, lane);
+  const interestRate = new Map<string, number>();
+  for (const m of liveExpenses(doc)) if (m.installments?.interestMinor) interestRate.set(m.id, m.installments.interestMinor / m.amountMinor / m.installments.count);
+  let paidMinor = 0;
+  let prepaidMinor = 0;
+  for (const payment of payments) {
+    /* Lo que se debía ese día sin contar cuotas por venir: los estados ya
+       cerrados y los consumos sueltos del estado abierto. */
+    let owed = parts.filter((part) => compareISO(part.date, payment.date) <= 0).reduce((sum, part) => sum + part.amountMinor, 0);
+    charges.forEach((charge, i) => {
+      const billed = compareISO(charge.billedOn, payment.date) <= 0;
+      if (billed || (!charge.installment && compareISO(charge.purchaseDate, payment.date) <= 0)) owed += amounts[i]!;
+    });
+    const pending = owed - (paidMinor - prepaidMinor);
+    paidMinor += payment.minor;
+    let excess = Math.min(payment.minor, payment.minor - pending);
+    if (excess <= 0 || payment.excessTo === "next") continue;
+    const plans = new Map<string, number[]>();
+    charges.forEach((charge, i) => {
+      if (!charge.installment || amounts[i]! <= 0 || compareISO(charge.purchaseDate, payment.date) > 0 || compareISO(charge.billedOn, payment.date) <= 0) return;
+      plans.set(charge.movementId, [...(plans.get(charge.movementId) ?? []), i]);
+    });
+    const order = [...plans].sort(([a, ai], [b, bi]) => (interestRate.get(b) ?? 0) - (interestRate.get(a) ?? 0)
+      || compareISO(charges[ai[0]!]!.purchaseDate, charges[bi[0]!]!.purchaseDate) || a.localeCompare(b));
+    for (const [, indexes] of order) {
+      if (excess <= 2 * amounts[indexes[0]!]!) break;
+      const own = new Set(indexes);
+      const left = cutFromEnd(amounts, excess, (i) => own.has(i));
+      prepaidMinor += excess - left;
+      excess = left;
+    }
+  }
+  if (prepaidMinor === 0) return none;
+  const cuts = new Map<string, Minor>();
+  charges.forEach((charge, i) => { if (amounts[i] !== charge.amountMinor) cuts.set(`${charge.movementId}:${charge.installment!.index}`, charge.amountMinor - amounts[i]!); });
+  return { charges: charges.map((charge, i) => amounts[i] === charge.amountMinor ? charge : { ...charge, amountMinor: amounts[i]! }).filter((charge) => charge.amountMinor !== 0), prepaidMinor, cuts };
+};
+
+const paymentsToCard = (doc: ProfileDocument, card: CreditCard, lane: string, today: string): CardPayment[] =>
+  liveMovements(doc)
+    .filter((m): m is TransferMovement => m.kind === "transfer" && legIs(m.to, "card", card.id, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, today) <= 0 && cardPaymentCounts(card, m))
+    .map((m) => ({ date: m.date, createdAt: m.createdAt, excessTo: m.excessTo, minor: m.amountToMinor ?? m.amountMinor }))
+    .sort((a, b) => compareISO(a.date, b.date) || a.createdAt - b.createdAt);
+
+const allocationCache = new WeakMap<ProfileDocument, Map<string, CardAllocation & { paidMinor: Minor }>>();
+/** Cargos y pagos de una moneda de la tarjeta, a una fecha, con los pagos
+ *  anticipados ya aplicados. Todas las lecturas de la deuda parten de aquí. */
+export const cardAllocation = (doc: ProfileDocument, cardId: string, lane: string, today = todayISO()): CardAllocation & { paidMinor: Minor } => {
+  const card = cardById(doc, cardId);
+  if (!card) return { charges: [], prepaidMinor: 0, cuts: new Map(), paidMinor: 0 };
+  let byKey = allocationCache.get(doc);
+  if (!byKey) { byKey = new Map(); allocationCache.set(doc, byKey); }
+  const key = `${cardId}|${lane}|${today}`;
+  let entry = byKey.get(key);
+  if (!entry) {
+    const payments = paymentsToCard(doc, card, lane, today);
+    const allocation = allocatePayments(doc, card, lane, payments);
+    entry = { ...allocation, paidMinor: payments.reduce((sum, payment) => sum + payment.minor, 0) - allocation.prepaidMinor };
+    byKey.set(key, entry);
+  }
+  return entry;
+};
+
+/** Qué cuotas quitaría un pago antes de registrarlo. Vacío si no quita ninguna. */
+export const previewPrepaidPlans = (doc: ProfileDocument, cardId: string, lane: string, minor: Minor, date = todayISO()): PrepaidPlan[] => {
+  const card = cardById(doc, cardId);
+  if (!card || minor <= 0) return [];
+  const cp = checkpointAt(card.checkpoints);
+  if (cp && absorbedBy({ date, createdAt: Date.now() }, cp)) return [];
+  const before = paymentsToCard(doc, card, lane, date);
+  const base = allocatePayments(doc, card, lane, before);
+  const after = allocatePayments(doc, card, lane, [...before, { date, createdAt: Date.now(), minor }]);
+  const out = new Map<string, PrepaidPlan>();
+  for (const [key, cut] of after.cuts) {
+    const extra = cut - (base.cuts.get(key) ?? 0);
+    if (extra <= 0) continue;
+    const at = key.lastIndexOf(":");
+    const movementId = key.slice(0, at);
+    const row = out.get(movementId) ?? { movementId, label: billableCharges(doc, cardId, lane).find((charge) => charge.movementId === movementId)!.label, cutMinor: 0, removedCount: 0 };
+    row.cutMinor += extra;
+    if (!after.charges.some((charge) => charge.movementId === movementId && String(charge.installment?.index) === key.slice(at + 1))) row.removedCount += 1;
+    out.set(movementId, row);
+  }
+  return [...out.values()];
+};
+
 // "Pago de este mes": debt from statements that have already closed and remain unpaid.
 export const currentStatementBalance = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): Minor => {
   const card = cardById(doc, cardId);
@@ -569,17 +788,12 @@ export const currentStatementBalance = (doc: ProfileDocument, cardId: string, to
   let closedCharges = cardOpeningParts(doc, card, lane)
     .filter((part) => compareISO(part.billedOn, today) <= 0)
     .reduce((sum, part) => sum + part.amountMinor, 0);
-  for (const charge of billableCharges(doc, cardId, lane)) {
+  const { charges, paidMinor } = cardAllocation(doc, cardId, lane, today);
+  for (const charge of charges) {
     if (compareISO(charge.billedOn, today) <= 0) closedCharges += charge.amountMinor;
   }
-  let payments = 0;
-  for (const m of liveMovements(doc)) {
-    if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, today) <= 0 && cardPaymentCounts(card, m)) {
-      payments += m.amountToMinor ?? m.amountMinor;
-    }
-  }
   const debt = cardDebt(doc, cardId, undefined, lane);
-  return Math.max(0, Math.min(closedCharges - payments, debt));
+  return Math.max(0, Math.min(closedCharges - paidMinor, debt));
 };
 
 // "Cuotas futuras": already-agreed installments that bill AFTER the next close — the
@@ -591,7 +805,7 @@ export const futureInstallmentBalance = (doc: ProfileDocument, cardId: string, t
   const lane = currency ?? card.currency;
   const nextClose = statementCloseOf(today, card.closingDay);
   let future = 0;
-  for (const charge of billableCharges(doc, cardId, lane)) {
+  for (const charge of cardAllocation(doc, cardId, lane, today).charges) {
     if (compareISO(charge.billedOn, nextClose) > 0) future += charge.amountMinor;
   }
   /* La parte SUELTA de la apertura también puede caer después del siguiente
@@ -683,7 +897,7 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
   const lastClose = lastStatementClose(today, card.closingDay);
   const previousClose = dayInMonthOf(addMonths(lastClose, -1), card.closingDay);
   const nextClose = statementCloseOf(today, card.closingDay);
-  const charges = billableCharges(doc, cardId, lane);
+  const { charges } = cardAllocation(doc, cardId, lane, today);
   const openingParts = cardOpeningParts(doc, card, lane);
 
   const build = (key: CardDebtPart["key"], amountMinor: Minor, inPart: (billedOn: string) => boolean, carryLabels: [owed: string, paid: string], closeOn?: string): CardDebtPart => {
@@ -755,16 +969,11 @@ export const overdueStatement = (doc: ProfileDocument, cardId: string, today = t
   let billed = cardOpeningParts(doc, card, lane)
     .filter((part) => compareISO(part.billedOn, close) <= 0)
     .reduce((sum, part) => sum + part.amountMinor, 0);
-  for (const charge of billableCharges(doc, cardId, lane)) {
+  const { charges, paidMinor } = cardAllocation(doc, cardId, lane, today);
+  for (const charge of charges) {
     if (compareISO(charge.billedOn, close) <= 0) billed += charge.amountMinor;
   }
-  let paid = 0;
-  for (const m of liveMovements(doc)) {
-    if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, today) <= 0 && cardPaymentCounts(card, m)) {
-      paid += m.amountToMinor ?? m.amountMinor;
-    }
-  }
-  const amountMinor = Math.max(0, Math.min(billed - paid, cardDebt(doc, cardId, undefined, lane)));
+  const amountMinor = Math.max(0, Math.min(billed - paidMinor, cardDebt(doc, cardId, undefined, lane)));
   return amountMinor > 0 ? { dueOn, amountMinor } : null;
 };
 
@@ -803,7 +1012,7 @@ export const cardLedger = (doc: ProfileDocument, cardId: string, today = todayIS
   const card = cardById(doc, cardId);
   if (!card) return [];
   const nextClose = statementCloseOf(today, card.closingDay);
-  const out: CardEntry[] = billableCharges(doc, cardId).map((charge) => ({
+  const out: CardEntry[] = cardCurrencies(card).flatMap((lane) => cardAllocation(doc, cardId, lane, today).charges).map((charge) => ({
     id: charge.installment ? `${charge.movementId}:${charge.installment.index}` : charge.movementId,
     date: charge.purchaseDate,
     label: charge.label,
@@ -814,6 +1023,14 @@ export const cardLedger = (doc: ProfileDocument, cardId: string, today = todayIS
     installments: charge.installment?.count,
     installmentIndex: charge.installment?.index
   }));
+  /* Lo que una devolución quitó de las cuotas no es un cargo negativo —la cuota
+     ya salió más chica—, pero es un abono del banco y tiene que verse. */
+  for (const [planId, refund] of planRefundsOf(doc, card)) for (const [refundId, leftover] of refund.leftovers) {
+    const m = doc.movements.find((candidate) => candidate.id === refundId);
+    const plan = doc.movements.find((candidate) => candidate.id === planId);
+    if (m?.kind !== "expense" || m.amountMinor === leftover) continue;
+    out.push({ id: `${m.id}:cuotas`, date: m.date, label: `Devolución de ${plan?.note?.trim() || "una compra en cuotas"}`, amountMinor: m.amountMinor - leftover, currency: movementCurrency(doc, m) ?? card.currency, type: "payment", statement: "current" });
+  }
   for (const m of liveMovements(doc)) {
     if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc)) {
       out.push({ id: m.id, date: m.date, label: "Pago / adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, currency: ledgerCurrency(doc, m.to) ?? card.currency, type: "payment", statement: "current" });
@@ -871,6 +1088,10 @@ export interface InstallmentPlan {
   purchaseDate: string;
   count: number;
   paidCount: number; // quotas whose statement has already closed
+  /** Cuotas que ya no se van a facturar porque se adelantaron. */
+  prepaidCount: number;
+  /** Cuotas que ya no se van a facturar porque se devolvió la compra. */
+  refundedCount: number;
   perInstallmentMinor: Minor; // the recurring quota (the last one may differ by cents)
   financedMinor: Minor; // principal + agreed interest
   interestMinor: Minor;
@@ -917,6 +1138,7 @@ export const installmentOutlook = (
 
   for (const card of doc.creditCards.filter(isLive)) {
     const chargesByMovement = new Map<string, CardCharge[]>();
+    const cuts = new Map(cardCurrencies(card).flatMap((lane) => [...cardAllocation(doc, card.id, lane, today).cuts]));
     for (const charge of cardCharges(doc, card.id)) {
       if (!charge.installment) continue;
       chargesByMovement.set(charge.movementId, [...(chargesByMovement.get(charge.movementId) ?? []), charge]);
@@ -938,7 +1160,10 @@ export const installmentOutlook = (
           : undefined;
       if (!declarado) continue;
       const currency = charges[0]!.currency;
-      const pending = charges.filter((charge) => compareISO(charge.billedOn, today) > 0);
+      const cutOf = (charge: CardCharge) => cuts.get(`${charge.movementId}:${charge.installment!.index}`) ?? 0;
+      const unbilled = charges.filter((charge) => compareISO(charge.billedOn, today) > 0);
+      const pending = unbilled.map((charge) => ({ ...charge, amountMinor: charge.amountMinor - cutOf(charge) })).filter((charge) => charge.amountMinor !== 0);
+      const refundedCount = unbilled.filter((charge) => charge.amountMinor === 0).length;
       const remainingMinor = pending.reduce((sum, charge) => sum + charge.amountMinor, 0);
       const interestMinor = declarado.interestMinor;
       plans.push({
@@ -949,9 +1174,11 @@ export const installmentOutlook = (
         currency,
         purchaseDate: declarado.date,
         count: declarado.count,
-        paidCount: charges.length - pending.length,
-        perInstallmentMinor: charges[0]!.amountMinor,
-        financedMinor: charges.reduce((sum, charge) => sum + charge.amountMinor, 0),
+        paidCount: charges.length - unbilled.length,
+        prepaidCount: unbilled.length - pending.length - refundedCount,
+        refundedCount,
+        perInstallmentMinor: charges[0]!.amountMinor + (charges[0]!.cutMinor ?? 0),
+        financedMinor: charges.reduce((sum, charge) => sum + charge.amountMinor + (charge.cutMinor ?? 0), 0),
         interestMinor,
         remainingMinor,
         nextDueMonth: pending[0] ? monthKeyOf(pending[0].billedOn) : undefined,

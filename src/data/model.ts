@@ -271,6 +271,11 @@ export interface TransferMovement extends MovementBase {
   to: LedgerRef;
   amountToMinor?: Minor; // cross-currency: amount received on the `to` side (manual)
   goalId?: string; // funding a backed goal
+  /** Pago de tarjeta que pasa de lo que se debía: qué hace el banco con lo de
+   *  más. Sin el campo se aplica la regla de la SBS (quita cuotas del final si
+   *  pasa de dos); `next` cuando la persona le pidió al banco dejarlo a favor
+   *  de los próximos estados. Opcional y sin migración. */
+  excessTo?: "next";
 }
 
 export type Movement = IncomeMovement | ExpenseMovement | TransferMovement;
