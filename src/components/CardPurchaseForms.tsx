@@ -55,7 +55,7 @@ export function CardRefundForm({ doc, cardId, onDone }: { doc: ProfileDocument; 
     if (!minor || minor <= 0) return fail("Escribe cuánto te devolvieron.");
     if (minor > left) return fail(`De esa compra se pueden devolver hasta ${formatMoney(left, currency)}.`);
     if (!date || compareISO(date, purchase.date) < 0) return fail("La devolución no puede ser anterior a la compra.");
-    const ok = store.addMovement({ kind: "expense", amountMinor: minor, date, paymentMethod: "credit", cardId, cardCurrency: currency, categoryId: purchase.categoryId, behavior: purchase.behavior, refundOf: purchase.id, note: `Devolución de ${labelOf(doc, purchase)}` });
+    const ok = store.refundCardPurchase(purchase.id, { amountMinor: minor, date, note: `Devolución de ${labelOf(doc, purchase)}` });
     if (!ok) return fail(store.getSnapshot().notice?.message ?? "No se pudo registrar la devolución.");
     onDone(`Listo: ${formatMoney(minor, currency)} devueltos a ${card.name}.`);
   };
