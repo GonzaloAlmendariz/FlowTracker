@@ -19,6 +19,7 @@ import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpen
   cardDebtTrend,
   cardLineCurrency,
   creditCostReading,
+  type MinimumSource,
   currentStatementBalance,
   futureInstallmentBalance,
   installmentOutlook,
@@ -609,6 +610,7 @@ export interface CreditCostView {
   rateLabel?: string;
   monthlyInterestLabel?: string;
   minimumLabel?: string;
+  minimumSource?: MinimumSource;
   payoffMonths?: number;
   payoffLabel?: string;
   payoffInterestLabel?: string;
@@ -642,6 +644,7 @@ export const creditCostViews = (doc: ProfileDocument, today = todayISO()): Credi
           : undefined,
         monthlyInterestLabel: reading.monthlyInterestMinor != null ? formatMoney(reading.monthlyInterestMinor, currency) : undefined,
         minimumLabel: reading.minimumPaymentMinor != null ? formatMoney(reading.minimumPaymentMinor, currency) : undefined,
+        minimumSource: reading.minimumSource,
         payoffMonths: payoff?.amortizes ? payoff.months : undefined,
         payoffLabel: payoff ? (payoff.amortizes ? payoffDurationLabel(payoff.months) : "No se amortiza") : undefined,
         payoffInterestLabel: payoff?.amortizes ? formatMoney(payoff.totalInterestMinor, currency) : undefined,

@@ -61,6 +61,7 @@ const creditCard = z.looseObject({
   })).optional(),
   annualRatePercent: z.number().nonnegative().optional(),
   minimumPaymentPercent: z.number().positive().max(100).optional(),
+  minimumPaymentDivisor: z.number().int().positive().max(120).optional(),
   /* Cuotas que ya venían con la tarjeta. Opcional: un documento anterior a
      esto sigue siendo válido y `SCHEMA_VERSION` se queda en 3. */
   openingInstallments: z.array(z.looseObject({

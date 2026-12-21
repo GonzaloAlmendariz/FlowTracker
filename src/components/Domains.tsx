@@ -924,7 +924,7 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
                 <li key={`${entry.cardId}-${entry.currency}`} className="task-row-item cost-row">
                   <button type="button" className="task-row category-row" onClick={() => setOpenCost(entry.cardId)}>
                     <span className="task-row-glyph" aria-hidden="true">{badgeOf((card) => card.id === entry.cardId)}</span>
-                    <span className="task-row-name">{entry.cardName}<small>Deuda sujeta a intereses</small></span>
+                    <span className="task-row-name">{entry.cardName}<small>Deuda que genera intereses si no la pagas a tiempo</small></span>
                     <strong className="task-row-amount">{entry.revolvingLabel}</strong>
                     <span className="task-row-meta">
                       {entry.rateStated
@@ -982,13 +982,10 @@ function CreditCostDetail({ cost }: { cost: CreditCostView }) {
   return (
     <section className="cost-detail">
       <dl className="cost-figures">
-        <div><dt>Deuda sujeta a intereses</dt><dd>{cost.revolvingLabel}</dd></div>
+        <div><dt>Deuda sin las cuotas por facturar</dt><dd>{cost.revolvingLabel}</dd></div>
         <div><dt>Tasa</dt><dd className={cost.rateStated ? undefined : "cost-missing"}>{cost.rateStated ? cost.rateLabel : "Sin declarar"}</dd></div>
-        {cost.rateStated && <div><dt>Interés de un mes</dt><dd>{cost.monthlyInterestLabel}</dd></div>}
-        {/* Sin pago mínimo declarado, la fila PERDÍA en silencio la línea
-            más útil de todas —«pagando solo el mínimo»— y nadie sabía qué
-            faltaba para recuperarla. */}
-        {cost.rateStated && <div><dt>Pago mínimo</dt><dd>{cost.minimumLabel ?? <span className="cost-missing">Sin declarar</span>}</dd></div>}
+        {cost.rateStated && <div><dt>Interés de un mes si no la pagas</dt><dd>{cost.monthlyInterestLabel}</dd></div>}
+        {cost.minimumLabel && <div><dt>{cost.minimumSource === "banco" ? "Pago mínimo" : "Pago mínimo estimado"}</dt><dd>{cost.minimumLabel}</dd></div>}
         {cost.payoffLabel && (
           <div>
             <dt>Pagando solo el mínimo</dt>
@@ -999,8 +996,9 @@ function CreditCostDetail({ cost }: { cost: CreditCostView }) {
           <div><dt>Interés total de esa ruta</dt><dd className="cost-warning">{cost.payoffInterestLabel}</dd></div>
         )}
       </dl>
-      {(!cost.rateStated || !cost.minimumLabel) && (
-        <p className="detail-note">La tasa y el pago mínimo se declaran en Deudas › Tarjetas, desde el menú ⋯ de {cost.cardName} › Configurar línea.</p>
+      {cost.minimumSource === "estimado" && <p className="detail-note">El pago mínimo es una estimación: una parte de la deuda, las cuotas del mes enteras y los intereses. El exacto está en tu estado de cuenta, y lo puedes anotar en Deudas › Tarjetas.</p>}
+      {!cost.rateStated && (
+        <p className="detail-note">Para ver los intereses, anota la tasa anual (TEA) en Deudas › Tarjetas, desde el menú ⋯ de {cost.cardName} › Configurar línea.</p>
       )}
       <p className="guidance-disclaimer" role="note">{GUIDANCE_DISCLAIMER}</p>
     </section>
@@ -1336,6 +1334,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
   const [annualRate, setAnnualRate] = useState("");
   const [lineShortLabel, setLineShortLabel] = useState("");
   const [minimumPercent, setMinimumPercent] = useState("");
+  const [minimumRule, setMinimumRule] = useState("36");
   const [rateError, setRateError] = useState<string | undefined>(undefined);
   const [sharedLineCurrency, setSharedLineCurrency] = useState(card.lineCurrency);
   const [sharedLineAmount, setSharedLineAmount] = useState((card.limitMinor / 100).toFixed(2));
@@ -1420,6 +1419,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
     setAnnualRate(source?.annualRatePercent != null ? String(source.annualRatePercent) : "");
     setLineShortLabel(source?.shortLabel ?? "");
     setMinimumPercent(source?.minimumPaymentPercent != null ? String(source.minimumPaymentPercent) : "");
+    setMinimumRule(source?.minimumPaymentPercent != null ? "percent" : source?.minimumPaymentDivisor === 24 ? "24" : "36");
     setRateError(undefined);
     setSharedLineError(undefined);
     setEditingLine(true);
@@ -1437,7 +1437,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
     // Both figures are optional: an empty field clears the reading rather than
     // holding a stale rate.
     const rate = annualRate.trim() === "" ? undefined : Number(annualRate.replace(",", "."));
-    const minimum = minimumPercent.trim() === "" ? undefined : Number(minimumPercent.replace(",", "."));
+    const minimum = minimumRule !== "percent" ? undefined : Number(minimumPercent.replace(",", "."));
     if (rate != null && (!Number.isFinite(rate) || rate < 0)) {
       setRateError("Ingresa una tasa anual válida, por ejemplo 89.9.");
       focusFirstInvalid(event.currentTarget);
@@ -1457,6 +1457,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
       creditLimitsMinor: undefined,
       annualRatePercent: rate,
       minimumPaymentPercent: minimum,
+      minimumPaymentDivisor: minimumRule === "24" ? 24 : undefined,
       shortLabel: lineShortLabel
     });
     if (!saved) {
@@ -1627,7 +1628,12 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
           <label className="field"><span>Moneda de la línea</span><Select value={sharedLineCurrency} onChange={(value) => { setSharedLineCurrency(value); setSharedLineError(undefined); }} ariaLabel={`Moneda de la línea compartida de ${card.name}`} options={[{ value: "USD", label: "Dólares (USD)" }, { value: "PEN", label: "Soles (PEN)" }]} /></label>
           <label className={`field ${sharedLineError ? "is-error" : ""}`}><span>Monto de la línea · {sharedLineCurrency}</span><span className="input-affix"><b>{simboloDeMoneda(sharedLineCurrency)}</b><input inputMode="decimal" value={sharedLineAmount} onChange={(event) => { setSharedLineAmount(event.target.value); setSharedLineError(undefined); }} placeholder="0.00" aria-invalid={Boolean(sharedLineError)} aria-describedby={sharedLineError ? `${paymentFormId}-shared-line-error` : undefined} /></span><FieldError id={`${paymentFormId}-shared-line-error`}>{sharedLineError}</FieldError></label>
           <label className="field"><span>Tasa anual (TEA) <small>opcional</small></span><span className="input-affix"><input inputMode="decimal" value={annualRate} onChange={(event) => { setAnnualRate(event.target.value); setRateError(undefined); }} placeholder="89.9" aria-label={`Tasa efectiva anual de ${card.name}`} /><b>%</b></span></label>
-          <label className={`field ${rateError ? "is-error" : ""}`}><span>Pago mínimo <small>opcional</small></span><span className="input-affix"><input inputMode="decimal" value={minimumPercent} onChange={(event) => { setMinimumPercent(event.target.value); setRateError(undefined); }} placeholder="5" aria-label={`Pago mínimo de ${card.name} como porcentaje`} aria-invalid={Boolean(rateError)} aria-describedby={rateError ? `${paymentFormId}-rate-error` : undefined} /><b>%</b></span><FieldError id={`${paymentFormId}-rate-error`}>{rateError}</FieldError></label>
+          <label className="field"><span>Pago mínimo</span><Select value={minimumRule} onChange={(value) => { setMinimumRule(value); setRateError(undefined); }} ariaLabel={`Cómo calcular el pago mínimo de ${card.name}`} options={[
+            { value: "36", label: "La deuda entre 36, lo más común" },
+            { value: "24", label: "La deuda entre 24, algunas tarjetas de tienda" },
+            { value: "percent", label: "Un porcentaje de la deuda" }
+          ]} /></label>
+          {minimumRule === "percent" && <label className={`field ${rateError ? "is-error" : ""}`}><span>Porcentaje del pago mínimo</span><span className="input-affix"><input inputMode="decimal" value={minimumPercent} onChange={(event) => { setMinimumPercent(event.target.value); setRateError(undefined); }} placeholder="5" aria-label={`Pago mínimo de ${card.name} como porcentaje`} aria-invalid={Boolean(rateError)} aria-describedby={rateError ? `${paymentFormId}-rate-error` : undefined} /><b>%</b></span><FieldError id={`${paymentFormId}-rate-error`}>{rateError}</FieldError></label>}
           <label className="field"><span>Abreviatura <small>hasta 3 letras</small></span><input value={lineShortLabel} maxLength={3} autoCapitalize="characters" onChange={(event) => setLineShortLabel(event.target.value.toLocaleUpperCase("es-PE"))} placeholder={issuerMonogram(card.issuerName, card.name)} aria-label={`Abreviatura de ${card.name}, hasta tres letras`} /></label>
           <button className="button-primary" type="submit">Guardar línea compartida</button>
         </form>
