@@ -130,7 +130,13 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const range = financialMonthRange(financialMonthKeyOf(today, startDay), startDay);
   const stage = outlook.beforePayday ?? outlook.salaryCycle;
   const untilDate = stage?.endDate ?? range.endDate;
-  const availableMinor = stage ? stage.freeMinor : outlook.openingMinor;
+  /* El día del sueldo (o si se atrasa) el tramo empieza en el sueldo y arranca
+     en cero. Leído así, lo que ya había en la cuenta desaparecía de lo
+     disponible y volvía al registrar el cobro: con S/ 2,000 ahorrados, un salto
+     de S/ 2,000 por anotar el sueldo. Aquí se suma lo que hay. */
+  const carriedMinor = outlook.beforePayday ? 0 : outlook.openingMinor;
+  const lowestMinor = stage ? stage.lowestMinor + carriedMinor : outlook.openingMinor;
+  const availableMinor = stage ? Math.max(0, lowestMinor) : outlook.openingMinor;
   const daysLeft = stage?.days ?? 1;
 
   // Lo que sale con fecha antes del sueldo, agrupado.
@@ -182,7 +188,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   /* El recorrido: hoy, y cada fecha hasta el día antes del sueldo. Un pago de
      tarjeta trae sus cuotas a la vista, porque una de ellas (la cama) no es
      tuya del todo: la mitad la pone Rocco y te la devuelve la casa. */
-  const path: PathRow[] = (outlook.beforePayday?.events ?? [])
+  const path: PathRow[] = (stage?.events ?? [])
     .map((event) => {
       const kind = pathKindOf(event);
       const cardId = event.kind === "cardDue" ? event.id.split(":")[1] : undefined;
@@ -206,8 +212,8 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
 
   const days = Math.round((Date.parse(`${range.endDate}T12:00:00`) - Date.parse(`${range.startDate}T12:00:00`)) / 86_400_000) + 1;
   return {
-    range, today, days, availableMinor, availablePerDayMinor: stage?.freePerDayMinor ?? availableMinor, daysLeft, untilDate,
-    openingMinor: outlook.openingMinor, shortfallMinor: stage?.shortfallMinor ?? 0, slices, marks, points, history, frequent, path, pendingFixed, currency,
+    range, today, days, availableMinor, availablePerDayMinor: stage && stage.days > 0 ? Math.floor(availableMinor / stage.days) : availableMinor, daysLeft, untilDate,
+    openingMinor: outlook.openingMinor, shortfallMinor: stage ? Math.max(0, -lowestMinor) : 0, slices, marks, points, history, frequent, path, pendingFixed, currency,
     forecast: outlook.points.filter((point) => compareISO(point.date, range.endDate) <= 0)
   };
 };

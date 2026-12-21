@@ -7,7 +7,7 @@ import { personalCycleView } from "../personalCycle";
 import { ruleTimesInCycle, upcomingCycles } from "../upcomingCycles";
 import { knownCashForecast, loanDuesInRange } from "../selectors";
 import { memberCuotasMinor } from "../houseCycle";
-import { account, allocation, emptyDoc, expense, goal, ref, transfer } from "./helpers";
+import { account, allocation, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
 import type { Loan, ProfileDocument, RecurringRule } from "../model";
 
 const HOY = "2026-12-10";
@@ -147,6 +147,16 @@ describe("la cuota de un préstamo en los ciclos que vienen", () => {
   });
 });
 
+describe("la cuota de un préstamo pagada tarde", () => {
+  it("salda la que venció, y la que viene sigue completa", () => {
+    const loan: Loan = { id: "auto", name: "Auto", currency: "PEN", openingBalanceMinor: 100_000, openingAsOf: "2026-12-01", installmentMinor: 40_000, dueDay: 15, colorRole: "debt", iconKey: "other", updatedAt: 0 };
+    const doc = base({ loans: [loan], movements: [transfer({ amountMinor: 40_000, date: "2026-12-16", from: ref("account", "a"), to: ref("loan", "auto") })] });
+    const meses = ["2026-12", "2027-01", "2027-02", "2027-03"].map((m) => loanDuesInRange(doc, "auto", { startDate: `${m}-01`, endDate: `${m}-28` }, "2026-12-20"));
+    expect(meses).toEqual([40_000, 40_000, 20_000, 0]);
+    expect(knownCashForecast(doc, "2026-12-20", 40).events.filter((event) => event.id.startsWith("loan:")).map((event) => event.amountMinor)).toEqual([40_000]);
+  });
+});
+
 describe("las cuotas de la casa son tu parte", () => {
   const partida = (kind: "cuota" | "bolsa", plannedMinor: number, split?: object) => ({ kind, plannedMinor, included: true, line: { split } });
   const vista = (partidas: object[], targetMinor: number, mine: number) => ({ partidas, targetMinor, members: [{ profileId: "yo", shareMinor: mine }, { profileId: "otro", shareMinor: targetMinor - mine }] }) as never;
@@ -156,5 +166,20 @@ describe("las cuotas de la casa son tu parte", () => {
   });
   it("con reparto propio, por el suyo", () => {
     expect(memberCuotasMinor(vista([partida("cuota", 60_000, { mode: "equal" }), partida("bolsa", 100_000)], 160_000, 90_000), "yo", ["yo", "otro"])).toBe(30_000);
+  });
+});
+
+describe("el día del sueldo", () => {
+  const libro = base({ recurringRules: [{ ...sueldo, dueDay: 10, startDate: "2026-12-10" }, rule("Alquiler", { amountMinor: 90_000 })] });
+  const cobro = income({ amountMinor: 290_000, date: HOY, accountId: "a", sourceId: "s", recurringRuleId: "sueldo" });
+  const vista = (doc: ProfileDocument) => personalCycleView(doc, paydayOutlook(doc, HOY));
+  it("lo que ya tenías sigue contando, y registrar el cobro no cambia lo disponible", () => {
+    expect(vista(libro).availableMinor).toBe(130_000 + 290_000 - 90_000);
+    expect(vista({ ...libro, movements: [cobro] }).availableMinor).toBe(vista(libro).availableMinor);
+  });
+  it("el recorrido suma lo mismo que la cifra: lo que tienes, el sueldo y lo que sale", () => {
+    const { path, openingMinor, availableMinor } = vista(libro);
+    expect(path.map((row) => [row.label, row.sign])).toEqual([["sueldo", 1], ["Alquiler", -1]]);
+    expect(path.reduce((sum, row) => sum + row.sign * row.amountMinor, openingMinor)).toBe(availableMinor);
   });
 });

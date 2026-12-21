@@ -1144,6 +1144,23 @@ export const loanReading = (doc: ProfileDocument, loanId: string, today = todayI
   };
 };
 
+/** Lo que ya se adelantó de la cuota que vence en `nextDue`. Lo pagado después
+ *  del último vencimiento es esta cuota antes de su fecha o la anterior tarde: si
+ *  la anterior no se había pagado y el pago cae más cerca de ella, es de ella.
+ *  Sin eso, pagar el 16 la cuota del 15 borraba la del mes siguiente. */
+const loanPaidAhead = (doc: ProfileDocument, loan: Loan, nextDue: string, today: string): Minor => {
+  const dueBefore = (due: string) => dayInMonthOf(addMonths(due, -1), loan.dueDay);
+  const previousDue = dueBefore(nextDue);
+  const paid = (after: string, until: string, only: (date: string) => boolean = () => true) => paymentsToLoan(doc, loan.id)
+    .filter((payment) => compareISO(payment.date, after) > 0 && compareISO(payment.date, until) <= 0 && only(payment.date))
+    .reduce((sum, payment) => sum + payment.amountMinor, 0);
+  const recent = paid(previousDue, today);
+  if (recent === 0 || compareISO(previousDue, loan.openingAsOf) <= 0) return recent;
+  const owed = Math.max(0, loan.installmentMinor - paid(dueBefore(previousDue), previousDue));
+  const late = paid(previousDue, today, (date) => daysBetween(previousDue, date) < daysBetween(date, nextDue));
+  return recent - Math.min(owed, late);
+};
+
 /** Lo que un préstamo pide en un ciclo: lo ya pagado en él (hasta la cuota) más
  *  las cuotas que faltan, hasta que la deuda se acaba. Con interés si se declaró
  *  la tasa, igual que `loanReading`. */
@@ -1159,8 +1176,7 @@ export const loanDuesInRange = (doc: ProfileDocument, loanId: string, range: { s
   if (!firstDue) return total;
   const monthlyRate = loan.annualRatePercent != null && loan.annualRatePercent > 0 ? monthlyRateFromAnnual(loan.annualRatePercent) : 0;
   let running = loanBalance(doc, loanId, today);
-  // Pagada antes de su fecha: es ESTA cuota, no una de más.
-  const ahead = paidIn(addDays(dayInMonthOf(addMonths(firstDue, -1), loan.dueDay), 1), today);
+  const ahead = loanPaidAhead(doc, loan, firstDue, today);
   for (let index = 0; index < 1200 && running > 0; index += 1) {
     const due = dayInMonthOf(addMonths(firstDue, index), loan.dueDay);
     if (compareISO(due, range.endDate) > 0) break;
@@ -2698,6 +2714,27 @@ export const recurrenceMatches = (
   const out = new Map<string, RecurrenceMatch>();
   const rankFor = confirmationRank(doc, rule, graceDays);
   const distance = (m: Movement, dueOn: string) => Math.abs(daysBetween(dueOn, m.date));
+  /* Un pago ATADO a este fijo que llegó fuera de la ventana de su fecha (el
+     alquiler de marzo pagado el 26 de abril, con el de abril ya pagado) no
+     probaba nada: la fecha volvía como atrasada. Si no le toca a ninguna otra
+     fecha, salda la más antigua que falte antes de él. */
+  const settleLate = (taken: ReadonlySet<string> = new Set()) => {
+    if (sorted.every((dueOn) => out.has(dueOn))) return out;
+    const until = addDays(sorted.at(-1)!, DUES_LOOKBACK_DAYS);
+    const late = (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
+      .filter((m) => m.recurringRuleId === rule.id && !claimed.has(m.id) && compareISO(m.date, from) >= 0 && compareISO(m.date, until) <= 0)
+      .sort((a, b) => compareISO(a.date, b.date));
+    if (late.length === 0 || isUndatedRule(rule)) return out;
+    const asked = new Set(sorted);
+    const others = new Set(recurringOccurrenceDates(rule, addDays(late.at(-1)!.date, 45)).filter((date) => !asked.has(date) && !taken.has(date) && !isSkipped(date)));
+    for (const m of late) {
+      const own = [...others].find((dueOn) => rankFor(m, dueOn) > 0);
+      if (own) { others.delete(own); continue; }
+      const missed = sorted.find((dueOn) => !out.has(dueOn) && compareISO(dueOn, m.date) < 0);
+      if (missed) { claimed.add(m.id); out.set(missed, { movementId: m.id, rank: 3 }); }
+    }
+    return out;
+  };
 
   /* Los fijos que compiten por un mismo movimiento suelto. Casi nunca hay: sólo
      entonces se reparte en conjunto, con las fechas de todos. */
@@ -2709,43 +2746,54 @@ export const recurrenceMatches = (
     return { id: other.id, rank, dates: own };
   }).filter((other) => loose.some((m) => other.dates.some((dueOn) => other.rank(m, dueOn) > 0)));
 
-  if (rivals.length > 0) {
-    for (const dueOn of sorted) if (isSkipped(dueOn)) out.set(dueOn, { skipped: true });
-    /* Las otras fechas de esta misma regla también cuentan: si no, el pago de
-       otro mes quedaba libre y lo reclamaba quien no debía. */
-    const mine = [...new Set([...sorted, ...(isUndatedRule(rule) ? [] : recurringOccurrenceDates(rule, to).filter((date) => compareISO(date, from) >= 0))])]
-      .filter((dueOn) => !isSkipped(dueOn));
-    const pool = (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
-      .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
-    const pairs = [{ id: rule.id, rank: rankFor, dates: mine }, ...rivals].flatMap((who) => who.dates.flatMap((dueOn) => pool.flatMap((m) => {
-      if (m.recurringRuleId != null && m.recurringRuleId !== who.id && (siblingIds.has(m.recurringRuleId) || m.recurringRuleId === rule.id)) return [];
-      const rank = who.rank(m, dueOn);
-      return rank > 0 ? [{ who: who.id, dueOn, movementId: m.id, rank, distance: distance(m, dueOn) }] : [];
-    })));
-    pairs.sort((a, b) => b.rank - a.rank || a.distance - b.distance || compareISO(a.dueOn, b.dueOn) || a.who.localeCompare(b.who) || a.movementId.localeCompare(b.movementId));
-    const settled = new Set<string>();
-    const asked = new Set(sorted);
-    for (const pair of pairs) {
-      const slot = `${pair.who}|${pair.dueOn}`;
-      if (claimed.has(pair.movementId) || settled.has(slot)) continue;
-      claimed.add(pair.movementId); settled.add(slot);
-      if (pair.who === rule.id && asked.has(pair.dueOn)) out.set(pair.dueOn, { movementId: pair.movementId, rank: pair.rank });
+  for (const dueOn of sorted) if (isSkipped(dueOn)) out.set(dueOn, { skipped: true });
+  /* Con rivales, las otras fechas de esta misma regla también cuentan: si no, el
+     pago de otro mes quedaba libre y lo reclamaba quien no debía. */
+  const mine = [...new Set([...sorted, ...(rivals.length === 0 || isUndatedRule(rule) ? [] : recurringOccurrenceDates(rule, to).filter((date) => compareISO(date, from) >= 0))])]
+    .filter((dueOn) => !isSkipped(dueOn));
+  const pool = rivals.length === 0 ? candidates : (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
+    .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
+  const pairs = [{ id: rule.id, rank: rankFor, dates: mine }, ...rivals].flatMap((who) => who.dates.flatMap((dueOn) => pool.flatMap((m) => {
+    if (m.recurringRuleId != null && m.recurringRuleId !== who.id && (siblingIds.has(m.recurringRuleId) || m.recurringRuleId === rule.id)) return [];
+    const rank = who.rank(m, dueOn);
+    return rank > 0 ? [{ slot: `${who.id}|${dueOn}`, who: who.id, dueOn, movementId: m.id, rank, distance: distance(m, dueOn) }] : [];
+  })));
+  pairs.sort((a, b) => b.rank - a.rank || a.distance - b.distance || compareISO(a.dueOn, b.dueOn) || a.who.localeCompare(b.who) || a.movementId.localeCompare(b.movementId));
+  type Pair = (typeof pairs)[number];
+  const settled = new Map<string, Pair>();
+  const holder = new Map<string, Pair>();
+  const give = (pair: Pair) => { settled.set(pair.slot, pair); holder.set(pair.movementId, pair); };
+  for (const pair of pairs) if (!holder.has(pair.movementId) && !settled.has(pair.slot)) give(pair);
+  /* Repartir por cercanía puede gastar en una fecha flexible (el mes entero) el
+     único pago que servía para otra (la semana): con un pago por fecha, una
+     volvía como atrasada. La que quedó sin pago pide el suyo a quien pueda
+     tomar otro, y así ninguna fecha pagada se pierde. */
+  const bySlot = new Map<string, Pair[]>();
+  for (const pair of pairs) { const own = bySlot.get(pair.slot); if (own) own.push(pair); else bySlot.set(pair.slot, [pair]); }
+  const reseat = (slot: string, tried: Set<string>): boolean => {
+    for (const pair of bySlot.get(slot) ?? []) {
+      if (tried.has(pair.movementId)) continue;
+      tried.add(pair.movementId);
+      const current = holder.get(pair.movementId);
+      if (!current || reseat(current.slot, tried)) { give(pair); return true; }
     }
-    return out;
+    return false;
+  };
+  for (const slot of bySlot.keys()) if (!settled.has(slot)) reseat(slot, new Set());
+
+  /* Lo atado que llegó tarde salda lo vencido antes que lo que aún no vence. */
+  for (const slot of [...bySlot.keys()].filter((key) => !settled.has(key)).sort()) {
+    const late = bySlot.get(slot)!.find((pair) => {
+      const current = holder.get(pair.movementId);
+      const paidOn = pool.find((m) => m.id === pair.movementId)!;
+      return paidOn.recurringRuleId === pair.who && current?.who === pair.who && compareISO(pair.dueOn, paidOn.date) < 0 && compareISO(current.dueOn, paidOn.date) > 0;
+    });
+    if (late) { settled.delete(holder.get(late.movementId)!.slot); give(late); }
   }
 
-  for (const dueOn of sorted) {
-    if (isSkipped(dueOn)) { out.set(dueOn, { skipped: true }); continue; }
-    let best: (ExpenseMovement | IncomeMovement) | undefined;
-    let bestRank = 0;
-    for (const m of candidates) {
-      if (claimed.has(m.id)) continue;
-      const r = rankFor(m, dueOn);
-      if (r > bestRank || (r > 0 && r === bestRank && best && distance(m, dueOn) < distance(best, dueOn))) { best = m; bestRank = r; }
-    }
-    if (best) { claimed.add(best.id); out.set(dueOn, { movementId: best.id, rank: bestRank }); }
-  }
-  return out;
+  for (const id of holder.keys()) claimed.add(id);
+  for (const dueOn of sorted) { const pair = settled.get(`${rule.id}|${dueOn}`); if (pair) out.set(dueOn, { movementId: pair.movementId, rank: pair.rank }); }
+  return settleLate(new Set(mine.filter((dueOn) => settled.has(`${rule.id}|${dueOn}`))));
 };
 
 export const confirmedRecurrenceDates = (
@@ -2807,6 +2855,10 @@ const confirmationRank = (doc: ProfileDocument, rule: RecurringRule, graceDays: 
     if (isWithinRange(m.date, window) && m.recurringRuleId === rule.id) return 3;
     if (isWithinRange(m.date, window) && sameConcept(m)) return 2;
     if (isWithinRange(m.date, near) && m.amountMinor === rule.amountMinor) return 1;
+    /* Atado y pagado hasta quince días tarde: le toca a la fecha que venció, no
+       a la que viene, si esa fecha no tiene mejor prueba. El del 5 pagado el
+       19, con el ciclo desde el 15, contaba como el del mes siguiente. */
+    if (rule.cadence !== "weekly" && m.recurringRuleId === rule.id && compareISO(m.date, dueOn) > 0 && compareISO(m.date, addDays(dueOn, 15)) <= 0) return 1;
     return 0;
   };
 };
@@ -4574,8 +4626,8 @@ export const knownCashForecast = (
     }
   }
 
-  // Loan installments: dated, agreed, and not optional. What was already paid since
-  // the previous due date is this installment paid early, not an extra payment.
+  // Loan installments: dated, agreed, and not optional. What was paid ahead of the next
+  // due date is this installment paid early, not an extra payment.
   for (const loan of (doc.loans ?? []).filter(isLive)) {
     if (loan.currency !== currency || loan.installmentMinor <= 0) continue;
     let remaining = loanBalance(doc, loan.id, fromDate);
@@ -4585,13 +4637,7 @@ export const knownCashForecast = (
       const due = dayInMonthOf(addMonths(firstDue, index), loan.dueDay);
       if (compareISO(due, toDate) > 0) break;
       let amountMinor = Math.min(loan.installmentMinor, remaining);
-      if (index === 0) {
-        const previousDue = dayInMonthOf(addMonths(due, -1), loan.dueDay);
-        const paidAhead = paymentsToLoan(doc, loan.id)
-          .filter((payment) => compareISO(payment.date, previousDue) > 0 && compareISO(payment.date, fromDate) <= 0)
-          .reduce((sum, payment) => sum + payment.amountMinor, 0);
-        amountMinor -= paidAhead;
-      }
+      if (index === 0) amountMinor -= loanPaidAhead(doc, loan, due, fromDate);
       if (amountMinor > 0) {
         events.push({ id: `loan:${loan.id}:${due}`, date: due, label: `Cuota ${loan.name}`, amountMinor, kind: "expense" });
         remaining -= amountMinor;
