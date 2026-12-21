@@ -211,7 +211,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
       )}
 
       {repetidoTexto && <p className="desde-atajos-nota">{repetidoTexto}</p>}
-      {borrado && <p className="desde-atajos-nota">Si no lo anotas, se borra solo {borrado === today ? "hoy" : `el ${dayMonthMaybeYear(borrado, today)}`}.</p>}
+      {borrado && <p className="desde-atajos-nota">{`Si no lo anotas, se borra solo ${borrado === today ? "hoy" : `el ${dayMonthMaybeYear(borrado, today)}`}`.replace(/\.?$/, ".")}</p>}
 
       {confirmando ? (
         <>
