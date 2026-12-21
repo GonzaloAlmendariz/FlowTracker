@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { MemoryRelayStore } from "../memory-store.js";
 import { D1RelayStore } from "../d1-store.js";
 import { handleSyncRequest } from "../protocol.js";
-import { CAPTURE_BURST, CAPTURE_MAX_PENDING, CATEGORIA_PARA_DESPUES, leerConstancia, leerMonto, normalizarCaptura } from "../capture.js";
+import { CAPTURE_BURST, CAPTURE_MAX_PENDING, CATEGORIA_PARA_DESPUES, fechaEn, fraseDelTotal, leerConstancia, leerMonto, leerResumen, montoEnCentimos, normalizarCaptura, periodoDe, totalDelPeriodo } from "../capture.js";
 
 const origin = "https://flowtracker.example";
 /** «Hoy» para las pruebas que leen fechas: la constancia de ejemplo es de este día. */
@@ -53,7 +53,7 @@ class SqliteStatement {
 class SqliteD1 {
   constructor() {
     this.database = new DatabaseSync(":memory:");
-    for (const archivo of ["0001_initial_sync_relay.sql", "0002_accounts.sql", "0003_shared_profiles.sql", "0004_verificacion_y_miembros.sql", "0005_recovery_vaults.sql", "0006_buzon_atajos.sql", "0007_aparatos_conectados.sql", "0008_documentos_grandes_y_copias.sql"]) {
+    for (const archivo of ["0001_initial_sync_relay.sql", "0002_accounts.sql", "0003_shared_profiles.sql", "0004_verificacion_y_miembros.sql", "0005_recovery_vaults.sql", "0006_buzon_atajos.sql", "0007_aparatos_conectados.sql", "0008_documentos_grandes_y_copias.sql", "0009_total_del_atajo.sql"]) {
       this.database.exec(readFileSync(new URL(`../../migrations/${archivo}`, import.meta.url), "utf8"));
     }
   }
@@ -380,6 +380,68 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       expect(r.status).toBe(429);
     });
 
+    it("el total del mes empieza apagado y sólo se enciende a pedido", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      const total = () => handleSyncRequest(desdeElAtajo("/capture/total", { headers: conToken(clave) }), env, store);
+
+      // Apagado: el aviso no dice nada del mes, y «¿Cuánto llevo?» dice que está apagado.
+      expect((await (await dejar(store, clave, { monto: "12.50" })).json()).mensaje).toBe("Listo: S/ 12.50. Revísalo en FlowTracker.");
+      expect((await (await total()).json()).mensaje).toMatch(/está apagado/);
+      const estado = async () => (await (await handleSyncRequest(pedir("/accounts/capture-key", { headers: conToken(sesion) }), env, store)).json()).total;
+      expect(await estado()).toBe(false);
+
+      // Lo que sube la app con el total apagado no se guarda.
+      const hoy = fechaEn("America/Lima", Date.now());
+      const { desde, hasta } = periodoDe(hoy, 1);
+      const resumen = { desde, hasta, diaDeInicio: 1, base: "PEN", gastado: { PEN: 100_000 }, zona: "America/Lima" };
+      const subir = (r) => handleSyncRequest(pedir("/accounts/capture-key/summary", { method: "POST", headers: conToken(sesion), body: JSON.stringify({ resumen: r }) }), env, store);
+      expect((await subir(resumen)).status).toBe(204);
+      expect((await (await total()).json()).mensaje).toMatch(/está apagado/);
+
+      // Encendido: suma el libro y lo que espera en el buzón.
+      const encender = (activo, r) => handleSyncRequest(pedir("/accounts/capture-key/total", { method: "POST", headers: conToken(sesion), body: JSON.stringify({ activo, resumen: r }) }), env, store);
+      expect((await encender(true, resumen)).status).toBe(204);
+      expect(await estado()).toBe(true);
+      expect((await (await total()).json()).mensaje).toBe("Este mes llevas S/ 1,012.50.");
+      expect((await (await dejar(store, clave, { monto: "7", categoria: "Taxi" })).json()).mensaje).toBe("Listo: S/ 7 en Taxi. Este mes llevas S/ 1,019.50.");
+
+      // Con el total encendido, lo que sube la app sí se guarda.
+      await subir({ ...resumen, gastado: { PEN: 200_000 } });
+      expect((await (await total()).json()).mensaje).toBe("Este mes llevas S/ 2,019.50.");
+
+      // Un enlace nuevo lo vuelve a apagar: puede ser que el viejo lo tuviera alguien más.
+      const otra = await crearClave(store, sesion);
+      expect(await estado()).toBe(false);
+      const conOtra = await handleSyncRequest(desdeElAtajo("/capture/total", { headers: conToken(otra) }), env, store);
+      expect((await conOtra.json()).mensaje).toMatch(/está apagado/);
+    });
+
+    it("encendido sin datos todavía pide abrir la app, y con un enlace viejo dice por qué", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      await handleSyncRequest(pedir("/accounts/capture-key/total", { method: "POST", headers: conToken(sesion), body: JSON.stringify({ activo: true }) }), env, store);
+      const r = await handleSyncRequest(desdeElAtajo("/capture/total", { headers: conToken(clave) }), env, store);
+      expect((await r.json()).mensaje).toMatch(/Abre FlowTracker una vez/);
+      // El gasto entra igual, sin total en el aviso.
+      expect((await (await dejar(store, clave, { monto: "3" })).json()).mensaje).toBe("Listo: S/ 3. Revísalo en FlowTracker.");
+
+      const vieja = "fta_" + "A".repeat(43);
+      const sinClave = await handleSyncRequest(desdeElAtajo(`/capture/${vieja}/total`), env, store);
+      expect(sinClave.status).toBe(200);
+      expect((await sinClave.json()).mensaje).toMatch(/ya no está conectado/);
+    });
+
+    it("un resumen mal armado no se guarda", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      await crearClave(store, sesion);
+      const r = await handleSyncRequest(pedir("/accounts/capture-key/summary", { method: "POST", headers: conToken(sesion), body: JSON.stringify({ resumen: { desde: "2026-02-30" } }) }), env, store);
+      expect(r.status).toBe(400);
+    });
+
     it("la limpieza se lleva lo viejo y borrar la cuenta se lleva el buzón", async () => {
       const store = nuevoStore();
       const sesion = await alta(store);
@@ -394,3 +456,57 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
     });
   });
 }
+
+describe("el total del mes", () => {
+  const AHORA = Date.UTC(2026, 11, 20, 15); // 20 dic. 10:00 en Lima
+
+  it("lee los montos como los guarda el buzón, en céntimos", () => {
+    expect(montoEnCentimos("12.50")).toBe(1250);
+    expect(montoEnCentimos("12,5")).toBe(1250);
+    expect(montoEnCentimos("1,234.90")).toBe(123_490);
+    expect(montoEnCentimos("1.234,90")).toBe(123_490);
+    expect(montoEnCentimos("7")).toBe(700);
+    expect(montoEnCentimos("1.2.3")).toBeNull();
+  });
+
+  it("sabe en qué periodo cae un día, también si el mes empieza el 15 o el 31", () => {
+    expect(periodoDe("2026-12-20", 1)).toEqual({ desde: "2026-12-01", hasta: "2026-12-31" });
+    expect(periodoDe("2026-12-20", 15)).toEqual({ desde: "2026-12-15", hasta: "2027-01-14" });
+    expect(periodoDe("2026-12-10", 15)).toEqual({ desde: "2026-11-15", hasta: "2026-12-14" });
+    expect(periodoDe("2026-02-28", 31)).toEqual({ desde: "2026-02-28", hasta: "2026-03-30" });
+    expect(periodoDe("2026-01-05", 15)).toEqual({ desde: "2025-12-15", hasta: "2026-01-14" });
+  });
+
+  it("dice el total en palabras, con cada moneda aparte", () => {
+    expect(fraseDelTotal({ desde: "2026-12-01", diaDeInicio: 1, base: "PEN", totales: { PEN: 123_450 } })).toBe("Este mes llevas S/ 1,234.50.");
+    expect(fraseDelTotal({ desde: "2026-12-15", diaDeInicio: 15, base: "PEN", totales: { USD: 2_000, PEN: 5_000 } })).toBe("Desde el 15 de diciembre llevas S/ 50.00 y US$ 20.00.");
+    expect(fraseDelTotal({ desde: "2026-12-01", diaDeInicio: 1, base: "PEN", totales: {} })).toBe("Este mes llevas S/ 0.00.");
+  });
+
+  it("suma lo que espera en el buzón del mismo periodo y nada de otro", () => {
+    const resumen = leerResumen({ desde: "2026-12-01", hasta: "2026-12-31", diaDeInicio: 1, base: "PEN", gastado: { PEN: 10_000 }, zona: "America/Lima" });
+    const items = [
+      { payload: JSON.stringify({ monto: "5" }), receivedAt: AHORA },
+      { payload: JSON.stringify({ monto: "3", moneda: "USD" }), receivedAt: AHORA },
+      { payload: JSON.stringify({ monto: "99", fecha: "2026-11-30" }), receivedAt: AHORA },
+      { payload: "no es json", receivedAt: AHORA }
+    ];
+    expect(totalDelPeriodo(resumen, items, AHORA)?.totales).toEqual({ PEN: 10_500, USD: 300 });
+  });
+
+  it("si cambió el mes y la app no se abrió, cuenta sólo lo nuevo", () => {
+    const resumen = leerResumen({ desde: "2026-11-01", hasta: "2026-11-30", diaDeInicio: 1, base: "PEN", gastado: { PEN: 999_999 } });
+    const items = [{ payload: JSON.stringify({ monto: "4" }), receivedAt: AHORA }];
+    expect(totalDelPeriodo(resumen, items, AHORA)).toMatchObject({ desde: "2026-12-01", totales: { PEN: 400 } });
+  });
+
+  it("no acepta un resumen con monedas, fechas o zonas raras", () => {
+    const bueno = { desde: "2026-12-01", hasta: "2026-12-31", diaDeInicio: 1, base: "PEN", gastado: { PEN: 1 } };
+    expect(leerResumen(bueno)?.zona).toBe("America/Lima");
+    expect(leerResumen({ ...bueno, gastado: { BTC: 1 } })).toBeNull();
+    expect(leerResumen({ ...bueno, gastado: { PEN: 1.5 } })).toBeNull();
+    expect(leerResumen({ ...bueno, hasta: "2026-11-01" })).toBeNull();
+    expect(leerResumen({ ...bueno, diaDeInicio: 0 })).toBeNull();
+    expect(leerResumen({ ...bueno, zona: "../../etc" })?.zona).toBe("America/Lima");
+  });
+});

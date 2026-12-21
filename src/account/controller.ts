@@ -25,9 +25,9 @@ import { avisoDeLaCasa } from "../sync/household/avisos";
 import { SCHEMA_VERSION } from "../data/model";
 import { backfillDocument } from "../data/migrate";
 import { MENSAJE_ESQUEMA_NUEVO } from "../sync/schemaGate";
-import { leerCapturas, type CapturaDelAtajo } from "../data/captures";
+import { leerCapturas, type CapturaDelAtajo, type ResumenDelMes } from "../data/captures";
 import {
-  captureKeyStatus, createCaptureKey, deleteCaptureKey, discardCapture, fetchCaptures, setCaptureCategories,
+  captureKeyStatus, createCaptureKey, deleteCaptureKey, discardCapture, fetchCaptures, setCaptureCategories, setCaptureSummary, setCaptureTotal,
   type EstadoBuzon
 } from "./session";
 import { pedirRevisarEnlace } from "./enlaceVivo";
@@ -298,6 +298,8 @@ class AccountController {
   async createCaptureKey(): Promise<{ key: string; createdAt: number }> { return createCaptureKey(this.tokenDeSesion()); }
   async deleteCaptureKey(): Promise<void> { await deleteCaptureKey(this.tokenDeSesion()); }
   async setCaptureCategories(categories: string[]): Promise<void> { await setCaptureCategories(this.tokenDeSesion(), categories); }
+  async setCaptureTotal(activo: boolean, resumen?: ResumenDelMes): Promise<void> { await setCaptureTotal(this.tokenDeSesion(), activo, resumen); }
+  async setCaptureSummary(resumen: ResumenDelMes): Promise<void> { await setCaptureSummary(this.tokenDeSesion(), resumen); }
   /** Lo que dejaron los atajos y nadie anotó ni descartó todavía. */
   async captures(): Promise<CapturaDelAtajo[]> {
     if (!this.session) return [];

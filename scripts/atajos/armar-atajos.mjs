@@ -12,7 +12,7 @@
  *   1. En tu iPhone, abre cada archivo desde Archivos › iCloud Drive y agrégalo.
  *      Te preguntará un enlace: pega el tuyo.
  *   2. En Atajos, mantén presionado el atajo › Compartir › Copiar enlace de iCloud.
- *   3. Pon los dos enlaces en `src/account/atajosEnlaces.ts` y publica: el
+ *   3. Pon los enlaces en `src/account/atajosEnlaces.ts` y publica: el
  *      paso 2 de Ajustes muestra «Agregar a Atajos» con esos enlaces.
  *
  * Necesita macOS 12 o más nuevo, que trae `shortcuts sign` y `plutil`.

@@ -5,12 +5,15 @@
  * y salen como el archivo `.shortcut` que la app Atajos sabe importar. Llevan
  * el enlace personal ya puesto o, en la versión para compartir, lo preguntan.
  *
- * Dos atajos, los que se pueden importar:
+ * Tres atajos, los que se pueden importar:
  *   · «FlowTracker · Gasto rápido»: elige categoría, escribe el monto, listo.
  *     Es el del widget y el que corren las automatizaciones de Yape y Plin
  *     (con la entrada «Yape» o «Plin»).
  *   · «FlowTracker · Comprobante»: en la hoja de Compartir de una imagen;
  *     lee el texto de la constancia de Yape o Plin y lo manda.
+ *   · «FlowTracker · ¿Cuánto llevo?»: dice el total del mes. Sólo contesta un
+ *     número si la persona encendió el total en Ajustes; si no, dice que está
+ *     apagado (ADR-0012, punto 13).
  *
  * Dos versiones:
  *   · personal: con una dirección ya puesta (la de quien los arma);
@@ -144,9 +147,21 @@ export function comprobante(direccion) {
   ], { clases: ["WFImageContentItem"], tipos: ["ActionExtension"], glifo: 59446, color: 4282601983, preguntas: direccion ? [] : preguntaDelEnlace() });
 }
 
+/** «¿Cuánto llevo?»: pregunta el total del mes y lo muestra en un aviso. No
+ *  manda nada; con el total apagado, el aviso dice dónde encenderlo. */
+export function cuantoLlevo(direccion) {
+  const base = randomUUID(), consulta = randomUUID();
+  return comun([
+    accion("gettext", { UUID: base, WFTextActionText: direccion ?? "" }),
+    accion("downloadurl", { UUID: consulta, WFURL: textoConVariables(salida(base, "Text"), "/total"), WFHTTPMethod: "GET" }),
+    ...avisoDeRespuesta(consulta)
+  ], { clases: ["WFStringContentItem"], tipos: ["NCWidget", "WatchKit"], glifo: 59775, color: 4282601983, preguntas: direccion ? [] : preguntaDelEnlace() });
+}
+
 export const ATAJOS = [
   { archivo: "FlowTracker · Gasto rápido.shortcut", armar: gastoRapido },
-  { archivo: "FlowTracker · Comprobante.shortcut", armar: comprobante }
+  { archivo: "FlowTracker · Comprobante.shortcut", armar: comprobante },
+  { archivo: "FlowTracker · ¿Cuánto llevo?.shortcut", armar: cuantoLlevo }
 ];
 
 /* ---- plist XML, sin dependencias ---- */

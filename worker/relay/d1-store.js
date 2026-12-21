@@ -208,6 +208,12 @@ const invitationRow = (row) => row ? {
   inviterName: row.inviter_name ?? null, memberProfileId: row.member_profile_id ?? null
 } : null;
 
+const resumenDe = (texto) => {
+  if (texto == null) return null;
+  try { const valor = JSON.parse(texto); return valor && typeof valor === "object" ? valor : {}; }
+  catch { return {}; }
+};
+
 Object.assign(D1RelayStore.prototype, {
   async createAccount(record) {
     try {
@@ -640,22 +646,37 @@ const categoriasDe = (texto) => {
 };
 
 Object.assign(D1RelayStore.prototype, {
-  /** Crear otra clave reemplaza a la anterior y conserva las categorías. */
+  /** Crear otra clave reemplaza a la anterior y conserva las categorías. El
+   *  total del mes vuelve a apagarse: si se cambió el enlace porque alguien
+   *  más lo tenía, no se le sigue mostrando nada a nadie sin volver a decidir. */
   async putCaptureKey(accountId, keyHash, now) {
     await this.db.prepare(
       "INSERT INTO capture_keys (account_id, key_hash, created_at, last_used_at) VALUES (?, ?, ?, NULL) "
-      + "ON CONFLICT(account_id) DO UPDATE SET key_hash = excluded.key_hash, created_at = excluded.created_at, last_used_at = NULL"
+      + "ON CONFLICT(account_id) DO UPDATE SET key_hash = excluded.key_hash, created_at = excluded.created_at, last_used_at = NULL, summary = NULL"
     ).bind(accountId, keyHash, now).run();
   },
 
   async captureKeyOf(accountId) {
-    const row = await this.db.prepare("SELECT categories, created_at, last_used_at FROM capture_keys WHERE account_id = ?").bind(accountId).first();
-    return row ? { createdAt: row.created_at, lastUsedAt: row.last_used_at ?? null, categories: categoriasDe(row.categories) } : null;
+    const row = await this.db.prepare("SELECT categories, created_at, last_used_at, summary FROM capture_keys WHERE account_id = ?").bind(accountId).first();
+    return row ? { createdAt: row.created_at, lastUsedAt: row.last_used_at ?? null, categories: categoriasDe(row.categories), total: row.summary != null } : null;
   },
 
   async captureKeyByHash(keyHash) {
-    const row = await this.db.prepare("SELECT account_id, categories FROM capture_keys WHERE key_hash = ?").bind(keyHash).first();
-    return row ? { accountId: row.account_id, categories: categoriasDe(row.categories) } : null;
+    const row = await this.db.prepare("SELECT account_id, categories, summary FROM capture_keys WHERE key_hash = ?").bind(keyHash).first();
+    return row ? { accountId: row.account_id, categories: categoriasDe(row.categories), summary: resumenDe(row.summary) } : null;
+  },
+
+  /** Enciende (con lo que sabe la app, o `{}`) o apaga (`null`) el total. */
+  async setCaptureTotal(accountId, summary) {
+    await this.db.prepare("UPDATE capture_keys SET summary = ? WHERE account_id = ?")
+      .bind(summary == null ? null : JSON.stringify(summary), accountId).run();
+  },
+
+  /** Lo que sube la app al abrirse. Sólo se guarda si el total está encendido:
+   *  apagado, la columna sigue vacía y el número no queda en ninguna parte. */
+  async updateCaptureSummary(accountId, summary) {
+    await this.db.prepare("UPDATE capture_keys SET summary = ? WHERE account_id = ? AND summary IS NOT NULL")
+      .bind(JSON.stringify(summary), accountId).run();
   },
 
   async deleteCaptureKey(accountId) {

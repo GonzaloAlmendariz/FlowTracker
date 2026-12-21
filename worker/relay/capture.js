@@ -155,6 +155,22 @@ export function leerMonto(valor) {
   return { monto: resto, moneda };
 }
 
+/** El monto ya guardado (lo que devolvió `leerMonto`) en céntimos, para sumar
+ *  el total del mes. Las mismas formas que acepta `leerMonto`; lo que no
+ *  encaja no suma, en vez de sumar algo inventado. */
+export function montoEnCentimos(monto) {
+  const compacto = String(monto ?? "").replace(/[\s']/g, "");
+  const formas = [
+    [/^\d+(?:[.,]\d{1,2})?$/, (t) => t.replace(",", ".")],
+    [/^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d{1,2})?$/, (t) => t.replace(/,/g, "")],
+    [/^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d{1,2})?$/, (t) => t.replace(/\./g, "").replace(",", ".")]
+  ];
+  const forma = formas.find(([patron]) => patron.test(compacto));
+  if (!forma) return null;
+  const [entero, decimales = ""] = forma[1](compacto).split(".");
+  return Number(entero) * 100 + Number(decimales.padEnd(2, "0"));
+}
+
 /* ---- La constancia de Yape o Plin, leída de una captura -------------------
  *
  * El atajo «Desde captura» recibe la imagen que la persona comparte, usa
@@ -363,7 +379,7 @@ const describir = (captura) => [
 
 /** POST /capture: el atajo deja un gasto. */
 async function recibir(request, env, store, enRuta) {
-  const { accountId } = await claveDe(request, store, enRuta);
+  const { accountId, summary } = await claveDe(request, store, enRuta);
   const ahora = Date.now();
   /* Se cuenta antes de leer el cuerpo: también los envíos mal armados. */
   if (await store.countCaptureAttempt(accountId, ahora, CAPTURE_BURST.windowMs) > CAPTURE_BURST.max) {
@@ -393,7 +409,127 @@ async function recibir(request, env, store, enRuta) {
     throw fallo(429, "inbox-full", "Tienes muchos gastos sin revisar. Abre FlowTracker y revísalos en Inicio.");
   }
   await store.touchCaptureKey(accountId, ahora);
-  return jsonResponse(request, env, { ok: true, id, mensaje: `Listo: ${describir(captura)}. Revísalo en FlowTracker.` }, 201);
+  /* Con el total encendido, el aviso dice también cuánto va del mes. Si algo
+     falla al sumarlo, el gasto ya quedó guardado: se contesta sin el total. */
+  const total = summary ? await lineaDelTotal(store, accountId, summary, ahora).catch(() => null) : null;
+  return jsonResponse(request, env, { ok: true, id, mensaje: `Listo: ${describir(captura)}. ${total ?? "Revísalo en FlowTracker."}` }, 201);
+}
+
+/* ---- El total del mes (ADR-0012, punto 13) --------------------------------
+ *
+ * Apagado al empezar. Encendido, la app sube al abrirse cuánto va gastado en
+ * el periodo (por moneda) y las fechas del periodo; aquí se le suma lo que
+ * espera en el buzón, que todavía no está en el libro. Quien tenga el enlace
+ * del atajo puede leer este número: por eso se enciende a pedido, con ese
+ * aviso en Ajustes, y crear un enlace nuevo lo apaga.
+ */
+
+const MONEDAS_DEL_TOTAL = new Set(["PEN", "USD", "EUR"]);
+const NOMBRES_DE_MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const ZONA_POR_DEFECTO = "America/Lima";
+
+const esFecha = (valor) => {
+  try { return typeof valor === "string" && fechaValida(valor) === valor; } catch { return false; }
+};
+const zonaValida = (zona) => {
+  if (typeof zona !== "string" || !/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}$/.test(zona)) return null;
+  try { new Intl.DateTimeFormat("en-CA", { timeZone: zona }); return zona; } catch { return null; }
+};
+
+/** La fecha (AAAA-MM-DD) de un instante en la zona de la persona. */
+export function fechaEn(zona, ms) {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: zona || ZONA_POR_DEFECTO, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+  } catch {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: ZONA_POR_DEFECTO, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+  }
+}
+
+const ultimoDia = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+const iso = (y, m, d) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+/** El periodo que contiene `hoy` cuando el mes empieza el día `dia`. Sólo se
+ *  usa si la app no se abrió desde que cambió el periodo. */
+export function periodoDe(hoy, dia) {
+  const [y, m, d] = hoy.split("-").map(Number);
+  let iy = y, im = m;
+  if (d < Math.min(dia, ultimoDia(y, m))) { im -= 1; if (im < 1) { im = 12; iy -= 1; } }
+  const desde = iso(iy, im, Math.min(dia, ultimoDia(iy, im)));
+  let ny = iy, nm = im + 1; if (nm > 12) { nm = 1; ny += 1; }
+  const siguiente = Date.UTC(ny, nm - 1, Math.min(dia, ultimoDia(ny, nm)));
+  return { desde, hasta: new Date(siguiente - 86_400_000).toISOString().slice(0, 10) };
+}
+
+/** Lo que manda la app, revisado. `null` si no es un resumen. */
+export function leerResumen(valor) {
+  if (!valor || typeof valor !== "object" || Array.isArray(valor)) return null;
+  const { desde, hasta, diaDeInicio, base, gastado, zona } = valor;
+  if (!esFecha(desde) || !esFecha(hasta) || desde > hasta) return null;
+  if (!Number.isInteger(diaDeInicio) || diaDeInicio < 1 || diaDeInicio > 31) return null;
+  if (!MONEDAS_DEL_TOTAL.has(base)) return null;
+  if (!gastado || typeof gastado !== "object" || Array.isArray(gastado)) return null;
+  const montos = {};
+  for (const [moneda, minor] of Object.entries(gastado)) {
+    if (!MONEDAS_DEL_TOTAL.has(moneda) || !Number.isSafeInteger(minor) || Math.abs(minor) > 1e13) return null;
+    montos[moneda] = minor;
+  }
+  return { desde, hasta, diaDeInicio, base, gastado: montos, zona: zonaValida(zona) ?? ZONA_POR_DEFECTO };
+}
+
+const enSoles = (minor, moneda) => {
+  const valor = new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minor / 100);
+  return `${SIMBOLOS[moneda] ?? moneda} ${valor}`;
+};
+
+/** Cuánto va en el periodo: lo que dijo la app más lo que espera en el buzón. */
+export function totalDelPeriodo(summary, items, ahora) {
+  if (!summary?.desde) return null;
+  const hoy = fechaEn(summary.zona, ahora);
+  let { desde, hasta } = summary;
+  let totales = { ...summary.gastado };
+  /* El periodo cambió y la app no se abrió desde entonces: lo del libro es del
+     periodo anterior. Se cuenta sólo lo que llegó en el nuevo. */
+  if (hoy < desde || hoy > hasta) { ({ desde, hasta } = periodoDe(hoy, summary.diaDeInicio)); totales = {}; }
+  for (const item of items) {
+    let captura;
+    try { captura = JSON.parse(item.payload); } catch { continue; }
+    const fecha = captura.fecha ?? fechaEn(summary.zona, item.receivedAt);
+    if (fecha < desde || fecha > hasta) continue;
+    const moneda = captura.moneda ?? summary.base;
+    const minor = montoEnCentimos(captura.monto);
+    if (minor == null || !MONEDAS_DEL_TOTAL.has(moneda)) continue;
+    totales[moneda] = (totales[moneda] ?? 0) + minor;
+  }
+  return { desde, diaDeInicio: summary.diaDeInicio, base: summary.base, totales };
+}
+
+/** «Este mes llevas S/ 1,234.50.» o, si el mes empieza otro día, «Desde el
+ *  15 de diciembre llevas …». Con más de una moneda, cada una aparte. */
+export function fraseDelTotal({ desde, diaDeInicio, base, totales }) {
+  const monedas = Object.keys(totales).filter((m) => totales[m] !== 0).sort((a, b) => (a === base ? -1 : b === base ? 1 : a.localeCompare(b)));
+  const montos = monedas.length ? monedas.map((m) => enSoles(totales[m], m)) : [enSoles(0, base)];
+  const lista = montos.length > 1 ? `${montos.slice(0, -1).join(", ")} y ${montos.at(-1)}` : montos[0];
+  const [, mes, dia] = desde.split("-").map(Number);
+  const cuando = diaDeInicio === 1 ? "Este mes" : `Desde el ${dia} de ${NOMBRES_DE_MES[mes - 1]}`;
+  return `${cuando} llevas ${lista}.`;
+}
+
+async function lineaDelTotal(store, accountId, summary, ahora) {
+  const total = totalDelPeriodo(summary, await store.captureItems(accountId), ahora);
+  return total ? fraseDelTotal(total) : null;
+}
+
+/** GET /capture/total: el atajo «¿Cuánto llevo?». Como la lista de
+ *  categorías, contesta siempre con `mensaje`, que es lo que muestra el aviso. */
+async function cuantoLlevo(request, env, store, enRuta) {
+  try {
+    const { accountId, summary } = await claveDe(request, store, enRuta);
+    if (!summary) return jsonResponse(request, env, { mensaje: "El total del mes está apagado. Se enciende en FlowTracker › Ajustes › Cuenta." });
+    const linea = await lineaDelTotal(store, accountId, summary, Date.now());
+    return jsonResponse(request, env, { mensaje: linea ?? "Abre FlowTracker una vez para que el total del mes esté al día." });
+  } catch (error) {
+    if (Number(error?.status) !== 401) throw error;
+    return jsonResponse(request, env, { mensaje: error.message });
+  }
 }
 
 /** Lo que el atajo ofrece si la app todavía no subió las categorías (nunca
@@ -428,7 +564,7 @@ export async function handleCaptureAccountRoute(request, env, store, parts, sesi
     if (m === "GET") {
       const actual = await store.captureKeyOf(sesion.accountId);
       return jsonResponse(request, env, actual
-        ? { active: true, createdAt: actual.createdAt, lastUsedAt: actual.lastUsedAt ?? null, categories: actual.categories }
+        ? { active: true, createdAt: actual.createdAt, lastUsedAt: actual.lastUsedAt ?? null, categories: actual.categories, total: Boolean(actual.total) }
         : { active: false });
     }
     if (m === "POST") {
@@ -458,6 +594,23 @@ export async function handleCaptureAccountRoute(request, env, store, parts, sesi
       return texto(nombre, "categoria");
     }).filter(Boolean))].slice(0, CAPTURE_MAX_CATEGORIES);
     await store.setCaptureCategories(sesion.accountId, limpias);
+    return emptyResponse(request, env);
+  }
+  /* Encender o apagar el total del mes. Encendido, con lo que la app ya sabe
+     (o vacío hasta que suba el primero). */
+  if (m === "POST" && parts[1] === "capture-key" && parts[2] === "total" && parts.length === 3) {
+    const sesion = await sesionDe(request, store);
+    const body = await readJson(request);
+    if (typeof body.activo !== "boolean") throw fallo(400, "invalid-total", "Se esperaba encender o apagar el total.");
+    await store.setCaptureTotal(sesion.accountId, body.activo ? (leerResumen(body.resumen) ?? {}) : null);
+    return emptyResponse(request, env);
+  }
+  /* Lo que sube la app al abrirse. Con el total apagado no se guarda nada. */
+  if (m === "POST" && parts[1] === "capture-key" && parts[2] === "summary" && parts.length === 3) {
+    const sesion = await sesionDe(request, store);
+    const resumen = leerResumen((await readJson(request)).resumen);
+    if (!resumen) throw fallo(400, "invalid-summary", "El resumen del mes no se entiende.");
+    await store.updateCaptureSummary(sesion.accountId, resumen);
     return emptyResponse(request, env);
   }
   if (parts[1] === "captures") {
@@ -498,10 +651,11 @@ export async function handleCaptureRoute(request, env, store, parts) {
 }
 
 async function rutaDelAtajo(request, env, store, parts) {
-  /* /capture/fta_…[/categories]: la dirección personal, con la clave dentro. */
+  /* /capture/fta_…[/categories|/total]: la dirección personal, con la clave dentro. */
   const enRuta = parts[1] && CLAVE_EN_RUTA.test(parts[1]) ? parts[1] : undefined;
   const resto = enRuta ? [parts[0], ...parts.slice(2)] : parts;
   if (request.method === "POST" && resto.length === 1) return await recibir(request, env, store, enRuta);
   if (request.method === "GET" && resto.length === 2 && resto[1] === "categories") return await categoriasDelAtajo(request, env, store, enRuta);
+  if (request.method === "GET" && resto.length === 2 && resto[1] === "total") return await cuantoLlevo(request, env, store, enRuta);
   throw fallo(404, "route-not-found", "Este atajo no está bien armado. Vuelve a agregarlo desde FlowTracker › Ajustes › Cuenta.");
 }

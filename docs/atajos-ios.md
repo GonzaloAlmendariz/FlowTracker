@@ -1,6 +1,6 @@
 # Registrar gastos desde Atajos del iPhone
 
-Tres atajos dejan tus gastos en FlowTracker sin abrir la app. Llegan a
+Unos atajos del iPhone dejan tus gastos en FlowTracker sin abrir la app. Llegan a
 **Inicio › Por revisar › Llegó del iPhone**, ya con su tarjeta o cuenta y,
 si se pudo saber, su categoría. Ahí tocas **Anotar** o **Descartar**. Nada
 se anota solo.
@@ -16,32 +16,50 @@ En iOS 26 el disparador de pagos se llama **Wallet**; antes se llamaba
 
 En FlowTracker: **Ajustes › Cuenta › Anotar gastos desde el iPhone**.
 
+Para empezar basta con **Gasto rápido**. Lo demás puede esperar a que lo
+uses unos días.
+
 1. Toca **Activar**.
 2. Toca **Copiar mi enlace**.
 3. Toca **Agregar «Gasto rápido»**. Se abre la app Atajos: toca **Agregar
    atajo**. Cuando pida el enlace, mantén presionado el espacio en blanco,
-   toca **Pegar** y luego **Listo**. Repite con **Agregar «Comprobante»**.
+   toca **Pegar** y luego **Listo**.
 4. Pon **Gasto rápido** en la pantalla de inicio: mantén presionado un
    espacio vacío › **Editar** › **Agregar widget** › **Atajos** › **Gasto
    rápido**.
-5. Para un comprobante de Yape o Plin: abre la captura, toca **Compartir** y
-   elige **Comprobante**.
 
-La pantalla dice «Funcionando» cuando llega el primer gasto. Los botones del
-paso 3 aparecen cuando quien configura FlowTracker preparó los atajos (abajo).
+La pantalla dice «Funcionando» cuando llega el primer gasto. El botón del
+paso 3 aparece cuando quien configura FlowTracker preparó los atajos (abajo).
+
+### Después, si quieres más
+
+En la misma pantalla, plegado:
+
+- **Más formas de anotar:** el atajo **Comprobante** (abre la captura de
+  Yape o Plin, toca **Compartir** y elige **Comprobante**) y las
+  automatizaciones que anotan al pagar.
+- **Más opciones › Total del mes en el aviso:** apagado al empezar. Encendido,
+  el aviso del iPhone dice también cuánto llevas gastado en el mes, y el atajo
+  **¿Cuánto llevo?** lo dice cuando lo tocas. **Cualquiera que tenga tu
+  enlace también puede ver ese total**: por eso empieza apagado. Crear un
+  enlace nuevo lo vuelve a apagar.
+
+El comando para armar los atajos sólo aparece en la app de FlowTracker de la
+Mac: en el iPhone de quien sólo usa la app no se ve.
 
 ## Para quien configura FlowTracker (una vez)
 
 1. En la Mac, en la carpeta de FlowTracker: `npm run atajos:armar`. Arma los
-   dos atajos **para compartir** (no llevan el enlace de nadie: lo preguntan
+   tres atajos (Gasto rápido, Comprobante y ¿Cuánto llevo?) **para compartir** (no llevan el enlace de nadie: lo preguntan
    al agregarse), los firma y los deja en iCloud Drive › «Atajos de
    FlowTracker».
 2. En tu iPhone, abre cada archivo desde **Archivos › iCloud Drive** y
    agrégalo (pega tu enlace cuando lo pida).
 3. En Atajos, mantén presionado cada atajo › **Compartir** › **Copiar enlace
    de iCloud**.
-4. Pega los dos enlaces en `src/account/atajosEnlaces.ts` y publica. Desde
-   ahí, el paso 3 de Ajustes muestra los botones **Agregar**.
+4. Pega los enlaces en `src/account/atajosEnlaces.ts` y publica. Desde
+   ahí, Ajustes muestra los botones **Agregar**. El de ¿Cuánto llevo? sólo se
+   ve con el total del mes encendido.
 
 Con `npm run atajos:armar -- "<enlace>"` sale una versión personal, con el
 enlace ya puesto y sin pregunta. Esa no se comparte: lleva la llave del
@@ -49,9 +67,17 @@ buzón.
 
 ### Las automatizaciones (opcionales)
 
-iOS no deja agregarlas con un toque: se arman una vez en Atajos ›
+Hasta iOS 26 no se pueden agregar con un toque: se arman una vez en Atajos ›
 **Automatización › Nueva automatización**, siempre con **Ejecutar
 inmediatamente**.
+
+En iOS 27, Apple dice que las automatizaciones van dentro del atajo,
+también en uno compartido ([novedades de iOS 27](https://support.apple.com/en-us/149045)),
+y según [la reseña de MacStories](https://www.macstories.net/stories/ios-and-ipados-27-review/13/)
+llegan apagadas y hay que encenderlas a mano en el atajo. Ninguna de las dos
+fuentes nombra el disparador de Wallet, y `atajos.mjs` todavía no arma
+atajos con la automatización dentro: falta probarlo en un iPhone con iOS 27
+antes de cambiar estos pasos.
 
 - **Yape:** **App › Yape › Se cierra** → **Ejecutar atajo › Gasto rápido**,
   con la entrada `Yape`.
@@ -95,6 +121,13 @@ Compartir**, que reciba **Imágenes**):
 2. **Obtener contenido de URL** (POST, JSON): `texto` = el texto extraído.
 3. **Obtener valor de diccionario** `mensaje` y **Mostrar notificación**.
 
+**FlowTracker · ¿Cuánto llevo?** (sólo dice algo útil con el total del mes
+encendido):
+
+1. **Obtener contenido de URL**: tu enlace personal seguido de `/total`,
+   método **GET**.
+2. **Obtener valor de diccionario** `mensaje` y **Mostrar notificación**.
+
 ## Qué hace FlowTracker con lo que llega
 
 - **Apple Pay:** si el nombre de la tarjeta en Wallet se parece al de tu
@@ -109,6 +142,15 @@ Compartir**, que reciba **Imágenes**):
   pagaste, la fecha, el número de operación y si fue Yape o Plin. El texto en
   sí no se guarda. El número de operación va en la nota («op. 03512345»),
   y la misma constancia no entra dos veces.
+
+- **Con tarjeta de crédito:** la fila pregunta en cuántas cuotas, con las
+  mismas opciones que el registro a mano y **Sin cuotas** de entrada. La
+  primera cuota cae en el estado de cuenta que cobra la compra. Si la compra
+  tiene intereses, se agregan después editando el gasto.
+- **El total del mes**, si lo encendiste: es lo gastado en el periodo (desde
+  el día en que empieza tu mes, en Ajustes) que la app tenía la última vez
+  que la abriste, más lo que espera en Llegó del iPhone. Cada moneda va
+  aparte.
 
 FlowTracker no puede tener un widget propio mientras sea una web instalada:
 iOS sólo da widgets a apps nativas. El widget de Atajos hace lo mismo para
@@ -197,6 +239,9 @@ curl -X POST "TU_ENLACE_PERSONAL" \
 | La única opción de la lista dice que el atajo ya no está conectado | Se creó un enlace nuevo o se apagó. En Ajustes, copia tu enlace y vuelve a agregar el atajo. |
 | Ajustes dice «No se pudo revisar si está activo» | No hay conexión con FlowTracker en este momento. Toca «Intentar de nuevo» cuando tengas señal. |
 | «Ya se anotó o se descartó desde otro aparato» | Lo anotaste en otro teléfono o en la laptop. No hay que hacer nada. |
+| ¿Cuánto llevo? dice «El total del mes está apagado» | Enciéndelo en Ajustes › Cuenta › Más opciones › Total del mes en el aviso. Se apaga solo al crear un enlace nuevo. |
+| ¿Cuánto llevo? dice «Abre FlowTracker una vez» | El total se encendió pero la app todavía no subió lo que va del mes. Abre FlowTracker en tu perfil personal y espera unos segundos en Inicio. |
+| El total no cuadra con Inicio | Cuenta lo que la app tenía la última vez que la abriste, más lo que espera en Llegó del iPhone. Abre la app para ponerlo al día. |
 
 ## Lo que conviene saber
 

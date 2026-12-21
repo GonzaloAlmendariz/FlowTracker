@@ -13,9 +13,9 @@
 
 import type { ExpenseMovement, ProfileDocument } from "./model";
 import { parseMoneyToMinor } from "./money";
-import { cardCurrencies, categoryRuleFor, confirmedRecurrenceDates, normalizeForMatch, upcomingDues } from "./selectors";
+import { cardCurrencies, categoryRuleFor, confirmedRecurrenceDates, normalizeForMatch, totals, upcomingDues } from "./selectors";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { addDays } from "./dates";
+import { addDays, financialMonthKeyOf, financialMonthRange, todayISO } from "./dates";
 import type { ExpenseInput } from "./validate";
 import { categoriaParaTipo, comercioConocido, nombreDeComercio, normalizar } from "./comercios";
 
@@ -434,4 +434,38 @@ export function posibleRepetido(
     const mismoComercio = comercio.length > 2 && normalizeForMatch(m.note ?? "").includes(comercio);
     return mismoPago || mismoComercio;
   });
+}
+
+/** Lo que la app sube para el total del mes del atajo (ADR-0012, punto 13):
+ *  cuánto va gastado en el periodo que corre, por moneda, con la misma cifra
+ *  que el ritmo de gasto (`totals(...).expenseAccrualMinor`: lo devengado
+ *  propio, sin lo adelantado para la casa), y las fechas del periodo. El
+ *  servidor le suma lo que espera en el buzón. Sólo cuenta si la persona
+ *  encendió el total; apagado, el servidor no lo guarda. */
+export interface ResumenDelMes {
+  desde: string;
+  hasta: string;
+  diaDeInicio: number;
+  base: string;
+  gastado: Record<string, number>;
+  zona?: string;
+}
+
+const MONEDAS_DEL_TOTAL = new Set(["PEN", "USD", "EUR"]);
+
+export function resumenDelMes(doc: ProfileDocument, base: string, hoy = todayISO(), zona?: string): ResumenDelMes {
+  const diaDeInicio = doc.preferences.startDayOfMonth ?? 1;
+  const periodo = financialMonthRange(financialMonthKeyOf(hoy, diaDeInicio), diaDeInicio);
+  const gastado: Record<string, number> = {};
+  for (const [moneda, minor] of Object.entries(totals(doc, periodo.monthKey).expenseAccrualMinor)) {
+    if (MONEDAS_DEL_TOTAL.has(moneda) && Number.isSafeInteger(minor) && minor !== 0) gastado[moneda] = minor;
+  }
+  return {
+    desde: periodo.startDate,
+    hasta: periodo.endDate,
+    diaDeInicio,
+    base: MONEDAS_DEL_TOTAL.has(base) ? base : "PEN",
+    gastado,
+    ...(zona ? { zona } : {})
+  };
 }

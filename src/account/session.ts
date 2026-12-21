@@ -16,6 +16,7 @@
  * aparatos.
  */
 
+import type { ResumenDelMes } from "../data/captures";
 import type { Profile, ProfileDocument, Registry } from "../data/model";
 import { mergeDocuments } from "../sync/merge";
 import { translateHouseholdPeople, type PersonMap } from "../sync/household/people";
@@ -502,7 +503,7 @@ export function mergeRemoteIntoLocal(
 // ---- el buzón de Atajos (ADR-0012) -----------------------------------------------
 
 /** Lo que se sabe de la clave del buzón de esta cuenta. */
-export interface EstadoBuzon { active: boolean; createdAt?: number; lastUsedAt?: number | null; categories?: string[] }
+export interface EstadoBuzon { active: boolean; createdAt?: number; lastUsedAt?: number | null; categories?: string[]; total?: boolean }
 
 /** La dirección a la que el atajo manda los gastos. En la app de escritorio
  *  es la web publicada, la misma que usan los enlaces de invitación. */
@@ -514,6 +515,12 @@ export const createCaptureKey = (token: string) => pedir<{ key: string; createdA
 export const deleteCaptureKey = (token: string) => pedir<void>("/capture-key/delete", { method: "POST" }, token);
 export const setCaptureCategories = (token: string, categories: string[]) =>
   pedir<void>("/capture-key/categories", { method: "POST", body: JSON.stringify({ categories }) }, token);
+/** Encender o apagar el total del mes que muestra el atajo (ADR-0012, 13). */
+export const setCaptureTotal = (token: string, activo: boolean, resumen?: ResumenDelMes) =>
+  pedir<void>("/capture-key/total", { method: "POST", body: JSON.stringify({ activo, resumen }) }, token);
+/** Lo que va del mes. El servidor lo guarda sólo si el total está encendido. */
+export const setCaptureSummary = (token: string, resumen: ResumenDelMes) =>
+  pedir<void>("/capture-key/summary", { method: "POST", body: JSON.stringify({ resumen }) }, token);
 export const fetchCaptures = (token: string) => pedir<unknown>("/captures", {}, token);
 export const discardCapture = (token: string, id: string) =>
   pedir<void>(`/captures/${encodeURIComponent(id)}/delete`, { method: "POST" }, token);

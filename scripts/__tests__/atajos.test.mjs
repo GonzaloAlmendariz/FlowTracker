@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ATAJOS, PREGUNTA_ENLACE, comprobante, gastoRapido, plist, textoConVariables, validarDireccion } from "../atajos/atajos.mjs";
+import { ATAJOS, PREGUNTA_ENLACE, comprobante, cuantoLlevo, gastoRapido, plist, textoConVariables, validarDireccion } from "../atajos/atajos.mjs";
 
 const DIRECCION = `https://flowtracker.example/api/sync/v1/capture/fta_${"a".repeat(43)}`;
 const ids = (atajo) => atajo.WFWorkflowActions.map((a) => a.WFWorkflowActionIdentifier.replace("is.workflow.actions.", ""));
@@ -28,6 +28,16 @@ describe("los atajos armados por código", () => {
     expect(ids(atajo)).toEqual(["gettext", "extracttextfromimage", "downloadurl", "getvalueforkey", "notification"]);
     expect(atajo.WFWorkflowTypes).toEqual(["ActionExtension"]);
     expect(atajo.WFWorkflowInputContentItemClasses).toEqual(["WFImageContentItem"]);
+  });
+
+  it("¿Cuánto llevo?: sólo pregunta el total y lo muestra, sin mandar nada", () => {
+    const atajo = cuantoLlevo(DIRECCION);
+    expect(ids(atajo)).toEqual(["gettext", "downloadurl", "getvalueforkey", "notification"]);
+    const consulta = atajo.WFWorkflowActions[1].WFWorkflowActionParameters;
+    expect(consulta.WFHTTPMethod).toBe("GET");
+    expect(consulta.WFURL.Value.string.endsWith("/total")).toBe(true);
+    expect(consulta.WFJSONValues).toBeUndefined();
+    expect(atajo.WFWorkflowTypes).toContain("NCWidget");
   });
 
   it("la versión para compartir no lleva ningún enlace y lo pregunta al agregarse", () => {
