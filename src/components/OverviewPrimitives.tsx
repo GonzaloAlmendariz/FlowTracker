@@ -377,6 +377,13 @@ export interface DueRow {
   /** Present only when this due CAN be recorded from here: the rule must name a
    *  category and a payment method, or `postRecurrence` refuses it. */
   postable: boolean;
+  /** El símbolo del campo: un fijo en dólares se pedía con «S/». */
+  currencySymbol?: string;
+  /** Cuántas fechas atrasadas junta la fila, para omitirlas juntas. */
+  skipAll?: number;
+  /** Con el monto escrito, lo que quedaría por pagar («S/ 750.00»); nada si lo
+   *  cubre o si el fijo no viene siempre igual. */
+  leftAfter?: (amount: string) => string | undefined;
 }
 
 // What is about to fall due, and what passed with nothing recorded. The voice is
@@ -387,7 +394,7 @@ export interface DueRow {
 // Named for what it shows and not for who owns it: a recurring rule is not a
 // household idea. The same list answers "what does the house owe this week" and
 // "what do I owe this week", and the label is the only difference.
-export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPost, onSkip, postLabel = "Registrar este gasto", footnote = "Esto aparece cuando abres FlowTracker; la app no te avisa por su cuenta si está cerrada." }: {
+export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPost, onSkip, onSkipAll, postLabel = "Registrar este gasto", footnote = "Esto aparece cuando abres FlowTracker; la app no te avisa por su cuenta si está cerrada." }: {
   rows: readonly DueRow[];
   /** «Omitir» a secas, para la bandeja de Inicio (el nombre accesible sigue completo). */
   compactSkip?: boolean;
@@ -405,26 +412,45 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
   /** Records the due and returns nothing, or returns why it could not — the amount
    *  did not parse, or the store refused it. The message belongs beside the field
    *  that produced it, not in a notice somewhere else on the page. */
-  onPost?: (ruleId: string, amount: string) => string | undefined;
+  onPost?: (ruleId: string, amount: string, partial?: boolean) => string | undefined;
   /** Da la fecha por cerrada sin registrar gasto («no tocaba», «se pagó por
    *  fuera»). Mismo contrato que `onPost`: nada, o por qué no se pudo. */
   onSkip?: (ruleId: string) => string | undefined;
+  /** Omite de una vez todas las fechas atrasadas de la fila (`skipAll`). */
+  onSkipAll?: (ruleId: string) => string | undefined;
 }) {
   /* Drafts live here and not in the row, because a row is recomputed from the
    * document on every keystroke: keeping the typed amount in the data would make it
    * vanish as you type. Keyed by rule id, and only the edited ones are held. */
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  /* Registrar menos de lo previsto pregunta antes: ¿es una parte o ya está? */
+  const [asking, setAsking] = useState<string | null>(null);
   if (rows.length === 0) return null;
-  /* Omitir no escribe plata, así que pesa menos que «Registrar este gasto»:
-     un enlace, no un botón. Nombre propio por fila para que un lector de
-     pantalla no oiga cinco «Omitir esta fecha» iguales. */
-  const skipButton = (row: DueRow) => onSkip && (
-    <button type="button" className="text-button" aria-label={`Omitir esta fecha de ${row.label}`} onClick={() => {
-      const failure = onSkip(row.id);
-      if (failure) setErrors((current) => ({ ...current, [row.id]: failure }));
-    }}>{compactSkip ? "Omitir" : "Omitir esta fecha"}</button>
-  );
+  const drop = (id: string) => (current: Record<string, string>) => { const next = { ...current }; delete next[id]; return next; };
+  const isAsking = (row: DueRow) => asking === row.id && Boolean(row.leftAfter?.(drafts[row.id] ?? row.amountDraft));
+  const post = (row: DueRow, partial?: boolean) => {
+    if (!onPost) return;
+    const failure = onPost(row.id, drafts[row.id] ?? row.amountDraft, partial);
+    setAsking(null);
+    if (failure) { setErrors((current) => ({ ...current, [row.id]: failure })); return; }
+    setErrors(drop(row.id));
+    setDrafts(drop(row.id));
+  };
+  /* Omitir es un botón plano como los demás, no texto suelto (Gonzalo,
+     2026-12-20: «me pones botones con formato de enlace que ya sabes que
+     tampoco usamos»). Nombre propio por fila para que un lector de pantalla no
+     oiga cinco «Omitir esta fecha» iguales. */
+  const skip = (row: DueRow, act: (ruleId: string) => string | undefined) => {
+    const failure = act(row.id);
+    if (failure) setErrors((current) => ({ ...current, [row.id]: failure }));
+  };
+  const skipButton = (row: DueRow) => onSkip && <>
+    <button type="button" className="button-secondary" aria-label={`Omitir esta fecha de ${row.label}`} onClick={() => skip(row, onSkip)}>{compactSkip ? "Omitir" : "Omitir esta fecha"}</button>
+    {onSkipAll && row.skipAll != null && row.skipAll > 1 && (
+      <button type="button" className="button-secondary" aria-label={`Omitir las ${row.skipAll} fechas atrasadas de ${row.label}`} onClick={() => skip(row, onSkipAll)}>Omitir las {row.skipAll}</button>
+    )}
+  </>;
   return (
     <section className="paper-section household-dues" aria-label={ariaLabel}>
       {/* Con algo atrasado, «Lo que viene» describía mal lo primero de la lista. */}
@@ -446,11 +472,11 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
                 <label className="field due-post-field">
                   <span className="sr-only">Monto de {row.label}</span>
                   <span className="input-affix">
-                    <b>S/</b>
+                    <b>{row.currencySymbol ?? "S/"}</b>
                     <input
                       inputMode="decimal"
                       value={drafts[row.id] ?? row.amountDraft}
-                      onChange={(event) => { setDrafts((current) => ({ ...current, [row.id]: event.target.value })); setErrors((current) => { const next = { ...current }; delete next[row.id]; return next; }); }}
+                      onChange={(event) => { setDrafts((current) => ({ ...current, [row.id]: event.target.value })); setErrors(drop(row.id)); setAsking(null); }}
                       placeholder="0.00"
                       aria-invalid={Boolean(errors[row.id])}
                     />
@@ -458,14 +484,19 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
                 </label>
                 {/* `button-secondary` y no `.chip`: un chip es un relleno rápido, y esto
                     escribe plata en el libro. El tamaño del control dice qué pesa. */}
-                <button type="button" className="button-secondary" onClick={() => {
-                  const failure = onPost(row.id, drafts[row.id] ?? row.amountDraft);
-                  if (failure) { setErrors((current) => ({ ...current, [row.id]: failure })); return; }
-                  setErrors((current) => { const next = { ...current }; delete next[row.id]; return next; });
-                  setDrafts((current) => { const next = { ...current }; delete next[row.id]; return next; });
-                }}>{postLabel}</button>
-                {skipButton(row)}
+                {!isAsking(row) && <>
+                  <button type="button" className="button-secondary" onClick={() => { if (row.leftAfter?.(drafts[row.id] ?? row.amountDraft)) setAsking(row.id); else post(row); }}>{postLabel}</button>
+                  {skipButton(row)}
+                </>}
                 {errors[row.id] && <small className="due-post-error" role="alert">{errors[row.id]}</small>}
+              </div>
+            )}
+            {/* Fuera de la fila de botones: en Inicio esa columna es angosta y la pregunta se encimaba con la fecha. */}
+            {isAsking(row) && (
+              <div className="due-partial" role="group" aria-label={`Lo que falta de ${row.label}`}>
+                <p>Es menos de lo previsto. ¿Queda algo por pagar?</p>
+                <button type="button" className="button-secondary" onClick={() => post(row, true)}>Sí, faltan {row.leftAfter?.(drafts[row.id] ?? row.amountDraft)}</button>
+                <button type="button" className="button-secondary" onClick={() => post(row)}>No, ya está</button>
               </div>
             )}
             {onSkip && !(onPost && row.postable) && (

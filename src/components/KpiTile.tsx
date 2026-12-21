@@ -86,7 +86,8 @@ export function ProgressRing({ percent, size = 46, color = "var(--color-accent-p
         strokeLinecap="round"
         transform={`rotate(-90 ${size / 2} ${size / 2})`}
       />
-      <text className="ring-text" x="50%" y="50%" textAnchor="middle" dominantBaseline="central">{p}%</text>
+      {/* «100%» tocaba el anillo: con tres cifras la letra baja un paso. */}
+      <text className={`ring-text ${p >= 100 ? "is-full" : ""}`.trim()} x="50%" y="50%" textAnchor="middle" dominantBaseline="central">{p}%</text>
     </svg>
   );
 }

@@ -544,6 +544,10 @@ export interface RecurringRule extends Versioned {
    *  gasto registrado o esta marca— y mientras no la tenga se avisa como
    *  atrasada. Opcional y aditivo: `SCHEMA_VERSION` no cambia. */
   skippedDates?: string[];
+  /** Fechas pagadas EN PARTES: el pago atado a ellas no las cierra hasta
+   *  completar el monto. Pagar S/ 750 de un alquiler de S/ 1,500 lo daba por
+   *  pagado y la otra mitad desaparecía de lo pendiente. Opcional y aditivo. */
+  partialDates?: string[];
   /** El monto es una estimación, no una cifra exacta: la luz y el agua «tienen
    *  una fecha pero no vienen igual». La partida se muestra con «~» y la cifra
    *  real la pone el recibo. Opcional y aditivo. */

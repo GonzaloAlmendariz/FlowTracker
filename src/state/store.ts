@@ -7,7 +7,7 @@
 
 import { refreshHouseholdLabels } from "../data/householdLabels";
 import { deviceOwnerId } from "../data/ownership";
-import { houseCycle } from "../data/houseCycle";
+import { houseCycle, memberCuotasMinor } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
   demoDocument,
@@ -43,6 +43,7 @@ import {
   type SavingsGoal,
   type Split
 } from "../data/model";
+import { dueAmountOf } from "../data/selectors";
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { devolucionesConSuGasto } from "./storeRules";
@@ -58,8 +59,10 @@ import {
   HOUSEHOLD_ADVANCE_GROUP_ID,
   accountInUse,
   categoryInUse,
+  clearPlanAmounts,
   mergeCategoryDoc,
   dependientesVivos,
+  editRecurringRule,
   goalBackingIntegrityError,
   goalReturnPlan,
   householdAdvanceCategory,
@@ -384,8 +387,7 @@ export class FlowStore {
     for (let step = 0; step < count; step += 1) {
       const view = houseCycle(sharedDoc, cycle, members, fromDate, currency);
       const mine = view.members.find((member) => member.profileId === active.id);
-      const cuotas = view.partidas.filter((partida) => partida.kind === "cuota" && partida.included).reduce((total, partida) => total + partida.plannedMinor, 0);
-      out.push({ cycle, shareMinor: mine?.shareMinor ?? 0, cuotasMinor: cuotas });
+      out.push({ cycle, shareMinor: mine?.shareMinor ?? 0, cuotasMinor: memberCuotasMinor(view, active.id, members) });
       cycle = financialMonthKeyOf(addDays(view.range.endDate, 1), startDay);
     }
     return out;
@@ -992,12 +994,14 @@ export class FlowStore {
    *  `recurringRuleId` on the movement is what stops the same date being proposed twice.
    *  `amountMinor` overrides the rule's when the real bill came in different, which is
    *  the ordinary case for water and electricity. */
-  postRecurrence(input: { ruleId: string; date: string; amountMinor?: Minor }): boolean {
+  /** `partial`: es sólo una parte y el resto queda pendiente en la misma fecha. */
+  postRecurrence(input: { ruleId: string; date: string; amountMinor?: Minor; partial?: boolean }): boolean {
     const doc = this.snapshot.document;
     const rule = doc.recurringRules.find((candidate) => candidate.id === input.ruleId && candidate.deletedAt == null);
     if (!rule) return this.reject("Esa regla ya no existe.");
-    const amountMinor = input.amountMinor ?? rule.amountMinor;
-    if (doc.movements.some((m) => (m.kind === "expense" || m.kind === "income") && m.recurringRuleId === rule.id && m.date === input.date && m.deletedAt == null)) {
+    const inParts = (rule.partialDates ?? []).includes(input.date);
+    const amountMinor = input.amountMinor ?? dueAmountOf(doc, rule)(input.date);
+    if (!inParts && doc.movements.some((m) => (m.kind === "expense" || m.kind === "income") && m.recurringRuleId === rule.id && m.date === input.date && m.deletedAt == null)) {
       return this.reject("Ese vencimiento ya está registrado.");
     }
 
@@ -1039,19 +1043,39 @@ export class FlowStore {
     const check = validateMovement(movement, doc);
     if (!check.ok) return this.reject(check.errors[0]);
     const t = now();
-    return this.commit({ ...doc, movements: [{ ...movement, id: uid("mov"), createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements] });
+    /* El pago de un fijo en una fecha es UN hecho: si los dos lo confirman a la
+       vez, cada uno en su teléfono, es el mismo gasto y no dos. Dos PARTES del
+       mismo pago sí son dos, y con el mismo id una se comería a la otra. */
+    const fijo = `mov-${rule.id}-${input.date}`;
+    const id = input.partial || inParts || doc.movements.some((m) => m.id === fijo) ? uid("mov") : fijo;
+    /* Una parte abre la fecha; decir «ya está completo» con menos de lo que falta la cierra. */
+    const add = (list: readonly string[] | undefined) => [...new Set([...(list ?? []), input.date])].sort();
+    const parts = input.partial && !inParts ? { partialDates: add(rule.partialDates) }
+      : inParts && !input.partial && amountMinor < dueAmountOf(doc, rule)(input.date) ? { skippedDates: add(rule.skippedDates) } : undefined;
+    return this.commit({
+      ...doc,
+      movements: [{ ...movement, id, createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements],
+      ...(parts ? { recurringRules: doc.recurringRules.map((candidate) => (candidate.id === rule.id ? { ...candidate, ...parts, updatedAt: t } : candidate)) } : {})
+    });
   }
 
   /* Dar por cerrada una fecha de un gasto fijo SIN registrar gasto: «este mes
      no tocaba», o se pagó por fuera. Sin esto la única forma de callar un
      aviso de atraso era inventar un gasto, y el aviso ya no se apaga solo. */
   skipRecurrence(input: { ruleId: string; date: string }): boolean {
+    return this.skipRecurrences({ ruleId: input.ruleId, dates: [input.date] });
+  }
+
+  /** Varias fechas atrasadas de un fijo, de una vez y con un solo Deshacer: tras
+   *  un mes sin abrir la app, un fijo semanal pedía omitir cuatro veces. */
+  skipRecurrences(input: { ruleId: string; dates: readonly string[] }): boolean {
     const doc = this.snapshot.document;
     const rule = doc.recurringRules.find((candidate) => candidate.id === input.ruleId && candidate.deletedAt == null);
     if (!rule) return this.reject("Esa regla ya no existe.");
-    if (!isValidISODate(input.date)) return this.reject("Esa fecha no es válida.");
-    if ((rule.skippedDates ?? []).includes(input.date)) return this.reject("Esa fecha ya estaba omitida.");
-    const skippedDates = [...(rule.skippedDates ?? []), input.date].sort();
+    if (input.dates.length === 0 || !input.dates.every((date) => isValidISODate(date))) return this.reject("Esa fecha no es válida.");
+    const nuevas = input.dates.filter((date) => !(rule.skippedDates ?? []).includes(date));
+    if (nuevas.length === 0) return this.reject("Esa fecha ya estaba omitida.");
+    const skippedDates = [...new Set([...(rule.skippedDates ?? []), ...nuevas])].sort();
     return this.commit({ ...doc, recurringRules: doc.recurringRules.map((r) => (r.id === rule.id ? { ...r, skippedDates, updatedAt: now() } : r)) });
   }
 
@@ -2654,6 +2678,11 @@ export class FlowStore {
     return this.commit({ ...doc, categoryGroups: [...doc.categoryGroups, created] });
   }
 
+  /** «Empezar de cero» en Plan: todos los montos a nada, un solo Deshacer. */
+  resetPlanAmounts(): boolean {
+    return this.commit(clearPlanAmounts(this.snapshot.document, now()));
+  }
+
   // Tombstone a group; its categories keep their groupId (they surface as ungrouped).
   removeCategoryGroup(id: string): boolean {
     const doc = this.snapshot.document;
@@ -2691,7 +2720,7 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const t = now();
     if (rule.id && doc.recurringRules.some((r) => r.id === rule.id)) {
-      return this.commit({ ...doc, recurringRules: doc.recurringRules.map((r) => (r.id === rule.id ? { ...r, ...rule, label: rule.label.trim(), updatedAt: t } : r)) });
+      return this.commit(editRecurringRule(doc, rule.id, { ...rule, label: rule.label.trim() }, t, todayISO()));
     }
     const created: RecurringRule = {
       id: rule.id ?? uid("rule"),
