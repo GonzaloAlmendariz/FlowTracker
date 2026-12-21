@@ -444,11 +444,12 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   /* U8.9: con algo escrito no se descarta sin preguntar. Vale para todas las
      salidas: tocar fuera, arrastrar, la ✕ y Escape. Un Escape sobre la pregunta
      la cierra y deja el formulario como estaba. */
-  const sePerderiaAlgo = initialMovement
+  // Se mira al cerrar, no al dibujar: la huella inicial se guarda después del dibujo.
+  const sePerderiaAlgo = () => initialMovement
     ? huella !== huellaInicial.current
     : hayAlgoEscrito(null, { description, amount }) || tags.trim() !== "" || pendingFiles.length > 0 || categorySplits.length > 0;
   const pedirCierre = () => {
-    if (sePerderiaAlgo) setConfirmandoDescartar(true);
+    if (sePerderiaAlgo()) setConfirmandoDescartar(true);
     else alCerrar.current();
   };
   pedirCierreRef.current = () => { if (confirmandoDescartar) setConfirmandoDescartar(false); else pedirCierre(); };
@@ -476,7 +477,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       const dy = ultimo.y - inicio.y;
       const velocidad = (ultimo.y - previo.y) / Math.max(1, ultimo.t - previo.t);
       if (dy > 110 || (dy > 24 && velocidad > 0.6)) {
-        if (sePerderiaAlgo) hoja.style.setProperty("--drag-y", "0px");
+        if (sePerderiaAlgo()) hoja.style.setProperty("--drag-y", "0px");
         pedirCierre();
         return;
       }
