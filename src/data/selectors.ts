@@ -1502,6 +1502,50 @@ export const loanReading = (doc: ProfileDocument, loanId: string, today = todayI
   };
 };
 
+/** Lo que ya se adelantó de la cuota que vence en `nextDue`. Lo pagado después
+ *  del último vencimiento es esta cuota antes de su fecha o la anterior tarde: si
+ *  la anterior no se había pagado y el pago cae más cerca de ella, es de ella.
+ *  Sin eso, pagar el 16 la cuota del 15 borraba la del mes siguiente. */
+const loanPaidAhead = (doc: ProfileDocument, loan: Loan, nextDue: string, today: string): Minor => {
+  const dueBefore = (due: string) => dayInMonthOf(addMonths(due, -1), loan.dueDay);
+  const previousDue = dueBefore(nextDue);
+  const paid = (after: string, until: string, only: (date: string) => boolean = () => true) => paymentsToLoan(doc, loan.id)
+    .filter((payment) => compareISO(payment.date, after) > 0 && compareISO(payment.date, until) <= 0 && only(payment.date))
+    .reduce((sum, payment) => sum + payment.amountMinor, 0);
+  const recent = paid(previousDue, today);
+  if (recent === 0 || compareISO(previousDue, loan.openingAsOf) <= 0) return recent;
+  const owed = Math.max(0, loan.installmentMinor - paid(dueBefore(previousDue), previousDue));
+  const late = paid(previousDue, today, (date) => daysBetween(previousDue, date) < daysBetween(date, nextDue));
+  return recent - Math.min(owed, late);
+};
+
+/** Lo que un préstamo pide en un ciclo: lo ya pagado en él (hasta la cuota) más
+ *  las cuotas que faltan, hasta que la deuda se acaba. Con interés si se declaró
+ *  la tasa, igual que `loanReading`. */
+export const loanDuesInRange = (doc: ProfileDocument, loanId: string, range: { startDate: string; endDate: string }, today = todayISO()): Minor => {
+  const loan = loanById(doc, loanId);
+  if (!loan || loan.installmentMinor <= 0) return 0;
+  const paidIn = (from: string, to: string) => paymentsToLoan(doc, loanId)
+    .filter((payment) => compareISO(payment.date, from) >= 0 && compareISO(payment.date, to) <= 0)
+    .reduce((sum, payment) => sum + payment.amountMinor, 0);
+  let total = compareISO(range.startDate, today) > 0 ? 0
+    : Math.min(loan.installmentMinor, paidIn(range.startDate, compareISO(today, range.endDate) < 0 ? today : range.endDate));
+  const firstDue = nextLoanDueDate(doc, loanId, today);
+  if (!firstDue) return total;
+  const monthlyRate = loan.annualRatePercent != null && loan.annualRatePercent > 0 ? monthlyRateFromAnnual(loan.annualRatePercent) : 0;
+  let running = loanBalance(doc, loanId, today);
+  const ahead = loanPaidAhead(doc, loan, firstDue, today);
+  for (let index = 0; index < 1200 && running > 0; index += 1) {
+    const due = dayInMonthOf(addMonths(firstDue, index), loan.dueDay);
+    if (compareISO(due, range.endDate) > 0) break;
+    if (index > 0) running += Math.round(running * monthlyRate);
+    const pending = Math.min(running, Math.max(0, loan.installmentMinor - (index === 0 ? ahead : 0)));
+    if (compareISO(due, range.startDate) >= 0) total += pending;
+    running -= pending;
+  }
+  return total;
+};
+
 // ---- receivables ("me lo deben") -----------------------------------------------
 
 // A reimbursable expense you fronted for someone else. It left your account, so it is
@@ -2722,7 +2766,10 @@ export interface UpcomingDue {
   ruleId: string;
   label: string;
   dueOn: string;
+  /** Lo que falta por pagar: menos que el fijo si ya se pagó una parte. */
   amountMinor: Minor;
+  /** Lo ya pagado de esta fecha, si va en partes. */
+  paidMinor?: Minor;
   daysAway: number; // negative when the date already passed
   overdue: boolean; // past its date and nothing recorded against it
   /** Cuántas fechas de esta regla pasaron sin confirmarse, contando ésta. */
@@ -2733,7 +2780,7 @@ export interface UpcomingDue {
  * Sin tope, una regla antigua que nunca se registró desde la app llenaría la
  * lista de meses que ya nadie puede arreglar; con el de antes (14 días) un
  * pago atrasado dejaba de avisarse justo cuando más importaba. */
-const DUES_LOOKBACK_DAYS = 62;
+export const DUES_LOOKBACK_DAYS = 62;
 
 // What the house has coming up, and what already passed without anybody recording it.
 // Built on `RecurringRule`, which is the expectation layer and posts nothing on its own:
@@ -2787,14 +2834,15 @@ export const upcomingDues = (
        fijo que aún espera su fecha, no puede estar «atrasado». Sin esto la
        fecha de inicio hacía de vencimiento y aparecía «Internet quedó sin
        registrar (vencía el 25 set.)» (2026-09-26). */
-    if (rule.cadence === "monthly" && rule.dueDay == null) continue;
+    if (isUndatedRule(rule)) continue;
     const dates = recurringOccurrenceDates(rule, horizon).filter((date) => compareISO(date, floor) >= 0);
     const confirmed = confirmedRecurrenceDates(doc, rule, dates, graceDays);
     const missed = dates.filter((date) => compareISO(date, today) < 0 && !confirmed.has(date));
     const dueOn = missed[0] ?? dates.find((date) => compareISO(date, today) >= 0 && !confirmed.has(date));
     if (!dueOn) continue;
     const daysAway = Math.round((localNoon(dueOn).getTime() - localNoon(today).getTime()) / 86_400_000);
-    out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: rule.amountMinor, daysAway, overdue: daysAway < 0, missedCount: missed.length });
+    const part = partialPayments(doc, rule).get(dueOn);
+    out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: part?.leftMinor ?? rule.amountMinor, ...(part?.paidMinor ? { paidMinor: part.paidMinor } : {}), daysAway, overdue: daysAway < 0, missedCount: missed.length });
   }
   return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));
 };
@@ -2806,7 +2854,22 @@ export const upcomingDues = (
  *  de lo que sólo se omitió: omitir no es pagar. */
 export interface RuleNextStatus { primera?: string; estado: "pendiente" | "registrada" | "omitida"; next?: string }
 const nextRuleOccurrence = (rule: RecurringRule, from: string): string | undefined =>
-  recurringOccurrenceDates(rule, `${Number(from.slice(0, 4)) + 1}${from.slice(4)}`).find((date) => compareISO(date, from) >= 0);
+  isUndatedRule(rule) ? undefined : recurringOccurrenceDates(rule, addMonths(from, 12)).find((date) => compareISO(date, from) >= 0);
+
+/** Un fijo mensual sin día: se reparte en el mes, no vence. Leer su fecha de
+ *  inicio como vencimiento le inventaba una «Próxima» en Plan › Fijos. */
+export const isUndatedRule = (rule: Pick<RecurringRule, "cadence" | "dueDay">): boolean =>
+  rule.cadence === "monthly" && rule.dueDay == null;
+
+/** ¿Este fijo ya terminó? Con fecha, cuando no le queda ninguna por delante (la
+ *  última cuota del 5 no espera al 31 para dejar de sumar); sin día, cuando
+ *  pasó su fecha de fin. */
+export const ruleHasEnded = (rule: RecurringRule, today = todayISO()): boolean => {
+  if (rule.endDate == null) return false;
+  if (isUndatedRule(rule) || compareISO(rule.endDate, today) < 0) return compareISO(rule.endDate, today) < 0;
+  const from = compareISO(rule.startDate, today) > 0 ? rule.startDate : today;
+  return !recurringOccurrenceDates(rule, rule.endDate).some((date) => compareISO(date, from) >= 0);
+};
 export const ruleNextStatus = (doc: ProfileDocument, rule: RecurringRule, today = todayISO(), graceDays = 3): RuleNextStatus => {
   const primera = nextRuleOccurrence(rule, today);
   if (!primera) return { estado: "pendiente" };
@@ -2815,9 +2878,52 @@ export const ruleNextStatus = (doc: ProfileDocument, rule: RecurringRule, today 
   if (!dates.includes(primera)) dates.push(primera);
   const confirmed = confirmedRecurrenceDates(doc, rule, dates, graceDays);
   if (!confirmed.has(primera)) return { primera, estado: "pendiente", next: primera };
-  const omitida = (rule.skippedDates ?? []).some((date) => date === primera || (rule.cadence !== "weekly" && date.slice(0, 7) === primera.slice(0, 7)));
+  const omitida = skippedBy(rule)(primera);
   return { primera, estado: omitida ? "omitida" : "registrada", next: nextRuleOccurrence(rule, addDays(primera, 1)) };
 };
+
+/** En qué va un fijo hoy, para las listas que sólo lo nombran. */
+export interface RuleState {
+  kind: "atrasado" | "pendiente" | "pagado" | "omitido" | "sin-dia" | "terminado"; date?: string; next?: string;
+  /** Lo que falta de esa fecha, si ya se pagó una parte. */
+  leftMinor?: Minor;
+}
+export const ruleState = (doc: ProfileDocument, rule: RecurringRule, today = todayISO()): RuleState => {
+  const parts = partialPayments(doc, rule);
+  const left = (date?: string) => { const part = date ? parts.get(date) : undefined; return part?.paidMinor ? { leftMinor: part.leftMinor } : {}; };
+  if (!isUndatedRule(rule)) {
+    const floor = addDays(today, -DUES_LOOKBACK_DAYS);
+    const dates = recurringOccurrenceDates(rule, addDays(today, -1)).filter((date) => compareISO(date, floor) >= 0);
+    const confirmed = confirmedRecurrenceDates(doc, rule, dates);
+    const missed = dates.find((date) => !confirmed.has(date));
+    if (missed) return { kind: "atrasado", date: missed, ...left(missed) };
+  }
+  if (ruleHasEnded(rule, today)) return { kind: "terminado", date: rule.endDate };
+  if (isUndatedRule(rule)) return { kind: "sin-dia" };
+  const { primera, estado, next } = ruleNextStatus(doc, rule, today);
+  if (estado === "pendiente") {
+    /* El 22, con el alquiler del 5 pagado, decir «Vence el 5 nov.» no contestaba
+       si el de este ciclo ya salió. Si lo que sigue es de otro ciclo, manda lo
+       que pasó en éste. */
+    const month = financialMonthRange(financialMonthKeyOf(today, doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1);
+    if (next && compareISO(next, month.endDate) > 0) {
+      const last = recurringOccurrenceDates(rule, today).filter((date) => compareISO(date, month.startDate) >= 0).at(-1);
+      const met = last ? recurrenceMatches(doc, rule, [last]).get(last) : undefined;
+      if (last && met) return { kind: "skipped" in met ? "omitido" : "pagado", date: last, next };
+    }
+    return { kind: "pendiente", date: next, ...left(next) };
+  }
+  return { kind: estado === "omitida" ? "omitido" : "pagado", date: primera, next };
+};
+
+const STATE_ORDER: Record<RuleState["kind"], number> = { atrasado: 0, pendiente: 1, pagado: 2, omitido: 2, "sin-dia": 3, terminado: 4 };
+/** Los fijos en el orden en que piden algo: lo atrasado, lo que vence, lo ya
+ *  pagado, lo que no tiene día y lo terminado. */
+export const rulesByState = (doc: ProfileDocument, rules: readonly RecurringRule[], today = todayISO()): { rule: RecurringRule; state: RuleState }[] =>
+  rules.map((rule) => ({ rule, state: ruleState(doc, rule, today) }))
+    .sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind]
+      || compareISO(a.state.next ?? a.state.date ?? "", b.state.next ?? b.state.date ?? "")
+      || a.rule.label.localeCompare(b.rule.label, "es"));
 
 /** Las fechas de fijos (gastos e ingresos) que quedaron sin confirmar antes de
  *  `today`, con la misma vara y la misma ventana que `upcomingDues`. Al volver
@@ -2828,7 +2934,7 @@ export const missedDuesBefore = (doc: ProfileDocument, today = todayISO(), grace
   const floor = addDays(today, -DUES_LOOKBACK_DAYS);
   const out: MissedDue[] = [];
   for (const rule of (doc.recurringRules ?? []).filter(isLive)) {
-    if (rule.cadence === "monthly" && rule.dueDay == null) continue;
+    if (isUndatedRule(rule)) continue;
     const dates = recurringOccurrenceDates(rule, addDays(today, -1)).filter((date) => compareISO(date, floor) >= 0 && compareISO(date, today) < 0);
     const confirmed = confirmedRecurrenceDates(doc, rule, dates, graceDays);
     const missed = dates.filter((date) => !confirmed.has(date));
@@ -2947,29 +3053,181 @@ const EARLY_CONFIRMATION_DAYS = 10;
  *
  * Cada movimiento confirma UNA sola fecha. Con el ciclo empezando cerca del día
  * de pago, las ventanas de dos meses seguidos se tocan, y sin esa regla el mismo
- * sueldo daba por cobrados dos meses. */
-export const confirmedRecurrenceDates = (
+ * sueldo daba por cobrados dos meses.
+ *
+ * Y confirma UN solo fijo. Dos suscripciones del mismo monto y la misma
+ * categoría se daban las dos por pagadas con un solo cargo: lo que ya está
+ * atado a otro fijo no sirve de prueba para éste, y lo que está suelto se
+ * reparte entre los fijos que lo podrían reclamar, primero el que mejor calza
+ * y luego el de fecha más cercana. */
+export type RecurrenceMatch = { movementId: string; /** 3 atado, 2 mismo concepto y monto, 1 sólo monto y fecha. */ rank: number } | { skipped: true };
+const matchDates = (
   doc: ProfileDocument,
   rule: RecurringRule,
   dates: readonly string[],
   graceDays = 3
-): Set<string> => {
-  const startDay = doc.preferences.startDayOfMonth ?? 1;
-  const skipped = new Set(rule.skippedDates ?? []);
-  /* Una regla mensual o anual tiene una sola fecha por mes: una omisión
-     guardada con otra fecha del mismo mes (la que daba el calendario viejo,
-     que corría el día 31 al 30) sigue siendo la omisión de ese mes. */
-  const skippedMonths = new Set(rule.cadence === "weekly" ? [] : [...skipped].map((date) => date.slice(0, 7)));
+): Map<string, RecurrenceMatch> => {
+  const isSkipped = skippedBy(rule);
   /* Sólo los movimientos cerca de las fechas que se preguntan: una ventana nunca
      pasa de un ciclo más diez días. Recorrer TODO el libro por cada regla —y cada
      pantalla pregunta por todas— costaba ~18 ms por llamada con 5 000 movimientos. */
   const sorted = [...dates].sort(compareISO);
   const from = sorted.length ? addDays(sorted[0]!, -45) : "";
   const to = sorted.length ? addDays(sorted.at(-1)!, 45) : "";
+  const siblings = (doc.recurringRules ?? []).filter((other) => isLive(other) && other.type === rule.type && other.id !== rule.id);
+  const siblingIds = new Set(siblings.map((other) => other.id));
   const candidates = (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
-    .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
+    .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0)
+    .filter((m) => m.recurringRuleId == null || !siblingIds.has(m.recurringRuleId));
   const claimed = new Set<string>();
-  const out = new Set<string>();
+  const out = new Map<string, RecurrenceMatch>();
+  const rankFor = confirmationRank(doc, rule, graceDays);
+  const distance = (m: Movement, dueOn: string) => Math.abs(daysBetween(dueOn, m.date));
+  /* Un pago ATADO a este fijo que llegó fuera de la ventana de su fecha (el
+     alquiler de marzo pagado el 26 de abril, con el de abril ya pagado) no
+     probaba nada: la fecha volvía como atrasada. Si no le toca a ninguna otra
+     fecha, salda la más antigua que falte antes de él. */
+  const settleLate = (taken: ReadonlySet<string> = new Set()) => {
+    if (sorted.every((dueOn) => out.has(dueOn))) return out;
+    const until = addDays(sorted.at(-1)!, DUES_LOOKBACK_DAYS);
+    const late = (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
+      .filter((m) => m.recurringRuleId === rule.id && !claimed.has(m.id) && compareISO(m.date, from) >= 0 && compareISO(m.date, until) <= 0)
+      .sort((a, b) => compareISO(a.date, b.date));
+    if (late.length === 0 || isUndatedRule(rule)) return out;
+    const asked = new Set(sorted);
+    const others = new Set(recurringOccurrenceDates(rule, addDays(late.at(-1)!.date, 45)).filter((date) => !asked.has(date) && !taken.has(date) && !isSkipped(date)));
+    for (const m of late) {
+      const own = [...others].find((dueOn) => rankFor(m, dueOn) > 0);
+      if (own) { others.delete(own); continue; }
+      const missed = sorted.find((dueOn) => !out.has(dueOn) && compareISO(dueOn, m.date) < 0);
+      if (missed) { claimed.add(m.id); out.set(missed, { movementId: m.id, rank: 3 }); }
+    }
+    return out;
+  };
+
+  /* Los fijos que compiten por un mismo movimiento suelto. Casi nunca hay: sólo
+     entonces se reparte en conjunto, con las fechas de todos. */
+  const loose = candidates.filter((m) => m.recurringRuleId !== rule.id && sorted.some((dueOn) => rankFor(m, dueOn) > 0));
+  const rivals = loose.length === 0 ? [] : siblings.map((other) => {
+    const rank = confirmationRank(doc, other, graceDays);
+    const omitted = skippedBy(other);
+    const own = isUndatedRule(other) ? [] : recurringOccurrenceDates(other, to).filter((date) => compareISO(date, from) >= 0 && !omitted(date));
+    return { id: other.id, rank, dates: own };
+  }).filter((other) => loose.some((m) => other.dates.some((dueOn) => other.rank(m, dueOn) > 0)));
+
+  for (const dueOn of sorted) if (isSkipped(dueOn)) out.set(dueOn, { skipped: true });
+  /* Con rivales, las otras fechas de esta misma regla también cuentan: si no, el
+     pago de otro mes quedaba libre y lo reclamaba quien no debía. */
+  const mine = [...new Set([...sorted, ...(rivals.length === 0 || isUndatedRule(rule) ? [] : recurringOccurrenceDates(rule, to).filter((date) => compareISO(date, from) >= 0))])]
+    .filter((dueOn) => !isSkipped(dueOn));
+  const pool = rivals.length === 0 ? candidates : (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
+    .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
+  const pairs = [{ id: rule.id, rank: rankFor, dates: mine }, ...rivals].flatMap((who) => who.dates.flatMap((dueOn) => pool.flatMap((m) => {
+    if (m.recurringRuleId != null && m.recurringRuleId !== who.id && (siblingIds.has(m.recurringRuleId) || m.recurringRuleId === rule.id)) return [];
+    const rank = who.rank(m, dueOn);
+    return rank > 0 ? [{ slot: `${who.id}|${dueOn}`, who: who.id, dueOn, movementId: m.id, rank, distance: distance(m, dueOn) }] : [];
+  })));
+  pairs.sort((a, b) => b.rank - a.rank || a.distance - b.distance || compareISO(a.dueOn, b.dueOn) || a.who.localeCompare(b.who) || a.movementId.localeCompare(b.movementId));
+  type Pair = (typeof pairs)[number];
+  const settled = new Map<string, Pair>();
+  const holder = new Map<string, Pair>();
+  const give = (pair: Pair) => { settled.set(pair.slot, pair); holder.set(pair.movementId, pair); };
+  for (const pair of pairs) if (!holder.has(pair.movementId) && !settled.has(pair.slot)) give(pair);
+  /* Repartir por cercanía puede gastar en una fecha flexible (el mes entero) el
+     único pago que servía para otra (la semana): con un pago por fecha, una
+     volvía como atrasada. La que quedó sin pago pide el suyo a quien pueda
+     tomar otro, y así ninguna fecha pagada se pierde. */
+  const bySlot = new Map<string, Pair[]>();
+  for (const pair of pairs) { const own = bySlot.get(pair.slot); if (own) own.push(pair); else bySlot.set(pair.slot, [pair]); }
+  const reseat = (slot: string, tried: Set<string>): boolean => {
+    for (const pair of bySlot.get(slot) ?? []) {
+      if (tried.has(pair.movementId)) continue;
+      tried.add(pair.movementId);
+      const current = holder.get(pair.movementId);
+      if (!current || reseat(current.slot, tried)) { give(pair); return true; }
+    }
+    return false;
+  };
+  for (const slot of bySlot.keys()) if (!settled.has(slot)) reseat(slot, new Set());
+
+  /* Lo atado que llegó tarde salda lo vencido antes que lo que aún no vence. */
+  for (const slot of [...bySlot.keys()].filter((key) => !settled.has(key)).sort()) {
+    const late = bySlot.get(slot)!.find((pair) => {
+      const current = holder.get(pair.movementId);
+      const paidOn = pool.find((m) => m.id === pair.movementId)!;
+      return paidOn.recurringRuleId === pair.who && current?.who === pair.who && compareISO(pair.dueOn, paidOn.date) < 0 && compareISO(current.dueOn, paidOn.date) > 0;
+    });
+    if (late) { settled.delete(holder.get(late.movementId)!.slot); give(late); }
+  }
+
+  for (const id of holder.keys()) claimed.add(id);
+  for (const dueOn of sorted) { const pair = settled.get(`${rule.id}|${dueOn}`); if (pair) out.set(dueOn, { movementId: pair.movementId, rank: pair.rank }); }
+  return settleLate(new Set(mine.filter((dueOn) => settled.has(`${rule.id}|${dueOn}`))));
+};
+
+export const recurrenceMatches = (doc: ProfileDocument, rule: RecurringRule, dates: readonly string[], graceDays = 3): Map<string, RecurrenceMatch> => {
+  const parts = partialPayments(doc, rule);
+  if (parts.size === 0) return matchDates(doc, rule, dates, graceDays);
+  /* Lo pagado en partes ya tiene fecha: no sirve de prueba para otra. */
+  const taken = new Set([...parts.values()].flatMap((part) => part.movementIds));
+  const out = matchDates({ ...doc, movements: doc.movements.filter((m) => !taken.has(m.id)) }, rule, dates.filter((date) => !parts.has(date)), graceDays);
+  const omitted = skippedBy(rule);
+  for (const date of dates) {
+    const part = parts.get(date);
+    if (!part) continue;
+    /* Omitir lo que falta después de pagar una parte es darla por completa. */
+    if (part.movementIds.length > 0 && (part.leftMinor === 0 || omitted(date))) out.set(date, { movementId: part.movementIds[0], rank: 3 });
+    else if (omitted(date)) out.set(date, { skipped: true });
+  }
+  return out;
+};
+
+/** Lo pagado y lo que falta de cada fecha que se está pagando en partes. */
+export interface PartialPayment { paidMinor: Minor; leftMinor: Minor; movementIds: string[] }
+export const partialPayments = (doc: ProfileDocument, rule: RecurringRule): Map<string, PartialPayment> => {
+  const out = new Map<string, PartialPayment>();
+  if (!rule.partialDates?.length || isUndatedRule(rule)) return out;
+  for (const date of rule.partialDates) out.set(date, { paidMinor: 0, leftMinor: rule.amountMinor, movementIds: [] });
+  const linked = liveMovements(doc).filter((m): m is ExpenseMovement | IncomeMovement => m.kind === rule.type && m.recurringRuleId === rule.id);
+  for (const m of linked) {
+    const nearest = recurringOccurrenceDates(rule, addDays(m.date, 45))
+      .reduce<string | undefined>((best, date) => (best == null || Math.abs(daysBetween(date, m.date)) < Math.abs(daysBetween(best, m.date)) ? date : best), undefined);
+    const part = nearest == null ? undefined : out.get(nearest);
+    if (!part) continue;
+    part.paidMinor += m.amountMinor;
+    part.leftMinor = Math.max(0, rule.amountMinor - part.paidMinor);
+    part.movementIds.push(m.id);
+  }
+  return out;
+};
+
+/** Lo que pide una fecha: el monto del fijo, o lo que falta si va en partes. */
+export const dueAmountOf = (doc: ProfileDocument, rule: RecurringRule) => {
+  const parts = partialPayments(doc, rule);
+  return (date: string): Minor => parts.get(date)?.leftMinor ?? rule.amountMinor;
+};
+
+export const confirmedRecurrenceDates = (
+  doc: ProfileDocument,
+  rule: RecurringRule,
+  dates: readonly string[],
+  graceDays = 3
+): Set<string> => new Set(recurrenceMatches(doc, rule, dates, graceDays).keys());
+
+/** Las fechas que alguien omitió a mano. Una regla mensual o anual tiene una sola
+ *  fecha por mes: una omisión guardada con otra fecha del mismo mes (la que daba
+ *  el calendario viejo, que corría el día 31 al 30, o la de antes de cambiar el
+ *  día de pago) sigue siendo la omisión de ese mes. */
+export const skippedBy = (rule: Pick<RecurringRule, "cadence" | "skippedDates">) => {
+  const skipped = new Set(rule.skippedDates ?? []);
+  const months = new Set(rule.cadence === "weekly" ? [] : [...skipped].map((date) => date.slice(0, 7)));
+  return (dueOn: string): boolean => skipped.has(dueOn) || months.has(dueOn.slice(0, 7));
+};
+
+/** Qué tan bien prueba un movimiento la fecha de una regla: 3 atado a ella,
+ *  2 mismo concepto y monto, 1 mismo monto cerca de la fecha, 0 nada. */
+const confirmationRank = (doc: ProfileDocument, rule: RecurringRule, graceDays: number) => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
   /* Un fijo que «varía» (la luz, el agua) casi nunca llega por el monto
      previsto: exigir el exacto lo dejaba atrasado para siempre y la
      proyección lo restaba otra vez. Se acepta ±20 %, la misma vara que el
@@ -2985,8 +3243,10 @@ export const confirmedRecurrenceDates = (
   const sameConcept = (m: ExpenseMovement | IncomeMovement): boolean => m.kind === "expense"
     ? montoParecido(m.amountMinor) && Boolean(rule.categoryId) && m.categoryId === rule.categoryId
     : (montoParecido(m.amountMinor) || ingresoParecido(m.amountMinor)) && Boolean(rule.sourceId) && m.sourceId === rule.sourceId;
-  for (const dueOn of sorted) {
-    if (skipped.has(dueOn) || skippedMonths.has(dueOn.slice(0, 7))) { out.add(dueOn); continue; }
+  const windows = new Map<string, { near: { startDate: string; endDate: string }; window: { startDate: string; endDate: string } }>();
+  const windowsOf = (dueOn: string) => {
+    const known = windows.get(dueOn);
+    if (known) return known;
     const near = { startDate: addDays(dueOn, -graceDays), endDate: addDays(dueOn, graceDays) };
     let window = near;
     if (rule.cadence !== "weekly") {
@@ -2997,23 +3257,21 @@ export const confirmedRecurrenceDates = (
         endDate: compareISO(near.endDate, cycle.endDate) > 0 ? near.endDate : cycle.endDate
       };
     }
-    const rank = (m: ExpenseMovement | IncomeMovement): number => {
-      if (claimed.has(m.id)) return 0;
-      if (isWithinRange(m.date, window) && m.recurringRuleId === rule.id) return 3;
-      if (isWithinRange(m.date, window) && sameConcept(m)) return 2;
-      if (isWithinRange(m.date, near) && m.amountMinor === rule.amountMinor) return 1;
-      return 0;
-    };
-    const distance = (m: Movement) => Math.abs(localNoon(m.date).getTime() - localNoon(dueOn).getTime());
-    let best: (ExpenseMovement | IncomeMovement) | undefined;
-    let bestRank = 0;
-    for (const m of candidates) {
-      const r = rank(m);
-      if (r > bestRank || (r > 0 && r === bestRank && best && distance(m) < distance(best))) { best = m; bestRank = r; }
-    }
-    if (best) { claimed.add(best.id); out.add(dueOn); }
-  }
-  return out;
+    const made = { near, window };
+    windows.set(dueOn, made);
+    return made;
+  };
+  return (m: ExpenseMovement | IncomeMovement, dueOn: string): number => {
+    const { near, window } = windowsOf(dueOn);
+    if (isWithinRange(m.date, window) && m.recurringRuleId === rule.id) return 3;
+    if (isWithinRange(m.date, window) && sameConcept(m)) return 2;
+    if (isWithinRange(m.date, near) && m.amountMinor === rule.amountMinor) return 1;
+    /* Atado y pagado hasta quince días tarde: le toca a la fecha que venció, no
+       a la que viene, si esa fecha no tiene mejor prueba. El del 5 pagado el
+       19, con el ciclo desde el 15, contaba como el del mes siguiente. */
+    if (rule.cadence !== "weekly" && m.recurringRuleId === rule.id && compareISO(m.date, dueOn) > 0 && compareISO(m.date, addDays(dueOn, 15)) <= 0) return 1;
+    return 0;
+  };
 };
 
 // Still-owed totals per currency. Informational: a receivable is NOT added to net
@@ -3180,7 +3438,9 @@ export const goalProgress = (doc: ProfileDocument, goalId: string): GoalProgress
   const target = goal.targetMode === "monthsOfExpenses" && goal.monthsOfExpenses
     ? (goal.monthsOfExpenses * (averageMonthlyExpense(doc)[goal.currency] ?? 0))
     : goal.targetAmountMinor;
-  const percent = target > 0 ? Math.round((reserved / target) * 100) : 0;
+  /* 100 % es llegar: con S/ 996 de S/ 1,000 el redondeo daba la meta por completa. */
+  const exact = target > 0 ? Math.round((reserved / target) * 100) : 0;
+  const percent = reserved < target ? Math.min(99, exact) : exact;
   return { reservedMinor: reserved, targetMinor: target, percent, currency: goal.currency };
 };
 
@@ -4099,6 +4359,16 @@ export const monthlyGoalFunding = (
 // Pace is an arithmetic comparison, not a return forecast: the recent value is
 // explicit net funding averaged over the last N financial months; the required
 // value is today's remaining target divided by calendar months to the saved date.
+// A goal younger than the sample is averaged over the months it has existed: S/ 300
+// in its first month read as "S/ 100 al mes" and called a goal on track slow.
+const monthsSinceFirstFunding = (doc: ProfileDocument, goalId: string, today: string): number => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const dates = [
+    ...doc.savingsAllocations.filter((item) => isLive(item) && item.goalId === goalId).map((item) => item.date),
+    ...liveMovements(doc).filter((m) => m.kind === "transfer" && legIs(m.to, "savings", goalId, doc)).map((m) => m.date)
+  ].filter((date) => compareISO(date, today) <= 0).sort(compareISO);
+  return dates[0] ? monthsBetweenKeys(financialMonthKeyOf(dates[0], startDay), financialMonthKeyOf(today, startDay)) + 1 : Number.POSITIVE_INFINITY;
+};
 export const goalFundingPace = (
   doc: ProfileDocument,
   today = todayISO(),
@@ -4106,12 +4376,12 @@ export const goalFundingPace = (
   sampleMonths = 3
 ): GoalFundingPacePoint[] => {
   const anchorMonth = financialMonthKeyOf(today, doc.preferences.startDayOfMonth ?? 1);
-  const sample = Math.max(1, sampleMonths);
   return doc.savingsGoals
     .filter((goal) => isLive(goal) && goal.currency === currency && Boolean(goal.targetDate))
     .flatMap((goal) => {
       const progress = goalProgress(doc, goal.id);
       if (!progress || !goal.targetDate || progress.targetMinor <= 0) return [];
+      const sample = Math.max(1, Math.min(sampleMonths, monthsSinceFirstFunding(doc, goal.id, today)));
       let netFundingMinor = 0;
       for (let index = sample - 1; index >= 0; index--) {
         const month = monthKeyOf(addMonths(`${anchorMonth}-01`, -index));
@@ -4793,8 +5063,8 @@ export const knownCashForecast = (
     }
   }
 
-  // Loan installments: dated, agreed, and not optional. What was already paid since
-  // the previous due date is this installment paid early, not an extra payment.
+  // Loan installments: dated, agreed, and not optional. What was paid ahead of the next
+  // due date is this installment paid early, not an extra payment.
   for (const loan of (doc.loans ?? []).filter(isLive)) {
     if (loan.currency !== currency || loan.installmentMinor <= 0) continue;
     let remaining = loanBalance(doc, loan.id, fromDate);
@@ -4804,13 +5074,7 @@ export const knownCashForecast = (
       const due = dayInMonthOf(addMonths(firstDue, index), loan.dueDay);
       if (compareISO(due, toDate) > 0) break;
       let amountMinor = Math.min(loan.installmentMinor, remaining);
-      if (index === 0) {
-        const previousDue = dayInMonthOf(addMonths(due, -1), loan.dueDay);
-        const paidAhead = paymentsToLoan(doc, loan.id)
-          .filter((payment) => compareISO(payment.date, previousDue) > 0 && compareISO(payment.date, fromDate) <= 0)
-          .reduce((sum, payment) => sum + payment.amountMinor, 0);
-        amountMinor -= paidAhead;
-      }
+      if (index === 0) amountMinor -= loanPaidAhead(doc, loan, due, fromDate);
       if (amountMinor > 0) {
         events.push({ id: `loan:${loan.id}:${due}`, date: due, label: `Cuota ${loan.name}`, amountMinor, kind: "expense" });
         remaining -= amountMinor;
@@ -4823,13 +5087,14 @@ export const knownCashForecast = (
   // counting both would double-charge the same sol.
   const floor = addDays(fromDate, -DUES_LOOKBACK_DAYS);
   const lateIncomeFloor = addDays(fromDate, -LATE_INCOME_DAYS);
+  const confirming = new Set<string>();
   for (const rule of doc.recurringRules.filter(isLive)) {
     if (rule.amountMinor <= 0) continue;
     if (rule.type === "expense" && rule.paymentMethod === "credit") continue;
     /* Sin día no hay fecha que proyectar: una bolsa mensual se va gastando, no
        vence. Fecharla en su inicio acumulaba «atrasadas» hoy (D7), mientras
        `upcomingDues` ya la saltaba con la misma regla. */
-    if (rule.cadence === "monthly" && rule.dueDay == null) continue;
+    if (isUndatedRule(rule)) continue;
     // A rule has no currency of its own: it inherits the account it moves money
     // through. Without an account there is no cash line to project, and including it
     // in every currency made a soles rule show up as dollars.
@@ -4840,17 +5105,34 @@ export const knownCashForecast = (
        debiendo y entra hoy. Un ingreso atrasado sólo unos días: el sueldo que
        lleva semanas sin anotarse ya no es plata que venga. */
     const dates = recurringOccurrenceDates(rule, toDate).filter((date) => compareISO(date, floor) >= 0);
-    const confirmed = confirmedRecurrenceDates(doc, rule, dates);
+    const confirmed = recurrenceMatches(doc, rule, dates);
+    for (const match of confirmed.values()) if ("movementId" in match) confirming.add(match.movementId);
+    const amountOn = dueAmountOf(doc, rule);
     for (const date of dates) {
       if (confirmed.has(date)) continue;
       if (compareISO(date, fromDate) > 0) {
-        events.push({ id: `rule:${rule.id}:${date}`, date, label: rule.label, amountMinor: rule.amountMinor, kind: rule.type });
+        events.push({ id: `rule:${rule.id}:${date}`, date, label: rule.label, amountMinor: amountOn(date), kind: rule.type });
         continue;
       }
       if (rule.type === "income" && compareISO(date, lateIncomeFloor) < 0) continue;
       const overdue = compareISO(date, fromDate) < 0;
-      events.push({ id: `rule:${rule.id}:${date}`, date: fromDate, dueOn: date, overdue, label: rule.label, amountMinor: rule.amountMinor, kind: rule.type });
+      events.push({ id: `rule:${rule.id}:${date}`, date: fromDate, dueOn: date, overdue, label: rule.label, amountMinor: amountOn(date), kind: rule.type });
     }
+  }
+
+  /* Lo que ya está anotado con una fecha que todavía no llega. El saldo de hoy
+     no lo cuenta (aún no pasó) y su fijo ya está confirmado, así que sin esto
+     desaparecía: registrar hoy el alquiler que vence en cinco días subía lo
+     disponible en S/ 1,500 hasta el día del pago. De los ingresos, sólo el que
+     confirma un fijo: uno suelto que todavía no llega no se promete (estudio,
+     2026-10-03). Los pagos de tarjeta y de préstamo ya están arriba. */
+  for (const m of liveMovements(doc)) {
+    if (m.kind === "transfer" || compareISO(m.date, fromDate) <= 0 || compareISO(m.date, toDate) > 0) continue;
+    if (m.kind === "expense" ? m.paymentMethod !== "debit" || Boolean(m.refundOf) : !confirming.has(m.id)) continue;
+    const account = accountById(doc, m.accountId ?? "");
+    if (!account || !isLive(account) || account.currency !== currency || account.liquidity === "cts" || account.liquidity === "detracciones") continue;
+    const label = m.note?.trim() || (m.kind === "income" ? doc.incomeSources.find((source) => source.id === m.sourceId)?.name : doc.categories.find((category) => category.id === m.categoryId)?.name) || (m.kind === "income" ? "Ingreso" : "Gasto");
+    events.push({ id: `mov:${m.id}`, date: m.date, label, amountMinor: m.amountMinor, kind: m.kind });
   }
 
   events.sort((a, b) => compareISO(a.date, b.date) || a.label.localeCompare(b.label, "es"));
@@ -5023,7 +5305,9 @@ export interface RecurringMonthlySummary {
  * Una regla SIN cuenta no declara moneda; se cuenta en la del resumen, que es
  * lo mismo que hacía la vista, porque excluirla escondería una expectativa
  * declarada sólo por no haber elegido de dónde sale. */
-export const recurringMonthlySummary = (doc: ProfileDocument, rules: readonly RecurringRule[]): RecurringMonthlySummary => {
+export const recurringMonthlySummary = (doc: ProfileDocument, all: readonly RecurringRule[], today = todayISO()): RecurringMonthlySummary => {
+  // Lo que ya terminó no se paga más: sumarlo inflaba «Gastos fijos al mes».
+  const rules = all.filter((rule) => !ruleHasEnded(rule, today));
   const currency = summaryCurrencyOf(doc, rules);
   const counted = rules.filter((rule) => (recurringRuleCurrency(doc, rule) ?? currency) === currency);
   const perMonth = (rule: RecurringRule): Minor =>
@@ -5061,6 +5345,27 @@ export const categoryRuleFor = (doc: ProfileDocument, description: string, type:
     .filter((rule) => rule.deletedAt == null && rule.type === type && alive(rule.categoryId))
     .filter((rule) => { const needle = normalizeForMatch(rule.match); return needle.length > 0 && text.includes(needle); })
     .sort((a, b) => normalizeForMatch(b.match).length - normalizeForMatch(a.match).length)[0];
+};
+
+/** La categoría (o la fuente) que le toca a un fijo nuevo por su nombre: la
+ *  regla que él puso, la que se llama igual o la del último movimiento con ese
+ *  nombre. Vacío si nada lo dice: el formulario elegía la primera de la lista y
+ *  «Netflix» quedaba en Alquiler sin que nadie lo notara. */
+export const recurringTargetFor = (doc: ProfileDocument, label: string, type: RecurringRule["type"]): string => {
+  const options = (type === "expense" ? doc.categories : doc.incomeSources).filter((item) => isLive(item) && !item.archived);
+  if (options.length === 1) return options[0].id;
+  const name = normalizeForMatch(label);
+  if (!name) return "";
+  const byRule = categoryRuleFor(doc, label, type)?.categoryId;
+  if (byRule) return byRule;
+  const same = options.find((item) => normalizeForMatch(item.name) === name);
+  if (same) return same.id;
+  const last = liveMovements(doc)
+    .filter((m) => m.kind === type && normalizeForMatch(m.note ?? "") === name)
+    .sort((a, b) => compareISO(b.date, a.date))
+    .map((m) => (m.kind === "expense" ? m.categoryId : m.kind === "income" ? m.sourceId : undefined))
+    .find((id) => options.some((item) => item.id === id));
+  return last ?? "";
 };
 
 /* U8.5: la moneda en que se escribe el monto de una recurrente. Es la de la
