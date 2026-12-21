@@ -68,11 +68,11 @@ const monedaDe = (texto) => {
  *  recorte callado. */
 const texto = (valor, campo) => {
   if (valor == null) return undefined;
-  if (typeof valor !== "string" && typeof valor !== "number") throw fallo(400, "invalid-field", `El campo «${campo}» debe ser texto.`);
+  if (typeof valor !== "string" && typeof valor !== "number") throw fallo(400, "invalid-field", `El campo "${campo}" debe ser texto.`);
   // eslint-disable-next-line no-control-regex
   const limpio = String(valor).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
   if (!limpio) return undefined;
-  if (limpio.length > LARGOS[campo]) throw fallo(400, "field-too-long", `El campo «${campo}» es demasiado largo.`);
+  if (limpio.length > LARGOS[campo]) throw fallo(400, "field-too-long", `El campo "${campo}" es demasiado largo.`);
   return limpio;
 };
 
@@ -101,7 +101,7 @@ const fechaCercana = (iso, ahora) => {
  *  por ellos. Sólo se quitan los demás caracteres de control. */
 const textoDeConstancia = (valor) => {
   if (valor == null || valor === "") return undefined;
-  if (typeof valor !== "string") throw fallo(400, "invalid-field", "El campo «texto» debe ser texto.");
+  if (typeof valor !== "string") throw fallo(400, "invalid-field", 'El campo "texto" debe ser texto.');
   if (valor.length > LARGOS.texto) throw fallo(400, "field-too-long", "El texto de la constancia es demasiado largo.");
   // eslint-disable-next-line no-control-regex
   const limpio = valor.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim();
@@ -304,7 +304,7 @@ export function normalizarCaptura(body, ahora = Date.now()) {
      mandó explícito sale de ahí; lo explícito siempre gana. */
   const crudo = textoDeConstancia(body.texto);
   const leido = crudo ? leerConstancia(crudo, ahora) : {};
-  if (crudo && body.monto == null && !leido.monto) throw fallo(400, "amount-not-found", "No pude leer el monto en la captura. Prueba con otra captura más nítida, o usa «Gasto rápido».");
+  if (crudo && body.monto == null && !leido.monto) throw fallo(400, "amount-not-found", 'No pude leer el monto en la captura. Prueba con otra captura más nítida, o usa "Gasto rápido".');
   body = { ...leido, ...Object.fromEntries(Object.entries(body).filter(([k, v]) => k !== "texto" && v != null && v !== "")) };
   const { monto, moneda: delSimbolo } = leerMonto(body.monto);
   const explicita = body.moneda == null || body.moneda === "" ? null : monedaDe(body.moneda);

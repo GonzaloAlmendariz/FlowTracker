@@ -36,10 +36,12 @@ describe("Llegó del iPhone", () => {
 
   it("muestra el comercio, el monto, la tarjeta de Wallet y lo propuesto", () => {
     const html = pintar([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })]);
-    expect(html).toContain("Llegó del iPhone · 1");
+    expect(html).toMatch(/Llegó del iPhone <span class="por-resolver-count"[^>]*>1<\/span>/);
     // Se corrige el monto con un botón del kit, no tocando la cifra.
     expect(html).toContain("Cambiar monto</button>");
-    expect(html).toContain("hoy, 09:41 · Apple Pay, BCP Visa");
+    expect(html).toContain("Apple Pay con BCP Visa, hoy a las 09:41");
+    // Sin punto medio en títulos y rótulos, y con comillas rectas (guía, secciones 5 y 8).
+    expect(html).not.toMatch(/ · |«|»/);
     expect(html).toContain("Tambo Larco");
     expect(html).toContain("BCP Visa");
     expect(html).toMatch(/12[.,]50/);
@@ -55,7 +57,7 @@ describe("Llegó del iPhone", () => {
     const conFijo = emptyDoc({ ...doc, recurringRules: [{ id: "nf", label: "Netflix", type: "expense", amountMinor: 4_490, cadence: "monthly", dueDay: 18, startDate: "2026-01-01", categoryId: "taxi", updatedAt: T0 } as never] });
     const html = pintar([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo);
     expect(html).toContain("<strong>Netflix</strong>");
-    expect(html).toContain("Es mi fijo «Netflix», venció el 18 dic.");
+    expect(html).toContain("Es mi fijo &quot;Netflix&quot;, venció el 18 dic.");
     // El interruptor de la app, encendido; nunca una casilla del navegador.
     expect(html).toMatch(/class="toggle on"[^>]*role="switch" aria-checked="true"/);
     expect(html).not.toContain('type="checkbox"');
@@ -77,7 +79,7 @@ describe("Llegó del iPhone", () => {
 
   it("ofrece recordar la categoría cuando no hay regla para el comercio", () => {
     const html = pintar([captura({ comercio: "Oxxo", categoria: "🚕 Taxi" })]);
-    expect(html).toContain("Usar siempre Taxi para «Oxxo»");
+    expect(html).toContain("Usar siempre Taxi para &quot;Oxxo&quot;");
   });
 
   it("avisa si el libro ya tiene un gasto igual, y entonces no ofrece anotar todos", () => {
@@ -138,6 +140,8 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" });
     const principal = html.slice(0, html.indexOf("<details"));
     for (const palabra of ["buzón", "clave", "JSON", "POST", "URL", "terminal", "npm"]) expect(principal, palabra).not.toContain(palabra);
+    // Comillas rectas y sin punto medio, como pide la guía (secciones 5 y 8).
+    expect(html).not.toMatch(/«|»| · /);
   });
 });
 
