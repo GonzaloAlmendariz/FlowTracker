@@ -178,3 +178,30 @@ unir el PR.
   restauran en Ajustes › Respaldo, y cerrar sesión pregunta antes de borrarlas.
 - **Despliegue:** aplicar `worker/migrations/0007_aparatos_conectados.sql` ANTES
   de publicar el Worker, que es lo que ya hace `deploy.yml`.
+
+## Enmienda 4 — Perfiles grandes y copias de días anteriores (propuesta, 2026-12-21)
+
+De la misma revisión que la Enmienda 3. La acepta Gonzalo al unir el PR.
+
+- **Perfiles grandes.** Una fila de D1 admite hasta 2 MB. Lo que cabe sigue
+  entero en `account_documents.payload`; lo que no, va en trozos de 600 mil
+  caracteres en `account_document_parts`, atados por `carga`. Nada de lo ya
+  guardado se reescribe: se lee como siempre. El tope por perfil pasa de 900 mil
+  a 3 millones de caracteres, unos 10 mil movimientos; lo pone la memoria del
+  Worker, no la base.
+- **Uno que no cabe no detiene a los demás.** La app sube el resto, avisa en
+  Inicio cuál quedó sin guardar y no deja que cerrar sesión lo borre.
+- **Copias.** Antes del primer cambio de cada día (hora de Lima) el servidor
+  guarda cómo terminó el anterior. Quedan los últimos 7 días, una por semana
+  hasta 35 días, y siempre la más reciente. La limpieza corre con la que ya
+  existía cada noche.
+- **Quién las ve.** El dueño del perfil y quienes están en la casa, cada quien
+  desde el día en que entró. Volver a un día anterior es una edición más de la
+  app: se sincroniza y se puede deshacer. El servidor no restaura nada solo.
+- **Lo que implica.** Algo borrado sigue hasta 35 días en las copias, y en la
+  última si el perfil no vuelve a cambiar. Borrar la cuenta se lleva también las
+  copias y los trozos.
+- **Despliegue:** aplicar `worker/migrations/0008_documentos_grandes_y_copias.sql`
+  ANTES de publicar el Worker. Si hubiera que volver al Worker anterior, un
+  perfil que no quepa en una fila no se podría abrir ahí hasta volver a éste; en
+  la base no se pierde.

@@ -414,6 +414,16 @@ export const listSessions = (token: string) =>
 export const closeSession = (token: string, id: string) =>
   pedir<{ ok: true }>(`/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
 
+/** Una copia de cómo estaba un perfil: `dia` la nombra al pedirla, `storedAt`
+ *  es cuándo se guardó lo que contiene. */
+export interface CopiaAnterior { dia: string; storedAt: number }
+
+export const listCopies = (token: string, profileId: string) =>
+  pedir<{ copies: CopiaAnterior[] }>(`/copies/${encodeURIComponent(profileId)}`, {}, token);
+
+export const fetchCopy = (token: string, profileId: string, dia: string) =>
+  pedir<{ storedAt: number; document: ProfileDocument }>(`/copies/${encodeURIComponent(profileId)}/${encodeURIComponent(dia)}`, {}, token);
+
 /** Cambiar la contraseña sabiendo la actual. Devuelve una sesión nueva:
  *  el servidor echa a las demás, incluida la que hizo la petición. */
 export const changePassword = (token: string, current: string, password: string) =>

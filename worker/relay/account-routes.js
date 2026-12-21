@@ -15,7 +15,8 @@
  *    que el guardado (antes lo pisaba siempre).
  */
 
-import { allowedOrigins, emptyResponse, jsonResponse, readJson, bearerToken } from "./util.js";
+import { LIMITS, allowedOrigins, emptyResponse, jsonResponse, rawJsonResponse, readJson, bearerToken } from "./util.js";
+import { diaValido } from "./documents.js";
 import {
   BLOCK_MINUTES, MAX_FAILURES, PBKDF2_ITERATIONS, VERIFY_MAX_ATTEMPTS, VERIFY_RESEND_SECONDS,
   derivePassword, deviceLabel, emailIsValid, hashToken, newReset, newSession, newVerification,
@@ -28,9 +29,10 @@ const fallo = (status, code, message) => Object.assign(new Error(message), { sta
 const idNuevo = () => crypto.randomUUID().replace(/-/g, "");
 const ahora = () => Date.now();
 
-/** El documento entero cabe de sobra en el límite de petición que ya existe,
- *  pero se comprueba aquí para dar un motivo que se entienda. */
-const MAX_DOC_CHARS = 900_000;
+/** Un perfil entero: unos diez mil movimientos. El tope cuida la memoria del
+ *  Worker, que lee el perfil de una vez; se comprueba aquí para dar un motivo
+ *  que se entienda. */
+const MAX_DOC_CHARS = 3_000_000;
 const VISTA_CADA_MS = 3_600_000;
 
 async function sesionDe(request, store) {
@@ -254,7 +256,7 @@ async function bajar(request, env, store) {
   const [documentos, registro, compartidos, propios] = await Promise.all([
     store.documents(sesion.accountId), store.registry(sesion.accountId), store.sharesFor(sesion.accountId), store.sharesOwnedBy(sesion.accountId)
   ]);
-  const salida = documentos.map((d) => ({ profileId: d.profileId, document: JSON.parse(d.payload), updatedAt: d.documentUpdatedAt, revision: d.revision }));
+  const salida = documentos.map((d) => ({ profileId: d.profileId, document: d.payload, updatedAt: d.documentUpdatedAt, revision: d.revision }));
   /* Quién está en cada casa. El libro compartido nombra a la gente con
      identificadores de perfil, pero QUIÉN es cada identificador lo sabía sólo
      el registro de cada aparato: Rocco aceptaba y veía una casa sin nadie, y
@@ -275,7 +277,7 @@ async function bajar(request, env, store) {
     const perfilesDueno = perfilesDelRegistro(await store.registry(share.ownerAccountId));
     const casa = perfilesDueno.find((p) => p.id === share.profileId);
     const label = casa?.name;
-    salida.push({ profileId: doc.profileId, document: JSON.parse(doc.payload), updatedAt: doc.documentUpdatedAt, revision: doc.revision, sharedFrom: share.ownerEmail, ...(label ? { label } : {}) });
+    salida.push({ profileId: doc.profileId, document: doc.payload, updatedAt: doc.documentUpdatedAt, revision: doc.revision, sharedFrom: share.ownerEmail, ...(label ? { label } : {}) });
 
     const miembros = (casa?.linkedProfileIds ?? []).map((id) => {
       const perfil = perfilesDueno.find((p) => p.id === id);
@@ -300,11 +302,39 @@ async function bajar(request, env, store) {
     casa.members.push({ id: share.houseProfileId, ...(await integranteActual(store, share)), ...(share.memberEmail ? { email: share.memberEmail } : {}) });
   }
 
-  return jsonResponse(request, env, {
-    registry: registro ? JSON.parse(registro.payload) : null,
-    documents: salida,
-    houses: casas
-  });
+  /* Los documentos se devuelven tal como se guardaron: ya son JSON (los
+     escribió `subir` con JSON.stringify), y leerlos para volver a escribirlos
+     era casi todo el trabajo de cada bajada. */
+  const textos = salida.map(({ document, ...resto }) => `${JSON.stringify(resto).slice(0, -1)},"document":${document}}`);
+  return rawJsonResponse(request, env, `{"registry":${registro ? registro.payload : "null"},"documents":[${textos.join(",")}],"houses":${JSON.stringify(casas)}}`);
+}
+
+/** De quién es la fila de un perfil para esta cuenta: suya si la tiene, del
+ *  dueño si le compartieron la casa, y suya si todavía no existe. */
+const duenoDeFila = async (store, accountId, profileId) =>
+  await store.revisionOf(accountId, profileId) != null ? accountId : (await store.shareOwnerOf(accountId, profileId)) ?? accountId;
+
+/** De quién son las copias que pide y desde cuándo las puede ver: las de un
+ *  perfil propio, todas; las de una casa ajena, desde que se entró en ella, para
+ *  no enseñarle a alguien nuevo lo que ya se había borrado. */
+async function copiasPara(request, store, profileId) {
+  const sesion = await sesionDe(request, store);
+  const dueno = await duenoDeFila(store, sesion.accountId, profileId);
+  return { dueno, desde: dueno === sesion.accountId ? 0 : (await store.shareSince(sesion.accountId, profileId)) ?? Infinity };
+}
+
+/** Las copias de días anteriores. Sólo se leen: restaurar es una edición más,
+ *  que hace la app. */
+async function verCopias(request, env, store, profileId) {
+  const { dueno, desde } = await copiasPara(request, store, profileId);
+  return jsonResponse(request, env, { copies: (await store.copiesOf(dueno, profileId)).filter((c) => c.storedAt >= desde) });
+}
+
+async function verCopia(request, env, store, profileId, dia) {
+  const { dueno, desde } = await copiasPara(request, store, profileId);
+  const copia = diaValido(dia) ? await store.copyOf(dueno, profileId, dia) : null;
+  if (!copia || copia.storedAt < desde) throw fallo(404, "copy-not-found", "Esa copia ya no está guardada.");
+  return rawJsonResponse(request, env, `{"storedAt":${Number(copia.storedAt)},"document":${copia.payload}}`);
 }
 
 /** Qué revisión tiene cada documento que esta cuenta ve, sin mandar ninguno.
@@ -320,7 +350,7 @@ async function revisiones(request, env, store) {
 
 async function subir(request, env, store) {
   const sesion = await sesionDe(request, store);
-  const body = await readJson(request);
+  const body = await readJson(request, LIMITS.documentRequestBytes);
   if (!Array.isArray(body.documents)) throw fallo(400, "invalid-payload", "Falta la lista de documentos.");
   if (body.registry && !registroValido(body.registry)) throw fallo(400, "invalid-registry", "La lista de perfiles llegó con una forma que no se entiende.");
 
@@ -339,14 +369,13 @@ async function subir(request, env, store) {
     /* Pero si la cuenta YA tiene una fila propia con ese id, manda la propia
        —como manda al leer—: si no, un id repetido desviaba el libro personal
        de alguien a la fila de otra cuenta. */
-    const propia = await store.documentOf(sesion.accountId, entrada.profileId);
-    const dueno = propia ? sesion.accountId : (await store.shareOwnerOf(sesion.accountId, entrada.profileId)) ?? sesion.accountId;
+    const dueno = await duenoDeFila(store, sesion.accountId, entrada.profileId);
     const base = entrada.baseRevision;
     if (base != null && !(Number.isSafeInteger(base) && base >= 0)) throw fallo(400, "invalid-payload", "La revisión de un documento no se entiende.");
     const revision = await store.putDocument(dueno, entrada.profileId, texto, updatedAt, ahora(), base ?? null);
     /* Alguien escribió desde lo que este aparato leyó: no se pisa. El cliente
        baja, funde y vuelve a subir con la revisión nueva (Y4). */
-    if (revision == null) conflictos.push({ profileId: entrada.profileId, revision: (await store.documentOf(dueno, entrada.profileId))?.revision ?? 0 });
+    if (revision == null) conflictos.push({ profileId: entrada.profileId, revision: (await store.revisionOf(dueno, entrada.profileId)) ?? 0 });
     else guardados.push({ profileId: entrada.profileId, revision });
   }
   if (body.registry) await store.putRegistry(sesion.accountId, JSON.stringify(body.registry), ahora());
@@ -454,7 +483,7 @@ async function invitar(request, env, store) {
   const profileId = String(body.profileId ?? "");
   const label = sinEnlaces(String(body.label ?? "")).slice(0, 80) || "un espacio compartido";
   if (!profileId) throw fallo(400, "invalid-payload", "Falta decir a qué espacio invitas.");
-  if (!await store.documentOf(sesion.accountId, profileId)) {
+  if (await store.revisionOf(sesion.accountId, profileId) == null) {
     throw fallo(403, "not-your-profile", "Sólo puedes invitar a un espacio tuyo que ya esté sincronizado.");
   }
   const inviteeEmail = body.email ? normalizeEmail(body.email) : null;
@@ -566,8 +595,8 @@ async function aceptarInvitacion(request, env, store) {
      La excepción es la copia que dejó esa MISMA casa: al quitar a alguien, su
      app la subía a su cuenta como propia, y desde entonces toda invitación
      nueva se rechazaba para siempre. */
-  const chocaCon = vigente.ownerAccountId !== sesion.accountId ? await store.documentOf(sesion.accountId, vigente.profileId) : null;
-  if (chocaCon && !await esCopiaDeLaCasa(store, sesion.accountId, vigente)) {
+  const chocaCon = vigente.ownerAccountId !== sesion.accountId ? await store.revisionOf(sesion.accountId, vigente.profileId) : null;
+  if (chocaCon != null && !await esCopiaDeLaCasa(store, sesion.accountId, vigente)) {
     throw fallo(409, "profile-id-conflict", "Ya tienes un espacio propio con el mismo identificador que este. Pide a quien te invitó que te envíe una invitación nueva.");
   }
   const invitacion = await store.consumeInvitation(hash, ahora());
@@ -736,6 +765,8 @@ export async function handleAccountRoute(request, env, store, parts) {
   if (m === "GET" && parts[1] === "data" && parts.length === 2) return await bajar(request, env, store);
   if (m === "GET" && parts[1] === "revisions" && parts.length === 2) return await revisiones(request, env, store);
   if (m === "POST" && parts[1] === "data" && parts.length === 2) return await subir(request, env, store);
+  if (m === "GET" && parts[1] === "copies" && parts.length === 3) return await verCopias(request, env, store, parts[2]);
+  if (m === "GET" && parts[1] === "copies" && parts.length === 4) return await verCopia(request, env, store, parts[2], parts[3]);
   if (m === "POST" && parts[1] === "me" && parts[2] === "delete" && parts.length === 3) return await borrarCuenta(request, env, store);
   if (m === "GET" && parts[1] === "invitations" && parts[2] === "received" && parts.length === 3) return await invitacionesRecibidas(request, env, store);
   if (m === "GET" && parts[1] === "invitations" && parts.length === 2) return await misInvitaciones(request, env, store);
