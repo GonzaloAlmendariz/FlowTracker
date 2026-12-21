@@ -172,3 +172,27 @@ describe("empezar de cero", () => {
     expect(out.categories.map((category) => category.budgetMinor)).toEqual([undefined, 4]);
   });
 });
+
+describe("un pago por fecha basta para que ninguna quede atrasada", () => {
+  it("la semanal no pierde su único pago frente a una mensual que podía tomar otro", () => {
+    const mensual = rule("mensual", { startDate: "2026-12-01", dueDay: 10 });
+    const semanal = rule("semanal", { cadence: "weekly", dueDay: undefined, startDate: "2026-12-10" });
+    expect(upcomingDues(doc([mensual, semanal], [pago("2026-12-01"), pago("2026-12-10")]), "2026-12-11", 0).filter((due) => due.overdue)).toEqual([]);
+  });
+});
+
+describe("un pago atado al fijo que llega tarde", () => {
+  const alquiler = rule("alquiler", { startDate: "2026-10-05" });
+  it("quince días después salda la fecha que venció, no la que viene", () => {
+    const d = doc([alquiler], [pago("2026-10-05"), pago("2026-11-19", { recurringRuleId: "alquiler" })], 15);
+    expect([...confirmedRecurrenceDates(d, alquiler, ["2026-10-05", "2026-11-05", "2026-12-05"])]).toEqual(["2026-10-05", "2026-11-05"]);
+  });
+  it("semanas después, con el del mes ya pagado, salda la más antigua que falta", () => {
+    const d = doc([alquiler], [pago("2026-11-05", { recurringRuleId: "alquiler" }), pago("2026-11-12", { recurringRuleId: "alquiler" })]);
+    expect(upcomingDues(d, "2026-11-20")).toEqual([]);
+  });
+  it("uno suelto, sin atar, no salda una fecha lejana", () => {
+    const d = doc([alquiler], [pago("2026-11-05", { recurringRuleId: "alquiler" }), pago("2026-11-12")]);
+    expect(upcomingDues(d, "2026-11-20").map((due) => due.dueOn)).toEqual(["2026-10-05"]);
+  });
+});
