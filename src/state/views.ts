@@ -473,6 +473,8 @@ export interface InstallmentPlanView {
   paidCount: number;
   count: number;
   percent: number; // 0..100 of quotas already billed
+  /** «5 adelantadas», «11 devueltas»: por qué el plan termina antes. */
+  removedLabel?: string;
   perInstallmentLabel: string;
   remainingMinor: Minor;
   remainingLabel: string;
@@ -521,6 +523,12 @@ const commitmentMonthLabel = new Intl.DateTimeFormat("es-PE", { month: "short", 
 const monthLabelOf = (monthKey: string): string =>
   withDate(commitmentMonthLabel, `${monthKey}-01`);
 
+export const removedQuotasLabel = (plan: { prepaidCount: number; refundedCount: number }): string | undefined =>
+  [
+    plan.prepaidCount > 0 ? `${plan.prepaidCount} ${plan.prepaidCount === 1 ? "adelantada" : "adelantadas"}` : "",
+    plan.refundedCount > 0 ? `${plan.refundedCount} ${plan.refundedCount === 1 ? "devuelta" : "devueltas"}` : ""
+  ].filter(Boolean).join(" y ") || undefined;
+
 export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today = todayISO()): CommitmentsView => {
   const fromMonth = today.slice(0, 7);
   const outlook = installmentOutlook(doc, fromMonth, horizonMonths, today);
@@ -552,7 +560,8 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       progressLabel: `${plan.paidCount} de ${plan.count} cuotas`,
       paidCount: plan.paidCount,
       count: plan.count,
-      percent: plan.count > 0 ? Math.round((plan.paidCount / plan.count) * 100) : 0,
+      percent: plan.count > 0 ? Math.round(((plan.paidCount + plan.prepaidCount + plan.refundedCount) / plan.count) * 100) : 0,
+      removedLabel: removedQuotasLabel(plan),
       perInstallmentLabel: formatMoney(plan.perInstallmentMinor, plan.currency),
       remainingMinor: plan.remainingMinor,
       remainingLabel: formatMoney(plan.remainingMinor, plan.currency),

@@ -13,7 +13,7 @@ import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSPr
 import { store } from "../state/useStore";
 import { FIGURES, moneyLens } from "../data/figures";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView} from "../state/views";
-import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, paymentCost, combinedTotal, lastAccountActivity, suggestedPaymentAccount, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
+import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, paymentCost, previewPrepaidPlans, combinedTotal, lastAccountActivity, suggestedPaymentAccount, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
 import { addMonths, compareISO, daysBetween, financialMonthKeyOf, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
@@ -898,7 +898,7 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
                   barLabel={`${entry.progressLabel} pagadas`}
                   /* «Sin intereses» vivía sólo en la hoja: es lo primero que uno
                      quiere saber de una compra en cuotas, así que va en la fila. */
-                  meta={[entry.progressLabel, `${entry.perInstallmentLabel} al mes`, ...(entry.interestFree ? ["sin intereses"] : []), ...(entry.nextPaidOn ? [`próxima ${withDate(dateLabel, entry.nextPaidOn)}`] : [])]}
+                  meta={[entry.progressLabel, ...(entry.removedLabel ? [entry.removedLabel] : []), `${entry.perInstallmentLabel} al mes`, ...(entry.interestFree ? ["sin intereses"] : []), ...(entry.nextPaidOn ? [`próxima ${withDate(dateLabel, entry.nextPaidOn)}`] : [])]}
                   onOpen={() => setOpenPlan(entry.movementId)} />
               ))}
             </ul>
@@ -1088,7 +1088,7 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
       <dl className="cost-figures">
         <div><dt>Falta pagar</dt><dd>{plan.remainingLabel}</dd></div>
         <div><dt>Cuota</dt><dd>{plan.perInstallmentLabel} al mes</dd></div>
-        <div><dt>Avance</dt><dd>{plan.progressLabel}</dd></div>
+        <div><dt>Avance</dt><dd>{[plan.progressLabel, plan.removedLabel].filter(Boolean).join(", ")}</dd></div>
         {/* Dice cuándo se PAGA, como el resto de Deudas: el mes del ESTADO y
             el del pago pueden ser distintos. */}
         {plan.nextDueLabel && <div><dt>Próxima</dt><dd>{plan.nextPaidOn ? `se paga el ${withDate(dateLabel, plan.nextPaidOn)}` : plan.nextDueLabel}</dd></div>}
@@ -1378,6 +1378,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
   };
   const [fromId, setFromId] = useState(() => proposedFrom(selectedLane?.currency ?? card.currency));
   const [payDate, setPayDate] = useState(todayISO());
+  const [excessTo, setExcessTo] = useState<"quotas" | "next">("quotas");
   const [amount, setAmount] = useState("");
   const paymentFormId = useId();
   const [paymentErrors, setPaymentErrors] = useState<{ from?: string; amount?: string }>({});
@@ -1482,6 +1483,16 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
     : cost.interestMinor != null
       ? `Quedan ${formatMoney(cost.unpaidMinor, payLane)} del estado; a la TEA de ${costReading?.annualRatePercent} % generarían unos ${formatMoney(cost.interestMinor, payLane)} de intereses el próximo mes (aproximado).`
       : `Quedan ${formatMoney(cost.unpaidMinor, payLane)} del estado, que generan intereses. Declara la TEA en Configurar línea para ver cuánto.`;
+  /* Lo que pasa de lo que se debe hoy: con más de dos cuotas de exceso el banco
+     quita cuotas del final, salvo que se le pida otra cosa. Se dice antes de
+     registrar, porque cambia cuánto se paga el próximo mes. */
+  const prepaidPlans = useMemo(
+    () => paying && typedMinor > 0 && typedMinor < (selectedLane?.debtMinor ?? 0) ? previewPrepaidPlans(doc, card.id, payLane, typedMinor, payDate || todayISO()) : [],
+    [doc, card.id, payLane, typedMinor, payDate, paying, selectedLane?.debtMinor]
+  );
+  const prepaidLine = prepaidPlans.map((plan) => plan.removedCount > 0
+    ? `quita ${plan.removedCount} ${plan.removedCount === 1 ? "cuota" : "cuotas"} del final de ${plan.label}`
+    : `baja ${formatMoney(plan.cutMinor, payLane)} de la última cuota de ${plan.label}`).join(" y ");
   const payOptions: Array<{ key: "month" | "all" | "minimum" | "other"; label: string; minor?: number; hint: string; disabled?: boolean }> = [
     { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `Estado cerrado · ${card.overdue ? "venció" : "vence"} el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
     { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Deja la tarjeta en cero, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
@@ -1501,7 +1512,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
       return;
     }
     const validMinor = minor ?? 0;
-    const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, date: payDate || todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency } });
+    const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, date: payDate || todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency }, ...(prepaidPlans.length > 0 && excessTo === "next" ? { excessTo } : {}) });
     if (!saved) {
       setPaymentErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar el pago." });
       return;
@@ -1743,6 +1754,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
           setPaymentErrors({});
           setFromId(proposedFrom(lane?.currency ?? card.currency));
           setPayDate(todayISO());
+          setExcessTo("quotas");
           setPaying(true);
         }} aria-haspopup="dialog" disabled={!allAccounts.some((account) => card.currencyLanes.some((lane) => lane.currency === account.currency))}>Pagar tarjeta</button>
       </div>
@@ -1802,6 +1814,18 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
           <div className="field"><span>Fecha del pago</span><DateField value={payDate} onChange={setPayDate} ariaLabel="Fecha del pago" /></div>
           <label className={`field ${paymentErrors.amount ? "is-error" : ""}`}><span>Monto · {selectedLane?.currency}</span><span className="input-affix"><b>{simboloDeMoneda(selectedLane?.currency ?? "PEN")}</b><input id={`${paymentFormId}-amount`} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setPayChoice("other"); setPaymentErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.amount)} aria-describedby={paymentErrors.amount ? `${paymentFormId}-amount-error` : undefined} /></span><FieldError id={`${paymentFormId}-amount-error`}>{paymentErrors.amount}</FieldError></label>
           {costLine && <p className="pay-cost field-wide" role="status">{costLine}</p>}
+          {prepaidPlans.length > 0 && (
+            <div className="field field-wide">
+              <span>Lo que pagas de más</span>
+              <Select value={excessTo} onChange={(value) => setExcessTo(value as "quotas" | "next")} ariaLabel="Qué hace el banco con lo que pagas de más" options={[
+                { value: "quotas", label: "Quita cuotas del final" },
+                { value: "next", label: "Queda a favor de los próximos meses" }
+              ]} />
+              <p className="card-ledger-hint" role="status">{excessTo === "quotas"
+                ? `Este pago ${prepaidLine}. El próximo mes la cuota sigue igual. Es lo que hacen los bancos si no les pides otra cosa.`
+                : "Elígelo solo si se lo pediste al banco. Los próximos meses pagarás menos y las cuotas terminan cuando iban a terminar."}</p>
+            </div>
+          )}
           <button className="button-primary" type="submit">Registrar pago</button>
         </form>
       </DetailSheet>

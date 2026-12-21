@@ -24,7 +24,7 @@ import { formatMoney } from "../data/money";
 import { dateLong, dayMonthMaybeYear, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { cardDebtBreakdown, cardDebtTrend, cardHistory, installmentOutlook, type CardDebtBreakdown, type CardDebtPart } from "../data/selectors";
-import type { CardView } from "../state/views";
+import { removedQuotasLabel, type CardView } from "../state/views";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { changeSentence, TrendArea } from "./HomeSummary";
 import { DetailSheet } from "./TaskPrimitives";
@@ -279,6 +279,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts }: {
                   </div>
                   <small>
                     {plan.paidCount} de {plan.count} cuotas facturadas · {formatMoney(plan.perInstallmentMinor, plan.currency)} cada una
+                    {removedQuotasLabel(plan) ? ` · ${removedQuotasLabel(plan)}` : ""}
                     {plan.nextPaidOn ? ` · la siguiente se paga el ${dayMonthMaybeYear(plan.nextPaidOn, today)}` : " · completa"}
                   </small>
                 </li>
