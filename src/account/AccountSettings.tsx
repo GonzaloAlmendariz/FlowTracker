@@ -14,10 +14,10 @@
  */
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { ReceivedInvitations } from "./ReceivedInvitations";
 import { store } from "../state/useStore";
 import { SectionHeading } from "../components/ProductPrimitives";
 import { account } from "./controller";
-import { ReceivedInvitations } from "./ReceivedInvitations";
 import { CambiosSinSubir } from "./localWipe";
 import { mensajeParaLaPersona, type InvitacionPendiente } from "./session";
 
