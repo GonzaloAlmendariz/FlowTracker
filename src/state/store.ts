@@ -118,10 +118,15 @@ interface CommitOpts {
   undoCompanion?: ProfileDocument;
 }
 
-/** Idéntico a como lo sembró la app: ni un movimiento, ni un ajuste, ni el nombre. */
+/** Idéntico a como lo sembró la app: ni un movimiento, ni un ajuste, ni el nombre.
+ *  Que esté pendiente la pregunta de cuánta plata hay (`firstSteps`), o que se
+ *  haya dejado para después, no lo estrena: la app la pone sola. */
 function sinEstrenar(profile: Profile, document: ProfileDocument): boolean {
   const sembrado = freshProfileDocument(profile.createdAt, peruDateOf(profile.createdAt));
-  const sinMeta = (d: ProfileDocument) => JSON.stringify({ ...d, meta: null });
+  const sinMeta = (d: ProfileDocument) => {
+    const { firstSteps: _pregunta, updatedAt: _u, fieldUpdatedAt: _f, ...preferences } = d.preferences as ProfileDocument["preferences"] & { firstSteps?: unknown };
+    return JSON.stringify({ ...d, preferences, meta: null });
+  };
   return JSON.stringify(profile) === JSON.stringify(sembrado.profile) && sinMeta(document) === sinMeta(sembrado.document);
 }
 
