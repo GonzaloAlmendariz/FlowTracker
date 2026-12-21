@@ -117,7 +117,13 @@ export function bootstrap(repo: Repository, now: number, today: string): BootRes
     return { registry, document: backfillDocument(recuperados[0], now) };
   }
 
-  const { profile, document } = freshProfileDocument(now, today);
+  /* Aparato vacío: el único arranque que pregunta cuánta plata hay hoy. Si la
+     persona entra a una cuenta que ya tiene perfiles, este perfil se descarta
+     al sincronizar (`mergeRegistries`) y la pregunta se va con él. La marca
+     va antes de `updatedAt`, el orden en que la deja la fusión: si no, el
+     documento recién subido se leería como distinto y subiría dos veces. */
+  const { profile, document: seeded } = freshProfileDocument(now, today);
+  const document: ProfileDocument = { ...seeded, preferences: { firstSteps: "pending", ...seeded.preferences } };
   const registry: Registry = { schemaVersion: SCHEMA_VERSION, activeProfileId: profile.id, profiles: [profile] };
   repo.saveRegistry(registry);
   repo.saveProfile(document);
