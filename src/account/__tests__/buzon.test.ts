@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const discardCapture = vi.fn<(id: string) => Promise<void>>();
 const setCaptureCategories = vi.fn<(lista: string[]) => Promise<void>>(async () => {});
+const setCaptureSummary = vi.fn<(resumen: unknown) => Promise<void>>(async () => {});
+const setCaptureTotal = vi.fn<(activo: boolean, resumen?: unknown) => Promise<void>>(async () => {});
+const captureKeyStatus = vi.fn<() => Promise<{ active: boolean; total?: boolean }>>(async () => ({ active: true, total: false }));
 vi.mock("../controller", () => ({
   account: {
     hasSession: () => true,
@@ -12,7 +15,10 @@ vi.mock("../controller", () => ({
     discardCapture: (id: string) => discardCapture(id),
     subscribe: () => () => {},
     getSnapshot: () => ({ phase: "ready" }),
-    setCaptureCategories: (lista: string[]) => setCaptureCategories(lista)
+    setCaptureCategories: (lista: string[]) => setCaptureCategories(lista),
+    setCaptureSummary: (resumen: unknown) => setCaptureSummary(resumen),
+    setCaptureTotal: (activo: boolean, resumen?: unknown) => setCaptureTotal(activo, resumen),
+    captureKeyStatus: () => captureKeyStatus()
   }
 }));
 vi.mock("../../state/useStore", async () => {
@@ -21,7 +27,7 @@ vi.mock("../../state/useStore", async () => {
   return { store: new FlowStore(new MemoryAdapter()) };
 });
 
-import { buzon, olvidarCategoriasSubidas, subirCategoriasDelAtajo } from "../buzon";
+import { buzon, cambiarTotalDelMes, olvidarCategoriasSubidas, subirCategoriasDelAtajo, subirResumenDelMes } from "../buzon";
 import { store } from "../../state/useStore";
 import { idDelGasto, type CapturaDelAtajo } from "../../data/captures";
 
@@ -80,5 +86,54 @@ describe("la lista de categorías del atajo", () => {
     await subirCategoriasDelAtajo(doc());
     expect(setCaptureCategories).toHaveBeenCalledTimes(2);
     vi.unstubAllGlobals();
+  });
+});
+
+describe("las cuotas de un gasto con tarjeta", () => {
+  it("se anotan con el mismo plan que el registro a mano", async () => {
+    discardCapture.mockResolvedValue();
+    if (!doc().creditCards.some((c) => c.deletedAt == null && !c.archived)) {
+      expect(store.upsertCard({ name: "Visa de prueba", currency: doc().accounts[0]?.currency ?? "PEN", creditLimitMinor: 500_000, closingDay: 20, dueDay: 5, openingDebtMinor: 0, openingAsOf: "2026-01-01" })).toBe(true);
+    }
+    const tarjeta = doc().creditCards.find((c) => c.deletedAt == null && !c.archived);
+    expect(tarjeta).toBeTruthy();
+    const c = captura({ id: "en-cuotas", moneda: tarjeta!.currency, monto: "600" });
+    expect(await buzon.anotar(doc(), c, { ...eleccion(), pagoKey: `card:${tarjeta!.id}`, cuotas: 6 })).toBeNull();
+    const gasto = doc().movements.find((m) => m.id === idDelGasto("en-cuotas"));
+    expect(gasto?.kind === "expense" && gasto.installments).toMatchObject({ count: 6 });
+    expect(gasto?.kind === "expense" && gasto.installments?.startMonth).toMatch(/^\d{4}-\d{2}$/);
+  });
+
+  it("con una cuenta, las cuotas no se aplican aunque vengan elegidas", async () => {
+    discardCapture.mockResolvedValue();
+    expect(await buzon.anotar(doc(), captura({ id: "sin-cuotas" }), { ...eleccion(), cuotas: 6 })).toBeNull();
+    const gasto = doc().movements.find((m) => m.id === idDelGasto("sin-cuotas"));
+    expect(gasto?.kind === "expense" && gasto.installments).toBeFalsy();
+  });
+});
+
+describe("el total del mes del atajo", () => {
+  it("no sube nada mientras esté apagado, y sí cuando se enciende", async () => {
+    const memoria = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => memoria.get(k) ?? null, setItem: (k: string, v: string) => { memoria.set(k, v); }, removeItem: (k: string) => { memoria.delete(k); } });
+    olvidarCategoriasSubidas();
+    setCaptureSummary.mockClear();
+    captureKeyStatus.mockResolvedValue({ active: true, total: false });
+    await subirResumenDelMes(doc());
+    expect(setCaptureSummary).not.toHaveBeenCalled();
+
+    await cambiarTotalDelMes(doc(), true, true);
+    expect(setCaptureTotal).toHaveBeenLastCalledWith(true, expect.objectContaining({ diaDeInicio: expect.any(Number), gastado: expect.any(Object) }));
+    // Ya subió lo de ahora al encender: no lo repite si nada cambió.
+    await subirResumenDelMes(doc());
+    expect(setCaptureSummary).not.toHaveBeenCalled();
+    await subirResumenDelMes(doc(), { forzar: true });
+    expect(setCaptureSummary).toHaveBeenCalledTimes(1);
+
+    await cambiarTotalDelMes(doc(), false, true);
+    expect(setCaptureTotal).toHaveBeenLastCalledWith(false, undefined);
+    setCaptureSummary.mockClear();
+    await subirResumenDelMes(doc(), { forzar: true });
+    expect(setCaptureSummary).not.toHaveBeenCalled();
   });
 });

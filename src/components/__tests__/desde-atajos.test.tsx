@@ -56,6 +56,15 @@ describe("Llegó del iPhone", () => {
     expect(html).not.toContain("siempre Comida");
   });
 
+  it("con tarjeta de crédito pregunta en cuántas cuotas, y con una cuenta no", () => {
+    const conTarjeta = pintar([captura({ comercio: "Saga Falabella", tarjeta: "Visa BCP" })]);
+    expect(conTarjeta).toContain("<span>Cuotas</span>");
+    expect(conTarjeta).toContain('aria-label="En cuántas cuotas se pagó Saga Falabella"');
+    expect(conTarjeta).not.toMatch(/type="checkbox"|text-button/);
+    const conYape = pintar([captura({ medio: "Yape" })]);
+    expect(conYape).not.toContain("<span>Cuotas</span>");
+  });
+
   it("limpia el nombre que manda Wallet y reconoce un fijo de Plan", () => {
     const conFijo = emptyDoc({ ...doc, recurringRules: [{ id: "nf", label: "Netflix", type: "expense", amountMinor: 4_490, cadence: "monthly", dueDay: 18, startDate: "2026-01-01", categoryId: "taxi", updatedAt: T0 } as never] });
     const html = pintar([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo);
@@ -129,12 +138,44 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     expect(html).toContain("https://flowtracker.example/api/sync/v1/capture/fta_prueba");
     expect(html).toContain("Ponlo en tu pantalla de inicio");
     expect(html).toContain("<dt>Estado</dt><dd>Activo, sin gastos todavía</dd>");
-    // Sin enlaces de iCloud configurados, lo dice en palabras simples.
-    expect(html).toContain("todavía no están listos para agregar con un toque");
+    // Sin enlaces de iCloud configurados, lo dice en palabras simples y sin mandar a la Mac.
+    expect(html).toContain("El botón para agregarlo todavía no está listo");
     // Lo técnico queda plegado en «Más opciones».
     expect(html).toMatch(/<details class="personal-sync-advanced atajos-guia"><summary>.*Más opciones<\/summary>/);
     // Las piezas de Ajustes › Cuenta: ni pasos con marcas ni botones con forma de enlace.
     expect(html).not.toMatch(/text-button|type="checkbox"|<ol/);
+  });
+
+  it("el camino principal es sólo Gasto rápido: lo demás queda plegado para después", () => {
+    const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" });
+    const principal = html.slice(0, html.indexOf("<details"));
+    expect(principal.match(/<div class="account-house">/g)).toHaveLength(3);
+    expect(principal).toContain("Agrega &quot;Gasto rápido&quot;");
+    expect(principal).not.toContain("Comprobante");
+    expect(principal).not.toContain("Automatización");
+    expect(html).toMatch(/<summary>.*Más formas de anotar<\/summary><div><p class="account-note"><strong>Con la captura de un comprobante/);
+  });
+
+  it("el comando de la Mac sólo aparece para quien configura, en su Mac", () => {
+    const estado = { active: true, createdAt: llegada, lastUsedAt: null };
+    const comun = pintarAjustes({ estado, clave: "fta_prueba", paraQuienConfigura: false });
+    expect(comun).not.toContain("npm run");
+    expect(comun).not.toContain("Copiar comando para la Mac");
+    expect(comun).not.toContain("Para quien configura");
+    const enLaMac = pintarAjustes({ estado, clave: "fta_prueba", paraQuienConfigura: true });
+    expect(enLaMac).toContain("npm run atajos:armar");
+    expect(enLaMac).toContain("Copiar comando para la Mac");
+  });
+
+  it("el total del mes empieza apagado y dice quién más puede verlo", () => {
+    const apagado = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null, total: false }, clave: "fta_prueba" });
+    expect(apagado).toContain("Total del mes en el aviso");
+    expect(apagado).toContain('role="switch" aria-checked="false"');
+    expect(apagado).toContain("Cualquiera que tenga tu enlace también podrá ver ese total.");
+    // Fuera del camino principal.
+    expect(apagado.indexOf("Total del mes")).toBeGreaterThan(apagado.indexOf("Más opciones"));
+    const encendido = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null, total: true }, clave: "fta_prueba" });
+    expect(encendido).toContain('role="switch" aria-checked="true"');
   });
 
   it("en otro aparato no muestra el enlace y explica cómo conseguir uno", () => {

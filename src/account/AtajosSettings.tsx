@@ -2,10 +2,11 @@
  *
  * Escrito para quien no maneja herramientas técnicas (Gonzalo, 2026-12-20:
  * «la app la usa alguien que no tiene idea de cómo manejar algunas
- * herramientas»). Por eso: pasos numerados, botones y palabras de todos los
- * días. Nada de «clave», «dirección», «buzón» ni comandos en el camino
- * principal; lo técnico (armar los atajos en la Mac, crear un enlace nuevo,
- * apagarlo) queda plegado en «Más opciones», para quien configura.
+ * herramientas»). Por eso: tres pasos, botones y palabras de todos los días.
+ * Nada de «clave», «dirección», «buzón» ni comandos en el camino principal.
+ * El comprobante y las automatizaciones quedan para después, plegados en «Más
+ * formas de anotar»; el total del mes, crear un enlace nuevo y apagar, en
+ * «Más opciones»; el comando para armar los atajos, sólo en la Mac.
  *
  * El enlace personal lleva dentro la llave del buzón. El servidor guarda sólo
  * su hash, así que se puede volver a copiar únicamente en el aparato donde se
@@ -15,10 +16,20 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { account } from "./controller";
 import { direccionDelBuzon, mensajeParaLaPersona, type EstadoBuzon } from "./session";
-import { buzon, olvidarCategoriasSubidas, subirCategoriasDelAtajo } from "./buzon";
-import { ENLACES_DE_ATAJOS, hayEnlacesDeAtajos } from "./atajosEnlaces";
+import { buzon, cambiarTotalDelMes, olvidarCategoriasSubidas, subirCategoriasDelAtajo } from "./buzon";
+import { ENLACES_DE_ATAJOS } from "./atajosEnlaces";
 import { store } from "../state/useStore";
-import { IconDisclosure } from "../visual-kit/icons";
+import { IconBalance, IconDisclosure } from "../visual-kit/icons";
+import { SettingRow, Toggle } from "../components/ProductPrimitives";
+
+/** Lo de armar los atajos (un comando de la Mac) sólo tiene sentido para quien
+ *  configura FlowTracker, en su Mac: se muestra en la app de escritorio de
+ *  macOS o al desarrollar, nunca en el iPhone de alguien que sólo lo usa. */
+const esLaMacDeQuienConfigura = (): boolean => {
+  if (typeof window !== "undefined" && window.flowTrackerDesktop?.platform === "darwin") return true;
+  const env = (import.meta as unknown as { env?: { DEV?: boolean; MODE?: string } }).env;
+  return Boolean(env?.DEV && env.MODE !== "test");
+};
 
 const CLAVE_LOCAL = "flowtracker.buzon.clave";
 
@@ -40,7 +51,8 @@ const fecha = (ms: number) => new Date(ms).toLocaleString("es-PE", { day: "numer
 
 /** `inicial`: el estado con que se dibuja antes de preguntar al servidor; lo
  *  usan la prueba de la pantalla y la vista previa. */
-export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; clave?: string; sinRespuesta?: boolean } } = {}) {
+export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; clave?: string; sinRespuesta?: boolean; paraQuienConfigura?: boolean } } = {}) {
+  const paraQuienConfigura = inicial?.paraQuienConfigura ?? esLaMacDeQuienConfigura();
   const buzonActual = useSyncExternalStore(buzon.subscribe, buzon.getSnapshot, buzon.getSnapshot);
   const [estado, setEstado] = useState<EstadoBuzon | null>(inicial?.estado ?? null);
   const [claveNueva, setClaveNueva] = useState<string | null>(inicial?.clave ?? null);
@@ -109,18 +121,33 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
   };
 
   const activo = Boolean(estado?.active || claveNueva);
+  const totalActivo = Boolean(estado?.total);
+
+  const cambiarTotal = (encender: boolean) => void hacer(async () => {
+    const { registry, document } = store.getSnapshot();
+    const personal = registry.profiles.find((p) => p.id === registry.activeProfileId)?.kind !== "shared";
+    await cambiarTotalDelMes(document, encender, personal);
+    setEstado((actual) => (actual ? { ...actual, total: encender } : actual));
+    setAviso(encender ? "Listo: el aviso dirá cuánto llevas este mes." : "Listo: el aviso ya no dice el total.");
+  });
 
   const funcionando = Boolean(estado?.lastUsedAt);
   const esperando = buzonActual.items.length;
   /* Hecho con lo que ya usa Ajustes › Cuenta: el estado en `account-state`,
-     cada parte separada como `account-house`, notas `account-note` y los
-     botones del kit en `panel-actions`. Sin pasos numerados con marcas ni
-     botones con forma de enlace. */
+     cada parte separada como `account-house`, notas `account-note`, la fila
+     de ajuste `SettingRow` con su interruptor, y los botones del kit en
+     `panel-actions`. Sin pasos numerados con marcas ni botones con forma de
+     enlace (docs/guia-diseno.md).
+
+     El camino principal es corto a propósito (Doc «Primeros pasos», tropiezo
+     9): copiar el enlace, agregar «Gasto rápido» y ponerlo en la pantalla de
+     inicio. El comprobante, las automatizaciones y el total del mes quedan
+     plegados para después, y lo de la Mac sólo se ve en la Mac. */
   return (
     <div className="account-houses atajos-settings">
       <h3>Anotar gastos desde el iPhone</h3>
       <p className="account-note">
-        Anota un gasto en dos toques desde la pantalla de inicio, o mandando la captura del comprobante de Yape o Plin.
+        Anota un gasto en dos toques desde la pantalla de inicio del iPhone.
         Todo llega a Inicio para que lo revises: nada se anota solo.
       </p>
 
@@ -157,25 +184,24 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
               </>
             ) : (
               <p className="account-note">
-                Tu enlace solo se puede copiar en el aparato donde lo activaste. Para copiarlo aquí, abre "Más opciones" y toca "Crear un enlace nuevo"; después vuelve a agregar los atajos.
+                Tu enlace solo se puede copiar en el aparato donde lo activaste. Para copiarlo aquí, abre "Más opciones" y toca "Crear un enlace nuevo"; después vuelve a agregar "Gasto rápido".
               </p>
             )}
           </div>
           <div className="account-house">
-            <strong>Agrega los atajos</strong>
-            {hayEnlacesDeAtajos() ? (
+            <strong>Agrega "Gasto rápido"</strong>
+            {ENLACES_DE_ATAJOS.gastoRapido ? (
               <>
                 <p className="account-note">
                   Se abre la app Atajos. Toca "Agregar atajo". Cuando te pida tu enlace, mantén presionado el espacio en blanco, toca "Pegar" y luego "Listo".
                 </p>
                 <div className="panel-actions">
-                  {ENLACES_DE_ATAJOS.gastoRapido && <a className="button-secondary" href={ENLACES_DE_ATAJOS.gastoRapido} target="_blank" rel="noreferrer">Agregar "Gasto rápido"</a>}
-                  {ENLACES_DE_ATAJOS.comprobante && <a className="button-secondary" href={ENLACES_DE_ATAJOS.comprobante} target="_blank" rel="noreferrer">Agregar "Comprobante"</a>}
+                  <a className="button-secondary" href={ENLACES_DE_ATAJOS.gastoRapido} target="_blank" rel="noreferrer">Agregar "Gasto rápido"</a>
                 </div>
               </>
             ) : (
               <p className="account-note">
-                Los atajos todavía no están listos para agregar con un toque. Quien configura FlowTracker puede prepararlos desde "Más opciones".
+                El botón para agregarlo todavía no está listo. Mientras tanto, anota tus gastos en FlowTracker con el botón +.
               </p>
             )}
           </div>
@@ -185,12 +211,22 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
               Mantén presionado un espacio vacío de la pantalla de inicio, toca "Editar" y luego "Agregar widget". Busca "Atajos" y elige "Gasto rápido".
             </p>
           </div>
-          <div className="account-house">
-            <strong>Para mandar un comprobante</strong>
-            <p className="account-note">
-              Abre la captura del comprobante de Yape o Plin, toca el botón de compartir y elige "Comprobante".
-            </p>
-          </div>
+
+          <details className="personal-sync-advanced atajos-guia">
+            <summary><IconDisclosure aria-hidden="true" /> Más formas de anotar</summary>
+            <div>
+              <p className="account-note"><strong>Con la captura de un comprobante de Yape o Plin.</strong> Abre la captura, toca el botón de compartir y elige "Comprobante".</p>
+              {ENLACES_DE_ATAJOS.comprobante && (
+                <div className="panel-actions">
+                  <a className="button-secondary" href={ENLACES_DE_ATAJOS.comprobante} target="_blank" rel="noreferrer">Agregar "Comprobante"</a>
+                </div>
+              )}
+              <p className="account-note"><strong>Sin abrir nada, al pagar con Apple Pay, Yape o Plin.</strong> Se arma una vez en la app Atajos, en la pestaña "Automatización".</p>
+              <p className="account-note">Con Yape: toca "Nueva automatización" y elige "App". Elige Yape y marca "Se cierra". Elige "Ejecutar inmediatamente". Como acción, elige "Ejecutar atajo", luego "Gasto rápido", y escribe <code>Yape</code> donde dice entrada.</p>
+              <p className="account-note">Con Plin: está dentro de la app de tu banco. Haz lo mismo con esa app y escribe <code>Plin</code>.</p>
+              <p className="account-note">Con Apple Pay: elige "Wallet" y tus tarjetas. Los pasos están en la guía de FlowTracker; conviene que los haga quien configura la app.</p>
+            </div>
+          </details>
         </>
       )}
 
@@ -198,23 +234,38 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         <details className="personal-sync-advanced atajos-guia">
           <summary><IconDisclosure aria-hidden="true" /> Más opciones</summary>
           <div>
-          <p className="account-note"><strong>Para que se anote sin abrir nada al pagar con Apple Pay, Yape o Plin.</strong> El iPhone no deja agregarlo con un toque; se arma una vez en la app Atajos, en la pestaña "Automatización".</p>
-          <p className="account-note">Con Yape: toca "Nueva automatización" y elige "App". Elige Yape y marca "Se cierra". Elige "Ejecutar inmediatamente". Como acción, elige "Ejecutar atajo", luego "Gasto rápido", y escribe <code>Yape</code> donde dice entrada.</p>
-          <p className="account-note">Con Plin: está dentro de la app de tu banco. Haz lo mismo con esa app y escribe <code>Plin</code>.</p>
-          <p className="account-note">Con Apple Pay: elige "Wallet" y tus tarjetas. Los pasos están en la guía de FlowTracker; conviene que los haga quien configura la app.</p>
+          {estado?.active && (
+            <>
+              <SettingRow icon={IconBalance} title="Total del mes en el aviso"
+                detail="El aviso del iPhone dice también cuánto llevas gastado este mes. Cualquiera que tenga tu enlace también podrá ver ese total.">
+                <Toggle checked={totalActivo} disabled={ocupado} onChange={cambiarTotal} label="Mostrar el total del mes en el aviso del iPhone" />
+              </SettingRow>
+              {totalActivo && ENLACES_DE_ATAJOS.cuantoLlevo && (
+                <div className="panel-actions">
+                  <a className="button-secondary" href={ENLACES_DE_ATAJOS.cuantoLlevo} target="_blank" rel="noreferrer">Agregar "¿Cuánto llevo?"</a>
+                </div>
+              )}
+            </>
+          )}
 
-          <p className="account-note"><strong>Para quien configura FlowTracker.</strong> En la Mac, dentro de la carpeta de FlowTracker, <code>npm run atajos:armar</code> arma los dos atajos para compartir y los deja en iCloud Drive. Agrégalos en tu iPhone, copia el enlace de iCloud de cada uno y ponlos en <code>src/account/atajosEnlaces.ts</code>: entonces aparecen los botones para agregarlos. La guía completa está en <code>docs/atajos-ios.md</code>.</p>
-          {comandoPersonal && (
-            <div className="panel-actions">
-              <button className="button-secondary" type="button" onClick={() => copiar(comandoPersonal, "comando")}>
-                {copiado === "comando" ? "Copiado" : "Copiar comando para la Mac"}
-              </button>
-            </div>
+          {/* Para quien arma los atajos: sólo en la app de la Mac (o al
+              desarrollar). En el iPhone de cualquiera no aparece un comando. */}
+          {paraQuienConfigura && (
+            <>
+              <p className="account-note"><strong>Para quien configura FlowTracker.</strong> En esta Mac, dentro de la carpeta de FlowTracker, <code>npm run atajos:armar</code> arma los atajos para compartir y los deja en iCloud Drive. Agrégalos en tu iPhone, copia el enlace de iCloud de cada uno y ponlos en <code>src/account/atajosEnlaces.ts</code>: entonces aparecen los botones para agregarlos. La guía completa está en <code>docs/atajos-ios.md</code>.</p>
+              {comandoPersonal && (
+                <div className="panel-actions">
+                  <button className="button-secondary" type="button" onClick={() => copiar(comandoPersonal, "comando")}>
+                    {copiado === "comando" ? "Copiado" : "Copiar comando para la Mac"}
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           {confirmando === "nuevo" ? (
             <div className="panel-actions">
-              <p className="account-note">Los atajos que ya agregaste dejan de funcionar hasta que los vuelvas a agregar con el enlace nuevo.</p>
+              <p className="account-note">Los atajos que ya agregaste dejan de funcionar hasta que los vuelvas a agregar con el enlace nuevo. El total del mes se apaga.</p>
               <button className="button-secondary" type="button" disabled={ocupado} onClick={activar}>Sí, crear uno nuevo</button>
               <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
             </div>

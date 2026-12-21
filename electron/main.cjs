@@ -214,7 +214,7 @@ function installPersonalSyncBridge() {
    publicado, con el origen de la app, que el relay ya autoriza. */
 /* El buzón de Atajos (ADR-0012) va por aquí también: la clave y lo que llegó.
    Sus borrados son POST «…/delete» porque este puente sólo lleva GET y POST. */
-const ACCOUNT_PATH = /^\/(register|login|logout|me|data|password|verify(\/resend)?|invitations(\/(accept|preview))?|reset(\/confirm)?|capture-key(\/(delete|categories))?|captures(\/[A-Za-z0-9_-]{1,64}\/delete)?)$/;
+const ACCOUNT_PATH = /^\/(register|login|logout|me|data|password|verify(\/resend)?|invitations(\/(accept|preview))?|reset(\/confirm)?|capture-key(\/(delete|categories|total|summary))?|captures(\/[A-Za-z0-9_-]{1,64}\/delete)?)$/;
 
 function installAccountBridge() {
   ipcMain.handle("flowtracker:account-request", async (event, payload) => {

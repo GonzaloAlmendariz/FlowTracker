@@ -101,6 +101,30 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
     monto con signo menos (una devolución de Wallet), se rechazan con un
     mensaje claro en vez de anotarse mal.
 
+13. **El total del mes, apagado al empezar** (ronda del 21 de diciembre).
+    Encendido en Ajustes › Cuenta › Más opciones, el aviso del atajo dice
+    cuánto va gastado en el periodo y el atajo «¿Cuánto llevo?»
+    (`GET /capture/<clave>/total`) lo dice a pedido. La app sube el gasto del
+    periodo por moneda (`resumenDelMes`, la misma cifra que el ritmo de gasto:
+    `totals(...).expenseAccrualMinor`) y el Worker le suma lo que espera en
+    el buzón. Es lo único que la clave deja LEER además de la lista de
+    categorías: quien tenga el enlace ve el total. Por eso: empieza apagado
+    (columna `summary` en NULL, migración 0008), la pantalla lo dice junto al
+    interruptor, la app sólo sube el resumen si el servidor dice que está
+    encendido, el servidor ignora lo que llegue con el total apagado, y crear
+    un enlace nuevo lo apaga. Gonzalo no ha decidido si lo quiere; queda
+    apagado hasta que él lo encienda.
+14. **Cuotas al anotar con tarjeta.** La fila de un gasto con tarjeta de
+    crédito pregunta en cuántas cuotas (las opciones del registro a mano). El
+    plan sale de `installmentPlanOf`, el mismo cálculo del registro a mano,
+    sin intereses; se agregan editando el gasto. El hilo de tarjetas y cuotas
+    está cambiando ese cálculo: este punto lo usa tal cual y lo sigue.
+15. **Camino corto para empezar.** Ajustes muestra tres pasos: copiar el
+    enlace, agregar «Gasto rápido» y ponerlo en la pantalla de inicio. El
+    comprobante y las automatizaciones van plegados en «Más formas de
+    anotar»; el comando para armar los atajos sólo se ve en la app de
+    escritorio de macOS (o al desarrollar).
+
 ## Consecuencias
 
 - Hace falta **cuenta** (ADR-0010). Sin cuenta, la app no tiene a qué

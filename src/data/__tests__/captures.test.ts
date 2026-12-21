@@ -162,3 +162,17 @@ describe("lo que se borra solo del buzón", () => {
     expect(seBorraPronto({ receivedAt: llego }, new Date(2026, 11, 2, 9).getTime())).toBe("2026-12-02");
   });
 });
+
+describe("lo que va del mes para el total del atajo", () => {
+  it("cuenta el gasto del periodo por moneda, con sus fechas", async () => {
+    const { resumenDelMes } = await import("../captures");
+    const { emptyDoc, account, expense } = await import("./helpers");
+    const d = emptyDoc({ accounts: [account("bcp")], movements: [
+      expense({ id: "a", amountMinor: 1_250, date: "2026-12-03", accountId: "bcp" } as never),
+      expense({ id: "b", amountMinor: 999, date: "2026-11-28", accountId: "bcp" } as never)
+    ] });
+    const r = resumenDelMes(d, "PEN", "2026-12-20", "America/Lima");
+    expect(r).toMatchObject({ desde: "2026-12-01", hasta: "2026-12-31", diaDeInicio: 1, base: "PEN", zona: "America/Lima" });
+    expect(r.gastado.PEN).toBe(1_250);
+  });
+});

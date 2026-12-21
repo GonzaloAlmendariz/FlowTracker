@@ -102,6 +102,9 @@
 .desde-atajos-nota { color: var(--color-ink-muted); font-size: var(--text-note); }
 .desde-atajos-opcion { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--color-ink-primary); font-size: var(--text-note); }
 .desde-atajos-opcion .toggle { flex: none; }
+.desde-atajos-opcion > .select-button { flex: 0 1 180px; min-width: 0; }
+:root:is([data-material], :not([data-material])) .desde-atajos-opcion > .select-button { min-height: 40px; height: 40px; }
+@media (pointer: coarse) { :root:is([data-material], :not([data-material])) .desde-atajos-opcion > .select-button { min-height: 44px; height: 44px; } }
 
 .desde-atajos-botones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .desde-atajos-botones .button-secondary { min-height: 40px; }

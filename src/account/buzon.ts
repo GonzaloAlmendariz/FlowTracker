@@ -17,10 +17,11 @@ import { account } from "./controller";
 import { mensajeParaLaPersona } from "./session";
 import { store } from "../state/useStore";
 import type { ProfileDocument } from "../data/model";
-import { categoriasParaElAtajo, claveRecordada, gastoDesdeCaptura, idDelGasto, posibleRepetido, type CapturaDelAtajo, type PagosRecordados } from "../data/captures";
+import { categoriasParaElAtajo, claveRecordada, resumenDelMes, gastoDesdeCaptura, idDelGasto, posibleRepetido, type CapturaDelAtajo, type PagosRecordados } from "../data/captures";
 import { categoryRuleFor } from "../data/selectors";
 import { claveDeRegla } from "../data/comercios";
 import { validateMovement } from "../data/validate";
+import { installmentPlanOf } from "../state/display";
 import { addMonths, todayISO } from "../data/dates";
 
 export interface BuzonSnapshot {
@@ -58,7 +59,13 @@ export interface Eleccion {
   fijo?: boolean;
   /** El monto corregido en la fila, si el que llegó estaba mal leído. */
   monto?: string;
+  /** En cuántas cuotas, si se pagó con tarjeta de crédito. 1 o nada: un
+   *  solo cargo. */
+  cuotas?: number;
 }
+
+/** Las mismas opciones de cuotas que el registro a mano (TransactionDialog). */
+export const CUOTAS_POSIBLES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
 
 class BuzonDeAtajos {
   private listeners = new Set<() => void>();
@@ -144,8 +151,19 @@ class BuzonDeAtajos {
       void this.limpiar(captura.id);
       return null;
     }
-    const gasto = gastoDesdeCaptura(doc, captura, elegido);
-    if ("error" in gasto) return gasto.error;
+    const sinCuotas = gastoDesdeCaptura(doc, captura, elegido);
+    if ("error" in sinCuotas) return sinCuotas.error;
+    /* Las cuotas salen del mismo cálculo que el registro a mano
+       (`installmentPlanOf`): la primera cuota en el estado de cuenta que
+       cobra la compra, sin intereses (se agregan después editando el gasto).
+       Ese cálculo es del hilo de tarjetas: si cambia allí, cambia aquí. */
+    let gasto = sinCuotas;
+    if (sinCuotas.paymentMethod === "credit" && (elegido.cuotas ?? 1) >= 2) {
+      const tarjeta = doc.creditCards.find((c) => c.id === sinCuotas.cardId);
+      const plan = installmentPlanOf({ installmentCount: elegido.cuotas, installmentInterest: "", date: sinCuotas.date }, tarjeta, sinCuotas.cardCurrency ?? tarjeta?.currency ?? "PEN");
+      if (plan && "error" in plan) return plan.error;
+      if (plan) gasto = { ...sinCuotas, installments: plan };
+    }
     const validez = validateMovement(gasto, doc);
     if (!validez.ok) return validez.errors[0] ?? "No se pudo anotar.";
     /* El gasto es del perfil que se validó. Si no es el activo (la fila se
@@ -228,7 +246,54 @@ export function categoriasFrecuentes(doc: ProfileDocument): string[] {
  *  Inicio en el perfil personal la sube otra vez. Sin esto, activar desde el
  *  perfil de la casa dejaba el atajo con sólo «Elegir después». */
 export function olvidarCategoriasSubidas(): void {
-  try { localStorage.removeItem(CLAVE_CATEGORIAS); } catch { /* sin almacenamiento */ }
+  try { localStorage.removeItem(CLAVE_CATEGORIAS); localStorage.removeItem(CLAVE_RESUMEN); } catch { /* sin almacenamiento */ }
+  totalEncendido = null;
+}
+
+const CLAVE_RESUMEN = "flowtracker.buzon.resumenSubido";
+/** Si el total del mes está encendido, según el servidor. Se pregunta una vez
+ *  por visita: así este aparato no sube nada mientras esté apagado, aunque lo
+ *  hayan encendido o apagado desde otro. */
+let totalEncendido: boolean | null = null;
+/** Lo dice Ajustes al encenderlo o apagarlo, sin esperar otra pregunta. */
+export function recordarTotal(encendido: boolean): void {
+  totalEncendido = encendido;
+  try { localStorage.removeItem(CLAVE_RESUMEN); } catch { /* sin almacenamiento */ }
+}
+
+const zonaDelAparato = (): string | undefined => {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; }
+};
+const monedaBase = (): string => {
+  const { registry } = store.getSnapshot();
+  return registry.profiles.find((p) => p.id === registry.activeProfileId)?.currency ?? "PEN";
+};
+
+/** Lo que va del mes para el total del atajo (ADR-0012, punto 13). Sólo con
+ *  el total encendido, y sólo si cambió desde la última subida. */
+export async function subirResumenDelMes(doc: ProfileDocument, { forzar = false } = {}): Promise<void> {
+  if (!account.hasSession()) return;
+  if (totalEncendido == null) {
+    const estado = await account.captureKeyStatus();
+    totalEncendido = Boolean(estado.active && estado.total);
+  }
+  if (!totalEncendido) return;
+  const resumen = resumenDelMes(doc, monedaBase(), todayISO(), zonaDelAparato());
+  const texto = JSON.stringify(resumen);
+  let previo: string | null = null;
+  try { previo = localStorage.getItem(CLAVE_RESUMEN); } catch { /* sin almacenamiento */ }
+  if (!forzar && previo === texto) return;
+  await account.setCaptureSummary(resumen);
+  try { localStorage.setItem(CLAVE_RESUMEN, texto); } catch { /* sin almacenamiento */ }
+}
+
+/** Enciende o apaga el total desde Ajustes. Encendido sube ya lo que va del
+ *  mes, para que el primer aviso no diga «abre FlowTracker». */
+export async function cambiarTotalDelMes(doc: ProfileDocument, encender: boolean, personal: boolean): Promise<void> {
+  const resumen = encender && personal ? resumenDelMes(doc, monedaBase(), todayISO(), zonaDelAparato()) : undefined;
+  await account.setCaptureTotal(encender, resumen);
+  recordarTotal(encender);
+  if (resumen) { try { localStorage.setItem(CLAVE_RESUMEN, JSON.stringify(resumen)); } catch { /* sin almacenamiento */ } }
 }
 
 /** Sube al servidor la lista de un toque del atajo si cambió desde la última
@@ -304,7 +369,10 @@ export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): Buzon
     if (!listo) return;
     /* Con retardo: no compite con la carga de Inicio y junta los cambios de
        una racha de registros en una sola subida. */
-    const t = setTimeout(() => { void subirCategoriasDelAtajo(doc).catch(() => {}); }, 5_000);
+    const t = setTimeout(() => {
+      void subirCategoriasDelAtajo(doc).catch(() => {});
+      void subirResumenDelMes(doc).catch(() => {});
+    }, 5_000);
     return () => clearTimeout(t);
   }, [listo, doc]);
 

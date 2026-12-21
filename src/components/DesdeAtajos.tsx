@@ -19,7 +19,7 @@ import { categoryRuleFor } from "../data/selectors";
 import { posibleRepetido, proponerGasto, seBorraPronto, type CapturaDelAtajo, type PropuestaDeGasto } from "../data/captures";
 import { nombreDeComercio } from "../data/comercios";
 import type { DisplayCategory } from "../state/display";
-import { buzon, pagosRecordados, type BuzonSnapshot, type Eleccion } from "../account/buzon";
+import { buzon, CUOTAS_POSIBLES, pagosRecordados, type BuzonSnapshot, type Eleccion } from "../account/buzon";
 import { store } from "../state/useStore";
 import { Select } from "./Select";
 import { IconConfirmed } from "../visual-kit/icons";
@@ -27,6 +27,7 @@ import { Toggle } from "./ProductPrimitives";
 
 const VISIBLES = 5;
 const MONEDA_EN_PALABRAS: Record<string, string> = { PEN: "soles", USD: "dólares", EUR: "euros" };
+const OPCIONES_DE_CUOTAS = [{ value: "1", label: "Sin cuotas" }, ...CUOTAS_POSIBLES.map((n) => ({ value: String(n), label: `${n} cuotas` }))];
 
 type Opcion = { value: string; label: string; emoji?: string };
 
@@ -55,7 +56,8 @@ export function DesdeAtajos({ doc, categories, estado, onNotify }: {
       categoryId: cambio.categoryId ?? propuesta.categoryId ?? "",
       recordar: cambio.recordar,
       fijo: cambio.fijo,
-      monto: cambio.monto
+      monto: cambio.monto,
+      cuotas: cambio.cuotas
     };
     const repetido = posibleRepetido(doc, efectiva, { pagoKey: eleccion.pagoKey });
     return { captura, propuesta, eleccion, repetido };
@@ -137,6 +139,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const [corrigiendo, setCorrigiendo] = useState(false);
   const [montoEscrito, setMontoEscrito] = useState("");
   const { pagoKey, categoryId } = eleccion;
+  const conTarjeta = pagoKey.startsWith("card:");
 
   const category = categories.find((c) => c.id === categoryId);
   const monedaDelPago = pagoKey.startsWith("acc:")
@@ -225,10 +228,23 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
         <>
           <div className="desde-atajos-elegir">
             <Select quiet value={pagoKey} placeholder="¿Con qué se pagó?" ariaLabel={`Con qué se pagó ${titulo}`} options={pagoOptions}
-              onChange={(value) => { onCambio({ pagoKey: value }); setError(null); }} />
+              onChange={(value) => { onCambio(value.startsWith("card:") ? { pagoKey: value } : { pagoKey: value, cuotas: undefined }); setError(null); }} />
             <Select quiet value={categoryId} placeholder="Categoría" ariaLabel={`Categoría de ${titulo}`} options={categoryOptions}
               onChange={(value) => { onCambio({ categoryId: value }); setError(null); }} />
           </div>
+
+          {/* Con tarjeta de crédito, en cuántas cuotas: las mismas opciones que
+              el registro a mano, y «Sin cuotas» de entrada. */}
+          {conTarjeta && (
+            <div className="desde-atajos-opcion">
+              <span>Cuotas</span>
+              <Select quiet value={String(eleccion.cuotas ?? 1)} ariaLabel={`En cuántas cuotas se pagó ${titulo}`} options={OPCIONES_DE_CUOTAS}
+                onChange={(value) => { onCambio({ cuotas: Number(value) > 1 ? Number(value) : undefined }); setError(null); }} />
+            </div>
+          )}
+          {conTarjeta && (eleccion.cuotas ?? 1) > 1 && minor != null && (
+            <p className="desde-atajos-nota">{`${eleccion.cuotas} cuotas de ${minor % eleccion.cuotas! === 0 ? "" : "unos "}${formatMoney(Math.ceil(minor / eleccion.cuotas!), moneda)}. Si tienen intereses, agrégalos después en el gasto.`}</p>
+          )}
 
           {eleccion.monto && <p className="desde-atajos-nota">Monto corregido: llegó como {captura.monto}.</p>}
           {sugerida && <p className="desde-atajos-nota">Categoría sugerida por el tipo de comercio.</p>}

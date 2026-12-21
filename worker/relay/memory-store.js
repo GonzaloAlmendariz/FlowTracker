@@ -291,15 +291,25 @@ Object.assign(MemoryRelayStore.prototype, {
   itemsBuzon() { return (this._captureItems ??= []); },
   async putCaptureKey(accountId, keyHash, now) {
     const previa = this.clavesBuzon().get(accountId);
-    this.clavesBuzon().set(accountId, { keyHash, categories: previa?.categories ?? [], createdAt: now, lastUsedAt: null });
+    this.clavesBuzon().set(accountId, { keyHash, categories: previa?.categories ?? [], createdAt: now, lastUsedAt: null, summary: null });
   },
   async captureKeyOf(accountId) {
     const clave = this.clavesBuzon().get(accountId);
-    return clave ? { createdAt: clave.createdAt, lastUsedAt: clave.lastUsedAt, categories: [...clave.categories] } : null;
+    return clave ? { createdAt: clave.createdAt, lastUsedAt: clave.lastUsedAt, categories: [...clave.categories], total: clave.summary != null } : null;
   },
   async captureKeyByHash(keyHash) {
-    for (const [accountId, clave] of this.clavesBuzon()) if (clave.keyHash === keyHash) return { accountId, categories: [...clave.categories] };
+    for (const [accountId, clave] of this.clavesBuzon()) {
+      if (clave.keyHash === keyHash) return { accountId, categories: [...clave.categories], summary: clave.summary == null ? null : structuredClone(clave.summary) };
+    }
     return null;
+  },
+  async setCaptureTotal(accountId, summary) {
+    const clave = this.clavesBuzon().get(accountId);
+    if (clave) clave.summary = summary == null ? null : structuredClone(summary);
+  },
+  async updateCaptureSummary(accountId, summary) {
+    const clave = this.clavesBuzon().get(accountId);
+    if (clave && clave.summary != null) clave.summary = structuredClone(summary);
   },
   async deleteCaptureKey(accountId) { this.clavesBuzon().delete(accountId); },
   async setCaptureCategories(accountId, categories) {
