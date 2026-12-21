@@ -47,6 +47,11 @@ export const paymentKey = {
   card: (id: string, currency: string) => `card:${id}:${currency}`
 };
 
+/** El medio que se guarda: el elegido y, si la única forma de pago venía ya
+ *  elegida sin tocarla, el que ella trae («Efectivo»). Sin él, ese gasto se
+ *  contaba como débito sin más. */
+export const medioAlGuardar = (elegido: string, sinTocar?: PaymentChoice): string => elegido || sinTocar?.instrumentId || "";
+
 /** Las opciones de la fila, en orden: primero las más usadas, luego cuentas, medios y tarjetas. */
 export function paymentChoices(input: {
   type: "income" | "expense";
