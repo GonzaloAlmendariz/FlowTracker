@@ -47,7 +47,7 @@ import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migra
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { devolucionesConSuGasto } from "./storeRules";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementTotalAt, dueAmountOf, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, dueAmountOf, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, financialMonthKeyOf, isValidISODate, monthKeyOf, peruDateOf, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { dayMonthLabel } from "../data/format";
@@ -2457,8 +2457,9 @@ export class FlowStore {
     if (input.differenceCategoryId) {
       for (const [currency, totalMinor] of totals) {
         const computed = statementTotalAt(without, cardId, input.closeOn, currency);
-        if (computed == null || totalMinor <= computed) continue;
-        const expense: MovementInput = { kind: "expense", amountMinor: totalMinor - computed, date: input.closeOn, paymentMethod: "credit", cardId, cardCurrency: currency, categoryId: input.differenceCategoryId, behavior: "flexible", note: "Diferencia con el estado del banco" };
+        const gapMinor = computed == null ? 0 : statementGap(totalMinor, computed);
+        if (gapMinor <= 0) continue;
+        const expense: MovementInput = { kind: "expense", amountMinor: gapMinor, date: input.closeOn, paymentMethod: "credit", cardId, cardCurrency: currency, categoryId: input.differenceCategoryId, behavior: "flexible", note: "Diferencia con el estado del banco" };
         const check = validateMovement(expense, without);
         if (!check.ok) return this.reject(check.errors[0]);
         added.push({ ...expense, id: uid("mov"), createdAt: t, updatedAt: t } as Movement);
