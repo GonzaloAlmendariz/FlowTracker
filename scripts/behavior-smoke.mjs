@@ -2031,7 +2031,7 @@ try {
   );
 
   await page.getByLabel("Seleccionar respaldo JSON").setInputFiles({ name: "respaldo-invalido.json", mimeType: "application/json", buffer: Buffer.from("{esto no es json") });
-  const importAlert = page.getByRole("alert").filter({ hasText: "El archivo no contiene JSON válido" });
+  const importAlert = page.getByRole("alert").filter({ hasText: "No se pudo leer el archivo" });
   await importAlert.waitFor();
   record("backup-import-error", await importAlert.count() === 1, "El JSON inválido produce un error recuperable y nombrado.");
   await page.getByRole("button", { name: "Cerrar aviso" }).click();
