@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DesdeAtajos } from "../DesdeAtajos";
 import { PorResolver } from "../PorResolver";
 import { AtajosSettings } from "../../account/AtajosSettings";
+import { EnlaceDeAtajosVivo } from "../../account/EnlaceDeAtajosVivo";
+import { enlacePorRevisar, enlaceRevisado, pedirRevisarEnlace } from "../../account/enlaceVivo";
 import type { Category } from "../../data/model";
 import type { DisplayCategory } from "../../state/display";
 import type { CapturaDelAtajo } from "../../data/captures";
@@ -199,6 +201,66 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     for (const palabra of ["buzón", "clave", "JSON", "POST", "URL", "terminal", "npm"]) expect(principal, palabra).not.toContain(palabra);
     // Comillas rectas y sin punto medio, como pide la guía (secciones 5 y 8).
     expect(html).not.toMatch(/«|»| · /);
+  });
+});
+
+describe("tras cambiar la contraseña o cerrar las otras sesiones", () => {
+  const guardado = new Map<string, string>();
+  const conRevision = (motivo: "clave" | "sesiones", fn: () => void) => {
+    vi.stubGlobal("localStorage", { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => { guardado.set(k, v); }, removeItem: (k: string) => { guardado.delete(k); } });
+    vi.stubGlobal("window", { location: { origin: "https://flowtracker.example", protocol: "https:" } });
+    try { pedirRevisarEnlace(motivo); fn(); } finally { guardado.clear(); vi.unstubAllGlobals(); }
+  };
+  const activo = { estado: { active: true, createdAt: llegada, lastUsedAt: llegada }, clave: "fta_prueba" };
+  const veces = (html: string, texto: string) => html.split(texto).length - 1;
+
+  it("Ajustes pregunta qué hacer con el enlace, y los botones salen una sola vez", () => conRevision("clave", () => {
+    const html = renderToStaticMarkup(<AtajosSettings inicial={activo} />);
+    expect(html).toContain("<strong>Tu enlace sigue activo</strong>");
+    expect(html).toContain("Cambiaste tu contraseña, pero el enlace de los atajos funciona aparte.");
+    expect(html).toContain("Dejarlo como está</button>");
+    for (const boton of ["Crear un enlace nuevo</button>", "Apagar</button>"]) expect(veces(html, boton)).toBe(1);
+    expect(html).not.toMatch(/type="checkbox"|text-button|button-danger/);
+    enlaceRevisado();
+    const despues = renderToStaticMarkup(<AtajosSettings inicial={activo} />);
+    expect(despues).not.toContain("Tu enlace sigue activo");
+    expect(veces(despues, "Apagar</button>")).toBe(1);
+  }));
+
+  it("con los atajos apagados no pregunta nada", () => conRevision("clave", () => {
+    expect(renderToStaticMarkup(<AtajosSettings inicial={{ estado: { active: false } }} />)).not.toContain("sigue activo");
+    expect(renderToStaticMarkup(<EnlaceDeAtajosVivo onRevisar={() => {}} />)).toBe("");
+  }));
+
+  it("Inicio también lo dice, con el motivo", () => conRevision("sesiones", () => {
+    const html = renderToStaticMarkup(<EnlaceDeAtajosVivo inicial onRevisar={() => {}} />);
+    expect(html).toContain("<strong>El enlace de tus atajos sigue activo</strong> Cerraste las otras sesiones,");
+    expect(html).toContain("Dejarlo así</button>");
+    expect(html).toContain("Revisar</button>");
+  }));
+
+  it("queda anotado al cambiar la contraseña y al cerrar las otras sesiones", async () => {
+    vi.stubGlobal("localStorage", { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => { guardado.set(k, v); }, removeItem: (k: string) => { guardado.delete(k); } });
+    vi.stubGlobal("window", globalThis);
+    vi.stubGlobal("location", { origin: "https://flowtracker.example", protocol: "https:", reload: () => {} });
+    vi.stubGlobal("navigator", { onLine: false });
+    let falla = false;
+    vi.stubGlobal("fetch", async (url: string) => (falla
+      ? new Response(JSON.stringify({ error: { code: "bad-password", message: "No es la actual." } }), { status: 401 })
+      : new Response(JSON.stringify(String(url).endsWith("/password") ? { token: "t2", email: "g@prueba.pe", expiresAt: Date.now() + 1e9 } : { ok: true }), { status: 200 })));
+    try {
+      const { account } = await import("../../account/controller");
+      await account.adoptar({ token: "t", email: "g@prueba.pe", expiresAt: Date.now() + 1e9 });
+      expect(enlacePorRevisar()).toBeNull();
+      falla = true;
+      await expect(account.changePassword("mal", "nueva-clave-77")).rejects.toThrow();
+      expect(enlacePorRevisar()).toBeNull();
+      falla = false;
+      await account.revokeOtherSessions();
+      expect(enlacePorRevisar()?.motivo).toBe("sesiones");
+      await account.changePassword("vieja", "nueva-clave-77");
+      expect(enlacePorRevisar()?.motivo).toBe("clave");
+    } finally { guardado.clear(); vi.unstubAllGlobals(); }
   });
 });
 

@@ -27,6 +27,7 @@ import {
   captureKeyStatus, createCaptureKey, deleteCaptureKey, discardCapture, fetchCaptures, setCaptureCategories, setCaptureSummary, setCaptureTotal,
   type EstadoBuzon
 } from "./session";
+import { pedirRevisarEnlace } from "./enlaceVivo";
 import { CLAVE_DUENO, CambiosSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
 import {
   acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
@@ -196,6 +197,7 @@ class AccountController {
     const sesion = this.session;
     if (!sesion) throw new Error("Primero entra a tu cuenta.");
     await cerrarOtrasEnElServidor(sesion.token);
+    pedirRevisarEnlace("sesiones");
   }
 
   /** Cambia la contraseña y se queda con la sesión nueva que devuelve. */
@@ -207,6 +209,7 @@ class AccountController {
     const conPreferencia = { ...renovada, remember: sesion.remember };
     this.session = conPreferencia;
     saveSession(conPreferencia);
+    pedirRevisarEnlace("clave");
     this.emit({ phase: "ready", email: renovada.email, message: "Contraseña cambiada. Las demás sesiones se cerraron." });
   }
 

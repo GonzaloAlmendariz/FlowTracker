@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { account } from "./controller";
 import { direccionDelBuzon, mensajeParaLaPersona, type EstadoBuzon } from "./session";
 import { buzon, cambiarTotalDelMes, olvidarCategoriasSubidas, subirCategoriasDelAtajo } from "./buzon";
+import { alCambiarEnlacePorRevisar, enlacePorRevisar, enlaceRevisado, queCambio } from "./enlaceVivo";
 import { ENLACES_DE_ATAJOS } from "./atajosEnlaces";
 import { store } from "../state/useStore";
 import { IconBalance, IconDisclosure } from "../visual-kit/icons";
@@ -90,6 +91,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
     olvidarCategoriasSubidas();
     setClaveNueva(nueva.key);
     guardarClave({ clave: nueva.key, createdAt: nueva.createdAt });
+    enlaceRevisado();
     /* La lista de categorías del atajo vive junto a la llave: se sube ya.
        Sólo desde un perfil personal, porque los gastos se anotan ahí; desde
        la casa se sube al abrir Inicio en el perfil personal. */
@@ -131,6 +133,37 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
     setAviso(encender ? "Listo: el aviso dirá cuánto llevas este mes." : "Listo: el aviso ya no dice el total.");
   });
 
+  /* Cambió la contraseña y el enlace es de antes: se pregunta arriba, con los
+     mismos botones de «Más opciones». */
+  const revision = useSyncExternalStore(alCambiarEnlacePorRevisar, enlacePorRevisar, enlacePorRevisar);
+  const porRevisar = estado?.active ? revision : null;
+  const botonesDelEnlace = confirmando === "nuevo" ? (
+    <div className="panel-actions">
+      <p className="account-note">Los atajos que ya agregaste dejan de funcionar hasta que los vuelvas a agregar con el enlace nuevo. El total del mes se apaga.</p>
+      <button className="button-secondary" type="button" disabled={ocupado} onClick={activar}>Sí, crear uno nuevo</button>
+      <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+    </div>
+  ) : confirmando === "apagar" ? (
+    <div className="panel-actions">
+      <p className="account-note">Los atajos dejan de mandar gastos. Lo que ya llegó sigue en Inicio.</p>
+      <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
+        await account.deleteCaptureKey();
+        olvidarCategoriasSubidas();
+        setClaveNueva(null);
+        guardarClave(null);
+        enlaceRevisado();
+        setAviso("Listo, quedó apagado.");
+        recargar();
+      })}>Sí, apagar</button>
+      <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+    </div>
+  ) : (
+    <div className="panel-actions">
+      <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("nuevo")}>Crear un enlace nuevo</button>
+      <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("apagar")}>Apagar</button>
+    </div>
+  );
+
   const funcionando = Boolean(estado?.lastUsedAt);
   const esperando = buzonActual.items.length;
   /* Hecho con lo que ya usa Ajustes › Cuenta: el estado en `account-state`,
@@ -159,6 +192,19 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         </dl>
       )}
 
+      {porRevisar && (
+        <div className="account-house" role="status">
+          <strong>Tu enlace sigue activo</strong>
+          <p className="account-note">{queCambio(porRevisar.motivo)}, pero el enlace de los atajos funciona aparte. Si alguien más pudo verlo, crea uno nuevo o apágalo. Si no, déjalo como está.</p>
+          {!confirmando && (
+            <div className="panel-actions">
+              <button className="button-primary" type="button" disabled={ocupado} onClick={enlaceRevisado}>Dejarlo como está</button>
+            </div>
+          )}
+          {botonesDelEnlace}
+        </div>
+      )}
+
       {!activo && sinRespuesta ? (
         <div className="panel-actions">
           <p className="account-note">No se pudo revisar si está activo. Revisa tu conexión.</p>
@@ -184,7 +230,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
               </>
             ) : (
               <p className="account-note">
-                Tu enlace solo se puede copiar en el aparato donde lo activaste. Para copiarlo aquí, abre "Más opciones" y toca "Crear un enlace nuevo"; después vuelve a agregar "Gasto rápido".
+                Tu enlace solo se puede copiar en el aparato donde lo activaste. Para copiarlo aquí, {porRevisar ? 'toca' : 'abre "Más opciones" y toca'} "Crear un enlace nuevo"; después vuelve a agregar "Gasto rápido".
               </p>
             )}
           </div>
@@ -263,31 +309,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
             </>
           )}
 
-          {confirmando === "nuevo" ? (
-            <div className="panel-actions">
-              <p className="account-note">Los atajos que ya agregaste dejan de funcionar hasta que los vuelvas a agregar con el enlace nuevo. El total del mes se apaga.</p>
-              <button className="button-secondary" type="button" disabled={ocupado} onClick={activar}>Sí, crear uno nuevo</button>
-              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
-            </div>
-          ) : confirmando === "apagar" ? (
-            <div className="panel-actions">
-              <p className="account-note">Los atajos dejan de mandar gastos. Lo que ya llegó sigue en Inicio.</p>
-              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
-                await account.deleteCaptureKey();
-                olvidarCategoriasSubidas();
-                setClaveNueva(null);
-                guardarClave(null);
-                setAviso("Listo, quedó apagado.");
-                recargar();
-              })}>Sí, apagar</button>
-              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
-            </div>
-          ) : (
-            <div className="panel-actions">
-              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("nuevo")}>Crear un enlace nuevo</button>
-              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("apagar")}>Apagar</button>
-            </div>
-          )}
+          {!porRevisar && botonesDelEnlace}
           </div>
         </details>
       )}

@@ -100,6 +100,11 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
     vacía). Una fecha explícita en el futuro o de hace más de un año, y un
     monto con signo menos (una devolución de Wallet), se rechazan con un
     mensaje claro en vez de anotarse mal.
+13. **El enlace y la contraseña van aparte.** Cambiar la contraseña o cerrar
+    las otras sesiones no apaga el enlace: los atajos dejarían de funcionar
+    sin que se sepa por qué. La app lo dice en Inicio y en Ajustes › Cuenta, y
+    deja crear uno nuevo, apagarlo o dejarlo como está. La pregunta queda en
+    el aparato donde se hizo el cambio.
 
 13. **El total del mes, apagado al empezar** (ronda del 21 de diciembre).
     Encendido en Ajustes › Cuenta › Más opciones, el aviso del atajo dice
