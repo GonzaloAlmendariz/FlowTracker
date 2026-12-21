@@ -9,7 +9,7 @@ import { store } from "../state/useStore";
 import { factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
 import { schedulePreview } from "../data/recurrenceSchedule";
-import { cardCurrencies, isUndatedRule, missedDuesBefore, monedaParaRegla, recurringMonthlySummary, recurringRuleCurrency, rulesByState, upcomingDues, type RuleState } from "../data/selectors";
+import { cardCurrencies, isUndatedRule, ruleHasEnded, missedDuesBefore, monedaParaRegla, recurringMonthlySummary, recurringRuleCurrency, recurringTargetFor, rulesByState, upcomingDues, type RuleState } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
@@ -180,7 +180,7 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
             </button>
           </div>
         </PanelHeading>
-        <DetailSheet open={adding} title={type === "income" ? "Nuevo ingreso fijo" : "Nuevo gasto fijo"} onClose={() => setAdding(false)}><RuleForm doc={doc} type={type} onDone={() => setAdding(false)} /></DetailSheet>
+        <DetailSheet open={adding} title={type === "income" ? "Nuevo ingreso fijo" : "Nuevo gasto fijo"} onClose={() => setAdding(false)}><RuleForm doc={doc} type={type} onDone={() => { setAdding(false); onNotify?.(type === "income" ? "Ingreso fijo agregado." : "Gasto fijo agregado."); }} /></DetailSheet>
         <div className="panel-body">
           {rules.length ? (
             <div className="rule-list">
@@ -204,19 +204,36 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
 
 const monthOf = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-PE", { month: "long" }).toLocaleLowerCase("es-PE");
 
+/** «5 nov.» sin que el renglón la parta. */
+const dayInWords = (iso: string, today: string) => dayMonthMaybeYear(iso, today).replace(/ /g, "\u00a0");
+
+/** En qué va un fijo, en una frase. Si ya llegó (o se pagó) antes de su fecha,
+ *  esa fecha está confirmada: se dice, y lo que sigue es la siguiente. */
+const ruleStateText = (rule: RecurringRule, state: RuleState, today: string): string => {
+  const day = (iso: string) => dayInWords(iso, today);
+  if (state.kind === "sin-dia") return rule.fixedPayment ? "Falta su día de pago" : "Sin día fijo";
+  if (!state.date) return "";
+  if (state.kind === "atrasado") return `Sin registrar desde el ${day(state.date)}`;
+  if (state.kind === "terminado") return `Terminó el ${day(state.date)}`;
+  if (state.kind === "pendiente") return state.date === today ? (rule.type === "income" ? "Llega hoy" : "Vence hoy") : `Próxima fecha: ${day(state.date)}`;
+  const done = `El de ${monthOf(state.date)} ${state.kind === "omitido" ? "se omitió" : rule.type === "income" ? "ya llegó" : "ya está pagado"}`;
+  return state.next ? `${done}, el próximo es el ${day(state.next)}` : done;
+};
+
 function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; state: RuleState; doc: ProfileDocument; today: string; onNotify?: (message: string) => void }) {
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
-  /* Si ya llegó (o se pagó) ANTES de su fecha, esa fecha está confirmada: se
-     dice así y «Próxima» pasa a la siguiente, en vez de seguir anunciando una
-     fecha que ya no traerá nada. */
-  const settled = state.kind === "pagado" || state.kind === "omitido";
-  const next = settled ? state.next : state.kind === "pendiente" ? state.date : undefined;
   const accountName = doc.accounts.find((account) => account.id === rule.accountId)?.name;
   const cardName = doc.creditCards.find((card) => card.id === rule.cardId)?.name;
   const categoryName = rule.type === "expense"
     ? doc.categories.find((category) => category.id === rule.categoryId)?.name
     : doc.incomeSources.find((source) => source.id === rule.sourceId)?.name;
+  const details = [
+    CADENCE_LABEL[rule.cadence],
+    rule.endDate && state.kind !== "terminado" ? `${ruleHasEnded(rule, today) ? "terminó" : "termina"} el ${dayInWords(rule.endDate, today)}` : "",
+    categoryName ? `${rule.type === "expense" ? "en" : "por"} ${categoryName}` : "",
+    accountName ? `${rule.type === "income" ? "entra a" : "sale de"} ${accountName}` : cardName ? `con ${cardName}` : ""
+  ].filter(Boolean).join(", ").replace(/([^.])$/, "$1.");
 
   return (
     <article className="rule-row">
@@ -229,27 +246,17 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
         {editing && <RuleForm doc={doc} type={rule.type} rule={rule} onDone={() => { setEditing(false); onNotify?.(`${rule.label}: cambios guardados.`); }} />}
       </DetailSheet>
       <footer className="rule-meta">
+        {/* En qué va, en su propia línea y a todo el ancho: en el teléfono cinco
+            datos seguidos hacían cuatro renglones y la fecha quedaba en medio. */}
+        <strong className={`rule-state ${state.kind === "atrasado" ? "rule-undated" : ""}`.trim()}>{ruleStateText(rule, state, today)}</strong>
         <span className="rule-meta-text">
-        <span>{CADENCE_LABEL[rule.cadence]}</span>
-        {/* Con el año cuando no es el de hoy: la próxima de una regla ANUAL
-            cae en el año siguiente y «Próxima: 1 feb.» se leía como el
-            febrero que ya pasó. */}
-        {settled && state.date && <span>{`El de ${monthOf(state.date)} ${state.kind === "omitido" ? "se omitió" : `ya ${rule.type === "income" ? "llegó" : "está pagado"}`}`}</span>}
-        {state.kind === "atrasado" && state.date && <span className="rule-undated">Sin registrar desde el {dayMonthMaybeYear(state.date, today)}</span>}
-        {next && <span>Próxima: {dayMonthMaybeYear(next, today)}</span>}
-        {state.kind === "sin-dia" && <span>{rule.fixedPayment ? "Falta su día de pago" : "Sin día fijo"}</span>}
-        {rule.endDate && <span>{state.kind === "terminado" ? "Terminó" : "Termina"} el {dayMonthMaybeYear(rule.endDate, today)}</span>}
-        {categoryName && <span className="rule-category">{categoryName}</span>}
-        {/* Una regla pagada con TARJETA no tiene cuenta y está completa: el
-            sol sale cuando se paga el estado de cuenta, no cuando se
-            consume, y por eso el pronóstico de caja la salta —contarla
-            aquí y en el pago de la tarjeta gastaría el mismo sol dos
-            veces—. Decirle «Sin cuenta» la trataba de mal configurada. */}
-        {accountName
-          ? <span>{rule.type === "income" ? "Entra a" : "Sale de"} {accountName}</span>
-          : cardName
-            ? <span>Se paga con {cardName}</span>
-            : <span className="rule-undated">Sin cuenta, fuera del pronóstico</span>}
+          {details}
+          {/* Una regla pagada con TARJETA no tiene cuenta y está completa: el
+              sol sale cuando se paga el estado de cuenta, no cuando se
+              consume, y por eso el pronóstico de caja la salta (contarla
+              aquí y en el pago de la tarjeta gastaría el mismo sol dos
+              veces). Decirle «Sin cuenta» la trataba de mal configurada. */}
+          {!accountName && !cardName && <span className="rule-undated"> Sin cuenta, fuera del pronóstico.</span>}
         </span>
         <span className="rule-actions">
         <button type="button" className="row-action rule-edit" onClick={() => setEditing(true)} aria-haspopup="dialog" aria-label={`Editar ${rule.label}: monto, moneda y cómo se paga`}>Editar</button>
@@ -281,11 +288,11 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
 
 /* Con `rule` edita esa regla en su lugar (revamp F4: antes sólo se podía
    retirar, y para corregir un monto había que borrarla y crearla de nuevo). */
-export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule }) {
+export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule; initialLabel?: string }) {
   const formId = useId();
   const categories = doc.categories.filter(live);
   const sources = doc.incomeSources.filter(live);
-  const [label, setLabel] = useState(rule?.label ?? "");
+  const [label, setLabel] = useState(rule?.label ?? initialLabel);
   const [amount, setAmount] = useState(rule ? (rule.amountMinor / 100).toFixed(2) : "");
   const [cadence, setCadence] = useState<Cadence>(rule?.cadence ?? "monthly");
   const [dueDay, setDueDay] = useState(rule?.dueDay != null ? String(rule.dueDay) : "");
@@ -297,7 +304,10 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
   /* La luz y el agua «tienen una fecha pero no vienen igual»: el monto es una
      estimación y la cifra real la pone el recibo. */
   const [varia, setVaria] = useState(Boolean(rule?.amountVaries));
-  const [targetId, setTargetId] = useState(rule ? (type === "income" ? rule.sourceId ?? "" : rule.categoryId ?? "") : type === "income" ? sources[0]?.id ?? "" : categories[0]?.id ?? "");
+  /* Mientras no la elija, la categoría sigue al nombre que va escribiendo. */
+  const [chosenTarget, setTargetId] = useState<string | undefined>(rule ? (type === "income" ? rule.sourceId ?? "" : rule.categoryId ?? "") : undefined);
+  const targets = type === "income" ? sources : categories;
+  const targetId = chosenTarget ?? recurringTargetFor(doc, label, type);
   const accounts = accountViews(doc);
   /* Cómo se paga: una cuenta o, en un gasto, una tarjeta EN UNA MONEDA. Antes
      sólo se podían elegir cuentas, así que un fijo pagado con la Visa Oro no
@@ -323,7 +333,7 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
   const [endDate, setEndDate] = useState(rule?.endDate ?? "");
   // U8.5: el monto se escribe en la moneda de la cuenta o tarjeta elegida, no siempre en soles.
   const moneda = payKind === "card" ? payCurrency : monedaParaRegla(doc, accountId, rule);
-  const [errors, setErrors] = useState<{ label?: string; amount?: string; dueDay?: string; startDate?: string; endDate?: string }>({});
+  const [errors, setErrors] = useState<{ label?: string; amount?: string; target?: string; dueDay?: string; startDate?: string; endDate?: string }>({});
   const typedDay = Number(dueDay);
   const draft = {
     cadence,
@@ -349,6 +359,7 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
       dueDay: cadence !== "monthly" || !conFecha ? undefined
         : day == null ? (type === "expense" ? undefined : "Escribe el día del mes en que llega.")
         : Number.isInteger(day) && day >= 1 && day <= 31 ? undefined : "Usa un día del 1 al 31.",
+      target: targetId || targets.length === 0 ? undefined : type === "income" ? "Elige de dónde viene." : "Elige una categoría.",
       startDate: startDate ? undefined : "Elige desde cuándo.",
       endDate: !termina ? undefined
         : !endDate ? "Elige hasta cuándo."
@@ -367,8 +378,8 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
       amountMinor: amountMinor ?? 0,
       cadence,
       dueDay: cadence === "monthly" ? day : undefined,
-      categoryId: type === "expense" ? targetId : undefined,
-      sourceId: type === "income" ? targetId : undefined,
+      categoryId: type === "expense" ? targetId || undefined : undefined,
+      sourceId: type === "income" ? targetId || undefined : undefined,
       // The account is what makes the rule projectable: the forecast follows real cash.
       accountId: accountId || undefined,
       paymentMethod: type === "expense" ? (payKind === "card" ? "credit" : "debit") : undefined,
@@ -460,14 +471,18 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
           <FieldError id={`${formId}-dueday-error`}>{errors.dueDay}</FieldError>
         </label>
       )}
-      <label className="field">
+      <label className={`field ${errors.target ? "is-error" : ""}`.trim()}>
         <span>{type === "income" ? "Fuente" : "Categoría"}</span>
         <Select
           value={targetId}
-          onChange={setTargetId}
+          onChange={(value) => { setTargetId(value); setErrors((current) => ({ ...current, target: undefined })); }}
+          placeholder={type === "income" ? "Elige una fuente" : "Elige una categoría"}
+          invalid={Boolean(errors.target)}
+          describedBy={errors.target ? `${formId}-target-error` : undefined}
           ariaLabel={type === "income" ? "Fuente del ingreso fijo" : "Categoría del gasto fijo"}
-          options={(type === "income" ? sources : categories).map((item) => ({ value: item.id, label: item.name, emoji: item.emoji }))}
+          options={targets.map((item) => ({ value: item.id, label: item.name, emoji: item.emoji }))}
         />
+        <FieldError id={`${formId}-target-error`}>{errors.target}</FieldError>
       </label>
       {payOptions.length > 0 ? (
         <label className="field">
@@ -510,7 +525,7 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
       )}
       {preview.next.length > 0 && (
         <p className="field-hint rule-preview">
-          {preview.next.length === 1 ? "Próxima fecha: " : "Próximas fechas: "}{preview.next.map((date) => dayMonthMaybeYear(date, todayISO())).join(", ")}.
+          {preview.next.length === 1 ? "Próxima fecha: " : "Próximas fechas: "}{preview.next.map((date) => dayMonthMaybeYear(date, todayISO())).join(", ").replace(/([^.])$/, "$1.")}
           {preview.left != null && ` ${preview.left === 1 ? "Queda 1" : `Quedan ${preview.left}`}${typedMinor && typedMinor > 0 ? `, ${formatMoney(typedMinor * preview.left, moneda)} en total` : ""}.`}
         </p>
       )}

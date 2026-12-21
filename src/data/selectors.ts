@@ -2516,7 +2516,18 @@ export const ruleState = (doc: ProfileDocument, rule: RecurringRule, today = tod
   if (ruleHasEnded(rule, today)) return { kind: "terminado", date: rule.endDate };
   if (isUndatedRule(rule)) return { kind: "sin-dia" };
   const { primera, estado, next } = ruleNextStatus(doc, rule, today);
-  if (estado === "pendiente") return { kind: "pendiente", date: next };
+  if (estado === "pendiente") {
+    /* El 22, con el alquiler del 5 pagado, decir «Vence el 5 nov.» no contestaba
+       si el de este ciclo ya salió. Si lo que sigue es de otro ciclo, manda lo
+       que pasó en éste. */
+    const month = financialMonthRange(financialMonthKeyOf(today, doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1);
+    if (next && compareISO(next, month.endDate) > 0) {
+      const last = recurringOccurrenceDates(rule, today).filter((date) => compareISO(date, month.startDate) >= 0).at(-1);
+      const met = last ? recurrenceMatches(doc, rule, [last]).get(last) : undefined;
+      if (last && met) return { kind: "skipped" in met ? "omitido" : "pagado", date: last, next };
+    }
+    return { kind: "pendiente", date: next };
+  }
   return { kind: estado === "omitida" ? "omitido" : "pagado", date: primera, next };
 };
 
@@ -4850,6 +4861,27 @@ export const categoryRuleFor = (doc: ProfileDocument, description: string, type:
     .filter((rule) => rule.deletedAt == null && rule.type === type && alive(rule.categoryId))
     .filter((rule) => { const needle = normalizeForMatch(rule.match); return needle.length > 0 && text.includes(needle); })
     .sort((a, b) => normalizeForMatch(b.match).length - normalizeForMatch(a.match).length)[0];
+};
+
+/** La categoría (o la fuente) que le toca a un fijo nuevo por su nombre: la
+ *  regla que él puso, la que se llama igual o la del último movimiento con ese
+ *  nombre. Vacío si nada lo dice: el formulario elegía la primera de la lista y
+ *  «Netflix» quedaba en Alquiler sin que nadie lo notara. */
+export const recurringTargetFor = (doc: ProfileDocument, label: string, type: RecurringRule["type"]): string => {
+  const options = (type === "expense" ? doc.categories : doc.incomeSources).filter((item) => isLive(item) && !item.archived);
+  if (options.length === 1) return options[0].id;
+  const name = normalizeForMatch(label);
+  if (!name) return "";
+  const byRule = categoryRuleFor(doc, label, type)?.categoryId;
+  if (byRule) return byRule;
+  const same = options.find((item) => normalizeForMatch(item.name) === name);
+  if (same) return same.id;
+  const last = liveMovements(doc)
+    .filter((m) => m.kind === type && normalizeForMatch(m.note ?? "") === name)
+    .sort((a, b) => compareISO(b.date, a.date))
+    .map((m) => (m.kind === "expense" ? m.categoryId : m.kind === "income" ? m.sourceId : undefined))
+    .find((id) => options.some((item) => item.id === id));
+  return last ?? "";
 };
 
 /* U8.5: la moneda en que se escribe el monto de una recurrente. Es la de la

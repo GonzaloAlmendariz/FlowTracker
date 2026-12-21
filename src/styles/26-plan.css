@@ -1,13 +1,27 @@
 /* Plan (2026-12-21): lo que piden el reparto, los fijos con fin y las fechas
  * atrasadas. Sólo tokens; las piezas son las de siempre. */
 
-/* «Registrar», «Omitir» y «Omitir las 3» caben en una línea en escritorio y
-   bajan a otra en el teléfono, en vez de salirse de la tarjeta. */
+/* «Registrar» y «Omitir» caben junto al monto también en el teléfono; «Omitir
+   las 3» baja a otra línea en vez de salirse de la tarjeta. */
 .dues-compact .dues-list .due-post { flex-wrap: wrap; }
-.dues-compact .dues-list .due-post .button-secondary { white-space: nowrap; }
+.dues-compact .dues-list .due-post .button-secondary { white-space: nowrap; padding-inline: var(--space-3); }
+@media (max-width: 760px) {
+  .dues-compact .dues-list .due-post .due-post-field { flex: 1 1 calc(var(--space-8) * 2); min-width: 0; }
+}
+
+/* En vidrio los botones secundarios son blancos sobre una tarjeta blanca y se
+   leían como un texto suelto. El contorno del kit los vuelve botones. */
+:root[data-material] :is(.personal-plan, .dues-compact) :is(.pill-button, .button-secondary):not(:hover) { border-color: var(--color-line-strong); }
+
+/* Cada suma con su signo, para que un «+» no quede solo al final de la línea. */
+.plan-reparto-sum { display: inline-flex; align-items: center; gap: inherit; }
 
 /* Los fijos que ya terminaron van al final, con su rótulo. */
 .rule-group-title { margin: var(--space-2) 0 0; font: 600 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+
+/* En qué va un fijo, a todo el ancho; debajo, sus datos y sus botones. */
+.rule-meta > .rule-state { grid-column: 1 / -1; font-weight: 600; color: var(--color-ink-primary); }
+.rule-meta > .rule-state.rule-undated { color: var(--color-data-outflow); }
 
 /* Las próximas fechas de un fijo mientras se escribe. */
 .rule-preview { font-variant-numeric: tabular-nums; }
@@ -17,4 +31,11 @@
 .ov-cal-ledger-icon.is-cobro { display: grid; place-items: center; font-size: var(--text-note); }
 
 /* «Reservar» o «Sacar» ocupa todo el ancho de su hoja. */
-.goal-contribution-form > .scope-chips { grid-column: 1 / -1; }
+.goal-contribution-form > .scope-chips { grid-column: 1 / -1; margin-inline: 0; }
+
+/* Próximos: el resumen del ciclo se pegaba a la tabla de los meses. */
+.page-frame-body > .personal-plan + .home-view { margin-top: var(--space-4); }
+
+/* «Aún no hay gastos fijos» ya vive dentro de una tarjeta: otra caja con sombra
+   encima se leía como un recorte. */
+:root[data-material][data-material] .panel-body > .panel-empty { background: none; border-color: transparent; box-shadow: none; }
