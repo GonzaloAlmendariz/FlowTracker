@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { addDays, todayISO } from "../../data/dates";
 import { parseQuickLine, type QuickLineContext } from "../quickLine";
 
 const ctx: QuickLineContext = {
@@ -29,6 +30,11 @@ describe("parseQuickLine", () => {
   });
   it("una tarjeta por su primera palabra y una categoría de dos palabras", () => {
     expect(parseQuickLine("cine 30 visa tiempo libre", ctx)).toMatchObject({ cardId: "k-visa", categoryId: "c-tiempo", description: "Cine" });
+  });
+  it("«ayer» y «anteayer» son la fecha, no la descripción", () => {
+    expect(parseQuickLine("taxi 12 ayer", ctx)).toEqual({ type: "expense", amount: "12", description: "Taxi", date: addDays(todayISO(), -1) });
+    expect(parseQuickLine("taxi 12 anteayer", ctx)?.date).toBe(addDays(todayISO(), -2));
+    expect(parseQuickLine("taxi 12 hoy", ctx)).toEqual({ type: "expense", amount: "12", description: "Taxi" });
   });
   it("sin monto no hay registro", () => {
     expect(parseQuickLine("taxi yape", ctx)).toBeNull();

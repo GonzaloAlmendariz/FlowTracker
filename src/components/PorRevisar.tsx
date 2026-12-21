@@ -68,7 +68,7 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
         <div><span className="eyebrow">PARA ORDENAR</span><h2 id="por-revisar-title">Por revisar{items.length ? ` · ${items.length}` : ""}</h2></div>
         {shown.length > 1 && (
           <button type="button" onClick={() => review(shown.map((m) => m.id), `${shown.length} gastos revisados.`)}>
-            Todo listo
+            {items.length > shown.length ? `Listos estos ${shown.length}` : "Todo listo"}
           </button>
         )}
       </header>
@@ -94,7 +94,7 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
                     <Select value="" placeholder={`Categoría de ${household.name}`} ariaLabel={`Categoría de ${household.name} para ${title}`} options={houseOptions}
                       onChange={(value) => {
                         setError(null);
-                        if (store.moveExpenseToHousehold(m.id, { sharedProfileId: household.id, sharedCategoryId: value })) { setToHouse(null); onNotify?.(`${title} pasó a ${household.name}.`); }
+                        if (store.moveExpenseToHousehold(m.id, { sharedProfileId: household.id, sharedCategoryId: value })) { setToHouse(null); onNotify?.(`${title} pasó a ${household.name}.`, true); }
                         else fail();
                       }} />
                     <button type="button" className="button-secondary" onClick={() => setToHouse(null)}>Cancelar</button>
@@ -122,11 +122,11 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
         </ul>
       )}
       {items.length > VISIBLES && (
-        <button type="button" className="text-button revisar-more" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
+        <button type="button" className="button-secondary revisar-more" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
           {open ? "Ver menos" : `Ver ${Math.min(items.length, TOPE) - VISIBLES} más`}
-          {open && items.length > TOPE ? ` · y ${items.length - TOPE} después de estos` : ""}
         </button>
       )}
+      {open && items.length > TOPE && <p className="field-note">Quedan {items.length - TOPE} después de estos.</p>}
 
       {gaps.map((gap) => (
         <GapRow key={gap.id} gap={gap} today={today} options={categoryOptions} onDone={(message, undoable) => onNotify?.(message, undoable)} />

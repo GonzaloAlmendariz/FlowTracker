@@ -7,7 +7,9 @@
  * Aquí se arma la fila de botones: cuentas, medios que salen de una cuenta
  * (Yape, Plin…) y tarjetas, las que más usas primero. Nada viene marcado: el
  * diálogo pide un toque antes de guardar. */
-import type { Movement } from "../data/model";
+import { addDays } from "../data/dates";
+import type { Movement, ProfileDocument } from "../data/model";
+import { repeatedExpenses } from "../data/selectors";
 import type { LedgerOption } from "./display";
 
 export type PaymentChoiceKind = "account" | "medio" | "card";
@@ -21,6 +23,9 @@ export interface PaymentChoice {
   emoji?: string;
   /** La cuenta de la que sale (cuenta: ella misma; medio: la que declara). */
   accountId?: string;
+  /** La cuenta y el medio que se llaman igual («Efectivo») son un solo botón, y
+   *  elegirlo guarda los dos: el gasto sigue contando como pagado en efectivo. */
+  instrumentId?: string;
   /** Moneda de la tarjeta para esta opción. */
   currency?: string;
 }
@@ -29,6 +34,8 @@ export interface InstrumentOption { value: string; label: string; emoji?: string
 
 const conMoneda = (name: string, currency: string | undefined) =>
   currency && currency !== "PEN" ? `${name} · ${currency}` : name;
+
+const mismoNombre = (a: string, b: string) => a.trim().localeCompare(b.trim(), "es", { sensitivity: "base" }) === 0;
 
 /* Las tarjetas se cuentan por tarjeta, no por moneda: los gastos antiguos no
    guardan la moneda de la tarjeta. */
@@ -39,6 +46,11 @@ export const paymentKey = {
   medio: (id: string) => `medio:${id}`,
   card: (id: string, currency: string) => `card:${id}:${currency}`
 };
+
+/** El medio que se guarda: el elegido y, si la única forma de pago venía ya
+ *  elegida sin tocarla, el que ella trae («Efectivo»). Sin él, ese gasto se
+ *  contaba como débito sin más. */
+export const medioAlGuardar = (elegido: string, sinTocar?: PaymentChoice): string => elegido || sinTocar?.instrumentId || "";
 
 /** Las opciones de la fila, en orden: primero las más usadas, luego cuentas, medios y tarjetas. */
 export function paymentChoices(input: {
@@ -51,11 +63,22 @@ export function paymentChoices(input: {
   const accounts = input.accounts.filter((account) => !account.archived);
   const accountIds = new Set(accounts.map((account) => account.id));
   const base: PaymentChoice[] = accounts.map((account) => ({ key: paymentKey.account(account.id), kind: "account", id: account.id, label: conMoneda(account.name, account.currency), emoji: account.emoji, accountId: account.id }));
+  const rank = new Map((input.frequent ?? []).map((key, index) => [key, index]));
   if (input.type === "expense") {
     /* Sólo los medios que declaran una cuenta viva: elegir uno ya dice de
        dónde salió la plata. Los que no la declaran siguen en «Más detalles». */
     for (const instrument of input.instruments) {
       if (!instrument.accountId || !accountIds.has(instrument.accountId)) continue;
+      /* «Efectivo» cuenta y «Efectivo» medio son la misma plata: salían dos
+         botones iguales. Queda la cuenta, y hereda lo usado que estaba el medio. */
+      const gemela = accounts.find((account) => account.id === instrument.accountId && mismoNombre(account.name, instrument.label));
+      if (gemela) {
+        const suya = base.find((choice) => choice.id === gemela.id);
+        if (suya) suya.instrumentId ??= instrument.value;
+        const usada = Math.min(rank.get(paymentKey.account(gemela.id)) ?? Infinity, rank.get(paymentKey.medio(instrument.value)) ?? Infinity);
+        if (usada !== Infinity) rank.set(paymentKey.account(gemela.id), usada);
+        continue;
+      }
       base.push({ key: paymentKey.medio(instrument.value), kind: "medio", id: instrument.value, label: instrument.label, emoji: instrument.emoji, accountId: instrument.accountId });
     }
     for (const card of input.cards) {
@@ -63,12 +86,58 @@ export function paymentChoices(input: {
       base.push({ key: paymentKey.card(card.id, card.currency), kind: "card", id: card.id, label: conMoneda(card.name, card.currency), emoji: card.emoji, currency: card.currency });
     }
   }
-  const rank = new Map((input.frequent ?? []).map((key, index) => [key, index]));
   const rankOf = (choice: PaymentChoice) => rank.get(rankKey(choice)) ?? Infinity;
   return base
     .map((choice, index) => ({ choice, index }))
     .sort((a, b) => rankOf(a.choice) - rankOf(b.choice) || a.index - b.index)
     .map(({ choice }) => choice);
+}
+
+/** Las categorías a la vista del registro rápido: las que más usas, y si aún
+ *  son pocas se completan con las primeras de cada grupo, de grupo en grupo.
+ *  Con un libro recién abierto la fila salía vacía y el registro pedía grupo y
+ *  después categoría; así también empieza a un toque.
+ *
+ *  No cuentan los adelantos de la casa ni las devoluciones: nadie los clasificó
+ *  a mano, y ponían «Para la casa» entre «tus categorías de siempre». */
+export function categoriasFrecuentes(movements: readonly Movement[], since: string): string[] {
+  const counts = new Map<string, number>();
+  for (const movement of movements) {
+    if (movement.deletedAt != null || movement.kind !== "expense" || movement.date < since || !movement.categoryId) continue;
+    if (movement.advanceFor || movement.refundOf) continue;
+    counts.set(movement.categoryId, (counts.get(movement.categoryId) ?? 0) + 1);
+  }
+  return [...counts].sort((x, y) => y[1] - x[1]).map(([id]) => id);
+}
+
+/** «Lo que más repites», para volver a anotarlo de un toque: el pasaje de S/ 1
+ *  dos veces al día se escribía entero cada vez. Tres veces o más en dos meses,
+ *  con el monto típico y sólo si su categoría sigue vigente. Lo de la casa, lo
+ *  repartido, lo que te deben y las cuotas no cuentan: un toque los anotaría
+ *  como un gasto simple y tuyo, y dejaría fuera la otra parte. */
+export function gastosQueRepites(doc: ProfileDocument, today: string, limit = 3): GastoRepetido[] {
+  const vigentes = new Map(doc.categories.filter((c) => c.deletedAt == null && !c.archived).map((c) => [c.id, c]));
+  const simples = doc.movements.filter((m) => m.kind === "expense" && !m.linkId && !m.splits?.length && !m.reimbursable && !m.installments);
+  return repeatedExpenses({ ...doc, movements: simples }, addDays(today, -60), today, "PEN")
+    .filter((entry) => entry.count >= 3 && vigentes.has(entry.categoryId))
+    .slice(0, limit)
+    .map((entry) => ({ label: entry.label, amountMinor: entry.medianMinor, categoryId: entry.categoryId, emoji: vigentes.get(entry.categoryId)!.emoji }));
+}
+export interface GastoRepetido { label: string; amountMinor: number; categoryId: string; emoji?: string }
+
+export function categoriasALaVista<T extends { id: string; groupId?: string }>(categories: readonly T[], frequent: readonly string[], limit = 7): T[] {
+  const elegidas = frequent.map((id) => categories.find((category) => category.id === id)).filter((category): category is T => Boolean(category)).slice(0, limit);
+  const porGrupo = new Map<string, T[]>();
+  for (const category of categories) {
+    if (elegidas.includes(category)) continue;
+    const grupo = category.groupId ?? "";
+    porGrupo.set(grupo, [...(porGrupo.get(grupo) ?? []), category]);
+  }
+  const filas = [...porGrupo.values()];
+  for (let vuelta = 0; elegidas.length < limit && filas.some((fila) => fila.length > vuelta); vuelta++) {
+    for (const fila of filas) if (fila[vuelta] && elegidas.length < limit) elegidas.push(fila[vuelta]!);
+  }
+  return elegidas;
 }
 
 /** Con qué se pagó (o a dónde entró) cada movimiento de los últimos meses, de más a menos usado. */
