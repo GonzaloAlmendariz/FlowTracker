@@ -32,6 +32,7 @@ const preferences = z.looseObject({
   fieldUpdatedAt: z.record(z.string(), z.number()).optional(),
   combinedCurrencyView: z.boolean().optional(),
   preferredCurrency: z.string().optional(),
+  firstSteps: z.enum(["pending", "later", "done"]).optional(),
   updatedAt: z.number()
 });
 const account = z.looseObject({ id, name: z.string(), holderProfileIds: z.array(id).optional(), kind: z.enum(["bank", "wallet", "cash"]), currency: z.string(), openingBalanceMinor: minor, openingAsOf: iso, updatedAt: z.number() });
