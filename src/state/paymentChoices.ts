@@ -7,7 +7,9 @@
  * Aquí se arma la fila de botones: cuentas, medios que salen de una cuenta
  * (Yape, Plin…) y tarjetas, las que más usas primero. Nada viene marcado: el
  * diálogo pide un toque antes de guardar. */
-import type { Movement } from "../data/model";
+import { addDays } from "../data/dates";
+import type { Movement, ProfileDocument } from "../data/model";
+import { repeatedExpenses } from "../data/selectors";
 import type { LedgerOption } from "./display";
 
 export type PaymentChoiceKind = "account" | "medio" | "card";
@@ -102,6 +104,18 @@ export function categoriasFrecuentes(movements: readonly Movement[], since: stri
   }
   return [...counts].sort((x, y) => y[1] - x[1]).map(([id]) => id);
 }
+
+/** «Lo que más repites», para volver a anotarlo de un toque: el pasaje de S/ 1
+ *  dos veces al día se escribía entero cada vez. Tres veces o más en dos meses,
+ *  con el monto típico y sólo si su categoría sigue vigente. */
+export function gastosQueRepites(doc: ProfileDocument, today: string, limit = 3): GastoRepetido[] {
+  const vigentes = new Map(doc.categories.filter((c) => c.deletedAt == null && !c.archived).map((c) => [c.id, c]));
+  return repeatedExpenses(doc, addDays(today, -60), today, "PEN")
+    .filter((entry) => entry.count >= 3 && vigentes.has(entry.categoryId))
+    .slice(0, limit)
+    .map((entry) => ({ label: entry.label, amountMinor: entry.medianMinor, categoryId: entry.categoryId, emoji: vigentes.get(entry.categoryId)!.emoji }));
+}
+export interface GastoRepetido { label: string; amountMinor: number; categoryId: string; emoji?: string }
 
 export function categoriasALaVista<T extends { id: string; groupId?: string }>(categories: readonly T[], frequent: readonly string[], limit = 7): T[] {
   const elegidas = frequent.map((id) => categories.find((category) => category.id === id)).filter((category): category is T => Boolean(category)).slice(0, limit);

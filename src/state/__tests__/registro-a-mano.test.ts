@@ -10,7 +10,7 @@ import { errorDeMonto, montoEditable } from "../../data/money";
 import { emptyDoc, account } from "../../data/__tests__/helpers";
 import type { Movement, ProfileDocument } from "../../data/model";
 import { buildMovementInput, categoriasQueUsa, displayCategories, displayTransactions, notaPropia, restoDelReparto, type MovementForm } from "../display";
-import { categoriasALaVista, categoriasFrecuentes } from "../paymentChoices";
+import { categoriasALaVista, categoriasFrecuentes, gastosQueRepites } from "../paymentChoices";
 
 const fresh = () => {
   const s = new FlowStore(new MemoryAdapter());
@@ -248,6 +248,23 @@ describe("las categorías a la vista", () => {
     const m = (id: string, extra: object) => ({ ...gasto, id, createdAt: 1, updatedAt: 1, ...extra }) as unknown as Movement;
     const lista = [m("1", { categoryId: "para-la-casa", advanceFor: "casa" }), m("2", { categoryId: "food", refundOf: "3" }), m("3", { categoryId: "taxi" })];
     expect(categoriasFrecuentes(lista, "2026-01-01")).toEqual(["taxi"]);
+  });
+});
+
+describe("lo que más repites", () => {
+  const cat = (id: string, name: string, over = {}) => ({ id, name, emoji: "🚌", colorRole: "other", iconKey: "other", updatedAt: 1, ...over });
+  const uno = (id: string, date: string, over: object) => ({ ...gasto, id, date, accountId: "a", createdAt: 1, updatedAt: 1, ...over });
+  const d = emptyDoc({
+    accounts: [account("a")], categories: [cat("pasaje", "Pasaje"), cat("comida", "Comida"), cat("vieja", "Vieja", { archived: true })],
+    movements: [
+      ...["01", "02", "03", "04"].map((dia) => uno(`p${dia}`, `2026-07-${dia}`, { categoryId: "pasaje", amountMinor: 100 })),
+      ...["01", "02"].map((dia) => uno(`c${dia}`, `2026-07-${dia}`, { categoryId: "comida", note: "Menú", amountMinor: 1_500 })),
+      ...["01", "02", "03"].map((dia) => uno(`v${dia}`, `2026-07-${dia}`, { categoryId: "vieja", note: "Clase", amountMinor: 2_000 }))
+    ]
+  } as unknown as Partial<ProfileDocument>);
+  it("desde tres veces, con su monto típico, y nunca hacia una categoría archivada", () => {
+    expect(gastosQueRepites(d, "2026-07-10")).toEqual([{ label: "Pasaje", amountMinor: 100, categoryId: "pasaje", emoji: "🚌" }]);
+    expect(gastosQueRepites(d, "2026-12-10")).toEqual([]);
   });
 });
 

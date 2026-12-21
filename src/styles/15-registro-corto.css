@@ -14,6 +14,7 @@
  * tomaba el orden de los demás campos y salía debajo de las categorías. */
 .dialog-body.is-quick > .inline-delete-confirm { order: -1; }
 .dialog-body.is-quick > .short-house .reimbursable-toggle { min-height: 44px; }
+.dialog-body.is-quick .form-grid > .quick-repeat { order: -1; grid-column: 1 / -1; }
 .quick-category-more .category-icon { color: var(--color-ink-muted); font-weight: 700; }
 
 /* Inicio › Por revisar. Filas como las de «Por confirmar»: separadas por una

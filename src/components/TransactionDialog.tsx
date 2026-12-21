@@ -13,7 +13,7 @@ import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
 import { SALIDA_MS, sinMovimiento } from "../lib/salida";
 import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { categoriasALaVista, paymentChoices, type PaymentChoice } from "../state/paymentChoices";
+import { categoriasALaVista, paymentChoices, type GastoRepetido, type PaymentChoice } from "../state/paymentChoices";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -64,6 +64,8 @@ interface TransactionDialogProps {
   /** Las categorías de gasto que más usas, la primera la más usada: el registro
    *  rápido las pone a la vista bajo el monto, sin pasar por el grupo. */
   frequentCategoryIds?: string[];
+  /** Los gastos que más repites, para anotarlos otra vez de un toque. */
+  repeated?: GastoRepetido[];
   /** Con qué pagas más (y a qué cuenta te entra más), para ordenar la fila de la forma de pago. */
   frequentPaymentKeys?: { expense: string[]; income: string[] };
   /** Soles por dólar, para leer un gasto en dólares contra su grupo. */
@@ -154,7 +156,7 @@ export function TransactionDialog(props: TransactionDialogProps) {
   return <TransactionDialogBody {...props} />;
 }
 
-function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, frequentCategoryIds = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
+function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, frequentCategoryIds = [], repeated = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { if (!open) { setConfirmingDelete(false); setConfirmandoDescartar(false); } }, [open]);
@@ -903,6 +905,28 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               <span className="input-affix"><b>{currencySymbol}</b><input ref={amountRef} value={amount} onChange={(event) => { setAmount(event.target.value); clearError("amount"); }} inputMode="decimal" placeholder="0.00" aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>
               <FieldError id={`${titleId}-amount-error`}>{errors.amount}</FieldError>
             </label>
+            {/* Sólo con el formulario en blanco: al escribir un monto ya no hace falta.
+                La forma de pago se sigue eligiendo cada vez. */}
+            {short && !forHousehold && !amount.trim() && !description.trim() && repeated.length > 0 && (
+              <div className="field field-wide payment-choices quick-repeat">
+                <span id={`${titleId}-repeat-label`}>Lo que más repites</span>
+                <div className="payment-choice-row" role="group" aria-labelledby={`${titleId}-repeat-label`}>
+                  {repeated.map((gasto) => (
+                    <button key={gasto.label} type="button" className="chip payment-choice" onClick={() => {
+                      setAmount(montoEditable(gasto.amountMinor / 100));
+                      setDescription(notaPropia(gasto.label, categories.find((category) => category.id === gasto.categoryId && !category.isIncome)?.name));
+                      pickQuickCategory(gasto.categoryId);
+                      clearError("amount");
+                    }}>
+                      {gasto.emoji && <span aria-hidden="true">{gasto.emoji}</span>}
+                      <span>{gasto.label} {formatMoney(gasto.amountMinor, "PEN")}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {/* Lo que puso «Lo que más repites» se ve: el corto no muestra la descripción. */}
+            {short && description.trim() && <p className="field-note quick-repeat">{description.trim()}</p>}
             {quickCategories.length >= 3 && (
               <div className="field field-wide quick-categories">
                 <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Categorías de ${household?.name ?? "la casa"}` : frequentCategoryIds.length >= 3 ? "Tus categorías de siempre" : "Categoría"}</span>
