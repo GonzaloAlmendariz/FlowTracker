@@ -139,6 +139,21 @@ for (const [nombre, crear] of [["memoria", () => new MemoryRelayStore()], ["D1",
       expect(await recibidas(store, renzo)).toEqual([]);
     });
 
+    it("aunque haya más de las que se listan, ninguna de esa casa sobrevive y las de otra sí", async () => {
+      const { store, g, invitar } = await casa();
+      await invitar({ email: "renzo@ejemplo.pe" });
+      const renzo = await alta(store, "renzo@ejemplo.pe");
+      const { accountId } = await store.accountByEmail("g@ejemplo.pe");
+      const mas = (n, profileId) => store.createInvitation({ tokenHash: `h${profileId}${n}`, ownerAccountId: accountId, profileId, label: profileId, createdAt: n, expiresAt: Date.now() + 1e7, inviteeEmail: "renzo@ejemplo.pe", inviteeName: null, inviterName: null, memberProfileId: null });
+      for (let n = 0; n < 25; n += 1) await mas(n, "casa");
+      await mas(1, "otra");
+      const lista = await recibidas(store, renzo);
+      await aceptar(store, renzo, lista[0].id);
+      await pedir(store, "DELETE", "/accounts/shares/casa", undefined, renzo);
+      expect((await recibidas(store, renzo)).map((i) => i.label)).toEqual(["otra"]);
+      expect((await pedir(store, "GET", "/accounts/invitations", undefined, g)).body.invitations).toHaveLength(1);
+    });
+
     it("para WhatsApp queda atada al correo sin mandar ninguno", async () => {
       const { store, invitar, enviados } = await casa();
       const creada = await invitar({ email: "renzo@ejemplo.pe", sendEmail: false });

@@ -512,11 +512,7 @@ async function aceptarInvitacion(request, env, store) {
   }
   /* Las repetidas de esa misma casa se gastan con ésta: si no, al salir de la
      casa la app volvería a ofrecer una vieja. */
-  if (cuenta?.emailVerifiedAt) {
-    for (const otra of await store.invitationsFor(cuenta.email, ahora())) {
-      if (otra.ownerAccountId === invitacion.ownerAccountId && otra.profileId === invitacion.profileId) await store.consumeInvitation(otra.tokenHash, ahora());
-    }
-  }
+  if (cuenta?.emailVerifiedAt) await store.consumeInvitationsFor(cuenta.email, invitacion.ownerAccountId, invitacion.profileId, ahora());
   const dueno = await store.accountById(invitacion.ownerAccountId);
   return jsonResponse(request, env, {
     profileId: invitacion.profileId, label: invitacion.label, sharedFrom: dueno?.email,
