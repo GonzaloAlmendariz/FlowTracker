@@ -34,6 +34,7 @@ import {
   type ProfileDocument,
   type Installments,
   type Loan,
+  type PastCardCycle,
   type PaymentInstrument,
   type RecurringRule,
   type Registry,
@@ -44,8 +45,8 @@ import {
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
-import { addDays, addMonths, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
+import { availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { addDays, addMonths, financialMonthKeyOf, isValidISODate, monthKeyOf, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
 import { invertirHacia } from "./undoInverse";
@@ -2148,6 +2149,39 @@ export class FlowStore {
       updatedAt: t
     };
     return this.commit({ ...doc, creditCards: [...doc.creditCards, created] });
+  }
+
+  /** Corrige los días de cierre y de pago (dic. 2026).
+   *
+   *  Con `fromMonth` (YYYY-MM del estado) el banco los cambió: lo anterior
+   *  conserva sus días. Sin él, estaban mal escritos y se corrige todo. Una
+   *  compra en cuotas cuyo primer mes salió de la regla vieja se vuelve a
+   *  calcular con la nueva; si la persona lo eligió a mano, no se toca. */
+  setCardCycle(cardId: string, input: { closingDay: number; dueDay: number; fromMonth?: string }): boolean {
+    const doc = this.snapshot.document;
+    const card = doc.creditCards.find((candidate) => candidate.id === cardId && candidate.deletedAt == null);
+    if (!card) return this.reject("Esa tarjeta ya no existe.");
+    const validDay = (day: number) => Number.isInteger(day) && day >= 1 && day <= 31;
+    if (!validDay(input.closingDay) || !validDay(input.dueDay)) return this.reject("Usa un día del 1 al 31.");
+    if (input.fromMonth != null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.fromMonth)) return this.reject("Elige desde qué estado valen los días nuevos.");
+    const t = now();
+    let pastCycles: PastCardCycle[] | undefined;
+    if (input.fromMonth) {
+      const until = monthKeyOf(addMonths(`${input.fromMonth}-01`, -1));
+      const days = cardDaysIn(card, until);
+      pastCycles = [...(card.pastCycles ?? []).filter((past) => past.until < until), { until, closingDay: days.closingDay, dueDay: days.dueDay }];
+    }
+    const next: CreditCard = { ...card, closingDay: input.closingDay, dueDay: input.dueDay, pastCycles, updatedAt: t };
+    return this.commit({
+      ...doc,
+      creditCards: doc.creditCards.map((candidate) => candidate.id === cardId ? next : candidate),
+      movements: doc.movements.map((m) => {
+        if (m.deletedAt != null || m.kind !== "expense" || m.cardId !== cardId || !m.installments) return m;
+        const before = monthKeyOf(cardCloseOf(card, m.date));
+        const after = monthKeyOf(cardCloseOf(next, m.date));
+        return before === after || m.installments.startMonth !== before ? m : { ...m, installments: { ...m.installments, startMonth: after }, updatedAt: t };
+      })
+    });
   }
 
   // ---- payment instruments ----

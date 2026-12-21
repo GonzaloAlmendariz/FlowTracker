@@ -350,6 +350,15 @@ export interface Account extends Versioned {
   checkpoints?: AccountCheckpoint[];
 }
 
+/** Los días de cierre y pago que valieron ANTES. El banco los cambia, y sin
+ *  esto el día nuevo movía de estado las compras de meses ya pagados. */
+export interface PastCardCycle {
+  /** Último mes de estado de cuenta (YYYY-MM) en que valieron. */
+  until: string;
+  closingDay: number;
+  dueDay: number;
+}
+
 export interface CreditCard extends Versioned {
   name: string;
   issuerName?: string;
@@ -365,6 +374,8 @@ export interface CreditCard extends Versioned {
   creditLimitsMinor?: Record<string, Minor>; // deprecated v3.0 shape; retained only for import compatibility
   closingDay: number; // statement close day (1..31)
   dueDay: number; // payment due day (1..31)
+  /** Días anteriores, si el banco los cambió. Opcional y sin migración. */
+  pastCycles?: PastCardCycle[];
   openingDebtMinor: Minor; // >= 0
   openingDebtMinorByCurrency?: Record<string, Minor>;
   openingAsOf: string;
