@@ -55,6 +55,11 @@ describe("buscar un movimiento como se le recuerda", () => {
     expect(busca("servicios")).toEqual(["gas"]);
   });
 
+  it("en la casa, también por quien pagó", () => {
+    const pasa = movementMatcher("luz maria", categories, HOY, new Map([["p2", "María"]]));
+    expect([tx({ id: "a", description: "Luz", paidBy: "p2" }), tx({ id: "b", description: "Luz", paidBy: "p1" })].filter(pasa).map((row) => row.id)).toEqual(["a"]);
+  });
+
   it("vacía, no esconde nada", () => expect(busca("  ")).toHaveLength(lista.length));
 });
 
@@ -64,6 +69,10 @@ describe("lo que suma una lista", () => {
     expect(totals.count).toBe(9);
     expect(amountsLabel(totals.spent).replace(/\u00a0/g, " ")).toBe("S/ 1,578.90 y USD 20.00");
     expect(amountsLabel(totals.earned).replace(/\u00a0/g, " ")).toBe("S/ 900.00");
+  });
+
+  it("con una categoría elegida, lo dividido suma sólo su parte", () => {
+    expect(movementTotals(lista.filter((row) => row.id === "dividida"), (id) => id === "health").spent).toEqual([{ currency: "PEN", minor: 3_000 }]);
   });
 
   it("un día suma entero, con lo de la casa; si mezcla monedas no inventa un total", () => {

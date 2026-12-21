@@ -22,6 +22,7 @@ import type { RouteId } from "../navigation";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { TransactionList } from "./TransactionList";
 import { recentMovements } from "./CashNow";
+import type { MovementsFilter } from "./Movements";
 import { HOUSE_SPEND_CATEGORY_ID, householdAsSpending } from "../data/houseSpending";
 import { Block, CategoryRow, DebtBands, DetailSheet, PaymentRow, type FigureReference } from "./TaskPrimitives";
 import { IconOpen } from "../visual-kit/icons";
@@ -44,6 +45,8 @@ interface HomeProps {
   onEdit: (tx: DisplayTx) => void;
   onDelete: (id: string) => boolean;
   onAdd: (type: "income" | "expense") => void;
+  /** Abre Movimientos ya filtrado por lo que se está mirando. Sin ella, el enlace lleva a la lista entera. */
+  onSeeMovements?: (filter: MovementsFilter) => void;
   /** Inicio de una sola página (2026-12-12): el filtro lo pone la cabecera de
    *  Inicio y aquí no se dibujan las fichas. */
   scopeKey?: string;
@@ -79,7 +82,7 @@ export const cycleReference = (reading: CategoryReading): FigureReference => {
   };
 };
 
-export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, scopeKey: controlledScope, hideRecent = false, shared = false }: HomeProps) {
+export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, onSeeMovements, scopeKey: controlledScope, hideRecent = false, shared = false }: HomeProps) {
   const today = todayISO();
   const kind = lens === "ingreso" ? "income" : "expense";
   /* El visor de tarjetas filtra todo lo de abajo (Gonzalo, 2026-09-22): al
@@ -160,9 +163,10 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
      grupo dice lo gastado contra lo asignado en Plan; tocarlo abre sus
      categorías. Casa va al final y no tiene asignado: es tu parte. */
   const assignedById = useMemo(() => new Map(groupPlan(spendDoc, monthKey, BASE, today).map((group) => [group.id, groupAmount(group)])), [spendDoc, monthKey, today]);
+  // Un grupo retirado no tiene fila propia: su gasto va a «Sin grupo», o la lista no sumaba la cifra de arriba.
   const groupOf = (categoryId: string) => {
     const groupId = readDoc.categories.find((category) => category.id === categoryId)?.groupId;
-    return groupId && readDoc.categoryGroups.some((group) => group.id === groupId && group.deletedAt == null) ? groupId : UNGROUPED_ID;
+    return groupId && readDoc.categoryGroups.some((group) => group.id === groupId && group.deletedAt == null && !group.archived) ? groupId : UNGROUPED_ID;
   };
   const groupRows = kind === "income" ? [] : [
     ...readDoc.categoryGroups.filter((group) => group.deletedAt == null && !group.archived)
@@ -260,7 +264,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
 
         {!hideRecent && <DomainPanel className="home-task-recent">
           <PanelHeading title="Últimos movimientos">
-            <button type="button" className="panel-link" onClick={() => onNavigate("movimientos", "todos")}>Ver todos <IconOpen size={14} aria-hidden="true" /></button>
+            <button type="button" className="panel-link" onClick={() => (onSeeMovements ? onSeeMovements({ source: scopeName, history: scoped.length === 0 }) : onNavigate("movimientos", "todos"))}>Ver todos <IconOpen size={14} aria-hidden="true" /></button>
           </PanelHeading>
           <div className="panel-body">
             <TransactionList transactions={recent} categories={categories} emptyAction={() => onAdd("expense")} emptyActionLabel="Registrar un gasto" dayTotalsFrom={scoped}
@@ -281,6 +285,10 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
         {openRow && categoryList([openRow])}
         <TransactionList transactions={categoryTx} categories={categories} emptyLabel="Sin movimientos en este ciclo"
           emptyDetail={`Lo registrado en ${nameOf(openCategory ?? "")} entre el ${dayMonthLabel(cycle.startDate)} y el ${dayMonthLabel(cycle.endDate)} aparece aquí.`} onEdit={onEdit} onDelete={onDelete} showDate />
+        {/* «¿Y antes?»: la misma categoría en todos los ciclos, sin volver a buscarla. */}
+        {onSeeMovements && openCategory && (byId.has(openCategory) || openCategory === HOUSE_SPEND_CATEGORY_ID) && (
+          <div className="movement-elsewhere"><button type="button" className="button-secondary" onClick={() => { setOpenCategory(null); onSeeMovements({ categoryId: openCategory, source: scopeName, history: true }); }}>Ver todo el historial de {nameOf(openCategory)}</button></div>
+        )}
       </DetailSheet>
 
       <DetailSheet open={Boolean(openGroupRow)} title={openGroupRow?.name ?? ""} onClose={() => setOpenGroup(null)}

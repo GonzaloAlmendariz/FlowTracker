@@ -73,7 +73,7 @@ export function CashNowCard({ doc, baseCurrency, onOpenAccount, today = todayISO
   );
 }
 
-type RecentFilter = "todos" | "ingresos" | "gastos";
+export type RecentFilter = "todos" | "ingresos" | "gastos";
 const FILTERS: Array<{ key: RecentFilter; label: string }> = [
   { key: "todos", label: "Todos" },
   { key: "ingresos", label: "Ingresos" },
@@ -98,7 +98,8 @@ export function RecentMovesPanel({ transactions, categories, onEdit, onDelete, o
   categories: DisplayCategory[];
   onEdit?: (transaction: DisplayTx) => void;
   onDelete?: (id: string) => boolean;
-  onSeeAll: () => void;
+  /** Recibe el filtro puesto: «Ver todos» con Ingresos marcado abre los ingresos. */
+  onSeeAll: (filter: RecentFilter) => void;
   onAdd: () => void;
   today?: string;
 }) {
@@ -108,7 +109,7 @@ export function RecentMovesPanel({ transactions, categories, onEdit, onDelete, o
   return (
     <DomainPanel className="cash-now-recent">
       <PanelHeading title="Últimos movimientos">
-        <button type="button" className="panel-link" onClick={onSeeAll}>Ver todos <IconOpen size={14} aria-hidden="true" /></button>
+        <button type="button" className="panel-link" onClick={() => onSeeAll(filter)}>Ver todos <IconOpen size={14} aria-hidden="true" /></button>
       </PanelHeading>
       <div className="panel-body">
         <div className="house-seg" role="group" aria-label="Filtrar movimientos">

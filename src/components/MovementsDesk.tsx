@@ -18,10 +18,15 @@ const COLLATOR = new Intl.Collator("es-PE", { sensitivity: "base", numeric: true
 /** Ordena sin tocar la lista original. El empate se rompe por fecha (lo más
  *  nuevo primero), para que un orden por categoría no baraje cada vez. */
 export function sortMovements(list: readonly DisplayTx[], key: SortKey, dir: 1 | -1, categories: readonly DisplayCategory[]): DisplayTx[] {
+  /* La lista ya viene de lo más nuevo a lo más viejo, con el orden dentro del
+     día resuelto (`displayTransactions`): por fecha se conserva o se voltea entera. */
+  if (key === "date") {
+    const newest = [...list].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    return dir === 1 ? newest.reverse() : newest;
+  }
   const names = new Map(categories.map((c) => [c.id, c.name]));
   const value = (tx: DisplayTx): string | number => {
     switch (key) {
-      case "date": return `${tx.date}T${tx.time ?? "00:00"}`;
       case "description": return tx.description;
       case "category": return tx.householdLabel ?? names.get(tx.categoryId) ?? tx.categoryName ?? "";
       case "account": return tx.paymentLabel ?? "";

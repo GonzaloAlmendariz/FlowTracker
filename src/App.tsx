@@ -80,6 +80,7 @@ import { markBackup } from "./lib/deviceSafety";
 import { PorResolver } from "./components/PorResolver";
 import { DebtPlanner } from "./components/DebtPlanner";
 import { MonthReport } from "./components/MonthReport";
+import type { MovementsFilter } from "./components/Movements";
 import { LecturasLink } from "./components/LecturasLink";
 import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
 import type { MovementDraft } from "./components/TransactionDialog";
@@ -238,6 +239,7 @@ export default function App() {
     }
   }, []);
   const [expenseSearchRequest, setExpenseSearchRequest] = useState(0);
+  const [movementsFilter, setMovementsFilter] = useState<MovementsFilter & { id: number }>();
   const [labHash, setLabHash] = useState(() => window.location.hash); // dev-only #lab kit route
   const openMovementRef = useRef<(type?: MovementType) => void>(() => {});
 
@@ -886,6 +888,11 @@ export default function App() {
     window.location.hash = serializeNavigation(route, id);
   };
 
+  const seeMovements = (filter: MovementsFilter) => {
+    setMovementsFilter((current) => ({ ...filter, id: (current?.id ?? 0) + 1 }));
+    navigate("movimientos", "todos");
+  };
+
   const openSearch = () => {
     navigate("movimientos", "todos");
     setExpenseSearchRequest((request) => request + 1);
@@ -1243,8 +1250,8 @@ export default function App() {
                   onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
                 }} />}
               transactions={queryState === "empty" ? [] : transactions} onEdit={editMovement} onDelete={deleteMovement}
-              renderTask={(scopeKey) => <Home lens="gasto" shared={isSharedProfile} scopeKey={scopeKey} hideRecent={scopeKey === "all"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
-            {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0}
+              renderTask={(scopeKey) => <Home lens="gasto" shared={isSharedProfile} scopeKey={scopeKey} hideRecent={scopeKey === "all"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onSeeMovements={seeMovements} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
+            {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
             {route === "plan" && isSharedProfile && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />

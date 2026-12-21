@@ -310,7 +310,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
             2026-12-13, opción A): la proyección responde otra pregunta. */}
         <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />
         {transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
-          onSeeAll={() => onNavigate("movimientos", "todos")} onAdd={() => onAdd("expense")} />}
+          onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />}
                 {cycleView && <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
           cuotas={{
             cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
