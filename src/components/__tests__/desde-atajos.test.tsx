@@ -82,7 +82,7 @@ describe("Llegó del iPhone", () => {
 
   it("avisa cuando un gasto lleva casi dos meses sin anotarse", () => {
     const viejo = captura({ comercio: "Oxxo", receivedAt: new Date(2026, 9, 25, 9, 0).getTime() });
-    expect(pintar([viejo])).toContain("Si no lo anotas, se borra solo el 24 dic.");
+    expect(pintar([viejo])).toContain("Si no lo anotas, se borra solo el 24 dic.</p>");
     expect(pintar([captura({ comercio: "Oxxo" })])).not.toContain("se borra solo");
   });
 
