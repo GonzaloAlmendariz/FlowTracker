@@ -269,7 +269,7 @@ export function mensajeParaLaPersona(causa: unknown, cuandoNoSeSabe: string): st
 async function enviar(ruta: string, init: RequestInit, token?: string): Promise<Response> {
   const escritorio = window.flowTrackerDesktop?.accountRequest;
   if (escritorio) {
-    const r = await escritorio({ path: ruta, method: init.method === "POST" ? "POST" : "GET", ...(typeof init.body === "string" ? { body: init.body } : {}), ...(token ? { token } : {}) });
+    const r = await escritorio({ path: ruta, method: init.method === "POST" || init.method === "DELETE" ? init.method : "GET", ...(typeof init.body === "string" ? { body: init.body } : {}), ...(token ? { token } : {}) });
     return new Response(r.status === 204 || !r.body ? null : r.body, { status: r.status, headers: { "Content-Type": "application/json" } });
   }
   return fetch(`${base()}${ruta}`, {
@@ -357,6 +357,16 @@ export const leaveHouse = (token: string, profileId: string) =>
 /** Cerrar las sesiones de los demás aparatos; la que lo pide sigue abierta. */
 export const revokeOtherSessions = (token: string) =>
   pedir<{ ok: true }>("/sessions/revoke-others", { method: "POST", body: "{}" }, token);
+
+/** Un aparato con la sesión abierta en esta cuenta. `id` lo cierra; no sirve
+ *  para entrar. */
+export interface AparatoConectado { id: string; device: string | null; createdAt: number; lastSeenAt: number; current: boolean }
+
+export const listSessions = (token: string) =>
+  pedir<{ sessions: AparatoConectado[] }>("/sessions", {}, token);
+
+export const closeSession = (token: string, id: string) =>
+  pedir<{ ok: true }>(`/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
 
 /** Cambiar la contraseña sabiendo la actual. Devuelve una sesión nueva:
  *  el servidor echa a las demás, incluida la que hizo la petición. */
