@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { account } from "./controller";
 import { direccionDelBuzon, mensajeParaLaPersona, type EstadoBuzon } from "./session";
-import { buzon, subirCategoriasDelAtajo } from "./buzon";
+import { buzon, olvidarCategoriasSubidas, subirCategoriasDelAtajo } from "./buzon";
 import { ENLACES_DE_ATAJOS, hayEnlacesDeAtajos } from "./atajosEnlaces";
 import { store } from "../state/useStore";
 import { IconDisclosure } from "../visual-kit/icons";
@@ -75,6 +75,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
 
   const activar = () => void hacer(async () => {
     const nueva = await account.createCaptureKey();
+    olvidarCategoriasSubidas();
     setClaveNueva(nueva.key);
     guardarClave({ clave: nueva.key, createdAt: nueva.createdAt });
     /* La lista de categorías del atajo vive junto a la llave: se sube ya.
@@ -222,6 +223,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
               <p className="account-note">Los atajos dejan de mandar gastos. Lo que ya llegó sigue en Inicio.</p>
               <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
                 await account.deleteCaptureKey();
+                olvidarCategoriasSubidas();
                 setClaveNueva(null);
                 guardarClave(null);
                 setAviso("Listo, quedó apagado.");

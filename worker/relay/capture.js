@@ -384,8 +384,14 @@ async function recibir(request, env, store, enRuta) {
     return jsonResponse(request, env, { ok: true, id: previo, repetido: true, mensaje: `Ya lo tenías en FlowTracker: ${describir(captura)}.` });
   }
   const id = nuevoId();
-  const guardado = await store.addCaptureItem(accountId, { id, payload, receivedAt: ahora }, CAPTURE_MAX_PENDING);
-  if (!guardado) throw fallo(429, "inbox-full", "Tienes muchos gastos sin revisar. Abre FlowTracker y revísalos en Inicio.");
+  const guardado = await store.addCaptureItem(accountId, { id, payload, receivedAt: ahora, operacion: captura.operacion }, CAPTURE_MAX_PENDING);
+  if (!guardado) {
+    /* No entró: o la misma constancia llegó a la vez por otro lado (ya está
+       pendiente), o el buzón está lleno. */
+    const mismo = captura.operacion ? await store.captureIdByOperation(accountId, captura.operacion) : null;
+    if (mismo) return jsonResponse(request, env, { ok: true, id: mismo, repetido: true, mensaje: `Ya lo tenías en FlowTracker: ${describir(captura)}.` });
+    throw fallo(429, "inbox-full", "Tienes muchos gastos sin revisar. Abre FlowTracker y revísalos en Inicio.");
+  }
   await store.touchCaptureKey(accountId, ahora);
   return jsonResponse(request, env, { ok: true, id, mensaje: `Listo: ${describir(captura)}. Revísalo en FlowTracker.` }, 201);
 }

@@ -37,6 +37,10 @@ export interface CapturaDelAtajo {
   fecha?: string;
 }
 
+/** El id del movimiento que nace de un gasto del buzón. Es el mismo en todos
+ *  los aparatos: anotar dos veces lo mismo deja un solo gasto al sincronizar. */
+export const idDelGasto = (capturaId: string): string => `atajo-${capturaId}`;
+
 /** Lo que nadie anota en este tiempo se borra solo del buzón (el servidor lo
  *  limpia cada día: `CAPTURE_RETENTION_DAYS` en worker/relay/capture.js; una
  *  prueba los mantiene iguales). */

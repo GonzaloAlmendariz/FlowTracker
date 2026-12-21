@@ -328,6 +328,26 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       expect(await (await handleSyncRequest(desdeElAtajo("/capture/categories", { headers: conToken(nueva) }), env, store)).json()).toEqual({ categorias: ["🍔 Comida", "🚕 Taxi"] });
     });
 
+    it("la misma constancia mandada dos veces a la vez entra una sola vez", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      /* Los dos miran «¿ya está?» antes de que cualquiera guarde: el peor caso. */
+      const mirar = store.captureIdByOperation.bind(store);
+      let miraron = 0;
+      let soltar;
+      const barrera = new Promise((r) => { soltar = r; });
+      store.captureIdByOperation = async (...args) => {
+        const visto = await mirar(...args);
+        if (++miraron === 2) soltar();
+        await barrera;
+        return visto;
+      };
+      const [a, b] = await Promise.all([dejar(store, clave, { texto: YAPE }), dejar(store, clave, { texto: YAPE })]);
+      expect([a.status, b.status].sort()).toEqual([200, 201]);
+      expect(await pendientes(store, sesion)).toHaveLength(1);
+    });
+
     it("la lista del atajo nunca llega vacía ni como error que Atajos no sepa mostrar", async () => {
       const store = nuevoStore();
       const sesion = await alta(store);

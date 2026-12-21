@@ -552,10 +552,15 @@ Object.assign(D1RelayStore.prototype, {
   /** El tope se comprueba en la misma sentencia que inserta: leer la cuenta y
    *  luego insertar dejaba pasar a dos atajos que llegaran a la vez. */
   async addCaptureItem(accountId, item, max) {
+    /* Con número de operación, la misma sentencia comprueba que no haya otra
+       pendiente igual: dos envíos de la misma constancia a la vez dejaban
+       pasar a los dos si se miraba primero y se insertaba después. */
+    const operacion = item.operacion ?? null;
     const result = await this.db.prepare(
       "INSERT INTO capture_items (item_id, account_id, payload, received_at) "
-      + "SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM capture_items WHERE account_id = ?) < ?"
-    ).bind(item.id, accountId, item.payload, item.receivedAt, accountId, max).run();
+      + "SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM capture_items WHERE account_id = ?) < ? "
+      + "AND (? IS NULL OR NOT EXISTS (SELECT 1 FROM capture_items WHERE account_id = ? AND json_extract(payload, '$.operacion') = ?))"
+    ).bind(item.id, accountId, item.payload, item.receivedAt, accountId, max, operacion, accountId, operacion).run();
     return Number(result?.meta?.changes ?? 0) > 0;
   },
 
