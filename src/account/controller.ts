@@ -369,14 +369,15 @@ class AccountController {
    *
    *  Las fotos de los vouchers no están en la cuenta: sin decir qué hacer con
    *  ellas no se borra nada y se avisa con `FotosSinCopia`. Lo mismo con una
-   *  casa de la que ya no se forma parte (`CasaSoloAqui`). */
+   *  casa de la que ya no se forma parte (`CasaSoloAqui`): `force` es sólo para
+   *  los cambios sin subir, y no responde por ellas. */
   async logout({ force = false, borrarCasas = false, fotos }: { force?: boolean; borrarCasas?: boolean; fotos?: "borrar" | "conservar" } = {}): Promise<void> {
     const cuantas = fotos ? 0 : await countAttachments();
     if (cuantas > 0) throw new FotosSinCopia(cuantas);
     const sesion = this.session;
     if (sesion) {
       const sueltas = store.getSnapshot().registry.profiles.filter((perfil) => perfil.detachedAt != null);
-      if (!force && !borrarCasas && sueltas.length) throw new CasaSoloAqui(sueltas.map((perfil) => perfil.name.trim() || "la casa"));
+      if (!borrarCasas && sueltas.length) throw new CasaSoloAqui(sueltas.map((perfil) => perfil.name.trim() || "la casa"));
       if (this.temporizador) { clearTimeout(this.temporizador); this.temporizador = undefined; }
       // Una corrida en vuelo pudo empezar antes del último cambio: se espera y se corre otra.
       await this.enVuelo?.catch(() => {});
