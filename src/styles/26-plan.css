@@ -9,9 +9,17 @@
   .dues-compact .dues-list .due-post .due-post-field { flex: 1 1 calc(var(--space-8) * 2); min-width: 0; }
 }
 
+/* «¿Queda algo por pagar?», debajo de la fila y a todo su ancho. */
+.dues-list li > .due-partial { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+.due-partial > p { margin: 0; font-size: var(--text-note); color: var(--color-ink-primary); }
+@media (max-width: 760px) {
+  .due-partial > p { flex: 1 1 100%; }
+  .dues-list li > .due-partial { justify-content: flex-start; }
+}
+
 /* En vidrio los botones secundarios son blancos sobre una tarjeta blanca y se
    leían como un texto suelto. El contorno del kit los vuelve botones. */
-:root[data-material] :is(.personal-plan, .dues-compact) :is(.pill-button, .button-secondary):not(:hover) { border-color: var(--color-line-strong); }
+:root[data-material] :is(.personal-plan, .dues-compact, .due-partial) :is(.pill-button, .button-secondary):not(:hover) { border-color: var(--color-line-strong); }
 
 /* Cada suma con su signo, para que un «+» no quede solo al final de la línea. */
 .plan-reparto-sum { display: inline-flex; align-items: center; gap: inherit; }
@@ -39,3 +47,6 @@
 /* «Aún no hay gastos fijos» ya vive dentro de una tarjeta: otra caja con sombra
    encima se leía como un recorte. */
 :root[data-material][data-material] .panel-body > .panel-empty { background: none; border-color: transparent; box-shadow: none; }
+
+/* El anillo de una meta completa. */
+.goal-ring .ring-text.is-full { font-size: calc(var(--text-micro) * 0.8); }

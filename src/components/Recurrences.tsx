@@ -69,14 +69,14 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
       footnote={limit != null && dues.length > limit ? `Y ${dues.length - limit} más en Plan › Fijos.` : onlyDue ? "" : remindersEnabled()
         ? "Además del aviso al abrir la app, este aparato te avisa con la app cerrada."
         : "Esto aparece cuando abres FlowTracker. Para que te avise con la app cerrada, enciende los avisos en Ajustes › Apariencia › Avisos."}
-      onPost={(ruleId, amount) => {
+      onPost={(ruleId, amount, partial) => {
         const due = dues.find((candidate) => candidate.ruleId === ruleId);
         if (!due) return "Ese vencimiento ya no está en la lista.";
         const rule = rules.find((candidate) => candidate.id === ruleId);
         const minor = parseMoneyToMinor(amount, (rule && ruleCurrency(doc, rule)) ?? "PEN");
         if (!minor || minor <= 0) return "Escribe un monto mayor que cero.";
-        if (store.postRecurrence({ ruleId, date: due.dueOn, amountMinor: minor })) {
-          onNotify?.(type === "income" ? `${due.label}: cobro registrado.` : `${due.label}: gasto registrado.`);
+        if (store.postRecurrence({ ruleId, date: due.dueOn, amountMinor: minor, partial })) {
+          onNotify?.(type === "income" ? `${due.label}: cobro registrado.` : `${due.label}: ${partial ? "parte registrada" : "gasto registrado"}.`);
           return undefined;
         }
         return store.getSnapshot().notice?.message ?? (type === "income" ? "No se pudo registrar el cobro." : "No se pudo registrar el gasto.");
@@ -110,10 +110,14 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
           amountDraft: (due.amountMinor / 100).toFixed(2),
           currencySymbol: simboloDeMoneda(currency),
           skipAll: due.missedCount,
+          leftAfter: type === "income" || rule?.amountVaries ? undefined : (amount) => {
+            const minor = parseMoneyToMinor(amount, currency);
+            return minor != null && minor > 0 && minor < due.amountMinor ? formatMoney(due.amountMinor - minor, currency) : undefined;
+          },
           postable: type === "income" ? Boolean(rule?.accountId && rule?.sourceId) : Boolean(rule?.categoryId && rule?.paymentMethod),
           /* En la bandeja de Inicio (compacta) el motivo va corto: el título
              del grupo ya dice que está por confirmar. */
-          whenLabel: compact && due.overdue
+          whenLabel: `${due.paidMinor ? `Ya pagaste ${formatMoney(due.paidMinor, currency)}, el resto ` : ""}` + (compact && due.overdue
             ? `${type === "income" ? "debía llegar" : "venció"} el ${dayMonth(due.dueOn)}${due.missedCount > 1 ? ` · ${due.missedCount} fechas` : ""}`
             : type === "income"
             ? due.overdue
@@ -121,7 +125,7 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
               : due.daysAway === 0 ? "llega hoy" : due.daysAway === 1 ? "llega mañana" : `llega en ${due.daysAway} días · ${dayMonth(due.dueOn)}`
             : due.overdue
               ? `atrasado: venció el ${dayMonth(due.dueOn)} y no hay nada registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
-              : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonth(due.dueOn)}`,
+              : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonth(due.dueOn)}`),
           overdue: due.overdue
         };
       })}
@@ -209,10 +213,11 @@ const dayInWords = (iso: string, today: string) => dayMonthMaybeYear(iso, today)
 
 /** En qué va un fijo, en una frase. Si ya llegó (o se pagó) antes de su fecha,
  *  esa fecha está confirmada: se dice, y lo que sigue es la siguiente. */
-const ruleStateText = (rule: RecurringRule, state: RuleState, today: string): string => {
+const ruleStateText = (rule: RecurringRule, state: RuleState, today: string, money: (minor: number) => string): string => {
   const day = (iso: string) => dayInWords(iso, today);
   if (state.kind === "sin-dia") return rule.fixedPayment ? "Falta su día de pago" : "Sin día fijo";
   if (!state.date) return "";
+  if (state.leftMinor) return `Faltan ${money(state.leftMinor)} del ${day(state.date)}`;
   if (state.kind === "atrasado") return `Sin registrar desde el ${day(state.date)}`;
   if (state.kind === "terminado") return `Terminó el ${day(state.date)}`;
   if (state.kind === "pendiente") return state.date === today ? (rule.type === "income" ? "Llega hoy" : "Vence hoy") : `Próxima fecha: ${day(state.date)}`;
@@ -248,7 +253,7 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
       <footer className="rule-meta">
         {/* En qué va, en su propia línea y a todo el ancho: en el teléfono cinco
             datos seguidos hacían cuatro renglones y la fecha quedaba en medio. */}
-        <strong className={`rule-state ${state.kind === "atrasado" ? "rule-undated" : ""}`.trim()}>{ruleStateText(rule, state, today)}</strong>
+        <strong className={`rule-state ${state.kind === "atrasado" ? "rule-undated" : ""}`.trim()}>{ruleStateText(rule, state, today, (minor) => formatMoney(minor, ruleCurrency(doc, rule) ?? "PEN"))}</strong>
         <span className="rule-meta-text">
           {details}
           {/* Una regla pagada con TARJETA no tiene cuenta y está completa: el

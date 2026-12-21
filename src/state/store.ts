@@ -44,7 +44,7 @@ import {
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { availableReal, cardCurrencies, cardDebt, dueAmountOf, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
@@ -988,12 +988,14 @@ export class FlowStore {
    *  `recurringRuleId` on the movement is what stops the same date being proposed twice.
    *  `amountMinor` overrides the rule's when the real bill came in different, which is
    *  the ordinary case for water and electricity. */
-  postRecurrence(input: { ruleId: string; date: string; amountMinor?: Minor }): boolean {
+  /** `partial`: es sólo una parte y el resto queda pendiente en la misma fecha. */
+  postRecurrence(input: { ruleId: string; date: string; amountMinor?: Minor; partial?: boolean }): boolean {
     const doc = this.snapshot.document;
     const rule = doc.recurringRules.find((candidate) => candidate.id === input.ruleId && candidate.deletedAt == null);
     if (!rule) return this.reject("Esa regla ya no existe.");
-    const amountMinor = input.amountMinor ?? rule.amountMinor;
-    if (doc.movements.some((m) => (m.kind === "expense" || m.kind === "income") && m.recurringRuleId === rule.id && m.date === input.date && m.deletedAt == null)) {
+    const inParts = (rule.partialDates ?? []).includes(input.date);
+    const amountMinor = input.amountMinor ?? dueAmountOf(doc, rule)(input.date);
+    if (!inParts && doc.movements.some((m) => (m.kind === "expense" || m.kind === "income") && m.recurringRuleId === rule.id && m.date === input.date && m.deletedAt == null)) {
       return this.reject("Ese vencimiento ya está registrado.");
     }
 
@@ -1035,7 +1037,15 @@ export class FlowStore {
     const check = validateMovement(movement, doc);
     if (!check.ok) return this.reject(check.errors[0]);
     const t = now();
-    return this.commit({ ...doc, movements: [{ ...movement, id: uid("mov"), createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements] });
+    /* Una parte abre la fecha; decir «ya está completo» con menos de lo que falta la cierra. */
+    const add = (list: readonly string[] | undefined) => [...new Set([...(list ?? []), input.date])].sort();
+    const parts = input.partial && !inParts ? { partialDates: add(rule.partialDates) }
+      : inParts && !input.partial && amountMinor < dueAmountOf(doc, rule)(input.date) ? { skippedDates: add(rule.skippedDates) } : undefined;
+    return this.commit({
+      ...doc,
+      movements: [{ ...movement, id: uid("mov"), createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements],
+      ...(parts ? { recurringRules: doc.recurringRules.map((candidate) => (candidate.id === rule.id ? { ...candidate, ...parts, updatedAt: t } : candidate)) } : {})
+    });
   }
 
   /* Dar por cerrada una fecha de un gasto fijo SIN registrar gasto: «este mes
