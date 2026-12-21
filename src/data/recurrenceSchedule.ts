@@ -37,3 +37,20 @@ export function recurringOccurrenceDates(
   }
   return dates;
 }
+
+/** Lo que un fijo hará tal como está escrito en el formulario, antes de
+ *  guardarlo: sus próximas fechas y, si termina, cuántos pagos le quedan. Un
+ *  «día 31», un «cada semana desde el martes» o un fin a mitad de mes se
+ *  entienden viendo las fechas, no leyendo el campo. */
+export function schedulePreview(
+  rule: Pick<RecurringRule, "cadence" | "startDate" | "endDate" | "dueDay">,
+  today: string,
+  show = 3
+): { next: string[]; left?: number } {
+  if (rule.cadence === "monthly" && rule.dueDay == null) return { next: [] };
+  if (!isValidISODate(rule.startDate)) return { next: [] };
+  const from = compareISO(rule.startDate, today) > 0 ? rule.startDate : today;
+  const horizon = rule.endDate ?? addMonths(from, rule.cadence === "yearly" ? 12 * show : show + 1);
+  const ahead = recurringOccurrenceDates(rule, horizon).filter((date) => compareISO(date, from) >= 0);
+  return { next: ahead.slice(0, show), ...(rule.endDate != null ? { left: ahead.length } : {}) };
+}

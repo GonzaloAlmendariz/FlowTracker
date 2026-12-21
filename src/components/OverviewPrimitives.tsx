@@ -377,6 +377,10 @@ export interface DueRow {
   /** Present only when this due CAN be recorded from here: the rule must name a
    *  category and a payment method, or `postRecurrence` refuses it. */
   postable: boolean;
+  /** El símbolo del campo: un fijo en dólares se pedía con «S/». */
+  currencySymbol?: string;
+  /** Cuántas fechas atrasadas junta la fila, para omitirlas juntas. */
+  skipAll?: number;
 }
 
 // What is about to fall due, and what passed with nothing recorded. The voice is
@@ -387,7 +391,7 @@ export interface DueRow {
 // Named for what it shows and not for who owns it: a recurring rule is not a
 // household idea. The same list answers "what does the house owe this week" and
 // "what do I owe this week", and the label is the only difference.
-export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPost, onSkip, postLabel = "Registrar este gasto", footnote = "Esto aparece cuando abres FlowTracker; la app no te avisa por su cuenta si está cerrada." }: {
+export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPost, onSkip, onSkipAll, postLabel = "Registrar este gasto", footnote = "Esto aparece cuando abres FlowTracker; la app no te avisa por su cuenta si está cerrada." }: {
   rows: readonly DueRow[];
   /** «Omitir» a secas, para la bandeja de Inicio (el nombre accesible sigue completo). */
   compactSkip?: boolean;
@@ -409,6 +413,8 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
   /** Da la fecha por cerrada sin registrar gasto («no tocaba», «se pagó por
    *  fuera»). Mismo contrato que `onPost`: nada, o por qué no se pudo. */
   onSkip?: (ruleId: string) => string | undefined;
+  /** Omite de una vez todas las fechas atrasadas de la fila (`skipAll`). */
+  onSkipAll?: (ruleId: string) => string | undefined;
 }) {
   /* Drafts live here and not in the row, because a row is recomputed from the
    * document on every keystroke: keeping the typed amount in the data would make it
@@ -416,15 +422,20 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   if (rows.length === 0) return null;
-  /* Omitir no escribe plata, así que pesa menos que «Registrar este gasto»:
-     un enlace, no un botón. Nombre propio por fila para que un lector de
-     pantalla no oiga cinco «Omitir esta fecha» iguales. */
-  const skipButton = (row: DueRow) => onSkip && (
-    <button type="button" className="text-button" aria-label={`Omitir esta fecha de ${row.label}`} onClick={() => {
-      const failure = onSkip(row.id);
-      if (failure) setErrors((current) => ({ ...current, [row.id]: failure }));
-    }}>{compactSkip ? "Omitir" : "Omitir esta fecha"}</button>
-  );
+  /* Omitir es un botón plano como los demás, no texto suelto (Gonzalo,
+     2026-12-20: «me pones botones con formato de enlace que ya sabes que
+     tampoco usamos»). Nombre propio por fila para que un lector de pantalla no
+     oiga cinco «Omitir esta fecha» iguales. */
+  const skip = (row: DueRow, act: (ruleId: string) => string | undefined) => {
+    const failure = act(row.id);
+    if (failure) setErrors((current) => ({ ...current, [row.id]: failure }));
+  };
+  const skipButton = (row: DueRow) => onSkip && <>
+    <button type="button" className="button-secondary" aria-label={`Omitir esta fecha de ${row.label}`} onClick={() => skip(row, onSkip)}>{compactSkip ? "Omitir" : "Omitir esta fecha"}</button>
+    {onSkipAll && row.skipAll != null && row.skipAll > 1 && (
+      <button type="button" className="button-secondary" aria-label={`Omitir las ${row.skipAll} fechas atrasadas de ${row.label}`} onClick={() => skip(row, onSkipAll)}>Omitir las {row.skipAll}</button>
+    )}
+  </>;
   return (
     <section className="paper-section household-dues" aria-label={ariaLabel}>
       {/* Con algo atrasado, «Lo que viene» describía mal lo primero de la lista. */}
@@ -446,7 +457,7 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
                 <label className="field due-post-field">
                   <span className="sr-only">Monto de {row.label}</span>
                   <span className="input-affix">
-                    <b>S/</b>
+                    <b>{row.currencySymbol ?? "S/"}</b>
                     <input
                       inputMode="decimal"
                       value={drafts[row.id] ?? row.amountDraft}

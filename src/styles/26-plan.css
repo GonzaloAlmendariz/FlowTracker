@@ -1,0 +1,20 @@
+/* Plan (2026-12-21): lo que piden el reparto, los fijos con fin y las fechas
+ * atrasadas. Sólo tokens; las piezas son las de siempre. */
+
+/* «Registrar», «Omitir» y «Omitir las 3» caben en una línea en escritorio y
+   bajan a otra en el teléfono, en vez de salirse de la tarjeta. */
+.dues-compact .dues-list .due-post { flex-wrap: wrap; }
+.dues-compact .dues-list .due-post .button-secondary { white-space: nowrap; }
+
+/* Los fijos que ya terminaron van al final, con su rótulo. */
+.rule-group-title { margin: var(--space-2) 0 0; font: 600 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+
+/* Las próximas fechas de un fijo mientras se escribe. */
+.rule-preview { font-variant-numeric: tabular-nums; }
+
+/* Un cobro que todavía no llega, en el calendario. */
+.ov-cal-event.is-cobro { --event-hue: var(--color-data-income); }
+.ov-cal-ledger-icon.is-cobro { display: grid; place-items: center; font-size: var(--text-note); }
+
+/* «Reservar» o «Sacar» ocupa todo el ancho de su hoja. */
+.goal-contribution-form > .scope-chips { grid-column: 1 / -1; }

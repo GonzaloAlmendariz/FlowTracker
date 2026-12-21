@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { motion } from "motion/react";
 import { EASE_OUT, MOTION_DURATION, useMotionReduced } from "./Motion";
 import { cardViews } from "../state/views";
-import { confirmedRecurrenceDates } from "../data/selectors";
+import { plannedInRange } from "../data/plannedDates";
 import { factOr, formatMoney, NO_FIGURE } from "../data/money";
 import { currency, displayCategories, displayTransactions } from "../state/display";
 import { addDays, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "../data/dates";
@@ -44,8 +44,10 @@ const gridForRange = (startDate: string, _endDate: string): string[] => {
   return datesInRange(gridStart, addDays(gridStart, 41));
 };
 
-/** Una fecha de otro libro o una expectativa: el abono a la casa, un gasto fijo. */
-export interface CalendarEvent { date: string; label: string; kind: "casa" | "fijo"; amountMinor?: number; currency?: string }
+/** Una fecha de otro libro o una expectativa: el abono a la casa, un gasto fijo
+ *  o un cobro que todavía no llega. */
+export interface CalendarEvent { date: string; label: string; kind: "casa" | "fijo" | "cobro"; amountMinor?: number; currency?: string }
+const EVENT_WORD: Record<CalendarEvent["kind"], string> = { casa: "Casa", fijo: "Fijo", cobro: "Cobro" };
 
 export function FinancialCalendar({ doc, monthKey, expanded = false, events = [] }: { doc: ProfileDocument; monthKey: string; expanded?: boolean; events?: CalendarEvent[] }) {
   const today = todayISO();
@@ -106,13 +108,8 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   const planned = new Map<string, CalendarEvent[]>();
   const addPlanned = (event: CalendarEvent) => { if (isWithinRange(event.date, period)) planned.set(event.date, [...(planned.get(event.date) ?? []), event]); };
   events.forEach(addPlanned);
-  doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.dueDay && (rule.cadence ?? "monthly") === "monthly").forEach((rule) => {
-    const dates = calendarMonths.map((calendarMonth) => dayInMonthOf(`${calendarMonth}-01`, rule.dueDay!))
-      .filter((date) => !(rule.startDate && date < rule.startDate) && !rule.skippedDates?.includes(date));
-    // Lo ya registrado se ve como gasto del día; aquí sólo lo que falta.
-    const done = confirmedRecurrenceDates(doc, rule, dates);
-    dates.filter((date) => !done.has(date)).forEach((date) => addPlanned({ date, label: rule.label, kind: "fijo", amountMinor: rule.amountMinor, currency: rule.cardCurrency ?? doc.accounts.find((account) => account.id === rule.accountId)?.currency ?? "PEN" }));
-  });
+  // Lo ya registrado se ve como movimiento del día; aquí sólo lo que falta.
+  plannedInRange(doc, period, today).forEach(addPlanned);
 
   const grid = gridForRange(period.startDate, period.endDate);
   const inMonthDays = periodDates;
@@ -158,7 +155,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
     if (incomeByDay.get(iso)) parts.push(`ingreso ${currency.format(incomeByDay.get(iso)!)}`);
     if (due.get(iso)) parts.push(`pago de ${due.get(iso)!.join(", ")}`);
     if (closing.get(iso)) parts.push(`cierre de facturación de ${closing.get(iso)!.join(", ")}`);
-    if (planned.get(iso)) parts.push(planned.get(iso)!.map((event) => event.kind === "casa" ? `abono a la casa` : `gasto fijo ${event.label}`).join(", "));
+    if (planned.get(iso)) parts.push(planned.get(iso)!.map((event) => event.kind === "casa" ? "abono a la casa" : event.kind === "cobro" ? `cobro previsto ${event.label}` : `gasto fijo ${event.label}`).join(", "));
     if (iso === today) parts.push("hoy");
     return parts.join(", ");
   };
@@ -197,7 +194,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
                 <span className="ov-cal-event is-due" aria-hidden="true" style={{ ["--event-hue" as string]: cardColor.get(due.get(iso)![0]) ?? "var(--color-ink-muted)" } as CSSProperties}>Paga</span>
               )}
               {inMonth && planned.has(iso) && (
-                <span className={`ov-cal-event is-planned is-${planned.get(iso)![0].kind}`} aria-hidden="true">{planned.get(iso)![0].kind === "casa" ? "Casa" : "Fijo"}</span>
+                <span className={`ov-cal-event is-planned is-${planned.get(iso)![0].kind}`} aria-hidden="true">{EVENT_WORD[planned.get(iso)![0].kind]}</span>
               )}
               {inMonth && hasClosing && (
                 <span className="ov-cal-event is-closing" aria-hidden="true" style={{ ["--event-hue" as string]: cardColor.get(closing.get(iso)![0]) ?? "var(--color-ink-muted)" } as CSSProperties}>Cierra</span>
@@ -265,7 +262,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
           {inspectedPlanned.map((event) => (
             <li key={`plan-${event.kind}-${event.label}`}>
               <span className={`ov-cal-ledger-icon is-${event.kind}`}><IconCalendarGlyph kind={event.kind} /></span>
-              <span className="ov-cal-ledger-copy"><strong>{event.kind === "casa" ? "Abono a la casa" : event.label}</strong><small>{event.kind === "casa" ? "Tu parte del ciclo" : "Gasto fijo"}</small></span>
+              <span className="ov-cal-ledger-copy"><strong>{event.kind === "casa" ? "Abono a la casa" : event.label}</strong><small>{event.kind === "casa" ? "Tu parte del ciclo" : event.kind === "cobro" ? "Cobro previsto" : "Gasto fijo"}</small></span>
               <span className="ov-cal-ledger-status">{event.amountMinor ? formatMoney(event.amountMinor, event.currency ?? "PEN") : "Programado"}</span>
             </li>
           ))}
@@ -284,6 +281,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
           <strong>{dayMonthLabel(inspectedDay)}</strong> · {[
             inspectedSpend ? `gasto ${currency.format(inspectedSpend)}${inspectedSpend >= strong ? " · fuerte" : ""}` : "",
             inspectedIncome ? `ingreso ${currency.format(inspectedIncome)}` : "",
+            inspectedPlanned.length ? inspectedPlanned.map((event) => event.kind === "casa" ? "abono a la casa" : event.label).join(", ") : "",
             inspectedDue.length ? `pago ${inspectedDue.join(", ")}` : "",
             inspectedClosing.length ? `cierre ${inspectedClosing.join(", ")}` : ""
           ].filter(Boolean).join(" · ") || "sin movimientos"}
@@ -299,7 +297,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   );
 }
 
-const IconCalendarGlyph = ({ kind }: { kind: CalendarEvent["kind"] }) => <span aria-hidden="true">{kind === "casa" ? "🏡" : "🧾"}</span>;
+const IconCalendarGlyph = ({ kind }: { kind: CalendarEvent["kind"] }) => <span aria-hidden="true">{kind === "casa" ? "🏡" : kind === "cobro" ? "💼" : "🧾"}</span>;
 
 /** Exact professional calendar surface consumed by Inicio and reviewed in the Visual Kit. */
 export function FinancialCalendarInstrument({ doc, monthKey, movementCount, events }: { doc: ProfileDocument; monthKey: string; movementCount: number; events?: CalendarEvent[] }) {

@@ -87,6 +87,7 @@ describe("navigation contract (identidad 4.1.0)", () => {
     expect(isMonthScoped("overview", "gasto")).toBe(true);
     expect(isMonthScoped("movimientos", "todos")).toBe(true);
     expect(isMonthScoped("plan", "presupuesto")).toBe(true);
+    expect(isMonthScoped("plan", "proximos")).toBe(true);
     expect(isMonthScoped("categorias", "")).toBe(false);
     expect(isMonthScoped("plan", "metas")).toBe(false);
     expect(isMonthScoped("analisis", "reportes")).toBe(true);
