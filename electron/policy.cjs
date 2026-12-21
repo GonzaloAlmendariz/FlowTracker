@@ -38,6 +38,7 @@ const ACCOUNT_ACTIONS = [
   ["GET", new RegExp(`^/copies/${ID}(/\\d{4}-\\d{2}-\\d{2})?$`)],
   ["DELETE", new RegExp(`^/sessions/${ID}$`)],
   ["POST", /^\/me\/delete$/],
+  ["GET", /^\/invitations\/received$/],
   ["DELETE", new RegExp(`^/invitations/${ID}$`)],
   ["DELETE", new RegExp(`^/shares/${ID}$`)],
   ["DELETE", new RegExp(`^/shares/${ID}/members/${ID}$`)]
