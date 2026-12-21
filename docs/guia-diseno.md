@@ -170,6 +170,11 @@ línea base se actualiza en el mismo commit:
 ACTUALIZAR_LINEA_BASE=1 npx vitest run diseno
 ```
 
+`tokens-y-controles.contract.test.ts` cubre dos puntos más: que todo
+`var(--x)` sin respaldo exista (sección 1; quedan cinco por arreglar, en su
+propia lista) y que Inicio, Movimientos y Análisis no lleven casillas del
+navegador ni botones con aspecto de enlace.
+
 **Revisiones con la app abierta** (`npm run dev`): `qa:kit`, `qa:house`,
 `qa:vidrio`, `qa:sin-franjas`, `qa:contrast`, `qa:a11y`, `qa:centrado`,
 `qa:phone` y `qa:censo`, que compara capturas de 23 rutas en escritorio,

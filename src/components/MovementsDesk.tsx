@@ -14,19 +14,25 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 export type SortKey = "date" | "description" | "category" | "account" | "amount";
 
 const COLLATOR = new Intl.Collator("es-PE", { sensitivity: "base", numeric: true });
-const signed = (tx: DisplayTx) => (tx.type === "income" || tx.refund ? tx.amount : -tx.amount);
 
 /** Ordena sin tocar la lista original. El empate se rompe por fecha (lo más
  *  nuevo primero), para que un orden por categoría no baraje cada vez. */
 export function sortMovements(list: readonly DisplayTx[], key: SortKey, dir: 1 | -1, categories: readonly DisplayCategory[]): DisplayTx[] {
+  /* La lista ya viene de lo más nuevo a lo más viejo, con el orden dentro del
+     día resuelto (`displayTransactions`): por fecha se conserva o se voltea entera. */
+  if (key === "date") {
+    const newest = [...list].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    return dir === 1 ? newest.reverse() : newest;
+  }
   const names = new Map(categories.map((c) => [c.id, c.name]));
   const value = (tx: DisplayTx): string | number => {
     switch (key) {
-      case "date": return `${tx.date}T${tx.time ?? "00:00"}`;
       case "description": return tx.description;
       case "category": return tx.householdLabel ?? names.get(tx.categoryId) ?? tx.categoryName ?? "";
       case "account": return tx.paymentLabel ?? "";
-      case "amount": return signed(tx);
+      /* Por tamaño, no por signo: con el signo, «Monto» de mayor a menor abría
+         Gastos por el más chico (−3.01 es mayor que −1,350). */
+      case "amount": return tx.amount;
     }
   };
   return [...list].sort((a, b) => {
@@ -87,7 +93,7 @@ export function MovementAside({ tx, categories, attached, onEdit, onDelete, onCl
     [tx.type === "income" ? "Fuente" : "Categoría", household ? tx.householdLabel : tx.splits && tx.splits.length >= 2
       ? tx.splits.map((part) => `${categories.find((c) => c.id === part.categoryId)?.name ?? "Sin categoría"} ${formatMoney(part.amountMinor, tx.currency)}`).join(" · ")
       : category ? `${category.emoji ? `${category.emoji} ` : ""}${category.name}` : tx.categoryName],
-    [tx.type === "income" ? "Entró a" : tx.paymentMethod === "credit" ? "Tarjeta" : "Salió de", tx.paymentLabel],
+    [tx.paymentMethod === "credit" ? "Tarjeta" : tx.type === "income" || tx.refund ? "Entró a" : "Salió de", tx.paymentLabel],
     ["Medio", tx.mediumLabel && tx.mediumLabel !== tx.paymentLabel ? tx.mediumLabel : undefined],
     ["Tipo", tx.behavior ? (tx.behavior === "fixed" ? "Fijo" : "Variable") : undefined],
     ["Cuotas", (tx.installmentCount ?? 0) >= 2 ? `${tx.installmentCount} cuotas` : undefined],
@@ -117,7 +123,8 @@ export function MovementAside({ tx, categories, attached, onEdit, onDelete, onCl
           onConfirm={() => { setConfirming(undefined); onDelete(tx.id); }} />
       ) : (
         <div className="movement-aside-actions">
-          {!household && <button type="button" className="button-primary" onClick={() => onEdit(tx)}><IconEdit size={15} aria-hidden="true" /> Editar</button>}
+          {/* Un adelanto a la casa también se edita (igual que en la lista del teléfono). */}
+          {(!household || tx.houseAdvance) && <button type="button" className="button-primary" onClick={() => onEdit(tx)}><IconEdit size={15} aria-hidden="true" /> Editar</button>}
           <button type="button" className="button-secondary" onClick={() => setConfirming(tx.id)}><IconDelete size={15} aria-hidden="true" /> {household ? "Retirar" : "Eliminar"}</button>
         </div>
       )}

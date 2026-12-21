@@ -4165,13 +4165,18 @@ export const monthlyCashLowPoints = (
     .filter((account) => isLive(account) && account.currency === currency && account.liquidity !== "cts" && account.liquidity !== "detracciones")
     .map((account) => account.openingAsOf)
     .sort(compareISO)[0];
-  const observed = primerAncla != null && compareISO(visibleEndDate, primerAncla) >= 0;
+  // Un ciclo que aún no empieza tampoco tiene saldo mínimo: «empezaste con…» sería inventado.
+  const observed = primerAncla != null && compareISO(visibleEndDate, primerAncla) >= 0 && compareISO(period.startDate, today) <= 0;
   const desde = primerAncla != null && compareISO(primerAncla, period.startDate) > 0 ? primerAncla : period.startDate;
   const dates = !observed || compareISO(visibleEndDate, desde) < 0 ? [] : datesInRange(desde, visibleEndDate);
   /* El saldo de partida se lee la víspera del primer día OBSERVADO, no la del
      primer día del mes: si el mes empieza antes del ancla, esa víspera vale 0
      y el mínimo arrancaba ya en cero sin que ningún día real lo tocara. */
-  const openingMinor = observed ? (liquidBalancesByCurrency(doc, desde)[currency] ?? 0) : 0;
+  /* Y si ya había cuentas, la víspera del ciclo: es con lo que se empezó. Con el
+     cierre del primer día, un sueldo que cae ese día entraba en «empezaste con»
+     y no coincidía con el gráfico de saldo del mismo ciclo. */
+  const partida = primerAncla != null && compareISO(primerAncla, period.startDate) < 0 ? addDays(period.startDate, -1) : desde;
+  const openingMinor = observed ? (liquidBalancesByCurrency(doc, partida)[currency] ?? 0) : 0;
   let minimumMinor = openingMinor;
   let minimumDate = period.startDate;
   let peakMinor = openingMinor;

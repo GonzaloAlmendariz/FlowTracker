@@ -16,7 +16,7 @@
    barra (cuando la hay) se alinea con la cifra, no al centro de la tarjeta. */
 .personal-short {
   margin: var(--space-1) 0 0;
-  color: var(--color-ink-secondary, var(--color-ink-muted));
+  color: var(--color-ink-muted);
   font-size: var(--text-body, 15px);
   line-height: 1.45;
   max-width: 60ch;
@@ -70,7 +70,7 @@
     gap: var(--space-2);
     padding-block: var(--space-2);
     border-top: 1px solid var(--color-line-subtle);
-    color: var(--color-ink-secondary, var(--color-ink-muted));
+    color: var(--color-ink-muted);
   }
   :root:is([data-material], :not([data-material])) .home-summary.is-single .personal-available .house-legend > span > b {
     margin-left: auto;

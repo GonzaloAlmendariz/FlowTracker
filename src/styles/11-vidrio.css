@@ -474,7 +474,7 @@
   border-radius: 50%;
   background: transparent;
   box-shadow: none;
-  color: var(--color-ink-secondary);
+  color: var(--color-ink-muted);
 }
 :root[data-material] .sidebar .sidebar-profile-switcher { grid-column: auto; order: -1; }
 :root[data-material] .sidebar .sidebar-settings-nav,
