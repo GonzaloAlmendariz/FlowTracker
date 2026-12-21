@@ -267,6 +267,9 @@ export interface ExpenseMovement extends MovementBase {
    *  the payer's own outflow, but not their own consumption, so the personal analysis
    *  can net it out without guessing. Never written into a shared document. */
   advanceFor?: string;
+  /** Sólo en la casa: gastos con los que se parecía y alguien dijo que son otros.
+   *  Viaja con el libro, así que la pregunta se contesta una vez entre los dos. */
+  distinctFrom?: string[];
 }
 
 export interface TransferMovement extends MovementBase {
@@ -275,6 +278,10 @@ export interface TransferMovement extends MovementBase {
   to: LedgerRef;
   amountToMinor?: Minor; // cross-currency: amount received on the `to` side (manual)
   goalId?: string; // funding a backed goal
+  /** Sólo en un abono a la casa: el ciclo (`YYYY-MM`) al que corresponde, cuando
+   *  no es el de su fecha. Quien deposita el 24 lo del ciclo que abre el 25 está
+   *  poniendo su parte del que viene, no el doble de la que ya puso. */
+  houseCycle?: string;
 }
 
 export type Movement = IncomeMovement | ExpenseMovement | TransferMovement;

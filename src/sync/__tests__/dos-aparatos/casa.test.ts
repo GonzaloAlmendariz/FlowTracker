@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { montarBanco, montarCasa, vivos, type Aparato } from "./banco";
 import { accountBalance, householdAgreementsOf, householdCashBoxId, householdCyclePlan, householdPositions } from "../../../data/selectors";
 import type { Category, ExpenseMovement, Movement, ProfileDocument, RecurringRule } from "../../../data/model";
+import { gastosRepetidos } from "../../../data/gastoRepetido";
 import { contenidoCompartido } from "../../merge";
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -136,6 +137,41 @@ describe("los dos escriben a la vez", () => {
       expect(vivos(documento(x).recurringRules)).toEqual([]);
       expect(gastos(documento(x)).map((m) => m.note)).toEqual(["gas"]);
     }
+  });
+});
+
+describe("los dos anotan la misma compra", () => {
+  const dosVeces = async () => {
+    const todo = await montar();
+    const { banco, g, a, casa, abrir } = todo;
+    await abrir(g, g.yo); await abrir(a, a.yo);
+    await banco.en(g, () => { adelanta(g, casa, 8_450, "mercado"); });
+    banco.reloj.avanzar();
+    await banco.en(a, () => { adelanta(a, casa, 8_450, "Mercado "); });
+    await banco.sincronizar(g, a, g);
+    return todo;
+  };
+  const DICIEMBRE = { startDate: "2026-12-01", endDate: "2026-12-31" };
+
+  it("los dos ven la pregunta, y quitar uno arregla la casa y el libro de quien lo puso", async () => {
+    const { banco, g, a, casa, documento, abrir } = await dosVeces();
+    for (const x of [g, a]) expect(gastosRepetidos(documento(x), DICIEMBRE)).toHaveLength(1);
+    await abrir(g, casa);
+    const [{ segundo }] = gastosRepetidos(documento(g), DICIEMBRE);
+    await banco.en(g, () => { expect(g.store.removeMovement(segundo.id)).toBe(true); });
+    await banco.sincronizar(g, a);
+    expect(gastosRepetidos(documento(a), DICIEMBRE)).toEqual([]);
+    expect(vivos(documento(a, a.yo).movements)).toEqual([]);
+    expect(caja(documento(a))).toBe(0);
+  });
+
+  it("si uno dice que son distintos, al otro tampoco se le pregunta", async () => {
+    const { banco, g, a, casa, documento, abrir } = await dosVeces();
+    await abrir(a, casa);
+    const [{ primero, segundo }] = gastosRepetidos(documento(a), DICIEMBRE);
+    await banco.en(a, () => { expect(a.store.markDistinctExpenses(primero.id, segundo.id)).toBe(true); });
+    await banco.sincronizar(a, g);
+    for (const x of [g, a]) { expect(gastosRepetidos(documento(x), DICIEMBRE)).toEqual([]); expect(gastos(documento(x))).toHaveLength(2); }
   });
 });
 
@@ -398,7 +434,7 @@ describe("uso al azar en dos teléfonos", () => {
       const x = r() < 0.5 ? g : a;
       banco.reloj.avanzar(500 + Math.floor(r() * 5_000));
       const doc = documento(x);
-      const accion = Math.floor(r() * 13);
+      const accion = Math.floor(r() * 15);
       const monto = 100 * (1 + Math.floor(r() * 200));
       if (accion <= 2) { await abrir(x, x.yo); await banco.en(x, () => { adelanta(x, casa, monto, `g${paso}`); }); }
       else if (accion === 3) { await abrir(x, casa); const m = uno(gastos(doc)); if (m) await banco.en(x, () => { x.store.removeMovement(m.id); }); }
@@ -408,6 +444,15 @@ describe("uso al azar en dos teléfonos", () => {
       else if (accion === 7) { await abrir(x, casa); await banco.en(x, () => { if (r() < 0.6) x.store.upsertRecurringRule(fijo(doc, `f${paso}`, monto, uno(vivos(doc.categories))!.id)); else x.store.removeCategory(uno(vivos(doc.categories))!.id); }); }
       else if (accion === 8) await banco.en(x, () => { x.store.undo(); });
       else if (accion === 9) x.sinSenal = !x.sinSenal;
+      else if (accion >= 13) {
+        // Un depósito a la cuenta común, o la casa devolviéndome.
+        await abrir(x, x.yo);
+        const cuenta = documento(x, x.yo).accounts[0].id;
+        await banco.en(x, () => {
+          if (accion === 13) x.store.addContribution({ amountMinor: monto, date: r() < 0.5 ? "2026-12-05" : "2026-12-28", fromAccountId: cuenta, toProfileId: casa });
+          else x.store.addHouseholdSettlement({ sharedProfileId: casa, memberProfileId: x.yo, amountMinor: monto, date: "2026-12-05", target: { kind: "account", id: cuenta } });
+        });
+      }
       else {
         // Desde el libro personal: borrar, corregir o reponer lo que puse yo.
         await abrir(x, x.yo);
@@ -427,12 +472,17 @@ describe("uso al azar en dos teléfonos", () => {
     expect(contenidoCompartido(deLaCasa(g))).toBe(contenidoCompartido(deLaCasa(a)));
     expect(caja(documento(g))).toBe(0);
     expect(householdAgreementsOf(documento(g)).length).toBeLessThanOrEqual(2);
-    /* Y cada libro personal cuadra con la casa: lo que salió de tu cuenta por
-       ella es exactamente lo que ella dice que adelantaste. */
+    /* Y cada libro personal cuadra con la casa, acto por acto: lo que ella dice
+       que pusiste o te devolvió está en el tuyo, vivo y por el mismo monto. */
+    const enCasa = new Map<string, { monto: number; quien?: string }>();
+    for (const m of vivos(documento(g).movements as Movement[])) {
+      if (!m.linkId) continue;
+      if (m.kind === "expense") enCasa.set(m.linkId, { monto: m.amountMinor, quien: m.paidBy });
+      else if (m.kind === "transfer" && !enCasa.has(m.linkId)) enCasa.set(m.linkId, { monto: m.amountMinor, quien: m.from.profileId ?? m.to.profileId });
+    }
     for (const x of [g, a]) {
-      const adelantado = gastos(documento(g)).filter((m) => m.paidBy === persona(g, x)).reduce((s, m) => s + m.amountMinor, 0);
-      const salido = vivos(documento(x, x.yo).movements).reduce((s, m) => s + m.amountMinor, 0);
-      expect(salido).toBe(adelantado);
+      const mios = [...enCasa].filter(([, acto]) => acto.quien === persona(g, x)).map(([link, acto]) => `${link} ${acto.monto}`).sort();
+      expect(vivos(documento(x, x.yo).movements).map((m) => `${m.linkId} ${m.amountMinor}`).sort()).toEqual(mios);
     }
   }, 30_000);
 });
