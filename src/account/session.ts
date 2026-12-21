@@ -20,6 +20,7 @@ import type { Profile, ProfileDocument, Registry } from "../data/model";
 import { mergeDocuments } from "../sync/merge";
 import { translateHouseholdPeople, type PersonMap } from "../sync/household/people";
 import { deviceOwnerId } from "../data/ownership";
+import { marcarAparatoConocido } from "./device";
 
 const CLAVE_SESION = "flowtracker.v3.account";
 
@@ -238,6 +239,7 @@ export const saveSession = (sesion: AccountSession): void => {
     } else {
       sessionStorage.removeItem(CLAVE_SESION);
       localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion));
+      marcarAparatoConocido();
     }
   } catch { /* sin sitio: se sigue sin sesión guardada */ }
 };
@@ -341,6 +343,12 @@ export interface InvitacionPendiente { id: string; profileId: string; label: str
 export const listInvitations = (token: string) =>
   pedir<{ invitations: InvitacionPendiente[] }>("/invitations", {}, token);
 
+export interface InvitacionRecibida { id: string; label: string; inviterName: string | null; inviterEmail: string | null; inviteeName: string | null; expiresAt: number }
+
+/** Las que esperan a esta cuenta por su correo. El `id` no es el código del enlace. */
+export const listReceivedInvitations = (token: string) =>
+  pedir<{ invitations: InvitacionRecibida[] }>("/invitations/received", {}, token);
+
 /** Anular una invitación mandada: el enlace deja de servir. */
 export const cancelInvitation = (token: string, id: string) =>
   pedir<{ ok: true }>(`/invitations/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
@@ -375,10 +383,10 @@ export const confirmPasswordReset = (token: string, password: string) =>
  *  `flowtracker://`, que nadie más puede abrir: ahí se usa la web. */
 const origenDeEnlaces = () => (window.flowTrackerDesktop || !/^https?:$/.test(window.location.protocol) ? __FLOWTRACKER_SYNC_ORIGIN__ : window.location.origin);
 
-export interface Invitacion { token: string; label: string; expiresAt: number; link: string; emailedTo?: string; emailError?: string }
+export interface Invitacion { token: string; label: string; expiresAt: number; link: string; /** El único correo que puede aceptarla. */ forEmail?: string; emailedTo?: string; emailError?: string }
 export interface InvitacionAceptada { profileId: string; label: string; sharedFrom?: string; houseProfileId?: string; memberName?: string }
-export interface VistaInvitacion { label: string; inviterName?: string | null; inviteeName?: string | null; inviteeEmail?: string | null; expiresAt: number }
-export interface DatosInvitacion { profileId: string; label: string; email?: string; inviteeName?: string; inviterName?: string; memberProfileId?: string }
+export interface VistaInvitacion { label: string; inviterName?: string | null; inviterEmail?: string | null; inviteeName?: string | null; inviteeEmail?: string | null; expiresAt: number }
+export interface DatosInvitacion { profileId: string; label: string; email?: string; /** `false`: atada al correo, pero la manda quien invita. */ sendEmail?: boolean; inviteeName?: string; inviterName?: string; memberProfileId?: string }
 
 export const createInvitation = (token: string, datos: DatosInvitacion) =>
   pedir<Invitacion>("/invitations", { method: "POST", body: JSON.stringify({ ...datos, origin: origenDeEnlaces() }) }, token);
@@ -386,8 +394,9 @@ export const createInvitation = (token: string, datos: DatosInvitacion) =>
 export const previewInvitation = (invitation: string) =>
   pedir<VistaInvitacion>("/invitations/preview", { method: "POST", body: JSON.stringify({ token: invitation }) });
 
-export const acceptInvitation = (token: string, invitation: string, localProfileId?: string, localName?: string) =>
-  pedir<InvitacionAceptada>("/invitations/accept", { method: "POST", body: JSON.stringify({ token: invitation, localProfileId, localName }) }, token);
+/** Con el código del enlace, o con el `id` de una que espera a esta cuenta. */
+export const acceptInvitation = (token: string, invitation: string | { id: string }, localProfileId?: string, localName?: string) =>
+  pedir<InvitacionAceptada>("/invitations/accept", { method: "POST", body: JSON.stringify({ ...(typeof invitation === "string" ? { token: invitation } : { invitationId: invitation.id }), localProfileId, localName }) }, token);
 
 export const invitationLink = (token: string): string =>
   `${origenDeEnlaces()}/#invitacion/${token}`;

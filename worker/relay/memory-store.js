@@ -223,6 +223,15 @@ Object.assign(MemoryRelayStore.prototype, {
       .filter((i) => i.ownerAccountId === ownerAccountId && !i.usedAt && i.expiresAt > now)
       .map((i) => ({ ...i }));
   },
+  async invitationsFor(inviteeEmail, now) {
+    return [...this.invitaciones().values()]
+      .filter((i) => i.inviteeEmail === inviteeEmail && !i.usedAt && i.expiresAt > now)
+      .sort((a, b) => b.createdAt - a.createdAt).slice(0, 20)
+      .map((i) => ({ ...i }));
+  },
+  async consumeInvitationsFor(inviteeEmail, ownerAccountId, profileId, now) {
+    for (const i of this.invitaciones().values()) if (i.inviteeEmail === inviteeEmail && i.ownerAccountId === ownerAccountId && i.profileId === profileId && !i.usedAt) i.usedAt = now;
+  },
   async cancelInvitation(ownerAccountId, tokenHash) {
     const inv = this.invitaciones().get(tokenHash);
     if (!inv || inv.ownerAccountId !== ownerAccountId) return false;

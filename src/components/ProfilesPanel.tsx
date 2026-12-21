@@ -101,13 +101,14 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
     const name = (slotName ?? guestName).trim();
     const signer = needsMyName ? myName.trim() : ownerName;
     if (needsMyName && !signer) { setLinkError("Escribe tu nombre: así sabrá quién la invita."); return; }
-    if (withEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setLinkError("Escribe un correo válido, por ejemplo nombre@gmail.com."); return; }
+    // Para WhatsApp el correo es opcional, pero si se escribió tiene que servir.
+    if ((withEmail || email) && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setLinkError("Escribe un correo válido, por ejemplo nombre@gmail.com."); return; }
     setSending(true); setLinkError(undefined);
     if (needsMyName && ownerId) onRename(ownerId, signer);
     try {
       setSent(await onInvite({
         profileId: house.id, label: house.name,
-        ...(withEmail ? { email } : {}),
+        ...(email ? { email, ...(withEmail ? {} : { sendEmail: false }) } : {}),
         ...(name ? { inviteeName: name } : {}),
         ...(signer ? { inviterName: signer } : {}),
         ...(slot !== OTRA ? { memberProfileId: slot } : {})
@@ -231,6 +232,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
               <span>Correo{slot !== OTRA && nameOf.get(slot) ? ` de ${nameOf.get(slot)}` : ""}</span>
               <input type="email" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="off" value={guestEmail}
                 onChange={(event) => { setGuestEmail(event.target.value); setLinkError(undefined); }} placeholder="nombre@correo.com" aria-invalid={Boolean(linkError)} />
+              <small className="field-hint">Con su correo, la invitación también le aparece dentro de la app, aunque se la mandes por WhatsApp.</small>
               <FieldError id={`${formId}-invite-error`}>{linkError}</FieldError>
             </label>
             <button type="submit" className="button-primary" disabled={sending}>{sending ? "Enviando…" : "Enviar invitación"}</button>
@@ -261,7 +263,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
                 <a className="button-secondary" href={`https://wa.me/?text=${encodeURIComponent(`Te invito a ${open.name} en FlowTracker: ${sent.link}`)}`} target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
               )}
             </div>
-            <p className="detail-note">Vence el {fechaCorta(sent.expiresAt)} y sirve una sola vez.{sent.emailedTo ? " Sólo puede aceptarla quien entre con ese correo." : ""}</p>
+            <p className="detail-note">Vence el {fechaCorta(sent.expiresAt)} y sirve una sola vez.{sent.forEmail ? ` Sólo puede aceptarla quien entre con ${sent.forEmail}, y también la verá dentro de la app.` : ""}</p>
             <FieldError id={`${formId}-copy-error`}>{linkError}</FieldError>
             <button type="button" className="gate-link" onClick={() => openInvite(open)}>Invitar a otra persona</button>
           </section>
