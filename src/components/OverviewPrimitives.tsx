@@ -381,6 +381,9 @@ export interface DueRow {
   currencySymbol?: string;
   /** Cuántas fechas atrasadas junta la fila, para omitirlas juntas. */
   skipAll?: number;
+  /** Con el monto escrito, lo que quedaría por pagar («S/ 750.00»); nada si lo
+   *  cubre o si el fijo no viene siempre igual. */
+  leftAfter?: (amount: string) => string | undefined;
 }
 
 // What is about to fall due, and what passed with nothing recorded. The voice is
@@ -409,7 +412,7 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
   /** Records the due and returns nothing, or returns why it could not — the amount
    *  did not parse, or the store refused it. The message belongs beside the field
    *  that produced it, not in a notice somewhere else on the page. */
-  onPost?: (ruleId: string, amount: string) => string | undefined;
+  onPost?: (ruleId: string, amount: string, partial?: boolean) => string | undefined;
   /** Da la fecha por cerrada sin registrar gasto («no tocaba», «se pagó por
    *  fuera»). Mismo contrato que `onPost`: nada, o por qué no se pudo. */
   onSkip?: (ruleId: string) => string | undefined;
@@ -421,7 +424,19 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
    * vanish as you type. Keyed by rule id, and only the edited ones are held. */
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  /* Registrar menos de lo previsto pregunta antes: ¿es una parte o ya está? */
+  const [asking, setAsking] = useState<string | null>(null);
   if (rows.length === 0) return null;
+  const drop = (id: string) => (current: Record<string, string>) => { const next = { ...current }; delete next[id]; return next; };
+  const isAsking = (row: DueRow) => asking === row.id && Boolean(row.leftAfter?.(drafts[row.id] ?? row.amountDraft));
+  const post = (row: DueRow, partial?: boolean) => {
+    if (!onPost) return;
+    const failure = onPost(row.id, drafts[row.id] ?? row.amountDraft, partial);
+    setAsking(null);
+    if (failure) { setErrors((current) => ({ ...current, [row.id]: failure })); return; }
+    setErrors(drop(row.id));
+    setDrafts(drop(row.id));
+  };
   /* Omitir es un botón plano como los demás, no texto suelto (Gonzalo,
      2026-12-20: «me pones botones con formato de enlace que ya sabes que
      tampoco usamos»). Nombre propio por fila para que un lector de pantalla no
@@ -461,7 +476,7 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
                     <input
                       inputMode="decimal"
                       value={drafts[row.id] ?? row.amountDraft}
-                      onChange={(event) => { setDrafts((current) => ({ ...current, [row.id]: event.target.value })); setErrors((current) => { const next = { ...current }; delete next[row.id]; return next; }); }}
+                      onChange={(event) => { setDrafts((current) => ({ ...current, [row.id]: event.target.value })); setErrors(drop(row.id)); setAsking(null); }}
                       placeholder="0.00"
                       aria-invalid={Boolean(errors[row.id])}
                     />
@@ -469,14 +484,19 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
                 </label>
                 {/* `button-secondary` y no `.chip`: un chip es un relleno rápido, y esto
                     escribe plata en el libro. El tamaño del control dice qué pesa. */}
-                <button type="button" className="button-secondary" onClick={() => {
-                  const failure = onPost(row.id, drafts[row.id] ?? row.amountDraft);
-                  if (failure) { setErrors((current) => ({ ...current, [row.id]: failure })); return; }
-                  setErrors((current) => { const next = { ...current }; delete next[row.id]; return next; });
-                  setDrafts((current) => { const next = { ...current }; delete next[row.id]; return next; });
-                }}>{postLabel}</button>
-                {skipButton(row)}
+                {!isAsking(row) && <>
+                  <button type="button" className="button-secondary" onClick={() => { if (row.leftAfter?.(drafts[row.id] ?? row.amountDraft)) setAsking(row.id); else post(row); }}>{postLabel}</button>
+                  {skipButton(row)}
+                </>}
                 {errors[row.id] && <small className="due-post-error" role="alert">{errors[row.id]}</small>}
+              </div>
+            )}
+            {/* Fuera de la fila de botones: en Inicio esa columna es angosta y la pregunta se encimaba con la fecha. */}
+            {isAsking(row) && (
+              <div className="due-partial" role="group" aria-label={`Lo que falta de ${row.label}`}>
+                <p>Es menos de lo previsto. ¿Queda algo por pagar?</p>
+                <button type="button" className="button-secondary" onClick={() => post(row, true)}>Sí, faltan {row.leftAfter?.(drafts[row.id] ?? row.amountDraft)}</button>
+                <button type="button" className="button-secondary" onClick={() => post(row)}>No, ya está</button>
               </div>
             )}
             {onSkip && !(onPost && row.postable) && (

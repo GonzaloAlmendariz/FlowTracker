@@ -34,8 +34,9 @@ type Editing = { kind: "group"; id: string } | { kind: "category"; id: string; g
 const fixedRows = (doc: ProfileDocument, today: string) =>
   rulesByState(doc, doc.recurringRules.filter(live).filter((rule) => rule.type === "expense"), today).filter(({ state }) => state.kind !== "terminado");
 
-const stateText = ({ kind, date, next }: RuleState, today: string): string => {
+const stateText = ({ kind, date, next, leftMinor }: RuleState, today: string, money: (minor: number) => string): string => {
   const day = (iso?: string) => (iso ? dayMonthMaybeYear(iso, today) : "");
+  if (leftMinor) return `Faltan ${money(leftMinor)} del ${day(date)}`;
   if (kind === "atrasado") return `Sin registrar desde el ${day(date)}`;
   if (kind === "pendiente") return date === today ? "Vence hoy" : `Vence el ${day(date)}`;
   if (kind === "sin-dia") return "Sin día fijo";
@@ -197,7 +198,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
                   {/* Tocar un fijo lo corrige aquí mismo: antes había que ir a Fijos y buscarlo otra vez. */}
                   <button type="button" className="house-row" data-kind="fecha" onClick={() => setEditingRule(rule)} aria-haspopup="dialog">
                     <span className="house-glyph" aria-hidden="true">{book.categories.find((c) => c.id === rule.categoryId)?.emoji ?? "🧾"}</span>
-                    <span className="house-row-name">{rule.label}<small>{[stateText(state, today), card?.name].filter(Boolean).join(" · ")}</small></span>
+                    <span className="house-row-name">{rule.label}<small>{[stateText(state, today, (minor) => formatMoney(minor, recurringRuleCurrency(book, rule) ?? currency)), card?.name].filter(Boolean).join(" · ")}</small></span>
                     <span className="house-row-figure"><strong className={rule.amountVaries ? "is-estimate" : undefined}>{rule.amountVaries ? "~" : ""}{formatMoney(rule.amountMinor, recurringRuleCurrency(book, rule) ?? currency)}</strong></span>
                   </button>
                 </li>

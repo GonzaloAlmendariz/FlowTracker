@@ -7,7 +7,7 @@ import type { Category, CategoryGroup, Movement, PaidWith, ProfileDocument, Recu
 import { addDays, compareISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
-import { DUES_LOOKBACK_DAYS, isUndatedRule, recurrenceMatches } from "../data/selectors";
+import { DUES_LOOKBACK_DAYS, isUndatedRule, partialPayments, recurrenceMatches } from "../data/selectors";
 import { validateDocumentIntegrity, validateProfileAccountHolders } from "../data/validate";
 
 
@@ -243,6 +243,12 @@ export function editRecurringRule(doc: ProfileDocument, id: string, patch: Parti
     /* Sólo los que calzan por concepto: uno que coincide apenas en monto y fecha
        puede ser otra cosa, y atarlo lo volvería un error permanente. */
     for (const match of recurrenceMatches(doc, before, dates).values()) if ("movementId" in match && match.rank === 2) tied.add(match.movementId);
+  }
+  /* Lo que se terminó de pagar en partes con el monto viejo sigue pagado. */
+  if (before.partialDates?.length && before.amountMinor !== after.amountMinor) {
+    const parts = partialPayments(doc, before);
+    const complete = before.partialDates.filter((date) => parts.get(date)?.leftMinor === 0);
+    if (complete.length) after.skippedDates = [...new Set([...(after.skippedDates ?? []), ...complete])].sort();
   }
   return {
     ...doc,

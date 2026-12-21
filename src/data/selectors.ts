@@ -2407,7 +2407,10 @@ export interface UpcomingDue {
   ruleId: string;
   label: string;
   dueOn: string;
+  /** Lo que falta por pagar: menos que el fijo si ya se pagó una parte. */
   amountMinor: Minor;
+  /** Lo ya pagado de esta fecha, si va en partes. */
+  paidMinor?: Minor;
   daysAway: number; // negative when the date already passed
   overdue: boolean; // past its date and nothing recorded against it
   /** Cuántas fechas de esta regla pasaron sin confirmarse, contando ésta. */
@@ -2479,7 +2482,8 @@ export const upcomingDues = (
     const dueOn = missed[0] ?? dates.find((date) => compareISO(date, today) >= 0 && !confirmed.has(date));
     if (!dueOn) continue;
     const daysAway = Math.round((localNoon(dueOn).getTime() - localNoon(today).getTime()) / 86_400_000);
-    out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: rule.amountMinor, daysAway, overdue: daysAway < 0, missedCount: missed.length });
+    const part = partialPayments(doc, rule).get(dueOn);
+    out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: part?.leftMinor ?? rule.amountMinor, ...(part?.paidMinor ? { paidMinor: part.paidMinor } : {}), daysAway, overdue: daysAway < 0, missedCount: missed.length });
   }
   return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));
 };
@@ -2520,14 +2524,20 @@ export const ruleNextStatus = (doc: ProfileDocument, rule: RecurringRule, today 
 };
 
 /** En qué va un fijo hoy, para las listas que sólo lo nombran. */
-export interface RuleState { kind: "atrasado" | "pendiente" | "pagado" | "omitido" | "sin-dia" | "terminado"; date?: string; next?: string }
+export interface RuleState {
+  kind: "atrasado" | "pendiente" | "pagado" | "omitido" | "sin-dia" | "terminado"; date?: string; next?: string;
+  /** Lo que falta de esa fecha, si ya se pagó una parte. */
+  leftMinor?: Minor;
+}
 export const ruleState = (doc: ProfileDocument, rule: RecurringRule, today = todayISO()): RuleState => {
+  const parts = partialPayments(doc, rule);
+  const left = (date?: string) => { const part = date ? parts.get(date) : undefined; return part?.paidMinor ? { leftMinor: part.leftMinor } : {}; };
   if (!isUndatedRule(rule)) {
     const floor = addDays(today, -DUES_LOOKBACK_DAYS);
     const dates = recurringOccurrenceDates(rule, addDays(today, -1)).filter((date) => compareISO(date, floor) >= 0);
     const confirmed = confirmedRecurrenceDates(doc, rule, dates);
     const missed = dates.find((date) => !confirmed.has(date));
-    if (missed) return { kind: "atrasado", date: missed };
+    if (missed) return { kind: "atrasado", date: missed, ...left(missed) };
   }
   if (ruleHasEnded(rule, today)) return { kind: "terminado", date: rule.endDate };
   if (isUndatedRule(rule)) return { kind: "sin-dia" };
@@ -2542,7 +2552,7 @@ export const ruleState = (doc: ProfileDocument, rule: RecurringRule, today = tod
       const met = last ? recurrenceMatches(doc, rule, [last]).get(last) : undefined;
       if (last && met) return { kind: "skipped" in met ? "omitido" : "pagado", date: last, next };
     }
-    return { kind: "pendiente", date: next };
+    return { kind: "pendiente", date: next, ...left(next) };
   }
   return { kind: estado === "omitida" ? "omitido" : "pagado", date: primera, next };
 };
@@ -2692,7 +2702,7 @@ const EARLY_CONFIRMATION_DAYS = 10;
  * reparte entre los fijos que lo podrían reclamar, primero el que mejor calza
  * y luego el de fecha más cercana. */
 export type RecurrenceMatch = { movementId: string; /** 3 atado, 2 mismo concepto y monto, 1 sólo monto y fecha. */ rank: number } | { skipped: true };
-export const recurrenceMatches = (
+const matchDates = (
   doc: ProfileDocument,
   rule: RecurringRule,
   dates: readonly string[],
@@ -2794,6 +2804,48 @@ export const recurrenceMatches = (
   for (const id of holder.keys()) claimed.add(id);
   for (const dueOn of sorted) { const pair = settled.get(`${rule.id}|${dueOn}`); if (pair) out.set(dueOn, { movementId: pair.movementId, rank: pair.rank }); }
   return settleLate(new Set(mine.filter((dueOn) => settled.has(`${rule.id}|${dueOn}`))));
+};
+
+export const recurrenceMatches = (doc: ProfileDocument, rule: RecurringRule, dates: readonly string[], graceDays = 3): Map<string, RecurrenceMatch> => {
+  const parts = partialPayments(doc, rule);
+  if (parts.size === 0) return matchDates(doc, rule, dates, graceDays);
+  /* Lo pagado en partes ya tiene fecha: no sirve de prueba para otra. */
+  const taken = new Set([...parts.values()].flatMap((part) => part.movementIds));
+  const out = matchDates({ ...doc, movements: doc.movements.filter((m) => !taken.has(m.id)) }, rule, dates.filter((date) => !parts.has(date)), graceDays);
+  const omitted = skippedBy(rule);
+  for (const date of dates) {
+    const part = parts.get(date);
+    if (!part) continue;
+    /* Omitir lo que falta después de pagar una parte es darla por completa. */
+    if (part.movementIds.length > 0 && (part.leftMinor === 0 || omitted(date))) out.set(date, { movementId: part.movementIds[0], rank: 3 });
+    else if (omitted(date)) out.set(date, { skipped: true });
+  }
+  return out;
+};
+
+/** Lo pagado y lo que falta de cada fecha que se está pagando en partes. */
+export interface PartialPayment { paidMinor: Minor; leftMinor: Minor; movementIds: string[] }
+export const partialPayments = (doc: ProfileDocument, rule: RecurringRule): Map<string, PartialPayment> => {
+  const out = new Map<string, PartialPayment>();
+  if (!rule.partialDates?.length || isUndatedRule(rule)) return out;
+  for (const date of rule.partialDates) out.set(date, { paidMinor: 0, leftMinor: rule.amountMinor, movementIds: [] });
+  const linked = liveMovements(doc).filter((m): m is ExpenseMovement | IncomeMovement => m.kind === rule.type && m.recurringRuleId === rule.id);
+  for (const m of linked) {
+    const nearest = recurringOccurrenceDates(rule, addDays(m.date, 45))
+      .reduce<string | undefined>((best, date) => (best == null || Math.abs(daysBetween(date, m.date)) < Math.abs(daysBetween(best, m.date)) ? date : best), undefined);
+    const part = nearest == null ? undefined : out.get(nearest);
+    if (!part) continue;
+    part.paidMinor += m.amountMinor;
+    part.leftMinor = Math.max(0, rule.amountMinor - part.paidMinor);
+    part.movementIds.push(m.id);
+  }
+  return out;
+};
+
+/** Lo que pide una fecha: el monto del fijo, o lo que falta si va en partes. */
+export const dueAmountOf = (doc: ProfileDocument, rule: RecurringRule) => {
+  const parts = partialPayments(doc, rule);
+  return (date: string): Minor => parts.get(date)?.leftMinor ?? rule.amountMinor;
 };
 
 export const confirmedRecurrenceDates = (
@@ -4670,15 +4722,16 @@ export const knownCashForecast = (
     const dates = recurringOccurrenceDates(rule, toDate).filter((date) => compareISO(date, floor) >= 0);
     const confirmed = recurrenceMatches(doc, rule, dates);
     for (const match of confirmed.values()) if ("movementId" in match) confirming.add(match.movementId);
+    const amountOn = dueAmountOf(doc, rule);
     for (const date of dates) {
       if (confirmed.has(date)) continue;
       if (compareISO(date, fromDate) > 0) {
-        events.push({ id: `rule:${rule.id}:${date}`, date, label: rule.label, amountMinor: rule.amountMinor, kind: rule.type });
+        events.push({ id: `rule:${rule.id}:${date}`, date, label: rule.label, amountMinor: amountOn(date), kind: rule.type });
         continue;
       }
       if (rule.type === "income" && compareISO(date, lateIncomeFloor) < 0) continue;
       const overdue = compareISO(date, fromDate) < 0;
-      events.push({ id: `rule:${rule.id}:${date}`, date: fromDate, dueOn: date, overdue, label: rule.label, amountMinor: rule.amountMinor, kind: rule.type });
+      events.push({ id: `rule:${rule.id}:${date}`, date: fromDate, dueOn: date, overdue, label: rule.label, amountMinor: amountOn(date), kind: rule.type });
     }
   }
 
