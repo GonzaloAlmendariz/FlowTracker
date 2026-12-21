@@ -38,6 +38,7 @@ vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => String(u
 
 const { addAttachment, allAttachments, countAttachments } = await import("../attachments");
 const { archivoDeFotos, restaurarFotos } = await import("../attachmentsArchive");
+const { textoRestauradas } = await import("../../components/VoucherPhotos");
 const { crearZip, crc32, leerZip } = await import("../../lib/zip");
 const FOTOS = "flowtracker-attachments";
 const foto = (texto: string, tipo = "application/pdf") => new File([texto], "boleta.pdf", { type: tipo });
@@ -63,6 +64,26 @@ describe("el ZIP", () => {
 describe("las fotos en archivo", () => {
   beforeEach(() => { bases.delete(FOTOS); });
 
+  it("todo lo que se puede adjuntar vuelve, sea cual sea el formato", async () => {
+    const tipos = ["application/pdf", "image/jpeg", "image/avif", "image/bmp", "image/tiff", "image/heif"];
+    for (const [i, tipo] of tipos.entries()) expect(await addAttachment("p1", `mov-${i}`, foto(tipo, tipo))).toEqual({ ok: true });
+    const { archivo } = await archivoDeFotos(() => null);
+    expect((await leerZip(archivo)).some((e) => e.nombre.endsWith(".avif"))).toBe(true);
+    bases.delete(FOTOS);
+    expect(await restaurarFotos(archivo)).toEqual({ puestas: tipos.length, omitidas: 0 });
+    expect((await allAttachments()).map((a) => a.type).sort()).toEqual([...tipos].sort());
+  });
+
+  it("un SVG no se adjunta, y si el archivo trae uno se dice", async () => {
+    expect(await addAttachment("p1", "mov-1", foto("<svg/>", "image/svg+xml"))).toMatchObject({ ok: false });
+    const fila = (id: string, type: string) => ({ archivo: `Fotos/${id}`, id, profileId: "p1", movementId: "m", name: id, type, createdAt: 1 });
+    const zip = await crearZip([{ nombre: "Fotos/a", contenido: new Blob(["a"]) }, { nombre: "Fotos/b", contenido: new Blob(["b"]) },
+      { nombre: "flowtracker-fotos.json", contenido: new Blob([JSON.stringify({ schema: "flowtracker.voucher-photos", version: 1, fotos: [fila("a", "image/png"), fila("b", "image/svg+xml")] })]) }]);
+    const r = await restaurarFotos(zip);
+    expect(r).toEqual({ puestas: 1, omitidas: 1 });
+    expect(textoRestauradas(r)).toBe("1 foto restaurada. 1 no se pudo poner; sigue en el archivo que descargaste.");
+  });
+
   it("bajan todas y vuelven a su movimiento, sin repetirse", async () => {
     await addAttachment("p1", "mov-1", foto("uno"));
     await addAttachment("p2", "mov-2", foto("dos"));
@@ -72,8 +93,8 @@ describe("las fotos en archivo", () => {
     expect((await leerZip(archivo)).some((e) => e.nombre === "Fotos/2026-12-20 Bodega La Esquina 1.pdf" || e.nombre === "Fotos/2026-12-20 Bodega La Esquina 2.pdf")).toBe(true);
 
     bases.delete(FOTOS);
-    expect(await restaurarFotos(archivo)).toBe(2);
-    expect(await restaurarFotos(archivo)).toBe(2);
+    expect(await restaurarFotos(archivo)).toEqual({ puestas: 2, omitidas: 0 });
+    expect(await restaurarFotos(archivo)).toEqual({ puestas: 2, omitidas: 0 });
     const despues = await allAttachments();
     const forma = async (fs: typeof antes) => Promise.all([...fs].sort((a, b) => a.id.localeCompare(b.id)).map(async ({ blob, ...f }) => ({ ...f, texto: await blob.text(), tipo: blob.type })));
     expect(await forma(despues)).toEqual(await forma(antes));

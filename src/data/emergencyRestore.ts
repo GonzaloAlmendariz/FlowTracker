@@ -23,15 +23,20 @@ const tieneId = (valor: unknown): valor is { id: string } => esObjeto(valor) && 
  *  lo que no se entiende es el perfil. */
 function sanear(crudo: unknown): { documento: ProfileDocument; apartados: number } | null {
   if (!esObjeto(crudo) || !Array.isArray(crudo.movements) || !Array.isArray(crudo.accounts) || !Array.isArray(crudo.categories) || !esObjeto(crudo.preferences)) return null;
-  const documento = Object.fromEntries(Object.entries(crudo).map(([clave, valor]) =>
+  let documento = Object.fromEntries(Object.entries(crudo).map(([clave, valor]) =>
     [clave, Array.isArray(valor) ? valor.filter(tieneId) : valor])) as unknown as ProfileDocument;
   const sirve = (movimiento: Movement): boolean => {
     try {
       return movimiento.deletedAt != null || validateMovement(movimiento, documento, { movementId: movimiento.id, allowHistoricalReferences: true, enforceCurrentFunds: false }).ok;
     } catch { return false; }
   };
-  const movements = documento.movements.filter(sirve);
-  return { documento: { ...documento, movements }, apartados: crudo.movements.length - movements.length };
+  /* Apartar un gasto deja sin original a su devolución, y un solo movimiento
+     así hacía rechazar el archivo entero: se repite contra lo que va quedando. */
+  for (let quedaban = -1; quedaban !== documento.movements.length;) {
+    quedaban = documento.movements.length;
+    documento = { ...documento, movements: documento.movements.filter(sirve) };
+  }
+  return { documento, apartados: crudo.movements.length - documento.movements.length };
 }
 
 export function leerArchivoDeEmergencia(archivo: unknown): EmergencyRead {
