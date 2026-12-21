@@ -375,3 +375,22 @@ export const houseCuotas = (doc: ProfileDocument, fromCycle: string, cycles = 6,
   }
   return out;
 };
+
+/** Tu parte de las cuotas de la casa en un ciclo. Plan › Próximos restaba las
+ *  cuotas ENTERAS de tu parte de la casa: con la lavadora a medias, tu columna
+ *  «Casa» bajaba y la de cuotas subía por la mitad que paga el otro.
+ *  Una cuota con reparto propio va por el suyo; el resto, en la proporción en
+ *  que pones el plan general (porcentaje y topes ya aplicados). */
+export const memberCuotasMinor = (view: Pick<HouseCycle, "partidas" | "targetMinor" | "members">, profileId: string, members: string[]): Minor => {
+  const index = members.indexOf(profileId);
+  const me = view.members.find((member) => member.profileId === profileId);
+  if (index < 0 || !me) return 0;
+  const included = view.partidas.filter((partida) => partida.included);
+  const split = included.filter((partida) => partida.line.split && partida.plannedMinor !== 0);
+  const partOf = (partida: Partida) => shareOut(partida.plannedMinor, splitWeights(partida.line.split!, members))[index] ?? 0;
+  const generalTarget = view.targetMinor - split.reduce((total, partida) => total + partida.plannedMinor, 0);
+  const generalMine = me.shareMinor - split.reduce((total, partida) => total + partOf(partida), 0);
+  const generalCuotas = included.filter((partida) => partida.kind === "cuota" && !split.includes(partida)).reduce((total, partida) => total + partida.plannedMinor, 0);
+  const own = split.filter((partida) => partida.kind === "cuota").reduce((total, partida) => total + partOf(partida), 0);
+  return own + (generalTarget > 0 ? Math.round((generalCuotas * generalMine) / generalTarget) : 0);
+};

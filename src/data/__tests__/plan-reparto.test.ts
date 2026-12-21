@@ -1,0 +1,160 @@
+// El reparto del ciclo y los ciclos que vienen: la cuenta cierra con una
+// identidad y cada mes lleva los fijos que de verdad caen en él.
+import { describe, expect, it } from "vitest";
+import { cyclePlan } from "../groupPlan";
+import { paydayOutlook, salaryRulesOf } from "../outlook";
+import { personalCycleView } from "../personalCycle";
+import { ruleTimesInCycle, upcomingCycles } from "../upcomingCycles";
+import { knownCashForecast, loanDuesInRange } from "../selectors";
+import { memberCuotasMinor } from "../houseCycle";
+import { account, allocation, emptyDoc, expense, goal, ref, transfer } from "./helpers";
+import type { Loan, ProfileDocument, RecurringRule } from "../model";
+
+const HOY = "2026-12-10";
+const rule = (id: string, over: Partial<RecurringRule> = {}): RecurringRule => ({
+  id, label: id, type: "expense", amountMinor: 10_000, cadence: "monthly", dueDay: 20, startDate: "2026-12-01",
+  categoryId: "alquiler", paymentMethod: "debit", accountId: "a", updatedAt: 0, ...over
+});
+const sueldo = rule("sueldo", { type: "income", amountMinor: 290_000, dueDay: 31, sourceId: "s", categoryId: undefined });
+const base = (over: Partial<ProfileDocument> = {}) => emptyDoc({
+  accounts: [account("a", "PEN", 130_000)],
+  categoryGroups: [
+    { id: "vivienda", name: "Vivienda", colorRole: "other", sortOrder: 1, updatedAt: 0 },
+    { id: "comer", name: "Comer", colorRole: "other", sortOrder: 2, updatedAt: 0 }
+  ],
+  categories: [
+    { id: "alquiler", name: "Alquiler", groupId: "vivienda", colorRole: "other", iconKey: "other", updatedAt: 0 },
+    { id: "food", name: "Comida", groupId: "comer", colorRole: "other", iconKey: "other", updatedAt: 0 }
+  ],
+  recurringRules: [sueldo], ...over
+});
+const planDe = (doc: ProfileDocument, mes = "2026-12") => cyclePlan(doc, mes, personalCycleView(doc, paydayOutlook(doc, HOY)), "PEN", HOY);
+const conMonto = (doc: ProfileDocument, montos: Record<string, number>): ProfileDocument => ({ ...doc, categoryGroups: doc.categoryGroups.map((g) => ({ ...g, budgetMinor: montos[g.id] })) });
+
+describe("por asignar", () => {
+  it("lo gastado en un grupo sin monto no vuelve como plata por repartir", () => {
+    const plan = planDe(base({ movements: [expense({ amountMinor: 30_000, date: "2026-12-05", accountId: "a" })] }));
+    expect(plan.availableMinor).toBe(100_000);
+    expect(plan.freeMinor).toBe(100_000);
+  });
+
+  it("pasarse en un grupo tampoco agranda lo que queda", () => {
+    const plan = planDe(conMonto(base({ movements: [expense({ amountMinor: 30_000, date: "2026-12-05", accountId: "a" })] }), { comer: 10_000 }));
+    expect(plan.freeMinor).toBe(100_000);
+    expect(plan.groups.find((g) => g.id === "comer")!.leftMinor).toBe(-20_000);
+  });
+
+  it("un fijo por pagar no se resta dos veces: registrar el alquiler no mueve lo que queda", () => {
+    const doc = conMonto(base({ recurringRules: [sueldo, rule("Alquiler", { amountMinor: 90_000 })] }), { vivienda: 90_000 });
+    const antes = planDe(doc);
+    expect(antes).toMatchObject({ availableMinor: 40_000, pendingFixedMinor: 90_000, freeMinor: 40_000 });
+    expect(antes.groups[0]).toMatchObject({ pendingFixedLabels: ["Alquiler"], leftMinor: 0 });
+    const pagado = planDe({ ...doc, movements: [expense({ amountMinor: 90_000, date: HOY, accountId: "a", categoryId: "alquiler", recurringRuleId: "Alquiler" })] });
+    expect(pagado).toMatchObject({ pendingFixedMinor: 0, freeMinor: 40_000 });
+  });
+
+  it("lo apartado en metas no se reparte otra vez", () => {
+    const plan = planDe(base({ savingsGoals: [goal("viaje", { backingAccountId: "a" })], savingsAllocations: [{ ...allocation("viaje", 50_000), accountId: "a" }] }));
+    expect(plan).toMatchObject({ availableMinor: 80_000, savedMinor: 50_000, freeMinor: 80_000 });
+  });
+
+  it("una devolución mayor que el gasto no reserva de más", () => {
+    const gasto = expense({ id: "g", amountMinor: 5_000, date: "2026-11-20", accountId: "a" });
+    const plan = planDe(conMonto(base({ movements: [gasto, expense({ amountMinor: 5_000, date: "2026-12-05", accountId: "a", refundOf: "g" })] }), { comer: 20_000 }));
+    expect(plan.freeMinor).toBe(plan.availableMinor - 20_000);
+  });
+
+  it("la identidad se cumple con todo junto", () => {
+    const doc = conMonto(base({
+      recurringRules: [sueldo, rule("Alquiler", { amountMinor: 40_000 })],
+      movements: [expense({ amountMinor: 12_345, date: "2026-12-05", accountId: "a" })]
+    }), { vivienda: 55_000, comer: 20_000 });
+    const plan = planDe(doc);
+    expect(plan.freeMinor).toBe(plan.availableMinor - plan.groups.reduce((sum, g) => sum + Math.max(0, g.leftMinor), 0));
+    expect(plan.freeMinor).toBeLessThanOrEqual(plan.availableMinor);
+  });
+
+  it("otro mes no mezcla lo disponible de hoy", () => {
+    const doc = base({ movements: [expense({ amountMinor: 30_000, date: "2026-11-05", accountId: "a" })] });
+    expect(planDe(doc, "2026-11")).toMatchObject({ moment: "past", availableMinor: 0, spentMinor: 30_000 });
+    expect(planDe(doc, "2027-01")).toMatchObject({ moment: "future", availableMinor: 0, baseMinor: 0 });
+  });
+});
+
+describe("los ciclos que vienen", () => {
+  const filas = (doc: ProfileDocument, over: object = {}) => upcomingCycles(doc, { salaryRules: salaryRulesOf(doc, "PEN", HOY), from: HOY, today: HOY, ...over });
+
+  it("cada mes lleva sólo los fijos que caen en él", () => {
+    const doc = base({ recurringRules: [sueldo,
+      rule("curso", { endDate: "2027-01-31" }),
+      rule("seguro", { cadence: "yearly", dueDay: undefined, startDate: "2026-03-15", amountMinor: 60_000 }),
+      rule("nuevo", { startDate: "2027-02-01", amountMinor: 1_000 })
+    ] });
+    expect(filas(doc).map((row) => row.fixedMinor)).toEqual([10_000, 10_000, 1_000, 61_000, 1_000, 1_000]);
+  });
+
+  it("uno semanal cuenta las veces del mes y lo dice", () => {
+    const doc = base({ recurringRules: [sueldo, rule("limpieza", { cadence: "weekly", dueDay: undefined, startDate: "2026-12-05", amountMinor: 5_000 })] });
+    const [dic, ene] = filas(doc);
+    expect(dic.fixedItems).toMatchObject([{ amountMinor: 20_000, note: "4 veces" }]);
+    expect(ene.fixedItems).toMatchObject([{ amountMinor: 25_000, note: "5 veces" }]);
+  });
+
+  it("lo que sale de una cuenta en dólares se convierte, y sin tipo de cambio lo dice", () => {
+    const doc = base({ accounts: [account("a", "PEN", 0), account("u", "USD", 0)], recurringRules: [sueldo, rule("hosting", { accountId: "u", amountMinor: 2_000 })] });
+    expect(filas(doc)[0]!.fixedItems![0]).toMatchObject({ amountMinor: 0 });
+    expect(filas(doc)[0]!.fixedItems![0]!.note).toContain("falta tu tipo de cambio");
+    const conFx = { ...doc, preferences: { ...doc.preferences, manualFxRate: { base: "PEN", rates: { USD: 3.5 }, asOf: "2026-12-01" } } } as ProfileDocument;
+    expect(filas(conFx)[0]!.fixedMinor).toBe(7_000);
+  });
+
+  it("el sueldo semanal suma sus semanas, y el que termina deja de llegar", () => {
+    const semanal = base({ recurringRules: [{ ...sueldo, cadence: "weekly", dueDay: undefined, startDate: "2026-12-04", amountMinor: 50_000 }] });
+    expect(filas(semanal).slice(0, 2).map((row) => row.salaryMinor)).toEqual([200_000, 250_000]);
+    const contrato = base({ recurringRules: [{ ...sueldo, endDate: "2027-02-28" }] });
+    expect(filas(contrato).map((row) => row.salaryMinor)).toEqual([290_000, 290_000, 290_000, 0, 0, 0]);
+  });
+
+  it("un sueldo recién anotado cuenta en el ciclo en curso", () => {
+    const doc = base({ preferences: { ...emptyDoc().preferences, startDayOfMonth: 25 }, recurringRules: [{ ...sueldo, dueDay: 25, startDate: HOY }] });
+    expect(filas(doc)[0]).toMatchObject({ cycle: "2026-12", salaryMinor: 290_000 });
+  });
+
+  it("omitida a mano, esa fecha no cuenta", () => {
+    expect(ruleTimesInCycle(rule("x", { skippedDates: ["2026-12-20"] }), { startDate: "2026-12-01", endDate: "2026-12-31" }, HOY)).toBe(0);
+  });
+
+  it("un fijo que ya vive en un grupo no se cuenta dos veces en lo que piden tus grupos", () => {
+    const doc = conMonto(base({ recurringRules: [sueldo, rule("Alquiler", { amountMinor: 90_000 })] }), { vivienda: 100_000, comer: 20_000 });
+    const [row] = filas(doc, { groups: planDe(doc).groups });
+    expect(row).toMatchObject({ fixedMinor: 90_000, groupsMinor: 30_000 });
+  });
+});
+
+describe("la cuota de un préstamo en los ciclos que vienen", () => {
+  const loan: Loan = { id: "auto", name: "Auto", currency: "PEN", openingBalanceMinor: 100_000, openingAsOf: "2026-12-01", installmentMinor: 40_000, dueDay: 15, colorRole: "debt", iconKey: "other", updatedAt: 0 };
+  const mes = (m: string) => ({ startDate: `${m}-01`, endDate: `${m}-28` });
+
+  it("baja hasta acabarse", () => {
+    const doc = base({ loans: [loan] });
+    expect(["2026-12", "2027-01", "2027-02", "2027-03"].map((m) => loanDuesInRange(doc, "auto", mes(m), HOY))).toEqual([40_000, 40_000, 20_000, 0]);
+  });
+
+  it("pagada en el ciclo, sigue siendo una sola", () => {
+    const doc = base({ loans: [loan], movements: [transfer({ amountMinor: 40_000, date: "2026-12-09", from: ref("account", "a"), to: ref("loan", "auto") })] });
+    expect(["2026-12", "2027-01", "2027-02"].map((m) => loanDuesInRange(doc, "auto", mes(m), HOY))).toEqual([40_000, 40_000, 20_000]);
+    expect(knownCashForecast(doc, HOY, 20).events.filter((event) => event.id.startsWith("loan:"))).toEqual([]);
+  });
+});
+
+describe("las cuotas de la casa son tu parte", () => {
+  const partida = (kind: "cuota" | "bolsa", plannedMinor: number, split?: object) => ({ kind, plannedMinor, included: true, line: { split } });
+  const vista = (partidas: object[], targetMinor: number, mine: number) => ({ partidas, targetMinor, members: [{ profileId: "yo", shareMinor: mine }, { profileId: "otro", shareMinor: targetMinor - mine }] }) as never;
+
+  it("en la proporción en que pones el plan", () => {
+    expect(memberCuotasMinor(vista([partida("cuota", 60_000), partida("bolsa", 140_000)], 200_000, 120_000), "yo", ["yo", "otro"])).toBe(36_000);
+  });
+  it("con reparto propio, por el suyo", () => {
+    expect(memberCuotasMinor(vista([partida("cuota", 60_000, { mode: "equal" }), partida("bolsa", 100_000)], 160_000, 90_000), "yo", ["yo", "otro"])).toBe(30_000);
+  });
+});

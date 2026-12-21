@@ -59,6 +59,10 @@ export interface PersonalCycleView {
    *  en orden, empezando por lo que tienes hoy. Suma exactamente la cifra de
    *  arriba (lo disponible o lo que falta). */
   path: PathRow[];
+  /** Los fijos que ya están restados de `availableMinor` y todavía no se pagan.
+   *  Plan los necesita aparte: si su grupo ya los tiene asignados, se restarían
+   *  dos veces. */
+  pendingFixed: { ruleId: string; amountMinor: Minor }[];
   currency: string;
 }
 
@@ -194,10 +198,16 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
     /* Los atrasados entran todos hoy: entre ellos, del más antiguo al más nuevo. */
     .sort((a, b) => compareISO(a.date, b.date) || compareISO(a.dueOn ?? a.date, b.dueOn ?? b.date) || b.sign - a.sign);
 
+  // `usd:` es la misma regla, convertida: sale de una cuenta en dólares.
+  const pendingFixed = pending.flatMap((event) => {
+    const ruleId = /^(?:usd:)?rule:(.+):\d{4}-\d{2}-\d{2}$/.exec(event.id)?.[1];
+    return ruleId ? [{ ruleId, amountMinor: event.amountMinor }] : [];
+  });
+
   const days = Math.round((Date.parse(`${range.endDate}T12:00:00`) - Date.parse(`${range.startDate}T12:00:00`)) / 86_400_000) + 1;
   return {
     range, today, days, availableMinor, availablePerDayMinor: stage?.freePerDayMinor ?? availableMinor, daysLeft, untilDate,
-    openingMinor: outlook.openingMinor, shortfallMinor: stage?.shortfallMinor ?? 0, slices, marks, points, history, frequent, path, currency,
+    openingMinor: outlook.openingMinor, shortfallMinor: stage?.shortfallMinor ?? 0, slices, marks, points, history, frequent, path, pendingFixed, currency,
     forecast: outlook.points.filter((point) => compareISO(point.date, range.endDate) <= 0)
   };
 };
