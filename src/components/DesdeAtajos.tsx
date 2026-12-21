@@ -26,6 +26,7 @@ import { IconConfirmed } from "../visual-kit/icons";
 import { Toggle } from "./ProductPrimitives";
 
 const VISIBLES = 5;
+const MONEDA_EN_PALABRAS: Record<string, string> = { PEN: "soles", USD: "dólares", EUR: "euros" };
 
 type Opcion = { value: string; label: string; emoji?: string };
 
@@ -64,7 +65,7 @@ export function DesdeAtajos({ doc, categories, estado, onNotify }: {
   const visibles = abierto ? filas : filas.slice(0, VISIBLES);
   const categoryOptions: Opcion[] = categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.name, emoji: c.emoji }));
   const pagoOptions: Opcion[] = [
-    ...doc.accounts.filter((a) => a.deletedAt == null && !a.archived && a.liquidity !== "caja").map((a) => ({ value: `acc:${a.id}`, label: `${a.name} · ${a.currency}`, emoji: a.emoji })),
+    ...doc.accounts.filter((a) => a.deletedAt == null && !a.archived && a.liquidity !== "caja").map((a) => ({ value: `acc:${a.id}`, label: `${a.name} (${MONEDA_EN_PALABRAS[a.currency] ?? a.currency})`, emoji: a.emoji })),
     ...doc.creditCards.filter((c) => c.deletedAt == null && !c.archived).map((c) => ({ value: `card:${c.id}`, label: c.name, emoji: c.emoji }))
   ];
   /* «Anotar todos» sólo con lo que ya está completo y no se parece a algo
@@ -84,7 +85,8 @@ export function DesdeAtajos({ doc, categories, estado, onNotify }: {
   return (
     <section className="paper-section por-revisar desde-atajos" aria-labelledby="desde-atajos-title" aria-busy={enLote || undefined}>
       <header className="section-heading">
-        <div><span className="eyebrow">DE TUS ATAJOS</span><h2 id="desde-atajos-title">Llegó del iPhone · {estado.items.length}</h2></div>
+        {/* La cuenta va en la misma pastilla que «Por resolver», no tras un punto medio (guía, sección 8). */}
+        <div><span className="eyebrow">DE TUS ATAJOS</span><h2 id="desde-atajos-title">Llegó del iPhone <span className="por-resolver-count" aria-label={`${estado.items.length} ${estado.items.length === 1 ? "gasto" : "gastos"}`}>{estado.items.length}</span></h2></div>
         {listas.length > 1 && (
           <button type="button" disabled={enLote} onClick={() => void anotarTodos()}>
             {listas.length === filas.length ? "Anotar todos" : `Anotar los ${listas.length} listos`}
@@ -110,7 +112,7 @@ export function DesdeAtajos({ doc, categories, estado, onNotify }: {
 
 /** De dónde llegó, en palabras: lo que la persona reconoce de su iPhone. */
 function origenDe(captura: CapturaDelAtajo): string {
-  if (captura.tarjeta) return `Apple Pay, ${captura.tarjeta}`;
+  if (captura.tarjeta) return `Apple Pay con ${captura.tarjeta}`;
   if (captura.operacion) return `Constancia de ${captura.medio ?? "pago"}`;
   if (captura.medio) return captura.medio;
   return "Gasto rápido";
@@ -146,7 +148,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const monto = minor != null ? formatMoney(minor, moneda) : `${captura.moneda ?? ""} ${montoActual}`.trim();
   const comercio = nombreDeComercio(captura.comercio);
   const titulo = comercio ?? category?.name ?? "Gasto del atajo";
-  const cuando = `${propuesta.date === today ? "hoy" : dayMonthMaybeYear(propuesta.date, today)}${propuesta.time ? `, ${propuesta.time}` : ""}`;
+  const cuando = `${propuesta.date === today ? "hoy" : dayMonthMaybeYear(propuesta.date, today)}${propuesta.time ? ` a las ${propuesta.time}` : ""}`;
   /* «Siempre así» sólo tiene sentido con un comercio y si la regla de hoy no
      dice ya esa categoría. */
   const reglaActual = captura.comercio ? categoryRuleFor(doc, captura.comercio, "expense")?.categoryId : undefined;
@@ -156,7 +158,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const sugerida = propuesta.categoriaPorque === "comercio" && categoryId === propuesta.categoryId;
   /* «del 19 dic.» ya termina en punto: no se le pone otro. */
   const repetidoTexto = repetido
-    ? `Ya hay un gasto igual${repetido.note ? `, «${repetido.note}»,` : ""} ${repetido.date === today ? "de hoy" : `del ${dayMonthMaybeYear(repetido.date, today)}`}`.replace(/\.?$/, ". Si es el mismo, descártalo.")
+    ? `Ya hay un gasto igual${repetido.note ? `, "${repetido.note}",` : ""} ${repetido.date === today ? "de hoy" : `del ${dayMonthMaybeYear(repetido.date, today)}`}`.replace(/\.?$/, ". Si es el mismo, descártalo.")
     : null;
 
   const guardarMonto = () => {
@@ -190,7 +192,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
     <li className="desde-atajos-fila" aria-busy={ocupado || undefined}>
       <div className="revisar-main" role="group" aria-label={`${titulo}, ${monto}`}>
         <span className="revisar-emoji" aria-hidden="true">{category?.emoji ?? "•"}</span>
-        <span className="revisar-copy"><strong>{titulo}</strong><small>{cuando} · {origenDe(captura)}</small></span>
+        <span className="revisar-copy"><strong>{titulo}</strong><small>{origenDe(captura)}, {cuando}</small></span>
         <b>{monto}</b>
       </div>
 
@@ -231,14 +233,14 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
               en Plan y en la casa: nunca una casilla del navegador. */}
           {propuesta.fijo && (
             <div className="desde-atajos-opcion">
-              <span>Es mi fijo «{propuesta.fijo.label}», {propuesta.fijo.dueOn === today ? "vence hoy" : `${propuesta.fijo.dueOn < today ? "venció" : "vence"} el ${dayMonthMaybeYear(propuesta.fijo.dueOn, today)}`}</span>
+              <span>Es mi fijo "{propuesta.fijo.label}", {propuesta.fijo.dueOn === today ? "vence hoy" : `${propuesta.fijo.dueOn < today ? "venció" : "vence"} el ${dayMonthMaybeYear(propuesta.fijo.dueOn, today)}`}</span>
               <Toggle checked={eleccion.fijo !== false} disabled={ocupado} onChange={(valor) => onCambio({ fijo: valor })}
                 label={`Contar como el fijo ${propuesta.fijo.label}`} />
             </div>
           )}
           {puedeRecordar && (
             <div className="desde-atajos-opcion">
-              <span>Usar siempre {category?.name ?? "esta categoría"} para «{comercio}»</span>
+              <span>Usar siempre {category?.name ?? "esta categoría"} para "{comercio}"</span>
               <Toggle checked={Boolean(eleccion.recordar)} disabled={ocupado} onChange={(valor) => onCambio({ recordar: valor })}
                 label={`Usar siempre ${category?.name ?? "esta categoría"} para ${comercio}`} />
             </div>

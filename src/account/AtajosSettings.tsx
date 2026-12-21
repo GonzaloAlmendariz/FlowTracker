@@ -93,7 +93,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
 
   const copiar = (texto: string, cual: "enlace" | "comando") => {
     setError(""); setAviso("");
-    const sinPortapapeles = () => setError("No se pudo copiar solo. Mantén presionado el texto de abajo y toca «Copiar».");
+    const sinPortapapeles = () => setError('No se pudo copiar solo. Mantén presionado el texto de abajo y toca "Copiar".');
     /* Sin portapapeles (un navegador viejo o una página sin permiso) la
        promesa ni existe: se muestra el enlace para copiarlo a mano. */
     if (!navigator.clipboard?.writeText) { sinPortapapeles(); return; }
@@ -144,7 +144,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
               </>
             ) : (
               <p className="account-note">
-                Tu enlace solo se puede copiar en el aparato donde lo activaste. Para copiarlo aquí, abre «Más opciones» y toca «Crear un enlace nuevo»; después vuelve a agregar los atajos.
+                Tu enlace solo se puede copiar en el aparato donde lo activaste. Para copiarlo aquí, abre "Más opciones" y toca "Crear un enlace nuevo"; después vuelve a agregar los atajos.
               </p>
             )}
           </div>
@@ -153,29 +153,29 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
             {hayEnlacesDeAtajos() ? (
               <>
                 <p className="account-note">
-                  Se abre la app Atajos. Toca «Agregar atajo». Cuando te pida tu enlace, mantén presionado el espacio en blanco, toca «Pegar» y luego «Listo».
+                  Se abre la app Atajos. Toca "Agregar atajo". Cuando te pida tu enlace, mantén presionado el espacio en blanco, toca "Pegar" y luego "Listo".
                 </p>
                 <div className="panel-actions">
-                  {ENLACES_DE_ATAJOS.gastoRapido && <a className="button-secondary" href={ENLACES_DE_ATAJOS.gastoRapido} target="_blank" rel="noreferrer">Agregar «Gasto rápido»</a>}
-                  {ENLACES_DE_ATAJOS.comprobante && <a className="button-secondary" href={ENLACES_DE_ATAJOS.comprobante} target="_blank" rel="noreferrer">Agregar «Comprobante»</a>}
+                  {ENLACES_DE_ATAJOS.gastoRapido && <a className="button-secondary" href={ENLACES_DE_ATAJOS.gastoRapido} target="_blank" rel="noreferrer">Agregar "Gasto rápido"</a>}
+                  {ENLACES_DE_ATAJOS.comprobante && <a className="button-secondary" href={ENLACES_DE_ATAJOS.comprobante} target="_blank" rel="noreferrer">Agregar "Comprobante"</a>}
                 </div>
               </>
             ) : (
               <p className="account-note">
-                Los atajos todavía no están listos para agregar con un toque. Quien configura FlowTracker puede prepararlos desde «Más opciones».
+                Los atajos todavía no están listos para agregar con un toque. Quien configura FlowTracker puede prepararlos desde "Más opciones".
               </p>
             )}
           </div>
           <div className="account-house">
             <strong>Ponlo en tu pantalla de inicio</strong>
             <p className="account-note">
-              Mantén presionado un espacio vacío de la pantalla de inicio, toca «Editar» y luego «Agregar widget». Busca «Atajos» y elige «Gasto rápido».
+              Mantén presionado un espacio vacío de la pantalla de inicio, toca "Editar" y luego "Agregar widget". Busca "Atajos" y elige "Gasto rápido".
             </p>
           </div>
           <div className="account-house">
             <strong>Para mandar un comprobante</strong>
             <p className="account-note">
-              Abre la captura del comprobante de Yape o Plin, toca el botón de compartir y elige «Comprobante».
+              Abre la captura del comprobante de Yape o Plin, toca el botón de compartir y elige "Comprobante".
             </p>
           </div>
         </>
@@ -185,10 +185,10 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         <details className="personal-sync-advanced atajos-guia">
           <summary><IconDisclosure aria-hidden="true" /> Más opciones</summary>
           <div>
-          <p className="account-note"><strong>Anotar solo cuando pagas con Apple Pay o Yape.</strong> El iPhone no deja agregarlo con un toque; se arma una vez en la app Atajos, en la pestaña «Automatización».</p>
-          <p className="account-note">Con Yape: toca «Nueva automatización» y elige «App». Elige Yape y marca «Se cierra». Elige «Ejecutar inmediatamente». Como acción, elige «Ejecutar atajo», luego «Gasto rápido», y escribe <code>Yape</code> donde dice entrada.</p>
+          <p className="account-note"><strong>Anotar solo cuando pagas con Apple Pay o Yape.</strong> El iPhone no deja agregarlo con un toque; se arma una vez en la app Atajos, en la pestaña "Automatización".</p>
+          <p className="account-note">Con Yape: toca "Nueva automatización" y elige "App". Elige Yape y marca "Se cierra". Elige "Ejecutar inmediatamente". Como acción, elige "Ejecutar atajo", luego "Gasto rápido", y escribe <code>Yape</code> donde dice entrada.</p>
           <p className="account-note">Con Plin: está dentro de la app de tu banco. Haz lo mismo con esa app y escribe <code>Plin</code>.</p>
-          <p className="account-note">Con Apple Pay: elige «Wallet» y tus tarjetas. Los pasos están en la guía de FlowTracker; conviene que los haga quien configura la app.</p>
+          <p className="account-note">Con Apple Pay: elige "Wallet" y tus tarjetas. Los pasos están en la guía de FlowTracker; conviene que los haga quien configura la app.</p>
 
           <p className="account-note"><strong>Para quien configura FlowTracker.</strong> En la Mac, dentro de la carpeta de FlowTracker, <code>npm run atajos:armar</code> arma los dos atajos para compartir y los deja en iCloud Drive. Agrégalos en tu iPhone, copia el enlace de iCloud de cada uno y ponlos en <code>src/account/atajosEnlaces.ts</code>: entonces aparecen los botones para agregarlos. La guía completa está en <code>docs/atajos-ios.md</code>.</p>
           {comandoPersonal && (
