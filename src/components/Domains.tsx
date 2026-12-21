@@ -34,6 +34,7 @@ import { CardDebtSheet } from "./CardDebtSheet";
 import { RetakeSheet } from "./RetakeSheet";
 import { CardPayForm } from "./CardPayForm";
 import { CardDaysForm } from "./CardDaysForm";
+import { CardInstallmentsForm, CardRefundForm } from "./CardPurchaseForms";
 import { CardStatementForm } from "./CardStatementForm";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
@@ -779,7 +780,7 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
 // ---- Crédito -------------------------------------------------------------------
 
 export function CreditView({ doc, tab = "resumen", shared = false, monthKey, members = [], onNotify }: { doc: ProfileDocument; tab?: string; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
-  if (tab === "compromisos") return <CreditCommitmentsView doc={doc} />;
+  if (tab === "compromisos") return <CreditCommitmentsView doc={doc} onNotify={onNotify} />;
   if (tab === "prestamos") return <LoansView doc={doc} />;
   return <CreditSummaryView doc={doc} shared={shared} monthKey={monthKey} members={members} onNotify={onNotify} />;
 }
@@ -802,7 +803,7 @@ export interface HouseholdDeclaration {
  * Ahora: un bloque con lo comprometido y su referencia (la cuota del próximo
  * estado), el gráfico con su frase arriba, y dos LISTAS —las compras en
  * cuotas y el costo de cada tarjeta— donde tocar una fila abre su pantalla. */
-function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
+function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNotify?: (message: string, undo?: boolean) => void }) {
   const view = useMemo(() => commitmentsView(doc), [doc]);
   const casa = householdOf(store.getSnapshot().registry);
   const household: HouseholdDeclaration | undefined = casa ? {
@@ -959,7 +960,7 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
       </DetailSheet>
 
       <DetailSheet open={Boolean(plan)} title={plan?.label ?? ""} onClose={() => setOpenPlan(null)}>
-        {plan && <InstallmentPlanDetail key={plan.movementId} plan={plan} household={household} onDone={() => setOpenPlan(null)} />}
+        {plan && <InstallmentPlanDetail key={plan.movementId} doc={doc} plan={plan} household={household} onDone={(message) => { setOpenPlan(null); if (message) onNotify?.(message, true); }} />}
       </DetailSheet>
 
       <DetailSheet open={Boolean(cost)} title={cost ? `Costo · ${cost.cardName}` : ""} onClose={() => setOpenCost(null)}>
@@ -1066,7 +1067,8 @@ export function LlevarACasaForm({ label, perInstallmentLabel, cardName, househol
  * categoría y sin vínculo con ningún libro. Es la puerta por la que entró el
  * caso real —la lavadora ya estaba comprada cuando empezó a registrar— y la
  * única que el camino del gasto nuevo no alcanza. */
-function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentPlanView; household?: HouseholdDeclaration; onDone: () => void }) {
+function InstallmentPlanDetail({ doc, plan, household, onDone }: { doc: ProfileDocument; plan: InstallmentPlanView; household?: HouseholdDeclaration; onDone: (message?: string) => void }) {
+  const [editing, setEditing] = useState(false);
   const [eligiendo, setEligiendo] = useState(false);
   const puedeDeclarar = Boolean(plan.openingPlan && household && !plan.householdLabel);
   const part = plan.householdLink && plan.perInstallmentMinor != null
@@ -1084,6 +1086,8 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
         cardId={plan.openingPlan.cardId} planId={plan.openingPlan.planId} onDone={onDone} onCancel={() => setEligiendo(false)} />
     );
   }
+
+  if (editing && plan.editableOnCard) return <CardInstallmentsForm doc={doc} cardId={plan.editableOnCard} movementId={plan.movementId} onDone={onDone} />;
 
   return (
     <section className="plan-row plan-detail">
@@ -1113,6 +1117,7 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
           : `La casa la tiene en su plan como gasto fijo: ${plan.perInstallmentLabel} por ciclo mensual mientras duren las cuotas, y entra en el abono de cada integrante.`}</p>
       )}
       {puedeDeclarar && <button type="button" className="button-secondary" onClick={() => setEligiendo(true)}>Llevar a gasto compartido</button>}
+      {plan.editableOnCard && <button type="button" className="button-secondary" onClick={() => setEditing(true)}>Corregir cuotas</button>}
     </section>
   );
 }
@@ -1320,6 +1325,8 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
   const [addingCurrency, setAddingCurrency] = useState(false);
   const [editingDays, setEditingDays] = useState(false);
   const [notingStatement, setNotingStatement] = useState(false);
+  const [refunding, setRefunding] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const partlyPaid = card.currencyLanes.some((lane) => overdueStatement(doc, card.id, todayISO(), lane.currency)?.partlyPaid);
   const [newCurrencyDebt, setNewCurrencyDebt] = useState("");
   const [editingLine, setEditingLine] = useState(false);
@@ -1698,6 +1705,8 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); openLineEditor(); }}><IconDebt aria-hidden="true" /><span><strong>Configurar línea</strong><small>Monto, moneda, TEA, pago mínimo y abreviatura</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setEditingDays(true); }}><IconPeriod aria-hidden="true" /><span><strong>Cambiar días</strong><small>Cierra el {card.closingDay} y paga el {card.dueDay}</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setNotingStatement(true); }}><IconConfirmed aria-hidden="true" /><span><strong>Anotar estado del banco</strong><small>Pago total, pago mínimo y último día de pago</small></span></button>
+          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRefunding(true); }}><IconInflow aria-hidden="true" /><span><strong>Registrar devolución</strong><small>Una tienda te devolvió plata a esta tarjeta</small></span></button>
+          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setSplitting(true); }}><IconPeriod aria-hidden="true" /><span><strong>Pasar compra a cuotas</strong><small>Con el monto de cada cuota que dice tu banco</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRetaking(true); }}><IconDebt aria-hidden="true" /><span><strong>Ajustar deuda a hoy</strong><small>Escribe lo que dice tu banco y sigue desde ahí</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setReconciling(true); }}><IconDebt aria-hidden="true" /><span><strong>Conciliar con el banco</strong><small>Sube el CSV de tu banca y compara</small></span></button>
           <button type="button" className="drawer-row" onClick={() => {
@@ -1725,6 +1734,12 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
       </DetailSheet>
       <DetailSheet open={editingDays} title={`Días de ${card.name}`} onClose={() => setEditingDays(false)}>
         {editingDays && <CardDaysForm card={card} onDone={() => { setEditingDays(false); onNotify?.(`${card.name} tiene sus días al día.`, true); }} />}
+      </DetailSheet>
+      <DetailSheet open={refunding} title={`Devolución a ${card.name}`} onClose={() => setRefunding(false)}>
+        {refunding && <CardRefundForm doc={doc} cardId={card.id} onDone={(message) => { setRefunding(false); onNotify?.(message, true); }} />}
+      </DetailSheet>
+      <DetailSheet open={splitting} title={`Compra en cuotas con ${card.name}`} onClose={() => setSplitting(false)}>
+        {splitting && <CardInstallmentsForm doc={doc} cardId={card.id} onDone={(message) => { setSplitting(false); onNotify?.(message, true); }} />}
       </DetailSheet>
       <DetailSheet open={notingStatement} title={`Estado de ${card.name}`} onClose={() => setNotingStatement(false)}>
         {notingStatement && <CardStatementForm doc={doc} card={card} onDone={(message) => { setNotingStatement(false); onNotify?.(message, true); }} />}
