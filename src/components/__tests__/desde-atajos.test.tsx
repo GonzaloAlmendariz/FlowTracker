@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+/* Por resolver abre su hoja de retomar con un portal, que no se dibuja en el
+   servidor: aquí basta con que no esté. */
+vi.mock("../TaskPrimitives", async (original) => ({ ...(await original<typeof import("../TaskPrimitives")>()), DetailSheet: () => null }));
 import { renderToStaticMarkup } from "react-dom/server";
 import { DesdeAtajos } from "../DesdeAtajos";
+import { PorResolver } from "../PorResolver";
 import { AtajosSettings } from "../../account/AtajosSettings";
 import type { Category } from "../../data/model";
 import type { DisplayCategory } from "../../state/display";
@@ -133,5 +138,19 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" });
     const principal = html.slice(0, html.indexOf("<details"));
     for (const palabra of ["buzón", "clave", "JSON", "POST", "URL", "terminal", "npm"]) expect(principal, palabra).not.toContain(palabra);
+  });
+});
+
+describe("desde el perfil de la casa", () => {
+  it("avisa en una fila que hay gastos del iPhone esperando en el perfil personal", () => {
+    const html = renderToStaticMarkup(<PorResolver doc={emptyDoc()} onNavigate={() => {}} atajosEnOtroPerfil={{ cantidad: 3, onIr: () => {} }} />);
+    expect(html).toContain("Gastos del iPhone");
+    expect(html).toContain("Esperan en tu perfil personal");
+    expect(html).toContain("<b>3</b>");
+    expect(html).not.toMatch(/type="checkbox"|text-button|button-danger/);
+  });
+
+  it("sin gastos esperando no dice nada", () => {
+    expect(renderToStaticMarkup(<PorResolver doc={emptyDoc()} onNavigate={() => {}} atajosEnOtroPerfil={{ cantidad: 0, onIr: () => {} }} />)).toBe("");
   });
 });

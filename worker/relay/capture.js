@@ -340,9 +340,25 @@ async function claveDe(request, store, enRuta) {
 }
 
 const SIMBOLOS = { PEN: "S/", USD: "US$", EUR: "€" };
+const MENORES = new Set(["de", "del", "la", "las", "los", "el", "y", "e", "en"]);
+const COLA_DE_LUGAR = /(?:\s+(?:lima|lim|pe|per|peru|callao|arequipa|cusco|trujillo|piura))+$/i;
+/** El nombre del comercio para el aviso del iPhone. Wallet lo manda en
+ *  mayúsculas y con la sucursal («TAMBO+ 0345 LARCO LIMA PE»): se le quitan
+ *  los números y la ciudad y se escribe con mayúscula inicial («Tambo+
+ *  Larco»). Lo que escribió una persona se deja tal cual. La app hace la
+ *  misma limpieza, con las marcas que conoce, en `src/data/comercios.ts`. */
+export function nombreParaAviso(comercio) {
+  const original = String(comercio ?? "").trim();
+  const letras = original.replace(/[^\p{L}]/gu, "");
+  if (!letras || letras !== letras.toLocaleUpperCase("es-PE")) return original;
+  const limpio = original.replace(/[*#_]+/g, " ").split(/\s+/).filter((p) => !/\d/.test(p)).join(" ")
+    .replace(COLA_DE_LUGAR, "").replace(/[\s.,/-]+$/, "").trim().toLocaleLowerCase("es-PE");
+  if (!limpio) return original;
+  return limpio.split(" ").map((p, i) => (i > 0 && MENORES.has(p) ? p : p.replace(/^\p{L}/u, (a) => a.toLocaleUpperCase("es-PE")))).join(" ");
+}
 const describir = (captura) => [
   `${SIMBOLOS[captura.moneda] ?? "S/"} ${captura.monto}`,
-  captura.comercio ? `en ${captura.comercio}` : captura.categoria ? `en ${captura.categoria}` : null
+  captura.comercio ? `en ${nombreParaAviso(captura.comercio)}` : captura.categoria ? `en ${captura.categoria}` : null
 ].filter(Boolean).join(" ");
 
 /** POST /capture: el atajo deja un gasto. */

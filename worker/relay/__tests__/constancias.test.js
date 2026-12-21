@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { leerConstancia, leerMonto, normalizarCaptura } from "../capture.js";
+import { leerConstancia, leerMonto, nombreParaAviso, normalizarCaptura } from "../capture.js";
 
 const HOY = Date.UTC(2026, 11, 20, 15);
 const leer = (texto) => leerConstancia(texto, HOY);
@@ -130,5 +130,18 @@ describe("el monto que manda el atajo", () => {
     expect(() => leerMonto("-S/ 12.50")).toThrow(/devoluci/);
     expect(() => leerMonto("−12.50")).toThrow(/devoluci/);
     expect(() => leerMonto(-5)).toThrow(/devoluci/);
+  });
+});
+
+describe("el nombre en el aviso del iPhone", () => {
+  it.each([
+    ["TAMBO+ 0345 LARCO LIMA PE", "Tambo+ Larco"],
+    ["LUZ DEL SUR", "Luz del Sur"],
+    ["UBER *TRIP", "Uber Trip"],
+    ["Rosa Quispe", "Rosa Quispe"],
+    ["Tambo Larco", "Tambo Larco"],
+    ["1234", "1234"]
+  ])("«%s» se dice «%s»", (crudo, limpio) => {
+    expect(nombreParaAviso(crudo)).toBe(limpio);
   });
 });
