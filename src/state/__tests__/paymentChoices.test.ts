@@ -41,6 +41,8 @@ describe("dos botones iguales para la misma plata", () => {
     const con = [...instruments, { value: "cash", label: "efectivo", accountId: "a1" }];
     const keys = paymentChoices({ type: "expense", accounts, cards, instruments: con, frequent: ["medio:cash", "medio:yape"] }).map((choice) => choice.key);
     expect(keys).toEqual(["acc:a1", "medio:yape", "acc:a2", "acc:a3", "card:v1:PEN", "card:v1:USD"]);
+    // Y elegirla guarda el medio: el gasto sigue contando como pagado en efectivo.
+    expect(paymentChoices({ type: "expense", accounts, cards, instruments: con })[0]).toMatchObject({ key: "acc:a1", instrumentId: "cash" });
   });
 });
 

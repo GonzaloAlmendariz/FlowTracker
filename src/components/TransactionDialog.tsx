@@ -123,6 +123,9 @@ export interface MovementDraft {
   behavior?: "fixed" | "flexible";
   /** AAAA-MM-DD. Sin ella, hoy. */
   date?: string;
+  /** HH:MM, sólo si la persona la eligió. */
+  time?: string;
+  tags?: string;
 }
 
 /* Microinteracciones (investigación 5, P0, aprobada 2026-12-12): la hoja de
@@ -409,6 +412,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       if (draft.instrumentId) setInstrumentId(draft.instrumentId);
       if (draft.behavior) setBehavior(draft.behavior);
       if (draft.date && draft.date !== todayISO()) { setDate(draft.date); setTime(""); }
+      if (draft.time) { setTime(draft.time); setTimeProposed(false); }
+      if (draft.tags) setTags(draft.tags);
     }
     setErrors({});
     setSubmissionError(null);
@@ -638,6 +643,11 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       ? expenseCategories.slice(0, 7)
       : categoriasALaVista(expenseCategories, frequentCategoryIds))
     : [];
+  /* La que ya viene puesta (un gasto repetido, la línea rápida, uno que llega
+     del libro de la casa) se ve marcada aunque no sea de las de siempre. */
+  const puesta = !showMore && !allCategories && quickCategories.length >= 3 && !quickCategories.some((category) => category.id === categoryId)
+    ? expenseCategories.find((category) => category.id === categoryId) : undefined;
+  if (puesta) quickCategories.push(puesta);
   /* El formulario corto: un gasto nuevo, sin «Más detalles». Lo demás —fecha,
      cuenta, descripción, cuotas, reparto— toma lo de siempre y se completa
      después en Inicio › Por revisar. */
@@ -691,7 +701,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     }
     setPaymentMethod("debit");
     setAccountId(choice.accountId ?? choice.id);
-    setInstrumentId((actual) => choice.kind === "medio" ? choice.id : medioQueSigue(actual, choice.accountId ?? choice.id));
+    setInstrumentId((actual) => choice.kind === "medio" ? choice.id : choice.instrumentId ?? medioQueSigue(actual, choice.accountId ?? choice.id));
     /* Débito sale una sola vez: un plan de cuotas elegido con tarjeta se va. */
     setInstallmentCount(1); setInstallmentInterest(""); clearError("installments");
   };
@@ -816,7 +826,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !forHousehold });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && !forHousehold && categorySplits.length ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !forHousehold });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -884,7 +894,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
           <div className="form-grid">
             {!short && <label className={`field field-wide ${errors.description ? "is-error" : ""}`}>
               <span>{asContribution ? <>Nota <small>opcional</small></> : <>Descripción <small>opcional</small></>}</span>
-              <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); applyRule(event.target.value); }} placeholder={asContribution ? "Ej. abono del 30" : initialMovement?.categoryName ?? "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
+              <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); applyRule(event.target.value); }} placeholder={asContribution ? "Ej. abono del 30" : "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
               <FieldError id={`${titleId}-description-error`}>{errors.description}</FieldError>
             </label>}
             {ruleHint && <p className="field-hint field-wide rule-hint" aria-live="polite">{type === "income" ? "Fuente" : "Categoría"} según tu regla "{ruleHint}".</p>}
@@ -1010,7 +1020,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             <div className="field-note paid-by-member">
               ¿Lo pagaste con tu tarjeta o tu cuenta?
               {/* Lo escrito va con él: antes se empezaba de cero en el otro perfil. */}
-              <button type="button" className="button-secondary" onClick={() => paidByMember.onRecordFromPersonal({ type: "expense", description: description.trim() || undefined, amount: amount.trim() || undefined, categoryId: selectedCategory || undefined, date })}>Registrarlo desde tu perfil</button>
+              <button type="button" className="button-secondary" onClick={() => paidByMember.onRecordFromPersonal({ type: "expense", description: description.trim() || undefined, amount: amount.trim() || undefined, categoryId: selectedCategory || undefined, date, behavior, tags: tags.trim() || undefined, time: timeProposed ? undefined : time || undefined })}>Registrarlo desde tu perfil</button>
             </div>
           )}
 

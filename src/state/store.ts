@@ -47,6 +47,7 @@ import { validateAccountHolders, validateDocumentIntegrity, validateMovement, ty
 import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
+import { dayMonthLabel } from "../data/format";
 import { mergeDocuments } from "../sync/merge";
 import { invertirHacia } from "./undoInverse";
 import {
@@ -1578,7 +1579,7 @@ export class FlowStore {
     const t = now();
     const twin = rules.find((rule) => rule.deletedAt == null && rule.id !== input.id && rule.type === input.type && normalizeForMatch(rule.match) === normalizeForMatch(match));
     const targetId = input.id ?? twin?.id;
-    if (targetId && rules.some((rule) => rule.id === targetId)) {
+    if (targetId && rules.some((rule) => rule.id === targetId && rule.deletedAt == null)) {
       // Corregir el texto hasta igualar otra regla la reemplaza: no quedan gemelas.
       return this.commit({ ...doc, categoryRules: rules.map((rule) => (twin && rule.id === twin.id && twin.id !== targetId ? { ...rule, deletedAt: t, updatedAt: t } : rule.id === targetId ? { ...rule, match, type: input.type, categoryId: input.categoryId, updatedAt: t } : rule)) });
     }
@@ -1922,8 +1923,12 @@ export class FlowStore {
 
   removeMovement(id: string): boolean {
     const doc = this.snapshot.document;
-    const hasLiveRefunds = doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id);
-    if (hasLiveRefunds) return this.reject("Retira primero los reembolsos asociados a este gasto.", "blocked");
+    /* Se dice cuál: «los reembolsos asociados» obligaba a buscarlos en la lista. */
+    const devoluciones = doc.movements.filter((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id);
+    if (devoluciones.length) {
+      const [primera] = devoluciones;
+      return this.reject(`Retira primero ${devoluciones.length === 1 ? "su devolución" : `sus ${devoluciones.length} devoluciones`}: "${primera!.note?.trim() || "Devolución"}", del ${dayMonthLabel(primera!.date)}${devoluciones.length > 1 ? ", y las demás" : ""}.`, "blocked");
+    }
 
     /* Un adelanto de la casa NO es un movimiento: son tres piernas que describen un
      * solo hecho —el gasto contra la caja, la reposición que la deja en cero, y lo
