@@ -35,6 +35,7 @@ import {
   type Installments,
   type Loan,
   type CardStatementRecord,
+  type CategorySplit,
   type PastCardCycle,
   type PaymentInstrument,
   type RecurringRule,
@@ -2251,6 +2252,44 @@ export class FlowStore {
       movements: doc.movements.map((m) => gone.has(m.id) && m.deletedAt == null ? { ...m, deletedAt: t, updatedAt: t } : m),
       creditCards: doc.creditCards.map((candidate) => candidate.id === card.id ? { ...candidate, statements: left.length ? left : undefined, updatedAt: t } : candidate)
     };
+  }
+
+  /** Una tienda devolvió plata a la tarjeta con la que se compró (dic. 2026).
+   *
+   *  Conserva la categoría de la compra aunque ya esté archivada. Si la compra
+   *  estaba repartida entre varias, la devolución se reparte igual, contando lo
+   *  que ya se devolvió de cada una: devolver todo las deja todas en cero. */
+  refundCardPurchase(purchaseId: string, input: { amountMinor: Minor; date: string; note?: string }): boolean {
+    const doc = this.snapshot.document;
+    const purchase = doc.movements.find((m) => m.id === purchaseId && m.deletedAt == null);
+    if (purchase?.kind !== "expense" || purchase.paymentMethod !== "credit") return this.reject("Esa compra ya no está.");
+    const refund: MovementInput = {
+      kind: "expense", amountMinor: input.amountMinor, date: input.date, paymentMethod: "credit", cardId: purchase.cardId, cardCurrency: purchase.cardCurrency,
+      categoryId: purchase.categoryId, behavior: purchase.behavior, refundOf: purchase.id, note: input.note, splits: this.refundSplits(doc, purchase, input.amountMinor)
+    };
+    const check = validateMovement(refund, doc, { preservedIds: idsQueUsa(purchase) });
+    if (!check.ok) return this.reject(check.errors[0]);
+    const t = now();
+    return this.commit({ ...doc, movements: [{ ...refund, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...doc.movements] });
+  }
+
+  private refundSplits(doc: ProfileDocument, purchase: ExpenseMovement, amountMinor: Minor): CategorySplit[] | undefined {
+    if (!purchase.splits?.length) return undefined;
+    const left = purchase.splits.map((split) => ({ ...split }));
+    const take = (categoryId: string, minor: Minor) => {
+      let rest = minor;
+      for (const split of [...left.filter((one) => one.categoryId === categoryId), ...left]) { const cut = Math.min(split.amountMinor, rest); split.amountMinor -= cut; rest -= cut; }
+    };
+    for (const m of doc.movements) {
+      if (m.deletedAt != null || m.kind !== "expense" || m.refundOf !== purchase.id) continue;
+      for (const part of m.splits?.length ? m.splits : [{ categoryId: m.categoryId, amountMinor: m.amountMinor }]) take(part.categoryId, part.amountMinor);
+    }
+    const total = left.reduce((sum, split) => sum + split.amountMinor, 0);
+    if (total <= 0) return undefined;
+    const parts = left.map((split) => Math.floor((amountMinor * split.amountMinor) / total));
+    let rest = amountMinor - parts.reduce((sum, minor) => sum + minor, 0);
+    for (let i = 0; i < parts.length && rest > 0; i += 1) { const more = Math.min(rest, left[i]!.amountMinor - parts[i]!); if (more > 0) { parts[i]! += more; rest -= more; } }
+    return left.map((split, i) => ({ categoryId: split.categoryId, amountMinor: parts[i]! })).filter((split) => split.amountMinor > 0);
   }
 
   /** Paga una tarjeta y, si el pago pasa de la deuda porque el banco cobró

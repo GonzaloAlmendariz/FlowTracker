@@ -6,10 +6,10 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { motion } from "motion/react";
 import { EASE_OUT, MOTION_DURATION, useMotionReduced } from "./Motion";
 import { cardViews } from "../state/views";
-import { cardDaysIn, confirmedRecurrenceDates } from "../data/selectors";
+import { cardCloseOfMonth, cardDueForClose, confirmedRecurrenceDates } from "../data/selectors";
 import { factOr, formatMoney, NO_FIGURE } from "../data/money";
 import { currency, displayCategories, displayTransactions } from "../state/display";
-import { addDays, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "../data/dates";
+import { addDays, addMonths, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "../data/dates";
 import { dayMonthLabel } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { KIT_CALENDAR_GEOMETRY } from "../visual-kit/foundations";
@@ -90,16 +90,16 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   const closing = new Map<string, string[]>();
   const cardColor = new Map<string, string>();
   const calendarMonths = [...new Set(periodDates.map(monthKeyOf))];
-  cardViews(doc).forEach((c) => {
-    cardColor.set(c.name, c.color);
-    calendarMonths.forEach((calendarMonth) => {
-      const days = cardDaysIn(c, calendarMonth);
-      const date = dayInMonthOf(`${calendarMonth}-01`, days.dueDay);
-      if (isWithinRange(date, period)) due.set(date, [...(due.get(date) ?? []), c.name]);
-      const close = dayInMonthOf(`${calendarMonth}-01`, days.closingDay);
-      if (isWithinRange(close, period)) closing.set(close, [...(closing.get(close) ?? []), c.name]);
-    });
-  });
+  cardViews(doc).forEach((c) => cardColor.set(c.name, c.color));
+  /* La fecha de pago sale del estado que se paga, no del mes en que cae: si los
+     días cambiaron en noviembre, lo que cerró en octubre conserva su fecha. */
+  const statementMonths = [...new Set([-2, -1].map((offset) => addMonths(`${calendarMonths[0]}-01`, offset).slice(0, 7)).concat(calendarMonths))];
+  doc.creditCards.filter((card) => card.deletedAt == null).forEach((card) => statementMonths.forEach((month) => {
+    const close = cardCloseOfMonth(card, month);
+    if (isWithinRange(close, period)) closing.set(close, [...(closing.get(close) ?? []), card.name]);
+    const date = cardDueForClose(card, close);
+    if (isWithinRange(date, period)) due.set(date, [...(due.get(date) ?? []), card.name]);
+  }));
 
   /* Lo que el calendario callaba (Gonzalo, 2026-09-26): el abono a la casa y
      los gastos fijos con día —Claude el 4—. Con palabras, como «Paga» y

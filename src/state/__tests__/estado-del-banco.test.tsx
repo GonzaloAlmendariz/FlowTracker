@@ -115,6 +115,14 @@ describe("el pago mínimo", () => {
     expect(overdueStatement(doc(s), "visa", "2026-12-21")).toBeNull();
     expect(overdueStatement(doc(s), "visa", "2027-01-16")).toMatchObject({ dueOn: "2027-01-15", amountMinor: 91_000 });
   });
+  it("ajustar la deuda después no hace olvidar que el mínimo se pagó", () => {
+    const s = preparado(20, 15);
+    pagar(s, 9_000, "2026-12-14");
+    s.saveCardStatement("visa", { closeOn: "2026-11-20", totalMinorByCurrency: { PEN: 100_000 }, minimumMinorByCurrency: { PEN: 9_000 } });
+    s.retakeFrom({ date: "2026-12-15", cards: [{ id: "visa", debtMinorByCurrency: { PEN: 91_000 }, statementMinorByCurrency: { PEN: 91_000 } }] });
+    expect(bankMinimumLeft(doc(s), "visa", "2026-11-20", "2026-12-18")).toBe(0);
+    expect(overdueStatement(doc(s), "visa", "2026-12-18")).toBeNull();
+  });
   it("sin llegar al mínimo sigue vencido, y el aviso dice cuánto falta", () => {
     const s = preparado(20, 15);
     pagar(s, 5_000, "2026-12-14");
