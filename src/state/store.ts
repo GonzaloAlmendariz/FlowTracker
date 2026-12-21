@@ -45,7 +45,7 @@ import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migra
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
 import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
-import { addDays, addMonths, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
+import { addDays, addMonths, financialMonthKeyOf, isValidISODate, peruDateOf, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
 import { EMERGENCY_BACKUP_SCHEMA, type EmergencyBackup } from "../data/emergencyBackup";
@@ -116,6 +116,13 @@ interface CommitOpts {
    *  junto con el activo: un acto de la casa vive en dos libros y volver a
    *  medias rompe el invariante de la caja. */
   undoCompanion?: ProfileDocument;
+}
+
+/** Idéntico a como lo sembró la app: ni un movimiento, ni un ajuste, ni el nombre. */
+function sinEstrenar(profile: Profile, document: ProfileDocument): boolean {
+  const sembrado = freshProfileDocument(profile.createdAt, peruDateOf(profile.createdAt));
+  const sinMeta = (d: ProfileDocument) => JSON.stringify({ ...d, meta: null });
+  return JSON.stringify(profile) === JSON.stringify(sembrado.profile) && sinMeta(document) === sinMeta(sembrado.document);
 }
 
 export class FlowStore {
@@ -646,8 +653,13 @@ export class FlowStore {
     }
     const leido = leerArchivoDeEmergencia(file);
     if (!leido.ok) { this.reject(leido.error); return null; }
-    /* Un perfil que venía roto no se borra de la lista: sigue como estaba aquí. */
-    const quedan = this.snapshot.registry.profiles.filter((p) => !leido.profiles[p.id] && this.documentOf(p.id));
+    /* Un perfil que venía roto no se borra de la lista: sigue como estaba aquí.
+       El que la app siembra al abrir y nadie tocó sí se va: en un aparato nuevo
+       quedaba un «Personal» vacío al lado del restaurado. */
+    const quedan = this.snapshot.registry.profiles.filter((p) => {
+      const documento = leido.profiles[p.id] ? undefined : this.documentOf(p.id);
+      return documento && !sinEstrenar(p, documento);
+    });
     const registry: Registry = { ...leido.registry, profiles: [...leido.registry.profiles, ...quedan] };
     const profiles = { ...leido.profiles, ...Object.fromEntries(quedan.map((p) => [p.id, this.documentOf(p.id)!])) };
     if (!this.restoreEverything({ schema: FULL_BACKUP_SCHEMA, schemaVersion: SCHEMA_VERSION, exportedAt: file.exportedAt, registry, profiles })) return null;
