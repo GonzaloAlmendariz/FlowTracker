@@ -75,6 +75,7 @@ import { accountViews } from "./state/views";
 import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo, knownCashForecast } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
 import { DeviceNotices } from "./components/DeviceNotices";
+import { EnlaceDeAtajosVivo } from "./account/EnlaceDeAtajosVivo";
 import { LockGate } from "./components/PasskeyLock";
 import { markBackup } from "./lib/deviceSafety";
 import { PorResolver } from "./components/PorResolver";
@@ -1240,6 +1241,7 @@ export default function App() {
               /* «La casa me devolvió» se anota desde TU perfil: sólo tu libro sabe
                  a qué cuenta entró. */
               onReturned={houseMemberPersonalId ? () => { if (store.switchProfile(houseMemberPersonalId)) navigate("cuentas", "resumen"); } : undefined} />}
+            {route === "overview" && <EnlaceDeAtajosVivo onRevisar={() => navigate("settings", "cuenta")} />}
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
             {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
               resolver={<PorResolver doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })}

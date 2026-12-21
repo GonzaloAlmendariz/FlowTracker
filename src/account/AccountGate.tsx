@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FtMark } from "../components/Brand";
 import { account } from "./controller";
+import { pedirRevisarEnlace } from "./enlaceVivo";
 import { RESET_EVENT, clearInvitationToken, clearResetToken, confirmPasswordReset, mensajeParaLaPersona, previewInvitation, requestPasswordReset, takeInvitationToken, takeResetToken, type VistaInvitacion } from "./session";
 
 type Modo = "entrar" | "crear" | "olvidada" | "verificar";
@@ -113,6 +114,7 @@ export function AccountGate() {
          ahí un instante expulsaba a quien acababa de reponer su contraseña. */
       clearResetToken(); setTokenDelCorreo("");
       await account.adoptar(sesion);
+      pedirRevisarEnlace("clave");
       setPassword("");
       return;
     }
