@@ -7,7 +7,7 @@ import { useId, useMemo, useState } from "react";
 import { store } from "../state/useStore";
 import { categoryRuleFor } from "../data/selectors";
 import type { CategoryRule, ProfileDocument } from "../data/model";
-import { IconAdd, IconDelete } from "../visual-kit/icons";
+import { IconAdd, IconDelete, IconEdit } from "../visual-kit/icons";
 import { DomainPanel, FieldError, PanelHeading, Select } from "../visual-kit/components";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(record: T) => record.deletedAt == null && !record.archived;
@@ -25,6 +25,7 @@ const pendingFor = (doc: ProfileDocument, rule: CategoryRule): string[] => doc.m
 export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; onNotify: (message: string, undo?: boolean) => void }) {
   const formId = useId();
   const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | undefined>();
   const [match, setMatch] = useState("");
   const [type, setType] = useState<CategoryRule["type"]>("expense");
   const [categoryId, setCategoryId] = useState("");
@@ -33,16 +34,21 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
   const expenseOptions = useMemo(() => doc.categories.filter(live).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name })), [doc.categories]);
   const incomeOptions = useMemo(() => doc.incomeSources.filter(live).map((source) => ({ value: source.id, label: source.name })), [doc.incomeSources]);
   const options = type === "expense" ? expenseOptions : incomeOptions;
-  const nameOf = (rule: CategoryRule) => (rule.type === "expense"
-    ? doc.categories.find((c) => c.id === rule.categoryId)
-    : doc.incomeSources.find((source) => source.id === rule.categoryId))?.name ?? "Ya no existe";
+  /* Una regla hacia algo archivado no se aplica, y antes no lo decía. */
+  const nameOf = (rule: CategoryRule) => {
+    const destino = rule.type === "expense" ? doc.categories.find((c) => c.id === rule.categoryId) : doc.incomeSources.find((source) => source.id === rule.categoryId);
+    if (!destino || destino.deletedAt != null) return "ya no existe, no se aplica";
+    return destino.archived ? `${destino.name}, archivada, no se aplica` : destino.name;
+  };
+  const cerrar = () => { setMatch(""); setCategoryId(""); setError(undefined); setAdding(false); setEditingId(undefined); };
+  const editar = (rule: CategoryRule) => { setMatch(rule.match); setType(rule.type); setCategoryId(rule.categoryId); setError(undefined); setEditingId(rule.id); setAdding(true); };
 
   const save = () => {
     if (!match.trim()) { setError("Escribe el texto que aparece en la descripción."); return; }
     if (!categoryId) { setError(type === "expense" ? "Elige la categoría." : "Elige la fuente."); return; }
-    if (!store.upsertCategoryRule({ match, type, categoryId })) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar la regla."); return; }
-    setMatch(""); setCategoryId(""); setError(undefined); setAdding(false);
-    onNotify("Regla guardada: se aplica a lo que registres desde ahora.");
+    if (!store.upsertCategoryRule({ id: editingId, match, type, categoryId })) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar la regla."); return; }
+    cerrar();
+    onNotify("Regla guardada: se aplica a lo que registres desde ahora.", true);
   };
 
   const applyToPast = (rule: CategoryRule) => {
@@ -58,7 +64,7 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
       <DomainPanel>
         <PanelHeading title="Reglas automáticas">
           <div className="panel-actions">
-            <button type="button" className={`pill-button ${adding ? "" : "primary"}`.trim()} aria-expanded={adding} aria-controls={`${formId}-form`} onClick={() => setAdding(!adding)}>
+            <button type="button" className={`pill-button ${adding ? "" : "primary"}`.trim()} aria-expanded={adding} aria-controls={`${formId}-form`} onClick={() => { if (adding) cerrar(); else setAdding(true); }}>
               <IconAdd size={15} aria-hidden="true" /> Nueva regla
             </button>
           </div>
@@ -80,7 +86,7 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
                 <Select value={categoryId} onChange={(value) => { setCategoryId(value); setError(undefined); }} ariaLabel={type === "expense" ? "Categoría de la regla" : "Fuente de la regla"} placeholder="Elegir…" options={options} />
               </label>
               <div className="category-rule-actions">
-                <button type="button" className="button-secondary" onClick={() => { setAdding(false); setError(undefined); }}>Cancelar</button>
+                <button type="button" className="button-secondary" onClick={cerrar}>Cancelar</button>
                 <button type="button" className="button-primary" onClick={save}>Guardar regla</button>
               </div>
               <FieldError id={`${formId}-error`}>{error}</FieldError>
@@ -99,6 +105,7 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
                           Aplicar a {pending} {pending === 1 ? "registrado" : "registrados"}
                         </button>
                       )}
+                      <button type="button" className="row-action" aria-label={`Editar la regla "${rule.match}"`} onClick={() => editar(rule)}><IconEdit /></button>
                       <button type="button" className="row-action danger" aria-label={`Borrar la regla «${rule.match}»`} onClick={() => { if (store.removeCategoryRule(rule.id)) onNotify(`Regla «${rule.match}» borrada.`, true); }}>
                         <IconDelete />
                       </button>

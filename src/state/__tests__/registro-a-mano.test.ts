@@ -167,6 +167,40 @@ describe("la regla automática aplicada a ingresos ya registrados", () => {
   });
 });
 
+describe("corregir una compra en cuotas", () => {
+  const conCuotas = () => {
+    const s = fresh();
+    expect(s.upsertCard({ id: "visa", name: "Visa", currency: "PEN", creditLimitMinor: 500_000, closingDay: 4, dueDay: 1, openingAsOf: "2026-01-01" })).toBe(true);
+    const compra = { kind: "expense", date: "2026-07-03", paymentMethod: "credit", cardId: "visa", cardCurrency: "PEN", categoryId: "food", behavior: "flexible", amountMinor: 60_000 } as const;
+    expect(s.addMovement({ ...compra, installments: { count: 6, startMonth: "2026-06" } })).toBe(true);
+    return { s, id: s.getSnapshot().document.movements[0]!.id };
+  };
+  const delForm = (s: FlowStore, over: Partial<MovementForm>) => buildMovementInput(form({ amount: "600", paymentMethod: "credit", cardId: "visa", cardCurrency: "PEN", installmentCount: 6, ...over }), s.getSnapshot().document) as never;
+  it("cambiar la nota no corre las cuotas de mes", () => {
+    const { s, id } = conCuotas();
+    expect(s.editMovement(id, delForm(s, { description: "Monitor" }))).toBe(true);
+    expect(vivo(s, id)).toMatchObject({ note: "Monitor", installments: { count: 6, startMonth: "2026-06" } });
+  });
+  it("cambiar la fecha sí las recalcula", () => {
+    const { s, id } = conCuotas();
+    expect(s.editMovement(id, delForm(s, { date: "2026-09-10" }))).toBe(true);
+    expect(vivo(s, id)).toMatchObject({ installments: { startMonth: "2026-10" } });
+  });
+});
+
+describe("corregir una regla", () => {
+  it("cambia la misma, y si queda igual a otra no hay gemelas", () => {
+    const s = fresh();
+    s.upsertCategoryRule({ match: "tambo", type: "expense", categoryId: "food" });
+    s.upsertCategoryRule({ match: "uber", type: "expense", categoryId: "taxi" });
+    const vivas = () => (s.getSnapshot().document.categoryRules ?? []).filter((r) => r.deletedAt == null);
+    const uber = vivas().find((r) => r.match === "uber")!;
+    expect(s.upsertCategoryRule({ id: uber.id, match: "Tambo", type: "expense", categoryId: "taxi" })).toBe(true);
+    expect(vivas()).toHaveLength(1);
+    expect(vivas()[0]).toMatchObject({ id: uber.id, match: "Tambo", categoryId: "taxi" });
+  });
+});
+
 describe("las categorías a la vista", () => {
   const cats = [{ id: "a1", groupId: "A" }, { id: "a2", groupId: "A" }, { id: "b1", groupId: "B" }, { id: "c1", groupId: "C" }];
   it("primero las tuyas; las que faltan, una de cada grupo", () => {

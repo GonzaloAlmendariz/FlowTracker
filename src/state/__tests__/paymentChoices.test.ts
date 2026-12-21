@@ -36,6 +36,14 @@ describe("la fila de la forma de pago", () => {
   });
 });
 
+describe("dos botones iguales para la misma plata", () => {
+  it("el medio que se llama como su cuenta no se repite, y lo usado cuenta", () => {
+    const con = [...instruments, { value: "cash", label: "efectivo", accountId: "a1" }];
+    const keys = paymentChoices({ type: "expense", accounts, cards, instruments: con, frequent: ["medio:cash", "medio:yape"] }).map((choice) => choice.key);
+    expect(keys).toEqual(["acc:a1", "medio:yape", "acc:a2", "acc:a3", "card:v1:PEN", "card:v1:USD"]);
+  });
+});
+
 describe("con qué pagas más", () => {
   const base = { createdAt: 0, amountMinor: 100, description: "x" };
   const movements = [
