@@ -120,7 +120,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
   };
 
   const single = only ? (accounts[0]?.name ?? cards[0]?.name) : undefined;
-  const title = !only ? "Retomar desde hoy" : only.kind === "account" ? `Ajustar saldo de ${single ?? "la cuenta"}` : `Ajustar deuda de ${single ?? "la tarjeta"}`;
+  const title = !only ? "Poner mis saldos al día" : only.kind === "account" ? `Ajustar saldo de ${single ?? "la cuenta"}` : `Ajustar deuda de ${single ?? "la tarjeta"}`;
 
   return (
     <DetailSheet open={open} title={title} onClose={close}>
@@ -193,7 +193,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
         )}
 
         <FieldError id={`${formId}-error`}>{error}</FieldError>
-        <button type="submit" className="button-primary">{only ? "Usar este saldo desde hoy" : "Retomar desde hoy"}</button>
+        <button type="submit" className="button-primary">{only ? "Usar este saldo desde hoy" : "Guardar mis saldos"}</button>
         <p className="detail-note">Puedes deshacerlo, y cada cuenta guarda sus puntos de partida para quitarlos después.</p>
       </form>
       {cardCheckpoints.length > 0 && (

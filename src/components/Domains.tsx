@@ -159,7 +159,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
     const openingMinor = parseMoneyToMinor(opening || "0", currencyCode);
     const nextErrors = {
       name: name.trim() ? undefined : "Escribe un nombre para la cuenta.",
-      opening: openingMinor == null ? "Ingresa un saldo inicial válido." : undefined,
+      opening: openingMinor == null ? "Escribe cuánto hay, por ejemplo 350 o 0." : undefined,
       holders: profile?.kind === "shared" && sharedMembers.length === 0 ? "Esta casa todavía no tiene integrantes. Agrégalos en Ajustes › Perfiles." : undefined
     };
     if (nextErrors.name || nextErrors.opening || nextErrors.holders) {
@@ -260,7 +260,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           <div className="panel-actions">
             {/* Volver después de una pausa (2026-12-12): todas las cuentas y
                 tarjetas al saldo de hoy en una sola hoja. */}
-            {!isShared && accounts.length > 0 && <button type="button" className="pill-button" onClick={() => setRetaking(true)} aria-haspopup="dialog">Retomar desde hoy</button>}
+            {!isShared && accounts.length > 0 && <button type="button" className="pill-button" onClick={() => setRetaking(true)} aria-haspopup="dialog">Poner mis saldos al día</button>}
             {accounts.length >= 2 && <button type="button" className="pill-button" onClick={() => setMoving(true)} aria-haspopup="dialog"><IconContinue size={15} /> Mover dinero</button>}
             {household && accounts.length >= 1 && <button type="button" className="pill-button" onClick={() => setContributing(true)} aria-haspopup="dialog">{`Aportar a ${household.name}`}</button>}
             {household && profile && accounts.length >= 1 && <button type="button" className="pill-button" onClick={() => setRefunding(true)} aria-haspopup="dialog">La casa me devolvió</button>}
@@ -311,7 +311,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           <label className="field"><span>Banco <small>opcional</small></span><input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Ej. BCP" /></label>
           <label className="field"><span>Tipo</span><Select value={kind} onChange={(v) => setKind(v as typeof kind)} ariaLabel="Tipo de cuenta" options={[{ value: "bank", label: "Banco" }, { value: "cash", label: "Efectivo" }, { value: "wallet", label: "Billetera con saldo propio" }]} /></label>
           <label className="field"><span>Moneda</span><Select value={currencyCode} onChange={setCurrencyCode} ariaLabel="Moneda" options={[{ value: "PEN", label: "PEN" }, { value: "USD", label: "USD" }]} /></label>
-          <label className={`field ${accountErrors.opening ? "is-error" : ""}`}><span>Saldo inicial</span><span className="input-affix"><b>{simboloDeMoneda(currencyCode)}</b><input inputMode="decimal" value={opening} onChange={(e) => { setOpening(e.target.value); setAccountErrors((current) => ({ ...current, opening: undefined })); }} placeholder="0.00" aria-invalid={Boolean(accountErrors.opening)} aria-describedby={accountErrors.opening ? `${accountFormId}-opening-error` : undefined} /></span><FieldError id={`${accountFormId}-opening-error`}>{accountErrors.opening}</FieldError></label>
+          <label className={`field ${accountErrors.opening ? "is-error" : ""}`}><span>Cuánto hay hoy</span><span className="input-affix"><b>{simboloDeMoneda(currencyCode)}</b><input inputMode="decimal" value={opening} onChange={(e) => { setOpening(e.target.value); setAccountErrors((current) => ({ ...current, opening: undefined })); }} placeholder="0.00" aria-invalid={Boolean(accountErrors.opening)} aria-describedby={accountErrors.opening ? `${accountFormId}-opening-error` : undefined} /></span><FieldError id={`${accountFormId}-opening-error`}>{accountErrors.opening}</FieldError></label>
           {/* En la casa no se eligen titulares: una cuenta del perfil compartido
               es de quienes lo forman (Gonzalo: «las cuentas de los perfiles
               compartidos no son personales»). Antes era una casilla del

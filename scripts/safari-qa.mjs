@@ -80,13 +80,10 @@ for (const theme of ["dark", "light"]) {
   const page = await context.newPage();
   page.on("pageerror", (error) => runtimeErrors.push({ theme, message: error.message }));
 
-  /* El selector de perfil NO es estado guardado: `App.tsx:200` lo abre en cada
-     montaje cuando hay más de un perfil, así que TODA recarga lo trae de vuelta.
-     Descartarlo una vez y luego recorrer las rutas con `page.goto` medía catorce
-     veces la misma pantalla —el propio selector— y dejaba las siete
-     comprobaciones en verde sin haber visto la app.
-     Se entra una sola vez y se cambia de ruta por el hash, que es además como
-     lo usa una persona: nadie recarga entre pestaña y pestaña. */
+  /* La app abre en el último perfil, así que el selector no debería estar. Si
+     un cambio lo trae de vuelta, se entra una sola vez y se cambia de ruta por
+     el hash, como lo usa una persona: medir catorce veces el propio selector
+     dejaba las siete comprobaciones en verde sin haber visto la app. */
   await page.goto(`${baseUrl}/#hogar/resumen`, { waitUntil: "networkidle" });
   const chooser = page.getByRole("button", { name: /Continuar con La casa/ });
   if (await chooser.count() > 0) {

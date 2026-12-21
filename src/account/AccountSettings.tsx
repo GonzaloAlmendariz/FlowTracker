@@ -69,7 +69,7 @@ export function AccountSettings() {
 
       <dl className="account-state">
         <div><dt>Estado</dt><dd>{situacion}</dd></div>
-        <div><dt>Última sincronización</dt><dd>{estado.lastSyncedAt ? new Date(estado.lastSyncedAt).toLocaleString("es-PE") : "Todavía ninguna"}</dd></div>
+        <div><dt>Guardado por última vez</dt><dd>{estado.lastSyncedAt ? new Date(estado.lastSyncedAt).toLocaleString("es-PE") : "Todavía no"}</dd></div>
       </dl>
 
       <p className="account-note">

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deviceOwnerId, housemateIds, openableProfiles } from "../ownership";
+import { mustChooseProfile } from "../startProfile";
 import type { Profile, Registry } from "../model";
 
 const p = (id: string, kind: Profile["kind"], createdAt: number, extra: Partial<Profile> = {}): Profile =>
@@ -31,6 +32,15 @@ describe("de quién es este aparato", () => {
   it("un perfil personal que no es de la casa sigue abriéndose (p. ej. uno de negocio)", () => {
     const conNegocio = registry({ profiles: [...registry().profiles, p("negocio", "personal", 4)] });
     expect(openableProfiles(conNegocio).map((x) => x.id)).toContain("negocio");
+  });
+
+  /* Con una casa, la app preguntaba "Selecciona un perfil" en cada arranque. */
+  it("se abre en el último perfil, y sólo pregunta si ése no se puede abrir", () => {
+    expect(mustChooseProfile(registry())).toBe(false);
+    expect(mustChooseProfile(registry({ activeProfileId: "yo" }))).toBe(false);
+    expect(mustChooseProfile(registry({ activeProfileId: "renzo" }))).toBe(true);
+    expect(mustChooseProfile(registry({ activeProfileId: "ya-no-existe" }))).toBe(true);
+    expect(mustChooseProfile(registry({ profiles: [], activeProfileId: "yo" }))).toBe(false);
   });
 
   it("un dueño declarado que ya no existe no cuenta", () => {
