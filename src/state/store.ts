@@ -7,7 +7,7 @@
 
 import { refreshHouseholdLabels } from "../data/householdLabels";
 import { deviceOwnerId, houseOf } from "../data/ownership";
-import { houseCycle } from "../data/houseCycle";
+import { ciclosDelAbono, cicloSugeridoDelAbono, houseCycle } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
   demoDocument,
@@ -778,10 +778,13 @@ export class FlowStore {
     // The shared leg names the member by `profileId`, never by the account the money
     // left: ADR-0005 L46 forbids a shared event from referencing a personal account, and
     // L49-50 says the shared book learns the contributor and the amount, nothing else.
+    const deLaCasa = [...new Set(targetProfile?.linkedProfileIds ?? [])];
+    const paraCiclo = targetProfile?.kind === "shared" ? cicloSugeridoDelAbono(target, deLaCasa, payerProfileId, input.date) : undefined;
     const sharedLeg: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
       from: { kind: "account", id: payerProfileId, profileId: payerProfileId },
-      to: { kind: "account", id: toAccountId }
+      to: { kind: "account", id: toAccountId },
+      ...(paraCiclo ? { houseCycle: paraCiclo } : {})
     };
     const sharedCheck = validateMovement(sharedLeg, target);
     if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
@@ -892,10 +895,12 @@ export class FlowStore {
         fromAccountId: input.fromAccountId, fromProfileId: input.fromProfileId, toProfileId: active.profileId, toAccountId
       });
     }
+    const paraCiclo = cicloSugeridoDelAbono(active, members, input.fromProfileId, input.date);
     const contribution: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note?.trim() || undefined,
       from: { kind: "account", id: input.fromProfileId, profileId: input.fromProfileId },
-      to: { kind: "account", id: toAccountId }
+      to: { kind: "account", id: toAccountId },
+      ...(paraCiclo ? { houseCycle: paraCiclo } : {})
     };
     const check = validateMovement(contribution, active);
     if (!check.ok) return this.reject(check.errors[0]);
@@ -974,7 +979,7 @@ export class FlowStore {
     return this.commitAct(activeNext, other && otherNext ? { next: otherNext, base: other } : undefined, t);
   }
 
-  editHouseholdContribution(input: { movementId: string; fromAccountId: string; amountMinor: number; date: string; note?: string }): boolean {
+  editHouseholdContribution(input: { movementId: string; fromAccountId: string; amountMinor: number; date: string; note?: string; houseCycle?: string }): boolean {
     const active = this.snapshot.document;
     const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === active.profileId);
     if (profile?.kind !== "shared") return this.reject("Esto solo aplica al libro de una casa.");
@@ -990,7 +995,13 @@ export class FlowStore {
     const linkId = leg.linkId ?? uid("lnk");
     const note = input.note?.trim() || undefined;
     const t = now();
-    const sharedInput: MovementInput = { kind: "transfer", amountMinor: input.amountMinor, date: input.date, note, from: leg.from, to: leg.to };
+    // Sin decirlo se queda como estaba, si con la fecha nueva sigue teniendo sentido.
+    const [propio, siguiente] = ciclosDelAbono(active, input.date);
+    const elegido = input.houseCycle ?? leg.houseCycle;
+    const sharedInput: MovementInput = {
+      kind: "transfer", amountMinor: input.amountMinor, date: input.date, note, from: leg.from, to: leg.to,
+      houseCycle: elegido && elegido !== propio && elegido === siguiente ? elegido : undefined
+    };
     const sharedCheck = validateMovement(sharedInput, active, { movementId: leg.id });
     if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
     const privateInput: MovementInput = {
@@ -1965,6 +1976,16 @@ export class FlowStore {
     const otherNext = this.activeProfileKind() === "shared" ? alinearConLaCasa(conPierna, next).document : conPierna;
     const cambia = otherNext !== conPierna || other.movements.some((movement) => movement.linkId === linkId && movement.deletedAt == null);
     return this.commitAct(next, cambia ? { next: otherNext, base: other } : undefined, t);
+  }
+
+  /** «Son dos gastos distintos»: no se vuelve a preguntar por este par. */
+  markDistinctExpenses(a: string, b: string): boolean {
+    const doc = this.snapshot.document;
+    const vivos = doc.movements.filter((m) => (m.id === a || m.id === b) && m.kind === "expense" && m.deletedAt == null);
+    if (vivos.length < 2) return this.reject("Uno de los dos gastos ya no está.");
+    const t = now();
+    return this.commit({ ...doc, movements: doc.movements.map((m) => (m.id === b && m.kind === "expense"
+      ? { ...m, distinctFrom: [...new Set([...(m.distinctFrom ?? []), a])], updatedAt: t } : m)) });
   }
 
   /** El perfil al otro lado de un `linkId`: la casa nombra al miembro en la pierna de

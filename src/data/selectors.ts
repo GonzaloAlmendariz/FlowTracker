@@ -1411,6 +1411,8 @@ export interface HouseholdContribution {
   profileId: string; // who deposited
   amountMinor: Minor;
   accountId: string; // the joint account it landed in
+  /** Depositado antes de que abriera el ciclo al que corresponde. */
+  early?: boolean;
 }
 
 // What each member actually deposited into the house's accounts this month. A
@@ -2142,8 +2144,11 @@ export const householdContributionDues = (
 
 export const householdContributions = (doc: ProfileDocument, monthKey: string, members: string[], currency = "PEN"): HouseholdContribution[] => {
   const out: HouseholdContribution[] = [];
-  for (const m of movementsForMonth(doc, monthKey)) {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  for (const m of liveMovements(doc)) {
     if (m.kind !== "transfer") continue;
+    const byDate = financialMonthKeyOf(m.date, startDay);
+    if ((m.houseCycle ?? byDate) !== monthKey) continue;
     const from = m.from;
     if (from.profileId == null || from.profileId === doc.profileId) continue;
     if (!members.includes(from.profileId)) continue;
@@ -2158,7 +2163,8 @@ export const householdContributions = (doc: ProfileDocument, monthKey: string, m
       date: m.date,
       profileId: from.profileId,
       amountMinor: m.amountToMinor ?? m.amountMinor,
-      accountId: m.to.id
+      accountId: m.to.id,
+      ...(byDate !== monthKey ? { early: true } : {})
     });
   }
   return out.sort((a, b) => compareISO(b.date, a.date));
