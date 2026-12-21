@@ -1,4 +1,5 @@
 import { classifyAgainstDeviceHead } from "./rules.js";
+import { CAPTURE_RETENTION_DAYS } from "./capture.js";
 
 export class MemoryRelayStore {
   constructor() {
@@ -165,6 +166,8 @@ Object.assign(MemoryRelayStore.prototype, {
     this.verificaciones().delete(accountId);
     for (const k of [...this.docs().keys()]) if (k.startsWith(`${accountId}::`)) this.docs().delete(k);
     this.registros().delete(accountId);
+    this._captureKeys?.delete(accountId);
+    this._captureItems = (this._captureItems ?? []).filter((i) => i.accountId !== accountId);
     this._shares = this.comparticiones().filter((s) => s.ownerAccountId !== accountId && s.memberAccountId !== accountId);
     for (const [k, v] of this.invitaciones()) if (v.ownerAccountId === accountId) this.invitaciones().delete(k);
     if (cuenta) this.intentos().delete(cuenta.email);
@@ -181,6 +184,7 @@ Object.assign(MemoryRelayStore.prototype, {
     for (const [k, s] of this.sesiones()) if (s.expiresAt <= now || fuera.has(s.accountId)) this.sesiones().delete(k);
     for (const [k, r] of this.reposiciones()) if (r.expiresAt <= now || r.usedAt || fuera.has(r.accountId)) this.reposiciones().delete(k);
     for (const [k, i] of this.invitaciones()) if (i.expiresAt <= now - 30 * 86_400_000) this.invitaciones().delete(k);
+    await this.purgeCaptures?.(now, CAPTURE_RETENTION_DAYS);
   },
   async invalidateResetsOf(accountId, now) {
     for (const r of this.reposiciones().values()) if (r.accountId === accountId && !r.usedAt) r.usedAt = now;
@@ -287,5 +291,81 @@ Object.assign(MemoryRelayStore.prototype, {
 
   async documentOf(accountId, profileId) {
     return (await this.documents(accountId)).find((d) => d.profileId === profileId) ?? null;
+  }
+});
+
+/* El buzón de Atajos (ADR-0012), en memoria: mismo contrato que D1. */
+Object.assign(MemoryRelayStore.prototype, {
+  clavesBuzon() { return (this._captureKeys ??= new Map()); },
+  itemsBuzon() { return (this._captureItems ??= []); },
+  async putCaptureKey(accountId, keyHash, now) {
+    const previa = this.clavesBuzon().get(accountId);
+    this.clavesBuzon().set(accountId, { keyHash, categories: previa?.categories ?? [], createdAt: now, lastUsedAt: null, summary: null });
+  },
+  async captureKeyOf(accountId) {
+    const clave = this.clavesBuzon().get(accountId);
+    return clave ? { createdAt: clave.createdAt, lastUsedAt: clave.lastUsedAt, categories: [...clave.categories], total: clave.summary != null } : null;
+  },
+  async captureKeyByHash(keyHash) {
+    for (const [accountId, clave] of this.clavesBuzon()) {
+      if (clave.keyHash === keyHash) return { accountId, categories: [...clave.categories], summary: clave.summary == null ? null : structuredClone(clave.summary) };
+    }
+    return null;
+  },
+  async setCaptureTotal(accountId, summary) {
+    const clave = this.clavesBuzon().get(accountId);
+    if (clave) clave.summary = summary == null ? null : structuredClone(summary);
+  },
+  async updateCaptureSummary(accountId, summary) {
+    const clave = this.clavesBuzon().get(accountId);
+    if (clave && clave.summary != null) clave.summary = structuredClone(summary);
+  },
+  async deleteCaptureKey(accountId) { this.clavesBuzon().delete(accountId); },
+  async setCaptureCategories(accountId, categories) {
+    const clave = this.clavesBuzon().get(accountId);
+    if (clave) clave.categories = [...categories];
+  },
+  async countCaptureAttempt(accountId, now, windowMs) {
+    const clave = this.clavesBuzon().get(accountId);
+    if (!clave) return 0;
+    if (!clave.windowStart || clave.windowStart < now - windowMs) { clave.windowStart = now; clave.windowCount = 0; }
+    clave.windowCount = (clave.windowCount ?? 0) + 1;
+    return clave.windowCount;
+  },
+  async touchCaptureKey(accountId, now) {
+    const clave = this.clavesBuzon().get(accountId);
+    if (clave) clave.lastUsedAt = now;
+  },
+  async addCaptureItem(accountId, item, max) {
+    if (this.itemsBuzon().filter((i) => i.accountId === accountId).length >= max) return false;
+    if (item.operacion && this.itemsBuzon().some((i) => i.accountId === accountId && JSON.parse(i.payload).operacion === item.operacion)) return false;
+    const { operacion: _operacion, ...guardado } = item;
+    this.itemsBuzon().push({ accountId, ...guardado });
+    return true;
+  },
+  async captureIdByOperation(accountId, operacion) {
+    for (const i of this.itemsBuzon()) {
+      if (i.accountId !== accountId) continue;
+      try { if (JSON.parse(i.payload).operacion === operacion) return i.id; } catch { /* fila rara: se ignora */ }
+    }
+    return null;
+  },
+  async recentCaptureId(accountId, payload, since) {
+    return this.itemsBuzon().find((i) => i.accountId === accountId && i.payload === payload && i.receivedAt >= since)?.id ?? null;
+  },
+  async captureItems(accountId) {
+    return this.itemsBuzon().filter((i) => i.accountId === accountId)
+      .sort((a, b) => a.receivedAt - b.receivedAt)
+      .map(({ id, payload, receivedAt }) => ({ id, payload, receivedAt }));
+  },
+  async deleteCaptureItem(accountId, itemId) {
+    const antes = this.itemsBuzon().length;
+    this._captureItems = this.itemsBuzon().filter((i) => !(i.accountId === accountId && i.id === itemId));
+    return this._captureItems.length < antes;
+  },
+  async purgeCaptures(now, retentionDays) {
+    const limite = now - retentionDays * 86_400_000;
+    this._captureItems = this.itemsBuzon().filter((i) => i.receivedAt >= limite && this.cuentas().has(i.accountId));
+    for (const accountId of [...this.clavesBuzon().keys()]) if (!this.cuentas().has(accountId)) this.clavesBuzon().delete(accountId);
   }
 });

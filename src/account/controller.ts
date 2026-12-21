@@ -22,6 +22,11 @@ import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import { SCHEMA_VERSION } from "../data/model";
 import { MENSAJE_ESQUEMA_NUEVO } from "../sync/schemaGate";
+import { leerCapturas, type CapturaDelAtajo, type ResumenDelMes } from "../data/captures";
+import {
+  captureKeyStatus, createCaptureKey, deleteCaptureKey, discardCapture, fetchCaptures, setCaptureCategories, setCaptureSummary, setCaptureTotal,
+  type EstadoBuzon
+} from "./session";
 import { CLAVE_DUENO, CambiosSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
 import {
   acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
@@ -204,6 +209,31 @@ class AccountController {
     saveSession(conPreferencia);
     this.emit({ phase: "ready", email: renovada.email, message: "Contraseña cambiada. Las demás sesiones se cerraron." });
   }
+
+  // ---- el buzón de Atajos (ADR-0012) ----
+
+  private tokenDeSesion(): string {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Primero entra a tu cuenta.");
+    return sesion.token;
+  }
+
+  /** Hay sesión: el buzón sólo existe dentro de una cuenta. */
+  hasSession(): boolean { return Boolean(this.session); }
+
+  async captureKeyStatus(): Promise<EstadoBuzon> { return captureKeyStatus(this.tokenDeSesion()); }
+  /** Crea la clave del buzón, o la cambia: la anterior deja de servir. */
+  async createCaptureKey(): Promise<{ key: string; createdAt: number }> { return createCaptureKey(this.tokenDeSesion()); }
+  async deleteCaptureKey(): Promise<void> { await deleteCaptureKey(this.tokenDeSesion()); }
+  async setCaptureCategories(categories: string[]): Promise<void> { await setCaptureCategories(this.tokenDeSesion(), categories); }
+  async setCaptureTotal(activo: boolean, resumen?: ResumenDelMes): Promise<void> { await setCaptureTotal(this.tokenDeSesion(), activo, resumen); }
+  async setCaptureSummary(resumen: ResumenDelMes): Promise<void> { await setCaptureSummary(this.tokenDeSesion(), resumen); }
+  /** Lo que dejaron los atajos y nadie anotó ni descartó todavía. */
+  async captures(): Promise<CapturaDelAtajo[]> {
+    if (!this.session) return [];
+    return leerCapturas(await fetchCaptures(this.session.token));
+  }
+  async discardCapture(id: string): Promise<void> { await discardCapture(this.tokenDeSesion(), id); }
 
   /** Crea una invitación a un espacio: con correo, además la envía. */
   async invite(datos: DatosInvitacion): Promise<Invitacion> {

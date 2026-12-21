@@ -1,4 +1,5 @@
 import { classifyAgainstDeviceHead } from "./rules.js";
+import { CAPTURE_RETENTION_DAYS } from "./capture.js";
 
 const workspaceRow = (row) => row ? {
   workspaceId: row.workspace_id,
@@ -200,6 +201,12 @@ const invitationRow = (row) => row ? {
   inviterName: row.inviter_name ?? null, memberProfileId: row.member_profile_id ?? null
 } : null;
 
+const resumenDe = (texto) => {
+  if (texto == null) return null;
+  try { const valor = JSON.parse(texto); return valor && typeof valor === "object" ? valor : {}; }
+  catch { return {}; }
+};
+
 Object.assign(D1RelayStore.prototype, {
   async createAccount(record) {
     try {
@@ -311,6 +318,8 @@ Object.assign(D1RelayStore.prototype, {
       this.db.prepare("DELETE FROM account_registry WHERE account_id = ?").bind(accountId),
       this.db.prepare("DELETE FROM account_profile_shares WHERE owner_account_id = ? OR member_account_id = ?").bind(accountId, accountId),
       this.db.prepare("DELETE FROM account_invitations WHERE owner_account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM capture_items WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM capture_keys WHERE account_id = ?").bind(accountId),
       this.db.prepare("DELETE FROM account_attempts WHERE email = ?").bind(cuenta?.email ?? ""),
       this.db.prepare("DELETE FROM accounts WHERE account_id = ?").bind(accountId)
     ]);
@@ -335,6 +344,8 @@ Object.assign(D1RelayStore.prototype, {
       this.db.prepare(`DELETE FROM account_sessions WHERE expires_at <= ? OR account_id IN (${sinConfirmar})`).bind(now, semana),
       this.db.prepare(`DELETE FROM account_resets WHERE expires_at <= ? OR used_at IS NOT NULL OR account_id IN (${sinConfirmar})`).bind(now, semana),
       this.db.prepare("DELETE FROM account_invitations WHERE expires_at <= ?").bind(now - 30 * 86_400_000),
+      // Lo del buzón de Atajos que nadie miró a tiempo (ADR-0012).
+      this.db.prepare("DELETE FROM capture_items WHERE received_at < ?").bind(now - CAPTURE_RETENTION_DAYS * 86_400_000),
       this.db.prepare("DELETE FROM accounts WHERE email_verified_at IS NULL AND created_at < ?").bind(semana)
     ]);
   },
@@ -504,5 +515,113 @@ Object.assign(D1RelayStore.prototype, {
     const row = await this.db.prepare("SELECT profile_id, payload, document_updated_at, revision FROM account_documents WHERE account_id = ? AND profile_id = ?")
       .bind(accountId, profileId).first();
     return row ? { profileId: row.profile_id, payload: row.payload, documentUpdatedAt: row.document_updated_at, revision: row.revision } : null;
+  }
+});
+
+/* El buzón de Atajos (ADR-0012). */
+const categoriasDe = (texto) => {
+  try { const lista = JSON.parse(texto ?? "[]"); return Array.isArray(lista) ? lista.filter((c) => typeof c === "string") : []; }
+  catch { return []; }
+};
+
+Object.assign(D1RelayStore.prototype, {
+  /** Crear otra clave reemplaza a la anterior y conserva las categorías. El
+   *  total del mes vuelve a apagarse: si se cambió el enlace porque alguien
+   *  más lo tenía, no se le sigue mostrando nada a nadie sin volver a decidir. */
+  async putCaptureKey(accountId, keyHash, now) {
+    await this.db.prepare(
+      "INSERT INTO capture_keys (account_id, key_hash, created_at, last_used_at) VALUES (?, ?, ?, NULL) "
+      + "ON CONFLICT(account_id) DO UPDATE SET key_hash = excluded.key_hash, created_at = excluded.created_at, last_used_at = NULL, summary = NULL"
+    ).bind(accountId, keyHash, now).run();
+  },
+
+  async captureKeyOf(accountId) {
+    const row = await this.db.prepare("SELECT categories, created_at, last_used_at, summary FROM capture_keys WHERE account_id = ?").bind(accountId).first();
+    return row ? { createdAt: row.created_at, lastUsedAt: row.last_used_at ?? null, categories: categoriasDe(row.categories), total: row.summary != null } : null;
+  },
+
+  async captureKeyByHash(keyHash) {
+    const row = await this.db.prepare("SELECT account_id, categories, summary FROM capture_keys WHERE key_hash = ?").bind(keyHash).first();
+    return row ? { accountId: row.account_id, categories: categoriasDe(row.categories), summary: resumenDe(row.summary) } : null;
+  },
+
+  /** Enciende (con lo que sabe la app, o `{}`) o apaga (`null`) el total. */
+  async setCaptureTotal(accountId, summary) {
+    await this.db.prepare("UPDATE capture_keys SET summary = ? WHERE account_id = ?")
+      .bind(summary == null ? null : JSON.stringify(summary), accountId).run();
+  },
+
+  /** Lo que sube la app al abrirse. Sólo se guarda si el total está encendido:
+   *  apagado, la columna sigue vacía y el número no queda en ninguna parte. */
+  async updateCaptureSummary(accountId, summary) {
+    await this.db.prepare("UPDATE capture_keys SET summary = ? WHERE account_id = ? AND summary IS NOT NULL")
+      .bind(JSON.stringify(summary), accountId).run();
+  },
+
+  async deleteCaptureKey(accountId) {
+    await this.db.prepare("DELETE FROM capture_keys WHERE account_id = ?").bind(accountId).run();
+  },
+
+  async setCaptureCategories(accountId, categories) {
+    await this.db.prepare("UPDATE capture_keys SET categories = ? WHERE account_id = ?").bind(JSON.stringify(categories), accountId).run();
+  },
+
+  /** Suma un envío a la ventana y devuelve cuántos van. En una sola sentencia,
+   *  para que dos envíos a la vez no lean la misma cuenta: SQLite evalúa cada
+   *  CASE con los valores de antes del UPDATE. */
+  async countCaptureAttempt(accountId, now, windowMs) {
+    const row = await this.db.prepare(
+      "UPDATE capture_keys SET "
+      + "window_count = CASE WHEN window_start < ? THEN 1 ELSE window_count + 1 END, "
+      + "window_start = CASE WHEN window_start < ? THEN ? ELSE window_start END "
+      + "WHERE account_id = ? RETURNING window_count"
+    ).bind(now - windowMs, now - windowMs, now, accountId).first();
+    return row ? row.window_count : 0;
+  },
+
+  async touchCaptureKey(accountId, now) {
+    await this.db.prepare("UPDATE capture_keys SET last_used_at = ? WHERE account_id = ?").bind(now, accountId).run();
+  },
+
+  /** El tope se comprueba en la misma sentencia que inserta: leer la cuenta y
+   *  luego insertar dejaba pasar a dos atajos que llegaran a la vez. */
+  async addCaptureItem(accountId, item, max) {
+    /* Con número de operación, la misma sentencia comprueba que no haya otra
+       pendiente igual: dos envíos de la misma constancia a la vez dejaban
+       pasar a los dos si se miraba primero y se insertaba después. */
+    const operacion = item.operacion ?? null;
+    const result = await this.db.prepare(
+      "INSERT INTO capture_items (item_id, account_id, payload, received_at) "
+      + "SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM capture_items WHERE account_id = ?) < ? "
+      + "AND (? IS NULL OR NOT EXISTS (SELECT 1 FROM capture_items WHERE account_id = ? AND json_extract(payload, '$.operacion') = ?))"
+    ).bind(item.id, accountId, item.payload, item.receivedAt, accountId, max, operacion, accountId, operacion).run();
+    return Number(result?.meta?.changes ?? 0) > 0;
+  },
+
+  async captureIdByOperation(accountId, operacion) {
+    const row = await this.db.prepare("SELECT item_id FROM capture_items WHERE account_id = ? AND json_extract(payload, '$.operacion') = ? LIMIT 1")
+      .bind(accountId, operacion).first();
+    return row ? row.item_id : null;
+  },
+
+  async recentCaptureId(accountId, payload, since) {
+    const row = await this.db.prepare("SELECT item_id FROM capture_items WHERE account_id = ? AND payload = ? AND received_at >= ? LIMIT 1")
+      .bind(accountId, payload, since).first();
+    return row ? row.item_id : null;
+  },
+
+  async captureItems(accountId) {
+    const { results } = await this.db.prepare("SELECT item_id, payload, received_at FROM capture_items WHERE account_id = ? ORDER BY received_at ASC")
+      .bind(accountId).all();
+    return (results ?? []).map((row) => ({ id: row.item_id, payload: row.payload, receivedAt: row.received_at }));
+  },
+
+  async deleteCaptureItem(accountId, itemId) {
+    const result = await this.db.prepare("DELETE FROM capture_items WHERE account_id = ? AND item_id = ?").bind(accountId, itemId).run();
+    return Number(result?.meta?.changes ?? 0) > 0;
+  },
+
+  async purgeCaptures(now, retentionDays) {
+    await this.db.prepare("DELETE FROM capture_items WHERE received_at < ?").bind(now - retentionDays * 86_400_000).run();
   }
 });

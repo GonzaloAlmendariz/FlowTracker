@@ -607,12 +607,17 @@ export class FlowStore {
   }
 
   // ---- movements ----
-  addMovement(input: MovementInput): boolean {
+  /** `id`: para un movimiento que nace de algo con identidad propia (un gasto
+   *  del buzón de Atajos, ADR-0012). Dos aparatos que anoten lo mismo escriben
+   *  el MISMO id y la sincronización (LWW por id) deja uno solo. Si el libro ya
+   *  tiene ese id, vivo o borrado, no se escribe otro. */
+  addMovement(input: MovementInput, opciones: { id?: string } = {}): boolean {
     const res = validateMovement(input, this.snapshot.document);
     if (!res.ok) return this.reject(res.errors[0]);
+    if (opciones.id && this.snapshot.document.movements.some((m) => m.id === opciones.id)) return this.reject("Ese gasto ya está anotado.");
     const t = now();
     const doc = this.snapshot.document;
-    const movement = { ...input, id: uid("mov"), createdAt: t, updatedAt: t } as Movement;
+    const movement = { ...input, id: opciones.id ?? uid("mov"), createdAt: t, updatedAt: t } as Movement;
     return this.commit({ ...doc, movements: [movement, ...doc.movements] });
   }
 

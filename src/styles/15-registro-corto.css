@@ -24,6 +24,8 @@
  * línea fina, con la categoría a un toque y «Listo» al final. */
 .por-revisar { display: grid; gap: var(--space-3); min-width: 0; }
 .por-revisar .section-heading button { font: 600 var(--text-foot) var(--font-body); }
+/* La cuenta del título en la pastilla de «Por resolver», no tras un punto medio. */
+.por-revisar .section-heading h2 .por-resolver-count { margin-left: var(--space-1); vertical-align: middle; }
 .revisar-list { list-style: none; margin: 0; padding: 0; display: grid; min-width: 0; }
 .revisar-list > li { display: grid; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); min-width: 0; }
 .revisar-list > li:last-child { border-bottom: 0; }
@@ -84,3 +86,46 @@
 .movement-dialog .payment-choice > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 :root:is([data-material], :not([data-material])) .movement-dialog .payment-choices.is-error .payment-choice { border-color: var(--color-status-danger); }
 @media (pointer: coarse) { :root:is([data-material], :not([data-material])) .movement-dialog .payment-choice { min-height: 44px; } }
+
+/* Inicio › Por revisar › «Llegó del iPhone» (ADR-0012). La misma fila que Por
+ * revisar: emoji, nombre y monto arriba; debajo, en la columna del texto, las
+ * dos elecciones, las notas en el tono callado de siempre, las opciones con el
+ * interruptor de la app (Toggle) y los botones secundarios del kit. Ni
+ * casillas del navegador ni botones con forma de enlace. */
+.desde-atajos .revisar-main { cursor: default; }
+.desde-atajos li[aria-busy="true"] { opacity: .6; }
+.desde-atajos-fila > :not(.revisar-main) { margin: 0 0 0 calc(32px + var(--space-3)); min-width: 0; }
+
+.desde-atajos-corregir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.desde-atajos-corregir .input-affix { flex: 0 1 220px; min-width: 0; }
+.desde-atajos-corregir input { width: 100%; }
+.desde-atajos-corregir .button-secondary { min-height: 40px; }
+
+.desde-atajos-elegir { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.desde-atajos-elegir > .select-button { width: 100%; min-width: 0; }
+:root:is([data-material], :not([data-material])) .desde-atajos-elegir > .select-button { min-height: 40px; height: 40px; }
+.desde-atajos-elegir .select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (pointer: coarse) { :root:is([data-material], :not([data-material])) .desde-atajos-elegir > .select-button { min-height: 44px; height: 44px; } }
+@media (max-width: 360px) { .desde-atajos-elegir { grid-template-columns: minmax(0, 1fr); } }
+
+.desde-atajos-nota { color: var(--color-ink-muted); font-size: var(--text-note); }
+.desde-atajos-opcion { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--color-ink-primary); font-size: var(--text-note); }
+.desde-atajos-opcion .toggle { flex: none; }
+.desde-atajos-opcion > .select-button { flex: 0 1 180px; min-width: 0; }
+:root:is([data-material], :not([data-material])) .desde-atajos-opcion > .select-button { min-height: 40px; height: 40px; }
+@media (pointer: coarse) { :root:is([data-material], :not([data-material])) .desde-atajos-opcion > .select-button { min-height: 44px; height: 44px; } }
+
+.desde-atajos-botones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.desde-atajos-botones .button-secondary { min-height: 40px; }
+@media (pointer: coarse) { .desde-atajos-botones .button-secondary, .desde-atajos-corregir .button-secondary { min-height: 44px; } }
+
+/* Ajustes › Cuenta › «Anotar gastos desde el iPhone»: las mismas piezas que
+ * el resto de Cuenta (account-state, account-house, account-note y
+ * panel-actions). Aquí sólo lo propio: el enlace para copiar a mano y
+ * «Más opciones» plegado. */
+.atajos-enlace { width: 100%; font-size: var(--text-note); color: var(--color-ink-muted); }
+.atajos-settings .panel-actions a.button-secondary { display: inline-flex; align-items: center; min-height: var(--kit-touch-target); text-decoration: none; }
+/* «Más opciones» es el mismo plegable de Ajustes › Sincronización
+   (`personal-sync-advanced`); su contenido aquí va en una sola columna. */
+.atajos-guia > div { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.atajos-guia code { font-size: .92em; overflow-wrap: anywhere; }
