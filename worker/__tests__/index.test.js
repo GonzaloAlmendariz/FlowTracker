@@ -52,7 +52,9 @@ describe("worker scheduled cleanup", () => {
     await worker.scheduled({ scheduledTime: 100 * 86_400_000 }, { SYNC_DB: db }, { waitUntil: (p) => esperas.push(p) });
     await Promise.all(esperas);
 
-    expect(db.batch).toHaveBeenCalledTimes(1);
+    // Dos limpiezas aparte, para que una que falle no deje sin hacer la otra.
+    expect(db.batch).toHaveBeenCalledTimes(2);
     expect(statements.some((s) => /DELETE FROM account_sessions/.test(s.sql))).toBe(true);
+    expect(statements.some((s) => /DELETE FROM account_document_copies/.test(s.sql))).toBe(true);
   });
 });

@@ -20,12 +20,13 @@ import { countAttachments } from "../data/attachments";
 import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import { SCHEMA_VERSION } from "../data/model";
+import { backfillDocument } from "../data/migrate";
 import { MENSAJE_ESQUEMA_NUEVO } from "../sync/schemaGate";
 import { CLAVE_DUENO, CambiosSinSubir, FotosSinCopia, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
 import {
-  acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, listSessions, closeSession, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
+  acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, listSessions, listCopies, fetchCopy, closeSession, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
   mensajeParaLaPersona, mergeRemoteIntoLocal, pushRemote, reconcileHouses, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
-  type AccountSession, type AparatoConectado, type DatosInvitacion, type HouseInfo, type Invitacion, type InvitacionPendiente
+  type AccountSession, type AparatoConectado, type CopiaAnterior, type DatosInvitacion, type HouseInfo, type Invitacion, type InvitacionPendiente
 } from "./session";
 
 const RETARDO_SUBIDA = 4_000;
@@ -44,6 +45,19 @@ export interface AccountSnapshot {
   /** Las casas de esta cuenta según el servidor, con quién está en cada una:
    *  lo que Ajustes › Cuenta necesita para quitar a alguien o salir. */
   houses?: HouseInfo[];
+  /** Los perfiles que no caben en la cuenta: siguen aquí, pero sin copia. */
+  sinSubir?: string[];
+}
+
+/** El servidor rechazó ESE documento por su tamaño: los demás sí pueden subir. */
+const esPorTamano = (error: unknown) => ["document-too-large", "request-too-large"].includes((error as { code?: string } | null)?.code ?? "");
+
+/** «"Casa" ya no cabe en tu cuenta. Sigue completo en este aparato…» */
+export function mensajeSinSubir(nombres: string[]): string {
+  const quienes = nombres.map((n) => `"${n}"`);
+  return quienes.length === 1
+    ? `${quienes[0]} ya no cabe en tu cuenta. Sigue completo en este aparato, pero lo nuevo no se guarda en la cuenta. Descarga un respaldo.`
+    : `${quienes.slice(0, -1).join(", ")} y ${quienes.at(-1)} ya no caben en tu cuenta. Siguen completos en este aparato, pero lo nuevo no se guarda en la cuenta. Descarga un respaldo.`;
 }
 
 class AccountController {
@@ -74,6 +88,9 @@ class AccountController {
   private ultimaSubida = "";
   private subidos = new Map<string, number>();
   private revisiones = new Map<string, number>();
+  /* Lo que el servidor rechazó por tamaño, tal como estaba: no se vuelve a
+     mandar hasta que cambie. */
+  private rechazados = new Map<string, number>();
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -141,6 +158,7 @@ class AccountController {
     this.ultimaSubida = "";
     this.subidos.clear();
     this.revisiones.clear();
+    this.rechazados.clear();
     saveSession(sesion);
     this.emit({ phase: "working", email: sesion.email, message: "Trayendo tus datos…" });
     this.escuchar();
@@ -195,6 +213,23 @@ class AccountController {
     const sesion = this.session;
     if (!sesion) throw new Error("Primero entra a tu cuenta.");
     await closeSession(sesion.token, id);
+  }
+
+  /** Cómo estaba un perfil en días anteriores, lo más reciente primero. */
+  async previousCopies(profileId: string): Promise<CopiaAnterior[]> {
+    const sesion = this.session;
+    if (!sesion) return [];
+    return (await listCopies(sesion.token, profileId)).copies ?? [];
+  }
+
+  /** El perfil como estaba en esa copia, listo para `store.restoreActive`. */
+  async previousCopy(profileId: string, dia: string): Promise<ProfileDocument> {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Primero entra a tu cuenta.");
+    const { document } = await fetchCopy(sesion.token, profileId, dia);
+    if ((document?.meta?.schemaVersion ?? 0) > SCHEMA_VERSION) throw new Error(MENSAJE_ESQUEMA_NUEVO);
+    const perfil = store.getSnapshot().registry.profiles.find((p) => p.id === profileId);
+    return backfillDocument(translateSharedIn(document, perfil, "local"), Date.now());
   }
 
   /** Cambia la contraseña y se queda con la sesión nueva que devuelve. */
@@ -269,7 +304,7 @@ class AccountController {
     this.desuscribir = undefined;
     this.session = undefined;
     clearSession();
-    this.emit({ phase: "anonymous", email: undefined, message: undefined, lastSyncedAt: undefined, houses: undefined });
+    this.emit({ phase: "anonymous", email: undefined, message: undefined, lastSyncedAt: undefined, houses: undefined, sinSubir: undefined });
   }
 
   /** Cerrar sesión: sube lo pendiente y, si subió, borra lo de esta cuenta
@@ -432,9 +467,27 @@ class AccountController {
         .filter((entrada): entrada is { perfil: typeof registro.profiles[number]; documento: ProfileDocument } => Boolean(entrada.documento))
         .map(({ perfil, documento }) => ({ profileId: perfil.id, document: translateSharedIn(documento, perfil, "casa"), updatedAt: documento.meta.updatedAt }));
       let pisaba = false;
+      /* Uno que no cabe no detiene a los demás: antes cortaba aquí, y desde ese
+         día no volvía a subir nada de la cuenta. */
+      const sinSubir: string[] = [];
+      let faltaUnoNuevo = false;
       for (const documento of documentos) {
         if (this.subidos.get(documento.profileId) === documento.updatedAt) continue;
-        const respuesta = await pushRemote(sesion.token, { documents: [{ ...documento, baseRevision: this.revisiones.get(documento.profileId) ?? 0 }] });
+        let respuesta: Awaited<ReturnType<typeof pushRemote>> | undefined;
+        if (this.rechazados.get(documento.profileId) !== documento.updatedAt) {
+          try {
+            respuesta = await pushRemote(sesion.token, { documents: [{ ...documento, baseRevision: this.revisiones.get(documento.profileId) ?? 0 }] });
+            this.rechazados.delete(documento.profileId);
+          } catch (error) {
+            if (!esPorTamano(error)) throw error;
+            this.rechazados.set(documento.profileId, documento.updatedAt);
+          }
+        }
+        if (!respuesta) {
+          sinSubir.push(registro.profiles.find((p) => p.id === documento.profileId)?.name ?? "Un perfil");
+          if (!this.revisiones.has(documento.profileId)) faltaUnoNuevo = true;
+          continue;
+        }
         for (const guardado of respuesta.saved) {
           this.revisiones.set(guardado.profileId, guardado.revision);
           this.subidos.set(guardado.profileId, documento.updatedAt);
@@ -443,7 +496,8 @@ class AccountController {
       }
       /* El registro va después de los documentos que nombra, y sólo si cambió. */
       const huella = JSON.stringify(registro);
-      if (huella !== this.ultimaSubida) {
+      // Un registro que nombrara un perfil que nunca subió lo abriría vacío en otro aparato.
+      if (huella !== this.ultimaSubida && !faltaUnoNuevo) {
         await pushRemote(sesion.token, { registry: registro, documents: [] });
         this.ultimaSubida = huella;
       }
@@ -453,7 +507,10 @@ class AccountController {
 
       // El libro de este aparato es ahora de esta cuenta (ver `esDeOtraCuenta`).
       localStorage.setItem(CLAVE_DUENO, sesion.email.trim().toLowerCase());
-      this.emit({ phase: "ready", message: "Tus datos están al día.", lastSyncedAt: Date.now() });
+      /* No es «al día»: cerrar sesión borra lo de este aparato, y sólo lo hace
+         cuando todo subió. */
+      if (sinSubir.length) this.emit({ phase: "error", message: mensajeSinSubir(sinSubir), sinSubir });
+      else this.emit({ phase: "ready", message: "Tus datos están al día.", lastSyncedAt: Date.now(), sinSubir: undefined });
     } catch (error) {
       const mensaje = mensajeParaLaPersona(error, "No se pudo sincronizar. Vuelve a intentarlo en un momento.");
       /* Una sesión caducada no es un error que el usuario pueda arreglar

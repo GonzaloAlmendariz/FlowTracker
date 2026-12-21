@@ -40,7 +40,7 @@ describe("la app de escritorio puede hacer todo lo que ofrece Ajustes › Cuenta
   const pasa = (metodo: string, ruta: string) => (basicas.test(ruta) && metodo !== "DELETE") || policy.allowAccountAction(metodo, ruta);
 
   const llamadas = [...sesion.matchAll(/pedir<[^(]*>\(\s*(["`])(\/.*?)\1(?:,\s*\{([^}]*(?:\{[^}]*\})?[^}]*)\})?/g)].map(([, , ruta, init]) => ({
-    ruta: ruta.replace(/\$\{[^}]*\}/g, "p-1797889001340"),
+    ruta: ruta.replace(/\$\{encodeURIComponent\(dia\)\}/g, "2026-12-20").replace(/\$\{[^}]*\}/g, "p-1797889001340"),
     metodo: /method: "([A-Z]+)"/.exec(init ?? "")?.[1] ?? "GET"
   }));
 
@@ -57,7 +57,7 @@ describe("la app de escritorio puede hacer todo lo que ofrece Ajustes › Cuenta
   it("y nada más: ni otro método, ni otra ruta, ni rutas armadas a mano", () => {
     for (const [metodo, ruta] of [
       ["DELETE", "/data"], ["PUT", "/shares/abc"], ["GET", "/me/delete"], ["DELETE", "/shares/../workspaces"], ["DELETE", "/shares/a/b/c"],
-      ["DELETE", "/shares/a%2Fb"], ["DELETE", "/invitations/"], ["POST", "/sessions/revoke-others?x=1"], ["DELETE", "https://otro.example/"], ["DELETE", undefined]
+      ["DELETE", "/shares/a%2Fb"], ["DELETE", "/copies/abc"], ["GET", "/copies/abc/hoy"], ["DELETE", "/invitations/"], ["POST", "/sessions/revoke-others?x=1"], ["DELETE", "https://otro.example/"], ["DELETE", undefined]
     ] as const) expect(policy.allowAccountAction(metodo, ruta), `${metodo} ${ruta}`).toBe(false);
   });
 });

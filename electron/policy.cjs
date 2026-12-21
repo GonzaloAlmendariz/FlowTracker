@@ -34,6 +34,7 @@ const ID = "[A-Za-z0-9_-]{1,128}";
 const ACCOUNT_ACTIONS = [
   ["POST", /^\/sessions\/revoke-others$/],
   ["GET", /^\/sessions$/],
+  ["GET", new RegExp(`^/copies/${ID}(/\\d{4}-\\d{2}-\\d{2})?$`)],
   ["DELETE", new RegExp(`^/sessions/${ID}$`)],
   ["POST", /^\/me\/delete$/],
   ["DELETE", new RegExp(`^/invitations/${ID}$`)],
