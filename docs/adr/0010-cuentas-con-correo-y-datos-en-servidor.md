@@ -188,3 +188,55 @@ perder, duplicar o descuadrar datos de la casa con uso normal. Lo que cambia:
 
 Despliegue: sin migración de base. El Worker y la app se publican juntos; una
 app vieja con el Worker nuevo sigue funcionando.
+
+## Enmienda 3 — Aparatos conectados, contraseña y respaldos (propuesta, 2026-12-21)
+
+Sale de una revisión de seguridad y respaldo que pidió Gonzalo. La acepta él al
+unir el PR.
+
+- **Aparatos conectados.** Cada sesión guarda el tipo de aparato y el navegador
+  («iPhone, Safari») y cuándo se usó por última vez, con una escritura por hora
+  como mucho. No se guarda la dirección IP ni el lugar. `GET /accounts/sessions`
+  los lista y `DELETE /accounts/sessions/:id` cierra uno; el `id` es el hash
+  guardado, que no sirve para entrar.
+- **La contraseña nueva** se compara con una lista corta de las más repetidas,
+  con series y con el propio correo. Sólo al elegirla: quien ya tenía una fácil
+  sigue entrando.
+- **Comprobar la contraseña desde dentro** (cambiarla o borrar la cuenta) lleva
+  el mismo freno que la entrada, con su propia cuenta de intentos.
+- **La app de escritorio** deja pasar las acciones de la cuenta que llevan un
+  identificador en la ruta. La lista vive en `electron/policy.cjs` y una prueba
+  la compara con las llamadas de `src/account/session.ts`.
+- **El archivo de la pantalla de error** lleva sólo los perfiles, y se restaura
+  con "Restaurar todos los perfiles".
+- **Las fotos de los vouchers** siguen sólo en el aparato. Se bajan y se
+  restauran en Ajustes › Respaldo, y cerrar sesión pregunta antes de borrarlas.
+- **Despliegue:** aplicar `worker/migrations/0007_aparatos_conectados.sql` ANTES
+  de publicar el Worker, que es lo que ya hace `deploy.yml`.
+
+## Enmienda 4 — Perfiles grandes y copias de días anteriores (propuesta, 2026-12-21)
+
+De la misma revisión que la Enmienda 3. La acepta Gonzalo al unir el PR.
+
+- **Perfiles grandes.** Una fila de D1 admite hasta 2 MB. Lo que cabe sigue
+  entero en `account_documents.payload`; lo que no, va en trozos de 600 mil
+  caracteres en `account_document_parts`, atados por `carga`. Nada de lo ya
+  guardado se reescribe: se lee como siempre. El tope por perfil pasa de 900 mil
+  a 3 millones de caracteres, unos 10 mil movimientos; lo pone la memoria del
+  Worker, no la base.
+- **Uno que no cabe no detiene a los demás.** La app sube el resto, avisa en
+  Inicio cuál quedó sin guardar y no deja que cerrar sesión lo borre.
+- **Copias.** Antes del primer cambio de cada día (hora de Lima) el servidor
+  guarda cómo terminó el anterior. Quedan los últimos 7 días, una por semana
+  hasta 35 días, y siempre la más reciente. La limpieza corre con la que ya
+  existía cada noche.
+- **Quién las ve.** El dueño del perfil y quienes están en la casa, cada quien
+  desde el día en que entró. Volver a un día anterior es una edición más de la
+  app: se sincroniza y se puede deshacer. El servidor no restaura nada solo.
+- **Lo que implica.** Algo borrado sigue hasta 35 días en las copias, y en la
+  última si el perfil no vuelve a cambiar. Borrar la cuenta se lleva también las
+  copias y los trozos.
+- **Despliegue:** aplicar `worker/migrations/0008_documentos_grandes_y_copias.sql`
+  ANTES de publicar el Worker. Si hubiera que volver al Worker anterior, un
+  perfil que no quepa en una fila no se podría abrir ahí hasta volver a éste; en
+  la base no se pierde.

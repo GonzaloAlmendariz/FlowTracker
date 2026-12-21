@@ -59,6 +59,10 @@ export default {
      códigos vencidos, y cuentas que nadie confirmó en una semana. */
   async scheduled(event, env, ctx) {
     if (!env.SYNC_DB) return;
-    ctx.waitUntil(new D1RelayStore(env.SYNC_DB).purgeExpired(event.scheduledTime ?? Date.now()));
+    const almacen = new D1RelayStore(env.SYNC_DB);
+    const ahora = event.scheduledTime ?? Date.now();
+    // Por separado: que falle una no puede dejar a la otra sin correr.
+    ctx.waitUntil(almacen.purgeExpired(ahora));
+    ctx.waitUntil(almacen.purgeCopies(ahora));
   }
 };

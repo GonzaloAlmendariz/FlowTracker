@@ -222,8 +222,8 @@ function installAccountBridge() {
       return { status: 403, body: JSON.stringify({ error: { code: "renderer-forbidden", message: "La ventana no está autorizada." } }) };
     }
     const { path: accountPath, method, body, token } = payload ?? {};
-    const conocida = typeof accountPath === "string" && ACCOUNT_PATH.test(accountPath) && (method === "GET" || method === "POST");
-    if (!conocida && !policy.isHouseAccountRequest(method, accountPath)) {
+    const basica = typeof accountPath === "string" && ACCOUNT_PATH.test(accountPath) && (method === "GET" || method === "POST");
+    if (!basica && !policy.allowAccountAction(method, accountPath)) {
       return { status: 400, body: JSON.stringify({ error: { code: "invalid-request", message: "La petición a la cuenta no es válida." } }) };
     }
     if ((body != null && typeof body !== "string") || (token != null && typeof token !== "string")) {

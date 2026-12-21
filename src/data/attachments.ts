@@ -107,6 +107,20 @@ export async function movementsWithAttachments(profileId: string): Promise<Set<s
   }
 }
 
+/** Cuántas fotos hay en este aparato, de todos los perfiles. */
+export async function countAttachments(): Promise<number> {
+  try { return await open().attachments.count(); } catch { return 0; }
+}
+
+export async function allAttachments(): Promise<Attachment[]> {
+  return open().attachments.orderBy("id").toArray();
+}
+
+export async function putAttachments(rows: Attachment[]): Promise<void> {
+  await open().attachments.bulkPut(rows);
+  changed();
+}
+
 export async function removeAttachment(id: string): Promise<void> {
   try {
     await open().attachments.delete(id);

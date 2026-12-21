@@ -45,11 +45,13 @@ import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migra
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
 import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
-import { addDays, addMonths, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
+import { addDays, addMonths, financialMonthKeyOf, isValidISODate, peruDateOf, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
 import { marcarCambios } from "../sync/camposMarcados";
 import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
+import { EMERGENCY_BACKUP_SCHEMA, type EmergencyBackup } from "../data/emergencyBackup";
+import { leerArchivoDeEmergencia } from "../data/emergencyRestore";
 import { absorberCambios, invertirHacia } from "./undoInverse";
 import {
   HOUSEHOLD_ADVANCE_CATEGORY_ID,
@@ -121,6 +123,13 @@ interface CommitOpts {
    *  junto con el activo: un acto de la casa vive en dos libros y volver a
    *  medias rompe el invariante de la caja. */
   undoCompanion?: ProfileDocument;
+}
+
+/** Idéntico a como lo sembró la app: ni un movimiento, ni un ajuste, ni el nombre. */
+function sinEstrenar(profile: Profile, document: ProfileDocument): boolean {
+  const sembrado = freshProfileDocument(profile.createdAt, peruDateOf(profile.createdAt));
+  const sinMeta = (d: ProfileDocument) => JSON.stringify({ ...d, meta: null });
+  return JSON.stringify(profile) === JSON.stringify(sembrado.profile) && sinMeta(document) === sinMeta(sembrado.document);
 }
 
 export class FlowStore {
@@ -680,6 +689,34 @@ export class FlowStore {
       if (document) profiles[profile.id] = document;
     }
     return { schema: FULL_BACKUP_SCHEMA, schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), registry, profiles };
+  }
+
+  /** Cualquiera de los dos archivos con todos los perfiles: el que se exporta en
+   *  Ajustes o el de emergencia que ofrece la pantalla de error. */
+  restoreFile(file: FullBackup | EmergencyBackup): { message: string; partial: boolean } | null {
+    if (file?.schema !== EMERGENCY_BACKUP_SCHEMA) {
+      const backup = file as FullBackup;
+      if (!this.restoreEverything(backup)) return null;
+      const n = backup.registry.profiles.length;
+      return { message: n === 1 ? "Perfil restaurado." : `Restaurados ${n} perfiles con sus enlaces.`, partial: false };
+    }
+    const leido = leerArchivoDeEmergencia(file);
+    if (!leido.ok) { this.reject(leido.error); return null; }
+    /* Un perfil que venía roto no se borra de la lista: sigue como estaba aquí.
+       El que la app siembra al abrir y nadie tocó sí se va: en un aparato nuevo
+       quedaba un «Personal» vacío al lado del restaurado. */
+    const quedan = this.snapshot.registry.profiles.filter((p) => {
+      const documento = leido.profiles[p.id] ? undefined : this.documentOf(p.id);
+      return documento && !sinEstrenar(p, documento);
+    });
+    const registry: Registry = { ...leido.registry, profiles: [...leido.registry.profiles, ...quedan] };
+    const profiles = { ...leido.profiles, ...Object.fromEntries(quedan.map((p) => [p.id, this.documentOf(p.id)!])) };
+    if (!this.restoreEverything({ schema: FULL_BACKUP_SCHEMA, schemaVersion: SCHEMA_VERSION, exportedAt: file.exportedAt, registry, profiles })) return null;
+    const faltas = [
+      leido.apartados ? `${leido.apartados === 1 ? "1 movimiento no se pudo leer" : `${leido.apartados} movimientos no se pudieron leer`}` : "",
+      leido.sinLeer.length ? `no se pudo leer ${leido.sinLeer.map((n) => `"${n}"`).join(", ")}` : ""
+    ].filter(Boolean);
+    return { message: faltas.length ? `Respaldo restaurado, pero ${faltas.join(" y ")}.` : "Respaldo restaurado.", partial: faltas.length > 0 };
   }
 
   // Restoring replaces everything, so it validates everything FIRST and writes nothing
@@ -3014,6 +3051,25 @@ export class FlowStore {
       ? { kind: "blocked" as const, message: `${rechazados.length === 1 ? "1 cambio del teléfono no se pudo aplicar" : `${rechazados.length} cambios del teléfono no se pudieron aplicar`} y quedó fuera: ${rechazados[0]}. Lo demás sí entró.` }
       : undefined;
     return this.commit({ ...local, movements }, { pushUndo: false, remote: true, ...(notice ? { notice } : {}) });
+  }
+
+  /** Volver el perfil abierto a un respaldo en archivo.
+   *
+   *  No es `replaceActive`: lo restaurado se escribe con la marca de AHORA y lo
+   *  creado después del respaldo se borra con lápida. Si no, en una cuenta la
+   *  sincronización —registro a registro, por fecha— volvía a poner lo que se
+   *  quiso deshacer: la app decía «Respaldo restaurado» y a los segundos los
+   *  movimientos desaparecían otra vez. Es la misma regla de
+   *  `restoreEverything` (E2). */
+  restoreActive(document: ProfileDocument): boolean {
+    const activo = this.snapshot.document;
+    /* El archivo de la casa, abierto en el perfil personal, reemplazaría un
+       libro por el otro. Si el perfil del archivo existe aquí, se dice cuál es. */
+    const suyo = document.profileId !== activo.profileId ? this.snapshot.registry.profiles.find((p) => p.id === document.profileId) : undefined;
+    if (suyo) return this.reject(`Ese respaldo es de "${suyo.name}". Abre ese perfil y restáuralo ahí.`, "blocked");
+    const prepared = prepareDocument({ ...document, profileId: activo.profileId }, activo.profileId, this.snapshot.registry);
+    if (prepared.error) return this.reject(prepared.error, "blocked");
+    return this.commit(invertirHacia(activo, prepared.document, now()));
   }
 
   replaceActive(document: ProfileDocument): boolean {

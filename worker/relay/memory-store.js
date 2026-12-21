@@ -1,3 +1,4 @@
+import { copiasQueQuedan, diaDe, inicioDelDia } from "./documents.js";
 import { classifyAgainstDeviceHead } from "./rules.js";
 import { CAPTURE_RETENTION_DAYS } from "./capture.js";
 
@@ -147,7 +148,20 @@ Object.assign(MemoryRelayStore.prototype, {
     this.intentos().set(email, { failures, blockedUntil: failures >= max ? now + blockMs : null });
     return true;
   },
-  async createSession(accountId, session) { this.sesiones().set(session.tokenHash, { accountId, expiresAt: session.expiresAt }); },
+  async createSession(accountId, session) { this.sesiones().set(session.tokenHash, { accountId, createdAt: session.createdAt, expiresAt: session.expiresAt, device: session.device ?? null, lastSeenAt: session.createdAt }); },
+  async touchSession(tokenHash, now, device) {
+    const s = this.sesiones().get(tokenHash);
+    if (s) Object.assign(s, { lastSeenAt: now, device: device ?? s.device });
+  },
+  async sessionsOf(accountId, now) {
+    return [...this.sesiones()].filter(([, s]) => s.accountId === accountId && s.expiresAt > now)
+      .map(([tokenHash, s]) => ({ tokenHash, ...s }))
+      .sort((a, b) => (b.lastSeenAt ?? b.createdAt) - (a.lastSeenAt ?? a.createdAt));
+  },
+  async deleteSessionOf(accountId, tokenHash) {
+    if (this.sesiones().get(tokenHash)?.accountId !== accountId) return false;
+    return this.sesiones().delete(tokenHash);
+  },
   async sessionByHash(tokenHash, now) {
     const s = this.sesiones().get(tokenHash);
     return s && s.expiresAt > now ? { ...s } : null;
@@ -165,12 +179,14 @@ Object.assign(MemoryRelayStore.prototype, {
     for (const [k, v] of this.reposiciones()) if (v.accountId === accountId) this.reposiciones().delete(k);
     this.verificaciones().delete(accountId);
     for (const k of [...this.docs().keys()]) if (k.startsWith(`${accountId}::`)) this.docs().delete(k);
+    for (const k of [...this.copias().keys()]) if (k.startsWith(`${accountId}::`)) this.copias().delete(k);
     this.registros().delete(accountId);
     this._captureKeys?.delete(accountId);
     this._captureItems = (this._captureItems ?? []).filter((i) => i.accountId !== accountId);
     this._shares = this.comparticiones().filter((s) => s.ownerAccountId !== accountId && s.memberAccountId !== accountId);
     for (const [k, v] of this.invitaciones()) if (v.ownerAccountId === accountId) this.invitaciones().delete(k);
     if (cuenta) this.intentos().delete(cuenta.email);
+    this.intentos().delete(`dentro:${accountId}`);
   },
   async deleteSessionsOf(accountId) {
     for (const [hash, s] of this.sesiones()) if (s.accountId === accountId) this.sesiones().delete(hash);
@@ -200,11 +216,25 @@ Object.assign(MemoryRelayStore.prototype, {
     r.usedAt = now;
     return { accountId: r.accountId };
   },
+  copias() { return (this._copies ??= new Map()); },
+  async revisionOf(accountId, profileId) { return this.docs().get(`${accountId}::${profileId}`)?.revision ?? null; },
+  async copiesOf(accountId, profileId) {
+    return [...(this.copias().get(`${accountId}::${profileId}`) ?? [])].map(([dia, c]) => ({ dia, storedAt: c.storedAt })).sort((a, b) => b.dia.localeCompare(a.dia));
+  },
+  async copyOf(accountId, profileId, dia) { return this.copias().get(`${accountId}::${profileId}`)?.get(dia) ?? null; },
+  async purgeCopies(now) {
+    for (const porDia of this.copias().values()) {
+      const quedan = new Set(copiasQueQuedan(porDia.keys(), now));
+      for (const dia of [...porDia.keys()]) if (!quedan.has(dia)) porDia.delete(dia);
+    }
+  },
   async putDocument(accountId, profileId, payload, documentUpdatedAt, now, baseRevision = null) {
     const clave = `${accountId}::${profileId}`;
     const previo = this.docs().get(clave);
     // Mismas reglas que D1 (Y4): CAS por revisión, o «no más viejo» sin ella.
     if (baseRevision != null ? (previo?.revision ?? 0) !== baseRevision : previo && documentUpdatedAt < previo.documentUpdatedAt) return null;
+    const copias = this.copias().get(clave) ?? new Map();
+    if (previo && previo.storedAt < inicioDelDia(now) && !copias.has(diaDe(now))) this.copias().set(clave, copias.set(diaDe(now), { payload: previo.payload, storedAt: previo.storedAt }));
     const revision = (previo?.revision ?? 0) + 1;
     this.docs().set(clave, { profileId, payload, documentUpdatedAt, revision, storedAt: now });
     return revision;
@@ -290,7 +320,14 @@ Object.assign(MemoryRelayStore.prototype, {
     return [...filas.values()];
   },
 
-  async deleteDocument(accountId, profileId) { this.docs().delete(`${accountId}::${profileId}`); },
+  async deleteDocument(accountId, profileId) {
+    this.docs().delete(`${accountId}::${profileId}`);
+    this.copias().delete(`${accountId}::${profileId}`);
+  },
+
+  async shareSince(memberAccountId, profileId) {
+    return this.comparticiones().find((s) => s.memberAccountId === memberAccountId && s.profileId === profileId)?.createdAt ?? null;
+  },
 
   async documentOf(accountId, profileId) {
     return (await this.documents(accountId)).find((d) => d.profileId === profileId) ?? null;
