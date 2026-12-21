@@ -308,7 +308,7 @@ export function normalizarCaptura(body, ahora = Date.now()) {
   body = { ...leido, ...Object.fromEntries(Object.entries(body).filter(([k, v]) => k !== "texto" && v != null && v !== "")) };
   const { monto, moneda: delSimbolo } = leerMonto(body.monto);
   const explicita = body.moneda == null || body.moneda === "" ? null : monedaDe(body.moneda);
-  if (body.moneda != null && body.moneda !== "" && !explicita) throw fallo(400, "invalid-currency", "La moneda debe ser PEN, USD o EUR.");
+  if (body.moneda != null && body.moneda !== "" && !explicita) throw fallo(400, "invalid-currency", "La moneda debe ser soles, dólares o euros (PEN, USD o EUR).");
   const captura = {
     monto,
     moneda: explicita ?? delSimbolo ?? undefined,
