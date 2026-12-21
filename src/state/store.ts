@@ -50,12 +50,12 @@ import type { Minor } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import { mergeDocuments } from "../sync/merge";
 import { invertirHacia } from "./undoInverse";
+import { devolucionesConSuGasto } from "./storeRules";
 import {
   HOUSEHOLD_ADVANCE_CATEGORY_ID,
   HOUSEHOLD_ADVANCE_GROUP_ID,
   accountInUse,
   categoryInUse,
-  devolucionesConSuGasto,
   mergeCategoryDoc,
   dependientesVivos,
   goalBackingIntegrityError,
