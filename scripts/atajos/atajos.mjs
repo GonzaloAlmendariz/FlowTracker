@@ -113,8 +113,10 @@ export function gastoRapido(direccion) {
     accion("gettext", { UUID: base, WFTextActionText: direccion ?? "" }),
     accion("downloadurl", { UUID: lista, WFURL: textoConVariables(salida(base, "Text"), "/categories"), WFHTTPMethod: "GET" }),
     accion("getvalueforkey", { UUID: categorias, WFInput: variable(salida(lista, "Contents of URL")), WFDictionaryKey: "categorias", WFGetDictionaryValueType: "Value" }),
-    accion("choosefromlist", { UUID: elegida, WFInput: variable(salida(categorias, "Dictionary Value")), WFChooseFromListActionPrompt: "¿En qué?" }),
-    accion("ask", { UUID: monto, WFAskActionPrompt: "¿Cuánto?", WFInputType: "Number" }),
+    accion("choosefromlist", { UUID: elegida, WFInput: variable(salida(categorias, "Dictionary Value")), WFChooseFromListActionPrompt: "¿En qué gastaste?" }),
+    /* Con decimales (12.50) y sin negativos: el teclado de números de iOS
+       muestra el punto sólo si se pide. */
+    accion("ask", { UUID: monto, WFAskActionPrompt: "¿Cuánto pagaste?", WFInputType: "Number", WFAskActionAllowsDecimalNumbers: true, WFAskActionAllowsNegativeNumbers: false }),
     accion("downloadurl", {
       UUID: envio,
       WFURL: textoConVariables(salida(base, "Text")),
