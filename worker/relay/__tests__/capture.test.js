@@ -494,6 +494,16 @@ describe("el total del mes", () => {
     expect(totalDelPeriodo(resumen, items, AHORA)?.totales).toEqual({ PEN: 10_500, USD: 300 });
   });
 
+  it("no suma dos veces un gasto que el libro ya tiene y el buzón todavía no limpió", () => {
+    const resumen = leerResumen({ desde: "2026-12-01", hasta: "2026-12-31", diaDeInicio: 1, base: "PEN", gastado: { PEN: 10_500 }, incluidos: ["ya"] });
+    const items = [
+      { id: "ya", payload: JSON.stringify({ monto: "5" }), receivedAt: AHORA },
+      { id: "nuevo", payload: JSON.stringify({ monto: "2" }), receivedAt: AHORA }
+    ];
+    expect(totalDelPeriodo(resumen, items, AHORA)?.totales).toEqual({ PEN: 10_700 });
+    expect(leerResumen({ desde: "2026-12-01", hasta: "2026-12-31", diaDeInicio: 1, base: "PEN", gastado: {}, incluidos: ["../x"] })).toBeNull();
+  });
+
   it("si cambió el mes y la app no se abrió, cuenta sólo lo nuevo", () => {
     const resumen = leerResumen({ desde: "2026-11-01", hasta: "2026-11-30", diaDeInicio: 1, base: "PEN", gastado: { PEN: 999_999 } });
     const items = [{ payload: JSON.stringify({ monto: "4" }), receivedAt: AHORA }];

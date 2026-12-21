@@ -130,6 +130,15 @@ describe("el total del mes del atajo", () => {
     await subirResumenDelMes(doc(), { forzar: true });
     expect(setCaptureSummary).toHaveBeenCalledTimes(1);
 
+    // Al anotar con el total encendido, el resumen nuevo sube antes de sacarlo del buzón.
+    discardCapture.mockReset();
+    const orden: string[] = [];
+    setCaptureSummary.mockImplementationOnce(async () => { orden.push("resumen"); });
+    discardCapture.mockImplementationOnce(async () => { orden.push("buzon"); });
+    expect(await buzon.anotar(doc(), captura({ id: "con-total" }), eleccion())).toBeNull();
+    await vi.waitFor(() => expect(orden).toEqual(["resumen", "buzon"]));
+    expect(setCaptureSummary).toHaveBeenLastCalledWith(expect.objectContaining({ incluidos: expect.arrayContaining(["con-total"]) }));
+
     await cambiarTotalDelMes(doc(), false, true);
     expect(setCaptureTotal).toHaveBeenLastCalledWith(false, undefined);
     setCaptureSummary.mockClear();

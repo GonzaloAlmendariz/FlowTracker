@@ -462,7 +462,7 @@ export function periodoDe(hoy, dia) {
 /** Lo que manda la app, revisado. `null` si no es un resumen. */
 export function leerResumen(valor) {
   if (!valor || typeof valor !== "object" || Array.isArray(valor)) return null;
-  const { desde, hasta, diaDeInicio, base, gastado, zona } = valor;
+  const { desde, hasta, diaDeInicio, base, gastado, zona, incluidos } = valor;
   if (!esFecha(desde) || !esFecha(hasta) || desde > hasta) return null;
   if (!Number.isInteger(diaDeInicio) || diaDeInicio < 1 || diaDeInicio > 31) return null;
   if (!MONEDAS_DEL_TOTAL.has(base)) return null;
@@ -472,7 +472,10 @@ export function leerResumen(valor) {
     if (!MONEDAS_DEL_TOTAL.has(moneda) || !Number.isSafeInteger(minor) || Math.abs(minor) > 1e13) return null;
     montos[moneda] = minor;
   }
-  return { desde, hasta, diaDeInicio, base, gastado: montos, zona: zonaValida(zona) ?? ZONA_POR_DEFECTO };
+  /* Los gastos del buzón que el libro ya cuenta: si alguno sigue pendiente
+     (la limpieza falló), no se suma otra vez. */
+  if (incluidos != null && (!Array.isArray(incluidos) || incluidos.length > CAPTURE_MAX_PENDING || !incluidos.every((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id)))) return null;
+  return { desde, hasta, diaDeInicio, base, gastado: montos, ...(incluidos?.length ? { incluidos } : {}), zona: zonaValida(zona) ?? ZONA_POR_DEFECTO };
 }
 
 const enSoles = (minor, moneda) => {
@@ -488,8 +491,10 @@ export function totalDelPeriodo(summary, items, ahora) {
   let totales = { ...summary.gastado };
   /* El periodo cambió y la app no se abrió desde entonces: lo del libro es del
      periodo anterior. Se cuenta sólo lo que llegó en el nuevo. */
-  if (hoy < desde || hoy > hasta) { ({ desde, hasta } = periodoDe(hoy, summary.diaDeInicio)); totales = {}; }
+  const enElLibro = new Set(summary.incluidos ?? []);
+  if (hoy < desde || hoy > hasta) { ({ desde, hasta } = periodoDe(hoy, summary.diaDeInicio)); totales = {}; enElLibro.clear(); }
   for (const item of items) {
+    if (enElLibro.has(item.id)) continue;
     let captura;
     try { captura = JSON.parse(item.payload); } catch { continue; }
     const fecha = captura.fecha ?? fechaEn(summary.zona, item.receivedAt);
