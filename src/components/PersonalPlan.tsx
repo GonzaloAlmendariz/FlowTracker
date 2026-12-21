@@ -58,8 +58,8 @@ const headline = (plan: CyclePlan, m: (minor: number) => string): { figure: stri
 
 /** `doc` puede venir convertido a soles; `book` es el libro tal como está
  *  guardado, y es el que se edita. */
-export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onNotify }: {
-  doc: ProfileDocument; book?: ProfileDocument; monthKey: string; view: PersonalCycleView | null; onManageFixed: () => void; onNotify?: (message: string) => void;
+export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onManageGroups, onNotify }: {
+  doc: ProfileDocument; book?: ProfileDocument; monthKey: string; view: PersonalCycleView | null; onManageFixed: () => void; onManageGroups?: () => void; onNotify?: (message: string) => void;
 }) {
   const today = todayISO();
   const currency = view?.currency ?? "PEN";
@@ -70,6 +70,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onNo
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [editingRule, setEditingRule] = useState<RecurringRule | null>(null);
+  const [addingRule, setAddingRule] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState<string>();
   const selected = groups.find((group) => group.id === open);
@@ -120,21 +121,29 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onNo
         {current && view && (
           <div className="plan-reparto-source">
             <span className="house-chip">Disponible {m(plan.availableMinor)}</span>
-            <span aria-hidden="true">+</span>
-            <span className="house-chip">Ya gastado {m(plan.spentMinor)}</span>
-            {plan.pendingFixedMinor > 0 && <>
-              <span aria-hidden="true">+</span>
-              <span className="house-chip">Fijos por pagar {m(plan.pendingFixedMinor)}</span>
-            </>}
+            <span className="plan-reparto-sum"><span aria-hidden="true">+</span><span className="house-chip">Ya gastado {m(plan.spentMinor)}</span></span>
+            {plan.pendingFixedMinor > 0 && <span className="plan-reparto-sum"><span aria-hidden="true">+</span><span className="house-chip">Fijos por pagar {m(plan.pendingFixedMinor)}</span></span>}
           </div>
         )}
-        {current && plan.savedMinor > 0 && <p className="plan-reparto-sentence">Sin contar {m(plan.savedMinor)} apartados en tus metas.</p>}
+        {current && (plan.savedMinor > 0 || plan.laterFixedMinor > 0) && (
+          <p className="plan-reparto-sentence">Sin contar {[
+            plan.savedMinor > 0 ? `${m(plan.savedMinor)} apartados en tus metas` : "",
+            plan.laterFixedMinor > 0 ? `${m(plan.laterFixedMinor)} de fijos del próximo ciclo que vencen antes de tu sueldo` : ""
+          ].filter(Boolean).join(" ni ")}.</p>
+        )}
         {current && view && view.shortfallMinor > 0 && <p className="plan-reparto-sentence is-over">Faltan {m(view.shortfallMinor)} para lo que vence hasta el {dayMonthMaybeYear(view.untilDate, today)}.</p>}
       </section>
 
       <section className="house-section" aria-label="Grupos">
         <header className="house-section-head"><h2>Grupos</h2></header>
-        <ul className="house-card house-list plan-groups">
+        {groups.length === 0 && (
+          <div className="house-card house-account-empty">
+            <strong>Aún no tienes grupos</strong>
+            <span>Un grupo junta categorías, como Casa o Comida, para repartir tu plata entre ellas.</span>
+            {onManageGroups && <button type="button" className="button-primary" onClick={onManageGroups}>Crear mis grupos</button>}
+          </div>
+        )}
+        {groups.length > 0 && <ul className="house-card house-list plan-groups">
           {groups.map((group) => {
             const amount = groupAmount(group);
             const left = group.leftMinor;
@@ -159,8 +168,23 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onNo
               </li>
             );
           })}
-        </ul>
+        </ul>}
       </section>
+
+      {/* Sin fijos esta sección desaparecía, y en el teléfono era el único camino para agregar el primero. */}
+      {current && fixed.length === 0 && (
+        <section className="house-section" aria-label="Gastos fijos">
+          <header className="house-section-head"><h2>Gastos fijos</h2><button type="button" className="pill-button" onClick={onManageFixed}>Ver fijos</button></header>
+          <div className="house-card house-account-empty">
+            <strong>Aún no tienes gastos fijos</strong>
+            <span>El alquiler, los recibos o una suscripción: su plata queda separada hasta que los pagues.</span>
+            <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setAddingRule(true)}>Agregar gasto fijo</button>
+          </div>
+        </section>
+      )}
+      <DetailSheet open={addingRule} title="Nuevo gasto fijo" onClose={() => setAddingRule(false)}>
+        {addingRule && <RuleForm doc={book} type="expense" onDone={() => { onNotify?.("Gasto fijo agregado."); setAddingRule(false); }} />}
+      </DetailSheet>
 
       {current && fixed.length > 0 && (
         <section className="house-section" aria-label="Gastos fijos">
@@ -230,7 +254,8 @@ function GroupDetail({ group, currency, daysLeft, onEditGroup, onEditCategory }:
         <div className="house-ring plan-group-ring" style={{ "--ring": color } as React.CSSProperties}>
           <svg viewBox="0 0 36 36" aria-hidden="true">
             <circle cx="18" cy="18" r="15.9" pathLength={100} className="house-ring-track" />
-            <circle cx="18" cy="18" r="15.9" pathLength={100} className="house-ring-value" style={{ stroke: left < 0 ? "var(--color-data-outflow)" : color }} strokeDasharray={`${amount > 0 ? pct(Math.max(0, left), amount) : 0} 100`} />
+            {/* Con 0 la punta redonda dejaba un punto suelto; pasado, el anillo va entero en rojo. */}
+            {amount > 0 && left !== 0 && <circle cx="18" cy="18" r="15.9" pathLength={100} className="house-ring-value" style={{ stroke: left < 0 ? "var(--color-data-outflow)" : color }} strokeDasharray={`${left < 0 ? 100 : pct(left, amount)} 100`} />}
           </svg>
           <div className="house-ring-center"><strong>{amount > 0 ? m(Math.abs(left)) : "—"}</strong><small>{amount === 0 ? "sin asignar" : left < 0 ? "pasado" : "quedan"}</small></div>
         </div>
@@ -304,7 +329,12 @@ const HOUSE_CUOTAS = "color-mix(in srgb, var(--color-data-housing) 55%, var(--co
 /** Lo que queda del sueldo, mes a mes: barras apiladas (casa, cuotas de la
  *  casa, fijos, lo que queda) con la línea del sueldo; cada mes se abre en su
  *  cuenta, cifra por cifra. */
-export function PlanUpcoming({ rows, currency, startDay, onManageFixed }: { rows: UpcomingCycleRow[]; currency: string; startDay: number; onManageFixed?: () => void }) {
+export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
+  rows: UpcomingCycleRow[]; currency: string; startDay: number;
+  /** El libro, para agregar el sueldo aquí mismo cuando falta. */
+  doc?: ProfileDocument; onNotify?: (message: string) => void;
+}) {
+  const [addingSalary, setAddingSalary] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   /* Como «Tu ciclo»: el dibujo mide lo que su caja, así los rótulos tienen el
      mismo tamaño en el Mac y en el iPhone (investigación: con el viewBox fijo
@@ -319,11 +349,16 @@ export function PlanUpcoming({ rows, currency, startDay, onManageFixed }: { rows
   }, []);
   const m = (minor: number) => formatMoney(minor, currency);
   if (rows.length === 0) return (
-    <section className="house-card house-account-empty">
-      <strong>Falta tu sueldo</strong>
-      <span>Con su monto y su día, aquí ves qué queda de cada mes después de lo fijo.</span>
-      {onManageFixed && <button type="button" className="button-primary" onClick={onManageFixed}>Agregar sueldo</button>}
-    </section>
+    <div className="domain-view personal-plan" id="plan-panel" role="tabpanel" aria-label="Plan, próximos">
+      <section className="house-card house-account-empty">
+        <strong>Falta tu sueldo</strong>
+        <span>Con su monto y su día, aquí ves qué queda de cada mes después de lo fijo.</span>
+        {doc && <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setAddingSalary(true)}>Agregar sueldo</button>}
+      </section>
+      <DetailSheet open={addingSalary} title="Tu sueldo" onClose={() => setAddingSalary(false)}>
+        {doc && addingSalary && <RuleForm doc={doc} type="income" initialLabel="Sueldo" onDone={() => { onNotify?.("Sueldo agregado."); setAddingSalary(false); }} />}
+      </DetailSheet>
+    </div>
   );
   const selected = rows.find((row) => row.cycle === open);
   const W = Math.max(280, boxWidth - 6), H = W > 520 ? 240 : 190, L = 32;
@@ -341,6 +376,8 @@ export function PlanUpcoming({ rows, currency, startDay, onManageFixed }: { rows
   for (let value = 0; value <= top; value += step) ticks.push(value);
   const free = (row: UpcomingCycleRow) => row.salaryMinor - row.houseMinor - row.fixedMinor;
   const lowest = Math.min(...rows.map(free));
+  /* Con todos los meses iguales no hay un mes más justo que señalar. */
+  const uneven = rows.some((row) => free(row) !== lowest);
   /* El sueldo puede cambiar de un mes a otro (semanal, o un contrato que
      termina): entonces la raya va por mes y no de lado a lado. */
   const steady = rows.every((row) => row.salaryMinor === salary);
@@ -356,7 +393,7 @@ export function PlanUpcoming({ rows, currency, startDay, onManageFixed }: { rows
   return (
     <div className="domain-view personal-plan" id="plan-panel" role="tabpanel" aria-label="Plan, próximos">
       <section className="house-card">
-        <div className="house-section-head"><h2>Lo que queda de tu sueldo</h2><span className="house-chip">Mínimo {m(lowest)}</span></div>
+        <div className="house-section-head"><h2>Lo que queda de tu sueldo</h2>{uneven && <span className="house-chip">Mínimo {m(lowest)}</span>}</div>
         <div ref={measure} className="personal-chart-box">
         <svg viewBox={`-2 -10 ${W + 6} ${H + 32}`} width={W + 6} height={H + 32} className="personal-chart plan-upcoming-chart" role="img"
           aria-label={rows.map((row) => `${monthName(row.cycle, startDay, "long")}: queda ${m(free(row))}`).join(". ")}>
@@ -387,7 +424,7 @@ export function PlanUpcoming({ rows, currency, startDay, onManageFixed }: { rows
                 })}
                 {q < 0 && <rect x={bx} y={y(row.salaryMinor - q)} width={bw} height={Math.max(0, y(row.salaryMinor) - y(row.salaryMinor - q))} rx={4} className="plan-falta-svg" />}
                 {/* Con barras angostas (teléfono) la cifra no cabe: la dice la tabla de abajo. */}
-                {bw >= 40 && <text x={bx + bw / 2} y={q > 0 ? y(row.salaryMinor - q / 2) + 4 : y(row.houseMinor + row.fixedMinor) - 6} textAnchor="middle" className={`plan-upcoming-value ${q === lowest ? "is-low" : ""} ${q <= 0 ? "is-neg" : ""}`.trim()}>
+                {bw >= 40 && <text x={bx + bw / 2} y={q > 0 ? y(row.salaryMinor - q / 2) + 4 : y(row.houseMinor + row.fixedMinor) - 6} textAnchor="middle" className={`plan-upcoming-value ${uneven && q === lowest ? "is-low" : ""} ${q <= 0 ? "is-neg" : ""}`.trim()}>
                   {Math.round(q / 100).toLocaleString("es-PE")}
                 </text>}
                 <text x={bx + bw / 2} y={H + 16} textAnchor="middle" className="personal-chart-axis">{monthName(row.cycle, startDay)}</text>
@@ -421,11 +458,11 @@ export function PlanUpcoming({ rows, currency, startDay, onManageFixed }: { rows
           return (
             <li key={row.cycle}>
               <button type="button" className="plan-month-row" onClick={() => setOpen(row.cycle)} aria-haspopup="dialog"
-                aria-label={`${monthName(row.cycle, startDay, "long")}: casa ${m(row.houseMinor)}, fijos ${m(row.fixedMinor)}, te queda ${m(q)}`}>
+                aria-label={`${monthName(row.cycle, startDay, "long")}: ${hasHouse ? `casa ${m(row.houseMinor)}, ` : ""}fijos ${m(row.fixedMinor)}, te queda ${m(q)}`}>
                 <b>{monthName(row.cycle, startDay)}</b>
                 {hasHouse && <span className="plan-month-num">{Math.round(row.houseMinor / 100).toLocaleString("es-PE")}</span>}
                 <span className="plan-month-num">{Math.round(row.fixedMinor / 100).toLocaleString("es-PE")}</span>
-                <strong className={`${q === lowest ? "is-low" : ""} ${q < 0 ? "is-neg" : ""}`.trim() || undefined}>{Math.round(q / 100).toLocaleString("es-PE")}</strong>
+                <strong className={`${uneven && q === lowest ? "is-low" : ""} ${q < 0 ? "is-neg" : ""}`.trim() || undefined}>{Math.round(q / 100).toLocaleString("es-PE")}</strong>
                 <span className="plan-month-chev" aria-hidden="true">›</span>
                 {/* Los mismos colores que el gráfico: de un vistazo, qué parte del sueldo se va. */}
                 {/* Si lo comprometido pasa el sueldo, la barra mide lo comprometido y

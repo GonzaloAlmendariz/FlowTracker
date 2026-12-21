@@ -62,7 +62,7 @@ export interface PersonalCycleView {
   /** Los fijos que ya están restados de `availableMinor` y todavía no se pagan.
    *  Plan los necesita aparte: si su grupo ya los tiene asignados, se restarían
    *  dos veces. */
-  pendingFixed: { ruleId: string; amountMinor: Minor }[];
+  pendingFixed: { ruleId: string; amountMinor: Minor; date: string }[];
   currency: string;
 }
 
@@ -201,7 +201,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   // `usd:` es la misma regla, convertida: sale de una cuenta en dólares.
   const pendingFixed = pending.flatMap((event) => {
     const ruleId = /^(?:usd:)?rule:(.+):\d{4}-\d{2}-\d{2}$/.exec(event.id)?.[1];
-    return ruleId ? [{ ruleId, amountMinor: event.amountMinor }] : [];
+    return ruleId ? [{ ruleId, amountMinor: event.amountMinor, date: event.dueOn ?? event.date }] : [];
   });
 
   const days = Math.round((Date.parse(`${range.endDate}T12:00:00`) - Date.parse(`${range.startDate}T12:00:00`)) / 86_400_000) + 1;

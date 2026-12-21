@@ -1254,11 +1254,11 @@ export default function App() {
                   <RecurrencesView doc={doc} type="income" onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                 </div>
               ) : subTab === "metas" ? <><SavingsView doc={doc} shared={householdMembers.length > 0} /><LecturasLink to="metas" onNavigate={navigate} /></>
-                : subTab === "proximos" ? <><PlanUpcoming rows={cycleRows} currency="PEN" startDay={startDayOfMonth} onManageFixed={() => navigate("plan", "fijos")} />
+                : subTab === "proximos" ? <><PlanUpcoming rows={cycleRows} currency="PEN" startDay={startDayOfMonth} doc={doc} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                   {/* El Calendario de Inicio vive aquí desde el 2026-12-12: «qué viene» es una sola pregunta. */}
                   <Overview tab="calendario" calendarEvents={isSharedProfile ? undefined : householdCashEvents.map((event) => ({ date: event.date, label: event.label, kind: "casa" as const, amountMinor: event.amountMinor }))} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />
                   <LecturasLink to="fechas" onNavigate={navigate} /></>
-                : <><PlanCycle doc={spendDoc} book={doc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} onNotify={(message) => setToast({ message, action: deshacerAccion() })} /><LecturasLink to="presupuesto" onNavigate={navigate} /></>
+                : <><PlanCycle doc={spendDoc} book={doc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} onManageGroups={() => navigate("categorias")} onNotify={(message) => setToast({ message, action: deshacerAccion() })} /><LecturasLink to="presupuesto" onNavigate={navigate} /></>
             )}
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold}
               houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <LecturasLink to="patrimonio" onNavigate={navigate} />}</>}

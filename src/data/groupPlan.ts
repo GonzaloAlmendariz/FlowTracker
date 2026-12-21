@@ -91,6 +91,9 @@ export interface CyclePlan {
   savedMinor: Minor;
   spentMinor: Minor;
   pendingFixedMinor: Minor;
+  /** Fijos que vencen antes del sueldo pero ya en el ciclo siguiente: están
+   *  descontados de lo disponible y no ocupan el monto de ningún grupo. */
+  laterFixedMinor: Minor;
   /** Lo que hay para repartir en el ciclo: disponible + gastado + fijos por pagar. */
   baseMinor: Minor;
   /** La suma de los montos que puso él. */
@@ -118,7 +121,14 @@ export const cyclePlan = (doc: ProfileDocument, monthKey: string, view: Personal
   const currentKey = financialMonthKeyOf(today, startDay);
   const moment = monthKey === currentKey ? "current" : monthKey < currentKey ? "past" : "future";
   const ruleOf = new Map(doc.recurringRules.map((rule) => [rule.id, rule]));
-  const pending = moment === "current" ? view?.pendingFixed ?? [] : [];
+  const waiting = moment === "current" ? view?.pendingFixed ?? [] : [];
+  /* El dinero alcanza hasta el sueldo, pero los montos son del ciclo: con el
+     sueldo el 15 y el ciclo del 1 al 31, el alquiler del 5 de noviembre se
+     cobraba al presupuesto de octubre, que ya tenía el suyo pagado. Lo que
+     vence después del ciclo queda separado y no toca a ningún grupo. */
+  const { endDate } = financialMonthRange(monthKey, startDay);
+  const pending = waiting.filter((item) => item.date <= endDate);
+  const laterFixedMinor = waiting.reduce((total, item) => total + (item.date > endDate ? item.amountMinor : 0), 0);
 
   const groups = groupPlan(doc, monthKey, currency, today).map((group): CyclePlanGroup => {
     const ids = new Set(group.categories.map((category) => category.id));
@@ -149,5 +159,5 @@ export const cyclePlan = (doc: ProfileDocument, monthKey: string, view: Personal
   const savedMinor = Math.min(reserved, cash);
   const availableMinor = cash - savedMinor;
   const baseMinor = availableMinor + spentMinor + pendingFixedMinor;
-  return { moment, availableMinor, savedMinor, spentMinor, pendingFixedMinor, baseMinor, assignedMinor: assignedTotal(groups), committedMinor, freeMinor: baseMinor - committedMinor, groups };
+  return { moment, availableMinor, savedMinor, spentMinor, pendingFixedMinor, laterFixedMinor, baseMinor, assignedMinor: assignedTotal(groups), committedMinor, freeMinor: baseMinor - committedMinor, groups };
 };
