@@ -40,6 +40,7 @@ import { PersonalCycleTop, type HomeHouseActions, type SimulateGroup } from "./P
 import { personalCycleView } from "../data/personalCycle";
 import { CardDebtSheet } from "./CardDebtSheet";
 import { CashNowCard, RecentMovesPanel } from "./CashNow";
+import { FirstSteps, useFirstStepsStage } from "./FirstSteps";
 import type { DisplayTx } from "../state/display";
 
 const BASE = "PEN";
@@ -176,6 +177,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   const [explainingDebt, setExplainingDebt] = useState(false);
   const cards = useMemo(() => cardViews(doc), [doc]);
   const accounts = useMemo(() => accountViews(doc), [doc]);
+  const firstSteps = useFirstStepsStage(doc);
   const card = key.startsWith("card:") ? cards.find((c) => c.id === key.slice(5)) : undefined;
   const acct = key.startsWith("account:") ? accounts.find((a) => a.id === key.slice(8)) : undefined;
   const scope: ReadingScope | undefined = card ? { cardId: card.id } : acct ? { accountId: acct.id } : undefined;
@@ -188,12 +190,13 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
      «Puedes gastar S/ 0.00» en un perfil recién creado sería un cero afirmado
      sobre la nada (§V3.16). */
   const outlook = useMemo(() => {
-    if (!outlookEvents) return null;
+    // Sin saldo declarado (primeros pasos) tampoco: partiría de un rojo que nadie dijo.
+    if (!outlookEvents || firstSteps) return null;
     const projected = paydayOutlook(doc, today, BASE, outlookEvents);
     const hasSomething = projected.openingMinor !== 0 || projected.salary != null
       || (projected.beforePayday?.events.length ?? 0) > 0 || (projected.salaryCycle?.events.length ?? 0) > 0;
     return hasSomething ? projected : null;
-  }, [doc, today, outlookEvents]);
+  }, [doc, today, outlookEvents, firstSteps]);
   const cycleView = useMemo(() => (outlook ? personalCycleView(doc, outlook) : null), [doc, outlook]);
   /* Los dos actos que cruzan a la casa desde Inicio, en un solo paso cada uno
      (Gonzalo, 2026-12-12: «los flujos entre perfiles deben ser un solo paso»). */
@@ -301,7 +304,9 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
             «ingresos frente a gastos» viven en Análisis. */}
         {/* Primero cuánto tienes hoy y qué se movió último (Gonzalo,
             2026-12-13, opción A): la proyección responde otra pregunta. */}
-        <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />
+        {firstSteps
+          ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
+          : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />}
         {transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
           onSeeAll={() => onNavigate("movimientos", "todos")} onAdd={() => onAdd("expense")} />}
                 {cycleView && <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
