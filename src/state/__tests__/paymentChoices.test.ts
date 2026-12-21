@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frequentPaymentKeys, paymentChoices } from "../paymentChoices";
+import { frequentPaymentKeys, medioAlGuardar, paymentChoices } from "../paymentChoices";
 import type { Movement } from "../../data/model";
 
 const accounts = [
@@ -37,6 +37,13 @@ describe("la fila de la forma de pago", () => {
 });
 
 describe("dos botones iguales para la misma plata", () => {
+  it("si sólo hay Efectivo y viene elegido, guarda su medio aunque nadie lo toque", () => {
+    const [unica, ...otras] = paymentChoices({ type: "expense", accounts: [accounts[0]!], cards: [], instruments: [{ value: "cash", label: "Efectivo", accountId: "a1" }] });
+    expect(otras).toEqual([]);
+    expect(medioAlGuardar("", unica)).toBe("cash");
+    expect(medioAlGuardar("suelto", unica)).toBe("suelto");
+    expect(medioAlGuardar("", undefined)).toBe("");
+  });
   it("el medio que se llama como su cuenta no se repite, y lo usado cuenta", () => {
     const con = [...instruments, { value: "cash", label: "efectivo", accountId: "a1" }];
     const keys = paymentChoices({ type: "expense", accounts, cards, instruments: con, frequent: ["medio:cash", "medio:yape"] }).map((choice) => choice.key);

@@ -13,7 +13,7 @@ import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
 import { SALIDA_MS, sinMovimiento } from "../lib/salida";
 import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { categoriasALaVista, paymentChoices, type GastoRepetido, type PaymentChoice } from "../state/paymentChoices";
+import { categoriasALaVista, medioAlGuardar, paymentChoices, type GastoRepetido, type PaymentChoice } from "../state/paymentChoices";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -673,6 +673,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   /* Con una sola cuenta y nada más no hay qué elegir: ya está elegida. En el
      libro de la casa sí se toca: ahí la otra respuesta es «lo pagué yo». */
   const unicaForma = choices.length === 1 && choices[0]!.kind === "account" && !paidByMember;
+  // Venir elegida vale lo mismo que tocarla: también trae su medio (Efectivo).
+  const medioElegido = medioAlGuardar(instrumentId, unicaForma && !paymentChosen ? choices[0] : undefined);
   const paymentMissing = paymentRow && !paymentChosen && !unicaForma;
   const selectedPaymentKey = paymentMissing ? ""
     : type === "expense" && paymentMethod === "credit" ? `card:${selectedCardId}:${selectedCardCurrency}`
@@ -828,7 +830,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && !forHousehold && categorySplits.length ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !forHousehold });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: medioElegido || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && !forHousehold && categorySplits.length ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !forHousehold });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -1097,9 +1099,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                   elección como estaba. */}
               <span>Medio de pago <small>opcional</small></span>
               <Select
-                value={instrumentId}
+                value={medioElegido}
                 onChange={(value) => {
                   setInstrumentId(value);
+                  if (unicaForma) setPaymentChosen(true);
                   /* El medio antiguo (una clave suelta) se resolvía aunque aquí se
                      eligiera otro o ninguno: elegir manda sobre él. */
                   setMedium("");
