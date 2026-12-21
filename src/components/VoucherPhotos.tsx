@@ -10,6 +10,12 @@ import { IconExport, IconRestore } from "../visual-kit/icons";
 
 export const cuantasFotos = (n: number) => (n === 1 ? "1 foto" : `${n} fotos`);
 
+export const textoRestauradas = ({ puestas, omitidas }: { puestas: number; omitidas: number }) => {
+  const listas = puestas === 1 ? "1 foto restaurada." : `${puestas} fotos restauradas.`;
+  if (!omitidas) return listas;
+  return `${listas} ${omitidas === 1 ? "1 no se pudo poner; sigue" : `${omitidas} no se pudieron poner; siguen`} en el archivo que descargaste.`;
+};
+
 /** Baja todas las fotos de este aparato en un archivo. Lo usan esta sección y
  *  el aviso de Ajustes › Cuenta antes de cerrar sesión. */
 export async function descargarFotos(): Promise<number> {
@@ -53,7 +59,7 @@ export function VoucherPhotos({ inicial }: { inicial?: number } = {}) {
           <IconExport aria-hidden="true" /> Descargar fotos
         </button>
         <input ref={entrada} className="sr-only" type="file" accept="application/zip,.zip" tabIndex={-1} aria-label="Seleccionar archivo de fotos"
-          onChange={(event) => { const archivo = event.target.files?.[0]; event.target.value = ""; if (archivo) void hacer(async () => { const n = await restaurarFotos(archivo); return n === 1 ? "1 foto restaurada." : `${n} fotos restauradas.`; }); }} />
+          onChange={(event) => { const archivo = event.target.files?.[0]; event.target.value = ""; if (archivo) void hacer(async () => { return textoRestauradas(await restaurarFotos(archivo)); }); }} />
         <button className="button-secondary" type="button" disabled={ocupado} onClick={() => entrada.current?.click()}>
           <IconRestore aria-hidden="true" /> Restaurar fotos
         </button>
