@@ -37,6 +37,22 @@ export interface CapturaDelAtajo {
   fecha?: string;
 }
 
+/** Lo que nadie anota en este tiempo se borra solo del buzón (el servidor lo
+ *  limpia cada día: `CAPTURE_RETENTION_DAYS` en worker/relay/capture.js; una
+ *  prueba los mantiene iguales). */
+export const DIAS_EN_EL_BUZON = 60;
+/** Desde cuántos días antes la fila avisa que se va a borrar. */
+export const AVISAR_BORRADO_DIAS = 15;
+
+/** La fecha (local, AAAA-MM-DD) en que el buzón borra este gasto, si ya está
+ *  cerca; si falta más que `AVISAR_BORRADO_DIAS`, nada. */
+export function seBorraPronto(captura: Pick<CapturaDelAtajo, "receivedAt">, ahora = Date.now()): string | undefined {
+  const borrado = captura.receivedAt + DIAS_EN_EL_BUZON * 86_400_000;
+  if (borrado - ahora > AVISAR_BORRADO_DIAS * 86_400_000) return undefined;
+  const d = new Date(Math.max(borrado, ahora));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 const textoOpcional = (valor: unknown): string | undefined => (typeof valor === "string" && valor.trim() ? valor.trim() : undefined);
 
 /** La frontera: lo que no tenga la forma esperada se deja fuera, sin romper

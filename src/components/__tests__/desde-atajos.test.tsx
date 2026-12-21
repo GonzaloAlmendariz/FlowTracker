@@ -80,6 +80,12 @@ describe("Llegó del iPhone", () => {
     expect(html).not.toMatch(/type="checkbox"|text-button|button-danger/);
   });
 
+  it("avisa cuando un gasto lleva casi dos meses sin anotarse", () => {
+    const viejo = captura({ comercio: "Oxxo", receivedAt: new Date(2026, 9, 25, 9, 0).getTime() });
+    expect(pintar([viejo])).toContain("Si no lo anotas, se borra solo el 24 dic.");
+    expect(pintar([captura({ comercio: "Oxxo" })])).not.toContain("se borra solo");
+  });
+
   it("ofrece recordar la categoría cuando no hay regla para el comercio", () => {
     const html = pintar([captura({ comercio: "Oxxo", categoria: "🚕 Taxi" })]);
     expect(html).toContain("Usar siempre Taxi para &quot;Oxxo&quot;");

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { categoriasParaElAtajo, gastoDesdeCaptura, leerCapturas, posibleRepetido, proponerGasto, type CapturaDelAtajo } from "../captures";
+import { DIAS_EN_EL_BUZON, categoriasParaElAtajo, gastoDesdeCaptura, leerCapturas, posibleRepetido, proponerGasto, seBorraPronto, type CapturaDelAtajo } from "../captures";
+// @ts-expect-error: el Worker es JavaScript sin tipos.
+import { CAPTURE_RETENTION_DAYS } from "../../../worker/relay/capture.js";
 import { validateMovement } from "../validate";
 import type { Category, PaymentInstrument } from "../model";
 import { T0, account, card, emptyDoc, expense } from "./helpers";
@@ -144,5 +146,19 @@ describe("constancias con número de operación", () => {
     expect(posibleRepetido(anotado, c)?.id).toBe("m9");
     // Una operación más corta que empieza igual es otra.
     expect(posibleRepetido(anotado, { ...c, operacion: "0351234", monto: "1" })).toBeUndefined();
+  });
+});
+
+describe("lo que se borra solo del buzón", () => {
+  it("la app y el servidor cuentan los mismos días", () => {
+    expect(DIAS_EN_EL_BUZON).toBe(CAPTURE_RETENTION_DAYS);
+  });
+
+  it("avisa sólo cuando faltan 15 días o menos", () => {
+    const llego = new Date(2026, 9, 1, 12).getTime();
+    expect(seBorraPronto({ receivedAt: llego }, new Date(2026, 10, 1, 12).getTime())).toBeUndefined();
+    expect(seBorraPronto({ receivedAt: llego }, new Date(2026, 10, 20, 12).getTime())).toBe("2026-11-30");
+    // Pasada la fecha (la limpieza aún no corrió), dice hoy.
+    expect(seBorraPronto({ receivedAt: llego }, new Date(2026, 11, 2, 9).getTime())).toBe("2026-12-02");
   });
 });
