@@ -154,6 +154,11 @@ export const categoryReading = (
         r.amount += quota;
         r.fixed += quota;
       }
+      /* La cuota del ciclo pasado también cuenta en la comparación: sin ella,
+         cada ciclo con cuota parecía gastar más que el anterior. */
+      if (index >= 1 && index <= m.householdSpread.count && windows.daysElapsed > 0) {
+        row(m.categoryId).previous += splitMinor(m.amountMinor, m.householdSpread.count)[index - 1] * (m.refundOf ? -1 : 1);
+      }
       continue;
     }
     const current = isWithinRange(m.date, cycle);
