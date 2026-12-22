@@ -197,6 +197,8 @@ cd .claude/skills/create-app-identity && node ../../scripts/validate-identity.mj
   `create-app-identity` still encodes + human-approves geometry token values.
 - Data stores **semantic keys** (`colorRole`/`iconKey`), never raw hex — a rebrand must not
   rewrite stored data.
+- Factory categories live in `src/data/categorySeeds.ts` and only seed NEW profiles; an existing book is never
+  rewritten — people opt in through Categorías › "Categorías sugeridas". `seededBefore20261222` is frozen on purpose.
 - No new runtime dependencies without cause (the design system is dependency-free CSS/JS).
 - Privacy: **two paths, two trust models, and the difference is deliberate.** Device-to-device
   sync (ADR-0005/0006) is E2E-encrypted and the relay never sees plaintext. An **account**

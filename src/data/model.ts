@@ -11,6 +11,7 @@
 
 import { toMinor, type Minor } from "./money";
 import { addDays, addMonths } from "./dates";
+import { seedCategories, seedCategoryGroups, seedHouseholdCategories, seedHouseholdCategoryGroups } from "./categorySeeds";
 
 export const SCHEMA_VERSION = 3 as const;
 
@@ -944,71 +945,7 @@ export const defaultPreferences = (now: number): Preferences => ({
   updatedAt: now
 });
 
-/* Los macrogrupos de una PERSONA, después de que la casa se llevara lo suyo.
- *
- * «Esenciales / Estilo de vida / Finanzas» describía a alguien que paga su
- * propia vivienda y sus propios recibos. Desde que eso lo paga la casa, media
- * taxonomía quedaba vacía y «Alimentación» ya sólo significaba comer fuera.
- * Estos cuatro agrupan por lo que la plata HACE por ti, que es lo que queda
- * cuando lo compartido se va a otro libro. */
-export const seedCategoryGroups = (now: number): CategoryGroup[] => [
-  { id: "pg-yo", name: "Yo", colorRole: "health", emoji: "🧍", sortOrder: 0, updatedAt: now },
-  { id: "pg-moverme", name: "Moverme", colorRole: "transport", emoji: "🚌", sortOrder: 1, updatedAt: now },
-  { id: "pg-disfrutar", name: "Disfrutar", colorRole: "leisure", emoji: "🎉", sortOrder: 2, updatedAt: now },
-  { id: "pg-plata", name: "Mi dinero", colorRole: "savings", emoji: "💳", sortOrder: 3, updatedAt: now }
-];
-
-/* Los macrogrupos DE LA CASA, con los nombres que le puso su dueño el
- * 2026-09-20, salvo el de su gata: una casa ajena nacía con "Comida de
- * Antonia" (2026-12-21). La suya, ya creada, conserva los suyos. Propios y no heredados: una casa no tiene «Estilo de vida» ni
- * «Finanzas», y heredarlos dejaba dos cajones vacíos para siempre.
- *
- * Ids con prefijo `hg-`/`h-` a propósito: hasta hoy los dos libros nacían con
- * los MISMOS ids semilla (`housing`, `food`, `g-essentials`…), y esa
- * coincidencia enmascaró durante meses que el diálogo ofrecía categorías de la
- * casa con macrogrupos del libro personal. Compartir ids entre libros no es una
- * comodidad: es un fallo esperando a que alguien renombre algo. */
-export const seedHouseholdCategoryGroups = (now: number): CategoryGroup[] => [
-  { id: "hg-vivienda", name: "Vivienda y servicios", colorRole: "housing", emoji: "🏠", sortOrder: 0, updatedAt: now },
-  { id: "hg-alimentacion", name: "Alimentación", colorRole: "food", emoji: "🍽️", sortOrder: 1, updatedAt: now },
-  { id: "hg-aseo", name: "Aseo y limpieza", colorRole: "services", emoji: "🧽", sortOrder: 2, updatedAt: now },
-  { id: "hg-mascotas", name: "Mascotas", colorRole: "other", emoji: "🐈", sortOrder: 3, updatedAt: now }
-];
-
-// What a shared home actually spends on. Deliberately shorter than the personal set and
-// without its personal corners (Salud, Educación, Transporte belong to a person, not to
-// a house), and every one of them stays editable like any other category.
-export const seedHouseholdCategories = (now: number): Category[] => [
-  { id: "h-alquiler", name: "Alquiler", groupId: "hg-vivienda", colorRole: "housing", iconKey: "housing", emoji: "🏠", sortOrder: 0, updatedAt: now },
-  { id: "h-servicios", name: "Luz, agua e internet", groupId: "hg-vivienda", colorRole: "services", iconKey: "services", emoji: "🧾", sortOrder: 1, updatedAt: now },
-  { id: "h-mercado", name: "Mercado", groupId: "hg-alimentacion", colorRole: "food", iconKey: "food", emoji: "🥕", sortOrder: 2, updatedAt: now },
-  { id: "h-despensa", name: "Despensa", groupId: "hg-alimentacion", colorRole: "food", iconKey: "food", emoji: "🍽️", sortOrder: 3, updatedAt: now },
-  { id: "h-limpieza", name: "Limpieza", groupId: "hg-aseo", colorRole: "services", iconKey: "services", emoji: "🧽", sortOrder: 4, updatedAt: now },
-  { id: "h-aseo", name: "Aseo personal", groupId: "hg-aseo", colorRole: "health", iconKey: "health", emoji: "🧴", sortOrder: 5, updatedAt: now },
-  { id: "h-mascota", name: "Comida de la mascota", groupId: "hg-mascotas", colorRole: "other", iconKey: "other", emoji: "🐈", sortOrder: 6, updatedAt: now },
-  { id: "h-veterinario", name: "Veterinario", groupId: "hg-mascotas", colorRole: "health", iconKey: "health", emoji: "🩺", sortOrder: 7, updatedAt: now }
-];
-
-/* Los ids se conservan aunque el nombre y el grupo cambien: lo guardado es una
- * clave semántica y renombrar NUNCA debe reescribir un movimiento histórico.
- * «Alimentación» pasa a «Comer fuera» porque eso es lo que de verdad significa
- * desde que la comida de la casa vive en el otro libro; el id sigue siendo
- * `food` y todo lo registrado antes sigue resolviendo.
- *
- * Nacen SIN presupuesto (2026-12-21): los montos de ejemplo sumaban S/ 2,660
- * al mes y la app decía "te queda" sobre un plan que nadie había puesto. Quien
- * ya tiene su perfil conserva los suyos: esto sólo cambia el perfil nuevo. */
-export const seedCategories = (now: number): Category[] => [
-  { id: "health", name: "Salud", groupId: "pg-yo", colorRole: "health", iconKey: "health", emoji: "❤️", sortOrder: 0, updatedAt: now },
-  { id: "care", name: "Ropa y cuidado", groupId: "pg-yo", colorRole: "other", iconKey: "other", emoji: "👕", sortOrder: 1, updatedAt: now },
-  { id: "education", name: "Educación", groupId: "pg-yo", colorRole: "education", iconKey: "education", emoji: "📚", sortOrder: 2, updatedAt: now },
-  { id: "transport", name: "Transporte", groupId: "pg-moverme", colorRole: "transport", iconKey: "transport", emoji: "🚌", sortOrder: 3, updatedAt: now },
-  { id: "food", name: "Comer fuera", groupId: "pg-disfrutar", colorRole: "food", iconKey: "food", emoji: "🍽️", sortOrder: 4, updatedAt: now },
-  { id: "leisure", name: "Salidas", groupId: "pg-disfrutar", colorRole: "leisure", iconKey: "leisure", emoji: "🎉", sortOrder: 5, updatedAt: now },
-  { id: "subscriptions", name: "Suscripciones", groupId: "pg-disfrutar", colorRole: "services", iconKey: "services", emoji: "📺", sortOrder: 6, updatedAt: now },
-  { id: "fees", name: "Deudas y comisiones", groupId: "pg-plata", colorRole: "debt", iconKey: "card", emoji: "💳", sortOrder: 7, updatedAt: now },
-  { id: "other", name: "Otros", groupId: "pg-plata", colorRole: "other", iconKey: "other", emoji: "📦", sortOrder: 8, updatedAt: now }
-];
+/* Las categorías y los grupos de fábrica viven en `categorySeeds.ts`. */
 
 export const seedIncomeSources = (now: number): IncomeSource[] => [
   { id: "src-salary", name: "Sueldo", colorRole: "income", iconKey: "income", emoji: "💼", updatedAt: now },
