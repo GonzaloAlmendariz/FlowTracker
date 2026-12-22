@@ -1243,8 +1243,9 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
 }
 
 /** Lo que cada uno pagó y todavía no se le descuenta: pasado su día de depósito,
- *  lo de después; antes de ese día, lo que lleva. */
-const porDescontar = (row: HouseCycle["members"][number], today: string) => (row.dueOn && row.dueOn < today ? row.nextCreditMinor : row.advancedMinor);
+ *  lo de después; antes de ese día, lo que lleva menos lo que la casa ya le
+ *  devolvió. */
+const porDescontar = (row: HouseCycle["members"][number], today: string) => (row.dueOn && row.dueOn < today ? row.nextCreditMinor : Math.max(0, row.advancedMinor - row.returnedMinor));
 
 /* La caja, abierta (Gonzalo, 2026-09-26: «no sé si soy yo pero no entiendo
  * esto»). La hoja genérica de una cuenta mostraba cada gasto dos veces —la
