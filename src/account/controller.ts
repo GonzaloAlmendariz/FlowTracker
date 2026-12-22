@@ -15,10 +15,11 @@
  */
 
 import { store } from "../state/useStore";
-import { conMarcasAcotadas, contenidoCompartido, mergeRegistries } from "../sync/merge";
+import { contenidoCompartido, mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import { avisoDeLaCasa } from "../sync/household/avisos";
+import { conMarcasAcotadas } from "../sync/merge";
 import { SCHEMA_VERSION } from "../data/model";
 import { MENSAJE_ESQUEMA_NUEVO } from "../sync/schemaGate";
 import { CLAVE_DUENO, CambiosSinSubir, CasaSoloAqui, SalirSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
@@ -285,7 +286,8 @@ class AccountController {
   /** Cerrar sesión: sube lo pendiente y, si subió, borra lo de esta cuenta
    *  en este aparato (Gonzalo: «estoy de acuerdo con tu propuesta de borrar
    *  al salir»). Si no pudo subir —sin red, un error— NO borra y lo dice con
-   *  `CambiosSinSubir`; `force` borra igual. */
+   *  `CambiosSinSubir`; `force` borra igual, pero no responde por una casa que
+   *  sólo está aquí (`CasaSoloAqui`): eso lo dice `borrarCasas`. */
   async logout({ force = false, borrarCasas = false }: { force?: boolean; borrarCasas?: boolean } = {}): Promise<void> {
     const sesion = this.session;
     if (sesion) {
@@ -296,7 +298,7 @@ class AccountController {
       /* Después de sincronizar, no antes: es ahí donde este aparato se entera de
          que ya no forma parte de una casa. */
       const sueltas = store.getSnapshot().registry.profiles.filter((perfil) => perfil.detachedAt != null);
-      if (!force && !borrarCasas && sueltas.length) throw new CasaSoloAqui(sueltas.map((perfil) => perfil.name.trim() || "la casa"));
+      if (!borrarCasas && sueltas.length) throw new CasaSoloAqui(sueltas.map((perfil) => perfil.name.trim() || "la casa"));
       if (!force && !alDia) throw new CambiosSinSubir();
     }
     this.soltarSesion();
