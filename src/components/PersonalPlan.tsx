@@ -22,6 +22,7 @@ import { DetailSheet } from "./TaskPrimitives";
 import { FieldError } from "./FormFeedback";
 import { Cifra } from "./Cifra";
 import { RuleForm } from "./Recurrences";
+import { FirstBalancesForm, useFirstStepsStage } from "./FirstSteps";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
@@ -72,6 +73,9 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
   const [editing, setEditing] = useState<Editing | null>(null);
   const [editingRule, setEditingRule] = useState<RecurringRule | null>(null);
   const [addingRule, setAddingRule] = useState(false);
+  /* Sin un saldo anotado, «S/ 0.00 para repartir» es un cero que nadie dijo. */
+  const unanswered = useFirstStepsStage(book) != null && current && plan.assignedMinor === 0 && plan.baseMinor <= 0;
+  const [declaring, setDeclaring] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState<string>();
   const selected = groups.find((group) => group.id === open);
@@ -94,7 +98,15 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
 
   return (
     <div className="domain-view personal-plan" id="plan-panel" role="tabpanel" aria-label="Plan, este ciclo">
-      <section className="house-card plan-reparto-head">
+      {unanswered ? (
+        <section className="house-card plan-reparto-head plan-first">
+          <div className="plan-first-copy">
+            <h2>Tu plan empieza en cero</h2>
+            <span>Anota de cuánto dispones y repártelo entre tus grupos.</span>
+          </div>
+          <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setDeclaring(true)}>Anotar de cuánto dispongo</button>
+        </section>
+      ) : <section className="house-card plan-reparto-head">
         <div className="plan-reparto-top">
           <div className={`plan-reparto-headline ${head.tone}`.trim()}>
             <strong><Cifra texto={head.figure} /></strong>
@@ -119,7 +131,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
             ))}
           </span>
         )}
-        {current && view && (
+        {current && view && (plan.spentMinor !== 0 || plan.pendingFixedMinor > 0) && (
           <div className="plan-reparto-source">
             <span className="house-chip">Disponible {m(plan.availableMinor)}</span>
             <span className="plan-reparto-sum"><span aria-hidden="true">+</span><span className="house-chip">Ya gastado {m(plan.spentMinor)}</span></span>
@@ -133,7 +145,10 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
           ].filter(Boolean).join(" ni ")}.</p>
         )}
         {current && view && view.shortfallMinor > 0 && <p className="plan-reparto-sentence is-over">Faltan {m(view.shortfallMinor)} para lo que vence hasta el {dayMonthMaybeYear(view.untilDate, today)}.</p>}
-      </section>
+      </section>}
+      <DetailSheet open={declaring} title="¿De cuánto dinero dispones hoy?" onClose={() => setDeclaring(false)}>
+        {declaring && <FirstBalancesForm doc={book} onLater={() => setDeclaring(false)} onSaved={() => { onNotify?.("Saldo anotado."); setDeclaring(false); }} />}
+      </DetailSheet>
 
       <section className="house-section" aria-label="Grupos">
         <header className="house-section-head"><h2>Grupos</h2></header>
