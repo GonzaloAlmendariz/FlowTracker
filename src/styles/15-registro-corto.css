@@ -86,4 +86,3 @@
 .movement-dialog .payment-choice > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 :root:is([data-material], :not([data-material])) .movement-dialog .payment-choices.is-error .payment-choice { border-color: var(--color-status-danger); }
 @media (pointer: coarse) { :root:is([data-material], :not([data-material])) .movement-dialog .payment-choice { min-height: 44px; } }
-

@@ -70,7 +70,6 @@
 .device-notice.is-enlace { display: grid; grid-template-columns: var(--space-7) minmax(0, 1fr) auto; align-items: center; }
 .device-notice.is-enlace .device-notice-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .device-notice.is-enlace button { width: 100%; justify-content: center; white-space: nowrap; }
-:root[data-material] .device-notice.is-enlace .button-secondary:not(:hover) { border-color: var(--color-line-strong); }
 @media (max-width: 760px) {
   .device-notice.is-enlace { align-items: start; }
   .device-notice.is-enlace .device-notice-actions { grid-column: 1 / -1; }
