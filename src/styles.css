@@ -42,8 +42,11 @@
 @import "./styles/28-aparatos-y-fotos.css";
 @import "./styles/28-cuotas-y-devoluciones.css";
 @import "./styles/28-pago-minimo.css";
+@import "./styles/28-perfiles-y-apertura.css";
 @import "./styles/29-dias-anteriores.css";
 @import "./styles/29-enlace-iphone.css";
 @import "./styles/29-deudas.css";
 @import "./styles/27-estado-del-banco.css";
 @import "./styles/30-atajos-iphone.css";
+@import "./styles/30-inicio-movimientos-analisis.css";
+@import "./styles/27-casa-y-perfiles.css";

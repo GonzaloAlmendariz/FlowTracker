@@ -180,7 +180,8 @@ propia lista) y que Inicio, Movimientos y Análisis no lleven casillas del
 navegador ni botones con aspecto de enlace.
 
 **Revisiones con la app abierta** (`npm run dev`): `qa:kit`, `qa:house`,
-`qa:vidrio`, `qa:sin-franjas`, `qa:contrast`, `qa:a11y`, `qa:centrado`,
+`qa:vidrio`, `qa:sin-franjas`, `qa:contrast`, `qa:a11y`, `qa:centrado`, `qa:filas` (las tarjetas de una
+misma fila miden lo mismo, de 820 a 2560 px),
 `qa:phone` y `qa:censo`, que compara capturas de 23 rutas en escritorio,
 teléfono y modo oscuro contra una base.
 

@@ -240,8 +240,8 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
           onSetAvatar={(profileId, avatar) => store.setProfileAvatar(profileId, avatar)}
           onInvite={cuentaActiva ? (datos) => account.invite(datos) : undefined}
         />
-        <section className="paper-section route-surface settings-section">
-          <SectionHeading eyebrow="PERFIL" title="Reglas del perfil" />
+        <section className="paper-section route-surface settings-section profile-rules">
+          <SectionHeading eyebrow="PERFIL ABIERTO" title={`Reglas de ${profiles.find((profile) => profile.id === activeProfileId)?.name ?? "este perfil"}`} />
           <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano"><span className="setting-value">PEN</span></SettingRow>
           <ExchangeRateRow rate={manualFxRate} onChange={setManualFxRate} />
           {currencies.length > 1 && (
