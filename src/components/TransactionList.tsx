@@ -173,7 +173,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         const actionable = canEdit || canDelete || selecting || commentable;
         const selected = selectedIds?.has(transaction.id) ?? false;
         const positiveAmount = transaction.type === "income" || transaction.refund;
-        const paymentPrefix = transaction.paymentMethod === "credit" ? "Crédito · " : transaction.type === "income" ? "→ " : "";
+        const paymentPrefix = transaction.paymentMethod === "credit" ? "Crédito · " : "";
         const distinctMedium = transaction.mediumLabel && transaction.mediumLabel !== transaction.paymentLabel ? transaction.mediumLabel : undefined;
         return (
           <Fragment key={transaction.id}>

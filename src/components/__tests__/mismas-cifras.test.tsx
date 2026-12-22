@@ -75,7 +75,7 @@ describe("el gasto del ciclo es uno solo en toda la app", () => {
   it("Inicio dice esa misma cifra y cuánto de ella fue para la casa", async () => {
     const html = await render(h(Home, { lens: "gasto", scopeKey: "all", hideRecent: true, doc, monthKey: MES, transactions: cycle, categories, onNavigate: noop, onEdit: noop, onDelete: () => true, onAdd: noop }));
     expect(html).toContain("2,970.50");
-    expect(html).toMatch(/Lo tuyo S\/ 2,100\.00/);
+    expect(html).toMatch(/Gasto personal S\/ 2,100\.00/);
     expect(html).toMatch(/Para la casa S\/ 870\.50/);
   });
 
@@ -111,8 +111,8 @@ describe("el informe del mes", () => {
     expect(html).toContain("Total S/ 2,970.50");
   });
   it("con el ciclo a medias compara con el anterior hasta el mismo día, y lo dice", async () => {
-    expect(await render(h(Report, { month: MES }))).toContain("frente a lo que iba al 21 nov.");
-    expect(await render(h(Report, { month: "2026-11" }))).toContain("frente a octubre");
+    expect(await render(h(Report, { month: MES }))).toContain("respecto al 21 nov.");
+    expect(await render(h(Report, { month: "2026-11" }))).toContain("respecto a octubre");
   });
 });
 

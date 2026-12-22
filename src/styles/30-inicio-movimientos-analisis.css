@@ -232,8 +232,8 @@ button.movement-breakdown-row { cursor: pointer; }
    grupo» reparte sus filas en todo el alto de la columna vecina. */
 @media (min-width: 761px) {
   :root:is([data-material], :not([data-material])) .home-summary :is(.cash-now-recent, .home-task-categories, .home-task-payments) > .panel-body.panel-body { padding-inline: var(--space-5); }
-  .home-groups.home-groups { padding-inline: 0; }
 }
+.home-groups.home-groups { padding-inline: 0; }
 @media (min-width: 1180px) {
   :root:is([data-material], :not([data-material])) .home-summary .home-task-grid.home-task-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
   .home-summary .home-task-categories { display: flex; flex-direction: column; }
@@ -286,3 +286,33 @@ button.movement-breakdown-row { cursor: pointer; }
   .transaction-list.is-table .transaction-row:not(.selectable, .is-openable) .tx-comments { position: relative; z-index: 2; }
   .transaction-list.is-table .pay-badge.tx-comments.is-empty { display: inline; }
 }
+
+/* Análisis en una ventana alta: el sobrante queda al pie, no repartido entre
+   el título, la nota y las filas de tarjetas. */
+.analysis-stack, .readings, .readings-group { align-content: start; }
+
+/* Una lectura que ocupa la fila entera no tiene vecina con quien igualarse:
+   crece hasta mostrar su nota y su botón. */
+@media (min-width: 1100px) {
+  :root:is([data-material], :not([data-material])) .readings-grid > .reading-panel.reading-wide { height: auto; min-height: var(--lectura-alto); }
+}
+
+/* Últimos movimientos: cada fila en dos líneas, en cualquier ancho, para que
+   las cinco entren completas. */
+@media (min-width: 761px) {
+  .transaction-list.is-short .transaction-copy.transaction-copy > .tx-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* Con el dedo las cápsulas del filtro son más altas: las filas ceden esos
+   píxeles y la quinta entra completa. Siguen midiendo más de 44 px. */
+@media (min-width: 1180px) and (pointer: coarse) {
+  :root .cash-now-recent .transaction-list.is-short .transaction-row.transaction-row.transaction-row { min-height: 0; padding-block: var(--space-1); }
+}
+
+.debt-band.debt-band > .ref-line { font-size: var(--text-foot); }
+
+/* Inicio: la misma separación entre todas las tarjetas, y en oscuro las que se
+   tocan enteras (gasto, deuda) llevan el mismo borde que las demás. */
+:root:is([data-material], :not([data-material])) .home-summary .home-task-grid.home-task-grid { gap: var(--space-4); margin-top: 0; }
+:root[data-material][data-material][data-theme="dark"] .home-summary :is(.task-block, .debt-band) { border-color: transparent; box-shadow: var(--contenido-anillo), 0 1px 2px rgb(0 0 0 / 0.3); }
+:root[data-theme="dark"] .savings-room-fit.is-ok small { color: var(--color-data-income); }
