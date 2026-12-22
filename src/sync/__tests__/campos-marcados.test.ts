@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { conCambios, fundirRegistro, marcaDeCampo, marcarRegistro, traerCambios } from "../camposMarcados";
+import { invertirHacia } from "../../state/undoInverse";
 import { better, mergeById, mergeDocuments } from "../merge";
 import { seedHouseholdDocument, type Account, type ExpenseMovement, type ProfileDocument, type RecurringRule } from "../../data/model";
 
@@ -94,5 +95,42 @@ describe("lo que cada uno hizo bien y junto no cuadra", () => {
     const devolucion = (id: string, createdAt: number): ExpenseMovement => ({ ...base, id, refundOf: "gasto", amountMinor: 1_000, createdAt, updatedAt: createdAt });
     const doc = ambos(casa({ movements: [gasto, devolucion("d1", 5)] }), casa({ movements: [gasto, devolucion("d2", 6)] }));
     expect(doc.movements.filter((m) => m.deletedAt == null).map((m) => m.id).sort()).toEqual(["d1", "gasto"]);
+  });
+});
+
+/* Un gasto con id propio (un fijo, uno del iPhone) anotado por separado en dos
+   aparatos: mismo id, distinto `createdAt`. */
+describe("el mismo gasto anotado por separado en dos aparatos", () => {
+  const a: ExpenseMovement = { ...base, createdAt: 100, updatedAt: 100 };
+  const b: ExpenseMovement = { ...base, createdAt: 200, updatedAt: 200 };
+
+  it("borrarlo después de juntarlo lo borra para todos, aunque vuelva un aparato atrasado", () => {
+    const borrado = editar({ deletedAt: 300 }, 300, fundir(a, b));
+    for (const atrasado of [a, b]) {
+      expect(fundir(borrado, atrasado).deletedAt).toBe(300);
+      expect(fundir(atrasado, borrado)).toEqual(fundir(borrado, atrasado));
+    }
+    expect(fundir(fundir(borrado, a), b).deletedAt).toBe(300);
+  });
+
+  it("borrar o deshacer el mío sin saber del otro no borra el otro", () => {
+    const deshecho = editar({ deletedAt: 300 }, 300, a);
+    expect(fundir(deshecho, b).deletedAt).toBeUndefined();
+    expect(fundir(b, deshecho)).toEqual(fundir(deshecho, b));
+  });
+
+  it("deshacer el mío después de juntarlos no alcanza a la copia del otro", () => {
+    const vacio = seedHouseholdDocument("p", 1, "2026-12-01");
+    const junto = { ...vacio, movements: [fundir(a, b)] } as ProfileDocument;
+    const deshecho = invertirHacia(junto, { ...vacio, movements: [] } as ProfileDocument, 300).movements[0] as ExpenseMovement;
+    expect(deshecho.deletedAt).toBe(300);
+    expect(fundir(deshecho, a).deletedAt).toBeUndefined();
+  });
+
+  it("juntar otra vez lo ya junto no cambia nada", () => {
+    const junto = fundir(a, b);
+    expect(fundir(junto, a)).toEqual(junto);
+    expect(fundir(b, junto)).toEqual(junto);
+    expect(fundir({ ...base }, { ...base, note: "x" }).bornAt).toBeUndefined();
   });
 });

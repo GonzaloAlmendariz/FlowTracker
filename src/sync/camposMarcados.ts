@@ -37,7 +37,7 @@ const POR_CAMPO: ReadonlySet<string> = new Set<SyncArrayKey>([
   "movements", "accounts", "categories", "categoryGroups", "recurringRules", "householdPlan", "householdAgreements"
 ]);
 
-const SIN_CAMPO = new Set(["id", "updatedAt", "createdAt", "fieldUpdatedAt"]);
+const SIN_CAMPO = new Set(["id", "updatedAt", "createdAt", "fieldUpdatedAt", "bornAt"]);
 /* Cambiar qué ES un registro (de gasto a ingreso) lo cambia entero. */
 const IDENTIDAD = ["kind", "type"];
 
@@ -80,6 +80,18 @@ function sinMarcas<T extends Versioned>(registro: T): T {
   return resto as T;
 }
 
+const sinCopias = <T extends Versioned>(registro: T): T => {
+  if (registro.bornAt === undefined) return registro;
+  const { bornAt: _copias, ...resto } = registro;
+  return resto as T;
+};
+
+/** Cuándo nació cada copia que este registro ya juntó, incluida la suya. */
+const copiasDe = (registro: Versioned): number[] => {
+  const nacio = suelto(registro).createdAt;
+  return [...(typeof nacio === "number" ? [nacio] : []), ...(registro.bornAt ?? [])];
+};
+
 /** Cambia campos de un registro dejando su marca. Para lo que escribe la propia
  *  fusión: con el mismo `t` en los dos aparatos, los dos escriben lo mismo. */
 export const conCambios = <T extends Versioned>(registro: T, cambios: Partial<T>, t: number): T =>
@@ -102,7 +114,7 @@ export function marcarColeccion<T extends Versioned>(clave: string, antes: T[] |
   let tocado = false;
   const salida = ahora.map((registro) => {
     const previo = previos.get(registro.id);
-    const marcado = previo === registro ? registro : previo ? marcarRegistro(previo, registro) : sinMarcas(registro);
+    const marcado = previo === registro ? registro : previo ? marcarRegistro(previo, registro) : sinMarcas(sinCopias(registro));
     if (marcado !== registro) tocado = true;
     return marcado;
   });
@@ -138,13 +150,31 @@ export function marcarCambios(antes: ProfileDocument, ahora: ProfileDocument): P
 }
 
 /** Funde dos versiones del mismo registro. `enteros` decide cuando no hay
- *  marcas que comparar: la regla de siempre. */
+ *  marcas que comparar: la regla de siempre.
+ *
+ *  Un gasto con id propio (el pago de un fijo, uno del iPhone) puede anotarse
+ *  por separado en dos aparatos: son dos copias con distinto `createdAt`. Al
+ *  juntarlas se apunta de cuáles salió (`bornAt`). Con eso se distingue quien
+ *  borra el gasto ya junto, y lo borra para todos aunque después aparezca un
+ *  aparato atrasado, de quien deshace el suyo sin saber del otro. */
 export function fundirRegistro<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) => T): T {
   if (x === y) return x;
-  /* El pago de un fijo tiene el mismo id en los dos aparatos. Si cada uno lo
-     anotó por su cuenta, que uno deshaga el suyo no borra el del otro. */
-  const [nacioX, nacioY] = [suelto(x).createdAt, suelto(y).createdAt];
-  if (nacioX !== nacioY && (x.deletedAt == null) !== (y.deletedAt == null) && nacioX != null && nacioY != null) return x.deletedAt == null ? x : y;
+  const fundido = fundirContenido(x, y, enteros);
+  const borrado = (x.deletedAt == null) === (y.deletedAt == null) ? undefined : x.deletedAt != null ? x : y;
+  /* Si gana un borrado, vale sólo lo que ese borrado conocía. */
+  const copias = [...new Set(borrado && fundido.deletedAt != null ? copiasDe(borrado) : [...copiasDe(x), ...copiasDe(y)])].sort((a, b) => a - b);
+  if (copias.length < 2) return sinCopias(fundido);
+  return igual(fundido.bornAt, copias) ? fundido : { ...fundido, bornAt: copias };
+}
+
+function fundirContenido<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) => T): T {
+  /* Un borrado que no conocía la copia viva no la borra. */
+  if ((x.deletedAt == null) !== (y.deletedAt == null)) {
+    const [vivo, borrado] = x.deletedAt == null ? [x, y] : [y, x];
+    const nacio = suelto(vivo).createdAt;
+    const conocidas = copiasDe(borrado);
+    if (typeof nacio === "number" && conocidas.length && !conocidas.includes(nacio)) return vivo;
+  }
   const deX = marcasDe(x);
   const deY = marcasDe(y);
   if ((!deX && !deY) || cambiaDeIdentidad(x, y)) return enteros(x, y);
@@ -181,7 +211,7 @@ export function fundirRegistro<T extends Versioned>(x: T, y: T, enteros: (x: T, 
 }
 
 const textoDe = (registro: Suelto): string => {
-  const { fieldUpdatedAt: _m, updatedAt: _u, ...resto } = registro;
+  const { fieldUpdatedAt: _m, updatedAt: _u, bornAt: _b, ...resto } = registro;
   return JSON.stringify(Object.keys(resto).sort().map((campo) => [campo, resto[campo]]));
 };
 

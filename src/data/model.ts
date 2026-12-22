@@ -70,6 +70,10 @@ export interface Versioned {
    *  distintos del mismo registro no se pisen (`sync/camposMarcados.ts`). Lo
    *  pone el store al guardar; nadie más lo escribe a mano. */
   fieldUpdatedAt?: Record<string, number>;
+  /** Los `createdAt` de las copias que se juntaron en este registro, si dos
+   *  aparatos lo anotaron por su cuenta con el mismo id. Dice a cuáles alcanza
+   *  un borrado (`src/sync/camposMarcados.ts`). */
+  bornAt?: number[];
 }
 
 // ---- ledger references ---------------------------------------------------------

@@ -175,3 +175,10 @@
   :root[data-material] .sidebar .sidebar-settings-nav a[data-rail-tooltip]:is(:hover, :focus-visible)::after { transform: translate(0, 0) scale(1); }
   :root[data-material] .app-shell.rail-collapsed .sidebar :is(.sidebar-profile-switcher, .sidebar-settings-nav a)[data-rail-tooltip]:is(:hover, :focus-visible)::after { transform: translate(0, -50%) scale(1); }
 }
+
+/* Un campo no puede ser más ancho que su hoja: con una compra de nombre largo,
+   la lista de «Registrar devolución» se salía de la pantalla del teléfono. El
+   nombre se corta con puntos suspensivos. */
+.inline-category-form > * { min-width: 0; }
+.inline-category-form .select-button { max-width: 100%; min-width: 0; }
+.inline-category-form .select-button :is(.select-value, .select-value span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
