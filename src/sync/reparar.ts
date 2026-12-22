@@ -1,0 +1,213 @@
+/* Lo que dos aparatos escribieron bien por separado y junto no cuadra.
+ *
+ * Fundir registro a registro no mira el conjunto. Con dos teléfonos de prueba
+ * (`dos-aparatos/casa.test.ts`) se midieron estos casos, todos con cada persona
+ * haciendo algo normal:
+ *   · los dos adelantan el primer gasto sin señal: nacen DOS cajas, y cada
+ *     teléfono cuenta como adelantado sólo lo de la que ve primero;
+ *   · los dos cambian el acuerdo de la misma persona: dos filas, y cada
+ *     teléfono enseña un porcentaje distinto;
+ *   · los dos ajustan la misma partida del ciclo: el alquiler cuenta dos veces;
+ *   · uno borra una categoría que el otro acaba de usar en un fijo: el libro no
+ *     pasa la revisión y ese aparato deja de sincronizar para siempre.
+ *
+ * Reglas de este archivo:
+ *   1. Lo mismo entra, lo mismo sale, venga en el orden que venga: los dos
+ *      aparatos llegan solos al mismo libro. Por eso las marcas nuevas salen de
+ *      las que ya había (la mayor más uno) y nunca del reloj.
+ *   2. Ante la duda no se borra nada que alguien esté viendo.
+ *   3. Si no hay nada que arreglar devuelve EL MISMO documento. */
+import type { Account, ExpenseMovement, HouseholdAgreement, HouseholdPlanLine, Movement, ProfileDocument, TransferMovement, Versioned } from "../data/model";
+import { conCambios, marcaDeCampo } from "./camposMarcados";
+
+const vivo = (registro: { deletedAt?: number }) => registro.deletedAt == null;
+const porId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const despuesDe = (...registros: Versioned[]) => Math.max(...registros.map((registro) => registro.updatedAt)) + 1;
+/** El más nuevo primero; en un empate, un orden que no depende de quién funde. */
+const masNuevo = (a: Versioned, b: Versioned) => b.updatedAt - a.updatedAt || porId(a, b);
+
+export function repararDocumento(doc: ProfileDocument): ProfileDocument {
+  let salida = unaSolaCaja(doc);
+  salida = unaFilaPorClave(salida, "householdAgreements", (fila: HouseholdAgreement) => fila.profileId);
+  salida = unaFilaPorClave(salida, "householdPlan", (linea: HouseholdPlanLine) => (linea.ruleId ? `${linea.cycle}·${linea.ruleId}` : undefined));
+  salida = actosEnteros(salida);
+  return referenciasVivas(salida);
+}
+
+/** Una casa tiene UNA caja: es el ancla de lo que alguien adelanta, y las
+ *  cuentas miran una sola. Las demás se vacían en la primera que nació. */
+function unaSolaCaja(doc: ProfileDocument): ProfileDocument {
+  const cajas = doc.accounts.filter((cuenta) => cuenta.liquidity === "caja").sort(porId);
+  if (!cajas.length) return doc;
+  const vivas = cajas.filter(vivo);
+  const ids = new Set(cajas.map((caja) => caja.id));
+  const usa = (m: Movement, id: string) => (m.kind === "transfer" ? m.to.id === id || m.from.id === id : m.accountId === id);
+  const enUso = (caja: Account) => doc.movements.some((m) => vivo(m) && usa(m, caja.id));
+
+  /* Deshacer el primer adelanto retira la caja que creó; si la otra persona ya
+     la había usado, lo suyo quedaba sin caja y dejaba de contar. */
+  const buena = vivas[0] ?? cajas.find(enUso);
+  if (!buena) return doc;
+  const sobran = new Set(vivas.slice(1).map((caja) => caja.id));
+  const perdidas = new Set([...ids].filter((id) => id !== buena.id && doc.movements.some((m) => vivo(m) && usa(m, id))));
+  if (vivo(buena) && !sobran.size && !perdidas.size) return doc;
+
+  const alBueno = (id: string) => (perdidas.has(id) ? buena.id : id);
+  return {
+    ...doc,
+    accounts: doc.accounts.map((cuenta) => {
+      if (cuenta.id === buena.id && !vivo(cuenta)) return conCambios(cuenta, { deletedAt: undefined }, cuenta.updatedAt + 1);
+      if (!sobran.has(cuenta.id)) return cuenta;
+      const t = cuenta.updatedAt + 1;
+      return conCambios(cuenta, { deletedAt: t }, t);
+    }),
+    movements: !perdidas.size ? doc.movements : doc.movements.map((m): Movement => {
+      if (!vivo(m) || ![...perdidas].some((id) => usa(m, id))) return m;
+      const t = m.updatedAt + 1;
+      if (m.kind === "transfer") return conCambios<TransferMovement>(m, { from: { ...m.from, id: alBueno(m.from.id) }, to: { ...m.to, id: alBueno(m.to.id) } }, t);
+      return conCambios(m as ExpenseMovement, { accountId: alBueno(m.accountId!) }, t);
+    })
+  };
+}
+
+/** Dos filas vivas que dicen lo mismo (el acuerdo de una persona, la partida de
+ *  un fijo en un ciclo) quedan en una: manda la más nueva, y lo que ella no
+ *  dice lo completa la otra. */
+function unaFilaPorClave<K extends "householdAgreements" | "householdPlan">(
+  doc: ProfileDocument, coleccion: K, claveDe: (fila: ProfileDocument[K][number] & never) => string | undefined
+): ProfileDocument {
+  type Fila = Versioned & Record<string, unknown>;
+  const filas = (doc[coleccion] ?? []) as unknown as Fila[];
+  const porClave = new Map<string, Fila[]>();
+  for (const fila of filas) {
+    if (!vivo(fila)) continue;
+    const clave = claveDe(fila as never);
+    if (clave) porClave.set(clave, [...(porClave.get(clave) ?? []), fila]);
+  }
+  const cambios = new Map<string, Fila>();
+  for (const repetidas of porClave.values()) {
+    if (repetidas.length < 2) continue;
+    const orden = [...repetidas].sort(masNuevo);
+    const queda = [...repetidas].sort(porId)[0];
+    const t = despuesDe(...repetidas);
+    const contenido: Record<string, unknown> = {};
+    for (const fila of [...orden].reverse()) {
+      for (const [campo, valor] of Object.entries(fila)) if (valor !== undefined) contenido[campo] = valor;
+    }
+    const { id: _id, updatedAt: _u, fieldUpdatedAt: _f, deletedAt: _d, ...resto } = contenido;
+    cambios.set(queda.id, { ...queda, ...resto, id: queda.id, updatedAt: t, fieldUpdatedAt: undefined } as Fila);
+    for (const fila of repetidas) if (fila.id !== queda.id) cambios.set(fila.id, conCambios(fila, { deletedAt: t } as Partial<Fila>, t));
+  }
+  if (!cambios.size) return doc;
+  return { ...doc, [coleccion]: filas.map((fila) => cambios.get(fila.id) ?? fila) };
+}
+
+/** Un gasto adelantado son dos piernas en la casa: el gasto contra la caja y la
+ *  reposición que la deja en cero. Desde que los campos llevan marca las dos
+ *  cambian juntas; esto es para cuando uno de los dos teléfonos todavía no se
+ *  actualizó. Manda el GASTO, que es lo que la gente ve en la lista. */
+function actosEnteros(doc: ProfileDocument): ProfileDocument {
+  const cajas = new Set(doc.accounts.filter((cuenta) => cuenta.liquidity === "caja").map((cuenta) => cuenta.id));
+  if (!cajas.size) return doc;
+  const gastos = new Map<string, ExpenseMovement>();
+  const reposiciones = new Map<string, TransferMovement>();
+  for (const m of doc.movements) {
+    if (!m.linkId) continue;
+    if (m.kind === "expense" && m.accountId && cajas.has(m.accountId) && m.paidBy) gastos.set(m.linkId, m);
+    else if (m.kind === "transfer" && m.from.profileId && cajas.has(m.to.id)) reposiciones.set(m.linkId, m);
+  }
+  const cambios = new Map<string, Movement>();
+  for (const [linkId, gasto] of gastos) {
+    const reposicion = reposiciones.get(linkId);
+    if (!reposicion) continue;
+    const t = despuesDe(gasto, reposicion);
+    if (vivo(gasto) !== vivo(reposicion)) {
+      cambios.set(reposicion.id, conCambios(reposicion, { deletedAt: vivo(gasto) ? undefined : t }, t));
+      continue;
+    }
+    if (!vivo(gasto) || gasto.amountMinor === reposicion.amountMinor) continue;
+    /* Con distinto monto, el último que se escribió a propósito. Sin marcas, la
+       reposición sólo cambia cuando alguien corrige el monto: si se tocó
+       después de nacer, su monto es el corregido. */
+    const mg = marcaDeCampo(gasto, "amountMinor");
+    const mr = marcaDeCampo(reposicion, "amountMinor");
+    const mandaReposicion = gasto.fieldUpdatedAt ? mr > mg : reposicion.updatedAt > reposicion.createdAt;
+    if (mandaReposicion && !gasto.splits?.length) cambios.set(gasto.id, conCambios(gasto, { amountMinor: reposicion.amountMinor }, t));
+    else cambios.set(reposicion.id, conCambios(reposicion, { amountMinor: gasto.amountMinor }, t));
+  }
+  return cambios.size ? { ...doc, movements: doc.movements.map((m) => cambios.get(m.id) ?? m) } : doc;
+}
+
+/** Un fijo, una meta o una devolución vivos necesitan lo que nombran. Si el
+ *  otro lo retiró a la vez, vuelve: perder la categoría de nuevo es un toque;
+ *  un libro que no pasa la revisión deja de sincronizar. */
+function referenciasVivas(doc: ProfileDocument): ProfileDocument {
+  const faltan = { categories: new Set<string>(), accounts: new Set<string>(), creditCards: new Set<string>(), incomeSources: new Set<string>() };
+  for (const regla of doc.recurringRules) {
+    if (!vivo(regla)) continue;
+    if (regla.type === "income") {
+      if (regla.accountId) faltan.accounts.add(regla.accountId);
+      if (regla.sourceId) faltan.incomeSources.add(regla.sourceId);
+      continue;
+    }
+    if (regla.categoryId) faltan.categories.add(regla.categoryId);
+    if (regla.paymentMethod === "debit" && regla.accountId) faltan.accounts.add(regla.accountId);
+    if (regla.paymentMethod === "credit" && regla.cardId) faltan.creditCards.add(regla.cardId);
+  }
+  for (const meta of doc.savingsGoals) if (vivo(meta) && !meta.archived && meta.backingAccountId) faltan.accounts.add(meta.backingAccountId);
+
+  let salida = doc;
+  for (const [coleccion, ids] of Object.entries(faltan) as [keyof typeof faltan, Set<string>][]) {
+    if (!ids.size) continue;
+    const lista = doc[coleccion] as unknown as (Versioned & { archived?: boolean })[];
+    if (!lista.some((item) => ids.has(item.id) && (!vivo(item) || item.archived))) continue;
+    salida = { ...salida, [coleccion]: lista.map((item) => (ids.has(item.id) && (!vivo(item) || item.archived)
+      ? conCambios(item, { deletedAt: undefined, archived: false }, item.updatedAt + 1)
+      : item)) };
+  }
+  return devolucionesEnteras(salida);
+}
+
+function devolucionesEnteras(doc: ProfileDocument): ProfileDocument {
+  const devoluciones = doc.movements.filter((m): m is ExpenseMovement => m.kind === "expense" && vivo(m) && Boolean(m.refundOf));
+  if (!devoluciones.length) return doc;
+  const originales = new Map(doc.movements.map((m) => [m.id, m]));
+  const cambios = new Map<string, Movement>();
+  for (const devolucion of devoluciones) {
+    const original = originales.get(devolucion.refundOf!);
+    if (!original || original.kind !== "expense") continue;
+    if (!vivo(original)) cambios.set(original.id, conCambios(original, { deletedAt: undefined }, original.updatedAt + 1));
+    if (original.categoryId !== devolucion.categoryId) {
+      const t = despuesDe(original, devolucion);
+      cambios.set(devolucion.id, conCambios(devolucion, { categoryId: original.categoryId }, t));
+    }
+  }
+  return devolucionesQueCaben(cambios.size ? { ...doc, movements: doc.movements.map((m) => cambios.get(m.id) ?? m) } : doc);
+}
+
+/** Los dos anotan la misma devolución a la vez y juntas pasan del gasto. Queda
+ *  la que se anotó primero; la que ya no cabe se retira, con sus piernas. */
+function devolucionesQueCaben(doc: ProfileDocument): ProfileDocument {
+  const porOriginal = new Map<string, ExpenseMovement[]>();
+  for (const m of doc.movements) {
+    if (m.kind === "expense" && vivo(m) && m.refundOf) porOriginal.set(m.refundOf, [...(porOriginal.get(m.refundOf) ?? []), m]);
+  }
+  const fuera = new Set<string>();
+  const actos = new Set<string>();
+  for (const [originalId, devoluciones] of porOriginal) {
+    const original = doc.movements.find((m) => m.id === originalId);
+    if (!original) continue;
+    let devuelto = 0;
+    for (const m of [...devoluciones].sort((a, b) => a.createdAt - b.createdAt || porId(a, b))) {
+      if (devuelto + m.amountMinor <= original.amountMinor) { devuelto += m.amountMinor; continue; }
+      fuera.add(m.id);
+      if (m.linkId) actos.add(m.linkId);
+    }
+  }
+  if (!fuera.size) return doc;
+  return { ...doc, movements: doc.movements.map((m): Movement => {
+    if (!vivo(m) || !(fuera.has(m.id) || (m.linkId && actos.has(m.linkId)))) return m;
+    const t = m.updatedAt + 1;
+    return conCambios(m, { deletedAt: t }, t);
+  }) };
+}

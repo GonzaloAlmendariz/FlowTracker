@@ -36,7 +36,7 @@ describe("mergeCategory", () => {
     s.addMovement({ ...gasto, categoryId: "snacks" });
     /* Deshacer es una escritura nueva para la sincronización: puede volver a
        sellar updatedAt un milisegundo después. Lo que debe volver es el contenido. */
-    const sinSello = () => JSON.stringify(s.getSnapshot().document.movements.map(({ updatedAt: _sello, ...resto }) => resto));
+    const sinSello = () => JSON.stringify(s.getSnapshot().document.movements.map(({ updatedAt: _sello, fieldUpdatedAt: _sellos, ...resto }) => resto));
     const antes = sinSello();
     s.mergeCategory("snacks", "food");
     expect(s.undo()).toBeTruthy();

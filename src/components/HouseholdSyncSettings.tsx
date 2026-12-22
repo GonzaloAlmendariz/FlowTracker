@@ -59,7 +59,7 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
         </p>
         <div className="panel-actions">
           {esCasa && <a className="button-primary" href="#settings/perfiles">Invitar desde Perfiles</a>}
-          <button className="gate-link" type="button" onClick={() => setSinCuenta(true)}>Conectar sin cuenta, con dos códigos</button>
+          <button className="button-secondary" type="button" onClick={() => setSinCuenta(true)}>Conectar sin cuenta, con dos códigos</button>
         </div>
       </section>
     );
