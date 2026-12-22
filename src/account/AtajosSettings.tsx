@@ -13,15 +13,16 @@
  * activó (se recuerda junto a la sesión de la cuenta). Si se pierde, se crea
  * uno nuevo y el anterior deja de servir. */
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { account } from "./controller";
 import { direccionDelBuzon, mensajeParaLaPersona, type EstadoBuzon } from "./session";
 import { buzon, cambiarTotalDelMes, olvidarCategoriasSubidas, subirCategoriasDelAtajo } from "./buzon";
 import { alCambiarEnlacePorRevisar, enlacePorRevisar, enlaceRevisado, queCambio } from "./enlaceVivo";
 import { ENLACES_DE_ATAJOS } from "./atajosEnlaces";
 import { store } from "../state/useStore";
-import { IconAdd, IconBalance, IconCard, IconDisclosure, IconExport, IconOffline, IconOverview, IconReports, IconSettings, IconTransactions, IconWallet } from "../visual-kit/icons";
+import { IconAdd, IconBalance, IconCard, IconContinue, IconCopy, IconDisclosure, IconOffline, IconOverview, IconReports, IconSettings, IconTransactions, IconWallet } from "../visual-kit/icons";
 import { SettingRow, Toggle } from "../components/ProductPrimitives";
+import { FtMark } from "../components/Brand";
 
 /** Lo de armar los atajos (un comando de la Mac) sólo tiene sentido para quien
  *  configura FlowTracker, en su Mac: se muestra en la app de escritorio de
@@ -48,7 +49,50 @@ function guardarClave(valor: { clave: string; createdAt: number } | null): void 
   try { if (valor) localStorage.setItem(CLAVE_LOCAL, JSON.stringify(valor)); else localStorage.removeItem(CLAVE_LOCAL); } catch { /* sin almacenamiento */ }
 }
 
-const fecha = (ms: number) => new Date(ms).toLocaleString("es-PE", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+/** Cuándo llegó el último gasto, como se diría: "Hoy, 10:41 a. m.". */
+export function cuandoLlego(ms: number, ahora = Date.now()): string {
+  const cuando = new Date(ms);
+  const hora = cuando.toLocaleTimeString("es-PE", { hour: "numeric", minute: "2-digit" });
+  const ayer = new Date(ahora); ayer.setDate(ayer.getDate() - 1);
+  const dia = cuando.toDateString() === new Date(ahora).toDateString() ? "Hoy"
+    : cuando.toDateString() === ayer.toDateString() ? "Ayer"
+    : cuando.toLocaleDateString("es-PE", { day: "numeric", month: "long" });
+  return `${dia}, ${hora}`;
+}
+
+/** El camino que se toca dentro del iPhone, paso a paso y a la vista: antes
+ *  iba en una frase con seis nombres entre comas. */
+function Ruta({ pasos }: { pasos: string[] }) {
+  return (
+    <div className="atajos-ruta" role="list" aria-label="Qué tocar en el iPhone">
+      {pasos.map((paso, i) => <span role="listitem" key={paso}>{paso}{i < pasos.length - 1 && <IconContinue aria-hidden="true" />}</span>)}
+    </div>
+  );
+}
+
+/** Cómo se ve el aviso del iPhone al anotar. Las palabras son las que manda el
+ *  servidor (`capture.js`); con el total encendido, cambia aquí mismo. */
+function EjemploDeAviso({ conTotal }: { conTotal: boolean }) {
+  return (
+    <figure className="atajos-ejemplo">
+      <figcaption>Ejemplo del aviso</figcaption>
+      <div>
+        <span className="atajos-ejemplo-marca" aria-hidden="true"><FtMark /></span>
+        <p><strong>FlowTracker</strong><span>{"Listo: S/\u00a018.50 en Tambo. "}{conTotal ? "Este mes llevas S/\u00a0640.00." : "Revísalo en FlowTracker."}</span></p>
+      </div>
+    </figure>
+  );
+}
+
+/** Lo que se abre sólo cuando hace falta: una fila entera que se aprieta. */
+function Pliegue({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <details className="atajos-pliegue">
+      <summary>{titulo}<IconDisclosure aria-hidden="true" /></summary>
+      <div>{children}</div>
+    </details>
+  );
+}
 
 /** `inicial`: el estado con que se dibuja antes de preguntar al servidor; lo
  *  usan la prueba de la pantalla y la vista previa. */
@@ -171,32 +215,50 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
 
   const funcionando = Boolean(estado?.lastUsedAt);
   const esperando = buzonActual.items.length;
-  /* Hecho con lo que ya usa Ajustes › Cuenta: el estado en `account-state`,
-     cada parte separada como `account-house`, notas `account-note`, la fila
-     de ajuste `SettingRow` con su interruptor, y los botones del kit en
-     `panel-actions`. Sin pasos numerados con marcas ni botones con forma de
-     enlace (docs/guia-diseno.md).
+  const situacion = !activo && sinRespuesta ? null
+    : !estado && !claveNueva ? { texto: "Revisando", tono: "" }
+    : !activo ? { texto: "Apagado", tono: "" }
+    : funcionando ? { texto: "Funcionando", tono: "es-bien" }
+    : { texto: "Sin gastos aún", tono: "es-pendiente" };
 
-     El camino principal es corto a propósito (Doc «Primeros pasos», tropiezo
-     9): copiar el enlace, agregar «Gasto rápido» y ponerlo en la pantalla de
-     inicio. El comprobante, las automatizaciones y el total del mes quedan
-     plegados para después, y lo de la Mac sólo se ve en la Mac. */
-  /* Cada cosa es una fila de ajuste (`SettingRow`), como en Ajustes ›
-     Apariencia: icono, nombre, una línea corta y, si hace falta, su botón a
-     la derecha. Las acciones de abajo, la lista agrupada de Cuenta. Nada de
-     párrafos seguidos ni pasos numerados (Gonzalo, 21 dic.: «todo parece
-     escrito en Word»). */
+  /* El camino para dejarlo andando: copiar el enlace, agregar "Gasto rápido"
+     y ponerlo en la pantalla de inicio (Doc "Primeros pasos", tropiezo 9). */
+  const configurar = (
+    <>
+      <SettingRow icon={IconCopy} title="Tu enlace"
+        detail={clave ? "Solo tuyo. Lo pegas al agregar el atajo." : porRevisar ? 'Se copia solo en el aparato donde lo activaste. Para copiarlo aquí, toca "Crear un enlace nuevo".' : 'Se copia solo en el aparato donde lo activaste. Crea otro en "Más opciones".'}>
+        {clave && (
+          <button className={funcionando ? "button-secondary atajos-copiar" : "button-primary atajos-copiar"} type="button" onClick={() => copiar(enlace, "enlace")}>
+            {copiado === "enlace" ? "Copiado" : "Copiar"}
+          </button>
+        )}
+      </SettingRow>
+      {/* Si el teléfono no deja copiar solo, el enlace se muestra para copiarlo a mano. */}
+      {clave && sinCopia && <input className="atajos-enlace" readOnly value={enlace} aria-label="Tu enlace" onFocus={(e) => e.currentTarget.select()} />}
+      <SettingRow icon={IconAdd} title='Agregar "Gasto rápido"'
+        detail={ENLACES_DE_ATAJOS.gastoRapido ? 'Se abre Atajos. Toca "Agregar atajo" y pega tu enlace.' : 'Pide el atajo a quien configura tu FlowTracker. Al agregarlo, pega tu enlace.'}>
+        {ENLACES_DE_ATAJOS.gastoRapido && <a className="button-secondary" href={ENLACES_DE_ATAJOS.gastoRapido} target="_blank" rel="noreferrer">Agregar</a>}
+      </SettingRow>
+      <SettingRow icon={IconOverview} title="En tu pantalla de inicio" detail="Para anotar en dos toques, sin abrir la app.">
+        <Ruta pasos={["Mantén presionado", "Editar", "Agregar widget", "Atajos"]} />
+      </SettingRow>
+    </>
+  );
+
+  /* Una cabecera con el estado al lado, y grupos de filas de ajuste
+     (`SettingRow`) como el resto de Ajustes. Mientras falta el primer gasto, lo
+     principal es configurarlo; cuando ya funciona, eso se pliega y arriba queda
+     lo que sí cambia: el último gasto y lo que espera en Inicio.
+
+     Nada de párrafos seguidos ni pasos numerados (Gonzalo, 21 dic.: «todo
+     parece escrito en Word»). El comprobante, las automatizaciones y el total
+     del mes quedan plegados; lo de la Mac sólo se ve en la Mac. */
   return (
     <div className="account-houses atajos-settings">
-      <h3>Anotar desde el iPhone</h3>
-
-      {estado?.active && (
-        <dl className="account-state">
-          <div><dt>Estado</dt><dd>{funcionando ? "Funcionando" : "Activo, sin gastos todavía"}</dd></div>
-          {funcionando && <div><dt>Último gasto</dt><dd>{fecha(estado.lastUsedAt!)}</dd></div>}
-          {esperando > 0 && <div><dt>En Inicio</dt><dd>{esperando === 1 ? "1 por revisar" : `${esperando} por revisar`}</dd></div>}
-        </dl>
-      )}
+      <header className="atajos-cabecera">
+        <h3>Anotar desde el iPhone</h3>
+        {situacion && <span className={`atajos-estado ${situacion.tono}`.trim()} role="status">{situacion.texto}</span>}
+      </header>
 
       {porRevisar && (
         <div className="account-house" role="status">
@@ -212,92 +274,82 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
       )}
 
       {!activo && sinRespuesta ? (
-        <>
+        <div className="atajos-grupo">
           <SettingRow icon={IconOffline} title="Sin conexión" detail="No se pudo revisar si está activo.">
             <button className="button-secondary" type="button" onClick={recargar}>Reintentar</button>
           </SettingRow>
-        </>
+        </div>
       ) : !activo ? (
-        <>
-          <SettingRow icon={IconAdd} title="Gasto rápido" detail="Anota en dos toques desde la pantalla de inicio. Lo revisas en Inicio antes de que cuente.">
-            {null}
-          </SettingRow>
-          <div className="panel-actions">
+        <div className="atajos-grupo atajos-invitacion">
+          <EjemploDeAviso conTotal={false} />
+          <div>
+            <p><strong>Anota en dos toques</strong><span>Eliges el monto y la categoría sin abrir la app. Lo revisas en Inicio antes de que cuente.</span></p>
             <button className="button-primary" type="button" disabled={ocupado || !estado} onClick={activar}>Activar</button>
           </div>
-        </>
+        </div>
+      ) : funcionando ? (
+        <div className="atajos-grupo">
+          <dl className="atajos-datos">
+            <div><dt>Último gasto</dt><dd>{cuandoLlego(estado!.lastUsedAt!)}</dd></div>
+          </dl>
+          {esperando > 0 && (
+            <a className="atajos-pendientes" href="#inicio/resumen">
+              <span>En Inicio</span><strong>{esperando === 1 ? "1 por revisar" : `${esperando} por revisar`}</strong><IconContinue aria-hidden="true" />
+            </a>
+          )}
+        </div>
       ) : (
-        <>
-          <SettingRow icon={IconExport} title="Tu enlace"
-            detail={clave ? "Solo tuyo. Lo pegas al agregar el atajo." : porRevisar ? 'Se copia solo en el aparato donde lo activaste. Para copiarlo aquí, toca "Crear un enlace nuevo".' : 'Se copia solo en el aparato donde lo activaste. Crea otro en "Más opciones".'}>
-            {clave && (
-              <button className="button-primary" type="button" onClick={() => copiar(enlace, "enlace")}>
-                {copiado === "enlace" ? "Copiado" : "Copiar"}
-              </button>
-            )}
-          </SettingRow>
-          {/* Si el teléfono no deja copiar solo, el enlace se muestra para copiarlo a mano. */}
-          {clave && sinCopia && <input className="atajos-enlace" readOnly value={enlace} aria-label="Tu enlace" onFocus={(e) => e.currentTarget.select()} />}
-          <SettingRow icon={IconAdd} title='Agregar "Gasto rápido"'
-            detail={ENLACES_DE_ATAJOS.gastoRapido ? 'Se abre Atajos. Toca "Agregar atajo" y pega tu enlace.' : 'Pide el atajo a quien configura tu FlowTracker. Al agregarlo, pega tu enlace.'}>
-            {ENLACES_DE_ATAJOS.gastoRapido && <a className="button-secondary" href={ENLACES_DE_ATAJOS.gastoRapido} target="_blank" rel="noreferrer">Agregar</a>}
-          </SettingRow>
-          <SettingRow icon={IconOverview} title="En tu pantalla de inicio" detail='Mantén presionado, toca "Editar", "Agregar widget" y elige Atajos.'>
-            {null}
-          </SettingRow>
-
-          <details className="personal-sync-advanced atajos-guia">
-            <summary><IconDisclosure aria-hidden="true" /> Más formas de anotar</summary>
-            <div>
-              <SettingRow icon={IconTransactions} title="Comprobante de Yape o Plin" detail='Comparte la captura y elige "Comprobante".'>
-                {ENLACES_DE_ATAJOS.comprobante ? <a className="button-secondary" href={ENLACES_DE_ATAJOS.comprobante} target="_blank" rel="noreferrer">Agregar</a> : null}
-              </SettingRow>
-              <SettingRow icon={IconWallet} title="Al cerrar Yape o Plin"
-                detail='En Atajos: Automatización, App, Yape, "Se cierra", "Ejecutar inmediatamente" y "Gasto rápido" con la entrada Yape. Para Plin, la app de tu banco.'>
-                {null}
-              </SettingRow>
-              <SettingRow icon={IconCard} title="Al pagar con Apple Pay" detail='Con la automatización "Wallet". Conviene que la arme quien configura la app.'>
-                {null}
-              </SettingRow>
-            </div>
-          </details>
-        </>
+        <div className="atajos-grupo">{configurar}</div>
       )}
 
       {activo && (
-        <details className="personal-sync-advanced atajos-guia">
-          <summary><IconDisclosure aria-hidden="true" /> Más opciones</summary>
-          <div>
-          {estado?.active && (
-            <>
-              <SettingRow icon={IconBalance} title="Total del mes en el aviso"
-                detail="El aviso dice cuánto llevas gastado este mes. Cualquiera que tenga tu enlace también podrá ver ese total.">
-                <Toggle checked={totalActivo} disabled={ocupado} onChange={cambiarTotal} label="Mostrar el total del mes en el aviso del iPhone" />
-              </SettingRow>
-              {totalActivo && ENLACES_DE_ATAJOS.cuantoLlevo && (
-                <SettingRow icon={IconReports} title='Atajo "¿Cuánto llevo?"' detail="Te dice el total cuando lo tocas.">
-                  <a className="button-secondary" href={ENLACES_DE_ATAJOS.cuantoLlevo} target="_blank" rel="noreferrer">Agregar</a>
-                </SettingRow>
-              )}
-            </>
-          )}
+        <div className="atajos-grupo">
+          {funcionando && <Pliegue titulo="Configurar otro iPhone">{configurar}</Pliegue>}
 
-          {/* Para quien arma los atajos: sólo en la app de la Mac (o al
-              desarrollar). En el iPhone de cualquiera no aparece un comando. */}
-          {paraQuienConfigura && (
-            <SettingRow icon={IconSettings} title="Armar los atajos en esta Mac"
-              detail={"En la carpeta de FlowTracker: npm run atajos:armar. Los enlaces de iCloud van en src/account/atajosEnlaces.ts."}>
-              {comandoPersonal ? (
-                <button className="button-secondary" type="button" onClick={() => copiar(comandoPersonal, "comando")}>
-                  {copiado === "comando" ? "Copiado" : "Copiar comando"}
-                </button>
-              ) : null}
+          <Pliegue titulo="Más formas de anotar">
+            <SettingRow icon={IconTransactions} title="Comprobante de Yape o Plin" detail='Comparte la captura y elige "Comprobante".'>
+              {ENLACES_DE_ATAJOS.comprobante ? <a className="button-secondary" href={ENLACES_DE_ATAJOS.comprobante} target="_blank" rel="noreferrer">Agregar</a> : null}
             </SettingRow>
-          )}
+            <SettingRow icon={IconWallet} title="Al cerrar Yape o Plin" detail='En la app Atajos, con la entrada "Yape". Para Plin, elige la app de tu banco y la entrada "Plin".'>
+              <Ruta pasos={["Automatización", "App", "Yape", "Se cierra", "Ejecutar inmediatamente", "Gasto rápido"]} />
+            </SettingRow>
+            <SettingRow icon={IconCard} title="Al pagar con Apple Pay" detail='Con la automatización "Wallet". Conviene que la arme quien configura la app.'>
+              {null}
+            </SettingRow>
+          </Pliegue>
 
-          {!porRevisar && botonesDelEnlace}
-          </div>
-        </details>
+          <Pliegue titulo="Más opciones">
+            {estado?.active && (
+              <>
+                <SettingRow icon={IconBalance} title="Total del mes"
+                  detail="Sale en el aviso. Cualquiera que tenga tu enlace también podrá ver ese total.">
+                  <Toggle checked={totalActivo} disabled={ocupado} onChange={cambiarTotal} label="Mostrar el total del mes en el aviso del iPhone" />
+                </SettingRow>
+                <EjemploDeAviso conTotal={totalActivo} />
+                {totalActivo && ENLACES_DE_ATAJOS.cuantoLlevo && (
+                  <SettingRow icon={IconReports} title='Atajo "¿Cuánto llevo?"' detail="Te dice el total cuando lo tocas.">
+                    <a className="button-secondary" href={ENLACES_DE_ATAJOS.cuantoLlevo} target="_blank" rel="noreferrer">Agregar</a>
+                  </SettingRow>
+                )}
+              </>
+            )}
+
+            {/* Para quien arma los atajos: sólo en la app de la Mac (o al
+                desarrollar). En el iPhone de cualquiera no aparece un comando. */}
+            {paraQuienConfigura && (
+              <SettingRow icon={IconSettings} title="Armar los atajos en esta Mac"
+                detail={"En la carpeta de FlowTracker: npm run atajos:armar. Los enlaces de iCloud van en src/account/atajosEnlaces.ts."}>
+                {comandoPersonal ? (
+                  <button className="button-secondary atajos-comando" type="button" onClick={() => copiar(comandoPersonal, "comando")}>
+                    {copiado === "comando" ? "Copiado" : "Copiar comando"}
+                  </button>
+                ) : null}
+              </SettingRow>
+            )}
+
+            {!porRevisar && botonesDelEnlace}
+          </Pliegue>
+        </div>
       )}
 
       {aviso && <p className="account-note" role="status">{aviso}</p>}
