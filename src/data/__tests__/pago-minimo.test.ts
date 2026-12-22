@@ -1,7 +1,7 @@
 /* El pago mínimo estimado (dic. 2026). Los montos se calcularon a mano con la
  * composición de la Circular SBS B-2206-2012 y el 1/36 que publican los bancos. */
 import { describe, expect, it } from "vitest";
-import { creditCostReading, monthlyRateFromAnnual, simulateMinimumRoute, statementMinimum } from "../selectors";
+import { creditCostReading, monthlyRateFromAnnual, simulateMinimumRoute, statementMinimum, statementMinimumParts } from "../selectors";
 import { card, emptyDoc, expense, ref, transfer } from "./helpers";
 import type { CreditCard, Movement } from "../model";
 
@@ -77,5 +77,15 @@ describe("pagando sólo el mínimo", () => {
   });
   it("sin deuda no hay ruta", () => {
     expect(simulateMinimumRoute(0, 0.05, "PEN")).toEqual({ months: 0, totalInterestMinor: 0, totalPaidMinor: 0, amortizes: true });
+  });
+
+  it("dice de qué se compone lo estimado, y nada cuando el dato es del banco o un porcentaje", () => {
+    const doc = libro({ annualRatePercent: 80 }, [compra("a", 360_000, "2026-10-20")]);
+    const parts = statementMinimumParts(doc, "visa", hoy)!;
+    expect(parts.arrearsMinor).toBe(10_000);
+    expect(parts.interestMinor).toBeGreaterThan(0);
+    expect(parts.capitalMinor + parts.quotasMinor + parts.arrearsMinor + parts.interestMinor).toBe(statementMinimum(doc, "visa", hoy)!.minimumMinor);
+    expect(statementMinimumParts(libro({ minimumPaymentPercent: 5 }, [compra("a", 360_000, "2026-11-20")]), "visa", hoy)).toBeNull();
+    expect(statementMinimumParts(libro({}, []), "visa", hoy)).toBeNull();
   });
 });

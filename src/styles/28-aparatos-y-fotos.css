@@ -21,8 +21,6 @@
 .settings-section > .account-houses:only-child { margin-block: 0 var(--space-3); }
 .account-shared > .account-houses > .account-house:first-child { border-top: 0; }
 
-/* Blanco sobre blanco no se lee como botón: lleva el contorno del kit. */
-:root[data-material] :is(.account-settings, .account-shared, .account-goodbye, .aparatos, .vouchers, .voucher-hoja, .attachment-field) .button-secondary.button-secondary { border-color: var(--color-line-strong); }
 /* Lo que cierra o borra, con su contorno rojo también en vidrio. */
 :root[data-material] :is(.account-settings, .account-goodbye, .aparato-ficha) .button-danger.button-danger { border-color: color-mix(in srgb, var(--color-status-danger) 55%, transparent); }
 @media (min-width: 761px) { .account-rows .button-secondary, .account-goodbye .button-danger { min-width: calc(var(--space-10) * 2); } }
