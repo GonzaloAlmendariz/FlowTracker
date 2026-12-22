@@ -13,7 +13,7 @@ import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSPr
 import { store } from "../state/useStore";
 import { FIGURES, moneyLens } from "../data/figures";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView} from "../state/views";
-import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, combinedTotal, lastAccountActivity, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, cardCloseOf, cardDueForClose, overdueStatement, type CardEntry, type Receivable } from "../data/selectors";
+import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, combinedTotal, lastAccountActivity, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, cardCloseOf, cardDueForClose, type CardEntry, type Receivable } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
 import { compareISO, daysBetween, financialMonthKeyOf, statementMonthForDue, todayISO } from "../data/dates";
