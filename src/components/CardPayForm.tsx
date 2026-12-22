@@ -164,7 +164,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
         </section>
       )}
 
-      <div className="hoja-par">
+      <div className={`hoja-par ${crossCurrency ? "is-apilado" : ""}`.trim()}>
         <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountOptions(accounts, payLane)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
         <div className="field"><span>Fecha del pago</span><DateField value={payDate} onChange={setPayDate} ariaLabel="Fecha del pago" /></div>
       </div>

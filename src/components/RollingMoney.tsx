@@ -46,15 +46,16 @@ export function RollingMoney({ text, className }: { text: string; className?: st
    los demás materiales la cifra nueva baja a su sitio desde arriba —la deuda
    «rueda hacia abajo»— en 260 ms. La primera vez que se pinta no se mueve: sólo
    anima lo que cambió mientras mirabas. Con movimiento reducido, nada. */
-export function MontoQueCambia({ text, as = "span", className }: { text: string; as?: "span" | "strong"; className?: string }) {
+export function MontoQueCambia({ text, as = "span", className, cifra = false }: { text: string; as?: "span" | "strong"; className?: string; /** La cifra grande de la vista: símbolo y céntimos en chico. */ cifra?: boolean }) {
   const material = useMaterial();
   const primero = useRef(text);
   const Tag = as;
   if (material === "motor") return <Tag className={className}><RollingMoney text={text} /></Tag>;
   const cambio = text !== primero.current;
+  const pintado = cifra ? <Cifra texto={text} /> : text;
   return (
     <Tag className={className}>
-      {cambio ? <span key={text} className="monto-rueda">{text}</span> : text}
+      {cambio ? <span key={text} className="monto-rueda">{pintado}</span> : pintado}
     </Tag>
   );
 }
