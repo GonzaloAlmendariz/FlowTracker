@@ -4,10 +4,12 @@
  * lista: así se revisa un ciclo fila por fila (J y K) sin abrir y cerrar
  * diálogos. En el teléfono nada de esto existe: la lista sigue como estaba. */
 
-import { useState } from "react";
-import { formatMoney } from "../data/money";
-import { dayMonthLabel } from "../data/format";
-import { categoriaDeLaFila, type DisplayCategory, type DisplayTx } from "../state/display";
+import { useMemo, useState } from "react";
+import { formatMoney, NO_FIGURE } from "../data/money";
+import { dayMonthLabel, sharePercentLabel } from "../data/format";
+import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
+import { movementShares, movementTotals, type MovementShare, type MovementTotals } from "../state/movementSearch";
+import { categoriaDeLaFila, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
 import { IconClose, IconDelete, IconEdit } from "../visual-kit/icons";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 
@@ -68,9 +70,84 @@ export function MovementsTableHead({ sort, onSort, selecting }: { sort: { key: S
   );
 }
 
+/** Cuántos son y cuánto suman, como cifras y no como una línea de letra chica:
+ *  es la respuesta a «¿cuánto llevo en taxis?». El lector de pantalla ya la oye
+ *  en el resumen del buscador. */
+export function MovementTally({ count, of, spent, earned, houseMinor = 0 }: {
+  count: number;
+  /** Con un filtro puesto: de cuántos salen. */
+  of?: number;
+  spent?: MovementTotals["spent"];
+  earned?: MovementTotals["earned"];
+  houseMinor?: number;
+}) {
+  const figures = (amounts: MovementTotals["spent"]) => amounts.length
+    ? amounts.map((amount) => <b key={amount.currency}>{formatMoney(amount.minor, amount.currency)}</b>) : <b>{NO_FIGURE}</b>;
+  return (
+    <div className={`movement-tally ${of != null ? "is-filtered" : ""}`.trim()} aria-hidden="true">
+      <div className="is-count"><span>{count === 1 ? "Movimiento" : "Movimientos"}</span><b>{count}</b>{of != null && <small>de {of}</small>}</div>
+      {spent && <div><span>Gastos</span>{figures(spent)}{houseMinor > 0 && <small>{formatMoney(houseMinor, "PEN")} para la casa</small>}</div>}
+      {earned && <div><span>Ingresos</span>{figures(earned)}</div>}
+    </div>
+  );
+}
+
+const SHARES_SHOWN = 6;
+
+/** Con nada elegido, el costado responde en qué se fue lo que está en la lista.
+ *  Cada fila filtra por su categoría; tocarla otra vez la quita. */
+function MovementBreakdown({ rows, currency, kind, categories, picked, onPick }: {
+  rows: MovementShare[];
+  currency: string;
+  kind: "expense" | "income";
+  categories: DisplayCategory[];
+  picked?: string;
+  onPick: (categoryId: string) => void;
+}) {
+  const total = rows.reduce((sum, row) => sum + row.minor, 0);
+  const lookOf = (id: string) => {
+    if (id === HOUSE_SPEND_CATEGORY_ID) return { name: "Para la casa", color: HOUSE_SPEND_COLOR };
+    const category = categories.find((item) => item.id === id);
+    return { name: category?.name ?? (kind === "income" ? "Sin fuente" : "Sin categoría"), color: category?.color ?? "var(--color-data-other)", known: Boolean(category) };
+  };
+  const shown = rows.length > SHARES_SHOWN ? rows.slice(0, SHARES_SHOWN - 1) : rows;
+  const rest = rows.slice(shown.length);
+  const restMinor = rest.reduce((sum, row) => sum + row.minor, 0);
+  const share = (minor: number) => sharePercentLabel((minor / total) * 100);
+  return (
+    <div className="movement-breakdown">
+      <h3>{kind === "income" ? "De dónde vino" : "En qué se fue"}</h3>
+      <span className="movement-breakdown-bar" aria-hidden="true">
+        {shown.map((row) => <i key={row.id} style={{ flexGrow: row.minor, background: lookOf(row.id).color }} />)}
+        {rest.length > 0 && <i style={{ flexGrow: restMinor, background: "var(--color-data-other)" }} />}
+      </span>
+      <ul>
+        {shown.map((row) => {
+          const look = lookOf(row.id);
+          const inside = <><i style={{ background: look.color }} aria-hidden="true" /><span>{look.name}</span><b>{formatMoney(row.minor, currency)}</b><small>{share(row.minor)}</small></>;
+          return (
+            <li key={row.id}>
+              {look.known === false ? <span className="movement-breakdown-row">{inside}</span>
+                : <button type="button" className="movement-breakdown-row" aria-pressed={picked === row.id} aria-label={`${picked === row.id ? "Quitar el filtro" : "Ver sólo"} ${look.name}: ${formatMoney(row.minor, currency)}, ${share(row.minor)}`} onClick={() => onPick(row.id)}>{inside}</button>}
+            </li>
+          );
+        })}
+        {rest.length > 0 && <li><span className="movement-breakdown-row is-rest"><i style={{ background: "var(--color-data-other)" }} aria-hidden="true" /><span>Otras {rest.length}</span><b>{formatMoney(restMinor, currency)}</b><small>{share(restMinor)}</small></span></li>}
+      </ul>
+    </div>
+  );
+}
+
 /** El detalle al costado. Vacío, dice cómo se usa en vez de quedar en blanco. */
-export function MovementAside({ tx, categories, attached, onEdit, onDelete, onClose }: {
+export function MovementAside({ tx, visible = [], counts, kind = "expense", shared = false, pickedCategory, onPickCategory, categories, attached, onEdit, onDelete, onClose }: {
   tx?: DisplayTx;
+  /** Lo que muestra la lista: con nada elegido, se reparte por categoría. */
+  visible?: readonly DisplayTx[];
+  counts?: (categoryId: string) => boolean;
+  kind?: "expense" | "income";
+  shared?: boolean;
+  pickedCategory?: string;
+  onPickCategory?: (categoryId: string) => void;
   categories: DisplayCategory[];
   attached?: boolean;
   onEdit: (tx: DisplayTx) => void;
@@ -78,7 +155,16 @@ export function MovementAside({ tx, categories, attached, onEdit, onDelete, onCl
   onClose: () => void;
 }) {
   const [confirming, setConfirming] = useState<string>();
+  const totals = useMemo(() => movementTotals(visible, counts), [visible, counts]);
+  const currency = (kind === "income" ? totals.earned : totals.spent)[0]?.currency;
+  const shares = useMemo(() => (currency ? movementShares(visible, kind, currency, counts, shared) : []), [visible, kind, currency, counts, shared]);
   if (!tx) {
+    if (currency && shares.length && onPickCategory) return (
+      <aside className="movement-aside" aria-label={kind === "income" ? "De dónde vino" : "En qué se fue"}>
+        <MovementBreakdown rows={shares} currency={currency} kind={kind} categories={categories} picked={pickedCategory} onPick={onPickCategory} />
+        <p className="movement-aside-hint">Toca un movimiento para ver su detalle. <kbd>J</kbd> y <kbd>K</kbd> recorren la lista; <kbd>E</kbd> edita.</p>
+      </aside>
+    );
     return (
       <aside className="movement-aside is-empty" aria-label="Detalle del movimiento">
         <p className="movement-aside-hint"><strong>Elige un movimiento</strong>Tócalo para ver su detalle aquí. Con <kbd>J</kbd> y <kbd>K</kbd> pasas al siguiente y al anterior; <kbd>E</kbd> lo edita.</p>

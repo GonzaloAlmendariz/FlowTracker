@@ -104,7 +104,7 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
         <button type="button" className="retake-banner" onClick={() => setRetaking(true)} aria-haspopup="dialog">
           <span className="retake-banner-copy">
             <strong>Poner mis saldos al día</strong>
-            <small>{pausa.days} días sin registrar, desde el {dayMonthMaybeYear(pausa.lastDate, today)}. Escribe tus saldos de hoy y sigue desde ahí.</small>
+            <small>Desde el {dayMonthMaybeYear(pausa.lastDate, today)} no hay nada registrado. Escribe tus saldos de hoy y sigue desde ahí.</small>
           </span>
           <span className="retake-banner-go">Empezar</span>
         </button>

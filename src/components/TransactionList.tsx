@@ -1,8 +1,9 @@
 import { Fragment, useState, type CSSProperties } from "react";
 import { IconAdd, IconConfirmed, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
-import { categoriaDeLaFila, dateLabel, type DisplayCategory, type DisplayTx } from "../state/display";
+import { categoriaDeLaFila, dateLabel, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
-import { dayNet } from "../state/movementSearch";
+import { dayNet, highlightParts } from "../state/movementSearch";
+import { addDays, localNoon, todayISO } from "../data/dates";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { dayMonthLabel, withDate } from "../data/format";
 import { DetailSheet } from "./TaskPrimitives";
@@ -36,7 +37,19 @@ interface TransactionListProps {
   dayTotalsFrom?: readonly DisplayTx[];
   /** En la casa: el nombre de quien pagó cada gasto, por su perfil. */
   people?: ReadonlyMap<string, string>;
+  /** Lo que se buscó: se marca en el nombre de cada fila. */
+  highlight?: readonly string[];
+  /** Sin encabezado por día, cada fila dice su fecha: para una lista corta. */
+  byDay?: boolean;
 }
+
+const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+/** «Hoy», «Ayer» o «Domingo 20 dic»: un día se recuerda por su nombre antes que por su número. */
+export const dayHeading = (date: string, today: string = todayISO()): string => {
+  const label = dayMonthLabel(date).replace(/\.$/, "");
+  const name = date === today ? "Hoy" : date === addDays(today, -1) ? "Ayer" : WEEKDAYS[localNoon(date).getDay()];
+  return `${name}${date === today || date === addDays(today, -1) ? "," : ""} ${label}${date.slice(0, 4) === today.slice(0, 4) ? "" : ` ${date.slice(0, 4)}`}`;
+};
 
 export type EmptyStateKind = "movements" | "income" | "fixed" | "variable" | "search";
 
@@ -48,7 +61,7 @@ const EMPTY_STATE_ICONS = {
   search: { Main: IconNoResults }
 } as const;
 
-export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds, people, dayTotalsFrom, table = false, activeId, onActivate }: TransactionListProps) {
+export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds, people, dayTotalsFrom, highlight, byDay = true, table = false, activeId, onActivate }: TransactionListProps) {
   const selecting = Boolean(onToggleSelect);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   /* Una fila que no se edita desde aquí —la pierna de un gasto de la casa—
@@ -110,9 +123,9 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
      encabezado y la fila deja de repetir la fecha. Sólo si la lista viene
      ordenada por fecha; un día que mezcla monedas va sin total. */
   const ordenada = transactions.every((tx, i) => i === 0 || transactions[i - 1].date >= tx.date);
-  const porDia = showDate && !table && ordenada && transactions.length > 3;
+  const porDia = byDay && showDate && !table && ordenada && transactions.length > 3;
   return (
-    <div className={`transaction-list ${table ? "is-table" : ""} ${porDia ? "is-by-day" : ""}`.replace(/\s+/g, " ").trim()}>
+    <div className={`transaction-list ${table ? "is-table" : ""} ${porDia ? "is-by-day" : ""} ${byDay ? "" : "is-short"}`.replace(/\s+/g, " ").trim()}>
       {transactions.map((transaction, index) => {
         const abreDia = porDia && (index === 0 || transactions[index - 1].date !== transaction.date);
         /* El total del día sólo si junta dos o más: con uno, repetía la misma
@@ -166,12 +179,12 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
           <Fragment key={transaction.id}>
           {abreDia && (
             <div className="tx-day-head" role="presentation">
-              <span>{withDate(dateLabel, transaction.date)}</span>
+              <span>{dayHeading(transaction.date)}</span>
               {neto !== 0 && <span className="tx-day-total">{diaCortado ? "Todo el día " : ""}{neto > 0 ? "+" : "−"}{formatMoney(Math.abs(neto), transaction.currency)}</span>}
             </div>
           )}
           <div className="transaction-group">
-            <article id={`tx-${transaction.id}`} className={`transaction-row ${actionable ? "actionable" : ""} ${selecting ? "selectable" : ""} ${selected ? "is-selected" : ""} ${table && activeId === transaction.id ? "is-active" : ""} ${table && onActivate ? "is-openable" : ""}`.replace(/\s+/g, " ").trim()} style={{ ["--row-hue" as string]: category?.color } as CSSProperties}
+            <article id={`tx-${transaction.id}`} className={`transaction-row ${actionable ? "actionable" : ""} ${selecting ? "selectable" : ""} ${selected ? "is-selected" : ""} ${table && activeId === transaction.id ? "is-active" : ""} ${table && onActivate ? "is-openable" : ""}`.replace(/\s+/g, " ").trim()} style={{ ["--row-hue" as string]: household ? HOUSE_SPEND_COLOR : category?.color } as CSSProperties}
               aria-current={table && activeId === transaction.id ? "true" : undefined}
               onClick={selecting
                 ? (event) => onToggleSelect?.(transaction.id, event.shiftKey)
@@ -183,7 +196,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                   emoji de la categoría de la casa viaja con su etiqueta; los
                   gastos ya registrados no lo traen y caen al icono de vivienda,
                   que es lo que la fila ya dice en palabras. */}
-              <span className="transaction-icon" style={{ color: category?.color }}>
+              <span className="transaction-icon" style={{ color: household ? HOUSE_SPEND_COLOR : category?.color }}>
                 {category?.emoji ? <span aria-hidden="true">{category.emoji}</span>
                   : transaction.householdEmoji ? <span aria-hidden="true">{transaction.householdEmoji}</span>
                   : Icon ? <Icon aria-hidden="true" />
@@ -191,7 +204,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                   : null}
               </span>
               <div className="transaction-copy">
-                <strong>{transaction.description}</strong>
+                <strong>{highlight?.length ? highlightParts(transaction.description, highlight).map((part, index) => part.hit ? <mark key={index} className="tx-hit">{part.text}</mark> : part.text) : transaction.description}</strong>
                 {/* Cada dato va con su «·» delante en un solo trozo que no se parte:
                     con los puntos sueltos entre spans, el teléfono cortaba la línea
                     justo después del punto y lo dejaba colgando («Variable ·»). */}
@@ -206,8 +219,12 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                       return same || table ? null : <span key="cat" className="tx-category">{label}</span>;
                     })(),
                     household && <span key="casa" className="pay-badge household">Para la casa</span>,
-                    transaction.behavior && <em key="beh">{transaction.behavior === "fixed" ? "Fijo" : "Variable"}</em>,
                     !table && transaction.paymentLabel && <span key="pay" className="pay-badge tx-pay">{transaction.paidBy && people?.get(transaction.paidBy) ? `${people.get(transaction.paidBy)} · ` : paymentPrefix}{transaction.paymentLabel}</span>,
+                    /* En la tabla la cuenta tiene su columna y ahí «Crédito · Visa Sig…» se cortaba. */
+                    table && transaction.paymentMethod === "credit" && <span key="credit" className="pay-badge">Crédito</span>,
+                    /* Después de la cuenta: en el teléfono la línea se corta por el
+                       final, y de dónde salió importa más que si es variable. */
+                    transaction.behavior && <em key="beh">{transaction.behavior === "fixed" ? "Fijo" : "Variable"}</em>,
                     distinctMedium && <span key="med" className="pay-badge medium">{distinctMedium}</span>,
                     /* Una compra en cuotas lo dice donde se registra. El plan ya viajaba
                        hasta `DisplayTx` y ninguna fila lo pintaba: la lavadora de la casa
@@ -234,7 +251,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                 {splitParts && <span className="tx-split">{splitParts.map((part) => `${part.name} ${part.amount}`).join(" · ")}</span>}
               </div>
               {table && <span className="tx-col tx-col-cat">{household ? transaction.householdLabel : splitParts ? `${splitParts.length} categorías` : category?.name ?? "Sin categoría"}</span>}
-              {table && <span className="tx-col tx-col-acct">{transaction.paymentLabel ? `${transaction.paymentMethod === "credit" ? "Crédito · " : ""}${transaction.paymentLabel}` : "—"}</span>}
+              {table && <span className="tx-col tx-col-acct">{transaction.paymentLabel ? transaction.paymentLabel : "—"}</span>}
               <strong className={`signed-amount ${positiveAmount ? "income" : "expense"}`}>{positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
               {selecting && (
                 <div className="transaction-actions transaction-select">

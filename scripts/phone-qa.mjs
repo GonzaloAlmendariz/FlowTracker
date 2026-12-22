@@ -96,7 +96,7 @@ const enter = async (page, hash) => {
   const { context, page } = await open(390);
   await enter(page, "#inicio/tarjetas");
   /* Identidad 4.1.0: la puerta vive en el AVATAR de la barra superior, que
-     abre el panel con el cambio de espacio arriba («Ver todos los espacios»).
+     abre el panel con el cambio de perfil arriba.
      Antes era un botón «Cambiar espacio financiero» en la misma barra. */
   const avatar = page.locator(".topbar .profile-avatar-button").first();
   const puerta = await avatar.evaluate((node, min) => {
@@ -106,12 +106,12 @@ const enter = async (page, hash) => {
   let espacios = { present: false };
   if (puerta.nombre) {
     await avatar.click();
-    const verEspacios = page.getByRole("button", { name: "Ver todos los espacios" });
+    const verEspacios = page.locator(".cajon-perfiles .perfil-fila").first();
     await verEspacios.waitFor();
     espacios = await verEspacios.evaluate((node, min) => { const r = node.getBoundingClientRect(); return { present: true, alto: Math.round(r.height), big: r.height >= min, arriba: r.top < innerHeight / 3 }; }, TOUCH_MIN);
   }
   const switcher = { puerta, espacios };
-  record("phone-space-switcher", /Espacio activo/.test(puerta.nombre ?? "") && puerta.big && espacios.present && espacios.big && espacios.arriba, switcher);
+  record("phone-space-switcher", /Perfil abierto/.test(puerta.nombre ?? "") && puerta.big && espacios.present && espacios.big && espacios.arriba, switcher);
 
   // Con el panel abierto: todo control responde a 44 px (los botones de tema
   // medían 40), y cualquier cambio de ruta lo cierra —con el «atrás» del

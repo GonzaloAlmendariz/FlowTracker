@@ -1,0 +1,108 @@
+/* Piezas compartidas (2026-12-22): lo que heredan todas las vistas. El relleno
+ * de los botones secundarios vive en su token (--glass-control, 11-vidrio.css). */
+
+/* 1. Dos niveles de título. El de la página y el de cada panel medían lo
+ *    mismo («Movimientos» sobre «Movimientos del ciclo mensual») y ninguno
+ *    mandaba. La página sube un paso y los paneles bajan uno. */
+@media (min-width: 761px) {
+  :root[data-material][data-material] .page-intro h1 { font-size: var(--text-display); line-height: 1.2; }
+  :root[data-material][data-material] :is(.panel-head h2, .panel-title) { font-size: var(--text-section); line-height: 1.35; letter-spacing: -0.012em; }
+}
+
+/* 2. Una sola altura. Una caja dentro de una tarjeta no flota sobre ella: sin
+ *    sombra propia, un tono hundido y un radio menor. En Deudas y Respaldo se
+ *    apilaban tres sombras. */
+:root[data-material][data-material] :is(.domain-panel, .paper-section, .house-card, .settings-section, .route-surface)
+  :is(.shared-credit-line, .credit-currency-lane, .personal-sync-setup, .personal-sync-browser-start, .diverging-readout, .empty-state, .panel-empty) {
+  border-color: transparent;
+  border-radius: var(--radius-control);
+  box-shadow: none;
+}
+:root[data-material][data-material] :is(.domain-panel, .paper-section, .house-card, .settings-section, .route-surface)
+  .credit-currency-lane { padding-inline: 0; border-radius: 0; border-top-color: var(--color-line-subtle); background: transparent; }
+:root[data-material][data-material] :is(.domain-panel, .paper-section, .house-card, .settings-section, .route-surface)
+  :is(.personal-sync-setup, .diverging-readout) { background: var(--color-surface-sunken); }
+:root[data-material][data-material] .personal-sync-setup .personal-sync-browser-start { background: var(--color-surface-raised); }
+
+/* 3. Filas de lista: la línea divisoria era el borde de una fila redondeada y
+ *    se curvaba hacia arriba en las puntas. Ahora es una línea recta. */
+:root[data-material][data-material] :is(.task-row, .transaction-row) {
+  border-bottom-color: transparent;
+  background-image: linear-gradient(var(--color-line-subtle), var(--color-line-subtle));
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: calc(100% - var(--space-4)) 1px;
+}
+:root[data-material][data-material] :is(li:last-child > .task-row, .task-row:last-child, .transaction-row:last-child) { background-image: none; }
+
+/* 4. Al pasar el puntero, una fila se oscurece un poco; el blanco de antes no
+ *    se veía sobre una tarjeta blanca. */
+@media (hover: hover) and (pointer: fine) {
+  :root[data-material][data-material]:not([data-theme="dark"]) :is(.task-row:is(button, a), .house-list > li > button, .cards-rows button, .transaction-row.actionable):hover { background-color: var(--color-surface-sunken); }
+}
+
+/* 5. «Añadir movimiento» del riel, plano como los demás botones principales. */
+:root[data-material="vidrio"] .sidebar :is(.sidebar-add, .add-command) {
+  background: var(--vidrio-accion);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 6. La cifra de cabecera y el detalle de Movimientos llevan el mismo filo y
+ *    la misma sombra que las demás tarjetas; en oscuro tenían un borde claro. */
+:root[data-material][data-material] :is(.domain-view > .task-block, .movement-aside, .device-notice) {
+  border-color: transparent;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-paper);
+  box-shadow: var(--contenido-anillo), var(--shadow-low);
+}
+
+/* 7. Lo que entra, en oscuro: el verde del gráfico del ciclo casi no se leía. */
+:root[data-theme="dark"] .personal-chart-drop.is-in { fill: var(--tone-good-ink); }
+
+/* 8. El círculo del emoji o de la inicial en las listas, visible en claro. */
+:root[data-material][data-material] .task-row .task-row-glyph:not([style*="background"], .is-in, .is-out) { background: var(--color-surface-sunken); box-shadow: none; }
+
+/* 9. La ficha elegida del registro («Hoy») es oscura: su letra va clara. */
+:root[data-material][data-material] .movement-dialog :is(.scope-chip, .house-chip, .chip, .pill-button):is([aria-pressed="true"], [aria-checked="true"], .is-on) { color: var(--paper-solid); }
+
+/* 10. Un aviso que sólo informa («Tienes 6 pagos por atender») queda debajo de
+ *     una hoja o un diálogo abierto. Los de error y los que traen «Deshacer»
+ *     siguen encima. */
+.toast.info:not(:has(.toast-action)) { z-index: calc(var(--kit-layer-sheet) - 1); }
+
+/* 11. Las acciones de una meta, con el mismo relleno piedra que los demás
+ *     botones secundarios: eran las únicas blancas con contorno. */
+:root[data-material][data-material] .goal-row-actions .row-action.is-text { border-color: transparent; background: var(--glass-control); box-shadow: none; }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-material][data-material] .goal-row-actions .row-action.is-text:hover { background: var(--glass-control-hover); }
+}
+
+/* 12. Metas: nombre y acciones en el primer renglón, avance y cifra debajo.
+ *     En una sola fila el texto quedaba en una columna de siete renglones. */
+@media (min-width: 761px) {
+  :root .category-plan-row.goal-row { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; column-gap: var(--space-4); row-gap: var(--space-2); }
+  :root .category-plan-row.goal-row > .goal-row-actions { grid-column: 3; grid-row: 1; align-self: start; }
+  :root .category-plan-row.goal-row > .budget-track { grid-column: 2; grid-row: 2; align-self: center; }
+  :root .category-plan-row.goal-row > strong { grid-column: 3; grid-row: 2; justify-self: end; }
+  :root .category-plan-row.goal-row > .goal-pace { grid-row: 3; }
+}
+/*     Sus tres cifras, siempre en una fila: en tableta la tercera dejaba un hueco. */
+@media (min-width: 761px) and (max-width: 1180px) {
+  .domain-kpis:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/*     Y con el mismo filo y la misma sombra que las demás tarjetas. */
+:root[data-material][data-material] .domain-kpis > .kpi-tile { border-color: transparent; background: var(--color-surface-paper); box-shadow: var(--contenido-anillo), var(--shadow-low); }
+
+/* 13. En pantalla táctil el «+» de Categorías crecía sólo a lo alto y salía ovalado. */
+@media (pointer: coarse) {
+  :root .category-board .category-board-top > .category-board-add.category-board-add { width: var(--kit-touch-target); height: var(--kit-touch-target); min-height: 0; }
+}
+
+/* 14. Con cuatro acciones en tableta, bajan bajo «Cuentas y billeteras»: al
+ *     costado partían el título en tres renglones y tocaban el borde. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  :root .accounts-panel > .panel-head:has(.panel-actions > :nth-child(4)) { flex-wrap: wrap; display: flex; row-gap: var(--space-3); }
+  :root .accounts-panel > .panel-head:has(.panel-actions > :nth-child(4)) .panel-actions { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; }
+}

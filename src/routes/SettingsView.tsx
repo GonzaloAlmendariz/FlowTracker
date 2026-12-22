@@ -26,6 +26,7 @@ import { account } from "../account/controller";
 import { PersonalSyncSettings } from "../sync/personal/surfaces";
 import { HouseholdSyncSettings } from "../sync/household/surfaces";
 import { AccountSettings } from "../account/surfaces";
+import { DayReturn } from "../account/DayReturn";
 import { PreviousDays } from "../account/PreviousDays";
 import { VoucherPhotos } from "../components/VoucherPhotos";
 import { readBackupFile } from "./appShared";
@@ -174,7 +175,7 @@ function MoneySettings({ document: doc, rate, onRate, combined, onCombined }: { 
   );
 }
 
-export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, dueReminderDays, setDueReminderDays, setStartDayOfMonth, onExport, onExportEverything, onRestoreEverything, onRestore, onReset, profiles, activeProfileId, houseMemberIds }: { tab: string; document: ProfileDocument; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; dueReminderDays: number; setDueReminderDays: (value: number) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onExportEverything: () => void; onRestoreEverything: (file: File) => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string; houseMemberIds?: string[] }) {
+export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, dueReminderDays, setDueReminderDays, setStartDayOfMonth, onExport, onExportEverything, onRestoreEverything, onRestore, onReturnToDay, onReset, profiles, activeProfileId, houseMemberIds }: { tab: string; document: ProfileDocument; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; dueReminderDays: number; setDueReminderDays: (value: number) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onExportEverything: () => void; onRestoreEverything: (file: File) => void; onRestore: (data: ProfileDocument) => boolean; onReturnToDay: (data: ProfileDocument, message: string) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string; houseMemberIds?: string[] }) {
   /* Con cuenta hay dónde alojar un espacio compartido; sin ella, invitar no
      tendría a qué apuntar, así que el botón ni siquiera aparece. */
   const estadoCuenta = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
@@ -188,7 +189,7 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
      la fila decía «septiembre 2026: septiembre 2026». */
   const preview = `${monthLabelLong(previewKey)}: ${dayMonthLabel(previewRange.startDate)} – ${dayMonthLabel(previewRange.endDate)}`;
   return (
-    <div className="settings-grid" id="settings-panel" role="tabpanel" aria-label={`${tabsForRoute("settings").find((item) => item.id === tab)?.label ?? "Apariencia"} de Ajustes`}>
+    <div className={`settings-grid ${tab === "datos-respaldo" ? "is-backup" : ""}`.trim()} id="settings-panel" role="tabpanel" aria-label={`${tabsForRoute("settings").find((item) => item.id === tab)?.label ?? "Apariencia"} de Ajustes`}>
       {tab === "cuenta" && <div className="settings-main"><AccountSettings /></div>}
       {tab === "moneda" && <div className="settings-main">
         <MoneySettings document={document} rate={manualFxRate} onRate={setManualFxRate} combined={currencyView === "__combined__"}
@@ -239,8 +240,8 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
           onSetAvatar={(profileId, avatar) => store.setProfileAvatar(profileId, avatar)}
           onInvite={cuentaActiva ? (datos) => account.invite(datos) : undefined}
         />
-        <section className="paper-section route-surface settings-section">
-          <SectionHeading eyebrow="PERFIL" title="Reglas del perfil" />
+        <section className="paper-section route-surface settings-section profile-rules">
+          <SectionHeading eyebrow="PERFIL ABIERTO" title={`Reglas de ${profiles.find((profile) => profile.id === activeProfileId)?.name ?? "este perfil"}`} />
           <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano"><span className="setting-value">PEN</span></SettingRow>
           <ExchangeRateRow rate={manualFxRate} onChange={setManualFxRate} />
           {currencies.length > 1 && (
@@ -279,25 +280,27 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
       </div>}
       {tab === "datos-respaldo" && (
         <>
-          <PersonalSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} />
-          {/* Debajo de la personal y sólo con la casa activa: son dos espacios
-              con dos claves distintas, y verlos juntos es lo que deja clara la
-              diferencia entre conectar TU teléfono y compartir el libro. */}
-          <HouseholdSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} profiles={profiles} />
+          <PreviousDays profileId={document.profileId} shared={Boolean(houseMemberIds)} onReturn={onReturnToDay} />
           <DataResilienceWorkspace
             onExport={onExport}
             onExportEverything={onExportEverything}
             onRestoreEverything={onRestoreEverything}
             onInspectBackup={async (file) => {
               const data = await readBackupFile(file);
-              return { data, movementCount: data.movements.filter((movement) => movement.deletedAt == null).length };
+              return { data, movementCount: data.movements.filter((movement) => movement.deletedAt == null).length, detail: <DayReturn ahora={store.getSnapshot().document} antes={data} shared={Boolean(houseMemberIds)} /> };
             }}
             onRestore={onRestore}
             onReset={onReset}
             profileCount={profiles.length}
             movementCount={document.movements.filter((movement) => movement.deletedAt == null).length}
+            connections={<>
+              <PersonalSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} />
+              {/* Debajo de la personal y sólo con la casa activa: son dos espacios
+                  con dos claves distintas, y verlos juntos es lo que deja clara la
+                  diferencia entre conectar TU teléfono y compartir el libro. */}
+              <HouseholdSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} profiles={profiles} />
+            </>}
           >
-            <PreviousDays profileId={document.profileId} shared={Boolean(houseMemberIds)} />
             <VoucherPhotos />
           </DataResilienceWorkspace>
         </>

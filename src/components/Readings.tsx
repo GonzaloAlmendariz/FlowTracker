@@ -75,6 +75,9 @@ export interface ReadingContext {
   categories: DisplayCategory[];
 }
 
+/** Cada fuente de ingreso lleva su color: con uno solo, la barra apilada era un bloque. */
+const SOURCE_COLORS = ["income", "transport", "food", "leisure"].map((k) => `var(--color-data-${k})`);
+
 export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, baseCurrency: string, categories: DisplayCategory[], shared = false): ReadingContext {
   return useMemo(() => {
     /* En un perfil personal, lo que pusiste para la casa se lee como gasto
@@ -158,6 +161,25 @@ function ChartPanel({ title, periodo, conclusion, note, action, children, classN
 /* Filas parejas en la grilla de dos columnas: una lectura sin datos pasa al
    final como una línea a todo el ancho, y si una tarjeta queda sola en su
    fila cruza las dos columnas en vez de dejar media fila vacía al lado. */
+/* Monitores anchos (28-escritorio.css): seis tramos por fila. Una lectura
+   ancha pide cuatro y una normal dos; si la siguiente no cabe, la fila se
+   cierra repartiendo lo que sobra, así nunca queda un hueco. */
+function repartirTramos(lecturas: readonly HTMLElement[]) {
+  let fila: HTMLElement[] = [];
+  let ocupado = 0;
+  const cerrar = () => {
+    const extra = fila.length ? (6 - ocupado) / fila.length : 0;
+    for (const h of fila) h.style.setProperty("--lectura-tramo", String((h.classList.contains("reading-wide") ? 4 : 2) + extra));
+    fila = []; ocupado = 0;
+  };
+  for (const h of lecturas) {
+    const pide = h.classList.contains("reading-wide") ? 4 : 2;
+    if (ocupado + pide > 6) cerrar();
+    fila.push(h); ocupado += pide;
+  }
+  cerrar();
+}
+
 function useFilasParejas() {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -180,6 +202,7 @@ function useFilasParejas() {
         previa = col === 1 ? h : null;
       }
       if (col === 1 && previa) previa.classList.add("is-sola");
+      repartirTramos(llenas);
     };
     const mo = new MutationObserver(ordenar);
     mo.observe(grid, { childList: true, subtree: true });
@@ -626,7 +649,7 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
       <ChartPanel title="Ingresos por fuente" periodo={periodoDeFilas(structure)} conclusion={topSource ? `${sourceName.get(topSource.sourceId) ?? "Tu fuente principal"} aporta el ${pct(topSource.sharePercent)} de tus ingresos de ${cyclesLabel(structure.length)}.` : "Aún no hay ingresos registrados."}>
         <CategoryConcentrationChart shares={sources.map((s) => s.sharePercent)} cumulative={sources.map((s) => s.cumulativePercent)}
           labels={sources.map((s) => s.sourceId === "__other__" ? "Otros" : sourceName.get(s.sourceId) ?? "Fuente")} amountLabels={sources.map((s) => m(s.amountMinor))}
-          colors={sources.map(() => "var(--color-data-income)")}
+          colors={sources.map((s, i) => s.sourceId === "__other__" ? "var(--color-data-other)" : SOURCE_COLORS[i % SOURCE_COLORS.length])}
           caption="Concentración por fuente de ingreso" itemLabel="Fuente" description="Participación y participación acumulada del ingreso por fuente." shareLabel="Parte del ingreso" />
       </ChartPanel>
       <ChartPanel title="Ingresos habituales y extraordinarios" periodo={periodoDeFilas(structure)} conclusion={habitual + extra > 0 ? `En ${cyclesLabel(structure.length)}, el ${pct((habitual / (habitual + extra)) * 100)} de tus ingresos fue habitual.` : "Aún no hay ingresos registrados."}

@@ -116,17 +116,6 @@
 
 /* ---- Pasada 12-dic tarde: Presupuesto de la casa y Categorías ---------- */
 @media (min-width: 1180px) {
-  /* Presupuesto de la casa: el total cruza arriba (resumen), debajo las
-     partidas en pares de alto igual; los botones van en la fila de las
-     pestañas, a la derecha, en vez de ocupar media fila vacía al pie. */
-  :root:is([data-material], :not([data-material])) .house-budget { align-items: stretch; }
-  :root:is([data-material], :not([data-material])) .house-budget:has(> .house-budget-tools) > :first-child { grid-column: 1; }
-  :root:is([data-material], :not([data-material])) .house-budget > .house-budget-tools { grid-row: 1; grid-column: 2; justify-self: end; align-self: center; padding: 0; }
-  :root:is([data-material], :not([data-material])) .house-budget > .house-total { grid-column: 1 / -1; }
-  :root:is([data-material], :not([data-material])) .house-budget > .house-section { display: flex; flex-direction: column; }
-  :root:is([data-material], :not([data-material])) .house-budget > .house-section > .house-card { flex: 1 1 auto; }
-  :root:is([data-material], :not([data-material])) .house-budget > .house-section:nth-child(odd of .house-section):nth-last-child(1 of .house-section) { grid-column: 1 / -1; }
-
   /* Categorías: grupos en pares de alto igual; un grupo solo cruza las dos
      columnas en vez de dejar media pantalla vacía. */
   :root:is([data-material], :not([data-material])) .category-board { align-items: stretch; }
@@ -138,10 +127,6 @@
 :root:is([data-material], :not([data-material])) .house-account .house-budget-tools { padding-bottom: 0; }
 :root:is([data-material], :not([data-material])) .category-rules { margin-top: var(--space-5); }
 :root:is([data-material], :not([data-material])) .category-rules > .domain-panel { min-height: 0; }
-@media (min-width: 1180px) {
-  /* Una lista estirada empieza arriba, como toda lista. */
-  :root:is([data-material], :not([data-material])) :is(.house-budget, .house-cycle) > .house-section > .house-card { align-content: start; justify-content: flex-start; }
-}
 
 /* Deudas › Cuotas: el gráfico de la izquierda mide lo que las dos tarjetas
    de la derecha juntas; el gráfico se centra en lo que sobra. */
