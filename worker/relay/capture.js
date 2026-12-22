@@ -199,31 +199,44 @@ const ES_EL_MONTO = /monto|importe|total|yapeaste|plineaste|pagaste|enviaste|tra
 
 const dosDigitos = (n) => String(n).padStart(2, "0");
 
+/* Día y mes en palabras: «20 dic. 2026», «20 de diciembre de 2026», «20 dic.
+   10:15». El mes tiene que ser la palabra entera o su abreviatura: «Maria»,
+   «Marcos» o «Agostina» no son meses. El día no puede ser parte de un monto
+   («S/ 25», «12.50»). Sin año, detrás no puede venir otra palabra: «12 Julio
+   Ramos» es un nombre. */
+const DIA_Y_MES = /(?<![\d.,/])(?<!(?:S\/\.?|5\/|\$|€)\s*)(\d{1,2})[ -]*(?:de )?(ene(?:ro)?|feb(?:rero)?|mar(?:zo)?|abr(?:il)?|may(?:o)?|jun(?:io)?|jul(?:io)?|ago(?:sto)?|set(?:iembre)?|sept?(?:iembre)?|oct(?:ubre)?|nov(?:iembre)?|dic(?:iembre)?)(?!\p{L})\.?(?:[ ,-]*(?:del? )?(\d{4})(?!\d)|(?! *(?!a las? )\p{L}))/giu;
+const CON_BARRAS = /\b(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})\b/g;
+const CON_GUIONES = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
+
 /** La fecha de la constancia, si es una fecha posible: ni más de un día en el
  *  futuro (el reloj del teléfono y el del servidor no siempre coinciden) ni de
- *  hace más de un año, que es más bien otra captura vieja. */
-const fechaDe = (texto, ahora) => {
-  const hoy = new Date(ahora);
-  const conMes = /(\d{1,2})\s*(?:de\s*)?(ene|feb|mar|abr|may|jun|jul|ago|set|sep|oct|nov|dic)[a-z]*\.?(?:\s*(?:de\s*|del\s*)?(\d{4}))?/i.exec(texto);
-  const conBarras = /\b(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})\b/.exec(texto);
-  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(texto);
-  let partes = null;
-  if (conMes) partes = [Number(conMes[1]), MESES[conMes[2].toLowerCase()], conMes[3] ? Number(conMes[3]) : null];
-  else if (conBarras) partes = [Number(conBarras[1]), Number(conBarras[2]), conBarras[3].length === 2 ? 2000 + Number(conBarras[3]) : Number(conBarras[3])];
-  else if (iso) partes = [Number(iso[3]), Number(iso[2]), Number(iso[1])];
-  if (!partes) return undefined;
-  let [d, m, y] = partes;
-  /* Sin año («20 dic. 10:15»): el de hoy, o el anterior si así cae en el futuro. */
-  if (!y) {
-    y = hoy.getUTCFullYear();
-    if (Date.UTC(y, m - 1, d) > ahora + 86_400_000) y -= 1;
+ *  hace más de un año, que es más bien otra captura vieja.
+ *
+ *  Se busca línea por línea: juntas, el monto y el nombre de abajo («S/ 25» y
+ *  «Maria Lopez») se leían como 25 de marzo. Una fecha con año gana sobre una
+ *  sin año, que puede ser el nombre de un local («Bodega 2 de Mayo»), y si la
+ *  primera no es posible se prueba la siguiente. */
+const fechaDe = (lineas, ahora) => {
+  const enPalabras = lineas.flatMap((linea) => [...linea.matchAll(DIA_Y_MES)])
+    .map((m) => [Number(m[1]), MESES[m[2].slice(0, 3).toLowerCase()], m[3] ? Number(m[3]) : null]);
+  const candidatas = [
+    ...enPalabras.filter(([, , y]) => y),
+    ...lineas.flatMap((linea) => [...linea.matchAll(CON_BARRAS)]).map((m) => [Number(m[1]), Number(m[2]), m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])]),
+    ...lineas.flatMap((linea) => [...linea.matchAll(CON_GUIONES)]).map((m) => [Number(m[3]), Number(m[2]), Number(m[1])]),
+    ...enPalabras.filter(([, , y]) => !y)
+  ];
+  for (const [d, m, delTexto] of candidatas) {
+    /* Sin año («20 dic. 10:15»): el de hoy, o el anterior si así cae en el futuro. */
+    let y = delTexto;
+    if (!y) {
+      y = new Date(ahora).getUTCFullYear();
+      if (Date.UTC(y, m - 1, d) > ahora + 86_400_000) y -= 1;
+    }
+    const ms = Date.UTC(y, m - 1, d);
+    if (ms > ahora + 86_400_000 || ms < ahora - 366 * 86_400_000) continue;
+    try { return fechaValida(`${y}-${dosDigitos(m)}-${dosDigitos(d)}`); } catch { /* 31 de febrero: se prueba la siguiente */ }
   }
-  if (!m || m > 12 || !d || d > 31) return undefined;
-  let valida;
-  try { valida = fechaValida(`${y}-${dosDigitos(m)}-${dosDigitos(d)}`); } catch { return undefined; }
-  const ms = Date.UTC(y, m - 1, d);
-  if (ms > ahora + 86_400_000 || ms < ahora - 366 * 86_400_000) return undefined;
-  return valida;
+  return undefined;
 };
 
 /** El monto de una línea, si lo tiene y no es cero. «25.OO» es «25.00». */
@@ -301,7 +314,7 @@ export function leerConstancia(texto, ahora = Date.now()) {
     if (nombre) fuera.comercio = nombre;
   }
 
-  const fecha = fechaDe(todo, ahora);
+  const fecha = fechaDe(lineas, ahora);
   if (fecha) fuera.fecha = fecha;
 
   for (let i = 0; i < lineas.length && !fuera.operacion; i += 1) {

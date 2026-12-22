@@ -41,9 +41,8 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
    reglas de categoría), y la persona toca Anotar o Descartar. Razón: el
    disparador de Wallet tiene reportes de llegar tarde y de dispararse con
    pagos rechazados; un gasto falso en el libro mueve saldos y proyecciones.
-4. **Al anotar: validar, borrar del buzón, escribir en el libro**, en ese
-   orden. Al revés, un fallo de red entre los pasos dejaba el gasto anotado y
-   la propuesta en el buzón, y otro aparato la ofrecía de nuevo (duplicado).
+4. **Al anotar: validar, escribir en el libro y, cuando ya no se pueda
+   deshacer, borrar del buzón.** El detalle está en el punto 11.
 5. **La lista de un toque la sube la app.** Las categorías más usadas en 120
    días, como etiquetas «emoji nombre». El atajo «Gasto rápido» la lee con la
    misma clave y la ofrece con «Elegir de la lista». El servidor no recibe
@@ -87,9 +86,12 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
     monto a ±20 %) se ata con `recurringRuleId` y confirma esa fecha, salvo
     que la persona lo desmarque.
 11. **Anotar sin perder ni duplicar.** El gasto se escribe PRIMERO en el
-    libro, con el id `atajo-<id del buzón>`, y después se borra del buzón. Si
-    la respuesta del servidor se pierde, el gasto ya está anotado y la fila no
-    vuelve (el libro tiene su id); el borrado se reintenta solo. Si dos
+    libro, con el id `atajo-<id del buzón>`, y sigue en el buzón, oculto,
+    mientras se pueda deshacer; se borra de ahí en la visita siguiente o
+    pasados diez minutos. Así «Deshacer» devuelve la fila a «Llegó del
+    iPhone», y al anotarla otra vez lleva el id `atajo-<id>~2`, porque el
+    primero quedó en el libro como borrado. Un gasto borrado a mano desde
+    Movimientos no vuelve. Sin red, el borrado se reintenta solo. Si dos
     aparatos anotan lo mismo, escriben el mismo id y la sincronización (LWW
     por id) deja uno. El servidor rechaza en la misma sentencia que inserta
     una segunda constancia con el mismo número de operación, aunque lleguen a
