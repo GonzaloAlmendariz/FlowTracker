@@ -18,6 +18,7 @@ import { recurringOccurrenceDates } from "./recurrenceSchedule";
 import { addDays, financialMonthKeyOf, financialMonthRange, todayISO } from "./dates";
 import type { ExpenseInput } from "./validate";
 import { categoriaParaTipo, comercioConocido, nombreDeComercio, normalizar } from "./comercios";
+import { householdAsSpending } from "./houseSpending";
 
 /** Un gasto que dejó el atajo, como lo devuelve el servidor. */
 export interface CapturaDelAtajo {
@@ -438,8 +439,9 @@ export function posibleRepetido(
 
 /** Lo que la app sube para el total del mes del atajo (ADR-0012, punto 13):
  *  cuánto va gastado en el periodo que corre, por moneda, con la misma cifra
- *  que el ritmo de gasto (`totals(...).expenseAccrualMinor`: lo devengado
- *  propio, sin lo adelantado para la casa), y las fechas del periodo. El
+ *  que Inicio: lo devengado (`totals(...).expenseAccrualMinor`) leído con lo
+ *  que pusiste para la casa como gasto tuyo (`householdAsSpending`, del PR de
+ *  Inicio, #42), y las fechas del periodo. El
  *  servidor le suma lo que espera en el buzón. Sólo cuenta si la persona
  *  encendió el total; apagado, el servidor no lo guarda. */
 export interface ResumenDelMes {
@@ -463,7 +465,7 @@ export function resumenDelMes(doc: ProfileDocument, base: string, hoy = todayISO
   const diaDeInicio = doc.preferences.startDayOfMonth ?? 1;
   const periodo = financialMonthRange(financialMonthKeyOf(hoy, diaDeInicio), diaDeInicio);
   const gastado: Record<string, number> = {};
-  for (const [moneda, minor] of Object.entries(totals(doc, periodo.monthKey).expenseAccrualMinor)) {
+  for (const [moneda, minor] of Object.entries(totals(householdAsSpending(doc), periodo.monthKey).expenseAccrualMinor)) {
     if (MONEDAS_DEL_TOTAL.has(moneda) && Number.isSafeInteger(minor) && minor !== 0) gastado[moneda] = minor;
   }
   const incluidos = doc.movements

@@ -180,3 +180,16 @@ describe("lo que va del mes para el total del atajo", () => {
     expect(r.incluidos).toEqual(["c9"]);
   });
 });
+
+describe("el total del mes del atajo y la casa", () => {
+  it("cuenta lo que pusiste para la casa, como Inicio", async () => {
+    const { resumenDelMes } = await import("../captures");
+    const { emptyDoc, account, expense, transfer } = await import("./helpers");
+    const d = emptyDoc({ accounts: [account("bcp")], movements: [
+      expense({ id: "a", amountMinor: 2_000, date: "2026-12-03", accountId: "bcp" } as never),
+      // Plin a la caja de la casa: transferencia en el libro, gasto tuyo para Inicio.
+      transfer({ id: "casa", amountMinor: 980_50, date: "2026-12-05", from: { kind: "account", id: "bcp" }, to: { kind: "account", id: "caja", profileId: "la-casa" } } as never)
+    ] });
+    expect(resumenDelMes(d, "PEN", "2026-12-20").gastado.PEN).toBe(2_000 + 980_50);
+  });
+});
