@@ -351,7 +351,7 @@ try {
   const dialogo = page.getByRole("dialog");
   await dialogo.getByPlaceholder("Ej. mercado semanal").fill("Comida de la gata");
   await dialogo.getByLabel("Monto en soles").fill("42.50");
-  await dialogo.getByRole("button", { name: "+ Nueva categoría" }).click();
+  await dialogo.getByRole("button", { name: "Nueva categoría", exact: true }).click();
   await dialogo.getByLabel("Nombre de la categoría nueva").fill("Mascota");
   await dialogo.getByRole("button", { name: "Crear", exact: true }).click();
   await page.waitForTimeout(300);
@@ -1176,7 +1176,7 @@ try {
   await repartoDialog.getByLabel("Monto en soles").fill("300");
   // Un gasto nuevo ya no trae categoría puesta (2026-12-12): la primera fila del reparto nace con la elegida.
   await repartoDialog.locator(".subcategory-grid [role='radio']").first().click();
-  await repartoDialog.getByRole("button", { name: "Repartirlo" }).click();
+  await repartoDialog.getByRole("button", { name: "Dividir monto" }).click();
   await page.waitForTimeout(250);
   const opcionesReparto = await repartoDialog.getByRole("combobox", { name: /Categoría del reparto/ }).count();
   await repartoDialog.getByLabel("Monto del reparto 1").fill("210");

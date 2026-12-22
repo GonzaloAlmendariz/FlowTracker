@@ -753,10 +753,10 @@ export const restoDelReparto = (rows: readonly { categoryId: string; amount: str
   const total = parseMoneyToMinor(amount, currency) ?? 0;
   const resto = total - rows.reduce((sum, row) => sum + (row.amount.trim() ? parseMoneyToMinor(row.amount, currency) ?? 0 : 0), 0);
   if (resto === 0) return "Cuadra con el total";
-  if (resto < 0) return `Te pasaste por ${formatMoney(-resto, currency)}`;
+  if (resto < 0) return `Excedido en ${formatMoney(-resto, currency)}`;
   const vacias = rows.filter((row) => row.categoryId && !row.amount.trim());
   const nombre = vacias.length === 1 && rows.length > 1 ? nameOf(vacias[0]!.categoryId) : undefined;
-  return nombre ? `El resto, ${formatMoney(resto, currency)}, va a ${nombre}` : `Falta repartir ${formatMoney(resto, currency)}`;
+  return nombre ? `Resto en ${nombre}: ${formatMoney(resto, currency)}` : `Por asignar: ${formatMoney(resto, currency)}`;
 };
 
 /* U8.9: si el diálogo tiene algo escrito que cerrar perdería. Un movimiento
