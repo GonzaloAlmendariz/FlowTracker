@@ -271,6 +271,11 @@ export interface TransferMovement extends MovementBase {
   to: LedgerRef;
   amountToMinor?: Minor; // cross-currency: amount received on the `to` side (manual)
   goalId?: string; // funding a backed goal
+  /** Pago de tarjeta que pasa de lo que se debía: qué hace el banco con lo de
+   *  más. Sin el campo se aplica la regla de la SBS (quita cuotas del final si
+   *  pasa de dos); `next` cuando la persona le pidió al banco dejarlo a favor
+   *  de los próximos estados. Opcional y sin migración. */
+  excessTo?: "next";
 }
 
 export type Movement = IncomeMovement | ExpenseMovement | TransferMovement;
@@ -345,6 +350,32 @@ export interface Account extends Versioned {
   checkpoints?: AccountCheckpoint[];
 }
 
+/** Los días de cierre y pago que valieron ANTES. El banco los cambia, y sin
+ *  esto el día nuevo movía de estado las compras de meses ya pagados. */
+export interface PastCardCycle {
+  /** Último mes de estado de cuenta (YYYY-MM) en que valieron. */
+  until: string;
+  closingDay: number;
+  dueDay: number;
+}
+
+/** Lo que dice el estado de cuenta del banco, anotado por la persona (dic. 2026).
+ *
+ *  La app no puede saber los intereses, comisiones ni el pago mínimo: los pone
+ *  el banco. Con esto deja de suponerlos. Uno por mes de cierre. */
+export interface CardStatementRecord {
+  id: string;
+  /** El cierre, según los días de la tarjeta. Se busca por su mes. */
+  closeOn: string;
+  at: number;
+  /** Último día de pago impreso, si no es el de siempre (feriados). */
+  dueOn?: string;
+  totalMinorByCurrency: Record<string, Minor>;
+  minimumMinorByCurrency?: Record<string, Minor>;
+  /** Los gastos que creó la diferencia con lo que calculaba la app. */
+  differenceIds?: string[];
+}
+
 export interface CreditCard extends Versioned {
   name: string;
   issuerName?: string;
@@ -360,6 +391,10 @@ export interface CreditCard extends Versioned {
   creditLimitsMinor?: Record<string, Minor>; // deprecated v3.0 shape; retained only for import compatibility
   closingDay: number; // statement close day (1..31)
   dueDay: number; // payment due day (1..31)
+  /** Días anteriores, si el banco los cambió. Opcional y sin migración. */
+  pastCycles?: PastCardCycle[];
+  /** Estados de cuenta anotados. Opcional y sin migración. */
+  statements?: CardStatementRecord[];
   openingDebtMinor: Minor; // >= 0
   openingDebtMinorByCurrency?: Record<string, Minor>;
   openingAsOf: string;
@@ -375,6 +410,8 @@ export interface CreditCard extends Versioned {
   annualRatePercent?: number;
   /** Minimum payment as a percent of the statement balance, e.g. 5. */
   minimumPaymentPercent?: number;
+  /** Entre cuánto divide el banco la deuda para el pago mínimo. Sin él, 36. */
+  minimumPaymentDivisor?: number;
   /** Puntos de partida declarados después de abrir la tarjeta. Ver `CardCheckpoint`. */
   checkpoints?: CardCheckpoint[];
   colorRole: ColorRole;

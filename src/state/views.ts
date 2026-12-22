@@ -4,11 +4,11 @@
 
 import { memoByDoc } from "../data/memo";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import type { AccountKind, ColorRole, LedgerRef, Liquidity, OpeningInstallmentPlan, ProfileDocument } from "../data/model";
+import type { AccountKind, ColorRole, CreditCard, LedgerRef, Liquidity, OpeningInstallmentPlan, ProfileDocument } from "../data/model";
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
-import { dueDateForClose, lastStatementClose, overdueStatement, cardOpeningDebtForCurrency,
+import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpeningDebtForCurrency,
   accountBalance,
   movementsBeforeOpening,
   availableCredit,
@@ -19,6 +19,7 @@ import { dueDateForClose, lastStatementClose, overdueStatement, cardOpeningDebtF
   cardDebtTrend,
   cardLineCurrency,
   creditCostReading,
+  type MinimumSource,
   currentStatementBalance,
   futureInstallmentBalance,
   installmentOutlook,
@@ -27,8 +28,7 @@ import { dueDateForClose, lastStatementClose, overdueStatement, cardOpeningDebtF
   nextStatementAccruing,
   overcommittedSavings,
   goalProgress,
-  utilization,
-  statementCloseOf
+  utilization
 } from "../data/selectors";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
@@ -284,6 +284,7 @@ export interface CardView {
   estimatedSharedLine: boolean;
   fxAsOf?: string;
   closingDay: number;
+  pastCycles?: CreditCard["pastCycles"];
   /** La fecha de la deuda de apertura: decide en qué estado de cuenta cae. */
   openingAsOf: string;
   /** Cuándo se paga cada casilla. No es el mismo mes: pueden distar uno. */
@@ -379,6 +380,7 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       estimatedSharedLine,
       fxAsOf: estimatedSharedLine ? doc.preferences.manualFxRate?.asOf : undefined,
       closingDay: c.closingDay,
+      pastCycles: c.pastCycles,
       dueDay: c.dueDay,
       // La fecha de la deuda de apertura decide en qué estado de cuenta cae.
       openingAsOf: c.openingAsOf,
@@ -386,8 +388,8 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
          decía: «pago de este mes» y «pago del próximo» pueden estar separados
          por un mes entero. Con la Visa Clásica (cierra 21, paga 15) eso hacía
          que dos deudas con dos días de diferencia se leyeran igual. */
-      dueOfCurrent: dueDateForClose(lastStatementClose(today, c.closingDay), c.dueDay),
-      dueOfNext: dueDateForClose(statementCloseOf(today, c.closingDay), c.dueDay),
+      dueOfCurrent: cardDueForClose(c, cardLastClose(c, today)),
+      dueOfNext: cardDueForClose(c, cardCloseOf(c, today)),
       overdue: cardCurrencies(c).some((currency) => overdueStatement(doc, c.id, today, currency) != null),
       overdueOn: cardCurrencies(c).map((currency) => overdueStatement(doc, c.id, today, currency)?.dueOn).find(Boolean),
       openingInstallments: c.openingInstallments ?? [],
@@ -440,7 +442,7 @@ export interface CreditCalendarView {
 export const creditCalendarView = (doc: ProfileDocument, today = todayISO()): CreditCalendarView => {
   const dates: CreditKeyDate[] = [];
   for (const card of doc.creditCards.filter(live)) {
-    const cierre = statementCloseOf(today, card.closingDay);
+    const cierre = cardCloseOf(card, today);
     const pago = nextDueDate(doc, card.id, today);
     const lane = card.currency;
     const comun = { cardId: card.id, cardName: card.name, colorRole: card.colorRole };
@@ -473,6 +475,8 @@ export interface InstallmentPlanView {
   paidCount: number;
   count: number;
   percent: number; // 0..100 of quotas already billed
+  /** «5 adelantadas», «11 devueltas»: por qué el plan termina antes. */
+  removedLabel?: string;
   perInstallmentLabel: string;
   remainingMinor: Minor;
   remainingLabel: string;
@@ -484,6 +488,8 @@ export interface InstallmentPlanView {
    *  poder declararlas de la casa. Una compra registrada aquí no lo necesita:
    *  ésa ya se declara al registrarla. */
   openingPlan?: { cardId: string; planId: string };
+  /** La tarjeta, cuando es una compra propia registrada aquí: se puede corregir. */
+  editableOnCard?: string;
   /** Declarado gasto de la casa: el tipo de gasto, como lo llama la casa. */
   householdLabel?: string;
   /** El vínculo con el gasto en el libro de la casa, para leer tu parte. */
@@ -521,6 +527,12 @@ const commitmentMonthLabel = new Intl.DateTimeFormat("es-PE", { month: "short", 
 const monthLabelOf = (monthKey: string): string =>
   withDate(commitmentMonthLabel, `${monthKey}-01`);
 
+export const removedQuotasLabel = (plan: { prepaidCount: number; refundedCount: number }): string | undefined =>
+  [
+    plan.prepaidCount > 0 ? `${plan.prepaidCount} ${plan.prepaidCount === 1 ? "adelantada" : "adelantadas"}` : "",
+    plan.refundedCount > 0 ? `${plan.refundedCount} ${plan.refundedCount === 1 ? "devuelta" : "devueltas"}` : ""
+  ].filter(Boolean).join(" y ") || undefined;
+
 export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today = todayISO()): CommitmentsView => {
   const fromMonth = today.slice(0, 7);
   const outlook = installmentOutlook(doc, fromMonth, horizonMonths, today);
@@ -552,7 +564,8 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       progressLabel: `${plan.paidCount} de ${plan.count} cuotas`,
       paidCount: plan.paidCount,
       count: plan.count,
-      percent: plan.count > 0 ? Math.round((plan.paidCount / plan.count) * 100) : 0,
+      percent: plan.count > 0 ? Math.round(((plan.paidCount + plan.prepaidCount + plan.refundedCount) / plan.count) * 100) : 0,
+      removedLabel: removedQuotasLabel(plan),
       perInstallmentLabel: formatMoney(plan.perInstallmentMinor, plan.currency),
       remainingMinor: plan.remainingMinor,
       remainingLabel: formatMoney(plan.remainingMinor, plan.currency),
@@ -561,6 +574,7 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       interestFree: plan.interestMinor === 0,
       nextDueLabel: plan.nextDueMonth ? monthLabelOf(plan.nextDueMonth) : undefined,
       ...planDeApertura(doc, plan.movementId),
+      editableOnCard: doc.movements.some((m) => m.id === plan.movementId && m.kind === "expense" && !m.linkId && !m.advanceFor) ? plan.cardId : undefined,
       nextPaidOn: plan.nextPaidOn
     }))
   };
@@ -596,6 +610,7 @@ export interface CreditCostView {
   rateLabel?: string;
   monthlyInterestLabel?: string;
   minimumLabel?: string;
+  minimumSource?: MinimumSource;
   payoffMonths?: number;
   payoffLabel?: string;
   payoffInterestLabel?: string;
@@ -629,6 +644,7 @@ export const creditCostViews = (doc: ProfileDocument, today = todayISO()): Credi
           : undefined,
         monthlyInterestLabel: reading.monthlyInterestMinor != null ? formatMoney(reading.monthlyInterestMinor, currency) : undefined,
         minimumLabel: reading.minimumPaymentMinor != null ? formatMoney(reading.minimumPaymentMinor, currency) : undefined,
+        minimumSource: reading.minimumSource,
         payoffMonths: payoff?.amortizes ? payoff.months : undefined,
         payoffLabel: payoff ? (payoff.amortizes ? payoffDurationLabel(payoff.months) : "No se amortiza") : undefined,
         payoffInterestLabel: payoff?.amortizes ? formatMoney(payoff.totalInterestMinor, currency) : undefined,

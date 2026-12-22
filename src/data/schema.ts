@@ -47,8 +47,21 @@ const creditCard = z.looseObject({
   // Un día fuera del mes rompía el calendario de la tarjeta entero (D15).
   closingDay: z.number().int().min(1).max(31),
   dueDay: z.number().int().min(1).max(31),
+  pastCycles: z.array(z.looseObject({
+    until: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    closingDay: z.number().int().min(1).max(31),
+    dueDay: z.number().int().min(1).max(31)
+  })).optional(),
+  statements: z.array(z.looseObject({
+    id: z.string().min(1),
+    closeOn: iso,
+    dueOn: iso.optional(),
+    totalMinorByCurrency: z.record(z.string(), z.number().int().nonnegative()),
+    minimumMinorByCurrency: z.record(z.string(), z.number().int().nonnegative()).optional()
+  })).optional(),
   annualRatePercent: z.number().nonnegative().optional(),
   minimumPaymentPercent: z.number().positive().max(100).optional(),
+  minimumPaymentDivisor: z.number().int().positive().max(120).optional(),
   /* Cuotas que ya venían con la tarjeta. Opcional: un documento anterior a
      esto sigue siendo válido y `SCHEMA_VERSION` se queda en 3. */
   openingInstallments: z.array(z.looseObject({

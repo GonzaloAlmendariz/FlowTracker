@@ -9,11 +9,11 @@
  *
  * Nada de aquí propone montos: los atajos de «Simular un gasto» son gastos que
  * él ya registró, en su propio orden de frecuencia. */
-import { addDays, addMonths, compareISO, dayInMonthOf, dayOfMonth, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
+import { addDays, compareISO, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
-import { billableCharges, isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
+import { billableCharges, cardDueForClose, isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
 
 export type CycleMarkKind = "income" | "house" | "card" | "fixed";
 
@@ -92,11 +92,6 @@ export interface PathRow {
   parts?: CuotaPart[];
 }
 
-/** El día en que se PAGA un estado que cierra en `close`. Es la misma regla
- *  que dice «se paga el …» en Tarjetas. */
-const dueOfClose = (close: string, dueDay: number): string =>
-  dayOfMonth(close) < dueDay ? dayInMonthOf(close, dueDay) : dayInMonthOf(addMonths(close, 1), dueDay);
-
 /** Qué cuotas de apertura trae el pago de una tarjeta que vence en `due`. */
 export const cuotasInCardDue = (doc: ProfileDocument, cardId: string, due: string, currency: string): CuotaPart[] => {
   const card = doc.creditCards.find((candidate) => candidate.id === cardId && isLive(candidate));
@@ -104,7 +99,7 @@ export const cuotasInCardDue = (doc: ProfileDocument, cardId: string, due: strin
   const plans = new Map((card.openingInstallments ?? []).map((plan) => [plan.id, plan]));
   const parts = new Map<string, CuotaPart>();
   for (const charge of billableCharges(doc, cardId, currency)) {
-    if (!charge.movementId.startsWith("apertura:") || dueOfClose(charge.billedOn, card.dueDay) !== due) continue;
+    if (!charge.movementId.startsWith("apertura:") || cardDueForClose(card, charge.billedOn) !== due) continue;
     const planId = charge.movementId.slice("apertura:".length);
     const plan = plans.get(planId);
     if (!plan) continue;

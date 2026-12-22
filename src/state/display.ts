@@ -7,7 +7,7 @@
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
 import { normalizeTags } from "../data/model";
-import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, statementCloseOf, totals as totalsSelector } from "../data/selectors";
+import { cardCloseOf, cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthKeyOf, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
 import type { MovementInput } from "../data/validate";
@@ -511,7 +511,7 @@ export const installmentPlanOf = (
   return {
     count: form.installmentCount,
     // The plan starts billing in the statement that first charges this purchase.
-    startMonth: (card ? statementCloseOf(form.date, card.closingDay) : form.date).slice(0, 7),
+    startMonth: (card ? cardCloseOf(card, form.date) : form.date).slice(0, 7),
     interestMinor: interestMinor > 0 ? interestMinor : undefined
   };
 };
