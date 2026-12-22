@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ciclosDelAbono, cicloSugeridoDelAbono, houseCuotas, houseCycle } from "../houseCycle";
+import { ciclosDelAbono, cicloSugeridoDelAbono, houseCuotas, houseCycle, householdBackEvents } from "../houseCycle";
 import { addDays, datesInRange, financialMonthKeyOf, financialMonthRange } from "../dates";
 import { householdContributions } from "../selectors";
 import { gastosRepetidos } from "../gastoRepetido";
@@ -236,6 +236,58 @@ describe("una cuota con reparto propio se devuelve, no se descuenta", () => {
 
 /* Quien deposita el 24 lo del ciclo que abre el 25 veía «puso el doble» en el
    que cerraba y «no llegó» en el que abría. */
+/* Gonzalo, 2026-12-22: Inicio restaba el abono y la Visa que vienen, pero no
+   sumaba la mitad de la cama que el otro pone ese mismo día, porque sólo miraba
+   el ciclo de la casa en curso. */
+describe("lo que la casa te devuelve entra a la proyección ciclo por ciclo", () => {
+  const tope = {
+    householdAgreements: [
+      { id: "a-g", profileId: G, contributionDay: 30, updatedAt: now },
+      { id: "a-r", profileId: R, capMinor: 50000, contributionDay: 30, updatedAt: now }
+    ]
+  } as Partial<ProfileDocument>;
+  const cama = (startCycle: string, count = 5) => adelanto("cama", 200035, "2026-10-17", "servicios", G,
+    { householdSpread: { count, startCycle }, note: "Cama", split: { mode: "even" } });
+  const devolucion = (amountMinor: number, date: string) => ({
+    kind: "transfer" as const, id: `dev-${date}`, amountMinor, date,
+    from: { kind: "account" as const, id: "comun" }, to: { kind: "account" as const, id: G, profileId: G }, createdAt: now, updatedAt: now
+  });
+  const casita = { id: "casa", name: "La casa" };
+  const eventos = (doc: ProfileDocument, from: string, days: number) => householdBackEvents(doc, G, members, from, days, "PEN", casita);
+  const actual = houseCycle(casa([], tope), "2026-12", members, "2026-12-12").range;
+  const siguiente = addDays(actual.endDate, 1);
+
+  it("suma la mitad del ciclo que viene el día en que el otro abona", () => {
+    const events = eventos(casa([cama("2027-01")], tope), "2026-12-12", 60);
+    expect(events[0]).toMatchObject({ kind: "income", amountMinor: 20003, awaitsDeposit: true, label: "La casa te devuelve Cama" });
+    expect(events[0].date.slice(-2)).toBe("30");
+    expect(events[0].date >= siguiente).toBe(true);
+  });
+
+  it("cada mitad se cuenta una sola vez y termina con la última cuota", () => {
+    const events = eventos(casa([cama("2026-12", 2)], tope), "2026-12-12", 150);
+    const total = houseCycle(casa([cama("2026-12", 2)], tope), "2027-03", members, "2026-12-12").members.find((row) => row.profileId === G)!.owedBackPendingMinor;
+    expect(events.reduce((sum, event) => sum + event.amountMinor, 0)).toBe(total);
+    expect(new Set(events.map((event) => event.id)).size).toBe(events.length);
+  });
+
+  it("lo de un ciclo anterior ya está en la cuenta común: entra hoy y se puede sacar", () => {
+    const events = eventos(casa([cama("2026-11", 2)], tope), "2026-12-12", 0);
+    expect(events[0]).toMatchObject({ id: "house-back:casa", date: "2026-12-12" });
+    expect(events[0].awaitsDeposit).toBeUndefined();
+  });
+
+  it("lo que ya sacaste no vuelve a entrar", () => {
+    const doc = casa([cama("2026-11", 2), devolucion(20003, "2026-12-10")], tope);
+    const suma = (d: ProfileDocument) => eventos(d, "2026-12-12", 60).reduce((sum, event) => sum + event.amountMinor, 0);
+    expect(suma(casa([cama("2026-11", 2)], tope)) - suma(doc)).toBe(20003);
+  });
+
+  it("lo que cae después de la ventana no se anuncia", () => {
+    expect(eventos(casa([cama("2027-02")], tope), "2026-12-12", 20)).toEqual([]);
+  });
+});
+
 describe("el abono que llega antes de que abra su ciclo", () => {
   // Ciclo 2026-10: del 25 set. al 24 oct. A cada uno le tocan S/ 955.
   const parte = 95_500;

@@ -5307,6 +5307,9 @@ export interface KnownCashEvent {
   debt?: "card" | "loan";
   /** Una tarjeta vencida con algún pago después del cierre, pero no entero. */
   partlyPaid?: boolean;
+  /** Depende de que otra persona ponga su parte ese día: todavía no está en la
+   *  cuenta común y no se puede sacar. */
+  awaitsDeposit?: boolean;
 }
 
 /* Cómo se nombra cada evento conocido.

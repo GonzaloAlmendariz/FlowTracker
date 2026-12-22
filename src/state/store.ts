@@ -7,7 +7,7 @@
 
 import { refreshHouseholdLabels } from "../data/householdLabels";
 import { deviceOwnerId, houseOf } from "../data/ownership";
-import { ciclosDelAbono, cicloSugeridoDelAbono, houseCycle, memberCuotasMinor } from "../data/houseCycle";
+import { ciclosDelAbono, cicloSugeridoDelAbono, houseCycle, householdBackEvents, memberCuotasMinor } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
   demoDocument,
@@ -409,16 +409,10 @@ export class FlowStore {
         return row ? { ...event, amountMinor: row.toDepositMinor } : event;
       })
       .filter((event) => event.amountMinor > 0);
-    /* Lo que la casa te debe devolver por una cuota con reparto propio (la
-       cama: Rocco pone su mitad y sale de la cuenta común hacia ti). Entra como
-       plata que llega HOY, porque ya está en la cuenta común: sin esto, «Hasta
-       tu próximo sueldo» decía que la Visa entera salía de tu bolsillo
-       (Gonzalo, 2026-12-12). */
-    const mine = houseCycle(sharedDoc, financialMonthKeyOf(fromDate, startDay), members, fromDate, currency).members.find((member) => member.profileId === active.id);
-    const back: KnownCashEvent[] = mine && mine.owedBackPendingMinor > 0
-      ? [{ id: `house-back:${shared.id}`, date: fromDate, kind: "income", amountMinor: mine.owedBackPendingMinor,
-          label: `${shared.name.trim() || "La casa"} te devuelve ${mine.owedBackItems.map((item) => item.label).join(", ") || "tu parte"}` }]
-      : [];
+    /* Lo que la casa te devuelve por una cuota con reparto propio (la cama): sin
+       esto, «Hasta tu próximo sueldo» decía que la Visa entera salía de tu
+       bolsillo (Gonzalo, 2026-12-12). */
+    const back = householdBackEvents(sharedDoc, active.id, members, fromDate, horizonDays, currency, { id: shared.id, name: shared.name.trim() || "La casa" });
     return [...back, ...abonos];
   }
 

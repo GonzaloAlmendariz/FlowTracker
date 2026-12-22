@@ -90,6 +90,8 @@ export interface PathRow {
   overdue?: boolean;
   /** Un atrasado entra hoy (`date`), pero vencía antes: esta es su fecha. */
   dueOn?: string;
+  /** Lo que la casa te devuelve cuando el otro ponga su parte: aún no se puede sacar. */
+  awaitsDeposit?: boolean;
   cardId?: string;
   /** Las cuotas que trae ese pago de tarjeta (sólo las de apertura: son las
    *  que pueden ser de la casa sin haber pasado por el registro de un gasto). */
@@ -196,6 +198,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
         id: event.id, date: event.date, kind, label: event.label, amountMinor: event.amountMinor,
         sign: event.kind === "income" ? 1 as const : -1 as const,
         ...(event.overdue ? { overdue: true, ...(event.dueOn ? { dueOn: event.dueOn } : {}) } : {}),
+        ...(event.awaitsDeposit ? { awaitsDeposit: true } : {}),
         ...(cardId ? { cardId } : {}),
         ...(parts.length > 0 ? { parts } : {})
       };
