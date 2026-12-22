@@ -6,28 +6,31 @@
  * a "Crear una cuenta". En el teléfono las caras se apilan y el formulario va
  * directo sobre el lienzo, sin una caja dentro de otra.
  *
- * Los botones secundarios llevan aquí un tono propio (`--entrada-tono`): el
- * blanco del kit sobre el blanco del panel no se veía como un botón. */
+ * Los botones secundarios llevan aquí un tono propio (`--acceso-tono`): el
+ * blanco del kit sobre el blanco del panel no se veía como un botón.
+ *
+ * Las clases empiezan por `acceso`: `entrada` es de la pantalla que elige
+ * perfil (28-perfiles-y-apertura.css) y compartir el nombre rompía las dos. */
 
-.entrada, .invitacion, .invitaciones {
-  --entrada-tono: color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
-  --entrada-tono-alto: color-mix(in srgb, var(--color-ink-primary) 11%, transparent);
+.acceso, .invitacion, .invitaciones {
+  --acceso-tono: color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
+  --acceso-tono-alto: color-mix(in srgb, var(--color-ink-primary) 11%, transparent);
   /* Los mismos dos colores que cada quien lleva dentro de Casa. */
-  --entrada-suya: var(--house-person-0);
-  --entrada-tuya: var(--house-person-1);
+  --acceso-suya: var(--house-person-0);
+  --acceso-tuya: var(--house-person-1);
   /* Cuánto se oscurece el color bajo la inicial blanca, para que pase AA. */
-  --entrada-hondo: 18%;
+  --acceso-hondo: 18%;
 }
-:root[data-theme="dark"] :is(.entrada, .invitacion) { --entrada-hondo: 42%; }
-.entrada {
+:root[data-theme="dark"] :is(.acceso, .invitacion) { --acceso-hondo: 42%; }
+.acceso {
   min-height: 100dvh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   color: var(--color-ink-primary);
   font-family: var(--font-body);
 }
-.entrada :is(h1, h2, p), .invitacion :is(h2, p) { margin: 0; }
-.entrada-marco {
+.acceso :is(h1, h2, p), .invitacion :is(h2, p) { margin: 0; }
+.acceso-marco {
   width: min(100%, 27.5rem);
   margin-inline: auto;
   padding: max(var(--space-5), env(safe-area-inset-top)) max(var(--space-5), env(safe-area-inset-right)) max(var(--space-6), env(safe-area-inset-bottom)) max(var(--space-5), env(safe-area-inset-left));
@@ -37,152 +40,154 @@
 }
 
 /* ---- La cara: marca o invitación ---- */
-.entrada-cara { display: grid; gap: var(--space-5); }
-.entrada-marca { display: flex; align-items: center; justify-content: center; gap: var(--space-2); font: 650 var(--text-section)/1 var(--font-display); letter-spacing: -.02em; }
-.entrada-marca .ft-mark { width: var(--space-7); height: var(--space-7); }
+.acceso-cara { display: grid; gap: var(--space-5); }
+.acceso-marca { display: flex; align-items: center; justify-content: center; gap: var(--space-2); font: 650 var(--text-section)/1 var(--font-display); letter-spacing: -.02em; }
+.acceso-marca .ft-mark { width: var(--space-7); height: var(--space-7); }
 /* El trazo entra por el borde izquierdo de la pantalla y sigue más allá del
    derecho: el dibujo mide lo que la columna y el resto se deja salir. */
-.entrada { overflow-x: clip; }
-.entrada-flujo { display: block; width: 100%; height: auto; overflow: visible; }
-.entrada-flujo path { stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
-.entrada-flujo :is(.entrada-flujo-suelto, .entrada-flujo-dias) { stroke: var(--color-ink-primary); }
-.entrada-flujo .entrada-flujo-dias { stroke-width: 4; }
-.entrada-flujo .es-entra { stroke: var(--color-data-income); }
-.entrada-flujo .es-sale { stroke: var(--color-data-outflow); }
-.entrada-flujo-punto { fill: var(--color-ink-primary); }
+.acceso { overflow-x: clip; }
+.acceso-flujo { display: block; width: 100%; height: auto; overflow: visible; }
+.acceso-flujo path { stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
+.acceso-flujo :is(.acceso-flujo-suelto, .acceso-flujo-dias) { stroke: var(--color-ink-primary); }
+.acceso-flujo .acceso-flujo-dias { stroke-width: 4; }
+.acceso-flujo .es-entra { stroke: var(--color-data-income); }
+.acceso-flujo .es-sale { stroke: var(--color-data-outflow); }
+.acceso-flujo-punto { fill: var(--color-ink-primary); }
 
 /* Se cuenta una sola vez, al llegar: el trazo corre, el punto lo recibe y los
    días salen uno tras otro. El trazo se dibuja con su guion porque no hay
    `transform` que recorra una curva; es un SVG suelto y no mueve la página. */
 @media (prefers-reduced-motion: no-preference) {
-  .entrada-flujo-suelto { stroke-dasharray: 1 1; animation: entrada-corre calc(var(--motion-slow) * 2.4) var(--ease-in-out) both; }
-  .entrada-flujo-punto { transform-box: fill-box; transform-origin: center; animation: entrada-llega var(--motion-slow) var(--ease-out) calc(var(--motion-slow) * 2) both; }
-  .entrada-flujo-dias { transform-origin: 244px 0; animation: entrada-extiende calc(var(--motion-slow) * 2) var(--ease-out) calc(var(--motion-slow) * 2.3) both; }
-  .entrada-flujo :is(.es-entra, .es-sale) { transform-box: fill-box; animation: entrada-crece var(--motion-slow) var(--ease-out) calc(var(--motion-slow) * 2.4 + var(--dia) * 45ms) both; }
-  .entrada-flujo .es-entra { transform-origin: 50% 100%; }
-  .entrada-flujo .es-sale { transform-origin: 50% 0; }
-  .entrada-union > span { animation: entrada-llega var(--motion-slow) var(--ease-out) both; }
-  .entrada-union > svg path { stroke-dasharray: 1 1; animation: entrada-corre calc(var(--motion-slow) * 1.6) var(--ease-in-out) var(--motion-fast) both; }
-  .entrada-union > .entrada-union-casa { animation-delay: calc(var(--motion-slow) * 1.4); }
+  .acceso-flujo-suelto { stroke-dasharray: 1 1; animation: acceso-corre calc(var(--motion-slow) * 2.4) var(--ease-in-out) both; }
+  .acceso-flujo-punto { transform-box: fill-box; transform-origin: center; animation: acceso-llega var(--motion-slow) var(--ease-out) calc(var(--motion-slow) * 2) both; }
+  .acceso-flujo-dias { transform-origin: 244px 0; animation: acceso-extiende calc(var(--motion-slow) * 2) var(--ease-out) calc(var(--motion-slow) * 2.3) both; }
+  .acceso-flujo :is(.es-entra, .es-sale) { transform-box: fill-box; animation: acceso-crece var(--motion-slow) var(--ease-out) calc(var(--motion-slow) * 2.4 + var(--dia) * 45ms) both; }
+  .acceso-flujo .es-entra { transform-origin: 50% 100%; }
+  .acceso-flujo .es-sale { transform-origin: 50% 0; }
+  .acceso-union > span { animation: acceso-llega var(--motion-slow) var(--ease-out) both; }
+  .acceso-union > svg path { stroke-dasharray: 1 1; animation: acceso-corre calc(var(--motion-slow) * 1.6) var(--ease-in-out) var(--motion-fast) both; }
+  .acceso-union > .acceso-union-casa { animation-delay: calc(var(--motion-slow) * 1.4); }
 }
-@keyframes entrada-corre { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes entrada-llega { from { opacity: 0; transform: scale(.6); } }
-@keyframes entrada-extiende { from { transform: scaleX(0); } }
-@keyframes entrada-crece { from { opacity: 0; transform: scaleY(0); } }
+@keyframes acceso-corre { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes acceso-llega { from { opacity: 0; transform: scale(.6); } }
+@keyframes acceso-extiende { from { transform: scaleX(0); } }
+@keyframes acceso-crece { from { opacity: 0; transform: scaleY(0); } }
 
-.entrada-lema { display: none; }
-.entrada-invitacion { display: grid; justify-items: center; gap: var(--space-2); text-align: center; }
-.entrada-invitacion h1 { font: 650 var(--text-title)/1.15 var(--font-display); letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
-.entrada-invitacion p { color: var(--color-ink-muted); font: 400 var(--text-note)/1.45 var(--font-body); text-wrap: pretty; }
+.acceso-lema { display: none; }
+.acceso-invitacion { display: grid; justify-items: center; gap: var(--space-2); text-align: center; }
+.acceso-invitacion h1 { font: 650 var(--text-title)/1.15 var(--font-display); letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.acceso-invitacion p { color: var(--color-ink-muted); font: 400 var(--text-note)/1.45 var(--font-body); text-wrap: pretty; }
 
 /* Dos personas y su casa. */
-.entrada-union { position: relative; width: 15rem; height: 7rem; margin-bottom: var(--space-1); }
-.entrada-union > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.entrada-union > svg path { fill: none; stroke-width: 10; }
-.entrada-union > svg .entrada-union-suya { stroke: var(--entrada-suya); }
-.entrada-union > svg .entrada-union-tuya { stroke: var(--entrada-tuya); }
-.entrada-union > span { position: absolute; display: grid; place-items: center; }
-.entrada-union > span:not(.entrada-union-casa) { top: 0; width: 3.5rem; height: 3.5rem; border-radius: 50%; color: white; font: 650 var(--text-section)/1 var(--font-display); }
-.entrada-union > span.entrada-union-suya { left: 0; background: color-mix(in srgb, black var(--entrada-hondo), var(--entrada-suya)); }
-.entrada-union > span.entrada-union-tuya { right: 0; background: color-mix(in srgb, black calc(var(--entrada-hondo) + 14%), var(--entrada-tuya)); }
-.entrada-union > .entrada-union-casa { left: calc(50% - 1.75rem); bottom: 0; width: 3.5rem; height: 3.5rem; border-radius: var(--radius-card); background: var(--color-ink-primary); color: var(--color-surface-canvas); }
+.acceso-union { position: relative; width: 15rem; height: 7rem; margin-bottom: var(--space-1); }
+.acceso-union > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.acceso-union > svg path { fill: none; stroke-width: 10; }
+.acceso-union > svg .acceso-union-suya { stroke: var(--acceso-suya); }
+.acceso-union > svg .acceso-union-tuya { stroke: var(--acceso-tuya); }
+.acceso-union > span { position: absolute; display: grid; place-items: center; }
+.acceso-union > span:not(.acceso-union-casa) { top: 0; width: 3.5rem; height: 3.5rem; border-radius: 50%; color: white; font: 650 var(--text-section)/1 var(--font-display); }
+.acceso-union > span.acceso-union-suya { left: 0; background: color-mix(in srgb, black var(--acceso-hondo), var(--acceso-suya)); }
+.acceso-union > span.acceso-union-tuya { right: 0; background: color-mix(in srgb, black calc(var(--acceso-hondo) + 14%), var(--acceso-tuya)); }
+.acceso-union > .acceso-union-casa { left: calc(50% - 1.75rem); bottom: 0; width: 3.5rem; height: 3.5rem; border-radius: var(--radius-card); background: var(--color-ink-primary); color: var(--color-surface-canvas); }
 
 /* ---- El formulario ---- */
-.entrada-panel { display: grid; align-content: start; gap: var(--space-5); min-width: 0; }
-.entrada-titulo { display: grid; gap: var(--space-2); animation: entrada-aparece var(--motion-base) var(--ease-out); }
-.entrada-titulo :is(h1, h2) { font: 650 var(--text-title)/1.15 var(--font-display); letter-spacing: -.02em; }
-.con-invitacion .entrada-titulo h2 { font-size: var(--text-section); }
-.entrada-titulo p { color: var(--color-ink-muted); font: 400 var(--text-note)/1.45 var(--font-body); text-wrap: pretty; }
-.entrada-titulo strong { color: var(--color-ink-primary); font-weight: 600; overflow-wrap: anywhere; }
-@keyframes entrada-aparece { from { opacity: 0; transform: translateY(var(--space-1)); } }
+.acceso-panel { display: grid; align-content: start; gap: var(--space-5); min-width: 0; }
+/* La segunda frase baja entera a su línea en vez de dejar dos palabras sueltas. */
+.acceso-junto { white-space: nowrap; }
+.acceso-titulo { display: grid; gap: var(--space-2); animation: acceso-aparece var(--motion-base) var(--ease-out); }
+.acceso-titulo :is(h1, h2) { font: 650 var(--text-title)/1.15 var(--font-display); letter-spacing: -.02em; }
+.con-invitacion .acceso-titulo h2 { font-size: var(--text-section); }
+.acceso-titulo p { color: var(--color-ink-muted); font: 400 var(--text-note)/1.45 var(--font-body); text-wrap: pretty; }
+.acceso-titulo strong { color: var(--color-ink-primary); font-weight: 600; overflow-wrap: anywhere; }
+@keyframes acceso-aparece { from { opacity: 0; transform: translateY(var(--space-1)); } }
 
-.entrada .entrada-form { display: grid; gap: var(--space-4); margin: 0; }
-.entrada-form .field { display: grid; gap: var(--space-2); }
-.entrada-form :is(.field > span:first-child, .field > label, .entrada-codigo > span:first-child) { color: var(--color-ink-primary); font: 600 var(--text-foot)/1.2 var(--font-body); }
+.acceso .acceso-form { display: grid; gap: var(--space-4); margin: 0; }
+.acceso-form .field { display: grid; gap: var(--space-2); }
+.acceso-form :is(.field > span:first-child, .field > label, .acceso-codigo > span:first-child) { color: var(--color-ink-primary); font: 600 var(--text-foot)/1.2 var(--font-body); }
 /* 16 px como mínimo: por debajo, el iPhone acerca la página al escribir. */
-.entrada-form .field input { width: 100%; min-height: 3.125rem; padding: 0 var(--space-4); font-size: max(1rem, var(--text-body)); }
-.entrada-clave > span { position: relative; display: block; }
-.entrada-form .entrada-clave input { padding-right: 3.25rem; }
-.entrada-clave button { position: absolute; inset: 0 0 0 auto; width: 3.125rem; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); cursor: pointer; }
+.acceso-form .field input { width: 100%; min-height: 3.125rem; padding: 0 var(--space-4); font-size: max(1rem, var(--text-body)); }
+.acceso-clave > span { position: relative; display: block; }
+.acceso-form .acceso-clave input { padding-right: 3.25rem; }
+.acceso-clave button { position: absolute; inset: 0 0 0 auto; width: 3.125rem; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); cursor: pointer; }
 
 /* La regla de la contraseña se marca al cumplirse, sin esperar al botón. */
-.entrada-regla { display: flex; align-items: center; gap: var(--space-1); color: var(--color-ink-muted); font: 400 var(--text-foot)/1.3 var(--font-body); }
-.entrada-regla svg { opacity: .35; }
-.entrada-regla.es-cumplida { color: var(--color-data-income); }
-.entrada-regla.es-cumplida svg { opacity: 1; }
-.entrada .field-message { font: 500 var(--text-foot)/1.3 var(--font-body); }
+.acceso-regla { display: flex; align-items: center; gap: var(--space-1); color: var(--color-ink-muted); font: 400 var(--text-foot)/1.3 var(--font-body); }
+.acceso-regla svg { opacity: .35; }
+.acceso-regla.es-cumplida { color: var(--color-data-income); }
+.acceso-regla.es-cumplida svg { opacity: 1; }
+.acceso .field-message { font: 500 var(--text-foot)/1.3 var(--font-body); }
 
-.entrada-recordar { min-height: var(--kit-touch-target); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); cursor: pointer; }
-.entrada-recordar > span { color: var(--color-ink-primary); font: 500 var(--text-note)/1.3 var(--font-body); }
-.entrada-recordar .toggle { width: var(--switch-width); min-width: var(--switch-width); height: var(--switch-height); min-height: var(--switch-height); }
+.acceso-recordar { min-height: var(--kit-touch-target); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); cursor: pointer; }
+.acceso-recordar > span { color: var(--color-ink-primary); font: 500 var(--text-note)/1.3 var(--font-body); }
+.acceso-recordar .toggle { width: var(--switch-width); min-width: var(--switch-width); height: var(--switch-height); min-height: var(--switch-height); }
 
-.entrada .entrada-enviar { width: 100%; min-height: 3.125rem; justify-content: center; font-size: var(--text-body); }
-.entrada .form-error { margin: 0; }
-.entrada-aviso { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-data-income) 12%, transparent); font: 500 var(--text-note)/1.4 var(--font-body); }
-.entrada-aviso svg { color: var(--color-data-income); }
-.entrada-aviso.es-neutro { background: var(--entrada-tono); }
-.entrada-aviso.es-neutro svg { color: var(--color-ink-muted); }
+.acceso .acceso-enviar { width: 100%; min-height: 3.125rem; justify-content: center; font-size: var(--text-body); }
+.acceso .form-error { margin: 0; }
+.acceso-aviso { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-data-income) 12%, transparent); font: 500 var(--text-note)/1.4 var(--font-body); text-wrap: balance; }
+.acceso-aviso svg { color: var(--color-data-income); }
+.acceso-aviso.es-neutro { background: var(--acceso-tono); }
+.acceso-aviso.es-neutro svg { color: var(--color-ink-muted); }
 
 /* Mientras se lee la invitación: el sitio de los campos, sin textos falsos. */
-.entrada-espera i { display: block; height: 3.125rem; border-radius: var(--field-radius, var(--radius-control)); background: var(--entrada-tono); animation: entrada-late calc(var(--motion-slow) * 3) var(--ease-in-out) infinite alternate; }
-.entrada-espera i:first-child { width: 55%; height: 1.75rem; }
-.entrada-espera i:last-child { border-radius: var(--radius-round); }
-@keyframes entrada-late { from { opacity: .55; } }
+.acceso-espera i { display: block; height: 3.125rem; border-radius: var(--field-radius, var(--radius-control)); background: var(--acceso-tono); animation: acceso-late calc(var(--motion-slow) * 3) var(--ease-in-out) infinite alternate; }
+.acceso-espera i:first-child { width: 55%; height: 1.75rem; }
+.acceso-espera i:last-child { border-radius: var(--radius-round); }
+@keyframes acceso-late { from { opacity: .55; } }
 
 /* Las demás acciones: todas iguales, en una fila que se apila si no caben. */
-.entrada-otras { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-2); }
-.entrada-otras .es-ancho { grid-column: 1 / -1; }
-:root:is([data-material], :not([data-material])) :is(.entrada-otras, .invitacion-acciones, .invitaciones) .button-secondary {
+.acceso-otras { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-2); }
+.acceso-otras .es-ancho { grid-column: 1 / -1; }
+:root:is([data-material], :not([data-material])) :is(.acceso-otras, .invitacion-acciones, .invitaciones) .button-secondary {
   min-height: var(--kit-touch-target);
   justify-content: center;
   padding-inline: var(--space-2);
   border-color: transparent;
-  background: var(--entrada-tono);
+  background: var(--acceso-tono);
   font: 550 var(--text-note)/1.2 var(--font-body);
   white-space: nowrap;
 }
 @media (hover: hover) and (pointer: fine) {
-  :root:is([data-material], :not([data-material])) :is(.entrada-otras, .invitacion-acciones, .invitaciones) .button-secondary:not(:disabled):hover { background: var(--entrada-tono-alto); }
+  :root:is([data-material], :not([data-material])) :is(.acceso-otras, .invitacion-acciones, .invitaciones) .button-secondary:not(:disabled):hover { background: var(--acceso-tono-alto); }
 }
-.entrada-ayuda { color: var(--color-ink-muted); font: 400 var(--text-foot)/1.45 var(--font-body); text-wrap: pretty; }
+.acceso-ayuda { color: var(--color-ink-muted); font: 400 var(--text-foot)/1.45 var(--font-body); text-wrap: pretty; }
 
 /* Seis casillas dibujadas sobre un campo de verdad. */
-.entrada-codigo { display: grid; gap: var(--space-2); }
-.entrada-codigo.is-error .entrada-casillas > span:not(.es-actual) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-status-danger) 45%, transparent); }
-.entrada-casillas { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); }
-.entrada-casillas > span { display: grid; place-items: center; height: 3.5rem; border-radius: var(--radius-control); background: var(--field-bg, var(--color-surface-paper)); box-shadow: var(--field-ring, inset 0 0 0 1px var(--color-line-strong)); color: var(--color-ink-primary); font: 600 var(--text-title)/1 var(--font-display); font-variant-numeric: tabular-nums; }
-.entrada-casillas > .es-actual { box-shadow: inset 0 0 0 2px var(--color-ink-primary); }
-:root:is([data-material], :not([data-material])) .entrada .entrada-casillas input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; outline: 0; color: transparent; caret-color: transparent; font-size: 1rem; opacity: 0; }
+.acceso-codigo { display: grid; gap: var(--space-2); }
+.acceso-codigo.is-error .acceso-casillas > span:not(.es-actual) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-status-danger) 45%, transparent); }
+.acceso-casillas { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); }
+.acceso-casillas > span { display: grid; place-items: center; height: 3.5rem; border-radius: var(--radius-control); background: var(--field-bg, var(--color-surface-paper)); box-shadow: var(--field-ring, inset 0 0 0 1px var(--color-line-strong)); color: var(--color-ink-primary); font: 600 var(--text-title)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.acceso-casillas > .es-actual { box-shadow: inset 0 0 0 2px var(--color-ink-primary); }
+:root:is([data-material], :not([data-material])) .acceso .acceso-casillas input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; outline: 0; color: transparent; caret-color: transparent; font-size: 1rem; opacity: 0; }
 
 /* Los pasos para ponerla en el iPhone. */
-.entrada-instalar { display: grid; gap: var(--space-5); }
-.entrada-instalar ol { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
-.entrada-instalar li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
-.entrada-paso { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--radius-control); background: var(--entrada-tono); }
-.entrada-instalar li p { font: 400 var(--text-body)/1.3 var(--font-body); }
-.entrada-instalar b { font-weight: 600; }
-.entrada-instalar small { display: block; margin-top: var(--space-1); color: var(--color-ink-muted); font: 400 var(--text-foot)/1.4 var(--font-body); overflow-wrap: anywhere; }
+.acceso-instalar { display: grid; gap: var(--space-5); }
+.acceso-instalar ol { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.acceso-instalar li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+.acceso-paso { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--radius-control); background: var(--acceso-tono); }
+.acceso-instalar li p { font: 400 var(--text-body)/1.3 var(--font-body); }
+.acceso-instalar b { font-weight: 600; }
+.acceso-instalar small { display: block; margin-top: var(--space-1); color: var(--color-ink-muted); font: 400 var(--text-foot)/1.4 var(--font-body); overflow-wrap: anywhere; }
 
 /* Pantallas bajas (un iPhone SE, o el teléfono echado): sin dibujo. */
 @media (max-height: 40rem) and (max-width: 59.99rem) {
-  .entrada-flujo { display: none; }
+  .acceso-flujo { display: none; }
 }
 @media (max-height: 40rem) {
-  .invitacion .entrada-union { display: none; }
+  .invitacion .acceso-union { display: none; }
 }
 @media (max-height: 30rem) {
-  .entrada .entrada-union { display: none; }
+  .acceso .acceso-union { display: none; }
 }
 
 /* ---- Tableta en vertical: la misma columna, centrada ---- */
 @media (min-width: 40rem) and (max-width: 59.99rem) and (min-height: 50rem) {
-  .entrada-marco { align-content: center; }
+  .acceso-marco { align-content: center; }
 }
 
 /* ---- Escritorio: una tarjeta con dos caras ---- */
 @media (min-width: 60rem) {
-  .entrada { place-items: center; padding: var(--space-6); }
-  .entrada-marco {
+  .acceso { place-items: center; padding: var(--space-6); }
+  .acceso-marco {
     width: min(100%, 60rem);
     min-height: 38.5rem;
     padding: 0;
@@ -194,19 +199,19 @@
     background: var(--color-surface-paper);
     box-shadow: var(--contenido-anillo, 0 0 0 1px var(--color-line-subtle)), var(--shadow-medium);
   }
-  .entrada-cara { grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-6); padding: var(--space-8); background: var(--entrada-tono); }
-  .entrada-marca { justify-content: start; }
-  .entrada-cara { overflow: clip; }
-  .entrada-flujo { align-self: center; scale: 1.2; width: calc(100% + 2 * var(--space-8)); margin-inline: calc(-1 * var(--space-8)); }
-  .entrada-lema { display: block; max-width: 22ch; font: 650 var(--text-title)/1.2 var(--font-display); letter-spacing: -.02em; text-wrap: balance; }
-  .entrada-invitacion { grid-row: 2 / -1; align-content: center; padding-bottom: var(--space-8); }
-  .entrada-invitacion h1 { font-size: var(--text-display); }
-  .entrada-invitacion p { max-width: 42ch; }
-  .entrada-union { margin-bottom: var(--space-5); scale: 1.15; }
-  .entrada-panel { align-content: center; padding: var(--space-8); }
+  .acceso-cara { grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-6); padding: var(--space-8); background: var(--acceso-tono); }
+  .acceso-marca { justify-content: start; }
+  .acceso-cara { overflow: clip; }
+  .acceso-flujo { align-self: center; scale: 1.2; width: calc(100% + 2 * var(--space-8)); margin-inline: calc(-1 * var(--space-8)); }
+  .acceso-lema { display: block; max-width: 22ch; font: 650 var(--text-title)/1.2 var(--font-display); letter-spacing: -.02em; text-wrap: balance; }
+  .acceso-invitacion { grid-row: 2 / -1; align-content: center; padding-bottom: var(--space-8); }
+  .acceso-invitacion h1 { font-size: var(--text-display); }
+  .acceso-invitacion p { max-width: 42ch; }
+  .acceso-union { margin-bottom: var(--space-5); scale: 1.15; }
+  .acceso-panel { align-content: center; padding: var(--space-8); }
   /* Blanco sobre blanco no se lee como un campo: aquí van en pozo. */
-  :root[data-material]:not([data-theme="dark"]) .entrada-panel { --field-bg: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); --field-bg-focus: var(--color-surface-raised); }
-  .con-invitacion .entrada-titulo h2 { font-size: var(--text-title); }
+  :root[data-material]:not([data-theme="dark"]) .acceso-panel { --field-bg: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); --field-bg-focus: var(--color-surface-raised); }
+  .con-invitacion .acceso-titulo h2 { font-size: var(--text-title); }
 }
 
 /* ---- La pregunta con la sesión abierta ---- */
@@ -216,7 +221,7 @@
 .invitacion h2 { font: 650 var(--text-title)/1.15 var(--font-display); letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
 .invitacion-cuenta { color: var(--color-ink-muted); font: 400 var(--text-note)/1.45 var(--font-body); }
 .invitacion-cuenta strong { color: var(--color-ink-primary); font-weight: 600; overflow-wrap: anywhere; }
-.invitacion ul { justify-self: stretch; display: grid; gap: var(--space-3); margin: var(--space-4) 0 0; padding: var(--space-4); border-radius: var(--radius-card); background: var(--entrada-tono); list-style: none; text-align: start; }
+.invitacion ul { justify-self: stretch; display: grid; gap: var(--space-3); margin: var(--space-4) 0 0; padding: var(--space-4); border-radius: var(--radius-card); background: var(--acceso-tono); list-style: none; text-align: start; }
 .invitacion li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); font: 400 var(--text-note)/1.35 var(--font-body); }
 .invitacion li svg { color: var(--color-ink-muted); }
 .invitacion-acciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); padding: 0 var(--space-6) max(var(--space-6), env(safe-area-inset-bottom)); }

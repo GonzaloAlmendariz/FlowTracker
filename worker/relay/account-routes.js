@@ -162,7 +162,7 @@ async function verificar(request, env, store) {
   const body = await readJson(request);
   const email = normalizeEmail(body.email);
   const cuenta = emailIsValid(email) ? await store.accountByEmail(email) : null;
-  if (!cuenta) throw fallo(400, "invalid-code", "Ese código no coincide.");
+  if (!cuenta) throw fallo(400, "invalid-code", "Código incorrecto.");
   if (cuenta.emailVerifiedAt) throw fallo(400, "already-verified", "Este correo ya está confirmado. Inicia sesión.");
   const v = await store.verification(cuenta.accountId);
   if (!v || v.expiresAt <= ahora()) throw fallo(400, "code-expired", "El código venció. Pide uno nuevo.");
@@ -171,7 +171,7 @@ async function verificar(request, env, store) {
     throw fallo(429, "too-many-attempts", "Demasiados intentos con este código. Pide uno nuevo.");
   }
   if (!await verificationMatches(cuenta.accountId, body.code, v)) {
-    throw fallo(400, "invalid-code", "Ese código no coincide. Revisa el correo más reciente.");
+    throw fallo(400, "invalid-code", "Código incorrecto. Revisa el correo más reciente.");
   }
   await store.markVerified(cuenta.accountId, ahora());
   await store.deleteVerification(cuenta.accountId);
@@ -529,7 +529,7 @@ async function verInvitacion(request, env, store) {
   const body = await readJson(request);
   if (typeof body.token !== "string" || !body.token) throw fallo(400, "invalid-token", "Falta el código de la invitación.");
   const inv = await store.invitationByHash(await hashToken(body.token), ahora());
-  if (!inv) throw fallo(400, "invalid-token", "Esta invitación ya se usó o venció. Pide a quien te invitó que te envíe otra.");
+  if (!inv) throw fallo(400, "invalid-token", "Esta invitación ya se usó o venció. Pide otra a quien te invitó.");
   const dueno = await store.accountById(inv.ownerAccountId);
   return jsonResponse(request, env, {
     label: inv.label,
@@ -581,7 +581,7 @@ async function aceptarInvitacion(request, env, store) {
   const hash = porId ?? await hashToken(body.token);
   const vigente = await store.invitationByHash(hash, ahora());
   const cuenta = await store.accountById(sesion.accountId);
-  if (!vigente || (porId && !esParaEstaCuenta(vigente, cuenta))) throw fallo(400, "invalid-token", "Esta invitación ya se usó o venció. Pide a quien te invitó que te envíe otra.");
+  if (!vigente || (porId && !esParaEstaCuenta(vigente, cuenta))) throw fallo(400, "invalid-token", "Esta invitación ya se usó o venció. Pide otra a quien te invitó.");
   /* Atada al correo al que se envió: un enlace reenviado por error no le da
      la casa a otra persona. Y NO se gasta, para que la persona correcta
      todavía pueda usarlo. */
@@ -600,7 +600,7 @@ async function aceptarInvitacion(request, env, store) {
     throw fallo(409, "profile-id-conflict", "Ya tienes un espacio propio con el mismo identificador que este. Pide a quien te invitó que te envíe una invitación nueva.");
   }
   const invitacion = await store.consumeInvitation(hash, ahora());
-  if (!invitacion) throw fallo(400, "invalid-token", "Esta invitación ya se usó o venció. Pide a quien te invitó que te envíe otra.");
+  if (!invitacion) throw fallo(400, "invalid-token", "Esta invitación ya se usó o venció. Pide otra a quien te invitó.");
 
   const localProfileId = typeof body.localProfileId === "string" && body.localProfileId.length <= 128 ? body.localProfileId : null;
   const houseProfileId = invitacion.memberProfileId ?? localProfileId;

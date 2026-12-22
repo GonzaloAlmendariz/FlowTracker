@@ -10,17 +10,17 @@ export function InstallSteps({ email, onUseHere }: {
   onUseHere: () => void;
 }) {
   return (
-    <div className="entrada-instalar">
+    <div className="acceso-instalar">
       <ol>
-        <li><span className="entrada-paso" aria-hidden="true"><Share size={20} strokeWidth={1.8} /></span>
+        <li><span className="acceso-paso" aria-hidden="true"><Share size={20} strokeWidth={1.8} /></span>
           <p>Toca <b>Compartir</b><small>O los tres puntos junto a la dirección.</small></p></li>
-        <li><span className="entrada-paso" aria-hidden="true"><SquarePlus size={20} strokeWidth={1.8} /></span>
+        <li><span className="acceso-paso" aria-hidden="true"><SquarePlus size={20} strokeWidth={1.8} /></span>
           <p>Elige <b>Agregar a pantalla de inicio</b></p></li>
-        <li><img className="entrada-paso" src="/icons/apple-touch-icon.png" alt="" width={40} height={40} />
+        <li><img className="acceso-paso" src="/icons/apple-touch-icon.png" alt="" width={40} height={40} />
           <p>Toca <b>Agregar</b> y abre la app
             {email && <small>Entra con <strong>{email}</strong></small>}</p></li>
       </ol>
-      <div className="entrada-otras">
+      <div className="acceso-otras">
         <button type="button" className="button-secondary" onClick={onUseHere}>Seguir en Safari</button>
       </div>
     </div>

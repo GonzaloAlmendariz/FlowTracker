@@ -125,11 +125,11 @@ export function AccountGate() {
   /* Que el servidor puede leer los datos se dice ANTES de escribir nada
      (ADR-0010), y a quien llega invitado también. Lo demás sobra: Gonzalo pidió
      etiquetas de banco, no frases que expliquen (2026-12-22). */
-  const lectura = "Tus datos se guardan en tu cuenta. El servidor puede leerlos.";
+  const lectura = <>Tus datos se guardan en tu cuenta. <span className="acceso-junto">El servidor puede leerlos.</span></>;
   const explicacion = reponiendo ? "Se cerrarán tus otras sesiones."
     : mostrarInstalar ? "Si ya está instalada, ábrela desde su ícono."
     : modo === "verificar" ? <>Código de 6 cifras enviado a <strong>{email.trim() || "tu correo"}</strong></>
-    : modo === "crear" ? (recienInstalada && !invitacion ? `Si te invitaron, usa el correo de la invitación. ${lectura}` : lectura)
+    : modo === "crear" ? (recienInstalada && !invitacion ? <>Si te invitaron, usa el correo de la invitación. {lectura}</> : lectura)
     : modo === "olvidada" ? "Te enviaremos un enlace. Vence en 30 minutos."
     : null;
 
@@ -225,42 +225,42 @@ export function AccountGate() {
      la primera va arriba. Una acción principal, y las demás en una fila de
      botones iguales debajo. */
   return (
-    <main className="account-gate entrada">
-      <div className={`entrada-marco${conInvitacion ? " con-invitacion" : ""}`}>
-        <header className="entrada-cara">
-          <div className="entrada-marca"><FtMark aria-hidden="true" /><span>FlowTracker</span></div>
+    <main className="account-gate acceso">
+      <div className={`acceso-marco${conInvitacion ? " con-invitacion" : ""}`}>
+        <header className="acceso-cara">
+          <div className="acceso-marca"><FtMark aria-hidden="true" /><span>FlowTracker</span></div>
           {conInvitacion ? (
-            <div className="gate-invite entrada-invitacion">
+            <div className="gate-invite acceso-invitacion">
               <ArteUnion de={invitacion?.inviterName} esperando={!invitacion} />
               {invitacion ? <>
                 <h1>{invitacion.inviterName ?? "Alguien"} te invitó a {invitacion.label}</h1>
-                <p>Gastos compartidos de la casa. Vence el {fechaDia(invitacion.expiresAt)}.</p>
+                <p>Gastos compartidos de la casa. <span className="acceso-junto">Vence el {fechaDia(invitacion.expiresAt)}.</span></p>
               </> : <h1 role="status">Abriendo la invitación</h1>}
             </div>
           ) : <>
             <ArteFlujo />
-            <p className="entrada-lema">Ingresos y gastos en orden</p>
+            <p className="acceso-lema">Ingresos y gastos en orden</p>
           </>}
         </header>
 
         {abriendo ? (
-          <section className="entrada-panel entrada-espera" aria-hidden="true"><i /><i /><i /><i /></section>
+          <section className="acceso-panel acceso-espera" aria-hidden="true"><i /><i /><i /><i /></section>
         ) : (
-        <section className="entrada-panel" aria-label={titulo}>
-          <div className="entrada-titulo" key={titulo}>
+        <section className="acceso-panel" aria-label={titulo}>
+          <div className="acceso-titulo" key={titulo}>
             <Titulo>{titulo}</Titulo>
             {explicacion && <p>{explicacion}</p>}
           </div>
-          {invitacionFallida && !reponiendo && <p className="entrada-aviso es-neutro" role="alert"><LinkIcon size={18} strokeWidth={1.8} aria-hidden="true" /><span>{invitacionFallida}</span></p>}
+          {invitacionFallida && !reponiendo && <p className="acceso-aviso es-neutro" role="alert"><LinkIcon size={18} strokeWidth={1.8} aria-hidden="true" /><span>{invitacionFallida}</span></p>}
 
           {mostrarInstalar ? <InstallSteps email={invitacion?.inviteeEmail} onUseHere={() => setInstalando(false)} /> : <>
-          <form className="account-form entrada-form" noValidate onSubmit={alEnviar}>
+          <form className="account-form acceso-form" noValidate onSubmit={alEnviar}>
             {modo === "verificar" && !reponiendo && (
-              <label className={`entrada-codigo${(error || faltas.codigo) && !codigo ? " is-error" : ""}`}>
+              <label className={`acceso-codigo${(error || faltas.codigo) && !codigo ? " is-error" : ""}`}>
                 <span>Código</span>
                 {/* Un solo campo de verdad —así el iPhone lo rellena desde el
                     correo y se puede pegar entero—, dibujado en seis casillas. */}
-                <span className="entrada-casillas">
+                <span className="acceso-casillas">
                   <input ref={casillas} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" autoFocus aria-invalid={Boolean(faltas.codigo)} aria-describedby={faltas.codigo ? "gate-codigo-falta" : undefined}
                     onFocus={() => setCodigoEnfocado(true)} onBlur={() => setCodigoEnfocado(false)}
                     value={codigo} onChange={(e) => {
@@ -286,7 +286,7 @@ export function AccountGate() {
               </label>
             )}
             {(reponiendo || (modo !== "olvidada" && modo !== "verificar")) && (
-              <div className={`field entrada-clave${faltas.clave ? " is-error" : ""}`}>
+              <div className={`field acceso-clave${faltas.clave ? " is-error" : ""}`}>
                 <label htmlFor="gate-clave">{reponiendo ? "Contraseña nueva" : "Contraseña"}</label>
                 <span>
                   {/* `current-password` / `new-password` no es decoración: es lo
@@ -299,18 +299,18 @@ export function AccountGate() {
                   </button>
                 </span>
                 {faltas.clave ? <FieldError id="gate-clave-falta">{faltas.clave}</FieldError>
-                  : claveNueva && <small id="gate-clave-regla" className={`entrada-regla${password.length >= 8 ? " es-cumplida" : ""}`}><Check size={14} strokeWidth={2.4} aria-hidden="true" />Mínimo 8 caracteres</small>}
+                  : claveNueva && <small id="gate-clave-regla" className={`acceso-regla${password.length >= 8 ? " es-cumplida" : ""}`}><Check size={14} strokeWidth={2.4} aria-hidden="true" />Mínimo 8 caracteres</small>}
               </div>
             )}
             {!reponiendo && modo !== "olvidada" && modo !== "verificar" && (
-              <label className="entrada-recordar">
+              <label className="acceso-recordar">
                 <span>Mantener la sesión iniciada</span>
                 <button type="button" role="switch" aria-checked={recordar} className={`toggle ${recordar ? "on" : ""}`} onClick={() => setRecordar((v) => !v)} aria-label="Mantener la sesión iniciada"><span /></button>
               </label>
             )}
-            {aviso && <p className="entrada-aviso" role="status">{modo === "olvidada" ? <MailCheck size={18} strokeWidth={1.8} aria-hidden="true" /> : <Check size={18} strokeWidth={2} aria-hidden="true" />}<span>{aviso}</span></p>}
+            {aviso && <p className="acceso-aviso" role="status">{modo === "olvidada" ? <MailCheck size={18} strokeWidth={1.8} aria-hidden="true" /> : <Check size={18} strokeWidth={2} aria-hidden="true" />}<span>{aviso}</span></p>}
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="button-primary gate-submit entrada-enviar" type="submit" disabled={ocupado}>
+            <button className="button-primary gate-submit acceso-enviar" type="submit" disabled={ocupado}>
               {ocupado ? "Un momento…"
                 : reponiendo ? "Guardar y entrar"
                 : modo === "verificar" ? "Confirmar y entrar"
@@ -321,7 +321,7 @@ export function AccountGate() {
           </form>
 
           {!reponiendo && (
-            <div className="entrada-otras">
+            <div className="acceso-otras">
               {modo === "verificar" ? <>
                 <button type="button" className="button-secondary" disabled={ocupado || esperaReenvio > 0} onClick={reenviar}>
                   {esperaReenvio > 0 ? `Otro código en ${esperaReenvio} s` : "Enviar otro código"}
@@ -339,7 +339,7 @@ export function AccountGate() {
             </div>
           )}
           {!reponiendo && modo === "verificar" && (
-            <p className="entrada-ayuda">Si no llega, revisa Promociones o Spam. Si ya tenías cuenta, te enviamos un enlace para entrar.</p>
+            <p className="acceso-ayuda">Si no llega, revisa Promociones o Spam. Si ya tenías cuenta, te enviamos un enlace para entrar.</p>
           )}
           </>}
         </section>
