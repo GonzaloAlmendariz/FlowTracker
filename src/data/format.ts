@@ -24,6 +24,8 @@ const conFecha = (iso: string, escribir: (fecha: Date) => string): string => {
 const mesLargo = new Intl.DateTimeFormat("es", { month: "long" });
 const fechaLarga = new Intl.DateTimeFormat("es", { day: "numeric", month: "long", year: "numeric" });
 export const monthLabelLong = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => `${mesLargo.format(d)} ${d.getFullYear()}`);
+/** Sólo el nombre del mes, para cuando el año ya se entiende. */
+export const monthName = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => mesLargo.format(d));
 /* El mes abreviado, en peruano.
  *
  * `date-fns` con la locale `es` abrevia setiembre como «sep», que es la forma

@@ -10,6 +10,7 @@ import { creditCostReading, paymentCost, statementMinimum, previewPrepaidPlans, 
 import { dateLabel } from "../state/display";
 import { store } from "../state/useStore";
 import { accountViews, type CardView } from "../state/views";
+import { CardCrossPay } from "./CardCrossPay";
 import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Select } from "./Select";
@@ -134,9 +135,8 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
       <div className="field"><span>Fecha del pago</span><DateField value={payDate} onChange={setPayDate} ariaLabel="Fecha del pago" /></div>
       <label className={`field ${paymentErrors.amount ? "is-error" : ""}`}><span>Monto · {selectedLane?.currency}</span><span className="input-affix"><b>{simboloDeMoneda(selectedLane?.currency ?? "PEN")}</b><input id={`${paymentFormId}-amount`} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setPayChoice("other"); setPaymentErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.amount)} aria-describedby={paymentErrors.amount ? `${paymentFormId}-amount-error` : undefined} /></span><FieldError id={`${paymentFormId}-amount-error`}>{paymentErrors.amount}</FieldError></label>
       {crossCurrency && (
-        <label className={`field ${paymentErrors.left ? "is-error" : ""}`}><span>Salió de tu cuenta · {fromCurrency}</span><span className="input-affix"><b>{simboloDeMoneda(fromCurrency)}</b><input inputMode="decimal" value={leftAccount} onChange={(e) => { setLeftAccount(e.target.value); setPaymentErrors((current) => ({ ...current, left: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.left)} aria-describedby={paymentErrors.left ? `${paymentFormId}-left-error` : undefined} /></span>
-          {leftMinor != null && leftMinor > 0 && typedMinor > 0 && <small className="field-hint">Tipo de cambio que te cobró el banco: {(fromCurrency === "PEN" ? leftMinor / typedMinor : typedMinor / leftMinor).toFixed(3)}</small>}
-          <FieldError id={`${paymentFormId}-left-error`}>{paymentErrors.left}</FieldError></label>
+        <CardCrossPay fromCurrency={fromCurrency} debtCurrency={payLane} paidMinor={typedMinor} leftMinor={leftMinor ?? 0} value={leftAccount} usualRate={doc.preferences.manualFxRate}
+          error={paymentErrors.left} onChange={(value) => { setLeftAccount(value); setPaymentErrors((current) => ({ ...current, left: undefined })); }} />
       )}
       {costLine && <p className="pay-cost field-wide" role="status">{costLine}</p>}
       {overMinor > 0 && (
