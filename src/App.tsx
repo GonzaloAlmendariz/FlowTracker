@@ -380,7 +380,7 @@ export default function App() {
     const currency = doc.accounts.find((account) => !account.deletedAt)?.currency ?? "PEN";
     const overdueCards = doc.creditCards.filter((card) => card.deletedAt == null).flatMap((card) => {
       const vencido = overdueStatement(doc, card.id, today, currency);
-      return vencido ? [{ label: card.name, dueOn: vencido.dueOn, amountMinor: vencido.amountMinor }] : [];
+      return vencido ? [{ label: card.name, dueOn: vencido.dueOn, amountMinor: vencido.amountMinor, partlyPaid: vencido.partlyPaid }] : [];
     });
     // Lo que la casa te DEVUELVE no vence: no es un pago que avisar.
     const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents.filter((event) => event.kind !== "income"), today, days, overdueCards);

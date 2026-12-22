@@ -9,7 +9,7 @@
 import { addDays, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import type { ExpenseMovement, Movement, ProfileDocument, RecurringRule } from "./model";
-import { confirmedRecurrenceDates, isLive, knownCashForecast, movementCurrency, statementCloseOf, type KnownCashEvent } from "./selectors";
+import { cardCloseOf, confirmedRecurrenceDates, isLive, knownCashForecast, movementCurrency, type KnownCashEvent } from "./selectors";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 
 /** Hasta dónde se busca el sueldo y su ciclo: dos meses y algo cubren un sueldo
@@ -231,7 +231,7 @@ export const whatIfOutlook = (
       paymentMethod: "credit",
       cardId: id,
       cardCurrency: currency,
-      installments: count > 1 ? { count, startMonth: statementCloseOf(purchase.date, card.closingDay).slice(0, 7) } : undefined
+      installments: count > 1 ? { count, startMonth: cardCloseOf(card, purchase.date).slice(0, 7) } : undefined
     } as Movement, ...movements];
   }
   const outlook = paydayOutlook({ ...doc, movements }, today, currency, extra);

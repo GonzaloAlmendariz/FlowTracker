@@ -23,8 +23,8 @@ import { financialMonthKeyOf, todayISO } from "../data/dates";
 import { formatMoney } from "../data/money";
 import { dateLong, dayMonthMaybeYear, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
-import { cardDebtBreakdown, cardDebtTrend, cardHistory, installmentOutlook, type CardDebtBreakdown, type CardDebtPart } from "../data/selectors";
-import type { CardView } from "../state/views";
+import { cardDebtBreakdown, cardDebtTrend, cardHistory, cardLastClose, cardStatementOf, installmentOutlook, type CardDebtBreakdown, type CardDebtPart } from "../data/selectors";
+import { removedQuotasLabel, type CardView } from "../state/views";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { changeSentence, TrendArea } from "./HomeSummary";
 import { DetailSheet } from "./TaskPrimitives";
@@ -104,13 +104,15 @@ function StatementFigures({ breakdowns, today, note }: { breakdowns: CardDebtBre
   );
 }
 
-export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts }: {
+export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteStatement }: {
   doc: ProfileDocument;
   card: CardView;
   open: boolean;
   onClose: () => void;
   /** Sólo desde Inicio: en Deudas ya estás ahí. */
   onOpenDebts?: () => void;
+  /** Abre el formulario del estado del banco. Sólo desde Deudas, donde vive. */
+  onNoteStatement?: () => void;
 }) {
   const today = todayISO();
   const currencies = card.currencyLanes.map((lane) => lane.currency).join(",");
@@ -176,7 +178,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts }: {
     const rows: Row[] = history.map((entry) => ({
       id: entry.id,
       date: entry.date,
-      label: `${entry.type === "refund" ? "Devolución · " : ""}${entry.label}${entry.installments ? ` · en ${entry.installments} cuotas` : ""}`,
+      label: `${entry.type === "refund" && !/^devoluci[oó]n/i.test(entry.label) ? "Devolución · " : ""}${entry.label}${entry.installments ? ` · en ${entry.installments} cuotas` : ""}`,
       amountMinor: entry.amountMinor,
       currency: entry.currency,
       out: entry.type === "purchase"
@@ -184,6 +186,9 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts }: {
     return [...rows, ...opening];
   }, [card, history]);
   const usedPercent = card.utilizationPercent;
+  const source = doc.creditCards.find((candidate) => candidate.id === card.id);
+  const lastClose = cardLastClose(card, today);
+  const noted = source && cardStatementOf(source, lastClose);
 
   return (
     <DetailSheet open={open} title={card.name} onClose={onClose}
@@ -193,6 +198,19 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts }: {
 
         {breakdowns.length === 0 && <p className="card-ledger-empty">Esta tarjeta no tiene deuda.</p>}
         {breakdowns.length > 0 && <StatementFigures breakdowns={breakdowns} today={today} note={unchangedNote} />}
+
+        {(noted || onNoteStatement) && (
+          <section className="statement-section" aria-label="Lo que dice el banco">
+            <header className="statement-section-head"><h3>Lo que dice el banco</h3><span>Cerró el {dayMonthMaybeYear(lastClose, today)}</span></header>
+            {noted
+              ? <dl className="statement-line-figures">
+                  <div><dt>Pago total</dt><dd>{Object.entries(noted.totalMinorByCurrency).map(([currency, minor]) => formatMoney(minor, currency)).join(" · ")}</dd></div>
+                  <div><dt>Pago mínimo</dt><dd>{noted.minimumMinorByCurrency ? Object.entries(noted.minimumMinorByCurrency).map(([currency, minor]) => formatMoney(minor, currency)).join(" · ") : "Sin anotar"}</dd></div>
+                </dl>
+              : <p className="card-ledger-empty">Las cifras de arriba las calcula la app con lo que registraste. No incluyen intereses ni comisiones hasta que anotes tu estado de cuenta.</p>}
+            {onNoteStatement && <button type="button" className="button-secondary" onClick={() => { onClose(); onNoteStatement(); }}>{noted ? "Corregir estado del banco" : "Anotar estado del banco"}</button>}
+          </section>
+        )}
 
         <section className="statement-section" aria-label="Línea de crédito">
           <header className="statement-section-head"><h3>Línea de crédito</h3><span>{formatMoney(card.limitMinor, card.lineCurrency)}</span></header>
@@ -279,6 +297,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts }: {
                   </div>
                   <small>
                     {plan.paidCount} de {plan.count} cuotas facturadas · {formatMoney(plan.perInstallmentMinor, plan.currency)} cada una
+                    {removedQuotasLabel(plan) ? ` · ${removedQuotasLabel(plan)}` : ""}
                     {plan.nextPaidOn ? ` · la siguiente se paga el ${dayMonthMaybeYear(plan.nextPaidOn, today)}` : " · completa"}
                   </small>
                 </li>
