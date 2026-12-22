@@ -164,7 +164,7 @@ describe("la fecha y el pago de más", () => {
   });
   it("el formulario pide los tres datos del papel, por moneda", () => {
     const html = renderToStaticMarkup(<CardStatementForm doc={doc(preparado())} card={cardViews(doc(preparado()))[0]!} onDone={() => {}} />);
-    for (const text of ["Pago total del mes · PEN", "Pago mínimo · USD", "Último día de pago", "La app calcula", "Guardar estado"]) expect(html).toContain(text);
+    for (const text of ["Pago total en soles", "Pago mínimo en dólares", "Último día de pago", "La app calcula", "Guardar estado"]) expect(html).toContain(text);
     expect(html).not.toContain("type=\"checkbox\"");
   });
 });
