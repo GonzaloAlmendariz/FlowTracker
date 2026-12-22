@@ -63,7 +63,8 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
    pide. Lo técnico queda plegado en «Más opciones».
    *Enmienda del 2026-12-22:* en iOS 27 la automatización va dentro del atajo,
    así que «Pago con Apple Pay» trae la de Wallet y sólo hay que encenderla.
-   Firmarlo pide macOS 27; falta comprobarlo en un iPhone. La de Yape o Plin
+   Firmarlo pide macOS 27; en un iPhone llegó
+   dentro del atajo y conectó; falta verlo con un pago real. La de Yape o Plin
    (al cerrar la app) sigue siendo a mano. Mientras falta un enlace de iCloud,
    Ajustes dice «Aún no disponible» y no manda a pedirlo a nadie.
    Los errores del atajo vuelven con `mensaje` en palabras simples, porque es

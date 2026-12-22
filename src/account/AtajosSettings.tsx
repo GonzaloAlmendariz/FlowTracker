@@ -77,8 +77,8 @@ function Ruta({ titulo, pasos }: { titulo?: string; pasos: string[] }) {
 function nombresEnAtajos() {
   const enIngles = typeof navigator !== "undefined" && /^en\b/i.test(navigator.language ?? "");
   return enIngles
-    ? { app: "Shortcuts", biblioteca: "Library", automatizacion: "Automation", editar: "Edit", agregarWidget: "Add Widget", cierra: "Is Closed" }
-    : { app: "Atajos", biblioteca: "Biblioteca", automatizacion: "Automatización", editar: "Editar", agregarWidget: "Agregar widget", cierra: "Se cierra" };
+    ? { app: "Shortcuts", alPagar: "When Any Card is tapped", automatizacion: "Automation", editar: "Edit", agregarWidget: "Add Widget", cierra: "Is Closed" }
+    : { app: "Atajos", alPagar: "Flecha de Wallet", automatizacion: "Automatización", editar: "Editar", agregarWidget: "Agregar widget", cierra: "Se cierra" };
 }
 
 /** Cómo se ve el aviso del iPhone al anotar. Las palabras son las que manda el
@@ -239,7 +239,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
       )}
       <SettingRow icon={IconCard} title="Apple Pay" detail="Cada pago se registra solo.">
         {agregar(ENLACES_DE_ATAJOS.pagoApplePay, !funcionando)}
-        {ENLACES_DE_ATAJOS.pagoApplePay && <Ruta titulo="Encender la automatización" pasos={[enAtajos.app, enAtajos.biblioteca, enAtajos.automatizacion, "Wallet"]} />}
+        {ENLACES_DE_ATAJOS.pagoApplePay && <Ruta titulo="Encender la automatización" pasos={[enAtajos.app, "Pago con Apple Pay", enAtajos.alPagar, enAtajos.automatizacion]} />}
       </SettingRow>
       <SettingRow icon={IconAdd} title="Gasto rápido" detail="Para efectivo, Yape o compras en línea: monto y categoría.">
         {agregar(ENLACES_DE_ATAJOS.gastoRapido)}

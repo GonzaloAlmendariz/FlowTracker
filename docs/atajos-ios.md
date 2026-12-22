@@ -20,9 +20,10 @@ En FlowTracker: **Ajustes › Cuenta › Anotar desde el iPhone**.
 2. En **Apple Pay**, toca **Agregar**. Se copia tu enlace y se abre Atajos.
    Toca **Configurar atajo** (*Set Up Shortcut*), pega el enlace y toca
    **Agregar atajo** (*Add Shortcut*).
-3. Enciende su automatización, que llega apagada: **Atajos › Biblioteca ›
-   Automatización › Wallet** (*Shortcuts › Library › Automation*). Desde ahí,
-   cada pago acercando el iPhone llega a **Por anotar**.
+3. Enciende su automatización, que llega apagada: abre el atajo con **···**,
+   toca la flecha junto a **When Any Card is tapped** y enciende
+   **Automation**. **Confirm Before Run** queda apagado. Desde ahí, cada pago
+   acercando el iPhone llega a **Por anotar**.
 4. **Gasto rápido** es para lo que no pasa por Apple Pay. Se agrega igual, y se
    pone en la pantalla de inicio: mantén presionado un espacio vacío ›
    **Editar** › **Agregar widget** › **Atajos**.
@@ -80,8 +81,8 @@ inmediatamente**.
 
 En iOS 27 las automatizaciones van dentro del atajo, también en uno compartido
 ([novedades de iOS 27](https://support.apple.com/en-us/149045)), y llegan
-apagadas. "Pago con Apple Pay" trae así la de Wallet. Falta probarlo en un
-iPhone. La de Yape todavía se arma a mano, y en iOS 27 **Ejecutar
+apagadas. "Pago con Apple Pay" trae así la de Wallet. En un iPhone ya se
+comprobó que llega dentro y que el enlace conecta; falta verlo con un pago real. La de Yape todavía se arma a mano, y en iOS 27 **Ejecutar
 inmediatamente** pasó a ser apagar *Confirm Before Run*.
 
 - **Yape:** **App › Yape › Se cierra** → **Ejecutar atajo › Gasto rápido**,
