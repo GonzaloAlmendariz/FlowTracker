@@ -66,3 +66,8 @@
 
 /* 9. La ficha elegida del registro («Hoy») es oscura: su letra va clara. */
 :root[data-material][data-material] .movement-dialog :is(.scope-chip, .house-chip, .chip, .pill-button):is([aria-pressed="true"], [aria-checked="true"], .is-on) { color: var(--paper-solid); }
+
+/* 10. Un aviso que sólo informa («Tienes 6 pagos por atender») queda debajo de
+ *     una hoja o un diálogo abierto. Los de error y los que traen «Deshacer»
+ *     siguen encima. */
+.toast.info:not(:has(.toast-action)) { z-index: calc(var(--kit-layer-sheet) - 1); }
