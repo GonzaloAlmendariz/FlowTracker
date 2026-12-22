@@ -372,7 +372,9 @@ export function isMonthScoped(route: RouteId, subTab: string): boolean {
   if (route === "movimientos") return true;
   /* El plan del ciclo de la casa se arma ANTES del abono del 30, para el
      ciclo que viene: sin selector no se podía mirar el siguiente. */
-  if (route === "plan") return subTab === "presupuesto" || subTab === "ciclo";
+  /* Y Próximos: su calendario seguía el mes elegido en otra pantalla sin decir
+     cuál era ni dejar pasar al que viene. */
+  if (route === "plan") return subTab === "presupuesto" || subTab === "proximos" || subTab === "ciclo";
   if (route === "analisis") return true;
   return false;
 }

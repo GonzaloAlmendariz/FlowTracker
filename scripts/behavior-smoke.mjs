@@ -2225,7 +2225,7 @@ try {
   // Perfil personal (2026-09-26): Plan › Próximos, Ajustes › Moneda y Ajustes › Categorías.
   await page.goto(`${baseUrl}/#plan/proximos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
-  const proximos = await page.evaluate(() => ({ filas: document.querySelectorAll(".plan-month-row").length, sinSueldo: /Sin sueldo fijo/.test(document.querySelector(".main-content")?.innerText ?? "") }));
+  const proximos = await page.evaluate(() => ({ filas: document.querySelectorAll(".plan-month-row").length, sinSueldo: /Falta tu sueldo/.test(document.querySelector(".main-content")?.innerText ?? "") }));
   record("plan-upcoming-renders", proximos.filas > 0 || proximos.sinSueldo, proximos);
 
   const tasaGuardada = () => page.evaluate(() => {

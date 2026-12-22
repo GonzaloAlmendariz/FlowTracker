@@ -26,6 +26,7 @@ import {
   loanReading,
   movementCurrency,
   confirmedRecurrenceDates,
+  dueAmountOf,
   monthsBetweenKeys,
   nextDueDate,
   nextStatementAccruing,
@@ -117,7 +118,8 @@ const pendingOfRule = (doc: ProfileDocument, rule: RecurringRule, cycle: { start
   const dates = recurringOccurrenceDates(rule, cycle.endDate).filter((d) => isWithinRange(d, cycle));
   if (!dates.length) return 0;
   const confirmadas = confirmedRecurrenceDates(doc, rule, dates);
-  return dates.filter((d) => !confirmadas.has(d)).length * rule.amountMinor;
+  const falta = dueAmountOf(doc, rule);
+  return dates.filter((d) => !confirmadas.has(d)).reduce((sum, d) => sum + falta(d), 0);
 };
 
 export const categoryReading = (

@@ -89,9 +89,10 @@ import type { MovementDraft } from "./components/TransactionDialog";
 import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites } from "./state/paymentChoices";
 import { categoryRuleFor, householdFunding, isHouseAdvanceLeg, overdueStatement, upcomingDues } from "./data/selectors";
 import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
-import { paydayOutlook } from "./data/outlook";
+import { paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
-import { assignedTotal, groupAmount, groupPlan } from "./data/groupPlan";
+import { groupAmount, groupPlan } from "./data/groupPlan";
+import { upcomingCycles } from "./data/upcomingCycles";
 import { deviceOwnerId, houseOf, openableProfiles } from "./data/ownership";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
@@ -285,20 +286,17 @@ export default function App() {
   const personalOutlookEvents = useMemo(() => [...householdCashEvents, ...usdOutflowsInSoles], [householdCashEvents, usdOutflowsInSoles]);
   const personalOutlook = useMemo(() => (personalActive ? paydayOutlook(doc, todayISO(), "PEN", personalOutlookEvents) : null), [personalActive, doc, personalOutlookEvents]);
   const personalCycle = useMemo(() => (personalOutlook ? personalCycleView(doc, personalOutlook) : null), [doc, personalOutlook]);
-  const upcomingCycles = useMemo<UpcomingCycleRow[]>(() => {
+  const cycleRows = useMemo<UpcomingCycleRow[]>(() => {
     if (!personalOutlook?.salary || !personalCycle) return [];
-    const fx = doc.preferences.manualFxRate?.rates.USD;
-    const fixedMinor = doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.cadence === "monthly")
-      .reduce((total, rule) => total + (rule.cardCurrency === "USD" ? (fx ? Math.round(rule.amountMinor * fx) : 0) : rule.amountMinor), 0);
-    const fixedItems = doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.cadence === "monthly")
-      .map((rule) => ({ label: rule.label, amountMinor: rule.cardCurrency === "USD" ? (fx ? Math.round(rule.amountMinor * fx) : 0) : rule.amountMinor, note: rule.cardCurrency === "USD" ? `US$ ${(rule.amountMinor / 100).toFixed(0)}` : undefined }));
     // Desde el ciclo en curso: seis ciclos, del que vives al que viene.
     const from = personalCycle.range.startDate;
-    const shares = sharedProfileForCategories ? store.householdShareByCycle(from, 6, "PEN") : [];
-    const startDay = doc.preferences.startDayOfMonth ?? 1;
-    const cycles = shares.length ? shares : Array.from({ length: 6 }, (_, index) => ({ cycle: financialMonthKeyOf(addMonths(from, index), startDay), shareMinor: 0, cuotasMinor: 0 }));
-    return cycles.map((entry) => ({ cycle: entry.cycle, salaryMinor: personalOutlook.salary!.amountMinor, houseMinor: entry.shareMinor, cuotasMinor: entry.cuotasMinor, fixedMinor, fixedItems }));
-  }, [doc, personalOutlook, personalCycle, sharedProfileForCategories]);
+    return upcomingCycles(doc, {
+      salaryRules: salaryRulesOf(doc, "PEN", todayISO()),
+      from, today: todayISO(),
+      shares: sharedProfileForCategories ? store.householdShareByCycle(from, 6, "PEN") : [],
+      groups: groupPlan(spendDoc, financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), "PEN")
+    });
+  }, [doc, spendDoc, personalOutlook, personalCycle, sharedProfileForCategories]);
   /* Avisos: con cada cambio del libro (y al encenderlos) se recalcula la agenda
      y se entrega lo que ya toca. Sólo en un libro personal: la casa no cobra
      sueldo ni tiene tarjetas propias. */
@@ -1278,11 +1276,11 @@ export default function App() {
                   <RecurrencesView doc={doc} type="income" onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                 </div>
               ) : subTab === "metas" ? <><SavingsView doc={doc} shared={householdMembers.length > 0} /><LecturasLink to="metas" onNavigate={navigate} /></>
-                : subTab === "proximos" ? <><PlanUpcoming rows={upcomingCycles} currency="PEN" startDay={startDayOfMonth} assignedMinor={assignedTotal(groupPlan(spendDoc, monthKey, "PEN"))} />
+                : subTab === "proximos" ? <><PlanUpcoming rows={cycleRows} currency="PEN" startDay={startDayOfMonth} doc={doc} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                   {/* El Calendario de Inicio vive aquí desde el 2026-12-12: «qué viene» es una sola pregunta. */}
                   <Overview tab="calendario" calendarEvents={isSharedProfile ? undefined : householdCashEvents.map((event) => ({ date: event.date, label: event.label, kind: "casa" as const, amountMinor: event.amountMinor }))} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />
                   <LecturasLink to="fechas" onNavigate={navigate} /></>
-                : <><PlanCycle doc={spendDoc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} /><LecturasLink to="presupuesto" onNavigate={navigate} /></>
+                : <><PlanCycle doc={spendDoc} book={doc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} onManageGroups={() => navigate("categorias")} onNotify={(message) => setToast({ message, action: deshacerAccion() })} /><LecturasLink to="presupuesto" onNavigate={navigate} /></>
             )}
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold}
               houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <LecturasLink to="patrimonio" onNavigate={navigate} />}</>}
