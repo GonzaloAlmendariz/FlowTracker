@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ProfilesPanel } from "../ProfilesPanel";
 import { HouseDuplicates } from "../HouseDuplicates";
-import type { ExpenseMovement, ProfileDocument } from "../../data/model";
+import { HouseCycleHome } from "../HouseCycle";
+import { houseCycle } from "../../data/houseCycle";
+import { type ExpenseMovement, type ProfileDocument } from "../../data/model";
 
 // La hoja se dibuja en `document.body`, que aquí no existe.
 vi.mock("../TaskPrimitives", async (original) => ({ ...await original<object>(), DetailSheet: ({ open, title, children }: { open: boolean; title: string; children: React.ReactNode }) => (open ? <section aria-label={title}>{children}</section> : null) }));
@@ -34,5 +36,26 @@ describe("gastos que parecen repetidos", () => {
     expect(html).toContain("¿Es el mismo gasto?");
     expect(html).toContain("Wong");
     expect(html).toMatch(/S\/\s?84\.50/);
+  });
+});
+
+describe("el gasto del ciclo", () => {
+  const base = {
+    profileId: "casa", creditCards: [], loans: [], paymentInstruments: [], savingsGoals: [], savingsAllocations: [], incomeSources: [],
+    categories: [], categoryGroups: [], recurringRules: [], preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: 1 }, meta: { updatedAt: 1, schemaVersion: 3 }
+  };
+  const gas = { id: "gas", kind: "expense", amountMinor: 4_500, date: "2026-12-14", categoryId: "gas", note: "Gas", accountId: "comun", paymentMethod: "debit", behavior: "flexible", createdAt: 1, updatedAt: 1 } as ExpenseMovement;
+  const doc = {
+    ...base,
+    accounts: [{ id: "comun", name: "Común", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: 0, openingAsOf: "2026-12-01", colorRole: "savings", iconKey: "bank", holderProfileIds: ["g", "r"], updatedAt: 1 }],
+    movements: [gas], householdPlan: [{ id: "p", cycle: "2026-12", label: "Mercado", plannedMinor: 40_000, included: true, updatedAt: 1 }]
+  } as unknown as ProfileDocument;
+  const members = [{ id: "g", name: "Gonzalo", you: true, tone: 0 }, { id: "r", name: "Rocco", tone: 1 }];
+
+  it("un gasto sin partida se cuenta una sola vez", () => {
+    const view = houseCycle(doc, "2026-12", ["g", "r"], "2026-12-22", "PEN");
+    const html = renderToStaticMarkup(<HouseCycleHome doc={doc} view={view} members={members} onOpenBudget={nada} onOpenAportes={nada} onAdd={nada} />).replace(/\u00a0/g, " ");
+    expect(html).toContain("La casa gastó S/ 45.00 de S/ 445.00 en diciembre");
+    expect(html).not.toContain("S/ 90.00");
   });
 });
