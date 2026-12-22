@@ -116,7 +116,7 @@ export function AccountSettings() {
           <button className="button-secondary" type="button" aria-label="Sincronizar ahora" disabled={ocupado} onClick={() => void hacer(() => account.syncNow())}>Sincronizar</button>
         </SettingRow>
         {estado.phase === "error" && estado.message && <p className="form-error" role="alert">{estado.message}</p>}
-        <SettingRow icon={IconPassword} title="Contraseña" detail="Al cambiarla se cierran las otras sesiones.">
+        <SettingRow icon={IconPassword} title="Contraseña" detail="Cierra las otras sesiones.">
           {!cambiando && <button className="button-secondary" type="button" aria-label="Cambiar contraseña" disabled={ocupado} onClick={() => { setCambiando(true); setAviso(""); setError(""); }}>Cambiar</button>}
         </SettingRow>
         {cambiando && (
@@ -173,7 +173,7 @@ export function AccountSettings() {
 
       {resultado("cuenta")}
 
-      <p className="account-note account-privacy">Tus perfiles se guardan en tu cuenta y este servidor puede leerlos: es lo que permite devolverte el acceso si olvidas la contraseña.</p>
+      <p className="account-note account-privacy">El servidor puede leer tus perfiles. Así recuperas la cuenta si olvidas tu contraseña.</p>
 
       <ReceivedInvitations />
     </section>
@@ -269,7 +269,7 @@ export function AccountSettings() {
       </section>
 
       <section className="paper-section route-surface settings-section account-goodbye" aria-label="Borrar tu cuenta">
-        <SettingRow icon={IconDelete} title="Borrar tu cuenta" detail="Se borra del servidor con todo lo que guardaba. No se puede deshacer.">
+        <SettingRow icon={IconDelete} title="Borrar tu cuenta" detail="No se puede deshacer.">
           {!borrando && <button className="button-danger" type="button" disabled={ocupado} onClick={() => { setBorrando(true); setAviso(""); setError(""); }}>Borrar mi cuenta…</button>}
         </SettingRow>
         {borrando && (
