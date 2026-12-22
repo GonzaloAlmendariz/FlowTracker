@@ -8,8 +8,9 @@ import { useCallback, useEffect, useState } from "react";
 import { SectionHeading } from "../components/ProductPrimitives";
 import { DetailSheet } from "../components/TaskPrimitives";
 import { diasDesde, fechaLarga, haceCuanto } from "../lib/cuando";
-import { IconComputer, IconDevice, IconLaptop, IconOffline, IconOpen, IconPhone, IconTablet } from "../visual-kit/icons";
+import { IconOffline, IconOpen } from "../visual-kit/icons";
 import { account } from "./controller";
+import { DibujoAparato, type TipoAparato } from "./DibujoAparato";
 import { mensajeParaLaPersona, type AparatoConectado } from "./session";
 
 /** Desde cuándo un aparato callado merece una segunda mirada. */
@@ -18,11 +19,11 @@ const DIAS_SIN_USO = 45;
 /** «iPhone, Safari» y «App de Mac» (worker/relay/accounts.js, `deviceLabel`),
  *  partidos en lo que se lee grande y lo que se lee chico. */
 export function describirAparato(device: string | null) {
-  if (!device) return { nombre: "Aparato sin identificar", desde: "", Icono: IconDevice };
+  if (!device) return { nombre: "Aparato sin identificar", desde: "", tipo: "otro" as TipoAparato };
   const app = /^App de (.+)$/.exec(device);
   const [nombre, navegador = ""] = app ? [app[1], "App de FlowTracker"] : device.split(", ");
-  const Icono = nombre === "iPhone" || nombre === "Android" ? IconPhone : nombre === "iPad" ? IconTablet : nombre === "Mac" ? IconLaptop : IconComputer;
-  return { nombre, desde: navegador, Icono };
+  const tipo: TipoAparato = nombre === "iPhone" || nombre === "Android" ? "telefono" : nombre === "iPad" ? "tableta" : nombre === "Mac" ? "laptop" : "monitor";
+  return { nombre, desde: navegador, tipo };
 }
 
 const ultimoUso = (aparato: AparatoConectado) => {
@@ -31,10 +32,10 @@ const ultimoUso = (aparato: AparatoConectado) => {
 };
 
 function Fila({ aparato, onOpen }: { aparato: AparatoConectado; onOpen?: () => void }) {
-  const { nombre, desde, Icono } = describirAparato(aparato.device);
+  const { nombre, desde, tipo } = describirAparato(aparato.device);
   const dentro = (
     <>
-      <span className="aparato-icono"><Icono aria-hidden="true" /></span>
+      <span className="aparato-icono"><DibujoAparato tipo={tipo} /></span>
       <span className="aparato-texto">
         <strong>{nombre}</strong>
         <span>{aparato.current ? desde || "Sesión abierta" : <>{desde && <span>{desde}</span>}<span>{ultimoUso(aparato)}</span></>}</span>
@@ -109,7 +110,7 @@ export function ConnectedDevices({ inicial, version, onOtrasCerradas }: { inicia
         {ficha && deLaFicha && (
           <div className="aparato-ficha">
             <div className="aparato-ficha-cabeza">
-              <span className="aparato-icono is-grande"><deLaFicha.Icono aria-hidden="true" /></span>
+              <span className="aparato-escena"><DibujoAparato tipo={deLaFicha.tipo} grande /></span>
               <strong>{deLaFicha.nombre}</strong>
               {deLaFicha.desde && <span>{deLaFicha.desde}</span>}
             </div>
@@ -130,15 +131,15 @@ export function ConnectedDevices({ inicial, version, onOtrasCerradas }: { inicia
         <div className="aparato-ficha">
           <p className="account-note">Los demás aparatos pedirán tu contraseña.</p>
           <ul className="aparatos-lista">
-            {otros.map((aparato) => { const { nombre, desde, Icono } = describirAparato(aparato.device); return (
+            {otros.map((aparato) => { const { nombre, desde, tipo } = describirAparato(aparato.device); return (
               <li key={aparato.id}><div className="aparato-fila">
-                <span className="aparato-icono"><Icono aria-hidden="true" /></span>
+                <span className="aparato-icono"><DibujoAparato tipo={tipo} /></span>
                 <span className="aparato-texto"><strong>{nombre}</strong><span>{desde && <span>{desde}</span>}<span>{ultimoUso(aparato)}</span></span></span>
               </div></li>
             ); })}
           </ul>
           {error && <p className="form-error" role="alert">{error}</p>}
-          <button className="button-danger" type="button" disabled={ocupado} onClick={() => void hacer(async () => { await account.revokeOtherSessions(); onOtrasCerradas?.(); }, "Listo: tu cuenta quedó abierta solo en este aparato.", "No se pudieron cerrar las otras sesiones.")}>
+          <button className="button-danger" type="button" disabled={ocupado} onClick={() => void hacer(async () => { await account.revokeOtherSessions(); onOtrasCerradas?.(); }, "Se cerraron las otras sesiones.", "No se pudieron cerrar las otras sesiones.")}>
             {ocupado ? "Cerrando…" : `Cerrar ${otros.length === 1 ? "1 sesión" : `${otros.length} sesiones`}`}
           </button>
         </div>

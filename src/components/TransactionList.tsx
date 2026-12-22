@@ -1,5 +1,5 @@
 import { Fragment, useState, type CSSProperties } from "react";
-import { IconAdd, IconConfirmed, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
+import { IconAdd, IconConfirmed, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconIncomeCategory, IconNoResults, IconReceipt, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
 import { categoriaDeLaFila, dateLabel, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
 import { dayNet, highlightParts } from "../state/movementSearch";
@@ -235,7 +235,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     transaction.refund && <span key="refund" className="pay-badge refund">Reembolso</span>,
                     transaction.reimbursable && <span key="recv" className="pay-badge receivable">{transaction.owedBy ? `Por cobrar · ${transaction.owedBy}` : "Por cobrar"}</span>,
                     ...(transaction.tags ?? []).map((tag) => <span key={`tag-${tag}`} className="pay-badge tag">#{tag}</span>),
-                    attachedIds?.has(transaction.id) && <span key="voucher" className="pay-badge">Con voucher</span>,
+                    attachedIds?.has(transaction.id) && <span key="voucher" className="pay-badge con-voucher"><IconReceipt aria-hidden="true" />Voucher</span>,
                     /* Con editar, en el teléfono y en la tableta el botón de editar cubre la
                        fila entera: este dato queda encima y es la entrada a los
                        comentarios, también cuando aún no hay ninguno. */
