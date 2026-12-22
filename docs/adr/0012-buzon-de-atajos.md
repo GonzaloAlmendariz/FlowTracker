@@ -114,7 +114,7 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
     `totals(...).expenseAccrualMinor`) y el Worker le suma lo que espera en
     el buzón. Es lo único que la clave deja LEER además de la lista de
     categorías: quien tenga el enlace ve el total. Por eso: empieza apagado
-    (columna `summary` en NULL, migración 0008), la pantalla lo dice junto al
+    (columna `summary` en NULL, migración 0009), la pantalla lo dice junto al
     interruptor, la app sólo sube el resumen si el servidor dice que está
     encendido, el servidor ignora lo que llegue con el total apagado, y crear
     un enlace nuevo lo apaga. Gonzalo no ha decidido si lo quiere; queda
