@@ -1,0 +1,262 @@
+/* 29 · El formulario para registrar y corregir un movimiento (2026-12-22).
+ *
+ * Una hoja lisa y tres piezas, nada más (Gonzalo no quiere estilos mezclados
+ * dentro de un mismo formulario):
+ *
+ *   1. La superficie blanca (--r-pieza): campos, fichas y tarjetas de filas.
+ *   2. La ficha: categoría, fuente, grupo, forma de pago y lo que más repites.
+ *      Elegida lleva un contorno de tinta. Ni fondo negro, ni borde de color,
+ *      ni palomita.
+ *   3. La fila: fecha, sí o no y «Más detalles», todas del mismo alto.
+ *
+ * Los selectores de dos o tres opciones (Ingreso y Gasto, Hoy y Ayer, Fijo y
+ * Variable) son el segmentado de la app. El color queda para la categoría.
+ *
+ * Todo cuelga de `.registro`: nada de aquí toca otras hojas. El `:root` triple
+ * gana a 12-vistas sin !important. */
+
+:root:root:root .registro.registro {
+  --r-hoja: var(--color-surface-canvas);
+  --r-pieza: var(--contenido-alto, var(--color-surface-paper));
+  --r-anillo: var(--contenido-anillo, 0 0 0 1px var(--color-line-subtle));
+  --r-elegida: 0 0 0 2px var(--color-ink-primary);
+  --r-radio: var(--field-radius, var(--radius-control));
+  --r-alto: 48px;
+  --r-sobre-peligro: #FFFFFF;
+  background: var(--r-hoja);
+}
+:root:root:root[data-material] .registro.registro { --r-hoja: #F3F2EF; }
+:root:root:root[data-material][data-theme="dark"] .registro.registro { --r-hoja: #171716; --r-pieza: #252524; }
+
+/* ---- La hoja: cabecera, cuerpo y pie del mismo tono -------------------- */
+:root:root:root .registro.registro > .dialog-header {
+  min-height: 0; padding: var(--space-5) var(--space-6) var(--space-3); border-bottom: 0;
+  background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root:root:root .registro.registro > .dialog-header h2 { margin: 0; }
+:root:root:root .registro.registro > .dialog-header .icon-button {
+  width: var(--kit-touch-target); height: var(--kit-touch-target); margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0;
+  border: 0; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--color-ink-muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:root:root .registro.registro > .dialog-header .icon-button:hover { background: var(--color-surface-sunken); color: var(--color-ink-primary); }
+}
+:root:root:root .registro.registro .dialog-body {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: var(--space-5) var(--space-3);
+  padding: var(--space-1) var(--space-6) var(--space-5); background: transparent; scrollbar-gutter: auto;
+}
+:root:root:root .registro.registro .dialog-body > * { grid-column: 1 / -1; margin: 0; min-width: 0; }
+:root:root:root .registro.registro .dialog-body > .es-media { grid-column: auto; }
+.registro .dialog-body:not(.show-more) .is-extra { display: none; }
+:root:root:root .registro.registro .dialog-actions {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-3) var(--space-6) var(--space-5); border-top: 1px solid var(--color-line-subtle);
+  background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root:root:root .registro.registro .dialog-actions > .button-primary { margin-inline-start: auto; min-height: var(--kit-touch-target); padding-inline: var(--space-6); }
+
+/* ---- Rótulos: uno solo para campos, fichas y tarjetas ------------------ */
+:root:root:root .registro.registro :is(.field > span:first-child, .behavior-field > legend, .category-field > legend, .taxonomy-level-head > span) {
+  margin: 0; padding: 0; color: var(--color-ink-muted); font: 500 var(--text-note)/1.3 var(--font-body); letter-spacing: 0;
+}
+:root:root:root .registro.registro :is(.field > span:first-child, .behavior-field > legend) small { color: var(--color-ink-subtle, var(--color-ink-muted)); font: inherit; font-weight: 400; }
+:root:root:root .registro.registro :is(.behavior-field, .category-field):is(.behavior-field, .category-field) > legend:not(.sr-only) { margin-bottom: var(--space-2); }
+:root:root:root .registro.registro .field { gap: var(--space-2); }
+:root:root:root .registro.registro :is(.field-hint, .field-note, .field-message) { font: 400 var(--text-note)/1.4 var(--font-body); }
+:root:root:root .registro.registro .is-error > span:first-child { color: var(--color-status-danger); }
+:root:root:root[data-theme="dark"] .registro.registro .is-error > span:first-child { color: color-mix(in srgb, var(--color-status-danger) 46%, var(--color-ink-primary)); }
+
+/* ---- 1. Campos --------------------------------------------------------- */
+:root:root:root .registro.registro :is(.select-button, .input-affix, .field > input, .category-inline-new input) {
+  min-height: var(--r-alto); border: 0; border-radius: var(--r-radio); background: var(--r-pieza); box-shadow: var(--r-anillo);
+}
+:root:root:root .registro.registro :is(.select-button, .input-affix, .field > input, .category-inline-new input):is(:focus-visible, :focus-within, [data-state="open"]) {
+  background: var(--r-pieza); box-shadow: var(--r-elegida); outline: none;
+}
+:root:root:root .registro.registro .timefield { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1.2fr) auto; }
+:root:root:root .registro.registro .timefield-clear { width: 36px; border: 0; background: transparent; box-shadow: none; }
+:root:root:root .registro.registro .timefield .select-button { padding-inline: var(--space-3) var(--space-2); }
+
+/* El monto: la única cifra grande de la hoja, al centro. */
+:root:root:root .registro.registro .registro-monto { gap: 0; }
+:root:root:root .registro.registro .registro-monto > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:root:root:root .registro.registro .registro-monto .input-affix {
+  display: flex; align-items: baseline; justify-content: center; gap: var(--space-2);
+  height: auto; min-height: 0; padding: var(--space-3) var(--space-4); border-radius: var(--r-radio); cursor: text;
+}
+:root:root:root .registro.registro .registro-monto .input-affix b {
+  position: static; transform: none; color: var(--color-ink-muted); font: 500 var(--text-title)/1 var(--font-data);
+}
+:root:root:root .registro.registro .registro-monto .input-affix input:not(#x) {
+  flex: none; width: var(--ancho); border: 0; outline: none; box-sizing: content-box; max-width: 78%; min-height: 0; height: auto; padding: 0 2px; border-radius: 0; background: none; box-shadow: none;
+  font: 600 var(--text-hero)/1.15 var(--font-data); font-variant-numeric: tabular-nums; letter-spacing: -.02em; text-align: left;
+}
+:root:root:root .registro.registro .registro-monto .input-affix input:not(#x):focus-visible { outline: none; }
+/* Donde el campo se mide solo, queda centrado al píxel; si no, por caracteres. */
+@supports (field-sizing: content) {
+  :root:root:root .registro.registro .registro-monto .input-affix input:not(#x) { field-sizing: content; width: auto; }
+}
+:root:root:root .registro.registro .registro-monto .input-affix input::placeholder { color: color-mix(in srgb, var(--color-ink-primary) 26%, transparent); }
+:root:root:root .registro.registro .registro-monto.is-error .input-affix { box-shadow: 0 0 0 1.5px var(--color-status-danger); }
+:root:root:root .registro.registro .registro-monto .field-message { margin-top: var(--space-2); text-align: center; }
+.registro .registro-nombre { color: var(--color-ink-primary); font: 600 var(--text-body)/1.3 var(--font-body); text-align: center; }
+
+/* ---- Segmentados ------------------------------------------------------- */
+:root:root:root .registro.registro :is(.movement-switch, .behavior-options, .registro-dias) {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; gap: 2px; width: 100%; padding: 3px; border: 0; border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); box-shadow: none;
+}
+:root:root:root .registro.registro :is(.movement-switch, .behavior-options, .registro-dias) button {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-1); min-width: 0; min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-round);
+  background: transparent; box-shadow: none; color: var(--color-ink-muted); font: 600 var(--text-note)/1.2 var(--font-body); white-space: nowrap; cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+}
+:root:root:root .registro.registro :is(.movement-switch, .behavior-options, .registro-dias) button.selected {
+  background: var(--r-pieza); box-shadow: var(--r-anillo), 0 1px 3px rgb(0 0 0 / .08); color: var(--color-ink-primary);
+}
+:root:root:root[data-theme="dark"] .registro.registro :is(.movement-switch, .behavior-options, .registro-dias) button.selected { background: color-mix(in srgb, var(--color-ink-primary) 18%, var(--r-hoja)); }
+
+/* ---- 2. La ficha ------------------------------------------------------- */
+:root:root:root .registro.registro :is(.category-grid button, .category-group-grid button, .registro-opcion) {
+  position: relative; min-width: 0; border: 0; border-radius: var(--r-radio); background: var(--r-pieza); box-shadow: var(--r-anillo);
+  color: var(--color-ink-primary); cursor: pointer; transition: box-shadow var(--motion-fast) var(--ease-out), scale var(--motion-fast) var(--ease-out);
+}
+:root:root:root .registro.registro :is(.category-grid button, .category-group-grid button, .registro-opcion):active { transform: none; scale: .97; }
+:root:root:root .registro.registro :is(.category-grid button.selected, .category-group-grid button.selected, .registro-opcion.is-on) { box-shadow: var(--r-elegida); }
+:root:root:root .registro.registro :is(.category-grid button, .category-group-grid button, .registro-opcion, .registro-fila, .registro-dias button, .movement-switch button, .behavior-options button):focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  :root:root:root .registro.registro :is(.category-grid button, .category-group-grid button, .registro-opcion):not(.selected, .is-on):hover { box-shadow: 0 0 0 1px var(--color-line-strong); }
+}
+
+/* Categorías y fuentes: disco de su color y nombre. */
+:root:root:root .registro.registro .category-grid { grid-template-columns: repeat(var(--columnas, 4), minmax(0, 1fr)); gap: var(--space-2); }
+:root:root:root .registro.registro .category-grid button {
+  display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 84px; padding: var(--space-2) var(--space-1) var(--space-1);
+  font: 500 var(--text-foot)/1.2 var(--font-body);
+}
+:root:root:root .registro.registro .category-grid button > span:last-child { display: grid; align-content: center; width: 100%; height: 2.4em; overflow: hidden; text-align: center; letter-spacing: -.01em; }
+:root:root:root .registro.registro .category-grid .category-icon {
+  --tono: var(--color-ink-muted);
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
+  background: color-mix(in srgb, var(--tono) 20%, transparent); color: var(--color-ink-primary); font-size: var(--text-section); line-height: 1;
+}
+:root:root:root .registro.registro .category-grid .category-icon svg { width: 18px; height: 18px; }
+
+/* Forma de pago, grupo y lo que más repites: emoji, nombre y de quién es. */
+:root:root:root .registro.registro .payment-choice-row { display: grid; grid-template-columns: repeat(var(--columnas, 3), minmax(0, 1fr)); gap: var(--space-2); }
+:root:root:root .registro.registro .quick-repeat-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+:root:root:root .registro.registro .category-group-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+:root:root:root .registro.registro :is(.registro-opcion, .category-group-grid button) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: center; column-gap: var(--space-2); row-gap: 1px;
+  min-height: 54px; padding: var(--space-2) var(--space-3); font: 600 var(--text-note)/1.25 var(--font-body); text-align: left;
+}
+:root:root:root .registro.registro .registro-opcion > * { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root:root:root .registro.registro .registro-opcion > .registro-opcion-emoji { grid-column: 1; grid-row: 1 / span 2; overflow: visible; font-size: var(--text-section); line-height: 1; }
+:root:root:root .registro.registro .registro-opcion > .registro-opcion-emoji:not(:has(~ small)) { grid-row: 1; }
+:root:root:root .registro.registro .registro-opcion:not(:has(.registro-opcion-emoji)) > * { grid-column: 1 / -1; }
+:root:root:root .registro.registro :is(.registro-opcion, .category-group-copy) small { color: var(--color-ink-muted); font: 400 var(--text-foot)/1.25 var(--font-body); font-variant-numeric: tabular-nums; }
+:root:root:root .registro.registro .registro-opcion.es-otra { justify-items: center; color: var(--color-ink-muted); }
+:root:root:root .registro.registro .category-group-grid .category-group-icon { width: auto; height: auto; border-radius: 0; background: none; font-size: var(--text-section); line-height: 1; }
+:root:root:root .registro.registro .category-group-copy strong { font: inherit; }
+
+/* Cinco fichas: tres arriba y dos abajo, sin hueco. */
+:root:root:root .registro.registro .category-grid.van-cinco { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+:root:root:root .registro.registro .category-grid.van-cinco > * { grid-column: span 2; }
+:root:root:root .registro.registro .category-grid.van-cinco > :nth-child(n + 4) { grid-column: span 3; }
+@media (min-width: 761px) {
+  :root:root:root .registro.registro .payment-choice-row[data-fichas="5"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  :root:root:root .registro.registro .payment-choice-row[data-fichas="5"] > * { grid-column: span 2; }
+  :root:root:root .registro.registro .payment-choice-row[data-fichas="5"] > :nth-child(n + 4) { grid-column: span 3; }
+}
+
+/* Grupo y categoría, sin números de paso ni línea entre los dos. */
+:root:root:root .registro.registro .expense-taxonomy-field { gap: var(--space-5); }
+:root:root:root .registro.registro .taxonomy-groups { padding: 0; border: 0; }
+:root:root:root .registro.registro .taxonomy-level-head { min-height: 0; }
+:root:root:root .registro.registro .taxonomy-level-head small { font: 400 var(--text-note)/1.3 var(--font-body); }
+:root:root:root .registro.registro .group-pulse { margin: 0; padding: var(--space-1) 0; border-radius: 0; background: none; }
+:root:root:root .registro.registro .category-inline-new { margin-top: var(--space-2); }
+
+/* ---- 3. La fila -------------------------------------------------------- */
+:root:root:root .registro.registro .registro-lista { display: grid; border-radius: var(--r-radio); background: var(--r-pieza); box-shadow: var(--r-anillo); overflow: clip; }
+:root:root:root .registro.registro .registro-fila {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-width: 0; min-height: 54px; padding: var(--space-1) var(--space-4);
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--color-ink-primary); font: 500 var(--text-body)/1.3 var(--font-body); text-align: left;
+}
+:root:root:root .registro.registro button.registro-fila { cursor: pointer; }
+:root:root:root .registro.registro button.registro-fila:focus-visible { outline-offset: -3px; }
+:root:root:root .registro.registro .registro-lista > * + * { box-shadow: 0 -1px 0 var(--color-line-subtle); }
+:root:root:root .registro.registro .registro-fila .toggle { flex: none; pointer-events: none; }
+:root:root:root .registro.registro .registro-fila.es-fecha { padding-right: 6px; }
+:root:root:root .registro.registro .registro-fila.es-fecha .registro-dias { width: min(300px, 78%); }
+:root:root:root .registro.registro .registro-fila.es-mas > span { flex: none; }
+:root:root:root .registro.registro .registro-fila.es-mas small { min-width: 0; margin-left: auto; overflow: hidden; color: var(--color-ink-muted); font: 400 var(--text-note)/1.3 var(--font-body); text-overflow: ellipsis; white-space: nowrap; }
+:root:root:root .registro.registro .registro-fila.es-mas svg { flex: none; rotate: -90deg; color: var(--color-ink-muted); }
+@media (hover: hover) and (pointer: fine) {
+  :root:root:root .registro.registro button.registro-fila:hover { background: color-mix(in srgb, var(--color-ink-primary) 3%, transparent); }
+}
+/* Un campo dentro de la tarjeta se hunde en ella: dos blancos no se separan. */
+:root:root:root .registro.registro .registro-lista :is(.select-button, .field > input) { background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); box-shadow: none; }
+:root:root:root .registro.registro .registro-lista :is(.select-button, .field > input):is(:focus-visible, [data-state="open"]) { box-shadow: var(--r-elegida); }
+.registro .registro-otro-dia { padding: var(--space-3) var(--space-4); }
+:root:root:root .registro.registro .registro-lista > .field { padding: var(--space-3) var(--space-4) var(--space-4); }
+:root:root:root .registro.registro .household-field { gap: 0; margin: 0; padding: 0; }
+:root:root:root .registro.registro .household-field > .registro-fila + .registro-fila { box-shadow: 0 -1px 0 var(--color-line-subtle); }
+:root:root:root .registro.registro .household-field > :not(.registro-fila, .sr-only) { margin-inline: var(--space-4); }
+:root:root:root .registro.registro .household-field > .behavior-options { width: auto; margin-block: var(--space-4) var(--space-3); }
+:root:root:root .registro.registro .household-field > :last-child:not(.registro-fila) { margin-bottom: var(--space-4); }
+.registro .household-shares { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+
+/* El reparto entre categorías: con filas abiertas, cada una es un par parejo. */
+:root:root:root .registro.registro .category-split-field > .button-secondary { width: 100%; }
+:root:root:root .registro.registro :is(.category-split-field, .attachment-field, .paid-by-member) .button-secondary {
+  min-height: var(--r-alto); border: 0; border-radius: var(--r-radio); background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); box-shadow: none; font: 600 var(--text-note)/1.2 var(--font-body);
+}
+:root:root:root .registro.registro .attachment-add { width: 100%; }
+:root:root:root .registro.registro .category-split-rest { font-size: var(--text-note); }
+.registro .paid-by-member { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+
+/* ---- Descartar: la pregunta en el sitio de los botones ------------------ */
+:root:root:root .registro.registro .registro-descartar { display: block; }
+:root:root:root .registro.registro .registro-descartar .inline-delete-confirm { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+:root:root:root .registro.registro .registro-descartar .inline-delete-confirm button { min-height: var(--kit-touch-target); border-radius: var(--radius-round); font: 600 var(--text-note)/1.2 var(--font-body); }
+:root:root:root .registro.registro :is(.registro-descartar .confirm, .dialog-delete.is-confirming) { color: var(--r-sobre-peligro); }
+:root:root:root .registro.registro .registro-descartar .inline-delete-confirm strong { font: 600 var(--text-body)/1.3 var(--font-body); }
+:root:root:root .registro.registro .registro-descartar .inline-delete-confirm p span { font: 400 var(--text-note)/1.35 var(--font-body); }
+
+/* ---- iPhone ------------------------------------------------------------ */
+@media (max-width: 760px) {
+  :root:root:root .registro.registro > .dialog-header { padding: var(--space-6) var(--space-4) var(--space-2); }
+  :root:root:root .registro.registro .dialog-body { gap: var(--space-4) var(--space-3); padding: var(--space-1) var(--space-4) var(--space-3); }
+  :root:root:root .registro.registro .dialog-body > .es-media { grid-column: 1 / -1; }
+  :root:root:root .registro.registro .dialog-actions { padding: var(--space-3) var(--space-4) max(var(--space-4), env(safe-area-inset-bottom)); }
+  /* La nota de dónde se guarda no cabe sin robarle una fila al formulario. */
+  :root:root:root .registro.registro .dialog-actions > span { display: none; }
+  :root:root:root .registro.registro .dialog-actions:not(.registro-descartar) { flex-direction: column; align-items: stretch; }
+  :root:root:root .registro.registro .dialog-actions > .button-primary { width: 100%; min-height: 50px; font-size: var(--text-body); }
+  :root:root:root .registro.registro .category-grid { gap: 6px; }
+  :root:root:root .registro.registro .category-grid button { min-height: 72px; padding: 6px 0 2px; font-size: var(--text-micro); }
+  :root:root:root .registro.registro .category-grid .category-icon { width: 32px; height: 32px; }
+  :root:root:root .registro.registro :is(.payment-choice-row, .category-group-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  :root:root:root .registro.registro .payment-choice-row > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  :root:root:root .registro.registro :is(.registro-opcion, .category-group-grid button) { min-height: 50px; padding-inline: 10px; column-gap: 6px; letter-spacing: -.01em; }
+  /* Tres en una fila: sin el emoji, y en dos renglones si no entra en uno. */
+  :root:root:root .registro.registro .quick-repeat-row { gap: 6px; }
+  :root:root:root .registro.registro .quick-repeat-row .registro-opcion.registro-opcion { grid-template-columns: minmax(0, 1fr); padding-inline: var(--space-2); text-align: center; }
+  :root:root:root .registro.registro .quick-repeat-row .registro-opcion > .registro-opcion-emoji { display: none; }
+  :root:root:root .registro.registro .quick-repeat-row .registro-opcion > * { grid-column: 1; white-space: normal; }
+}
+/* Laptop baja (720 a 800 px de alto): más apretado, para que la fecha asome
+   sobre el pie y se vea que hay más. */
+@media (min-width: 761px) and (max-height: 800px) {
+  :root:root:root .registro.registro { max-height: calc(100dvh - var(--space-6)); }
+  :root:root:root .registro.registro > .dialog-header { padding-top: var(--space-4); }
+  :root:root:root .registro.registro .dialog-body { gap: var(--space-4) var(--space-3); }
+  :root:root:root .registro.registro .category-grid button { min-height: 68px; padding-block: 6px 0; }
+  :root:root:root .registro.registro .category-grid .category-icon { width: 32px; height: 32px; }
+  :root:root:root .registro.registro :is(.registro-opcion, .category-group-grid button) { min-height: 48px; }
+  :root:root:root .registro.registro .dialog-actions { padding-bottom: var(--space-3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root:root .registro.registro :is(button, .toggle, .toggle span) { transition: none; scale: none; }
+}
