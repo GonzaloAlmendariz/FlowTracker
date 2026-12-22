@@ -366,7 +366,7 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
 :root:root .category-board-chips .house-chip.is-pick[style*="--partida"] { border-color: transparent; background: color-mix(in srgb, var(--partida) 16%, var(--color-surface-paper)); }
 
 @media (max-width: 760px) {
-  :root:root .partida-detail .transaction-row:not(:has(> .tx-comments)) > .signed-amount { grid-row: 1 / span 2; }
+  :root:root .partida-detail .transaction-row:not(:has(> .tx-comments)) > .signed-amount { grid-row: 1 / span 2; align-self: center; }
 }
 /* En una hoja todo cae al centro: el emoji, su estado y la cifra. */
 :root:root .partida-detail-head { justify-content: center; }
