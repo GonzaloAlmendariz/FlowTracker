@@ -20,6 +20,7 @@ import { dateLong, dayMonthLabel } from "../data/format";
 import { store } from "../state/useStore";
 import { DetailSheet } from "./TaskPrimitives";
 import { FieldError } from "./FormFeedback";
+import { SwitchRow } from "./ProductPrimitives";
 
 export type RetakeTarget = { kind: "account" | "card"; id: string } | null;
 
@@ -181,13 +182,9 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
         )}
 
         {missedCount > 0 && (
-          <label className="retake-check">
-            <input type="checkbox" checked={skipMissed} onChange={(e) => setSkipMissed(e.target.checked)} />
-            <span>
-              Omitir {missedCount === 1 ? "1 fijo" : `${missedCount} fijos`} sin confirmar
-              <small>{missed.slice(0, 3).map((due) => due.label).join(", ")}{missed.length > 3 ? "…" : ""}. No se registran como gasto.</small>
-            </span>
-          </label>
+          <SwitchRow className="retake-check" checked={skipMissed} onChange={setSkipMissed}
+            label={`Omitir ${missedCount === 1 ? "1 fijo" : `${missedCount} fijos`} sin confirmar`}
+            detail={`${missed.slice(0, 3).map((due) => due.label).join(", ")}${missed.length > 3 ? "…" : ""}. No se registran como gasto.`} />
         )}
 
         <FieldError id={`${formId}-error`}>{error}</FieldError>

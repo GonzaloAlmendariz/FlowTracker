@@ -9,7 +9,7 @@ import { FtMark } from "./Brand";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { useSalida } from "../lib/salida";
-import { SectionHeading } from "./ProductPrimitives";
+import { SectionHeading, SwitchRow } from "./ProductPrimitives";
 
 export interface ProfileInstrumentItem {
   id: string;
@@ -245,18 +245,11 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
             <legend>Integrantes</legend>
             <div className="profile-member-options">
               {personalProfiles.map((profile) => (
-                <label className="checkbox-field" key={profile.id}>
-            <input
-              type="checkbox"
-              checked={linkedProfileIds.includes(profile.id)}
-              onChange={(event) => {
-                setLinkedProfileIds((current) => event.target.checked ? [...new Set([...current, profile.id])] : current.filter((id) => id !== profile.id));
-                setMembersError(undefined);
-              }}
-              aria-invalid={Boolean(membersError)}
-            />
-            <span>{profile.name}</span>
-                </label>
+                <SwitchRow key={profile.id} label={profile.name} checked={linkedProfileIds.includes(profile.id)}
+                  onChange={(on) => {
+                    setLinkedProfileIds((current) => on ? [...new Set([...current, profile.id])] : current.filter((id) => id !== profile.id));
+                    setMembersError(undefined);
+                  }} />
               ))}
             </div>
             {/* Decía «crea primero otro perfil personal», que pedía un
@@ -308,18 +301,11 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
                   <legend>Integrantes</legend>
                   <div className="profile-member-options">
                     {personalProfiles.map((profile) => (
-                      <label className="checkbox-field" key={profile.id}>
-                        <input
-                          type="checkbox"
-                          checked={linkedProfileIds.includes(profile.id)}
-                          onChange={(event) => {
-                            setLinkedProfileIds((current) => event.target.checked ? [...new Set([...current, profile.id])] : current.filter((id) => id !== profile.id));
-                            setMembersError(undefined);
-                          }}
-                          aria-invalid={Boolean(membersError)}
-                        />
-                        <span>{profile.name}</span>
-                      </label>
+                      <SwitchRow key={profile.id} label={profile.name} checked={linkedProfileIds.includes(profile.id)}
+                  onChange={(on) => {
+                    setLinkedProfileIds((current) => on ? [...new Set([...current, profile.id])] : current.filter((id) => id !== profile.id));
+                    setMembersError(undefined);
+                  }} />
                     ))}
                   </div>
                   {/* Decía «crea primero otro perfil personal», que pedía un

@@ -16,6 +16,7 @@ import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Opcion } from "./HojaTarjeta";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { SwitchRow } from "./ProductPrimitives";
 import { ProgressTrack } from "./ProgressTrack";
 import { Select } from "./Select";
 
@@ -131,10 +132,8 @@ export function AgreementForm({ doc, cardId, loan, onDone }: { doc: ProfileDocum
         <fieldset className="acuerdo-otras">
           <legend>Otras tarjetas incluidas <small>opcional</small></legend>
           {others.map((item) => (
-            <label key={item.id}>
-              <input type="checkbox" checked={also.includes(item.id)} onChange={(event) => pick(currency, event.target.checked ? [...also, item.id] : also.filter((id) => id !== item.id))} />
-              <span>{item.name}</span><b>{formatMoney(cardDebt(doc, item.id, undefined, currency), currency)}</b>
-            </label>
+            <SwitchRow key={item.id} label={item.name} value={formatMoney(cardDebt(doc, item.id, undefined, currency), currency)}
+              checked={also.includes(item.id)} onChange={(on) => pick(currency, on ? [...also, item.id] : also.filter((id) => id !== item.id))} />
           ))}
         </fieldset>
       )}
