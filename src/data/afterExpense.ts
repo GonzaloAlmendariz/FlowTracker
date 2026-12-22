@@ -1,17 +1,17 @@
 /* «Después de este gasto» (Gonzalo, 2026-12-22): antes de guardar una compra,
  * cuánto queda del límite de su categoría y cuánto de lo disponible.
  *
- * Con tarjeta se descuenta el mismo día, igual que en Inicio, y se dice cuándo
- * se paga: el plazo no cambia de cuánto se dispone. De una compra en cuotas,
- * de lo disponible sale la primera; del límite, la compra entera, porque el
- * límite cuenta por la fecha de la compra. */
+ * Con tarjeta se descuenta de la capacidad de pago del sueldo que la paga, y de
+ * lo disponible sólo lo que ese sueldo no cubra. En cuotas, cada una sale del
+ * suyo. El límite sí cuenta la compra entera, por la fecha de la compra. */
 import type { Minor } from "./money";
 import { splitMinor } from "./money";
 import type { ExpenseBehavior, ExpenseMovement, ProfileDocument } from "./model";
 import type { PersonalCycleView } from "./personalCycle";
-import { compareISO } from "./dates";
+import { addMonths, compareISO } from "./dates";
+import { capacityStageAt } from "./paymentCapacity";
 import { inCurrentCycle, type LimitUse } from "./limits";
-import { cardCloseOf, cardDueForClose, isLive } from "./selectors";
+import { cardCloseOf, cardDueForClose, isLive, type KnownCashEvent } from "./selectors";
 
 export interface PlannedExpense {
   amountMinor: Minor;
@@ -39,7 +39,7 @@ export interface AfterExpenseContext {
   today: string;
   /** El ciclo leído sobre otro libro: lo disponible se compara con el libro como
    *  quedaría, porque un gasto fijo que esperaba su fecha ya estaba descontado. */
-  cycleOf: (doc: ProfileDocument) => PersonalCycleView | null;
+  cycleOf: (doc: ProfileDocument, extra?: KnownCashEvent[]) => PersonalCycleView | null;
 }
 
 export interface AfterLimit { name: string; colorRole?: string; limitMinor: Minor; usedMinor: Minor; addMinor: Minor; leftMinor: Minor }
@@ -51,11 +51,23 @@ export interface AfterAvailable {
   /** La compra, o su primera cuota. */
   chargeMinor: Minor;
   leftMinor: Minor;
-  perDayMinor: Minor;
   /** Con tarjeta, cuándo se paga. */
   dueOn?: string;
   installments: number;
 }
+
+export interface AfterCapacity {
+  monthKey: string;
+  sharesMonth: boolean;
+  startDate: string;
+  capacityMinor: Minor;
+  addMinor: Minor;
+  /** Negativo es lo que la supera. */
+  leftMinor: Minor;
+  payOn: string;
+}
+
+export interface AfterExpenseResult { limit?: AfterLimit; capacity?: AfterCapacity; available?: AfterAvailable }
 
 const draftOf = (doc: ProfileDocument, expense: PlannedExpense, count: number): ExpenseMovement => {
   // El plan de cuotas empieza en el estado que cobra la compra (`installmentPlanOf`).
@@ -71,13 +83,13 @@ const draftOf = (doc: ProfileDocument, expense: PlannedExpense, count: number): 
   };
 };
 
-export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpense): { limit?: AfterLimit; available?: AfterAvailable } => {
+export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpense): AfterExpenseResult => {
   const { doc, view, today } = context;
   const base = view?.currency ?? "PEN";
   const rate = expense.currency === base ? 1 : expense.currency === "USD" && base === "PEN" ? doc.preferences.manualFxRate?.rates.USD : undefined;
   if (!rate || expense.amountMinor <= 0) return {};
   const amount = Math.round(expense.amountMinor * rate);
-  const out: { limit?: AfterLimit; available?: AfterAvailable } = {};
+  const out: AfterExpenseResult = {};
 
   if (!expense.forHousehold && inCurrentCycle(doc, expense.date, today)) {
     const own = context.limits.find((use) => use.id === expense.categoryId);
@@ -102,15 +114,25 @@ export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpen
     // Lo disponible se cuenta en una moneda y sin CTS ni detracciones: de ahí no baja.
     if (!account || account.currency !== base || account.liquidity === "cts" || account.liquidity === "detracciones") return out;
   }
-  /* La casa escribe en dos libros y lo que lleva fecha futura todavía no está en
-     el saldo: ahí se resta la compra. Lo demás se lee del libro ya guardado. */
-  const saved = expense.forHousehold || compareISO(expense.date, today) > 0
-    ? null : context.cycleOf({ ...doc, movements: [draftOf(doc, expense, count), ...doc.movements] });
+  /* La casa escribe en dos libros: aquí se resta cada pago en su fecha. Lo
+     demás se lee del libro como quedaría al guardarlo. */
+  const payOn = dueOn ?? expense.date;
+  const saved = expense.forHousehold
+    ? context.cycleOf(doc, Array.from({ length: count }, (_, index): KnownCashEvent => ({
+        id: `gasto-en-curso:${index}`, date: compareISO(payOn, today) < 0 ? today : addMonths(payOn, index), label: "Gasto", amountMinor: chargeMinor, kind: "expense"
+      })))
+    : context.cycleOf({ ...doc, movements: [draftOf(doc, expense, count), ...doc.movements] });
   const leftMinor = saved?.marginMinor ?? view.marginMinor - chargeMinor;
-  const addMinor = Math.max(0, view.marginMinor - leftMinor);
   out.available = {
-    untilDate: view.untilDate, availableMinor: view.availableMinor, addMinor, chargeMinor, leftMinor,
-    perDayMinor: Math.floor(Math.max(0, leftMinor) / Math.max(1, view.daysLeft)), installments: count, ...(dueOn ? { dueOn } : {})
+    untilDate: view.untilDate, availableMinor: view.availableMinor, addMinor: Math.max(0, view.marginMinor - leftMinor), chargeMinor, leftMinor,
+    installments: count, ...(dueOn ? { dueOn } : {})
+  };
+  /* Lo que se paga con un sueldo posterior, contra lo que ese sueldo cubre. */
+  const stage = capacityStageAt(view.capacity, payOn);
+  const after = stage && saved?.capacity?.stages.find((candidate) => candidate.startDate === stage.startDate);
+  if (stage && after && !stage.current) out.capacity = {
+    monthKey: stage.monthKey, sharesMonth: stage.sharesMonth, startDate: stage.startDate,
+    capacityMinor: stage.amountMinor, addMinor: Math.max(0, stage.marginMinor - after.marginMinor), leftMinor: after.marginMinor, payOn
   };
   return out;
 };

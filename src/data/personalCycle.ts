@@ -13,6 +13,7 @@ import { addDays, compareISO, financialMonthKeyOf, financialMonthRange, isWithin
 import type { Minor } from "./money";
 import type { CreditCard, ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
+import { paymentCapacity, type PaymentCapacity } from "./paymentCapacity";
 import { accountBalance, accountDelta, billableCharges, cardDueForClose, cardPaymentsAhead, isDebtMove, isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
 
 export type CycleMarkKind = "income" | "house" | "card" | "fixed";
@@ -59,10 +60,16 @@ export interface PersonalCycleView {
    *  en orden, empezando por lo que tienes hoy. Suma exactamente la cifra de
    *  arriba (lo disponible o lo que falta). */
   path: PathRow[];
-  /** Lo que ya compraste con tarjeta y vence DESPUÉS de `untilDate`. Está
-   *  restado de lo disponible desde el día de la compra (Gonzalo, 2026-12-22:
-   *  el plazo de la tarjeta esconde de cuánto se dispone). De una compra en
-   *  cuotas, sólo la próxima. */
+  /** Lo que se puede comprar con tarjeta según el sueldo que lo paga. Null sin
+   *  sueldo declarado o sin tarjetas. */
+  capacity: PaymentCapacity | null;
+  /** Lo que se aparta del dinero de hoy para pagos que vienen después de
+   *  `untilDate`: con sueldo, sólo lo que ese sueldo no cubre (Gonzalo,
+   *  2026-12-22: lo que se compra con tarjeta sale del mes en que se paga). */
+  reservedMinor: Minor;
+  /** Sin sueldo declarado no se sabe qué ingreso pagará la tarjeta: lo comprado
+   *  que vence DESPUÉS de `untilDate` se resta el día de la compra. De una compra
+   *  en cuotas, sólo la próxima. Con sueldo, vacío. */
   laterCards: LaterCard[];
   laterCardsMinor: Minor;
   /** De eso, lo que no cubre el dinero de hoy: lo paga el próximo sueldo. */
@@ -177,10 +184,12 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
      de S/ 2,000 por anotar el sueldo. Aquí se suma lo que hay. */
   const carriedMinor = outlook.beforePayday ? 0 : outlook.openingMinor;
   const lowestMinor = stage ? stage.lowestMinor + carriedMinor : outlook.openingMinor;
-  const laterCards = cardPaymentsAfter(doc, today, untilDate, currency);
+  const capacity = paymentCapacity(doc, outlook);
+  const laterCards = outlook.salary ? [] : cardPaymentsAfter(doc, today, untilDate, currency);
   const laterCardsMinor = laterCards.reduce((total, row) => total + row.amountMinor, 0);
-  const marginMinor = lowestMinor - laterCardsMinor;
+  const marginMinor = Math.min(lowestMinor - laterCardsMinor, capacity?.lowestMinor ?? Number.POSITIVE_INFINITY);
   const availableMinor = Math.max(0, marginMinor);
+  const reservedMinor = Math.max(0, lowestMinor) - availableMinor;
   const uncoveredCardsMinor = laterCardsMinor - Math.max(0, Math.min(laterCardsMinor, lowestMinor));
   const daysLeft = stage?.days ?? 1;
 
@@ -189,7 +198,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const sumOf = (kind: CycleMarkKind) => pending.filter((event) => kindOf(event) === kind).reduce((total, event) => total + event.amountMinor, 0);
   const slices: CycleSpendSlice[] = [
     { kind: "house" as const, amountMinor: sumOf("house") },
-    { kind: "card" as const, amountMinor: sumOf("card") + laterCardsMinor - uncoveredCardsMinor },
+    { kind: "card" as const, amountMinor: sumOf("card") + reservedMinor },
     { kind: "fixed" as const, amountMinor: sumOf("fixed") },
     { kind: "free" as const, amountMinor: availableMinor }
   ].filter((slice) => slice.amountMinor > 0);
@@ -240,7 +249,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const path: PathRow[] = (stage?.events ?? [])
     .map((event) => {
       const kind = pathKindOf(event);
-      const cardId = event.kind === "cardDue" ? event.id.split(":")[1] : undefined;
+      const cardId = /^(?:usd:)?card:([^:]+):/.exec(event.id)?.[1];
       const parts = cardId ? cuotasInCardDue(doc, cardId, event.lastDueOn ?? event.dueOn ?? event.date, currency) : [];
       return {
         id: event.id, date: event.date, kind, label: event.label, amountMinor: event.amountMinor,
@@ -263,7 +272,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const days = Math.round((Date.parse(`${range.endDate}T12:00:00`) - Date.parse(`${range.startDate}T12:00:00`)) / 86_400_000) + 1;
   return {
     range, today, days, availableMinor, availablePerDayMinor: stage && stage.days > 0 ? Math.floor(availableMinor / stage.days) : availableMinor, daysLeft, untilDate,
-    openingMinor: outlook.openingMinor, shortfallMinor: stage ? Math.max(0, -lowestMinor) : 0, laterCards, laterCardsMinor, uncoveredCardsMinor, marginMinor, slices, marks, points, history, frequent, path, pendingFixed, currency,
+    openingMinor: outlook.openingMinor, shortfallMinor: stage ? Math.max(0, -lowestMinor) : 0, capacity, reservedMinor, laterCards, laterCardsMinor, uncoveredCardsMinor, marginMinor, slices, marks, points, history, frequent, path, pendingFixed, currency,
     forecast: outlook.points.filter((point) => compareISO(point.date, range.endDate) <= 0)
   };
 };

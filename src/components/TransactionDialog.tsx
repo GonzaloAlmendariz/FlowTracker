@@ -885,7 +885,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       interestMinor: parseMoneyToMinor(installmentInterest, selectedCurrency) ?? 0
     })
     : null;
-  const showsAfter = Boolean(after && (after.limit || after.available));
+  const showsAfter = Boolean(after && (after.limit || after.capacity || after.available));
 
   return (
     <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined} onMouseDown={(event) => {

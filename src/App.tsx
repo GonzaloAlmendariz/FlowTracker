@@ -75,7 +75,7 @@ import {
   mesTrasCambioDeDia
 } from "./state/display";
 import { accountViews } from "./state/views";
-import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo, knownCashForecast } from "./data/selectors";
+import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo } from "./data/selectors";
 import { formatMoney, montoEditable, parseMoneyToMinor } from "./data/money";
 import { DeviceNotices } from "./components/DeviceNotices";
 import { EnlaceDeAtajosVivo } from "./account/EnlaceDeAtajosVivo";
@@ -92,7 +92,7 @@ import type { MovementDraft } from "./components/TransactionDialog";
 import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites } from "./state/paymentChoices";
 import { categoryRuleFor, householdFunding, isHouseAdvanceLeg, overdueInstallments, overdueStatement, upcomingDues } from "./data/selectors";
 import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
-import { paydayOutlook, salaryRulesOf } from "./data/outlook";
+import { OUTLOOK_EVENT_DAYS, outlookEvents, paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
 import { groupAmount, groupPlan } from "./data/groupPlan";
 import { upcomingCycles } from "./data/upcomingCycles";
@@ -271,9 +271,9 @@ export default function App() {
   /* El abono acordado a la casa entra a TU proyección de caja (Inicio ›
      Calendario): el acuerdo vive en el libro compartido, la plata sale del tuyo. */
   const householdCashEvents = useMemo(
-    /* 75 días: la proyección de Inicio mira hasta el sueldo del mes que viene.
-       Cada pantalla recorta a su propia ventana. */
-    () => (sharedProfileForCategories ? store.householdCashEvents(todayISO(), 75, "PEN") : []),
+    /* Hasta los sueldos que pagan lo que se compre ahora con tarjeta. Cada
+       pantalla recorta a su propia ventana. */
+    () => (sharedProfileForCategories ? store.householdCashEvents(todayISO(), OUTLOOK_EVENT_DAYS, "PEN") : []),
     [sharedProfileForCategories, doc]
   );
   /* Plan del perfil personal (2026-09-26): lo disponible del ciclo, para
@@ -283,13 +283,7 @@ export default function App() {
   /* Lo que se paga en dólares (el estado en US$ de la Visa Oro) también sale
      de la cuenta en soles: con un tipo de cambio declarado entra convertido,
      para que lo disponible no lo ignore (Gonzalo, 2026-09-26). */
-  const outlookEventsOf = useCallback((book: ProfileDocument) => {
-    const fx = book.preferences.manualFxRate?.rates.USD;
-    const inDollars = !fx ? [] : knownCashForecast(book, todayISO(), 75, "USD").events
-      .filter((event) => event.kind !== "income")
-      .map((event) => ({ ...event, id: `usd:${event.id}`, label: `${event.label} (US$)`, amountMinor: Math.round(event.amountMinor * fx) }));
-    return [...householdCashEvents, ...inDollars];
-  }, [householdCashEvents]);
+  const outlookEventsOf = useCallback((book: ProfileDocument) => outlookEvents(book, todayISO(), householdCashEvents, "PEN"), [householdCashEvents]);
   const personalOutlookEvents = useMemo(() => (personalActive ? outlookEventsOf(doc) : householdCashEvents), [personalActive, doc, outlookEventsOf, householdCashEvents]);
   const personalOutlook = useMemo(() => (personalActive ? paydayOutlook(doc, todayISO(), "PEN", personalOutlookEvents) : null), [personalActive, doc, personalOutlookEvents]);
   const personalCycle = useMemo(() => (personalOutlook ? personalCycleView(doc, personalOutlook) : null), [doc, personalOutlook]);
@@ -371,7 +365,7 @@ export default function App() {
   /* «Después de este gasto», en el registro: el límite de la categoría y lo
      disponible, con el gasto que se está escribiendo encima. */
   const limits = useMemo(() => (personalActive ? limitUses(spendDoc, "PEN", todayISO()) : []), [personalActive, spendDoc]);
-  const previewExpense = useCallback((expense: PlannedExpense) => afterExpense({ doc, view: personalCycle, limits, groups: groupPulse, today: todayISO(), cycleOf: (book) => personalCycleView(book, paydayOutlook(book, todayISO(), "PEN", outlookEventsOf(book))) }, expense), [doc, personalCycle, limits, groupPulse, outlookEventsOf]);
+  const previewExpense = useCallback((expense: PlannedExpense) => afterExpense({ doc, view: personalCycle, limits, groups: groupPulse, today: todayISO(), cycleOf: (book, extra = []) => personalCycleView(book, paydayOutlook(book, todayISO(), "PEN", [...outlookEventsOf(book), ...extra])) }, expense), [doc, personalCycle, limits, groupPulse, outlookEventsOf]);
 
   const queryState = new URLSearchParams(window.location.search).get("state");
   // Flow views share the selected financial month and never treat future days as actuals.
@@ -1180,9 +1174,10 @@ export default function App() {
   /* La casa también dice sus dos cifras bajo el nombre: lo que hay en la
      cuenta común y lo que falta aportar este ciclo. */
   const houseFunding = isSharedProfile ? householdFunding(doc, monthKey, householdMembers.map((member) => member.id), drawerBase) : null;
+  const houseCycleClosed = selectedPeriod.endDate < todayISO();
   const drawerStats = isSharedProfile ? [
     { value: formatMoney(liquidBalancesByCurrency(doc, todayISO())[drawerBase] ?? 0, drawerBase), label: "En la cuenta común" },
-    { value: houseFunding && houseFunding.missingMinor > 0 ? formatMoney(houseFunding.missingMinor, drawerBase) : "Nada", label: "Falta aportar" }
+    { value: houseFunding && !houseCycleClosed && houseFunding.missingMinor > 0 ? formatMoney(houseFunding.missingMinor, drawerBase) : "Nada", label: "Falta aportar" }
   ] : [
     { value: formatMoney(drawerCash, drawerBase), label: "En cuentas" },
     { value: formatMoney(drawerDebt, drawerBase), label: "Debes" }

@@ -54,6 +54,7 @@ export const moneyLens = (doc: ProfileDocument, baseCurrency: string): MoneyLens
 
 export type FigureId =
   | "disponible"
+  | "capacidadDePago"
   | "enCuentas"
   | "deudaTotal"
   | "cuentasMenosDeudas"
@@ -73,7 +74,11 @@ export interface FigureDefinition {
 export const FIGURES: Record<FigureId, FigureDefinition> = {
   disponible: {
     label: "Disponible",
-    definition: "Lo que puedes gastar hasta tu próximo sueldo: lo que hay en tus cuentas menos lo ya comprometido (los fijos por venir y todo lo que ya compraste con tarjeta, aunque se pague después del sueldo; de una compra en cuotas, la próxima)."
+    definition: "Lo que puedes gastar hasta tu próximo sueldo: lo que hay en tus cuentas menos lo que vence antes. Una compra con tarjeta que se paga con un sueldo posterior sólo lo reduce en lo que ese sueldo no cubra."
+  },
+  capacidadDePago: {
+    label: "Capacidad de pago",
+    definition: "Lo que puedes comprar con tarjeta según el sueldo que la paga: el saldo anterior y tus ingresos, menos la casa, los fijos, las cuotas y las compras que se pagan con ese sueldo. El monto es el mismo para todas las tarjetas que paga; lo que no uses pasa al siguiente."
   },
   enCuentas: {
     label: "En tus cuentas",

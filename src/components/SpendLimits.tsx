@@ -11,6 +11,7 @@ import { FIGURES } from "../data/figures";
 import { categoryExpenses, categoryHistory, currentCycleKey, limitPatch, nextCycleKey, topSpending, type SpendingRow } from "../data/limits";
 import { proponerGasto, type CapturaDelAtajo } from "../data/captures";
 import { dayMonthLabel, monthLabelShort, monthName } from "../data/format";
+import { stageName } from "./PaymentCapacity";
 import { financialMonthRange, todayISO } from "../data/dates";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import type { ProfileDocument } from "../data/model";
@@ -338,7 +339,7 @@ export function CategoryLimitForm({ doc, readDoc = doc, categoryId, currency = "
 
 // ---- al registrar ---------------------------------------------------------------
 
-/** Cómo quedan el límite y lo disponible si se guarda este gasto. */
+/** Cómo quedan el límite, la capacidad de pago y lo disponible si se guarda. */
 export function AfterExpense({ result, currency, monthKey, today = todayISO(), date }: {
   result: ReturnType<typeof afterExpense>;
   currency: string;
@@ -348,15 +349,15 @@ export function AfterExpense({ result, currency, monthKey, today = todayISO(), d
   today?: string;
 }) {
   const m = (minor: number) => formatMoney(minor, currency);
-  const { limit, available } = result;
-  if (!limit && !available) return null;
+  const { limit, capacity, available } = result;
+  if (!limit && !capacity && !available) return null;
   const line = (key: string, label: string, values: { used: number; total: number; add: number; left: number }, tone: string, note: string) => {
     const over = values.left < 0;
     const scale = Math.max(values.total, values.used + values.add);
     return (
       <div key={key} className={`after-expense-line ${over ? "is-over" : ""}`.trim()} style={{ "--tono": tone } as CSSProperties}>
         <span>{label}</span>
-        <b>{over ? `Pasa por ${m(-values.left)}` : `Quedan ${m(values.left)}`}</b>
+        <b>{over ? `Exceso: ${m(-values.left)}` : values.add === 0 ? "Sin cambios" : m(values.left)}</b>
         <span className="after-expense-bar" aria-hidden="true">
           <i style={{ width: `${pct(values.used, scale)}%` }} />
           <i className="is-this" style={{ width: `${pct(values.add, scale)}%` }} />
@@ -365,17 +366,19 @@ export function AfterExpense({ result, currency, monthKey, today = todayISO(), d
       </div>
     );
   };
-  const when = available && (available.dueOn
-    ? `${available.installments > 1 ? `Primera cuota de ${m(available.chargeMinor)}` : "Se descuenta hoy"}, se paga el ${dayMonthLabel(available.dueOn)}`
-    : available.addMinor < available.chargeMinor ? "Ya estaba descontado"
-    : date === today ? "Sale hoy de tu cuenta" : `Sale de tu cuenta el ${dayMonthLabel(date)}`);
+  const due = available?.dueOn && `${available.installments > 1 ? `Primera cuota: ${m(available.chargeMinor)}, ` : "Pago: "}${dayMonthLabel(available.dueOn)}`;
+  const when = available && (capacity
+    ? capacity.leftMinor < 0 ? `Exceso sobre la capacidad de pago de ${stageName(capacity)}` : available.addMinor > 0 ? "Usa parte de tu saldo de hoy" : `Saldo actual: ${m(available.availableMinor)}`
+    : due ?? (available.addMinor < available.chargeMinor ? "Ya estaba descontado" : `Cargo en cuenta: ${date === today ? "hoy" : dayMonthLabel(date)}`));
   return (
-    <section className="after-expense" aria-live="polite" aria-label="Después de este gasto">
-      <h3>Después de este gasto</h3>
+    <section className="after-expense" aria-live="polite" aria-label="Saldo después del gasto">
+      <h3>Saldo después del gasto</h3>
       {limit && line("limit", `Límite de ${limit.name}`, { used: limit.usedMinor, total: limit.limitMinor, add: limit.addMinor, left: limit.leftMinor },
         colorVar((limit.colorRole ?? "other") as never), `${m(limit.usedMinor)} de ${m(limit.limitMinor)} en ${monthName(monthKey)}, débito y tarjeta`)}
-      {available && line("available", `${FIGURES.disponible.label} al ${dayMonthLabel(available.untilDate)}`, { used: 0, total: available.availableMinor, add: available.addMinor, left: available.leftMinor },
-        "var(--color-data-income)", `${when?.replace(/\.$/, "")}. ${m(available.perDayMinor)} por día`)}
+      {capacity && line("capacity", `${FIGURES.capacidadDePago.label} de ${stageName(capacity)}`, { used: 0, total: capacity.capacityMinor, add: capacity.addMinor, left: capacity.leftMinor },
+        "var(--color-data-income)", `${capacity.leftMinor < 0 ? `Supera tu capacidad de pago por ${m(-capacity.leftMinor)}` : "Dentro de tu capacidad de pago"}. ${due ?? `Cargo en cuenta: ${dayMonthLabel(capacity.payOn)}`}`)}
+      {available && line("available", `${FIGURES.disponible.label} hasta el ${dayMonthLabel(available.untilDate)}`, { used: 0, total: available.availableMinor, add: available.addMinor, left: available.leftMinor },
+        "var(--color-data-income)", when ?? "")}
     </section>
   );
 }

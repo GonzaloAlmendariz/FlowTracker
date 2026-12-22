@@ -2777,7 +2777,7 @@ export const householdContributionCashEvents = (
   const currentShare = householdFunding(sharedDoc, currentCycle, members, currency).members.find((row) => row.profileId === memberId)?.dueMinor ?? 0;
   const events: KnownCashEvent[] = [];
   let cycle = currentCycle;
-  for (let step = 0; step < 3; step += 1) {
+  while (compareISO(financialMonthRange(cycle, startDay).startDate, toDate) <= 0) {
     const due = householdDueInCycle(cycle, day, startDay);
     if (compareISO(due, fromDate) > 0 && compareISO(due, toDate) <= 0) {
       const funding = householdFunding(sharedDoc, cycle, members, currency);
@@ -5318,6 +5318,8 @@ export interface KnownCashEvent {
   /** Depende de que otra persona ponga su parte ese día: todavía no está en la
    *  cuenta común y no se puede sacar. */
   awaitsDeposit?: boolean;
+  /** Lo que se cobra en otra moneda, antes de convertirlo con tu tipo de cambio. */
+  original?: { amountMinor: Minor; currency: string; rate: number };
 }
 
 /* Cómo se nombra cada evento conocido.
@@ -5373,7 +5375,44 @@ export const cardPaymentsAhead = (doc: ProfileDocument, card: CreditCard, fromDa
   const payments = openDue === firstDue
     ? [{ date: firstDue, amountMinor: closedRest + openMinor, open: closedRest === 0 }]
     : [{ date: firstDue, amountMinor: closedRest, open: false }, { date: openDue, amountMinor: openMinor, open: true }];
+  /* Las cuotas que vienen después: una por estado. Sin ellas, de una compra en
+     seis cuotas sólo se veían las dos primeras y el resto del año parecía
+     libre. Son las mismas líneas de `futureInstallmentBalance`, por fecha. */
+  const nextClose = cardCloseOf(card, fromDate);
+  const future = new Map<string, Minor>();
+  for (const line of [...cardAllocation(doc, card.id, currency, fromDate).charges, ...cardOpeningParts(doc, card, currency)]) {
+    if (compareISO(line.billedOn, nextClose) <= 0) continue;
+    const due = cardDueForClose(card, line.billedOn);
+    future.set(due, (future.get(due) ?? 0) + line.amountMinor);
+  }
+  let left = futureInstallmentBalance(doc, card.id, fromDate, currency);
+  for (const [date, minor] of [...future].sort(([a], [b]) => compareISO(a, b))) {
+    const amountMinor = Math.min(left, Math.max(0, minor));
+    left -= amountMinor;
+    const same = payments.find((payment) => payment.date === date);
+    if (same) same.amountMinor += amountMinor;
+    else payments.push({ date, amountMinor, open: false });
+  }
   return payments.filter((payment) => payment.amountMinor > 0);
+};
+
+/** Los fijos que se cobran a una tarjeta y todavía no tienen su consumo: cada
+ *  uno saldrá de la cuenta el día en que se paga el estado que lo cobre. Cuando
+ *  el consumo se registra, ya viene dentro del pago de la tarjeta. */
+export const cardRuleEvents = (doc: ProfileDocument, fromDate: string, horizonDays: number, currency: string): KnownCashEvent[] => {
+  const toDate = addDays(fromDate, horizonDays);
+  const floor = addDays(fromDate, -DUES_LOOKBACK_DAYS);
+  return doc.recurringRules.filter((rule) => isLive(rule) && rule.type === "expense" && rule.paymentMethod === "credit" && rule.amountMinor > 0 && !isUndatedRule(rule)).flatMap((rule) => {
+    const card = doc.creditCards.find((candidate) => candidate.id === rule.cardId && isLive(candidate));
+    if (!card || recurringRuleCurrency(doc, rule) !== currency) return [];
+    const dates = recurringOccurrenceDates(rule, toDate).filter((date) => compareISO(date, floor) >= 0);
+    const confirmed = confirmedRecurrenceDates(doc, rule, dates);
+    const amountOn = dueAmountOf(doc, rule);
+    return dates.filter((date) => !confirmed.has(date)).map((date) => {
+      const due = cardDueForClose(card, cardCloseOf(card, compareISO(date, fromDate) < 0 ? fromDate : date));
+      return { id: `cardrule:${rule.id}:${card.id}:${date}`, date: due, label: `${rule.label} (${card.name})`, amountMinor: amountOn(date), kind: "cardDue" as const };
+    }).filter((event) => compareISO(event.date, toDate) <= 0);
+  });
 };
 
 export const knownCashForecast = (
