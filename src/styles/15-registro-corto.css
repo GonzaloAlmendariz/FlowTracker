@@ -140,19 +140,3 @@
 :root[data-material] :is(.desde-atajos, .atajos-settings) :is(.pill-button, .button-secondary, .select-button):not(:hover) { border-color: var(--color-line-strong); }
 .desde-atajos-botones .button-secondary { min-height: 40px; }
 @media (pointer: coarse) { .desde-atajos-botones .button-secondary, .desde-atajos-corregir .button-secondary { min-height: 44px; } }
-
-/* Ajustes › Cuenta › «Anotar gastos desde el iPhone»: las mismas piezas que
- * el resto de Cuenta (account-state, account-house, account-note y
- * panel-actions). Aquí sólo lo propio: el enlace para copiar a mano y
- * «Más opciones» plegado. */
-.atajos-enlace { width: 100%; font-size: var(--text-note); color: var(--color-ink-muted); }
-.atajos-settings .panel-actions a.button-secondary { display: inline-flex; align-items: center; min-height: var(--kit-touch-target); text-decoration: none; }
-/* «Más opciones» es el mismo plegable de Ajustes › Sincronización
-   (`personal-sync-advanced`); su contenido aquí va en una sola columna. */
-.atajos-guia > div { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0; padding: 0; background: transparent; }
-/* Las acciones de abajo, una por línea y a lo ancho: en dos columnas «Crear un
-   enlace nuevo» se partía en dos renglones. */
-.atajos-settings .panel-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-.atajos-settings .panel-actions > :is(button, a) { width: 100%; justify-content: center; }
-.atajos-guia .panel-actions { margin-top: var(--space-3); }
-.atajos-guia code { font-size: .92em; overflow-wrap: anywhere; }
