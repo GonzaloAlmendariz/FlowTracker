@@ -1,0 +1,65 @@
+/* Piezas compartidas (2026-12-22): lo que heredan todas las vistas. El relleno
+ * de los botones secundarios vive en su token (--glass-control, 11-vidrio.css). */
+
+/* 1. Dos niveles de título. El de la página y el de cada panel medían lo
+ *    mismo («Movimientos» sobre «Movimientos del ciclo mensual») y ninguno
+ *    mandaba. La página sube un paso y los paneles bajan uno. */
+@media (min-width: 761px) {
+  :root[data-material][data-material] .page-intro h1 { font-size: var(--text-display); line-height: 1.2; }
+  :root[data-material][data-material] :is(.panel-head h2, .panel-title) { font-size: var(--text-section); line-height: 1.35; letter-spacing: -0.012em; }
+}
+
+/* 2. Una sola altura. Una caja dentro de una tarjeta no flota sobre ella: sin
+ *    sombra propia, un tono hundido y un radio menor. En Deudas y Respaldo se
+ *    apilaban tres sombras. */
+:root[data-material][data-material] :is(.domain-panel, .paper-section, .house-card, .settings-section, .route-surface)
+  :is(.shared-credit-line, .credit-currency-lane, .personal-sync-setup, .personal-sync-browser-start, .diverging-readout, .empty-state, .panel-empty) {
+  border-color: transparent;
+  border-radius: var(--radius-control);
+  box-shadow: none;
+}
+:root[data-material][data-material] :is(.domain-panel, .paper-section, .house-card, .settings-section, .route-surface)
+  .credit-currency-lane { padding-inline: 0; border-radius: 0; border-top-color: var(--color-line-subtle); background: transparent; }
+:root[data-material][data-material] :is(.domain-panel, .paper-section, .house-card, .settings-section, .route-surface)
+  :is(.personal-sync-setup, .diverging-readout) { background: var(--color-surface-sunken); }
+:root[data-material][data-material] .personal-sync-setup .personal-sync-browser-start { background: var(--color-surface-raised); }
+
+/* 3. Filas de lista: la línea divisoria era el borde de una fila redondeada y
+ *    se curvaba hacia arriba en las puntas. Ahora es una línea recta. */
+:root[data-material][data-material] :is(.task-row, .transaction-row) {
+  border-bottom-color: transparent;
+  background-image: linear-gradient(var(--color-line-subtle), var(--color-line-subtle));
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: calc(100% - var(--space-4)) 1px;
+}
+:root[data-material][data-material] :is(li:last-child > .task-row, .task-row:last-child, .transaction-row:last-child) { background-image: none; }
+
+/* 4. Al pasar el puntero, una fila se oscurece un poco; el blanco de antes no
+ *    se veía sobre una tarjeta blanca. */
+@media (hover: hover) and (pointer: fine) {
+  :root[data-material][data-material]:not([data-theme="dark"]) :is(.task-row:is(button, a), .house-list > li > button, .cards-rows button, .transaction-row.actionable):hover { background-color: var(--color-surface-sunken); }
+}
+
+/* 5. «Añadir movimiento» del riel, plano como los demás botones principales. */
+:root[data-material="vidrio"] .sidebar :is(.sidebar-add, .add-command) {
+  background: var(--vidrio-accion);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 6. La cifra de cabecera y el detalle de Movimientos llevan el mismo filo y
+ *    la misma sombra que las demás tarjetas; en oscuro tenían un borde claro. */
+:root[data-material][data-material] :is(.domain-view > .task-block, .movement-aside, .device-notice) {
+  border-color: transparent;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-paper);
+  box-shadow: var(--contenido-anillo), var(--shadow-low);
+}
+
+/* 7. Lo que entra, en oscuro: el verde del gráfico del ciclo casi no se leía. */
+:root[data-theme="dark"] .personal-chart-drop.is-in { fill: var(--tone-good-ink); }
+
+/* 8. El círculo del emoji o de la inicial en las listas, visible en claro. */
+:root[data-material][data-material] .task-row .task-row-glyph:not([style*="background"], .is-in, .is-out) { background: var(--color-surface-sunken); box-shadow: none; }

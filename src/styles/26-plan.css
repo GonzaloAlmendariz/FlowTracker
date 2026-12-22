@@ -17,10 +17,6 @@
   .dues-list li > .due-partial { justify-content: flex-start; }
 }
 
-/* En vidrio los botones secundarios son blancos sobre una tarjeta blanca y se
-   leían como un texto suelto. El contorno del kit los vuelve botones. */
-:root[data-material] :is(.personal-plan, .dues-compact, .due-partial) :is(.pill-button, .button-secondary):not(:hover) { border-color: var(--color-line-strong); }
-
 /* Cada suma con su signo, para que un «+» no quede solo al final de la línea. */
 .plan-reparto-sum { display: inline-flex; align-items: center; gap: inherit; }
 
