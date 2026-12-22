@@ -57,7 +57,7 @@ Mac: en el iPhone de quien sólo usa la app no se ve.
 ## Para quien configura FlowTracker (una vez)
 
 1. En la Mac, con macOS 27 o más nuevo (uno anterior quita la automatización
-   de Apple Pay al firmar): `npm run atajos:armar`. Arma los cuatro atajos **para
+   de Apple Pay al firmar): `npm run atajos:armar`. Arma los cinco atajos **para
    compartir**, sin el enlace de nadie, y los deja en iCloud Drive › "Atajos de
    FlowTracker". Desde ahí ya se pueden agregar en un iPhone con la misma
    cuenta de iCloud: **Archivos › iCloud Drive**.
@@ -82,10 +82,14 @@ inmediatamente**.
 En iOS 27 las automatizaciones van dentro del atajo, también en uno compartido
 ([novedades de iOS 27](https://support.apple.com/en-us/149045)), y llegan
 apagadas. "Pago con Apple Pay" trae así la de Wallet. En un iPhone ya se
-comprobó que llega dentro y que el enlace conecta; falta verlo con un pago real. La de Yape todavía se arma a mano, y en iOS 27 **Ejecutar
-inmediatamente** pasó a ser apagar *Confirm Before Run*.
+comprobó que llega dentro y que el enlace conecta; falta verlo con un pago real.
 
-- **Yape:** **App › Yape › Se cierra** → **Ejecutar atajo › Gasto rápido**,
+"¿Gastaste en Yape?" trae la de salir de Yape. Ahí se encienden **Automation**
+y también **Confirm Before Run**: iOS pregunta al salir, y si no hubo gasto se
+deja pasar. iOS sólo sabe que se cerró Yape, no si se pagó ni cuánto. Falta
+probarlo en un iPhone. La de Plin todavía se arma a mano.
+
+- **Yape, en iOS 26 o anterior:** **App › Yape › Se cierra** → **Ejecutar atajo › Gasto rápido**,
   con la entrada `Yape`.
 - **Plin** no tiene app propia: vive dentro de la app de tu banco
   (Interbank, BBVA, Scotiabank…). La misma automatización con **App › la app

@@ -5,14 +5,17 @@
  * y salen como el archivo `.shortcut` que la app Atajos sabe importar. Llevan
  * el enlace personal ya puesto o, en la versión para compartir, lo preguntan.
  *
- * Cuatro atajos, los que se pueden importar:
+ * Cinco atajos, los que se pueden importar:
  *   · «Pago con Apple Pay»: corre solo al pagar y manda monto, comercio y
  *     tarjeta. Desde iOS 27 lleva dentro su automatización de Wallet, que llega
  *     apagada: la persona la enciende una vez. En iOS 26 o anterior se agrega
  *     sin ella y la automatización se arma a mano (docs/atajos-ios.md).
  *   · «Gasto rápido»: elige categoría, escribe el monto, listo.
- *     Es el del widget y el que corren las automatizaciones de Yape y Plin
- *     (con la entrada «Yape» o «Plin»).
+ *     Es el del widget y el que corre la automatización de Plin (con la
+ *     entrada «Plin»), y la de Yape en iOS 26 o anterior.
+ *   · «¿Gastaste en Yape?»: pregunta al salir de Yape. Con Confirm Before Run
+ *     encendido, el aviso se toca para anotar o se deja pasar; anota igual que
+ *     «Gasto rápido», sin abrir FlowTracker. Lleva dentro su automatización.
  *   · «Comprobante»: en la hoja de Compartir de una imagen;
  *     lee el texto de la constancia de Yape o Plin y lo manda.
  *   · «¿Cuánto llevo?»: dice el total del mes. Sólo contesta un
@@ -27,8 +30,8 @@
  *     lleva el enlace de nadie: una pregunta de importación muestra el valor
  *     que tenía el atajo, y ese valor sería la llave del buzón ajeno.
  *
- * La automatización «al cerrar Yape» todavía se crea en la pestaña
- * Automatización, y su única acción es correr «Gasto rápido».
+ * Los interruptores de una automatización (encendida, confirmar antes) no
+ * viajan en el archivo: cada persona los pone en su iPhone.
  *
  * El formato del archivo es el plist de Atajos (WFWorkflowActions). iOS sólo
  * importa archivos firmados: `armar-atajos.mjs` los firma en la Mac con
@@ -143,8 +146,9 @@ export function pagoConApplePay(direccion) {
   ], { clases: ["WFAppContentItem", "WFGenericFileContentItem", "WFRichTextContentItem", "WFStringContentItem", "WFURLContentItem"], tipos: ["WFWorkflowTypeShowInSearch"], glifo: 59458, color: 4282601983, preguntas: direccion ? [] : preguntaDelEnlace(), disparadores: alPagarConWallet() });
 }
 
-/** Sin `direccion`, la versión para compartir: pregunta el enlace al agregarse. */
-export function gastoRapido(direccion) {
+/** Elige categoría, escribe el monto y lo manda. `medio` dice con qué se pagó:
+ *  la entrada del atajo, o un texto fijo. */
+function preguntarYMandar(direccion, medio, opciones) {
   const base = randomUUID(), lista = randomUUID(), categorias = randomUUID(), elegida = randomUUID(), monto = randomUUID(), envio = randomUUID();
   return comun([
     accion("gettext", { UUID: base, WFTextActionText: direccion ?? "" }),
@@ -159,10 +163,28 @@ export function gastoRapido(direccion) {
       WFURL: textoConVariables(salida(base, "Text")),
       WFHTTPMethod: "POST",
       WFHTTPBodyType: "JSON",
-      WFJSONValues: cuerpoJson({ monto: salida(monto, "Provided Input"), categoria: salida(elegida, "Chosen Item"), medio: entradaDelAtajo() })
+      WFJSONValues: cuerpoJson({ monto: salida(monto, "Provided Input"), categoria: salida(elegida, "Chosen Item"), medio })
     }),
     ...avisoDeRespuesta(envio)
-  ], { clases: ["WFStringContentItem"], tipos: ["NCWidget", "WatchKit"], glifo: 59511, color: 4282601983, preguntas: direccion ? [] : preguntaDelEnlace() });
+  ], { clases: ["WFStringContentItem"], color: 4282601983, preguntas: direccion ? [] : preguntaDelEnlace(), ...opciones });
+}
+
+/** Sin `direccion`, la versión para compartir: pregunta el enlace al agregarse. */
+export function gastoRapido(direccion) {
+  return preguntarYMandar(direccion, entradaDelAtajo(), { tipos: ["NCWidget", "WatchKit"], glifo: 59511 });
+}
+
+/** Al salir de Yape. Sólo el identificador de la app: con el nombre y sin el
+ *  equipo de Apple que la firma, Atajos la cambia por otra (visto en macOS 27). */
+const alCerrarYape = () => [{
+  WFTriggerIdentifier: "WFAppInFocusTrigger",
+  WFTriggerSerializedParameters: { WFAppState: "closed", WFSelectedApps: { BundleIdentifier: "com.bcp.innovacxion.yapeapp" } },
+  WFTriggerUUID: randomUUID().toUpperCase()
+}];
+
+/** El nombre es la pregunta porque es lo que muestra el aviso de iOS. */
+export function gastoConYape(direccion) {
+  return preguntarYMandar(direccion, "Yape", { clases: ["WFAppContentItem", "WFStringContentItem"], tipos: ["WFWorkflowTypeShowInSearch"], glifo: 59511, disparadores: alCerrarYape() });
 }
 
 export function comprobante(direccion) {
@@ -195,6 +217,7 @@ export function cuantoLlevo(direccion) {
 export const ATAJOS = [
   { archivo: "Pago con Apple Pay.shortcut", armar: pagoConApplePay },
   { archivo: "Gasto rápido.shortcut", armar: gastoRapido },
+  { archivo: "¿Gastaste en Yape?.shortcut", armar: gastoConYape },
   { archivo: "Comprobante.shortcut", armar: comprobante },
   { archivo: "¿Cuánto llevo?.shortcut", armar: cuantoLlevo }
 ];
