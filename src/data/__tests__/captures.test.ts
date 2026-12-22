@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import { DIAS_EN_EL_BUZON, categoriasParaElAtajo, gastoDesdeCaptura, leerCapturas, posibleRepetido, proponerGasto, seBorraPronto, type CapturaDelAtajo } from "../captures";
+// @ts-expect-error: el Worker es JavaScript sin tipos.
+import { CAPTURE_RETENTION_DAYS } from "../../../worker/relay/capture.js";
+import { validateMovement } from "../validate";
+import type { Category, PaymentInstrument } from "../model";
+import { T0, account, card, emptyDoc, expense } from "./helpers";
+
+const cat = (id: string, name: string, emoji?: string, over: Partial<Category> = {}): Category =>
+  ({ id, name, emoji, colorRole: "other", iconKey: "other", updatedAt: T0, ...over } as Category);
+
+const yape: PaymentInstrument = { id: "yape", name: "Yape", kind: "wallet", accountId: "bcp", colorRole: "other", iconKey: "wallet", updatedAt: T0 } as PaymentInstrument;
+
+const doc = emptyDoc({
+  accounts: [{ ...account("bcp"), name: "BCP Ahorros" }, { ...account("ibk"), name: "Interbank" }, { ...account("usd", "USD"), name: "Cuenta dólares" }],
+  creditCards: [{ ...card("visa"), name: "Visa BCP Signature", currencies: ["PEN", "USD"] }],
+  paymentInstruments: [yape],
+  categories: [cat("comida", "Comida", "🍔"), cat("taxi", "Taxi", "🚕"), cat("vieja", "Vieja", undefined, { archived: true })],
+  categoryRules: [{ id: "r1", match: "tambo", type: "expense", categoryId: "comida", updatedAt: T0 }]
+});
+
+const captura = (over: Partial<CapturaDelAtajo> = {}): CapturaDelAtajo => ({ id: "c1", receivedAt: new Date(2026, 11, 20, 9, 41).getTime(), monto: "12.50", ...over });
+
+describe("leerCapturas", () => {
+  it("deja fuera lo que no tiene la forma esperada y ordena lo más nuevo primero", () => {
+    const lista = leerCapturas({ items: [
+      { id: "a", receivedAt: 1, monto: "5" },
+      { id: "b", receivedAt: 2, monto: "6", moneda: "pen", fecha: "ayer" },
+      { id: "", receivedAt: 3, monto: "7" },
+      { id: "c", receivedAt: 4 },
+      null,
+      "texto"
+    ] });
+    expect(lista.map((c) => c.id)).toEqual(["b", "a"]);
+    expect(lista[0]).toMatchObject({ moneda: "PEN", fecha: undefined });
+    expect(leerCapturas(null)).toEqual([]);
+  });
+});
+
+describe("proponerGasto", () => {
+  it("la tarjeta que dijo Wallet, aunque las palabras vengan en otro orden", () => {
+    const p = proponerGasto(doc, captura({ tarjeta: "BCP Visa", comercio: "Tambo Larco" }));
+    expect(p.pago).toEqual({ key: "card:visa", method: "credit", cardId: "visa" });
+    expect(p.pagoPorque).toBe("tarjeta");
+    // La regla «tambo» pone la categoría.
+    expect(p.categoryId).toBe("comida");
+    expect(p).toMatchObject({ date: "2026-12-20", time: "09:41", note: "Tambo Larco" });
+  });
+
+  it("Yape sale de la cuenta que la app ya sabe", () => {
+    const p = proponerGasto(doc, captura({ medio: "yape", categoria: "🚕 Taxi" }));
+    expect(p.pago).toEqual({ key: "acc:bcp", method: "debit", accountId: "bcp", instrumentId: "yape" });
+    expect(p.categoryId).toBe("taxi");
+  });
+
+  it("la categoría elegida en el atajo se encuentra con o sin emoji", () => {
+    expect(proponerGasto(doc, captura({ categoria: "comida" })).categoryId).toBe("comida");
+    expect(proponerGasto(doc, captura({ categoria: "Vieja" })).categoryId).toBeUndefined();
+  });
+
+  it("sin pista, la primera cuenta en la moneda del gasto", () => {
+    expect(proponerGasto(doc, captura({ moneda: "USD" })).pago).toMatchObject({ accountId: "usd" });
+    expect(proponerGasto(doc, captura()).pago).toMatchObject({ accountId: "bcp" });
+  });
+
+  it("la fecha que mandó el atajo gana a la de llegada, y entonces no hay hora", () => {
+    expect(proponerGasto(doc, captura({ fecha: "2026-12-18" }))).toMatchObject({ date: "2026-12-18", time: undefined });
+  });
+});
+
+describe("gastoDesdeCaptura", () => {
+  it("arma un gasto válido para el libro, ya revisado", () => {
+    const gasto = gastoDesdeCaptura(doc, captura({ medio: "Yape" }), { pagoKey: "acc:bcp", categoryId: "comida" }, 123);
+    expect("error" in gasto).toBe(false);
+    expect(gasto).toMatchObject({ amountMinor: 1250, paymentMethod: "debit", accountId: "bcp", instrumentId: "yape", reviewedAt: 123 });
+    expect(validateMovement(gasto as never, doc).ok).toBe(true);
+  });
+
+  it("si la persona cambia la cuenta, el Yape propuesto ya no va", () => {
+    const gasto = gastoDesdeCaptura(doc, captura({ medio: "Yape" }), { pagoKey: "acc:ibk", categoryId: "comida" });
+    expect(gasto).toMatchObject({ accountId: "ibk", instrumentId: undefined });
+  });
+
+  it("en una tarjeta de dos monedas, anota en la del gasto", () => {
+    const gasto = gastoDesdeCaptura(doc, captura({ monto: "8.99", moneda: "USD" }), { pagoKey: "card:visa", categoryId: "comida" });
+    expect(gasto).toMatchObject({ amountMinor: 899, paymentMethod: "credit", cardId: "visa", cardCurrency: "USD" });
+    expect(validateMovement(gasto as never, doc).ok).toBe(true);
+  });
+
+  it("no mezcla monedas ni anota sin categoría o con un monto raro", () => {
+    expect(gastoDesdeCaptura(doc, captura({ moneda: "USD" }), { pagoKey: "acc:bcp", categoryId: "comida" })).toHaveProperty("error");
+    expect(gastoDesdeCaptura(doc, captura(), { pagoKey: "acc:bcp", categoryId: "" })).toHaveProperty("error");
+    expect(gastoDesdeCaptura(doc, captura({ monto: "12.5.0" }), { pagoKey: "acc:bcp", categoryId: "comida" })).toHaveProperty("error");
+    expect(gastoDesdeCaptura(doc, captura(), { pagoKey: "acc:nadie", categoryId: "comida" })).toHaveProperty("error");
+  });
+
+  it("lee el monto como se escribe en Perú", () => {
+    expect(gastoDesdeCaptura(doc, captura({ monto: "1,234.90" }), { pagoKey: "acc:bcp", categoryId: "comida" })).toMatchObject({ amountMinor: 123_490 });
+    expect(gastoDesdeCaptura(doc, captura({ monto: "25,90" }), { pagoKey: "acc:bcp", categoryId: "comida" })).toMatchObject({ amountMinor: 2_590 });
+  });
+});
+
+describe("categoriasParaElAtajo", () => {
+  it("las frecuentes primero, sin archivadas ni repetidas", () => {
+    expect(categoriasParaElAtajo(doc, ["taxi", "vieja", "taxi"])).toEqual(["🚕 Taxi", "🍔 Comida"]);
+    expect(categoriasParaElAtajo(doc, [], 1)).toEqual(["🍔 Comida"]);
+  });
+});
+
+describe("lo que la persona eligió antes", () => {
+  it("gana al parecido de nombres, si sigue vivo", () => {
+    const p = proponerGasto(doc, captura({ tarjeta: "BCP Visa" }), { "bcp visa": "acc:ibk" });
+    expect(p.pago).toMatchObject({ key: "acc:ibk", method: "debit", accountId: "ibk" });
+    expect(p.pagoPorque).toBe("recordado");
+    // Una cuenta que ya no existe no cuenta.
+    expect(proponerGasto(doc, captura({ tarjeta: "BCP Visa" }), { "bcp visa": "acc:borrada" }).pago).toMatchObject({ key: "card:visa" });
+  });
+
+  it("con Yape recordado en su cuenta, conserva el medio", () => {
+    const p = proponerGasto(doc, captura({ medio: "Yape" }), { yape: "acc:bcp" });
+    expect(p.pago).toMatchObject({ accountId: "bcp", instrumentId: "yape" });
+  });
+});
+
+describe("posibleRepetido", () => {
+  const conGasto = (over = {}) => ({ ...doc, movements: [expense({ id: "m1", amountMinor: 1250, date: "2026-12-19", accountId: "bcp", note: "Tambo Larco", ...over })] });
+
+  it("avisa de un gasto igual de la víspera con el mismo pago o el mismo comercio", () => {
+    expect(posibleRepetido(conGasto(), captura(), { pagoKey: "acc:bcp" })?.id).toBe("m1");
+    expect(posibleRepetido(conGasto({ accountId: "ibk" }), captura({ comercio: "tambo larco" }), { pagoKey: "acc:bcp" })?.id).toBe("m1");
+  });
+
+  it("no avisa con otro monto, otro día lejano o nada en común", () => {
+    expect(posibleRepetido(conGasto({ amountMinor: 1300 }), captura(), { pagoKey: "acc:bcp" })).toBeUndefined();
+    expect(posibleRepetido(conGasto({ date: "2026-12-10" }), captura(), { pagoKey: "acc:bcp" })).toBeUndefined();
+    expect(posibleRepetido(conGasto({ accountId: "ibk", note: "Otra cosa" }), captura({ comercio: "Tambo" }), { pagoKey: "acc:bcp" })).toBeUndefined();
+    expect(posibleRepetido(conGasto({ deletedAt: T0 }), captura(), { pagoKey: "acc:bcp" })).toBeUndefined();
+  });
+});
+
+describe("constancias con número de operación", () => {
+  it("la operación va en la nota y delata la misma constancia ya anotada", () => {
+    const c = captura({ comercio: "Juan Pérez", medio: "Yape", operacion: "03512345" });
+    expect(proponerGasto(doc, c).note).toBe("Juan Pérez · op. 03512345");
+    const anotado = { ...doc, movements: [expense({ id: "m9", amountMinor: 999, date: "2026-11-01", accountId: "ibk", note: "Juan Pérez · op. 03512345" })] };
+    expect(posibleRepetido(anotado, c)?.id).toBe("m9");
+    // Una operación más corta que empieza igual es otra.
+    expect(posibleRepetido(anotado, { ...c, operacion: "0351234", monto: "1" })).toBeUndefined();
+  });
+});
+
+describe("lo que se borra solo del buzón", () => {
+  it("la app y el servidor cuentan los mismos días", () => {
+    expect(DIAS_EN_EL_BUZON).toBe(CAPTURE_RETENTION_DAYS);
+  });
+
+  it("avisa sólo cuando faltan 15 días o menos", () => {
+    const llego = new Date(2026, 9, 1, 12).getTime();
+    expect(seBorraPronto({ receivedAt: llego }, new Date(2026, 10, 1, 12).getTime())).toBeUndefined();
+    expect(seBorraPronto({ receivedAt: llego }, new Date(2026, 10, 20, 12).getTime())).toBe("2026-11-30");
+    // Pasada la fecha (la limpieza aún no corrió), dice hoy.
+    expect(seBorraPronto({ receivedAt: llego }, new Date(2026, 11, 2, 9).getTime())).toBe("2026-12-02");
+  });
+});
+
+describe("lo que va del mes para el total del atajo", () => {
+  it("cuenta el gasto del periodo por moneda, con sus fechas", async () => {
+    const { resumenDelMes } = await import("../captures");
+    const { emptyDoc, account, expense } = await import("./helpers");
+    const d = emptyDoc({ accounts: [account("bcp")], movements: [
+      expense({ id: "a", amountMinor: 1_250, date: "2026-12-03", accountId: "bcp" } as never),
+      expense({ id: "b", amountMinor: 999, date: "2026-11-28", accountId: "bcp" } as never),
+      expense({ id: "atajo-c9", amountMinor: 500, date: "2026-12-10", accountId: "bcp" } as never),
+      expense({ id: "atajo-viejo", amountMinor: 500, date: "2026-11-10", accountId: "bcp" } as never)
+    ] });
+    const r = resumenDelMes(d, "PEN", "2026-12-20", "America/Lima");
+    expect(r).toMatchObject({ desde: "2026-12-01", hasta: "2026-12-31", diaDeInicio: 1, base: "PEN", zona: "America/Lima" });
+    expect(r.gastado.PEN).toBe(1_750);
+    // Los del buzón que ya están en el libro, para que el servidor no los sume otra vez.
+    expect(r.incluidos).toEqual(["c9"]);
+  });
+});

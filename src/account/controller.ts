@@ -18,17 +18,25 @@ import { marcarAparatoConocido } from "./device";
 import { listReceivedInvitations, type InvitacionRecibida } from "./session";
 import { store } from "../state/useStore";
 import { contenidoCompartido, mergeRegistries } from "../sync/merge";
+import { countAttachments } from "../data/attachments";
 import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import { avisoDeLaCasa } from "../sync/household/avisos";
 import { conMarcasAcotadas } from "../sync/merge";
 import { SCHEMA_VERSION } from "../data/model";
+import { backfillDocument } from "../data/migrate";
 import { MENSAJE_ESQUEMA_NUEVO } from "../sync/schemaGate";
-import { CLAVE_DUENO, CambiosSinSubir, CasaSoloAqui, SalirSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
+import { leerCapturas, type CapturaDelAtajo, type ResumenDelMes } from "../data/captures";
 import {
-  acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, fetchRevisions, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
+  captureKeyStatus, createCaptureKey, deleteCaptureKey, discardCapture, fetchCaptures, setCaptureCategories, setCaptureSummary, setCaptureTotal,
+  type EstadoBuzon
+} from "./session";
+import { pedirRevisarEnlace } from "./enlaceVivo";
+import { CLAVE_DUENO, CambiosSinSubir, CasaSoloAqui, FotosSinCopia, SalirSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
+import {
+  acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, listSessions, listCopies, fetchCopy, closeSession, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, fetchRevisions, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
   mensajeParaLaPersona, mergeRemoteIntoLocal, publishAviso, pushRemote, reconcileHouses, reconcileMembership, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
-  type AccountSession, type DatosInvitacion, type HouseInfo, type Invitacion, type InvitacionPendiente
+  type AccountSession, type AparatoConectado, type CopiaAnterior, type DatosInvitacion, type HouseInfo, type Invitacion, type InvitacionPendiente
 } from "./session";
 
 const RETARDO_SUBIDA = 4_000;
@@ -53,6 +61,19 @@ export interface AccountSnapshot {
   /** Las casas de esta cuenta según el servidor, con quién está en cada una:
    *  lo que Ajustes › Cuenta necesita para quitar a alguien o salir. */
   houses?: HouseInfo[];
+  /** Los perfiles que no caben en la cuenta: siguen aquí, pero sin copia. */
+  sinSubir?: string[];
+}
+
+/** El servidor rechazó ESE documento por su tamaño: los demás sí pueden subir. */
+const esPorTamano = (error: unknown) => ["document-too-large", "request-too-large"].includes((error as { code?: string } | null)?.code ?? "");
+
+/** «"Casa" ya no cabe en tu cuenta. Sigue completo en este aparato…» */
+export function mensajeSinSubir(nombres: string[]): string {
+  const quienes = nombres.map((n) => `"${n}"`);
+  return quienes.length === 1
+    ? `${quienes[0]} ya no cabe en tu cuenta. Sigue completo en este aparato, pero lo nuevo no se guarda en la cuenta. Descarga un respaldo.`
+    : `${quienes.slice(0, -1).join(", ")} y ${quienes.at(-1)} ya no caben en tu cuenta. Siguen completos en este aparato, pero lo nuevo no se guarda en la cuenta. Descarga un respaldo.`;
 }
 
 class AccountController {
@@ -88,6 +109,9 @@ class AccountController {
   private ultimaSubida = "";
   private subidos = new Map<string, number>();
   private revisiones = new Map<string, number>();
+  /* Lo que el servidor rechazó por tamaño, tal como estaba: no se vuelve a
+     mandar hasta que cambie. */
+  private rechazados = new Map<string, number>();
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -156,6 +180,7 @@ class AccountController {
     this.ultimaSubida = "";
     this.subidos.clear();
     this.revisiones.clear();
+    this.rechazados.clear();
     saveSession(sesion);
     this.emit({ phase: "working", email: sesion.email, message: "Trayendo tus datos…" });
     this.escuchar();
@@ -212,6 +237,37 @@ class AccountController {
     const sesion = this.session;
     if (!sesion) throw new Error("Primero entra a tu cuenta.");
     await cerrarOtrasEnElServidor(sesion.token);
+    pedirRevisarEnlace("sesiones");
+  }
+
+  /** Los aparatos con la sesión abierta, el más reciente primero. */
+  async connectedDevices(): Promise<AparatoConectado[]> {
+    const sesion = this.session;
+    if (!sesion) return [];
+    return (await listSessions(sesion.token)).sessions ?? [];
+  }
+
+  async closeDevice(id: string): Promise<void> {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Primero entra a tu cuenta.");
+    await closeSession(sesion.token, id);
+  }
+
+  /** Cómo estaba un perfil en días anteriores, lo más reciente primero. */
+  async previousCopies(profileId: string): Promise<CopiaAnterior[]> {
+    const sesion = this.session;
+    if (!sesion) return [];
+    return (await listCopies(sesion.token, profileId)).copies ?? [];
+  }
+
+  /** El perfil como estaba en esa copia, listo para `store.restoreActive`. */
+  async previousCopy(profileId: string, dia: string): Promise<ProfileDocument> {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Primero entra a tu cuenta.");
+    const { document } = await fetchCopy(sesion.token, profileId, dia);
+    if ((document?.meta?.schemaVersion ?? 0) > SCHEMA_VERSION) throw new Error(MENSAJE_ESQUEMA_NUEVO);
+    const perfil = store.getSnapshot().registry.profiles.find((p) => p.id === profileId);
+    return backfillDocument(translateSharedIn(document, perfil, "local"), Date.now());
   }
 
   /** Cambia la contraseña y se queda con la sesión nueva que devuelve. */
@@ -223,8 +279,34 @@ class AccountController {
     const conPreferencia = { ...renovada, remember: sesion.remember };
     this.session = conPreferencia;
     saveSession(conPreferencia);
+    pedirRevisarEnlace("clave");
     this.emit({ phase: "ready", email: renovada.email, message: "Contraseña cambiada. Las demás sesiones se cerraron." });
   }
+
+  // ---- el buzón de Atajos (ADR-0012) ----
+
+  private tokenDeSesion(): string {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Primero entra a tu cuenta.");
+    return sesion.token;
+  }
+
+  /** Hay sesión: el buzón sólo existe dentro de una cuenta. */
+  hasSession(): boolean { return Boolean(this.session); }
+
+  async captureKeyStatus(): Promise<EstadoBuzon> { return captureKeyStatus(this.tokenDeSesion()); }
+  /** Crea la clave del buzón, o la cambia: la anterior deja de servir. */
+  async createCaptureKey(): Promise<{ key: string; createdAt: number }> { return createCaptureKey(this.tokenDeSesion()); }
+  async deleteCaptureKey(): Promise<void> { await deleteCaptureKey(this.tokenDeSesion()); }
+  async setCaptureCategories(categories: string[]): Promise<void> { await setCaptureCategories(this.tokenDeSesion(), categories); }
+  async setCaptureTotal(activo: boolean, resumen?: ResumenDelMes): Promise<void> { await setCaptureTotal(this.tokenDeSesion(), activo, resumen); }
+  async setCaptureSummary(resumen: ResumenDelMes): Promise<void> { await setCaptureSummary(this.tokenDeSesion(), resumen); }
+  /** Lo que dejaron los atajos y nadie anotó ni descartó todavía. */
+  async captures(): Promise<CapturaDelAtajo[]> {
+    if (!this.session) return [];
+    return leerCapturas(await fetchCaptures(this.session.token));
+  }
+  async discardCapture(id: string): Promise<void> { await discardCapture(this.tokenDeSesion(), id); }
 
   /** Crea una invitación a un espacio: con correo, además la envía. */
   async invite(datos: DatosInvitacion): Promise<Invitacion> {
@@ -290,15 +372,20 @@ class AccountController {
     this.desuscribir = undefined;
     this.session = undefined;
     clearSession();
-    this.emit({ phase: "anonymous", email: undefined, message: undefined, lastSyncedAt: undefined, houses: undefined });
+    this.emit({ phase: "anonymous", email: undefined, message: undefined, lastSyncedAt: undefined, houses: undefined, sinSubir: undefined });
   }
 
   /** Cerrar sesión: sube lo pendiente y, si subió, borra lo de esta cuenta
    *  en este aparato (Gonzalo: «estoy de acuerdo con tu propuesta de borrar
    *  al salir»). Si no pudo subir —sin red, un error— NO borra y lo dice con
    *  `CambiosSinSubir`; `force` borra igual, pero no responde por una casa que
-   *  sólo está aquí (`CasaSoloAqui`): eso lo dice `borrarCasas`. */
-  async logout({ force = false, borrarCasas = false }: { force?: boolean; borrarCasas?: boolean } = {}): Promise<void> {
+   *  sólo está aquí (`CasaSoloAqui`): eso lo dice `borrarCasas`.
+   *
+   *  Las fotos de los vouchers no están en la cuenta: sin decir qué hacer con
+   *  ellas no se borra nada y se avisa con `FotosSinCopia`. */
+  async logout({ force = false, borrarCasas = false, fotos }: { force?: boolean; borrarCasas?: boolean; fotos?: "borrar" | "conservar" } = {}): Promise<void> {
+    const cuantas = fotos ? 0 : await countAttachments();
+    if (cuantas > 0) throw new FotosSinCopia(cuantas);
     const sesion = this.session;
     if (sesion) {
       if (this.temporizador) { clearTimeout(this.temporizador); this.temporizador = undefined; }
@@ -306,13 +393,14 @@ class AccountController {
       await this.enVuelo?.catch(() => {});
       const alDia = await this.ponerseAlDia();
       /* Después de sincronizar, no antes: es ahí donde este aparato se entera de
-         que ya no forma parte de una casa. */
+         que ya no forma parte de una casa. `force` es sólo para los cambios sin
+         subir: aceptar perderlos no es aceptar perder la casa. */
       const sueltas = store.getSnapshot().registry.profiles.filter((perfil) => perfil.detachedAt != null);
       if (!borrarCasas && sueltas.length) throw new CasaSoloAqui(sueltas.map((perfil) => perfil.name.trim() || "la casa"));
       if (!force && !alDia) throw new CambiosSinSubir();
     }
     this.soltarSesion();
-    await borrarDatosLocales();
+    await borrarDatosLocales({ conservarFotos: fotos === "conservar" });
     // Se avisa al servidor después de soltar la sesión local: si la red falla,
     // aquí ya estás fuera, que es lo que pediste.
     if (sesion) await logoutAccount(sesion.token).catch(() => {});
@@ -502,8 +590,14 @@ class AccountController {
          gasto quedaba en tu teléfono, con la app diciendo «al día». */
       const registro: Registry = store.getSnapshot().registry;
       const problemas: string[] = [];
-      let faltaUnoNuevo = false;
       let pisaba = false;
+      /* Uno que no cabe no detiene a los demás, ni se vuelve a mandar mientras no cambie. */
+      const sinSubir: string[] = [];
+      let faltaUnoNuevo = false;
+      const noCupo = (perfil: Registry["profiles"][number]) => {
+        sinSubir.push(perfil.name.trim() || "Un perfil");
+        if (!this.revisiones.has(perfil.id)) faltaUnoNuevo = true;
+      };
       for (const perfil of registro.profiles) {
         if (perfil.detachedAt != null || sinAplicar.has(perfil.id)) continue;
         const documento = store.documentOf(perfil.id);
@@ -514,16 +608,19 @@ class AccountController {
           // En un libro propio también viajan las preferencias del aparato, para estrenar otro con ellas.
           && (perfil.kind === "shared" || remota.updatedAt === updatedAt || this.subidos.get(perfil.id) === updatedAt));
         if (yaEsta) { this.subidos.set(perfil.id, updatedAt); continue; }
+        if (this.rechazados.get(perfil.id) === updatedAt) { noCupo(perfil); continue; }
         try {
           const respuesta = await pushRemote(sesion.token, { documents: [{
             profileId: perfil.id, document: translateSharedIn(documento, perfil, "casa"), updatedAt, baseRevision: this.revisiones.get(perfil.id) ?? 0
           }] });
+          this.rechazados.delete(perfil.id);
           for (const guardado of respuesta.saved) {
             this.revisiones.set(guardado.profileId, guardado.revision);
             this.subidos.set(guardado.profileId, updatedAt);
           }
           if (respuesta.conflicts?.length) pisaba = true;
         } catch (causa) {
+          if (esPorTamano(causa)) { this.rechazados.set(perfil.id, updatedAt); noCupo(perfil); continue; }
           // Sin sesión o sin red no hay nada que seguir intentando en esta vuelta.
           const codigo = (causa as { code?: string } | null)?.code;
           if (!codigo || ["invalid-session", "missing-session", "offline"].includes(codigo)) throw causa;
@@ -550,7 +647,7 @@ class AccountController {
 
       if (sinAplicar.size || problemas.length) {
         const nombres = [...sinAplicar].map(([id, reparo]) => `${registro.profiles.find((p) => p.id === id)?.name.trim() || "Un perfil"} no se pudo poner al día y lo de este aparato sigue aquí${reparo ? `. ${reparo}` : "."}`);
-        this.emit({ phase: "error", message: [...nombres, ...problemas].join(" "), lastSyncedAt: Date.now() });
+        this.emit({ phase: "error", message: [...nombres, ...problemas, ...(sinSubir.length ? [mensajeSinSubir(sinSubir)] : [])].join(" "), lastSyncedAt: Date.now(), sinSubir: sinSubir.length ? sinSubir : undefined });
         this.programarReintento();
         return;
       }
@@ -565,9 +662,11 @@ class AccountController {
         this.fallosSeguidos = 0;
         if (this.reintento) { clearTimeout(this.reintento); this.reintento = undefined; }
       }
+      /* No es «al día»: cerrar sesión borra lo de este aparato, y sólo lo hace cuando todo subió. */
+      if (sinSubir.length && !pisaba) { this.emit({ phase: "error", message: mensajeSinSubir(sinSubir), sinSubir }); return; }
       this.emit(pisaba
         ? { phase: "working", message: "Juntando lo tuyo con lo del otro aparato…" }
-        : { phase: "ready", message: "Tus datos están al día.", lastSyncedAt: Date.now() });
+        : { phase: "ready", message: "Tus datos están al día.", lastSyncedAt: Date.now(), sinSubir: undefined });
     } catch (error) {
       const mensaje = mensajeParaLaPersona(error, "No se pudo sincronizar. Vuelve a intentarlo en un momento.");
       /* Una sesión caducada no es un error que el usuario pueda arreglar

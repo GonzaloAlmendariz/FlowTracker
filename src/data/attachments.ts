@@ -63,10 +63,13 @@ const shrinkImage = async (file: File): Promise<Blob> => {
   }
 };
 
+/** Fotos y PDF. Un SVG no: puede llevar código, y se abre dentro de la app. */
+export const esAdjuntable = (type: string): boolean => type === "application/pdf" || (/^image\/[a-z0-9.+-]{1,40}$/i.test(type) && !/svg/i.test(type));
+
 export type AttachResult = { ok: true } | { ok: false; error: string };
 
 export async function addAttachment(profileId: string, movementId: string, file: File): Promise<AttachResult> {
-  if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
+  if (!esAdjuntable(file.type)) {
     return { ok: false, error: "Sólo fotos o PDF." };
   }
   const blob = await shrinkImage(file);
@@ -105,6 +108,20 @@ export async function movementsWithAttachments(profileId: string): Promise<Set<s
   } catch {
     return new Set();
   }
+}
+
+/** Cuántas fotos hay en este aparato, de todos los perfiles. */
+export async function countAttachments(): Promise<number> {
+  try { return await open().attachments.count(); } catch { return 0; }
+}
+
+export async function allAttachments(): Promise<Attachment[]> {
+  return open().attachments.orderBy("id").toArray();
+}
+
+export async function putAttachments(rows: Attachment[]): Promise<void> {
+  await open().attachments.bulkPut(rows);
+  changed();
 }
 
 export async function removeAttachment(id: string): Promise<void> {

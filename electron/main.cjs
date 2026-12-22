@@ -212,7 +212,9 @@ function installPersonalSyncBridge() {
    found» y la puerta decía «No se pudo contactar con el servidor» (Gonzalo,
    2026-09-23). Las peticiones de la cuenta pasan por aquí hacia el relay
    publicado, con el origen de la app, que el relay ya autoriza. */
-const ACCOUNT_PATH = /^\/(register|login|logout|me|data|password|verify(\/resend)?|invitations(\/(accept|preview))?|reset(\/confirm)?)$/;
+/* El buzón de Atajos (ADR-0012) va por aquí también: la clave y lo que llegó.
+   Sus borrados son POST «…/delete» porque este puente sólo lleva GET y POST. */
+const ACCOUNT_PATH = /^\/(register|login|logout|me|data|password|verify(\/resend)?|invitations(\/(accept|preview))?|reset(\/confirm)?|capture-key(\/(delete|categories|total|summary))?|captures(\/[A-Za-z0-9_-]{1,64}\/delete)?)$/;
 
 function installAccountBridge() {
   ipcMain.handle("flowtracker:account-request", async (event, payload) => {
@@ -220,8 +222,8 @@ function installAccountBridge() {
       return { status: 403, body: JSON.stringify({ error: { code: "renderer-forbidden", message: "La ventana no está autorizada." } }) };
     }
     const { path: accountPath, method, body, token } = payload ?? {};
-    const conocida = typeof accountPath === "string" && ACCOUNT_PATH.test(accountPath) && (method === "GET" || method === "POST");
-    if (!conocida && !policy.isHouseAccountRequest(method, accountPath)) {
+    const basica = typeof accountPath === "string" && ACCOUNT_PATH.test(accountPath) && (method === "GET" || method === "POST");
+    if (!basica && !policy.allowAccountAction(method, accountPath)) {
       return { status: 400, body: JSON.stringify({ error: { code: "invalid-request", message: "La petición a la cuenta no es válida." } }) };
     }
     if ((body != null && typeof body !== "string") || (token != null && typeof token !== "string")) {

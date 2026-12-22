@@ -65,7 +65,7 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
   return (
     <section className="paper-section por-revisar" aria-labelledby="por-revisar-title">
       <header className="section-heading">
-        <div><span className="eyebrow">PARA ORDENAR</span><h2 id="por-revisar-title">Por revisar{items.length ? ` · ${items.length}` : ""}</h2></div>
+        <div><span className="eyebrow">PARA ORDENAR</span><h2 id="por-revisar-title">Por revisar{items.length ? <> <span className="por-resolver-count" aria-label={`${items.length} por revisar`}>{items.length}</span></> : null}</h2></div>
         {shown.length > 1 && (
           <button type="button" onClick={() => review(shown.map((m) => m.id), `${shown.length} gastos revisados.`)}>
             {items.length > shown.length ? `Listos estos ${shown.length}` : "Todo listo"}
