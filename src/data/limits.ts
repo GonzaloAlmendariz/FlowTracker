@@ -7,8 +7,8 @@
 import { addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./dates";
 import type { Minor } from "./money";
 import type { Category, ProfileDocument } from "./model";
-import { categoryReading } from "./readings";
-import { categoryLimitOn, isLive } from "./selectors";
+import { categoryReading, pieces } from "./readings";
+import { categoryLimitOn, isLive, movementCurrency } from "./selectors";
 
 /** Desde qué parte del límite se avisa. */
 export const LIMIT_ALERT_SHARE = 0.8;
@@ -77,6 +77,23 @@ export const topSpending = (doc: ProfileDocument, currency = "PEN", today = toda
     previousUntil: reading.previousWindow.endDate,
     ...(rise ? { rise } : {})
   };
+};
+
+export interface CategoryExpense { id: string; date: string; note?: string; amountMinor: Minor; fixed: boolean; refund: boolean }
+
+/** Los gastos del ciclo de hoy que suman lo que lleva una categoría, del más
+ *  grande al más chico. De una compra repartida entra sólo su parte; una
+ *  devolución resta. */
+export const categoryExpenses = (doc: ProfileDocument, categoryId: string, currency = "PEN", today = todayISO()): CategoryExpense[] => {
+  const cycle = financialMonthRange(currentCycleKey(doc, today), startDayOf(doc));
+  return doc.movements
+    .filter((m) => isLive(m) && m.kind === "expense" && isWithinRange(m.date, cycle) && movementCurrency(doc, m) === currency)
+    .flatMap((m) => {
+      const own = pieces(m, "expense").filter((piece) => piece.id === categoryId);
+      if (own.length === 0 || m.kind !== "expense") return [];
+      return [{ id: m.id, date: m.date, note: m.note, amountMinor: own.reduce((sum, piece) => sum + piece.amount, 0), fixed: own[0].fixed, refund: Boolean(m.refundOf) }];
+    })
+    .sort((a, b) => b.amountMinor - a.amountMinor || b.date.localeCompare(a.date));
 };
 
 export interface CategoryHistory {

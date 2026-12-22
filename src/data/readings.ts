@@ -104,7 +104,7 @@ const inWindow = (date: string, w: { startDate: string; endDate: string }) =>
  * `byCategory`: gasto propio (lo adelantado por la casa no es tuyo),
  * devoluciones restando, repartos por su parte. Para el ingreso la
  * «categoría» es la fuente. */
-const pieces = (m: Movement, kind: CategoryKind): Array<{ id: string; amount: Minor; fixed: boolean }> => {
+export const pieces = (m: Movement, kind: CategoryKind): Array<{ id: string; amount: Minor; fixed: boolean }> => {
   if (kind === "income") return m.kind === "income" ? [{ id: m.sourceId, amount: m.amountMinor, fixed: false }] : [];
   if (m.kind !== "expense" || !isOwnSpend(m)) return [];
   const sign = m.refundOf ? -1 : 1;

@@ -8,13 +8,14 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react
 import { createPortal } from "react-dom";
 import { IconAdd } from "../visual-kit/icons";
 import type { ProfileDocument } from "../data/model";
-import { store } from "../state/useStore";
+import { store, useStore } from "../state/useStore";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { DetailSheet } from "./TaskPrimitives";
 import { EmojiField } from "./EmojiField";
 import { Select } from "./Select";
 import { FieldError } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { suggestedCategories, type SuggestedGroup } from "../data/categorySeeds";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { addMonths, financialMonthKeyOf, todayISO } from "../data/dates";
 import { monthLabelShort } from "../data/format";
@@ -24,6 +25,7 @@ import { displayTransactions } from "../state/display";
 const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
 
 type Sheet =
+  | { kind: "suggested" }
   | { kind: "group"; id?: string }
   | { kind: "category"; id?: string; groupId: string };
 
@@ -107,6 +109,8 @@ export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: Profil
   const categories = doc.categories.filter(live).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   const known = new Set(groups.map((group) => group.id));
   const orphans = categories.filter((category) => !category.groupId || !known.has(category.groupId));
+  const household = useStore().registry.profiles.some((profile) => profile.id === doc.profileId && profile.kind === "shared");
+  const suggested = suggestedCategories(doc, household);
   const { drag, start, wasDrag } = useArrastre((id, groupId, index) => {
     const ids = categories.filter((category) => category.groupId === groupId && category.id !== id).map((category) => category.id);
     ids.splice(index, 0, id);
@@ -175,14 +179,18 @@ export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: Profil
           </div>
         </section>
       )}
-      {(groups.length > 0 || orphans.length === 0) && <div className="house-budget-tools"><button type="button" className="pill-button" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog">Nuevo grupo</button></div>}
+      {(groups.length > 0 || orphans.length === 0 || suggested.length > 0) && <div className="house-budget-tools">
+        {(groups.length > 0 || orphans.length === 0) && <button type="button" className="pill-button" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog">Nuevo grupo</button>}
+        {suggested.length > 0 && <button type="button" className="pill-button" onClick={() => setSheet({ kind: "suggested" })} aria-haspopup="dialog">Categorías sugeridas</button>}
+      </div>}
       {drag && createPortal(
         <span className="house-chip is-pick category-drag-ghost" aria-hidden="true"
           style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w, height: drag.h }}>{drag.label}</span>,
         document.body
       )}
 
-      <DetailSheet open={Boolean(sheet)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}>
+      <DetailSheet open={Boolean(sheet)} full={sheet?.kind === "suggested"} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}>
+        {sheet?.kind === "suggested" && <SuggestedForm groups={suggested} onDone={() => setSheet(null)} onNotify={onNotify} />}
         {sheet?.kind === "group" && <GroupForm doc={doc} id={sheet.id} onDone={() => setSheet(null)} />}
         {sheet?.kind === "category" && <CategoryForm doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} onNotify={onNotify} currency={currency} />}
       </DetailSheet>
@@ -192,9 +200,42 @@ export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: Profil
 
 const sheetTitle = (doc: ProfileDocument, sheet: Sheet | null) => {
   if (!sheet) return "";
+  if (sheet.kind === "suggested") return "Categorías sugeridas";
   if (sheet.kind === "group") return sheet.id ? doc.categoryGroups.find((group) => group.id === sheet.id)?.name ?? "Grupo" : "Nuevo grupo";
   return sheet.id ? doc.categories.find((category) => category.id === sheet.id)?.name ?? "Categoría" : "Nueva categoría";
 };
+
+/* Las de fábrica que este libro no tiene (Gonzalo, 2026-12-22). Nada viene
+ * marcado: a quien ya ordenó sus categorías no se le suma ninguna sola. */
+function SuggestedForm({ groups, onDone, onNotify }: { groups: SuggestedGroup[]; onDone: () => void; onNotify?: (message: string, undo?: boolean) => void }) {
+  const [chosen, setChosen] = useState<readonly string[]>([]);
+  const [error, setError] = useState<string>();
+  const toggle = (id: string) => setChosen((current) => (current.includes(id) ? current.filter((other) => other !== id) : [...current, id]));
+  const count = `${chosen.length} ${chosen.length === 1 ? "categoría" : "categorías"}`;
+  const add = () => {
+    if (!store.addSuggestedCategories(chosen)) { setError(store.getSnapshot().notice?.message ?? "No se pudieron agregar."); return; }
+    onNotify?.(chosen.length === 1 ? "1 categoría agregada." : `${count} agregadas.`, true);
+    onDone();
+  };
+  return (
+    <div className="panel-form house-detail category-suggested">
+      {groups.map((group) => (
+        <section key={group.id} aria-label={group.name}>
+          <h3>{group.emoji} {group.name}</h3>
+          <div className="category-board-chips">
+            {group.categories.map((category) => (
+              <button key={category.id} type="button" className="house-chip is-pick" aria-pressed={chosen.includes(category.id)} onClick={() => toggle(category.id)}>{category.emoji} {category.name}</button>
+            ))}
+          </div>
+        </section>
+      ))}
+      <footer>
+        <FieldError id="category-suggested-error">{error}</FieldError>
+        <button type="button" className="button-primary" disabled={chosen.length === 0} onClick={add}>{chosen.length === 0 ? "Agregar" : `Agregar ${count}`}</button>
+      </footer>
+    </div>
+  );
+}
 
 function GroupForm({ doc, id, onDone }: { doc: ProfileDocument; id?: string; onDone: () => void }) {
   const group = id ? doc.categoryGroups.find((candidate) => candidate.id === id) : undefined;

@@ -99,6 +99,28 @@ button.top-spending-row:focus-visible { outline: 2px solid var(--color-ink-prima
 .limit-bars small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.3 var(--font-body); white-space: nowrap; }
 .limit-line { position: absolute; inset: 0 0 auto; height: 128px; pointer-events: none; }
 .limit-line > i { position: absolute; inset-inline: 0; border-top: 2px dashed var(--color-ink-primary); }
+.limit-sheet:focus { outline: none; }
+.limit-back { white-space: nowrap; }
+.category-spent { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); }
+.category-spent strong { margin-inline-end: var(--space-1); color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-title)/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
+.category-spent > span { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); }
+.limit-block > .top-spending-bar { grid-column: auto; margin: 0; }
+.limit-row > .is-over { font-size: var(--text-note); }
+.limit-row > button { flex: none; white-space: nowrap; }
+.category-expenses { display: grid; margin: 0 calc(-1 * var(--space-1)) calc(-1 * var(--space-2)); padding: 0; list-style: none; }
+.category-expenses > li { border-top: 1px solid var(--color-line-subtle); }
+.category-expense { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3) var(--space-1); border: 0; border-radius: var(--radius-control); background: none; color: var(--color-ink-primary); font: inherit; text-align: start; }
+.category-expenses-all { width: 100%; justify-content: center; }
+button.category-expense { cursor: pointer; transition: background-color var(--motion-fast); }
+@media (hover: hover) and (pointer: fine) {
+  button.category-expense:hover { background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); }
+}
+button.category-expense:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
+.category-expense > svg { flex: none; color: var(--color-ink-muted); }
+.category-expense-text { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; }
+.category-expense-text > b { overflow: hidden; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); text-overflow: ellipsis; white-space: nowrap; }
+.category-expense-text > small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.3 var(--font-body); }
+.category-expense-amount { flex: none; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-data); font-variant-numeric: tabular-nums; }
 .limit-amount { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: var(--space-3); }
 .limit-amount > .plan-step { width: var(--space-9); height: var(--space-9); font-size: var(--text-title); }
 .limit-amount .field > span:first-child { text-align: center; }

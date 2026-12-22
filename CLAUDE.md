@@ -131,7 +131,8 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     próxima (`cardPaymentsAfter`, `src/data/personalCycle.ts`). El límite de una categoría es
     `Category.budgetMinor` leído SIEMPRE con `categoryLimitOn(category, monthKey)`, porque
     `budgetNext` puede cambiarlo desde el ciclo que viene. Cuenta por fecha de compra con
-    cualquier medio (`src/data/limits.ts`). Inicio › Mayores gastos abre el límite y Nuevo
+    cualquier medio (`src/data/limits.ts`). Inicio › Mayores gastos abre primero los 5 gastos más grandes de la
+    categoría (`categoryExpenses`) y desde ahí su límite; Nuevo
     gasto muestra «Después de este gasto» (`src/data/afterExpense.ts`).
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
@@ -196,6 +197,8 @@ cd .claude/skills/create-app-identity && node ../../scripts/validate-identity.mj
   `create-app-identity` still encodes + human-approves geometry token values.
 - Data stores **semantic keys** (`colorRole`/`iconKey`), never raw hex — a rebrand must not
   rewrite stored data.
+- Factory categories live in `src/data/categorySeeds.ts` and only seed NEW profiles; an existing book is never
+  rewritten — people opt in through Categorías › "Categorías sugeridas". `seededBefore20261222` is frozen on purpose.
 - No new runtime dependencies without cause (the design system is dependency-free CSS/JS).
 - Privacy: **two paths, two trust models, and the difference is deliberate.** Device-to-device
   sync (ADR-0005/0006) is E2E-encrypted and the relay never sees plaintext. An **account**
