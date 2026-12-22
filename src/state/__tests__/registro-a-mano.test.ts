@@ -170,8 +170,8 @@ describe("el reparto entre categorías no se pierde a medias", () => {
   });
   it("lo dice en vivo", () => {
     const nombre = (id: string) => (id === "taxi" ? "Taxi" : "Comida");
-    expect(restoDelReparto([{ categoryId: "food", amount: "60" }, { categoryId: "taxi", amount: "" }], "100", "PEN", nombre)).toMatch(/^El resto, .*40\.00, va a Taxi$/);
-    expect(restoDelReparto([{ categoryId: "food", amount: "60" }, { categoryId: "", amount: "" }], "100", "PEN", nombre)).toMatch(/^Falta repartir/);
+    expect(restoDelReparto([{ categoryId: "food", amount: "60" }, { categoryId: "taxi", amount: "" }], "100", "PEN", nombre)).toMatch(/^Resto en Taxi: .*40\.00$/);
+    expect(restoDelReparto([{ categoryId: "food", amount: "60" }, { categoryId: "", amount: "" }], "100", "PEN", nombre)).toMatch(/^Por asignar: /);
     expect(restoDelReparto([{ categoryId: "food", amount: "100" }], "100", "PEN", nombre)).toBe("Cuadra con el total");
   });
 });

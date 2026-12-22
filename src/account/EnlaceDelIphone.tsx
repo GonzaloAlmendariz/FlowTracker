@@ -16,7 +16,7 @@ const ACCIONES = {
   nuevo: {
     icono: IconSync,
     titulo: "Crear un enlace nuevo",
-    detalle: "El de ahora deja de servir.",
+    detalle: "El actual deja de funcionar.",
     pregunta: "¿Crear un enlace nuevo?",
     consecuencia: "Los atajos que agregaste dejan de funcionar hasta que los vuelvas a agregar. El total del mes se apaga.",
     boton: "Crear enlace"

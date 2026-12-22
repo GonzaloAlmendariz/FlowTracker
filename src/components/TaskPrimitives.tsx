@@ -263,7 +263,7 @@ export function DebtBand({ debt, onOpen, openLabel = "Ver deudas" }: { debt: Deb
   const total = formatMoney(debt.totalMinor, debt.currency);
   return (
     <button type="button" className="debt-band" onClick={onOpen}>
-      <span className="task-block-label">Deuda total · {debt.currency}</span>
+      <span className="task-block-label">Deuda total en {debt.currency}</span>
       <strong className="task-block-value" style={{ ["--cifra-largo" as string]: total.length } as CSSProperties}><Cifra texto={total} /></strong>
       <span className="debt-band-parts">
         {parts.map(([label, minor]) => (

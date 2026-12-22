@@ -1,7 +1,8 @@
 /* Un botón se ve como botón (guía de diseño, secciones 2 y 9). Gonzalo,
  * 2026-12-20: «Me pones botones con formato de enlace que ya sabes que tampoco
- * usamos». Cuenta, por archivo, los `text-button` y `text-link` que quedan; la
- * cuenta sólo puede bajar y un archivo nuevo empieza en cero. */
+ * usamos». Cuenta, por archivo, los `text-button`, `text-link` y
+ * `panel-link`: desde 2026-12-22 no queda ninguno («no usamos botones tipo
+ * enlace»). */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -14,7 +15,7 @@ const archivos = (carpeta: string): string[] => readdirSync(carpeta).flatMap((no
   if (statSync(ruta).isDirectory()) return nombre === "__tests__" || nombre === "vendor" ? [] : archivos(ruta);
   return nombre.endsWith(".tsx") ? [ruta] : [];
 });
-export const contarEnlaces = (codigo: string) => (codigo.match(/["'`\s]text-(?:button|link)["'`\s]/g) ?? []).length;
+export const contarEnlaces = (codigo: string) => (codigo.match(/["'`\s](?:text-(?:button|link)|panel-link)["'`\s]/g) ?? []).length;
 
 describe("ningún botón con aspecto de enlace", () => {
   it("ve los que hay que ver", () => {

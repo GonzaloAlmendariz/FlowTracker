@@ -71,7 +71,7 @@ export function CardDaysForm({ card, onDone }: { card: CardView; onDone: (messag
   return (
     <form className="inline-category-form card-days-form hoja-tarjeta" onSubmit={submit}>
       <div className="card-days-picker">
-        <div className="card-day-tiles" role="tablist" aria-label="Qué día cambiar">
+        <div className="card-day-tiles" role="tablist" aria-label="Día">
           {tile("closing", "Cierra el")}
           {tile("due", "Se paga el")}
         </div>
@@ -88,7 +88,7 @@ export function CardDaysForm({ card, onDone }: { card: CardView; onDone: (messag
       </div>
 
       <div className="field field-wide">
-        <span id={`${formId}-from`}>Desde qué estado valen</span>
+        <span id={`${formId}-from`}>Vigencia</span>
         <div className="scope-chips rule-when" role="radiogroup" aria-labelledby={`${formId}-from`} aria-describedby={`${formId}-hint`}>
           {[...months, "all"].map((value) => (
             <button key={value} type="button" role="radio" aria-checked={from === value} className={`scope-chip ${from === value ? "is-on" : ""}`.trim()} onClick={() => setFrom(value)}>
@@ -97,8 +97,8 @@ export function CardDaysForm({ card, onDone }: { card: CardView; onDone: (messag
           ))}
         </div>
         <p id={`${formId}-hint`} className="card-ledger-hint card-days-hint" role="status">{from === "all"
-          ? "Elígelo si los escribiste mal. Una compra de meses anteriores puede pasar a otro estado."
-          : "Elígelo si el banco te los cambió. Lo de antes conserva sus días y no se mueve."}</p>
+          ? "Corrige también los estados anteriores. Algunas compras pueden cambiar de estado."
+          : "Los estados anteriores conservan sus días."}</p>
       </div>
 
       <section className="card-cycle" aria-label={`Estado de ${monthName(month)}`}>

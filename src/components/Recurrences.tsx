@@ -273,7 +273,7 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
               <InlineDeleteConfirmation
                 ariaLabel={`Confirmar retiro de ${rule.label}`}
                 title={rule.type === "income" ? "¿Retirar este ingreso fijo?" : "¿Retirar este gasto fijo?"}
-                detail="Los movimientos ya registrados se conservan; solo deja de esperarse a futuro."
+                detail="Se conservan los movimientos registrados."
                 confirmLabel="Retirar"
                 onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => document.getElementById(`remove-rule-${rule.id}`)?.focus()); }}
                 onConfirm={() => {
