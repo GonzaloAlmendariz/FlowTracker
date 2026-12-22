@@ -36,7 +36,7 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
    sesión: no abre `/accounts/*`. Va pegada dentro de atajos que se respaldan
    y se comparten sin pensarlo, así que vale lo mínimo.
 3. **Nada se anota solo.** Lo que llega es una propuesta. La app la muestra en
-   Inicio › Por revisar › «Llegó del iPhone», con el pago y la categoría
+   Inicio › Por revisar › «Por anotar», con el pago y la categoría
    deducidos (nombre de la tarjeta de Wallet, medio de Cuentas y medios,
    reglas de categoría), y la persona toca Anotar o Descartar. Razón: el
    disparador de Wallet tiene reportes de llegar tarde y de dispararse con
@@ -88,8 +88,8 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
 11. **Anotar sin perder ni duplicar.** El gasto se escribe PRIMERO en el
     libro, con el id `atajo-<id del buzón>`, y sigue en el buzón, oculto,
     mientras se pueda deshacer; se borra de ahí en la visita siguiente o
-    pasados diez minutos. Así «Deshacer» devuelve la fila a «Llegó del
-    iPhone», y al anotarla otra vez lleva el id `atajo-<id>~2`, porque el
+    pasados diez minutos. Así «Deshacer» devuelve la fila a «Por
+    anotar», y al anotarla otra vez lleva el id `atajo-<id>~2`, porque el
     primero quedó en el libro como borrado. Un gasto borrado a mano desde
     Movimientos no vuelve. Sin red, el borrado se reintenta solo. Si dos
     aparatos anotan lo mismo, escriben el mismo id y la sincronización (LWW
