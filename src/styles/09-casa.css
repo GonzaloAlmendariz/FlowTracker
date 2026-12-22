@@ -109,7 +109,7 @@ button.house-card:active { transform: scale(0.995); }
 .house-row-figure strong.is-over { color: var(--color-data-outflow); }
 .house-row-figure strong.is-estimate { color: var(--color-ink-muted); font-weight: 600; }
 .house-row-figure small { font: 500 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); white-space: nowrap; }
-:root[data-theme="dark"] .house-row-figure strong.is-done { color: #8FB892; }
+:root[data-theme="dark"] :is(.house-row-figure strong, .house-abono-row > strong).is-done { color: #8FB892; }
 
 .house-empty { display: flex; flex-direction: column; gap: 4px; }
 .house-empty strong { font: 650 var(--text-body) var(--font-body); }

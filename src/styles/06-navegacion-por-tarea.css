@@ -61,7 +61,7 @@
   white-space: nowrap;
 }
 .task-block .ref-line, .debt-band > .ref-line { margin-top: var(--space-1); }
-.task-block-open { justify-self: end; margin-top: var(--space-3); display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); }
+.task-block-open { justify-self: end; margin-top: var(--space-3); display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border-radius: var(--radius-round); background: var(--color-surface-sunken); color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-display); }
 
 /* Filas — §V3.17.4. Riel del ícono 40, riel del monto a la derecha: el borde
    derecho de todos los montos de una lista coincide. */

@@ -78,6 +78,9 @@
 @media (max-width: 760px) {
   .transaction-actions:has(> [id^="edit-"]) > .row-action.comments { display: none; }
   .transaction-row .tx-comments.is-empty { display: inline-flex; }
+  /* Aquí la fecha va bajo el monto: el dibujo se pone a su izquierda. */
+  .transaction-list:not(.is-by-day) .transaction-row:has(> time) > .tx-comments { inset-inline-end: 44px; bottom: 13px; padding-block: 1px; }
+  .transaction-list:not(.is-by-day) .transaction-row:has(> .tx-comments) > .signed-amount { min-width: 96px; text-align: end; }
 }
 @media (hover: none) and (min-width: 761px) {
   .transaction-list:not(.is-table) .transaction-actions:has(> [id^="edit-"]) > .row-action.comments { display: none; }
