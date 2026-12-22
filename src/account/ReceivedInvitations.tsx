@@ -32,7 +32,7 @@ export function ReceivedList({ recibidas, ocupada, error, onJoin }: { recibidas:
   if (recibidas.length === 0 && !error) return null;
   return (
     <div className="account-houses invitaciones">
-      <h3>Te invitaron</h3>
+      <h3>Invitaciones recibidas</h3>
       <ul>
         {recibidas.map((inv) => (
           <li key={inv.id}>
