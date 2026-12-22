@@ -20,8 +20,10 @@ export function invertirHacia(actual: ProfileDocument, foto: ProfileDocument, t:
     for (const registro of ahora) {
       const previo = deAntes.get(registro.id);
       if (!previo) {
-        // Nació después de la foto: deshacer lo borra CON lápida.
-        resultado.push(registro.deletedAt != null ? registro : { ...registro, deletedAt: t, updatedAt: t });
+        // Nació después de la foto: deshacer lo borra CON lápida. Sin `bornAt`: deshacer
+        // lo que anoté aquí no alcanza a la copia que otro aparato anotó por su cuenta.
+        const { bornAt: _copias, ...propio } = registro;
+        resultado.push(registro.deletedAt != null ? registro : { ...propio, deletedAt: t, updatedAt: t });
       } else if (JSON.stringify(previo) !== JSON.stringify(registro)) {
         // Cambió (o se borró) después de la foto: vuelve como estaba, con marca nueva.
         const { deletedAt: _borrado, ...vivo } = previo;

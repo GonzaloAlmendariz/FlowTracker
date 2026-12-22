@@ -375,7 +375,15 @@ export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): Buzon
   const estado = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
   const snapshot = useSyncExternalStore(buzon.subscribe, buzon.getSnapshot, buzon.getSnapshot);
   const conCuenta = estado.phase === "ready";
+  /* Sincronizar pasa por otra fase cada pocos segundos, y sin red se queda en
+     ella. Lo ya traído se sigue viendo mientras haya sesión: si no, la lista
+     se desmontaba y se perdía lo que la persona estaba corrigiendo. */
+  const conSesion = conCuenta || account.hasSession();
   const listo = conCuenta && personal;
+
+  useEffect(() => {
+    if (!conSesion) void buzon.refresh(); // sin sesión, la vacía
+  }, [conSesion]);
 
   useEffect(() => {
     if (!conCuenta) return;
@@ -410,7 +418,7 @@ export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): Buzon
     [snapshot, ocultos]
   );
 
-  const pendientes = conCuenta ? visibles.items.length : 0;
+  const pendientes = conSesion ? visibles.items.length : 0;
   useEffect(() => { ponerNumeroEnElIcono(pendientes); }, [pendientes]);
 
   useEffect(() => {
@@ -438,5 +446,5 @@ export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): Buzon
     };
   }, [listo, doc]);
 
-  return conCuenta ? visibles : { items: [], ocupados: snapshot.ocupados };
+  return conSesion ? visibles : { items: [], ocupados: snapshot.ocupados };
 }

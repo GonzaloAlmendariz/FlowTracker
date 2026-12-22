@@ -48,7 +48,7 @@ export function CardDaysForm({ card, onDone }: { card: CardView; onDone: () => v
         ]} />
         <p className="card-ledger-hint">{from === "all"
           ? "Se corrigen también los meses anteriores: una compra puede pasar a otro estado."
-          : "Lo de antes conserva sus días y no se mueve."}{preview ? ` El estado de ${monthLabelShort(from === "all" ? openMonth : from)} se paga el ${withDate(dateLabel, preview)}.` : ""}</p>
+          : "Lo de antes conserva sus días y no se mueve."}{preview ? ` El estado de ${monthLabelShort(from === "all" ? openMonth : from)} se paga el ${withDate(dateLabel, preview).replace(/\.$/, "")}.` : ""}</p>
       </div>
       <button className="button-primary" type="submit">Guardar días</button>
     </form>
