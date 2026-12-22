@@ -14,12 +14,13 @@
  * dejaría a alguien fuera de sus propios datos en el metro.
  */
 
-import { useCallback, useEffect, useState } from "react";
-import { Check, Eye, EyeOff, MailCheck } from "../vendor/lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Check, Eye, EyeOff, LinkIcon, MailCheck } from "../vendor/lucide-react";
 import { FtMark } from "../components/Brand";
+import { FieldError, focusFirstInvalid } from "../components/FormFeedback";
 import { account } from "./controller";
 import { abiertaComoApp, aparatoConocido, guardarVerificacion, olvidarVerificacion, puedeInstalarEnIphone, verificacionPendiente } from "./device";
-import { ArteReparto, ArteUnion } from "./EntradaArte";
+import { ArteFlujo, ArteUnion } from "./EntradaArte";
 import { InstallSteps } from "./InstallSteps";
 import { pedirRevisarEnlace } from "./enlaceVivo";
 import { RESET_EVENT, clearInvitationToken, clearResetToken, confirmPasswordReset, mensajeParaLaPersona, previewInvitation, requestPasswordReset, takeInvitationToken, takeResetToken, type VistaInvitacion } from "./session";
@@ -52,6 +53,9 @@ export function AccountGate() {
      siempre, sin una palabra de la invitación, y no sabía qué hacer. */
   const [invitacion, setInvitacion] = useState<VistaInvitacion | null>(null);
   const [invitacionFallida, setInvitacionFallida] = useState("");
+  /* Mientras se lee, la pantalla ya es la de una invitación: antes salía
+     "Iniciar sesión" y a medio segundo cambiaba entera. */
+  const [leyendo, setLeyendo] = useState(() => Boolean(takeInvitationToken()));
   /* "invitado": se llegó por una invitación desde el iPhone y conviene instalar
      ANTES de crear la cuenta; después habría que entrar dos veces. Sólo si la
      invitación lleva su correo: sin él, la app instalada no la encontraría. */
@@ -61,6 +65,7 @@ export function AccountGate() {
     const leer = () => {
       const token = takeInvitationToken();
       if (!token) return;
+      setLeyendo(true);
       previewInvitation(token)
         .then((vista) => {
           setInvitacion(vista); setInvitacionFallida("");
@@ -71,7 +76,8 @@ export function AccountGate() {
           setModo("crear");
           setInstalando(puedeInstalarEnIphone() && Boolean(vista.inviteeEmail));
         })
-        .catch((causa) => { clearInvitationToken(); setInvitacionFallida(mensajeParaLaPersona(causa, "No se pudo leer la invitación.")); });
+        .catch((causa) => { clearInvitationToken(); setInvitacionFallida(mensajeParaLaPersona(causa, "No se pudo leer la invitación.")); })
+        .finally(() => setLeyendo(false));
     };
     leer();
     window.addEventListener(RESET_EVENT, leer);
@@ -81,6 +87,8 @@ export function AccountGate() {
   const [aviso, setAviso] = useState("");
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [faltas, setFaltas] = useState<{ email?: string; clave?: string; codigo?: string }>({});
+  const casillas = useRef<HTMLInputElement>(null);
   /* «Recordarme y no cerrar sesión» (Gonzalo, antes del deploy): activado por
      defecto; se apaga en un aparato ajeno. */
   const [recordar, setRecordar] = useState(pendiente?.remember ?? true);
@@ -98,45 +106,46 @@ export function AccountGate() {
 
   const hacer = useCallback(async (accion: () => Promise<void>) => {
     if (ocupado) return;
-    setOcupado(true); setError(""); setAviso("");
+    setOcupado(true); setError(""); setAviso(""); setFaltas({});
     try { await accion(); }
     catch (causa) { setError(mensajeParaLaPersona(causa, "No se pudo completar.")); }
     finally { setOcupado(false); }
   }, [ocupado]);
 
   const reponiendo = Boolean(tokenDelCorreo);
+  const claveNueva = reponiendo || modo === "crear";
   const mostrarInstalar = instalando && !reponiendo && modo !== "verificar";
   const titulo = reponiendo ? "Nueva contraseña"
-    : mostrarInstalar ? "Pon FlowTracker en tu iPhone"
+    : mostrarInstalar ? "Instalar en tu iPhone"
     : modo === "verificar" ? "Confirma tu correo"
     : invitacion && modo === "crear" ? "Crea tu cuenta"
     : modo === "crear" ? "Crear una cuenta"
-    : modo === "olvidada" ? "Recuperar el acceso"
+    : modo === "olvidada" ? "Recuperar contraseña"
     : "Iniciar sesión";
-  /* Que el servidor puede leer los perfiles se dice ANTES de escribir nada
-     (ADR-0010), y a quien llega invitado también. */
-  const explicacion = reponiendo
-    ? "El enlace sirve una sola vez. Al guardarla se cerrarán las sesiones abiertas con la anterior."
-    : mostrarInstalar
-      ? "Si ya la instalaste, ábrela desde su ícono."
-    : modo === "verificar"
-      ? <>Escribe el código de seis cifras que enviamos a <strong>{email.trim() || "tu correo"}</strong>.</>
-    : invitacion && modo === "crear"
-      ? "El servidor puede leer tus perfiles para devolverte el acceso si olvidas la contraseña."
-    : invitacion && modo === "entrar"
-      ? "Al entrar se abre la casa."
-    : modo === "crear" && recienInstalada
-      ? "Con invitación, usa el correo que la recibió. El servidor puede leer tus perfiles para devolverte el acceso si olvidas la contraseña."
-    : modo === "crear"
-      ? "Tus perfiles, en cualquier navegador. El servidor puede leerlos para devolverte el acceso si olvidas la contraseña."
-      : modo === "olvidada"
-        ? "Te enviaremos un enlace a tu correo. Vence en treinta minutos y sirve una sola vez."
-        : null;
+  /* Que el servidor puede leer los datos se dice ANTES de escribir nada
+     (ADR-0010), y a quien llega invitado también. Lo demás sobra: Gonzalo pidió
+     etiquetas de banco, no frases que expliquen (2026-12-22). */
+  const lectura = <>Tus datos se guardan en tu cuenta. <span className="acceso-junto">El servidor puede leerlos.</span></>;
+  const explicacion = reponiendo ? "Se cerrarán tus otras sesiones."
+    : mostrarInstalar ? "Si ya está instalada, ábrela desde su ícono."
+    : modo === "verificar" ? <>Código de 6 cifras enviado a <strong>{email.trim() || "tu correo"}</strong></>
+    : modo === "crear" ? (recienInstalada && !invitacion ? <>Si te invitaron, usa el correo de la invitación. {lectura}</> : lectura)
+    : modo === "olvidada" ? "Te enviaremos un enlace. Vence en 30 minutos."
+    : null;
 
   const esperarCodigo = () => {
     guardarVerificacion({ email, remember: recordar });
     setModo("verificar"); setEsperaReenvio(45);
   };
+
+  /* Con la sexta cifra se comprueba solo. Si no era, las casillas se vacían
+     para escribirlo de nuevo sin borrar una por una. */
+  const verificar = (cifras: string) => void hacer(async () => {
+    try { await account.verify(email, cifras, recordar); }
+    catch (causa) { setCodigo(""); casillas.current?.focus(); throw causa; }
+    olvidarVerificacion();
+    setPassword(""); setCodigo("");
+  });
 
   const enviar = () => void hacer(async () => {
     if (reponiendo) {
@@ -151,13 +160,7 @@ export function AccountGate() {
       setPassword("");
       return;
     }
-    if (modo === "olvidada") { await requestPasswordReset(email); setAviso("Si ese correo tiene cuenta, el enlace ya va en camino."); return; }
-    if (modo === "verificar") {
-      await account.verify(email, codigo, recordar);
-      olvidarVerificacion();
-      setPassword(""); setCodigo("");
-      return;
-    }
+    if (modo === "olvidada") { await requestPasswordReset(email); setAviso("Si el correo tiene cuenta, te llegará el enlace."); return; }
     if (modo === "crear") {
       const creada = await account.register(email, password, recordar);
       if (creada.devCode) setCodigo(creada.devCode);
@@ -186,17 +189,34 @@ export function AccountGate() {
     if (r.devCode) setCodigo(r.devCode);
     guardarVerificacion({ email, remember: recordar });
     setEsperaReenvio(45);
-    setAviso("Te enviamos un código nuevo. El anterior ya no sirve.");
+    setAviso("Código nuevo enviado. El anterior ya no sirve.");
   });
 
-  const listo = reponiendo ? password.length >= 8
-    : modo === "verificar" ? codigo.replace(/\D/g, "").length === 6
-    : modo === "olvidada" ? Boolean(email.trim())
-    : Boolean(email.trim()) && password.length >= 8;
+  /* El botón nunca se apaga: apagado no decía qué faltaba. Al tocarlo se
+     señala el campo, con lo que hay que escribir en él. */
+  const alEnviar = (evento: FormEvent<HTMLFormElement>) => {
+    evento.preventDefault();
+    const formulario = evento.currentTarget;
+    if (modo === "verificar" && !reponiendo) {
+      if (codigo.length === 6) { verificar(codigo); return; }
+      setFaltas({ codigo: "Escribe las seis cifras." }); casillas.current?.focus();
+      return;
+    }
+    const correo = email.trim();
+    const nuevas = {
+      email: reponiendo ? undefined : !correo ? "Escribe tu correo." : !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo) ? "Correo no válido." : undefined,
+      clave: !reponiendo && modo === "olvidada" ? undefined
+        : reponiendo || modo === "crear" ? (password.length < 8 ? "Mínimo 8 caracteres." : undefined)
+        : !password ? "Escribe tu contraseña." : undefined
+    };
+    if (nuevas.email || nuevas.clave) { setError(""); setFaltas(nuevas); focusFirstInvalid(formulario); return; }
+    enviar();
+  };
 
-  const cambiarModo = (siguiente: Modo) => { setModo(siguiente); setError(""); setAviso(""); };
+  const cambiarModo = (siguiente: Modo) => { setModo(siguiente); setError(""); setAviso(""); setFaltas({}); };
 
-  const conInvitacion = invitacion != null && !reponiendo;
+  const abriendo = leyendo && !invitacion && !reponiendo && modo !== "verificar";
+  const conInvitacion = (invitacion != null || abriendo) && !reponiendo;
   /* Con una invitación, el título de la pantalla es la invitación. */
   const Titulo = conInvitacion ? "h2" : "h1";
 
@@ -205,76 +225,92 @@ export function AccountGate() {
      la primera va arriba. Una acción principal, y las demás en una fila de
      botones iguales debajo. */
   return (
-    <main className="account-gate entrada">
-      <div className={`entrada-marco${conInvitacion ? " con-invitacion" : ""}`}>
-        <header className="entrada-cara">
-          <div className="entrada-marca"><FtMark aria-hidden="true" /><span>FlowTracker</span></div>
+    <main className="account-gate acceso">
+      <div className={`acceso-marco${conInvitacion ? " con-invitacion" : ""}`}>
+        <header className="acceso-cara">
+          <div className="acceso-marca"><FtMark aria-hidden="true" /><span>FlowTracker</span></div>
           {conInvitacion ? (
-            <div className="gate-invite entrada-invitacion">
-              <ArteUnion de={invitacion.inviterName} />
-              <h1>{invitacion.inviterName ?? "Alguien"} te invitó a {invitacion.label}</h1>
-              <p>Para llevar juntos los gastos de la casa y los aportes de cada uno. Vence el {fechaDia(invitacion.expiresAt)}.</p>
+            <div className="gate-invite acceso-invitacion">
+              <ArteUnion de={invitacion?.inviterName} esperando={!invitacion} />
+              {invitacion ? <>
+                <h1>{invitacion.inviterName ?? "Alguien"} te invitó a {invitacion.label}</h1>
+                <p>Gastos compartidos de la casa. <span className="acceso-junto">Vence el {fechaDia(invitacion.expiresAt)}.</span></p>
+              </> : <h1 role="status">Abriendo la invitación</h1>}
             </div>
           ) : <>
-            <ArteReparto />
-            <p className="entrada-lema">Tus ingresos, gastos y deudas en un solo registro.</p>
+            <ArteFlujo />
+            <p className="acceso-lema">Ingresos y gastos en orden</p>
           </>}
         </header>
 
-        <section className="entrada-panel" aria-label={titulo}>
-          <div className="entrada-titulo" key={titulo}>
+        {abriendo ? (
+          <section className="acceso-panel acceso-espera" aria-hidden="true"><i /><i /><i /><i /></section>
+        ) : (
+        <section className="acceso-panel" aria-label={titulo}>
+          <div className="acceso-titulo" key={titulo}>
             <Titulo>{titulo}</Titulo>
             {explicacion && <p>{explicacion}</p>}
           </div>
-          {invitacionFallida && !reponiendo && <p className="form-error" role="alert">{invitacionFallida}</p>}
+          {invitacionFallida && !reponiendo && <p className="acceso-aviso es-neutro" role="alert"><LinkIcon size={18} strokeWidth={1.8} aria-hidden="true" /><span>{invitacionFallida}</span></p>}
 
           {mostrarInstalar ? <InstallSteps email={invitacion?.inviteeEmail} onUseHere={() => setInstalando(false)} /> : <>
-          <form className="account-form entrada-form" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
+          <form className="account-form acceso-form" noValidate onSubmit={alEnviar}>
             {modo === "verificar" && !reponiendo && (
-              <label className="entrada-codigo">
+              <label className={`acceso-codigo${(error || faltas.codigo) && !codigo ? " is-error" : ""}`}>
                 <span>Código</span>
                 {/* Un solo campo de verdad —así el iPhone lo rellena desde el
                     correo y se puede pegar entero—, dibujado en seis casillas. */}
-                <span className="entrada-casillas">
-                  <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" autoFocus
+                <span className="acceso-casillas">
+                  <input ref={casillas} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" autoFocus aria-invalid={Boolean(faltas.codigo)} aria-describedby={faltas.codigo ? "gate-codigo-falta" : undefined}
                     onFocus={() => setCodigoEnfocado(true)} onBlur={() => setCodigoEnfocado(false)}
-                    value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/[^\d]/g, "").slice(0, 6))} />
+                    value={codigo} onChange={(e) => {
+                      const cifras = e.target.value.replace(/[^\d]/g, "").slice(0, 6);
+                      setCodigo(cifras);
+                      if (cifras) { setError(""); setFaltas({}); }
+                      if (cifras.length === 6 && codigo.length < 6) verificar(cifras);
+                    }} />
                   {Array.from({ length: 6 }, (_, i) => (
                     <span key={i} aria-hidden="true" className={codigoEnfocado && i === Math.min(codigo.length, 5) ? "es-actual" : undefined}>{codigo[i] ?? ""}</span>
                   ))}
                 </span>
+                <FieldError id="gate-codigo-falta">{faltas.codigo}</FieldError>
               </label>
             )}
             {!reponiendo && modo !== "verificar" && (
-              <label className="field">
+              <label className={`field${faltas.email ? " is-error" : ""}`}>
                 <span>Correo</span>
                 <input type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
-                  placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+                  placeholder="tu@correo.com" value={email} aria-invalid={Boolean(faltas.email)} aria-describedby={faltas.email ? "gate-correo-falta" : undefined}
+                  onChange={(e) => { setEmail(e.target.value); if (faltas.email) setFaltas((f) => ({ ...f, email: undefined })); }} />
+                <FieldError id="gate-correo-falta">{faltas.email}</FieldError>
               </label>
             )}
             {(reponiendo || (modo !== "olvidada" && modo !== "verificar")) && (
-              <div className="field entrada-clave">
+              <div className={`field acceso-clave${faltas.clave ? " is-error" : ""}`}>
                 <label htmlFor="gate-clave">{reponiendo ? "Contraseña nueva" : "Contraseña"}</label>
                 <span>
                   {/* `current-password` / `new-password` no es decoración: es lo
                       que hace que Safari la guarde y la ofrezca la próxima vez. */}
-                  <input id="gate-clave" type={verClave ? "text" : "password"} autoComplete={reponiendo || modo === "crear" ? "new-password" : "current-password"}
-                    placeholder={reponiendo || modo === "crear" ? "Al menos 8 caracteres" : ""} value={password} onChange={(e) => setPassword(e.target.value)} />
+                  <input id="gate-clave" type={verClave ? "text" : "password"} autoComplete={claveNueva ? "new-password" : "current-password"}
+                    value={password} aria-invalid={Boolean(faltas.clave)} aria-describedby={faltas.clave ? "gate-clave-falta" : claveNueva ? "gate-clave-regla" : undefined}
+                    onChange={(e) => { setPassword(e.target.value); if (faltas.clave) setFaltas((f) => ({ ...f, clave: undefined })); }} />
                   <button type="button" aria-pressed={verClave} aria-controls="gate-clave" aria-label="Mostrar la contraseña" title={verClave ? "Ocultar la contraseña" : "Mostrar la contraseña"} onClick={() => setVerClave((v) => !v)}>
                     {verClave ? <EyeOff size={20} strokeWidth={1.8} aria-hidden="true" /> : <Eye size={20} strokeWidth={1.8} aria-hidden="true" />}
                   </button>
                 </span>
+                {faltas.clave ? <FieldError id="gate-clave-falta">{faltas.clave}</FieldError>
+                  : claveNueva && <small id="gate-clave-regla" className={`acceso-regla${password.length >= 8 ? " es-cumplida" : ""}`}><Check size={14} strokeWidth={2.4} aria-hidden="true" />Mínimo 8 caracteres</small>}
               </div>
             )}
             {!reponiendo && modo !== "olvidada" && modo !== "verificar" && (
-              <label className="entrada-recordar">
-                <span><strong>Mantener la sesión iniciada</strong><small>Desactívalo en un aparato que no es tuyo.</small></span>
+              <label className="acceso-recordar">
+                <span>Mantener la sesión iniciada</span>
                 <button type="button" role="switch" aria-checked={recordar} className={`toggle ${recordar ? "on" : ""}`} onClick={() => setRecordar((v) => !v)} aria-label="Mantener la sesión iniciada"><span /></button>
               </label>
             )}
-            {aviso && <p className="entrada-aviso" role="status">{modo === "olvidada" ? <MailCheck size={18} strokeWidth={1.8} aria-hidden="true" /> : <Check size={18} strokeWidth={2} aria-hidden="true" />}<span>{aviso}</span></p>}
+            {aviso && <p className="acceso-aviso" role="status">{modo === "olvidada" ? <MailCheck size={18} strokeWidth={1.8} aria-hidden="true" /> : <Check size={18} strokeWidth={2} aria-hidden="true" />}<span>{aviso}</span></p>}
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="button-primary gate-submit entrada-enviar" type="submit" disabled={ocupado || !listo}>
+            <button className="button-primary gate-submit acceso-enviar" type="submit" disabled={ocupado}>
               {ocupado ? "Un momento…"
                 : reponiendo ? "Guardar y entrar"
                 : modo === "verificar" ? "Confirmar y entrar"
@@ -285,7 +321,7 @@ export function AccountGate() {
           </form>
 
           {!reponiendo && (
-            <div className="entrada-otras">
+            <div className="acceso-otras">
               {modo === "verificar" ? <>
                 <button type="button" className="button-secondary" disabled={ocupado || esperaReenvio > 0} onClick={reenviar}>
                   {esperaReenvio > 0 ? `Otro código en ${esperaReenvio} s` : "Enviar otro código"}
@@ -295,18 +331,19 @@ export function AccountGate() {
                 <button type="button" className="button-secondary" onClick={() => cambiarModo("olvidada")}>Olvidé mi contraseña</button>
                 <button type="button" className="button-secondary" onClick={() => cambiarModo("crear")}>Crear una cuenta</button>
               </> : (
-                <button type="button" className="button-secondary" onClick={() => cambiarModo("entrar")}>{modo === "crear" ? "Ya tengo cuenta" : "Volver a iniciar sesión"}</button>
+                <button type="button" className="button-secondary" onClick={() => cambiarModo("entrar")}>{modo === "crear" ? "Ya tengo cuenta" : "Volver"}</button>
               )}
               {instalable && !invitacion && modo !== "verificar" && (
-                <button type="button" className="button-secondary es-ancho" onClick={() => setInstalando(true)}>Ponerla en mi pantalla de inicio</button>
+                <button type="button" className="button-secondary es-ancho" onClick={() => setInstalando(true)}>Instalar en tu iPhone</button>
               )}
             </div>
           )}
           {!reponiendo && modo === "verificar" && (
-            <p className="entrada-ayuda">Revisa también Promociones y Spam. Si ese correo ya tiene cuenta, recibirás un enlace para entrar.</p>
+            <p className="acceso-ayuda">Si no llega, revisa Promociones o Spam. Si ya tenías cuenta, te enviamos un enlace para entrar.</p>
           )}
           </>}
         </section>
+        )}
       </div>
     </main>
   );

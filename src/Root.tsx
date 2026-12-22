@@ -32,10 +32,15 @@ export function Root() {
      `App` lo reemplaza en cuanto entra. */
   const anonimo = estado.phase === "anonymous";
   useEffect(() => {
-    if (!anonimo) return;
+    /* Con sesión y sin tema todavía (la app no llegó a cargar), la pregunta de
+       la invitación salía clara sobre la carga oscura: se fija una vez. */
+    if (!anonimo && document.documentElement.dataset.theme) return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const aplicar = () => { document.documentElement.dataset.theme = mq.matches ? "dark" : "light"; };
+    const aplicar = () => { document.documentElement.dataset.theme = mq.matches ? "dark" : "light";
+      /* Y la franja de la barra de estado, que si no queda de otro color. */
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", mq.matches ? "#0C0C0B" : "#E7E5E0"); };
     aplicar();
+    if (!anonimo) return;
     mq.addEventListener("change", aplicar);
     return () => mq.removeEventListener("change", aplicar);
   }, [anonimo]);

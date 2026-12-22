@@ -91,6 +91,16 @@ for (const [size, file, share] of outputs) {
 }
 fs.writeFileSync(path.join(root, "public/icons/ft-app-icon.svg"), iconSvg(1024, 0.56));
 
+/* La casa del correo de invitación: el mismo dibujo que la entrada (el ícono
+   `house` de lucide sobre grafito). Va como imagen porque un correo no pinta
+   SVG, a tres veces los 56 px con que se muestra. */
+await page.setViewportSize({ width: 168, height: 168 });
+await page.setContent(`<html><body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" width="168" height="168" viewBox="0 0 56 56">
+  <rect width="56" height="56" rx="16" fill="#1C1C1A"/>
+  <g transform="translate(15 15) scale(1.0833)" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></g>
+</svg></body></html>`);
+await page.screenshot({ path: path.join(root, "public/icons/correo-casa.png"), omitBackground: true, clip: { x: 0, y: 0, width: 168, height: 168 } });
+
 // El .icns del Mac: cada tamaño del iconset dibujado aparte, fondo transparente.
 const render = async (size, file) => {
   await page.setViewportSize({ width: size, height: size });

@@ -44,7 +44,7 @@ describe("ofrecer la instalación", () => {
     const conCorreo = renderToStaticMarkup(createElement(InstallSteps, { email: "rocco@ejemplo.pe", onUseHere: () => {} }));
     expect(texto(conCorreo)).toContain("rocco@ejemplo.pe");
     expect(texto(conCorreo)).toContain("Agregar a pantalla de inicio");
-    expect(texto(conCorreo)).toContain("Prefiero usarla en Safari");
+    expect(texto(conCorreo)).toContain("Seguir en Safari");
     expect(texto(renderToStaticMarkup(createElement(InstallSteps, { onUseHere: () => {} })))).not.toContain("invitación");
   });
 });
@@ -99,8 +99,8 @@ describe("la puerta según de dónde se abre", () => {
     expect(texto(await puerta(SAFARI, true))).toContain("Iniciar sesión");
   });
   it("en Safari del iPhone ofrece ponerla en la pantalla de inicio; en la laptop no", async () => {
-    expect(texto(await puerta(SAFARI, false))).toContain("Ponerla en mi pantalla de inicio");
-    expect(texto(await puerta(MAC, false))).not.toContain("Ponerla en mi pantalla de inicio");
+    expect(texto(await puerta(SAFARI, false))).toContain("Instalar en tu iPhone");
+    expect(texto(await puerta(MAC, false))).not.toContain("Instalar en tu iPhone");
   });
   it("ningún botón parece un enlace", async () => {
     expect(await puerta(SAFARI, false)).not.toMatch(/class="[^"]*(gate-link|text-button|text-link)/);
@@ -133,7 +133,7 @@ describe("la invitación que espera dentro de la app", () => {
   });
 
   it("enseña la cuenta de quien invita, que no se puede fingir como el nombre", () => {
-    expect(texto(renderToStaticMarkup(createElement(InvitationPrompt, { vista: inv("a"), onAnswer: () => {} })))).toContain("La envía la cuenta g@ejemplo.pe");
+    expect(texto(renderToStaticMarkup(createElement(InvitationPrompt, { vista: inv("a"), onAnswer: () => {} })))).toContain("Enviada por g@ejemplo.pe");
     const lista = texto(renderToStaticMarkup(createElement(ReceivedList, { recibidas: [inv("a")], ocupada: null, onJoin: () => {} })));
     expect(lista).toContain("g@ejemplo.pe");
     expect(lista).toContain("Unirme a Casita");
