@@ -958,7 +958,7 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
               return (
                 <li key={row.profileId} className="house-row is-static" style={personStyle(member?.tone)}>
                   <PersonDot member={member} />
-                  <span className="house-row-name">{member?.name ?? "Integrante"}<small>{row.dueOn ? `Gastos desde el ${dayMonthLabel(row.dueOn)}` : ""}</small></span>
+                  <span className="house-row-name">{member?.name ?? "Integrante"}<small>{row.dueOn ? `Desde el ${dayMonthLabel(row.dueOn)}` : ""}</small></span>
                   <span className="house-row-figure"><strong>{m(row.nextCreditMinor)}</strong></span>
                 </li>
               );

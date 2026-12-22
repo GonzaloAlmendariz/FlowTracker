@@ -160,7 +160,7 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
   .house-cycle:has(> [data-larga]) > .house-spend-chart { grid-column: 1 / 4;  }
   .house-cycle > .house-section[data-larga] { grid-column: 4 / -1;  max-height: 420px; }
   /* El gráfico manda el alto de su fila; una lista larga se desplaza por dentro. */
-  .house-cycle:has(> .house-spend-chart) > .house-section[data-larga] { contain: size; contain-intrinsic-block-size: 340px; }
+  .house-cycle:has(> .house-spend-chart) > .house-section[data-larga] { contain: size; contain-intrinsic-block-size: 270px; }
   /* Una lista de doce partidas no estira a sus vecinas: la fila tiene techo y la lista se desplaza dentro. */
   .house-cycle > .house-section:not([data-larga]) { max-height: 340px; }
   .house-cycle > .house-section > .house-list, .house-section[data-larga] > .house-list { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
@@ -384,4 +384,10 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
   .house-account > .house-section:has(+ .house-adelantos) { grid-column: 1; }
   .house-account > .house-section + .house-adelantos { grid-column: 2; }
   .category-board > .category-board-group:only-child { grid-column: 1 / -1; }
+}
+/* iPad acostado: el mismo dato en una línea, con los espacios un punto más cortos. */
+@media (min-width: 1180px) and (max-width: 1279px) {
+  .house-mes-kinds[data-count="4"] { column-gap: var(--space-2); }
+  .house-mes-kinds small { white-space: nowrap; }
+  :root:root .house-aportes[data-listas="3"] .house-row { column-gap: var(--space-2); }
 }
