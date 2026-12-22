@@ -114,8 +114,8 @@ const confirmarCodigo = async (page, email) => {
   await page.getByRole("button", { name: "Confirmar y entrar" }).waitFor({ state: "visible", timeout: 15000 });
   const correo = [...correosEnviados].reverse().find((c) => (c.to ?? []).includes(email) && /código/i.test(c.subject ?? ""));
   const codigo = correo?.text?.match(/\b(\d{6})\b/)?.[1] ?? "";
+  // Con la sexta cifra se comprueba solo: no hay que tocar el botón.
   await page.getByLabel("Código").fill(codigo);
-  await page.getByRole("button", { name: "Confirmar y entrar" }).click();
   return codigo;
 };
 const registrarGasto = async (page, descripcion, monto) => {
@@ -381,7 +381,7 @@ try {
   const correoInvitacion = correosEnviados.find((c) => (c.to ?? []).includes("invitado@ejemplo.pe"));
   record("accounts-e2e-la-invitacion-sale-por-correo",
     /#invitacion\/[A-Za-z0-9_-]+$/.test(enlaceInvitacion) && Boolean(correoInvitacion?.text?.includes(enlaceInvitacion))
-      && /te invitó a «Hogar»/.test(correoInvitacion?.subject ?? "")
+      && /te invitó a Hogar /.test(correoInvitacion?.subject ?? "")
       && /Invitación enviada a invitado@ejemplo\.pe/.test(await gonzalo.locator(".invite-status").innerText()),
     { enlaceInvitacion: enlaceInvitacion.slice(-32), asunto: correoInvitacion?.subject });
 

@@ -15,21 +15,48 @@ export const mailIsConfigured = (env) => Boolean(env.MAIL_API_KEY && env.MAIL_FR
 
 const escapar = (texto) => String(texto).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+/* Los colores de la app, escritos a mano porque un correo no conoce sus
+   variables: piedra, grafito, y el verde y el azul de cada persona en Casa. */
+const COLOR = { lienzo: "#ECEBE7", papel: "#FAFAF8", tinta: "#1C1C1A", suave: "#56554F", tono: "#EDECEA", boton: "#383836", suya: "#4D5A46", linea: "#5E6E55", tuya: "#365E5E", lineaTuya: "#4C8787" };
+const LETRA = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+const inicial = (nombre) => (String(nombre ?? "").trim()[0] ?? "").toLocaleUpperCase("es-PE") || "?";
+const origenDe = (enlace) => { try { return new URL(enlace).origin; } catch { return ""; } };
+
+/** Quien invita, la casa y tú, en una tabla: es el dibujo de la entrada con lo
+ *  que un correo sabe pintar. La casa va de fondo de su celda y no como
+ *  `<img>`: con las imágenes bloqueadas queda la ficha oscura limpia, sin el
+ *  ícono de imagen rota encima. */
+function dibujoUnion({ de, origen }) {
+  const persona = (texto, color) => `<td width="56" height="56" align="center" valign="middle" style="width:56px;height:56px;border-radius:28px;background:${color};color:#ffffff;font-size:17px;font-weight:600;line-height:56px">${escapar(texto)}</td>`;
+  const tramo = (color) => `<td width="36" style="width:36px"><div style="height:8px;line-height:8px;font-size:0;background:${color}">&nbsp;</div></td>`;
+  const icono = origen ? `;background-image:url('${escapar(origen)}/icons/correo-casa.png');background-size:56px 56px;background-position:center;background-repeat:no-repeat` : "";
+  const casa = `<td width="56" height="56" style="width:56px;height:56px;border-radius:16px;font-size:0;line-height:56px;background-color:${COLOR.tinta}${icono}">&nbsp;</td>`;
+  return `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto 24px"><tr>
+${persona(inicial(de), COLOR.suya)}${tramo(COLOR.linea)}${casa}${tramo(COLOR.lineaTuya)}${persona("Tú", COLOR.tuya)}
+</tr></table>`;
+}
+
 /** Un correo sobrio: la marca, un título, un párrafo, a lo sumo un botón o un
  *  código, y la nota final. Tablas y estilos en línea porque es lo único que
- *  los clientes de correo respetan. */
-function plantilla({ titulo, parrafos, boton, codigo, nota }) {
-  const p = (texto) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#33413b">${texto}</p>`;
-  return `<!doctype html><html lang="es"><body style="margin:0;padding:0;background:#f3f5f4">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f5f4;padding:32px 16px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;padding:32px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
-<tr><td style="font-size:14px;font-weight:700;letter-spacing:.02em;color:#1f6b52;padding-bottom:20px">FlowTracker</td></tr>
-<tr><td><h1 style="margin:0 0 16px;font-size:21px;line-height:1.3;color:#14201b">${escapar(titulo)}</h1>
+ *  los clientes de correo respetan. `vista` es la línea que la bandeja enseña
+ *  junto al asunto; sin ella enseñaba "FlowTracker" y el saludo. */
+function plantilla({ titulo, parrafos, boton, codigo, nota, dibujo, vista }) {
+  const p = (texto) => `<p style="margin:0 0 14px;text-align:center;font-size:15px;line-height:1.5;color:${COLOR.suave}">${texto}</p>`;
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"></head><body style="margin:0;padding:0;background:${COLOR.lienzo}">
+${vista ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapar(vista)}</div>` : ""}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${COLOR.lienzo};padding:32px 16px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;font-family:${LETRA}">
+<tr><td align="center" style="padding:0 0 20px;font-size:17px;font-weight:600;letter-spacing:-.02em;color:${COLOR.tinta}">FlowTracker</td></tr>
+<tr><td style="background:${COLOR.papel};border-radius:24px;padding:36px 28px 32px">
+${dibujo ?? ""}<h1 style="margin:0 0 12px;text-align:center;font-size:24px;font-weight:600;line-height:1.2;letter-spacing:-.02em;color:${COLOR.tinta}">${escapar(titulo)}</h1>
 ${parrafos.map((x) => p(x)).join("")}
-${codigo ? `<p style="margin:8px 0 18px;font-size:32px;font-weight:700;letter-spacing:.3em;color:#14201b;font-family:'SF Mono',Menlo,Consolas,monospace">${escapar(codigo)}</p>` : ""}
-${boton ? `<p style="margin:8px 0 18px"><a href="${escapar(boton.href)}" style="display:inline-block;background:#1f6b52;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 22px;border-radius:10px">${escapar(boton.texto)}</a></p>
-<p style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#5b6863">Si el botón no abre, copia este enlace en el navegador:<br><span style="word-break:break-all;color:#1f6b52">${escapar(boton.href)}</span></p>` : ""}
-${nota ? `<p style="margin:18px 0 0;font-size:13px;line-height:1.5;color:#5b6863">${nota}</p>` : ""}
+${codigo ? `<p style="margin:22px 0 0;padding:18px 0 18px .3em;border-radius:16px;background:${COLOR.tono};text-align:center;font-size:32px;font-weight:600;letter-spacing:.3em;line-height:1.2;color:${COLOR.tinta}">${escapar(codigo)}</p>` : ""}
+${boton ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 0"><tr><td align="center" style="border-radius:26px;background:${COLOR.boton}"><a href="${escapar(boton.href)}" style="display:block;padding:16px 22px;border-radius:26px;color:#ffffff;text-decoration:none;font-weight:600;font-size:16px;line-height:20px">${escapar(boton.texto)}</a></td></tr></table>` : ""}
+</td></tr>
+<tr><td style="padding:20px 12px 0;text-align:center;font-size:12px;line-height:1.5;color:${COLOR.suave}">
+${nota ? `<p style="margin:0 0 12px">${nota}</p>` : ""}
+${boton ? `<p style="margin:0">Si el botón no abre, copia este enlace en el navegador:<br><a href="${escapar(boton.href)}" style="word-break:break-all;color:${COLOR.suave}">${escapar(boton.href)}</a></p>` : ""}
 </td></tr></table></td></tr></table></body></html>`;
 }
 
@@ -58,18 +85,16 @@ export function sendResetEmail(env, { to, link }) {
     to,
     subject: "Restablecer tu contraseña de FlowTracker",
     text: [
-      "Pediste restablecer tu contraseña de FlowTracker.",
+      `Enlace para elegir una contraseña nueva: ${link}`,
       "",
-      `Abre este enlace para elegir una nueva: ${link}`,
-      "",
-      "El enlace vence en 30 minutos y sirve una sola vez.",
-      "Si no lo pediste, no hace falta que hagas nada: tu contraseña sigue igual."
+      "Vence en 30 minutos.",
+      "Si no lo pediste, ignora este correo. Tu contraseña no cambia."
     ].join("\n"),
     html: plantilla({
       titulo: "Restablecer tu contraseña",
-      parrafos: ["Pediste restablecer tu contraseña de FlowTracker. Usa el botón para elegir una nueva."],
+      parrafos: ["Vence en 30 minutos."],
       boton: { texto: "Elegir una contraseña nueva", href: link },
-      nota: "El enlace vence en 30 minutos y sirve una sola vez. Si no lo pediste, no hace falta que hagas nada: tu contraseña sigue igual."
+      nota: "Si no lo pediste, ignora este correo. Tu contraseña no cambia."
     })
   });
 }
@@ -79,7 +104,7 @@ export function sendVerificationEmail(env, { to, code }) {
     to,
     subject: `${code} es tu código de FlowTracker`,
     text: [
-      "Para terminar de crear tu cuenta de FlowTracker, escribe este código:",
+      "Código para crear tu cuenta de FlowTracker:",
       "",
       code,
       "",
@@ -87,9 +112,9 @@ export function sendVerificationEmail(env, { to, code }) {
     ].join("\n"),
     html: plantilla({
       titulo: "Confirma tu correo",
-      parrafos: ["Para terminar de crear tu cuenta de FlowTracker, escribe este código en la aplicación:"],
+      parrafos: ["Código para crear tu cuenta. Vence en 15 minutos."],
       codigo: code,
-      nota: "Vence en 15 minutos. Si no creaste una cuenta, ignora este correo."
+      nota: "Si no creaste una cuenta, ignora este correo."
     })
   });
 }
@@ -99,29 +124,33 @@ export function sendInvitationEmail(env, { to, inviter, inviterEmail, label, lin
   const saludo = inviteeName ? `Hola, ${inviteeName}.` : "Hola.";
   return sendEmail(env, {
     to,
-    subject: `${quien} te invitó a «${label}» en FlowTracker`,
+    subject: `${quien} te invitó a ${label} en FlowTracker`,
     text: [
       saludo,
       "",
-      `${quien} te invitó a llevar juntos las cuentas de «${label}» en FlowTracker: los gastos de la casa, los aportes de cada uno y lo que queda en la cuenta común.`,
+      `${quien} te invitó a ${label} en FlowTracker, para los gastos compartidos de la casa.`,
       "",
       `Abre este enlace para unirte: ${link}`,
       "",
-      "Si todavía no tienes cuenta, la creas con este mismo correo en el mismo paso.",
-      "Si ya tienes FlowTracker en tu pantalla de inicio, también puedes abrirlo y entrar con este correo: la invitación te espera ahí.",
-      ...(inviterEmail ? [`La invitación la envió la cuenta ${inviterEmail}.`] : []),
+      "Entra o crea tu cuenta con este correo.",
+      "Si ya instalaste FlowTracker, abre la app y entra con este correo.",
+      ...(inviterEmail ? [`Enviada por ${inviterEmail}.`] : []),
       "La invitación vence en tres días y sirve una sola vez."
     ].join("\n"),
     html: plantilla({
-      titulo: `${quien} te invitó a «${label}»`,
+      vista: "Gastos compartidos de la casa. Vence en tres días.",
+      dibujo: dibujoUnion({ de: quien, origen: origenDe(link) }),
+      titulo: `${quien} te invitó a ${label}`,
       parrafos: [
-        escapar(saludo),
-        `${escapar(quien)} te invitó a llevar juntos las cuentas de <strong>${escapar(label)}</strong> en FlowTracker: los gastos de la casa, los aportes de cada uno y lo que queda en la cuenta común.`,
-        "Si todavía no tienes cuenta, la creas con este mismo correo en el mismo paso. Si ya tienes FlowTracker en tu pantalla de inicio, también puedes abrirlo y entrar con este correo: la invitación te espera ahí.",
-        ...(inviterEmail ? [`La invitación la envió la cuenta ${escapar(inviterEmail)}.`] : [])
+        "Gastos compartidos de la casa. Entra o crea tu cuenta con este correo."
       ],
       boton: { texto: `Unirme a ${label}`, href: link },
-      nota: "La invitación vence en tres días y sirve una sola vez. Si no conoces a quien te invita, ignora este correo."
+      nota: [
+        inviterEmail ? `Enviada por ${escapar(inviterEmail)}.` : "",
+        "Vence en tres días.",
+        "Si ya instalaste FlowTracker, abre la app y entra con este correo.",
+        "Si no conoces a quien te invita, ignora este mensaje."
+      ].filter(Boolean).join(" ")
     })
   });
 }
@@ -134,18 +163,18 @@ export function sendAccountExistsEmail(env, { to, link }) {
     to,
     subject: "Ya tienes una cuenta de FlowTracker",
     text: [
-      "Alguien intentó crear una cuenta de FlowTracker con este correo, pero ya tienes una cuenta con él.",
+      "Ya tienes una cuenta de FlowTracker con este correo. Entra con tu contraseña.",
       "",
-      "Si fuiste tú, entra con tu contraseña. Si no la recuerdas, elige una nueva con este enlace:",
-      link,
+      `Si no la recuerdas, elige una nueva: ${link}`,
       "",
-      "El enlace vence en 30 minutos y sirve una sola vez. Si no fuiste tú, no hace falta que hagas nada: tu cuenta sigue igual."
+      "El enlace vence en 30 minutos.",
+      "Si no intentaste crear una cuenta, ignora este correo. Tu cuenta no cambia."
     ].join("\n"),
     html: plantilla({
       titulo: "Ya tienes una cuenta",
-      parrafos: ["Alguien intentó crear una cuenta de FlowTracker con este correo, pero ya tienes una cuenta con él. Si fuiste tú, entra con tu contraseña, o elige una nueva si no la recuerdas."],
+      parrafos: ["Entra con tu contraseña o elige una nueva. El enlace vence en 30 minutos."],
       boton: { texto: "Elegir una contraseña nueva", href: link },
-      nota: "El enlace vence en 30 minutos y sirve una sola vez. Si no fuiste tú, no hace falta que hagas nada: tu cuenta sigue igual."
+      nota: "Si no intentaste crear una cuenta, ignora este correo. Tu cuenta no cambia."
     })
   });
 }
