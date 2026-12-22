@@ -27,7 +27,8 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     (propuesto: cuenta con correo y contraseña, documentos legibles en el servidor,
     reposición por correo), **`0012-buzon-de-atajos`** (propuesto: los atajos del iPhone
     dejan gastos en un buzón de la cuenta y la persona los anota en Inicio › Por revisar;
-    guía en `docs/atajos-ios.md`); `docs/execution-plan-v3.md`,
+    guía en `docs/atajos-ios.md`), **`0013-acuerdos-por-deuda-vencida`** (atrasos que ya venían
+    vencidos y acuerdos con el banco como `Loan.agreement` por etapas); `docs/execution-plan-v3.md`,
     `docs/redesign-note-accountant-validated-v2.md`.
 - **v3 data rebuild — shipped on branch `feat/v3-data-foundation` (Phases A–F).** The UI now
   runs on a single clean data layer (`useSyncExternalStore`); the legacy `src/types.ts` +

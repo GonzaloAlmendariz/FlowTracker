@@ -10,7 +10,7 @@ import { groupAmount, type PlanGroup } from "./groupPlan";
 import { formatMoney, type Minor } from "./money";
 import type { ProfileDocument, RecurringRule } from "./model";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { convertMinor, isLive, isUndatedRule, loanDuesInRange, overdueInstallments, recurringRuleCurrency, skippedBy } from "./selectors";
+import { convertMinor, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, overdueInstallments, recurringRuleCurrency, skippedBy } from "./selectors";
 
 export interface UpcomingFixedItem {
   id: string;
@@ -104,7 +104,7 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
       // Lo vencido se paga en el ciclo en curso.
       const lateMinor = isWithinRange(today, range) ? overdueInstallments(doc, loan.id, today)?.amountMinor ?? 0 : 0;
       const dueMinor = loanDuesInRange(doc, loan.id, range, today) + lateMinor;
-      if (dueMinor > 0) fixedItems.push({ id: `loan:${loan.id}`, label: `Cuota ${loan.name}`, ...stated(dueMinor, loan.currency, 1) });
+      if (dueMinor > 0) fixedItems.push({ id: `loan:${loan.id}`, label: loanDueLabel(loan), ...stated(dueMinor, loan.currency, 1) });
     }
     /* El sueldo del ciclo: el que manda entre los que de verdad caen en él. Al
        cambiar de trabajo, cada mes lleva el suyo. */

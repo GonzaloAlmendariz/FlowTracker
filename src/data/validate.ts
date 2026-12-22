@@ -215,12 +215,18 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
     if (input.from.kind === "loan" && (input.from.profileId == null || input.from.profileId === doc.profileId)) {
       const loan = (doc.loans ?? []).find((item) => item.id === input.from.id);
       const toOwnAccount = input.to.kind === "account" && (input.to.profileId == null || input.to.profileId === doc.profileId);
-      if (!toOwnAccount) errors.push("El dinero de un préstamo solo puede entrar a una cuenta tuya.");
+      /* Un acuerdo toma la deuda de una tarjeta: baja allá y queda aquí, sin
+         pasar por ninguna cuenta. El tope es la deuda de la tarjeta, abajo. */
+      const takesCard = loan?.agreement != null && input.to.kind === "card" && (input.to.profileId == null || input.to.profileId === doc.profileId);
+      if (takesCard) {
+        if (ledgerCurrency(doc, input.to) !== loan.currency) errors.push("El acuerdo y la deuda de la tarjeta deben estar en la misma moneda.");
+      } else if (loan?.agreement) errors.push("Un acuerdo con el banco no entrega dinero a una cuenta.");
+      else if (!toOwnAccount) errors.push("El dinero de un préstamo solo puede entrar a una cuenta tuya.");
       const otherDisbursement = doc.movements.some((movement) => movement.id !== context.movementId && movement.deletedAt == null
         && movement.kind === "transfer" && movement.from.kind === "loan" && movement.from.id === input.from.id
         && (movement.from.profileId == null || movement.from.profileId === doc.profileId));
-      if (otherDisbursement) errors.push("Este préstamo ya tiene registrado dónde entró su dinero.");
-      if (loan && compareISO(input.date, loan.openingAsOf) >= 0 && input.amountMinor > loan.openingBalanceMinor) {
+      if (!takesCard && otherDisbursement) errors.push("Este préstamo ya tiene registrado dónde entró su dinero.");
+      if (loan && !takesCard && compareISO(input.date, loan.openingAsOf) >= 0 && input.amountMinor > loan.openingBalanceMinor) {
         errors.push("Lo que recibiste no puede ser más de lo que debes por el préstamo.");
       }
     }

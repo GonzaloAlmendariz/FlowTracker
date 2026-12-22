@@ -19,12 +19,13 @@ function Thumb({ voucher, onOpen, onRemove }: { voucher: Voucher; onOpen: () => 
   );
 }
 
-export function AttachmentField({ profileId, movementId, pending, onPendingChange }: {
+export function AttachmentField({ profileId, movementId, pending, onPendingChange, label = "Voucher" }: {
   profileId: string;
   /** Presente al editar: los archivos se guardan de inmediato. */
   movementId?: string;
   pending: File[];
   onPendingChange: (files: File[]) => void;
+  label?: string;
 }) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -69,7 +70,7 @@ export function AttachmentField({ profileId, movementId, pending, onPendingChang
       onDragOver={(event) => { if ([...event.dataTransfer.types].includes("Files")) { event.preventDefault(); setEncima(true); } }}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setEncima(false); }}
       onDrop={(event) => { event.preventDefault(); setEncima(false); void onFiles(event.dataTransfer.files); }}>
-      <span id={`${inputId}-label`}>Voucher <small>opcional, solo en este aparato</small></span>
+      <span id={`${inputId}-label`}>{label} <small>opcional, solo en este aparato</small></span>
       <ul className="attachment-list" aria-labelledby={`${inputId}-label`}>
         {vouchers.map((voucher, i) => <Thumb key={voucher.id} voucher={voucher} onOpen={() => setViendo(i)}
           onRemove={() => { if (i < saved.length) void removeAttachment(voucher.id); else onPendingChange(pending.filter((_, n) => n !== i - saved.length)); }} />)}

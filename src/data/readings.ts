@@ -244,6 +244,8 @@ export interface UpcomingPayment {
   overdue: boolean;
   /** Estados o cuotas vencidos que junta esta fila. */
   count?: number;
+  /** Un acuerdo con el banco: no todos sus pagos son cuotas. */
+  agreement?: boolean;
   /** Los montos en otras monedas del MISMO estado de cuenta (misma tarjeta, mismo
    *  día), cuando la lista se junta con `juntarMonedasDeTarjeta`. */
   otrasMonedas?: Array<{ amountMinor: Minor; currency: string }>;
@@ -325,10 +327,10 @@ const computeUpcomingPayments = (doc: ProfileDocument, today = todayISO(), days 
       out.push({
         id: `prestamo:${loan.id}:${reading.overdue.dueOn}`, kind: "prestamo", sourceId: loan.id,
         label: loan.name, date: reading.overdue.dueOn, amountMinor: reading.overdue.amountMinor, count: reading.overdue.installments,
-        currency: loan.currency, daysAway: daysBetween(today, reading.overdue.dueOn), overdue: true
+        currency: loan.currency, daysAway: daysBetween(today, reading.overdue.dueOn), overdue: true, ...(loan.agreement ? { agreement: true } : {})
       });
     }
-    const pendingMinor = reading ? Math.min(reading.installmentMinor, reading.balanceMinor - (reading.overdue?.amountMinor ?? 0)) : 0;
+    const pendingMinor = reading ? reading.nextDueMinor ?? Math.min(reading.installmentMinor, reading.balanceMinor - (reading.overdue?.amountMinor ?? 0)) : 0;
     if (!reading?.nextDueDate || pendingMinor <= 0 || !inHorizon(reading.nextDueDate)) continue;
     out.push({
       id: `prestamo:${loan.id}:${reading.nextDueDate}`, kind: "prestamo", sourceId: loan.id,
