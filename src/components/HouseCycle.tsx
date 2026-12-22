@@ -15,6 +15,7 @@ import { useCallback, useId, useState, type CSSProperties } from "react";
 import type { ProfileDocument, Split } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel, financialMonthLabel, monthLabelLong } from "../data/format";
+import { figureLabel } from "../data/figures";
 import { financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import { gastosRepetidos } from "../data/gastoRepetido";
 import { HouseDuplicates } from "./HouseDuplicates";
@@ -94,7 +95,7 @@ export function CycleTimeline({ startDate, endDate, today, days, events, label }
         <span className="cycle-timeline-rail" />
         {(now > 6 || today > endDate) && <span className="cycle-timeline-done" style={{ width: `${today > endDate ? 100 : now}%` }} />}
         {inside && <span className="cycle-timeline-event is-today" style={{ left: `${now}%` }}><b>Hoy</b><i /></span>}
-        {clusters.map(({ events: group, at }) => {
+        {clusters.map(({ events: group, at }, index) => {
           const first = group[0];
           const lastDay = Number(group.at(-1)!.date.slice(8, 10));
           const firstDay = Number(first.date.slice(8, 10));
@@ -103,17 +104,20 @@ export function CycleTimeline({ startDate, endDate, today, days, events, label }
           const style = group.find((event) => event.tone === "person")?.style ?? first.style;
           // Junto a «Hoy» el número no cabe: la marca de hoy ya dice dónde está.
           const nearToday = inside && Math.abs(at - now) < 7;
+          /* Los dibujos no se repiten, y con otra marca pegada cabe uno solo. */
+          const vecina = Math.min(at - (clusters[index - 1]?.at ?? -100), (clusters[index + 1]?.at ?? 200) - at) < 14;
+          const glyphs = [...new Set(group.map((event) => event.glyph ?? "•"))].slice(0, vecina ? 1 : 3);
           return (
             <span key={first.key} className={`cycle-timeline-event ${done ? "is-done" : ""}`.trim()} data-tone={tone} style={{ left: `${at}%`, ...style }}>
               <b>{nearToday ? "\u00a0" : firstDay === lastDay ? firstDay : `${firstDay}–${lastDay}`}</b>
               <i>{done && <CheckIcon />}</i>
-              <em>{group.map((event) => event.glyph ?? "•").join("")}</em>
+              <em>{glyphs.join("")}</em>
             </span>
           );
         })}
         {/* El número del cierre calla si «Hoy» o una fecha le caen encima: un
             pago el último día ponía «24» sobre «24». */}
-        {!(inside && now > 92) && !clusters.some(({ at }) => at > 93) && <span className="cycle-timeline-event is-end" style={{ left: "100%" }}><b>{endDay}</b><i /></span>}
+        {!(inside && now > 92) && !clusters.some(({ at }) => at > 88) && <span className="cycle-timeline-event is-end" style={{ left: "100%" }}><b>{endDay}</b><i /></span>}
       </div>
     </figure>
   );
@@ -265,7 +269,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
   );
 }
 
-/* Lo que pone cada uno (Gonzalo, 2026-12-12: «el porcentaje de aporte de cada
+/* Aportes (Gonzalo, 2026-12-12: «el porcentaje de aporte de cada
  * uno»). Era tres tarjetas —cuánto puso, cuánto le toca y cuánto le falta— con
  * las mismas dos personas en cada una; ahora es una fila por persona. Lo puesto
  * es lo depositado más lo que pagó de su bolsillo para la casa. */
@@ -446,7 +450,7 @@ function PartidaDetail({ doc, partida, view, members, onAdd, color }: { doc: Pro
         </ul>
       )}
       {transactions.length > 0
-        ? <TransactionList transactions={transactions} people={peopleOf(members)} categories={categories} showDate />
+        ? <TransactionList transactions={transactions} people={peopleOf(members)} categories={categories} showDate={partida.kind === "bolsa" || transactions.length > 1} />
         : <p className="house-quiet partida-detail-empty">Sin gastos en el ciclo</p>}
       {/* Quién pagó, dicho con palabras: la cara sola, suelta bajo la lista,
           no se entendía (Gonzalo, 2026-12-12). */}
@@ -798,14 +802,9 @@ function HouseCuotas({ doc, cuotas, members, currency, openable, onOpen }: { doc
         </ul>
         </section>
       ) : (
-        <p className="house-quiet">Sin cuotas en los próximos {cuotas.length} ciclos</p>
+        <section className="house-card house-section" aria-label="Cuotas por ciclo"><header className="house-section-head"><h2>Cuotas por ciclo</h2><button type="button" className="button-secondary house-cap" onClick={() => setCapOpen(true)} aria-haspopup="dialog">{cap != null ? `Tope ${m(cap)}` : "Añadir tope"}</button></header><p className="house-quiet">Sin cuotas en los próximos {cuotas.length} ciclos</p></section>
       )}
 
-      {!any && <button type="button" className="house-card house-row" onClick={() => setCapOpen(true)} aria-haspopup="dialog">
-        <span className="house-glyph" aria-hidden="true"><KindIcon kind="cuota" /></span>
-        <span className="house-row-name">Tope de cuotas</span>
-        <span className="house-row-figure"><strong>{cap != null ? m(cap) : "Sin tope"}</strong></span>
-      </button>}
       <DetailSheet open={capOpen} title="Tope de cuotas" onClose={() => setCapOpen(false)}>
         <CapForm cap={cap} currency={currency} onDone={() => setCapOpen(false)} />
       </DetailSheet>
@@ -924,7 +923,7 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
         </section>
       )}
 
-      {view.members.some((row) => row.dueOn) && (
+      {view.members.some((row) => row.dueOn && row.nextCreditMinor !== 0) && (
         <section className="house-card house-section" aria-label="Descuento del próximo depósito">
           <header className="house-section-head"><h2>Descuento del próximo depósito</h2></header>
           <ul className="house-list">
@@ -1159,7 +1158,7 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
             <span className="house-bar is-thick"><i style={{ width: `${pct(outMinor, scale)}%`, background: "var(--color-data-outflow)" }} /></span>
             <b>{m(outMinor)}</b>
           </span>
-          <span className={`house-account-net ${inMinor - outMinor >= 0 ? "is-in" : "is-out"}`}><span>Neto</span><b>{inMinor - outMinor >= 0 ? "+" : "−"}{m(Math.abs(inMinor - outMinor))}</b></span>
+          <span className={`house-account-net ${inMinor - outMinor >= 0 ? "is-in" : "is-out"}`}><span>{figureLabel("diferencia")}</span><b>{inMinor === outMinor ? "" : inMinor > outMinor ? "+" : "−"}{m(Math.abs(inMinor - outMinor))}</b></span>
           {expected > 0 && <span className="house-legend"><span><i className="is-due" />Aportes por entrar {m(expected)}</span></span>}
         </div>
         <div className="house-actions">
@@ -1294,7 +1293,7 @@ function MonthCard({ view, partidas, cycleName }: { view: HouseCycle; partidas: 
     : byKind;
   const inside = view.today >= view.range.startDate && view.today <= view.range.endDate;
   return (
-    <section className="house-card house-mes" aria-label={`La casa gastó ${m(spent)} de ${m(need)} en ${cycleName}`}>
+    <section className="house-card house-mes" aria-label={`Gasto de la casa: ${m(spent)} de ${m(need)} en ${cycleName}`}>
       <header className="house-section-head">
         <h2>Gasto de {cycleName}</h2>
         {inside && <span className="house-chip">Día {view.day} de {view.days}</span>}
@@ -1401,6 +1400,8 @@ function HouseSpendChart({ doc, view, partidas, colorOf }: { doc: ProfileDocumen
     else out.push({ index: due.index, amount: due.amount, top: tope, color: due.color });
     return out;
   }, []);
+  /* Con muchos pagos seguidos los rótulos se pisan: ya están en la lista de al lado. */
+  const rotulos = marcas.length <= 3 && marcas.every((marca, n) => n === 0 || x(marca.index) - x(marcas[n - 1].index) > 30);
   const dates = [0, 7, 14, 21, days].filter((i, n, all) => i <= days && all.indexOf(i) === n);
   const label = (i: number) => dayMonthLabel(new Date(Date.parse(`${start}T12:00:00`) + i * 86400000).toISOString().slice(0, 10));
 
@@ -1435,7 +1436,7 @@ function HouseSpendChart({ doc, view, partidas, colorOf }: { doc: ProfileDocumen
         {marcas.map((marca) => (
           <g key={marca.index}>
             <circle cx={x(marca.index)} cy={y(marca.top)} r={5} fill="var(--color-surface-paper)" stroke={marca.color} strokeWidth={2.4} />
-            <text x={x(marca.index) - 8} y={y(marca.top) + 4} textAnchor="end" className="personal-chart-drop house-spend-due">{k(marca.amount)}</text>
+            {rotulos && <text x={x(marca.index) - 8} y={y(marca.top) + 4} textAnchor="end" className="personal-chart-drop house-spend-due">{k(marca.amount)}</text>}
           </g>
         ))}
         <circle cx={x(todayIndex)} cy={y(acc)} r={4.5} fill="var(--color-data-housing)" stroke="var(--color-surface-paper)" strokeWidth={2} />

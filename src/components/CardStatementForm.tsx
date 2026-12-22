@@ -166,7 +166,7 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
       </div>
 
       {compared.length > 0 && (
-        <section className="hoja-bloque bank-check" aria-label="Comparación con lo que calcula la app" role="status">
+        <section className="hoja-bloque bank-check" aria-label="Comparación con la app" role="status">
           {compared.map((lane) => {
             const app = Math.max(0, lane.computedMinor!), bank = lane.totalMinor!, gap = lane.gapMinor;
             return (
@@ -182,12 +182,12 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
           })}
           {over.length > 0 && <div className="field">
             <span>Registrar la diferencia en</span>
-            <Select value={categoryId} onChange={setCategoryId} ariaLabel="Qué fue la diferencia" options={[...categoryOptions(doc), { value: NOTHING, label: "No registrarla todavía" }]} />
+            <Select value={categoryId} onChange={setCategoryId} ariaLabel="Motivo de la diferencia" options={[...categoryOptions(doc), { value: NOTHING, label: "No registrarla todavía" }]} />
             <p className="bank-check-note">{categoryId
-              ? "Suelen ser intereses, comisiones o seguros. Si fue una compra sin anotar, elige su categoría. Queda como gasto de la tarjeta en la fecha del cierre."
+              ? "Se registra como gasto de la tarjeta con la fecha del cierre. Suele ser intereses, comisiones o seguros."
               : "La app sigue mostrando su propio cálculo."}</p>
           </div>}
-          {under.length > 0 && <p className="bank-check-note">Puede faltar anotar un pago o una devolución. Lo que tienes registrado no cambia.</p>}
+          {under.length > 0 && <p className="bank-check-note">Puede faltar un pago o una devolución. Tus registros no cambian.</p>}
         </section>
       )}
 

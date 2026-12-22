@@ -155,7 +155,7 @@ button.movement-breakdown-row { cursor: pointer; }
 .movement-breakdown-row > small { color: var(--color-ink-muted); font-size: var(--text-foot); font-variant-numeric: tabular-nums; text-align: right; }
 .movement-breakdown-row.is-rest { color: var(--color-ink-muted); }
 .movement-breakdown-row[aria-pressed="true"] > span { font-weight: 650; }
-@media (hover: hover) { button.movement-breakdown-row:hover > span { text-decoration: underline; text-underline-offset: 3px; } }
+@media (hover: hover) { button.movement-breakdown-row:hover > span { color: var(--color-ink-primary); } }
 @media (min-width: 1180px) {
   .movement-breakdown + .movement-aside-hint { padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); font-size: var(--text-foot); }
 }

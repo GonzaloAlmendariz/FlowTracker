@@ -41,6 +41,9 @@ manda la identidad y la guía se corrige.
   confirma el borrado va relleno en rojo.
 - Planos: sin degradado, sin brillo interior y sin sombras que inventen relieve.
   Al pasar el puntero cambia el tono, el botón no se levanta.
+- Un botón se ve como botón. Ninguna acción es texto subrayado ni texto suelto
+  con forma de enlace: usa el botón secundario del kit (Gonzalo, 2026-12-22: "no
+  usamos botones tipo enlace").
 - Separados: entre botones va el espacio de la escala, nunca pegados ni
   montados uno sobre otro.
 - El texto dice qué pasa, con verbo y objeto: "Registrar entrada", "Agregar
@@ -85,6 +88,9 @@ manda la identidad y la guía se corrige.
 
 - Retícula de 4 y la escala de espacios de la app.
 - Los elementos del mismo tipo tienen el mismo tamaño; lo que es par se ve par.
+- Las tarjetas de una misma fila empiezan y terminan a la misma altura. Si una
+  tiene más contenido, se desplaza por dentro o abre el detalle; no estira ni
+  deja huecos.
 - Nada se corta, se sale ni se monta, en escritorio y en teléfono. Que el texto
   quepa no basta: tampoco puede pisar al vecino.
 - Radios por nivel. Las cajas del mismo nivel llevan el mismo radio, sacado de
@@ -113,6 +119,9 @@ manda la identidad y la guía se corrige.
   pagos". Nada de frases de folleto.
 - La interfaz no explica lo que ya muestra. Una línea de ayuda va solo cuando
   un control tiene una consecuencia que no se ve.
+- Un rótulo de campo es el nombre del dato, como en el estado del banco:
+  "Primera cuota", no "La primera se paga"; "Monto devuelto", no "Cuánto te
+  devolvieron". Nada de frases que suenen a texto de IA.
 - Sin punto medio ni raya como separador en títulos y rótulos.
 
 ## 9. Cómo se revisa
