@@ -2735,8 +2735,22 @@ export class FlowStore {
     let next: ProfileDocument = { ...doc, loans: [...(doc.loans ?? []), loan] };
     if (!input.cardIds?.length) return this.reject("Elige la tarjeta que entra en el acuerdo.");
     for (const cardId of input.cardIds) {
-      // Lo que se debía ese día; un pago posterior ya lo bajó.
-      const amountMinor = Math.min(cardDebt(doc, cardId, stage.on, input.currency), cardDebt(doc, cardId, undefined, input.currency));
+      const card = doc.creditCards.find((item) => item.id === cardId && item.deletedAt == null);
+      if (!card) return this.reject("Elige la tarjeta que entra en el acuerdo.");
+      // Un ajuste de deuda posterior ya resume ese día: el traspaso no bajaría nada y la deuda quedaría en los dos lados.
+      const adjusted = checkpointAt(card.checkpoints);
+      if (adjusted && compareISO(stage.on, adjusted.date) < 0) {
+        return this.reject(`Ajustaste la deuda de ${card.name} el ${dayMonthLabel(adjusted.date)}. La fecha del acuerdo debe ser desde ese día.`);
+      }
+      // Lo pagado o devuelto después bajó la tarjeta, no el acuerdo: esa parte se debería otra vez.
+      const later = doc.movements.filter((m) => m.deletedAt == null && compareISO(m.date, stage.on) > 0
+        && (m.kind === "transfer" ? m.to.kind === "card" && m.to.id === cardId && (m.to.currency ?? card.currency) === input.currency
+          : m.kind === "expense" && m.refundOf != null && m.cardId === cardId && (m.cardCurrency ?? card.currency) === input.currency))
+        .sort((a, b) => compareISO(b.date, a.date))[0];
+      if (later) {
+        return this.reject(`${card.name} tiene ${later.kind === "transfer" ? "un pago" : "una devolución"} del ${dayMonthLabel(later.date)}. La fecha del acuerdo debe ser desde ese día.`);
+      }
+      const amountMinor = cardDebt(doc, cardId, stage.on, input.currency);
       if (amountMinor <= 0) return this.reject("La tarjeta no tenía deuda en la fecha del acuerdo.");
       const move: MovementInput = { kind: "transfer", amountMinor, date: stage.on, note: loan.name, from: { kind: "loan", id: loan.id }, to: { kind: "card", id: cardId, currency: input.currency } };
       const check = validateMovement(move, next);

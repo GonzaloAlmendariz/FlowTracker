@@ -31,6 +31,8 @@ Todos los campos son opcionales: `SCHEMA_VERSION` sigue en 3 y no hay migración
 
 - Un aparato con una versión anterior rechaza un libro que tenga un acuerdo, porque no conoce la
   transferencia préstamo → tarjeta. Los dos aparatos tienen que estar actualizados.
+- La fecha del acuerdo no puede ser anterior al último «Ajustar deuda a hoy» de la tarjeta ni a un pago o
+  devolución posterior: la deuda se contaría dos veces.
 - Entra toda la deuda de la tarjeta en esa moneda, no una parte.
 - Los documentos adjuntos quedan sólo en el aparato, como los vouchers.
 - Se registra la constancia de no adeudo, pero no hay aviso si el acreedor se demora.

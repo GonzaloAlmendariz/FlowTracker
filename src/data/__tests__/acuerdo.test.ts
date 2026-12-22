@@ -105,6 +105,48 @@ describe("acuerdo en cuotas", () => {
   });
 });
 
+describe("acuerdo con fecha pasada", () => {
+  it("no entra antes del último ajuste de deuda: la contaría dos veces", () => {
+    const { store, doc, visa, acordar } = conDeuda();
+    const ajuste = addDays(HOY, -10);
+    expect(store.retakeFrom({ date: ajuste, cards: [{ id: visa, debtMinorByCurrency: { PEN: 400_000 } }] })).toBe(true);
+    const patrimonio = netWorthByCurrency(doc()).PEN!;
+    expect(acordar(cuotas(addDays(ajuste, -1), 40_000, 10))).toBe(false);
+    expect(store.getSnapshot().notice?.message).toContain("Ajustaste la deuda de Visa");
+    expect(netWorthByCurrency(doc()).PEN).toBe(patrimonio);
+    expect(acordar(cuotas(ajuste, 40_000, 10))).toBe(true);
+    expect(cardDebt(doc(), visa, undefined, "PEN")).toBe(0);
+    expect(netWorthByCurrency(doc()).PEN).toBe(patrimonio);
+  });
+
+  it("no entra si la tarjeta tiene pagos posteriores: dejarían de bajar la deuda", () => {
+    const { store, doc, visa, accountId, acordar } = conDeuda();
+    const pago = addDays(HOY, -10);
+    expect(store.addMovement({ kind: "transfer", amountMinor: 100_000, date: pago, from: { kind: "account", id: accountId }, to: { kind: "card", id: visa, currency: "PEN" } })).toBe(true);
+    const patrimonio = netWorthByCurrency(doc()).PEN!;
+    expect(acordar(cuotas(addDays(pago, -1), 40_000, 10))).toBe(false);
+    expect(store.getSnapshot().notice?.message).toContain("Visa tiene un pago del");
+    expect(acordar(cuotas(pago, 30_000, 10, 300_000))).toBe(true);
+    expect(netWorthByCurrency(doc()).PEN).toBe(patrimonio);
+  });
+
+  it("tampoco con una devolución posterior; una compra posterior queda en la tarjeta", () => {
+    const { store, doc, visa, acordar } = conDeuda();
+    const compra = doc().movements.find((m) => m.kind === "expense")!;
+    const categoryId = doc().categories.find((c) => c.deletedAt == null)!.id;
+    const nuevo = { kind: "expense" as const, amountMinor: 5_000, date: addDays(HOY, -5), paymentMethod: "credit" as const, cardId: visa, cardCurrency: "PEN", categoryId, behavior: "flexible" as const };
+    expect(store.addMovement(nuevo)).toBe(true);
+    const patrimonio = netWorthByCurrency(doc()).PEN!;
+    expect(acordar(cuotas(addDays(HOY, -10), 40_000, 10))).toBe(true);
+    expect(cardDebt(doc(), visa, undefined, "PEN")).toBe(5_000);
+    expect(netWorthByCurrency(doc()).PEN).toBe(patrimonio);
+    expect(store.voidAgreement(doc().loans!.find((item) => item.deletedAt == null)!.id)).toBe(true);
+    expect(store.addMovement({ ...nuevo, refundOf: compra.id })).toBe(true);
+    expect(acordar(cuotas(addDays(HOY, -10), 40_000, 10))).toBe(false);
+    expect(store.getSnapshot().notice?.message).toContain("Visa tiene una devolución del");
+  });
+});
+
 describe("pago único con descuento", () => {
   it("reconoce el descuento al completar el pago, no al firmar", () => {
     const { doc, accountId, acordar, loan, pagar } = conDeuda();
