@@ -33,7 +33,7 @@ describe("gastos que parecen repetidos", () => {
   it("sin pares no ocupa sitio, y con uno pregunta sin afirmar", () => {
     expect(renderToStaticMarkup(<HouseDuplicates doc={doc} pares={[]} members={[]} />)).toBe("");
     const html = renderToStaticMarkup(<HouseDuplicates doc={doc} pares={[{ primero: gasto("a", "g"), segundo: gasto("b", "r") }]} members={[]} />);
-    expect(html).toContain("¿Es el mismo gasto?");
+    expect(html).toContain("Posible gasto duplicado");
     expect(html).toContain("Wong");
     expect(html).toMatch(/S\/\s?84\.50/);
   });

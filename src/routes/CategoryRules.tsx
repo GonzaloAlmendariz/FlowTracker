@@ -70,7 +70,7 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
           </div>
         </PanelHeading>
         <div className="panel-body">
-          <p className="household-empty">Si la descripción contiene el texto, la categoría se pone sola al registrar. Sin distinguir mayúsculas ni tildes; si dos reglas coinciden, gana la más larga.</p>
+          <p className="household-empty">Asignan la categoría según la descripción</p>
           {adding && (
             <div id={`${formId}-form`} className="category-rule-form">
               <div className="scope-chips" role="radiogroup" aria-label="Para qué movimientos">
@@ -114,7 +114,7 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
                 );
               })}
             </ul>
-          ) : !adding && <p className="home-task-note">Aún no hay reglas. Por ejemplo: «tambo» → Comida, «uber» → Transporte.</p>}
+          ) : !adding && <p className="home-task-note">Sin reglas</p>}
         </div>
       </DomainPanel>
     </div>

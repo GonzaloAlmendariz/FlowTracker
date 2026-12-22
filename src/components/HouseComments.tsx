@@ -81,7 +81,7 @@ export function CommentThread({ movementId, comments }: { movementId: string; co
     <section className="house-comments" aria-label="Comentarios">
       <h3 className="house-comments-title">Comentarios</h3>
       {list.length === 0
-        ? <p className="house-comments-empty">Nadie ha comentado este gasto.</p>
+        ? <p className="house-comments-empty">Sin comentarios</p>
         : (
           <ol className="house-comments-list">
             {list.map((comment) => {

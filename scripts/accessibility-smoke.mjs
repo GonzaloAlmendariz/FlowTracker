@@ -440,7 +440,7 @@ const guardarHoja = () => page.getByRole("dialog").last().getByRole("button", { 
 // El panel lateral vive montado como `role="dialog"` bajo aria-hidden: no cuenta.
 const sinHojas = () => page.waitForFunction(() => [...document.querySelectorAll('[role="dialog"]')].every((node) => node.closest('[aria-hidden="true"]')), null, { timeout: 4000 }).catch(() => {});
 const cerrarHoja = async () => { await page.keyboard.press("Escape"); await sinHojas(); };
-await page.getByRole("button", { name: "+ Nuevo grupo" }).click();
+await page.getByRole("button", { name: "Nuevo grupo" }).click();
 await guardarHoja();
 await recordInvalidFocus("group-create-validation", page.getByPlaceholder("Ej. Disfrutar"), "Escribe un nombre para el grupo");
 await cerrarHoja();
@@ -461,7 +461,7 @@ await guardarHoja();
 await recordInvalidFocus("category-edit-validation", categoryEditName, "Escribe un nombre para la categoría");
 await cerrarHoja();
 // Un grupo nuevo, vacío, para probar el retiro sin tocar los de la demo.
-await page.getByRole("button", { name: "+ Nuevo grupo" }).click();
+await page.getByRole("button", { name: "Nuevo grupo" }).click();
 await page.getByPlaceholder("Ej. Disfrutar").fill("Grupo temporal QA");
 await guardarHoja();
 await sinHojas();
@@ -821,7 +821,7 @@ const mobileRouteOrigin = await mobilePage.evaluate(() => ({
 }));
 record("desktop-route-origin", mobileRouteOrigin.scrollY === 0 && mobileRouteOrigin.routeScrollTop === 0 && mobileRouteOrigin.introTop >= mobileRouteOrigin.topbarBottom, mobileRouteOrigin);
 await mobilePage.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
-await mobilePage.getByRole("button", { name: "+ Nuevo grupo" }).click();
+await mobilePage.getByRole("button", { name: "Nuevo grupo" }).click();
 const emojiTrigger = mobilePage.getByRole("button", { name: "Elegir emoji" });
 await emojiTrigger.click();
 await mobilePage.waitForFunction(() => document.activeElement?.classList.contains("emoji-cell"));
