@@ -855,7 +855,7 @@ export const previewPrepaidPlans = (doc: ProfileDocument, cardId: string, lane: 
 /** Lo pagado DESPUÉS de un cierre: es lo que el banco cuenta para ese estado.
  *  Cuenta los pagos reales aunque un punto de partida posterior ya los resuma:
  *  ajustar la deuda no deshace haber pagado el mínimo. */
-const paidSinceClose = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today: string): Minor =>
+export const paidSinceClose = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today: string): Minor =>
   liveMovements(doc).reduce((sum, m) => m.kind === "transfer" && legIs(m.to, "card", card.id, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, closeISO) > 0 && compareISO(m.date, today) <= 0
     ? sum + (m.amountToMinor ?? m.amountMinor) : sum, 0);
 
