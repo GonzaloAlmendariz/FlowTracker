@@ -10,6 +10,8 @@ import { cardViews } from "../views";
 import { cardDuesInCycle } from "../cardDues";
 import { reminderMessage } from "../../lib/dueReminder";
 import { CardStatementForm } from "../../components/CardStatementForm";
+import { PartialPaymentNotice, BankStatementSection } from "../../components/BankStatement";
+import { feesCategoryId } from "../../components/CardStatementForm";
 import { CardPayForm } from "../../components/CardPayForm";
 import { ref } from "../../data/__tests__/helpers";
 
@@ -164,7 +166,34 @@ describe("la fecha y el pago de más", () => {
   });
   it("el formulario pide los tres datos del papel, por moneda", () => {
     const html = renderToStaticMarkup(<CardStatementForm doc={doc(preparado())} card={cardViews(doc(preparado()))[0]!} onDone={() => {}} />);
-    for (const text of ["Pago total del mes · PEN", "Pago mínimo · USD", "Último día de pago", "La app calcula", "Guardar estado"]) expect(html).toContain(text);
+    for (const text of ["Pago total en soles", "Pago mínimo en dólares", "Último día de pago", "La app calcula", "Guardar estado"]) expect(html).toContain(text);
     expect(html).not.toContain("type=\"checkbox\"");
+  });
+});
+
+describe("lo que se lee después", () => {
+  const aviso = (s: FlowStore, today: string) => renderToStaticMarkup(<PartialPaymentNotice doc={doc(s)} card={cardViews(doc(s), today)[0]!} today={today} onNote={() => {}} />);
+  it("el aviso de pago parcial pide el estado, y con el mínimo anotado dice cuánto falta", () => {
+    const s = preparado(20, 15);
+    pagar(s, 5_000, "2026-12-14");
+    expect(aviso(s, "2026-12-18")).toContain("Anotar estado del banco");
+    expect(aviso(s, "2026-12-18")).not.toContain("dic..");
+    s.saveCardStatement("visa", { closeOn: "2026-11-20", totalMinorByCurrency: { PEN: 100_000 } });
+    expect(aviso(s, "2026-12-18")).toContain("Anotar pago mínimo");
+    s.saveCardStatement("visa", { closeOn: "2026-11-20", totalMinorByCurrency: { PEN: 100_000 }, minimumMinorByCurrency: { PEN: 9_000 } });
+    expect(aviso(s, "2026-12-18")).toContain("40.00");
+    expect(aviso(s, "2026-12-18")).not.toContain("<button");
+    pagar(s, 4_000, "2026-12-15");
+    expect(aviso(s, "2026-12-18")).toBe("");
+  });
+  it("lo anotado muestra lo pagado, el mínimo y la diferencia registrada", () => {
+    const s = preparado();
+    anotar(s); pagar(s, 9_000, "2026-12-18");
+    const html = renderToStaticMarkup(<BankStatementSection doc={doc(s)} card={cardViews(doc(s))[0]!} today="2026-12-20" />);
+    for (const text of ["Mínimo cubierto", "Pagaste", "Vence en 16 días", "Diferencia registrada", "Deudas y comisiones"]) expect(html).toContain(text);
+  });
+  it("sin categoría de comisiones propone Otros, no la primera de la lista", () => {
+    const base = doc(preparado());
+    expect(feesCategoryId({ ...base, categories: base.categories.filter((category) => category.id !== "fees") })).toBe("other");
   });
 });

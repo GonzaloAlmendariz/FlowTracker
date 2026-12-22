@@ -1,0 +1,109 @@
+/* Anotar el estado del banco y leerlo después (PR 51; Gonzalo, 2026-12-22:
+ * «un refuerzo estético profundo»).
+ *
+ * Va después de 29-deudas.css: usa sus piezas de hoja (hoja-monto, hoja-efecto,
+ * hoja-pie). Lo propio es el papel —los datos que se copian como renglones de
+ * una sola superficie— y la barra que compara al banco con la app: lo que
+ * coincide en azul petróleo, la diferencia en ámbar o rayada. Solo tokens. */
+
+/* 1. La hoja -------------------------------------------------------------- */
+.bank-period { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--kit-touch-target); }
+.bank-period > span { flex: none; color: var(--color-ink-muted); font-size: var(--text-note); }
+.bank-period > strong { font-size: var(--text-body); font-weight: var(--weight-strong, 590); }
+.bank-period .scope-chip { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bank-period .scope-chip svg { flex: none; }
+
+.bank-paper {
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--hoja-superficie);
+  box-shadow: var(--hoja-filo);
+}
+.bank-total-name { font-size: var(--text-note); color: var(--color-ink-muted); }
+.bank-total > small { color: var(--color-ink-muted); font-size: var(--text-foot); font-variant-numeric: tabular-nums; }
+.bank-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-4); }
+/* Los renglones se separan con una línea que empieza donde empieza el texto. */
+.bank-row::after { content: ""; position: absolute; inset: auto 0 0 var(--space-4); height: 1px; background: var(--color-line-subtle); }
+.bank-paper > .bank-row:last-child::after { content: none; }
+.bank-row-label { display: grid; gap: 2px; min-width: 0; font-size: var(--text-body); color: var(--color-ink-primary); }
+.bank-row-label small { color: var(--color-ink-muted); font-size: var(--text-foot); font-variant-numeric: tabular-nums; }
+.bank-row-label small.is-wrong { color: var(--tone-bad-ink, var(--data-alert)); }
+
+.bank-amount { flex: 1 1 0; display: flex; align-items: baseline; justify-content: flex-end; gap: var(--space-1); min-width: 0; }
+.bank-amount b { color: var(--color-ink-muted); font-size: var(--text-note); font-weight: 500; }
+:root .bank-form .bank-amount input:not(#x) {
+  width: 100%; min-width: 0; min-height: 40px; padding: 0;
+  border: 0; border-radius: 0; outline: none; background: transparent; box-shadow: none;
+  color: var(--color-ink-primary); caret-color: var(--data-serie);
+  font-family: var(--font-display); font-size: var(--text-section); font-weight: var(--weight-strong, 590);
+  font-variant-numeric: tabular-nums; text-align: end;
+  field-sizing: content;
+}
+@supports (field-sizing: content) { :root .bank-form .bank-amount input:not(#x) { width: auto; min-width: 0; max-width: 100%; } }
+.bank-form .bank-amount input::placeholder { color: var(--color-ink-subtle); font-weight: 500; }
+
+/* El pago total es la cifra de la hoja: rótulo arriba, monto grande abajo. */
+.bank-row.is-main { flex-direction: column; align-items: stretch; gap: var(--space-1); padding-block: var(--space-4) var(--space-3); }
+.bank-row.is-main .bank-row-label { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--space-3); font-size: var(--text-note); color: var(--color-ink-muted); }
+.bank-row.is-main .bank-amount { flex: none; justify-content: flex-start; }
+.bank-row.is-main .bank-amount b { font-size: var(--text-section); }
+:root .bank-form .bank-row.is-main .bank-amount input:not(#x) { flex: 1; font-size: var(--text-metric); letter-spacing: -.02em; text-align: start; }
+
+/* Un solo foco: el renglón entero, por dentro para que el papel no lo corte. */
+.bank-row:focus-within { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--data-serie) 70%, transparent); border-radius: calc(var(--radius-control) - 2px); }
+.bank-row:has(input[aria-invalid="true"]) { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--data-alert) 70%, transparent); border-radius: calc(var(--radius-control) - 2px); }
+
+:root .bank-form .bank-row .select-button:not(#x) { width: auto; min-height: 40px; padding: 0; border: 0; background: transparent; box-shadow: none; font-size: var(--text-section); font-weight: var(--weight-strong, 590); font-variant-numeric: tabular-nums; }
+/* El renglón ya dice que es una fecha: sin el icono cabe en un iPhone SE. */
+.bank-row .select-button .select-value > svg { display: none; }
+
+/* 2. La comparación -------------------------------------------------------- */
+.bank-check { gap: var(--space-4); }
+.bank-check-title { margin: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-2); font-size: var(--text-body); }
+.bank-check-title svg { color: var(--color-accent-olive); }
+.bank-check-lane > .hoja-efecto-fila { margin: 0; }
+.bank-check-bar { display: flex; gap: 2px; background: none; }
+.bank-check-bar > span { flex-basis: 0; background: var(--data-serie); }
+.bank-check-bar > .is-gap { min-width: var(--space-2); background: var(--cat-food); }
+/* Lo que el banco no cobra no está: va rayado, no relleno. */
+.is-under .bank-check-bar > .is-gap { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--data-serie) 55%, transparent) 0 2px, transparent 2px 5px); }
+.bank-check-note { margin: 0; color: var(--color-ink-muted); font-size: var(--text-foot); line-height: 1.45; text-wrap: pretty; }
+
+/* 3. Quitar y guardar: el error va pegado al botón que lo provocó. ---------- */
+.detail-body .bank-form > .bank-remove { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--kit-touch-target); }
+.bank-form > .hoja-pie { display: grid; gap: var(--space-2); }
+.bank-form > .hoja-pie > .field-message { text-align: center; }
+
+/* 4. Leerlo en la hoja de la tarjeta ---------------------------------------- */
+.bank-statement { gap: var(--space-3); }
+.bank-lane { display: grid; gap: var(--space-2); }
+.bank-lane + .bank-lane { padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.bank-figures { margin: 0; display: flex; justify-content: space-between; gap: var(--space-4); }
+.bank-figures > div { display: grid; grid-template-rows: auto 1fr; gap: 2px; }
+.bank-figures dd { align-self: end; }
+.bank-figures > div + div { text-align: end; }
+.bank-figures dt, .bank-facts dt { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.bank-figures dd { margin: 0; font-size: var(--text-body); font-weight: var(--weight-strong, 590); font-variant-numeric: tabular-nums; }
+.bank-figures dd.is-main { font-family: var(--font-display); font-size: var(--text-title); line-height: 1.15; letter-spacing: -.01em; }
+.bank-track { position: relative; height: var(--space-2); border-radius: var(--radius-round); background: color-mix(in srgb, var(--data-serie) 20%, transparent); }
+.bank-track-paid { display: block; height: 100%; border-radius: inherit; background: var(--data-serie); }
+/* La marca del mínimo sobresale de la barra para verse también ya cubierta. */
+.bank-track > i { position: absolute; inset-block: -3px; width: 2px; margin-inline-start: -1px; border-radius: 1px; background: var(--color-ink-primary); }
+.bank-lane-foot { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); color: var(--color-ink-muted); font-size: var(--text-foot); font-variant-numeric: tabular-nums; }
+.bank-lane-foot > span { display: inline-flex; align-items: center; gap: var(--space-1); }
+.bank-lane-foot .is-covered { color: var(--color-ink-primary); }
+.bank-lane-foot .is-covered svg { color: var(--color-accent-olive); }
+.bank-facts { margin: 0; display: grid; }
+.bank-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
+.bank-facts dd { margin: 0; display: grid; gap: 2px; text-align: end; font-size: var(--text-note); font-weight: var(--weight-strong, 590); font-variant-numeric: tabular-nums; }
+.bank-facts small { color: var(--color-ink-muted); font-size: var(--text-foot); font-weight: 400; }
+.bank-facts small.is-late { color: var(--data-alert); }
+
+/* 5. El aviso de pago parcial en la ficha de la tarjeta --------------------- */
+.partial-payment { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: color-mix(in srgb, var(--cat-food) 14%, transparent); }
+.partial-payment > svg { flex: none; align-self: flex-start; margin-top: 1px; color: color-mix(in srgb, var(--cat-food) 75%, var(--color-ink-primary)); }
+.partial-payment-text { flex: 1 1 0; min-width: min(100% - var(--space-7), 220px); }
+.partial-payment strong { font-size: var(--text-note); font-weight: var(--weight-strong, 590); font-variant-numeric: tabular-nums; }
+.partial-payment p { margin: 2px 0 0; color: var(--color-ink-muted); font-size: var(--text-foot); line-height: 1.45; text-wrap: pretty; }
+.partial-payment > button { flex: 0 0 auto; }
+@media (max-width: 760px) { .partial-payment > button { flex-basis: 100%; } }

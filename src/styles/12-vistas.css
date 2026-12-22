@@ -233,7 +233,6 @@
 :root[data-material][data-transparencia="solido"] {
   --glass-chrome: var(--contenido);
   --glass-thick: var(--contenido);
-  --glass-control: var(--contenido-alto);
 }
 :root[data-material][data-transparencia="solido"] * {
   -webkit-backdrop-filter: none !important;
