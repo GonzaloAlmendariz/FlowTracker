@@ -33,8 +33,12 @@ export function AccountSettings() {
   /* Cerrar sesión borra lo de esta cuenta en este aparato; si quedaron
      cambios sin subir, se pregunta antes de perderlos. */
   const [sinSubir, setSinSubir] = useState(false);
+  /* El sí a borrar una casa vale sólo para ese intento: si se arrepiente en la
+     pregunta siguiente, otro día se le vuelve a preguntar. */
+  const [borraCasas, setBorraCasas] = useState(false);
   const [casaSoloAqui, setCasaSoloAqui] = useState("");
   const cerrarSesion = (force = false, borrarCasas = false) => void hacer(async () => {
+    setSinSubir(false); setCasaSoloAqui(""); setBorraCasas(borrarCasas);
     try {
       await account.logout({ force, borrarCasas });
     } catch (causa) {
@@ -212,7 +216,7 @@ export function AccountSettings() {
           <p className="form-error">Hay cambios que todavía no subieron a tu cuenta (sin conexión o con un problema). Si cierras sesión ahora, se pierden en este aparato.</p>
           <div className="panel-actions">
             <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setSinSubir(false); void hacer(() => account.syncNow()); }}>Intentar subirlos</button>
-            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => cerrarSesion(true)}>Cerrar sesión y borrarlos</button>
+            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => cerrarSesion(true, borraCasas)}>Cerrar sesión y borrarlos</button>
           </div>
         </div>
       )}
