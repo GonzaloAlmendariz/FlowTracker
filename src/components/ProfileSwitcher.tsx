@@ -63,7 +63,7 @@ export function RailProfileMenu({ profiles, active, collapsed, onSwitch, onManag
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
         <button id={preview ? undefined : "profile-hub-trigger"} type="button" className="riel-perfil" aria-label={`Cambiar de perfil. Abierto: ${active.name}`} title={collapsed ? active.name : undefined}>
-          <ProfileFace profile={active} label={`Perfil local ${active.name}`} />
+          <ProfileFace key={active.id} className="cara-cambia" profile={active} label={`Perfil local ${active.name}`} />
           <span className="perfil-fila-texto" aria-hidden="true"><strong>{active.name}</strong><small>{active.detail}</small></span>
           <IconDisclosure className="riel-perfil-flecha" aria-hidden="true" />
         </button>

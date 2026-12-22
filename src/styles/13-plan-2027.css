@@ -266,13 +266,6 @@
   display: grid; place-items: center; padding: var(--space-5);
   background: var(--color-surface-canvas);
 }
-:root[data-material] .lock-gate { background: radial-gradient(80% 60% at 50% 30%, rgb(255 255 255 / .5), transparent 70%), var(--color-surface-canvas); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); }
-.lock-gate-card { display: grid; justify-items: center; gap: var(--space-3); max-width: 320px; text-align: center; }
-.lock-gate-card h1 { margin: var(--space-3) 0 0; font: 650 22px/1.2 var(--font-display); color: var(--color-ink-primary); }
-.lock-gate-card p { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
-.lock-gate-card .button-primary { min-width: 200px; min-height: 48px; margin-top: var(--space-3); }
-.lock-gate-mark { width: 56px; height: 56px; display: block; }
-.lock-gate-mark svg { width: 100%; height: 100%; }
 
 /* ---- Fase 4 · Web de inicio que se siente nativa ---------------------------
  * iOS 26 ya no tiñe sus barras con theme-color: las pinta con el fondo del
