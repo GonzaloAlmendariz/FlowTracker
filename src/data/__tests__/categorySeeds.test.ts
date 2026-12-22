@@ -31,10 +31,10 @@ describe("categorías de fábrica", () => {
   it.each([
     ["PLAZA VEA", "Mercado"], ["TAMBO+ 0345", "Bodega y snacks"], ["KFC", "Comer fuera"], ["RAPPI", "Delivery"], ["STARBUCKS", "Café y postres"],
     ["UBER *TRIP", "Taxi"], ["METROPOLITANO", "Transporte público"], ["PEAJE", "Peajes y estacionamiento"], ["PRIMAX", "Gasolina"],
-    ["LUZ DEL SUR", "Luz, agua y gas"], ["CLARO", "Internet y celular"], ["PROMART", "Muebles y hogar"], ["INKAFARMA", "Farmacia"],
-    ["CLINICA", "Médico y dentista"], ["SMART FIT", "Gimnasio y deporte"], ["ZARA", "Ropa y calzado"], ["COOLBOX", "Tecnología"],
-    ["UDEMY", "Cursos y estudios"], ["CRISOL", "Libros y útiles"], ["VETERINARIA", "Mascotas"], ["CINEPLANET", "Cine y eventos"],
-    ["NETFLIX", "Suscripciones"], ["LATAM", "Viajes"]
+    ["LUZ DEL SUR", "Luz y agua"], ["CLARO", "Celular"], ["PROMART", "Muebles y hogar"], ["INKAFARMA", "Farmacia"],
+    ["CLINICA", "Consultas médicas"], ["SMART FIT", "Gimnasio y deporte"], ["ZARA", "Ropa"], ["COOLBOX", "Tecnología"],
+    ["UDEMY", "Cursos"], ["CRISOL", "Libros"], ["VETERINARIA", "Veterinario"], ["SUPERPET", "Comida de mascotas"], ["CINEPLANET", "Cine y teatro"],
+    ["NETFLIX", "Suscripciones"], ["LATAM", "Viajes"], ["DENTAL SONRISAS", "Dentista"], ["TAI LOY", "Útiles y copias"], ["WIN INTERNET", "Internet y cable"], ["TELETICKET", "Conciertos y eventos"], ["CALIDDA", "Gas"], ["CRUZ DEL SUR", "Pasajes interprovinciales"], ["PANADERIA", "Panadería"], ["OPTICA", "Lentes y óptica"], ["LABORATORIO", "Análisis y exámenes"], ["AIRBNB", "Hoteles y alojamiento"]
   ])("«%s» cae en %s", (comercio, categoria) => {
     expect(categoriaParaTipo(nuevo.categories, comercioConocido(comercio)!.tipo)?.name).toBe(categoria);
   });

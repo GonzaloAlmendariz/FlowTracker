@@ -114,7 +114,7 @@ describe("archivo de emergencia", () => {
       const propio = primero.registry.profiles[0]!;
       if (viejo) memoria.write(profileKey(propio.id), JSON.stringify({ ...primero.document, ...seededBefore20261222(propio.createdAt) }));
       const nuevo = new FlowStore(memoria);
-      expect(nuevo.getSnapshot().document.categories).toHaveLength(viejo ? 9 : 39);
+      expect(nuevo.getSnapshot().document.categories).toHaveLength(viejo ? 9 : 69);
       nuevo.restoreFile(volcar(adapter));
       expect(nuevo.getSnapshot().registry.profiles.map((p) => p.id).sort()).toEqual(esperados);
     }

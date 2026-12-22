@@ -27,53 +27,87 @@ const PERSONAL: readonly SeedGroup[] = [
     ["food", "Comer fuera", "🍽️", "food"],
     ["delivery", "Delivery", "🛵", "food"],
     ["snacks", "Bodega y snacks", "🥤", "food"],
-    ["coffee", "Café y postres", "☕", "food"]
+    ["coffee", "Café y postres", "☕", "food"],
+    ["lunch", "Almuerzo del trabajo", "🍱", "food"],
+    ["bakery", "Panadería", "🥖", "food"],
+    ["drinks", "Licores y bebidas", "🍷", "food"]
   ] },
   { id: "pg-moverme", name: "Transporte", emoji: "🚌", colorRole: "transport", categories: [
     ["transport", "Transporte público", "🚌", "transport"],
     ["taxi", "Taxi", "🚕", "transport"],
     ["fuel", "Gasolina", "⛽", "transport"],
     ["parking", "Peajes y estacionamiento", "🅿️", "transport"],
-    ["car", "Mantenimiento del auto", "🚗", "transport"]
+    ["car", "Mantenimiento del auto", "🚗", "transport"],
+    ["bus-trips", "Pasajes interprovinciales", "🚍", "transport"],
+    ["bike", "Bicicleta y moto", "🚲", "transport"]
   ] },
   { id: "pg-vivienda", name: "Vivienda", emoji: "🏠", colorRole: "housing", categories: [
     ["rent", "Alquiler", "🔑", "housing"],
-    ["utilities", "Luz, agua y gas", "💡", "services"],
-    ["internet", "Internet y celular", "📶", "services"],
+    ["utilities", "Luz y agua", "💡", "services"],
+    ["gas", "Gas", "🔥", "services"],
+    ["internet", "Internet y cable", "📶", "services"],
+    ["phone", "Celular", "📱", "services"],
+    ["building", "Mantenimiento del edificio", "🏢", "housing"],
     ["cleaning", "Limpieza", "🧽", "housing"],
+    ["laundry", "Lavandería", "🧺", "housing"],
     ["furniture", "Muebles y hogar", "🛋️", "housing"],
+    ["appliances", "Electrodomésticos", "🔌", "housing"],
     ["repairs", "Reparaciones", "🔧", "housing"]
   ] },
   { id: "pg-salud", name: "Salud", emoji: "❤️", colorRole: "health", categories: [
     ["pharmacy", "Farmacia", "💊", "health"],
-    ["health", "Médico y dentista", "🩺", "health"],
+    ["health", "Consultas médicas", "🩺", "health"],
+    ["dentist", "Dentista", "🦷", "health"],
+    ["tests", "Análisis y exámenes", "🧪", "health"],
+    ["therapy", "Terapia", "🧠", "health"],
+    ["glasses", "Lentes y óptica", "👓", "health"],
     ["sport", "Gimnasio y deporte", "🏋️", "health"]
   ] },
   { id: "pg-yo", name: "Personal", emoji: "🧍", colorRole: "other", categories: [
-    ["care", "Ropa y calzado", "👕", "other"],
+    ["care", "Ropa", "👕", "other"],
+    ["shoes", "Calzado", "👟", "other"],
     ["grooming", "Cuidado personal", "🧴", "other"],
+    ["hair", "Peluquería y barbería", "💈", "other"],
+    ["accessories", "Accesorios y joyas", "⌚", "other"],
     ["shopping", "Compras personales", "🛍️", "other"],
-    ["tech", "Tecnología", "💻", "other"],
-    ["education", "Cursos y estudios", "📚", "education"],
-    ["books", "Libros y útiles", "📖", "education"]
+    ["tech", "Tecnología", "💻", "other"]
+  ] },
+  { id: "pg-estudios", name: "Educación", emoji: "🎓", colorRole: "services", categories: [
+    ["education", "Cursos", "📚", "education"],
+    ["tuition", "Pensión y matrícula", "🎓", "education"],
+    ["books", "Libros", "📖", "education"],
+    ["stationery", "Útiles y copias", "✏️", "education"]
   ] },
   { id: "pg-familia", name: "Familia", emoji: "👪", colorRole: "education", categories: [
     ["gifts", "Regalos", "🎁", "other"],
     ["family", "Apoyo a la familia", "🤲", "other"],
     ["kids", "Hijos", "🧒", "other"],
-    ["pets", "Mascotas", "🐾", "other"]
+    ["parties", "Cumpleaños y fiestas", "🎂", "other"]
+  ] },
+  { id: "pg-mascotas", name: "Mascotas", emoji: "🐾", colorRole: "custom", categories: [
+    ["pets", "Comida de mascotas", "🥣", "other"],
+    ["vet", "Veterinario", "🩺", "other"],
+    ["pet-care", "Cosas de mascotas", "🦴", "other"]
   ] },
   { id: "pg-disfrutar", name: "Ocio", emoji: "🎉", colorRole: "leisure", categories: [
     ["leisure", "Salidas", "🎉", "leisure"],
-    ["events", "Cine y eventos", "🎬", "leisure"],
+    ["events", "Cine y teatro", "🎬", "leisure"],
+    ["concerts", "Conciertos y eventos", "🎫", "leisure"],
+    ["bars", "Bares y discotecas", "🍻", "leisure"],
     ["subscriptions", "Suscripciones", "📺", "services"],
+    ["apps", "Apps y programas", "🧩", "services"],
     ["travel", "Viajes", "✈️", "leisure"],
-    ["hobbies", "Pasatiempos", "🎮", "leisure"]
+    ["lodging", "Hoteles y alojamiento", "🏨", "leisure"],
+    ["games", "Videojuegos", "🎮", "leisure"],
+    ["hobbies", "Pasatiempos", "🎨", "leisure"]
   ] },
   { id: "pg-plata", name: "Mi dinero", emoji: "💳", colorRole: "savings", categories: [
     ["other", "Otros", "📦", "other"],
     ["fees", "Intereses y comisiones", "💳", "card"],
-    ["taxes", "Impuestos y trámites", "🧾", "other"],
+    ["taxes", "Impuestos", "🧾", "other"],
+    ["paperwork", "Trámites y documentos", "🗂️", "other"],
+    ["fines", "Multas", "🚨", "other"],
+    ["work", "Gastos de trabajo", "💼", "other"],
     ["insurance", "Seguros", "🛡️", "other"],
     ["donations", "Donaciones", "🤝", "other"]
   ] }

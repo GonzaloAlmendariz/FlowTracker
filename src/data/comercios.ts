@@ -27,13 +27,15 @@ import { normalizeForMatch } from "./selectors";
 export type TipoDeComercio =
   | "supermercado" | "bodega" | "restaurante" | "delivery" | "cafe" | "transporte" | "taxi" | "estacionamiento" | "combustible"
   | "farmacia" | "salud" | "gimnasio" | "suscripcion" | "telefonia" | "servicios"
-  | "ropa" | "hogar" | "tecnologia" | "cine" | "educacion" | "libros" | "viajes" | "mascotas";
+  | "ropa" | "hogar" | "tecnologia" | "cine" | "conciertos" | "veterinario" | "dentista" | "laboratorio" | "optica" | "panaderia" | "internet" | "gas" | "utiles" | "buses" | "hotel" | "educacion" | "libros" | "viajes" | "mascotas";
 
 interface Tipo {
   /** Cómo suele llamarse la categoría, en orden de preferencia y sin tildes. */
   nombres: readonly string[];
   /** El icono de la categoría, sólo donde no hay confusión posible. */
   icono?: IconKey;
+  /** Sólo palabras enteras: «gas» no es «Gasolina» ni «Gastos de trabajo». */
+  exactos?: boolean;
 }
 
 const TIPOS: Readonly<Record<TipoDeComercio, Tipo>> = {
@@ -47,7 +49,7 @@ const TIPOS: Readonly<Record<TipoDeComercio, Tipo>> = {
   estacionamiento: { nombres: ["estacionamiento", "peaje", "transporte", "movilidad", "auto", "carro"], icono: "transport" },
   combustible: { nombres: ["gasolina", "combustible", "auto", "carro", "transporte"], icono: "transport" },
   farmacia: { nombres: ["farmacia", "medicinas", "medicamentos", "botica", "salud"], icono: "health" },
-  salud: { nombres: ["salud", "medico", "clinica", "doctor"], icono: "health" },
+  salud: { nombres: ["salud", "medico", "consultas medicas", "clinica", "doctor"], icono: "health" },
   gimnasio: { nombres: ["gimnasio", "gym", "deporte", "salud"] },
   suscripcion: { nombres: ["suscripciones", "suscripcion", "streaming", "apps", "servicios digitales"] },
   telefonia: { nombres: ["celular", "telefono", "internet", "servicios"] },
@@ -58,7 +60,18 @@ const TIPOS: Readonly<Record<TipoDeComercio, Tipo>> = {
   cine: { nombres: ["cine", "entretenimiento", "salidas", "ocio"], icono: "leisure" },
   educacion: { nombres: ["educacion", "estudios", "cursos", "universidad", "libros"], icono: "education" },
   libros: { nombres: ["libros", "utiles", "educacion", "estudios", "cursos", "universidad"], icono: "education" },
+  conciertos: { nombres: ["conciertos", "eventos", "cine", "entretenimiento", "salidas", "ocio"], icono: "leisure" },
+  dentista: { nombres: ["dentista", "odontolog", "salud", "medico", "consultas medicas"], icono: "health" },
+  laboratorio: { nombres: ["analisis", "examenes", "salud", "medico", "consultas medicas"], icono: "health" },
+  optica: { nombres: ["lentes", "optica", "salud", "medico"], icono: "health" },
+  panaderia: { nombres: ["panaderia", "cafe", "comer fuera", "antojos", "salidas", "comida"] },
+  internet: { nombres: ["internet", "celular", "telefono", "servicios"] },
+  gas: { nombres: ["gas", "luz", "agua", "servicios"], exactos: true },
+  utiles: { nombres: ["utiles", "libros", "educacion", "estudios", "cursos", "universidad"], icono: "education" },
+  buses: { nombres: ["pasajes interprovinciales", "viajes", "vuelos", "vacaciones", "pasajes"] },
+  hotel: { nombres: ["hotel", "alojamiento", "viajes", "vacaciones"] },
   viajes: { nombres: ["viajes", "vuelos", "vacaciones", "pasajes"] },
+  veterinario: { nombres: ["veterinari", "mascota", "gato", "perro"] },
   mascotas: { nombres: ["mascota", "veterinari", "gato", "perro"] }
 };
 
@@ -69,25 +82,36 @@ const COMERCIOS: ReadonlyArray<readonly [TipoDeComercio, readonly string[]]> = [
   ["bodega", ["bodega", "minimarket", "mi market", "oxxo", "tambo", "repshop", "listo"]],
   ["restaurante", ["kfc", "bembos", "pizza hut", "papa johns", "mcdonalds", "mc donalds", "burger king", "chilis", "norkys", "roky", "rokys", "pardos", "pardos chicken", "la lucha", "popeyes", "dominos", "little caesars", "china wok", "chifa", "cevicheria", "polleria", "restaurant", "restaurante", "sangucheria", "subway", "tanta", "papachos", "la nacional", "don belisario", "madam tusan", "dunkin", "pinkberry"]],
   ["delivery", ["rappi", "pedidosya", "pedidos ya", "uber eats", "didi food"]],
-  ["cafe", ["starbucks", "juan valdez", "tostaduria", "cafeteria", "cafe", "coffee", "the coffee", "la baguette", "san antonio", "panaderia"]],
+  ["cafe", ["starbucks", "juan valdez", "tostaduria", "cafeteria", "cafe", "coffee", "the coffee", "la baguette", "san antonio"]],
   ["transporte", ["metropolitano", "metro de lima", "linea 1", "linea 2", "corredor"]],
   ["taxi", ["uber", "uber trip", "cabify", "indrive", "indriver", "didi", "beat", "taxi"]],
   ["estacionamiento", ["estacionamiento", "los portales estacionamientos", "apparka", "peaje", "rutas de lima", "lima expresa"]],
   ["combustible", ["primax", "repsol", "pecsa", "petroperu", "petro peru", "grifo", "shell", "mobil", "energigas"]],
   ["farmacia", ["inkafarma", "mifarma", "boticas peru", "botica", "boticas", "farmacia", "farmacias universal", "hogar y salud"]],
-  ["salud", ["clinica", "laboratorio", "suiza lab", "laboratorio roe", "auna", "sanna", "oncosalud", "ricardo palma", "clinica internacional", "medicentro", "dental", "odontolog", "oftalmolog", "optica"]],
+  ["salud", ["clinica", "auna", "sanna", "oncosalud", "ricardo palma", "clinica internacional", "medicentro"]],
   ["gimnasio", ["smart fit", "smartfit", "bodytech", "sportlife", "gimnasio", "gym"]],
   ["suscripcion", ["netflix", "spotify", "disney", "disney plus", "hbo", "hbo max", "prime video", "amazon prime", "youtube premium", "youtube", "apple com bill", "apple com", "icloud", "google one", "google play", "chatgpt", "openai", "anthropic", "claude ai", "crunchyroll", "paramount", "star plus", "deezer", "duolingo", "canva", "adobe", "microsoft"]],
-  ["telefonia", ["claro", "movistar", "entel", "bitel", "win internet", "wow peru"]],
-  ["servicios", ["luz del sur", "enel", "sedapal", "calidda", "edelnor"]],
+  ["telefonia", ["claro", "movistar", "entel", "bitel"]],
+  ["servicios", ["luz del sur", "enel", "sedapal", "edelnor"]],
   ["ropa", ["saga falabella", "falabella", "ripley", "oechsle", "zara", "h&m", "topitop", "tennis", "adidas", "nike", "bata", "platanitos", "forever 21"]],
   ["hogar", ["promart", "sodimac", "maestro", "casa ideas", "casaideas", "cassinelli", "ferreteria"]],
   ["tecnologia", ["hiraoka", "coolbox", "ishop", "apple store", "samsung", "xiaomi", "tiendas efe", "curacao", "la curacao", "carsa"]],
-  ["cine", ["cineplanet", "cinemark", "cinepolis", "uvk", "cinestar", "teleticket", "joinnus", "ticketmaster"]],
+  ["cine", ["cineplanet", "cinemark", "cinepolis", "uvk", "cinestar"]],
   ["educacion", ["upc", "ulima", "universidad", "upch", "usil", "unmsm", "instituto", "coursera", "udemy", "platzi"]],
-  ["libros", ["libreria", "crisol", "ibero", "sbs libreria", "tai loy"]],
-  ["viajes", ["latam", "sky airline", "jetsmart", "jet smart", "cruz del sur", "oltursa", "movil bus", "booking", "airbnb", "despegar", "hotel"]],
-  ["mascotas", ["veterinaria", "veterinario", "superpet", "pet shop", "petshop", "mascotas", "dog chow"]]
+  ["libros", ["libreria", "crisol", "ibero", "sbs libreria"]],
+  ["dentista", ["dental", "odontolog"]],
+  ["laboratorio", ["laboratorio", "suiza lab", "laboratorio roe"]],
+  ["optica", ["optica", "oftalmolog"]],
+  ["panaderia", ["panaderia"]],
+  ["internet", ["win internet", "wow peru"]],
+  ["gas", ["calidda"]],
+  ["utiles", ["tai loy"]],
+  ["buses", ["cruz del sur", "oltursa", "movil bus"]],
+  ["hotel", ["booking", "airbnb", "hotel"]],
+  ["conciertos", ["teleticket", "joinnus", "ticketmaster"]],
+  ["viajes", ["latam", "sky airline", "jetsmart", "jet smart", "despegar"]],
+  ["veterinario", ["veterinaria", "veterinario"]],
+  ["mascotas", ["superpet", "pet shop", "petshop", "mascotas", "dog chow"]]
 ];
 
 /** Minúsculas, sin tildes, y sólo letras y números separados por un espacio. */
@@ -119,13 +143,13 @@ const viva = (c: Category) => c.deletedAt == null && !c.archived;
  *  se llama como suele llamarse (por la primera palabra de preferencia que
  *  calce), o la de su icono donde el icono no se presta a confusión. */
 export function categoriaParaTipo(categorias: readonly Category[], tipo: TipoDeComercio): Category | undefined {
-  const { nombres, icono } = TIPOS[tipo];
+  const { nombres, icono, exactos } = TIPOS[tipo];
   const vivas = categorias.filter(viva);
   for (const nombre of nombres) {
     const buscado = normalizar(nombre);
     const hallada = vivas.find((c) => {
       const propio = normalizar(c.name);
-      return propio === buscado || propio.startsWith(`${buscado} `) || propio.split(" ").some((palabra) => palabra.startsWith(buscado));
+      return propio === buscado || propio.startsWith(`${buscado} `) || propio.split(" ").some((palabra) => (exactos ? palabra === buscado : palabra.startsWith(buscado)));
     });
     if (hallada) return hallada;
   }

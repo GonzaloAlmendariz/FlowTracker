@@ -1036,7 +1036,7 @@ describe("a shared profile is born as a house, not as a person", () => {
 
     expect(personal.incomeSources.map((source) => source.name)).toEqual(["Sueldo", "Freelance"]);
     expect(personal.paymentInstruments.length).toBeGreaterThan(0);
-    expect(personal.categories.map((category) => category.name)).toContain("Médico y dentista");
+    expect(personal.categories.map((category) => category.name)).toContain("Consultas médicas");
   });
 });
 
