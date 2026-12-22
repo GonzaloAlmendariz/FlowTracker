@@ -15,13 +15,16 @@ import { addDays, addMonths, compareISO, daysBetween, isWithinRange } from "./da
 import type { Minor } from "./money";
 import { monthlyEquivalent, OUTLOOK_EVENT_DAYS, salaryRulesOf, type PaydayOutlook } from "./outlook";
 import type { ProfileDocument } from "./model";
-import { cardAllocation, cardCloseOf, cardDueForClose, isLive, knownCashForecast, nextDueDate, type KnownCashEvent } from "./selectors";
+import { cardAllocation, cardCharges, cardCloseOf, cardDueForClose, cardOpeningParts, isLive, knownCashForecast, nextDueDate, recurrenceMatches, type CardCharge, type KnownCashEvent } from "./selectors";
+import { recurringOccurrenceDates } from "./recurrenceSchedule";
 
 /** Un ingreso fijo abre su propio tramo desde esta parte del sueldo: el alquiler
  *  de una cochera no parte el mes en dos; una segunda quincena, sí. */
 const PAYDAY_SHARE = 0.25;
 /** Cuántos estados de cada tarjeta se miran: el de hoy y el que sigue. */
 const STATEMENTS_AHEAD = 2;
+/** Del consumo más antiguo de un estado a su pago hay a lo más dos meses. */
+const STATEMENT_REACH_DAYS = 70;
 
 /** Las compras de una tarjeta que se pagan juntas. */
 export interface CapacityCard {
@@ -94,7 +97,7 @@ export const paymentCapacity = (doc: ProfileDocument, outlook: PaydayOutlook): P
   const floor = main ? monthlyEquivalent(main) * PAYDAY_SHARE : 0;
   const opens = new Map(rules.filter((rule) => monthlyEquivalent(rule) >= floor).map((rule) => [rule.id, rule]));
   const paydays = [...new Set(forecast.events
-    .filter((event) => event.kind === "income" && opens.has(/^rule:(.+):\d{4}-\d{2}-\d{2}$/.exec(event.id)?.[1] ?? ""))
+    .filter((event) => event.kind === "income" && opens.has(event.ruleId ?? /^rule:(.+):\d{4}-\d{2}-\d{2}$/.exec(event.id)?.[1] ?? ""))
     .map((event) => event.date))].sort(compareISO);
   if (paydays.length === 0) return null;
 
@@ -171,9 +174,20 @@ export interface CapacityRow {
   original?: KnownCashEvent["original"];
 }
 
-/** Lo que trae el pago de una tarjeta: cada cuota y cada fijo con su nombre, y
- *  el resto como compras. Suma exactamente el pago: lo ya adelantado se quita
- *  de las compras y, si no basta, de lo demás. */
+/** Los consumos que confirman un fijo cobrado a esta tarjeta, con su nombre. */
+const fixedCharges = (doc: ProfileDocument, cardId: string, dueOn: string): Map<string, string> => {
+  const out = new Map<string, string>();
+  for (const rule of doc.recurringRules) {
+    if (!isLive(rule) || rule.type !== "expense" || rule.paymentMethod !== "credit" || rule.cardId !== cardId) continue;
+    const dates = recurringOccurrenceDates(rule, dueOn).filter((date) => compareISO(date, addDays(dueOn, -STATEMENT_REACH_DAYS)) >= 0);
+    for (const match of recurrenceMatches(doc, rule, dates).values()) if ("movementId" in match) out.set(match.movementId, rule.label);
+  }
+  return out;
+};
+
+/** Lo que trae el pago de una tarjeta: lo de la casa, cada cuota y cada fijo con
+ *  su nombre, y el resto como compras. Suma exactamente el pago: lo ya
+ *  adelantado se quita de las compras y, si no basta, de lo demás. */
 const cardRows = (doc: ProfileDocument, event: KnownCashEvent, cardId: string, currency: string): CapacityRow[] => {
   const card = doc.creditCards.find((candidate) => candidate.id === cardId);
   const base = { date: event.date, cardName: card?.name ?? event.label };
@@ -181,22 +195,34 @@ const cardRows = (doc: ProfileDocument, event: KnownCashEvent, cardId: string, c
   const lane = event.original?.currency ?? currency;
   let left = event.amountMinor;
   const rows: CapacityRow[] = [];
-  const movements = new Map(doc.movements.map((movement) => [movement.id, movement]));
   if (card && !event.overdue) {
-    for (const charge of cardAllocation(doc, cardId, lane, event.date).charges) {
-      if (charge.amountMinor <= 0 || cardDueForClose(card, charge.billedOn) !== event.date) continue;
+    const movements = new Map(doc.movements.map((movement) => [movement.id, movement]));
+    const housePlans = new Set((card.openingInstallments ?? []).filter((plan) => plan.forHousehold).map((plan) => `apertura:${plan.id}`));
+    const fixed = fixedCharges(doc, cardId, event.date);
+    const paidHere = (part: { billedOn: string }) => cardDueForClose(card, part.billedOn) === event.date;
+    const add = (charge: CardCharge, limitMinor: Minor): Minor => {
       const movement = movements.get(charge.movementId);
-      const fixed = movement?.kind === "expense" && (movement.recurringRuleId != null || movement.behavior === "fixed");
-      if (!charge.installment && !fixed) continue;
-      const amountMinor = Math.min(left, Math.round(charge.amountMinor * rate));
-      if (amountMinor <= 0) continue;
+      const expense = movement?.kind === "expense" ? movement : undefined;
+      const house = housePlans.has(charge.movementId) || Boolean(expense?.advanceFor);
+      const isFixed = fixed.has(charge.movementId) || expense?.recurringRuleId != null || expense?.behavior === "fixed";
+      if (charge.amountMinor <= 0 || !paidHere(charge) || (!charge.installment && !isFixed && !house)) return 0;
+      const amountMinor = Math.min(left, limitMinor, Math.round(charge.amountMinor * rate));
+      if (amountMinor <= 0) return 0;
       left -= amountMinor;
       rows.push({
-        ...base, id: `${event.id}:${charge.movementId}:${charge.installment?.index ?? 0}`, concept: charge.installment ? "installments" : "fixed",
-        label: charge.label, amountMinor: -amountMinor, ...(charge.installment ? { installment: charge.installment } : {}),
-        ...(event.original ? { original: { ...event.original, amountMinor: charge.amountMinor } } : {})
+        ...base, id: `${event.id}:${charge.movementId}:${charge.installment?.index ?? 0}`,
+        concept: house ? "house" : charge.installment ? "installments" : "fixed",
+        label: fixed.get(charge.movementId) ?? charge.label, amountMinor: -amountMinor, ...(charge.installment ? { installment: charge.installment } : {}),
+        ...(event.original ? { original: { ...event.original, amountMinor: Math.round(amountMinor / rate) } } : {})
       });
-    }
+      return amountMinor;
+    };
+    for (const charge of cardAllocation(doc, cardId, lane, event.date).charges) add(charge, left);
+    /* Al declarar cuánto decía el banco, los consumos de antes quedan dentro de
+       esa deuda y sin nombre. Se nombran hasta donde llegue lo que se declaró
+       para este mismo pago (Gonzalo, 2026-12-22: Claude salía como compras). */
+    let declared = cardOpeningParts(doc, card, lane).filter(paidHere).reduce((sum, part) => sum + Math.round(part.amountMinor * rate), 0);
+    for (const charge of cardCharges(doc, cardId, lane)) if (charge.absorbed && !charge.carried) declared -= add(charge, declared);
   }
   if (left > 0) rows.push({
     ...base, id: event.id, concept: "purchases", label: event.overdue ? event.label : base.cardName, amountMinor: -left,

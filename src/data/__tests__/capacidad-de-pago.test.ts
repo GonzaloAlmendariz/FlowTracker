@@ -8,7 +8,8 @@ import { capacityBreakdown, capacityOnDate, capacityStageAt, type PaymentCapacit
 import { personalCycleView } from "../personalCycle";
 import { cardPaymentsAhead, type KnownCashEvent } from "../selectors";
 import type { ExpenseMovement, ProfileDocument, RecurringRule } from "../model";
-import { account, card, emptyDoc, expense } from "./helpers";
+import { afterExpense } from "../afterExpense";
+import { account, card, emptyDoc, expense, income } from "./helpers";
 
 const TODAY = "2026-12-22";
 const regla = (over: Partial<RecurringRule> & { id: string }): RecurringRule => ({ label: over.id, type: "expense", amountMinor: 10_000, cadence: "monthly", dueDay: 10, accountId: "acc", categoryId: "varios", paymentMethod: "debit", behavior: "fixed", startDate: "2027-01-01", updatedAt: 0, ...over } as RecurringRule);
@@ -121,6 +122,39 @@ describe("capacidad de pago", () => {
   it("sin sueldo o sin tarjetas no hay capacidad de pago", () => {
     expect(vista(libro([], { recurringRules: [] })).capacity).toBeNull();
     expect(vista(libro([], { creditCards: [] })).capacity).toBeNull();
+  });
+
+  it("la suscripción y la cuota de la casa conservan su nombre aunque la deuda se haya declarado después", () => {
+    const suscripcion = regla({ id: "suscripcion", label: "Suscripción", amountMinor: 7_500, dueDay: 11, startDate: "2026-12-11", paymentMethod: "credit", accountId: undefined, cardId: "norte", cardCurrency: "PEN" });
+    const norte = card("norte", {
+      name: "Tarjeta Norte", closingDay: 4, dueDay: 1, openingAsOf: "2026-11-01",
+      openingInstallments: [{ id: "sofa", label: "Sofá", currency: "PEN", amountMinor: 20_000, count: 3, startMonth: "2026-12", forHousehold: { profileId: "casa", categoryLabel: "Muebles", linkId: "l", declaredAt: 0 } }],
+      checkpoints: [{ id: "cp", date: TODAY, at: 2, debtMinorByCurrency: { PEN: 52_500 } }]
+    });
+    const cobro = compra(7_500, "norte", { id: "cobro", date: "2026-12-11", createdAt: 1, updatedAt: 1 });
+    const doc = libro([cobro], { creditCards: [norte], recurringRules: [sueldo, suscripcion] });
+    const [febrero, marzo] = capacidad(doc).stages.map((stage) => capacityBreakdown(doc, stage).filter((row) => row.cardName).map((row) => [row.concept, row.label, row.amountMinor, row.installment?.index]));
+    expect(febrero).toEqual([["house", "Sofá", -20_000, 2], ["fixed", "Suscripción", -7_500, undefined], ["purchases", "Tarjeta Norte", -5_000, undefined]]);
+    expect(marzo).toEqual([["house", "Sofá", -20_000, 3], ["fixed", "Suscripción", -7_500, undefined]]);
+  });
+
+  it("un sueldo anotado antes de su fecha sigue abriendo su mes", () => {
+    const cobro = income({ amountMinor: 300_000, accountId: "acc", sourceId: "empresa", date: "2027-01-28", recurringRuleId: "sueldo" });
+    const doc = libro();
+    expect(montos(capacidad({ ...doc, movements: [cobro] }))).toEqual(montos(capacidad(doc)));
+  });
+
+  it("una compra de la casa con tarjeta da lo mismo antes y después de guardarla, con y sin sueldo", () => {
+    for (const doc of [libro([], { recurringRules: [] }), libro()]) {
+      for (const count of [1, 3]) {
+        const cuotas = count > 1 ? { installments: { count, startMonth: "2027-01" } } : {};
+        const antes = afterExpense({ doc, view: vista(doc), limits: [], today: TODAY, cycleOf: (book, extra = []) => vista(book, TODAY, [...casa, ...extra]) },
+          { amountMinor: 12_000, currency: "PEN", date: TODAY, categoryId: "varios", forHousehold: true, source: { kind: "card", id: "norte" }, installments: count });
+        const guardado = vista({ ...doc, movements: [compra(12_000, "norte", { advanceFor: "casa", ...cuotas })] });
+        expect(antes.available?.leftMinor).toBe(guardado.marginMinor);
+        expect(antes.capacity?.leftMinor).toBe(guardado.capacity?.stages[0].marginMinor);
+      }
+    }
   });
 
   it("en 150 libros al azar: el desglose suma el monto y ningún tramo da más que el siguiente", () => {

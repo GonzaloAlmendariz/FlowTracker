@@ -5320,6 +5320,8 @@ export interface KnownCashEvent {
   awaitsDeposit?: boolean;
   /** Lo que se cobra en otra moneda, antes de convertirlo con tu tipo de cambio. */
   original?: { amountMinor: Minor; currency: string; rate: number };
+  /** El fijo que confirma un movimiento anotado con fecha futura. */
+  ruleId?: string;
 }
 
 /* Cómo se nombra cada evento conocido.
@@ -5488,7 +5490,7 @@ export const knownCashForecast = (
   // counting both would double-charge the same sol.
   const floor = addDays(fromDate, -DUES_LOOKBACK_DAYS);
   const lateIncomeFloor = addDays(fromDate, -LATE_INCOME_DAYS);
-  const confirming = new Set<string>();
+  const confirming = new Map<string, string>();
   for (const rule of doc.recurringRules.filter(isLive)) {
     if (rule.amountMinor <= 0) continue;
     if (rule.type === "expense" && rule.paymentMethod === "credit") continue;
@@ -5507,7 +5509,7 @@ export const knownCashForecast = (
        lleva semanas sin anotarse ya no es plata que venga. */
     const dates = recurringOccurrenceDates(rule, toDate).filter((date) => compareISO(date, floor) >= 0);
     const confirmed = recurrenceMatches(doc, rule, dates);
-    for (const match of confirmed.values()) if ("movementId" in match) confirming.add(match.movementId);
+    for (const match of confirmed.values()) if ("movementId" in match) confirming.set(match.movementId, rule.id);
     const amountOn = dueAmountOf(doc, rule);
     for (const date of dates) {
       if (confirmed.has(date)) continue;
@@ -5533,7 +5535,8 @@ export const knownCashForecast = (
     const account = accountById(doc, m.accountId ?? "");
     if (!account || !isLive(account) || account.currency !== currency || account.liquidity === "cts" || account.liquidity === "detracciones") continue;
     const label = m.note?.trim() || (m.kind === "income" ? doc.incomeSources.find((source) => source.id === m.sourceId)?.name : doc.categories.find((category) => category.id === m.categoryId)?.name) || (m.kind === "income" ? "Ingreso" : "Gasto");
-    events.push({ id: `mov:${m.id}`, date: m.date, label, amountMinor: m.amountMinor, kind: m.kind });
+    const ruleId = confirming.get(m.id);
+    events.push({ id: `mov:${m.id}`, date: m.date, label, amountMinor: m.amountMinor, kind: m.kind, ...(ruleId ? { ruleId } : {}) });
   }
 
   events.sort((a, b) => compareISO(a.date, b.date) || a.label.localeCompare(b.label, "es"));

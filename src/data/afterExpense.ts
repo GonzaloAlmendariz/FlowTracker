@@ -8,7 +8,7 @@ import type { Minor } from "./money";
 import { splitMinor } from "./money";
 import type { ExpenseBehavior, ExpenseMovement, ProfileDocument } from "./model";
 import type { PersonalCycleView } from "./personalCycle";
-import { addMonths, compareISO } from "./dates";
+import { compareISO } from "./dates";
 import { capacityStageAt } from "./paymentCapacity";
 import { inCurrentCycle, type LimitUse } from "./limits";
 import { cardCloseOf, cardDueForClose, isLive, type KnownCashEvent } from "./selectors";
@@ -114,14 +114,13 @@ export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpen
     // Lo disponible se cuenta en una moneda y sin CTS ni detracciones: de ahí no baja.
     if (!account || account.currency !== base || account.liquidity === "cts" || account.liquidity === "detracciones") return out;
   }
-  /* La casa escribe en dos libros: aquí se resta cada pago en su fecha. Lo
-     demás se lee del libro como quedaría al guardarlo. */
+  /* Se lee del libro como quedaría al guardarlo. Un gasto de la casa con
+     tarjeta deja en el tuyo ese mismo consumo, como adelanto; con cuenta sale
+     como transferencia, y aquí se resta en su fecha. */
   const payOn = dueOn ?? expense.date;
-  const saved = expense.forHousehold
-    ? context.cycleOf(doc, Array.from({ length: count }, (_, index): KnownCashEvent => ({
-        id: `gasto-en-curso:${index}`, date: compareISO(payOn, today) < 0 ? today : addMonths(payOn, index), label: "Gasto", amountMinor: chargeMinor, kind: "expense"
-      })))
-    : context.cycleOf({ ...doc, movements: [draftOf(doc, expense, count), ...doc.movements] });
+  const saved = expense.forHousehold && source.kind === "account"
+    ? context.cycleOf(doc, [{ id: "gasto-en-curso", date: compareISO(payOn, today) < 0 ? today : payOn, label: "Gasto", amountMinor: chargeMinor, kind: "expense" }])
+    : context.cycleOf({ ...doc, movements: [{ ...draftOf(doc, expense, count), ...(expense.forHousehold ? { advanceFor: "casa" } : {}) }, ...doc.movements] });
   const leftMinor = saved?.marginMinor ?? view.marginMinor - chargeMinor;
   out.available = {
     untilDate: view.untilDate, availableMinor: view.availableMinor, addMinor: Math.max(0, view.marginMinor - leftMinor), chargeMinor, leftMinor,
