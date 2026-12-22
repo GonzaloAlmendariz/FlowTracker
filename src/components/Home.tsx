@@ -242,7 +242,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
           </Block>
           <DomainPanel className="home-task-categories">
             <PanelHeading title={kind === "income" ? "Por fuente" : "Por grupo"}>
-              <button type="button" className="panel-link" onClick={() => onNavigate("plan", "presupuesto")}>{kind === "income" ? "Fuentes" : "Plan"} <IconOpen size={14} aria-hidden="true" /></button>
+              <button type="button" className="pill-button" onClick={() => onNavigate("plan", "presupuesto")}>{kind === "income" ? "Fuentes" : "Plan"} <IconOpen size={14} aria-hidden="true" /></button>
             </PanelHeading>
             <div className="panel-body">
               {activeRows.length || groupRows.length ? (kind === "income" ? categoryList() : groupList) : (
@@ -258,7 +258,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
         <div className="home-task-side">
           <DomainPanel className="home-task-payments">
             <PanelHeading title="Próximos pagos">
-              {filasDePago.length > 4 && <button type="button" className="panel-link" onClick={() => setPaymentsOpen(true)}>Ver los {filasDePago.length} <IconOpen size={14} aria-hidden="true" /></button>}
+              {filasDePago.length > 4 && <button type="button" className="pill-button" onClick={() => setPaymentsOpen(true)}>Ver los {filasDePago.length} <IconOpen size={14} aria-hidden="true" /></button>}
             </PanelHeading>
             <div className="panel-body">
               {filasDePago.length
@@ -275,7 +275,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
 
         {!hideRecent && <DomainPanel className="home-task-recent">
           <PanelHeading title="Últimos movimientos">
-            <button type="button" className="panel-link" onClick={() => (onSeeMovements ? onSeeMovements({ source: scopeName, history: scoped.length === 0 }) : onNavigate("movimientos", "todos"))}>Ver todos <IconOpen size={14} aria-hidden="true" /></button>
+            <button type="button" className="pill-button" onClick={() => (onSeeMovements ? onSeeMovements({ source: scopeName, history: scoped.length === 0 }) : onNavigate("movimientos", "todos"))}>Ver todos <IconOpen size={14} aria-hidden="true" /></button>
           </PanelHeading>
           <div className="panel-body">
             <TransactionList transactions={recent} categories={categories} emptyAction={() => onAdd("expense")} emptyActionLabel="Registrar un gasto" dayTotalsFrom={scoped}
@@ -291,7 +291,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
       </DetailSheet>
 
       <DetailSheet open={Boolean(openCategory)} title={openCategory ? nameOf(openCategory) : ""} onClose={() => setOpenCategory(null)}
-        action={kind === "expense" ? <button type="button" className="panel-link" onClick={() => { setOpenCategory(null); onNavigate("plan", "presupuesto"); }}>Presupuesto</button> : undefined}>
+        action={kind === "expense" ? <button type="button" className="pill-button" onClick={() => { setOpenCategory(null); onNavigate("plan", "presupuesto"); }}>Presupuesto</button> : undefined}>
         {openRow && <p className="detail-conclusion">{rowConclusion(openRow, reading, nameOf(openRow.id))}</p>}
         {openRow && categoryList([openRow])}
         <TransactionList transactions={categoryTx} categories={categories} emptyLabel="Sin movimientos en este ciclo"
@@ -303,7 +303,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
       </DetailSheet>
 
       <DetailSheet open={Boolean(openGroupRow)} title={openGroupRow?.name ?? ""} onClose={() => setOpenGroup(null)}
-        action={<button type="button" className="panel-link" onClick={() => { setOpenGroup(null); onNavigate("plan", "presupuesto"); }}>Plan</button>}>
+        action={<button type="button" className="pill-button" onClick={() => { setOpenGroup(null); onNavigate("plan", "presupuesto"); }}>Plan</button>}>
         {openGroupRow && <p className="detail-conclusion">{openGroupRow.assignedMinor > 0
           ? openGroupRow.spentMinor <= openGroupRow.assignedMinor
             ? `${formatMoney(openGroupRow.spentMinor, BASE)} de ${formatMoney(openGroupRow.assignedMinor, BASE)}; quedan ${formatMoney(openGroupRow.assignedMinor - openGroupRow.spentMinor, BASE)}.`
