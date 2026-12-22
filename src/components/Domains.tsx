@@ -319,7 +319,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
             <label className="field"><span>Tipo</span><Select value={kind} onChange={(v) => setKind(v as typeof kind)} ariaLabel="Tipo de cuenta" options={[{ value: "bank", label: "Banco" }, { value: "cash", label: "Efectivo" }, { value: "wallet", label: "Billetera con saldo propio" }]} /></label>
             <label className="field"><span>Moneda</span><Select value={currencyCode} onChange={setCurrencyCode} ariaLabel="Moneda" options={[{ value: "PEN", label: "Soles (PEN)" }, { value: "USD", label: "Dólares (USD)" }]} /></label>
           </div>
-          <label className={`field ${accountErrors.opening ? "is-error" : ""}`}><span>Cuánto hay hoy</span><span className="input-affix"><b>{simboloDeMoneda(currencyCode)}</b><input inputMode="decimal" value={opening} onChange={(e) => { setOpening(e.target.value); setAccountErrors((current) => ({ ...current, opening: undefined })); }} placeholder="0.00" aria-invalid={Boolean(accountErrors.opening)} aria-describedby={accountErrors.opening ? `${accountFormId}-opening-error` : undefined} /></span><FieldError id={`${accountFormId}-opening-error`}>{accountErrors.opening}</FieldError></label>
+          <label className={`field ${accountErrors.opening ? "is-error" : ""}`}><span>Saldo de hoy</span><span className="input-affix"><b>{simboloDeMoneda(currencyCode)}</b><input inputMode="decimal" value={opening} onChange={(e) => { setOpening(e.target.value); setAccountErrors((current) => ({ ...current, opening: undefined })); }} placeholder="0.00" aria-invalid={Boolean(accountErrors.opening)} aria-describedby={accountErrors.opening ? `${accountFormId}-opening-error` : undefined} /></span><FieldError id={`${accountFormId}-opening-error`}>{accountErrors.opening}</FieldError></label>
           {/* En la casa no se eligen titulares: una cuenta del perfil compartido
               es de quienes lo forman (Gonzalo: «las cuentas de los perfiles
               compartidos no son personales»). Antes era una casilla del
@@ -509,8 +509,8 @@ function AccountDetail({ doc, account, activity, confirming, canMove, canRetake 
      el banco y la app dice la diferencia, hacia qué lado, y deja a la vista
      los movimientos de esta cuenta para buscarla. No registra ningún ajuste
      por su cuenta: la diferencia es un dato a revisar. Si la persona decide que
-     el banco manda (2026-12-12, «retomar desde hoy»), «Usar este saldo desde
-     hoy» guarda un punto de partida, nunca un gasto o ingreso inventado. */
+     el banco manda (2026-12-12, «retomar desde hoy»), «Guardar saldo»
+     guarda un punto de partida, nunca un gasto o ingreso inventado. */
   const [reconciling, setReconciling] = useState(false);
   const [bankText, setBankText] = useState("");
   const bankMinor = parseMoneyToMinor(bankText, account.currency);
@@ -569,10 +569,10 @@ function AccountDetail({ doc, account, activity, confirming, canMove, canRetake 
                 </div>
               )}
               <div className="reconcile-actions">
-                {canRetake && gap != null && gap !== 0 && <button className="button-primary" type="button" onClick={useBankBalance}>Usar este saldo desde hoy</button>}
+                {canRetake && gap != null && gap !== 0 && <button className="button-primary" type="button" onClick={useBankBalance}>Guardar saldo</button>}
                 <button className="button-secondary" type="button" onClick={() => { setReconciling(false); setBankText(""); }}>{gap != null && gap !== 0 ? "Revisar después" : "Listo"}</button>
               </div>
-              {canRetake && gap != null && gap !== 0 && <p className="detail-note">Usar este saldo no inventa un gasto ni un ingreso: la cuenta sigue desde lo que dice tu banco, y lo de antes se queda en su fecha.</p>}
+              {canRetake && gap != null && gap !== 0 && <p className="detail-note">La diferencia no se registra como gasto ni ingreso.</p>}
             </div>
           ) : <button className="button-secondary" type="button" onClick={() => setReconciling(true)}>Cuadrar con el banco</button>}
           {canMove && <button className="button-primary" type="button" onClick={onMove}>Mover dinero</button>}
@@ -589,7 +589,7 @@ function AccountDetail({ doc, account, activity, confirming, canMove, canRetake 
                 <div className="task-row checkpoint-row">
                   <span className="task-row-name">Saldo desde el {withDate(dateLabel, cp.date)}<small>{cp.gapMinor === 0 ? "Cuadraba con lo registrado" : `Sin registrar antes: ${cp.gapMinor > 0 ? "+" : "−"}${formatMoney(Math.abs(cp.gapMinor), account.currency)} · no cuenta como gasto ni ingreso`}</small></span>
                   <strong className="task-row-amount">{formatMoney(cp.balanceMinor, account.currency)}</strong>
-                  <button type="button" className="text-button" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el punto de partida del ${withDate(dateLabel, cp.date)}`}>Quitar</button>
+                  <button type="button" className="button-secondary" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el punto de partida del ${withDate(dateLabel, cp.date)}`}>Quitar</button>
                 </div>
               </li>
             ))}
