@@ -1,0 +1,78 @@
+/* El enlace de los atajos del iPhone (PR #55): el aviso de Inicio y, en
+ * Ajustes › Cuenta, la pregunta tras cambiar la contraseña y las acciones de
+ * crear otro o apagarlo. Sólo tokens; los botones y el icono en pastilla son
+ * los del kit. */
+
+/* La pregunta es una caja dentro de la tarjeta de Cuenta: radio menor y un
+   velo del color de alerta, para que se distinga de los ajustes de siempre. */
+.enlace-aviso {
+  display: grid; gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-status-warning) 7%, var(--color-surface-paper));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-status-warning) 22%, transparent);
+}
+.enlace-aviso-cabeza { display: grid; grid-template-columns: var(--space-7) minmax(0, 1fr); column-gap: var(--space-3); align-items: start; }
+.enlace-aviso-cabeza > div { display: grid; gap: var(--space-1); }
+.enlace-aviso-cabeza strong { color: var(--color-ink-primary); font: 600 var(--text-body)/1.35 var(--font-display); }
+.enlace-aviso-cabeza p { margin: 0; max-width: 60ch; color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.45; text-wrap: pretty; }
+.enlace-aviso-icono {
+  width: var(--space-7); height: var(--space-7); display: grid; place-items: center;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-status-warning) 16%, transparent);
+  color: color-mix(in srgb, var(--color-status-warning) 85%, var(--color-ink-primary));
+}
+:root[data-theme="dark"] .enlace-aviso-icono { color: color-mix(in srgb, var(--color-status-warning) 45%, var(--color-ink-primary)); background: color-mix(in srgb, var(--color-status-warning) 30%, transparent); }
+.enlace-aviso-icono svg { width: var(--kit-icon-sm); height: var(--kit-icon-sm); }
+
+/* Crear otro y apagar: dos filas de la misma altura, apretables enteras. */
+.enlace-acciones { display: grid; margin: 0; padding: 0; list-style: none; }
+.enlace-acciones > li + li { border-top: 1px solid var(--color-line-subtle); }
+.enlace-accion {
+  width: 100%; min-height: var(--kit-setting-row-height);
+  display: grid; grid-template-columns: var(--space-7) minmax(0, 1fr) var(--kit-icon-sm); align-items: center; column-gap: var(--space-4);
+  padding: var(--space-2) 0; border: 0; border-radius: var(--radius-control); background: transparent;
+  color: var(--color-ink-primary); text-align: left; cursor: pointer;
+}
+.enlace-accion:disabled { opacity: .5; cursor: default; }
+.enlace-accion-texto { display: grid; gap: var(--space-1); min-width: 0; }
+.enlace-accion-texto strong { font: 600 var(--text-body)/1.3 var(--font-display); }
+.enlace-accion-texto small { font-weight: 400; color: var(--color-ink-muted); font-size: var(--text-foot); line-height: 1.4; }
+.enlace-accion-flecha { width: var(--kit-icon-sm); height: var(--kit-icon-sm); color: var(--color-ink-subtle); transition: transform var(--motion-fast) var(--ease-out); }
+@media (hover: hover) { .enlace-accion:not(:disabled):hover .enlace-accion-flecha { transform: translateX(2px); color: var(--color-ink-primary); } }
+
+/* Dentro de la pregunta las filas van en su propia caja de papel. */
+.enlace-aviso .enlace-acciones,
+.enlace-aviso .enlace-confirmar { border-radius: calc(var(--radius-card) - var(--space-1)); background: var(--color-surface-raised); box-shadow: inset 0 0 0 1px var(--color-line-subtle); }
+/* En oscuro la superficie elevada es un gris claro translúcido: aquí va hundida. */
+:root[data-theme="dark"] .enlace-aviso :is(.enlace-acciones, .enlace-confirmar) { background: color-mix(in srgb, var(--color-surface-canvas) 60%, transparent); }
+.enlace-aviso .enlace-accion { min-height: calc(var(--space-9) + var(--space-3)); padding-inline: var(--space-3); column-gap: var(--space-3); }
+
+.enlace-confirmar { display: grid; gap: var(--space-1); padding-block: var(--space-3); }
+.enlace-confirmar:focus { outline: none; }
+.enlace-aviso .enlace-confirmar { padding: var(--space-4); }
+.enlace-confirmar strong { color: var(--color-ink-primary); font: 600 var(--text-body)/1.35 var(--font-display); }
+.enlace-confirmar p { margin: 0; max-width: 60ch; color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.45; text-wrap: pretty; }
+
+/* Los dos botones, del mismo ancho; en pantallas anchas, a la derecha. */
+.enlace-botones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-3); }
+.enlace-aviso-pie { display: grid; }
+:is(.enlace-botones, .enlace-aviso-pie) > button { width: 100%; min-width: 0; min-height: var(--kit-touch-target); padding-inline: var(--space-3); justify-content: center; font-size: var(--text-note); white-space: nowrap; }
+/* Mientras se confirma otra cosa, un solo botón principal a la vista. */
+.enlace-aviso:has(.enlace-confirmar) > .enlace-aviso-pie { display: none; }
+@media (min-width: 761px) {
+  .enlace-botones { grid-template-columns: repeat(2, minmax(calc(var(--space-10) * 2), auto)); justify-content: end; }
+  .enlace-aviso-pie { justify-content: end; }
+}
+
+/* Inicio: el mismo icono y el mismo orden; los botones, bajo el texto en el
+   teléfono y al costado en pantallas anchas. */
+.device-notice.is-enlace { display: grid; grid-template-columns: var(--space-7) minmax(0, 1fr) auto; align-items: center; }
+.device-notice.is-enlace .device-notice-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.device-notice.is-enlace button { width: 100%; justify-content: center; white-space: nowrap; }
+:root[data-material] .device-notice.is-enlace .button-secondary:not(:hover) { border-color: var(--color-line-strong); }
+@media (max-width: 760px) {
+  .device-notice.is-enlace { align-items: start; }
+  .device-notice.is-enlace .device-notice-actions { grid-column: 1 / -1; }
+  .device-notice.is-enlace button { min-height: var(--kit-touch-target); }
+}
