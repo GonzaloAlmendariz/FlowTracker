@@ -11,10 +11,10 @@ const cat = (id: string, name: string, over: Partial<Category> = {}): Category =
 
 describe("comercioConocido", () => {
   it.each([
-    ["TAMBO+ 0345 LARCO", "supermercado", "tambo"],
+    ["TAMBO+ 0345 LARCO", "bodega", "tambo"],
     ["PLAZA VEA SAN ISIDRO", "supermercado", "plaza vea"],
     ["Hipermercados Tottus", "supermercado", "hipermercados tottus"],
-    ["UBER *TRIP", "transporte", "uber trip"],
+    ["UBER *TRIP", "taxi", "uber trip"],
     ["UBER EATS", "delivery", "uber eats"],
     ["Metro de Lima", "transporte", "metro de lima"],
     ["METRO LA MARINA", "supermercado", "metro"],

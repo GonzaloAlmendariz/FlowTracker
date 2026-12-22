@@ -1,5 +1,6 @@
 /* El archivo de la pantalla de error: qué lleva, y que se pueda restaurar.
  * Datos inventados. */
+import { seededBefore20261222 } from "../categorySeeds";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryAdapter } from "../repository";
 import { FlowStore } from "../../state/store";
@@ -102,6 +103,21 @@ describe("archivo de emergencia", () => {
     const quedan = nuevo.documentOf(perfil.id)!.movements.map((m) => m.id);
     expect(quedan).toHaveLength(roto.movements.length - 2);
     expect(quedan).not.toContain(devolucion.id);
+  });
+
+  it("el perfil sin usar se va, también si nació con las categorías anteriores al 2026-12-22", () => {
+    const { adapter, store } = aparato();
+    const esperados = store.getSnapshot().registry.profiles.map((p) => p.id).sort();
+    for (const viejo of [false, true]) {
+      const memoria = new MemoryAdapter();
+      const primero = new FlowStore(memoria).getSnapshot();
+      const propio = primero.registry.profiles[0]!;
+      if (viejo) memoria.write(profileKey(propio.id), JSON.stringify({ ...primero.document, ...seededBefore20261222(propio.createdAt) }));
+      const nuevo = new FlowStore(memoria);
+      expect(nuevo.getSnapshot().document.categories).toHaveLength(viejo ? 9 : 39);
+      nuevo.restoreFile(volcar(adapter));
+      expect(nuevo.getSnapshot().registry.profiles.map((p) => p.id).sort()).toEqual(esperados);
+    }
   });
 
   it("un perfil roto no borra el que ya estaba en el aparato", () => {

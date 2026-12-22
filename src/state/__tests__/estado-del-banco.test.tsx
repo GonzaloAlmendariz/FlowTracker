@@ -190,7 +190,7 @@ describe("lo que se lee después", () => {
     const s = preparado();
     anotar(s); pagar(s, 9_000, "2026-12-18");
     const html = renderToStaticMarkup(<BankStatementSection doc={doc(s)} card={cardViews(doc(s))[0]!} today="2026-12-20" />);
-    for (const text of ["Mínimo cubierto", "Pagaste", "Vence en 16 días", "Diferencia registrada", "Deudas y comisiones"]) expect(html).toContain(text);
+    for (const text of ["Mínimo cubierto", "Pagaste", "Vence en 16 días", "Diferencia registrada", "Intereses y comisiones"]) expect(html).toContain(text);
   });
   it("sin categoría de comisiones propone Otros, no la primera de la lista", () => {
     const base = doc(preparado());

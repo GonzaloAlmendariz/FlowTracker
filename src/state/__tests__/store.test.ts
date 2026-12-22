@@ -1012,7 +1012,7 @@ describe("a shared profile is born as a house, not as a person", () => {
   it("has its own macrogroups, and none of them is empty or dangling", () => {
     const doc = shared();
     const groupNames = doc.categoryGroups.map((group) => group.name);
-    expect(groupNames).toEqual(["Vivienda y servicios", "Alimentación", "Aseo y limpieza", "Mascotas"]);
+    expect(groupNames).toEqual(["Vivienda y servicios", "Alimentación", "Aseo y limpieza", "Muebles y arreglos", "Mascotas"]);
 
     const declared = new Set(doc.categoryGroups.map((group) => group.id));
     expect(doc.categories.filter((category) => category.groupId && !declared.has(category.groupId))).toEqual([]);
@@ -1030,13 +1030,13 @@ describe("a shared profile is born as a house, not as a person", () => {
     expect({ cruce, cruceGrupos }).toEqual({ cruce: [], cruceGrupos: [] });
   });
 
-  it("leaves a personal profile exactly as it was", () => {
+  it("leaves a personal profile with its own things", () => {
     const store = freshStore();
     const personal = store.getSnapshot().document;
 
     expect(personal.incomeSources.map((source) => source.name)).toEqual(["Sueldo", "Freelance"]);
     expect(personal.paymentInstruments.length).toBeGreaterThan(0);
-    expect(personal.categories.map((category) => category.name)).toContain("Salud");
+    expect(personal.categories.map((category) => category.name)).toContain("Médico y dentista");
   });
 });
 

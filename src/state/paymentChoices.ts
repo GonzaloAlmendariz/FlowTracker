@@ -7,6 +7,7 @@
  * Aquí se arma la fila de botones: cuentas, medios que salen de una cuenta
  * (Yape, Plin…) y tarjetas, las que más usas primero. Nada viene marcado: el
  * diálogo pide un toque antes de guardar. */
+import { STARTING_CATEGORY_IDS } from "../data/categorySeeds";
 import { addDays } from "../data/dates";
 import type { Movement, ProfileDocument } from "../data/model";
 import { repeatedExpenses } from "../data/selectors";
@@ -127,6 +128,14 @@ export interface GastoRepetido { label: string; amountMinor: number; categoryId:
 
 export function categoriasALaVista<T extends { id: string; groupId?: string }>(categories: readonly T[], frequent: readonly string[], limit = 7): T[] {
   const elegidas = frequent.map((id) => categories.find((category) => category.id === id)).filter((category): category is T => Boolean(category)).slice(0, limit);
+  /* Sin historial suficiente, primero las de todos los días. Sólo en un libro
+     nacido con ellas: a los demás no se les reordena lo que ya conocen. */
+  if (categories.some((category) => category.id === STARTING_CATEGORY_IDS[0])) {
+    for (const id of STARTING_CATEGORY_IDS) {
+      const category = categories.find((candidate) => candidate.id === id);
+      if (category && !elegidas.includes(category) && elegidas.length < limit) elegidas.push(category);
+    }
+  }
   const porGrupo = new Map<string, T[]>();
   for (const category of categories) {
     if (elegidas.includes(category)) continue;

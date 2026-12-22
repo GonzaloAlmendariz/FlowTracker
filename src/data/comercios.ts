@@ -25,9 +25,9 @@ import type { Category, IconKey } from "./model";
 import { normalizeForMatch } from "./selectors";
 
 export type TipoDeComercio =
-  | "supermercado" | "restaurante" | "delivery" | "cafe" | "transporte" | "combustible"
+  | "supermercado" | "bodega" | "restaurante" | "delivery" | "cafe" | "transporte" | "taxi" | "estacionamiento" | "combustible"
   | "farmacia" | "salud" | "gimnasio" | "suscripcion" | "telefonia" | "servicios"
-  | "ropa" | "hogar" | "tecnologia" | "cine" | "educacion" | "viajes" | "mascotas";
+  | "ropa" | "hogar" | "tecnologia" | "cine" | "educacion" | "libros" | "viajes" | "mascotas";
 
 interface Tipo {
   /** Cómo suele llamarse la categoría, en orden de preferencia y sin tildes. */
@@ -38,10 +38,13 @@ interface Tipo {
 
 const TIPOS: Readonly<Record<TipoDeComercio, Tipo>> = {
   supermercado: { nombres: ["supermercado", "super", "mercado", "despensa", "viveres", "abarrotes", "compras", "alimentacion", "comida"] },
+  bodega: { nombres: ["bodega", "snacks", "supermercado", "super", "mercado", "despensa", "viveres", "abarrotes", "compras", "alimentacion", "comida"] },
   restaurante: { nombres: ["comer fuera", "restaurant", "comidas fuera", "comida", "salidas", "antojos"] },
   delivery: { nombres: ["delivery", "comer fuera", "restaurant", "comida", "antojos"] },
   cafe: { nombres: ["cafe", "comer fuera", "antojos", "salidas", "comida"] },
   transporte: { nombres: ["transporte", "taxi", "movilidad", "pasajes", "auto", "carro"], icono: "transport" },
+  taxi: { nombres: ["taxi", "transporte", "movilidad", "pasajes", "auto", "carro"], icono: "transport" },
+  estacionamiento: { nombres: ["estacionamiento", "peaje", "transporte", "movilidad", "auto", "carro"], icono: "transport" },
   combustible: { nombres: ["gasolina", "combustible", "auto", "carro", "transporte"], icono: "transport" },
   farmacia: { nombres: ["farmacia", "medicinas", "medicamentos", "botica", "salud"], icono: "health" },
   salud: { nombres: ["salud", "medico", "clinica", "doctor"], icono: "health" },
@@ -54,6 +57,7 @@ const TIPOS: Readonly<Record<TipoDeComercio, Tipo>> = {
   tecnologia: { nombres: ["tecnologia", "electronica", "equipos"] },
   cine: { nombres: ["cine", "entretenimiento", "salidas", "ocio"], icono: "leisure" },
   educacion: { nombres: ["educacion", "estudios", "cursos", "universidad", "libros"], icono: "education" },
+  libros: { nombres: ["libros", "utiles", "educacion", "estudios", "cursos", "universidad"], icono: "education" },
   viajes: { nombres: ["viajes", "vuelos", "vacaciones", "pasajes"] },
   mascotas: { nombres: ["mascota", "veterinari", "gato", "perro"] }
 };
@@ -61,11 +65,14 @@ const TIPOS: Readonly<Record<TipoDeComercio, Tipo>> = {
 /* Escritos ya como los deja `normalizar`: minúsculas, sin tildes y con un
    espacio entre palabras («APPLE.COM/BILL» queda «apple com bill»). */
 const COMERCIOS: ReadonlyArray<readonly [TipoDeComercio, readonly string[]]> = [
-  ["supermercado", ["plaza vea", "tottus", "hipermercados tottus", "wong", "metro", "vivanda", "mass", "makro", "minimarket", "market", "bodega", "mercado", "tienda mass", "maxiahorro", "precio uno", "oxxo", "tambo", "repshop", "listo", "mi market", "economax", "candado"]],
+  ["supermercado", ["plaza vea", "tottus", "hipermercados tottus", "wong", "metro", "vivanda", "mass", "makro", "market", "mercado", "tienda mass", "maxiahorro", "precio uno", "economax", "candado"]],
+  ["bodega", ["bodega", "minimarket", "mi market", "oxxo", "tambo", "repshop", "listo"]],
   ["restaurante", ["kfc", "bembos", "pizza hut", "papa johns", "mcdonalds", "mc donalds", "burger king", "chilis", "norkys", "roky", "rokys", "pardos", "pardos chicken", "la lucha", "popeyes", "dominos", "little caesars", "china wok", "chifa", "cevicheria", "polleria", "restaurant", "restaurante", "sangucheria", "subway", "tanta", "papachos", "la nacional", "don belisario", "madam tusan", "dunkin", "pinkberry"]],
   ["delivery", ["rappi", "pedidosya", "pedidos ya", "uber eats", "didi food"]],
   ["cafe", ["starbucks", "juan valdez", "tostaduria", "cafeteria", "cafe", "coffee", "the coffee", "la baguette", "san antonio", "panaderia"]],
-  ["transporte", ["uber", "uber trip", "cabify", "indrive", "indriver", "didi", "beat", "taxi", "metropolitano", "metro de lima", "linea 1", "linea 2", "corredor", "estacionamiento", "los portales estacionamientos", "apparka", "peaje", "rutas de lima", "lima expresa"]],
+  ["transporte", ["metropolitano", "metro de lima", "linea 1", "linea 2", "corredor"]],
+  ["taxi", ["uber", "uber trip", "cabify", "indrive", "indriver", "didi", "beat", "taxi"]],
+  ["estacionamiento", ["estacionamiento", "los portales estacionamientos", "apparka", "peaje", "rutas de lima", "lima expresa"]],
   ["combustible", ["primax", "repsol", "pecsa", "petroperu", "petro peru", "grifo", "shell", "mobil", "energigas"]],
   ["farmacia", ["inkafarma", "mifarma", "boticas peru", "botica", "boticas", "farmacia", "farmacias universal", "hogar y salud"]],
   ["salud", ["clinica", "laboratorio", "suiza lab", "laboratorio roe", "auna", "sanna", "oncosalud", "ricardo palma", "clinica internacional", "medicentro", "dental", "odontolog", "oftalmolog", "optica"]],
@@ -77,7 +84,8 @@ const COMERCIOS: ReadonlyArray<readonly [TipoDeComercio, readonly string[]]> = [
   ["hogar", ["promart", "sodimac", "maestro", "casa ideas", "casaideas", "cassinelli", "ferreteria"]],
   ["tecnologia", ["hiraoka", "coolbox", "ishop", "apple store", "samsung", "xiaomi", "tiendas efe", "curacao", "la curacao", "carsa"]],
   ["cine", ["cineplanet", "cinemark", "cinepolis", "uvk", "cinestar", "teleticket", "joinnus", "ticketmaster"]],
-  ["educacion", ["upc", "ulima", "universidad", "upch", "usil", "unmsm", "instituto", "libreria", "crisol", "ibero", "sbs libreria", "tai loy", "coursera", "udemy", "platzi"]],
+  ["educacion", ["upc", "ulima", "universidad", "upch", "usil", "unmsm", "instituto", "coursera", "udemy", "platzi"]],
+  ["libros", ["libreria", "crisol", "ibero", "sbs libreria", "tai loy"]],
   ["viajes", ["latam", "sky airline", "jetsmart", "jet smart", "cruz del sur", "oltursa", "movil bus", "booking", "airbnb", "despegar", "hotel"]],
   ["mascotas", ["veterinaria", "veterinario", "superpet", "pet shop", "petshop", "mascotas", "dog chow"]]
 ];

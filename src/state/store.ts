@@ -8,6 +8,7 @@
 import { refreshHouseholdLabels } from "../data/householdLabels";
 import { deviceOwnerId, houseOf } from "../data/ownership";
 import { ciclosDelAbono, cicloSugeridoDelAbono, houseCycle, memberCuotasMinor } from "../data/houseCycle";
+import { seededBefore20261222, withSuggestedCategories } from "../data/categorySeeds";
 import {
   SCHEMA_VERSION,
   demoDocument,
@@ -145,7 +146,10 @@ function sinEstrenar(profile: Profile, document: ProfileDocument): boolean {
     const { firstSteps: _pregunta, updatedAt: _u, fieldUpdatedAt: _f, ...preferences } = d.preferences as ProfileDocument["preferences"] & { firstSteps?: unknown };
     return JSON.stringify({ ...d, preferences, meta: null });
   };
-  return JSON.stringify(profile) === JSON.stringify(sembrado.profile) && sinMeta(document) === sinMeta(sembrado.document);
+  // También como se sembraba antes: un aparato que quedó sin usar con las categorías viejas.
+  const igualA = (d: ProfileDocument) => sinMeta(document) === sinMeta(d);
+  return JSON.stringify(profile) === JSON.stringify(sembrado.profile)
+    && (igualA(sembrado.document) || igualA({ ...sembrado.document, ...seededBefore20261222(profile.createdAt) }));
 }
 
 export class FlowStore {
@@ -2929,6 +2933,15 @@ export class FlowStore {
       updatedAt: t
     };
     return this.commit({ ...doc, categories: [...doc.categories, created] });
+  }
+
+  /** Suma las categorías sugeridas que la persona eligió. Un solo Deshacer. */
+  addSuggestedCategories(ids: readonly string[]): boolean {
+    const doc = this.snapshot.document;
+    const household = this.snapshot.registry.profiles.some((profile) => profile.id === doc.profileId && profile.kind === "shared");
+    const next = withSuggestedCategories(doc, ids, household, now(), uid);
+    if (next === doc) return this.reject("Esas categorías ya están en tu lista.");
+    return this.commit(next);
   }
 
   /** Ordena las categorías de un grupo, y mete en él las que vengan de otro
