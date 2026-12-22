@@ -124,13 +124,8 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
   const preview = (() => {
     const value = partPercent();
     if (value == null) return undefined;
-    const mine = mode === "pct"
-      ? targetMinor > 0 ? `${formatMoney(Math.round((targetMinor * value) / 100), currency)} de ${formatMoney(targetMinor, currency)}` : `${pctLabel(value)}`
-      : `Es el ${pctLabel(value)} de ${formatMoney(targetMinor, currency)}`;
-    if (!other) return mine;
     const rest = Math.max(0, Math.round((100 - value) * 10) / 10);
-    const restMoney = targetMinor > 0 ? ` (${formatMoney(Math.round((targetMinor * rest) / 100), currency)})` : "";
-    return `${mine}. ${other.name}: ${pctLabel(rest)}${restMoney}`;
+    return [{ ...member, percent: value }, ...(other ? [{ ...other, percent: rest }] : [])];
   })();
 
   const save = (event: React.FormEvent<HTMLFormElement>) => {
@@ -195,7 +190,17 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
                 aria-describedby={`${formId}-part-hint${errors.part ? ` ${formId}-part-error` : ""}`}
               />
             </span>
-            <small className="field-hint" id={`${formId}-part-hint`}>{preview ?? (targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50 / 50` : "Vacío: 50 / 50")}</small>
+            {preview && (
+              <span className="house-split-preview" id={`${formId}-part-hint`}>
+                <span className="house-bar is-thick" aria-hidden="true">
+                  {preview.map((entry) => <i key={entry.id} className="is-person" data-tone={Math.max(0, memberIds.indexOf(entry.id)) % 4} style={{ width: `${entry.percent}%` }} />)}
+                </span>
+                {preview.map((entry) => (
+                  <span key={entry.id} className="house-split-part"><span>{entry.name} · {pctLabel(entry.percent)}</span>{targetMinor > 0 && <b>{formatMoney(Math.round((targetMinor * entry.percent) / 100), currency)}</b>}</span>
+                ))}
+              </span>
+            )}
+            {!preview && <small className="field-hint" id={`${formId}-part-hint`}>{(targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50 · 50 %` : "Vacío: 50 · 50 %")}</small>}
             <FieldError id={`${formId}-part-error`}>{errors.part}</FieldError>
           </label>
           <label className={`field ${errors.cap ? "is-error" : ""}`}>
@@ -203,7 +208,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
             <input
               inputMode="decimal"
               value={cap}
-              placeholder="sin tope"
+              placeholder="Sin tope"
               onChange={(event) => { setCap(event.target.value); setErrors((current) => ({ ...current, cap: undefined })); }}
               aria-invalid={Boolean(errors.cap)}
               aria-describedby={errors.cap ? `${formId}-cap-error` : undefined}
@@ -215,7 +220,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
             <input
               inputMode="numeric"
               value={day}
-              placeholder="sin día"
+              placeholder="Sin día"
               onChange={(event) => { setDay(event.target.value); setErrors((current) => ({ ...current, day: undefined })); }}
               aria-invalid={Boolean(errors.day)}
               aria-describedby={errors.day ? `${formId}-day-error` : undefined}

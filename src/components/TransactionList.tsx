@@ -226,11 +226,12 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                       return same || table ? null : <span key="cat" className="tx-category">{label}</span>;
                     })(),
                     household && <span key="casa" className="pay-badge household">Para la casa</span>,
-                    !table && transaction.paymentLabel && <span key="pay" className="pay-badge tx-pay">{transaction.paidBy && people?.get(transaction.paidBy) ? `${people.get(transaction.paidBy)} · ` : paymentPrefix}{transaction.paymentLabel}</span>,
+                    !table && transaction.paymentLabel && <span key="pay" className="pay-badge tx-pay">{(transaction.paidBy && people?.get(transaction.paidBy)) || <>{paymentPrefix}{transaction.paymentLabel}</>}</span>,
                     /* En la tabla la cuenta tiene su columna y ahí «Crédito · Visa Sig…» se cortaba. */
                     table && transaction.paymentMethod === "credit" && <span key="credit" className="pay-badge">Crédito</span>,
                     /* Después de la cuenta: en el teléfono la línea se corta por el
                        final, y de dónde salió importa más que si es variable. */
+                    table && transaction.paidBy && people?.get(transaction.paidBy) && <span key="who" className="pay-badge tx-who">{people.get(transaction.paidBy)}</span>,
                     transaction.behavior && <em key="beh">{transaction.behavior === "fixed" ? "Fijo" : "Variable"}</em>,
                     distinctMedium && <span key="med" className="pay-badge medium">{distinctMedium}</span>,
                     /* Una compra en cuotas lo dice donde se registra. El plan ya viajaba

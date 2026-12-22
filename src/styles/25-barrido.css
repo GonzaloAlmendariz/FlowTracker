@@ -8,7 +8,7 @@
  *    contenido. Con min-height 100 % y flex-shrink 1 se encogía al alto de la
  *    ventana mientras su contenido seguía de largo, y el enlace se pintaba
  *    ENCIMA de las filas de Movimientos y Plan (1024, iPad, 1280 al bajar). */
-.page-frame-body > .domain-view { flex-shrink: 0; }
+.page-frame-body > :is(.domain-view, .lecturas-link) { flex-shrink: 0; }
 .page-frame-body > .domain-view:has(~ .lecturas-link) { min-height: 0; }
 
 /* 2. Inicio en escritorio: cada fila tiene la altura de su tarjeta principal y

@@ -114,7 +114,7 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
                 );
               })}
             </ul>
-          ) : !adding && <p className="home-task-note">Sin reglas</p>}
+          ) : null}
         </div>
       </DomainPanel>
     </div>

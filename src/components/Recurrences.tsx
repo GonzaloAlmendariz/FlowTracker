@@ -495,7 +495,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
       </label>
       {payOptions.length > 0 ? (
         <label className="field">
-          <span>{type === "income" ? "Entra a" : "Se paga con"}</span>
+          <span>{type === "income" ? "Entra a" : "Pagado con"}</span>
           <Select
             value={pay}
             onChange={setPay}
