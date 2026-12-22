@@ -626,6 +626,11 @@ export class FlowStore {
     return this.undoTokens.at(-1) ?? null;
   }
 
+  /** ¿Esa acción todavía está entre las que se pueden deshacer? */
+  sePuedeDeshacer(token: number): boolean {
+    return this.undoTokens.includes(token);
+  }
+
   /** Deshace sólo si la acción de esa marca sigue siendo la última. */
   undoIf(token: number | null): boolean {
     if (token == null || this.undoTokens.at(-1) !== token) {

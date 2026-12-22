@@ -4,12 +4,10 @@
  * ella y después de cada sincronización de la cuenta. Se muestra en Inicio ›
  * Por revisar y la persona lo anota o lo descarta.
  *
- * El orden al anotar importa y está pensado: primero se valida el gasto aquí,
- * después se borra del buzón y recién entonces se escribe en el libro. Al
- * revés, un fallo de red entre los dos pasos dejaba el gasto anotado y la
- * propuesta todavía en el buzón, y el otro aparato la ofrecía otra vez: un
- * gasto duplicado. Así, lo peor que pasa sin red es que no se anota y se
- * puede volver a intentar.
+ * El orden al anotar importa: primero se escribe en el libro y el gasto se
+ * queda en el buzón, oculto, mientras se pueda deshacer. Así «Deshacer» lo
+ * devuelve a la lista, y sin red no se pierde ni se duplica nada. Ver `anotar`
+ * y `revisar`.
  */
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
@@ -17,7 +15,7 @@ import { account } from "./controller";
 import { mensajeParaLaPersona } from "./session";
 import { store } from "../state/useStore";
 import type { ProfileDocument } from "../data/model";
-import { categoriasParaElAtajo, claveRecordada, resumenDelMes, gastoDesdeCaptura, idDelGasto, posibleRepetido, type CapturaDelAtajo, type PagosRecordados } from "../data/captures";
+import { categoriasParaElAtajo, claveRecordada, resumenDelMes, gastoDesdeCaptura, capturaDelGasto, idParaAnotar, posibleRepetido, type CapturaDelAtajo, type PagosRecordados } from "../data/captures";
 import { categoryRuleFor } from "../data/selectors";
 import { claveDeRegla } from "../data/comercios";
 import { validateMovement } from "../data/validate";
@@ -67,6 +65,9 @@ export interface Eleccion {
 /** Las mismas opciones de cuotas que el registro a mano (TransactionDialog). */
 export const CUOTAS_POSIBLES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
 
+/** Cuánto espera en el servidor un gasto ya anotado antes de borrarse. */
+export const ESPERA_PARA_LIMPIAR_MS = 10 * 60_000;
+
 class BuzonDeAtajos {
   private listeners = new Set<() => void>();
   private snapshot: BuzonSnapshot = { items: [], ocupados: new Set() };
@@ -104,8 +105,6 @@ class BuzonDeAtajos {
     return this.enVuelo;
   }
 
-  /** Anota el gasto con lo elegido en la fila. Devuelve un mensaje de error
-   *  para la persona, o `null` si quedó anotado. */
   /** Quita una fila de la lista que se ve, sin tocar el servidor. */
   private quitar(id: string): void {
     this.emit({ items: this.snapshot.items.filter((item) => item.id !== id) });
@@ -128,13 +127,57 @@ class BuzonDeAtajos {
   }
   private limpiando = new Set<string>();
 
+  /** La marca del store de cada gasto anotado en esta visita, para saber si
+   *  todavía se puede deshacer. */
+  private marcas = new Map<string, number>();
+
+  /** Compara el buzón con el libro (o los libros). `ocultos`: lo que no se
+   *  muestra porque el libro ya lo tiene. `sobran`: de eso, lo que ya se puede
+   *  borrar del servidor.
+   *
+   *  - Anotado: se oculta. Se borra cuando ya no se puede deshacer aquí y pasó
+   *    un rato, por si se anotó en otro aparato que todavía puede deshacerlo.
+   *  - Deshecho: vuelve a la lista.
+   *  - Borrado a mano después de anotarlo: no vuelve, y se borra ya. */
+  revisar(libros: readonly ProfileDocument[], items: readonly CapturaDelAtajo[], ahora = Date.now()): { ocultos: Set<string>; sobran: Set<string> } {
+    const ocultos = new Set<string>();
+    const sobran = new Set<string>();
+    if (!items.length) return { ocultos, sobran };
+    const gastos = new Map<string, { vivo: boolean; desde: number }>();
+    for (const libro of libros) for (const m of libro.movements) {
+      const captura = capturaDelGasto(m.id);
+      if (!captura) continue;
+      const previo = gastos.get(captura);
+      if (m.deletedAt == null) gastos.set(captura, { vivo: true, desde: m.createdAt });
+      else if (!previo) gastos.set(captura, { vivo: false, desde: m.createdAt });
+    }
+    for (const { id } of items) {
+      const gasto = gastos.get(id);
+      if (!gasto) continue;
+      const marca = this.marcas.get(id);
+      const deshacible = marca != null && store.sePuedeDeshacer(marca);
+      if (gasto.vivo) {
+        ocultos.add(id);
+        if (!deshacible && ahora - gasto.desde >= ESPERA_PARA_LIMPIAR_MS) sobran.add(id);
+      } else if (deshacible) {
+        /* Lo que se anotó sigue en la pila de deshacer y el gasto ya no está:
+           se borró desde Movimientos, no con «Deshacer». */
+        ocultos.add(id);
+        sobran.add(id);
+      }
+    }
+    return { ocultos, sobran };
+  }
+
   /** Anota el gasto con lo elegido en la fila. Devuelve un mensaje de error
    *  para la persona, o `null` si quedó anotado.
    *
    *  El orden importa: PRIMERO se escribe en el libro, con un id que sale del
-   *  gasto del buzón (`idDelGasto`), y DESPUÉS se borra del buzón. Así:
-   *  - sin red, o si la respuesta del servidor se pierde, el gasto ya está
-   *    anotado y la fila no vuelve (el libro tiene su id); se limpia después;
+   *  gasto del buzón (`idDelGasto`), y el buzón se limpia DESPUÉS, cuando ya no
+   *  se puede deshacer (`revisar`). Así:
+   *  - «Deshacer» devuelve la fila a la lista, porque el gasto sigue ahí;
+   *  - sin red, el gasto ya está anotado y la fila no vuelve (el libro lo
+   *    tiene); se limpia después;
    *  - si dos aparatos anotan lo mismo a la vez, los dos escriben el MISMO id
    *    y la sincronización deja uno solo.
    *  Antes se borraba primero: una respuesta perdida dejaba el gasto borrado
@@ -143,14 +186,10 @@ class BuzonDeAtajos {
     /* El monto corregido en la fila reemplaza al que llegó; el id sigue siendo
        el del buzón. */
     const captura = elegido.monto ? { ...llegada, monto: elegido.monto } : llegada;
-    const id = idDelGasto(captura.id);
-    /* Ya está en el libro (anotado aquí antes, o en otro aparato y
-       sincronizado): sólo falta limpiarlo del buzón. */
-    if (doc.movements.some((m) => m.id === id)) {
-      this.quitar(captura.id);
-      void this.limpiar(captura.id);
-      return null;
-    }
+    /* Ya está en el libro (dos toques, o anotado en otro aparato y
+       sincronizado): no hay nada que escribir. */
+    if (doc.movements.some((m) => m.deletedAt == null && capturaDelGasto(m.id) === captura.id)) return null;
+    const id = idParaAnotar(doc, captura.id);
     const sinCuotas = gastoDesdeCaptura(doc, captura, elegido);
     if ("error" in sinCuotas) return sinCuotas.error;
     /* Las cuotas salen del mismo cálculo que el registro a mano
@@ -183,18 +222,18 @@ class BuzonDeAtajos {
     const anotado = store.addMovement(gasto, { id });
     const motivo = store.getSnapshot().notice?.message;
     const libro = store.getSnapshot().document;
+    const marca = store.undoToken();
     if (cambio) store.switchProfile(perfilActivo);
     /* Nada salió del buzón todavía: si el libro lo rechaza, la fila se queda
        y se puede corregir o volver a intentar. */
     if (!anotado) return motivo ?? "No se pudo anotar.";
     recordarPago(captura, elegido.pagoKey);
-    this.quitar(captura.id);
+    if (marca != null) this.marcas.set(captura.id, marca);
     /* Con el total del mes encendido, el resumen nuevo (que ya cuenta este
-       gasto y lo nombra) sube ANTES de sacarlo del buzón: si se sacara
-       primero y la app se cerrara, el servidor no tendría el gasto en
-       ninguno de los dos lados. Si la subida falla, se limpia igual; el
-       resumen viejo más lo pendiente sigue siendo correcto. */
-    void (totalEncendido ? subirResumenDelMes(libro).catch(() => {}) : Promise.resolve()).then(() => this.limpiar(captura.id));
+       gasto y lo nombra) sube ahora: el servidor no lo suma otra vez aunque
+       siga en el buzón. Si la subida falla, el resumen viejo más lo pendiente
+       sigue siendo correcto. */
+    if (totalEncendido) void subirResumenDelMes(libro).catch(() => {});
     return null;
   }
 
@@ -353,19 +392,22 @@ export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): Buzon
     };
   }, [conCuenta, estado.lastSyncedAt]);
 
-  /* Lo que el libro ya tiene (anotado aquí sin poder avisar al servidor, o en
-     otro aparato y ya sincronizado) no se muestra y se limpia del buzón. */
-  const yaAnotados = useMemo(() => {
-    const ids = new Set(doc.movements.map((m) => m.id));
-    return new Set(snapshot.items.filter((item) => ids.has(idDelGasto(item.id))).map((item) => item.id));
-  }, [doc, snapshot.items]);
+  /* Lo que el libro ya tiene no se muestra; lo que ya no se puede deshacer se
+     borra del buzón. Desde la casa se mira el libro personal, que es donde se
+     anota: si no, el aviso de allá contaba gastos ya anotados. */
+  const { ocultos, sobran } = useMemo(() => {
+    const libros = personal || !snapshot.items.length ? [doc] : store.getSnapshot().registry.profiles
+      .map((perfil) => (perfil.id === doc.profileId ? doc : store.documentOf(perfil.id)))
+      .filter((libro): libro is ProfileDocument => Boolean(libro));
+    return buzon.revisar(libros, snapshot.items);
+  }, [doc, personal, snapshot.items]);
   useEffect(() => {
     if (!conCuenta) return;
-    for (const id of yaAnotados) void buzon.limpiar(id);
-  }, [conCuenta, yaAnotados]);
+    for (const id of sobran) void buzon.limpiar(id);
+  }, [conCuenta, sobran]);
   const visibles = useMemo(
-    () => (yaAnotados.size ? { ...snapshot, items: snapshot.items.filter((item) => !yaAnotados.has(item.id)) } : snapshot),
-    [snapshot, yaAnotados]
+    () => (ocultos.size ? { ...snapshot, items: snapshot.items.filter((item) => !ocultos.has(item.id)) } : snapshot),
+    [snapshot, ocultos]
   );
 
   const pendientes = conCuenta ? visibles.items.length : 0;

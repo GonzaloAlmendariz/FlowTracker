@@ -27,9 +27,9 @@ vi.mock("../../state/useStore", async () => {
   return { store: new FlowStore(new MemoryAdapter()) };
 });
 
-import { buzon, cambiarTotalDelMes, olvidarCategoriasSubidas, subirCategoriasDelAtajo, subirResumenDelMes } from "../buzon";
+import { buzon, ESPERA_PARA_LIMPIAR_MS, cambiarTotalDelMes, olvidarCategoriasSubidas, subirCategoriasDelAtajo, subirResumenDelMes } from "../buzon";
 import { store } from "../../state/useStore";
-import { idDelGasto, type CapturaDelAtajo } from "../../data/captures";
+import { capturaDelGasto, idDelGasto, type CapturaDelAtajo } from "../../data/captures";
 
 const doc = () => store.getSnapshot().document;
 const captura = (over: Partial<CapturaDelAtajo> = {}): CapturaDelAtajo => ({ id: "c1", receivedAt: Date.now(), monto: "12.50", moneda: doc().accounts[0]?.currency, ...over });
@@ -39,12 +39,11 @@ const cuantos = (id: string) => doc().movements.filter((m) => m.id === idDelGast
 describe("anotar un gasto del buzón", () => {
   beforeEach(() => { discardCapture.mockReset(); });
 
-  it("si se pierde la respuesta del servidor, el gasto ya quedó anotado y no vuelve a la lista", async () => {
-    discardCapture.mockRejectedValue(new Error("sin red"));
+  it("anotado, no vuelve a la lista aunque siga en el buzón", async () => {
     const c = captura({ id: "perdida" });
     expect(await buzon.anotar(doc(), c, eleccion())).toBeNull();
     expect(cuantos("perdida")).toBe(1);
-    expect(buzon.getSnapshot().items.some((i) => i.id === "perdida")).toBe(false);
+    expect(buzon.revisar([doc()], [c]).ocultos.has("perdida")).toBe(true);
   });
 
   it("anotar dos veces lo mismo (dos toques, o dos aparatos) deja un solo gasto", async () => {
@@ -53,8 +52,8 @@ describe("anotar un gasto del buzón", () => {
     await buzon.anotar(doc(), c, eleccion());
     await buzon.anotar(doc(), c, eleccion());
     expect(cuantos("doble")).toBe(1);
-    // La segunda vez sólo limpia el buzón.
-    expect(discardCapture).toHaveBeenCalledWith("doble");
+    // Y sigue en el servidor: todavía se puede deshacer.
+    expect(discardCapture).not.toHaveBeenCalled();
   });
 
   it("si el libro lo rechaza, nada sale del buzón", async () => {
@@ -71,6 +70,41 @@ describe("anotar un gasto del buzón", () => {
     delete gasto.id; delete gasto.createdAt; delete gasto.updatedAt;
     expect(store.addMovement(gasto as never, { id })).toBe(false);
     expect(cuantos("doble")).toBe(1);
+  });
+});
+
+describe("deshacer lo que se anotó", () => {
+  const MAS_TARDE = () => Date.now() + ESPERA_PARA_LIMPIAR_MS + 1;
+  beforeEach(() => { discardCapture.mockReset(); });
+
+  it("el gasto vuelve a la lista, sigue en el servidor y se puede anotar otra vez", async () => {
+    const c = captura({ id: "vuelve" });
+    expect(await buzon.anotar(doc(), c, eleccion())).toBeNull();
+    expect(buzon.revisar([doc()], [c], MAS_TARDE())).toEqual({ ocultos: new Set(["vuelve"]), sobran: new Set() });
+    expect(store.undo()).toBe(true);
+    expect(buzon.revisar([doc()], [c], MAS_TARDE())).toEqual({ ocultos: new Set(), sobran: new Set() });
+    expect(discardCapture).not.toHaveBeenCalled();
+
+    expect(await buzon.anotar(doc(), c, eleccion())).toBeNull();
+    const vivos = doc().movements.filter((m) => m.deletedAt == null && capturaDelGasto(m.id) === "vuelve");
+    expect(vivos).toHaveLength(1);
+    expect(vivos[0].id).toBe(`${idDelGasto("vuelve")}~2`);
+    expect(buzon.revisar([doc()], [c]).ocultos.has("vuelve")).toBe(true);
+  });
+
+  it("si se borra a mano después de anotarlo, no vuelve y sale del servidor", async () => {
+    const c = captura({ id: "borrado" });
+    await buzon.anotar(doc(), c, eleccion());
+    expect(store.removeMovement(idDelGasto("borrado"))).toBe(true);
+    expect(buzon.revisar([doc()], [c])).toEqual({ ocultos: new Set(["borrado"]), sobran: new Set(["borrado"]) });
+  });
+
+  it("anotado en otro aparato, espera un rato antes de salir del servidor", async () => {
+    const c = captura({ id: "ajeno" });
+    const gasto = { ...doc().movements.find((m) => m.deletedAt == null)!, id: idDelGasto("ajeno"), createdAt: Date.now() };
+    const libro = { ...doc(), movements: [gasto, ...doc().movements] };
+    expect(buzon.revisar([libro], [c])).toEqual({ ocultos: new Set(["ajeno"]), sobran: new Set() });
+    expect(buzon.revisar([libro], [c], MAS_TARDE()).sobran).toEqual(new Set(["ajeno"]));
   });
 });
 
@@ -130,13 +164,12 @@ describe("el total del mes del atajo", () => {
     await subirResumenDelMes(doc(), { forzar: true });
     expect(setCaptureSummary).toHaveBeenCalledTimes(1);
 
-    // Al anotar con el total encendido, el resumen nuevo sube antes de sacarlo del buzón.
+    // Al anotar con el total encendido, el resumen nuevo sube y nombra el gasto, que sigue en el buzón.
     discardCapture.mockReset();
-    const orden: string[] = [];
-    setCaptureSummary.mockImplementationOnce(async () => { orden.push("resumen"); });
-    discardCapture.mockImplementationOnce(async () => { orden.push("buzon"); });
+    setCaptureSummary.mockClear();
     expect(await buzon.anotar(doc(), captura({ id: "con-total" }), eleccion())).toBeNull();
-    await vi.waitFor(() => expect(orden).toEqual(["resumen", "buzon"]));
+    await vi.waitFor(() => expect(setCaptureSummary).toHaveBeenCalledTimes(1));
+    expect(discardCapture).not.toHaveBeenCalled();
     expect(setCaptureSummary).toHaveBeenLastCalledWith(expect.objectContaining({ incluidos: expect.arrayContaining(["con-total"]) }));
 
     await cambiarTotalDelMes(doc(), false, true);

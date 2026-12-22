@@ -42,6 +42,22 @@ export interface CapturaDelAtajo {
  *  los aparatos: anotar dos veces lo mismo deja un solo gasto al sincronizar. */
 export const idDelGasto = (capturaId: string): string => `atajo-${capturaId}`;
 
+/** Un gasto del buzón anotado, deshecho y anotado otra vez necesita otro id (el
+ *  primero quedó en el libro como borrado): `atajo-c1`, `atajo-c1~2`… Sale del
+ *  libro, así que dos aparatos al día eligen el mismo. */
+export function idParaAnotar(doc: ProfileDocument, capturaId: string): string {
+  const base = idDelGasto(capturaId);
+  const ids = new Set(doc.movements.map((m) => m.id));
+  if (!ids.has(base)) return base;
+  let n = 2;
+  while (ids.has(`${base}~${n}`)) n += 1;
+  return `${base}~${n}`;
+}
+
+/** De qué gasto del buzón nació un movimiento, si nació de uno. */
+export const capturaDelGasto = (movimientoId: string): string | undefined =>
+  movimientoId.startsWith("atajo-") ? movimientoId.slice("atajo-".length).split("~")[0] : undefined;
+
 /** Lo que nadie anota en este tiempo se borra solo del buzón (el servidor lo
  *  limpia cada día: `CAPTURE_RETENTION_DAYS` en worker/relay/capture.js; una
  *  prueba los mantiene iguales). */
@@ -470,7 +486,7 @@ export function resumenDelMes(doc: ProfileDocument, base: string, hoy = todayISO
   }
   const incluidos = doc.movements
     .filter((m) => m.deletedAt == null && m.id.startsWith("atajo-") && m.date >= periodo.startDate && m.date <= periodo.endDate)
-    .map((m) => m.id.slice("atajo-".length))
+    .map((m) => capturaDelGasto(m.id)!)
     .filter((id) => /^[A-Za-z0-9_-]{1,64}$/.test(id))
     .sort()
     .slice(-TOPE_DE_INCLUIDOS);

@@ -45,6 +45,35 @@ describe("constancias de Yape", () => {
   });
 });
 
+describe("la fecha no se confunde con el monto ni con el nombre", () => {
+  const conNombre = (monto, nombre) => leer(`¡Yapeaste!\nS/ ${monto}\n${nombre}\n19 dic. 2026 - 10:15 a. m.\nNro. de operación\n01234567`);
+
+  it.each([["25", "Maria Lopez"], ["25.00", "Maria Lopez"], ["12", "Julio Ramos"], ["8", "Marcos Quispe"], ["5", "Mayo Torres"], ["3", "Agostina Vera"], ["10", "Abril Soto"], ["7", "Octavio Ruiz"]])("S/ %s a %s", (monto, nombre) => {
+    expect(conNombre(monto, nombre)).toMatchObject({ monto, comercio: nombre, fecha: "2026-12-19" });
+  });
+
+  it("sin fecha en la constancia no se inventa una", () => {
+    expect(leer("Yapeaste\nS/ 12\nJulio Ramos").fecha).toBeUndefined();
+    expect(leer("Yapeaste S/ 12 Julio Ramos").fecha).toBeUndefined();
+    expect(leer("12 Julio Ramos\nS/ 40").fecha).toBeUndefined();
+  });
+
+  it("un local con nombre de fecha no gana sobre la fecha de verdad", () => {
+    expect(leer("Yapeaste\nS/ 6\nBodega 2 de Mayo\n19 dic. 2026").fecha).toBe("2026-12-19");
+    expect(leer("Yapeaste\nS/ 6\nBodega 2 de Mayo\n19/12/2026").fecha).toBe("2026-12-19");
+  });
+
+  it("si la primera no es posible, vale la siguiente", () => {
+    expect(leer("Yapeaste\nS/ 6\nVence 31/02/2026\n19 dic. 2026 10:15").fecha).toBe("2026-12-19");
+    expect(leer("Yapeaste\nS/ 6\nDesde 1 de enero de 2019\n19 de setiembre de 2026").fecha).toBe("2026-09-19");
+  });
+
+  it("sin año, con la hora detrás", () => {
+    expect(leer("Yapeaste\nS/ 6\n19 dic. a las 10:15").fecha).toBe("2026-12-19");
+    expect(leer("Yapeaste\nS/ 6\n19dic - 10:15").fecha).toBe("2026-12-19");
+  });
+});
+
 describe("constancias de Plin desde la app del banco", () => {
   it("con «Monto enviado» y el saldo arriba", () => {
     const texto = "Saldo disponible S/ 1,234.56\nOperación exitosa\nMonto enviado\nS/ 45.00\nPlineaste a\nAna Torres\n19/12/2026 13:05\nNúmero de operación\n556677";
