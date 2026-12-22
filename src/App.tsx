@@ -576,6 +576,17 @@ export default function App() {
     }
   }, [route, snapshot.registry]);
 
+  /* La cabecera y las tarjetas terminan en la misma línea también donde la
+     barra de desplazamiento ocupa sitio (Windows, Mac con ratón). Se mide con
+     una caja de prueba para no depender de qué ruta está montada. */
+  useEffect(() => {
+    const prueba = document.createElement("div");
+    prueba.style.cssText = "position:absolute;visibility:hidden;width:100px;height:100px;overflow:auto;scrollbar-gutter:stable";
+    document.body.append(prueba);
+    document.documentElement.style.setProperty("--barra-ancho", `${prueba.offsetWidth - prueba.clientWidth}px`);
+    prueba.remove();
+  }, []);
+
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       window.scrollTo({ top: 0, left: 0, behavior: "auto" });
@@ -883,6 +894,13 @@ export default function App() {
     setToast({ message: restored ? `Respaldo restaurado: ${data.movements.filter((m) => m.deletedAt == null).length} movimientos.` : store.getSnapshot().notice?.message ?? "El respaldo no cumple las reglas de integridad.", tone: restored ? "success" : "error" });
     return restored;
   }, []);
+
+  /* Volver a un día anterior es un cambio más: el aviso trae su «Deshacer». */
+  const returnToDay = useCallback((data: ProfileDocument, message: string) => {
+    const restored = store.restoreActive(data);
+    if (restored) setToast({ message, action: deshacerAccion() });
+    return restored;
+  }, [deshacerAccion]);
 
   const totals = useMemo<Totals>(() => {
     const baseTransactions = visibleTransactions.filter((item) => item.currency === "PEN");
@@ -1260,7 +1278,7 @@ export default function App() {
               onReturned={houseMemberPersonalId ? () => { if (store.switchProfile(houseMemberPersonalId)) navigate("cuentas", "resumen"); } : undefined} />}
             {route === "overview" && <EnlaceDeAtajosVivo onRevisar={() => navigate("settings", "cuenta")} />}
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
-            {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
+            {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
               resolver={<PorResolver doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })}
                 revisar={{
                   categories,
@@ -1323,7 +1341,7 @@ export default function App() {
                 <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
               </div>
             )}
-            {route === "settings" && <SettingsView tab={subTab} document={doc} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} houseMemberIds={isSharedProfile ? householdMembers.map((member) => member.id) : undefined} />}
+            {route === "settings" && <SettingsView tab={subTab} document={doc} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReturnToDay={returnToDay} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} houseMemberIds={isSharedProfile ? householdMembers.map((member) => member.id) : undefined} />}
             </ErrorBoundary>
           </fx.div>
         )}
