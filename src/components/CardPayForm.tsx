@@ -10,6 +10,7 @@ import { creditCostReading, installmentOutlook, paymentCost, statementMinimum, p
 import { dateLabel } from "../state/display";
 import { store } from "../state/useStore";
 import { accountViews, type CardView } from "../state/views";
+import { CardCrossPay } from "./CardCrossPay";
 import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Opcion } from "./HojaTarjeta";
@@ -174,9 +175,8 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
         <div className="field"><span>Fecha del pago</span><DateField value={payDate} onChange={setPayDate} ariaLabel="Fecha del pago" /></div>
       </div>
       {crossCurrency && (
-        <label className={`field ${paymentErrors.left ? "is-error" : ""}`}><span>Salió de tu cuenta · {fromCurrency}</span><span className="input-affix"><b>{simboloDeMoneda(fromCurrency)}</b><input inputMode="decimal" value={leftAccount} onChange={(e) => { setLeftAccount(e.target.value); setPaymentErrors((current) => ({ ...current, left: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.left)} aria-describedby={paymentErrors.left ? `${paymentFormId}-left-error` : undefined} /></span>
-          {leftMinor != null && leftMinor > 0 && typedMinor > 0 && <small className="field-hint">Tipo de cambio que te cobró el banco: {(fromCurrency === "PEN" ? leftMinor / typedMinor : typedMinor / leftMinor).toFixed(3)}</small>}
-          <FieldError id={`${paymentFormId}-left-error`}>{paymentErrors.left}</FieldError></label>
+        <CardCrossPay fromCurrency={fromCurrency} debtCurrency={payLane} paidMinor={typedMinor} leftMinor={leftMinor ?? 0} value={leftAccount} usualRate={doc.preferences.manualFxRate}
+          error={paymentErrors.left} onChange={(value) => { setLeftAccount(value); setPaymentErrors((current) => ({ ...current, left: undefined })); }} />
       )}
       <div className="hoja-pie"><button className="button-primary" type="submit">Registrar pago</button></div>
     </form>
