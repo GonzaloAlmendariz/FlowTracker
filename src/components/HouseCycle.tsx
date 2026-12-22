@@ -11,7 +11,7 @@
  *
  * La regla del abono vive en `houseCycle`: lo adelantado se descuenta del
  * abono y la casa nunca paga tarjetas. */
-import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useId, useState, type CSSProperties, type ReactNode } from "react";
 import type { ProfileDocument, Split } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel, financialMonthLabel, monthLabelLong } from "../data/format";
@@ -169,20 +169,23 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
     style: event.kind === "abono" ? personStyle(memberOf(members, event.profileId)?.tone ?? 0) : undefined
   }));
 
+  /* En escritorio la lista más larga va junto al gráfico y las demás comparten
+     una fila de tarjetas parejas: ninguna queda con media tarjeta vacía. */
+  const listas = [...KIND_ORDER.map((kind) => ({ kind: kind as string, filas: partidas.filter((partida) => partida.kind === kind).length })), { kind: "otro", filas: view.plan.unplanned.length }].filter((lista) => lista.filas > 0);
+  const larga = partidas.length > 0 ? listas.reduce((top, lista) => (lista.filas > top.filas ? lista : top), listas[0])?.kind : undefined;
+  const cortas = listas.length - (larga ? 1 : 0);
+
   return (
-    <div className="domain-view house-cycle" id="household-panel" role="tabpanel" aria-label="Ciclo de la casa">
+    <div className="domain-view house-cycle" data-cortas={cortas} id="household-panel" role="tabpanel" aria-label="Ciclo de la casa">
+      <HouseDuplicates doc={doc} pares={gastosRepetidos(doc, view.range)} members={members} />
+      <StaleCard view={view} />
+      <MonthCard view={view} partidas={partidas} cycleName={monthLabelLong(view.cycle).split(" ")[0]} />
+      <AbonoCard view={view} members={members} onOpen={onOpenAportes} onSetup={onOpenBudget} />
       <section className="house-card house-card-timeline">
         <CycleTimeline startDate={view.range.startDate} endDate={view.range.endDate} today={view.today} days={view.days}
           events={timelineEvents} label={`Ciclo del ${financialMonthLabel(view.cycle, doc.preferences.startDayOfMonth ?? 1)}`} />
       </section>
-
-      <StaleCard view={view} />
-      <CostCard view={view} members={members} cycleName={monthLabelLong(view.cycle).split(" ")[0]} />
-      {partidas.length > 0 && <NeedCard view={view} members={members} partidas={partidas} cycleName={monthLabelLong(view.cycle).split(" ")[0]} />}
       {partidas.length > 0 && <HouseSpendChart doc={doc} view={view} partidas={partidas} colorOf={partidaColor} />}
-
-      <HouseDuplicates doc={doc} pares={gastosRepetidos(doc, view.range)} members={members} />
-      <AbonoCard view={view} members={members} onOpen={onOpenAportes} onSetup={onOpenBudget} />
 
       {partidas.length === 0 && view.plan.unplanned.length === 0 ? (
         <button type="button" className="house-card house-empty" onClick={onOpenBudget}>
@@ -204,12 +207,12 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
                 ? <>{m(rows.filter((partida) => partida.paid).reduce((sum, partida) => sum + partida.spentMinor, 0))} <small>pagado de {m(planned)}</small></>
                 : <>{m(planned)}</>;
             return (
-              <section key={kind} className="house-section" aria-label={KIND_LABEL[kind]}>
+              <section key={kind} className="house-card house-section" data-larga={larga === kind || undefined} aria-label={KIND_LABEL[kind]}>
                 <header className="house-section-head">
                   <h2><KindIcon kind={kind} />{KIND_LABEL[kind]}</h2>
                   <span className="house-figure">{figure}</span>
                 </header>
-                <ul className="house-card house-list">
+                <ul className="house-list">
                   {rows.map((partida) => (
                     <li key={partida.key}>
                       <PartidaRow partida={partida} members={members} currency={view.currency} onOpen={() => setOpen(partida.key)} color={partidaColor(partida)} />
@@ -220,14 +223,14 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
             );
           })}
           {view.plan.unplanned.length > 0 && (
-            <section className="house-section" aria-label="Gastos variables">
+            <section className="house-card house-section" data-larga={larga === "otro" || undefined} aria-label="Gastos variables">
               <header className="house-section-head">
                 {/* «Gastos variables», no «Otros» (Gonzalo, 2026-09-26: «el gas no es un
                     otro, son gastos variables»): lo que se gasta sin partida propia. */}
                 <h2><OtherIcon />Gastos variables</h2>
                 <span className="house-figure">{m(view.unplannedMinor)}</span>
               </header>
-              <ul className="house-card house-list">
+              <ul className="house-list">
                 {view.plan.unplanned.map((row) => {
                   const movement = doc.movements.find((candidate) => candidate.id === row.movementId);
                   const payer = movement?.kind === "expense" ? memberOf(members, movement.paidBy) : undefined;
@@ -262,40 +265,46 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
   );
 }
 
+/* Lo que pone cada uno (Gonzalo, 2026-12-12: «el porcentaje de aporte de cada
+ * uno»). Era tres tarjetas —cuánto puso, cuánto le toca y cuánto le falta— con
+ * las mismas dos personas en cada una; ahora es una fila por persona. Lo puesto
+ * es lo depositado más lo que pagó de su bolsillo para la casa. */
 function AbonoCard({ view, members, onOpen, onSetup }: { view: HouseCycle; members: HouseMember[]; onOpen: () => void; onSetup: () => void }) {
   const m = (minor: number) => money(minor, view.currency);
   const due = view.members.map((row) => row.dueOn).filter(Boolean).sort()[0];
   const daysAway = due ? Math.round((Date.parse(`${due}T12:00:00`) - Date.parse(`${view.today}T12:00:00`)) / 86_400_000) : undefined;
-  const share = view.members[0]?.shareMinor ?? 0;
-  const even = view.members.every((row) => row.shareMinor === share);
   if (!due && view.targetMinor === 0) return null;
+  const putOf = (row: HouseCycle["members"][number]) => Math.max(0, row.advancedMinor + row.depositedMinor - row.returnedMinor);
+  const totalPut = view.members.reduce((sum, row) => sum + putOf(row), 0);
+  const cuando = daysAway == null ? null : daysAway === 0 ? "Hoy toca depositar" : daysAway > 0 ? `Toca depositar en ${daysAway} ${daysAway === 1 ? "día" : "días"}` : "Ya pasó el día de depositar";
   return (
     <button type="button" className="house-card house-abono" onClick={due ? onOpen : onSetup}>
       <span className="house-abono-head">
+        <span className="house-abono-title">Lo que pone cada uno{cuando && <small>{cuando}</small>}</span>
         <span className={`house-chip is-date ${due ? "" : "is-estimate"}`.trim()}><KindIcon kind="fecha" />{due ? dayMonthLabel(due) : "Día de depositar"}</span>
-        {due && <span className="house-eyebrow">{daysAway === 0 ? "Hoy toca depositar" : daysAway != null && daysAway > 0 ? `Toca depositar en ${daysAway} ${daysAway === 1 ? "día" : "días"}` : "Ya pasó el día de depositar"}</span>}
-        {even && share > 0 && <span className="house-eyebrow is-end">A cada uno le toca {m(share)}</span>}
       </span>
       {view.members.map((row) => {
         const member = memberOf(members, row.profileId);
-        const settled = row.advancedMinor + row.depositedMinor - row.returnedMinor;
+        const put = putOf(row);
+        const detail = [
+          row.depositedMinor > 0 ? `${member?.you ? "Depositaste" : "Depositó"} ${m(row.depositedMinor)}` : null,
+          row.advancedMinor > 0 ? `${row.depositedMinor > 0 ? (member?.you ? "pagaste" : "pagó") : (member?.you ? "Pagaste" : "Pagó")} ${m(row.advancedMinor)} en cosas de la casa` : null
+        ].filter(Boolean).join(" y ");
         return (
           <span key={row.profileId} className="house-abono-row" style={personStyle(member?.tone)}>
             <PersonDot member={member} />
+            <span className="house-abono-name">{member?.name ?? "Integrante"}{totalPut > 0 && <small>{Math.round((put / totalPut) * 100)} %</small>}</span>
+            <span className="house-abono-put"><b>{m(put)}</b>{row.shareMinor > 0 && <small>de {m(row.shareMinor)}</small>}</span>
             <span className="house-abono-bar">
-              <Bar thick label={`${member?.name ?? "Integrante"}: puso ${m(settled)} de ${m(row.shareMinor)}; falta ${m(row.toDepositMinor)}`}
+              <Bar thick label={`${member?.name ?? "Integrante"}: puso ${m(put)} de ${m(row.shareMinor)}; falta ${m(row.toDepositMinor)}`}
                 segments={[
-                  { value: pct(row.advancedMinor - row.returnedMinor, row.shareMinor), className: "is-person-soft" },
-                  { value: pct(row.depositedMinor, row.shareMinor), className: "is-person" }
+                  { value: pct(row.depositedMinor, row.shareMinor), className: "is-person" },
+                  { value: pct(row.advancedMinor - row.returnedMinor, row.shareMinor), className: "is-person-soft" }
                 ]} rest={row.toDepositMinor > 0} />
-              {(row.advancedMinor > 0 || row.depositedMinor > 0) && (
-                <small>{[
-                  row.advancedMinor > 0 ? `${member?.you ? "Pagaste" : "Pagó"} ${m(row.advancedMinor)} en cosas de la casa` : null,
-                  row.depositedMinor > 0 ? `${row.advancedMinor > 0 ? (member?.you ? "depositaste" : "depositó") : (member?.you ? "Depositaste" : "Depositó")} ${m(row.depositedMinor)}` : null
-                ].filter(Boolean).join(" y ")}</small>
-              )}
             </span>
-            <strong className={row.toDepositMinor === 0 ? "is-done" : undefined}>{row.toDepositMinor === 0 ? <><CheckIcon /> {member?.you ? "Ya pusiste tu parte" : "Ya puso su parte"}</> : <>{member?.you ? "Te falta poner" : "Le falta poner"} {m(row.toDepositMinor)}</>}</strong>
+            <small className="house-abono-detail">{detail || "Todavía no pone nada este ciclo"}</small>
+            {/* Sin presupuesto no hay parte que cumplir: decir «ya puso su parte» con S/ 0.00 sería falso. */}
+            {(row.shareMinor > 0 || row.toDepositMinor > 0) && <strong className={row.toDepositMinor === 0 ? "is-done" : undefined}>{row.toDepositMinor === 0 ? <><CheckIcon /> {member?.you ? "Ya pusiste tu parte" : "Ya puso su parte"}</> : <>{member?.you ? "Te falta poner" : "Le falta poner"} {m(row.toDepositMinor)}</>}</strong>}
           </span>
         );
       })}
@@ -504,6 +513,14 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
     ? `${view.members.map((row) => Math.round((row.shareMinor / view.targetMinor) * 100)).join(" · ")} %`
     : "½ · ½";
 
+  const categoryColor = new Map(doc.categories.map((category) => [category.id, category.colorRole]));
+  const colorOf = (partida: Partida) => {
+    const role = partida.categoryId ? categoryColor.get(partida.categoryId) : undefined;
+    return role ? ({ "--partida": colorVar(role as never) } as CSSProperties) : undefined;
+  };
+  const filasDe = (kind: Partida["kind"]) => view.partidas.filter((partida) => partida.kind === kind).length;
+  const larga = filasDe("cuota") > 0 ? [...groups].sort((a, b) => filasDe(b) - filasDe(a))[0] : undefined;
+
   return (
     <div className="domain-view house-budget" id="household-panel" role="tabpanel" aria-label="Presupuesto de la casa">
       <div className="house-seg" role="tablist" aria-label="Presupuesto">
@@ -530,7 +547,7 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
             if (kind === "cuota" && rows.length === 0) return null;
             const total = rows.filter((partida) => partida.included).reduce((sum, partida) => sum + partida.plannedMinor, 0);
             return (
-              <section key={kind} className="house-section" aria-label={KIND_LABEL[kind]}>
+              <section key={kind} className="house-card house-section" data-larga={larga === kind || undefined} aria-label={KIND_LABEL[kind]}>
                 <header className="house-section-head">
                   <h2><KindIcon kind={kind} />{KIND_LABEL[kind]}</h2>
                   <span className="house-figure">{m(total)}</span>
@@ -540,10 +557,10 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
                     <span>+ {kind === "bolsa" ? "Comida, arena, limpieza" : "Alquiler, luz, agua"}</span>
                   </button>
                 ) : (
-                  <ul className="house-card house-list">
+                  <ul className="house-list">
                     {rows.map((partida) => (
                       <li key={partida.key} className="house-budget-row" data-included={partida.included}>
-                        <button type="button" className="house-row" onClick={() => setEditing(partida.key)} aria-haspopup="dialog">
+                        <button type="button" className="house-row" onClick={() => setEditing(partida.key)} aria-haspopup="dialog" data-kind={partida.kind} style={colorOf(partida)}>
                           <span className="house-glyph" aria-hidden="true">{partida.glyph ?? <KindIcon kind={partida.kind} />}</span>
                           <span className="house-row-name">{partida.label}
                             <small>{[partida.kind === "fecha" ? (partida.dueOn ? `Día ${Number(partida.dueOn.slice(8, 10))}` : "Sin día") : partida.kind === "cuota" && partida.spread ? `${partida.spread.index} de ${partida.spread.count}` : null, splitLabel(partida.line.split, members)].filter(Boolean).join(" · ") || null}</small>
@@ -730,11 +747,19 @@ function HouseCuotas({ doc, cuotas, members, currency, openable, onOpen }: { doc
   const monthShort = (cycle: string) => new Intl.DateTimeFormat("es-PE", { month: "short" }).format(new Date(`${financialMonthRange(cycle, startDay).endDate}T12:00:00`)).replace(".", "");
   const over = cuotas.filter((c) => cap != null && c.totalMinor > cap).length;
   const any = cuotas.some((c) => c.totalMinor > 0);
+  const categoriaDe = (movementId: string) => {
+    const compra = doc.movements.find((movement) => movement.id === movementId);
+    return compra?.kind === "expense" ? doc.categories.find((category) => category.id === compra.categoryId) : undefined;
+  };
+  const colorDe = (movementId: string) => {
+    const role = categoriaDe(movementId)?.colorRole;
+    return role ? ({ "--partida": colorVar(role as never) } as CSSProperties) : undefined;
+  };
   return (
     <>
       {any && <section className="house-card house-cuotas-chart">
         <header className="house-section-head">
-          <span className="house-eyebrow">Cuotas por ciclo</span>
+          <h2>Cuotas por ciclo</h2>
           {cap != null && <span className={`house-chip ${over ? "is-over" : "is-done"}`.trim()}>{over ? `${over} sobre el tope` : <><CheckIcon /> Bajo el tope</>}</span>}
         </header>
         <div className="house-chart" role="img" aria-label={cuotas.map((c) => `${monthShort(c.cycle)}: ${m(c.totalMinor)}`).join(", ")}>
@@ -752,16 +777,16 @@ function HouseCuotas({ doc, cuotas, members, currency, openable, onOpen }: { doc
       {items.size > 0 ? (
         <ul className="house-card house-list">
           {[...items.values()].map((item) => (
-            <li key={item.movementId}>
+            <li key={item.movementId} style={colorDe(item.movementId)}>
               {(() => {
                 const key = openable?.(item.movementId);
                 const body = (
                   <>
-                    <span className="house-glyph" aria-hidden="true"><KindIcon kind="cuota" /></span>
+                    <span className="house-glyph" aria-hidden="true">{categoriaDe(item.movementId)?.emoji ?? <KindIcon kind="cuota" />}</span>
                     <span className="house-row-name">{item.label}<small><PersonDot member={memberOf(members, item.payerProfileId)} small dice={pagadoPor(memberOf(members, item.payerProfileId))} /> {[`${item.count} cuotas`, splitLabel(doc.movements.find((mv) => mv.id === item.movementId && mv.kind === "expense")?.split, members)].filter(Boolean).join(" · ")}</small></span>
                     <span className="house-row-figure"><strong>{m(item.amountMinor)}</strong><small>× {item.count}</small></span>
                     <span className="house-row-meta house-cuota-steps" aria-hidden="true">
-                      {Array.from({ length: item.count }, (_, index) => <i key={index} className={index < item.index - 1 ? "is-done" : undefined} />)}
+                      {Array.from({ length: item.count }, (_, index) => <i key={index} className={index < item.index - 1 ? "is-done" : index === item.index - 1 ? "is-now" : undefined} />)}
                     </span>
                   </>
                 );
@@ -843,12 +868,16 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
           <span className="house-eyebrow">Dinero de la casa para este ciclo</span>
           <strong>{m(view.fundMinor)}</strong>
         </div>
+      <div className="house-actions is-split house-aportes-actions">
+        <button type="button" className="button-primary" onClick={onRegister}>Registrar abono</button>
+        {onReturned && <button type="button" className="button-secondary" onClick={onReturned}>La casa me devolvió</button>}
+      </div>
       </div>
 
       <section className="house-card house-aporte">
         <header className="house-section-head">
-          <span className="house-eyebrow">Lo que puso cada uno{due ? ` · se deposita el ${dayMonthLabel(due)}` : ""}</span>
-          {even && share > 0 && <span className="house-eyebrow">A cada uno le toca {m(share)}</span>}
+          <h2>Lo que puso cada uno</h2>
+          <span className="house-figure"><small>{[due ? `Se deposita el ${dayMonthLabel(due)}` : null, even && share > 0 ? `a cada uno le toca ${m(share)}` : null].filter(Boolean).join(", ")}</small></span>
         </header>
         {view.members.map((row) => {
           const member = memberOf(members, row.profileId);
@@ -877,9 +906,9 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
           pone Renzo en la cuenta común y la casa se la devuelve a quien pagó
           con su tarjeta. No baja su abono: se saca de la cuenta. */}
       {view.members.some((row) => row.owedBackMinor > 0 || row.owedBackPendingMinor > 0) && (
-        <section className="house-section" aria-label="Lo que la casa devuelve">
+        <section className="house-card house-section" aria-label="Lo que la casa devuelve">
           <header className="house-section-head"><h2>Lo que la casa devuelve</h2></header>
-          <ul className="house-card house-list">
+          <ul className="house-list">
             {view.members.filter((row) => row.owedBackMinor > 0 || row.owedBackPendingMinor > 0).map((row) => {
               const member = memberOf(members, row.profileId);
               const pending = row.owedBackPendingMinor;
@@ -896,9 +925,9 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
       )}
 
       {view.members.some((row) => row.dueOn) && (
-        <section className="house-section" aria-label="Lo que se descuenta del próximo depósito">
+        <section className="house-card house-section" aria-label="Lo que se descuenta del próximo depósito">
           <header className="house-section-head"><h2>Lo que se descuenta del próximo depósito</h2></header>
-          <ul className="house-card house-list">
+          <ul className="house-list">
             {view.members.map((row) => {
               const member = memberOf(members, row.profileId);
               return (
@@ -914,9 +943,9 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
       )}
 
       {unassigned.length > 0 && (
-        <section className="house-section" aria-label="Por declarar">
+        <section className="house-card house-section" aria-label="Por declarar">
           <header className="house-section-head"><h2>¿De quién fue?</h2></header>
-          <ul className="house-card house-list">
+          <ul className="house-list">
             {unassigned.map((entry) => (
               <li key={entry.id}>
                 <button type="button" className="house-row" onClick={() => setDeclaring(entry.id)} aria-haspopup="dialog">
@@ -931,9 +960,9 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
       )}
 
       {contributions.length > 0 && (
-        <section className="house-section" aria-label="Abonos del ciclo">
+        <section className="house-card house-section" aria-label="Abonos del ciclo">
           <header className="house-section-head"><h2>Abonos del ciclo</h2></header>
-          <ul className="house-card house-list">
+          <ul className="house-list">
             {contributions.map((entry) => {
               const member = memberOf(members, entry.profileId);
               if (you && entry.profileId === you.id) return (
@@ -957,10 +986,6 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
         </section>
       )}
 
-      <div className="house-actions is-split">
-        <button type="button" className="button-primary" onClick={onRegister}>Registrar abono</button>
-        {onReturned && <button type="button" className="button-secondary" onClick={onReturned}>La casa me devolvió</button>}
-      </div>
 
       <DetailSheet open={Boolean(aporte && you)} title="Tu abono" onClose={() => setEditingAporte(null)}>
         {aporte && you && <AporteForm key={aporte.movementId} movementId={aporte.movementId} profileId={you.id} currency={view.currency} onDone={() => setEditingAporte(null)} />}
@@ -1118,7 +1143,7 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
     <div className="domain-view house-account" id="accounts-panel" aria-label="La cuenta de la casa">
       <section className="house-card house-account-hero">
         <button type="button" className="house-account-head" onClick={() => common && onOpenAccount(common.id)} disabled={!common} aria-haspopup="dialog">
-          <span className="house-eyebrow">{common ? `${common.name}${common.bankName ? ` · ${common.bankName}` : ""}` : "Cuenta común"}</span>
+          <span className="house-account-name">{common ? `${common.name}${common.bankName ? ` · ${common.bankName}` : ""}` : "Cuenta común"}</span>
           <strong>{m(view.commonBalanceMinor)}</strong>
           <small>saldo hoy</small>
         </button>
@@ -1138,21 +1163,17 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
           </span>
           <span className={`house-account-net ${inMinor - outMinor >= 0 ? "is-in" : "is-out"}`}><span>Neto del ciclo</span><b>{inMinor - outMinor >= 0 ? "+" : "−"}{m(Math.abs(inMinor - outMinor))}</b></span>
         </div>
-        <span className="house-legend">
-          <span><i style={{ background: "var(--color-data-income)" }} />Entró en el ciclo</span>
-          {expected > 0 && <span><i className="is-due" />Por entrar {m(expected)}{due ? `, el ${dayMonthLabel(due)}` : ""}</span>}
-          <span><i style={{ background: "var(--color-data-outflow)" }} />Salió</span>
-        </span>
+        {expected > 0 && <span className="house-legend"><span><i className="is-due" />Por entrar {m(expected)}{due ? `, desde el ${dayMonthLabel(due)}` : ""}</span></span>}
         <div className="house-actions">
           <button type="button" className="button-secondary" onClick={onOpenAportes}>Ver aportes</button>
           {onMove && <button type="button" className="button-secondary" onClick={onMove} aria-haspopup="dialog">Mover dinero</button>}
         </div>
       </section>
 
-      <section className="house-section" aria-label="Movimientos de la cuenta">
+      <section className="house-card house-section" aria-label="Movimientos de la cuenta">
         <header className="house-section-head"><h2>Movimientos de la cuenta</h2><button type="button" className="panel-link" onClick={onOpenMovements}>Ver todos</button></header>
         {recent.length ? (
-          <ul className="house-card house-list">
+          <ul className="house-list">
             {recent.map((movement) => {
               const incoming = movement.kind === "income" || (movement.kind === "transfer" && movement.to.kind === "account" && movement.to.id === common?.id);
               const pocket = movement.kind === "expense" && movement.accountId === caja?.id;
@@ -1258,89 +1279,49 @@ function StaleCard({ view }: { view: HouseCycle }) {
   );
 }
 
-/* Lo que la casa quiere saber primero (Gonzalo, 2026-12-12): «tiene que poder
- * verse el gasto total de la casa del mes y el porcentaje de aporte de cada
- * uno». Lo gastado es todo gasto del ciclo, con o sin partida; lo puesto es lo
- * depositado más lo que cada quien pagó de su bolsillo para la casa. */
-function CostCard({ view, members, cycleName }: { view: HouseCycle; members: HouseMember[]; cycleName: string }) {
-  const m = (minor: number) => money(minor, view.currency);
-  const spent = view.spentMinor + view.unplannedMinor;
-  const put = view.members.map((row) => ({ row, minor: Math.max(0, row.depositedMinor + row.advancedMinor - row.returnedMinor) }));
-  const totalPut = put.reduce((sum, entry) => sum + entry.minor, 0);
-  const totalShare = view.members.reduce((sum, row) => sum + row.shareMinor, 0);
-  if (spent <= 0 && totalPut <= 0) return null;
-  const percent = (minor: number) => (totalPut > 0 ? Math.round((minor / totalPut) * 100) : 0);
-  return (
-    <section className="house-card house-cost" aria-label={`La casa gastó ${m(spent)} en ${cycleName}`}>
-      <span className="house-eyebrow">Lo que gastó la casa en {cycleName}</span>
-      <div className="house-need-figure"><strong>{m(spent)}</strong>{totalPut > 0 && <span className="house-chip">Entre {view.members.length === 2 ? "los dos" : "todos"} pusieron {m(totalPut)}{totalShare > 0 ? ` (les tocaba ${m(totalShare)})` : ""}</span>}</div>
-      {totalPut > 0 && (
-        <>
-          <span className="house-cost-bar" role="img" aria-label={put.map(({ row, minor }) => `${memberOf(members, row.profileId)?.name ?? "Integrante"} ${percent(minor)}%`).join(", ")}>
-            {put.filter(({ minor }) => minor > 0).map(({ row, minor }) => (
-              <span key={row.profileId} style={{ flexGrow: minor, ...personStyle(memberOf(members, row.profileId)?.tone) }} />
-            ))}
-          </span>
-          <span className="house-need-people" style={{ gridTemplateColumns: `repeat(${Math.min(view.members.length, 3)}, minmax(0, 1fr))` }}>
-            {put.map(({ row, minor }) => {
-              const member = memberOf(members, row.profileId);
-              return (
-                <span key={row.profileId} className="house-need-person" style={personStyle(member?.tone)}>
-                  <PersonDot member={member} />
-                  <span>{member?.name ?? "Integrante"} · {percent(minor)}%</span>
-                  <b>{m(minor)}</b>
-                </span>
-              );
-            })}
-          </span>
-        </>
-      )}
-    </section>
-  );
-}
-
-function NeedCard({ view, members, partidas, cycleName }: { view: HouseCycle; members: HouseMember[]; partidas: Partida[]; cycleName: string }) {
+/* La casa este ciclo, en una sola cifra (Gonzalo, 2026-12-12: «tiene que poder
+ * verse el gasto total de la casa del mes»; 2026-09-26: «no está clara la
+ * totalidad»). Lo gastado y lo que la casa necesita iban en dos tarjetas con
+ * totales que no coincidían: la primera sumaba dos veces los gastos variables.
+ * `spentMinor` ya los incluye. Cada tipo lleva su color, lleno lo gastado y
+ * rayado lo que falta. */
+function MonthCard({ view, partidas, cycleName }: { view: HouseCycle; partidas: Partida[]; cycleName: string }) {
   const m = (minor: number) => money(minor, view.currency);
   const byKind = KIND_ORDER.map((kind) => {
     const rows = partidas.filter((partida) => partida.kind === kind);
-    return { kind, planned: rows.reduce((sum, partida) => sum + partida.plannedMinor, 0), spent: rows.reduce((sum, partida) => sum + Math.min(partida.spentMinor, partida.plannedMinor), 0) };
+    return { key: kind as string, label: KIND_LABEL[kind], color: KIND_COLOR[kind], planned: rows.reduce((sum, partida) => sum + partida.plannedMinor, 0), spent: rows.reduce((sum, partida) => sum + partida.spentMinor, 0) };
   }).filter((entry) => entry.planned > 0);
-  const total = byKind.reduce((sum, entry) => sum + entry.planned, 0) + view.unplannedMinor;
-  const spent = byKind.reduce((sum, entry) => sum + entry.spent, 0) + view.unplannedMinor;
-  if (total <= 0) return null;
+  const need = byKind.reduce((sum, entry) => sum + entry.planned, 0) + view.unplannedMinor;
+  const spent = view.spentMinor;
+  if (need <= 0 && spent <= 0) return null;
+  const parts = view.unplannedMinor > 0
+    ? [...byKind, { key: "otro", label: "Variables", color: "var(--color-data-other)", planned: view.unplannedMinor, spent: view.unplannedMinor }]
+    : byKind;
+  const inside = view.today >= view.range.startDate && view.today <= view.range.endDate;
   return (
-    <section className="house-card house-need" aria-label={`La casa necesita ${m(total)} en ${cycleName}`}>
-      <span className="house-eyebrow">Lo que la casa necesita en {cycleName}</span>
-      <div className="house-need-figure"><strong>{m(total)}</strong><span className="house-chip">ya gastaron {m(spent)}</span></div>
-      <span className="house-need-bar" role="img" aria-label={byKind.map((entry) => `${KIND_LABEL[entry.kind]} ${m(entry.planned)}, gastado ${m(entry.spent)}`).join("; ")}>
-        {byKind.map((entry) => (
-          <span key={entry.kind} className="house-need-seg" style={{ flexGrow: entry.planned, ["--seg" as string]: KIND_COLOR[entry.kind] } as CSSProperties}>
-            <i style={{ width: `${pct(entry.spent, entry.planned)}%` }} />
+    <section className="house-card house-mes" aria-label={`La casa gastó ${m(spent)} de ${m(need)} en ${cycleName}`}>
+      <header className="house-section-head">
+        <h2>Gasto de {cycleName}</h2>
+        {inside && <span className="house-chip">Día {view.day} de {view.days}</span>}
+      </header>
+      <p className="house-mes-figure"><strong>{m(spent)}</strong>{byKind.length > 0 && <span>de {m(need)} que necesita</span>}</p>
+      {parts.length > 0 && (
+        <>
+          <span className="house-need-bar" role="img" aria-label={parts.map((entry) => `${entry.label} ${m(entry.planned)}, gastado ${m(entry.spent)}`).join("; ")}>
+            {parts.map((entry) => (
+              <span key={entry.key} className="house-need-seg" style={{ flexGrow: entry.planned, ["--seg" as string]: entry.color } as CSSProperties}>
+                <i style={{ width: `${pct(entry.spent, entry.planned)}%` }} />
+              </span>
+            ))}
           </span>
-        ))}
-        {view.unplannedMinor > 0 && <span className="house-need-seg is-other" style={{ flexGrow: view.unplannedMinor, ["--seg" as string]: "var(--color-data-other)" } as CSSProperties}><i style={{ width: "100%" }} /></span>}
-      </span>
-      <span className="house-legend">
-        {byKind.map((entry) => <span key={entry.kind}><i style={{ background: KIND_COLOR[entry.kind] }} />{KIND_LABEL[entry.kind]} {m(entry.planned)}</span>)}
-        {view.unplannedMinor > 0 && <span><i style={{ background: "var(--color-data-other)" }} />Variables {m(view.unplannedMinor)}</span>}
-      </span>
-      {view.members.length > 0 && (
-        <div className="house-need-split">
-          <span className="house-eyebrow">Lo que le toca a cada uno</span>
-          {/* Una columna igual por persona: simétrico (Gonzalo, 2026-09-26). */}
-          <span className="house-need-people" style={{ gridTemplateColumns: `repeat(${Math.min(view.members.length, 3)}, minmax(0, 1fr))` }}>
-            {view.members.map((row) => {
-              const member = memberOf(members, row.profileId);
-              return (
-                <span key={row.profileId} className="house-need-person" style={personStyle(member?.tone)}>
-                  <PersonDot member={member} />
-                  <span>{member?.name ?? "Integrante"}</span>
-                  <b>{m(row.shareMinor)}</b>
-                </span>
-              );
-            })}
-          </span>
-        </div>
+          <ul className="house-mes-kinds" data-count={parts.length}>
+            {parts.map((entry) => (
+              <li key={entry.key} style={{ ["--seg" as string]: entry.color } as CSSProperties}>
+                <span>{entry.label}</span><b>{m(entry.spent)}</b><small>{entry.key === "otro" ? "sin partida" : `de ${m(entry.planned)}`}</small>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );
@@ -1354,12 +1335,23 @@ function NeedCard({ view, members, partidas, cycleName }: { view: HouseCycle; me
  * por debajo. */
 function HouseSpendChart({ doc, view, partidas, colorOf }: { doc: ProfileDocument; view: HouseCycle; partidas: Partida[]; colorOf: (partida: Partida) => string | undefined }) {
   const uid = useId().replace(/:/g, "");
+  /* A 1:1 con la pantalla: estirado desde 320, en la PC los rótulos salían a
+     17 px y el gráfico medía media ventana. */
+  const [width, setWidth] = useState(320);
+  const measure = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const read = () => setWidth(Math.max(280, Math.round(node.clientWidth)));
+    read();
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(read).observe(node);
+  }, []);
   const m = (minor: number) => money(minor, view.currency);
   const start = view.range.startDate;
   const end = view.range.endDate;
   const days = Math.max(1, view.days - 1);
   const dayIndex = (date: string) => Math.round((Date.parse(`${date}T12:00:00`) - Date.parse(`${start}T12:00:00`)) / 86400000);
-  const spentByDay = new Map<number, number>();
+  /* La cuota del ciclo cuenta desde que abre: la compra es de otra fecha. Sin
+     ella el gráfico decía S/ 2,070.63 y la cabecera S/ 2,526.63. */
+  const spentByDay = new Map<number, number>([[0, partidas.filter((partida) => partida.kind === "cuota").reduce((sum, partida) => sum + partida.spentMinor, 0)]]);
   for (const movement of doc.movements) {
     if (movement.deletedAt != null || movement.kind !== "expense" || movement.date < start || movement.date > end || movement.date > view.today) continue;
     if (movement.householdSpread && movement.householdSpread.count > 1) continue; // en cuotas: cuenta en sus ciclos
@@ -1391,7 +1383,7 @@ function HouseSpendChart({ doc, view, partidas, colorOf }: { doc: ProfileDocumen
   const proj = acc + fixedSoFar + bolsaLeft;
   ahead.push({ i: days, v: proj });
 
-  const W = 320, H = 150, L = 34;
+  const W = width - 6, H = width > 420 ? 220 : 160, L = 34;
   const top = Math.max(target, proj, 1) * 1.08;
   const step = (() => { const raw = top / 4; const pow = 10 ** Math.floor(Math.log10(Math.max(raw, 1))); return [1, 2, 2.5, 5, 10].map((f) => f * pow).find((s) => s >= raw) ?? raw; })();
   const ticks: number[] = []; for (let v = 0; v <= top; v += step) ticks.push(v);
@@ -1418,7 +1410,8 @@ function HouseSpendChart({ doc, view, partidas, colorOf }: { doc: ProfileDocumen
 
   return (
     <section className="house-card house-spend-chart" aria-label="Gasto de la casa, día a día">
-      <div className="house-section-head"><h2>Cómo va el gasto</h2><span className="house-figure">{m(acc)} <small>de {m(target)}</small></span></div>
+      <div className="house-section-head"><h2>Día a día</h2>{proj > acc && <span className="house-figure"><small>Cerraría en</small> {m(proj)}</span>}</div>
+      <div ref={measure} className="personal-chart-box">
       <svg viewBox={`-2 -16 ${W + 6} ${H + 34}`} className="personal-chart" role="img"
         aria-label={`Gastado ${m(acc)} al ${dayMonthLabel(view.today)} de ${m(target)} del ciclo.${upcoming.length ? ` Faltan: ${upcoming.map((due) => `${due.label} ${m(due.amount)} el ${label(due.index)}`).join(", ")}.` : ""}`}>
         <defs>
@@ -1434,7 +1427,7 @@ function HouseSpendChart({ doc, view, partidas, colorOf }: { doc: ProfileDocumen
           </g>
         ))}
         <line x1={L} x2={W} y1={y(target)} y2={y(target)} className="house-spend-target" />
-        <text x={W} y={y(target) - 5} textAnchor="end" className="house-spend-target-label">Necesita {k(target)}</text>
+        <text x={L + 4} y={y(target) - 5} className="house-spend-target-label">Necesita {k(target)}</text>
         <path d={`${pastPath} L${x(todayIndex).toFixed(1)},${y(0)} L${x(0)},${y(0)} Z`} fill={`url(#hs-${uid})`} />
         <path d={pastPath} className="house-spend-line" />
         <path d={aheadPath} className="house-spend-line is-ahead" />
@@ -1446,7 +1439,7 @@ function HouseSpendChart({ doc, view, partidas, colorOf }: { doc: ProfileDocumen
         {marcas.map((marca) => (
           <g key={marca.index}>
             <circle cx={x(marca.index)} cy={y(marca.top)} r={5} fill="var(--color-surface-paper)" stroke={marca.color} strokeWidth={2.4} />
-            <text x={x(marca.index) - 8} y={y(marca.top) + 4} textAnchor="end" className="personal-chart-drop">{k(marca.amount)}</text>
+            <text x={x(marca.index) - 8} y={y(marca.top) + 4} textAnchor="end" className="personal-chart-drop house-spend-due">{k(marca.amount)}</text>
           </g>
         ))}
         <circle cx={x(todayIndex)} cy={y(acc)} r={4.5} fill="var(--color-data-housing)" stroke="var(--color-surface-paper)" strokeWidth={2} />
@@ -1457,6 +1450,7 @@ function HouseSpendChart({ doc, view, partidas, colorOf }: { doc: ProfileDocumen
           </g>
         ))}
       </svg>
+      </div>
       <span className="house-legend">
         <span><i style={{ background: "var(--color-data-housing)" }} />Gastado</span>
         {upcoming.length > 0 && <span><i className="is-ring" />Pagos por venir</span>}

@@ -167,12 +167,6 @@
   :root .setting-row > :is(.button-secondary, .setting-period-select) { flex: 0 0 auto; width: auto; margin-left: auto; }
 }
 
-/* 10. La casa › Presupuesto en escritorio: las filas de «Gastos fijos» medían
- *     lo que su texto (250 px de una tarjeta de 450) y el interruptor quedaba
- *     a mitad de la tarjeta, con la línea divisoria cortada. La lista es una
- *     rejilla y `justify-content: flex-start` encogía su única columna. */
-:root:is([data-material], :not([data-material])) :is(.house-budget, .house-cycle) > .house-section > .house-card.house-list { grid-template-columns: minmax(0, 1fr); }
-
 /* 11. El rótulo del perfil en el riel («Perfil: La casa») debía alinearse a su
  *     borde izquierdo (11-vidrio), pero la regla general, más específica por
  *     el `a` dentro de su :is(), lo volvía a centrar y se salía del riel por
