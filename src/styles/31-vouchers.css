@@ -1,0 +1,159 @@
+/* Los vouchers (Gonzalo, 2026-12-22: «mejorar aún más los vouchers y los
+ * elementos visuales»): la boleta dibujada, la tira y la galería de Ajustes, el
+ * detalle del movimiento, el campo del formulario y el visor. */
+:root {
+  /* El papel es papel también de noche, sólo que con menos luz. */
+  --voucher-papel: rgb(255 255 252);
+  --voucher-papel-tinta: rgb(34 34 31);
+  --voucher-papel-gris: rgb(110 109 102);
+  --voucher-filo: color-mix(in srgb, var(--color-ink-primary) 12%, transparent);
+  /* El visor es oscuro en los dos temas: la foto es lo único que se mira. */
+  --visor-fondo: rgb(17 17 16);
+  --visor-tinta: rgb(250 249 245);
+  --visor-tenue: rgb(178 176 168);
+  --visor-boton: rgb(255 255 255 / .12);
+}
+:root[data-theme="dark"] { --voucher-papel: rgb(226 225 219); }
+
+/* 1. La boleta de un PDF. Todo se mide por su propio ancho, así que es la misma
+   en la tira, en la galería y en el visor. */
+.voucher-boleta { position: relative; width: 100%; height: 100%; display: grid; container-type: inline-size; background: color-mix(in srgb, var(--voucher-color, var(--color-ink-muted)) 26%, var(--color-surface-sunken)); }
+.voucher-boleta-papel { margin: 10cqi 11cqi 0; padding: 10cqi 8cqi 0; display: grid; align-content: start; justify-items: center; gap: 5cqi; background: var(--voucher-papel); color: var(--voucher-papel-tinta); border-radius: 5cqi 5cqi 0 0; box-shadow: 0 3cqi 8cqi rgb(28 28 26 / .14); }
+.voucher-boleta-sello { width: 26cqi; height: 26cqi; display: grid; place-items: center; border-radius: var(--radius-round); background: color-mix(in srgb, var(--voucher-color, var(--voucher-papel-gris)) 22%, transparent); font-size: 14cqi; line-height: 1; }
+.voucher-boleta-sello > svg { width: 14cqi; height: 14cqi; }
+.voucher-boleta strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 8.5cqi/1.2 var(--font-body); }
+.voucher-boleta i { width: 100%; height: 2.4cqi; border-radius: 2cqi; background: color-mix(in srgb, var(--voucher-papel-tinta) 13%, transparent); }
+.voucher-boleta i:nth-of-type(2) { width: 78%; justify-self: start; }
+.voucher-boleta i:nth-of-type(3) { width: 90%; justify-self: start; }
+.voucher-boleta b { width: 100%; padding-top: 5cqi; border-top: 1px dashed color-mix(in srgb, var(--voucher-papel-tinta) 30%, transparent); font: 700 11cqi/1.2 var(--font-data); font-variant-numeric: tabular-nums; text-align: center; }
+.voucher-boleta em { position: absolute; right: 5cqi; bottom: 5cqi; padding: 2cqi 5cqi; border-radius: var(--radius-round); background: rgb(17 17 16 / .72); color: white; font: 600 max(9cqi, 10px)/1.3 var(--font-body); font-style: normal; }
+/* Chiquita no se lee: queda el sello, los renglones y «PDF». */
+@container (max-width: 100px) {
+  .voucher-boleta-papel > :is(strong, b) { display: none; }
+  .voucher-boleta-papel { gap: 9cqi; }
+  .voucher-boleta-sello { width: 36cqi; height: 36cqi; font-size: 20cqi; }
+  .voucher-boleta i { height: 4cqi; }
+}
+.voucher-sello { flex: 0 0 auto; width: var(--space-6); height: var(--space-6); display: grid; place-items: center; border-radius: var(--radius-round); background: color-mix(in srgb, var(--voucher-color, var(--color-ink-muted)) 24%, var(--voucher-papel)); font-size: var(--text-foot); line-height: 1; }
+
+/* 2. La tira y la galería de Ajustes. */
+.vouchers { container-type: inline-size; gap: var(--space-4); }
+.vouchers-cabeza { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.vouchers-cabeza > div { min-width: 0; display: grid; gap: var(--space-1); }
+.vouchers-cabeza > .button-secondary { flex: 0 0 auto; }
+.vouchers-tira { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.vouchers-tira > li:nth-child(n + 5) { display: none; }
+@container (min-width: 560px) {
+  .vouchers-tira { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--space-3); }
+  .vouchers-tira > li:nth-child(n + 5) { display: block; }
+}
+.voucher-mini { width: 100%; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; display: grid; gap: var(--space-2); font: inherit; text-align: left; cursor: pointer; }
+.voucher-mini-foto { position: relative; aspect-ratio: 3 / 4; display: block; overflow: hidden; border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+/* El filo va por encima: un voucher blanco sobre una tarjeta blanca se perdía. */
+:is(.voucher-mini-foto, .attachment-open, .voucher-detalle-foto)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--voucher-filo); pointer-events: none; transition: background var(--motion-fast) var(--ease-standard); }
+.voucher-mini-foto > img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: top; }
+@media (hover: hover) and (pointer: fine) {
+  .voucher-mini:hover > .voucher-mini-foto::after, .attachment-open:hover::after, .voucher-detalle:hover > .voucher-detalle-foto::after { background: color-mix(in srgb, var(--color-ink-primary) 9%, transparent); }
+}
+.vouchers-vacio { display: flex; align-items: center; gap: var(--space-5); }
+.vouchers-vacio-dibujo { flex: 0 0 auto; display: flex; padding-left: var(--space-1); }
+.vouchers-vacio-dibujo > .voucher-boleta { width: calc(var(--space-9) + var(--space-1)); height: calc(var(--space-10) + var(--space-1)); overflow: hidden; border-radius: var(--radius-control); rotate: -5deg; }
+.vouchers-vacio-dibujo > .voucher-boleta + .voucher-boleta { margin-left: calc(var(--space-4) * -1); rotate: 5deg; box-shadow: 0 0 0 2px var(--color-surface-paper); }
+.vouchers-vacio-dibujo em { display: none; }
+
+.voucher-hoja { display: grid; gap: var(--space-6); align-content: start; }
+.voucher-hoja > section { display: grid; gap: var(--space-3); }
+.voucher-hoja h3 { margin: 0; display: flex; align-items: baseline; justify-content: space-between; font: 620 var(--text-section)/1.3 var(--font-display); }
+.voucher-hoja h3 > span, .voucher-hoja-cuenta { color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-body); font-variant-numeric: tabular-nums; }
+.vouchers-galeria { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4) var(--space-3); }
+.voucher-mini-datos { min-width: 0; display: grid; }
+.voucher-mini-datos > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voucher-mini-datos > strong { font: 600 var(--text-foot)/1.4 var(--font-body); }
+.voucher-mini-datos > span { color: var(--color-ink-muted); font: var(--text-foot)/1.4 var(--font-body); font-variant-numeric: tabular-nums; }
+
+/* 3. En el detalle del movimiento, el papel a lo ancho. */
+.voucher-detalle { width: 100%; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-card); background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); color: inherit; display: grid; font: inherit; text-align: left; cursor: pointer; }
+.voucher-detalle-foto { position: relative; aspect-ratio: 1; display: grid; justify-items: center; overflow: hidden; border-radius: var(--radius-card) var(--radius-card) 0 0; }
+.voucher-detalle-foto > img { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: top; }
+.voucher-detalle-foto > .voucher-boleta { height: auto; aspect-ratio: 3 / 4; }
+.voucher-detalle-foto em { display: none; }
+.voucher-detalle-pie { min-height: var(--kit-touch-target); padding-inline: var(--space-4); display: flex; align-items: center; justify-content: space-between; }
+.voucher-detalle-pie > strong { font: 600 var(--text-note) var(--font-body); }
+.voucher-detalle-pie > svg { width: var(--kit-icon-sm); height: var(--kit-icon-sm); color: var(--color-ink-muted); }
+.pay-badge.con-voucher { display: inline-flex; align-items: center; gap: var(--space-1); vertical-align: bottom; }
+.pay-badge.con-voucher > svg { width: var(--space-3); height: var(--space-3); }
+
+/* 4. En el formulario: un sitio donde soltarlo y, después, los papeles. */
+.attachment-list { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.attachment-first { flex: 1 1 100%; }
+.attachment-field { margin-top: var(--space-3); }
+.attachment-thumb, .attachment-more { position: relative; width: calc(var(--space-10) + var(--space-5)); height: calc((var(--space-10) + var(--space-5)) * 4 / 3); border: 0; overflow: visible; background: transparent; }
+.attachment-open { position: relative; width: 100%; height: 100%; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); cursor: pointer; }
+.attachment-open > img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: top; }
+.attachment-remove { position: absolute; top: calc(var(--space-3) * -1); right: calc(var(--space-3) * -1); width: var(--space-8); height: var(--space-8); padding: 0; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; }
+.attachment-remove > span { width: var(--space-5); height: var(--space-5); display: grid; place-items: center; border-radius: var(--radius-round); background: rgb(17 17 16 / .76); color: white; }
+.attachment-remove svg { width: var(--space-3); height: var(--space-3); stroke-width: 2.5; }
+.attachment-add { width: 100%; height: 100%; padding: 0; border: 1.5px dashed color-mix(in srgb, var(--color-ink-primary) 24%, transparent); border-radius: var(--radius-control); background: transparent; color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-body); cursor: pointer; transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
+.attachment-more > .attachment-add { display: grid; place-content: center; justify-items: center; gap: var(--space-1); }
+.attachment-first > .attachment-add { min-height: calc(var(--space-10) + var(--space-2)); padding: var(--space-3) var(--space-4); display: flex; align-items: center; gap: var(--space-3); border-radius: var(--radius-card); text-align: left; }
+.attachment-add > svg { width: var(--kit-icon-md); height: var(--kit-icon-md); color: var(--color-ink-muted); }
+.attachment-add-icon { flex: 0 0 auto; width: var(--space-8); height: var(--space-8); display: grid; place-items: center; border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); }
+.attachment-add-icon > svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
+.attachment-add-icon + span { display: grid; gap: var(--space-1); }
+.attachment-add strong { font: 600 var(--text-note)/1.3 var(--font-body); }
+.attachment-add small { color: var(--color-ink-muted); font: var(--text-foot)/1.3 var(--font-body); }
+@media (pointer: coarse) { .attachment-hint-desk { display: none; } }
+@media (hover: hover) and (pointer: fine) { .attachment-add:hover { background: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); } }
+.attachment-field.is-over .attachment-add { border-color: var(--color-accent-olive-ink); background: color-mix(in srgb, var(--color-accent-olive) 12%, transparent); }
+
+/* 5. El visor. */
+/* Triple clase porque el vidrio pinta de claro todo
+   `role="dialog"`. */
+:root .voucher-visor.voucher-visor.voucher-visor { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--visor-fondo); color: var(--visor-tinta); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.voucher-visor[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); animation: visor-entra var(--motion-base, 220ms) var(--ease-out); }
+.voucher-visor[open] .visor-riel { animation: visor-sube 280ms var(--ease-out); }
+.voucher-visor.is-leaving { opacity: 0; transition: opacity 180ms var(--ease-standard); }
+.voucher-visor.is-leaving .visor-riel { scale: .97; transition: scale 180ms var(--ease-standard); }
+@keyframes visor-entra { from { opacity: 0; } }
+@keyframes visor-sube { from { scale: .95; } }
+@media (prefers-reduced-motion: reduce) { .voucher-visor[open], .voucher-visor[open] .visor-riel { animation: none; } }
+.visor-cabeza { padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-4) var(--space-3); display: grid; grid-template-columns: auto 1fr auto; align-items: center; text-align: center; color: var(--visor-tenue); font: 500 var(--text-note) var(--font-body); font-variant-numeric: tabular-nums; }
+.visor-redondo { width: var(--kit-touch-target); height: var(--kit-touch-target); padding: 0; display: grid; place-items: center; border: 0; border-radius: var(--radius-round); background: var(--visor-boton); color: var(--visor-tinta); cursor: pointer; transition: background var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard); }
+.visor-redondo > svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
+.visor-redondo:disabled { opacity: .3; cursor: default; }
+@media (hover: hover) and (pointer: fine) { .visor-redondo:not(:disabled):hover, .visor-boton:hover { background: rgb(255 255 255 / .2); } }
+.voucher-visor :focus-visible { outline: 2px solid var(--visor-tinta); outline-offset: 2px; }
+.visor-centro { position: relative; min-height: 0; }
+.visor-riel { height: 100%; display: flex; overflow: auto hidden; overscroll-behavior: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.visor-riel::-webkit-scrollbar { display: none; }
+.visor-lamina { flex: 0 0 100%; min-width: 0; height: 100%; padding: 0 var(--space-4); display: grid; place-items: center; overflow: hidden; scroll-snap-align: center; }
+.visor-foto { max-width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; display: grid; place-items: center; cursor: zoom-in; }
+.visor-foto > img { max-width: 100%; max-height: 100%; min-height: 0; display: block; border-radius: var(--radius-control); object-fit: contain; }
+.visor-foto > .voucher-boleta { width: min(70vw, 340px); height: auto; aspect-ratio: 3 / 4; border-radius: var(--radius-card); overflow: hidden; }
+.visor-lamina.is-grande { place-items: start; overflow: auto; overscroll-behavior: contain; }
+.visor-lamina.is-grande > .visor-foto { width: max(220%, 900px); max-width: none; height: auto; margin-inline: auto; display: block; cursor: zoom-out; }
+.visor-lamina.is-grande > .visor-foto > img { width: 100%; max-height: none; border-radius: 0; }
+.visor-pdf { display: grid; justify-items: center; gap: var(--space-5); }
+.visor-pdf-papel { width: min(64vw, 40dvh, 340px); aspect-ratio: 3 / 4; overflow: hidden; border-radius: var(--radius-card); }
+.visor-pdf .voucher-boleta em { display: none; }
+.visor-boton { min-height: var(--kit-touch-target); padding: 0 var(--space-5); display: inline-flex; align-items: center; border-radius: var(--radius-round); background: var(--visor-boton); color: var(--visor-tinta); font: 600 var(--text-note) var(--font-body); text-decoration: none; }
+.visor-paso { position: absolute; top: calc(50% - var(--kit-touch-target) / 2); }
+.visor-paso.is-antes { left: var(--space-5); }
+.visor-paso.is-despues { right: var(--space-5); }
+/* Con el dedo se pasa deslizando. */
+@media (pointer: coarse) { .visor-paso { display: none; } }
+.visor-pie { width: min(100%, 720px); min-width: 0; margin-inline: auto; padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.visor-datos { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.visor-datos > div { min-width: 0; grid-column: 2; display: grid; gap: var(--space-1); }
+.visor-datos > div:first-child { grid-column: 1 / 3; }
+.visor-datos .voucher-sello { width: var(--space-8); height: var(--space-8); font-size: var(--text-section); }
+.visor-datos strong { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-wrap: balance; font: 620 var(--text-section)/1.25 var(--font-display); }
+.visor-datos > div > span { display: flex; gap: var(--space-3); color: var(--visor-tenue); font: var(--text-note)/1.3 var(--font-body); }
+.visor-datos > b { font: 620 var(--text-title)/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
+.visor-tira { display: flex; gap: var(--space-2); overflow: auto hidden; scrollbar-width: none; padding-block: var(--space-1); }
+.visor-tira::-webkit-scrollbar { display: none; }
+.visor-tira::before, .visor-tira::after { content: ""; margin: auto; }
+.visor-mini { flex: 0 0 auto; width: var(--space-8); height: calc(var(--space-9) + var(--space-1)); padding: 0; overflow: hidden; border: 0; border-radius: var(--space-2); background: var(--visor-boton); opacity: .5; cursor: pointer; transition: opacity var(--motion-fast) var(--ease-standard); }
+.visor-mini[aria-current] { opacity: 1; box-shadow: 0 0 0 2px var(--visor-fondo), 0 0 0 4px var(--visor-tinta); }
+.visor-mini > img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: top; }
+.visor-mini em { display: none; }

@@ -52,6 +52,7 @@ export const KIT_ICON_ROLES = [
   { key: "device", label: "Aparato sin identificar", family: "Aparatos", icon: IconLibrary.IconDevice },
   { key: "photo", label: "Foto", family: "Archivos", icon: IconLibrary.IconPhoto },
   { key: "document", label: "Documento", family: "Archivos", icon: IconLibrary.IconDocument },
+  { key: "receipt", label: "Con voucher", family: "Archivos", icon: IconLibrary.IconReceipt },
   { key: "password", label: "Contraseña", family: "Ajustes", icon: IconLibrary.IconPassword },
   { key: "sign-out", label: "Cerrar sesión", family: "Acciones", icon: IconLibrary.IconSignOut },
   { key: "kit", label: "Kit Visual", family: "Navegación", icon: IconLibrary.IconKit },
