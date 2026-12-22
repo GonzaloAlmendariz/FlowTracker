@@ -7,7 +7,7 @@ import type { Category, CategoryGroup, Movement, PaidWith, ProfileDocument, Recu
 import { addDays, compareISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
-import { DUES_LOOKBACK_DAYS, isUndatedRule, partialPayments, recurrenceMatches } from "../data/selectors";
+import { categoryLimitOn, DUES_LOOKBACK_DAYS, isUndatedRule, partialPayments, recurrenceMatches } from "../data/selectors";
 import { validateDocumentIntegrity, validateProfileAccountHolders } from "../data/validate";
 
 
@@ -240,7 +240,15 @@ export function mergeCategoryDoc(doc: ProfileDocument, fromId: string, intoId: s
   const from = doc.categories.find((c) => c.id === fromId);
   const categories = doc.categories.map((c) => {
     if (c.id === fromId) return { ...c, deletedAt: stamp, updatedAt: stamp };
-    if (c.id === intoId && from?.budgetMinor) return { ...c, budgetMinor: (c.budgetMinor ?? 0) + from.budgetMinor, updatedAt: stamp };
+    if (c.id === intoId && (from?.budgetMinor || from?.budgetNext)) {
+      const fromCycle = [c.budgetNext?.fromCycle, from.budgetNext?.fromCycle].filter((key): key is string => Boolean(key)).sort().at(-1);
+      return {
+        ...c,
+        budgetMinor: (c.budgetMinor ?? 0) + (from.budgetMinor ?? 0),
+        ...(fromCycle ? { budgetNext: { fromCycle, amountMinor: categoryLimitOn(c, fromCycle) + categoryLimitOn(from, fromCycle) } } : {}),
+        updatedAt: stamp
+      };
+    }
     return c;
   });
   return { doc: { ...doc, movements, recurringRules, ...(categoryRules ? { categoryRules } : {}), categories }, moved };
@@ -286,8 +294,8 @@ export function editRecurringRule(doc: ProfileDocument, id: string, patch: Parti
  *  nada en UN solo cambio, para que «Deshacer» los devuelva todos. La casa no
  *  entra: no es parte del reparto. */
 export function clearPlanAmounts(doc: ProfileDocument, t: number): ProfileDocument {
-  const clear = <T extends { budgetMinor?: number; updatedAt: number; deletedAt?: number; archived?: boolean }>(item: T, own: boolean): T =>
-    own && item.deletedAt == null && !item.archived && item.budgetMinor != null ? { ...item, budgetMinor: undefined, updatedAt: t } : item;
+  const clear = <T extends { budgetMinor?: number; budgetNext?: unknown; updatedAt: number; deletedAt?: number; archived?: boolean }>(item: T, own: boolean): T =>
+    own && item.deletedAt == null && !item.archived && (item.budgetMinor != null || item.budgetNext != null) ? { ...item, budgetMinor: undefined, ...(item.budgetNext != null ? { budgetNext: undefined } : {}), updatedAt: t } : item;
   return {
     ...doc,
     categoryGroups: doc.categoryGroups.map((group) => clear(group, group.id !== HOUSE_GROUP_ID)),

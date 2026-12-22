@@ -174,7 +174,6 @@
 :root:root:root .registro.registro .taxonomy-groups { padding: 0; border: 0; }
 :root:root:root .registro.registro .taxonomy-level-head { min-height: 0; }
 :root:root:root .registro.registro .taxonomy-level-head small { font: 400 var(--text-note)/1.3 var(--font-body); }
-:root:root:root .registro.registro .group-pulse { margin: 0; padding: var(--space-1) 0; border-radius: 0; background: none; }
 :root:root:root .registro.registro .category-inline-new { margin-top: var(--space-2); }
 
 /* ---- 3. La fila -------------------------------------------------------- */

@@ -399,6 +399,8 @@ export function DetailSheet({ open, title, onClose, action, full = false, childr
   };
   const duration = reduced ? 0 : MOTION_DURATION.panel;
 
+  // Sin documento (pruebas en el servidor) no hay dónde colgar la hoja.
+  if (typeof document === "undefined") return null;
   return createPortal(
     <AnimatePresence>
       {open && (

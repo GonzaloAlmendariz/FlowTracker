@@ -10,7 +10,8 @@
  * queda por día. Los atajos son sus propios gastos frecuentes. */
 import { colorVar } from "../visual-kit/categoryVisual";
 import { RollingMoney } from "./RollingMoney";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
+import { FIGURES } from "../data/figures";
 import { formatMoney, montoSimulado, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dateLong, dayMonthLabel } from "../data/format";
 import { cycleDayDetail, type CuotaPart, type CycleMark, type CycleMarkKind, type PathRow, type PersonalCycleView } from "../data/personalCycle";
@@ -57,7 +58,26 @@ export interface HomeHouseActions {
   takeOut: (amountMinor: number, accountId: string, note: string) => boolean;
 }
 
-export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, house }: { view: PersonalCycleView; groups?: SimulateGroup[]; onRepartir?: () => void; cuotas?: CuotaContext; doc?: ProfileDocument; house?: HomeHouseActions }) {
+/** De lo que hay en las cuentas a lo disponible, línea por línea. La suma
+ *  cierra siempre: lo que no alcanza a cubrir el dinero de hoy va aparte. */
+export const availableLines = (view: PersonalCycleView): { id: string; label: string; amountMinor: number; sign: 1 | -1 }[] => {
+  const out = (kinds: PathRow["kind"][]) => view.path.filter((row) => row.sign < 0 && kinds.includes(row.kind)).reduce((sum, row) => sum + row.amountMinor, 0);
+  const cards = out(["card"]) + view.laterCardsMinor;
+  const house = out(["house"]);
+  const fixed = out(["fixed"]);
+  const incomes = view.availableMinor - (view.openingMinor - cards - house - fixed) - view.uncoveredCardsMinor;
+  return [
+    { id: "cuentas", label: FIGURES.enCuentas.label, amountMinor: view.openingMinor, sign: 1 as const },
+    { id: "ingresos", label: "Cubierto con ingresos por llegar", amountMinor: incomes, sign: 1 as const },
+    { id: "card", label: "Compras con tarjeta por pagar", amountMinor: cards, sign: -1 as const },
+    { id: "house", label: "Abono a la casa", amountMinor: house, sign: -1 as const },
+    { id: "fixed", label: "Gastos fijos por pagar", amountMinor: fixed, sign: -1 as const }
+  ].filter((line) => line.id === "cuentas" || line.amountMinor > 0);
+};
+
+/** `children` va entre lo disponible y el gráfico: «Mayores gastos». */
+export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, house, children }: { view: PersonalCycleView; groups?: SimulateGroup[]; onRepartir?: () => void; cuotas?: CuotaContext; doc?: ProfileDocument; house?: HomeHouseActions; children?: ReactNode }) {
+  const [showingPath, setShowingPath] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [declaring, setDeclaring] = useState<CuotaPart | null>(null);
   const [takingOut, setTakingOut] = useState<PathRow | null>(null);
@@ -65,6 +85,8 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
   const total = view.slices.reduce((sum, slice) => sum + slice.amountMinor, 0);
   const comprometido = view.slices.filter((slice) => slice.kind !== "free").reduce((sum, slice) => sum + slice.amountMinor, 0);
   const faltan = view.shortfallMinor ?? 0;
+  const path = <MoneyPath view={view} onlyOneCurrency={Boolean(doc?.accounts.some((account) => account.deletedAt == null && !account.archived && account.currency !== view.currency))} house={house}
+    onDeclare={(part) => { setShowingPath(false); setDeclaring(part); }} onTakeOut={(row) => { setShowingPath(false); setTakingOut(row); }} />;
 
   return (
     <section className="personal-cycle" aria-label="Tu ciclo">
@@ -87,27 +109,37 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
             Antes del {dayMonthLabel(view.untilDate)} vencen <strong>{m(comprometido)}</strong> y con el dinero del que dispones no alcanza: <strong>faltan {m(faltan)}</strong>.
           </p>
         )}
-        {view.path.length > 0 && (
-          <MoneyPath view={view} onlyOneCurrency={Boolean(doc?.accounts.some((account) => account.deletedAt == null && !account.archived && account.currency !== view.currency))} house={house} onDeclare={setDeclaring} onTakeOut={setTakingOut} />
-        )}
-        {total > 0 && faltan === 0 && view.path.length === 0 && (
+        {view.path.length > 0 && faltan > 0 && path}
+        {total > 0 && faltan === 0 && (
           <>
             <span className="personal-stack" role="img" aria-label={`De ${m(view.openingMinor)}: ${view.slices.map((slice) => `${SLICE_LABEL[slice.kind]} ${m(slice.amountMinor)}`).join(", ")}`}>
               {view.slices.map((slice) => <i key={slice.kind} style={{ width: `${pct(slice.amountMinor, total)}%`, background: COLOR[slice.kind] }} />)}
             </span>
-            <span className="house-legend">
-              {view.slices.map((slice) => <span key={slice.kind}><i style={{ background: COLOR[slice.kind] }} />{SLICE_LABEL[slice.kind]} <b>{m(slice.amountMinor)}</b></span>)}
-            </span>
+            <dl className="available-lines">
+              {availableLines(view).map((line) => (
+                <div key={line.id} data-kind={line.id}><dt>{line.id in COLOR && <i style={{ background: COLOR[line.id as keyof typeof COLOR] }} aria-hidden="true" />}{line.label}</dt><dd>{line.sign < 0 ? "−" : line.id === "cuentas" ? "" : "+"}{m(line.amountMinor)}</dd></div>
+              ))}
+            </dl>
           </>
+        )}
+        {view.uncoveredCardsMinor > 0 && (
+          <dl className="available-lines is-uncovered">
+            <div><dt>Compras con tarjeta para tu próximo sueldo</dt><dd>{m(view.uncoveredCardsMinor)}</dd></div>
+          </dl>
         )}
         <div className="house-actions">
           <button type="button" className="button-secondary" onClick={() => setSimulating(true)} aria-haspopup="dialog">Simular un gasto</button>
           {onRepartir && <button type="button" className="button-secondary" onClick={onRepartir}>Repartir</button>}
+          {faltan === 0 && (view.path.length > 0 || view.laterCards.length > 0) && <button type="button" className="button-secondary" onClick={() => setShowingPath(true)} aria-haspopup="dialog">Ver pagos</button>}
         </div>
       </div>
+      {children}
 
       <CycleChart view={view} doc={doc} />
 
+      <DetailSheet open={showingPath} title="Pagos por venir" onClose={() => setShowingPath(false)}>
+        {path}
+      </DetailSheet>
       <DetailSheet open={simulating} title="Simular un gasto" onClose={() => setSimulating(false)}>
         <SimulateSpend view={view} groups={groups} cuotas={cuotas} />
       </DetailSheet>
@@ -143,7 +175,11 @@ export function pathDateLabel(row: Pick<PathRow, "date" | "overdue" | "dueOn">, 
  *  resultado. Es la misma cuenta que la cifra de arriba, escrita entera. */
 function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut }: { view: PersonalCycleView; /** Hay cuentas en otra moneda y aquí no entran: se dice, o la cifra no coincide con «En tus cuentas hoy». */ onlyOneCurrency?: boolean; house?: HomeHouseActions; onDeclare: (part: CuotaPart) => void; onTakeOut: (row: PathRow) => void }) {
   const m = (minor: number) => formatMoney(minor, view.currency);
-  const end = view.path.reduce((sum, row) => sum + row.sign * row.amountMinor, view.openingMinor);
+  /* Lo que se paga después del sueldo ya está descontado de lo disponible, así
+     que también se ve aquí, con su fecha. Si falta dinero antes del sueldo la
+     cuenta es otra: sólo lo que vence hasta ese día. */
+  const later = view.shortfallMinor > 0 ? [] : view.laterCards;
+  const end = view.path.reduce((sum, row) => sum + row.sign * row.amountMinor, view.openingMinor) - later.reduce((sum, row) => sum + row.amountMinor, 0);
   return (
     <div className="money-path">
       <span className="house-eyebrow">Saldo hasta el sueldo</span>
@@ -174,9 +210,16 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut 
             ))}
           </li>
         ))}
+        {later.map((row) => (
+          <li key={row.id} className="money-path-row is-out">
+            <span className="money-path-date">{dayMonthLabel(row.date)}</span>
+            <span className="money-path-label">{row.label} (ya comprado)</span>
+            <b className="money-path-amount">−{m(row.amountMinor)}</b>
+          </li>
+        ))}
         <li className={`money-path-row is-end ${end < 0 ? "is-short" : ""}`.trim()}>
-          <span className="money-path-date">{dayMonthLabel(view.untilDate)}</span>
-          <span className="money-path-label">{end < 0 ? "Faltante estimado" : "Saldo estimado"}</span>
+          <span className="money-path-date">{later.length > 0 ? "" : dayMonthLabel(view.untilDate)}</span>
+          <span className="money-path-label">{end < 0 ? later.length > 0 ? "Para tu próximo sueldo" : "Faltante estimado" : later.length > 0 ? "Saldo después de pagos" : "Saldo estimado"}</span>
           <b className="money-path-amount">{m(Math.abs(end))}</b>
         </li>
       </ol>

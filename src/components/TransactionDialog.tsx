@@ -11,6 +11,8 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
 import { SALIDA_MS, sinMovimiento } from "../lib/salida";
+import { AfterExpense } from "./SpendLimits";
+import type { afterExpense, PlannedExpense } from "../data/afterExpense";
 import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { categoriasALaVista, medioAlGuardar, paymentChoices, type GastoRepetido, type PaymentChoice } from "../state/paymentChoices";
 
@@ -57,9 +59,11 @@ interface TransactionDialogProps {
   /** Reglas de autocategorización: la categoría (o fuente) que corresponde a una
    *  descripción, y el texto de la regla que la decidió. */
   suggestCategory?: (description: string, type: "income" | "expense") => { categoryId: string; match: string } | undefined;
-  /** Lo asignado y lo gastado de cada grupo en el ciclo de hoy, en soles: al
-   *  elegir el grupo se ve cuánto le queda y cómo queda con este gasto. */
-  groupPulse?: ReadonlyMap<string, { amountMinor: number; spentMinor: number }>;
+  /** Cómo quedan el límite de la categoría y lo disponible con el gasto que se
+   *  está escribiendo. Sólo en el perfil personal. */
+  afterExpense?: (expense: PlannedExpense) => ReturnType<typeof afterExpense>;
+  /** El ciclo de hoy (AAAA-MM). */
+  cycleKey?: string;
   /** Las categorías de gasto que más usas, la primera la más usada: el registro
    *  rápido las pone a la vista bajo el monto, sin pasar por el grupo. */
   frequentCategoryIds?: string[];
@@ -67,8 +71,6 @@ interface TransactionDialogProps {
   repeated?: GastoRepetido[];
   /** Con qué pagas más (y a qué cuenta te entra más), para ordenar la fila de la forma de pago. */
   frequentPaymentKeys?: { expense: string[]; income: string[] };
-  /** Soles por dólar, para leer un gasto en dólares contra su grupo. */
-  usdRate?: number;
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
   /** Un registro nuevo que llega a medio llenar: la línea rápida de ⌘K
@@ -155,7 +157,7 @@ export function TransactionDialog(props: TransactionDialogProps) {
   return <TransactionDialogBody {...props} />;
 }
 
-function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, frequentCategoryIds = [], repeated = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
+function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, cycleKey, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, frequentCategoryIds = [], repeated = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { setConfirmingDelete(false); setConfirmandoDescartar(false); }, [open, initialMovement]);
@@ -290,28 +292,6 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     ? categoryGroupId
     : groupIdForCategory(categoryId) || selectableCategoryGroups[0]?.id || "";
   const activeCategoryGroup = selectableCategoryGroups.find((group) => group.id === activeCategoryGroupId);
-  /* El grupo contra su plan (Gonzalo, 2026-09-26): al elegirlo se ve cuánto le
-     queda en este ciclo y, con el monto escrito, cómo queda después. Sólo con
-     monto asignado, y nunca para un gasto de la casa (sus grupos son otros). */
-  const pulse = (() => {
-    if (type !== "expense" || forHousehold || !groupPulse) return null;
-    const entry = groupPulse.get(activeCategoryGroupId);
-    if (!entry || entry.amountMinor <= 0) return null;
-    const typed = parseMoneyToMinor(amount, selectedCurrency);
-    const inSoles = typed != null && typed > 0 && !initialMovement
-      ? selectedCurrency === "PEN" ? typed : selectedCurrency === "USD" && usdRate ? Math.round(typed * usdRate) : null
-      : null;
-    /* Un reembolso no deja «quedan 3,502.50 de 3,500»: lo gastado neto no baja de cero. */
-    const left = entry.amountMinor - Math.max(0, entry.spentMinor);
-    const scale = Math.max(entry.amountMinor, entry.spentMinor + (inSoles ?? 0));
-    return {
-      amount: entry.amountMinor,
-      left,
-      after: inSoles == null ? null : left - inSoles,
-      spentPct: Math.max(0, Math.min(100, (entry.spentMinor / scale) * 100)),
-      thisPct: inSoles == null ? 0 : Math.min(100, (inSoles / scale) * 100)
-    };
-  })();
   const availableCategories = type === "income"
     ? incomeCategories
     : expenseCategories.filter((category) => activeCategoryGroupId === UNGROUPED_CATEGORY_GROUP_ID
@@ -892,20 +872,20 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       <span className={`toggle ${on ? "on" : ""}`.trim()} aria-hidden="true"><span /></span>
     </button>
   );
-  /* El grupo contra su plan, con el gasto que se está escribiendo encima. */
-  const pulso = pulse && (
-      <div className={`group-pulse ${pulse.after != null && pulse.after < 0 ? "is-over" : ""}`.trim()}>
-        <span className="group-pulse-bar" aria-hidden="true">
-          <i style={{ width: `${pulse.spentPct}%` }} />
-          {pulse.thisPct > 0 && <b style={{ left: `${pulse.spentPct}%`, width: `${pulse.thisPct}%` }} />}
-        </span>
-        <span className="group-pulse-text">
-          {pulse.after == null
-            ? pulse.left >= 0 ? <>Quedan <strong>{formatMoney(pulse.left, "PEN")}</strong> de {formatMoney(pulse.amount, "PEN")} en este ciclo</> : <>Excedido en <strong>{formatMoney(-pulse.left, "PEN")}</strong> de {formatMoney(pulse.amount, "PEN")}</>
-            : pulse.after >= 0 ? <>Quedarían <strong>{formatMoney(pulse.after, "PEN")}</strong> de {formatMoney(pulse.amount, "PEN")}</> : <>Excedido en <strong>{formatMoney(-pulse.after, "PEN")}</strong> de {formatMoney(pulse.amount, "PEN")}</>}
-        </span>
-      </div>
-  );
+  /* Antes de guardar: el límite de la categoría y lo disponible, con este
+     gasto encima (Gonzalo, 2026-12-22). Un gasto que se corrige ya está
+     contado en los dos, así que ahí no va. */
+  const typedMinor = parseMoneyToMinor(amount, selectedCurrency);
+  const after = type === "expense" && !initialMovement && previewExpense && typedMinor != null && typedMinor > 0 && (forHousehold || selectedCategory)
+    ? previewExpense({
+      amountMinor: typedMinor, currency: selectedCurrency, date, forHousehold,
+      categoryId: selectedCategory || undefined, groupId: activeCategoryGroupId,
+      source: paymentMissing ? undefined : paymentMethod === "credit" ? { kind: "card", id: selectedCardId } : { kind: "account", id: selectedAccountId },
+      installments: paymentMethod === "credit" ? installmentCount : 1,
+      interestMinor: parseMoneyToMinor(installmentInterest, selectedCurrency) ?? 0
+    })
+    : null;
+  const showsAfter = Boolean(after && (after.limit || after.available));
 
   return (
     <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined} onMouseDown={(event) => {
@@ -993,7 +973,6 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                     </button>
                   )}
                 </div>
-                {!short && categoryId && pulso}
                 <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
               </div>
             )}
@@ -1065,7 +1044,6 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                   <span id={`${titleId}-subcategory-label`}>Categoría</span>
                   <small>{activeCategoryGroup?.name}</small>
                 </header>
-                {pulso}
                 <div className={`category-grid subcategory-grid ${fichas === 5 ? "van-cinco" : ""}`.trim()} style={{ "--columnas": columnasDeFichas } as React.CSSProperties} role="radiogroup" aria-labelledby={`${titleId}-subcategory-label`} tabIndex={errors.category ? -1 : undefined}>
                   {availableCategories.map((category, index) => {
                     const selected = selectedCategory === category.id;
@@ -1192,6 +1170,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               <FieldError id={`${titleId}-installments-error`}>{errors.installments}</FieldError>
             </div>
           )}
+          {after && showsAfter && <AfterExpense result={after} currency="PEN" monthKey={cycleKey ?? date.slice(0, 7)} date={date} />}
           {!initialMovement && !short && descripcion}
           {!fechaCorta && <div className={`field es-media ${errors.date ? "is-error" : ""}`.trim()}>
             <span>Fecha</span>
@@ -1431,6 +1410,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                 </button>
               /* Con cuenta (ADR-0010) lo guardado viaja a la cuenta: sólo se
                  avisa cuando no hay una. */
+              /* No comprarlo es una respuesta, no un descarte: cierra sin preguntar. */
+              : showsAfter ? <button type="button" className="button-secondary" onClick={onClose}>No comprar</button>
               : !loadSession() && <span>Sólo en este navegador</span>}
             {/* Una sola salida (HIG de hojas, investigación 2): la ✕ de arriba y
                 Escape ya cierran; «Cancelar» abajo era la segunda puerta. */}
