@@ -71,13 +71,15 @@ function loQueFalta(captura: CapturaDelAtajo, eleccion: Eleccion): "que" | "pago
   return !que ? "que" : !eleccion.pagoKey ? "pago" : null;
 }
 
-export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = false }: {
+export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = false, vista = false }: {
   doc: ProfileDocument;
   categories: DisplayCategory[];
   estado: BuzonSnapshot;
   onNotify?: (message: string, undoable?: boolean) => void;
   /** Dibujar las filas con sus campos abiertos (pruebas y vista previa). */
   abiertas?: boolean;
+  /** En Movimientos › Por anotar: la bandeja entera, en dos grupos. */
+  vista?: boolean;
 }) {
   const [abierto, setAbierto] = useState(false);
   /* Lo elegido en cada fila vive aquí y no en la fila: «Anotar todos» tiene
@@ -111,6 +113,7 @@ export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = fals
   }), [doc, estado.items, cambios, recordados]);
 
   const frecuentes = useMemo(() => categoriasFrecuentes(doc), [doc]);
+  const listaFaltan = useFilasQueSuben(vista ? filas.map((f) => f.captura.id).join() : "");
   const lista = useFilasQueSuben((abierto ? filas : filas.slice(0, VISIBLES)).map((f) => f.captura.id).join());
 
   if (!estado.items.length) return null;
@@ -144,6 +147,40 @@ export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = fals
     else onNotify?.(`${anotados} ${soloGastos ? (anotados === 1 ? "gasto anotado" : "gastos anotados") : (anotados === 1 ? "movimiento anotado" : "movimientos anotados")}.`);
   };
 
+  const dibujar = (grupo: typeof filas) => grupo.map(({ captura, propuesta, eleccion, repetido }) => (
+      <FilaDeAtajo key={captura.id} doc={doc} captura={captura} propuesta={propuesta} eleccion={eleccion} repetido={repetido}
+        categories={categories} categoryOptions={categoryOptions} pagoOptions={captura.tipo ? pagoOptions.filter((o) => o.value.startsWith("acc:")) : pagoOptions} probables={captura.tipo === "ingreso" ? fuentes.slice(0, RESPUESTAS) : probables} fuentes={fuentes}
+        ocupado={enLote || estado.ocupados.has(captura.id)} onCambio={(parte) => cambiar(captura.id, parte)} onNotify={onNotify}
+        abierta={abiertas || filaAbierta === captura.id} onAbrir={(abrir) => setFilaAbierta(abrir ? captura.id : null)}
+        /* La fila se fue con el botón que tenía el foco: vuelve al título. */
+        onIda={() => requestAnimationFrame(() => { if (document.activeElement === document.body) titulo.current?.focus({ preventScroll: true }); })} />
+      ));
+
+  if (vista) {
+    const lista_ = new Set(listas.map((f) => f.captura.id));
+    const faltan = filas.filter((f) => !lista_.has(f.captura.id));
+    return (
+      <>
+        {errorLote && <p className="form-error" role="alert">{errorLote}</p>}
+        {listas.length > 0 && (
+          <section className="paper-section desde-atajos" aria-labelledby="por-anotar-listos" aria-busy={enLote || undefined}>
+            <header className="section-heading">
+              <h2 id="por-anotar-listos" ref={titulo} tabIndex={-1}>Listos <span className="por-resolver-count">{listas.length}</span></h2>
+              {listas.length > 1 && <button type="button" className={filaAbierta ? "button-secondary" : "button-primary"} disabled={enLote} onClick={() => void anotarTodos()}>Anotar todos</button>}
+            </header>
+            <ul className="llego-lista" ref={lista}>{dibujar(listas)}</ul>
+          </section>
+        )}
+        {faltan.length > 0 && (
+          <section className="paper-section desde-atajos" aria-labelledby="por-anotar-faltan">
+            <header className="section-heading"><h2 id="por-anotar-faltan">Por completar <span className="por-resolver-count">{faltan.length}</span></h2></header>
+            <ul className="llego-lista" ref={listaFaltan}>{dibujar(faltan)}</ul>
+          </section>
+        )}
+      </>
+    );
+  }
+
   return (
     <section className="paper-section por-revisar desde-atajos" aria-labelledby="desde-atajos-title" aria-busy={enLote || undefined}>
       <header className="section-heading">
@@ -152,14 +189,7 @@ export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = fals
       </header>
       {errorLote && <p className="form-error" role="alert">{errorLote}</p>}
       <ul className="llego-lista" ref={lista}>
-        {visibles.map(({ captura, propuesta, eleccion, repetido }) => (
-          <FilaDeAtajo key={captura.id} doc={doc} captura={captura} propuesta={propuesta} eleccion={eleccion} repetido={repetido}
-            categories={categories} categoryOptions={categoryOptions} pagoOptions={captura.tipo ? pagoOptions.filter((o) => o.value.startsWith("acc:")) : pagoOptions} probables={captura.tipo === "ingreso" ? fuentes.slice(0, RESPUESTAS) : probables} fuentes={fuentes}
-            ocupado={enLote || estado.ocupados.has(captura.id)} onCambio={(parte) => cambiar(captura.id, parte)} onNotify={onNotify}
-            abierta={abiertas || filaAbierta === captura.id} onAbrir={(abrir) => setFilaAbierta(abrir ? captura.id : null)}
-            /* La fila se fue con el botón que tenía el foco: vuelve al título. */
-            onIda={() => requestAnimationFrame(() => { if (document.activeElement === document.body) titulo.current?.focus({ preventScroll: true }); })} />
-        ))}
+        {dibujar(visibles)}
       </ul>
       {(listas.length > 1 || filas.length > VISIBLES) && (
         <footer className="llego-pie">
@@ -242,7 +272,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const minor = parseMoneyToMinor(montoActual, moneda);
   const monto = minor != null ? formatMoney(minor, moneda) : `${captura.moneda ?? ""} ${montoActual}`.trim();
   const comercio = nombreDeComercio(captura.comercio);
-  const titulo = comercio ?? category?.name ?? (tipo === "ingreso" ? "Ingreso" : tipo === "traslado" ? "Entre mis cuentas" : "Gasto del atajo");
+  const titulo = comercio ?? category?.name ?? (tipo === "ingreso" ? "Ingreso" : tipo === "traslado" ? "Entre mis cuentas" : captura.medio ? `Gasto con ${captura.medio}` : "Gasto rápido");
   const nombreDeLaPregunta = tipo ? `${pregunta.rotulo}: ${titulo}` : `Categoría de ${titulo}`;
   const nombreDeLaCuenta = tipo ? `${rotuloCuenta}: ${titulo}` : `Con qué se pagó ${titulo}`;
   const esHoy = propuesta.date === today;

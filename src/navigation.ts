@@ -51,7 +51,7 @@ export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
      reparto y el día del abono son parte de armar el ciclo). */
   { id: "hogar", label: "Ciclo", tabs: ["resumen"] },
   // La casa recibe aportes, no sueldo, pero sus movimientos son uno solo.
-  { id: "movimientos" },
+  { id: "movimientos", tabs: ["todos", "gastos", "ingresos"] },
   // Sin Recurrentes ni Metas: en la casa lo que se repite es el ACUERDO, y vive
   // en Casa › Acuerdos. Dos editores para una misma cosa es lo que la identidad
   // prohíbe.
@@ -134,7 +134,10 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     tabs: [
       { id: "todos", label: "Todos" },
       { id: "gastos", label: "Gastos" },
-      { id: "ingresos", label: "Ingresos" }
+      { id: "ingresos", label: "Ingresos" },
+      /* Lo que llegó del iPhone y espera confirmación (Gonzalo, 2026-12-22).
+         Sólo en el perfil personal: la casa no tiene buzón. */
+      { id: "por-anotar", label: "Por anotar" }
     ]
   },
   {

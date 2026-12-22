@@ -154,7 +154,7 @@ export function ScopeChips({ options, value, onChange }: { options: ScopeOption[
 
 // ---- el resumen ------------------------------------------------------------------
 
-export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups, renderTask, resolver, transactions, onEdit, onDelete, onNotify, spendDoc, captures }: {
+export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups, renderTask, resolver, transactions, onEdit, onDelete, onNotify, spendDoc, captures, porAnotar }: {
   doc: ProfileDocument;
   monthKey: string;
   categories: DisplayCategory[];
@@ -180,6 +180,8 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   spendDoc?: ProfileDocument;
   /** Lo que espera en el buzón del iPhone. */
   captures?: readonly CapturaDelAtajo[];
+  /** El aviso de lo que espera en Movimientos › Por anotar. */
+  porAnotar?: ReactNode;
 }) {
   const today = todayISO();
   const [key, setKey] = useState("all");
@@ -333,8 +335,8 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
             cuotas={{
               cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
               freeMonthlyMinor: outlook?.salaryCycle?.freeMinor
-            }}>{spending}</PersonalCycleTop>
-          : spending}
+            }}>{porAnotar}{spending}</PersonalCycleTop>
+          : <>{porAnotar}{spending}</>}
         {firstSteps
           ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
           : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />}
