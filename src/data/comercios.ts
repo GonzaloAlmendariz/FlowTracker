@@ -77,7 +77,7 @@ const COMERCIOS: ReadonlyArray<readonly [TipoDeComercio, readonly string[]]> = [
   ["hogar", ["promart", "sodimac", "maestro", "casa ideas", "casaideas", "cassinelli", "ferreteria"]],
   ["tecnologia", ["hiraoka", "coolbox", "ishop", "apple store", "samsung", "xiaomi", "tiendas efe", "curacao", "la curacao", "carsa"]],
   ["cine", ["cineplanet", "cinemark", "cinepolis", "uvk", "cinestar", "teleticket", "joinnus", "ticketmaster"]],
-  ["educacion", ["empresa", "upc", "ulima", "universidad", "upch", "usil", "unmsm", "instituto", "libreria", "crisol", "ibero", "sbs libreria", "tai loy", "coursera", "udemy", "platzi"]],
+  ["educacion", ["upc", "ulima", "universidad", "upch", "usil", "unmsm", "instituto", "libreria", "crisol", "ibero", "sbs libreria", "tai loy", "coursera", "udemy", "platzi"]],
   ["viajes", ["latam", "sky airline", "jetsmart", "jet smart", "cruz del sur", "oltursa", "movil bus", "booking", "airbnb", "despegar", "hotel"]],
   ["mascotas", ["veterinaria", "veterinario", "superpet", "pet shop", "petshop", "mascotas", "dog chow"]]
 ];
@@ -137,7 +137,7 @@ const COMO_SE_ESCRIBE: Readonly<Record<string, string>> = {
   "indriver": "inDrive", "didi": "DiDi", "didi food": "DiDi Food", "smartfit": "Smart Fit", "hbo": "HBO", "hbo max": "HBO Max",
   "youtube": "YouTube", "youtube premium": "YouTube Premium", "chatgpt": "ChatGPT", "openai": "OpenAI", "claude ai": "Claude",
   "uvk": "UVK", "latam": "LATAM", "jetsmart": "JetSMART", "jet smart": "JetSMART", "petroperu": "Petroperú", "petro peru": "Petroperú",
-  "empresa": "Empresa", "upc": "UPC", "upch": "UPCH", "usil": "USIL", "unmsm": "UNMSM", "ulima": "U. de Lima", "oxxo": "OXXO",
+  "upc": "UPC", "upch": "UPCH", "usil": "USIL", "unmsm": "UNMSM", "ulima": "U. de Lima", "oxxo": "OXXO",
   "casaideas": "Casaideas", "casa ideas": "Casaideas", "coolbox": "Coolbox", "ishop": "iShop", "tiendas efe": "Efe",
   "la curacao": "La Curacao", "smart fit": "Smart Fit", "suiza lab": "Suiza Lab", "laboratorio roe": "Laboratorio Roe",
   "sky airline": "Sky Airline", "movil bus": "Movil Bus", "disney plus": "Disney+", "star plus": "Star+", "google one": "Google One",
