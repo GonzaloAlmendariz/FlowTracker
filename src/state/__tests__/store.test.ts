@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter, type StorageAdapter, type WriteResult } from "../../data/repository";
-import { accountBalance, availableReal, byCategory, cardDebt, goalReserved, householdPositions, personalMargin, totals, upcomingDues } from "../../data/selectors";
+import { householdContributions, accountBalance, availableReal, byCategory, cardDebt, goalReserved, householdPositions, personalMargin, totals, upcomingDues } from "../../data/selectors";
 import { normalizeTags, profileKey, type ProfileDocument } from "../../data/model";
 
 // A fresh store boots on a seeded document (accounts: acc-bank; categories: food;
@@ -482,7 +482,10 @@ describe("store integrity guards", () => {
     expect(s.getSnapshot().document.savingsGoals[0]).toMatchObject({ ownerProfileId: current.profileId, participantProfileIds: [current.profileId] });
   });
 
-  it("rejects a remote merge that would introduce invalid aggregate refunds", () => {
+  /* Antes se rechazaba el libro ENTERO: si las dos personas de la casa anotaban
+     la misma devolución a la vez, ese aparato no volvía a sincronizar. Ahora
+     entra todo lo demás y se retira la que no cabe. */
+  it("does not let a remote refund that exceeds the original stay alive", () => {
     const s = freshStore();
     expect(s.addMovement(expenseInput(10_000))).toBe(true);
     const originalId = s.getSnapshot().document.movements[0].id;
@@ -491,8 +494,10 @@ describe("store integrity guards", () => {
     const remoteRefund = { ...current.movements[0], id: "remote-refund", amountMinor: 5_000, updatedAt: Date.now() + 10_000 };
     const remote = { ...current, movements: [remoteRefund, ...current.movements], meta: { ...current.meta, updatedAt: Date.now() + 10_000 } };
 
-    expect(s.mergeRemote(remote)).toBe(false);
-    expect(s.getSnapshot().document.movements.some((movement) => movement.id === "remote-refund")).toBe(false);
+    expect(s.mergeRemote(remote)).toBe(true);
+    const refunds = s.getSnapshot().document.movements.filter((movement) => movement.kind === "expense" && movement.refundOf === originalId && movement.deletedAt == null);
+    expect(refunds.reduce((sum, movement) => sum + movement.amountMinor, 0)).toBeLessThanOrEqual(10_000);
+    expect(refunds).toHaveLength(1);
   });
 
   it("rejects corrupt prospective documents across ledger, goal, allocation, and recurrence references", () => {
@@ -574,6 +579,35 @@ describe("contribution to a shared profile", () => {
     expect(accountBalance(shared, comun)).toBe(50_000);
     expect(shared.movements[0].kind === "transfer" && shared.movements[0].from.id).toBe(renzo);
     expect(mine).not.toBe(renzo);
+  });
+
+  /* Depositar el 28 lo del ciclo que abre el 1 se leía como el doble en
+     diciembre y «no llegó» en enero. */
+  it("un abono adelantado cuenta para el ciclo que viene, y se puede cambiar", () => {
+    const { store, mine, casa, comun } = setup();
+    const from = store.getSnapshot().document.accounts[0].id;
+    expect(store.switchProfile(casa)).toBe(true);
+    const { categories } = store.getSnapshot().document;
+    expect(store.upsertRecurringRule({ label: "Alquiler", type: "expense", amountMinor: 200_000, dueDay: 5, cadence: "monthly", startDate: "2026-11-01", categoryId: categories[0].id } as Parameters<typeof store.upsertRecurringRule>[0])).toBeTruthy();
+    expect(store.switchProfile(mine)).toBe(true);
+    const deposita = (date: string) => expect(store.addContribution({ amountMinor: 100_000, date, fromAccountId: from, toProfileId: casa, toAccountId: comun })).toBe(true);
+    deposita("2026-12-02");
+    deposita("2026-12-28");
+    const libro = () => store.documentOf(casa)!;
+    const ids = store.getSnapshot().registry.profiles.find((p) => p.id === casa)!.linkedProfileIds!;
+    expect(householdContributions(libro(), "2026-12", ids).map((c) => c.date)).toEqual(["2026-12-02"]);
+    const [adelantado] = householdContributions(libro(), "2027-01", ids);
+    expect(adelantado).toMatchObject({ date: "2026-12-28", early: true });
+
+    expect(store.switchProfile(casa)).toBe(true);
+    const cambia = (over: object) => expect(store.editHouseholdContribution({ movementId: adelantado.movementId, fromAccountId: from, amountMinor: 100_000, date: "2026-12-28", ...over })).toBe(true);
+    cambia({ note: "abono" }); // sin decir ciclo, se queda como estaba
+    expect(householdContributions(libro(), "2027-01", ids)).toHaveLength(1);
+    cambia({ houseCycle: "2026-12" });
+    expect(householdContributions(libro(), "2026-12", ids)).toHaveLength(2);
+    cambia({ houseCycle: "2027-01" });
+    cambia({ date: "2026-12-10" }); // lejos del siguiente, vuelve al de su fecha
+    expect(householdContributions(libro(), "2026-12", ids)).toHaveLength(2);
   });
 
   it("takes the money out of the private account without the shared book seeing it", () => {

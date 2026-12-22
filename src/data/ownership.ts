@@ -18,6 +18,11 @@ export const deviceOwnerId = (registry: Registry): string | undefined => {
   return [...registry.profiles].filter(personalLocal).sort((a, b) => a.createdAt - b.createdAt)[0]?.id;
 };
 
+/** La casa en la que participa este perfil personal. Una de la que ya no forma
+ *  parte no cuenta: ni su abono baja lo disponible, ni se le anotan gastos. */
+export const houseOf = (registry: Registry, personalId: string): Profile | undefined =>
+  registry.profiles.find((profile) => profile.kind === "shared" && profile.detachedAt == null && (profile.linkedProfileIds ?? []).includes(personalId));
+
 /** Los perfiles personales de las OTRAS personas de las casas del dueño. */
 export const housemateIds = (registry: Registry): Set<string> => {
   const owner = deviceOwnerId(registry);

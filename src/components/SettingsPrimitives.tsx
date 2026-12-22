@@ -14,6 +14,8 @@ export interface ProfileInstrumentItem {
   name: string;
   kind: "personal" | "shared";
   linkedProfileIds?: string[];
+  /** Una casa de la que ya no formas parte: se mira, no se cambia. */
+  detachedAt?: number;
   /** La foto del espacio, si su dueño puso una. Local a este aparato. */
   avatar?: string;
 }
