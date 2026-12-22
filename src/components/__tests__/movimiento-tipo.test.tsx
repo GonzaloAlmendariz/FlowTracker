@@ -95,6 +95,6 @@ describe("el formulario corto, a un toque", () => {
     expect(sola).toMatch(/aria-pressed="true"[^>]*><span>Efectivo<\/span>/);
     const casa = renderToStaticMarkup(<TransactionDialog {...varias} initialType="expense" paidByMember={{ houseName: "Casa", onRecordFromPersonal: () => {} }} />);
     expect(casa).toMatch(/aria-pressed="false"[^>]*><span>Efectivo<\/span>/);
-    expect(casa).toContain("Registrarlo desde tu perfil</button>");
+    expect(casa).toContain("Registrar en tu perfil</button>");
   });
 });

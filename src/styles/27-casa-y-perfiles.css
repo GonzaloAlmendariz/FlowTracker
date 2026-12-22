@@ -76,7 +76,7 @@
 }
 
 /* ------------------------------ Ciclo · el tiempo ---------------------------- */
-:root:root .house-cycle > .house-card-timeline { padding: var(--space-4) var(--space-6) var(--space-3); }
+:root:root .house-cycle > .house-card-timeline { padding: var(--space-4) var(--space-7) var(--space-3); }
 :root:root .cycle-timeline-track { height: 58px; }
 .cycle-timeline-event em { white-space: nowrap; letter-spacing: 1px; }
 .cycle-timeline-event b { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -123,8 +123,6 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
 /* Cuotas: el color de las cuotas en Ciclo, y la que se paga ahora marcada. */
 .house-chart-col i { max-width: 72px; background: var(--color-data-transport); }
 .house-chart { justify-items: stretch; }
-:root:root .house-cuota-steps i.is-done { background: color-mix(in srgb, var(--partida, var(--color-data-transport)) 45%, var(--color-line-subtle)); }
-:root:root .house-cuota-steps i.is-now { background: var(--partida, var(--color-data-transport)); }
 .house-list > li[style*="--partida"] .house-glyph { background: color-mix(in srgb, var(--partida) 18%, var(--color-surface-paper)); }
 
 /* --------------------------------- Aportes ---------------------------------- */
@@ -184,6 +182,69 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
   .house-aportes > .house-aporte > .house-section-head { grid-column: 1 / -1; }
   :root:root .house-aportes > .house-aporte { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-7); }
   .house-aportes > .house-section:nth-child(odd of .house-section):nth-last-child(1 of .house-section) { grid-column: 1 / -1; }
+}
+
+/* ------------------------- piezas de la segunda pasada ----------------------- */
+/* Un estado con su acción: título, dato y un botón de verdad. */
+:root:root .house-aviso { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); }
+.house-aviso h2 { margin: 0; font: 600 var(--text-body)/1.3 var(--font-body); }
+.house-aviso p { margin: 2px 0 0; color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); font-variant-numeric: tabular-nums; }
+.house-aviso > :is(a, button) { flex: none; text-decoration: none; }
+/* El botón de una cabecera de tarjeta: más bajo que el de la página. */
+:root:root .house-section-head > .house-cap { flex: none; margin-inline-start: auto; min-height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-round); font-size: var(--text-foot); }
+:root:root .house-section-head > .house-chip + .house-cap { margin-inline-start: 0; }
+:root:root .house-section-head > .house-chip.is-over { margin-inline-start: auto; }
+:root:root .house-section > .house-add { margin-top: var(--space-3); min-height: 44px; border-radius: var(--radius-round); }
+@media (hover: none) { :root:root .house-section-head > .house-cap { min-height: 44px; } }
+
+/* Las cuotas son del mismo color en el gráfico, en los pasos y en su hoja. */
+:root:root .house-cuota-steps i.is-done, :root:root .partida-cuotas-steps i.is-past { background: color-mix(in srgb, var(--color-data-transport) 45%, var(--color-line-subtle)); }
+:root:root .house-cuota-steps i.is-now, :root:root .partida-cuotas-steps i.is-now { background: var(--color-data-transport); }
+
+/* Cuenta común: el saldo a un lado y el movimiento del ciclo al otro. */
+:root:root .house-account { gap: var(--space-4); }
+:root:root .house-account-hero { gap: var(--space-5); }
+:root:root .house-account-head strong { font: 600 var(--text-hero)/1.05 var(--font-data); letter-spacing: -0.025em; }
+:root:root .house-account-flow-row { grid-template-columns: 64px minmax(0, 1fr) auto; }
+:root:root .house-account-flow-row b { font-weight: 600; }
+:root:root .house-account-net b { font: 600 var(--text-body) var(--font-data); }
+:root:root .house-account-hero .house-legend { justify-content: flex-start; }
+:root:root .house-account-hero > .house-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--space-2); }
+:root:root .house-account-hero > .house-actions > button { min-width: 0; padding-inline: var(--space-2); white-space: nowrap; }
+
+/* La hoja de una partida: cifra, barra y tres datos. */
+:root:root .partida-detail-figure strong { font: 600 var(--text-hero)/1.05 var(--font-data); letter-spacing: -0.025em; }
+.partida-detail-figure strong.is-over { color: var(--color-data-outflow); }
+:root:root .partida-detail-figure small { font: 500 var(--text-note) var(--font-body); color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+:root:root .partida-detail > .house-bar i.is-left { background: var(--partida); }
+:root:root .house-trio { border-radius: 14px; }
+:root:root .house-trio dt { font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+:root:root .house-trio dd { font: 600 var(--text-body) var(--font-data); }
+:root:root .partida-detail .house-payers { justify-content: center; }
+
+.house-caja .house-account-name { display: flex; align-items: center; gap: var(--space-2); }
+.household-agreement-end { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
+.household-agreement-end b { font: 600 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
+.household-agreement-end i { font-style: normal; color: var(--color-ink-subtle); }
+
+/* Reparto: cada persona con su color y la fila entera se toca. */
+:root:root .house-split-list { padding: 0 var(--space-4); border-radius: 14px; background: var(--color-surface-paper); box-shadow: inset 0 0 0 1px var(--color-line-subtle); }
+:root:root .house-split-list > .household-agreement { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+:root:root .house-split-list > .household-agreement + .household-agreement { border-top: 1px solid var(--color-line-subtle); }
+:root:root .house-split-list .task-row { min-height: 68px; padding-inline: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+
+@media (max-width: 480px) {
+  :root:root .house-aviso { flex-direction: column; align-items: stretch; }
+}
+@media (min-width: 1180px) {
+  :root:root .house-account-hero { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.6fr); grid-template-areas: "saldo flujo" "acciones flujo"; column-gap: var(--space-8); align-items: start; }
+  .house-account-hero > .house-account-head { grid-area: saldo; }
+  .house-account-hero > .house-account-flow { grid-area: flujo; align-self: center; }
+  :root:root .house-account-hero > .house-actions { grid-area: acciones; align-self: end; }
+  /* Cuotas: el gráfico y las compras, del mismo alto. */
+  :root:root .house-budget:not(:has(> .house-budget-tools)) > .house-cuotas-chart { grid-column: 1; }
+  :root:root .house-budget:not(:has(> .house-budget-tools)) > .house-section { grid-column: 2; max-height: 420px; }
+  .house-budget > .house-section > .house-list { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 }
 
 /* ---------------------------- Ajustes › Perfiles ---------------------------- */

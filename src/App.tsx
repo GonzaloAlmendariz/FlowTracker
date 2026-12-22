@@ -1055,10 +1055,10 @@ export default function App() {
     return personal.length > 1 ? personal : undefined;
   };
   const baseRouteTitle = isSharedProfile && route === "hogar" && subTab === "aportes"
-    ? { eyebrow: "APORTES", title: "Aportes", subtitle: "Lo que cada integrante puso en la cuenta común." }
+    ? { eyebrow: "APORTES", title: "Aportes", subtitle: "" }
     : (isSharedProfile && SHARED_ROUTE_TITLES[route]) || ROUTE_TITLES[route];
   const routeTitle = route === "cuentas" && subTab === "movimientos"
-    ? { ...baseRouteTitle, subtitle: isSharedProfile ? "Ingresos y salidas de la cuenta de la casa." : "Ingresos, salidas y transferencias entre tus cuentas." }
+    ? { ...baseRouteTitle, subtitle: isSharedProfile ? "" : "Ingresos, salidas y transferencias entre tus cuentas." }
     : baseRouteTitle;
 
   /* A dónde lleva cada acto de la casa: el plan vive en Plan › Plan del

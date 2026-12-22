@@ -237,7 +237,3 @@ button.house-card:active { transform: scale(0.995); }
 .house-cost-bar > span { background: var(--person, var(--color-data-housing)); min-width: 4px; }
 
 /* La cuenta común sin movimientos: se dice con la acción que lo arregla. */
-.house-stale { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit; }
-.house-stale strong { font: 650 var(--text-body) var(--font-body); }
-.house-stale span { color: var(--color-ink-muted); font-size: var(--text-note); }
-.house-stale .house-stale-action { color: var(--color-accent); font-weight: 650; margin-top: var(--space-1); }
