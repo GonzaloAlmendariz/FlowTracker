@@ -18,7 +18,7 @@ import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } fr
 import { dateLabel, householdOf } from "../state/display";
 import { compareISO, daysBetween, financialMonthKeyOf, statementMonthForDue, todayISO } from "../data/dates";
 import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument, Split } from "../data/model";
-import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune, IconMore, IconDebt, IconConfirmed, IconPeriod } from "../visual-kit/icons";
+import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune, IconMore, IconDebt, IconConfirmed, IconPeriod, IconRecurring } from "../visual-kit/icons";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { KpiTile, ProgressRing } from "./KpiTile";
 import { Select } from "./Select";
@@ -1712,7 +1712,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setEditingDays(true); }}><IconPeriod aria-hidden="true" /><span><strong>Cambiar días</strong><small>Cierra el {card.closingDay} y paga el {card.dueDay}</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setNotingStatement(true); }}><IconConfirmed aria-hidden="true" /><span><strong>Anotar estado del banco</strong><small>Pago total, pago mínimo y último día de pago</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRefunding(true); }}><IconInflow aria-hidden="true" /><span><strong>Registrar devolución</strong><small>Una tienda te devolvió dinero a esta tarjeta</small></span></button>
-          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setSplitting(true); }}><IconPeriod aria-hidden="true" /><span><strong>Pasar compra a cuotas</strong><small>Con el monto de cada cuota que dice tu banco</small></span></button>
+          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setSplitting(true); }}><IconRecurring aria-hidden="true" /><span><strong>Pasar compra a cuotas</strong><small>Con el monto de cada cuota que dice tu banco</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRetaking(true); }}><IconDebt aria-hidden="true" /><span><strong>Ajustar deuda a hoy</strong><small>Escribe lo que dice tu banco y sigue desde ahí</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setReconciling(true); }}><IconDebt aria-hidden="true" /><span><strong>Conciliar con el banco</strong><small>Sube el CSV de tu banca y compara</small></span></button>
           <button type="button" className="drawer-row" onClick={() => {
@@ -1744,7 +1744,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
       <DetailSheet open={refunding} title={`Devolución a ${card.name}`} onClose={() => setRefunding(false)}>
         {refunding && <CardRefundForm doc={doc} cardId={card.id} onDone={(message) => { setRefunding(false); onNotify?.(message, true); }} />}
       </DetailSheet>
-      <DetailSheet open={splitting} title={`Compra en cuotas con ${card.name}`} onClose={() => setSplitting(false)}>
+      <DetailSheet open={splitting} title={`Cuotas con ${card.name}`} onClose={() => setSplitting(false)}>
         {splitting && <CardInstallmentsForm doc={doc} cardId={card.id} onDone={(message) => { setSplitting(false); onNotify?.(message, true); }} />}
       </DetailSheet>
       <DetailSheet open={notingStatement} title={`Estado de ${card.name}`} onClose={() => setNotingStatement(false)}>

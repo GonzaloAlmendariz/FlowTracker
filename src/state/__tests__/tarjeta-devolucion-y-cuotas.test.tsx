@@ -46,7 +46,7 @@ describe("la cuota que dice el banco", () => {
   it("el formulario dice los intereses antes de guardar y cuándo se paga la primera", () => {
     const s = preparado();
     const html = renderToStaticMarkup(<CardInstallmentsForm doc={doc(s)} cardId="visa" movementId={buscar(s, "Laptop").id} onDone={() => {}} />);
-    for (const text of ["Laptop", "Cada cuota · PEN", "La primera se paga", "Sin intereses", "Guardar cuotas"]) expect(html).toContain(text);
+    for (const text of ["Laptop", "Cada cuota, según tu banco", "La primera se paga", "Sin intereses", "Guardar cuotas"]) expect(html).toContain(text);
   });
 });
 
