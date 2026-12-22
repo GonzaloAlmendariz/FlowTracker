@@ -669,6 +669,12 @@ export interface Preferences {
   combinedCurrencyView?: boolean;
   /** Which currency to read when NOT combining. Defaults to the first one held. */
   preferredCurrency?: string;
+  /** Los primeros pasos de una cuenta nueva: decir cuánta plata hay hoy.
+   *  "pending" lo pone SÓLO el primer perfil de un aparato vacío; "later" es
+   *  "Ahora no" y "done" es respondido. Un documento sin este campo es de
+   *  alguien que ya usaba la app: nunca se le pregunta. Opcional y sin
+   *  migración. Ver `data/firstSteps.ts`. */
+  firstSteps?: "pending" | "later" | "done";
   /** Optional monthly expense ceiling in the profile base currency (PEN today). */
   monthlyExpenseBudgetMinor?: Minor;
   /** Shared profile only: how the month's house spending divides by default. A member
@@ -914,17 +920,21 @@ export const seedHouseholdCategories = (now: number): Category[] => [
  * clave semántica y renombrar NUNCA debe reescribir un movimiento histórico.
  * «Alimentación» pasa a «Comer fuera» porque eso es lo que de verdad significa
  * desde que la comida de la casa vive en el otro libro; el id sigue siendo
- * `food` y todo lo registrado antes sigue resolviendo. */
+ * `food` y todo lo registrado antes sigue resolviendo.
+ *
+ * Nacen SIN presupuesto (2026-12-21): los montos de ejemplo sumaban S/ 2,660
+ * al mes y la app decía "te queda" sobre un plan que nadie había puesto. Quien
+ * ya tiene su perfil conserva los suyos: esto sólo cambia el perfil nuevo. */
 export const seedCategories = (now: number): Category[] => [
-  { id: "health", name: "Salud", groupId: "pg-yo", colorRole: "health", iconKey: "health", emoji: "❤️", budgetMinor: toMinor(340, "PEN"), sortOrder: 0, updatedAt: now },
-  { id: "care", name: "Ropa y cuidado", groupId: "pg-yo", colorRole: "other", iconKey: "other", emoji: "👕", budgetMinor: toMinor(220, "PEN"), sortOrder: 1, updatedAt: now },
-  { id: "education", name: "Educación", groupId: "pg-yo", colorRole: "education", iconKey: "education", emoji: "📚", budgetMinor: toMinor(300, "PEN"), sortOrder: 2, updatedAt: now },
-  { id: "transport", name: "Transporte", groupId: "pg-moverme", colorRole: "transport", iconKey: "transport", emoji: "🚌", budgetMinor: toMinor(420, "PEN"), sortOrder: 3, updatedAt: now },
-  { id: "food", name: "Comer fuera", groupId: "pg-disfrutar", colorRole: "food", iconKey: "food", emoji: "🍽️", budgetMinor: toMinor(380, "PEN"), sortOrder: 4, updatedAt: now },
-  { id: "leisure", name: "Salidas", groupId: "pg-disfrutar", colorRole: "leisure", iconKey: "leisure", emoji: "🎉", budgetMinor: toMinor(460, "PEN"), sortOrder: 5, updatedAt: now },
-  { id: "subscriptions", name: "Suscripciones", groupId: "pg-disfrutar", colorRole: "services", iconKey: "services", emoji: "📺", budgetMinor: toMinor(120, "PEN"), sortOrder: 6, updatedAt: now },
-  { id: "fees", name: "Deudas y comisiones", groupId: "pg-plata", colorRole: "debt", iconKey: "card", emoji: "💳", budgetMinor: toMinor(180, "PEN"), sortOrder: 7, updatedAt: now },
-  { id: "other", name: "Otros", groupId: "pg-plata", colorRole: "other", iconKey: "other", emoji: "📦", budgetMinor: toMinor(240, "PEN"), sortOrder: 8, updatedAt: now }
+  { id: "health", name: "Salud", groupId: "pg-yo", colorRole: "health", iconKey: "health", emoji: "❤️", sortOrder: 0, updatedAt: now },
+  { id: "care", name: "Ropa y cuidado", groupId: "pg-yo", colorRole: "other", iconKey: "other", emoji: "👕", sortOrder: 1, updatedAt: now },
+  { id: "education", name: "Educación", groupId: "pg-yo", colorRole: "education", iconKey: "education", emoji: "📚", sortOrder: 2, updatedAt: now },
+  { id: "transport", name: "Transporte", groupId: "pg-moverme", colorRole: "transport", iconKey: "transport", emoji: "🚌", sortOrder: 3, updatedAt: now },
+  { id: "food", name: "Comer fuera", groupId: "pg-disfrutar", colorRole: "food", iconKey: "food", emoji: "🍽️", sortOrder: 4, updatedAt: now },
+  { id: "leisure", name: "Salidas", groupId: "pg-disfrutar", colorRole: "leisure", iconKey: "leisure", emoji: "🎉", sortOrder: 5, updatedAt: now },
+  { id: "subscriptions", name: "Suscripciones", groupId: "pg-disfrutar", colorRole: "services", iconKey: "services", emoji: "📺", sortOrder: 6, updatedAt: now },
+  { id: "fees", name: "Deudas y comisiones", groupId: "pg-plata", colorRole: "debt", iconKey: "card", emoji: "💳", sortOrder: 7, updatedAt: now },
+  { id: "other", name: "Otros", groupId: "pg-plata", colorRole: "other", iconKey: "other", emoji: "📦", sortOrder: 8, updatedAt: now }
 ];
 
 export const seedIncomeSources = (now: number): IncomeSource[] => [

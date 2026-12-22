@@ -1,0 +1,12 @@
+/* Primeros pasos en Inicio (2026-12-21): la tarjeta ocupa el lugar de "En tus
+ * cuentas hoy" (`.cash-now`) y usa sus campos, filas y botones del kit. Aquí
+ * sólo va el orden entre ellos. Sólo tokens: empieza en cero en la revisión. */
+
+.first-steps h2 { margin: 0; font: 600 var(--text-section)/1.25 var(--font-display); }
+.first-steps-form { display: grid; gap: var(--space-4); min-width: 0; }
+.first-steps-accounts { display: grid; gap: var(--space-3); min-width: 0; }
+.first-steps-wallets { min-width: 0; margin: 0; padding: 0; border: 0; }
+.first-steps-wallets legend { padding: 0; font: 600 var(--text-foot) var(--font-display); }
+.first-steps-wallets .setting-row:last-child { border-bottom: 0; }
+.first-steps-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+@media (min-width: 560px) { .first-steps-accounts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
