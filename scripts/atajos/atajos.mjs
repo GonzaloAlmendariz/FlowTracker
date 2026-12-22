@@ -13,7 +13,7 @@
  *   · «Gasto rápido»: elige categoría, escribe el monto, listo.
  *     Es el del widget y el que corre la automatización de Plin (con la
  *     entrada «Plin»), y la de Yape en iOS 26 o anterior.
- *   · «¿Gastaste en Yape?»: pregunta al salir de Yape. Con Confirm Before Run
+ *   · «Registrar movimiento de Yape»: pregunta al salir de Yape. Con Confirm Before Run
  *     encendido, el aviso se toca para anotar o se deja pasar; anota igual que
  *     «Gasto rápido», sin abrir FlowTracker. Lleva dentro su automatización.
  *   · «Comprobante»: en la hoja de Compartir de una imagen;
@@ -182,7 +182,7 @@ const alCerrarYape = () => [{
   WFTriggerUUID: randomUUID().toUpperCase()
 }];
 
-/** El nombre es la pregunta porque es lo que muestra el aviso de iOS. */
+/** El nombre lo eligió Gonzalo (22 dic.). Anota gastos, no lo que se recibe. */
 export function gastoConYape(direccion) {
   return preguntarYMandar(direccion, "Yape", { clases: ["WFAppContentItem", "WFStringContentItem"], tipos: ["WFWorkflowTypeShowInSearch"], glifo: 59511, disparadores: alCerrarYape() });
 }
@@ -217,7 +217,7 @@ export function cuantoLlevo(direccion) {
 export const ATAJOS = [
   { archivo: "Pago con Apple Pay.shortcut", armar: pagoConApplePay },
   { archivo: "Gasto rápido.shortcut", armar: gastoRapido },
-  { archivo: "¿Gastaste en Yape?.shortcut", armar: gastoConYape },
+  { archivo: "Registrar movimiento de Yape.shortcut", armar: gastoConYape },
   { archivo: "Comprobante.shortcut", armar: comprobante },
   { archivo: "¿Cuánto llevo?.shortcut", armar: cuantoLlevo }
 ];

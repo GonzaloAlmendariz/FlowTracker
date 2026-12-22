@@ -12,7 +12,7 @@ describe("los atajos armados por código", () => {
     expect(() => validarDireccion(`http://flowtracker.example/api/sync/v1/capture/fta_${"a".repeat(43)}`)).toThrow(/https/);
   });
 
-  it("¿Gastaste en Yape?: corre al salir de Yape y dice que se pagó con Yape", () => {
+  it("Registrar movimiento de Yape: corre al salir de Yape y dice que se pagó con Yape", () => {
     const atajo = gastoConYape(DIRECCION);
     expect(atajo.WFWorkflowTriggers).toEqual([expect.objectContaining({
       WFTriggerIdentifier: "WFAppInFocusTrigger",

@@ -84,7 +84,7 @@ En iOS 27 las automatizaciones van dentro del atajo, también en uno compartido
 apagadas. "Pago con Apple Pay" trae así la de Wallet. En un iPhone ya se
 comprobó que llega dentro y que el enlace conecta; falta verlo con un pago real.
 
-"¿Gastaste en Yape?" trae la de salir de Yape. Ahí se encienden **Automation**
+"Registrar movimiento de Yape" trae la de salir de Yape. Ahí se encienden **Automation**
 y también **Confirm Before Run**: iOS pregunta al salir, y si no hubo gasto se
 deja pasar. iOS sólo sabe que se cerró Yape, no si se pagó ni cuánto. Falta
 probarlo en un iPhone. La de Plin todavía se arma a mano.
