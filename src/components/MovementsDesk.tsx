@@ -12,6 +12,7 @@ import { movementShares, movementTotals, type MovementShare, type MovementTotals
 import { categoriaDeLaFila, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
 import { IconClose, IconDelete, IconEdit } from "../visual-kit/icons";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { VoucherDelMovimiento } from "./VoucherDelMovimiento";
 
 export type SortKey = "date" | "description" | "category" | "account" | "amount";
 
@@ -185,8 +186,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
     ["Cuotas", (tx.installmentCount ?? 0) >= 2 ? `${tx.installmentCount} cuotas` : undefined],
     ["Por cobrar", tx.reimbursable ? (tx.owedBy ?? "Sí") : undefined],
     ["Etiquetas", tx.tags?.length ? tx.tags.map((tag) => `#${tag}`).join(" ") : undefined],
-    ["Nota", tx.note],
-    ["Voucher", attached ? "Guardado en este dispositivo" : undefined]
+    ["Nota", tx.note]
   ];
   return (
     <aside className="movement-aside" aria-label={`Detalle de ${tx.description}`}>
@@ -201,6 +201,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
       <dl className="movement-aside-facts">
         {facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
+      {attached && <VoucherDelMovimiento key={tx.id} movementId={tx.id} />}
       {confirming === tx.id ? (
         <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${tx.description}`}
           title={household ? "¿Retirar este gasto de la casa?" : "¿Retirar este movimiento?"}

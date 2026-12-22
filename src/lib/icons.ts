@@ -45,6 +45,7 @@ export {
   MonitorSmartphone as IconDevice,
   Image as IconPhoto,
   FileText as IconDocument,
+  Paperclip as IconReceipt,
   KeyRound as IconPassword,
   LogOut as IconSignOut,
   RefreshCw as IconSync,

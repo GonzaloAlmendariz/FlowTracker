@@ -82,10 +82,10 @@ describe("pantallas nuevas de Ajustes", () => {
     expect(renderToStaticMarkup(<ConnectedDevices inicial={[]} />)).toBe("");
   });
   it("las fotos dicen dónde están y cuántas son", () => {
-    expect(fotos).toContain("3 fotos. Solo en este aparato");
+    expect(fotos).toContain("3 fotos. Sin copia en tu cuenta");
     expect(fotos).toContain("Descargar fotos");
     const vacio = renderToStaticMarkup(<VoucherPhotos inicial={0} />);
-    expect(vacio).toContain("Aún no hay fotos en este aparato");
+    expect(vacio).toContain("Sin fotos en este aparato");
     expect(vacio).not.toContain("Descargar fotos");
     expect(vacio).toContain("Restaurar fotos");
   });
