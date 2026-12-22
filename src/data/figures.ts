@@ -73,7 +73,7 @@ export interface FigureDefinition {
 export const FIGURES: Record<FigureId, FigureDefinition> = {
   disponible: {
     label: "Disponible",
-    definition: "Lo que puedes gastar hasta tu próximo sueldo: lo que hay en tus cuentas menos lo ya comprometido (tarjetas por pagar y fijos por venir)."
+    definition: "Lo que puedes gastar hasta tu próximo sueldo: lo que hay en tus cuentas menos lo ya comprometido (los fijos por venir y todo lo que ya compraste con tarjeta, aunque se pague después del sueldo; de una compra en cuotas, la próxima)."
   },
   enCuentas: {
     label: "En tus cuentas",

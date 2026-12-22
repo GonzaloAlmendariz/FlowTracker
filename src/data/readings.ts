@@ -30,7 +30,8 @@ import {
   monthsBetweenKeys,
   nextDueDate,
   nextStatementAccruing,
-  upcomingDues
+  upcomingDues,
+  categoryLimitOn
 } from "./selectors";
 
 // ---- por categoría --------------------------------------------------------------
@@ -68,6 +69,15 @@ export interface CategoryReadingRow {
   /** Lo que las reglas recurrentes anuncian en este ciclo y aún no llegó. */
   pendingMinor: Minor;
   pace: CategoryPace;
+}
+
+/** La fila tal como la da `categoryReading`, con lo no fijo aparte. */
+export interface CategorySpendRow extends CategoryReadingRow {
+  /** De lo gastado, lo que no es fijo, y lo mismo a esta altura del ciclo pasado. */
+  flexibleMinor: Minor;
+  previousFlexibleMinor: Minor;
+  /** Cuántas compras no fijas hay en el ciclo (las devoluciones no cuentan). */
+  count: number;
 }
 
 export interface CategoryReading {
@@ -129,15 +139,15 @@ export const categoryReading = (
   currency = "PEN",
   today = todayISO(),
   scope?: ReadingScope
-): CategoryReading => {
+): Omit<CategoryReading, "rows"> & { rows: CategorySpendRow[] } => {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const windows = sameDayWindows(monthKey, startDay, today);
   const cycle = financialMonthRange(monthKey, startDay);
-  const rows = new Map<string, { amount: Minor; fixed: Minor; previous: Minor; pending: Minor }>();
+  const rows = new Map<string, { amount: Minor; fixed: Minor; previous: Minor; previousFixed: Minor; pending: Minor; count: number }>();
   const row = (id: string) => {
     const existing = rows.get(id);
     if (existing) return existing;
-    const created = { amount: 0, fixed: 0, previous: 0, pending: 0 };
+    const created = { amount: 0, fixed: 0, previous: 0, previousFixed: 0, pending: 0, count: 0 };
     rows.set(id, created);
     return created;
   };
@@ -159,7 +169,10 @@ export const categoryReading = (
       /* La cuota del ciclo pasado también cuenta en la comparación: sin ella,
          cada ciclo con cuota parecía gastar más que el anterior. */
       if (index >= 1 && index <= m.householdSpread.count && windows.daysElapsed > 0) {
-        row(m.categoryId).previous += splitMinor(m.amountMinor, m.householdSpread.count)[index - 1] * (m.refundOf ? -1 : 1);
+        const r = row(m.categoryId);
+        const quota = splitMinor(m.amountMinor, m.householdSpread.count)[index - 1] * (m.refundOf ? -1 : 1);
+        r.previous += quota;
+        r.previousFixed += quota;
       }
       continue;
     }
@@ -171,8 +184,12 @@ export const categoryReading = (
       if (current) {
         r.amount += piece.amount;
         if (piece.fixed) r.fixed += piece.amount;
+        else if (piece.amount > 0) r.count += 1;
       }
-      if (previous) r.previous += piece.amount;
+      if (previous) {
+        r.previous += piece.amount;
+        if (piece.fixed) r.previousFixed += piece.amount;
+      }
     }
   }
 
@@ -185,12 +202,12 @@ export const categoryReading = (
     if (pending > 0) row(id).pending += pending;
   }
 
-  const budgets = new Map(doc.categories.filter(isLive).map((c) => [c.id, c.budgetMinor ?? 0]));
+  const budgets = new Map(doc.categories.filter(isLive).map((c) => [c.id, categoryLimitOn(c, monthKey)]));
   // Una categoría con presupuesto aparece aunque todavía no tenga gasto: «S/ 0
   // de S/ 380» también es una respuesta.
   if (kind === "expense") for (const [id, budget] of budgets) if (budget > 0) row(id);
   const remainingDays = Math.max(0, windows.daysInCycle - windows.daysElapsed);
-  const out: CategoryReadingRow[] = [...rows.entries()].map(([id, r]) => {
+  const out: CategorySpendRow[] = [...rows.entries()].map(([id, r]) => {
     const budget = kind === "expense" ? (budgets.get(id) ?? 0) : 0;
     const flexible = r.amount - r.fixed;
     const projected = kind === "expense"
@@ -207,6 +224,9 @@ export const categoryReading = (
       budgetMinor: budget > 0 ? budget : null,
       projectedMinor: projected,
       pendingMinor: r.pending,
+      flexibleMinor: flexible,
+      previousFlexibleMinor: r.previous - r.previousFixed,
+      count: r.count,
       pace
     };
   }).filter((r) => r.amountMinor !== 0 || r.previousToDateMinor !== 0 || r.pendingMinor !== 0 || r.budgetMinor !== null)

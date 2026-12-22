@@ -126,6 +126,13 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     anotado con fecha, entra al patrimonio neto y nunca a lo gastable). `tags` opcional en
     el movimiento. El voucher vive en IndexedDB del dispositivo, fuera del libro
     (`src/data/attachments.ts`), y los avisos también (`src/lib/reminders.ts` + `sw.js`).
+  - **Límites y disponible con tarjeta (2026-12-22)**: una compra con tarjeta baja
+    «Disponible» el mismo día aunque se pague después del sueldo; de unas cuotas sólo sale la
+    próxima (`cardPaymentsAfter`, `src/data/personalCycle.ts`). El límite de una categoría es
+    `Category.budgetMinor` leído SIEMPRE con `categoryLimitOn(category, monthKey)`, porque
+    `budgetNext` puede cambiarlo desde el ciclo que viene. Cuenta por fecha de compra con
+    cualquier medio (`src/data/limits.ts`). Inicio › Mayores gastos abre el límite y Nuevo
+    gasto muestra «Después de este gasto» (`src/data/afterExpense.ts`).
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
     asks for confirmation, by recording the expense or «Omitir esta fecha» (`skippedDates`), and

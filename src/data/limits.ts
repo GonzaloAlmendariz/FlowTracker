@@ -1,0 +1,168 @@
+/* Mayores gastos y límites por categoría (Gonzalo, 2026-12-22: «identificar
+ * qué jala tanto dinero» y «tengo que saber mi límite»).
+ *
+ * El límite es el `budgetMinor` de siempre, el mismo que se reparte en Plan:
+ * aquí sólo se lee desde otra parte. Cuenta por la fecha de la COMPRA y con
+ * cualquier medio; pagar después la tarjeta no vuelve a contar. */
+import { addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./dates";
+import type { Minor } from "./money";
+import type { Category, ProfileDocument } from "./model";
+import { categoryReading } from "./readings";
+import { categoryLimitOn, isLive } from "./selectors";
+
+/** Desde qué parte del límite se avisa. */
+export const LIMIT_ALERT_SHARE = 0.8;
+
+const startDayOf = (doc: ProfileDocument) => doc.preferences.startDayOfMonth ?? 1;
+export const currentCycleKey = (doc: ProfileDocument, today = todayISO()): string => financialMonthKeyOf(today, startDayOf(doc));
+const shiftCycle = (key: string, by: number) => addMonths(`${key}-01`, by).slice(0, 7);
+export const nextCycleKey = (doc: ProfileDocument, today = todayISO()): string => shiftCycle(currentCycleKey(doc, today), 1);
+
+export interface SpendingRow {
+  id: string;
+  name: string;
+  emoji?: string;
+  colorRole: string;
+  /** Lo gastado en el ciclo sin lo fijo. */
+  amountMinor: Minor;
+  previousMinor: Minor;
+  count: number;
+  /** Cero es sin límite. */
+  limitMinor: Minor;
+  /** Lo que cuenta contra el límite: con lo fijo de la categoría, igual que en Plan. */
+  usedMinor: Minor;
+}
+
+export interface TopSpending {
+  rows: SpendingRow[];
+  /** Lo de las categorías que no entran en `rows`. */
+  restMinor: Minor;
+  totalMinor: Minor;
+  previousMinor: Minor;
+  /** Hay un ciclo anterior contra el que comparar. */
+  comparable: boolean;
+  previousUntil: string;
+  /** La categoría sin límite que más subió frente al ciclo pasado. */
+  rise?: SpendingRow;
+}
+
+/** Las categorías que más se llevaron en el ciclo de hoy, sin gastos fijos. */
+export const topSpending = (doc: ProfileDocument, currency = "PEN", today = todayISO(), visible = 5): TopSpending => {
+  const key = currentCycleKey(doc, today);
+  const reading = categoryReading(doc, key, "expense", currency, today);
+  const categories = new Map(doc.categories.map((category) => [category.id, category]));
+  const all = reading.rows
+    .filter((row) => row.flexibleMinor > 0)
+    .map((row): SpendingRow => {
+      const category = categories.get(row.id);
+      return {
+        id: row.id, name: category?.name ?? "Sin categoría", emoji: category?.emoji, colorRole: category?.colorRole ?? "other",
+        amountMinor: row.flexibleMinor, previousMinor: Math.max(0, row.previousFlexibleMinor), count: row.count,
+        limitMinor: row.budgetMinor ?? 0, usedMinor: row.amountMinor
+      };
+    })
+    .sort((a, b) => b.amountMinor - a.amountMinor || a.name.localeCompare(b.name, "es"));
+  const rows = all.slice(0, visible);
+  const totalMinor = all.reduce((sum, row) => sum + row.amountMinor, 0);
+  const rise = reading.comparable
+    ? all.filter((row) => row.limitMinor === 0 && categories.has(row.id) && row.amountMinor > row.previousMinor)
+      .sort((a, b) => (b.amountMinor - b.previousMinor) - (a.amountMinor - a.previousMinor))[0]
+    : undefined;
+  return {
+    rows,
+    restMinor: totalMinor - rows.reduce((sum, row) => sum + row.amountMinor, 0),
+    totalMinor,
+    previousMinor: reading.rows.reduce((sum, row) => sum + Math.max(0, row.previousFlexibleMinor), 0),
+    comparable: reading.comparable,
+    previousUntil: reading.previousWindow.endDate,
+    ...(rise ? { rise } : {})
+  };
+};
+
+export interface CategoryHistory {
+  /** Del más viejo al ciclo de hoy. */
+  cycles: { key: string; amountMinor: Minor; count: number }[];
+  /** Lo que cuesta en promedio una compra de esta categoría en esos ciclos. */
+  averageMinor: Minor;
+  usedMinor: Minor;
+  /** El ciclo anterior completo; ausente si todavía no había registros. */
+  previous?: { key: string; amountMinor: Minor };
+  daysInCycle: number;
+}
+
+/** Cuánto se fue en una categoría en los últimos ciclos. */
+export const categoryHistory = (doc: ProfileDocument, categoryId: string, currency = "PEN", today = todayISO(), months = 4): CategoryHistory => {
+  const current = currentCycleKey(doc, today);
+  const first = doc.movements.filter(isLive).map((movement) => movement.date).sort()[0] ?? today;
+  const firstKey = financialMonthKeyOf(first, startDayOf(doc));
+  const keys = Array.from({ length: months }, (_, index) => shiftCycle(current, index - months + 1)).filter((key) => key >= firstKey || key === current);
+  let flexible = 0;
+  let count = 0;
+  const cycles = keys.map((key) => {
+    const row = categoryReading(doc, key, "expense", currency, today).rows.find((candidate) => candidate.id === categoryId);
+    flexible += Math.max(0, row?.flexibleMinor ?? 0);
+    count += row?.count ?? 0;
+    return { key, amountMinor: Math.max(0, row?.amountMinor ?? 0), count: row?.count ?? 0 };
+  });
+  const range = financialMonthRange(current, startDayOf(doc));
+  const previous = cycles.at(-2);
+  return {
+    cycles,
+    averageMinor: count > 0 ? Math.round(flexible / count) : 0,
+    usedMinor: cycles.at(-1)?.amountMinor ?? 0,
+    ...(previous ? { previous: { key: previous.key, amountMinor: previous.amountMinor } } : {}),
+    daysInCycle: daysBetween(range.startDate, range.endDate) + 1
+  };
+};
+
+export interface LimitUse { id: string; name: string; colorRole: string; limitMinor: Minor; usedMinor: Minor; alert: boolean }
+
+/** Las categorías con límite en el ciclo de hoy y cuánto llevan. */
+export const limitUses = (doc: ProfileDocument, currency = "PEN", today = todayISO()): LimitUse[] => {
+  const key = currentCycleKey(doc, today);
+  const rows = new Map(categoryReading(doc, key, "expense", currency, today).rows.map((row) => [row.id, row.amountMinor]));
+  return doc.categories.filter((category) => isLive(category) && !category.archived).flatMap((category) => {
+    const limitMinor = categoryLimitOn(category, key);
+    return limitMinor > 0
+      ? [{ id: category.id, name: category.name, colorRole: category.colorRole, limitMinor, usedMinor: Math.max(0, rows.get(category.id) ?? 0), alert: category.budgetAlert === true }]
+      : [];
+  });
+};
+
+/** En qué parte del límite va: nada, cerca (80 %) o pasado. */
+export const limitLevel = (use: Pick<LimitUse, "limitMinor" | "usedMinor">): "ok" | "near" | "over" =>
+  use.usedMinor > use.limitMinor ? "over" : use.usedMinor >= use.limitMinor * LIMIT_ALERT_SHARE ? "near" : "ok";
+
+/** Los avisos que un gasto recién guardado hizo cruzar. */
+export const limitsCrossed = (before: readonly LimitUse[], after: readonly LimitUse[]): LimitUse[] => {
+  const previous = new Map(before.map((use) => [use.id, use]));
+  const rank = { ok: 0, near: 1, over: 2 } as const;
+  return after.filter((use) => {
+    const old = previous.get(use.id);
+    return use.alert && old != null && rank[limitLevel(use)] > rank[limitLevel(old)];
+  });
+};
+
+/** El cambio que guarda un límite. Para el ciclo que viene, el que corre sigue
+ *  con el suyo hasta que termine. */
+export const limitPatch = (
+  category: Category,
+  input: { amountMinor: Minor; from: "current" | "next"; alert: boolean },
+  doc: ProfileDocument,
+  today = todayISO()
+): Pick<Category, "budgetMinor" | "budgetNext" | "budgetAlert"> => input.from === "current"
+  ? { budgetMinor: input.amountMinor || undefined, budgetNext: undefined, budgetAlert: input.alert || undefined }
+  : {
+      budgetMinor: categoryLimitOn(category, currentCycleKey(doc, today)) || undefined,
+      budgetNext: { fromCycle: nextCycleKey(doc, today), amountMinor: input.amountMinor },
+      budgetAlert: input.alert || undefined
+    };
+
+/** ¿Una compra con esta fecha cuenta en el ciclo de hoy? */
+export const inCurrentCycle = (doc: ProfileDocument, date: string, today = todayISO()): boolean =>
+  isWithinRange(date, financialMonthRange(currentCycleKey(doc, today), startDayOf(doc)));
+
+/** «Delivery: S/ 165.00 de S/ 200.00, 82 % del límite.» */
+export const limitMessage = (use: LimitUse, money: (minor: Minor) => string): string => limitLevel(use) === "over"
+  ? `${use.name} pasó su límite por ${money(use.usedMinor - use.limitMinor)}.`
+  : `${use.name} va en ${money(use.usedMinor)} de ${money(use.limitMinor)}, ${Math.round((use.usedMinor / use.limitMinor) * 100)} % del límite.`;
