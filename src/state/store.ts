@@ -6,8 +6,8 @@
 // deleted, earmark reservations can't exceed a real balance.
 
 import { refreshHouseholdLabels } from "../data/householdLabels";
-import { deviceOwnerId } from "../data/ownership";
-import { houseCycle } from "../data/houseCycle";
+import { deviceOwnerId, houseOf } from "../data/ownership";
+import { ciclosDelAbono, cicloSugeridoDelAbono, houseCycle } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
   demoDocument,
@@ -47,8 +47,10 @@ import { validateAccountHolders, validateDocumentIntegrity, validateMovement, ty
 import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
-import { mergeDocuments } from "../sync/merge";
-import { invertirHacia } from "./undoInverse";
+import { contenidoCompartido, mergeDocuments } from "../sync/merge";
+import { marcarCambios } from "../sync/camposMarcados";
+import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
+import { absorberCambios, invertirHacia } from "./undoInverse";
 import {
   HOUSEHOLD_ADVANCE_CATEGORY_ID,
   HOUSEHOLD_ADVANCE_GROUP_ID,
@@ -66,12 +68,6 @@ import {
   prepareDocument,
   tombstone
 } from "./storeRules";
-import { houseOf } from "../data/ownership";
-import { ciclosDelAbono, cicloSugeridoDelAbono } from "../data/houseCycle";
-import { contenidoCompartido } from "../sync/merge";
-import { marcarCambios } from "../sync/camposMarcados";
-import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
-import { absorberCambios } from "./undoInverse";
 
 export interface StoreNotice {
   kind: "quota" | "quarantine" | "blocked" | "info";
