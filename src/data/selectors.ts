@@ -1954,9 +1954,10 @@ export const shareOut = (totalMinor: Minor, weights: number[]): Minor[] => {
  *  `preferences.householdSplitRule` para los documentos escritos antes de que
  *  existiera. Sin migración: reescribir el documento de alguien en silencio es
  *  justo lo que este producto no hace. */
-export const householdAgreementsOf = (doc: ProfileDocument): { profileId: string; capMinor?: Minor; contributionDay?: number; sharePercent?: number }[] => {
+/** Con `cycle`, el tope que vale en ESE ciclo: el suelto si lo hay, o el de siempre. */
+export const householdAgreementsOf = (doc: ProfileDocument, cycle?: string): { profileId: string; capMinor?: Minor; contributionDay?: number; sharePercent?: number }[] => {
   const rows = (doc.householdAgreements ?? []).filter(isLive);
-  if (rows.length > 0) return rows.map(({ profileId, capMinor, contributionDay, sharePercent }) => ({ profileId, capMinor, contributionDay, sharePercent }));
+  if (rows.length > 0) return rows.map(({ profileId, capMinor, capByCycle, contributionDay, sharePercent }) => ({ profileId, capMinor: (cycle ? capByCycle?.[cycle] : undefined) ?? capMinor, contributionDay, sharePercent }));
   return doc.preferences.householdSplitRule ?? [];
 };
 
@@ -2060,7 +2061,7 @@ export const householdMonth = (
     members.forEach((id, index) => share.set(id, (share.get(id) ?? 0) + parts[index]));
   }
 
-  for (const [id, part] of householdShares(ruledMinor, members, householdAgreementsOf(doc))) {
+  for (const [id, part] of householdShares(ruledMinor, members, householdAgreementsOf(doc, monthKey))) {
     share.set(id, (share.get(id) ?? 0) + part);
   }
 
@@ -2664,7 +2665,7 @@ export const householdFunding = (
      Lo que se pasa sale de la reserva, que es para lo que está. Sin plan no
      hay nada que repartir salvo lo que costó, y ahí sí manda el real. */
   const targetMinor = plan.plannedMinor > 0 ? plan.plannedMinor : plan.actualMinor;
-  const due = householdPlanShares(plan, targetMinor, members, householdAgreementsOf(doc));
+  const due = householdPlanShares(plan, targetMinor, members, householdAgreementsOf(doc, cycle));
 
   const depositedBy = new Map<string, Minor>(members.map((id) => [id, 0]));
   for (const contribution of householdContributions(doc, cycle, members, currency)) {
@@ -2841,7 +2842,7 @@ export const householdContributionDues = (
     const state = arrivedMinor > 0 ? "llegó"
       : compareISO(today, addDays(dueOn, graceDays)) > 0 ? "no llegó"
         : "pendiente";
-    out.push({ profileId: entry.profileId, day, dueOn, expectedMinor: entry.capMinor, arrivedMinor, state });
+    out.push({ profileId: entry.profileId, day, dueOn, expectedMinor: householdAgreementsOf(doc, dueCycle).find((row) => row.profileId === entry.profileId)?.capMinor, arrivedMinor, state });
   }
   return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));
 };
@@ -5313,6 +5314,9 @@ export interface KnownCashEvent {
   debt?: "card" | "loan";
   /** Una tarjeta vencida con algún pago después del cierre, pero no entero. */
   partlyPaid?: boolean;
+  /** Depende de que otra persona ponga su parte ese día: todavía no está en la
+   *  cuenta común y no se puede sacar. */
+  awaitsDeposit?: boolean;
 }
 
 /* Cómo se nombra cada evento conocido.

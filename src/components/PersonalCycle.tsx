@@ -194,7 +194,12 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut 
             <span className="money-path-date">{pathDateLabel(row, view.today).map((part, index) => index ? <small key={index}>{part}</small> : part)}</span>
             <span className="money-path-label">{row.kind === "back" ? row.label.replace(/ te devuelve .*$/, " te devuelve") : row.label}</span>
             <b className="money-path-amount">{row.sign > 0 ? "+" : "−"}{m(row.amountMinor)}</b>
-            {row.kind === "back" && (
+            {row.kind === "back" && row.awaitsDeposit && (
+              <span className="money-path-note">
+                <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Entra a la cuenta común con el abono de ese día; desde entonces la puedes sacar.</span>
+              </span>
+            )}
+            {row.kind === "back" && !row.awaitsDeposit && (
               <span className="money-path-note">
                 <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Ya está en la cuenta común: cuando la saques pasa a tu cuenta, esta línea se va y lo que te falta no cambia.</span>
                 {house && <button type="button" className="button-secondary" onClick={() => onTakeOut(row)} aria-haspopup="dialog">Sacar {m(row.amountMinor)} de la cuenta común</button>}

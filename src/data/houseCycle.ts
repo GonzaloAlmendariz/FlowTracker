@@ -37,7 +37,8 @@ import {
   checkpointAt,
   movementCurrency,
   type HouseholdCyclePlan,
-  type HouseholdPlanReading
+  type HouseholdPlanReading,
+  type KnownCashEvent
 } from "./selectors";
 
 export type PartidaKind = "bolsa" | "fecha" | "cuota";
@@ -329,6 +330,67 @@ export const houseCycle = (
     fundMinor: householdFund(doc, cycle, members, asOf, currency).fundMinor,
     currency
   };
+};
+
+/** Lo que la casa te devuelve por las cuotas con reparto propio (la cama), como
+ *  dinero que entra a TU caja, ciclo por ciclo hasta el final de la ventana.
+ *
+ *  Sólo se miraba el ciclo de la casa en curso: el 22 de diciembre Inicio ya
+ *  restaba el abono del 30 y la Visa entera, pero no sumaba la mitad que el otro
+ *  pone ese mismo 30 (Gonzalo, 2026-12-22: «debería saberlo de forma
+ *  automática»). Lo de ciclos anteriores, y lo de éste si ya pusieron su parte o
+ *  pasó su día, está en la cuenta común y entra HOY; lo demás entra el día en que
+ *  el otro abona, marcado `awaitsDeposit`. */
+export const householdBackEvents = (
+  doc: ProfileDocument,
+  profileId: string,
+  members: string[],
+  fromDate: string,
+  horizonDays: number,
+  currency = "PEN",
+  house: { id: string; name: string } = { id: "casa", name: "La casa" }
+): KnownCashEvent[] => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const toDate = addDays(fromDate, horizonDays);
+  const read = (cycle: string) => {
+    const view = houseCycle(doc, cycle, members, fromDate, currency);
+    return { view, mine: view.members.find((row) => row.profileId === profileId) };
+  };
+  const labelOf = (items: string[]) => `${house.name} te devuelve ${[...new Set(items)].join(", ") || "tu parte"}`;
+
+  let cycle = financialMonthKeyOf(fromDate, startDay);
+  const previous = read(financialMonthKeyOf(addDays(financialMonthRange(cycle, startDay).startDate, -1), startDay)).mine;
+  let countedMinor = previous?.owedBackPendingMinor ?? 0;
+  let readyMinor = countedMinor;
+  const readyItems = countedMinor > 0 ? (previous?.owedBackItems ?? []).map((item) => item.label) : [];
+  const later: KnownCashEvent[] = [];
+
+  for (;;) {
+    const { view, mine } = read(cycle);
+    if (!mine || compareISO(view.range.startDate, toDate) > 0) break;
+    /* `owedBackPendingMinor` acumula los ciclos y ya descuenta lo devuelto: lo
+       que crece de un ciclo al siguiente es lo que falta de ESE ciclo. */
+    const addedMinor = Math.max(0, mine.owedBackPendingMinor - countedMinor);
+    countedMinor = Math.max(countedMinor, mine.owedBackPendingMinor);
+    if (addedMinor > 0) {
+      const others = view.members.filter((row) => row.profileId !== profileId && row.shareMinor > 0);
+      const settled = others.length > 0 && others.every((row) => row.toDepositMinor === 0);
+      const date = others.map((row) => row.dueOn).filter((due): due is string => Boolean(due)).sort(compareISO).at(-1)
+        ?? mine.dueOn ?? view.range.startDate;
+      const items = mine.owedBackItems.map((item) => item.label);
+      if (settled || compareISO(date, fromDate) <= 0) {
+        readyMinor += addedMinor;
+        readyItems.push(...items);
+      } else if (compareISO(date, toDate) <= 0) {
+        later.push({ id: `house-back:${house.id}:${cycle}`, date, kind: "income", amountMinor: addedMinor, label: labelOf(items), awaitsDeposit: true });
+      }
+    }
+    cycle = financialMonthKeyOf(addDays(view.range.endDate, 1), startDay);
+  }
+  const ready: KnownCashEvent[] = readyMinor > 0
+    ? [{ id: `house-back:${house.id}`, date: fromDate, kind: "income", amountMinor: readyMinor, label: labelOf(readyItems) }]
+    : [];
+  return [...ready, ...later];
 };
 
 /** Cuántos días antes de que abra un ciclo se puede estar depositando ya lo suyo. */

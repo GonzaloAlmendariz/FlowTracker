@@ -7,7 +7,7 @@
 
 import { refreshHouseholdLabels } from "../data/householdLabels";
 import { deviceOwnerId, houseOf } from "../data/ownership";
-import { ciclosDelAbono, cicloSugeridoDelAbono, houseCycle, memberCuotasMinor } from "../data/houseCycle";
+import { ciclosDelAbono, cicloSugeridoDelAbono, houseCycle, householdBackEvents, memberCuotasMinor } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
   demoDocument,
@@ -409,16 +409,10 @@ export class FlowStore {
         return row ? { ...event, amountMinor: row.toDepositMinor } : event;
       })
       .filter((event) => event.amountMinor > 0);
-    /* Lo que la casa te debe devolver por una cuota con reparto propio (la
-       cama: Rocco pone su mitad y sale de la cuenta común hacia ti). Entra como
-       plata que llega HOY, porque ya está en la cuenta común: sin esto, «Hasta
-       tu próximo sueldo» decía que la Visa entera salía de tu bolsillo
-       (Gonzalo, 2026-12-12). */
-    const mine = houseCycle(sharedDoc, financialMonthKeyOf(fromDate, startDay), members, fromDate, currency).members.find((member) => member.profileId === active.id);
-    const back: KnownCashEvent[] = mine && mine.owedBackPendingMinor > 0
-      ? [{ id: `house-back:${shared.id}`, date: fromDate, kind: "income", amountMinor: mine.owedBackPendingMinor,
-          label: `${shared.name.trim() || "La casa"} te devuelve ${mine.owedBackItems.map((item) => item.label).join(", ") || "tu parte"}` }]
-      : [];
+    /* Lo que la casa te devuelve por una cuota con reparto propio (la cama): sin
+       esto, «Hasta tu próximo sueldo» decía que la Visa entera salía de tu
+       bolsillo (Gonzalo, 2026-12-12). */
+    const back = householdBackEvents(sharedDoc, active.id, members, fromDate, horizonDays, currency, { id: shared.id, name: shared.name.trim() || "La casa" });
     return [...back, ...abonos];
   }
 
@@ -565,7 +559,7 @@ export class FlowStore {
    *
    *  Sin tope y sin día no hay acuerdo que guardar: la fila se marca borrada en
    *  vez de quedarse vacía, y así el borrado también viaja. */
-  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; contributionDay?: number; sharePercent?: number }, options: { restTo?: string } = {}): boolean {
+  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; capByCycle?: Record<string, Minor>; contributionDay?: number; sharePercent?: number }, options: { restTo?: string } = {}): boolean {
     const doc = this.snapshot.document;
     const t = now();
     const rows = doc.householdAgreements ?? [];
@@ -585,7 +579,7 @@ export class FlowStore {
     const libre = agreement.sharePercent == null || !options.restTo ? base
       : base.map((row) => (row.profileId === options.restTo && row.deletedAt == null && row.sharePercent != null ? { ...row, sharePercent: undefined, updatedAt: t } : row));
     const existing = base.find((row) => row.profileId === profileId && row.deletedAt == null);
-    const empty = agreement.capMinor == null && agreement.contributionDay == null && agreement.sharePercent == null;
+    const empty = agreement.capMinor == null && agreement.capByCycle == null && agreement.contributionDay == null && agreement.sharePercent == null;
     if (existing) {
       const next = libre.map((row) => (row.id === existing.id
         ? { ...row, ...agreement, ...(empty ? { deletedAt: t } : { deletedAt: undefined }), updatedAt: t }
