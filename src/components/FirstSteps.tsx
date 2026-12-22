@@ -1,17 +1,25 @@
 /* Inicio › primeros pasos (2026-12-21): cuánta plata tienes hoy y si pagas con
  * Yape o Plin desde esa cuenta. Se responde una vez y desaparece; "Ahora no"
  * deja en su lugar lo gastado hoy, sin un saldo que nadie declaró.
+ * La pregunta tiene la forma de "En tus cuentas hoy": el total arriba, la barra
+ * y una fila por cuenta, sólo que las filas se escriben. Al guardar, la tarjeta
+ * que la reemplaza está en el mismo sitio y dice lo mismo.
  * Cuándo toca lo decide `data/firstSteps`; aquí sólo se dibuja y se guarda. */
 
-import { useId, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useId, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from "react";
 import { account } from "../account/controller";
 import { firstStepsForm, firstStepsStage, spentToday, type FirstStepsStage } from "../data/firstSteps";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import type { Account, ProfileDocument } from "../data/model";
 import { store } from "../state/useStore";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
-import { SettingRow, Toggle } from "./ProductPrimitives";
-import { IconWallet } from "../visual-kit/icons";
+import type { RouteId } from "../navigation";
+import { colorVar } from "../visual-kit/categoryVisual";
+import { Toggle } from "./ProductPrimitives";
+import { RollingMoney } from "./RollingMoney";
+import { RuleForm } from "./Recurrences";
+import { DetailSheet } from "./TaskPrimitives";
+import { IconCard, IconOutflow, IconInflow, IconOpen, IconRecurring } from "../visual-kit/icons";
 
 /** La etapa, sólo cuando la cuenta ya se puso al día en este aparato: antes de
  *  la primera sincronización el perfil es el sembrado, y a quien ya usa la app
@@ -22,16 +30,24 @@ export function useFirstStepsStage(doc: ProfileDocument): FirstStepsStage | null
   return synced ? firstStepsStage(doc) : null;
 }
 
-const labelOf = (row: Account) => (row.kind === "cash" ? "En efectivo" : row.id === "acc-bank" && row.name === "Mi cuenta" ? "En tu cuenta del banco" : `En ${row.name}`);
+const labelOf = (row: Account) => (row.kind === "cash" ? "En efectivo" : row.id === "acc-bank" && row.name === "Mi cuenta" ? "En el banco" : row.name);
+
+const colorOf = (row: Account) => colorVar(row.colorRole as Parameters<typeof colorVar>[0]);
 
 export function FirstSteps({ doc, stage, today }: { doc: ProfileDocument; stage: FirstStepsStage; today: string }) {
+  const id = useId();
   const [answering, setAnswering] = useState(false);
-  if (stage === "ask" || answering) return <FirstBalancesForm doc={doc} onLater={() => { setAnswering(false); store.setPreference("firstSteps", "later"); }} />;
+  if (stage === "ask" || answering) return (
+    <section className="house-card cash-now first-steps" aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`}>¿De cuánto dinero dispones hoy?</h2>
+      <FirstBalancesForm doc={doc} onLater={() => { setAnswering(false); store.setPreference("firstSteps", "later"); }} />
+    </section>
+  );
   const currency = firstStepsForm(doc).accounts[0]?.currency ?? "PEN";
   return (
-    <section className="house-card cash-now first-steps" aria-label="Gastado hoy">
+    <section className="house-card cash-now first-steps is-spent" aria-label="Gastado hoy">
       <span className="house-eyebrow">Gastado hoy</span>
-      <div className="personal-available-figure"><strong>{formatMoney(spentToday(doc, currency, today), currency)}</strong></div>
+      <div className="personal-available-figure"><strong><RollingMoney text={formatMoney(spentToday(doc, currency, today), currency)} /></strong></div>
       <span className="cash-now-note">Tu saldo aparece aquí cuando anotes de cuánto dispones.</span>
       <div className="first-steps-actions">
         <button type="button" className="button-secondary" onClick={() => setAnswering(true)}>Anotar de cuánto dispongo</button>
@@ -40,13 +56,22 @@ export function FirstSteps({ doc, stage, today }: { doc: ProfileDocument; stage:
   );
 }
 
-function FirstBalancesForm({ doc, onLater }: { doc: ProfileDocument; onLater: () => void }) {
+/** Los montos de hoy y de dónde salen Yape y Plin. Vive en la tarjeta de Inicio
+ *  y en la hoja que abre Plan. */
+export function FirstBalancesForm({ doc, onLater, onSaved }: { doc: ProfileDocument; onLater: () => void; onSaved?: () => void }) {
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const { accounts, wallets, bank } = firstStepsForm(doc);
   const [values, setValues] = useState<Record<string, string>>({});
   const [linked, setLinked] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<{ accountId: string; message: string }>();
+
+  /* El total acompaña lo que se escribe. Con cuentas en dos monedas no hay una
+     suma honesta, así que no se muestra. */
+  const currency = accounts[0]?.currency ?? "PEN";
+  const single = accounts.every((row) => row.currency === currency);
+  const parts = accounts.map((row) => ({ row, minor: Math.max(0, parseMoneyToMinor(values[row.id]?.trim() ?? "", row.currency) ?? 0) }));
+  const totalMinor = parts.reduce((sum, part) => sum + part.minor, 0);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -62,43 +87,89 @@ function FirstBalancesForm({ doc, onLater }: { doc: ProfileDocument; onLater: ()
       wallets: bank && chosen.length ? { instrumentIds: chosen, accountId: bank.id } : undefined
     });
     if (!saved) fail(accounts[0].id, store.getSnapshot().notice?.message ?? "No se pudo guardar.");
+    else onSaved?.();
   };
 
   return (
-    <section className="house-card cash-now first-steps" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>¿De cuánto dinero dispones hoy?</h2>
-      <form ref={form} className="first-steps-form" onSubmit={submit} noValidate>
-        <div className="first-steps-accounts">
-          {accounts.map((row) => {
-            const message = error?.accountId === row.id ? error.message : undefined;
-            return (
-              <label key={row.id} className={`field ${message ? "is-error" : ""}`.trim()}>
-                <span>{labelOf(row)}</span>
-                <span className="input-affix"><b>{simboloDeMoneda(row.currency)}</b>
-                  <input inputMode="decimal" autoComplete="off" placeholder="0.00" value={values[row.id] ?? ""}
-                    aria-invalid={message ? true : undefined} aria-describedby={message ? `${id}-${row.id}` : undefined}
-                    onChange={(event) => { setValues((prev) => ({ ...prev, [row.id]: event.target.value })); setError(undefined); }} />
-                </span>
-                <FieldError id={`${id}-${row.id}`}>{message}</FieldError>
-              </label>
-            );
-          })}
+    <form ref={form} className="first-steps-form" onSubmit={submit} noValidate>
+      {single && (
+        <div className="first-steps-total" data-empty={totalMinor === 0 ? "true" : undefined}>
+          <div className="personal-available-figure"><strong><RollingMoney text={formatMoney(totalMinor, currency)} /></strong></div>
+          <span className="personal-stack" aria-hidden="true">
+            {parts.filter((part) => part.minor > 0).map(({ row, minor }) => <i key={row.id} style={{ width: `${(minor / totalMinor) * 100}%`, background: colorOf(row) }} />)}
+          </span>
         </div>
-        {wallets.length > 0 && (
-          <fieldset className="first-steps-wallets">
-            <legend>¿Pagas con Yape o Plin desde esa cuenta?</legend>
+      )}
+      <div className="first-steps-accounts">
+        {accounts.map((row) => {
+          const message = error?.accountId === row.id ? error.message : undefined;
+          return (
+            <label key={row.id} className={`field first-steps-account ${message ? "is-error" : ""}`.trim()}>
+              <span className="first-steps-account-name"><i className="cash-now-dot" style={{ ["--dot" as string]: colorOf(row) } as CSSProperties} aria-hidden="true" />{labelOf(row)}</span>
+              <span className="input-affix"><b>{simboloDeMoneda(row.currency)}</b>
+                <input inputMode="decimal" enterKeyHint="done" autoComplete="off" placeholder="0.00" value={values[row.id] ?? ""}
+                  aria-invalid={message ? true : undefined} aria-describedby={message ? `${id}-${row.id}` : undefined}
+                  onChange={(event) => { setValues((prev) => ({ ...prev, [row.id]: event.target.value })); setError(undefined); }} />
+              </span>
+              <FieldError id={`${id}-${row.id}`}>{message}</FieldError>
+            </label>
+          );
+        })}
+      </div>
+      {wallets.length > 0 && (
+        <fieldset className="first-steps-wallets">
+          <legend>¿Pagas con Yape o Plin desde el banco?</legend>
+          <div>
             {wallets.map((wallet) => (
-              <SettingRow key={wallet.id} icon={IconWallet} title={wallet.name} detail="Saldrá como opción al registrar un gasto.">
+              <label key={wallet.id} className="first-steps-wallet">
+                <span>{wallet.name}</span>
                 <Toggle label={`Pago con ${wallet.name} desde esa cuenta`} checked={Boolean(linked[wallet.id])} onChange={(on) => setLinked((prev) => ({ ...prev, [wallet.id]: on }))} />
-              </SettingRow>
+              </label>
             ))}
-          </fieldset>
-        )}
-        <div className="first-steps-actions">
-          <button type="submit" className="button-primary">Guardar</button>
-          <button type="button" className="button-secondary" onClick={onLater}>Ahora no</button>
-        </div>
-      </form>
+          </div>
+        </fieldset>
+      )}
+      <div className="first-steps-actions">
+        <button type="submit" className="button-primary">Guardar</button>
+        <button type="button" className="button-secondary" onClick={onLater}>Ahora no</button>
+      </div>
+    </form>
+  );
+}
+
+/** Por dónde empezar, mientras no hay nada registrado. Cada fila es entera un
+ *  botón y lleva directo a la acción. */
+export function FirstActions({ doc, onAdd, onNavigate, onNotify }: {
+  doc: ProfileDocument; onAdd: (type: "income" | "expense") => void; onNavigate: (route: RouteId, tab?: string) => void; onNotify?: (message: string) => void;
+}) {
+  const [adding, setAdding] = useState<"income" | "expense" | null>(null);
+  // La hoja se monta al abrirla y se queda, para que también salga animada.
+  const [opened, setOpened] = useState(false);
+  const openRule = (type: "income" | "expense") => { setOpened(true); setAdding(type); };
+  const rows = [
+    { title: "Registrar un gasto", detail: "En efectivo, Yape o desde tu cuenta", icon: IconOutflow, tone: "outflow", open: () => onAdd("expense") },
+    { title: "Anotar tu sueldo", detail: "Cuánto es y qué día llega", icon: IconInflow, tone: "income", open: () => openRule("income") },
+    { title: "Agregar un gasto fijo", detail: "Alquiler, recibos o suscripciones", icon: IconRecurring, tone: "housing", open: () => openRule("expense") },
+    { title: "Agregar una tarjeta", detail: "Cuánto debes y cuándo se paga", icon: IconCard, tone: "transport", open: () => onNavigate("tarjetas", "tarjetas") }
+  ];
+  return (
+    <section className="house-card first-actions" aria-labelledby="first-actions-title">
+      <h2 id="first-actions-title">Para empezar</h2>
+      <ul>
+        {rows.map(({ title, detail, icon: Icon, tone, open }) => (
+          <li key={title}>
+            <button type="button" className="first-action" onClick={open}>
+              <span className="first-action-icon" style={{ ["--tone" as string]: `var(--color-data-${tone})` } as CSSProperties}><Icon aria-hidden={true} /></span>
+              <span className="first-action-copy"><b>{title}</b><small>{detail}</small></span>
+              <IconOpen size={16} aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {opened && <DetailSheet open={adding != null} title={adding === "income" ? "Tu sueldo" : "Nuevo gasto fijo"} onClose={() => setAdding(null)}>
+        {adding && <RuleForm key={adding} doc={doc} type={adding} initialLabel={adding === "income" ? "Sueldo" : undefined}
+          onDone={() => { onNotify?.(adding === "income" ? "Sueldo anotado." : "Gasto fijo agregado."); setAdding(null); }} />}
+      </DetailSheet>}
     </section>
   );
 }

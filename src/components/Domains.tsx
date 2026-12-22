@@ -1544,8 +1544,8 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
           <section className="hoja-grupo" aria-label="Movimientos">
             <h3>Movimientos</h3>
             <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setShowLedger(true); }}><IconTransactions aria-hidden="true" /><span><strong>Consumos y pagos</strong><small>{ledger.length} {ledger.length === 1 ? "registro" : "registros"}</small></span></button>
-            <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRefunding(true); }}><IconInflow aria-hidden="true" /><span><strong>Registrar devolución</strong><small>Una tienda te devolvió dinero a esta tarjeta</small></span></button>
-            <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setSplitting(true); }}><IconRecurring aria-hidden="true" /><span><strong>Pasar compra a cuotas</strong><small>Con el monto de cada cuota que dice tu banco</small></span></button>
+            <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRefunding(true); }}><IconInflow aria-hidden="true" /><span><strong>Registrar devolución</strong><small>De una compra con esta tarjeta</small></span></button>
+            <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setSplitting(true); }}><IconRecurring aria-hidden="true" /><span><strong>Pasar compra a cuotas</strong><small>Una compra ya registrada</small></span></button>
           </section>
           <section className="hoja-grupo" aria-label="Cuadrar con el banco">
             <h3>Cuadrar con el banco</h3>
