@@ -31,8 +31,9 @@ const llegada = new Date(2026, 11, 20, 9, 41).getTime();
 beforeAll(() => { vi.useFakeTimers({ now: new Date(2026, 11, 20, 15, 0), toFake: ["Date"] }); });
 afterAll(() => { vi.useRealTimers(); });
 const captura = (over: Partial<CapturaDelAtajo>): CapturaDelAtajo => ({ id: "c1", receivedAt: llegada, monto: "12.50", ...over });
-const pintar = (items: CapturaDelAtajo[], d = doc) =>
-  renderToStaticMarkup(<DesdeAtajos doc={d} categories={categories} estado={{ items, ocupados: new Set() }} />);
+const pintar = (items: CapturaDelAtajo[], d = doc, abiertas = false) =>
+  renderToStaticMarkup(<DesdeAtajos doc={d} categories={categories} estado={{ items, ocupados: new Set() }} abiertas={abiertas} />);
+const abiertas = (items: CapturaDelAtajo[], d = doc) => pintar(items, d, true);
 
 describe("Llegó del iPhone", () => {
   it("sin nada en el buzón no dibuja nada", () => {
@@ -42,9 +43,17 @@ describe("Llegó del iPhone", () => {
   it("muestra el comercio, el monto, la tarjeta de Wallet y lo propuesto", () => {
     const html = pintar([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })]);
     expect(html).toMatch(/Llegó del iPhone <span class="por-resolver-count"[^>]*>1<\/span>/);
-    // El monto se corrige con un botón de solo icono, con nombre y globo de ayuda (guía, sección 2).
-    expect(html).toMatch(/<button type="button" class="icon-button desde-atajos-lapiz" aria-label="Cambiar el monto de Tambo Larco" title="Cambiar el monto">/);
-    expect(html).toContain("Apple Pay, 09:41");
+    // El monto se corrige al abrir la fila con «Cambiar».
+    // Abierta, con un botón de solo icono, con nombre y globo de ayuda (guía, sección 2).
+    expect(abiertas([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toMatch(/<button type="button" class="icon-button desde-atajos-lapiz" aria-label="Cambiar el monto de Tambo Larco" title="Cambiar el monto">/);
+    expect(html).not.toContain("desde-atajos-lapiz");
+    // Corta: con qué se pagó y la categoría en una línea, y Anotar como acción principal.
+    expect(html).toContain("<small>Visa BCP, Comida</small>");
+    expect(html).toMatch(/<button type="button" class="button-primary">.*Anotar<\/button>/);
+    expect(html).toContain('aria-expanded="false">Cambiar</button>');
+    expect(html).not.toContain("<span>Pagado con</span>");
+    // Abierta, los campos y de dónde llegó.
+    expect(abiertas([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toContain("Apple Pay, 09:41");
     // Sin punto medio en títulos y rótulos, y con comillas rectas (guía, secciones 5 y 8).
     expect(html).not.toMatch(/ · |«|»/);
     expect(html).toContain("Tambo Larco");
@@ -58,17 +67,19 @@ describe("Llegó del iPhone", () => {
   });
 
   it("con tarjeta de crédito pregunta en cuántas cuotas, y con una cuenta no", () => {
-    const conTarjeta = pintar([captura({ comercio: "Saga Falabella", tarjeta: "Visa BCP" })]);
+    const conTarjeta = abiertas([captura({ comercio: "Saga Falabella", tarjeta: "Visa BCP" })]);
     expect(conTarjeta).toContain("<span>Cuotas</span>");
     expect(conTarjeta).toContain('aria-label="En cuántas cuotas se pagó Saga Falabella"');
     expect(conTarjeta).not.toMatch(/type="checkbox"|text-button/);
-    const conYape = pintar([captura({ medio: "Yape" })]);
+    const conYape = abiertas([captura({ medio: "Yape" })]);
     expect(conYape).not.toContain("<span>Cuotas</span>");
   });
 
   it("limpia el nombre que manda Wallet y reconoce un fijo de Plan", () => {
     const conFijo = emptyDoc({ ...doc, recurringRules: [{ id: "nf", label: "Netflix", type: "expense", amountMinor: 4_490, cadence: "monthly", dueDay: 18, startDate: "2026-01-01", categoryId: "taxi", updatedAt: T0 } as never] });
-    const html = pintar([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo);
+    // Corta, lo dice en una línea; abierta, con su interruptor.
+    expect(pintar([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo)).toContain("Cuenta como tu fijo &quot;Netflix&quot;.");
+    const html = abiertas([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo);
     expect(html).toContain("<strong>Netflix</strong>");
     expect(html).toContain("Es mi fijo &quot;Netflix&quot;, venció el 18 dic.");
     // El interruptor de la app, encendido; nunca una casilla del navegador.
@@ -85,7 +96,7 @@ describe("Llegó del iPhone", () => {
 
   it("usa sólo piezas de la app: interruptores y botones del kit, sin casillas ni botones con forma de enlace", () => {
     const muchas = Array.from({ length: 7 }, (_, i) => captura({ id: `x${i}`, comercio: "Oxxo", categoria: "🚕 Taxi", monto: String(10 + i) }));
-    const html = pintar(muchas);
+    const html = abiertas(muchas);
     expect(html).toContain('role="switch"');
     expect(html).not.toMatch(/type="checkbox"|text-button|button-danger/);
   });
@@ -97,7 +108,7 @@ describe("Llegó del iPhone", () => {
   });
 
   it("ofrece recordar la categoría cuando no hay regla para el comercio", () => {
-    const html = pintar([captura({ comercio: "Oxxo", categoria: "🚕 Taxi" })]);
+    const html = abiertas([captura({ comercio: "Oxxo", categoria: "🚕 Taxi" })]);
     expect(html).toContain("Usar siempre Taxi para &quot;Oxxo&quot;");
   });
 
@@ -116,8 +127,15 @@ describe("Llegó del iPhone", () => {
     const html = pintar([captura({ id: "x", comercio: "Tambo Larco", tarjeta: "BCP Visa" }), captura({ id: "y", comercio: "Tambo Miraflores", tarjeta: "BCP Visa", monto: "8" })]);
     expect(html).toMatch(/<button type="button" class="button-secondary desde-atajos-todos"[^>]*>Anotar todos<\/button>/);
     expect(html.slice(0, html.indexOf("</header>"))).not.toContain("Anotar todos");
-    // Pagado con, Categoría y Cuotas en filas con su nombre, no dos menús apretados.
-    expect(html).toContain('<div class="desde-atajos-campo"><span>Pagado con</span>');
+    // Abiertas: Pagado con, Categoría y Cuotas en filas con su nombre, no dos menús apretados.
+    expect(abiertas([captura({ id: "x", comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toContain('<div class="desde-atajos-campo"><span>Pagado con</span>');
+  });
+
+  it("sin categoría, la fila se abre sola y lleva el icono neutro de la app", () => {
+    const html = pintar([captura({ medio: "Yape", comercio: "Rosa Quispe M." })], { ...doc, categoryRules: [] });
+    expect(html).toContain("<span>Categoría</span>");
+    expect(html).not.toContain('aria-hidden="true">•</span>');
+    expect(html).toMatch(/<span class="revisar-emoji" aria-hidden="true"><svg/);
   });
 
   it("con dos o más completos ofrece anotarlos de un toque", () => {
@@ -149,7 +167,9 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     expect(html).toContain("En tu pantalla de inicio");
     expect(html).toContain("<dt>Estado</dt><dd>Activo, sin gastos todavía</dd>");
     // Sin enlaces de iCloud configurados, lo dice en palabras simples y sin mandar a la Mac.
-    expect(html).toContain("Muy pronto, con un toque.");
+    // Sin enlaces de iCloud, lo que sí se puede hacer hoy, sin prometer nada.
+    expect(html).toContain("Pide el atajo a quien configura tu FlowTracker.");
+    expect(html).not.toMatch(/pronto/i);
     // Lo técnico queda plegado en «Más opciones».
     expect(html).toMatch(/<details class="personal-sync-advanced atajos-guia"><summary>.*Más opciones<\/summary>/);
     // Las piezas de Ajustes › Cuenta: ni pasos con marcas ni botones con forma de enlace.

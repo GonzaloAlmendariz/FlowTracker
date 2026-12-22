@@ -338,7 +338,8 @@ async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): P
     cuerpo = await response.json();
   } catch {
     throw new Error(response.ok
-      ? "No se pudo contactar con el servidor: la respuesta no vino de la API."
+      /* En palabras de todos los días: «API» no le dice nada a nadie. */
+      ? "No se pudo conectar con FlowTracker. Revisa tu internet e inténtalo de nuevo."
       : "No se pudo contactar con el servidor.");
   }
   if (!response.ok) {
