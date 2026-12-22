@@ -61,9 +61,10 @@
 .atajos-pliegue[open] > summary svg { transform: rotate(180deg); }
 .atajos-pliegue summary:focus-visible, .atajos-pendientes:focus-visible { outline-offset: -3px; }
 @media (hover: hover) { :is(.atajos-pliegue summary, .atajos-pendientes):hover { background: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); } }
-.atajos-pliegue > div > :is(.panel-actions, .account-note) { margin: 0; padding: var(--space-3) var(--space-4); }
-.atajos-pliegue > div > :is(.panel-actions, .account-note):not(.account-note + *) { border-top: 1px solid var(--color-line-subtle); }
-.atajos-pliegue > div > .account-note + .panel-actions { padding-top: 0; }
+/* Las acciones del enlace (29-enlace-iphone) toman la sangría del grupo. */
+.atajos-pliegue > div > .setting-row ~ :is(.enlace-acciones, .enlace-confirmar) { border-top: 1px solid var(--color-line-subtle); }
+.atajos-pliegue .enlace-accion { min-height: 0; padding: var(--space-3) var(--space-4); border-radius: 0; }
+.atajos-pliegue .enlace-confirmar { padding: var(--space-4); }
 
 @media (pointer: coarse) { .atajos-datos > div, .atajos-pendientes, .atajos-pliegue summary { min-height: var(--kit-touch-target); } }
 @media (min-width: 761px) {
@@ -73,13 +74,10 @@
   .atajos-invitacion > div { padding: var(--space-4); }
   .atajos-invitacion .button-primary { justify-self: start; }
 }
-/* En el teléfono las dos acciones del enlace van a lo ancho, una por línea: en
-   dos columnas "Crear un enlace nuevo" se partía. Los botones de texto largo
-   bajan debajo de su fila; los de una palabra se quedan al costado. */
+/* Los botones de texto largo bajan debajo de su fila; los de una palabra se
+   quedan al costado. */
 @media (max-width: 760px) {
   :root .atajos-settings .setting-row > .atajos-comando { grid-column: 2 / -1; justify-self: start; }
-  .atajos-settings .panel-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-  .atajos-settings .panel-actions > button { width: 100%; justify-content: center; }
 }
 @media (max-width: 360px) {
   :root .atajos-settings .setting-row > .atajos-copiar { grid-column: 2 / -1; justify-self: start; }
