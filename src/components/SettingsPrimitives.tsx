@@ -52,6 +52,8 @@ export interface ProfilesInstrumentProps {
 export interface BackupInspection<T> {
   data: T;
   movementCount: number;
+  /** Qué cambia al restaurarlo, para leerlo antes de aceptar. */
+  detail?: ReactNode;
 }
 
 export interface DataResilienceWorkspaceProps<T> {
@@ -72,6 +74,8 @@ export interface DataResilienceWorkspaceProps<T> {
   onRestoreEverything: (file: File) => void;
   /** Lo demás que se guarda en archivo, debajo de los respaldos. */
   children?: ReactNode;
+  /** Lo que va entre los archivos y el restablecimiento: conectar el teléfono. */
+  connections?: ReactNode;
   onInspectBackup: (file: File) => Promise<BackupInspection<T>>;
   onRestore: (data: T) => boolean;
   onReset: () => boolean;
@@ -474,7 +478,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
 }
 
 /** Complete local data-resilience workspace: export, inspected restore and safe reset. */
-export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount, children }: DataResilienceWorkspaceProps<T>) {
+export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount, children, connections }: DataResilienceWorkspaceProps<T>) {
   const importInput = useRef<HTMLInputElement>(null);
   const fullInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
@@ -524,13 +528,21 @@ export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRes
     <div className="data-resilience-workspace">
       <div className="settings-main">
         <section className="paper-section route-surface backup-section">
-          <SectionHeading eyebrow="RESPALDO" title="Respaldo en archivo" />
-          <p className="backup-copy">Descarga una copia manual o restaura un archivo compatible. Esta sección no conecta el teléfono ni envía el respaldo fuera del dispositivo.</p>
+          <SectionHeading eyebrow="EN TU APARATO" title="Respaldo en archivo" />
+          <p className="backup-copy">{`Un archivo con ${movementCount === 1 ? "el único movimiento" : `los ${movementCount} movimientos`} de este perfil. Se queda donde tú lo guardes.`}</p>
           <div className="backup-actions">
             <button className="button-secondary" type="button" onClick={onExport}><IconExport aria-hidden="true" /> Exportar respaldo</button>
             <input ref={importInput} className="sr-only" type="file" accept="application/json,.json" onChange={(event) => inspectBackup(event.target.files?.[0])} aria-label="Seleccionar respaldo JSON" />
-            <button id="backup-import-trigger" ref={importTrigger} className="button-primary" type="button" onClick={() => importInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar respaldo</button>
+            <button id="backup-import-trigger" ref={importTrigger} className="button-secondary" type="button" onClick={() => importInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar respaldo</button>
           </div>
+          {pendingBackup && (
+            <div className="backup-confirm" role="group" aria-label="Confirmar restauración del respaldo">
+              <p><strong>Respaldo listo para restaurar</strong><span>{pendingBackup.movementCount === 1 ? "Trae 1 movimiento" : `Trae ${pendingBackup.movementCount} movimientos`} y reemplaza los datos actuales.</span></p>
+              {pendingBackup.detail && <div className="backup-confirm-detail">{pendingBackup.detail}</div>}
+              <button className="button-secondary" type="button" autoFocus onClick={cancelRestore}>Conservar datos actuales</button>
+              <button className="button-primary expense" type="button" onClick={confirmRestore}>Restaurar datos</button>
+            </div>
+          )}
           {importError && (
             <div className="backup-error" role="alert">
               <strong>No pudimos preparar el respaldo.</strong>
@@ -557,15 +569,9 @@ export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRes
             </div>
           </div>
           {children}
-          {pendingBackup && (
-            <div className="backup-confirm" role="group" aria-label="Confirmar restauración del respaldo">
-              <p><strong>Respaldo listo para restaurar</strong><span>{pendingBackup.movementCount} movimientos · reemplazará los datos actuales.</span></p>
-              <button className="button-secondary" type="button" autoFocus onClick={cancelRestore}>Conservar datos actuales</button>
-              <button className="button-primary expense" type="button" onClick={confirmRestore}>Restaurar datos</button>
-            </div>
-          )}
         </section>
       </div>
+      {connections}
       <aside className="settings-aside">
         <button id="reset-local-data" ref={resetTrigger} className="danger-row" type="button" onClick={() => setPendingReset(true)} aria-expanded={pendingReset}>
           <IconDelete aria-hidden="true" /><span><strong>Restablecer datos locales</strong><small>Vuelve al conjunto inicial</small></span>
