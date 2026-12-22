@@ -27,7 +27,7 @@
   .outlook-stats > div + div { padding-top: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
   .outlook-stats strong { font-size: var(--text-body); }
 }
-.outlook-lede { margin: 0; color: var(--color-ink-secondary); font: 500 var(--text-body)/1.45 var(--font-body); }
+.outlook-lede { margin: 0; color: var(--color-ink-muted); font: 500 var(--text-body)/1.45 var(--font-body); }
 .outlook-calendar-link { justify-self: start; }
 .outlook-note { margin: 0; color: var(--color-ink-muted); font: 500 var(--text-note)/1.45 var(--font-body); }
 .outlook-details > summary { cursor: pointer; width: fit-content; min-height: var(--kit-touch-target); display: flex; align-items: center; color: var(--color-ink-muted); font: 600 var(--text-note)/1.4 var(--font-body); }
@@ -417,12 +417,11 @@
 .readings-grid > .domain-panel { min-height: 0; }
 .reading-panel .panel-body { display: grid; gap: var(--space-2); }
 .reading-panel .chart-note { margin: 0; }
-.chart-note-action { display: flex; align-items: center; }
+.chart-note-action { display: flex; align-items: center; margin-bottom: var(--space-2); }
 .reading-panel .panel-actions, .reading-panel .trend-range { margin-left: auto; }
 .reading-events { margin-top: var(--space-2); }
 .reading-event { cursor: default; grid-template-columns: var(--kit-data-rail) minmax(0, 1fr) auto; }
 .task-row-amount.tone-good { color: var(--tone-good-ink); }
-.text-button { padding: 0; border: 0; background: transparent; color: var(--color-ink-primary); font: 600 inherit var(--font-display); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: var(--kit-touch-target); }
 .domain-view.readings { margin-top: 0; }
 @media (min-width: 1100px) {
   .readings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
@@ -572,64 +571,17 @@
 .profile-hub.hub-welcome .hub-welcome-space > * { grid-column: 1; grid-row: auto; }
 .profile-hub.hub-welcome .hub-welcome-avatar { justify-self: center; }
 
-/* ---- La entrada: iniciar sesión (antes del deploy) --------------------------------- */
-.account-gate.gate {
-  min-height: 100dvh; padding: 0; display: grid; place-items: stretch;
-  background:
-    radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--color-accent-olive) 24%, transparent), transparent 62%),
-    radial-gradient(90% 60% at 100% 110%, color-mix(in srgb, var(--color-data-inicio) 20%, transparent), transparent 60%),
-    var(--color-surface-canvas);
-}
-.gate-frame { width: min(100%, 440px); min-height: 100dvh; margin: 0 auto; padding: max(var(--space-8), env(safe-area-inset-top)) var(--space-5) max(var(--space-5), env(safe-area-inset-bottom)); display: grid; grid-template-rows: auto 1fr; gap: var(--space-6); }
-.gate-brand { display: flex; align-items: center; justify-content: center; gap: var(--space-3); }
-.gate .gate-mark { width: 44px; height: 44px; margin: 0; font-size: inherit; }
-.gate-wordmark { font: 700 22px var(--font-display); letter-spacing: -.02em; color: var(--color-ink-primary); }
-.gate .gate-panel { align-self: center; width: 100%; max-width: none; margin: 0; padding: var(--space-6) var(--space-5); display: grid; gap: var(--space-2); border: 1px solid var(--color-line-subtle); border-radius: 28px; background: color-mix(in srgb, var(--color-surface-paper) 88%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: var(--shadow-medium); }
-.gate .gate-title { font: 700 clamp(26px, 7vw, 32px)/1.1 var(--font-display); letter-spacing: -.03em; }
-.gate .gate-lead { font: 500 var(--text-note)/1.5 var(--font-body); }
-.gate .gate-form { margin: var(--space-4) 0 0; gap: var(--space-4); }
-.gate .gate-form .field > span, .gate .gate-form .field > label { color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-display); }
-.gate .gate-form input { min-height: 52px; padding: 0 var(--space-4); border-radius: 14px; font-size: 16px; background: var(--color-surface-canvas); }
-.gate .gate-form input:focus { border-color: var(--color-accent-olive); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent-olive) 28%, transparent); }
-.gate-password { display: grid; gap: var(--space-2); }
-.gate-password-row { position: relative; display: block; }
-.gate-password-row input { width: 100%; padding-right: 88px !important; }
-.gate-reveal { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: 10px; background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
-.gate-link { min-height: var(--kit-touch-target); padding: 0; border: 0; background: transparent; color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-display); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.gate-forgot { justify-self: end; margin-top: calc(-1 * var(--space-3)); }
-.gate-remember { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--color-line-subtle); cursor: pointer; }
-.gate-remember-copy { display: grid; gap: 2px; }
-.gate-remember-copy strong { font: 600 var(--text-foot) var(--font-display); color: var(--color-ink-primary); }
-.gate-remember-copy small { font: 500 var(--text-micro) var(--font-body); color: var(--color-ink-muted); }
-.gate .gate-submit { width: 100%; min-height: 54px; border-radius: 16px; font-size: var(--text-body); }
-.gate .gate-switch { justify-content: center; align-items: center; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
-.gate-status { text-align: center; }
-.gate .gate-remember .toggle { min-height: var(--switch-height); height: var(--switch-height); width: var(--switch-width); min-width: var(--switch-width); }
-
-/* ---- Confirmar el correo e invitar a la casa (antes del deploy) ---------- */
-.gate-invite { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid color-mix(in srgb, var(--color-accent-olive) 34%, var(--color-line-subtle)); border-radius: 18px; background: color-mix(in srgb, var(--color-accent-olive) 9%, var(--color-surface-paper)); }
-.gate-invite-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; background: var(--primary-solid, var(--color-accent-olive)); color: #fff; font: 700 19px var(--font-display); }
-.gate-invite p { display: grid; gap: 2px; margin: 0; }
-.gate-invite strong { font: 700 var(--text-note)/1.3 var(--font-display); color: var(--color-ink-primary); }
-.gate-invite small { font: 500 var(--text-foot)/1.4 var(--font-body); color: var(--color-ink-muted); }
-.gate-invite-error { margin: 0 0 var(--space-3); }
-.gate .gate-code input { text-align: center; font: 700 26px var(--font-mono, ui-monospace), monospace; letter-spacing: .4em; padding-left: calc(var(--space-4) + .4em); }
-.gate .gate-switch-stack { flex-direction: column; gap: 0; }
-.gate-link:disabled { color: var(--color-ink-muted); text-decoration: none; cursor: default; }
-
 .house-people { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--color-line-subtle); }
 .house-people li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); min-height: var(--kit-touch-target); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-line-subtle); }
 .house-people strong { font: 600 var(--text-note) var(--font-display); color: var(--color-ink-primary); }
 .house-people span { font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); text-align: right; }
 .invite-form { display: grid; gap: var(--space-4); }
 .invite-form .field > span { font: 600 var(--text-foot) var(--font-display); color: var(--color-ink-primary); }
-.invite-linkonly { justify-self: center; }
 .invite-done { display: grid; gap: var(--space-4); }
 .invite-status { display: grid; gap: var(--space-1); margin: 0; padding: var(--space-3) var(--space-4); border-radius: 14px; border: 1px solid var(--color-line-subtle); background: var(--color-surface-canvas); font: 500 var(--text-note)/1.45 var(--font-body); color: var(--color-ink-primary); }
 .invite-status.is-ok { border-color: color-mix(in srgb, var(--color-accent-olive) 40%, var(--color-line-subtle)); background: color-mix(in srgb, var(--color-accent-olive) 9%, var(--color-surface-paper)); }
 .invite-status.is-warn { border-color: color-mix(in srgb, var(--color-warning, #b7791f) 45%, var(--color-line-subtle)); background: color-mix(in srgb, var(--color-warning, #b7791f) 9%, var(--color-surface-paper)); }
 .invite-status small { color: var(--color-ink-muted); font-size: var(--text-micro); word-break: break-word; }
-.invite-done > .gate-link { justify-self: center; }
 .detail-body form.invite-form .button-primary { order: 1; }
 .detail-body form.invite-form .invite-linkonly { order: 2; }
 .account-holders-fixed { margin: 0; min-height: var(--kit-touch-target); display: flex; align-items: center; padding: 0 var(--space-4); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); font: 600 var(--text-note) var(--font-display); color: var(--color-ink-primary); }
@@ -694,7 +646,7 @@
    cambia y qué no; es una confirmación, no un formulario más. */
 .shared-move-confirm { display: grid; gap: var(--space-4); padding: var(--space-4); border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); }
 .shared-move-confirm h3 { margin: 0; font: 640 var(--text-section)/1.25 var(--font-display); color: var(--color-ink-primary); }
-.shared-move-effects { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); color: var(--color-ink-secondary); font-size: var(--text-note); line-height: 1.45; }
+.shared-move-effects { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.45; }
 .shared-move-effects strong { color: var(--color-ink-primary); font-weight: 620; }
 .shared-move-confirm .detail-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .shared-move-confirm .detail-actions { flex-direction: column; }
@@ -746,7 +698,7 @@
 .house-people-list strong { font: 620 var(--text-body) var(--font-display); }
 .house-people-list small { color: var(--color-ink-muted); font-size: var(--text-foot); }
 .house-people-sheet .detail-actions a.button-primary { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
-.nav-drawer-people { margin: 0; display: flex; align-items: center; gap: var(--space-2); color: var(--color-ink-secondary); font: 600 var(--text-foot) var(--font-display); }
+.nav-drawer-people { margin: 0; display: flex; align-items: center; gap: var(--space-2); color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); }
 .nav-drawer-people .member-initials { width: var(--space-6); height: var(--space-6); font-size: var(--text-micro); }
 .nav-drawer-people .member-initials { box-shadow: 0 0 0 2px var(--color-surface-paper); }
 .nav-drawer-people .member-initials + .member-initials { margin-left: calc(-1 * var(--space-1)); }
@@ -930,7 +882,7 @@
   .card-carousel.is-horizontal .carousel-stack { grid-template-areas: "visor visor visor visor visor" ". antes conteo despues ."; row-gap: var(--space-1); }
   .card-carousel.is-horizontal .carousel-viewport { margin: 0; }
   .card-carousel.is-horizontal .carousel-pips { display: none; }
-  .card-carousel.is-horizontal .carousel-arrow { width: var(--kit-touch-target); height: var(--kit-touch-target); border-color: transparent; background: transparent; box-shadow: none; color: var(--color-ink-secondary); }
+  .card-carousel.is-horizontal .carousel-arrow { width: var(--kit-touch-target); height: var(--kit-touch-target); border-color: transparent; background: transparent; box-shadow: none; color: var(--color-ink-muted); }
   .card-carousel.is-horizontal .carousel-arrow:active:not(:disabled) { background: var(--color-surface-olive-tint); }
 }
 /* «Restablecer datos locales» iba como píldora suelta a lo ancho: toma el radio
@@ -977,7 +929,7 @@
   .flow-searchbar > svg { grid-column: 1; grid-row: 1; margin-left: var(--space-4); }
   .flow-searchbar input { grid-column: 2; grid-row: 1; padding-right: var(--space-3); }
   .flow-searchbar .row-action { grid-column: 3; grid-row: 1; margin-right: var(--space-1); }
-  .flow-search-summary { grid-column: 1 / -1; grid-row: 2; justify-self: start; padding-left: var(--space-1); font-weight: 500; }
+  .flow-search-summary { grid-column: 1 / -1; grid-row: 2; justify-self: start; padding-left: var(--space-1); font-weight: 500; white-space: normal; }
 }
 
 /* Ajustes › Cuenta: tres botones en dos columnas dejaban «Cerrar sesión» solo

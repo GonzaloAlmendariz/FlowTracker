@@ -3,7 +3,11 @@
 // meta?) que no tocan estado ni persistencia. Viven aparte de `store.ts` para
 // que se puedan probar y leer sin cargar la clase del almacén.
 
-import type { Category, CategoryGroup, Movement, PaidWith, ProfileDocument, Registry, SavingsGoal } from "../data/model";
+import type { Category, CategoryGroup, Movement, PaidWith, ProfileDocument, RecurringRule, Registry, SavingsGoal } from "../data/model";
+import { addDays, compareISO } from "../data/dates";
+import { HOUSE_GROUP_ID } from "../data/groupPlan";
+import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
+import { DUES_LOOKBACK_DAYS, isUndatedRule, partialPayments, recurrenceMatches } from "../data/selectors";
 import { validateDocumentIntegrity, validateProfileAccountHolders } from "../data/validate";
 
 
@@ -16,6 +20,31 @@ export function idsQueUsa(movement: Movement): Set<string> {
   if (movement.kind === "transfer") { ids.add(movement.from.id); ids.add(movement.to.id); }
   if (movement.kind === "expense") for (const split of movement.splits ?? []) ids.add(split.categoryId);
   return ids;
+}
+
+/* Una devolución lleva la categoría del gasto que devuelve (`validateMovement`
+ * lo exige). Al reclasificar el gasto, sus devoluciones van con él, en el mismo
+ * acto. Antes el gasto con «Me lo devolvió» no se podía reclasificar desde su
+ * fila («invalidaría un reembolso»), y desde la selección de varios sí, pero
+ * dejaba la devolución en la categoría vieja: un documento que la revisión de
+ * integridad rechaza al restaurar o sincronizar. */
+export function devolucionesConSuGasto(movements: Movement[], cambiados: ReadonlySet<string>, stamp: number): Movement[] {
+  const categoria = new Map<string, string>();
+  for (const m of movements) if (cambiados.has(m.id) && m.kind === "expense") categoria.set(m.id, m.categoryId);
+  if (!categoria.size) return movements;
+  return movements.map((m) => {
+    const nueva = m.deletedAt == null && m.kind === "expense" && m.refundOf ? categoria.get(m.refundOf) : undefined;
+    return nueva && m.kind === "expense" && m.categoryId !== nueva ? { ...m, categoryId: nueva, updatedAt: stamp } : m;
+  });
+}
+
+/* Sin descripción, un gasto se llama como su categoría. Los guardados antes
+ * llevan ese nombre escrito como nota: al cambiar de categoría se retira, para
+ * que no quede un «Comida» que ya es Taxi. Una nota de verdad no se toca. */
+export function sinNombreViejo<T extends { note?: string }>(movement: T, nombreAnterior: string | undefined): T {
+  const nota = movement.note?.trim();
+  if (!nota || !nombreAnterior || nota.localeCompare(nombreAnterior.trim(), "es", { sensitivity: "base" }) !== 0) return movement;
+  return { ...movement, note: undefined };
 }
 
 export function tombstone<T extends { id: string; updatedAt: number; deletedAt?: number }>(list: T[], id: string): T[] {
@@ -215,4 +244,53 @@ export function mergeCategoryDoc(doc: ProfileDocument, fromId: string, intoId: s
     return c;
   });
   return { doc: { ...doc, movements, recurringRules, ...(categoryRules ? { categoryRules } : {}), categories }, moved };
+}
+
+/** Lo que hace que un pago «calce» con su fijo. Cambiarlo cambia la vara. */
+const MATCHING_FIELDS = ["amountMinor", "categoryId", "sourceId", "amountVaries", "dueDay", "cadence", "startDate"] as const;
+
+/* Editar un fijo sin reabrir lo que ya se pagó.
+ *
+ * Un pago anotado a mano se reconoce por su categoría y su monto. Al subir el
+ * alquiler de S/ 1,500 a S/ 1,600, los pagos de 1,500 dejaban de calzar y los
+ * dos últimos meses volvían como «atrasados», con su botón de registrar otra
+ * vez y restados de lo disponible. Antes de cambiar la vara, los pagos que la
+ * cumplían quedan atados a su fijo. */
+export function editRecurringRule(doc: ProfileDocument, id: string, patch: Partial<RecurringRule>, t: number, today: string): ProfileDocument {
+  const before = doc.recurringRules.find((rule) => rule.id === id);
+  if (!before) return doc;
+  const after: RecurringRule = { ...before, ...patch, id, updatedAt: t };
+  const changes = MATCHING_FIELDS.some((field) => before[field] !== after[field]);
+  const tied = new Set<string>();
+  if (changes && before.deletedAt == null && !isUndatedRule(before)) {
+    const floor = addDays(today, -DUES_LOOKBACK_DAYS);
+    const dates = recurringOccurrenceDates(before, addDays(today, 31)).filter((date) => compareISO(date, floor) >= 0);
+    /* Sólo los que calzan por concepto: uno que coincide apenas en monto y fecha
+       puede ser otra cosa, y atarlo lo volvería un error permanente. */
+    for (const match of recurrenceMatches(doc, before, dates).values()) if ("movementId" in match && match.rank === 2) tied.add(match.movementId);
+  }
+  /* Lo que se terminó de pagar en partes con el monto viejo sigue pagado. */
+  if (before.partialDates?.length && before.amountMinor !== after.amountMinor) {
+    const parts = partialPayments(doc, before);
+    const complete = before.partialDates.filter((date) => parts.get(date)?.leftMinor === 0);
+    if (complete.length) after.skippedDates = [...new Set([...(after.skippedDates ?? []), ...complete])].sort();
+  }
+  return {
+    ...doc,
+    recurringRules: doc.recurringRules.map((rule) => (rule.id === id ? after : rule)),
+    movements: tied.size === 0 ? doc.movements : doc.movements.map((m) => (tied.has(m.id) && m.kind !== "transfer" ? { ...m, recurringRuleId: id, updatedAt: t } : m))
+  };
+}
+
+/** «Empezar de cero» en el reparto: los montos de grupos y categorías vuelven a
+ *  nada en UN solo cambio, para que «Deshacer» los devuelva todos. La casa no
+ *  entra: no es parte del reparto. */
+export function clearPlanAmounts(doc: ProfileDocument, t: number): ProfileDocument {
+  const clear = <T extends { budgetMinor?: number; updatedAt: number; deletedAt?: number; archived?: boolean }>(item: T, own: boolean): T =>
+    own && item.deletedAt == null && !item.archived && item.budgetMinor != null ? { ...item, budgetMinor: undefined, updatedAt: t } : item;
+  return {
+    ...doc,
+    categoryGroups: doc.categoryGroups.map((group) => clear(group, group.id !== HOUSE_GROUP_ID)),
+    categories: doc.categories.map((category) => clear(category, category.groupId !== HOUSE_GROUP_ID))
+  };
 }

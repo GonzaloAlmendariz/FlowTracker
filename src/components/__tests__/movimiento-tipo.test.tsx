@@ -9,7 +9,7 @@ const base = {
   categories: [{ id: "c1", name: "Mercado", groupId: "g1", color: "olive", emoji: "🥕", icon: () => null, isIncome: false }, { id: "s1", name: "Sueldo", color: "olive", emoji: "💼", icon: () => null, isIncome: true }],
   categoryGroups: [{ id: "g1", name: "Alimentación", color: "olive" }],
   frequentCategoryIds: ["c1"],
-  accounts: [{ value: "a1", label: "Caja" }],
+  accounts: [{ id: "a1", name: "Caja" }],
   cards: [],
   instruments: [],
   onClose: () => {},
@@ -48,8 +48,7 @@ describe("la forma de pago", () => {
     const row = fila(html);
     for (const nombre of ["Efectivo", "Cuenta sueldo", "Yape", "Visa"]) expect(row).toContain(`<span>${nombre}</span>`);
     expect(row).not.toContain('aria-pressed="true"');
-    expect(html).toContain("Cambiar fecha o más detalles");
-    expect(html).not.toContain("Cambiar fecha, cuenta o más detalles");
+    expect(html).toContain("Más detalles");
     expect(html).not.toContain('aria-label="Pagado con"');
   });
   it("en un ingreso nuevo es la cuenta de destino, sin ninguna marcada y sin tarjetas", () => {
@@ -65,5 +64,37 @@ describe("la forma de pago", () => {
     const html = renderToStaticMarkup(<TransactionDialog {...conPagos} initialType="expense" initialMovement={editing as never} />);
     expect(html).not.toContain("payment-choice-row");
     expect(html).toContain('aria-label="Pagado con"');
+  });
+});
+
+/* El recorrido del 2026-12-21: menos toques para lo que pasa todos los días. */
+describe("el formulario corto, a un toque", () => {
+  const cat = (id: string, groupId: string) => ({ id, name: `Cat ${id}`, groupId, color: "olive", icon: () => null, isIncome: false });
+  const varias = {
+    ...base,
+    categories: [cat("a", "g1"), cat("b", "g1"), cat("c", "g2"), cat("d", "g2")],
+    categoryGroups: [{ id: "g1", name: "Uno", color: "olive" }, { id: "g2", name: "Dos", color: "olive" }],
+    frequentCategoryIds: [],
+    accounts: [{ id: "a1", name: "Efectivo", currency: "PEN" }]
+  } as unknown as Parameters<typeof TransactionDialog>[0];
+
+  it("con el libro recién abierto ya hay categorías a la vista, sin pasar por el grupo", () => {
+    const html = renderToStaticMarkup(<TransactionDialog {...varias} initialType="expense" />);
+    for (const id of ["a", "b", "c", "d"]) expect(html).toContain(`<span>Cat ${id}</span>`);
+    expect(html).not.toContain("Clasificación");
+    expect(html).not.toContain("Tus categorías de siempre");
+  });
+  it("ayer está a un toque, y hoy viene puesto", () => {
+    const html = renderToStaticMarkup(<TransactionDialog {...varias} initialType="expense" />);
+    expect(html).toMatch(/aria-pressed="true"[^>]*><span>Hoy<\/span>/);
+    expect(html).toMatch(/aria-pressed="false"[^>]*><span>Ayer<\/span>/);
+    expect(html).toContain("<span>Otro día</span>");
+  });
+  it("con una sola cuenta ya está elegida; en la casa se sigue preguntando", () => {
+    const sola = renderToStaticMarkup(<TransactionDialog {...varias} initialType="expense" />);
+    expect(sola).toMatch(/aria-pressed="true"[^>]*><span>Efectivo<\/span>/);
+    const casa = renderToStaticMarkup(<TransactionDialog {...varias} initialType="expense" paidByMember={{ houseName: "Casa", onRecordFromPersonal: () => {} }} />);
+    expect(casa).toMatch(/aria-pressed="false"[^>]*><span>Efectivo<\/span>/);
+    expect(casa).toContain("Registrar en tu perfil</button>");
   });
 });

@@ -1,0 +1,71 @@
+/* Un voucher y el movimiento al que pertenece: con qué nombre, color y monto se
+ * enseña. Lo comparten la galería de Ajustes, el detalle del movimiento y el
+ * visor, para que el mismo papel se vea igual en los tres. */
+import { useEffect, useState } from "react";
+import type { Attachment } from "../data/attachments";
+import { attachmentsOf, onAttachmentsChange } from "../data/attachments";
+import { dayMonthMaybeYear, monthLabelLong } from "../data/format";
+import { formatMoney } from "../data/money";
+import { peruDateOf } from "../data/dates";
+import { fechaLarga } from "../lib/cuando";
+import { store } from "../state/useStore";
+import { colorVar } from "../visual-kit/categoryVisual";
+
+export interface DatosVoucher {
+  titulo: string;
+  fecha?: string;
+  /** «2026-12»: con qué mes se agrupa. */
+  mes?: string;
+  monto?: string;
+  categoria?: string;
+  emoji?: string;
+  color?: string;
+}
+
+/** Lo que el visor necesita: un archivo guardado o uno que espera a guardarse. */
+export interface Voucher { id: string; name: string; type: string; blob: Blob; datos: DatosVoucher }
+
+/** Si el movimiento ya se borró, queda la fecha en que se guardó la foto. */
+export function datosDe(foto: Attachment): DatosVoucher {
+  const doc = store.documentOf(foto.profileId);
+  const mov = doc?.movements.find((m) => m.id === foto.movementId && m.deletedAt == null);
+  if (!doc || !mov) return { titulo: "Voucher", fecha: fechaLarga(foto.createdAt), mes: peruDateOf(foto.createdAt).slice(0, 7) };
+  const categoria = "categoryId" in mov ? doc.categories.find((c) => c.id === mov.categoryId) : undefined;
+  const cuenta = "accountId" in mov ? doc.accounts.find((a) => a.id === mov.accountId) : undefined;
+  const moneda = (mov.kind === "expense" && mov.paymentMethod === "credit" ? mov.cardCurrency : cuenta?.currency) ?? doc.preferences.preferredCurrency ?? "PEN";
+  return {
+    titulo: mov.note?.trim() || categoria?.name || "Voucher",
+    fecha: dayMonthMaybeYear(mov.date),
+    mes: mov.date.slice(0, 7),
+    monto: formatMoney(mov.amountMinor, moneda),
+    categoria: categoria?.name,
+    emoji: categoria?.emoji,
+    color: categoria ? colorVar(categoria.colorRole) : undefined
+  };
+}
+
+export const comoVoucher = (foto: Attachment): Voucher => ({ id: foto.id, name: foto.name, type: foto.type, blob: foto.blob, datos: datosDe(foto) });
+
+const conMayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
+
+/** Los vouchers por mes, en el orden en que vienen dentro de cada uno. */
+export function porMes(vouchers: readonly Voucher[]): { mes: string; titulo: string; vouchers: Voucher[] }[] {
+  const meses = new Map<string, Voucher[]>();
+  for (const v of vouchers) { const mes = v.datos.mes ?? ""; meses.set(mes, [...(meses.get(mes) ?? []), v]); }
+  return [...meses].sort(([a], [b]) => b.localeCompare(a)).map(([mes, lista]) => ({ mes, titulo: mes ? conMayuscula(monthLabelLong(mes)) : "Sin fecha", vouchers: lista }));
+}
+
+/** Los vouchers de un movimiento, al día mientras se añaden o se quitan. */
+export function useVouchersDe(profileId: string | undefined, movementId: string | undefined): Attachment[] {
+  const [guardados, setGuardados] = useState<{ de?: string; filas: Attachment[] }>({ filas: [] });
+  useEffect(() => {
+    if (!profileId || !movementId) { setGuardados({ filas: [] }); return; }
+    let vivo = true;
+    const leer = () => { void attachmentsOf(profileId, movementId).then((filas) => { if (vivo) setGuardados({ de: movementId, filas }); }); };
+    leer();
+    const soltar = onAttachmentsChange(leer);
+    return () => { vivo = false; soltar(); };
+  }, [profileId, movementId]);
+  /* Al pasar de un movimiento a otro no se enseña ni un cuadro el del anterior. */
+  return guardados.de === movementId ? guardados.filas : [];
+}

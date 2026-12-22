@@ -1,0 +1,79 @@
+/* Las hojas «Registrar devolución» y «Pasar compra a cuotas» (22 dic. 2026).
+ * Las dos tienen la misma forma: la compra arriba como ficha, lo que hay que
+ * decidir en medio y, justo encima del botón, qué cambia. El monto, las
+ * opciones, el efecto y el pie son las piezas de 29-deudas.css. */
+
+.compra-elegir { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+
+/* ---- La compra: fila en la lista, ficha cuando ya se eligió ------------- */
+.compra-ficha, .compra-fila {
+  display: grid; grid-template-columns: var(--space-8) minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3);
+  width: 100%; padding: var(--space-3); border: 0; background: transparent; color: var(--color-ink-primary);
+  font: 400 var(--text-body)/1.3 var(--font-body); text-align: start;
+}
+.compra-ficha { border-radius: var(--radius-control); background: var(--hoja-superficie); box-shadow: var(--hoja-filo); }
+button.compra-ficha, .compra-fila { cursor: pointer; }
+.compra-icono {
+  display: grid; place-items: center; width: var(--space-8); height: var(--space-8); border-radius: 50%;
+  background: color-mix(in srgb, var(--compra, var(--color-ink-muted)) 18%, transparent); color: var(--compra, var(--color-ink-muted));
+  font-size: var(--text-section); line-height: 1;
+}
+.compra-icono svg { width: var(--kit-icon-sm); height: var(--kit-icon-sm); }
+.compra-nombre { display: grid; gap: calc(var(--space-1) / 2); min-width: 0; }
+/* Dos líneas antes de cortar: el nombre es lo que distingue una compra de otra. */
+.compra-nombre strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 600; overflow-wrap: break-word; hyphens: auto; }
+.compra-nombre small { color: var(--color-ink-muted); font-size: var(--text-note); }
+.compra-monto { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* La ficha se toca entera y lleva la flecha de los demás selectores. */
+button.compra-ficha { grid-template-columns: var(--space-8) minmax(0, 1fr) auto auto; }
+button.compra-ficha > svg { color: var(--color-ink-muted); }
+
+.compra-pregunta { margin: 0; font: 600 var(--text-section)/1.3 var(--font-display); }
+.detail-body .compra-elegir > .flow-searchbar:not(#x) { margin: 0; }
+.compra-mes { display: grid; gap: var(--space-2); }
+.compra-mes h3 { margin: 0; color: var(--color-ink-muted); font: 600 var(--text-note)/1.3 var(--font-body); }
+.compra-mes ul { margin: 0; padding: 0; list-style: none; overflow: hidden; border-radius: var(--radius-control); background: var(--hoja-superficie); box-shadow: var(--hoja-filo); }
+.compra-mes li + li { border-top: 1px solid var(--color-line-subtle); }
+.compra-fila:focus-visible { outline-offset: -2px; border-radius: var(--radius-control); }
+@media (hover: hover) and (pointer: fine) {
+  .compra-fila:hover, button.compra-ficha:hover { background: var(--field-bg-focus, var(--color-surface-paper)); }
+}
+.compra-vacio { margin: 0; padding: var(--space-6) var(--space-4); color: var(--color-ink-muted); font-size: var(--text-body); line-height: 1.45; text-align: center; text-wrap: balance; }
+
+/* ---- Cuántas cuotas: seis casillas iguales ------------------------------ */
+.compra-cuotas { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); }
+.compra-cuotas button {
+  display: grid; place-items: center; min-height: var(--kit-touch-target); padding: 0; border: 0; border-radius: var(--radius-control);
+  background: var(--hoja-superficie); box-shadow: var(--hoja-filo);
+  color: var(--color-ink-primary); font: 600 var(--text-body)/1 var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+.compra-cuotas button[aria-pressed="true"] { background: var(--color-ink-primary); color: var(--color-surface-canvas); box-shadow: none; }
+
+.compra-cuotas + input { margin-top: var(--space-1); }
+
+/* ---- Qué cambia --------------------------------------------------------- */
+.compra-nota { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.45; }
+
+/* Una columna por cuota. El tope es la parte de esa cuota que es interés. */
+.compra-meses { --hueco: var(--space-1); display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--hueco); height: var(--space-7); }
+.compra-meses.is-denso { --hueco: 1px; }
+.compra-meses i { position: relative; overflow: hidden; border-radius: min(var(--space-1), 30%); background: var(--deuda-proximo); }
+.compra-meses[data-tope] i::before { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--tope) * 100%); min-height: var(--space-1); background: var(--deuda-ahora); }
+.compra-meses[data-tope="falta"] i::before { background: var(--color-surface-canvas); opacity: .8; }
+.compra-fechas { display: flex; justify-content: space-between; gap: var(--space-3); margin: calc(-1 * var(--space-1)) 0 0; color: var(--color-ink-muted); font-size: var(--text-note); font-variant-numeric: tabular-nums; }
+
+.compra-suma { display: grid; gap: var(--space-1); margin: 0; font-size: var(--text-note); }
+.compra-suma > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.compra-suma dt { color: var(--color-ink-muted); }
+.compra-suma dd { margin: 0; font-variant-numeric: tabular-nums; }
+.compra-suma [data-tono] dd { color: var(--color-data-outflow-strong); font-weight: 600; }
+:root[data-material] .compra-suma [data-tono] dd { color: var(--color-data-outflow-ink); }
+@media (prefers-reduced-motion: reduce) { .compra-cuotas button { transition: none; } }
+@media (max-width: 360px) {
+  .compra-cuotas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* En el iPhone más angosto el nombre necesita el sitio del dibujo. */
+  .compra-icono { display: none; }
+  .compra-ficha, .compra-fila { grid-template-columns: minmax(0, 1fr) auto; }
+  button.compra-ficha { grid-template-columns: minmax(0, 1fr) auto auto; }
+}

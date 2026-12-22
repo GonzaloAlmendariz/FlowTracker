@@ -16,10 +16,11 @@ import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { accountBalance, cardCheckpointViews, cardCurrencies, cardDebt, currentStatementBalance, missedDuesBefore } from "../data/selectors";
 import { todayISO } from "../data/dates";
-import { dateLong } from "../data/format";
+import { dateLong, dayMonthLabel } from "../data/format";
 import { store } from "../state/useStore";
 import { DetailSheet } from "./TaskPrimitives";
 import { FieldError } from "./FormFeedback";
+import { SwitchRow } from "./ProductPrimitives";
 
 export type RetakeTarget = { kind: "account" | "card"; id: string } | null;
 
@@ -27,6 +28,26 @@ interface AccountRow { key: string; id: string; name: string; emoji?: string; cu
 interface CardRow { key: string; id: string; name: string; emoji?: string; currency: string; appMinor: number; appStatementMinor: number }
 
 const signed = (minor: number, currency: string) => `${minor > 0 ? "+" : minor < 0 ? "−" : ""}${formatMoney(Math.abs(minor), currency)}`;
+
+/** Lo que la app calcula, hasta que se escribe algo: entonces, si cuadra o cuánto falta. */
+function lectura(minor: number | null | undefined, appMinor: number, currency: string): { note: string; tone?: "bad" | "diff" } {
+  if (minor === null) return { note: "Monto no válido", tone: "bad" };
+  if (minor === undefined) return { note: `En la app: ${formatMoney(appMinor, currency)}` };
+  return minor === appMinor ? { note: "Sin diferencia" } : { note: `Sin registrar: ${signed(minor - appMinor, currency)}`, tone: "diff" };
+}
+
+/** Una fila: qué es y qué calcula la app a la izquierda, lo del banco a la derecha. */
+function SaldoFila({ id, name, currency, value, onChange, note, tone }: { id: string; name: string; currency: string; value: string; onChange: (value: string) => void; note: string; tone?: "bad" | "diff" }) {
+  return (
+    <div className="saldos-fila">
+      <label htmlFor={id}>{name}</label>
+      <small id={`${id}-nota`} data-tone={tone} aria-live="polite">{note}</small>
+      <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
+        <input id={id} inputMode="decimal" autoComplete="off" value={value} onChange={(event) => onChange(event.target.value)} placeholder="Sin cambio" aria-invalid={tone === "bad"} aria-describedby={`${id}-nota`} />
+      </span>
+    </div>
+  );
+}
 
 export function RetakeSheet({ doc, open, only, onClose, onDone }: {
   doc: ProfileDocument;
@@ -90,8 +111,8 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (invalid) { setError("Revisa los montos: hay uno que no se entiende."); return; }
-    if (nothing) { setError("Escribe al menos un saldo o una deuda distinta de la que calcula la app."); return; }
+    if (invalid) { setError("Hay un monto no válido"); return; }
+    if (nothing) { setError("No hay cambios por guardar"); return; }
     const byCard = new Map<string, { id: string; debtMinorByCurrency: Record<string, number>; statementMinorByCurrency: Record<string, number> }>();
     for (const change of cardChanges) {
       const entry = byCard.get(change.row.id) ?? { id: change.row.id, debtMinorByCurrency: {}, statementMinorByCurrency: {} };
@@ -116,66 +137,44 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
     const count = accountChanges.length + byCard.size;
     reset();
     onClose();
-    onDone?.(count === 0 ? "Listo: los fijos atrasados quedaron omitidos." : count === 1 ? "Listo: la app sigue desde el saldo de hoy." : `Listo: ${count} cuentas y tarjetas siguen desde hoy.`);
+    onDone?.(count === 0 ? "Fijos atrasados omitidos" : count === 1 ? "Saldo guardado" : `${count} saldos guardados`);
   };
 
   const single = only ? (accounts[0]?.name ?? cards[0]?.name) : undefined;
-  const title = !only ? "Retomar desde hoy" : only.kind === "account" ? `Ajustar saldo de ${single ?? "la cuenta"}` : `Ajustar deuda de ${single ?? "la tarjeta"}`;
+  const title = !only ? "Poner mis saldos al día" : only.kind === "account" ? `Ajustar saldo de ${single ?? "la cuenta"}` : `Ajustar deuda de ${single ?? "la tarjeta"}`;
 
   return (
     <DetailSheet open={open} title={title} onClose={close}>
       <form className="panel-form retake" onSubmit={submit} noValidate>
-        <p className="detail-note">
-          Escribe lo que te muestra tu banco hoy, {dateLong(today)}. Deja vacío lo que ya cuadra. La app sigue desde ahí. Lo que registraste antes se queda en su fecha y en tus análisis, y la diferencia no cuenta como gasto ni como ingreso.
-        </p>
+        <p className="detail-note">Saldos de tu banco al {dayMonthLabel(today)}</p>
 
         {accounts.length > 0 && (
-          <fieldset className="retake-group">
+          <fieldset className="saldos-grupo">
             {!only && <legend className="task-block-label">Cuentas</legend>}
-            {accounts.map((row) => {
-              const minor = parsed(row.key, row.currency);
-              const gap = minor != null ? minor - row.appMinor : null;
-              return (
-                <div key={row.key} className="retake-row">
-                  <label className="field">
-                    <span>{row.emoji ? `${row.emoji} ` : ""}{row.name} <small>· la app calcula {formatMoney(row.appMinor, row.currency)}</small></span>
-                    <span className="input-affix"><b>{simboloDeMoneda(row.currency)}</b>
-                      <input inputMode="decimal" autoComplete="off" value={values[row.key] ?? ""} onChange={(e) => set(row.key, e.target.value)} placeholder={(row.appMinor / 100).toFixed(2)} aria-describedby={`${formId}-${row.key}`} />
-                    </span>
-                  </label>
-                  <small id={`${formId}-${row.key}`} className="retake-gap" aria-live="polite">
-                    {minor === null ? "No se entiende el monto." : gap == null ? "" : gap === 0 ? "Cuadra con la app." : `Sin registrar: ${signed(gap, row.currency)}`}
-                  </small>
-                </div>
-              );
-            })}
+            <div className="saldos-tarjeta">
+              {accounts.map((row) => {
+                const minor = parsed(row.key, row.currency);
+                return <SaldoFila key={row.key} id={`${formId}-${row.key}`} name={`${row.emoji ? `${row.emoji} ` : ""}${row.name}`} currency={row.currency} value={values[row.key] ?? ""} onChange={(value) => set(row.key, value)}
+                  {...lectura(minor, row.appMinor, row.currency)} />;
+              })}
+            </div>
           </fieldset>
         )}
 
         {cards.length > 0 && (
-          <fieldset className="retake-group">
+          <fieldset className="saldos-grupo">
             {!only && <legend className="task-block-label">Tarjetas</legend>}
             {cards.map((row) => {
-              const total = parsed(row.key, row.currency);
-              const gap = total != null ? total - row.appMinor : null;
               const several = cards.filter((r) => r.id === row.id).length > 1;
+              const name = `${row.emoji ? `${row.emoji} ` : ""}${row.name}${several ? ` (${row.currency})` : ""}`;
+              const month = `${row.key}:mes`;
               return (
-                <div key={row.key} className="retake-row is-card">
-                  <label className="field">
-                    <span>{row.emoji ? `${row.emoji} ` : ""}{row.name}{several ? ` (${row.currency})` : ""} <small>· deuda total, con cuotas · la app calcula {formatMoney(row.appMinor, row.currency)}</small></span>
-                    <span className="input-affix"><b>{simboloDeMoneda(row.currency)}</b>
-                      <input inputMode="decimal" autoComplete="off" value={values[row.key] ?? ""} onChange={(e) => set(row.key, e.target.value)} placeholder={(row.appMinor / 100).toFixed(2)} aria-describedby={`${formId}-${row.key}`} />
-                    </span>
-                  </label>
-                  <label className="field">
-                    <span>De eso, pago de este mes <small>· el estado ya cerrado</small></span>
-                    <span className="input-affix"><b>{simboloDeMoneda(row.currency)}</b>
-                      <input inputMode="decimal" autoComplete="off" value={values[`${row.key}:mes`] ?? ""} onChange={(e) => set(`${row.key}:mes`, e.target.value)} placeholder={(row.appStatementMinor / 100).toFixed(2)} />
-                    </span>
-                  </label>
-                  <small id={`${formId}-${row.key}`} className="retake-gap" aria-live="polite">
-                    {total === null ? "No se entiende el monto." : gap == null ? "" : gap === 0 ? "Cuadra con la app." : `Sin registrar: ${signed(gap, row.currency)} de deuda`}
-                  </small>
+                <div key={row.key} className="saldos-tarjeta" role="group" aria-label={name}>
+                  {(!only || several) && <p className="saldos-nombre">{name}</p>}
+                  <SaldoFila id={`${formId}-${row.key}`} name="Deuda con cuotas" currency={row.currency} value={values[row.key] ?? ""} onChange={(value) => set(row.key, value)}
+                    {...lectura(parsed(row.key, row.currency), row.appMinor, row.currency)} />
+                  <SaldoFila id={`${formId}-${month}`} name="Pago de este mes" currency={row.currency} value={values[month] ?? ""} onChange={(value) => set(month, value)}
+                    {...lectura(parsed(month, row.currency), row.appStatementMinor, row.currency)} />
                 </div>
               );
             })}
@@ -183,18 +182,14 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
         )}
 
         {missedCount > 0 && (
-          <label className="retake-check">
-            <input type="checkbox" checked={skipMissed} onChange={(e) => setSkipMissed(e.target.checked)} />
-            <span>
-              Dar por cerrados {missedCount === 1 ? "1 fijo que quedó" : `${missedCount} fijos que quedaron`} sin confirmar
-              <small>{missed.slice(0, 3).map((due) => due.label).join(", ")}{missed.length > 3 ? "…" : ""}. Se omiten esas fechas, no se registran: el saldo de hoy ya los incluye.</small>
-            </span>
-          </label>
+          <SwitchRow className="retake-check" checked={skipMissed} onChange={setSkipMissed}
+            label={`Omitir ${missedCount === 1 ? "1 fijo" : `${missedCount} fijos`} sin confirmar`}
+            detail={`${missed.slice(0, 3).map((due) => due.label).join(", ")}${missed.length > 3 ? "…" : ""}. No se registran como gasto.`} />
         )}
 
         <FieldError id={`${formId}-error`}>{error}</FieldError>
-        <button type="submit" className="button-primary">{only ? "Usar este saldo desde hoy" : "Retomar desde hoy"}</button>
-        <p className="detail-note">Puedes deshacerlo, y cada cuenta guarda sus puntos de partida para quitarlos después.</p>
+        <button type="submit" className="button-primary">{only ? "Guardar saldo" : "Guardar saldos"}</button>
+        <p className="detail-note saldos-pie">La diferencia no se registra como gasto ni ingreso.</p>
       </form>
       {cardCheckpoints.length > 0 && (
         <section className="account-detail-activity" aria-label="Puntos de partida de esta tarjeta">
@@ -205,7 +200,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
                 <div className="task-row checkpoint-row">
                   <span className="task-row-name">Deuda desde el {dateLong(cp.date)}<small>{cp.gapMinor === 0 ? "Cuadraba con lo registrado" : `Sin registrar antes: ${signed(cp.gapMinor, cp.currency)} · no cuenta como gasto`}</small></span>
                   <strong className="task-row-amount">{formatMoney(cp.debtMinor, cp.currency)}</strong>
-                  <button type="button" className="text-button" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el punto de partida del ${dateLong(cp.date)}`}>Quitar</button>
+                  <button type="button" className="button-secondary" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el punto de partida del ${dateLong(cp.date)}`}>Quitar</button>
                 </div>
               </li>
             ))}

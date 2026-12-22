@@ -7,6 +7,7 @@
  * calcula, registro a registro, qué hay que escribir para volver a la foto, y
  * se escribe con la marca de AHORA: la sync lo trata como el cambio más
  * reciente, que es lo que es. */
+import { traerCambios } from "../sync/camposMarcados";
 import { SYNC_ARRAYS, type ProfileDocument, type Versioned } from "../data/model";
 
 export function invertirHacia(actual: ProfileDocument, foto: ProfileDocument, t: number): ProfileDocument {
@@ -19,8 +20,10 @@ export function invertirHacia(actual: ProfileDocument, foto: ProfileDocument, t:
     for (const registro of ahora) {
       const previo = deAntes.get(registro.id);
       if (!previo) {
-        // Nació después de la foto: deshacer lo borra CON lápida.
-        resultado.push(registro.deletedAt != null ? registro : { ...registro, deletedAt: t, updatedAt: t });
+        // Nació después de la foto: deshacer lo borra CON lápida. Sin `bornAt`: deshacer
+        // lo que anoté aquí no alcanza a la copia que otro aparato anotó por su cuenta.
+        const { bornAt: _copias, ...propio } = registro;
+        resultado.push(registro.deletedAt != null ? registro : { ...propio, deletedAt: t, updatedAt: t });
       } else if (JSON.stringify(previo) !== JSON.stringify(registro)) {
         // Cambió (o se borró) después de la foto: vuelve como estaba, con marca nueva.
         const { deletedAt: _borrado, ...vivo } = previo;
@@ -47,5 +50,33 @@ export function invertirHacia(actual: ProfileDocument, foto: ProfileDocument, t:
     salida.preferences = { ...prefsAntes, updatedAt: t, fieldUpdatedAt: marcas };
   }
   salida.meta = { ...foto.meta, updatedAt: t };
+  return salida as unknown as ProfileDocument;
+}
+
+/** Una foto del deshacer, con lo que la sincronización trajo entre `antes` y
+ *  `despues`. Sin esto, volver a la foto borraba lo que la otra persona había
+ *  registrado mientras tanto: para la foto, eso «nació después». */
+export function absorberCambios(foto: ProfileDocument, antes: ProfileDocument, despues: ProfileDocument): ProfileDocument {
+  const salida = { ...foto } as unknown as Record<string, unknown>;
+  for (const clave of SYNC_ARRAYS) {
+    const previos = new Map(((antes[clave] ?? []) as Versioned[]).map((r) => [r.id, r]));
+    const llegados = new Map(((despues[clave] ?? []) as Versioned[])
+      .filter((r) => { const previo = previos.get(r.id); return previo !== r && JSON.stringify(previo) !== JSON.stringify(r); })
+      .map((r) => [r.id, r]));
+    if (!llegados.size) continue;
+    const enFoto = (foto[clave] ?? []) as Versioned[];
+    /* De un registro que ya estaba entra sólo lo que cambió: si él corrige el
+       monto y ella la categoría, deshacer su monto respeta la categoría. Uno
+       que aquí ya existía y la foto no tiene lo creó este aparato después de
+       la foto: no se agrega, o deshacer dejaría de quitarlo. */
+    salida[clave] = [
+      ...enFoto.map((r) => { const nuevo = llegados.get(r.id); return nuevo ? traerCambios(r, previos.get(r.id), nuevo) : r; }),
+      ...[...llegados.values()].filter((r) => !previos.has(r.id))
+    ];
+  }
+  const a = antes.preferences as unknown as Record<string, unknown>;
+  const b = despues.preferences as unknown as Record<string, unknown>;
+  const cambiadas = Object.keys(b).filter((k) => k !== "updatedAt" && k !== "fieldUpdatedAt" && JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+  if (cambiadas.length) salida.preferences = { ...foto.preferences, ...Object.fromEntries(cambiadas.map((k) => [k, b[k]])) };
   return salida as unknown as ProfileDocument;
 }

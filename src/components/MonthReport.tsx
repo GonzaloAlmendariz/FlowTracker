@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import { formatMoney } from "../data/money";
 import { FIGURES } from "../data/figures";
 import { dayMonthLabel, monthLabelLong } from "../data/format";
-import { addMonths, financialMonthRange, isWithinRange } from "../data/dates";
+import { addMonths, financialMonthRange, isWithinRange, sameDayWindows } from "../data/dates";
 import { displayTransactions, type DisplayTx } from "../state/display";
 import { netWorthView } from "../state/views";
 import type { ReadingContext } from "./Readings";
@@ -15,42 +15,47 @@ import type { ReadingContext } from "./Readings";
 const toMinor = (major: number) => Math.round(major * 100);
 /* Una devolución resta de su categoría, igual que en Movimientos. */
 const signed = (t: DisplayTx) => (t.refund ? -1 : 1) * toMinor(t.amount);
-
-function cycleOf(ctx: ReadingContext, monthKey: string): DisplayTx[] {
-  const range = financialMonthRange(monthKey, ctx.doc.preferences.startDayOfMonth ?? 1);
-  return displayTransactions(ctx.doc).filter((t) => t.currency === ctx.cur && isWithinRange(t.date, range));
-}
+/* Un gasto dividido va a cada una de sus categorías, como en Análisis: entero
+   en la primera, la tabla y el gráfico del mismo ciclo decían cosas distintas. */
+const parts = (t: DisplayTx) => (t.splits?.length ? t.splits.map((part) => ({ id: part.categoryId, minor: (t.refund ? -1 : 1) * part.amountMinor })) : [{ id: t.categoryId, minor: signed(t) }]);
 
 export function MonthReport({ ctx }: { ctx: ReadingContext }) {
   const report = useMemo(() => {
-    const range = financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1);
+    const startDay = ctx.doc.preferences.startDayOfMonth ?? 1;
+    const range = financialMonthRange(ctx.monthKey, startDay);
+    /* Un ciclo a medias se compara con el anterior HASTA EL MISMO DÍA, como en
+       Inicio: contra el mes entero, el día 5 siempre parecía un gran ahorro. */
+    const windows = sameDayWindows(ctx.monthKey, startDay, ctx.today);
+    const running = range.endDate >= ctx.today;
     const previousKey = addMonths(`${ctx.monthKey}-01`, -1).slice(0, 7);
-    const now = cycleOf(ctx, ctx.monthKey);
-    const before = cycleOf(ctx, previousKey);
+    const all = displayTransactions(ctx.doc).filter((t) => t.currency === ctx.cur);
+    const now = all.filter((t) => isWithinRange(t.date, range));
+    const before = windows.daysElapsed > 0 ? all.filter((t) => isWithinRange(t.date, windows.previous)) : [];
     const sum = (rows: DisplayTx[], type: DisplayTx["type"]) => rows.filter((t) => t.type === type).reduce((acc, t) => acc + signed(t), 0);
     const income = sum(now, "income");
     const expense = sum(now, "expense");
     const fixed = now.filter((t) => t.type === "expense" && t.behavior === "fixed").reduce((acc, t) => acc + signed(t), 0);
     const byCategory = new Map<string, { name: string; now: number; before: number }>();
-    const nameOf = (t: DisplayTx) => t.categoryName ?? ctx.categories.find((c) => c.id === t.categoryId)?.name ?? "Sin categoría";
-    for (const t of now) if (t.type === "expense") {
-      const row = byCategory.get(t.categoryId) ?? { name: nameOf(t), now: 0, before: 0 };
-      row.now += signed(t); byCategory.set(t.categoryId, row);
-    }
-    for (const t of before) if (t.type === "expense") {
-      const row = byCategory.get(t.categoryId) ?? { name: nameOf(t), now: 0, before: 0 };
-      row.before += signed(t); byCategory.set(t.categoryId, row);
-    }
-    const categories = [...byCategory.values()].filter((row) => row.now > 0 || row.before > 0).sort((a, b) => b.now - a.now || b.before - a.before);
+    const nameOf = (id: string) => ctx.categories.find((c) => c.id === id)?.name ?? "Sin categoría";
+    const add = (rows: DisplayTx[], key: "now" | "before") => {
+      for (const t of rows) if (t.type === "expense") for (const part of parts(t)) {
+        const row = byCategory.get(part.id) ?? { name: nameOf(part.id), now: 0, before: 0 };
+        row[key] += part.minor; byCategory.set(part.id, row);
+      }
+    };
+    add(now, "now"); add(before, "before");
+    // También la que sólo tuvo devoluciones (en negativo): sin ella, la tabla no suma su total.
+    const categories = [...byCategory.entries()].map(([id, row]) => ({ id, ...row })).filter((row) => row.now !== 0 || row.before !== 0).sort((a, b) => b.now - a.now || b.before - a.before);
     const largest = now.filter((t) => t.type === "expense" && !t.refund).sort((a, b) => b.amount - a.amount).slice(0, 5);
     const worth = netWorthView(ctx.doc, range.endDate < ctx.today ? range.endDate : ctx.today).find((row) => row.currency === ctx.cur);
-    return { range, previousKey, income, expense, fixed, categories, largest, worth, count: now.length, previousExpense: sum(before, "expense") };
+    return { range, running, previousEnd: windows.previous.endDate, previousKey, income, expense, fixed, categories, largest, worth, count: now.length, previousExpense: sum(before, "expense") };
   }, [ctx]);
 
   const m = (minor: number) => formatMoney(minor, ctx.cur);
   const diff = report.income - report.expense;
   const change = (now: number, before: number) => {
-    if (before === 0) return now === 0 ? "—" : "nuevo";
+    // Contra cero o contra una devolución no hay porcentaje que signifique algo.
+    if (before <= 0) return now === before ? "—" : before === 0 ? "nuevo" : "—";
     const delta = Math.round(((now - before) / before) * 100);
     return delta === 0 ? "igual" : `${delta > 0 ? "+" : "−"}${Math.abs(delta)} %`;
   };
@@ -67,8 +72,8 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
       </header>
 
       <dl className="month-report-figures">
-        <div><dt>Entró</dt><dd>{m(report.income)}</dd></div>
-        <div><dt>Salió</dt><dd>{m(report.expense)}</dd><small>{change(report.expense, report.previousExpense)} frente a {monthLabelLong(report.previousKey).split(" ")[0]}</small></div>
+        <div><dt>Ingresos</dt><dd>{m(report.income)}</dd></div>
+        <div><dt>Gastos</dt><dd>{m(report.expense)}</dd><small>{change(report.expense, report.previousExpense)} respecto {report.running ? `al ${dayMonthLabel(report.previousEnd)}` : `a ${monthLabelLong(report.previousKey).split(" ")[0]}`}</small></div>
         <div><dt>{FIGURES.diferencia.label}</dt><dd className={diff > 0 ? "is-in" : undefined}>{diff > 0 ? "+" : diff < 0 ? "−" : ""}{m(Math.abs(diff))}</dd></div>
         {report.worth && <div><dt>{FIGURES.patrimonioNeto.label}</dt><dd>{report.worth.label}</dd><small>al {dayMonthLabel(report.range.endDate < ctx.today ? report.range.endDate : ctx.today)}</small></div>}
       </dl>
@@ -80,14 +85,14 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
           ? <p className="month-report-empty">Sin gastos en este ciclo.</p>
           : (
             <table className="month-report-table">
-              <thead><tr><th scope="col">Categoría</th><th scope="col">Este ciclo</th><th scope="col">Parte</th><th scope="col">Ciclo anterior</th><th scope="col">Cambio</th></tr></thead>
+              <thead><tr><th scope="col">Categoría</th><th scope="col">Este ciclo</th><th scope="col">Parte</th><th scope="col">{report.running ? `Al ${dayMonthLabel(report.previousEnd)}` : "Ciclo anterior"}</th><th scope="col">Cambio</th></tr></thead>
               <tbody>
                 {report.categories.map((row) => (
-                  <tr key={row.name}>
+                  <tr key={row.id}>
                     <th scope="row">{row.name}</th>
-                    <td>{m(row.now)}</td>
-                    <td>{report.expense > 0 ? `${Math.round((row.now / report.expense) * 100)} %` : "—"}</td>
-                    <td>{m(row.before)}</td>
+                    <td>{row.now === 0 ? "—" : m(row.now)}</td>
+                    <td>{report.expense > 0 && row.now !== 0 ? `${Math.round((row.now / report.expense) * 100)} %` : "—"}</td>
+                    <td>{row.before === 0 ? "—" : m(row.before)}</td>
                     <td>{change(row.now, row.before)}</td>
                   </tr>
                 ))}
@@ -98,13 +103,13 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
       </section>
 
       {report.largest.length > 0 && (
-        <section className="month-report-section" aria-label="Los gastos más grandes">
-          <h3>Los gastos más grandes</h3>
+        <section className="month-report-section" aria-label="Gastos de mayor monto">
+          <h3>Gastos de mayor monto</h3>
           <table className="month-report-table is-list">
             <thead><tr><th scope="col">Fecha</th><th scope="col">Descripción</th><th scope="col">Categoría</th><th scope="col">Monto</th></tr></thead>
             <tbody>
               {report.largest.map((t) => (
-                <tr key={t.id}><td>{dayMonthLabel(t.date)}</td><th scope="row">{t.description}</th><td>{t.categoryName ?? ctx.categories.find((c) => c.id === t.categoryId)?.name ?? "—"}</td><td>{m(toMinor(t.amount))}</td></tr>
+                <tr key={t.id}><td>{dayMonthLabel(t.date)}</td><th scope="row">{t.description}</th><td>{t.splits?.length ? "Repartido" : t.categoryName ?? ctx.categories.find((c) => c.id === t.categoryId)?.name ?? "—"}</td><td>{m(toMinor(t.amount))}</td></tr>
               ))}
             </tbody>
           </table>

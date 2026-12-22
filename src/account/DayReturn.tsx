@@ -1,0 +1,115 @@
+/* Lo que se lee antes de volver a un día anterior: cuánto vuelve, cuánto se
+ * quita y cuánto cambia, y debajo cada movimiento por su nombre. Vive aparte
+ * de la hoja para poder dibujarse también en el respaldo en archivo. */
+import { useMemo, useState } from "react";
+import { dayMonthMaybeYear } from "../data/format";
+import type { Movement, ProfileDocument } from "../data/model";
+import { formatMoney } from "../data/money";
+import { ledgerCurrency } from "../data/selectors";
+import { dayChanges, sinCambios } from "../state/dayChanges";
+import { displayCategoriesForReading, displayTransactions } from "../state/display";
+import { IconTransfer } from "../visual-kit/icons";
+
+/** Filas a la vista por grupo; con un borrado de miles, el resto se pide. */
+const FILAS = 4;
+const TANDA = 30;
+const MENOS = "\u2212";
+
+const lector = (doc: ProfileDocument) => {
+  const filas = new Map(displayTransactions(doc).map((tx) => [tx.id, tx]));
+  const categorias = new Map(displayCategoriesForReading(doc).map((c) => [c.id, c]));
+  return (m: Movement) => {
+    const tx = filas.get(m.id);
+    const categoria = tx ? categorias.get(tx.categoryId) : undefined;
+    const moneda = tx?.currency ?? (m.kind === "transfer" ? ledgerCurrency(doc, m.from) : undefined) ?? "PEN";
+    const signo = !tx ? "" : tx.type === "income" || tx.refund ? "+" : MENOS;
+    return {
+      nombre: tx?.description ?? m.note ?? "Entre tus cuentas",
+      emoji: categoria?.emoji ?? tx?.householdEmoji,
+      Icono: categoria?.icon ?? IconTransfer,
+      monto: `${signo}${formatMoney(m.amountMinor, moneda)}`
+    };
+  };
+};
+
+interface Fila { id: string; nombre: string; detalle: string; emoji?: string; Icono: typeof IconTransfer; monto: string; quitada?: boolean }
+
+function Grupo({ titulo, filas }: { titulo: string; filas: Fila[] }) {
+  const [visibles, setVisibles] = useState(FILAS);
+  if (!filas.length) return null;
+  const quedan = filas.length - visibles;
+  return (
+    <section className="day-group">
+      <h3>{titulo} <span>{filas.length.toLocaleString("es-PE")}</span></h3>
+      <ul>
+        {filas.slice(0, visibles).map(({ id, nombre, detalle, emoji, Icono, monto, quitada }) => (
+          <li key={id} className={quitada ? "is-out" : undefined}>
+            <span className="day-group-icon" aria-hidden="true">{emoji ?? <Icono />}</span>
+            <span className="day-group-copy"><strong>{nombre}</strong><small>{detalle}</small></span>
+            <span className="day-group-amount">{monto}</span>
+          </li>
+        ))}
+      </ul>
+      {quedan > 0 && <button className="button-secondary" type="button" onClick={() => setVisibles((n) => n + TANDA)}>{quedan === 1 ? "Ver 1 más" : `Ver ${Math.min(quedan, TANDA)} más`}</button>}
+    </section>
+  );
+}
+
+const enLista = (partes: string[]) => partes.length < 2 ? partes.join("") : `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}`;
+
+export function DayReturn({ ahora, antes, shared = false, accion, onAccion }: {
+  ahora: ProfileDocument;
+  antes: ProfileDocument;
+  shared?: boolean;
+  /** El botón que lo hace. Sin él, sólo se lee (el respaldo trae los suyos). */
+  accion?: string;
+  onAccion?: () => void;
+}) {
+  const cambios = useMemo(() => dayChanges(ahora, antes), [ahora, antes]);
+  const grupos = useMemo(() => {
+    const deAntes = lector(antes);
+    const deAhora = lector(ahora);
+    const fila = (leer: ReturnType<typeof lector>, m: Movement): Fila => ({ id: m.id, detalle: dayMonthMaybeYear(m.date), ...leer(m) });
+    return {
+      vuelven: cambios.vuelven.map((m) => fila(deAntes, m)),
+      seQuitan: cambios.seQuitan.map((m) => ({ ...fila(deAhora, m), quitada: true })),
+      cambian: cambios.cambian.map(({ antes: previo, ahora: actual }) => {
+        const f = fila(deAntes, previo);
+        const hoy = deAhora(actual);
+        const detalle = hoy.monto !== f.monto ? `Ahora dice ${hoy.monto}`
+          : hoy.nombre !== f.nombre ? `Ahora se llama "${hoy.nombre}"`
+          : previo.date !== actual.date ? `Ahora está el ${dayMonthMaybeYear(actual.date)}`
+          : `${f.detalle}, con otros datos`;
+        return { ...f, detalle };
+      })
+    };
+  }, [cambios, ahora, antes]);
+
+  if (sinCambios(cambios)) return (
+    <div className="day-return">
+      <p className="day-return-same"><strong>Está igual que ahora</strong><span>Sin cambios que recuperar.</span></p>
+    </div>
+  );
+  /* Tres ceros no dicen nada: si sólo cambia lo demás, se dice con palabras. */
+  const hayMovimientos = cambios.vuelven.length + cambios.seQuitan.length + cambios.cambian.length > 0;
+  return (
+    <div className="day-return">
+      {hayMovimientos && <dl className="day-return-figures">
+        <div><dt>Vuelven</dt><dd>{cambios.vuelven.length.toLocaleString("es-PE")}</dd></div>
+        <div><dt>Se quitan</dt><dd>{cambios.seQuitan.length.toLocaleString("es-PE")}</dd></div>
+        <div><dt>Cambian</dt><dd>{cambios.cambian.length.toLocaleString("es-PE")}</dd></div>
+      </dl>}
+      {(cambios.otros.length > 0 || shared) && (
+        <p className="day-return-note">
+          {cambios.otros.length > 0 && `${hayMovimientos ? "Además de los movimientos" : "Los movimientos están igual. Cambia lo demás"}: ${enLista(cambios.otros)}.`}
+          {cambios.otros.length > 0 && shared && " "}
+          {shared && "El cambio llega a quienes comparten la casa."}
+        </p>
+      )}
+      {accion && <button className="button-primary day-return-action" type="button" onClick={onAccion}>{accion}</button>}
+      <Grupo titulo="Vuelven" filas={grupos.vuelven} />
+      <Grupo titulo="Se quitan" filas={grupos.seQuitan} />
+      <Grupo titulo="Cambian" filas={grupos.cambian} />
+    </div>
+  );
+}

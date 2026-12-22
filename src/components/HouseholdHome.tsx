@@ -205,8 +205,8 @@ export function HouseholdSummary(props: HouseholdSummaryProps) {
           {props.coverage && !props.close && (
             <p className={`household-coverage ${props.coverage.covered ? "" : "tone-bad"}`.trim()}>
               {props.coverage.covered
-                ? `Queda por pagar ${m(props.coverage.owedMinor)} y la cuenta común tiene ${m(props.coverage.availableMinor)}: alcanza.`
-                : `Queda por pagar ${m(props.coverage.owedMinor)} y la cuenta común tiene ${m(props.coverage.availableMinor)}: no alcanza.`}
+                ? `Queda por pagar ${m(props.coverage.owedMinor)} y la cuenta común dispone de ${m(props.coverage.availableMinor)}: alcanza.`
+                : `Queda por pagar ${m(props.coverage.owedMinor)} y la cuenta común dispone de ${m(props.coverage.availableMinor)}: no alcanza.`}
             </p>
           )}
           {props.unassignedMinor > 0 && (
@@ -356,7 +356,7 @@ function PostDue({ due, currency, onDone }: { due: HouseholdDueRow; currency: st
           Sin esto el aviso de atraso no tiene salida que no sea inventar un gasto. */}
       <p className="detail-note">
         ¿No tocaba o se pagó por fuera?{" "}
-        <button type="button" className="text-button" onClick={() => {
+        <button type="button" className="button-secondary" onClick={() => {
           if (!store.skipRecurrence({ ruleId: due.id, date: due.dueOn })) { setError(store.getSnapshot().notice?.message ?? "No se pudo omitir esa fecha."); return; }
           onDone();
         }}>Omitir esta fecha</button>

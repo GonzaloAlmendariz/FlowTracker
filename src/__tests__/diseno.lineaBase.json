@@ -8,16 +8,16 @@
     "hex": 0
   },
   "08-inicio-y-pasadas.css": {
-    "letra": 10,
-    "hex": 3
+    "letra": 6,
+    "hex": 2
   },
   "09-casa.css": {
     "letra": 8,
-    "hex": 4
+    "hex": 3
   },
   "10-rediseno-2026-09-26.css": {
-    "letra": 40,
-    "hex": 2
+    "letra": 38,
+    "hex": 1
   },
   "11-vidrio.css": {
     "letra": 4,
@@ -28,11 +28,11 @@
     "hex": 8
   },
   "13-plan-2027.css": {
-    "letra": 36,
+    "letra": 31,
     "hex": 8
   },
   "15-registro-corto.css": {
-    "letra": 3,
+    "letra": 1,
     "hex": 0
   },
   "16-microinteracciones.css": {
@@ -40,7 +40,7 @@
     "hex": 1
   },
   "17-por-resolver.css": {
-    "letra": 21,
+    "letra": 18,
     "hex": 7
   },
   "18-lecturas.css": {
@@ -56,7 +56,7 @@
     "hex": 3
   },
   "22-recorrido.css": {
-    "letra": 6,
+    "letra": 5,
     "hex": 1
   }
 }

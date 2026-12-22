@@ -351,7 +351,7 @@ try {
   const dialogo = page.getByRole("dialog");
   await dialogo.getByPlaceholder("Ej. mercado semanal").fill("Comida de la gata");
   await dialogo.getByLabel("Monto en soles").fill("42.50");
-  await dialogo.getByRole("button", { name: "+ Nueva categoría" }).click();
+  await dialogo.getByRole("button", { name: "Nueva categoría", exact: true }).click();
   await dialogo.getByLabel("Nombre de la categoría nueva").fill("Mascota");
   await dialogo.getByRole("button", { name: "Crear", exact: true }).click();
   await page.waitForTimeout(300);
@@ -1176,7 +1176,7 @@ try {
   await repartoDialog.getByLabel("Monto en soles").fill("300");
   // Un gasto nuevo ya no trae categoría puesta (2026-12-12): la primera fila del reparto nace con la elegida.
   await repartoDialog.locator(".subcategory-grid [role='radio']").first().click();
-  await repartoDialog.getByRole("button", { name: "Repartirlo" }).click();
+  await repartoDialog.getByRole("button", { name: "Dividir monto" }).click();
   await page.waitForTimeout(250);
   const opcionesReparto = await repartoDialog.getByRole("combobox", { name: /Categoría del reparto/ }).count();
   await repartoDialog.getByLabel("Monto del reparto 1").fill("210");
@@ -1544,17 +1544,18 @@ try {
     const filas = [...document.querySelectorAll(".cost-row")];
     return {
       filas: filas.length,
-      conRotulo: filas.filter((f) => /Deuda sujeta a intereses|saldo por revolver/i.test(f.querySelector(".task-row-name small, .cost-balance")?.innerText ?? "")).length,
+      // El rótulo va una vez sobre la lista, no en cada fila.
+      rotulos: [...document.querySelectorAll(".cost-list-note")].filter((n) => /Lo que debes hasta tu próximo estado/i.test(n.innerText)).length,
       instrucciones: document.querySelectorAll(".cost-where-to-declare").length,
       sueltas: filas.filter((f) => /Agrega la TEA/i.test(f.innerText)).length
     };
   });
   record("credit-cost-figure-says-what-it-is",
-    costo.filas > 0 && costo.conRotulo === costo.filas && costo.sueltas === 0 && costo.instrucciones <= 1,
+    costo.filas > 0 && costo.rotulos === 1 && costo.sueltas === 0 && costo.instrucciones <= 1,
     costo);
 
-  /* Y toda fila con TASA declara su pago mínimo, aunque sea para decir que
-     no está. Sin él, la línea más útil de la fila —«pagando solo el
+  /* Y toda fila con TASA declara su pago mínimo: el del banco o, desde el PR 56,
+     uno estimado; ya nunca «Sin declarar». Sin él, la línea más útil de la fila —«pagando solo el
      mínimo»— desaparecía en silencio y nadie sabía qué faltaba para
      recuperarla, mientras la fila de arriba sí sabía decir «Tasa · Sin
      declarar». Se siembra una tarjeta CON tasa y SIN mínimo. */
@@ -1588,7 +1589,7 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("credit-cost-row-declares-its-minimum-payment",
-    sinMinimo.conTasa > 0 && sinMinimo.declaranMinimo === sinMinimo.conTasa && sinMinimo.loDicenAusente === sinMinimo.conTasa,
+    sinMinimo.conTasa > 0 && sinMinimo.declaranMinimo === sinMinimo.conTasa && sinMinimo.loDicenAusente === 0,
     sinMinimo);
 
   await page.goto(`${baseUrl}/#metas`, { waitUntil: "networkidle" });
@@ -1716,8 +1717,8 @@ try {
   const commitments = await page.evaluate(() => ({
     freeBadges: [...document.querySelectorAll(".plan-list .task-row-meta > span")].map((node) => node.textContent?.trim()).filter((t) => /sin intereses/i.test(t ?? "")).map(() => "Sin intereses"),
     planRows: document.querySelectorAll(".plan-list .progress-row").length,
-    monthRows: document.querySelectorAll(".commitments-panel .sr-only table tbody tr").length,
-    committedKpi: document.querySelector(".task-block .task-block-value")?.textContent?.trim() ?? ""
+    monthRows: document.querySelectorAll(".commitments-panel .deuda-meses-barras > li").length,
+    committedKpi: document.querySelector(".commitments-view .task-block-value")?.textContent?.trim() ?? ""
   }));
   /* Y la lavadora declarada al abrir la tarjeta tiene que estar AQUÍ también.
      Estaba en el resumen de la tarjeta y esta pantalla decía «sin cuotas
@@ -1806,6 +1807,7 @@ try {
   record("recurring-rule-visible-kpis", forecastWithRule.some((text) => /Gastos fijos al mes|Gastos fijos registrados|Reglas activas/.test(text)), forecastWithRule.slice(0, 3));
 
   await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /^Editar Regla automatizada/ }).click();
   await page.getByRole("button", { name: "Retirar Regla automatizada" }).click();
   await page.getByRole("button", { name: "Retirar", exact: true }).click();
   await page.waitForTimeout(150);
@@ -2031,7 +2033,7 @@ try {
   );
 
   await page.getByLabel("Seleccionar respaldo JSON").setInputFiles({ name: "respaldo-invalido.json", mimeType: "application/json", buffer: Buffer.from("{esto no es json") });
-  const importAlert = page.getByRole("alert").filter({ hasText: "El archivo no contiene JSON válido" });
+  const importAlert = page.getByRole("alert").filter({ hasText: "No se pudo leer el archivo" });
   await importAlert.waitFor();
   record("backup-import-error", await importAlert.count() === 1, "El JSON inválido produce un error recuperable y nombrado.");
   await page.getByRole("button", { name: "Cerrar aviso" }).click();
@@ -2080,9 +2082,9 @@ try {
   const originalProfileState = await readActive();
   const originalProfileName = originalProfileState.registry.profiles.find((profile) => profile.id === originalProfileState.registry.activeProfileId)?.name;
   await page.locator("#profile-hub-trigger").click();
-  await page.getByRole("heading", { name: "Selecciona un perfil" }).waitFor();
-  record("profile-hub-selection-only", await page.locator(".profile-hub form").count() === 0 && await page.getByRole("button", { name: /Crear/ }).count() === 0,
-    "The account gate contains only centered profile choices.");
+  await page.locator(".perfil-menu").waitFor();
+  record("profile-hub-selection-only", await page.locator(".perfil-menu form").count() === 0 && await page.getByRole("button", { name: /Crear/ }).count() === 0,
+    "The profile menu contains only profile choices.");
   await page.keyboard.press("Escape");
   await page.goto(`${baseUrl}/#settings/perfiles`, { waitUntil: "networkidle" });
   /* Perfiles vive en su panel y crea en una hoja «Nuevo perfil». La casa nace
@@ -2132,13 +2134,16 @@ try {
   { account: sharedAccount, fixedHolders, miembros });
 
   await page.reload({ waitUntil: "networkidle" });
-  const activeSpace = page.locator('.profile-hub-account[aria-current="true"]');
+  record("opens-in-last-profile", await page.locator(".profile-hub").count() === 0,
+    "Con varios perfiles la app abre en el último, sin preguntar cuál.");
+  await page.locator("#profile-hub-trigger").click();
+  const activeSpace = page.locator('.perfil-menu .perfil-fila[aria-current="true"]');
   await activeSpace.waitFor();
-  record("profile-hub-multi-profile-entry", await activeSpace.evaluate((node) => node === document.activeElement) && await page.locator(".profile-hub-account").count() === 3,
-    "A reload with more than one local space opens the selector and focuses the active choice.");
+  record("profile-hub-multi-profile-entry", await activeSpace.evaluate((node) => node === document.activeElement) && await page.locator(".perfil-menu .perfil-fila").count() === 3,
+    "The avatar trigger opens the selector with every local space and focuses the active choice.");
   // Por su nombre accesible: «Personal» es también el TIPO que muestra otro espacio.
   await page.getByRole("button", { name: new RegExp(`^Abrir ${originalProfileName}\\.`) }).click();
-  await page.waitForFunction(() => !document.querySelector(".profile-hub"));
+  await page.waitForFunction(() => !document.querySelector(".perfil-menu"));
   const restoredProfileState = await readActive();
   record("profile-hub-select-existing", restoredProfileState.registry.profiles.find((profile) => profile.id === restoredProfileState.registry.activeProfileId)?.name === originalProfileName,
     { active: restoredProfileState.registry.activeProfileId, originalProfileName });
@@ -2146,7 +2151,7 @@ try {
   const reopenedProfileTrigger = page.locator("#profile-hub-trigger");
   await reopenedProfileTrigger.click();
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector(".profile-hub"));
+  await page.waitForFunction(() => !document.querySelector(".perfil-menu"));
   // Waited for, not sampled. The app restores focus on the animation frame AFTER the
   // hub unmounts, so checking the instant the element disappears was a coin flip: this
   // check failed 2 runs in 3 while the behaviour was correct (measured 40/40 in the
@@ -2222,7 +2227,7 @@ try {
   // Perfil personal (2026-09-26): Plan › Próximos, Ajustes › Moneda y Ajustes › Categorías.
   await page.goto(`${baseUrl}/#plan/proximos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
-  const proximos = await page.evaluate(() => ({ filas: document.querySelectorAll(".plan-month-row").length, sinSueldo: /Sin sueldo fijo/.test(document.querySelector(".main-content")?.innerText ?? "") }));
+  const proximos = await page.evaluate(() => ({ filas: document.querySelectorAll(".plan-month-row").length, sinSueldo: /Falta tu sueldo/.test(document.querySelector(".main-content")?.innerText ?? "") }));
   record("plan-upcoming-renders", proximos.filas > 0 || proximos.sinSueldo, proximos);
 
   const tasaGuardada = () => page.evaluate(() => {

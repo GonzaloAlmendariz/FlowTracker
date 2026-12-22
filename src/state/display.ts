@@ -4,12 +4,14 @@
 // income/expense views (Phase C surfaces them in Crédito/Cuentas/Ahorros). Amounts
 // are shown in major units (display only); the store keeps integer-minor truth.
 
+import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
+import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, Movement, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
 import { normalizeTags } from "../data/model";
-import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, statementCloseOf, totals as totalsSelector } from "../data/selectors";
+import { houseOf } from "../data/ownership";
+import { cardCloseOf, cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthKeyOf, financialMonthToDate, todayISO } from "../data/dates";
-import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
+import { errorDeMonto, formatMoney, parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
 import type { MovementInput } from "../data/validate";
 
 const CUR = "PEN";
@@ -183,18 +185,66 @@ const toDisplayCategoryGroup = (group: CategoryGroup): DisplayCategoryGroup => (
 });
 
 // Income sources first, then expense categories (both as DisplayCategory).
-export const displayCategories = (doc: ProfileDocument): DisplayCategory[] => [
-  ...doc.incomeSources.filter(liveVisible).map(sourceToDisplayCategory),
-  ...doc.categories
-    .filter(liveVisible)
-    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-    .map(toDisplayCategory)
+/* `editando`: las categorías (o la fuente) que ya usa el movimiento que se
+   corrige. Entran aunque estén archivadas, marcadas, igual que su cuenta (U1).
+   Sin ellas, corregir el monto de un ingreso con la fuente archivada lo pasaba
+   en silencio a la primera fuente de la lista, y un gasto con la categoría
+   archivada no se podía guardar sin cambiarla. */
+export const displayCategories = (doc: ProfileDocument, editando: readonly string[] = []): DisplayCategory[] => {
+  const entra = <T extends { id: string; deletedAt?: number; archived?: boolean }>(r: T) => liveVisible(r) || (r.deletedAt == null && editando.includes(r.id));
+  const marcada = <T extends { archived?: boolean }>(r: T, vista: DisplayCategory): DisplayCategory => r.archived ? { ...vista, name: `${vista.name} (archivada)` } : vista;
+  return [
+    ...doc.incomeSources.filter(entra).map((s) => marcada(s, sourceToDisplayCategory(s))),
+    ...doc.categories
+      .filter(entra)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      .map((c) => marcada(c, toDisplayCategory(c)))
+  ];
+};
+
+/** Las categorías que un movimiento ya usa: la suya y las de su reparto. */
+export const categoriasQueUsa = (tx: Pick<DisplayTx, "categoryId" | "splits"> | null | undefined): string[] =>
+  tx ? [tx.categoryId, ...(tx.splits ?? []).map((split) => split.categoryId)].filter(Boolean) : [];
+
+/* La descripción que la persona escribió, o nada. Sin descripción, el gasto se
+   llama como su categoría, pero ese nombre no es una nota: guardarlo como nota
+   dejaba «Comida» escrito para siempre en un gasto que después pasaba a Taxi. */
+export const notaPropia = (note: string | undefined, categoryName: string | undefined): string => {
+  const propia = note?.trim() ?? "";
+  return categoryName && propia.localeCompare(categoryName.trim(), "es", { sensitivity: "base" }) === 0 ? "" : propia;
+};
+
+/** Para LEER lo ya registrado: también las retiradas. Un gasto de una categoría
+ *  archivada salía como «Otros» o «Categoría» en Análisis. */
+/** Lo que pones para la casa es azul de vivienda, pero más hondo: con el mismo
+ *  tono, «Vivienda» y «Para la casa» eran un solo tramo en la barra. */
+export const HOUSE_SPEND_COLOR = "var(--cat-casa, var(--color-data-housing))";
+
+export const displayCategoriesForReading = (doc: ProfileDocument): DisplayCategory[] => [
+  ...doc.incomeSources.map(sourceToDisplayCategory),
+  ...doc.categories.map((category) => category.id === HOUSE_SPEND_CATEGORY_ID ? { ...toDisplayCategory(category), color: HOUSE_SPEND_COLOR } : toDisplayCategory(category))
 ];
 
 export const displayCategoryGroups = (doc: ProfileDocument): DisplayCategoryGroup[] => doc.categoryGroups
   .filter(liveVisible)
   .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
   .map(toDisplayCategoryGroup);
+
+/* Del más nuevo al más viejo, también DENTRO del día. Sólo se miraba la fecha,
+ * y el mismo día quedaba en el orden en que cada libro lo guardó: tras unir dos
+ * aparatos, el café de la mañana salía encima de la cena. Manda la hora anotada;
+ * sin ella, la de registro si se anotó ese mismo día; al final, lo registrado
+ * último va primero. */
+const newestFirst = (movements: readonly Movement[]): Movement[] => movements
+  .filter((m) => m.deletedAt == null)
+  .map((m) => {
+    if (m.time) return { m, key: `${m.date}T${m.time}` };
+    // Lima va siempre cinco horas detrás de UTC; con miles de filas, un formateador por fila pesa.
+    const noted = Number.isFinite(m.createdAt) ? new Date(m.createdAt - 5 * 3_600_000).toISOString().slice(0, 16) : "";
+    return { m, key: noted.startsWith(m.date) ? noted : `${m.date}T` };
+  })
+  .sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : (b.m.createdAt || 0) - (a.m.createdAt || 0)))
+  .map(({ m }) => m);
 
 export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
   const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
@@ -203,21 +253,40 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
   const cardName = new Map(doc.creditCards.map((c) => [c.id, c.name]));
   const recurringRule = new Map(doc.recurringRules.filter((rule) => rule.deletedAt == null).map((rule) => [rule.id, rule]));
   const out: DisplayTx[] = [];
-  for (const m of doc.movements) {
-    if (m.deletedAt != null) continue;
+  for (const m of newestFirst(doc.movements)) {
     if (m.kind === "transfer") {
       // Only the legs that ARE a house expense somebody paid. An ordinary transfer
       // between his own accounts is plumbing and stays out of the list, as before.
       /* Y el ABONO a la casa: sale de tu cuenta hacia el libro compartido y se
          cuenta como gasto tuyo (2026-09-26), así que tiene que verse aquí. */
       const abono = !m.forHousehold && m.from.kind === "account" && m.from.profileId == null
-        && m.to.profileId != null && m.to.profileId !== doc.profileId;
+        && m.to.profileId != null && m.to.profileId !== doc.profileId
+        /* En el libro de la CASA la otra punta es una persona: devolverle lo que
+           adelantó no es otro gasto. Salía como «Abono a la casa» y se sumaba
+           encima del gasto que ya estaba en la lista. */
+        && m.to.id !== m.to.profileId;
+      /* Y lo que la casa te DEVOLVIÓ: entra a tu cuenta y baja lo que pusiste.
+         No estaba en ninguna lista, así que Movimientos decía un gasto mayor
+         que Análisis y la plata aparecía en la cuenta sin explicación. En el
+         libro de la casa la otra punta es una persona (`id` = su perfil) y eso
+         es un aporte: no entra aquí. */
+      const devuelto = !m.forHousehold && m.to.kind === "account" && (m.to.profileId == null || m.to.profileId === doc.profileId)
+        && m.from.profileId != null && m.from.profileId !== doc.profileId && m.from.id !== m.from.profileId;
+      if (devuelto) {
+        const movementCur = ledgerCurrency(doc, m.to) ?? CUR;
+        out.push({
+          id: m.id, description: m.note ?? "La casa te devolvió", amount: toMajor(m.amountToMinor ?? m.amountMinor, movementCur), currency: movementCur,
+          type: "household", refund: true, categoryId: "", date: m.date, note: m.note, accountId: m.to.id,
+          paymentLabel: accName.get(m.to.id), householdLabel: "Devolución", householdEmoji: "🏦"
+        });
+        continue;
+      }
       if (!m.forHousehold && !abono) continue;
       if (abono || !m.forHousehold) {
         const movementCur = ledgerCurrency(doc, m.from) ?? CUR;
         out.push({
           id: m.id, description: m.note ?? "Abono a la casa", amount: toMajor(m.amountMinor, movementCur), currency: movementCur,
-          type: "household", categoryId: "", date: m.date, note: m.note,
+          type: "household", categoryId: "", date: m.date, note: m.note, accountId: m.from.id,
           paymentLabel: accName.get(m.from.id), householdLabel: "Abono", householdEmoji: "🏦"
         });
         continue;
@@ -232,6 +301,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
         categoryId: "",
         date: m.date,
         note: m.note,
+        accountId: m.from.kind === "account" ? m.from.id : undefined,
         paymentLabel: m.from.kind === "account" ? accName.get(m.from.id) : undefined,
         householdLabel: m.forHousehold.categoryLabel,
         householdEmoji: m.forHousehold.categoryEmoji,
@@ -241,7 +311,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
     }
     if (m.kind === "income") {
       const movementCur = movementCurrency(doc, m) ?? CUR;
-      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, categoryName: srcName.get(m.sourceId), date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(m.paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, incomeKind: m.incomeKind, extraordinary: m.extraordinary, tags: m.tags?.length ? m.tags : undefined });
+      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, categoryName: srcName.get(m.sourceId), date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(m.paymentMedium), instrumentId: instrumentOf(doc, m)?.id ?? m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, incomeKind: m.incomeKind, extraordinary: m.extraordinary, tags: m.tags?.length ? m.tags : undefined });
     } else {
       const movementCur = movementCurrency(doc, m) ?? CUR;
       /* En la casa, lo que pagó alguien de su bolsillo sale de la caja —un
@@ -249,7 +319,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
          con QUÉ pagó (su Visa, su Plin) y la lista pone QUIÉN. */
       const paymentLabel = m.paidWith?.label ?? (m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta");
       const paymentMedium = m.paymentMethod === "debit" ? m.paymentMedium : undefined;
-      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, categoryName: catName.get(m.categoryId), date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, refund: Boolean(m.refundOf), refundOf: m.refundOf, reimbursable: m.reimbursable, owedBy: m.owedBy, splits: m.splits?.length ? m.splits.map((x) => ({ categoryId: x.categoryId, amountMinor: x.amountMinor })) : undefined, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined,
+      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, categoryName: catName.get(m.categoryId), date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(paymentMedium), instrumentId: instrumentOf(doc, m)?.id ?? m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, refund: Boolean(m.refundOf), refundOf: m.refundOf, reimbursable: m.reimbursable, owedBy: m.owedBy, splits: m.splits?.length ? m.splits.map((x) => ({ categoryId: x.categoryId, amountMinor: x.amountMinor })) : undefined, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined,
         /* Un adelanto con TARJETA es un gasto de este libro, no una transferencia,
          * así que no lleva `type: "household"` — y sin esta etiqueta la fila
          * mostraba la categoría de respaldo «Para la casa» donde el dato dice
@@ -260,7 +330,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
         houseAdvance: Boolean(m.advanceFor && m.linkId && !m.installments) || undefined });
     }
   }
-  return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  return out;
 };
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -453,14 +523,25 @@ export interface MovementForm {
  * repartían y la fila ya lo dice desde `f20867c`, pero NADIE podía crear uno:
  * llegaban sólo por la demo y por el importador de extractos. Una función con
  * datos, con lectura y sin puerta de entrada. */
+/* Un reparto a medias se dice, no se descarta. Antes una fila sin categoría o
+ * sin monto se ignoraba y, si quedaba una sola, el gasto entero iba a su
+ * categoría sin avisar: lo repartido a mano se perdía. Y la última parte no
+ * hace falta calcularla: la única fila sin monto se lleva lo que resta. */
 const buildCategorySplits = (form: MovementForm, amountMinor: Minor, currency: string): CategorySplit[] | { error: string } | undefined => {
-  const rows = (form.categorySplits ?? []).filter((row) => row.categoryId && row.amount.trim());
-  if (rows.length < 2) return undefined;
+  const rows = (form.categorySplits ?? []).filter((row) => row.categoryId || row.amount.trim());
+  const sinMonto = rows.filter((row) => !row.amount.trim());
+  // Abierto y sin llenar (una fila con la categoría del gasto, ningún monto): no hay reparto.
+  if (rows.length < 2 && sinMonto.length === rows.length) return undefined;
+  if (rows.length < 2) return { error: "Al reparto le falta la otra categoría: elígela, o quita el reparto." };
+  if (rows.some((row) => !row.categoryId)) return { error: "Elige la categoría de cada parte del reparto." };
+  if (sinMonto.length > 1) return { error: "Escribe cuánto va a cada categoría del reparto." };
   const splits: CategorySplit[] = [];
+  const escrito = rows.reduce((sum, row) => sum + (row.amount.trim() ? parseMoneyToMinor(row.amount, currency) ?? 0 : 0), 0);
   let declared = 0;
   for (const row of rows) {
-    const minor = parseMoneyToMinor(row.amount, currency);
-    if (minor == null || minor <= 0) return { error: "Revisa los montos del reparto entre categorías." };
+    const minor = row.amount.trim() ? parseMoneyToMinor(row.amount, currency) : amountMinor - escrito;
+    if (minor == null || (minor <= 0 && row.amount.trim())) return { error: "Revisa los montos del reparto entre categorías." };
+    if (minor <= 0) return { error: "Las otras partes ya suman el total: a una categoría del reparto no le queda monto." };
     splits.push({ categoryId: row.categoryId, amountMinor: minor });
     declared += minor;
   }
@@ -511,19 +592,21 @@ export const installmentPlanOf = (
   return {
     count: form.installmentCount,
     // The plan starts billing in the statement that first charges this purchase.
-    startMonth: (card ? statementCloseOf(form.date, card.closingDay) : form.date).slice(0, 7),
+    startMonth: (card ? cardCloseOf(card, form.date) : form.date).slice(0, 7),
     interestMinor: interestMinor > 0 ? interestMinor : undefined
   };
 };
 
 // Build a store MovementInput from the dialog form. Expenses can be debit (from an
 // account) or credit (raising a card's debt); income lands in the chosen account.
-export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): MovementInput | { error: string } => {
+/** `editingId`: el movimiento que se corrige, si no es uno nuevo. */
+export const buildMovementInput = (form: MovementForm, doc: ProfileDocument, editingId?: string): MovementInput | { error: string } => {
   const selectedCurrency = form.type === "expense" && form.paymentMethod === "credit"
     ? form.cardCurrency ?? doc.creditCards.find((card) => card.id === form.cardId)?.currency
     : doc.accounts.find((account) => account.id === form.accountId)?.currency;
-  const amountMinor = parseMoneyToMinor(form.amount, selectedCurrency ?? CUR);
-  if (amountMinor == null || amountMinor <= 0) return { error: "Ingresa un monto mayor que cero." };
+  const montoMalo = errorDeMonto(form.amount, selectedCurrency ?? CUR);
+  if (montoMalo) return { error: montoMalo };
+  const amountMinor = parseMoneyToMinor(form.amount, selectedCurrency ?? CUR)!;
   const note = form.description.trim() || undefined;
   const time = form.time || undefined;
   const parsedTags = normalizeTags(form.tags);
@@ -538,7 +621,14 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
     const card = doc.creditCards.find((candidate) => candidate.id === form.cardId);
     const planned = installmentPlanOf(form, card, selectedCurrency ?? CUR);
     if (planned && "error" in planned) return planned;
-    const installments = planned;
+    /* El mes en que empezó a cobrarse un plan de cuotas es del banco: este
+     * formulario no lo pregunta y lo calculaba con el día de cierre de HOY.
+     * Corregir la nota de una compra la corría de estado de cuenta. Sólo se
+     * recalcula si cambia la compra: otra fecha u otra tarjeta. El store no lo
+     * decide, porque otra pantalla sí deja elegir ese mes. */
+    const before = editingId ? doc.movements.find((candidate) => candidate.id === editingId) : undefined;
+    const samePurchase = before?.kind === "expense" && before.installments && before.date === form.date && before.cardId === form.cardId;
+    const installments = planned && samePurchase ? { ...planned, startMonth: before.installments!.startMonth } : planned;
     const creditSplit = buildSplit(form, amountMinor, selectedCurrency ?? CUR);
     if (creditSplit && "error" in creditSplit) return creditSplit;
     const creditCategories = buildCategorySplits(form, amountMinor, selectedCurrency ?? CUR);
@@ -604,7 +694,7 @@ export interface OwnHousehold { id: string; name: string; members: { id: string;
 export const householdOf = (registry: Registry): OwnHousehold | undefined => {
   const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
   if (active?.kind !== "personal") return undefined;
-  const shared = registry.profiles.find((profile) => profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(active.id));
+  const shared = houseOf(registry, active.id);
   if (!shared) return undefined;
   return {
     id: shared.id,
@@ -659,9 +749,35 @@ let siguienteFila = 0;
 export interface FilaDeReparto { key: string; categoryId: string; amount: string }
 export const filaDeReparto = (categoryId: string, amount: string): FilaDeReparto => ({ key: `reparto-${siguienteFila++}`, categoryId, amount });
 
+/* Lo que falta por repartir, en vivo: el error más común del reparto es que no
+   sume el total, y sin esto sólo se descubre al guardar. Con una sola parte sin
+   monto, dice que se lleva el resto (lo mismo que hace `buildCategorySplits`). */
+export const restoDelReparto = (rows: readonly { categoryId: string; amount: string }[], amount: string, currency: string, nameOf: (categoryId: string) => string | undefined): string => {
+  if (rows.length === 0) return "";
+  const total = parseMoneyToMinor(amount, currency) ?? 0;
+  const resto = total - rows.reduce((sum, row) => sum + (row.amount.trim() ? parseMoneyToMinor(row.amount, currency) ?? 0 : 0), 0);
+  if (resto === 0) return "Cuadra con el total";
+  if (resto < 0) return `Excedido en ${formatMoney(-resto, currency)}`;
+  const vacias = rows.filter((row) => row.categoryId && !row.amount.trim());
+  const nombre = vacias.length === 1 && rows.length > 1 ? nameOf(vacias[0]!.categoryId) : undefined;
+  return nombre ? `Resto en ${nombre}: ${formatMoney(resto, currency)}` : `Por asignar: ${formatMoney(resto, currency)}`;
+};
+
 /* U8.9: si el diálogo tiene algo escrito que cerrar perdería. Un movimiento
-   nuevo, con descripción o monto; una edición, si cambió alguno de los dos. */
+   nuevo, con descripción o monto; una edición, si cambió alguno de los dos.
+   Al editar, el diálogo mira el formulario entero (categoría, fecha, cuenta…). */
 export const hayAlgoEscrito = (inicial: { description?: string; amount?: number } | null | undefined, actual: { description: string; amount: string }): boolean => {
   if (!inicial) return actual.description.trim() !== "" || actual.amount.trim() !== "";
   return actual.description.trim() !== (inicial.description ?? "").trim() || actual.amount.trim() !== (inicial.amount != null ? String(inicial.amount) : "");
+};
+
+/** ¿Este movimiento suma en la cifra de esta categoría? También por su parte de
+ *  un gasto dividido y, en tu libro, por lo que pusiste para la casa, que se
+ *  lee en una sola línea (data/houseSpending). Así la lista que abre una
+ *  categoría es la que explica su cifra. */
+export const countsInCategory = (tx: DisplayTx, categoryId: string, kind: "income" | "expense", shared = false): boolean => {
+  if (kind === "income") return tx.type === "income" && tx.categoryId === categoryId;
+  if (tx.type === "income") return false;
+  if (!shared && (tx.type === "household" || tx.householdLabel)) return categoryId === HOUSE_SPEND_CATEGORY_ID;
+  return tx.splits?.length ? tx.splits.some((part) => part.categoryId === categoryId) : tx.categoryId === categoryId;
 };

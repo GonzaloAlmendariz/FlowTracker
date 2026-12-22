@@ -1,0 +1,13 @@
+-- El total del mes en el aviso del atajo y en «¿Cuánto llevo?» (ADR-0012, punto 13).
+--
+-- NULL es apagado, que es como empieza. Encendido guarda lo último que subió
+-- la app: cuánto va gastado en el periodo, por moneda, y las fechas del
+-- periodo. Quien tenga el enlace del atajo puede leer ese total: por eso se
+-- enciende sólo a pedido, con ese aviso en la pantalla, y crear un enlace
+-- nuevo lo vuelve a apagar.
+--
+-- Va como 0009: otras ramas abiertas ya usan el 0007
+-- (0007_aparatos_conectados.sql) y el 0008 (0008_documentos_grandes_y_copias.sql).
+-- Sólo agrega una columna a capture_keys (0006): se aplica igual antes o
+-- después de esas dos.
+ALTER TABLE capture_keys ADD COLUMN summary TEXT;

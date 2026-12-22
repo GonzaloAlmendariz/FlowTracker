@@ -1,0 +1,81 @@
+/* Ajustes › Cuenta, los aparatos conectados y las fotos de los vouchers
+ * (Gonzalo, 2026-12-22: «un refuerzo estético profundo»). Cuenta era una sola
+ * lámina de texto y cápsulas blancas sobre blanco; ahora cada tema es una
+ * tarjeta con filas, y lo que se aprieta se reconoce como botón. Sólo tokens. */
+
+/* 1. Las tarjetas de Cuenta llenan la columna, como las de los otros Ajustes. */
+.settings-grid:has(> .settings-main > .account-settings) { width: 100%; }
+.account-rows { display: grid; }
+/* Misma columna de iconos que los aparatos, y el botón al costado también en el
+   teléfono: son rótulos cortos y así cada ajuste es una sola fila. */
+:root :is(.account-rows, .account-goodbye) > .setting-row.setting-row.setting-row { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; column-gap: var(--space-4); padding-block: var(--space-3); }
+:root :is(.account-rows, .account-goodbye) > .setting-row.setting-row.setting-row > :is(.button-secondary, .button-danger) { grid-column: 3; justify-self: end; }
+:is(.account-rows, .account-goodbye) > .setting-row > .setting-icon { justify-self: center; }
+.account-rows > .setting-row:last-child, .account-goodbye > .setting-row { border-bottom: 0; }
+.account-rows[data-phase="ready"] > .setting-row:first-child > .setting-icon { color: var(--color-accent-olive-ink); }
+.account-rows[data-phase="error"] > .setting-row:first-child > .setting-icon { color: var(--color-status-danger); }
+.account-rows > :is(.form-error, .account-form) { margin-block: var(--space-3); }
+.account-privacy.account-privacy.account-privacy { max-width: none; margin-top: var(--space-3); padding-block: var(--space-4) var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.account-result { margin-block: var(--space-3); }
+/* El nombre propio de la sección ya lo dice la tarjeta. */
+.settings-section > .account-houses:only-child { margin-block: 0 var(--space-3); }
+.account-shared > .account-houses > .account-house:first-child { border-top: 0; }
+
+/* Lo que cierra o borra, con su contorno rojo también en vidrio. */
+:root[data-material] :is(.account-settings, .account-goodbye, .aparato-ficha) .button-danger.button-danger { border-color: color-mix(in srgb, var(--color-status-danger) 55%, transparent); }
+@media (min-width: 761px) { .account-rows .button-secondary, .account-goodbye .button-danger { min-width: calc(var(--space-10) * 2); } }
+
+/* 2. Un aparato por fila, con su dibujo. La fila entera abre su ficha. */
+.aparatos-lista { margin: 0; padding: 0; list-style: none; display: grid; }
+.aparato-fila { width: 100%; min-height: var(--kit-setting-row-height); padding: var(--space-3) 0; border: 0; background: transparent; color: inherit; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-4); font: inherit; text-align: left; }
+.aparatos-lista > li + li { border-top: 1px solid var(--color-line-subtle); }
+button.aparato-fila { position: relative; isolation: isolate; cursor: pointer; }
+/* El tono al pasar sobresale de la fila para que el texto no se mueva. */
+button.aparato-fila::before { content: ""; position: absolute; inset: var(--space-1) calc(var(--space-2) * -1); z-index: -1; border-radius: var(--radius-control); background: var(--color-ink-primary); opacity: 0; transition: opacity var(--motion-fast) var(--ease-standard); }
+button.aparato-fila:active::before { opacity: .07; }
+@media (hover: hover) and (pointer: fine) { button.aparato-fila:hover::before { opacity: .045; } }
+.aparato-icono { width: calc(var(--space-9) + var(--space-1)); height: var(--space-8); display: grid; place-items: center; border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--color-ink-muted); }
+.aparato-icono > svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
+.aparato-icono > .dibujo-aparato { width: calc(var(--space-7) + var(--space-1)); height: auto; }
+.aparato-texto { min-width: 0; display: grid; gap: var(--space-1); }
+.aparato-texto > strong { color: var(--color-ink-primary); font: 600 var(--text-body)/1.25 var(--font-body); }
+.aparato-texto > span { display: flex; flex-wrap: wrap; column-gap: var(--space-3); color: var(--color-ink-muted); font: var(--text-foot)/1.4 var(--font-body); font-variant-numeric: tabular-nums; }
+.aparato-aqui { padding: var(--space-1) var(--space-3); border-radius: var(--radius-round); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); font: 600 var(--text-foot)/1.4 var(--font-body); white-space: nowrap; }
+.aparato-abrir { width: var(--kit-icon-sm); height: var(--kit-icon-sm); color: var(--color-ink-subtle); }
+.aparatos-pie { padding-block: var(--space-4) var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.aparatos-aviso { padding-bottom: var(--space-3); }
+
+/* La ficha: qué aparato es, desde cuándo, y el único acto. */
+.aparato-ficha { display: grid; gap: var(--space-5); }
+.aparato-ficha-cabeza { display: grid; justify-items: center; gap: var(--space-1); padding-top: var(--space-3); text-align: center; }
+.aparato-ficha-cabeza > strong { font: 620 var(--text-title)/1.2 var(--font-display); }
+.aparato-ficha-cabeza > span:last-child:not(.aparato-escena) { color: var(--color-ink-muted); font: var(--text-note)/1.4 var(--font-body); }
+.aparato-datos { margin: 0; padding-inline: var(--space-4); border-radius: var(--radius-card); background: color-mix(in srgb, var(--color-ink-primary) 4.5%, transparent); }
+.aparato-datos > div { min-height: var(--kit-touch-target); display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.aparato-datos > div + div { border-top: 1px solid var(--color-line-subtle); }
+.aparato-datos dt { color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+.aparato-datos dd { margin: 0; text-align: right; font: 600 var(--text-note) var(--font-body); font-variant-numeric: tabular-nums; }
+.aparato-ficha > .button-danger { width: 100%; min-height: var(--kit-touch-target); font-size: var(--text-note); }
+
+/* «Borrar mi cuenta…» es un rótulo largo: en el teléfono baja a su renglón,
+   que al costado dejaba el texto en cuatro palabras por línea. */
+@media (max-width: 760px) {
+  :root .account-goodbye > .setting-row.setting-row.setting-row > .button-danger { grid-column: 2 / -1; grid-row: 2; justify-self: end; margin-top: var(--space-2); }
+}
+
+/* Los dibujos de los aparatos. El cuerpo es grafito en los dos temas; la
+   pantalla, del color del papel. La sesión de aquí se ve encendida. */
+:root { --aparato-cuerpo: rgb(58 58 55); --aparato-base: rgb(168 167 160); --aparato-pantalla: rgb(250 250 247); --aparato-apagada: rgb(226 225 219); --aparato-tinta: rgb(40 40 37); }
+:root[data-theme="dark"] { --aparato-cuerpo: rgb(150 149 143); --aparato-base: rgb(98 97 92); --aparato-pantalla: rgb(30 30 28); --aparato-apagada: rgb(44 44 41); --aparato-tinta: rgb(236 235 230); }
+.dibujo-aparato { display: block; }
+.ap-cuerpo { fill: var(--aparato-cuerpo); }
+.ap-base { fill: var(--aparato-base); }
+.ap-pantalla { fill: var(--aparato-apagada); }
+.is-current .ap-pantalla { fill: var(--color-accent-olive-bright); }
+.is-grande > .ap-pantalla { fill: var(--aparato-pantalla); }
+.ap-tinta { fill: var(--aparato-tinta); }
+.ap-vacio { fill: none; stroke: var(--aparato-base); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 9 8; }
+.is-grande > .ap-vacio { stroke-width: 2.5; stroke-dasharray: 5 5; }
+.ap-vacio.is-lleno { fill: var(--aparato-apagada); }
+.aparato-escena { width: 100%; margin-bottom: var(--space-4); padding: var(--space-6) var(--space-4); display: grid; place-items: center; border-radius: var(--radius-card); background: radial-gradient(80% 90% at 50% 20%, color-mix(in srgb, var(--cat-food) 16%, transparent), transparent 70%), radial-gradient(70% 90% at 80% 100%, color-mix(in srgb, var(--cat-housing) 20%, transparent), transparent 70%), color-mix(in srgb, var(--color-ink-primary) 5%, transparent); }
+.aparato-escena > svg { width: min(100%, 210px); height: auto; filter: drop-shadow(0 10px 14px rgb(28 28 26 / .18)); }

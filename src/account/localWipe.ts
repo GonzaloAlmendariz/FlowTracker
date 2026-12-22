@@ -18,9 +18,11 @@ export const CLAVE_DUENO = "flowtracker.v3.owner";
 const PROPIAS = /^(flowtracker|flow-catcher)\./;
 const DE_LA_SESION = /^flowtracker\.v3\.account(\.|$)/;
 
+const BASE_FOTOS = "flowtracker-attachments";
+
 export const BASES_LOCALES = [
   "flowtracker",
-  "flowtracker-attachments",
+  BASE_FOTOS,
   "flowtracker-reminders",
   "flowtracker-identity",
   "flowtracker-household-sync",
@@ -44,9 +46,14 @@ const borrarBase = (nombre: string): Promise<void> => new Promise((resolve) => {
   }
 });
 
-export async function borrarDatosLocales({ conservarSesion = false } = {}): Promise<void> {
+/** `conservarFotos`: deja las fotos de los vouchers y a quién pertenecen. Es
+ *  para cuando la MISMA persona va a volver a entrar (el enlace para elegir
+ *  otra contraseña); si entra otra cuenta, `esDeOtraCuenta` las borra. */
+export async function borrarDatosLocales({ conservarSesion = false, conservarFotos = false } = {}): Promise<void> {
+  const dueno = conservarFotos ? localStorage.getItem(CLAVE_DUENO) : null;
   for (const clave of clavesLocales(localStorage, { conservarSesion })) localStorage.removeItem(clave);
-  await Promise.all(BASES_LOCALES.map(borrarBase));
+  if (dueno) localStorage.setItem(CLAVE_DUENO, dueno);
+  await Promise.all(BASES_LOCALES.filter((base) => !(dueno && base === BASE_FOTOS)).map(borrarBase));
 }
 
 /** ¿El libro de este aparato lo llenó OTRA cuenta? */
@@ -59,5 +66,31 @@ export class CambiosSinSubir extends Error {
   constructor() {
     super("Hay cambios sin subir a tu cuenta. Si cierras sesión ahora, se pierden en este aparato.");
     this.name = "CambiosSinSubir";
+  }
+}
+
+/** Las fotos de los vouchers viven sólo aquí: ni la cuenta ni el respaldo las
+ *  tienen, así que antes de borrarlas se pregunta. */
+export class FotosSinCopia extends Error {
+  constructor(readonly cuantas: number) {
+    super(cuantas === 1 ? "Hay una foto de voucher que está solo en este aparato." : `Hay ${cuantas} fotos de vouchers que están solo en este aparato.`);
+    this.name = "FotosSinCopia";
+  }
+}
+
+/** Una casa de la que ya no formas parte no está en tu cuenta: la única copia es
+ *  la de este aparato, y cerrar sesión la borraría sin forma de recuperarla. */
+export class CasaSoloAqui extends Error {
+  constructor(readonly casas: string[]) {
+    super(`Lo anotado en ${casas.join(" y ")} sólo está en este aparato, porque ya no formas parte de esa casa. Para conservarlo, abre Ajustes › Perfiles y elige "Seguir por mi cuenta".`);
+    this.name = "CasaSoloAqui";
+  }
+}
+
+/** Salir de una casa con algo sin subir: después ya no hay cómo subirlo. */
+export class SalirSinSubir extends Error {
+  constructor() {
+    super("Lo último que anotaste todavía no subió, y si sales ahora la otra persona no lo verá. Revisa tu conexión e inténtalo otra vez.");
+    this.name = "SalirSinSubir";
   }
 }

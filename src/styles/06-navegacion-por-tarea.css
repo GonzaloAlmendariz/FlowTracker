@@ -61,7 +61,7 @@
   white-space: nowrap;
 }
 .task-block .ref-line, .debt-band > .ref-line { margin-top: var(--space-1); }
-.task-block-open { justify-self: end; margin-top: var(--space-3); display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); }
+.task-block-open { justify-self: end; margin-top: var(--space-3); display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border-radius: var(--radius-round); background: var(--color-surface-sunken); color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-display); }
 
 /* Filas — §V3.17.4. Riel del ícono 40, riel del monto a la derecha: el borde
    derecho de todos los montos de una lista coincide. */
@@ -165,7 +165,6 @@
 .home-task-note { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
 .home-task-empty { display: grid; justify-items: start; gap: var(--space-3); }
 .home-task-empty p { margin: 0; color: var(--color-ink-muted); }
-.panel-link { min-height: var(--kit-touch-target); padding: 0 var(--space-2); border: 0; background: transparent; color: var(--color-ink-muted); display: inline-flex; align-items: center; gap: var(--space-1); font: 600 var(--text-foot) var(--font-display); cursor: pointer; white-space: nowrap; }
 @media (max-width: 1180px) {
   .home-task-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "viewer" "main" "side" "recent" "analysis"; }
   .home-task-side { grid-template-columns: repeat(auto-fit, minmax(var(--kit-wide-tile-min), 1fr)); }
@@ -184,7 +183,6 @@
 /* Una línea de apoyo bajo un campo: sin recuadro, en el tono del resto de los
    rótulos. Reemplaza los párrafos en caja gris del diálogo de movimiento. */
 .field-note, .field-hint { margin: 0; grid-column: 1 / -1; color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); }
-.text-link { padding: 0; border: 0; background: none; color: var(--color-ink-primary); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .category-rule-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
 .category-rule-form > .scope-chips, .category-rule-form > .category-rule-actions, .category-rule-form > .field-message { grid-column: 1 / -1; }
 .category-rule-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
@@ -215,13 +213,17 @@
 .transaction-row.selectable { cursor: pointer; }
 .transaction-row.is-selected { background: color-mix(in srgb, var(--color-accent-olive) 9%, transparent); }
 .transaction-select { display: flex; justify-content: center; }
-.transaction-select input { width: var(--space-5); height: var(--space-5); accent-color: var(--color-accent-olive); cursor: pointer; }
+/* Elegir es tocar la fila: se tiñe y aparece la marca. Lo no elegido no lleva
+   casilla ni círculo vacío (guía: nada de casillas del navegador). */
+.tx-pick { width: var(--kit-touch-target); height: var(--kit-touch-target); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-surface-paper); cursor: pointer; }
+.tx-pick > svg { box-sizing: content-box; padding: var(--space-1); border-radius: var(--radius-round); background: var(--color-accent-olive); }
+/* «Ver N más en todo el historial», debajo de la lista. */
+.movement-elsewhere { display: flex; justify-content: center; padding-block: var(--space-4); }
 @media (max-width: 760px) {
-  /* En el teléfono la casilla toma el sitio del icono: la fila no crece y la
-     marca queda donde el pulgar ya mira. La barra deja de ser pegajosa porque
-     arriba ya flota la cabecera. */
-  .transaction-row.selectable .transaction-icon { display: none; }
-  .transaction-row.selectable .transaction-select { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  /* En el teléfono la marca va encima del icono, en su misma casilla: la fila
+     no crece ni pierde el icono de su categoría mientras eliges. La barra deja
+     de ser pegajosa porque arriba ya flota la cabecera. */
+  .transaction-list .transaction-row.selectable.selectable > :is(.transaction-icon, .transaction-select) { grid-column: 1; grid-row: 1 / span 2; align-self: center; justify-self: center; }
   .bulk-bar { position: static; }
 }
 .chip { flex: 0 0 auto; min-height: var(--kit-action-visual); padding: 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); white-space: nowrap; cursor: pointer; }

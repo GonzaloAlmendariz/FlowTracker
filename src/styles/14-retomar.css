@@ -2,31 +2,11 @@
    cuenta y tarjeta, y los puntos de partida que deja. Sobria: filas separadas
    por una línea fina, sin franjas de acento. */
 .retake { display: grid; gap: var(--space-4); min-width: 0; }
-.retake-group { border: 0; padding: 0; margin: 0; display: grid; gap: var(--space-3); min-width: 0; }
-.retake-group legend { padding: 0; margin-bottom: var(--space-2); }
-.retake-row { display: grid; gap: var(--space-2); padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-line-subtle); min-width: 0; }
-.retake-row:last-child { border-bottom: 0; padding-bottom: 0; }
-.retake-row .field > span:first-child small { font-weight: 400; }
-.retake-gap { color: var(--color-ink-muted); font-size: var(--text-note); font-variant-numeric: tabular-nums; }
-@media (min-width: 761px) {
-  .retake-row.is-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-3); align-items: end; }
-  .retake-row.is-card .retake-gap { grid-column: 1 / -1; }
-}
-.retake-check {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-3);
-  align-items: start;
+.switch-row.retake-check {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-line-subtle);
   border-radius: var(--radius-card);
-  cursor: pointer;
 }
-.retake-check input { margin-top: 3px; }
-.retake-check > span { display: grid; gap: 2px; font: 600 var(--text-foot) var(--font-body); }
-.retake-check small { color: var(--color-ink-muted); font-size: var(--text-note); font-weight: 400; }
 .reconcile-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .checkpoint-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); }
 :root[data-material][data-material] .retake-check { border-color: transparent; background: var(--contenido); box-shadow: var(--contenido-anillo); }
-:root[data-material][data-material] .retake-row { border-bottom-color: var(--color-line-subtle); }
-.retake-gap:empty { display: none; }

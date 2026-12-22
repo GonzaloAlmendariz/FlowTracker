@@ -17,12 +17,12 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { RollingMoney } from "./RollingMoney";
 import { addMonths, financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import { formatMoney, NO_FIGURE } from "../data/money";
-import { monthLabelShort } from "../data/format";
+import { monthLabelLong, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { accountBalance, cardDebtTrend, suggestedPaymentAccount } from "../data/selectors";
 import { store } from "../state/useStore";
 import { householdOf } from "../state/display";
-import { categoryReading, debtReading, juntarMonedasDeTarjeta, upcomingPayments, type ReadingScope } from "../data/readings";
+import { debtReading, juntarMonedasDeTarjeta, upcomingPayments } from "../data/readings";
 import { accountViews, cardViews } from "../state/views";
 import type { DisplayCategory } from "../state/display";
 import type { RouteId } from "../navigation";
@@ -33,6 +33,7 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { DebtBands, PaymentRow, issuerMonogram, type IssuerBadgeProps } from "./TaskPrimitives";
 import type { UpcomingPayment } from "../data/readings";
 import { paydayOutlook } from "../data/outlook";
+import { accountFlow } from "../data/accountFlow";
 import { savingsRoom } from "../data/savingsRoom";
 import { SavingsRoomPanel } from "./SavingsRoom";
 import type { KnownCashEvent } from "../data/selectors";
@@ -40,6 +41,8 @@ import { PersonalCycleTop, type HomeHouseActions, type SimulateGroup } from "./P
 import { personalCycleView } from "../data/personalCycle";
 import { CardDebtSheet } from "./CardDebtSheet";
 import { CashNowCard, RecentMovesPanel } from "./CashNow";
+import { FirstActions, FirstSteps, useFirstStepsStage } from "./FirstSteps";
+import { startingSteps } from "../data/firstSteps";
 import type { DisplayTx } from "../state/display";
 
 const BASE = "PEN";
@@ -149,7 +152,7 @@ export function ScopeChips({ options, value, onChange }: { options: ScopeOption[
 
 // ---- el resumen ------------------------------------------------------------------
 
-export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups, renderTask, resolver, transactions, onEdit, onDelete }: {
+export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups, renderTask, resolver, transactions, onEdit, onDelete, onNotify }: {
   doc: ProfileDocument;
   monthKey: string;
   categories: DisplayCategory[];
@@ -170,15 +173,22 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   transactions?: DisplayTx[];
   onEdit?: (transaction: DisplayTx) => void;
   onDelete?: (id: string) => boolean;
+  onNotify?: (message: string) => void;
 }) {
   const today = todayISO();
   const [key, setKey] = useState("all");
+  /* Los primeros pasos: el gráfico y el tablero repetirían el saldo y dirían
+     «nada» cuatro veces, así que en su lugar va «Para empezar». Con un abono
+     pendiente a la casa sí hay qué proyectar. */
+  const starting = key === "all" && outlookEvents?.length === 0 ? startingSteps(doc) : null;
+  const projectable = !starting || starting.salary || starting.fixed;
+  const blank = starting != null && !starting.expense && !projectable;
   const [explainingDebt, setExplainingDebt] = useState(false);
   const cards = useMemo(() => cardViews(doc), [doc]);
   const accounts = useMemo(() => accountViews(doc), [doc]);
+  const firstSteps = useFirstStepsStage(doc);
   const card = key.startsWith("card:") ? cards.find((c) => c.id === key.slice(5)) : undefined;
   const acct = key.startsWith("account:") ? accounts.find((a) => a.id === key.slice(8)) : undefined;
-  const scope: ReadingScope | undefined = card ? { cardId: card.id } : acct ? { accountId: acct.id } : undefined;
 
   /* Las cifras de cabecera leen con el mismo lente que las lecturas de abajo
      y que el Calendario: con «Todo en PEN», los dólares entran convertidos y
@@ -188,12 +198,13 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
      «Puedes gastar S/ 0.00» en un perfil recién creado sería un cero afirmado
      sobre la nada (§V3.16). */
   const outlook = useMemo(() => {
-    if (!outlookEvents) return null;
+    // Sin saldo declarado (primeros pasos) tampoco: partiría de un rojo que nadie dijo.
+    if (!outlookEvents || firstSteps) return null;
     const projected = paydayOutlook(doc, today, BASE, outlookEvents);
     const hasSomething = projected.openingMinor !== 0 || projected.salary != null
       || (projected.beforePayday?.events.length ?? 0) > 0 || (projected.salaryCycle?.events.length ?? 0) > 0;
     return hasSomething ? projected : null;
-  }, [doc, today, outlookEvents]);
+  }, [doc, today, outlookEvents, firstSteps]);
   const cycleView = useMemo(() => (outlook ? personalCycleView(doc, outlook) : null), [doc, outlook]);
   /* Los dos actos que cruzan a la casa desde Inicio, en un solo paso cada uno
      (Gonzalo, 2026-12-12: «los flujos entre perfiles deben ser un solo paso»). */
@@ -220,8 +231,6 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
     };
   }, [doc, today]);
   const savings = useMemo(() => (outlook ? savingsRoom(doc, outlook) : null), [doc, outlook]);
-  const spend = categoryReading(doc, monthKey, "expense", BASE, today, scope);
-  const earn = categoryReading(doc, monthKey, "income", BASE, today, scope);
 
   let body: ReactNode;
   if (card) {
@@ -261,8 +270,16 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   } else if (acct) {
     const trend = monthEnds(today, 6, doc.preferences.startDayOfMonth ?? 1).filter((m) => m.asOf >= acct.openingAsOf).map((m) => ({ label: m.label, minor: accountBalance(doc, acct.id, m.asOf) }));
     const change = changeSentence(trend, acct.currency, "Tu saldo", true);
-    const inMinor = earn.totalMinor;
-    const outMinor = spend.totalMinor;
+    const cycle = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
+    const { inMinor, outMinor, transferInMinor, transferOutMinor } = accountFlow(doc, acct.id, cycle, today);
+    const money = (minor: number) => formatMoney(minor, acct.currency);
+    const current = monthKey === financialMonthKeyOf(today, doc.preferences.startDayOfMonth ?? 1);
+    /* Lo que no es ingreso ni gasto se dice aparte: sin eso, «Salió S/ 5,000»
+       parece gasto y no coincide con la cifra de abajo. */
+    const moved = [
+      transferInMinor > 0 && `${money(transferInMinor)} de lo que entró`,
+      transferOutMinor > 0 && `${money(transferOutMinor)} de lo que salió`
+    ].filter(Boolean).join(" y ");
     const flowMax = Math.max(1, inMinor, outMinor);
     body = (
       <>
@@ -274,13 +291,14 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
           </div>
         </section>
         <DomainPanel className="summary-flow">
-          <PanelHeading title="Este ciclo" />
+          <PanelHeading title={current ? "Este ciclo mensual" : `Ciclo mensual de ${monthLabelLong(monthKey)}`} />
           <div className="panel-body">
-            <p className="detail-conclusion">{inMinor === 0 && outMinor === 0 ? "Sin movimientos en esta cuenta durante el ciclo." : `Ingresos: ${formatMoney(inMinor, BASE)}; salidas: ${formatMoney(outMinor, BASE)}.`}</p>
+            <p className="detail-conclusion">{inMinor === 0 && outMinor === 0 ? "Sin movimientos en esta cuenta durante el ciclo." : `Entraron ${money(inMinor)} y salieron ${money(outMinor)}.`}</p>
             <div className="flow-bars">
-              <div><span>Ingresos</span><span className="flow-bar"><span className="is-in" style={{ width: `${(inMinor / flowMax) * 100}%` }} /></span><strong>{inMinor ? formatMoney(inMinor, BASE) : NO_FIGURE}</strong></div>
-              <div><span>Salidas</span><span className="flow-bar"><span className="is-out" style={{ width: `${(outMinor / flowMax) * 100}%` }} /></span><strong>{outMinor ? formatMoney(outMinor, BASE) : NO_FIGURE}</strong></div>
+              <div><span>Entró</span><span className="flow-bar"><span className="is-in" style={{ width: `${(inMinor / flowMax) * 100}%` }} /></span><strong>{inMinor ? money(inMinor) : NO_FIGURE}</strong></div>
+              <div><span>Salió</span><span className="flow-bar"><span className="is-out" style={{ width: `${(outMinor / flowMax) * 100}%` }} /></span><strong>{outMinor ? money(outMinor) : NO_FIGURE}</strong></div>
             </div>
+            {moved && <p className="chart-note">{moved} es dinero que cambió de lugar: pagos de tarjeta, metas u otras cuentas. No cuenta como ingreso ni gasto.</p>}
           </div>
         </DomainPanel>
         <DomainPanel className="summary-trend">
@@ -301,15 +319,19 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
             «ingresos frente a gastos» viven en Análisis. */}
         {/* Primero cuánto tienes hoy y qué se movió último (Gonzalo,
             2026-12-13, opción A): la proyección responde otra pregunta. */}
-        <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />
-        {transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
-          onSeeAll={() => onNavigate("movimientos", "todos")} onAdd={() => onAdd("expense")} />}
-                {cycleView && <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
+        {firstSteps
+          ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
+          : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />}
+        {starting && blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
+        {!blank && transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
+          onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />}
+        {projectable && cycleView && <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
           cuotas={{
             cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
             freeMonthlyMinor: outlook?.salaryCycle?.freeMinor
           }} />}
-        {savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}
+        {starting && !blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
+        {!starting && savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}
         {resolver}
       </>
     );
@@ -318,14 +340,14 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   const options = scopeOptions(doc, false);
   return (
     <div className="domain-view home-summary is-single" id="home-panel" role="region" aria-label="Inicio">
-      {options.length > 1 && (
+      {!starting && options.length > 1 && (
         <div className="home-scope">
           <Select quiet value={key} onChange={setKey} ariaLabel="Ver una cuenta o tarjeta"
             options={options.map((option) => ({ value: option.key, label: option.kind === "all" ? "Todas las cuentas y tarjetas" : option.label }))} />
         </div>
       )}
       <div className="home-summary-body">{body}</div>
-      {renderTask?.(key)}
+      {!starting && renderTask?.(key)}
     </div>
   );
 }

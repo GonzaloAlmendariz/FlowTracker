@@ -1,0 +1,138 @@
+/* 27 · Inicio › «Por anotar» (2026-12-22). La bandeja donde se confirma
+ * lo que dejaron los atajos (DesdeAtajos.tsx).
+ *
+ *   · toda fila tiene la misma forma: icono, tres líneas y, a la derecha, el
+ *     monto con su «Anotar» debajo; los montos quedan en una sola columna;
+ *   · al abrirla, sus datos son UNA lista de renglones, no una pila de menús;
+ *   · se mide por el ancho de la bandeja (container), no por el de la ventana:
+ *     en escritorio la fila se tiende en un renglón.
+ *
+ * El prefijo :root:is(…) gana a 11-vidrio y 12-vistas sin !important. */
+
+.desde-atajos { container: llego / inline-size; --llego-icono: var(--space-8); --llego-sangria: calc(var(--llego-icono) + var(--space-3)); }
+:root:is([data-material], :not([data-material])) .desde-atajos > .section-heading { margin: 0; padding: 0; border: 0; min-height: 0; }
+.desde-atajos h2:focus { outline: none; }
+
+/* ---- La lista y sus filas ------------------------------------------------ */
+.llego-lista { list-style: none; margin: 0; padding: 0; display: grid; min-width: 0; }
+.llego-fila { position: relative; display: grid; gap: var(--space-3); padding: var(--space-3) 0; min-width: 0; }
+/* La línea entre filas nace en la columna del texto, como en una lista de iOS. */
+.llego-fila + .llego-fila::before { content: ""; position: absolute; top: 0; right: 0; left: var(--llego-sangria); border-top: 1px solid var(--color-line-subtle); }
+.llego-fila > :is(.llego-aviso, .llego-respuestas, .llego-panel, .llego-confirmar, .llego-nota, .form-error) { margin: 0; }
+.llego-fila[aria-busy="true"]:not(.is-saliendo) { opacity: .6; }
+.llego-fila.is-saliendo { pointer-events: none; animation: llego-sale var(--motion-fast) var(--ease-standard) both; }
+@keyframes llego-sale { to { opacity: 0; transform: translateX(var(--space-6)); } }
+
+.llego-cabeza { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-width: 0; }
+.llego-abrir {
+  display: grid; grid-template-columns: var(--llego-icono) minmax(0, 1fr); align-items: center; gap: var(--space-3);
+  min-width: 0; padding: 0; border: 0; background: none; color: var(--color-ink-primary); font: inherit; text-align: left; cursor: pointer;
+}
+/* El área de toque es la fila entera, con el monto incluido. */
+.llego-abrir::after { content: ""; position: absolute; inset: calc(var(--space-2) * -1); border-radius: var(--radius-control); }
+/* Un solo anillo de foco, alrededor de la fila entera. */
+:root:is([data-material], :not([data-material])) .llego-abrir.llego-abrir:focus-visible { outline: none; box-shadow: none; }
+.llego-abrir:focus-visible::after { outline: var(--focus-outline); }
+
+/* El color de la categoría, apenas: tiñe el fondo del emoji. La misma ficha
+   de esquinas suaves que «Por grupo», más abajo en Inicio. */
+.llego-icono {
+  width: var(--llego-icono); height: var(--llego-icono); display: grid; place-items: center; border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--llego-cat, var(--color-ink-muted)) 20%, transparent);
+  font-size: var(--text-section); line-height: 1;
+}
+.llego-icono.is-vacio { background: none; border: 1px dashed var(--color-ink-subtle); color: var(--color-ink-muted); }
+
+.llego-copia { display: grid; min-width: 0; }
+.llego-copia strong { min-width: 0; font-size: var(--text-body); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.llego-copia strong svg { display: inline-block; margin-left: var(--space-1); vertical-align: -2px; color: var(--color-ink-subtle); transition: transform var(--motion-fast) var(--ease-standard); }
+.llego-fila[data-abierta] .llego-copia strong svg { transform: rotate(180deg); }
+.llego-copia small { color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.4; font-variant-numeric: tabular-nums; }
+
+.llego-lado { display: grid; justify-items: end; gap: var(--space-1); }
+.llego-lado b { font-size: var(--text-body); font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Se ve de 32 y se toca de 44: el área crece hacia afuera. */
+:root:is([data-material], :not([data-material])) .llego-lado .button-secondary { position: relative; z-index: 1; min-height: var(--space-7); height: var(--space-7); padding: 0 var(--space-4); font-size: var(--text-note); }
+.llego-lado .button-secondary::after { content: ""; position: absolute; inset: calc(var(--space-2) * -1) calc(var(--space-1) * -1); }
+
+/* ---- Falta un dato: las respuestas más probables a un toque --------------- */
+.llego-respuestas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+:root:is([data-material], :not([data-material])) .llego-respuestas .chip {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 0; min-height: var(--kit-touch-target);
+  padding: 0 var(--space-3); border-color: transparent; background: var(--color-surface-sunken); color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-body); transform: none; filter: none;
+}
+.llego-respuestas .chip > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (hover: hover) and (pointer: fine) {
+  :root:is([data-material], :not([data-material])) .llego-respuestas .chip:hover { background: color-mix(in srgb, var(--color-ink-primary) 10%, transparent); }
+}
+
+/* ---- Avisos --------------------------------------------------------------- */
+.llego-aviso { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-status-warning) 12%, transparent); }
+.llego-aviso p { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); color: var(--color-ink-primary); font-size: var(--text-note); line-height: 1.4; }
+.llego-aviso svg { margin-top: 1px; color: var(--color-status-warning); }
+.llego-nota { color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.4; }
+
+/* ---- La fila abierta: una lista de datos ---------------------------------- */
+.llego-panel, .llego-confirmar { display: grid; gap: var(--space-3); min-width: 0; animation: llego-entra var(--motion-fast) var(--ease-out) both; }
+.llego-panel > p, .llego-confirmar > p { margin: 0; }
+@keyframes llego-entra { from { opacity: 0; transform: translateY(calc(var(--space-1) * -1)); } }
+.llego-campos { display: grid; min-width: 0; padding: var(--space-1) var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-sunken); }
+.llego-campo { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); min-height: 48px; color: var(--color-ink-primary); font-size: var(--text-note); }
+.llego-campo + .llego-campo { border-top: 1px solid var(--color-line-subtle); }
+.llego-campo > span:first-child { color: var(--color-ink-muted); }
+.llego-campo:has(> .toggle) { grid-template-columns: minmax(0, 1fr) auto; padding-block: var(--space-2); line-height: 1.4; }
+.llego-campo:has(> .toggle) > span:first-child { color: var(--color-ink-primary); }
+/* El valor a la derecha, sin caja propia: la caja es la lista. */
+:root:is([data-material], :not([data-material])) .llego-campo.llego-campo > .select-button {
+  justify-self: end; width: auto; max-width: 100%; min-width: 0; min-height: var(--kit-touch-target); height: auto; gap: var(--space-1); padding: 0 var(--space-2); margin-right: calc(var(--space-2) * -1);
+  border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none; font: 600 var(--text-note) var(--font-body);
+}
+.llego-campo .select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.llego-campo .select-button > svg { flex: none; color: var(--color-ink-subtle); }
+.llego-monto { justify-self: end; display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; font-variant-numeric: tabular-nums; }
+.llego-monto b { font-weight: 600; }
+:root:is([data-material], :not([data-material])) .llego-monto.llego-monto > input {
+  width: auto; min-width: 0; min-height: var(--space-7); height: var(--space-7); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control);
+  background: var(--color-surface-paper); box-shadow: none; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-body); font-variant-numeric: tabular-nums; text-align: right;
+}
+/* iOS acerca la página al enfocar un campo de menos de 16: el monto usa el
+   tamaño de sección en pantallas táctiles. */
+@media (pointer: coarse) { :root:is([data-material], :not([data-material])) .llego-monto.llego-monto > input { font-size: var(--text-section); } }
+
+/* Las notas bajo la lista arrancan donde arranca su texto, no en el borde. */
+:is(.llego-panel, .llego-confirmar) > .llego-nota { padding-inline: var(--space-4); }
+
+/* ---- Botones --------------------------------------------------------------- */
+.llego-botones, .llego-pie { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+.llego-pie:has(> :nth-child(2)) { grid-auto-columns: auto; grid-template-columns: auto minmax(0, 1fr); }
+:root:is([data-material], :not([data-material])) :is(.llego-botones, .llego-pie) > button { width: 100%; min-width: 0; min-height: var(--kit-touch-target); justify-content: center; }
+
+/* ---- iPhone chico: cada punto cuenta --------------------------------------- */
+@container llego (max-width: 320px) {
+  .llego-cabeza { gap: var(--space-2); }
+  .llego-abrir { gap: var(--space-2); }
+  .desde-atajos .llego-lista { --llego-sangria: calc(var(--llego-icono) + var(--space-2)); }
+  :root:is([data-material], :not([data-material])) .llego-respuestas .chip { padding: 0 var(--space-2); gap: var(--space-1); }
+}
+
+/* ---- Bandeja ancha: iPad y escritorio -------------------------------------- */
+@container llego (min-width: 600px) {
+  .llego-cabeza { gap: var(--space-5); }
+  .llego-copia { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-5); align-items: center; }
+  .llego-copia small:last-child { grid-column: 2; grid-row: 1 / span 2; }
+  /* La columna de «Anotar» se reserva aunque la fila no lo lleve: el monto
+     no se corre. */
+  .llego-lado { grid-template-columns: minmax(104px, auto) 88px; align-items: center; gap: var(--space-4); }
+  :root:is([data-material], :not([data-material])) .llego-lado .button-secondary { width: 100%; justify-content: center; }
+  .llego-fila > :is(.llego-aviso, .llego-respuestas, .llego-panel, .llego-confirmar, .llego-nota, .form-error) { margin-left: var(--llego-sangria); }
+  .llego-respuestas { grid-template-columns: repeat(4, minmax(0, 160px)); }
+  .llego-aviso { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .llego-panel, .llego-confirmar { max-width: 560px; }
+  .llego-botones, .llego-pie, .llego-pie:has(> :nth-child(2)) { grid-template-columns: none; grid-auto-columns: auto; justify-content: end; }
+  .llego-pie:has(> :nth-child(2)) { justify-content: space-between; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .llego-fila.is-saliendo { animation: none; opacity: 0; }
+  .llego-panel, .llego-confirmar { animation: none; }
+}

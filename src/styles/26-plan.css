@@ -1,0 +1,33 @@
+/* Plan (2026-12-21): lo que piden el reparto, los fijos con fin y las fechas
+ * atrasadas. Sólo tokens; las piezas son las de siempre. */
+
+/* «Registrar» y «Omitir» caben junto al monto también en el teléfono; «Omitir
+   las 3» baja a otra línea en vez de salirse de la tarjeta. */
+.dues-compact .dues-list .due-post { flex-wrap: wrap; }
+.dues-compact .dues-list .due-post .button-secondary { white-space: nowrap; padding-inline: var(--space-3); }
+@media (max-width: 760px) {
+  .dues-compact .dues-list .due-post .due-post-field { flex: 1 1 calc(var(--space-8) * 2); min-width: 0; }
+}
+
+/* Los fijos que ya terminaron van al final, con su rótulo. */
+.rule-group-title { margin: var(--space-2) 0 0; font: 600 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+
+/* Las próximas fechas de un fijo mientras se escribe. */
+.rule-preview { font-variant-numeric: tabular-nums; }
+
+/* Un cobro que todavía no llega, en el calendario. */
+.ov-cal-event.is-cobro { --event-hue: var(--color-data-income); }
+.ov-cal-ledger-icon.is-cobro { display: grid; place-items: center; font-size: var(--text-note); }
+
+/* «Reservar» o «Sacar» ocupa todo el ancho de su hoja. */
+.goal-contribution-form > .scope-chips { grid-column: 1 / -1; margin-inline: 0; }
+
+/* Próximos: el resumen del ciclo se pegaba a la tabla de los meses. */
+.page-frame-body > .personal-plan + .home-view { margin-top: var(--space-4); }
+
+/* «Aún no hay gastos fijos» ya vive dentro de una tarjeta: otra caja con sombra
+   encima se leía como un recorte. */
+:root[data-material][data-material] .panel-body > .panel-empty { background: none; border-color: transparent; box-shadow: none; }
+
+/* El anillo de una meta completa. */
+.goal-ring .ring-text.is-full { font-size: calc(var(--text-micro) * 0.8); }

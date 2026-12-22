@@ -135,7 +135,7 @@ describe("categoryReading — cuánto va por categoría y contra qué", () => {
 
 describe("upcomingPayments — qué toca pagar pronto", () => {
   const loan: Loan = {
-    id: "l1", name: "Préstamo auto", currency: "PEN", openingBalanceMinor: sol(10_000), openingAsOf: "2026-01-01",
+    id: "l1", name: "Préstamo auto", currency: "PEN", openingBalanceMinor: sol(10_000), openingAsOf: "2026-09-01",
     installmentMinor: sol(800), dueDay: 28, colorRole: "debt", iconKey: "bank", updatedAt: 0
   };
 

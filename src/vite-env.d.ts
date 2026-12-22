@@ -9,7 +9,7 @@ interface Window {
     isElectron: boolean;
     platform: string;
     /** La cuenta desde el escritorio: el proceso principal la lleva al relay. */
-    accountRequest?: (request: { path: string; method: "GET" | "POST"; body?: string; token?: string }) => Promise<{ status: number; body: string }>;
+    accountRequest?: (request: { path: string; method: "GET" | "POST" | "DELETE"; body?: string; token?: string }) => Promise<{ status: number; body: string }>;
     provisionPersonalSync: (request: {
       relayUrl: string;
       workspace: {

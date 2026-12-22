@@ -871,7 +871,7 @@ describe("invitar a la casa por correo", () => {
     expect(body.emailedTo).toBe("rocco@ejemplo.pe");
     expect(body.link).toBe(`${origin}/#invitacion/${body.token}`);
     expect(enviados[0].to).toEqual(["rocco@ejemplo.pe"]);
-    expect(enviados[0].subject).toContain("Gonzalo te invitó a «La casa»");
+    expect(enviados[0].subject).toContain("Gonzalo te invitó a La casa");
     expect(enviados[0].text).toContain(body.link);
   });
 

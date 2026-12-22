@@ -268,7 +268,7 @@ record("household-cap-is-exact",
 /* Y la píldora del reparto dice la regla que se está aplicando: con un tope
  * vigente, «½ · ½» describe otro reparto que el de las cifras a su lado. */
 record("household-split-chip-names-the-rule-in-force",
-  total.chip === (partes.Rocco === 500 ? "Con tope" : "½ · ½"),
+  total.chip === (partes.Rocco === 500 ? "Con tope" : "50 · 50 %"),
   { chip: total.chip, partes, fuenteDelTope: "preferences.householdSplitRule (sin householdAgreements aún)" });
 
 /* 5 · El acuerdo se puede DECLARAR desde el Presupuesto: Reparto › Rocco ›

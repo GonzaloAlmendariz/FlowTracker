@@ -119,8 +119,8 @@ const leerAportes = (target) => target.evaluate(() => [...document.querySelector
   const leyenda = sinDuro(row.leyenda).replace(/\n/g, " · ");
   return {
     quien: bar.match(/^(\S+):/)?.[1], parte: bar.match(/le tocaba S\/ ([\d,.]+)/)?.[1],
-    depositado: leyenda.match(/Deposit(?:ó|aste) S\/ ([\d,.]+)/)?.[1] ?? "0.00",
-    falta: leyenda.match(/(?:Te|Le) falta poner S\/ ([\d,.]+)/)?.[1] ?? "0.00", leyenda
+    depositado: leyenda.match(/Depósito S\/ ([\d,.]+)/)?.[1] ?? "0.00",
+    falta: leyenda.match(/Falta S\/ ([\d,.]+)/)?.[1] ?? "0.00", leyenda
   };
 }));
 
@@ -165,7 +165,7 @@ const enAportes = await leerAportes(page);
 const roccoCiclo = enCiclo.find((row) => row.quien === "Rocco");
 const roccoAportes = enAportes.find((row) => row.quien === "Rocco");
 record("cycle-never-claims-a-paid-deposit-is-missing",
-  roccoCiclo?.parte === "500.00" && roccoCiclo?.falta === "0.00" && /Ya puso su parte/.test(roccoCiclo?.cifra ?? "")
+  roccoCiclo?.parte === "500.00" && roccoCiclo?.falta === "0.00" && /Completo/.test(roccoCiclo?.cifra ?? "")
   && /: Abono a la cuenta común \(hecho\)/.test(sinDuro(linea))
   && roccoAportes?.depositado === "500.00" && roccoAportes?.falta === "0.00",
   { roccoCiclo, roccoAportes, linea: sinDuro(linea) });
@@ -183,8 +183,8 @@ const acuerdo = await hoja.evaluate((node) => ({
   rango: node.querySelector(".field-hint")?.textContent?.trim() ?? ""
 }));
 record("cycle-is-an-agreement",
-  /El ciclo abre el día/.test(acuerdo.texto) && /Día 26\b/.test(acuerdo.control ?? "")
-  && /^Este ciclo: 26 \S+ – 25 \S+/.test(sinDuro(acuerdo.rango)),
+  /Inicio del ciclo/.test(acuerdo.texto) && /Día 26\b/.test(acuerdo.control ?? "")
+  && /^Ciclo actual: 26 \S+ – 25 \S+/.test(sinDuro(acuerdo.rango)),
   { control: acuerdo.control, rango: sinDuro(acuerdo.rango) });
 await page.keyboard.press("Escape");
 await page.waitForTimeout(350);
@@ -258,14 +258,14 @@ record("cycle-total-matches-its-shares",
   && Math.abs(totalNum(igualPresupuesto.total) - sumaDe(igualPresupuesto.montos)) < 0.01,
   { conTope: enPresupuesto, sinTope: igualPresupuesto });
 
-/* Y esa entrada sin dueño no se queda así: Aportes pregunta «¿De quién fue?»
+/* Y esa entrada sin dueño no se queda así: Aportes la lista en «Ingresos sin asignar»
  * y, declarada de Rocco, cuenta como su aporte —500 + 500 depositados contra
  * una parte de 872.50: al día—. */
 const porDeclarar = paginaIgual.locator('.house-section[aria-label="Por declarar"] .house-row');
 const habiaPregunta = await porDeclarar.count();
 if (habiaPregunta > 0) {
   await porDeclarar.first().click();
-  const hojaDeclarar = paginaIgual.getByRole("dialog", { name: "¿De quién fue este ingreso?" });
+  const hojaDeclarar = paginaIgual.getByRole("dialog", { name: "Asignar ingreso" });
   await hojaDeclarar.waitFor();
   await hojaDeclarar.getByRole("button", { name: /Aporte de Rocco/ }).click();
   await paginaIgual.waitForTimeout(600);

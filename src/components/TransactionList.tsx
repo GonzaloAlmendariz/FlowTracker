@@ -1,7 +1,9 @@
 import { Fragment, useState, type CSSProperties } from "react";
-import { IconAdd, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
-import { categoriaDeLaFila, dateLabel, type DisplayCategory, type DisplayTx } from "../state/display";
+import { IconAdd, IconConfirmed, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconIncomeCategory, IconNoResults, IconReceipt, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
+import { categoriaDeLaFila, dateLabel, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
+import { dayNet, highlightParts } from "../state/movementSearch";
+import { addDays, localNoon, todayISO } from "../data/dates";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { dayMonthLabel, withDate } from "../data/format";
 import { DetailSheet } from "./TaskPrimitives";
@@ -18,8 +20,8 @@ interface TransactionListProps {
   showDate?: boolean;
   onEdit?: (transaction: DisplayTx) => void;
   onDelete?: (id: string) => boolean;
-  /** Modo selección (edición de varios): cada fila lleva su casilla en lugar de
-   *  editar/borrar, y tocar la fila la marca. */
+  /** Modo selección (edición de varios): la fila entera se toca para elegirla y
+   *  lo elegido lleva su marca, en lugar de editar/borrar. */
   selectedIds?: ReadonlySet<string>;
   onToggleSelect?: (id: string, range?: boolean) => void;
   /** Escritorio ancho (fase 3 del plan 2027): la lista es una tabla —categoría
@@ -30,9 +32,24 @@ interface TransactionListProps {
   onActivate?: (id: string) => void;
   /** Los que tienen voucher en este dispositivo. */
   attachedIds?: ReadonlySet<string>;
+  /** La lista completa cuando ésta es sólo un trozo (los cinco últimos): el
+   *  total de un día cuenta el día entero, no las filas que alcanzaron a entrar. */
+  dayTotalsFrom?: readonly DisplayTx[];
   /** En la casa: el nombre de quien pagó cada gasto, por su perfil. */
   people?: ReadonlyMap<string, string>;
+  /** Lo que se buscó: se marca en el nombre de cada fila. */
+  highlight?: readonly string[];
+  /** Sin encabezado por día, cada fila dice su fecha: para una lista corta. */
+  byDay?: boolean;
 }
+
+const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+/** «Hoy», «Ayer» o «Domingo 20 dic»: un día se recuerda por su nombre antes que por su número. */
+export const dayHeading = (date: string, today: string = todayISO()): string => {
+  const label = dayMonthLabel(date).replace(/\.$/, "");
+  const name = date === today ? "Hoy" : date === addDays(today, -1) ? "Ayer" : WEEKDAYS[localNoon(date).getDay()];
+  return `${name}${date === today || date === addDays(today, -1) ? "," : ""} ${label}${date.slice(0, 4) === today.slice(0, 4) ? "" : ` ${date.slice(0, 4)}`}`;
+};
 
 export type EmptyStateKind = "movements" | "income" | "fixed" | "variable" | "search";
 
@@ -44,7 +61,7 @@ const EMPTY_STATE_ICONS = {
   search: { Main: IconNoResults }
 } as const;
 
-export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds, people, table = false, activeId, onActivate }: TransactionListProps) {
+export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds, people, dayTotalsFrom, highlight, byDay = true, table = false, activeId, onActivate }: TransactionListProps) {
   const selecting = Boolean(onToggleSelect);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   /* Una fila que no se edita desde aquí —la pierna de un gasto de la casa—
@@ -104,20 +121,18 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
      referentes y de distribución): en la lista —no en la tabla de
      escritorio, que ya tiene la columna Fecha— cada día abre con su
      encabezado y la fila deja de repetir la fecha. Sólo si la lista viene
-     ordenada por fecha y en una sola moneda; si no, queda como estaba. */
+     ordenada por fecha; un día que mezcla monedas va sin total. */
   const ordenada = transactions.every((tx, i) => i === 0 || transactions[i - 1].date >= tx.date);
-  const unaMoneda = new Set(transactions.map((tx) => tx.currency)).size === 1;
-  const porDia = showDate && !table && ordenada && transactions.length > 3;
-  const netoDelDia = (date: string) => transactions.filter((tx) => tx.date === date)
-    .reduce((sum, tx) => sum + (tx.type === "income" || tx.refund ? 1 : tx.type === "expense" ? -1 : 0) * Math.round(tx.amount * 100), 0);
+  const porDia = byDay && showDate && !table && ordenada && transactions.length > 3;
   return (
-    <div className={`transaction-list ${table ? "is-table" : ""} ${porDia ? "is-by-day" : ""}`.replace(/\s+/g, " ").trim()}>
+    <div className={`transaction-list ${table ? "is-table" : ""} ${porDia ? "is-by-day" : ""} ${byDay ? "" : "is-short"}`.replace(/\s+/g, " ").trim()}>
       {transactions.map((transaction, index) => {
         const abreDia = porDia && (index === 0 || transactions[index - 1].date !== transaction.date);
         /* El total del día sólo si junta dos o más: con uno, repetía la misma
-           cifra de la fila justo debajo. */
-        const variosEseDia = abreDia && transactions[index + 1]?.date === transaction.date;
-        const neto = abreDia && unaMoneda && variosEseDia ? netoDelDia(transaction.date) : 0;
+           cifra de la fila justo debajo. Y si el día no entró completo, lo dice. */
+        const delDia = abreDia ? dayNet(dayTotalsFrom ?? transactions, transaction.date) : null;
+        const neto = delDia && delDia.count > 1 ? delDia.minor : 0;
+        const diaCortado = delDia != null && transactions.filter((tx) => tx.date === transaction.date).length < delDia.count;
         // A household leg has no category of THIS book — its kind lives in the house's
         // categories, and the fallback would have pinned somebody else's name and
         // colour on it.
@@ -155,24 +170,31 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         const commentable = Boolean(houseComments) && !selecting && transaction.type === "expense";
         const commentCount = commentable ? houseComments!.of(transaction.id).length : 0;
         const commentNew = commentable && houseComments!.unseen(transaction.id);
+        const commentButton = (commentCount > 0 || (commentable && canEdit)) && (
+          <button type="button" className={`tx-comments ${commentCount === 0 ? "is-empty" : ""}`.trim()} onClick={() => setCommentingId(transaction.id)} aria-haspopup="dialog"
+            aria-label={`${commentCount > 0 ? commentCountLabel(commentCount) : "Comentar"}: ${transaction.description}`}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" /></svg>
+            {commentCount > 0 && <span>{commentCount}</span>}
+          </button>
+        );
         const actionable = canEdit || canDelete || selecting || commentable;
         const selected = selectedIds?.has(transaction.id) ?? false;
         const positiveAmount = transaction.type === "income" || transaction.refund;
-        const paymentPrefix = transaction.paymentMethod === "credit" ? "Crédito · " : transaction.type === "income" ? "→ " : "";
+        const paymentPrefix = transaction.paymentMethod === "credit" ? "Crédito · " : "";
         const distinctMedium = transaction.mediumLabel && transaction.mediumLabel !== transaction.paymentLabel ? transaction.mediumLabel : undefined;
         return (
           <Fragment key={transaction.id}>
           {abreDia && (
             <div className="tx-day-head" role="presentation">
-              <span>{withDate(dateLabel, transaction.date)}</span>
-              {unaMoneda && neto !== 0 && <span className="tx-day-total">{neto > 0 ? "+" : "−"}{formatMoney(Math.abs(neto), transaction.currency)}</span>}
+              <span>{dayHeading(transaction.date)}</span>
+              {neto !== 0 && <span className="tx-day-total">{diaCortado ? "Todo el día " : ""}{neto > 0 ? "+" : "−"}{formatMoney(Math.abs(neto), transaction.currency)}</span>}
             </div>
           )}
           <div className="transaction-group">
-            <article id={`tx-${transaction.id}`} className={`transaction-row ${actionable ? "actionable" : ""} ${selecting ? "selectable" : ""} ${selected ? "is-selected" : ""} ${table && activeId === transaction.id ? "is-active" : ""} ${table && onActivate ? "is-openable" : ""}`.replace(/\s+/g, " ").trim()} style={{ ["--row-hue" as string]: category?.color } as CSSProperties}
+            <article id={`tx-${transaction.id}`} className={`transaction-row ${actionable ? "actionable" : ""} ${selecting ? "selectable" : ""} ${selected ? "is-selected" : ""} ${table && activeId === transaction.id ? "is-active" : ""} ${table && onActivate ? "is-openable" : ""}`.replace(/\s+/g, " ").trim()} style={{ ["--row-hue" as string]: household ? HOUSE_SPEND_COLOR : category?.color } as CSSProperties}
               aria-current={table && activeId === transaction.id ? "true" : undefined}
               onClick={selecting
-                ? (event) => { if (!(event.target as HTMLElement).closest("input")) onToggleSelect?.(transaction.id, event.shiftKey); }
+                ? (event) => onToggleSelect?.(transaction.id, event.shiftKey)
                 : table && onActivate ? (event) => { if (!(event.target as HTMLElement).closest("button, a, input")) onActivate(transaction.id); } : undefined}>
               {showDate && <time dateTime={transaction.date}>{withDate(dateLabel, transaction.date)}</time>}
               {/* La fila de la casa no resuelve ninguna categoría propia —el
@@ -181,7 +203,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                   emoji de la categoría de la casa viaja con su etiqueta; los
                   gastos ya registrados no lo traen y caen al icono de vivienda,
                   que es lo que la fila ya dice en palabras. */}
-              <span className="transaction-icon" style={{ color: category?.color }}>
+              <span className="transaction-icon" style={{ color: household ? HOUSE_SPEND_COLOR : category?.color }}>
                 {category?.emoji ? <span aria-hidden="true">{category.emoji}</span>
                   : transaction.householdEmoji ? <span aria-hidden="true">{transaction.householdEmoji}</span>
                   : Icon ? <Icon aria-hidden="true" />
@@ -189,7 +211,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                   : null}
               </span>
               <div className="transaction-copy">
-                <strong>{transaction.description}</strong>
+                <strong>{highlight?.length ? highlightParts(transaction.description, highlight).map((part, index) => part.hit ? <mark key={index} className="tx-hit">{part.text}</mark> : part.text) : transaction.description}</strong>
                 {/* Cada dato va con su «·» delante en un solo trozo que no se parte:
                     con los puntos sueltos entre spans, el teléfono cortaba la línea
                     justo después del punto y lo dejaba colgando («Variable ·»). */}
@@ -204,8 +226,13 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                       return same || table ? null : <span key="cat" className="tx-category">{label}</span>;
                     })(),
                     household && <span key="casa" className="pay-badge household">Para la casa</span>,
+                    !table && transaction.paymentLabel && <span key="pay" className="pay-badge tx-pay">{(transaction.paidBy && people?.get(transaction.paidBy)) || <>{paymentPrefix}{transaction.paymentLabel}</>}</span>,
+                    /* En la tabla la cuenta tiene su columna y ahí «Crédito · Visa Sig…» se cortaba. */
+                    table && transaction.paymentMethod === "credit" && <span key="credit" className="pay-badge">Crédito</span>,
+                    /* Después de la cuenta: en el teléfono la línea se corta por el
+                       final, y de dónde salió importa más que si es variable. */
+                    table && transaction.paidBy && people?.get(transaction.paidBy) && <span key="who" className="pay-badge tx-who">{people.get(transaction.paidBy)}</span>,
                     transaction.behavior && <em key="beh">{transaction.behavior === "fixed" ? "Fijo" : "Variable"}</em>,
-                    !table && transaction.paymentLabel && <span key="pay" className="pay-badge tx-pay">{transaction.paidBy && people?.get(transaction.paidBy) ? `${people.get(transaction.paidBy)} · ` : paymentPrefix}{transaction.paymentLabel}</span>,
                     distinctMedium && <span key="med" className="pay-badge medium">{distinctMedium}</span>,
                     /* Una compra en cuotas lo dice donde se registra. El plan ya viajaba
                        hasta `DisplayTx` y ninguna fila lo pintaba: la lavadora de la casa
@@ -216,11 +243,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     transaction.refund && <span key="refund" className="pay-badge refund">Reembolso</span>,
                     transaction.reimbursable && <span key="recv" className="pay-badge receivable">{transaction.owedBy ? `Por cobrar · ${transaction.owedBy}` : "Por cobrar"}</span>,
                     ...(transaction.tags ?? []).map((tag) => <span key={`tag-${tag}`} className="pay-badge tag">#{tag}</span>),
-                    attachedIds?.has(transaction.id) && <span key="voucher" className="pay-badge">Con voucher</span>,
-                    /* Con editar, en el teléfono y en la tableta el botón de editar cubre la
-                       fila entera: este dato queda encima y es la entrada a los
-                       comentarios, también cuando aún no hay ninguno. */
-                    (commentCount > 0 || (commentable && canEdit)) && <button key="cmt" type="button" className={`pay-badge tx-comments ${commentCount === 0 ? "is-empty" : ""}`.trim()} onClick={() => setCommentingId(transaction.id)} aria-haspopup="dialog">{commentCount > 0 ? commentCountLabel(commentCount) : "Comentar"}</button>,
+                    attachedIds?.has(transaction.id) && <span key="voucher" className="pay-badge con-voucher"><IconReceipt aria-hidden="true" />Voucher</span>,
                     commentNew && <span key="cmt-new" className="pay-badge comment-new">Nuevo</span>
                   ].filter(Boolean).map((part, index) => (
                     /* El espacio va FUERA del trozo: es ahí donde la línea puede
@@ -229,14 +252,20 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     <Fragment key={index}>{index > 0 && " "}<span className="tx-meta-item">{index > 0 && "· "}{part}</span></Fragment>
                   ))}
                 </span>
+                {table && commentCount > 0 && commentButton}
                 {splitParts && <span className="tx-split">{splitParts.map((part) => `${part.name} ${part.amount}`).join(" · ")}</span>}
               </div>
               {table && <span className="tx-col tx-col-cat">{household ? transaction.householdLabel : splitParts ? `${splitParts.length} categorías` : category?.name ?? "Sin categoría"}</span>}
-              {table && <span className="tx-col tx-col-acct">{transaction.paymentLabel ? `${transaction.paymentMethod === "credit" ? "Crédito · " : ""}${transaction.paymentLabel}` : "—"}</span>}
+              {table && <span className="tx-col tx-col-acct">{transaction.paymentLabel ? transaction.paymentLabel : "—"}</span>}
               <strong className={`signed-amount ${positiveAmount ? "income" : "expense"}`}>{positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
+              {/* Bajo el monto, no en la línea de datos: ahí el teléfono la recortaba y
+                  la acción quedaba fuera de la vista. La tabla sí la lleva ahí. */}
+              {!table && commentButton}
               {selecting && (
                 <div className="transaction-actions transaction-select">
-                  <input type="checkbox" id={`select-${transaction.id}`} checked={selected} onClick={(event) => { if (event.shiftKey) { event.preventDefault(); onToggleSelect?.(transaction.id, true); } }} onChange={() => onToggleSelect?.(transaction.id)} aria-label={`Elegir ${transaction.description}`} />
+                  {/* La marca de la app, no la casilla del navegador: sólo aparece en lo elegido. */}
+                  <button type="button" id={`select-${transaction.id}`} className="tx-pick" aria-pressed={selected} aria-label={`Elegir ${transaction.description}`}
+                    onClick={(event) => { event.stopPropagation(); onToggleSelect?.(transaction.id, event.shiftKey); }}>{selected && <IconConfirmed size={16} aria-hidden="true" />}</button>
                 </div>
               )}
               {actionable && !selecting && (
@@ -273,14 +302,14 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
             <p className="tx-detail-amount"><strong className={`signed-amount ${viewing.type === "income" || viewing.refund ? "income" : "expense"}`}>{viewing.type === "income" || viewing.refund ? "+" : "−"}{formatMoney(Math.round(viewing.amount * 100), viewing.currency).replace("-", "")}</strong><span>{dayMonthLabel(viewing.date)}</span></p>
             <dl className="tx-detail-facts">
               {viewing.householdLabel && <div><dt>Categoría de la casa</dt><dd>{viewing.householdLabel}</dd></div>}
-              {viewing.paymentLabel && <div><dt>Salió de</dt><dd>{viewing.paymentLabel}</dd></div>}
+              {viewing.paymentLabel && <div><dt>{viewing.refund ? "Entró a" : "Salió de"}</dt><dd>{viewing.paymentLabel}</dd></div>}
             </dl>
-            <p className="tx-detail-note">Es tu registro de un gasto de la casa: se corrige desde el libro de la casa.</p>
+            <p className="tx-detail-note">{viewing.refund ? "Es lo que la casa te devolvió: baja lo que pusiste para ella." : "Es tu registro de un gasto de la casa: se corrige desde el libro de la casa."}</p>
             {confirmingView
-              ? <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${viewing.description}`} title="¿Retirar este gasto de la casa?"
+              ? <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${viewing.description}`} title={viewing.refund ? "¿Retirar esta devolución de la casa?" : "¿Retirar este gasto de la casa?"}
                   detail="Se retira de tu libro y del de la casa a la vez: es un solo hecho." confirmLabel="Retirar"
                   onCancel={() => setConfirmingView(false)} onConfirm={() => { if (onDelete?.(viewing.id)) setViewingId(null); }} />
-              : <button id={`delete-${viewing.id}`} type="button" className="button-secondary" onClick={() => setConfirmingView(true)}>Retirar este gasto</button>}
+              : <button id={`delete-${viewing.id}`} type="button" className="button-secondary" onClick={() => setConfirmingView(true)}>{viewing.refund ? "Retirar esta devolución" : "Retirar este gasto"}</button>}
           </div>
         )}
       </DetailSheet>

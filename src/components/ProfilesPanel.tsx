@@ -7,12 +7,13 @@
  *
  * Y la regla del aparato (ver `data/ownership.ts`): el perfil personal de otra
  * persona de tu casa se ve, porque la casa lo nombra, pero no se abre. */
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { AvatarPicker } from "./AvatarPicker";
 import { DetailSheet } from "./TaskPrimitives";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
-import { IconAdd } from "../visual-kit/icons";
+import { IconAdd, IconConfirmed, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconWallet } from "../visual-kit/icons";
 import type { ProfileInstrumentItem, ProfilesInstrumentProps } from "./SettingsPrimitives";
 import { useSalida } from "../lib/salida";
 import type { DatosInvitacion, Invitacion } from "../account/session";
@@ -22,10 +23,21 @@ type Screen = { id: string; step: "detalle" | "renombrar" | "invitar" } | null;
 /** Quien vive en una casa, con lo que este aparato sabe de él. */
 export interface HousePerson { id: string; name: string; remote?: boolean }
 
+/** Una acción de la ficha: fila entera, con ícono y destino. */
+function Accion({ icon: Icon, label, ariaLabel, onClick }: { icon: typeof IconAdd; label: string; ariaLabel?: string; onClick: () => void }) {
+  return (
+    <button type="button" className="profile-action" aria-label={ariaLabel} onClick={onClick}>
+      <span className="profile-action-icon" aria-hidden="true"><Icon /></span>
+      <span>{label}</span>
+      <IconOpen aria-hidden="true" />
+    </button>
+  );
+}
+
 const OTRA = "__otra__";
 const fechaCorta = (ms: number) => new Date(ms).toLocaleDateString("es-PE", { day: "numeric", month: "long" });
 
-export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onSwitch, onRename, onSetAvatar, onInvite, ownerId, housemates, onSetOwner }: Omit<ProfilesInstrumentProps, "onInvite"> & {
+export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onSwitch, onRename, onSetAvatar, onInvite, ownerId, housemates, onSetOwner, joined, onForgetHouse, onKeepHouse }: Omit<ProfilesInstrumentProps, "onInvite"> & {
   /** Todos los perfiles del registro, también los de otras personas que no
    *  se abren aquí: hacen falta para nombrar a quién vive en cada casa. */
   people: readonly HousePerson[];
@@ -33,6 +45,13 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
   ownerId?: string;
   housemates: ReadonlySet<string>;
   onSetOwner: (profileId: string) => boolean;
+  /** Quiénes están HOY en cada casa tuya, según la cuenta. Sin dato (sin
+   *  conexión todavía) no se afirma que alguien haya salido. */
+  joined?: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Quitar de este aparato una casa de la que ya no formas parte. */
+  onForgetHouse?: (profileId: string) => boolean;
+  /** Seguir con ella por tu cuenta, como una casa nueva y tuya. */
+  onKeepHouse?: (profileId: string) => boolean;
 }) {
   const formId = useId();
   const [screen, setScreen] = useState<Screen>(null);
@@ -50,6 +69,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
   const [guestEmail, setGuestEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [myName, setMyName] = useState("");
+  const [forgetting, setForgetting] = useState(false);
 
   const nameOf = new Map(people.map((person) => [person.id, person.name]));
   const personOf = new Map(people.map((person) => [person.id, person]));
@@ -64,11 +84,28 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
   const ownerName = ownerId ? nameOf.get(ownerId)?.trim() ?? "" : "";
   const needsMyName = Boolean(ownerId) && (!ownerName || ownerName.toLocaleLowerCase("es-PE") === "personal");
   const initial = (text: string) => text.trim().charAt(0).toLocaleUpperCase("es-PE") || "P";
-  const detailOf = (profile: ProfileInstrumentItem) => profile.kind === "shared"
+  const detailOf = (profile: ProfileInstrumentItem) => profile.detachedAt != null ? "Casa de la que ya no formas parte"
+    : profile.kind === "shared"
     ? `Casa · ${(profile.linkedProfileIds ?? []).map((id) => nameOf.get(id)).filter(Boolean).join(" y ") || "sin integrantes"}`
     : profile.id === ownerId ? "Personal · tú"
     : housemates.has(profile.id) ? "Integrante de la casa · su libro no se abre aquí"
     : "Personal";
+
+  /* El color de cada persona es el mismo que en Casa: su orden en la casa. */
+  const casaDe = (id: string) => profiles.find((profile) => profile.kind === "shared" && profile.detachedAt == null && (profile.linkedProfileIds ?? []).includes(id));
+  const tonoDe = (id: string): CSSProperties | undefined => {
+    const index = casaDe(id)?.linkedProfileIds?.indexOf(id) ?? -1;
+    return index < 0 ? undefined : ({ "--person": `var(--house-person-${index % 4})` } as CSSProperties);
+  };
+  const fotoDe = (id: string) => profiles.find((profile) => profile.id === id)?.avatar;
+  const cara = (id: string, name: string, avatar?: string): ReactNode => (
+    <span key={id} className="profile-face" style={tonoDe(id)} aria-hidden="true">{avatar ? <img src={avatar} alt="" /> : initial(name)}</span>
+  );
+  /* Una casa sin foto se reconoce por quienes viven en ella. */
+  const caras = (profile: ProfileInstrumentItem): ReactNode => {
+    const dentro = profile.kind === "shared" && !profile.avatar ? (profile.linkedProfileIds ?? []).filter((id) => nameOf.has(id)).slice(0, 3) : [];
+    return dentro.length > 1 ? dentro.map((id) => cara(id, nameOf.get(id)!, fotoDe(id))) : cara(profile.id, profile.name, profile.avatar);
+  };
 
   const create = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -82,8 +119,15 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
   /* Los lugares que la casa ya daba a alguien que todavía no entró con su
      cuenta: el perfil que se armó a mano para poder registrar sus aportes.
      Invitarlo a ESE lugar hace que lo ya registrado siga siendo suyo. */
+  /* Y a quien salió se le vuelve a invitar a SU lugar: invitada como «otra
+     persona» entraba de tercera y lo que ya había puesto quedaba a nombre de
+     alguien que nadie reconocía. */
+  const salio = (house: ProfileInstrumentItem, id: string) => {
+    const dentro = joined?.get(house.id);
+    return Boolean(dentro && personOf.get(id)?.remote && !dentro.has(id));
+  };
   const slotsOf = (house: ProfileInstrumentItem) => (house.linkedProfileIds ?? [])
-    .filter((id) => id !== ownerId && personOf.get(id) && !personOf.get(id)?.remote)
+    .filter((id) => id !== ownerId && personOf.get(id) && (!personOf.get(id)?.remote || salio(house, id)))
     .map((id) => ({ id, name: nameOf.get(id) ?? "Integrante" }));
 
   const openInvite = (house: ProfileInstrumentItem) => {
@@ -101,13 +145,14 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
     const name = (slotName ?? guestName).trim();
     const signer = needsMyName ? myName.trim() : ownerName;
     if (needsMyName && !signer) { setLinkError("Escribe tu nombre: así sabrá quién la invita."); return; }
-    if (withEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setLinkError("Escribe un correo válido, por ejemplo nombre@gmail.com."); return; }
+    // Para WhatsApp el correo es opcional, pero si se escribió tiene que servir.
+    if ((withEmail || email) && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setLinkError("Escribe un correo válido, por ejemplo nombre@gmail.com."); return; }
     setSending(true); setLinkError(undefined);
     if (needsMyName && ownerId) onRename(ownerId, signer);
     try {
       setSent(await onInvite({
         profileId: house.id, label: house.name,
-        ...(withEmail ? { email } : {}),
+        ...(email ? { email, ...(withEmail ? {} : { sendEmail: false }) } : {}),
         ...(name ? { inviteeName: name } : {}),
         ...(signer ? { inviterName: signer } : {}),
         ...(slot !== OTRA ? { memberProfileId: slot } : {})
@@ -127,15 +172,15 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
         </div>
       </PanelHeading>
       <div className="panel-body">
-        <ul className="task-row-list">
+        <ul className="profile-tiles" data-count={profiles.length}>
           {profiles.map((profile) => (
-            <li key={profile.id} className="task-row-item">
-              <button type="button" className="task-row category-row profile-list-row" onClick={() => { setScreen({ id: profile.id, step: "detalle" }); setNewName(profile.name); }}>
-                <span className="task-row-glyph profile-list-avatar" aria-hidden="true">
-                  {profile.avatar ? <img src={profile.avatar} alt="" /> : initial(profile.name)}
-                </span>
-                <span className="task-row-name">{profile.name}<small>{detailOf(profile)}</small></span>
-                <span className="task-row-amount task-row-chevron">{profile.id === activeProfileId ? "Abierto" : ""}</span>
+            <li key={profile.id}>
+              <button type="button" className="profile-list-row" aria-haspopup="dialog" onClick={() => { setScreen({ id: profile.id, step: "detalle" }); setNewName(profile.name); setForgetting(false); }}>
+                <span className="profile-faces">{caras(profile)}</span>
+                <span className="profile-tile-text"><strong>{profile.name}</strong><small>{detailOf(profile)}</small></span>
+                {profile.id === activeProfileId
+                  ? <span className="house-chip is-done"><IconConfirmed aria-hidden="true" />Abierto</span>
+                  : <IconOpen className="profile-tile-go" aria-hidden="true" />}
               </button>
             </li>
           ))}
@@ -144,38 +189,46 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
 
       <DetailSheet open={Boolean(open) && screen?.step === "detalle"} title={open?.name ?? ""} onClose={() => setScreen(null)}>
         {open && (
-          <section className="cost-detail">
+          <section className="cost-detail profile-sheet">
             <button type="button" className="profile-sheet-avatar" onClick={() => setPhotoId(open.id)} aria-label={open.avatar ? `Cambiar la foto de ${open.name}` : `Poner una foto a ${open.name}`}>
-              {open.avatar ? <img src={open.avatar} alt="" /> : <span aria-hidden="true">{initial(open.name)}</span>}
+              <span className="profile-faces is-grande">{caras(open)}</span>
               <small>{open.avatar ? "Cambiar foto" : "Poner foto"}</small>
             </button>
-            <p className="detail-note">{detailOf(open)}</p>
-            {open.kind === "shared" && (open.linkedProfileIds ?? []).length > 0 && (
-              <ul className="house-people" aria-label={`Integrantes de ${open.name}`}>
+            <p className="detail-note profile-sheet-kind">{open.kind === "shared" && open.detachedAt == null ? "Casa compartida" : detailOf(open)}</p>
+            {open.kind === "shared" && open.detachedAt == null && (open.linkedProfileIds ?? []).length > 0 && (
+              <ul className="profile-people" aria-label={`Integrantes de ${open.name}`}>
                 {(open.linkedProfileIds ?? []).map((id) => (
                   <li key={id}>
+                    {cara(id, nameOf.get(id) ?? "Integrante", fotoDe(id))}
                     <strong>{nameOf.get(id) ?? "Integrante"}</strong>
-                    <span>{id === ownerId ? "Tú" : personOf.get(id)?.remote ? "Entró con su cuenta" : "Aún no entra con su cuenta"}</span>
+                    <span>{id === ownerId ? "Tú" : salio(open, id) ? "Sin acceso con su cuenta" : personOf.get(id)?.remote ? "Entró con su cuenta" : "Aún no entra con su cuenta"}</span>
                   </li>
                 ))}
               </ul>
             )}
-            <div className="detail-actions">
-              {open.id !== activeProfileId && !housemates.has(open.id) && (
-                <button type="button" className="button-primary" onClick={() => { if (onSwitch(open.id)) setScreen(null); }}>Abrir {open.name}</button>
-              )}
-              <button type="button" className="button-secondary" aria-label={`Renombrar ${open.name}`} onClick={() => setScreen({ id: open.id, step: "renombrar" })}>Renombrar</button>
-              {onInvite && open.kind === "shared" && (
-                <button type="button" className="button-secondary" onClick={() => openInvite(open)}>Invitar a alguien a {open.name}</button>
-              )}
-              {open.kind === "personal" && open.id !== ownerId && (
-                <button type="button" className="button-secondary" onClick={() => { if (onSetOwner(open.id)) setScreen(null); }}>Este es mi perfil</button>
-              )}
-            </div>
-            {housemates.has(open.id) && (
-              <p className="detail-note">Es de otra persona de tu casa: la casa lo nombra para decir quién pagó o aportó, pero su libro no se abre desde tu aparato. Si en realidad eres tú, toca «Este es mi perfil».</p>
+            {open.id !== activeProfileId && !housemates.has(open.id) && (
+              <button type="button" className="button-primary" onClick={() => { if (onSwitch(open.id)) setScreen(null); }}>Abrir {open.name}</button>
             )}
-            {open.kind === "shared" && !onInvite && (
+            {!forgetting && (open.detachedAt == null || onKeepHouse) && (
+              <div className="profile-actions">
+                {open.detachedAt == null && <Accion icon={IconEdit} label="Renombrar" ariaLabel={`Renombrar ${open.name}`} onClick={() => setScreen({ id: open.id, step: "renombrar" })} />}
+                {onInvite && open.kind === "shared" && open.detachedAt == null && <Accion icon={IconAdd} label={`Invitar a alguien a ${open.name}`} onClick={() => openInvite(open)} />}
+                {open.kind === "personal" && open.id !== ownerId && <Accion icon={IconConfirmed} label="Este es mi perfil" onClick={() => { if (onSetOwner(open.id)) setScreen(null); }} />}
+                {open.detachedAt != null && onKeepHouse && <Accion icon={IconHousingCategory} label="Seguir por mi cuenta" onClick={() => { if (onKeepHouse(open.id)) setScreen(null); }} />}
+              </div>
+            )}
+            {open.detachedAt != null && onForgetHouse && !forgetting && (
+              <button type="button" className="button-danger" onClick={() => setForgetting(true)}><IconDelete /> Quitar de este aparato</button>
+            )}
+            {open.detachedAt != null && (
+              forgetting && onForgetHouse
+                ? <InlineDeleteConfirmation ariaLabel={`Confirmar que quitas ${open.name} de este aparato`} title={`¿Quitar ${open.name} de este aparato?`} detail="Dejas de ver aquí lo que se anotó. La casa sigue igual para la otra persona." confirmLabel="Quitar la casa" onCancel={() => setForgetting(false)} onConfirm={() => { if (onForgetHouse(open.id)) { setForgetting(false); setScreen(null); } }} />
+                : <p className="detail-note">Puedes mirar lo que se anotó hasta que saliste, pero no cambiarlo. Para volver, pide que te inviten otra vez. Si prefieres "Seguir por mi cuenta", se crea una casa tuya con todo esto y puedes invitar a quien quieras.</p>
+            )}
+            {housemates.has(open.id) && (
+              <p className="detail-note">Es de otra persona de tu casa: la casa lo nombra para decir quién pagó o aportó, pero su libro no se abre desde tu aparato. Si en realidad eres tú, toca "Este es mi perfil".</p>
+            )}
+            {open.kind === "shared" && open.detachedAt == null && !onInvite && (
               <p className="detail-note">Para invitar a alguien a la casa hace falta entrar con tu cuenta (Ajustes › Cuenta).</p>
             )}
           </section>
@@ -224,17 +277,18 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
               <label className="field">
                 <span>Tu nombre</span>
                 <input value={myName} onChange={(event) => { setMyName(event.target.value); setLinkError(undefined); }} placeholder="Ej. Gonzalo" autoComplete="given-name" aria-describedby={`${formId}-myname-note`} />
-                <small id={`${formId}-myname-note`} className="field-hint">Leerá «{myName.trim() || "Tu nombre"} te invitó a {open.name}». Tu perfil personal pasará a llamarse así.</small>
+                <small id={`${formId}-myname-note`} className="field-hint">Leerá "{myName.trim() || "Tu nombre"} te invitó a {open.name}". Tu perfil personal pasará a llamarse así.</small>
               </label>
             )}
             <label className={`field ${linkError ? "is-error" : ""}`}>
               <span>Correo{slot !== OTRA && nameOf.get(slot) ? ` de ${nameOf.get(slot)}` : ""}</span>
               <input type="email" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="off" value={guestEmail}
                 onChange={(event) => { setGuestEmail(event.target.value); setLinkError(undefined); }} placeholder="nombre@correo.com" aria-invalid={Boolean(linkError)} />
+              <small className="field-hint">Con su correo, la invitación también le aparece dentro de la app, aunque se la mandes por WhatsApp.</small>
               <FieldError id={`${formId}-invite-error`}>{linkError}</FieldError>
             </label>
             <button type="submit" className="button-primary" disabled={sending}>{sending ? "Enviando…" : "Enviar invitación"}</button>
-            <button type="button" className="gate-link invite-linkonly" disabled={sending} onClick={() => void sendInvite(open, false)}>Prefiero enviarle un enlace por WhatsApp</button>
+            <button type="button" className="button-secondary invite-linkonly" disabled={sending} onClick={() => void sendInvite(open, false)}>Crear un enlace para WhatsApp</button>
           </form>
         )}
         {open && sent && (
@@ -261,9 +315,9 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
                 <a className="button-secondary" href={`https://wa.me/?text=${encodeURIComponent(`Te invito a ${open.name} en FlowTracker: ${sent.link}`)}`} target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
               )}
             </div>
-            <p className="detail-note">Vence el {fechaCorta(sent.expiresAt)} y sirve una sola vez.{sent.emailedTo ? " Sólo puede aceptarla quien entre con ese correo." : ""}</p>
+            <p className="detail-note">Vence el {fechaCorta(sent.expiresAt)} y sirve una sola vez.{sent.forEmail ? ` Sólo puede aceptarla quien entre con ${sent.forEmail}, y también la verá dentro de la app.` : ""}</p>
             <FieldError id={`${formId}-copy-error`}>{linkError}</FieldError>
-            <button type="button" className="gate-link" onClick={() => openInvite(open)}>Invitar a otra persona</button>
+            <button type="button" className="button-secondary" onClick={() => openInvite(open)}>Invitar a otra persona</button>
           </section>
         )}
       </DetailSheet>
@@ -275,11 +329,13 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
             <input autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder={kind === "shared" ? "Ej. La casa" : "Ej. Negocio"} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-create-error` : undefined} />
             <FieldError id={`${formId}-create-error`}>{error}</FieldError>
           </label>
-          <div className="scope-chips" role="radiogroup" aria-label="Tipo de perfil">
-            <button type="button" role="radio" aria-checked={kind === "personal"} className={`scope-chip ${kind === "personal" ? "is-on" : ""}`.trim()} onClick={() => setKind("personal")}>Personal</button>
-            <button type="button" role="radio" aria-checked={kind === "shared"} className={`scope-chip ${kind === "shared" ? "is-on" : ""}`.trim()} onClick={() => setKind("shared")}>Compartido</button>
+          <div className="profile-kinds" role="radiogroup" aria-label="Tipo de perfil">
+            {([["personal", "Personal", "Un libro privado, sólo tuyo.", IconWallet], ["shared", "Compartido", "La otra persona entra con una invitación.", IconHousingCategory]] as const).map(([value, label, detail, Icon]) => (
+              <button key={value} type="button" role="radio" aria-checked={kind === value} className="profile-kind" onClick={() => setKind(value)}>
+                <Icon aria-hidden="true" /><strong>{label}</strong><small>{detail}</small>
+              </button>
+            ))}
           </div>
-          <p className="detail-note">{kind === "shared" ? "La casa nace contigo; la otra persona entra después con una invitación." : "Un libro privado, sólo tuyo."}</p>
           <button type="submit" className="button-primary">Crear perfil</button>
         </form>
       </DetailSheet>

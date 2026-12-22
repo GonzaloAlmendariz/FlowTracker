@@ -124,13 +124,8 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
   const preview = (() => {
     const value = partPercent();
     if (value == null) return undefined;
-    const mine = mode === "pct"
-      ? targetMinor > 0 ? `${formatMoney(Math.round((targetMinor * value) / 100), currency)} de ${formatMoney(targetMinor, currency)}` : `${pctLabel(value)}`
-      : `Es el ${pctLabel(value)} de ${formatMoney(targetMinor, currency)}`;
-    if (!other) return mine;
     const rest = Math.max(0, Math.round((100 - value) * 10) / 10);
-    const restMoney = targetMinor > 0 ? ` (${formatMoney(Math.round((targetMinor * rest) / 100), currency)})` : "";
-    return `${mine}. ${other.name} pone el ${pctLabel(rest)}${restMoney}.`;
+    return [{ ...member, percent: value }, ...(other ? [{ ...other, percent: rest }] : [])];
   })();
 
   const save = (event: React.FormEvent<HTMLFormElement>) => {
@@ -146,32 +141,34 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
       day: dayNumber != null && !(Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 31) ? "Usa un día del 1 al 31." : undefined
     };
     if (Object.values(next).some(Boolean)) { setErrors(next); focusFirstInvalid(event.currentTarget); return; }
-    store.setHouseholdAgreement(member.id, { sharePercent: sharePercent ?? undefined, capMinor: capMinor ?? undefined, contributionDay: dayNumber });
-    /* El otro queda con lo que falta: si tenía un % propio, se le quita. */
-    const otherRow = other ? rule.find((entry) => entry.profileId === other.id) : undefined;
-    if (sharePercent != null && otherRow?.sharePercent != null) {
-      store.setHouseholdAgreement(other!.id, { sharePercent: undefined, capMinor: otherRow.capMinor, contributionDay: otherRow.contributionDay });
+    /* Una sola escritura: el otro queda con lo que falta para 100 y su % propio
+       se borra en el mismo acto. Eran dos, y si la segunda no entraba la casa
+       se quedaba sumando 115 %. */
+    if (!store.setHouseholdAgreement(member.id, { sharePercent: sharePercent ?? undefined, capMinor: capMinor ?? undefined, contributionDay: dayNumber }, { restTo: other?.id })) {
+      setErrors({ part: store.getSnapshot().notice?.message ?? "No se pudo guardar. Inténtalo otra vez." });
+      return;
     }
     if (sharePercent != null) { setPart(String(sharePercent)); setMode("pct"); }
     setErrors({}); setEditing(false);
   };
 
   const parte = targetMinor > 0 && realPct != null
-    ? `${formatMoney(dueMinor, currency)} este ciclo (${pctLabel(realPct)})`
+    ? pctLabel(realPct)
     : mine?.sharePercent != null ? `${pctLabel(mine.sharePercent)} del ciclo` : "Partes iguales";
   const extras = [
-    mine?.sharePercent != null && targetMinor > 0 && realPct != null && Math.abs(realPct - mine.sharePercent) >= 0.1 ? `acordado ${pctLabel(mine.sharePercent)}` : undefined,
-    mine?.capMinor != null ? `hasta ${formatMoney(mine.capMinor, currency)}` : undefined,
-    mine?.contributionDay ? `el día ${mine.contributionDay}` : undefined
+    mine?.sharePercent != null && targetMinor > 0 && realPct != null ? `Acuerdo ${pctLabel(mine.sharePercent)}` : undefined,
+    mine?.capMinor != null ? `Tope ${formatMoney(mine.capMinor, currency)}` : undefined,
+    mine?.contributionDay ? `Día ${mine.contributionDay}` : undefined
   ].filter(Boolean);
-  const resumen = extras.length > 0 ? `${parte} · ${extras.join(" · ")}` : parte;
+  // El monto ya va a la derecha: con un acuerdo dicho, el % real sobra.
+  const resumen = mine?.sharePercent != null && targetMinor > 0 && extras.length > 0 ? extras.join(" · ") : [parte, ...extras].join(" · ");
 
   return (
     <li className="task-row-item household-agreement">
       <button type="button" className="task-row category-row" onClick={() => setEditing(true)} aria-haspopup="dialog">
-        <span className="task-row-glyph" aria-hidden="true"><span className="member-initials">{member.name.slice(0, 1).toUpperCase()}</span></span>
+        <span className="task-row-glyph" aria-hidden="true"><span className="member-initials" data-tone={Math.max(0, memberIds.indexOf(member.id)) % 4}>{member.name.slice(0, 1).toUpperCase()}</span></span>
         <span className="task-row-name">{member.name}<small>{resumen}</small></span>
-        <span className="task-row-amount task-row-chevron" aria-hidden="true">Cambiar</span>
+        <span className="household-agreement-end">{targetMinor > 0 && <b>{formatMoney(dueMinor, currency)}</b>}<i aria-hidden="true">›</i></span>
       </button>
       <DetailSheet open={editing} title={`Acuerdo de ${member.name}`} onClose={() => setEditing(false)}>
         <form className="household-agreement-form" onSubmit={save}>
@@ -180,28 +177,38 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
             <button type="button" aria-pressed={mode === "monto"} onClick={() => { setMode("monto"); setPart(""); }} disabled={targetMinor <= 0}>En monto</button>
           </span>
           <label className={`field ${errors.part ? "is-error" : ""}`}>
-            <span>Su parte del ciclo</span>
+            <span>Parte del ciclo</span>
             <span className="input-affix">
               <b>{mode === "pct" ? "%" : simboloDeMoneda(currency)}</b>
               <input
                 autoFocus
                 inputMode="decimal"
                 value={part}
-                placeholder={mode === "pct" ? "50" : "monto que pone"}
+                placeholder={mode === "pct" ? "50" : "0.00"}
                 onChange={(event) => { setPart(event.target.value); setErrors((current) => ({ ...current, part: undefined })); }}
                 aria-invalid={Boolean(errors.part)}
                 aria-describedby={`${formId}-part-hint${errors.part ? ` ${formId}-part-error` : ""}`}
               />
             </span>
-            <small className="field-hint" id={`${formId}-part-hint`}>{preview ?? (targetMinor > 0 ? `El plan de este ciclo suma ${formatMoney(targetMinor, currency)}. Vacío: mitad y mitad.` : "Vacío: mitad y mitad.")}</small>
+            {preview && (
+              <span className="house-split-preview" id={`${formId}-part-hint`}>
+                <span className="house-bar is-thick" aria-hidden="true">
+                  {preview.map((entry) => <i key={entry.id} className="is-person" data-tone={Math.max(0, memberIds.indexOf(entry.id)) % 4} style={{ width: `${entry.percent}%` }} />)}
+                </span>
+                {preview.map((entry) => (
+                  <span key={entry.id} className="house-split-part"><span>{entry.name} · {pctLabel(entry.percent)}</span>{targetMinor > 0 && <b>{formatMoney(Math.round((targetMinor * entry.percent) / 100), currency)}</b>}</span>
+                ))}
+              </span>
+            )}
+            {!preview && <small className="field-hint" id={`${formId}-part-hint`}>{(targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50 · 50 %` : "Vacío: 50 · 50 %")}</small>}
             <FieldError id={`${formId}-part-error`}>{errors.part}</FieldError>
           </label>
           <label className={`field ${errors.cap ? "is-error" : ""}`}>
-            <span>Pone hasta</span>
+            <span>Tope</span>
             <input
               inputMode="decimal"
               value={cap}
-              placeholder="sin tope"
+              placeholder="Sin tope"
               onChange={(event) => { setCap(event.target.value); setErrors((current) => ({ ...current, cap: undefined })); }}
               aria-invalid={Boolean(errors.cap)}
               aria-describedby={errors.cap ? `${formId}-cap-error` : undefined}
@@ -209,11 +216,11 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
             <FieldError id={`${formId}-cap-error`}>{errors.cap}</FieldError>
           </label>
           <label className={`field ${errors.day ? "is-error" : ""}`}>
-            <span>Día del mes</span>
+            <span>Día de depósito</span>
             <input
               inputMode="numeric"
               value={day}
-              placeholder="sin día"
+              placeholder="Sin día"
               onChange={(event) => { setDay(event.target.value); setErrors((current) => ({ ...current, day: undefined })); }}
               aria-invalid={Boolean(errors.day)}
               aria-describedby={errors.day ? `${formId}-day-error` : undefined}

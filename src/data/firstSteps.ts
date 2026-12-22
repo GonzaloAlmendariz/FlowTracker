@@ -1,0 +1,78 @@
+/* Primeros pasos: qué se le pregunta a quien estrena la app (2026-12-21).
+ *
+ * Una cuenta nueva nacía con saldo cero, así que el primer gasto de S/ 15
+ * dejaba "Mi cuenta" en rojo sin que nadie hubiera dicho cuánto había. Aquí se
+ * decide, sólo a partir del documento, si toca preguntarlo.
+ *
+ * Quien ya usaba la app no tiene la marca `firstSteps` y nunca ve nada de esto. */
+
+import type { Account, PaymentInstrument, ProfileDocument } from "./model";
+import type { Minor } from "./money";
+import { isLive, movementCurrency } from "./selectors";
+import { todayISO } from "./dates";
+
+/** "ask": preguntar cuánto tiene. "spent": dijo "Ahora no", así que Inicio dice
+ *  cuánto gastó hoy en vez de un saldo que nadie declaró. */
+export type FirstStepsStage = "ask" | "spent";
+
+const usable = (doc: ProfileDocument): Account[] => doc.accounts.filter((account) =>
+  isLive(account) && !account.archived && account.liquidity !== "cts" && account.liquidity !== "detracciones");
+
+/** ¿Alguien dijo ya cuánto hay en alguna cuenta, por la vía que sea? */
+export const balanceDeclared = (doc: ProfileDocument): boolean =>
+  usable(doc).some((account) => account.openingBalanceMinor !== 0 || (account.checkpoints?.length ?? 0) > 0);
+
+export const firstStepsStage = (doc: ProfileDocument, today: string = todayISO()): FirstStepsStage | null => {
+  const mark = doc.preferences.firstSteps;
+  if ((mark !== "pending" && mark !== "later") || usable(doc).length === 0 || balanceDeclared(doc)) return null;
+  if (mark === "pending") return "ask";
+  // Con un ingreso que ya llegó, el saldo parte de algo que la persona escribió.
+  // Uno fechado adelante todavía no suma: el saldo seguiría en rojo.
+  return doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "income" && movement.date <= today) ? null : "spent";
+};
+
+type Rows = readonly { deletedAt?: number | null }[] | undefined;
+const countLive = (rows: Rows) => rows?.filter((row) => row.deletedAt == null).length ?? 0;
+
+/** Con cinco movimientos la lista, los grupos y el gráfico ya dicen algo. */
+const ENOUGH_MOVEMENTS = 5;
+
+/** Los pasos del arranque que ya están dados, o `null` si no toca mostrarlos:
+ *  quien ya usaba la app no tiene la marca y conserva su Inicio, y con una
+ *  tarjeta, una meta o cinco movimientos el tablero ya tiene qué mostrar. */
+export interface StartingSteps { expense: boolean; salary: boolean; fixed: boolean }
+
+export const startingSteps = (doc: ProfileDocument): StartingSteps | null => {
+  if (doc.preferences.firstSteps == null) return null;
+  if ([doc.creditCards, doc.loans, doc.savingsGoals, doc.assets].some((rows: Rows) => countLive(rows) > 0)) return null;
+  if (countLive(doc.movements) >= ENOUGH_MOVEMENTS) return null;
+  const has = (type: "income" | "expense") => doc.recurringRules.some((rule) => rule.deletedAt == null && rule.type === type);
+  return { expense: countLive(doc.movements) > 0, salary: has("income"), fixed: has("expense") };
+};
+
+export interface FirstStepsForm {
+  accounts: Account[];
+  /** Yape y Plin que aún no dicen de qué cuenta salen. */
+  wallets: PaymentInstrument[];
+  /** La cuenta de la que saldrían: la primera que no es efectivo. */
+  bank?: Account;
+}
+
+export const firstStepsForm = (doc: ProfileDocument): FirstStepsForm => {
+  const accounts = usable(doc);
+  const bank = accounts.find((account) => account.kind === "bank");
+  const alive = new Set(accounts.map((account) => account.id));
+  return {
+    accounts,
+    bank,
+    wallets: bank ? (doc.paymentInstruments ?? []).filter((instrument) => isLive(instrument) && !instrument.archived
+      && (instrument.legacyMedium === "yape" || instrument.legacyMedium === "plin")
+      && !(instrument.accountId && alive.has(instrument.accountId))) : []
+  };
+};
+
+/** Lo gastado hoy en una moneda. Una devolución resta. */
+export const spentToday = (doc: ProfileDocument, currency: string, today: string = todayISO()): Minor =>
+  doc.movements.reduce((sum, movement) => (movement.deletedAt == null && movement.kind === "expense" && movement.date === today && movementCurrency(doc, movement) === currency
+    ? sum + (movement.refundOf ? -movement.amountMinor : movement.amountMinor)
+    : sum), 0);

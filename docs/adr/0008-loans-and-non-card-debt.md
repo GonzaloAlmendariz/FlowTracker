@@ -116,3 +116,12 @@ income, and records it the way a payment is recorded — as a transfer, this tim
   *total* mode the balance is the total to repay, no TEA is stored, and *Te prestaron* is the
   disbursement; the difference shows as *Devuelves de más*. No new field is stored: a loan with a
   TEA opens in *La tasa*, any other in *El total a devolver*.
+
+## Amendment (2026-12-22) — missed installments are overdue
+
+A loan with four unpaid installments only said when the next one was due. `overdueInstallments`
+derives what is late: the due dates since the opening anchor (the anchor's own day excluded), minus
+everything paid since, applied to the oldest first and never more than the balance. Nothing is stored.
+It feeds the forecast (owed today), Inicio › Por resolver, the reminders and Deudas › Préstamos.
+`loanPaidAhead` follows the same oldest-first rule, so one payment never covers two installments.
+A loan whose past payments were never recorded reads as overdue: record them or move the anchor.

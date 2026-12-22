@@ -12,11 +12,15 @@ import type {
   ExpenseMovement,
   IncomeMovement,
   LedgerRef,
+  AgreementDue,
+  AgreementStage,
   Loan,
+  OpeningOverdue,
   Movement,
   PaidWith,
   PaymentInstrument,
   Preferences,
+  CardStatementRecord,
   ProfileDocument,
   RecurringRule,
   SavingsGoal,
@@ -302,6 +306,30 @@ export const statementCloseOf = (dateISO: string, closingDay: number): string =>
 // The dated close that bills the statement of a given financial month (YYYY-MM).
 const statementCloseOfMonth = (monthKey: string, closingDay: number): string => dayInMonthOf(`${monthKey}-01`, closingDay);
 
+/* Los días de la tarjeta, en el mes del estado que se pregunta. Una tarjeta que
+ * nunca cambió de días responde siempre lo mismo que `closingDay` y `dueDay`. */
+type CardCycle = Pick<CreditCard, "closingDay" | "dueDay" | "pastCycles" | "statements">;
+/** El estado del banco que anotó la persona para un cierre, si lo anotó. */
+export const cardStatementOf = (card: Pick<CreditCard, "statements">, closeISO: string): CardStatementRecord | undefined =>
+  card.statements?.find((statement) => monthKeyOf(statement.closeOn) === monthKeyOf(closeISO));
+export const cardDaysIn = (card: CardCycle, monthKey: string): { closingDay: number; dueDay: number } =>
+  [...(card.pastCycles ?? [])].sort((a, b) => compareISO(a.until, b.until)).find((past) => compareISO(monthKey, past.until) <= 0) ?? card;
+/** El cierre del estado de un mes (YYYY-MM). */
+export const cardCloseOfMonth = (card: CardCycle, monthKey: string): string => statementCloseOfMonth(monthKey, cardDaysIn(card, monthKey).closingDay);
+/** El cierre que factura lo de una fecha: el primero en esa fecha o después. */
+export const cardCloseOf = (card: CardCycle, dateISO: string): string => {
+  const own = cardCloseOfMonth(card, monthKeyOf(dateISO));
+  return compareISO(dateISO, own) <= 0 ? own : cardCloseOfMonth(card, shiftMonthKey(monthKeyOf(dateISO), 1));
+};
+/** El último cierre que ya ocurrió; si hoy es día de cierre, ese ya cuenta. */
+export const cardLastClose = (card: CardCycle, today: string): string => {
+  const own = cardCloseOfMonth(card, monthKeyOf(today));
+  return compareISO(own, today) <= 0 ? own : cardCloseOfMonth(card, shiftMonthKey(monthKeyOf(today), -1));
+};
+/** Cuándo se paga el estado que cerró en una fecha. */
+export const cardDueForClose = (card: CardCycle, closeISO: string): string =>
+  cardStatementOf(card, closeISO)?.dueOn ?? dueDateForClose(closeISO, cardDaysIn(card, monthKeyOf(closeISO)).dueDay);
+
 const shiftMonthKey = (monthKey: string, months: number): string => monthKeyOf(addMonths(`${monthKey}-01`, months));
 /** Cuántos meses hay de una clave AAAA-MM a otra. Negativo si la segunda es
  *  anterior. */
@@ -341,6 +369,91 @@ export interface CardCharge {
   carried?: boolean;
 }
 
+/* Quita `minor` de las cuotas empezando por la ÚLTIMA. Así reduce el plazo, que
+ * es lo que hace un pago anticipado (Reglamento de Tarjetas de la SBS, art. 5,
+ * num. 9.3): la cuota del próximo mes sigue siendo la misma y el plan termina
+ * antes. Devuelve lo que no cupo. */
+const cutFromEnd = (amounts: Minor[], minor: Minor, allowed: (index: number) => boolean): Minor => {
+  let left = minor;
+  for (let i = amounts.length - 1; i >= 0 && left > 0; i -= 1) {
+    if (!allowed(i) || amounts[i]! <= 0) continue;
+    const cut = Math.min(amounts[i]!, left);
+    amounts[i]! -= cut;
+    left -= cut;
+  }
+  return left;
+};
+
+/** Devoluciones a la tarjeta de cada compra en cuotas, de la más antigua a la más nueva. */
+const refundsByPlan = (doc: ProfileDocument, cardId: string): Map<string, ExpenseMovement[]> => {
+  const plans = new Set(liveExpenses(doc)
+    .filter((m) => m.paymentMethod === "credit" && m.cardId === cardId && !m.refundOf && (m.installments?.count ?? 1) > 1)
+    .map((m) => m.id));
+  const out = new Map<string, ExpenseMovement[]>();
+  if (plans.size === 0) return out;
+  for (const m of liveExpenses(doc)) {
+    if (!m.refundOf || !plans.has(m.refundOf) || m.paymentMethod !== "credit" || m.cardId !== cardId || (m.installments?.count ?? 1) > 1) continue;
+    out.set(m.refundOf, [...(out.get(m.refundOf) ?? []), m]);
+  }
+  for (const list of out.values()) list.sort((a, b) => compareISO(a.date, b.date) || a.createdAt - b.createdAt);
+  return out;
+};
+
+/* Una compra en cuotas devuelta: lo devuelto sale de las cuotas que todavía no
+ * se facturan, de la última hacia atrás. Cada banco lo reparte a su manera y no
+ * hay regla pública, así que se elige lo prudente: la próxima cuota se sigue
+ * mostrando como por pagar. Si se devolvió TODA la compra, el interés de las
+ * cuotas que no llegaron a facturarse tampoco se cobra. */
+interface PlanRefund {
+  shares: Minor[];
+  waivedInterestMinor: Minor;
+  waivedOn?: string;
+}
+const applyPlanRefunds = (m: ExpenseMovement, closes: string[], refunds: ExpenseMovement[], card: CreditCard): PlanRefund => {
+  const shares = splitMinor(financedAmountOf(m), m.installments!.count);
+  const cp = checkpointAt(card.checkpoints);
+  const planAbsorbed = cp != null && absorbedBy(m, cp);
+  const carryAfter = cp ? checkpointOpenClose(card, cp.date) : undefined;
+  for (const refund of refunds) {
+    /* Compra resumida por un punto de partida y devolución posterior: de esa
+       compra sólo siguen vivas las cuotas que el punto de partida arrastra. */
+    const from = planAbsorbed && !absorbedBy(refund, cp!) && carryAfter && compareISO(carryAfter, refund.date) > 0 ? carryAfter : refund.date;
+    cutFromEnd(shares, refund.amountMinor, (i) => compareISO(closes[i]!, from) > 0);
+  }
+  const last = refunds.at(-1)!;
+  const refunded = refunds.reduce((sum, refund) => sum + refund.amountMinor, 0);
+  let waivedInterestMinor = 0;
+  if (refunded >= m.amountMinor && !(planAbsorbed && !absorbedBy(last, cp!))) {
+    shares.forEach((share, i) => {
+      if (compareISO(closes[i]!, last.date) <= 0) return;
+      waivedInterestMinor += share;
+      shares[i] = 0;
+    });
+  }
+  return { shares, waivedInterestMinor, waivedOn: waivedInterestMinor > 0 ? last.date : undefined };
+};
+
+const planCloses = (m: ExpenseMovement, card: CreditCard): string[] =>
+  Array.from({ length: m.installments!.count }, (_, index) => cardCloseOfMonth(card, shiftMonthKey(m.installments!.startMonth, index)));
+
+const planRefundsCache = new WeakMap<ProfileDocument, Map<string, Map<string, PlanRefund>>>();
+/** Por tarjeta: cómo quedó cada compra en cuotas que tuvo devoluciones. */
+const planRefundsOf = (doc: ProfileDocument, card: CreditCard): Map<string, PlanRefund> => {
+  let byCard = planRefundsCache.get(doc);
+  if (!byCard) { byCard = new Map(); planRefundsCache.set(doc, byCard); }
+  let plans = byCard.get(card.id);
+  if (!plans) {
+    plans = new Map();
+    const refunds = refundsByPlan(doc, card.id);
+    if (refunds.size > 0) for (const m of liveExpenses(doc)) {
+      const list = refunds.get(m.id);
+      if (list) plans.set(m.id, applyPlanRefunds(m, planCloses(m, card), list, card));
+    }
+    byCard.set(card.id, plans);
+  }
+  return plans;
+};
+
 const chargeLabelOf = (_doc: ProfileDocument, m: ExpenseMovement, catName: Map<string, string>): string =>
   m.note?.trim() || catName.get(m.categoryId) || "Consumo";
 
@@ -372,15 +485,18 @@ const computeCardCharges = (doc: ProfileDocument, cardId: string, currency?: str
         movementId: `apertura:${plan.id}`,
         label: plan.label,
         purchaseDate: card.openingAsOf,
-        billedOn: statementCloseOfMonth(shiftMonthKey(plan.startMonth, index), card.closingDay),
+        billedOn: cardCloseOfMonth(card, shiftMonthKey(plan.startMonth, index)),
         amountMinor: plan.amountMinor,
         currency: plan.currency,
         installment: { index: index + 1, count: plan.count }
       }, cp != null);
     }
   }
+  /* Las cuotas salen enteras: lo que les quitan las devoluciones y los pagos
+     anticipados tiene fecha, y lo aplica `cardAllocation` en orden. */
+  const planRefunds = new Set([...refundsByPlan(doc, cardId).values()].flat().map((refund) => refund.id));
   for (const m of liveMovements(doc)) {
-    if (m.kind !== "expense" || m.paymentMethod !== "credit" || m.cardId !== cardId) continue;
+    if (m.kind !== "expense" || m.paymentMethod !== "credit" || m.cardId !== cardId || planRefunds.has(m.id)) continue;
     const absorbed = cp != null && absorbedBy(m, cp);
     const lane = movementCurrency(doc, m) ?? card.currency;
     if (currency != null && lane !== currency) continue;
@@ -388,13 +504,12 @@ const computeCardCharges = (doc: ProfileDocument, cardId: string, currency?: str
     const sign = expenseSign(m);
     const plan = m.installments;
     if (plan && plan.count > 1) {
-      const shares = splitMinor(financedAmountOf(m), plan.count);
-      shares.forEach((share, index) => {
+      splitMinor(financedAmountOf(m), plan.count).forEach((share, index) => {
         keep({
           movementId: m.id,
           label,
           purchaseDate: m.date,
-          billedOn: statementCloseOfMonth(shiftMonthKey(plan.startMonth, index), card.closingDay),
+          billedOn: cardCloseOfMonth(card, shiftMonthKey(plan.startMonth, index)),
           amountMinor: share * sign,
           currency: lane,
           installment: { index: index + 1, count: plan.count },
@@ -406,7 +521,7 @@ const computeCardCharges = (doc: ProfileDocument, cardId: string, currency?: str
         movementId: m.id,
         label,
         purchaseDate: m.date,
-        billedOn: statementCloseOf(m.date, card.closingDay),
+        billedOn: cardCloseOf(card, m.date),
         amountMinor: financedAmountOf(m) * sign,
         currency: lane,
         categoryId: m.categoryId
@@ -423,7 +538,7 @@ const chargesCache = new WeakMap<ProfileDocument, Map<string, CardCharge[]>>();
 /** Los cargos que forman la deuda de hoy: sin lo que ya resume un punto de
  *  partida, salvo las cuotas que todavía no se facturan. */
 export const billableCharges = (doc: ProfileDocument, cardId: string, currency?: string): CardCharge[] =>
-  cardCharges(doc, cardId, currency).filter((charge) => !charge.absorbed || charge.carried);
+  cardCharges(doc, cardId, currency).filter((charge) => (!charge.absorbed || charge.carried) && charge.amountMinor !== 0);
 
 export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: string): CardCharge[] => {
   let byKey = chargesCache.get(doc);
@@ -436,24 +551,51 @@ export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: str
 
 /** El cierre del estado que queda ABIERTO el día de un punto de partida. */
 const checkpointOpenClose = (card: CreditCard, dateISO: string): string =>
-  statementCloseOf(addDays(lastStatementClose(dateISO, card.closingDay), 1), card.closingDay);
+  cardCloseOf(card, addDays(cardLastClose(card, dateISO), 1));
 
 /** La deuda «suelta» con la que arranca la tarjeta: la de apertura, o la del
  *  último punto de partida repartida entre el estado ya cerrado y el abierto.
  *  Las cuotas pactadas van aparte, por `cardCharges`. */
-export interface CardOpeningPart { amountMinor: Minor; billedOn: string; date: string; label: string }
+export interface CardOpeningPart { amountMinor: Minor; billedOn: string; date: string; label: string; overdueSince?: string }
+/** El cierre cuyo pago ya había vencido en esa fecha. */
+const closeOverdueOn = (card: CreditCard, dueOn: string): string => {
+  let close = cardLastClose(card, dueOn);
+  for (let guard = 0; guard < 4 && compareISO(cardDueForClose(card, close), dueOn) > 0; guard += 1) close = cardLastClose(card, addDays(close, -1));
+  return close;
+};
+/** Aparta lo que ya estaba vencido al registrar: lo cobró un estado anterior,
+ *  no el que estaba abierto ese día. El total no cambia. */
+const splitOverdue = (card: CreditCard, parts: CardOpeningPart[], overdue: OpeningOverdue | undefined, lane: string): CardOpeningPart[] => {
+  let left = Math.min(overdue?.minorByCurrency[lane] ?? 0, parts.reduce((sum, part) => sum + Math.max(0, part.amountMinor), 0));
+  if (!overdue || left <= 0) return parts;
+  const late: CardOpeningPart = { amountMinor: left, billedOn: closeOverdueOn(card, overdue.dueOn), date: overdue.dueOn, label: "Deuda vencida al registrar", overdueSince: overdue.dueOn };
+  const rest = parts.map((part) => {
+    const taken = Math.min(left, Math.max(0, part.amountMinor));
+    left -= taken;
+    return { ...part, amountMinor: part.amountMinor - taken };
+  }).filter((part) => part.amountMinor !== 0);
+  return [late, ...rest];
+};
 export const cardOpeningParts = (doc: ProfileDocument, card: CreditCard, lane: string): CardOpeningPart[] => {
   const cp = checkpointAt(card.checkpoints);
   if (!cp) {
-    return [{ amountMinor: cardOpeningDebtForCurrency(card, lane), billedOn: statementCloseOf(card.openingAsOf, card.closingDay), date: card.openingAsOf, label: "Deuda anterior al registro" }];
+    return splitOverdue(card, [{ amountMinor: cardOpeningDebtForCurrency(card, lane), billedOn: cardCloseOf(card, card.openingAsOf), date: card.openingAsOf, label: "Deuda anterior al registro" }], card.openingOverdue, lane);
   }
   const total = cp.debtMinorByCurrency[lane] ?? 0;
   const statement = Math.max(0, Math.min(total, cp.statementMinorByCurrency?.[lane] ?? 0));
-  const carried = cardCharges(doc, card.id, lane).filter((charge) => charge.carried).reduce((sum, charge) => sum + charge.amountMinor, 0);
-  return [
-    { amountMinor: statement, billedOn: lastStatementClose(cp.date, card.closingDay), date: cp.date, label: "Estado cerrado al retomar" },
+  /* Las cuotas que arrastra, como estaban ESE día: una devolución posterior las
+     achica después, y restarla aquí la devolvía como deuda suelta. */
+  const before = new Map([...refundsByPlan(doc, card.id)].flatMap(([planId, refunds]) => {
+    const absorbed = refunds.filter((refund) => absorbedBy(refund, cp));
+    const plan = doc.movements.find((m): m is ExpenseMovement => m.id === planId && m.kind === "expense");
+    return plan && absorbed.length > 0 ? [[planId, applyPlanRefunds(plan, planCloses(plan, card), absorbed, card).shares] as const] : [];
+  }));
+  const carried = cardCharges(doc, card.id, lane).filter((charge) => charge.carried)
+    .reduce((sum, charge) => sum + (before.get(charge.movementId)?.[charge.installment!.index - 1] ?? charge.amountMinor), 0);
+  return splitOverdue(card, [
+    { amountMinor: statement, billedOn: cardLastClose(card, cp.date), date: cp.date, label: "Estado cerrado al retomar" },
     { amountMinor: Math.max(0, total - statement - carried), billedOn: checkpointOpenClose(card, cp.date), date: cp.date, label: "Deuda al retomar" }
-  ].filter((part) => part.amountMinor !== 0);
+  ].filter((part) => part.amountMinor !== 0), cp.overdue, lane);
 };
 
 /** Un pago a la tarjeta cuenta si no lo resume ya el último punto de partida. */
@@ -507,6 +649,12 @@ export const cardDebt = (doc: ProfileDocument, cardId: string, asOf?: string, cu
   const within = upTo(asOf);
   const cp = checkpointAt(card.checkpoints, asOf);
   let debt = cp ? cp.debtMinorByCurrency[lane] ?? 0 : cardOpeningDebtForCurrency(card, lane) + openingInstallmentsTotal(card, lane);
+  for (const [planId, refund] of planRefundsOf(doc, card)) {
+    if (!refund.waivedOn || !within(refund.waivedOn)) continue;
+    const plan = doc.movements.find((m) => m.id === planId)!;
+    if ((cp && absorbedBy(plan, cp)) || movementCurrency(doc, plan) !== lane) continue;
+    debt -= refund.waivedInterestMinor;
+  }
   for (const m of liveMovements(doc)) {
     if (!within(m.date)) continue;
     if (cp && absorbedBy(m, cp)) continue;
@@ -551,11 +699,322 @@ export const availableCredit = (doc: ProfileDocument, cardId: string): Minor | n
   return debt == null ? null : Math.max(0, card.creditLimitMinor - debt);
 };
 
+/* Qué hace un pago que pasa de lo que se debe hoy (dic. 2026).
+ *
+ * Pagar S/ 600 cuando el estado cobra S/ 100 no borra las cuotas de los
+ * próximos cinco meses: la regla de la SBS (Reglamento de Tarjetas, art. 5,
+ * num. 9.3) manda el exceso primero a los consumos sin cuotas y, si lo que
+ * sobra pasa de DOS cuotas, lo toma como pago anticipado y quita cuotas del
+ * final, empezando por la compra de tasa más alta y, a igual tasa, la más
+ * antigua. Con dos cuotas o menos queda a favor para lo que se facture después.
+ *
+ * La app restaba siempre de lo más próximo: decía «el mes que viene no pagas
+ * nada» y la hoja de Cuotas seguía contando las once. Aquí el pago recorta las
+ * cuotas una sola vez y todas las lecturas parten de ese mismo calendario.
+ * Quien le pidió otra cosa a su banco lo dice al pagar (`excessTo`). */
+export interface PrepaidPlan { movementId: string; label: string; cutMinor: Minor; removedCount: number }
+export interface CardAllocation {
+  /** Los cargos que cuentan para la deuda, con las cuotas ya recortadas. */
+  charges: CardCharge[];
+  /** Cuánto de los pagos se fue en quitar cuotas: ya no descuenta estados. */
+  prepaidMinor: Minor;
+  /** Lo recortado por pago, `movementId:índice` → céntimos. */
+  cuts: Map<string, Minor>;
+  /** Lo que las devoluciones le quitaron a cada cuota, con la misma clave. */
+  refundCuts: Map<string, Minor>;
+  /** Por devolución, cuánto se fue en quitar cuotas. */
+  refundedToQuotas: Map<string, Minor>;
+}
+type CardPayment = Pick<TransferMovement, "date" | "createdAt" | "excessTo"> & { minor: Minor };
+
+const allocatePayments = (doc: ProfileDocument, card: CreditCard, lane: string, payments: CardPayment[], today: string): CardAllocation => {
+  const all = cardCharges(doc, card.id, lane);
+  const counts = (charge: CardCharge) => !charge.absorbed || charge.carried === true;
+  const refunds = [...refundsByPlan(doc, card.id)].flatMap(([planId, list]) => {
+    const plan = doc.movements.find((m): m is ExpenseMovement => m.id === planId && m.kind === "expense")!;
+    return movementCurrency(doc, plan) === lane ? list.filter((refund) => compareISO(refund.date, today) <= 0).map((refund) => ({ plan, refund, list, last: refund === list.at(-1) })) : [];
+  });
+  const none: CardAllocation = { charges: all.filter((charge) => counts(charge) && charge.amountMinor !== 0), prepaidMinor: 0, cuts: new Map(), refundCuts: new Map(), refundedToQuotas: new Map() };
+  const canPrepay = payments.length > 0 && all.some((charge) => counts(charge) && charge.installment && charge.amountMinor > 0 && compareISO(charge.billedOn, payments[0]!.date) > 0);
+  if (refunds.length === 0 && !canPrepay) return none;
+
+  const amounts = all.map((charge) => charge.amountMinor);
+  const byRefund = all.map(() => 0);
+  /** Lo devuelto que no cupo en las cuotas: un abono suelto en su estado. */
+  const loose: CardCharge[] = [];
+  const refundedToQuotas = new Map<string, Minor>();
+  const cp = checkpointAt(card.checkpoints);
+  const carryAfter = cp ? checkpointOpenClose(card, cp.date) : undefined;
+  const parts = cardOpeningParts(doc, card, lane);
+  const interestRate = new Map<string, number>();
+  for (const m of liveExpenses(doc)) if (m.installments?.interestMinor) interestRate.set(m.id, m.installments.interestMinor / m.amountMinor / m.installments.count);
+  let paidMinor = 0;
+  let prepaidMinor = 0;
+
+  const applyRefund = ({ plan, refund, list, last }: (typeof refunds)[number]) => {
+    const planAbsorbed = cp != null && absorbedBy(plan, cp);
+    const refundAbsorbed = cp != null && absorbedBy(refund, cp);
+    const from = planAbsorbed && !refundAbsorbed && carryAfter && compareISO(carryAfter, refund.date) > 0 ? carryAfter : refund.date;
+    const open = (i: number) => all[i]!.movementId === plan.id && compareISO(all[i]!.billedOn, from) > 0;
+    const before = [...amounts];
+    let left = cutFromEnd(amounts, refund.amountMinor, open);
+    refundedToQuotas.set(refund.id, refund.amountMinor - left);
+    const complete = last && list.reduce((sum, one) => sum + one.amountMinor, 0) >= plan.amountMinor;
+    if (complete && !(planAbsorbed && !refundAbsorbed)) {
+      let waived = 0;
+      amounts.forEach((amount, i) => { if (open(i)) { waived += amount; amounts[i] = 0; } });
+      /* El interés que ya no corre es el mismo se haya adelantado o no: lo que un
+         adelanto previo ya había cubierto de él vuelve como abono. */
+      if (!planAbsorbed) left += (planRefundsOf(doc, card).get(plan.id)?.waivedInterestMinor ?? 0) - waived;
+    }
+    amounts.forEach((amount, i) => { byRefund[i]! += before[i]! - amount; });
+    if (left > 0 && !refundAbsorbed) loose.push({
+      movementId: refund.id, label: refund.note?.trim() || doc.categories.find((category) => category.id === refund.categoryId)?.name || "Consumo",
+      purchaseDate: refund.date, billedOn: cardCloseOf(card, refund.date), amountMinor: -left, currency: lane, categoryId: refund.categoryId
+    });
+  };
+
+  const applyPayment = (payment: CardPayment) => {
+    /* Lo que se debía ese día sin contar cuotas por venir: los estados ya
+       cerrados y los consumos sueltos del estado abierto. */
+    let owed = parts.filter((part) => compareISO(part.date, payment.date) <= 0).reduce((sum, part) => sum + part.amountMinor, 0);
+    all.forEach((charge, i) => {
+      if (!counts(charge)) return;
+      const billed = compareISO(charge.billedOn, payment.date) <= 0;
+      if (billed || (!charge.installment && compareISO(charge.purchaseDate, payment.date) <= 0)) owed += amounts[i]!;
+    });
+    owed += loose.reduce((sum, charge) => sum + charge.amountMinor, 0);
+    const pending = owed - (paidMinor - prepaidMinor);
+    paidMinor += payment.minor;
+    let excess = Math.min(payment.minor, payment.minor - pending);
+    if (excess <= 0 || payment.excessTo === "next") return;
+    const plans = new Map<string, number[]>();
+    all.forEach((charge, i) => {
+      if (!counts(charge) || !charge.installment || amounts[i]! <= 0 || compareISO(charge.purchaseDate, payment.date) > 0 || compareISO(charge.billedOn, payment.date) <= 0) return;
+      plans.set(charge.movementId, [...(plans.get(charge.movementId) ?? []), i]);
+    });
+    const order = [...plans].sort(([a, ai], [b, bi]) => (interestRate.get(b) ?? 0) - (interestRate.get(a) ?? 0)
+      || compareISO(all[ai[0]!]!.purchaseDate, all[bi[0]!]!.purchaseDate) || a.localeCompare(b));
+    for (const [, indexes] of order) {
+      if (excess <= 2 * amounts[indexes[0]!]!) break;
+      const own = new Set(indexes);
+      const left = cutFromEnd(amounts, excess, (i) => own.has(i));
+      prepaidMinor += excess - left;
+      excess = left;
+    }
+  };
+
+  // En el orden en que pasaron: una devolución no cambia lo que un pago anterior ya hizo.
+  [
+    ...refunds.map((entry) => ({ date: entry.refund.date, at: entry.refund.createdAt, apply: () => applyRefund(entry) })),
+    ...payments.map((payment) => ({ date: payment.date, at: payment.createdAt, apply: () => applyPayment(payment) }))
+  ].sort((a, b) => compareISO(a.date, b.date) || a.at - b.at).forEach((event) => event.apply());
+
+  const cuts = new Map<string, Minor>();
+  const refundCuts = new Map<string, Minor>();
+  all.forEach((charge, i) => {
+    if (!charge.installment) return;
+    const key = `${charge.movementId}:${charge.installment.index}`;
+    if (byRefund[i] !== 0) refundCuts.set(key, byRefund[i]!);
+    const prepaid = charge.amountMinor - amounts[i]! - byRefund[i]!;
+    if (prepaid !== 0) cuts.set(key, prepaid);
+  });
+  const charges = all.flatMap((charge, i) => !counts(charge) || amounts[i] === 0 ? [] : [amounts[i] === charge.amountMinor ? charge : { ...charge, amountMinor: amounts[i]! }]);
+  return {
+    charges: loose.length ? [...charges, ...loose].sort((a, b) => compareISO(a.billedOn, b.billedOn) || compareISO(a.purchaseDate, b.purchaseDate)) : charges,
+    prepaidMinor, cuts, refundCuts, refundedToQuotas
+  };
+};
+
+const paymentsToCard = (doc: ProfileDocument, card: CreditCard, lane: string, today: string): CardPayment[] =>
+  liveMovements(doc)
+    .filter((m): m is TransferMovement => m.kind === "transfer" && legIs(m.to, "card", card.id, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, today) <= 0 && cardPaymentCounts(card, m))
+    .map((m) => ({ date: m.date, createdAt: m.createdAt, excessTo: m.excessTo, minor: m.amountToMinor ?? m.amountMinor }))
+    .sort((a, b) => compareISO(a.date, b.date) || a.createdAt - b.createdAt);
+
+const allocationCache = new WeakMap<ProfileDocument, Map<string, CardAllocation & { paidMinor: Minor }>>();
+/** Cargos y pagos de una moneda de la tarjeta, a una fecha, con los pagos
+ *  anticipados ya aplicados. Todas las lecturas de la deuda parten de aquí. */
+export const cardAllocation = (doc: ProfileDocument, cardId: string, lane: string, today = todayISO()): CardAllocation & { paidMinor: Minor } => {
+  const card = cardById(doc, cardId);
+  if (!card) return { charges: [], prepaidMinor: 0, cuts: new Map(), refundCuts: new Map(), refundedToQuotas: new Map(), paidMinor: 0 };
+  let byKey = allocationCache.get(doc);
+  if (!byKey) { byKey = new Map(); allocationCache.set(doc, byKey); }
+  const key = `${cardId}|${lane}|${today}`;
+  let entry = byKey.get(key);
+  if (!entry) {
+    const payments = paymentsToCard(doc, card, lane, today);
+    const allocation = allocatePayments(doc, card, lane, payments, today);
+    entry = { ...allocation, paidMinor: payments.reduce((sum, payment) => sum + payment.minor, 0) - allocation.prepaidMinor };
+    byKey.set(key, entry);
+  }
+  return entry;
+};
+
+/** Qué cuotas quitaría un pago antes de registrarlo. Vacío si no quita ninguna. */
+export const previewPrepaidPlans = (doc: ProfileDocument, cardId: string, lane: string, minor: Minor, date = todayISO()): PrepaidPlan[] => {
+  const card = cardById(doc, cardId);
+  if (!card || minor <= 0) return [];
+  const cp = checkpointAt(card.checkpoints);
+  if (cp && absorbedBy({ date, createdAt: Date.now() }, cp)) return [];
+  const before = paymentsToCard(doc, card, lane, date);
+  const base = allocatePayments(doc, card, lane, before, date);
+  const after = allocatePayments(doc, card, lane, [...before, { date, createdAt: Date.now(), minor }], date);
+  const out = new Map<string, PrepaidPlan>();
+  for (const [key, cut] of after.cuts) {
+    const extra = cut - (base.cuts.get(key) ?? 0);
+    if (extra <= 0) continue;
+    const at = key.lastIndexOf(":");
+    const movementId = key.slice(0, at);
+    const row = out.get(movementId) ?? { movementId, label: billableCharges(doc, cardId, lane).find((charge) => charge.movementId === movementId)!.label, cutMinor: 0, removedCount: 0 };
+    row.cutMinor += extra;
+    if (!after.charges.some((charge) => charge.movementId === movementId && String(charge.installment?.index) === key.slice(at + 1))) row.removedCount += 1;
+    out.set(movementId, row);
+  }
+  return [...out.values()];
+};
+
+/** Lo pagado DESPUÉS de un cierre: es lo que el banco cuenta para ese estado.
+ *  Cuenta los pagos reales aunque un punto de partida posterior ya los resuma:
+ *  ajustar la deuda no deshace haber pagado el mínimo. */
+export const paidSinceClose = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today: string): Minor =>
+  liveMovements(doc).reduce((sum, m) => m.kind === "transfer" && legIs(m.to, "card", card.id, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, closeISO) > 0 && compareISO(m.date, today) <= 0
+    ? sum + (m.amountToMinor ?? m.amountMinor) : sum, 0);
+
+/** Lo que falta para completar el pago mínimo que dice el banco en un cierre.
+ *  Sin estado anotado no se sabe, y se responde `undefined`: no se supone. */
+export const bankMinimumLeft = (doc: ProfileDocument, cardId: string, closeISO: string, today = todayISO(), currency?: string): Minor | undefined => {
+  const card = cardById(doc, cardId);
+  const lane = currency ?? card?.currency;
+  const minimum = card && lane ? cardStatementOf(card, closeISO)?.minimumMinorByCurrency?.[lane] : undefined;
+  return card && lane && minimum != null ? Math.max(0, minimum - paidSinceClose(doc, card, lane, closeISO, today)) : undefined;
+};
+
+/** Lo que la app calcula que cobró un estado el día de su cierre: lo facturado
+ *  hasta entonces menos lo pagado hasta entonces; negativo si quedó saldo a tu
+ *  favor. `undefined` si un punto de
+ *  partida posterior ya resumió ese cierre: ahí no hay contra qué comparar. */
+export const statementTotalAt = (doc: ProfileDocument, cardId: string, closeISO: string, currency?: string): Minor | undefined => {
+  const card = cardById(doc, cardId);
+  if (!card) return undefined;
+  const lane = currency ?? card.currency;
+  const cp = checkpointAt(card.checkpoints);
+  if (cp && compareISO(cp.date, closeISO) >= 0) return undefined;
+  return statementBalanceAt(doc, card, lane, closeISO);
+};
+const statementBalanceAt = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string): Minor => {
+  const { charges, paidMinor } = cardAllocation(doc, card.id, lane, closeISO);
+  const billed = [...cardOpeningParts(doc, card, lane), ...charges].filter((part) => compareISO(part.billedOn, closeISO) <= 0).reduce((sum, part) => sum + part.amountMinor, 0);
+  return billed - paidMinor;
+};
+/** Cuánto más (o menos) cobra el banco que lo que calcula la app. Con saldo a
+ *  favor el papel dice cero: eso cuadra, no es una diferencia. */
+export const statementGap = (bankMinor: Minor, computedMinor: Minor): Minor => bankMinor === 0 && computedMinor < 0 ? 0 : bankMinor - computedMinor;
+
+/* El pago mínimo cuando el banco no lo ha dicho (dic. 2026).
+ *
+ * La SBS fija de qué se compone (Circular B-2206-2012): una parte de la deuda
+ * suelta, más las cuotas del mes ENTERAS, más intereses y lo atrasado. La parte
+ * la pone cada banco: 1/36 en los que la publican (Scotiabank, BBVA, Interbank,
+ * io) y 1/24 en alguna tarjeta de tienda. Esa parte —no el pago entero— nunca
+ * baja de S/ 30 o US$ 10. Es una estimación y se dice; el dato es el del
+ * estado de cuenta. */
+export type MinimumSource = "banco" | "porcentaje" | "estimado";
+export const MINIMUM_DIVISOR = 36;
+/** La parte de la deuda suelta que exige el mínimo, con su piso. */
+const minimumCapital = (looseMinor: Minor, currency: string, divisor = MINIMUM_DIVISOR): Minor =>
+  Math.min(looseMinor, Math.max(currency === "USD" ? 1_000 : currency === "PEN" ? 3_000 : 0, Math.ceil(looseMinor / divisor)));
+
+/** Las cuotas que factura un cierre, ya sin lo adelantado ni lo devuelto. */
+const quotasBilledBy = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today = closeISO): Minor =>
+  cardAllocation(doc, card.id, lane, today).charges.filter((charge) => charge.installment && charge.billedOn === closeISO).reduce((sum, charge) => sum + charge.amountMinor, 0);
+/** Lo pagado desde un cierre que todavía baja la deuda calculada: sin lo que ya
+ *  resume un punto de partida, que descontarlo otra vez dejaría el mínimo corto. */
+const countedSince = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today: string): Minor =>
+  paymentsToCard(doc, card, lane, today).filter((payment) => compareISO(payment.date, closeISO) > 0).reduce((sum, payment) => sum + payment.minor, 0);
+
+/** De qué se compone un mínimo estimado. Las partes suman el mínimo exacto. */
+export interface MinimumParts { capitalMinor: Minor; quotasMinor: Minor; arrearsMinor: Minor; interestMinor: Minor }
+const NO_MINIMUM: MinimumParts = { capitalMinor: 0, quotasMinor: 0, arrearsMinor: 0, interestMinor: 0 };
+const minimumPartsTotal = (parts: MinimumParts): Minor => parts.capitalMinor + parts.quotasMinor + parts.arrearsMinor + parts.interestMinor;
+
+const estimateMinimumAt = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, monthsBack = 24): Minor =>
+  minimumPartsTotal(estimateMinimumPartsAt(doc, card, lane, closeISO, monthsBack));
+
+const estimateMinimumPartsAt = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, monthsBack = 24): MinimumParts => {
+  const totalMinor = statementBalanceAt(doc, card, lane, closeISO);
+  if (totalMinor <= 0) return NO_MINIMUM;
+  const previousClose = cardLastClose(card, addDays(closeISO, -1));
+  const quotas = Math.min(totalMinor, quotasBilledBy(doc, card, lane, closeISO));
+  const counted = countedSince(doc, card, lane, previousClose, closeISO);
+  /* Lo que venía de antes: el mínimo anterior que no se pagó se exige entero, y
+     arrastra a su vez el de los meses de atrás. Con la TEA se suma el interés
+     de un mes de lo que quedó financiado. Si ya
+     anotaste el estado del banco, sus intereses están en la deuda. */
+  const carried = Math.max(0, Math.min(totalMinor - quotas, statementBalanceAt(doc, card, lane, previousClose) - counted));
+  const previousMinimum = cardStatementOf(card, previousClose)?.minimumMinorByCurrency?.[lane] ?? (monthsBack > 0 && carried > 0 ? estimateMinimumAt(doc, card, lane, previousClose, monthsBack - 1) : 0);
+  const arrears = Math.min(carried, Math.max(0, previousMinimum - paidSinceClose(doc, card, lane, previousClose, closeISO)));
+  const interest = card.annualRatePercent && !cardStatementOf(card, closeISO) ? Math.round(carried * monthlyRateFromAnnual(card.annualRatePercent)) : 0;
+  const loose = totalMinor - quotas - arrears;
+  const capital = minimumCapital(loose, lane, card.minimumPaymentDivisor);
+  /* Nunca se exige más que el estado: lo que no cabe se recorta del interés,
+     porque capital, cuotas y atraso ya son pedazos de esa misma deuda. */
+  return { capitalMinor: capital, quotasMinor: quotas, arrearsMinor: arrears, interestMinor: Math.min(interest, totalMinor - capital - quotas - arrears) };
+};
+
+/** Las partes del mínimo del estado cerrado, sólo cuando la app lo estima: con
+ *  el dato del banco o un porcentaje declarado no hay composición que mostrar. */
+export const statementMinimumParts = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): MinimumParts | null => {
+  const card = cardById(doc, cardId);
+  if (!card || statementMinimum(doc, cardId, today, currency)?.source !== "estimado") return null;
+  return estimateMinimumPartsAt(doc, card, currency ?? card.currency, cardLastClose(card, today));
+};
+
+/** El pago mínimo del estado ya cerrado y lo que falta de él. `null` cuando no
+ *  hay nada cerrado por pagar: entonces tampoco hay mínimo. */
+export const statementMinimum = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): { minimumMinor: Minor; leftMinor: Minor; source: MinimumSource } | null => {
+  const card = cardById(doc, cardId);
+  if (!card) return null;
+  const lane = currency ?? card.currency;
+  const currentMinor = currentStatementBalance(doc, cardId, today, lane);
+  if (currentMinor <= 0) return null;
+  const close = cardLastClose(card, today);
+  const bank = cardStatementOf(card, close)?.minimumMinorByCurrency?.[lane];
+  const percent = card.minimumPaymentPercent;
+  const minimumMinor = bank ?? (percent ? Math.round(statementBalanceAt(doc, card, lane, close) * (percent / 100)) : estimateMinimumAt(doc, card, lane, close));
+  const paid = bank != null ? paidSinceClose(doc, card, lane, close, today) : countedSince(doc, card, lane, close, today);
+  const leftMinor = Math.min(currentMinor, Math.max(0, minimumMinor - paid));
+  return { minimumMinor, leftMinor, source: bank != null ? "banco" : percent ? "porcentaje" : "estimado" };
+};
+
+/** Cuánto se tarda en terminar una deuda pagando sólo el mínimo: una parte de lo
+ *  que queda más el interés del mes, nunca menos que el piso. Siempre termina. */
+export const simulateMinimumRoute = (balanceMinor: Minor, monthlyRate: number, currency: string, divisor = MINIMUM_DIVISOR): CreditPayoff => {
+  let balance = Math.max(0, balanceMinor);
+  let totalInterestMinor = 0;
+  let months = 0;
+  while (balance > 0 && months < PAYOFF_MONTH_CAP) {
+    const interest = Math.round(balance * monthlyRate);
+    const payment = minimumCapital(balance, currency, divisor) + interest;
+    totalInterestMinor += interest;
+    balance += interest - payment;
+    months += 1;
+  }
+  return { months, totalInterestMinor, totalPaidMinor: Math.max(0, balanceMinor) + totalInterestMinor - balance, amortizes: balance === 0 };
+};
+
+/** Ya pasó el último día de pago del estado cerrado y se pagó el mínimo del
+ *  banco: lo que quedó no está vencido, lo financia el banco y viene en el
+ *  próximo estado. */
+const restIsFinanced = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today: string): boolean =>
+  compareISO(cardDueForClose(card, closeISO), today) < 0 && bankMinimumLeft(doc, card.id, closeISO, today, lane) === 0;
+
 // "Pago de este mes": debt from statements that have already closed and remain unpaid.
 export const currentStatementBalance = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): Minor => {
   const card = cardById(doc, cardId);
   if (!card) return 0;
   const lane = currency ?? card.currency;
+  if (restIsFinanced(doc, card, lane, cardLastClose(card, today), today)) return 0;
   /* La deuda de apertura se factura en SU cierre, igual que cualquier
      consumo. Antes bastaba con que su fecha no fuera futura para darla por
      facturada, y eso es una regla distinta de la del resto de la tarjeta:
@@ -569,17 +1028,12 @@ export const currentStatementBalance = (doc: ProfileDocument, cardId: string, to
   let closedCharges = cardOpeningParts(doc, card, lane)
     .filter((part) => compareISO(part.billedOn, today) <= 0)
     .reduce((sum, part) => sum + part.amountMinor, 0);
-  for (const charge of billableCharges(doc, cardId, lane)) {
+  const { charges, paidMinor } = cardAllocation(doc, cardId, lane, today);
+  for (const charge of charges) {
     if (compareISO(charge.billedOn, today) <= 0) closedCharges += charge.amountMinor;
   }
-  let payments = 0;
-  for (const m of liveMovements(doc)) {
-    if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, today) <= 0 && cardPaymentCounts(card, m)) {
-      payments += m.amountToMinor ?? m.amountMinor;
-    }
-  }
   const debt = cardDebt(doc, cardId, undefined, lane);
-  return Math.max(0, Math.min(closedCharges - payments, debt));
+  return Math.max(0, Math.min(closedCharges - paidMinor, debt));
 };
 
 // "Cuotas futuras": already-agreed installments that bill AFTER the next close — the
@@ -589,9 +1043,9 @@ export const futureInstallmentBalance = (doc: ProfileDocument, cardId: string, t
   const card = cardById(doc, cardId);
   if (!card) return 0;
   const lane = currency ?? card.currency;
-  const nextClose = statementCloseOf(today, card.closingDay);
+  const nextClose = cardCloseOf(card, today);
   let future = 0;
-  for (const charge of billableCharges(doc, cardId, lane)) {
+  for (const charge of cardAllocation(doc, cardId, lane, today).charges) {
     if (compareISO(charge.billedOn, nextClose) > 0) future += charge.amountMinor;
   }
   /* La parte SUELTA de la apertura también puede caer después del siguiente
@@ -668,6 +1122,8 @@ export interface CardDebtPart {
   amountMinor: Minor;
   closeOn?: string;
   dueOn?: string;
+  /** De `amountMinor`, lo que ya venció sin pagarse, y desde cuándo. */
+  overdue?: { dueOn: string; amountMinor: Minor };
   lines: CardDebtLine[];
 }
 export interface CardDebtBreakdown {
@@ -680,10 +1136,10 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
   const card = cardById(doc, cardId);
   if (!card) return null;
   const lane = currency ?? card.currency;
-  const lastClose = lastStatementClose(today, card.closingDay);
-  const previousClose = dayInMonthOf(addMonths(lastClose, -1), card.closingDay);
-  const nextClose = statementCloseOf(today, card.closingDay);
-  const charges = billableCharges(doc, cardId, lane);
+  const lastClose = cardLastClose(card, today);
+  const previousClose = cardCloseOfMonth(card, shiftMonthKey(monthKeyOf(lastClose), -1));
+  const nextClose = cardCloseOf(card, today);
+  const { charges } = cardAllocation(doc, cardId, lane, today);
   const openingParts = cardOpeningParts(doc, card, lane);
 
   const build = (key: CardDebtPart["key"], amountMinor: Minor, inPart: (billedOn: string) => boolean, carryLabels: [owed: string, paid: string], closeOn?: string): CardDebtPart => {
@@ -704,16 +1160,17 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
     });
     const carry = amountMinor - lines.reduce((sum, line) => sum + line.amountMinor, 0);
     if (carry !== 0) lines.push({ id: `saldo:${key}`, kind: "carry", label: carry > 0 ? carryLabels[0] : carryLabels[1], amountMinor: carry });
-    return { key, amountMinor, closeOn, dueOn: closeOn ? dueDateForClose(closeOn, card.dueDay) : undefined, lines };
+    return { key, amountMinor, closeOn, dueOn: closeOn ? cardDueForClose(card, closeOn) : undefined, lines };
   };
 
+  const late = overdueStatement(doc, cardId, today, lane);
   const parts = [
-    build("current", currentStatementBalance(doc, cardId, today, lane),
+    { ...build("current", currentStatementBalance(doc, cardId, today, lane),
       (billedOn) => compareISO(billedOn, previousClose) > 0 && compareISO(billedOn, lastClose) <= 0,
-      ["Saldo pendiente de estados anteriores", "Lo que ya pagaste de este estado"], lastClose),
+      ["Saldo pendiente de estados anteriores", "Lo que ya pagaste de este estado"], lastClose), ...(late ? { overdue: { dueOn: late.dueOn, amountMinor: late.amountMinor } } : {}) },
     build("next", nextStatementAccruing(doc, cardId, today, lane),
       (billedOn) => compareISO(billedOn, today) > 0 && compareISO(billedOn, nextClose) <= 0,
-      ["Ajuste del estado abierto", "Pagos adelantados a este estado"], compareISO(nextClose, today) > 0 ? nextClose : undefined),
+      [restIsFinanced(doc, card, lane, lastClose, today) ? "Saldo que financia el banco" : "Ajuste del estado abierto", "Pagos adelantados a este estado"], compareISO(nextClose, today) > 0 ? nextClose : undefined),
     build("later", futureInstallmentBalance(doc, cardId, today, lane),
       (billedOn) => compareISO(billedOn, nextClose) > 0,
       ["Ajuste de cuotas por facturar", "Pagos adelantados a estas cuotas"])
@@ -725,6 +1182,13 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
 export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayISO()): string | undefined => {
   const card = cardById(doc, cardId);
   if (!card) return undefined;
+  if (card.pastCycles?.length || card.statements?.length) {
+    /* Con días que cambiaron, el estado nuevo puede pagarse ANTES que el
+       anterior: se miran varios y se toma la fecha más próxima. */
+    const month = monthKeyOf(today);
+    return [-2, -1, 0, 1, 2].map((offset) => cardDueForClose(card, cardCloseOfMonth(card, shiftMonthKey(month, offset))))
+      .filter((due) => compareISO(due, today) >= 0).sort(compareISO)[0];
+  }
   const thisMonth = dayInMonthOf(today, card.dueDay);
   return compareISO(thisMonth, today) >= 0 ? thisMonth : dayInMonthOf(addMonths(today, 1), card.dueDay);
 };
@@ -735,7 +1199,36 @@ export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayI
  *  mes siguiente como si nada, Tarjetas lo borraba de «A pagar hasta…» y los
  *  avisos lo saltaban. Gonzalo tenía la Visa Oro y la Mastercard vencidas el
  *  1 oct. y ninguna pantalla lo decía. Una sola vara para todas. */
-export const overdueStatement = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): { dueOn: string; amountMinor: Minor } | null => {
+export interface OverdueStatement {
+  /** La primera fecha de pago que se incumplió: desde ahí se cuenta el atraso. */
+  dueOn: string;
+  /** La del último estado vencido. Es `dueOn` cuando sólo hay uno. */
+  lastDueOn: string;
+  /** Estados vencidos sin pagar, seguidos. */
+  statements: number;
+  amountMinor: Minor;
+  partlyPaid?: true;
+}
+
+/** Desde qué cierre viene el atraso (2026-12-22). Cada estado nuevo reemplazaba
+ *  la fecha del anterior: una tarjeta impaga desde agosto se leía «venció el
+ *  15 dic.». Se retrocede mes a mes mientras quede algo impago de antes y en
+ *  ese mes no haya ningún pago. Con un pago no se sigue: pudo ser el mínimo, y
+ *  sin el estado del banco la app no puede afirmar que ese mes quedó vencido. */
+const arrearsStart = (doc: ProfileDocument, card: CreditCard, lane: string, lastClose: string, unpaidMinor: Minor, billed: readonly { billedOn: string; amountMinor: Minor }[]): { close: string; statements: number } => {
+  let close = lastClose;
+  let statements = 1;
+  for (; statements < 240; statements += 1) {
+    const previous = cardLastClose(card, addDays(close, -1));
+    // Los pagos van a lo más viejo, así que lo impago es lo último facturado.
+    const recent = billed.reduce((sum, part) => compareISO(part.billedOn, previous) > 0 ? sum + part.amountMinor : sum, 0);
+    if (unpaidMinor <= recent || paidSinceClose(doc, card, lane, previous, close) > 0 || restIsFinanced(doc, card, lane, previous, close)) break;
+    close = previous;
+  }
+  return { close, statements };
+};
+
+export const overdueStatement = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): OverdueStatement | null => {
   const card = cardById(doc, cardId);
   if (!card) return null;
   const lane = currency ?? card.currency;
@@ -744,28 +1237,28 @@ export const overdueStatement = (doc: ProfileDocument, cardId: string, today = t
      2026-10-03). Mirar sólo el último cerrado hacía que, al cerrar el
      siguiente, lo impago se fundiera con «Pago de este mes» y dejara de
      leerse vencido. */
-  let close = lastStatementClose(today, card.closingDay);
-  let dueOn = dueDateForClose(close, card.dueDay);
+  let close = cardLastClose(card, today);
+  let dueOn = cardDueForClose(card, close);
   for (let guard = 0; compareISO(dueOn, today) >= 0 && guard < 3; guard += 1) {
-    close = lastStatementClose(addDays(close, -1), card.closingDay);
-    dueOn = dueDateForClose(close, card.dueDay);
+    close = cardLastClose(card, addDays(close, -1));
+    dueOn = cardDueForClose(card, close);
   }
-  if (compareISO(dueOn, today) >= 0) return null;
+  if (compareISO(dueOn, today) >= 0 || restIsFinanced(doc, card, lane, close, today)) return null;
   // Lo cobrado hasta ese cierre, menos TODO lo pagado hasta hoy: los pagos van primero a lo más viejo.
-  let billed = cardOpeningParts(doc, card, lane)
-    .filter((part) => compareISO(part.billedOn, close) <= 0)
-    .reduce((sum, part) => sum + part.amountMinor, 0);
-  for (const charge of billableCharges(doc, cardId, lane)) {
-    if (compareISO(charge.billedOn, close) <= 0) billed += charge.amountMinor;
-  }
-  let paid = 0;
-  for (const m of liveMovements(doc)) {
-    if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, today) <= 0 && cardPaymentCounts(card, m)) {
-      paid += m.amountToMinor ?? m.amountMinor;
-    }
-  }
-  const amountMinor = Math.max(0, Math.min(billed - paid, cardDebt(doc, cardId, undefined, lane)));
-  return amountMinor > 0 ? { dueOn, amountMinor } : null;
+  /* Con días que cambiaron, un estado anterior puede vencer DESPUÉS del último
+     vencido: ése todavía no cuenta. */
+  const late = (billedOn: string) => compareISO(billedOn, close) <= 0 && (!(card.pastCycles?.length || card.statements?.length) || compareISO(cardDueForClose(card, billedOn), today) < 0);
+  const { charges, paidMinor } = cardAllocation(doc, cardId, lane, today);
+  const lateParts: { amountMinor: Minor; billedOn: string; overdueSince?: string }[] = [...cardOpeningParts(doc, card, lane), ...charges].filter((part) => late(part.billedOn));
+  const billed = lateParts.reduce((sum, part) => sum + part.amountMinor, 0);
+  /* Nunca más que lo que falta de los estados cerrados: una devolución abonada
+     en un estado posterior ya bajó la deuda, y lo vencido con ella. */
+  const amountMinor = Math.max(0, Math.min(billed - paidMinor, currentStatementBalance(doc, cardId, today, lane)));
+  if (amountMinor <= 0) return null;
+  const start = arrearsStart(doc, card, lane, close, amountMinor, lateParts);
+  // La fecha declarada al registrar manda sobre la que saldría de los días de la tarjeta.
+  const declared = lateParts.find((part) => part.overdueSince && part.billedOn === start.close)?.overdueSince;
+  return { dueOn: declared ?? cardDueForClose(card, start.close), lastDueOn: compareISO(declared ?? dueOn, dueOn) > 0 ? declared! : dueOn, statements: start.statements, amountMinor, ...(paidSinceClose(doc, card, lane, close, today) > 0 ? { partlyPaid: true as const } : {}) };
 };
 
 /** La cuenta que «Pagar tarjeta» propone (2026-10-03). No supone: lee.
@@ -802,8 +1295,8 @@ export interface CardEntry {
 export const cardLedger = (doc: ProfileDocument, cardId: string, today = todayISO()): CardEntry[] => {
   const card = cardById(doc, cardId);
   if (!card) return [];
-  const nextClose = statementCloseOf(today, card.closingDay);
-  const out: CardEntry[] = billableCharges(doc, cardId).map((charge) => ({
+  const nextClose = cardCloseOf(card, today);
+  const out: CardEntry[] = cardCurrencies(card).flatMap((lane) => cardAllocation(doc, cardId, lane, today).charges).map((charge) => ({
     id: charge.installment ? `${charge.movementId}:${charge.installment.index}` : charge.movementId,
     date: charge.purchaseDate,
     label: charge.label,
@@ -814,9 +1307,17 @@ export const cardLedger = (doc: ProfileDocument, cardId: string, today = todayIS
     installments: charge.installment?.count,
     installmentIndex: charge.installment?.index
   }));
+  /* Lo que una devolución quitó de las cuotas no es un cargo negativo —la cuota
+     ya salió más chica—, pero es un abono del banco y tiene que verse. */
+  for (const lane of cardCurrencies(card)) for (const [refundId, toQuotas] of cardAllocation(doc, cardId, lane, today).refundedToQuotas) {
+    const m = doc.movements.find((candidate) => candidate.id === refundId);
+    if (m?.kind !== "expense" || toQuotas === 0) continue;
+    const plan = doc.movements.find((candidate) => candidate.id === m.refundOf);
+    out.push({ id: `${m.id}:cuotas`, date: m.date, label: `Devolución de ${plan?.note?.trim() || "una compra en cuotas"}`, amountMinor: toQuotas, currency: movementCurrency(doc, m) ?? card.currency, type: "payment", statement: "current" });
+  }
   for (const m of liveMovements(doc)) {
     if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc)) {
-      out.push({ id: m.id, date: m.date, label: "Pago / adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, currency: ledgerCurrency(doc, m.to) ?? card.currency, type: "payment", statement: "current" });
+      out.push({ id: m.id, date: m.date, label: isDebtMove(m) ? m.note?.trim() || "Pasó a un acuerdo" : "Pago / adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, currency: ledgerCurrency(doc, m.to) ?? card.currency, type: "payment", statement: "current" });
     }
   }
   return out.sort((a, b) => compareISO(b.date, a.date));
@@ -871,6 +1372,10 @@ export interface InstallmentPlan {
   purchaseDate: string;
   count: number;
   paidCount: number; // quotas whose statement has already closed
+  /** Cuotas que ya no se van a facturar porque se adelantaron. */
+  prepaidCount: number;
+  /** Cuotas que ya no se van a facturar porque se devolvió la compra. */
+  refundedCount: number;
   perInstallmentMinor: Minor; // the recurring quota (the last one may differ by cents)
   financedMinor: Minor; // principal + agreed interest
   interestMinor: Minor;
@@ -917,6 +1422,9 @@ export const installmentOutlook = (
 
   for (const card of doc.creditCards.filter(isLive)) {
     const chargesByMovement = new Map<string, CardCharge[]>();
+    const allocations = cardCurrencies(card).map((lane) => cardAllocation(doc, card.id, lane, today));
+    const cuts = new Map(allocations.flatMap((allocation) => [...allocation.cuts]));
+    const refundCuts = new Map(allocations.flatMap((allocation) => [...allocation.refundCuts]));
     for (const charge of cardCharges(doc, card.id)) {
       if (!charge.installment) continue;
       chargesByMovement.set(charge.movementId, [...(chargesByMovement.get(charge.movementId) ?? []), charge]);
@@ -938,7 +1446,11 @@ export const installmentOutlook = (
           : undefined;
       if (!declarado) continue;
       const currency = charges[0]!.currency;
-      const pending = charges.filter((charge) => compareISO(charge.billedOn, today) > 0);
+      const keyOf = (charge: CardCharge) => `${charge.movementId}:${charge.installment!.index}`;
+      const afterRefunds = (charge: CardCharge) => charge.amountMinor - (refundCuts.get(keyOf(charge)) ?? 0);
+      const unbilled = charges.filter((charge) => compareISO(charge.billedOn, today) > 0);
+      const pending = unbilled.map((charge) => ({ ...charge, amountMinor: afterRefunds(charge) - (cuts.get(keyOf(charge)) ?? 0) })).filter((charge) => charge.amountMinor !== 0);
+      const refundedCount = unbilled.filter((charge) => afterRefunds(charge) === 0).length;
       const remainingMinor = pending.reduce((sum, charge) => sum + charge.amountMinor, 0);
       const interestMinor = declarado.interestMinor;
       plans.push({
@@ -949,13 +1461,15 @@ export const installmentOutlook = (
         currency,
         purchaseDate: declarado.date,
         count: declarado.count,
-        paidCount: charges.length - pending.length,
+        paidCount: charges.length - unbilled.length,
+        prepaidCount: unbilled.length - pending.length - refundedCount,
+        refundedCount,
         perInstallmentMinor: charges[0]!.amountMinor,
         financedMinor: charges.reduce((sum, charge) => sum + charge.amountMinor, 0),
         interestMinor,
         remainingMinor,
         nextDueMonth: pending[0] ? monthKeyOf(pending[0].billedOn) : undefined,
-        nextPaidOn: pending[0] ? dueDateForClose(pending[0].billedOn, card.dueDay) : undefined
+        nextPaidOn: pending[0] ? cardDueForClose(card, pending[0].billedOn) : undefined
       });
       if (remainingMinor !== 0) addToTotals(committedMinorByCurrency, currency, remainingMinor);
       if (pending.length) addToTotals(interestMinorByCurrency, currency, Math.round((interestMinor * pending.length) / charges.length));
@@ -1006,21 +1520,76 @@ export const instrumentAccount = (doc: ProfileDocument, instrumentId?: string): 
 
 const loanById = (doc: ProfileDocument, id: string): Loan | undefined => doc.loans?.find((l) => l.id === id);
 
-const paymentsToLoan = (doc: ProfileDocument, loanId: string): { date: string; amountMinor: Minor }[] => {
-  const out: { date: string; amountMinor: Minor }[] = [];
+const paymentsToLoan = (doc: ProfileDocument, loanId: string): { date: string; amountMinor: Minor; createdAt: number }[] => {
+  const out: { date: string; amountMinor: Minor; createdAt: number }[] = [];
   for (const m of liveMovements(doc)) {
     if (m.kind === "transfer" && legIs(m.to, "loan", loanId, doc)) {
-      out.push({ date: m.date, amountMinor: m.amountToMinor ?? m.amountMinor });
+      out.push({ date: m.date, amountMinor: m.amountToMinor ?? m.amountMinor, createdAt: m.createdAt ?? 0 });
     }
   }
   return out.sort((a, b) => compareISO(a.date, b.date));
 };
 
+/** Lo que un acuerdo tomó de una tarjeta: baja su deuda sin tocar ninguna
+ *  cuenta. No es un pago, y quien sume pagos tiene que saltarlo. */
+export const isDebtMove = (m: Movement): boolean => m.kind === "transfer" && m.from.kind === "loan" && m.to.kind === "card";
+export const agreementSources = (doc: ProfileDocument, loanId: string): TransferMovement[] =>
+  liveMovements(doc).filter((m): m is TransferMovement => m.kind === "transfer" && isDebtMove(m) && legIs(m.from, "loan", loanId, doc));
+
+export interface AgreementDueState extends AgreementDue { pendingMinor: Minor }
+export interface AgreementReading {
+  stage: AgreementStage;
+  /** La suma del cronograma. */
+  agreedMinor: Minor;
+  paidMinor: Minor;
+  balanceMinor: Minor;
+  /** Lo que el banco perdona: se reconoce al terminar de pagar, no al firmar. */
+  discountMinor: Minor;
+  completed: boolean;
+  dues: AgreementDueState[];
+}
+const stagesInOrder = (loan: Loan): AgreementStage[] => [...(loan.agreement?.stages ?? [])].sort((a, b) => compareISO(a.on, b.on) || a.at - b.at);
+
+/** El acuerdo como estaba en `asOf`; null si no es un acuerdo o aún no empezaba.
+ *  Un pago cubre primero la fecha más antigua. En un pago único se debe el saldo
+ *  entero hasta completar lo acordado: ahí, y no antes, se perdona el resto. */
+export const agreementReading = (doc: ProfileDocument, loanId: string, asOf = todayISO()): AgreementReading | null => {
+  const loan = loanById(doc, loanId);
+  if (!loan?.agreement) return null;
+  const stages = stagesInOrder(loan).filter((stage) => compareISO(stage.on, asOf) <= 0);
+  const stage = stages.at(-1);
+  if (!stage) return null;
+  const first = stages.length === 1;
+  const paidMinor = paymentsToLoan(doc, loanId)
+    .filter((payment) => compareISO(payment.date, asOf) <= 0 && (first
+      ? compareISO(payment.date, stage.on) >= 0
+      // Lo pagado antes de la etapa ya está en el saldo que dijo el banco.
+      : compareISO(payment.date, stage.on) > 0 || (payment.date === stage.on && payment.createdAt > stage.at)))
+    .reduce((sum, payment) => sum + payment.amountMinor, 0);
+  const agreedMinor = stage.dues.reduce((sum, due) => sum + due.amountMinor, 0);
+  const completed = paidMinor >= agreedMinor;
+  let left = paidMinor;
+  const dues = [...stage.dues].sort((a, b) => compareISO(a.date, b.date)).map((due) => {
+    const covered = Math.min(left, due.amountMinor);
+    left -= covered;
+    return { ...due, pendingMinor: due.amountMinor - covered };
+  });
+  const startMinor = stage.form === "cuotas" ? agreedMinor : Math.max(stage.owedMinor, agreedMinor);
+  return {
+    stage, agreedMinor, paidMinor, dues, completed,
+    balanceMinor: completed ? 0 : startMinor - paidMinor,
+    discountMinor: stage.form === "pago-unico" ? Math.max(0, stage.owedMinor - agreedMinor) : 0
+  };
+};
+
+/** Cómo se llama lo que toca pagar: un acuerdo no siempre tiene cuotas. */
+export const loanDueLabel = (loan: Loan): string => loan.agreement ? loan.name : `Cuota ${loan.name}`;
+
 /* Dónde entró el dinero del préstamo: la transferencia que SALE de él hacia
    una cuenta tuya. No toca el saldo del préstamo —ya está dentro del saldo de
    apertura—; sólo sube la cuenta que lo recibió. */
 export const loanDisbursement = (doc: ProfileDocument, loanId: string): TransferMovement | undefined =>
-  liveMovements(doc).find((m): m is TransferMovement => m.kind === "transfer" && legIs(m.from, "loan", loanId, doc));
+  liveMovements(doc).find((m): m is TransferMovement => m.kind === "transfer" && m.to.kind !== "card" && legIs(m.from, "loan", loanId, doc));
 
 // Outstanding balance, DERIVED (never stored): walk month by month from the opening
 // anchor, accruing interest on the running balance and subtracting the payments
@@ -1029,6 +1598,7 @@ export const loanDisbursement = (doc: ProfileDocument, loanId: string): Transfer
 export const loanBalance = (doc: ProfileDocument, loanId: string, asOf = todayISO()): Minor => {
   const loan = loanById(doc, loanId);
   if (!loan) return 0;
+  if (loan.agreement) return agreementReading(doc, loanId, asOf)?.balanceMinor ?? 0;
   if (compareISO(asOf, loan.openingAsOf) < 0) return 0;
   const monthlyRate = loan.annualRatePercent != null && loan.annualRatePercent > 0
     ? monthlyRateFromAnnual(loan.annualRatePercent)
@@ -1076,8 +1646,73 @@ export const loanBalancesByCurrency = (doc: ProfileDocument, asOf?: string): Cur
 export const nextLoanDueDate = (doc: ProfileDocument, loanId: string, today = todayISO()): string | undefined => {
   const loan = loanById(doc, loanId);
   if (!loan) return undefined;
+  if (loan.agreement) return agreementReading(doc, loanId, today)?.dues.find((due) => due.pendingMinor > 0 && compareISO(due.date, today) >= 0)?.date;
   const thisMonth = dayInMonthOf(today, loan.dueDay);
   return compareISO(thisMonth, today) >= 0 ? thisMonth : dayInMonthOf(addMonths(today, 1), loan.dueDay);
+};
+
+export interface OverdueInstallments {
+  /** La primera cuota que quedó sin pagar completa. */
+  dueOn: string;
+  lastDueOn: string;
+  installments: number;
+  amountMinor: Minor;
+}
+
+/** Las cuotas cuya fecha ya pasó, desde el saldo de apertura. La del mismo día
+ *  del saldo no cuenta: quien lo anotó ya sabía si la había pagado. */
+const loanDuesBefore = (loan: Loan, today: string): { date: string; amountMinor: Minor }[] => {
+  const dues: { date: string; amountMinor: Minor }[] = [];
+  /* Lo que ya venía vencido al registrarlo: una cuota por mes desde esa fecha
+     hasta el día del saldo; si sobra, va con la última. */
+  let late = Math.min(loan.openingOverdue?.minorByCurrency[loan.currency] ?? 0, loan.openingBalanceMinor);
+  for (let index = 0; loan.openingOverdue && late > 0; index += 1) {
+    const date = index === 0 ? loan.openingOverdue.dueOn : dayInMonthOf(addMonths(dayInMonthOf(loan.openingOverdue.dueOn, 1), index), loan.dueDay);
+    const nextDate = dayInMonthOf(addMonths(dayInMonthOf(loan.openingOverdue.dueOn, 1), index + 1), loan.dueDay);
+    const last = loan.installmentMinor <= 0 || compareISO(nextDate, loan.openingAsOf) > 0;
+    const amountMinor = last ? late : Math.min(late, loan.installmentMinor);
+    dues.push({ date, amountMinor });
+    late -= amountMinor;
+  }
+  if (loan.installmentMinor <= 0) return dues.filter((due) => compareISO(due.date, today) < 0);
+  const month = dayInMonthOf(loan.openingAsOf, 1);
+  for (let index = 0; index < 1200; index += 1) {
+    const due = dayInMonthOf(addMonths(month, index), loan.dueDay);
+    if (compareISO(due, today) >= 0) break;
+    if (compareISO(due, loan.openingAsOf) > 0) dues.push({ date: due, amountMinor: loan.installmentMinor });
+  }
+  return dues;
+};
+const paidSinceOpening = (doc: ProfileDocument, loan: Loan, today: string): Minor => paymentsToLoan(doc, loan.id)
+  .filter((payment) => compareISO(payment.date, loan.openingAsOf) >= 0 && compareISO(payment.date, today) <= 0)
+  .reduce((sum, payment) => sum + payment.amountMinor, 0);
+
+/** Lo vencido de un préstamo (2026-12-22): cuotas cuya fecha pasó, menos lo
+ *  pagado, que cubre primero la más antigua. Hasta ahora ninguna pantalla lo
+ *  sabía: con cuatro cuotas sin pagar sólo se veía «toca el 15 ene.». */
+export const overdueInstallments = (doc: ProfileDocument, loanId: string, today = todayISO()): OverdueInstallments | null => {
+  const loan = loanById(doc, loanId);
+  if (loan?.agreement) {
+    const late = agreementReading(doc, loanId, today)?.dues.filter((due) => due.pendingMinor > 0 && compareISO(due.date, today) < 0) ?? [];
+    if (late.length === 0) return null;
+    return { dueOn: late[0]!.date, lastDueOn: late.at(-1)!.date, installments: late.length, amountMinor: late.reduce((sum, due) => sum + due.pendingMinor, 0) };
+  }
+  if (!loan) return null;
+  let paid = paidSinceOpening(doc, loan, today);
+  // La última cuota puede ser menor, y después de ella ya no vence ninguna.
+  let owed = loanBalance(doc, loanId, today);
+  const late: string[] = [];
+  let amountMinor = 0;
+  for (const due of loanDuesBefore(loan, today)) {
+    const covered = Math.min(paid, due.amountMinor);
+    paid -= covered;
+    const pending = Math.min(due.amountMinor - covered, owed);
+    if (pending <= 0) continue;
+    late.push(due.date);
+    amountMinor += pending;
+    owed -= pending;
+  }
+  return late.length ? { dueOn: late[0]!, lastDueOn: late.at(-1)!, installments: late.length, amountMinor } : null;
 };
 
 export interface LoanReading {
@@ -1086,7 +1721,12 @@ export interface LoanReading {
   balanceMinor: Minor;
   paidMinor: Minor; // recorded payments so far
   installmentMinor: Minor;
+  /** Lo que falta de la próxima fecha, si es un acuerdo: su inicial puede no
+   *  valer lo mismo que una cuota. */
+  nextDueMinor?: Minor;
   nextDueDate?: string;
+  /** Cuotas que vencieron sin pago registrado; null si va al día. */
+  overdue: OverdueInstallments | null;
   annualRatePercent?: number;
   /** Months left at the agreed installment; null when it never amortizes or is unknown. */
   monthsRemaining: number | null;
@@ -1107,6 +1747,20 @@ export const loanReading = (doc: ProfileDocument, loanId: string, today = todayI
   const paidMinor = paymentsToLoan(doc, loanId)
     .filter((p) => compareISO(p.date, today) <= 0)
     .reduce((sum, p) => sum + p.amountMinor, 0);
+  if (loan.agreement) {
+    const state = agreementReading(doc, loanId, today);
+    const next = state?.dues.find((due) => due.pendingMinor > 0 && compareISO(due.date, today) >= 0);
+    return {
+      loanId, currency: loan.currency, balanceMinor, paidMinor,
+      installmentMinor: next?.amountMinor ?? loan.installmentMinor,
+      nextDueMinor: next?.pendingMinor ?? 0,
+      nextDueDate: next?.date,
+      overdue: overdueInstallments(doc, loanId, today),
+      annualRatePercent: state?.stage.ratePercent,
+      monthsRemaining: state?.dues.filter((due) => due.pendingMinor > 0).length ?? 0,
+      progress: state && state.agreedMinor > 0 ? Math.min(1, state.paidMinor / state.agreedMinor) : 0
+    };
+  }
   const monthlyRate = loan.annualRatePercent != null && loan.annualRatePercent > 0
     ? monthlyRateFromAnnual(loan.annualRatePercent)
     : 0;
@@ -1135,6 +1789,7 @@ export const loanReading = (doc: ProfileDocument, loanId: string, today = todayI
     paidMinor,
     installmentMinor: loan.installmentMinor,
     nextDueDate: balanceMinor > 0 ? nextLoanDueDate(doc, loanId, today) : undefined,
+    overdue: overdueInstallments(doc, loanId, today),
     annualRatePercent: loan.annualRatePercent,
     monthsRemaining,
     monthlyInterestMinor,
@@ -1142,6 +1797,53 @@ export const loanReading = (doc: ProfileDocument, loanId: string, today = todayI
       ? Math.min(1, Math.max(0, 1 - balanceMinor / loan.openingBalanceMinor))
       : 0
   };
+};
+
+/** Lo que ya se adelantó de la cuota que vence en `nextDue`: lo pagado después
+ *  del vencimiento anterior, salvo la parte que cubre cuotas vencidas. Un pago
+ *  va primero a la más antigua (`overdueInstallments`), así que pagar el 16 la
+ *  cuota del 15 no borra la del mes siguiente. */
+const loanPaidAhead = (doc: ProfileDocument, loan: Loan, nextDue: string, today: string): Minor => {
+  const previousDue = dayInMonthOf(addMonths(nextDue, -1), loan.dueDay);
+  const recent = paymentsToLoan(doc, loan.id)
+    .filter((payment) => compareISO(payment.date, previousDue) > 0 && compareISO(payment.date, today) <= 0)
+    .reduce((sum, payment) => sum + payment.amountMinor, 0);
+  const surplus = paidSinceOpening(doc, loan, today) - loanDuesBefore(loan, today).reduce((sum, due) => sum + due.amountMinor, 0);
+  return Math.min(recent, Math.max(0, surplus));
+};
+
+/** Lo que un préstamo pide en un ciclo: lo ya pagado en él (hasta la cuota) más
+ *  las cuotas que faltan, hasta que la deuda se acaba. Con interés si se declaró
+ *  la tasa, igual que `loanReading`. */
+export const loanDuesInRange = (doc: ProfileDocument, loanId: string, range: { startDate: string; endDate: string }, today = todayISO()): Minor => {
+  const loan = loanById(doc, loanId);
+  if (loan?.agreement) {
+    // Lo que falta de lo vencido se suma aparte; el resto del cronograma es de su ciclo.
+    return (agreementReading(doc, loanId, today)?.dues ?? [])
+      .filter((due) => compareISO(due.date, range.startDate) >= 0 && compareISO(due.date, range.endDate) <= 0)
+      .reduce((sum, due) => sum + due.amountMinor - (compareISO(due.date, today) < 0 ? due.pendingMinor : 0), 0);
+  }
+  if (!loan || loan.installmentMinor <= 0) return 0;
+  const paidIn = (from: string, to: string) => paymentsToLoan(doc, loanId)
+    .filter((payment) => compareISO(payment.date, from) >= 0 && compareISO(payment.date, to) <= 0)
+    .reduce((sum, payment) => sum + payment.amountMinor, 0);
+  let total = compareISO(range.startDate, today) > 0 ? 0
+    : Math.min(loan.installmentMinor, paidIn(range.startDate, compareISO(today, range.endDate) < 0 ? today : range.endDate));
+  const firstDue = nextLoanDueDate(doc, loanId, today);
+  if (!firstDue) return total;
+  const monthlyRate = loan.annualRatePercent != null && loan.annualRatePercent > 0 ? monthlyRateFromAnnual(loan.annualRatePercent) : 0;
+  // Lo vencido no es de ningún ciclo que viene: se debe hoy y va aparte.
+  let running = loanBalance(doc, loanId, today) - (overdueInstallments(doc, loanId, today)?.amountMinor ?? 0);
+  const ahead = loanPaidAhead(doc, loan, firstDue, today);
+  for (let index = 0; index < 1200 && running > 0; index += 1) {
+    const due = dayInMonthOf(addMonths(firstDue, index), loan.dueDay);
+    if (compareISO(due, range.endDate) > 0) break;
+    if (index > 0) running += Math.round(running * monthlyRate);
+    const pending = Math.min(running, Math.max(0, loan.installmentMinor - (index === 0 ? ahead : 0)));
+    if (compareISO(due, range.startDate) >= 0) total += pending;
+    running -= pending;
+  }
+  return total;
 };
 
 // ---- receivables ("me lo deben") -----------------------------------------------
@@ -1384,7 +2086,10 @@ export const householdCommonAccountId = (doc: ProfileDocument, members: string[]
   // The cash box also lists every member as a holder, so without this it would be
   // picked as the joint account on day one — and every settlement would be aimed at
   // the one account that must always read zero.
-  const candidates = doc.accounts.filter(isLive).filter((account) => account.liquidity !== "caja");
+  /* Por identificador y no por el orden de la lista: tras juntar lo de dos
+     teléfonos el orden no es el mismo, y cada uno elegía una cuenta común
+     distinta cuando hay más de una. */
+  const candidates = doc.accounts.filter(isLive).filter((account) => account.liquidity !== "caja").sort((a, b) => (a.id < b.id ? -1 : 1));
   const shared = (account: typeof candidates[number]) => members.filter((member) => (account.holderProfileIds ?? []).includes(member)).length;
   const full = candidates.find((account) => shared(account) === members.length);
   if (full) return full.id;
@@ -1408,6 +2113,8 @@ export interface HouseholdContribution {
   profileId: string; // who deposited
   amountMinor: Minor;
   accountId: string; // the joint account it landed in
+  /** Depositado antes de que abriera el ciclo al que corresponde. */
+  early?: boolean;
 }
 
 // What each member actually deposited into the house's accounts this month. A
@@ -1685,7 +2392,8 @@ export const householdCyclePlan = (
          varía poco («la luz no viene igual»), no un 33 % como el gas frente al
          internet. */
       const seLlamaAsi = (m: ExpenseMovement) => {
-        const nota = nombre(m.note);
+        // Sin descripción, un gasto se llama como su categoría.
+        const nota = nombre(m.note) || nombre(doc.categories.find((c) => c.id === m.categoryId)?.name);
         const porNombre = Boolean(recibo) && Boolean(nota) && (nota.includes(recibo) || recibo.includes(nota));
         const porMonto = rule.amountMinor > 0 && Math.abs(m.amountMinor - rule.amountMinor) <= rule.amountMinor * 0.2;
         return porNombre || porMonto;
@@ -2139,8 +2847,11 @@ export const householdContributionDues = (
 
 export const householdContributions = (doc: ProfileDocument, monthKey: string, members: string[], currency = "PEN"): HouseholdContribution[] => {
   const out: HouseholdContribution[] = [];
-  for (const m of movementsForMonth(doc, monthKey)) {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  for (const m of liveMovements(doc)) {
     if (m.kind !== "transfer") continue;
+    const byDate = financialMonthKeyOf(m.date, startDay);
+    if ((m.houseCycle ?? byDate) !== monthKey) continue;
     const from = m.from;
     if (from.profileId == null || from.profileId === doc.profileId) continue;
     if (!members.includes(from.profileId)) continue;
@@ -2155,7 +2866,8 @@ export const householdContributions = (doc: ProfileDocument, monthKey: string, m
       date: m.date,
       profileId: from.profileId,
       amountMinor: m.amountToMinor ?? m.amountMinor,
-      accountId: m.to.id
+      accountId: m.to.id,
+      ...(byDate !== monthKey ? { early: true } : {})
     });
   }
   return out.sort((a, b) => compareISO(b.date, a.date));
@@ -2363,7 +3075,10 @@ export interface UpcomingDue {
   ruleId: string;
   label: string;
   dueOn: string;
+  /** Lo que falta por pagar: menos que el fijo si ya se pagó una parte. */
   amountMinor: Minor;
+  /** Lo ya pagado de esta fecha, si va en partes. */
+  paidMinor?: Minor;
   daysAway: number; // negative when the date already passed
   overdue: boolean; // past its date and nothing recorded against it
   /** Cuántas fechas de esta regla pasaron sin confirmarse, contando ésta. */
@@ -2374,7 +3089,7 @@ export interface UpcomingDue {
  * Sin tope, una regla antigua que nunca se registró desde la app llenaría la
  * lista de meses que ya nadie puede arreglar; con el de antes (14 días) un
  * pago atrasado dejaba de avisarse justo cuando más importaba. */
-const DUES_LOOKBACK_DAYS = 62;
+export const DUES_LOOKBACK_DAYS = 62;
 
 // What the house has coming up, and what already passed without anybody recording it.
 // Built on `RecurringRule`, which is the expectation layer and posts nothing on its own:
@@ -2428,14 +3143,15 @@ export const upcomingDues = (
        fijo que aún espera su fecha, no puede estar «atrasado». Sin esto la
        fecha de inicio hacía de vencimiento y aparecía «Internet quedó sin
        registrar (vencía el 25 set.)» (2026-09-26). */
-    if (rule.cadence === "monthly" && rule.dueDay == null) continue;
+    if (isUndatedRule(rule)) continue;
     const dates = recurringOccurrenceDates(rule, horizon).filter((date) => compareISO(date, floor) >= 0);
     const confirmed = confirmedRecurrenceDates(doc, rule, dates, graceDays);
     const missed = dates.filter((date) => compareISO(date, today) < 0 && !confirmed.has(date));
     const dueOn = missed[0] ?? dates.find((date) => compareISO(date, today) >= 0 && !confirmed.has(date));
     if (!dueOn) continue;
     const daysAway = Math.round((localNoon(dueOn).getTime() - localNoon(today).getTime()) / 86_400_000);
-    out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: rule.amountMinor, daysAway, overdue: daysAway < 0, missedCount: missed.length });
+    const part = partialPayments(doc, rule).get(dueOn);
+    out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: part?.leftMinor ?? rule.amountMinor, ...(part?.paidMinor ? { paidMinor: part.paidMinor } : {}), daysAway, overdue: daysAway < 0, missedCount: missed.length });
   }
   return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));
 };
@@ -2447,7 +3163,22 @@ export const upcomingDues = (
  *  de lo que sólo se omitió: omitir no es pagar. */
 export interface RuleNextStatus { primera?: string; estado: "pendiente" | "registrada" | "omitida"; next?: string }
 const nextRuleOccurrence = (rule: RecurringRule, from: string): string | undefined =>
-  recurringOccurrenceDates(rule, `${Number(from.slice(0, 4)) + 1}${from.slice(4)}`).find((date) => compareISO(date, from) >= 0);
+  isUndatedRule(rule) ? undefined : recurringOccurrenceDates(rule, addMonths(from, 12)).find((date) => compareISO(date, from) >= 0);
+
+/** Un fijo mensual sin día: se reparte en el mes, no vence. Leer su fecha de
+ *  inicio como vencimiento le inventaba una «Próxima» en Plan › Fijos. */
+export const isUndatedRule = (rule: Pick<RecurringRule, "cadence" | "dueDay">): boolean =>
+  rule.cadence === "monthly" && rule.dueDay == null;
+
+/** ¿Este fijo ya terminó? Con fecha, cuando no le queda ninguna por delante (la
+ *  última cuota del 5 no espera al 31 para dejar de sumar); sin día, cuando
+ *  pasó su fecha de fin. */
+export const ruleHasEnded = (rule: RecurringRule, today = todayISO()): boolean => {
+  if (rule.endDate == null) return false;
+  if (isUndatedRule(rule) || compareISO(rule.endDate, today) < 0) return compareISO(rule.endDate, today) < 0;
+  const from = compareISO(rule.startDate, today) > 0 ? rule.startDate : today;
+  return !recurringOccurrenceDates(rule, rule.endDate).some((date) => compareISO(date, from) >= 0);
+};
 export const ruleNextStatus = (doc: ProfileDocument, rule: RecurringRule, today = todayISO(), graceDays = 3): RuleNextStatus => {
   const primera = nextRuleOccurrence(rule, today);
   if (!primera) return { estado: "pendiente" };
@@ -2456,9 +3187,52 @@ export const ruleNextStatus = (doc: ProfileDocument, rule: RecurringRule, today 
   if (!dates.includes(primera)) dates.push(primera);
   const confirmed = confirmedRecurrenceDates(doc, rule, dates, graceDays);
   if (!confirmed.has(primera)) return { primera, estado: "pendiente", next: primera };
-  const omitida = (rule.skippedDates ?? []).some((date) => date === primera || (rule.cadence !== "weekly" && date.slice(0, 7) === primera.slice(0, 7)));
+  const omitida = skippedBy(rule)(primera);
   return { primera, estado: omitida ? "omitida" : "registrada", next: nextRuleOccurrence(rule, addDays(primera, 1)) };
 };
+
+/** En qué va un fijo hoy, para las listas que sólo lo nombran. */
+export interface RuleState {
+  kind: "atrasado" | "pendiente" | "pagado" | "omitido" | "sin-dia" | "terminado"; date?: string; next?: string;
+  /** Lo que falta de esa fecha, si ya se pagó una parte. */
+  leftMinor?: Minor;
+}
+export const ruleState = (doc: ProfileDocument, rule: RecurringRule, today = todayISO()): RuleState => {
+  const parts = partialPayments(doc, rule);
+  const left = (date?: string) => { const part = date ? parts.get(date) : undefined; return part?.paidMinor ? { leftMinor: part.leftMinor } : {}; };
+  if (!isUndatedRule(rule)) {
+    const floor = addDays(today, -DUES_LOOKBACK_DAYS);
+    const dates = recurringOccurrenceDates(rule, addDays(today, -1)).filter((date) => compareISO(date, floor) >= 0);
+    const confirmed = confirmedRecurrenceDates(doc, rule, dates);
+    const missed = dates.find((date) => !confirmed.has(date));
+    if (missed) return { kind: "atrasado", date: missed, ...left(missed) };
+  }
+  if (ruleHasEnded(rule, today)) return { kind: "terminado", date: rule.endDate };
+  if (isUndatedRule(rule)) return { kind: "sin-dia" };
+  const { primera, estado, next } = ruleNextStatus(doc, rule, today);
+  if (estado === "pendiente") {
+    /* El 22, con el alquiler del 5 pagado, decir «Vence el 5 nov.» no contestaba
+       si el de este ciclo ya salió. Si lo que sigue es de otro ciclo, manda lo
+       que pasó en éste. */
+    const month = financialMonthRange(financialMonthKeyOf(today, doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1);
+    if (next && compareISO(next, month.endDate) > 0) {
+      const last = recurringOccurrenceDates(rule, today).filter((date) => compareISO(date, month.startDate) >= 0).at(-1);
+      const met = last ? recurrenceMatches(doc, rule, [last]).get(last) : undefined;
+      if (last && met) return { kind: "skipped" in met ? "omitido" : "pagado", date: last, next };
+    }
+    return { kind: "pendiente", date: next, ...left(next) };
+  }
+  return { kind: estado === "omitida" ? "omitido" : "pagado", date: primera, next };
+};
+
+const STATE_ORDER: Record<RuleState["kind"], number> = { atrasado: 0, pendiente: 1, pagado: 2, omitido: 2, "sin-dia": 3, terminado: 4 };
+/** Los fijos en el orden en que piden algo: lo atrasado, lo que vence, lo ya
+ *  pagado, lo que no tiene día y lo terminado. */
+export const rulesByState = (doc: ProfileDocument, rules: readonly RecurringRule[], today = todayISO()): { rule: RecurringRule; state: RuleState }[] =>
+  rules.map((rule) => ({ rule, state: ruleState(doc, rule, today) }))
+    .sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind]
+      || compareISO(a.state.next ?? a.state.date ?? "", b.state.next ?? b.state.date ?? "")
+      || a.rule.label.localeCompare(b.rule.label, "es"));
 
 /** Las fechas de fijos (gastos e ingresos) que quedaron sin confirmar antes de
  *  `today`, con la misma vara y la misma ventana que `upcomingDues`. Al volver
@@ -2469,7 +3243,7 @@ export const missedDuesBefore = (doc: ProfileDocument, today = todayISO(), grace
   const floor = addDays(today, -DUES_LOOKBACK_DAYS);
   const out: MissedDue[] = [];
   for (const rule of (doc.recurringRules ?? []).filter(isLive)) {
-    if (rule.cadence === "monthly" && rule.dueDay == null) continue;
+    if (isUndatedRule(rule)) continue;
     const dates = recurringOccurrenceDates(rule, addDays(today, -1)).filter((date) => compareISO(date, floor) >= 0 && compareISO(date, today) < 0);
     const confirmed = confirmedRecurrenceDates(doc, rule, dates, graceDays);
     const missed = dates.filter((date) => !confirmed.has(date));
@@ -2588,29 +3362,181 @@ const EARLY_CONFIRMATION_DAYS = 10;
  *
  * Cada movimiento confirma UNA sola fecha. Con el ciclo empezando cerca del día
  * de pago, las ventanas de dos meses seguidos se tocan, y sin esa regla el mismo
- * sueldo daba por cobrados dos meses. */
-export const confirmedRecurrenceDates = (
+ * sueldo daba por cobrados dos meses.
+ *
+ * Y confirma UN solo fijo. Dos suscripciones del mismo monto y la misma
+ * categoría se daban las dos por pagadas con un solo cargo: lo que ya está
+ * atado a otro fijo no sirve de prueba para éste, y lo que está suelto se
+ * reparte entre los fijos que lo podrían reclamar, primero el que mejor calza
+ * y luego el de fecha más cercana. */
+export type RecurrenceMatch = { movementId: string; /** 3 atado, 2 mismo concepto y monto, 1 sólo monto y fecha. */ rank: number } | { skipped: true };
+const matchDates = (
   doc: ProfileDocument,
   rule: RecurringRule,
   dates: readonly string[],
   graceDays = 3
-): Set<string> => {
-  const startDay = doc.preferences.startDayOfMonth ?? 1;
-  const skipped = new Set(rule.skippedDates ?? []);
-  /* Una regla mensual o anual tiene una sola fecha por mes: una omisión
-     guardada con otra fecha del mismo mes (la que daba el calendario viejo,
-     que corría el día 31 al 30) sigue siendo la omisión de ese mes. */
-  const skippedMonths = new Set(rule.cadence === "weekly" ? [] : [...skipped].map((date) => date.slice(0, 7)));
+): Map<string, RecurrenceMatch> => {
+  const isSkipped = skippedBy(rule);
   /* Sólo los movimientos cerca de las fechas que se preguntan: una ventana nunca
      pasa de un ciclo más diez días. Recorrer TODO el libro por cada regla —y cada
      pantalla pregunta por todas— costaba ~18 ms por llamada con 5 000 movimientos. */
   const sorted = [...dates].sort(compareISO);
   const from = sorted.length ? addDays(sorted[0]!, -45) : "";
   const to = sorted.length ? addDays(sorted.at(-1)!, 45) : "";
+  const siblings = (doc.recurringRules ?? []).filter((other) => isLive(other) && other.type === rule.type && other.id !== rule.id);
+  const siblingIds = new Set(siblings.map((other) => other.id));
   const candidates = (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
-    .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
+    .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0)
+    .filter((m) => m.recurringRuleId == null || !siblingIds.has(m.recurringRuleId));
   const claimed = new Set<string>();
-  const out = new Set<string>();
+  const out = new Map<string, RecurrenceMatch>();
+  const rankFor = confirmationRank(doc, rule, graceDays);
+  const distance = (m: Movement, dueOn: string) => Math.abs(daysBetween(dueOn, m.date));
+  /* Un pago ATADO a este fijo que llegó fuera de la ventana de su fecha (el
+     alquiler de marzo pagado el 26 de abril, con el de abril ya pagado) no
+     probaba nada: la fecha volvía como atrasada. Si no le toca a ninguna otra
+     fecha, salda la más antigua que falte antes de él. */
+  const settleLate = (taken: ReadonlySet<string> = new Set()) => {
+    if (sorted.every((dueOn) => out.has(dueOn))) return out;
+    const until = addDays(sorted.at(-1)!, DUES_LOOKBACK_DAYS);
+    const late = (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
+      .filter((m) => m.recurringRuleId === rule.id && !claimed.has(m.id) && compareISO(m.date, from) >= 0 && compareISO(m.date, until) <= 0)
+      .sort((a, b) => compareISO(a.date, b.date));
+    if (late.length === 0 || isUndatedRule(rule)) return out;
+    const asked = new Set(sorted);
+    const others = new Set(recurringOccurrenceDates(rule, addDays(late.at(-1)!.date, 45)).filter((date) => !asked.has(date) && !taken.has(date) && !isSkipped(date)));
+    for (const m of late) {
+      const own = [...others].find((dueOn) => rankFor(m, dueOn) > 0);
+      if (own) { others.delete(own); continue; }
+      const missed = sorted.find((dueOn) => !out.has(dueOn) && compareISO(dueOn, m.date) < 0);
+      if (missed) { claimed.add(m.id); out.set(missed, { movementId: m.id, rank: 3 }); }
+    }
+    return out;
+  };
+
+  /* Los fijos que compiten por un mismo movimiento suelto. Casi nunca hay: sólo
+     entonces se reparte en conjunto, con las fechas de todos. */
+  const loose = candidates.filter((m) => m.recurringRuleId !== rule.id && sorted.some((dueOn) => rankFor(m, dueOn) > 0));
+  const rivals = loose.length === 0 ? [] : siblings.map((other) => {
+    const rank = confirmationRank(doc, other, graceDays);
+    const omitted = skippedBy(other);
+    const own = isUndatedRule(other) ? [] : recurringOccurrenceDates(other, to).filter((date) => compareISO(date, from) >= 0 && !omitted(date));
+    return { id: other.id, rank, dates: own };
+  }).filter((other) => loose.some((m) => other.dates.some((dueOn) => other.rank(m, dueOn) > 0)));
+
+  for (const dueOn of sorted) if (isSkipped(dueOn)) out.set(dueOn, { skipped: true });
+  /* Con rivales, las otras fechas de esta misma regla también cuentan: si no, el
+     pago de otro mes quedaba libre y lo reclamaba quien no debía. */
+  const mine = [...new Set([...sorted, ...(rivals.length === 0 || isUndatedRule(rule) ? [] : recurringOccurrenceDates(rule, to).filter((date) => compareISO(date, from) >= 0))])]
+    .filter((dueOn) => !isSkipped(dueOn));
+  const pool = rivals.length === 0 ? candidates : (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
+    .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
+  const pairs = [{ id: rule.id, rank: rankFor, dates: mine }, ...rivals].flatMap((who) => who.dates.flatMap((dueOn) => pool.flatMap((m) => {
+    if (m.recurringRuleId != null && m.recurringRuleId !== who.id && (siblingIds.has(m.recurringRuleId) || m.recurringRuleId === rule.id)) return [];
+    const rank = who.rank(m, dueOn);
+    return rank > 0 ? [{ slot: `${who.id}|${dueOn}`, who: who.id, dueOn, movementId: m.id, rank, distance: distance(m, dueOn) }] : [];
+  })));
+  pairs.sort((a, b) => b.rank - a.rank || a.distance - b.distance || compareISO(a.dueOn, b.dueOn) || a.who.localeCompare(b.who) || a.movementId.localeCompare(b.movementId));
+  type Pair = (typeof pairs)[number];
+  const settled = new Map<string, Pair>();
+  const holder = new Map<string, Pair>();
+  const give = (pair: Pair) => { settled.set(pair.slot, pair); holder.set(pair.movementId, pair); };
+  for (const pair of pairs) if (!holder.has(pair.movementId) && !settled.has(pair.slot)) give(pair);
+  /* Repartir por cercanía puede gastar en una fecha flexible (el mes entero) el
+     único pago que servía para otra (la semana): con un pago por fecha, una
+     volvía como atrasada. La que quedó sin pago pide el suyo a quien pueda
+     tomar otro, y así ninguna fecha pagada se pierde. */
+  const bySlot = new Map<string, Pair[]>();
+  for (const pair of pairs) { const own = bySlot.get(pair.slot); if (own) own.push(pair); else bySlot.set(pair.slot, [pair]); }
+  const reseat = (slot: string, tried: Set<string>): boolean => {
+    for (const pair of bySlot.get(slot) ?? []) {
+      if (tried.has(pair.movementId)) continue;
+      tried.add(pair.movementId);
+      const current = holder.get(pair.movementId);
+      if (!current || reseat(current.slot, tried)) { give(pair); return true; }
+    }
+    return false;
+  };
+  for (const slot of bySlot.keys()) if (!settled.has(slot)) reseat(slot, new Set());
+
+  /* Lo atado que llegó tarde salda lo vencido antes que lo que aún no vence. */
+  for (const slot of [...bySlot.keys()].filter((key) => !settled.has(key)).sort()) {
+    const late = bySlot.get(slot)!.find((pair) => {
+      const current = holder.get(pair.movementId);
+      const paidOn = pool.find((m) => m.id === pair.movementId)!;
+      return paidOn.recurringRuleId === pair.who && current?.who === pair.who && compareISO(pair.dueOn, paidOn.date) < 0 && compareISO(current.dueOn, paidOn.date) > 0;
+    });
+    if (late) { settled.delete(holder.get(late.movementId)!.slot); give(late); }
+  }
+
+  for (const id of holder.keys()) claimed.add(id);
+  for (const dueOn of sorted) { const pair = settled.get(`${rule.id}|${dueOn}`); if (pair) out.set(dueOn, { movementId: pair.movementId, rank: pair.rank }); }
+  return settleLate(new Set(mine.filter((dueOn) => settled.has(`${rule.id}|${dueOn}`))));
+};
+
+export const recurrenceMatches = (doc: ProfileDocument, rule: RecurringRule, dates: readonly string[], graceDays = 3): Map<string, RecurrenceMatch> => {
+  const parts = partialPayments(doc, rule);
+  if (parts.size === 0) return matchDates(doc, rule, dates, graceDays);
+  /* Lo pagado en partes ya tiene fecha: no sirve de prueba para otra. */
+  const taken = new Set([...parts.values()].flatMap((part) => part.movementIds));
+  const out = matchDates({ ...doc, movements: doc.movements.filter((m) => !taken.has(m.id)) }, rule, dates.filter((date) => !parts.has(date)), graceDays);
+  const omitted = skippedBy(rule);
+  for (const date of dates) {
+    const part = parts.get(date);
+    if (!part) continue;
+    /* Omitir lo que falta después de pagar una parte es darla por completa. */
+    if (part.movementIds.length > 0 && (part.leftMinor === 0 || omitted(date))) out.set(date, { movementId: part.movementIds[0], rank: 3 });
+    else if (omitted(date)) out.set(date, { skipped: true });
+  }
+  return out;
+};
+
+/** Lo pagado y lo que falta de cada fecha que se está pagando en partes. */
+export interface PartialPayment { paidMinor: Minor; leftMinor: Minor; movementIds: string[] }
+export const partialPayments = (doc: ProfileDocument, rule: RecurringRule): Map<string, PartialPayment> => {
+  const out = new Map<string, PartialPayment>();
+  if (!rule.partialDates?.length || isUndatedRule(rule)) return out;
+  for (const date of rule.partialDates) out.set(date, { paidMinor: 0, leftMinor: rule.amountMinor, movementIds: [] });
+  const linked = liveMovements(doc).filter((m): m is ExpenseMovement | IncomeMovement => m.kind === rule.type && m.recurringRuleId === rule.id);
+  for (const m of linked) {
+    const nearest = recurringOccurrenceDates(rule, addDays(m.date, 45))
+      .reduce<string | undefined>((best, date) => (best == null || Math.abs(daysBetween(date, m.date)) < Math.abs(daysBetween(best, m.date)) ? date : best), undefined);
+    const part = nearest == null ? undefined : out.get(nearest);
+    if (!part) continue;
+    part.paidMinor += m.amountMinor;
+    part.leftMinor = Math.max(0, rule.amountMinor - part.paidMinor);
+    part.movementIds.push(m.id);
+  }
+  return out;
+};
+
+/** Lo que pide una fecha: el monto del fijo, o lo que falta si va en partes. */
+export const dueAmountOf = (doc: ProfileDocument, rule: RecurringRule) => {
+  const parts = partialPayments(doc, rule);
+  return (date: string): Minor => parts.get(date)?.leftMinor ?? rule.amountMinor;
+};
+
+export const confirmedRecurrenceDates = (
+  doc: ProfileDocument,
+  rule: RecurringRule,
+  dates: readonly string[],
+  graceDays = 3
+): Set<string> => new Set(recurrenceMatches(doc, rule, dates, graceDays).keys());
+
+/** Las fechas que alguien omitió a mano. Una regla mensual o anual tiene una sola
+ *  fecha por mes: una omisión guardada con otra fecha del mismo mes (la que daba
+ *  el calendario viejo, que corría el día 31 al 30, o la de antes de cambiar el
+ *  día de pago) sigue siendo la omisión de ese mes. */
+export const skippedBy = (rule: Pick<RecurringRule, "cadence" | "skippedDates">) => {
+  const skipped = new Set(rule.skippedDates ?? []);
+  const months = new Set(rule.cadence === "weekly" ? [] : [...skipped].map((date) => date.slice(0, 7)));
+  return (dueOn: string): boolean => skipped.has(dueOn) || months.has(dueOn.slice(0, 7));
+};
+
+/** Qué tan bien prueba un movimiento la fecha de una regla: 3 atado a ella,
+ *  2 mismo concepto y monto, 1 mismo monto cerca de la fecha, 0 nada. */
+const confirmationRank = (doc: ProfileDocument, rule: RecurringRule, graceDays: number) => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
   /* Un fijo que «varía» (la luz, el agua) casi nunca llega por el monto
      previsto: exigir el exacto lo dejaba atrasado para siempre y la
      proyección lo restaba otra vez. Se acepta ±20 %, la misma vara que el
@@ -2626,8 +3552,10 @@ export const confirmedRecurrenceDates = (
   const sameConcept = (m: ExpenseMovement | IncomeMovement): boolean => m.kind === "expense"
     ? montoParecido(m.amountMinor) && Boolean(rule.categoryId) && m.categoryId === rule.categoryId
     : (montoParecido(m.amountMinor) || ingresoParecido(m.amountMinor)) && Boolean(rule.sourceId) && m.sourceId === rule.sourceId;
-  for (const dueOn of sorted) {
-    if (skipped.has(dueOn) || skippedMonths.has(dueOn.slice(0, 7))) { out.add(dueOn); continue; }
+  const windows = new Map<string, { near: { startDate: string; endDate: string }; window: { startDate: string; endDate: string } }>();
+  const windowsOf = (dueOn: string) => {
+    const known = windows.get(dueOn);
+    if (known) return known;
     const near = { startDate: addDays(dueOn, -graceDays), endDate: addDays(dueOn, graceDays) };
     let window = near;
     if (rule.cadence !== "weekly") {
@@ -2638,23 +3566,21 @@ export const confirmedRecurrenceDates = (
         endDate: compareISO(near.endDate, cycle.endDate) > 0 ? near.endDate : cycle.endDate
       };
     }
-    const rank = (m: ExpenseMovement | IncomeMovement): number => {
-      if (claimed.has(m.id)) return 0;
-      if (isWithinRange(m.date, window) && m.recurringRuleId === rule.id) return 3;
-      if (isWithinRange(m.date, window) && sameConcept(m)) return 2;
-      if (isWithinRange(m.date, near) && m.amountMinor === rule.amountMinor) return 1;
-      return 0;
-    };
-    const distance = (m: Movement) => Math.abs(localNoon(m.date).getTime() - localNoon(dueOn).getTime());
-    let best: (ExpenseMovement | IncomeMovement) | undefined;
-    let bestRank = 0;
-    for (const m of candidates) {
-      const r = rank(m);
-      if (r > bestRank || (r > 0 && r === bestRank && best && distance(m) < distance(best))) { best = m; bestRank = r; }
-    }
-    if (best) { claimed.add(best.id); out.add(dueOn); }
-  }
-  return out;
+    const made = { near, window };
+    windows.set(dueOn, made);
+    return made;
+  };
+  return (m: ExpenseMovement | IncomeMovement, dueOn: string): number => {
+    const { near, window } = windowsOf(dueOn);
+    if (isWithinRange(m.date, window) && m.recurringRuleId === rule.id) return 3;
+    if (isWithinRange(m.date, window) && sameConcept(m)) return 2;
+    if (isWithinRange(m.date, near) && m.amountMinor === rule.amountMinor) return 1;
+    /* Atado y pagado hasta quince días tarde: le toca a la fecha que venció, no
+       a la que viene, si esa fecha no tiene mejor prueba. El del 5 pagado el
+       19, con el ciclo desde el 15, contaba como el del mes siguiente. */
+    if (rule.cadence !== "weekly" && m.recurringRuleId === rule.id && compareISO(m.date, dueOn) > 0 && compareISO(m.date, addDays(dueOn, 15)) <= 0) return 1;
+    return 0;
+  };
 };
 
 // Still-owed totals per currency. Informational: a receivable is NOT added to net
@@ -2693,6 +3619,8 @@ export interface CreditCostReading {
   revolvingMinor: Minor;
   monthlyInterestMinor?: Minor;
   minimumPaymentMinor?: Minor;
+  /** De dónde sale ese mínimo: sólo el del banco es un dato, lo demás se estima. */
+  minimumSource?: MinimumSource;
   payoff?: CreditPayoff;
 }
 
@@ -2760,6 +3688,13 @@ export const creditCostReading = (
   const lane = currency ?? card.currency;
   const revolvingMinor = Math.max(0, cardDebt(doc, cardId, undefined, lane) - futureInstallmentBalance(doc, cardId, today, lane));
   const reading: CreditCostReading = { cardId, currency: lane, revolvingMinor };
+  /* El del estado cerrado; si no hay ninguno por pagar, el que saldría de lo
+     que se debe hoy. */
+  const due = statementMinimum(doc, cardId, today, lane);
+  if (revolvingMinor > 0 && !card.minimumPaymentPercent) {
+    reading.minimumPaymentMinor = due?.minimumMinor ?? minimumCapital(revolvingMinor, lane, card.minimumPaymentDivisor);
+    reading.minimumSource = due?.source ?? "estimado";
+  }
 
   if (card.annualRatePercent != null && card.annualRatePercent > 0) {
     const monthlyRate = monthlyRateFromAnnual(card.annualRatePercent);
@@ -2768,7 +3703,16 @@ export const creditCostReading = (
     reading.monthlyInterestMinor = Math.round(revolvingMinor * monthlyRate);
     if (card.minimumPaymentPercent != null && card.minimumPaymentPercent > 0) {
       reading.minimumPaymentMinor = Math.round(revolvingMinor * (card.minimumPaymentPercent / 100));
+      reading.minimumSource = "porcentaje";
       reading.payoff = simulatePayoff(revolvingMinor, monthlyRate, card.minimumPaymentPercent);
+    } else if (revolvingMinor > 0) {
+      /* Las cuotas del estado cerrado y las del próximo se pagan enteras en su
+         mes: no se estiran con el mínimo, así que no entran en la ruta. */
+      const close = cardLastClose(card, today);
+      const quotas = Math.min(currentStatementBalance(doc, cardId, today, lane), quotasBilledBy(doc, card, lane, close, today))
+        + Math.min(nextStatementAccruing(doc, cardId, today, lane), quotasBilledBy(doc, card, lane, cardCloseOf(card, addDays(close, 1)), today));
+      const route = simulateMinimumRoute(Math.max(0, revolvingMinor - quotas), monthlyRate, lane, card.minimumPaymentDivisor);
+      reading.payoff = { ...route, months: Math.max(route.months, quotas > 0 ? 1 : 0), totalPaidMinor: route.totalPaidMinor + Math.min(quotas, revolvingMinor) };
     }
   }
   return reading;
@@ -2809,7 +3753,9 @@ export const goalProgress = (doc: ProfileDocument, goalId: string): GoalProgress
   const target = goal.targetMode === "monthsOfExpenses" && goal.monthsOfExpenses
     ? (goal.monthsOfExpenses * (averageMonthlyExpense(doc)[goal.currency] ?? 0))
     : goal.targetAmountMinor;
-  const percent = target > 0 ? Math.round((reserved / target) * 100) : 0;
+  /* 100 % es llegar: con S/ 996 de S/ 1,000 el redondeo daba la meta por completa. */
+  const exact = target > 0 ? Math.round((reserved / target) * 100) : 0;
+  const percent = reserved < target ? Math.min(99, exact) : exact;
   return { reservedMinor: reserved, targetMinor: target, percent, currency: goal.currency };
 };
 
@@ -3279,16 +4225,19 @@ export interface RepeatedExpense { label: string; count: number; totalMinor: Min
  * 2026-10-03: 9 taxis fueron el 48 % de su gasto propio y los pasajes de S/ 1,
  * la mayoría de las filas). Mismo criterio que los atajos de «Simular un
  * gasto», que ahora lo usan: sin fijos, sin adelantos a la casa, sin
- * devoluciones y sólo con nombre. Ordenado por veces y, a igual veces, por el
+ * devoluciones y sin nota se llama como su categoría. Ordenado por veces y, a igual veces, por el
  * monto típico. Sólo mide. */
 export const repeatedExpenses = (doc: ProfileDocument, fromDate: string, toDate: string, currency?: string): RepeatedExpense[] => {
   const byName = new Map<string, { label: string; amounts: Minor[]; categoryId: string; last: string }>();
+  const nombres = new Map(doc.categories.map((c) => [c.id, c.name]));
   for (const m of doc.movements) {
     if (m.deletedAt != null || m.kind !== "expense" || m.refundOf || m.advanceFor || m.behavior === "fixed") continue;
-    if (compareISO(m.date, fromDate) < 0 || compareISO(m.date, toDate) > 0 || !m.note?.trim()) continue;
+    if (compareISO(m.date, fromDate) < 0 || compareISO(m.date, toDate) > 0) continue;
+    const nombre = m.note?.trim() || nombres.get(m.categoryId)?.trim();
+    if (!nombre) continue;
     if (currency && movementCurrency(doc, m) !== currency) continue;
-    const key = m.note.trim().toLocaleLowerCase("es-PE");
-    const entry = byName.get(key) ?? { label: m.note.trim(), amounts: [], categoryId: m.categoryId, last: m.date };
+    const key = nombre.toLocaleLowerCase("es-PE");
+    const entry = byName.get(key) ?? { label: nombre, amounts: [], categoryId: m.categoryId, last: m.date };
     entry.amounts.push(m.amountMinor);
     if (compareISO(m.date, entry.last) >= 0) { entry.last = m.date; entry.categoryId = m.categoryId; }
     byName.set(key, entry);
@@ -3650,7 +4599,7 @@ export const monthlyCardFlow = (
     if (compareISO(movement.date, asOf) > 0) continue;
     if (movement.kind === "expense" && movement.paymentMethod === "credit" && movementCurrency(doc, movement) === currency) {
       chargesMinor += movement.amountMinor * expenseSign(movement);
-    } else if (movement.kind === "transfer" && movement.to.kind === "card" && ledgerCurrency(doc, movement.to) === currency) {
+    } else if (movement.kind === "transfer" && !isDebtMove(movement) && movement.to.kind === "card" && ledgerCurrency(doc, movement.to) === currency) {
       paymentsMinor += movement.amountToMinor ?? movement.amountMinor;
     }
   }
@@ -3725,6 +4674,16 @@ export const monthlyGoalFunding = (
 // Pace is an arithmetic comparison, not a return forecast: the recent value is
 // explicit net funding averaged over the last N financial months; the required
 // value is today's remaining target divided by calendar months to the saved date.
+// A goal younger than the sample is averaged over the months it has existed: S/ 300
+// in its first month read as "S/ 100 al mes" and called a goal on track slow.
+const monthsSinceFirstFunding = (doc: ProfileDocument, goalId: string, today: string): number => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const dates = [
+    ...doc.savingsAllocations.filter((item) => isLive(item) && item.goalId === goalId).map((item) => item.date),
+    ...liveMovements(doc).filter((m) => m.kind === "transfer" && legIs(m.to, "savings", goalId, doc)).map((m) => m.date)
+  ].filter((date) => compareISO(date, today) <= 0).sort(compareISO);
+  return dates[0] ? monthsBetweenKeys(financialMonthKeyOf(dates[0], startDay), financialMonthKeyOf(today, startDay)) + 1 : Number.POSITIVE_INFINITY;
+};
 export const goalFundingPace = (
   doc: ProfileDocument,
   today = todayISO(),
@@ -3732,12 +4691,12 @@ export const goalFundingPace = (
   sampleMonths = 3
 ): GoalFundingPacePoint[] => {
   const anchorMonth = financialMonthKeyOf(today, doc.preferences.startDayOfMonth ?? 1);
-  const sample = Math.max(1, sampleMonths);
   return doc.savingsGoals
     .filter((goal) => isLive(goal) && goal.currency === currency && Boolean(goal.targetDate))
     .flatMap((goal) => {
       const progress = goalProgress(doc, goal.id);
       if (!progress || !goal.targetDate || progress.targetMinor <= 0) return [];
+      const sample = Math.max(1, Math.min(sampleMonths, monthsSinceFirstFunding(doc, goal.id, today)));
       let netFundingMinor = 0;
       for (let index = sample - 1; index >= 0; index--) {
         const month = monthKeyOf(addMonths(`${anchorMonth}-01`, -index));
@@ -3795,13 +4754,18 @@ export const monthlyCashLowPoints = (
     .filter((account) => isLive(account) && account.currency === currency && account.liquidity !== "cts" && account.liquidity !== "detracciones")
     .map((account) => account.openingAsOf)
     .sort(compareISO)[0];
-  const observed = primerAncla != null && compareISO(visibleEndDate, primerAncla) >= 0;
+  // Un ciclo que aún no empieza tampoco tiene saldo mínimo: «empezaste con…» sería inventado.
+  const observed = primerAncla != null && compareISO(visibleEndDate, primerAncla) >= 0 && compareISO(period.startDate, today) <= 0;
   const desde = primerAncla != null && compareISO(primerAncla, period.startDate) > 0 ? primerAncla : period.startDate;
   const dates = !observed || compareISO(visibleEndDate, desde) < 0 ? [] : datesInRange(desde, visibleEndDate);
   /* El saldo de partida se lee la víspera del primer día OBSERVADO, no la del
      primer día del mes: si el mes empieza antes del ancla, esa víspera vale 0
      y el mínimo arrancaba ya en cero sin que ningún día real lo tocara. */
-  const openingMinor = observed ? (liquidBalancesByCurrency(doc, desde)[currency] ?? 0) : 0;
+  /* Y si ya había cuentas, la víspera del ciclo: es con lo que se empezó. Con el
+     cierre del primer día, un sueldo que cae ese día entraba en «empezaste con»
+     y no coincidía con el gráfico de saldo del mismo ciclo. */
+  const partida = primerAncla != null && compareISO(primerAncla, period.startDate) < 0 ? addDays(period.startDate, -1) : desde;
+  const openingMinor = observed ? (liquidBalancesByCurrency(doc, partida)[currency] ?? 0) : 0;
   let minimumMinor = openingMinor;
   let minimumDate = period.startDate;
   let peakMinor = openingMinor;
@@ -3998,6 +4962,10 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
     return goalCurrency.get(ref.id);
   };
 
+  const convertOverdue = (overdue?: OpeningOverdue): OpeningOverdue | undefined => overdue && {
+    ...overdue, minorByCurrency: { [target]: Object.entries(overdue.minorByCurrency).reduce((total, [currency, minor]) => total + need(minor, currency), 0) }
+  };
+
   const converted: ProfileDocument = {
     ...doc,
     accounts: doc.accounts.map((account) => ({
@@ -4015,15 +4983,20 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
       creditLimitsMinor: undefined,
       openingDebtMinor: cardCurrencies(card).reduce((sum, currency) => sum + need(cardOpeningDebtForCurrency(card, currency), currency), 0),
       openingDebtMinorByCurrency: undefined,
+      openingOverdue: convertOverdue(card.openingOverdue),
       // Las cuotas de apertura son deuda: sin convertirlas, una lavadora en
       // dólares desaparecía de la tarjeta y el patrimonio subía (D8).
       openingInstallments: card.openingInstallments?.map((plan) => ({ ...plan, currency: target, amountMinor: need(plan.amountMinor, plan.currency) })),
+      statements: card.statements?.map((statement) => {
+        const sum = (byCurrency: Record<string, Minor>) => ({ [target]: Object.entries(byCurrency).reduce((total, [currency, minor]) => total + need(minor, currency), 0) });
+        return { ...statement, totalMinorByCurrency: sum(statement.totalMinorByCurrency), minimumMinorByCurrency: statement.minimumMinorByCurrency && sum(statement.minimumMinorByCurrency) };
+      }),
       // Un punto de partida es deuda declarada: se convierte como la de apertura.
       checkpoints: card.checkpoints?.map((cp) => {
         const sum = (byCurrency?: Record<string, Minor>) => byCurrency
           ? { [target]: Object.entries(byCurrency).reduce((total, [currency, minor]) => total + need(minor, currency), 0) }
           : undefined;
-        return { ...cp, debtMinorByCurrency: sum(cp.debtMinorByCurrency) ?? {}, statementMinorByCurrency: sum(cp.statementMinorByCurrency) };
+        return { ...cp, overdue: convertOverdue(cp.overdue), debtMinorByCurrency: sum(cp.debtMinorByCurrency) ?? {}, statementMinorByCurrency: sum(cp.statementMinorByCurrency) };
       })
     })),
     recurringRules: doc.recurringRules.map((rule) => {
@@ -4037,7 +5010,12 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
       ...loan,
       currency: target,
       openingBalanceMinor: need(loan.openingBalanceMinor, loan.currency),
-      installmentMinor: need(loan.installmentMinor, loan.currency)
+      installmentMinor: need(loan.installmentMinor, loan.currency),
+      openingOverdue: convertOverdue(loan.openingOverdue),
+      ...(loan.agreement ? { agreement: { ...loan.agreement, stages: loan.agreement.stages.map((stage) => ({
+        ...stage, owedMinor: need(stage.owedMinor, loan.currency),
+        dues: stage.dues.map((due) => ({ ...due, amountMinor: need(due.amountMinor, loan.currency) }))
+      })) } } : {})
     })),
     savingsGoals: doc.savingsGoals.map((goal) => ({
       ...goal,
@@ -4322,6 +5300,13 @@ export interface KnownCashEvent {
    *  debiéndose o sigue por llegar; `dueOn` guarda la fecha original. */
   overdue?: boolean;
   dueOn?: string;
+  /** Con varios estados o cuotas vencidos: cuántos, y la fecha del último. */
+  overdueCount?: number;
+  lastDueOn?: string;
+  /** La tarjeta o el préstamo de una deuda vencida. */
+  debt?: "card" | "loan";
+  /** Una tarjeta vencida con algún pago después del cierre, pero no entero. */
+  partlyPaid?: boolean;
 }
 
 /* Cómo se nombra cada evento conocido.
@@ -4382,10 +5367,10 @@ export const knownCashForecast = (
   for (const card of doc.creditCards.filter(isLive)) {
     const firstDue = nextDueDate(doc, card.id, fromDate);
     if (!firstDue) continue;
-    const openClose = compareISO(statementCloseOf(fromDate, card.closingDay), fromDate) > 0
-      ? statementCloseOf(fromDate, card.closingDay)
-      : statementCloseOf(addDays(fromDate, 1), card.closingDay);
-    const openDue = dueDateForClose(openClose, card.dueDay);
+    const openClose = compareISO(cardCloseOf(card, fromDate), fromDate) > 0
+      ? cardCloseOf(card, fromDate)
+      : cardCloseOf(card, addDays(fromDate, 1));
+    const openDue = cardDueForClose(card, openClose);
     const closedMinor = currentStatementBalance(doc, card.id, fromDate, currency);
     const openMinor = nextStatementAccruing(doc, card.id, fromDate, currency);
     const push = (date: string, amountMinor: Minor, open: boolean) => {
@@ -4397,7 +5382,7 @@ export const knownCashForecast = (
        vencimiento y la proyección lo daba por pagable el mes siguiente (D11). */
     const vencido = overdueStatement(doc, card.id, fromDate, currency);
     if (vencido) {
-      events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: vencido.dueOn, overdue: true, label: `Pago ${card.name} (vencido)`, amountMinor: vencido.amountMinor, kind: "cardDue" });
+      events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: vencido.dueOn, lastDueOn: vencido.lastDueOn, overdueCount: vencido.statements, debt: "card", overdue: true, ...(vencido.partlyPaid ? { partlyPaid: true } : {}), label: `Pago ${card.name} (vencido)`, amountMinor: vencido.amountMinor, kind: "cardDue" });
     }
     // Lo cerrado que todavía no vence: el estado cerrado menos lo que ya está vencido.
     const closedRest = Math.max(0, closedMinor - (vencido?.amountMinor ?? 0));
@@ -4408,24 +5393,32 @@ export const knownCashForecast = (
     }
   }
 
-  // Loan installments: dated, agreed, and not optional. What was already paid since
-  // the previous due date is this installment paid early, not an extra payment.
+  // Loan installments: dated, agreed, and not optional. What was paid ahead of the next
+  // due date is this installment paid early, not an extra payment.
   for (const loan of (doc.loans ?? []).filter(isLive)) {
-    if (loan.currency !== currency || loan.installmentMinor <= 0) continue;
+    if (loan.currency !== currency || (loan.installmentMinor <= 0 && !loan.openingOverdue)) continue;
     let remaining = loanBalance(doc, loan.id, fromDate);
-    const firstDue = nextLoanDueDate(doc, loan.id, fromDate);
+    /* Las cuotas que ya vencieron sin pago se deben hoy, como la tarjeta
+       vencida: antes la proyección empezaba en la próxima y las perdía. */
+    const vencidas = overdueInstallments(doc, loan.id, fromDate);
+    if (vencidas) {
+      events.push({ id: `loan:${loan.id}:${fromDate}:atrasado`, date: fromDate, dueOn: vencidas.dueOn, lastDueOn: vencidas.lastDueOn, overdueCount: vencidas.installments, debt: "loan", overdue: true, label: loan.agreement ? `${loan.name} (vencido)` : `Cuota ${loan.name} (vencida)`, amountMinor: vencidas.amountMinor, kind: "expense" });
+      remaining -= vencidas.amountMinor;
+    }
+    if (loan.agreement) {
+      for (const due of agreementReading(doc, loan.id, fromDate)?.dues ?? []) {
+        if (due.pendingMinor <= 0 || compareISO(due.date, fromDate) < 0 || compareISO(due.date, toDate) > 0) continue;
+        events.push({ id: `loan:${loan.id}:${due.date}`, date: due.date, label: loanDueLabel(loan), amountMinor: due.pendingMinor, kind: "expense" });
+      }
+      continue;
+    }
+    const firstDue = loan.installmentMinor > 0 ? nextLoanDueDate(doc, loan.id, fromDate) : undefined;
     if (!firstDue) continue;
     for (let index = 0; index < 12 && remaining > 0; index += 1) {
       const due = dayInMonthOf(addMonths(firstDue, index), loan.dueDay);
       if (compareISO(due, toDate) > 0) break;
       let amountMinor = Math.min(loan.installmentMinor, remaining);
-      if (index === 0) {
-        const previousDue = dayInMonthOf(addMonths(due, -1), loan.dueDay);
-        const paidAhead = paymentsToLoan(doc, loan.id)
-          .filter((payment) => compareISO(payment.date, previousDue) > 0 && compareISO(payment.date, fromDate) <= 0)
-          .reduce((sum, payment) => sum + payment.amountMinor, 0);
-        amountMinor -= paidAhead;
-      }
+      if (index === 0) amountMinor -= loanPaidAhead(doc, loan, due, fromDate);
       if (amountMinor > 0) {
         events.push({ id: `loan:${loan.id}:${due}`, date: due, label: `Cuota ${loan.name}`, amountMinor, kind: "expense" });
         remaining -= amountMinor;
@@ -4438,13 +5431,14 @@ export const knownCashForecast = (
   // counting both would double-charge the same sol.
   const floor = addDays(fromDate, -DUES_LOOKBACK_DAYS);
   const lateIncomeFloor = addDays(fromDate, -LATE_INCOME_DAYS);
+  const confirming = new Set<string>();
   for (const rule of doc.recurringRules.filter(isLive)) {
     if (rule.amountMinor <= 0) continue;
     if (rule.type === "expense" && rule.paymentMethod === "credit") continue;
     /* Sin día no hay fecha que proyectar: una bolsa mensual se va gastando, no
        vence. Fecharla en su inicio acumulaba «atrasadas» hoy (D7), mientras
        `upcomingDues` ya la saltaba con la misma regla. */
-    if (rule.cadence === "monthly" && rule.dueDay == null) continue;
+    if (isUndatedRule(rule)) continue;
     // A rule has no currency of its own: it inherits the account it moves money
     // through. Without an account there is no cash line to project, and including it
     // in every currency made a soles rule show up as dollars.
@@ -4455,17 +5449,34 @@ export const knownCashForecast = (
        debiendo y entra hoy. Un ingreso atrasado sólo unos días: el sueldo que
        lleva semanas sin anotarse ya no es plata que venga. */
     const dates = recurringOccurrenceDates(rule, toDate).filter((date) => compareISO(date, floor) >= 0);
-    const confirmed = confirmedRecurrenceDates(doc, rule, dates);
+    const confirmed = recurrenceMatches(doc, rule, dates);
+    for (const match of confirmed.values()) if ("movementId" in match) confirming.add(match.movementId);
+    const amountOn = dueAmountOf(doc, rule);
     for (const date of dates) {
       if (confirmed.has(date)) continue;
       if (compareISO(date, fromDate) > 0) {
-        events.push({ id: `rule:${rule.id}:${date}`, date, label: rule.label, amountMinor: rule.amountMinor, kind: rule.type });
+        events.push({ id: `rule:${rule.id}:${date}`, date, label: rule.label, amountMinor: amountOn(date), kind: rule.type });
         continue;
       }
       if (rule.type === "income" && compareISO(date, lateIncomeFloor) < 0) continue;
       const overdue = compareISO(date, fromDate) < 0;
-      events.push({ id: `rule:${rule.id}:${date}`, date: fromDate, dueOn: date, overdue, label: rule.label, amountMinor: rule.amountMinor, kind: rule.type });
+      events.push({ id: `rule:${rule.id}:${date}`, date: fromDate, dueOn: date, overdue, label: rule.label, amountMinor: amountOn(date), kind: rule.type });
     }
+  }
+
+  /* Lo que ya está anotado con una fecha que todavía no llega. El saldo de hoy
+     no lo cuenta (aún no pasó) y su fijo ya está confirmado, así que sin esto
+     desaparecía: registrar hoy el alquiler que vence en cinco días subía lo
+     disponible en S/ 1,500 hasta el día del pago. De los ingresos, sólo el que
+     confirma un fijo: uno suelto que todavía no llega no se promete (estudio,
+     2026-10-03). Los pagos de tarjeta y de préstamo ya están arriba. */
+  for (const m of liveMovements(doc)) {
+    if (m.kind === "transfer" || compareISO(m.date, fromDate) <= 0 || compareISO(m.date, toDate) > 0) continue;
+    if (m.kind === "expense" ? m.paymentMethod !== "debit" || Boolean(m.refundOf) : !confirming.has(m.id)) continue;
+    const account = accountById(doc, m.accountId ?? "");
+    if (!account || !isLive(account) || account.currency !== currency || account.liquidity === "cts" || account.liquidity === "detracciones") continue;
+    const label = m.note?.trim() || (m.kind === "income" ? doc.incomeSources.find((source) => source.id === m.sourceId)?.name : doc.categories.find((category) => category.id === m.categoryId)?.name) || (m.kind === "income" ? "Ingreso" : "Gasto");
+    events.push({ id: `mov:${m.id}`, date: m.date, label, amountMinor: m.amountMinor, kind: m.kind });
   }
 
   events.sort((a, b) => compareISO(a.date, b.date) || a.label.localeCompare(b.label, "es"));
@@ -4638,7 +5649,9 @@ export interface RecurringMonthlySummary {
  * Una regla SIN cuenta no declara moneda; se cuenta en la del resumen, que es
  * lo mismo que hacía la vista, porque excluirla escondería una expectativa
  * declarada sólo por no haber elegido de dónde sale. */
-export const recurringMonthlySummary = (doc: ProfileDocument, rules: readonly RecurringRule[]): RecurringMonthlySummary => {
+export const recurringMonthlySummary = (doc: ProfileDocument, all: readonly RecurringRule[], today = todayISO()): RecurringMonthlySummary => {
+  // Lo que ya terminó no se paga más: sumarlo inflaba «Gastos fijos al mes».
+  const rules = all.filter((rule) => !ruleHasEnded(rule, today));
   const currency = summaryCurrencyOf(doc, rules);
   const counted = rules.filter((rule) => (recurringRuleCurrency(doc, rule) ?? currency) === currency);
   const perMonth = (rule: RecurringRule): Minor =>
@@ -4676,6 +5689,27 @@ export const categoryRuleFor = (doc: ProfileDocument, description: string, type:
     .filter((rule) => rule.deletedAt == null && rule.type === type && alive(rule.categoryId))
     .filter((rule) => { const needle = normalizeForMatch(rule.match); return needle.length > 0 && text.includes(needle); })
     .sort((a, b) => normalizeForMatch(b.match).length - normalizeForMatch(a.match).length)[0];
+};
+
+/** La categoría (o la fuente) que le toca a un fijo nuevo por su nombre: la
+ *  regla que él puso, la que se llama igual o la del último movimiento con ese
+ *  nombre. Vacío si nada lo dice: el formulario elegía la primera de la lista y
+ *  «Netflix» quedaba en Alquiler sin que nadie lo notara. */
+export const recurringTargetFor = (doc: ProfileDocument, label: string, type: RecurringRule["type"]): string => {
+  const options = (type === "expense" ? doc.categories : doc.incomeSources).filter((item) => isLive(item) && !item.archived);
+  if (options.length === 1) return options[0].id;
+  const name = normalizeForMatch(label);
+  if (!name) return "";
+  const byRule = categoryRuleFor(doc, label, type)?.categoryId;
+  if (byRule) return byRule;
+  const same = options.find((item) => normalizeForMatch(item.name) === name);
+  if (same) return same.id;
+  const last = liveMovements(doc)
+    .filter((m) => m.kind === type && normalizeForMatch(m.note ?? "") === name)
+    .sort((a, b) => compareISO(b.date, a.date))
+    .map((m) => (m.kind === "expense" ? m.categoryId : m.kind === "income" ? m.sourceId : undefined))
+    .find((id) => options.some((item) => item.id === id));
+  return last ?? "";
 };
 
 /* U8.5: la moneda en que se escribe el monto de una recurrente. Es la de la

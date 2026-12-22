@@ -95,6 +95,9 @@ export interface AbonoMember {
   depositedMinor: Minor;
   /** Lo que le falta depositar: parte − adelantado + devuelto − depositado. */
   toDepositMinor: Minor;
+  /** Lo que puso por encima de su parte en este ciclo. Se dice, y no se
+   *  descuenta solo de ningún otro: qué hacer con eso lo deciden ellos. */
+  overMinor: Minor;
   /** Lo adelantado DESPUÉS del día del abono: va al abono siguiente. */
   nextCreditMinor: Minor;
   /** Cuotas con reparto propio que pagó con su tarjeta: la parte de los demás,
@@ -283,6 +286,7 @@ export const houseCycle = (
       returnedMinor: extraReturnedMinor,
       depositedMinor,
       toDepositMinor: Math.max(0, shareMinor - advancedMinor + extraReturnedMinor - depositedMinor),
+      overMinor: shareMinor > 0 ? Math.max(0, advancedMinor - extraReturnedMinor + depositedMinor - shareMinor) : 0,
       nextCreditMinor,
       owedBackMinor,
       owedBackPendingMinor,
@@ -297,7 +301,8 @@ export const houseCycle = (
   for (const row of memberRows) if (row.dueOn) abonoDates.set(row.dueOn, [...(abonoDates.get(row.dueOn) ?? []), row.profileId]);
   for (const [date, who] of abonoDates) {
     events.push({ date, kind: "abono", label: "Abono", glyph: "🏦", profileId: who.length === 1 ? who[0] : undefined,
-      done: who.every((id) => (memberRows.find((row) => row.profileId === id)?.toDepositMinor ?? 1) === 0) });
+      /* Sin nada que poner todavía, el día del abono no está «hecho». */
+      done: who.every((id) => { const row = memberRows.find((entry) => entry.profileId === id); return !!row && row.shareMinor > 0 && row.toDepositMinor === 0; }) });
   }
   for (const partida of partidas) {
     if (partida.kind !== "fecha" || !partida.included || !partida.dueOn || !isWithinRange(partida.dueOn, range)) continue;
@@ -324,6 +329,32 @@ export const houseCycle = (
     fundMinor: householdFund(doc, cycle, members, asOf, currency).fundMinor,
     currency
   };
+};
+
+/** Cuántos días antes de que abra un ciclo se puede estar depositando ya lo suyo. */
+const DIAS_DE_ADELANTO = 10;
+
+/** Los ciclos a los que puede corresponder un abono de esa fecha: el suyo y, si
+ *  está por cerrar, el que abre después. */
+export const ciclosDelAbono = (doc: ProfileDocument, date: string): string[] => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const cycle = financialMonthKeyOf(date, startDay);
+  const { endDate } = financialMonthRange(cycle, startDay);
+  return daysBetween(date, endDate) < DIAS_DE_ADELANTO ? [cycle, financialMonthKeyOf(addDays(endDate, 1), startDay)] : [cycle];
+};
+
+/** A qué ciclo va un abono si nadie lo dice. Con tu parte de este ciclo ya
+ *  puesta y el siguiente por abrir, es lo del que viene: contarlo en éste decía
+ *  «puso el doble» hoy y «no llegó» dentro de tres días. `undefined`: el de su
+ *  fecha. */
+export const cicloSugeridoDelAbono = (doc: ProfileDocument, members: string[], profileId: string, date: string, currency = "PEN"): string | undefined => {
+  const [cycle, next] = ciclosDelAbono(doc, date);
+  if (!next) return undefined;
+  const view = houseCycle(doc, cycle, members, date, currency);
+  // Sin plan no hay una parte acordada que dar por puesta.
+  if (view.plannedMinor <= 0) return undefined;
+  const row = view.members.find((member) => member.profileId === profileId);
+  return row && row.shareMinor > 0 && row.toDepositMinor === 0 ? next : undefined;
 };
 
 /* Cuándo se tocó por última vez la cuenta común. El 2026-12-12 la app creía
@@ -374,4 +405,23 @@ export const houseCuotas = (doc: ProfileDocument, fromCycle: string, cycles = 6,
     cycle = financialMonthKeyOf(addDays(financialMonthRange(cycle, startDay).endDate, 1), startDay);
   }
   return out;
+};
+
+/** Tu parte de las cuotas de la casa en un ciclo. Plan › Próximos restaba las
+ *  cuotas ENTERAS de tu parte de la casa: con la lavadora a medias, tu columna
+ *  «Casa» bajaba y la de cuotas subía por la mitad que paga el otro.
+ *  Una cuota con reparto propio va por el suyo; el resto, en la proporción en
+ *  que pones el plan general (porcentaje y topes ya aplicados). */
+export const memberCuotasMinor = (view: Pick<HouseCycle, "partidas" | "targetMinor" | "members">, profileId: string, members: string[]): Minor => {
+  const index = members.indexOf(profileId);
+  const me = view.members.find((member) => member.profileId === profileId);
+  if (index < 0 || !me) return 0;
+  const included = view.partidas.filter((partida) => partida.included);
+  const split = included.filter((partida) => partida.line.split && partida.plannedMinor !== 0);
+  const partOf = (partida: Partida) => shareOut(partida.plannedMinor, splitWeights(partida.line.split!, members))[index] ?? 0;
+  const generalTarget = view.targetMinor - split.reduce((total, partida) => total + partida.plannedMinor, 0);
+  const generalMine = me.shareMinor - split.reduce((total, partida) => total + partOf(partida), 0);
+  const generalCuotas = included.filter((partida) => partida.kind === "cuota" && !split.includes(partida)).reduce((total, partida) => total + partida.plannedMinor, 0);
+  const own = split.filter((partida) => partida.kind === "cuota").reduce((total, partida) => total + partOf(partida), 0);
+  return own + (generalTarget > 0 ? Math.round((generalCuotas * generalMine) / generalTarget) : 0);
 };

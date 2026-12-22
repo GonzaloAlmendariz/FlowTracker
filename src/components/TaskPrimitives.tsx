@@ -235,13 +235,13 @@ export function DebtBands({ debts, onOpen, openLabel = "Ver deudas" }: { debts: 
   };
   const parts: Array<[string, string]> = [
     ["Este mes", juntar((debt) => debt.thisMonthMinor)],
-    ["El próximo", juntar((debt) => debt.nextMonthMinor)],
+    ["Próximo mes", juntar((debt) => debt.nextMonthMinor)],
     ["Más adelante", juntar((debt) => debt.laterMinor)]
   ];
   const prestamos = debts.filter((debt) => debt.loansMinor > 0).map((debt) => formatMoney(debt.loansMinor, debt.currency)).join(" y ");
   return (
     <button type="button" className="debt-band is-multi" onClick={onOpen}>
-      <span className="task-block-label">Cuánto debes</span>
+      <span className="task-block-label">Deuda total</span>
       <span className="debt-band-totals">
         {debts.map((debt) => { const total = formatMoney(debt.totalMinor, debt.currency); return <strong key={debt.currency} className="task-block-value" style={{ ["--cifra-largo" as string]: total.length } as CSSProperties}><Cifra texto={total} /></strong>; })}
       </span>
@@ -257,13 +257,13 @@ export function DebtBands({ debts, onOpen, openLabel = "Ver deudas" }: { debts: 
 export function DebtBand({ debt, onOpen, openLabel = "Ver deudas" }: { debt: DebtByCurrency; onOpen: () => void; openLabel?: string }) {
   const parts: Array<[string, number]> = [
     ["Este mes", debt.thisMonthMinor],
-    ["El próximo", debt.nextMonthMinor],
+    ["Próximo mes", debt.nextMonthMinor],
     ["Más adelante", debt.laterMinor]
   ];
   const total = formatMoney(debt.totalMinor, debt.currency);
   return (
     <button type="button" className="debt-band" onClick={onOpen}>
-      <span className="task-block-label">Cuánto debes · {debt.currency}</span>
+      <span className="task-block-label">Deuda total en {debt.currency}</span>
       <strong className="task-block-value" style={{ ["--cifra-largo" as string]: total.length } as CSSProperties}><Cifra texto={total} /></strong>
       <span className="debt-band-parts">
         {parts.map(([label, minor]) => (
@@ -284,8 +284,11 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), selec
  * escritorio (§V3.17.5). Un solo scroller —su cuerpo—, foco atrapado, Esc y
  * «atrás» cierran, y el foco vuelve a quien lo abrió. El hash propio lo pone
  * el enrutador (fase F3); esta pieza sólo sabe abrirse y cerrarse. */
-export function DetailSheet({ open, title, onClose, action, children }: {
+export function DetailSheet({ open, title, onClose, action, full = false, children }: {
   open: boolean;
+  /** En el teléfono abre entera: para una hoja sin campos de texto cuyo
+   *  resultado y botón quedarían escondidos a media altura. */
+  full?: boolean;
   title: string;
   onClose: () => void;
   action?: ReactNode;
@@ -363,9 +366,9 @@ export function DetailSheet({ open, title, onClose, action, children }: {
       /* Una hoja con un campo de texto abre entera: a media altura el campo
          quedaba en la mitad de abajo, justo donde sube el teclado. */
       const hasField = Boolean(sheet.querySelector('input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea'));
-      mediumOffset.current = hasField ? 0 : Math.max(0, Math.round(height - window.innerHeight * 0.62));
+      mediumOffset.current = hasField || full ? 0 : Math.max(0, Math.round(height - window.innerHeight * 0.62));
       setWithField(hasField);
-      if (hasField) setTall(true);
+      if (hasField || full) setTall(true);
       y.set(reduced ? mediumOffset.current : height);
       void animateValue(y, mediumOffset.current, reduced ? { duration: 0 } : spring);
     });

@@ -25,4 +25,27 @@ function allowPermission(permission, requestingUrl, isTrustedRendererUrl) {
   return permission === "notifications" && Boolean(requestingUrl) && isTrustedRendererUrl(requestingUrl);
 }
 
-module.exports = { devServerUrl, qaMode, smokeMode, allowPermission };
+/* Las acciones de la cuenta que llevan un identificador en la ruta, o que se
+   sumaron después de las primeras: cortar otras sesiones, borrar la cuenta,
+   anular una invitación, quitar a alguien de la casa o salir de ella. Sin esto
+   Ajustes › Cuenta las rechazaba en la app de escritorio, justo las que hacen
+   falta cuando se pierde un teléfono. Lista cerrada: método y ruta exactos. */
+const ID = "[A-Za-z0-9_-]{1,128}";
+const ACCOUNT_ACTIONS = [
+  ["POST", /^\/sessions\/revoke-others$/],
+  ["GET", /^\/sessions$/],
+  ["GET", /^\/revisions$/],
+  ["GET", new RegExp(`^/copies/${ID}(/\\d{4}-\\d{2}-\\d{2})?$`)],
+  ["DELETE", new RegExp(`^/sessions/${ID}$`)],
+  ["POST", /^\/me\/delete$/],
+  ["GET", /^\/invitations\/received$/],
+  ["DELETE", new RegExp(`^/invitations/${ID}$`)],
+  ["DELETE", new RegExp(`^/shares/${ID}$`)],
+  ["DELETE", new RegExp(`^/shares/${ID}/members/${ID}$`)]
+];
+
+function allowAccountAction(method, accountPath) {
+  return typeof accountPath === "string" && ACCOUNT_ACTIONS.some(([m, ruta]) => m === method && ruta.test(accountPath));
+}
+
+module.exports = { allowAccountAction, devServerUrl, qaMode, smokeMode, allowPermission };

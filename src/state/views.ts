@@ -4,11 +4,11 @@
 
 import { memoByDoc } from "../data/memo";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import type { AccountKind, ColorRole, LedgerRef, Liquidity, OpeningInstallmentPlan, ProfileDocument } from "../data/model";
+import type { AccountKind, ColorRole, CreditCard, LedgerRef, Liquidity, OpeningInstallmentPlan, ProfileDocument } from "../data/model";
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
-import { dueDateForClose, lastStatementClose, overdueStatement, cardOpeningDebtForCurrency,
+import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpeningDebtForCurrency,
   accountBalance,
   movementsBeforeOpening,
   availableCredit,
@@ -19,6 +19,8 @@ import { dueDateForClose, lastStatementClose, overdueStatement, cardOpeningDebtF
   cardDebtTrend,
   cardLineCurrency,
   creditCostReading,
+  statementMinimumParts,
+  type MinimumSource,
   currentStatementBalance,
   futureInstallmentBalance,
   installmentOutlook,
@@ -27,8 +29,7 @@ import { dueDateForClose, lastStatementClose, overdueStatement, cardOpeningDebtF
   nextStatementAccruing,
   overcommittedSavings,
   goalProgress,
-  utilization,
-  statementCloseOf
+  utilization
 } from "../data/selectors";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
@@ -284,6 +285,7 @@ export interface CardView {
   estimatedSharedLine: boolean;
   fxAsOf?: string;
   closingDay: number;
+  pastCycles?: CreditCard["pastCycles"];
   /** La fecha de la deuda de apertura: decide en qué estado de cuenta cae. */
   openingAsOf: string;
   /** Cuándo se paga cada casilla. No es el mismo mes: pueden distar uno. */
@@ -291,9 +293,11 @@ export interface CardView {
   dueOfNext: string;
   /** Hay un estado vencido sin pagarse (en alguna moneda). */
   overdue: boolean;
-  /** La fecha en que venció: no siempre `dueOfCurrent` — tras el cierre siguiente, el
+  /** La primera fecha que se incumplió, en cualquier moneda: no siempre `dueOfCurrent` — tras el cierre siguiente, el
    *  vencido es un estado anterior (hueco 3). */
   overdueOn?: string;
+  /** Estados seguidos sin pagar, en la moneda que más debe. */
+  overdueStatements: number;
   /** Compras en cuotas que ya venían con la tarjeta. */
   openingInstallments: OpeningInstallmentPlan[];
   dueDay: number;
@@ -318,6 +322,8 @@ export interface CardCurrencyView {
   currentMinor: Minor;
   /** La parte de `currentMinor` que ya venció sin pagarse (`overdueStatement`). */
   overdueMinor: Minor;
+  /** Desde cuándo está vencida ESTA moneda; ausente si va al día. */
+  overdueOn?: string;
   nextMinor: Minor;
   futureMinor: Minor;
   debtTrend: Minor[];
@@ -329,6 +335,8 @@ export interface CardCurrencyView {
 
 const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] =>
   doc.creditCards.filter(live).map((c) => {
+    const late = new Map(cardCurrencies(c).map((currency) => [currency, overdueStatement(doc, c.id, today, currency)] as const));
+    const lates = [...late.values()].filter((entry) => entry != null);
     const currencyLanes = cardCurrencies(c).map((currency): CardCurrencyView => {
       const debtMinor = cardDebt(doc, c.id, undefined, currency);
       const currentMinor = currentStatementBalance(doc, c.id, today, currency);
@@ -339,7 +347,8 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
         debtMinor,
         openingMinor: cardOpeningDebtForCurrency(c, currency),
         currentMinor,
-        overdueMinor: overdueStatement(doc, c.id, today, currency)?.amountMinor ?? 0,
+        overdueMinor: late.get(currency)?.amountMinor ?? 0,
+        overdueOn: late.get(currency)?.dueOn,
         nextMinor,
         futureMinor,
         debtTrend: cardDebtTrend(doc, c.id, 6, today, currency).map((v) => v.minor),
@@ -379,6 +388,7 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       estimatedSharedLine,
       fxAsOf: estimatedSharedLine ? doc.preferences.manualFxRate?.asOf : undefined,
       closingDay: c.closingDay,
+      pastCycles: c.pastCycles,
       dueDay: c.dueDay,
       // La fecha de la deuda de apertura decide en qué estado de cuenta cae.
       openingAsOf: c.openingAsOf,
@@ -386,10 +396,11 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
          decía: «pago de este mes» y «pago del próximo» pueden estar separados
          por un mes entero. Con la Visa Clásica (cierra 21, paga 15) eso hacía
          que dos deudas con dos días de diferencia se leyeran igual. */
-      dueOfCurrent: dueDateForClose(lastStatementClose(today, c.closingDay), c.dueDay),
-      dueOfNext: dueDateForClose(statementCloseOf(today, c.closingDay), c.dueDay),
-      overdue: cardCurrencies(c).some((currency) => overdueStatement(doc, c.id, today, currency) != null),
-      overdueOn: cardCurrencies(c).map((currency) => overdueStatement(doc, c.id, today, currency)?.dueOn).find(Boolean),
+      dueOfCurrent: cardDueForClose(c, cardLastClose(c, today)),
+      dueOfNext: cardDueForClose(c, cardCloseOf(c, today)),
+      overdue: lates.length > 0,
+      overdueOn: lates.map((entry) => entry.dueOn).sort()[0],
+      overdueStatements: Math.max(0, ...lates.map((entry) => entry.statements)),
       openingInstallments: c.openingInstallments ?? [],
       dueDate: nextDueDate(doc, c.id, today),
       debtTrend: primary?.debtTrend ?? [],
@@ -440,7 +451,7 @@ export interface CreditCalendarView {
 export const creditCalendarView = (doc: ProfileDocument, today = todayISO()): CreditCalendarView => {
   const dates: CreditKeyDate[] = [];
   for (const card of doc.creditCards.filter(live)) {
-    const cierre = statementCloseOf(today, card.closingDay);
+    const cierre = cardCloseOf(card, today);
     const pago = nextDueDate(doc, card.id, today);
     const lane = card.currency;
     const comun = { cardId: card.id, cardName: card.name, colorRole: card.colorRole };
@@ -473,6 +484,8 @@ export interface InstallmentPlanView {
   paidCount: number;
   count: number;
   percent: number; // 0..100 of quotas already billed
+  /** «5 adelantadas», «11 devueltas»: por qué el plan termina antes. */
+  removedLabel?: string;
   perInstallmentLabel: string;
   remainingMinor: Minor;
   remainingLabel: string;
@@ -484,6 +497,8 @@ export interface InstallmentPlanView {
    *  poder declararlas de la casa. Una compra registrada aquí no lo necesita:
    *  ésa ya se declara al registrarla. */
   openingPlan?: { cardId: string; planId: string };
+  /** La tarjeta, cuando es una compra propia registrada aquí: se puede corregir. */
+  editableOnCard?: string;
   /** Declarado gasto de la casa: el tipo de gasto, como lo llama la casa. */
   householdLabel?: string;
   /** El vínculo con el gasto en el libro de la casa, para leer tu parte. */
@@ -521,6 +536,12 @@ const commitmentMonthLabel = new Intl.DateTimeFormat("es-PE", { month: "short", 
 const monthLabelOf = (monthKey: string): string =>
   withDate(commitmentMonthLabel, `${monthKey}-01`);
 
+export const removedQuotasLabel = (plan: { prepaidCount: number; refundedCount: number }): string | undefined =>
+  [
+    plan.prepaidCount > 0 ? `${plan.prepaidCount} ${plan.prepaidCount === 1 ? "adelantada" : "adelantadas"}` : "",
+    plan.refundedCount > 0 ? `${plan.refundedCount} ${plan.refundedCount === 1 ? "devuelta" : "devueltas"}` : ""
+  ].filter(Boolean).join(" y ") || undefined;
+
 export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today = todayISO()): CommitmentsView => {
   const fromMonth = today.slice(0, 7);
   const outlook = installmentOutlook(doc, fromMonth, horizonMonths, today);
@@ -552,7 +573,8 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       progressLabel: `${plan.paidCount} de ${plan.count} cuotas`,
       paidCount: plan.paidCount,
       count: plan.count,
-      percent: plan.count > 0 ? Math.round((plan.paidCount / plan.count) * 100) : 0,
+      percent: plan.count > 0 ? Math.round(((plan.paidCount + plan.prepaidCount + plan.refundedCount) / plan.count) * 100) : 0,
+      removedLabel: removedQuotasLabel(plan),
       perInstallmentLabel: formatMoney(plan.perInstallmentMinor, plan.currency),
       remainingMinor: plan.remainingMinor,
       remainingLabel: formatMoney(plan.remainingMinor, plan.currency),
@@ -561,6 +583,7 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       interestFree: plan.interestMinor === 0,
       nextDueLabel: plan.nextDueMonth ? monthLabelOf(plan.nextDueMonth) : undefined,
       ...planDeApertura(doc, plan.movementId),
+      editableOnCard: doc.movements.some((m) => m.id === plan.movementId && m.kind === "expense" && !m.linkId && !m.advanceFor) ? plan.cardId : undefined,
       nextPaidOn: plan.nextPaidOn
     }))
   };
@@ -594,11 +617,17 @@ export interface CreditCostView {
   /** False when the card has no TEA on file: the reading stops at the balance. */
   rateStated: boolean;
   rateLabel?: string;
+  /** La misma tasa sin la mensual: en una fila no caben las dos. */
+  rateShortLabel?: string;
   monthlyInterestLabel?: string;
   minimumLabel?: string;
+  minimumSource?: MinimumSource;
   payoffMonths?: number;
   payoffLabel?: string;
   payoffInterestLabel?: string;
+  payoffInterestMinor?: number;
+  /** De qué se compone el mínimo, sólo si es estimado; vacío si no se sabe. */
+  minimumParts: Array<{ key: "capital" | "cuotas" | "atraso" | "interes"; label: string; minor: number; amountLabel: string }>;
   amortizes?: boolean;
 }
 
@@ -617,6 +646,7 @@ export const creditCostViews = (doc: ProfileDocument, today = todayISO()): Credi
       const reading = creditCostReading(doc, card.id, currency, today);
       if (!reading || reading.revolvingMinor <= 0) continue;
       const payoff = reading.payoff;
+      const parts = statementMinimumParts(doc, card.id, today, currency);
       out.push({
         cardId: card.id,
         cardName: card.name,
@@ -627,11 +657,20 @@ export const creditCostViews = (doc: ProfileDocument, today = todayISO()): Credi
         rateLabel: reading.annualRatePercent != null
           ? `${reading.annualRatePercent}% anual (TEA) · ${reading.monthlyRatePercent!.toFixed(2)}% mensual`
           : undefined,
+        rateShortLabel: reading.annualRatePercent != null ? `${reading.annualRatePercent}% anual` : undefined,
         monthlyInterestLabel: reading.monthlyInterestMinor != null ? formatMoney(reading.monthlyInterestMinor, currency) : undefined,
         minimumLabel: reading.minimumPaymentMinor != null ? formatMoney(reading.minimumPaymentMinor, currency) : undefined,
+        minimumSource: reading.minimumSource,
         payoffMonths: payoff?.amortizes ? payoff.months : undefined,
         payoffLabel: payoff ? (payoff.amortizes ? payoffDurationLabel(payoff.months) : "No se amortiza") : undefined,
         payoffInterestLabel: payoff?.amortizes ? formatMoney(payoff.totalInterestMinor, currency) : undefined,
+        payoffInterestMinor: payoff?.amortizes ? payoff.totalInterestMinor : undefined,
+        minimumParts: !parts ? [] : ([
+          { key: "capital", label: "Parte de la deuda", minor: parts.capitalMinor },
+          { key: "cuotas", label: "Cuotas del mes", minor: parts.quotasMinor },
+          { key: "atraso", label: "Mínimo atrasado", minor: parts.arrearsMinor },
+          { key: "interes", label: "Intereses", minor: parts.interestMinor }
+        ] as const).filter((part) => part.minor > 0).map((part) => ({ ...part, amountLabel: formatMoney(part.minor, currency) })),
         amortizes: payoff?.amortizes
       });
     }

@@ -738,7 +738,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .status-banner { min-height: var(--space-8); margin: calc(-1 * var(--space-2)) 0 var(--space-5); padding: var(--space-2) var(--space-3); display: flex; align-items: center; gap: var(--space-2); border: 1px solid; font-size: var(--text-note); }
 .status-banner.info { background: color-mix(in srgb, var(--color-status-info) 10%, var(--color-surface-paper)); border-color: var(--color-status-info); }
 .status-banner.error { background: color-mix(in srgb, var(--color-status-danger) 10%, var(--color-surface-paper)); border-color: var(--color-status-danger); }
-.status-banner button { margin-left: auto; border: 0; background: transparent; font: 650 var(--text-foot) var(--font-display); text-decoration: underline; cursor: pointer; }
+.status-banner button { margin-left: auto; border: 0; background: transparent; font: 650 var(--text-foot) var(--font-display); cursor: pointer; }
 
 .overview-grid { flex-shrink: 0; display: flex; align-items: stretch; gap: var(--space-4); min-height: 0; }
 .overview-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
@@ -932,7 +932,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .backup-actions svg { width: var(--kit-icon-sm); }
 .backup-error, .backup-confirm { margin-top: var(--space-4); padding: var(--space-4); display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-2); }
 .backup-error { border-left: var(--stroke-signature) solid var(--color-status-danger); background: color-mix(in srgb, var(--color-status-danger) 8%, var(--color-surface-paper)); grid-template-columns: minmax(0, 1fr) auto; }
-.backup-error strong, .backup-error span { grid-column: 1; }.backup-error span { color: var(--color-ink-muted); font-size: var(--text-micro); }.backup-error button { grid-column: 2; grid-row: 1 / span 2; border: 0; background: transparent; font: 600 var(--text-micro) var(--font-display); text-decoration: underline; cursor: pointer; }
+.backup-error strong, .backup-error span { grid-column: 1; }.backup-error span { color: var(--color-ink-muted); font-size: var(--text-micro); }.backup-error button { grid-column: 2; grid-row: 1 / span 2; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-round); background: var(--color-surface-sunken); font: 600 var(--text-micro) var(--font-display); cursor: pointer; }
 .backup-confirm { border-top: 1px solid var(--color-status-danger); background: color-mix(in srgb, var(--color-status-danger) 7%, var(--color-surface-paper)); }
 .backup-confirm p { margin: 0; display: grid; gap: 2px; font-size: var(--text-foot); }.backup-confirm p span { color: var(--color-ink-muted); font-size: var(--text-micro); }
 .backup-confirm > button { min-height: var(--kit-touch-target); white-space: nowrap; }
@@ -1126,7 +1126,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .dialog-actions { margin: 0; padding: var(--space-4) var(--space-6); border-top: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--space-2); }.dialog-actions > span { color: var(--color-ink-muted); font-size: var(--text-micro); }.button-secondary { min-height: var(--space-8); padding: 0 var(--space-4); border: var(--border-structural); background: transparent; font: 600 var(--text-micro) var(--font-display); cursor: pointer; }
 .toast { position: fixed; z-index: var(--kit-layer-toast); right: var(--space-6); bottom: var(--space-6); width: min(var(--kit-toast-width), calc(100vw - (2 * var(--space-6)))); min-height: var(--shell-nav-collapsed); padding: var(--space-3); border: var(--border-structural); background: var(--color-surface-paper); box-shadow: var(--shadow-floating); display: grid; grid-template-columns: var(--space-7) 1fr var(--space-7); align-items: center; gap: var(--space-3); font-size: var(--text-foot); animation: toast-in var(--motion-base) var(--ease-settle) both; }.toast-mark { width: var(--control-height); height: var(--control-height); display: grid; place-items: center; background: var(--color-status-success); color: white; }.toast button { border: 0; background: transparent; width: var(--space-7); height: var(--space-7); display: grid; place-items: center; cursor: pointer; }
 .toast:has(.toast-action) { grid-template-columns: var(--space-7) minmax(0, 1fr) auto var(--space-7); }
-.toast .toast-action { width: auto; min-width: var(--control-height); padding-inline: var(--space-2); font-weight: 700; text-decoration: underline; }
+.toast .toast-action { width: auto; min-width: var(--control-height); min-height: var(--space-8); padding-inline: var(--space-3); border-radius: var(--radius-round); background: var(--color-surface-sunken); color: var(--color-ink-primary); font-weight: 600; }
 /* U8: el aviso no es interactivo salvo sus botones; antes tapaba la fila recién
    guardada y en el teléfono no se podía tocar «Editar» durante unos segundos. */
 .toast { pointer-events: none; }
@@ -2592,7 +2592,7 @@ html[data-text-zoom="high"] .budget-subcategory-region { margin-inline-start: 0;
 .guidance-flow-copy span { color: var(--color-ink-muted); font: var(--text-foot) var(--font-display); }
 .guidance-flow-copy strong { overflow: hidden; font: 600 var(--text-note) var(--font-data); text-overflow: ellipsis; white-space: nowrap;  font-variant-numeric: tabular-nums;}
 .guidance-flow-track { height: var(--space-2); overflow: hidden; border-radius: var(--radius-round); background: var(--color-surface-paper); box-shadow: inset 0 0 0 1px var(--color-line-subtle); }
-.guidance-flow-track > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--color-data-inflow); transform: scaleX(calc(var(--reading-fill) / 100%)); transform-origin: left center; }
+.guidance-flow-track > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--color-data-income); transform: scaleX(calc(var(--reading-fill) / 100%)); transform-origin: left center; }
 .guidance-flow-row[data-flow="expense"] .guidance-flow-track > span { background: var(--color-data-outflow); }
 .guidance-flow-row[data-flow="available"] .guidance-flow-track > span { background: var(--color-accent-olive); }
 .guidance-flow-card > p { margin: 0; color: var(--color-ink-muted); font: var(--text-foot)/1.45 var(--font-display); }
@@ -3220,9 +3220,6 @@ html[data-text-zoom="high"] .analysis-debt-list dl { grid-template-columns: minm
   .profile-hub-close { top: var(--space-4); right: var(--space-4); }
   .profile-hub-foot { padding-top: var(--space-3); }
 }
-.checkbox-field { min-height: var(--kit-touch-target); display: grid; grid-template-columns: var(--switch-knob) minmax(0, 1fr); align-items: center; gap: var(--space-2); cursor: pointer; }
-.checkbox-field input { width: var(--switch-knob); height: var(--switch-knob); margin: 0; }
-.checkbox-field > span { min-width: 0; }
 @media (max-width: 520px) {
   .profile-type-options,
   .profile-member-options { grid-template-columns: minmax(0, 1fr); }
@@ -3235,7 +3232,7 @@ html[data-text-zoom="high"] .analysis-debt-list dl { grid-template-columns: minm
 .card-opening-form { grid-template-columns: repeat(auto-fit, minmax(var(--kit-field-track-md), 1fr)); }
 .card-opening-form .field-wide { grid-column: 1 / -1; }
 .opening-plan-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.opening-plan-list li { min-height: var(--kit-touch-target); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.opening-plan-list li { min-height: var(--kit-touch-target); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
 .opening-plan-list li strong { color: var(--color-ink-primary); }
 @media (max-width: 900px) {
   .transfer-form, .card-payment-form, .card-currency-form, .card-line-form { grid-template-columns: minmax(0, 1fr) var(--kit-inline-field-track); }

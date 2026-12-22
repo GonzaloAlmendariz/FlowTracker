@@ -2,48 +2,43 @@
  * movimiento nuevo los archivos esperan a que se guarde (todavía no tiene id);
  * en uno existente se guardan al elegirlos. Siempre sólo en este dispositivo. */
 
-import { useEffect, useId, useRef, useState } from "react";
-import { addAttachment, attachmentsOf, onAttachmentsChange, removeAttachment, type Attachment } from "../data/attachments";
-import { IconDelete } from "../visual-kit/icons";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { addAttachment, esAdjuntable, removeAttachment } from "../data/attachments";
+import { IconAdd, IconClose, IconPhoto } from "../visual-kit/icons";
+import { MiniaturaVoucher, useUrlDe } from "./MiniaturaVoucher";
+import { VisorVouchers } from "./VisorVouchers";
+import { comoVoucher, useVouchersDe, type Voucher } from "./voucherDatos";
 
-function Thumb({ name, type, blob, onRemove }: { name: string; type: string; blob: Blob; onRemove: () => void }) {
-  const [url, setUrl] = useState<string>();
-  useEffect(() => {
-    const next = URL.createObjectURL(blob);
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [blob]);
+function Thumb({ voucher, onOpen, onRemove }: { voucher: Voucher; onOpen: () => void; onRemove: () => void }) {
+  const url = useUrlDe(voucher.blob);
   return (
     <li className="attachment-thumb">
-      <a href={url} target="_blank" rel="noreferrer" aria-label={`Abrir ${name}`}>
-        {type.startsWith("image/") && url ? <img src={url} alt="" /> : <span className="attachment-pdf" aria-hidden="true">PDF</span>}
-      </a>
-      <button type="button" className="row-action danger" aria-label={`Quitar ${name}`} onClick={onRemove}><IconDelete /></button>
+      <button type="button" className="attachment-open" aria-haspopup="dialog" aria-label={`Ver ${voucher.name}`} onClick={onOpen}><MiniaturaVoucher type={voucher.type} url={url} datos={voucher.datos} /></button>
+      <button type="button" className="attachment-remove" aria-label={`Quitar ${voucher.name}`} onClick={onRemove}><span><IconClose aria-hidden="true" /></span></button>
     </li>
   );
 }
 
-export function AttachmentField({ profileId, movementId, pending, onPendingChange }: {
+export function AttachmentField({ profileId, movementId, pending, onPendingChange, label = "Voucher" }: {
   profileId: string;
   /** Presente al editar: los archivos se guardan de inmediato. */
   movementId?: string;
   pending: File[];
   onPendingChange: (files: File[]) => void;
+  label?: string;
 }) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [saved, setSaved] = useState<Attachment[]>([]);
+  const saved = useVouchersDe(profileId, movementId);
   const [error, setError] = useState<string>();
-  useEffect(() => {
-    if (!movementId) { setSaved([]); return; }
-    let alive = true;
-    const load = () => { void attachmentsOf(profileId, movementId).then((rows) => { if (alive) setSaved(rows); }); };
-    load();
-    const off = onAttachmentsChange(load);
-    return () => { alive = false; off(); };
-  }, [profileId, movementId]);
+  const [viendo, setViendo] = useState<number | null>(null);
+  const [encima, setEncima] = useState(false);
+  const vouchers = useMemo<Voucher[]>(() => [
+    ...saved.map(comoVoucher),
+    ...pending.map((file, i) => ({ id: `espera-${i}-${file.name}`, name: file.name, type: file.type, blob: file, datos: { titulo: file.name } }))
+  ], [saved, pending]);
 
-  const onFiles = async (files: FileList | null) => {
+  const onFiles = async (files: Iterable<File> | null) => {
     setError(undefined);
     const list = [...(files ?? [])];
     if (!list.length) return;
@@ -54,22 +49,45 @@ export function AttachmentField({ profileId, movementId, pending, onPendingChang
     }
   };
 
-  const count = saved.length + pending.length;
+  /* Una captura copiada se pega directo en el formulario; el texto sigue
+     pegándose en su campo. */
+  const alPegar = useRef(onFiles);
+  alPegar.current = onFiles;
+  useEffect(() => {
+    const pegar = (event: ClipboardEvent) => {
+      const archivos = [...(event.clipboardData?.files ?? [])].filter((file) => esAdjuntable(file.type));
+      if (!archivos.length) return;
+      event.preventDefault();
+      void alPegar.current(archivos);
+    };
+    document.addEventListener("paste", pegar);
+    return () => document.removeEventListener("paste", pegar);
+  }, []);
+
+  const count = vouchers.length;
   return (
-    <div className="field field-wide attachment-field">
-      <span id={`${inputId}-label`}>Voucher <small>(opcional · sólo en este dispositivo)</small></span>
-      {count > 0 && (
-        <ul className="attachment-list" aria-labelledby={`${inputId}-label`}>
-          {saved.map((item) => <Thumb key={item.id} name={item.name} type={item.type} blob={item.blob} onRemove={() => { void removeAttachment(item.id); }} />)}
-          {pending.map((file, index) => <Thumb key={`${file.name}-${index}`} name={file.name} type={file.type} blob={file} onRemove={() => onPendingChange(pending.filter((_, i) => i !== index))} />)}
-        </ul>
-      )}
-      {/* Un botón de verdad que abre el selector: el `input` de archivo queda
-          fuera del orden de tabulación para no tener dos paradas. */}
-      <button type="button" className="button-secondary attachment-add" onClick={() => inputRef.current?.click()}>{count ? "Añadir otro" : "Adjuntar foto o PDF"}</button>
+    <div className={`field field-wide attachment-field ${encima ? "is-over" : ""}`.trim()}
+      onDragOver={(event) => { if ([...event.dataTransfer.types].includes("Files")) { event.preventDefault(); setEncima(true); } }}
+      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setEncima(false); }}
+      onDrop={(event) => { event.preventDefault(); setEncima(false); void onFiles(event.dataTransfer.files); }}>
+      <span id={`${inputId}-label`}>{label} <small>opcional, solo en este aparato</small></span>
+      <ul className="attachment-list" aria-labelledby={`${inputId}-label`}>
+        {vouchers.map((voucher, i) => <Thumb key={voucher.id} voucher={voucher} onOpen={() => setViendo(i)}
+          onRemove={() => { if (i < saved.length) void removeAttachment(voucher.id); else onPendingChange(pending.filter((_, n) => n !== i - saved.length)); }} />)}
+        {/* Un botón de verdad que abre el selector: el `input` de archivo queda
+            fuera del orden de tabulación para no tener dos paradas. */}
+        <li className={count ? "attachment-more" : "attachment-first"}>
+          <button type="button" className="attachment-add" onClick={() => inputRef.current?.click()}>
+            {count ? <><IconAdd aria-hidden="true" /><span>Añadir</span></> : (
+              <><span className="attachment-add-icon"><IconPhoto aria-hidden="true" /></span><span><strong>Adjuntar foto o PDF</strong><small className="attachment-hint-desk">Arrastra o pega aquí</small></span></>
+            )}
+          </button>
+        </li>
+      </ul>
       <input ref={inputRef} id={inputId} className="sr-only" type="file" accept="image/*,application/pdf" multiple tabIndex={-1} aria-hidden="true"
         onChange={(event) => { void onFiles(event.target.files); event.target.value = ""; }} />
       {error && <small className="field-message error" role="alert">{error}</small>}
+      <VisorVouchers vouchers={vouchers} abierto={viendo} onClose={() => setViendo(null)} />
     </div>
   );
 }

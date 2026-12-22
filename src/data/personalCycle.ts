@@ -9,11 +9,11 @@
  *
  * Nada de aquí propone montos: los atajos de «Simular un gasto» son gastos que
  * él ya registró, en su propio orden de frecuencia. */
-import { addDays, addMonths, compareISO, dayInMonthOf, dayOfMonth, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
+import { addDays, compareISO, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
-import { billableCharges, isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
+import { billableCharges, cardDueForClose, isDebtMove, isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
 
 export type CycleMarkKind = "income" | "house" | "card" | "fixed";
 
@@ -59,6 +59,10 @@ export interface PersonalCycleView {
    *  en orden, empezando por lo que tienes hoy. Suma exactamente la cifra de
    *  arriba (lo disponible o lo que falta). */
   path: PathRow[];
+  /** Los fijos que ya están restados de `availableMinor` y todavía no se pagan.
+   *  Plan los necesita aparte: si su grupo ya los tiene asignados, se restarían
+   *  dos veces. */
+  pendingFixed: { ruleId: string; amountMinor: Minor; date: string }[];
   currency: string;
 }
 
@@ -92,11 +96,6 @@ export interface PathRow {
   parts?: CuotaPart[];
 }
 
-/** El día en que se PAGA un estado que cierra en `close`. Es la misma regla
- *  que dice «se paga el …» en Tarjetas. */
-const dueOfClose = (close: string, dueDay: number): string =>
-  dayOfMonth(close) < dueDay ? dayInMonthOf(close, dueDay) : dayInMonthOf(addMonths(close, 1), dueDay);
-
 /** Qué cuotas de apertura trae el pago de una tarjeta que vence en `due`. */
 export const cuotasInCardDue = (doc: ProfileDocument, cardId: string, due: string, currency: string): CuotaPart[] => {
   const card = doc.creditCards.find((candidate) => candidate.id === cardId && isLive(candidate));
@@ -104,7 +103,7 @@ export const cuotasInCardDue = (doc: ProfileDocument, cardId: string, due: strin
   const plans = new Map((card.openingInstallments ?? []).map((plan) => [plan.id, plan]));
   const parts = new Map<string, CuotaPart>();
   for (const charge of billableCharges(doc, cardId, currency)) {
-    if (!charge.movementId.startsWith("apertura:") || dueOfClose(charge.billedOn, card.dueDay) !== due) continue;
+    if (!charge.movementId.startsWith("apertura:") || cardDueForClose(card, charge.billedOn) !== due) continue;
     const planId = charge.movementId.slice("apertura:".length);
     const plan = plans.get(planId);
     if (!plan) continue;
@@ -126,7 +125,13 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const range = financialMonthRange(financialMonthKeyOf(today, startDay), startDay);
   const stage = outlook.beforePayday ?? outlook.salaryCycle;
   const untilDate = stage?.endDate ?? range.endDate;
-  const availableMinor = stage ? stage.freeMinor : outlook.openingMinor;
+  /* El día del sueldo (o si se atrasa) el tramo empieza en el sueldo y arranca
+     en cero. Leído así, lo que ya había en la cuenta desaparecía de lo
+     disponible y volvía al registrar el cobro: con S/ 2,000 ahorrados, un salto
+     de S/ 2,000 por anotar el sueldo. Aquí se suma lo que hay. */
+  const carriedMinor = outlook.beforePayday ? 0 : outlook.openingMinor;
+  const lowestMinor = stage ? stage.lowestMinor + carriedMinor : outlook.openingMinor;
+  const availableMinor = stage ? Math.max(0, lowestMinor) : outlook.openingMinor;
   const daysLeft = stage?.days ?? 1;
 
   // Lo que sale con fecha antes del sueldo, agrupado.
@@ -154,8 +159,8 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
     if (m.kind === "income") {
       marks.push({ key: m.id, date: m.date, kind: "income", label: m.note ?? doc.incomeSources.find((source) => source.id === m.sourceId)?.name ?? "Ingreso", amountMinor: m.amountMinor, done: true });
     } else if (m.kind === "expense" && m.behavior === "fixed" && m.paymentMethod === "debit" && !m.advanceFor) {
-      marks.push({ key: m.id, date: m.date, kind: "fixed", label: m.note ?? "Gasto fijo", amountMinor: m.amountMinor, done: true });
-    } else if (m.kind === "transfer" && m.to.kind === "card" && (m.to.profileId == null || m.to.profileId === doc.profileId)) {
+      marks.push({ key: m.id, date: m.date, kind: "fixed", label: m.note?.trim() || doc.categories.find((c) => c.id === m.categoryId)?.name || "Gasto fijo", amountMinor: m.amountMinor, done: true });
+    } else if (m.kind === "transfer" && !isDebtMove(m) && m.to.kind === "card" && (m.to.profileId == null || m.to.profileId === doc.profileId)) {
       marks.push({ key: m.id, date: m.date, kind: "card", label: m.note ?? "Pago de tarjeta", amountMinor: m.amountMinor, done: true });
     }
   }
@@ -172,17 +177,21 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const history: { date: string; balanceMinor: Minor }[] = [
     { date: range.startDate, balanceMinor: liquidBalancesByCurrency(doc, addDays(range.startDate, -1))[currency] ?? 0 }
   ];
-  for (let date = range.startDate; compareISO(date, today) < 0; date = addDays(date, 1)) {
+  /* Antes de que la primera cuenta declare su saldo no se sabe cuánto había: la
+     línea empieza ese día, en vez de dibujar un cero y un salto el día uno. */
+  const known = doc.accounts.filter((account) => account.deletedAt == null && account.currency === currency)
+    .map((account) => account.openingAsOf).sort(compareISO)[0] ?? range.startDate;
+  for (let date = compareISO(known, range.startDate) > 0 ? known : range.startDate; compareISO(date, today) < 0; date = addDays(date, 1)) {
     history.push({ date, balanceMinor: liquidBalancesByCurrency(doc, date)[currency] ?? 0 });
   }
   /* El recorrido: hoy, y cada fecha hasta el día antes del sueldo. Un pago de
      tarjeta trae sus cuotas a la vista, porque una de ellas (la cama) no es
      tuya del todo: la mitad la pone Rocco y te la devuelve la casa. */
-  const path: PathRow[] = (outlook.beforePayday?.events ?? [])
+  const path: PathRow[] = (stage?.events ?? [])
     .map((event) => {
       const kind = pathKindOf(event);
       const cardId = event.kind === "cardDue" ? event.id.split(":")[1] : undefined;
-      const parts = cardId ? cuotasInCardDue(doc, cardId, event.dueOn ?? event.date, currency) : [];
+      const parts = cardId ? cuotasInCardDue(doc, cardId, event.lastDueOn ?? event.dueOn ?? event.date, currency) : [];
       return {
         id: event.id, date: event.date, kind, label: event.label, amountMinor: event.amountMinor,
         sign: event.kind === "income" ? 1 as const : -1 as const,
@@ -194,10 +203,16 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
     /* Los atrasados entran todos hoy: entre ellos, del más antiguo al más nuevo. */
     .sort((a, b) => compareISO(a.date, b.date) || compareISO(a.dueOn ?? a.date, b.dueOn ?? b.date) || b.sign - a.sign);
 
+  // `usd:` es la misma regla, convertida: sale de una cuenta en dólares.
+  const pendingFixed = pending.flatMap((event) => {
+    const ruleId = /^(?:usd:)?rule:(.+):\d{4}-\d{2}-\d{2}$/.exec(event.id)?.[1];
+    return ruleId ? [{ ruleId, amountMinor: event.amountMinor, date: event.dueOn ?? event.date }] : [];
+  });
+
   const days = Math.round((Date.parse(`${range.endDate}T12:00:00`) - Date.parse(`${range.startDate}T12:00:00`)) / 86_400_000) + 1;
   return {
-    range, today, days, availableMinor, availablePerDayMinor: stage?.freePerDayMinor ?? availableMinor, daysLeft, untilDate,
-    openingMinor: outlook.openingMinor, shortfallMinor: stage?.shortfallMinor ?? 0, slices, marks, points, history, frequent, path, currency,
+    range, today, days, availableMinor, availablePerDayMinor: stage && stage.days > 0 ? Math.floor(availableMinor / stage.days) : availableMinor, daysLeft, untilDate,
+    openingMinor: outlook.openingMinor, shortfallMinor: stage ? Math.max(0, -lowestMinor) : 0, slices, marks, points, history, frequent, path, pendingFixed, currency,
     forecast: outlook.points.filter((point) => compareISO(point.date, range.endDate) <= 0)
   };
 };
@@ -230,8 +245,8 @@ export const cycleDayDetail = (doc: ProfileDocument, view: PersonalCycleView, da
   const future = compareISO(date, today) > 0;
   const past = view.history.slice(1).find((point) => point.date === date);
   const ahead = view.forecast.filter((point) => compareISO(point.date, date) <= 0).at(-1);
-  const balanceMinor = !future && compareISO(date, today) < 0 && past
-    ? past.balanceMinor
+  const balanceMinor = compareISO(date, today) < 0
+    ? past?.balanceMinor ?? 0
     : ahead?.balanceMinor ?? view.openingMinor;
 
   const accountName = (id?: string) => doc.accounts.find((account) => account.id === id)?.name;

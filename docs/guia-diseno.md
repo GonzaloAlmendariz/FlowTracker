@@ -41,6 +41,11 @@ manda la identidad y la guía se corrige.
   confirma el borrado va relleno en rojo.
 - Planos: sin degradado, sin brillo interior y sin sombras que inventen relieve.
   Al pasar el puntero cambia el tono, el botón no se levanta.
+- Un botón se ve como botón. Ninguna acción es texto subrayado ni texto suelto
+  con forma de enlace: usa el botón secundario del kit (Gonzalo, 2026-12-22: "no
+  usamos botones tipo enlace").
+- Sin casillas: una opción de sí o no va con el interruptor de la app (`SwitchRow`
+  o `Toggle`), con el nombre a la izquierda (Gonzalo, 2026-12-22).
 - Separados: entre botones va el espacio de la escala, nunca pegados ni
   montados uno sobre otro.
 - El texto dice qué pasa, con verbo y objeto: "Registrar entrada", "Agregar
@@ -85,6 +90,9 @@ manda la identidad y la guía se corrige.
 
 - Retícula de 4 y la escala de espacios de la app.
 - Los elementos del mismo tipo tienen el mismo tamaño; lo que es par se ve par.
+- Las tarjetas de una misma fila empiezan y terminan a la misma altura. Si una
+  tiene más contenido, se desplaza por dentro o abre el detalle; no estira ni
+  deja huecos.
 - Nada se corta, se sale ni se monta, en escritorio y en teléfono. Que el texto
   quepa no basta: tampoco puede pisar al vecino.
 - Radios por nivel. Las cajas del mismo nivel llevan el mismo radio, sacado de
@@ -113,6 +121,9 @@ manda la identidad y la guía se corrige.
   pagos". Nada de frases de folleto.
 - La interfaz no explica lo que ya muestra. Una línea de ayuda va solo cuando
   un control tiene una consecuencia que no se ve.
+- Un rótulo de campo es el nombre del dato, como en el estado del banco:
+  "Primera cuota", no "La primera se paga"; "Monto devuelto", no "Cuánto te
+  devolvieron". Nada de frases que suenen a texto de IA.
 - Sin punto medio ni raya como separador en títulos y rótulos.
 
 ## 9. Cómo se revisa
@@ -143,7 +154,11 @@ están en `docs/harmony-contract-v3.md`.
 **Botones del kit.** `.button-primary`, `.button-secondary`, `.button-danger`,
 `.icon-button` y `.pill-button`. En vidrio son planos como en cualquier otro
 material: el principal es una cápsula grafito, sin degradado, brillo ni sombra,
-y al pasar el puntero solo aclara su tono. El vidrio queda para lo que flota:
+y al pasar el puntero solo aclara su tono. Los secundarios van en tono piedra
+(`--glass-control`), sin borde: blancos sobre una tarjeta blanca se leían como
+texto suelto, y `botones-secundarios.contract.test.ts` impide que vuelvan. Una
+caja dentro de una tarjeta va plana, sin sombra propia. El título de la página
+usa `--text-display` y el de cada panel `--text-section`. El vidrio queda para lo que flota:
 el riel de escritorio, la barra del teléfono, el botón "+", los menús, las
 hojas, los diálogos y los avisos (Gonzalo, 12 de diciembre de 2026: "El vidrio
 solo donde valga la pena"). La parte de abajo del teléfono lleva vidrio
@@ -170,8 +185,14 @@ línea base se actualiza en el mismo commit:
 ACTUALIZAR_LINEA_BASE=1 npx vitest run diseno
 ```
 
+`tokens-y-controles.contract.test.ts` cubre dos puntos más: que todo
+`var(--x)` sin respaldo exista (sección 1; quedan cinco por arreglar, en su
+propia lista) y que Inicio, Movimientos y Análisis no lleven casillas del
+navegador ni botones con aspecto de enlace.
+
 **Revisiones con la app abierta** (`npm run dev`): `qa:kit`, `qa:house`,
-`qa:vidrio`, `qa:sin-franjas`, `qa:contrast`, `qa:a11y`, `qa:centrado`,
+`qa:vidrio`, `qa:sin-franjas`, `qa:contrast`, `qa:a11y`, `qa:centrado`, `qa:filas` (las tarjetas de una
+misma fila miden lo mismo, de 820 a 2560 px),
 `qa:phone` y `qa:censo`, que compara capturas de 23 rutas en escritorio,
 teléfono y modo oscuro contra una base.
 

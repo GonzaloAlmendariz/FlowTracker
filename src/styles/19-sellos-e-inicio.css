@@ -16,7 +16,7 @@
    barra (cuando la hay) se alinea con la cifra, no al centro de la tarjeta. */
 .personal-short {
   margin: var(--space-1) 0 0;
-  color: var(--color-ink-secondary, var(--color-ink-muted));
+  color: var(--color-ink-muted);
   font-size: var(--text-body, 15px);
   line-height: 1.45;
   max-width: 60ch;
@@ -70,7 +70,7 @@
     gap: var(--space-2);
     padding-block: var(--space-2);
     border-top: 1px solid var(--color-line-subtle);
-    color: var(--color-ink-secondary, var(--color-ink-muted));
+    color: var(--color-ink-muted);
   }
   :root:is([data-material], :not([data-material])) .home-summary.is-single .personal-available .house-legend > span > b {
     margin-left: auto;
@@ -116,17 +116,6 @@
 
 /* ---- Pasada 12-dic tarde: Presupuesto de la casa y Categorías ---------- */
 @media (min-width: 1180px) {
-  /* Presupuesto de la casa: el total cruza arriba (resumen), debajo las
-     partidas en pares de alto igual; los botones van en la fila de las
-     pestañas, a la derecha, en vez de ocupar media fila vacía al pie. */
-  :root:is([data-material], :not([data-material])) .house-budget { align-items: stretch; }
-  :root:is([data-material], :not([data-material])) .house-budget:has(> .house-budget-tools) > :first-child { grid-column: 1; }
-  :root:is([data-material], :not([data-material])) .house-budget > .house-budget-tools { grid-row: 1; grid-column: 2; justify-self: end; align-self: center; padding: 0; }
-  :root:is([data-material], :not([data-material])) .house-budget > .house-total { grid-column: 1 / -1; }
-  :root:is([data-material], :not([data-material])) .house-budget > .house-section { display: flex; flex-direction: column; }
-  :root:is([data-material], :not([data-material])) .house-budget > .house-section > .house-card { flex: 1 1 auto; }
-  :root:is([data-material], :not([data-material])) .house-budget > .house-section:nth-child(odd of .house-section):nth-last-child(1 of .house-section) { grid-column: 1 / -1; }
-
   /* Categorías: grupos en pares de alto igual; un grupo solo cruza las dos
      columnas en vez de dejar media pantalla vacía. */
   :root:is([data-material], :not([data-material])) .category-board { align-items: stretch; }
@@ -138,10 +127,6 @@
 :root:is([data-material], :not([data-material])) .house-account .house-budget-tools { padding-bottom: 0; }
 :root:is([data-material], :not([data-material])) .category-rules { margin-top: var(--space-5); }
 :root:is([data-material], :not([data-material])) .category-rules > .domain-panel { min-height: 0; }
-@media (min-width: 1180px) {
-  /* Una lista estirada empieza arriba, como toda lista. */
-  :root:is([data-material], :not([data-material])) :is(.house-budget, .house-cycle) > .house-section > .house-card { align-content: start; justify-content: flex-start; }
-}
 
 /* Deudas › Cuotas: el gráfico de la izquierda mide lo que las dos tarjetas
    de la derecha juntas; el gráfico se centra en lo que sobra. */
@@ -171,25 +156,6 @@
   :root:is([data-material], :not([data-material])) .transaction-copy > .tx-meta > * { flex: none; }
 }
 
-/* Deudas › Tarjetas en escritorio: lista y detalle. Izquierda, lo que toca
-   pagar y una fila por tarjeta; derecha, la tarjeta elegida entera. Antes
-   cada tarjeta salía dos veces (fila arriba y ficha abajo), apiladas. */
-@media (min-width: 1180px) {
-  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: var(--space-4);
-    align-items: start;
-  }
-  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle > .cards-overview { grid-column: 1; align-self: stretch; display: flex; flex-direction: column; }
-  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle > .cards-overview > .cards-rows { flex: 1 1 auto; align-content: start; }
-  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle > :not(.cards-overview) { grid-column: 2; grid-row: 1; min-width: 0; }
-  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle .card-list-item:not([data-elegida]) { display: none; }
-  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle .cards-row.is-selected {
-    background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent);
-    border-radius: var(--radius-control, 14px);
-  }
-}
 /* Movimientos en el teléfono: «Añadir gasto» repetía el «+» flotante que
    está siempre a la vista; el título queda en una línea. */
 @media (max-width: 760px) {

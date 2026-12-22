@@ -1,4 +1,6 @@
+import { PART_CHARS, cortesDeCopias, diaDe, inicioDelDia, trocear } from "./documents.js";
 import { classifyAgainstDeviceHead } from "./rules.js";
+import { CAPTURE_RETENTION_DAYS } from "./capture.js";
 
 const workspaceRow = (row) => row ? {
   workspaceId: row.workspace_id,
@@ -179,6 +181,12 @@ export class D1RelayStore {
 /* Cuentas (ADR-0010). Va en el mismo store porque comparte la base y la
  * conexión, y separarlo obligaría a pasar dos objetos por todas partes sin
  * ganar nada. */
+/* La fila manda, no la columna `carga`: un Worker anterior a la migración 0008
+   escribe `payload` y no sabe de `carga`, así que tras volver atrás una versión
+   podía quedar un perfil entero con la carga de uno viejo al lado. */
+const MARCA_TROZOS = '{"enTrozos":';
+const vaEnTrozos = (row) => Boolean(row.carga) && row.payload.startsWith(MARCA_TROZOS);
+
 const accountRow = (row) => row ? {
   accountId: row.account_id,
   email: row.email,
@@ -199,6 +207,12 @@ const invitationRow = (row) => row ? {
   inviteeEmail: row.invitee_email ?? null, inviteeName: row.invitee_name ?? null,
   inviterName: row.inviter_name ?? null, memberProfileId: row.member_profile_id ?? null
 } : null;
+
+const resumenDe = (texto) => {
+  if (texto == null) return null;
+  try { const valor = JSON.parse(texto); return valor && typeof valor === "object" ? valor : {}; }
+  catch { return {}; }
+};
 
 Object.assign(D1RelayStore.prototype, {
   async createAccount(record) {
@@ -283,13 +297,28 @@ Object.assign(D1RelayStore.prototype, {
   },
 
   async createSession(accountId, session) {
-    await this.db.prepare("INSERT INTO account_sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
-      .bind(session.tokenHash, accountId, session.createdAt, session.expiresAt).run();
+    await this.db.prepare("INSERT INTO account_sessions (token_hash, account_id, created_at, expires_at, device, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(session.tokenHash, accountId, session.createdAt, session.expiresAt, session.device ?? null, session.createdAt).run();
   },
 
   async sessionByHash(tokenHash, now) {
     const row = await this.db.prepare("SELECT * FROM account_sessions WHERE token_hash = ? AND expires_at > ?").bind(tokenHash, now).first();
-    return row ? { accountId: row.account_id, expiresAt: row.expires_at } : null;
+    return row ? { accountId: row.account_id, expiresAt: row.expires_at, lastSeenAt: row.last_seen_at ?? null } : null;
+  },
+
+  async touchSession(tokenHash, now, device) {
+    await this.db.prepare("UPDATE account_sessions SET last_seen_at = ?, device = COALESCE(?, device) WHERE token_hash = ?").bind(now, device ?? null, tokenHash).run();
+  },
+
+  async sessionsOf(accountId, now) {
+    const { results } = await this.db.prepare("SELECT * FROM account_sessions WHERE account_id = ? AND expires_at > ? ORDER BY COALESCE(last_seen_at, created_at) DESC").bind(accountId, now).all();
+    return (results ?? []).map((row) => ({ tokenHash: row.token_hash, device: row.device ?? null, createdAt: row.created_at, lastSeenAt: row.last_seen_at ?? null, expiresAt: row.expires_at }));
+  },
+
+  /** Sólo una sesión de ESTA cuenta: el id de otra no la cierra. */
+  async deleteSessionOf(accountId, tokenHash) {
+    const r = await this.db.prepare("DELETE FROM account_sessions WHERE account_id = ? AND token_hash = ?").bind(accountId, tokenHash).run();
+    return Number(r.meta?.changes ?? 0) > 0;
   },
 
   async deleteSession(tokenHash) {
@@ -308,10 +337,14 @@ Object.assign(D1RelayStore.prototype, {
       this.db.prepare("DELETE FROM account_resets WHERE account_id = ?").bind(accountId),
       this.db.prepare("DELETE FROM account_verifications WHERE account_id = ?").bind(accountId),
       this.db.prepare("DELETE FROM account_documents WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_document_parts WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_document_copies WHERE account_id = ?").bind(accountId),
       this.db.prepare("DELETE FROM account_registry WHERE account_id = ?").bind(accountId),
       this.db.prepare("DELETE FROM account_profile_shares WHERE owner_account_id = ? OR member_account_id = ?").bind(accountId, accountId),
       this.db.prepare("DELETE FROM account_invitations WHERE owner_account_id = ?").bind(accountId),
-      this.db.prepare("DELETE FROM account_attempts WHERE email = ?").bind(cuenta?.email ?? ""),
+      this.db.prepare("DELETE FROM capture_items WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM capture_keys WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_attempts WHERE email IN (?, ?)").bind(cuenta?.email ?? "", `dentro:${accountId}`),
       this.db.prepare("DELETE FROM accounts WHERE account_id = ?").bind(accountId)
     ]);
   },
@@ -335,6 +368,8 @@ Object.assign(D1RelayStore.prototype, {
       this.db.prepare(`DELETE FROM account_sessions WHERE expires_at <= ? OR account_id IN (${sinConfirmar})`).bind(now, semana),
       this.db.prepare(`DELETE FROM account_resets WHERE expires_at <= ? OR used_at IS NOT NULL OR account_id IN (${sinConfirmar})`).bind(now, semana),
       this.db.prepare("DELETE FROM account_invitations WHERE expires_at <= ?").bind(now - 30 * 86_400_000),
+      // Lo del buzón de Atajos que nadie miró a tiempo (ADR-0012).
+      this.db.prepare("DELETE FROM capture_items WHERE received_at < ?").bind(now - CAPTURE_RETENTION_DAYS * 86_400_000),
       this.db.prepare("DELETE FROM accounts WHERE email_verified_at IS NULL AND created_at < ?").bind(semana)
     ]);
   },
@@ -352,6 +387,19 @@ Object.assign(D1RelayStore.prototype, {
     const { results } = await this.db.prepare("SELECT * FROM account_invitations WHERE owner_account_id = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC")
       .bind(ownerAccountId, now).all();
     return (results ?? []).map((row) => ({ ...invitationRow(row), tokenHash: row.token_hash, createdAt: row.created_at }));
+  },
+
+  /** Las vivas dirigidas a un correo, la más nueva primero. */
+  async invitationsFor(inviteeEmail, now) {
+    const { results } = await this.db.prepare("SELECT * FROM account_invitations WHERE invitee_email = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 20")
+      .bind(inviteeEmail, now).all();
+    return (results ?? []).map((row) => ({ ...invitationRow(row), tokenHash: row.token_hash, createdAt: row.created_at }));
+  },
+
+  /** Gasta todas las vivas de una casa para un correo, sin tope. */
+  async consumeInvitationsFor(inviteeEmail, ownerAccountId, profileId, now) {
+    await this.db.prepare("UPDATE account_invitations SET used_at = ? WHERE invitee_email = ? AND owner_account_id = ? AND profile_id = ? AND used_at IS NULL")
+      .bind(now, inviteeEmail, ownerAccountId, profileId).run();
   },
 
   async cancelInvitation(ownerAccountId, tokenHash) {
@@ -385,34 +433,120 @@ Object.assign(D1RelayStore.prototype, {
      sin ella (cliente viejo) → sólo si no es más viejo que lo guardado.
      Devuelve la revisión nueva, o `null` si no se escribió. */
   async putDocument(accountId, profileId, payload, documentUpdatedAt, now, baseRevision = null) {
-    // RETURNING da la revisión que escribió ESTA sentencia. Releerla aparte devolvía
-    // la de otra subida que entrara en medio, y el cliente tomaba esa como base: su
-    // siguiente escritura pisaba la ajena sin conflicto (X4).
-    let fila;
-    if (baseRevision === 0) {
-      fila = await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
-        VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT(account_id, profile_id) DO NOTHING RETURNING revision`)
-        .bind(accountId, profileId, payload, documentUpdatedAt, now).first();
-    } else if (baseRevision != null) {
-      fila = await this.db.prepare(`UPDATE account_documents SET payload = ?, document_updated_at = ?, revision = revision + 1, stored_at = ?
-        WHERE account_id = ? AND profile_id = ? AND revision = ? RETURNING revision`)
-        .bind(payload, documentUpdatedAt, now, accountId, profileId, baseRevision).first();
-    } else {
-      fila = await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
-        VALUES (?, ?, ?, ?, 1, ?)
-        ON CONFLICT(account_id, profile_id) DO UPDATE SET
-          payload = excluded.payload, document_updated_at = excluded.document_updated_at,
-          revision = account_documents.revision + 1, stored_at = excluded.stored_at
-        WHERE excluded.document_updated_at >= account_documents.document_updated_at
-        RETURNING revision`)
-        .bind(accountId, profileId, payload, documentUpdatedAt, now).first();
+    if (baseRevision != null) return await this.escribirDocumento(accountId, profileId, payload, documentUpdatedAt, now, baseRevision);
+    /* Sin revisión: se lee la que hay y se escribe encima de ESA. Si otra
+       subida entra en medio, se vuelve a mirar en vez de pisarla. */
+    for (let intento = 0; intento < 5; intento += 1) {
+      const actual = await this.db.prepare("SELECT revision, document_updated_at FROM account_documents WHERE account_id = ? AND profile_id = ?").bind(accountId, profileId).first();
+      if (actual && documentUpdatedAt < actual.document_updated_at) return null;
+      const revision = await this.escribirDocumento(accountId, profileId, payload, documentUpdatedAt, now, actual?.revision ?? 0);
+      if (revision != null) return revision;
     }
-    return fila?.revision ?? null;
+    return null;
+  },
+
+  /* Todo en un lote, que en D1 es una transacción: la copia de cómo estaba, el
+     documento sobre su revisión, sus trozos si no cabe en una fila, y fuera los
+     trozos que ya nadie nombra. Los trozos sólo entran si el documento de ESTA
+     subida quedó escrito: con un conflicto, el lote no cambia nada de nadie. */
+  async escribirDocumento(accountId, profileId, payload, documentUpdatedAt, now, baseRevision) {
+    const trozos = payload.length > PART_CHARS ? trocear(payload) : [];
+    const carga = trozos.length ? crypto.randomUUID() : null;
+    /* Lo que quedaría en la fila si un Worker anterior la leyera: no es un
+       documento, así que ese Worker no puede confundirlo con uno vacío. */
+    const enFila = carga ? `${MARCA_TROZOS}${trozos.length}}` : payload;
+    const dia = diaDe(now);
+    const lote = [];
+    if (baseRevision > 0) {
+      lote.push(this.db.prepare(`INSERT INTO account_document_copies (account_id, profile_id, dia, payload, carga, document_updated_at, revision, stored_at)
+        SELECT account_id, profile_id, ?, payload, carga, document_updated_at, revision, stored_at FROM account_documents
+        WHERE account_id = ? AND profile_id = ? AND revision = ? AND stored_at < ?
+          AND NOT EXISTS (SELECT 1 FROM account_document_copies WHERE account_id = ? AND profile_id = ? AND dia = ?)`)
+        .bind(dia, accountId, profileId, baseRevision, inicioDelDia(now), accountId, profileId, dia));
+    }
+    const enEscritura = lote.length;
+    lote.push(baseRevision === 0
+      ? this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, carga, document_updated_at, revision, stored_at)
+          VALUES (?, ?, ?, ?, ?, 1, ?) ON CONFLICT(account_id, profile_id) DO NOTHING`)
+        .bind(accountId, profileId, enFila, carga, documentUpdatedAt, now)
+      : this.db.prepare(`UPDATE account_documents SET payload = ?, carga = ?, document_updated_at = ?, revision = revision + 1, stored_at = ?
+          WHERE account_id = ? AND profile_id = ? AND revision = ?`)
+        .bind(enFila, carga, documentUpdatedAt, now, accountId, profileId, baseRevision));
+    trozos.forEach((trozo, part) => lote.push(this.db.prepare(`INSERT INTO account_document_parts (carga, part, account_id, profile_id, payload)
+      SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM account_documents WHERE account_id = ? AND profile_id = ? AND carga = ?)`)
+      .bind(carga, part, accountId, profileId, trozo, accountId, profileId, carga)));
+    lote.push(this.db.prepare(`DELETE FROM account_document_parts WHERE account_id = ? AND profile_id = ? AND carga NOT IN (
+        SELECT carga FROM account_documents WHERE account_id = ? AND profile_id = ? AND carga IS NOT NULL
+        UNION SELECT carga FROM account_document_copies WHERE account_id = ? AND profile_id = ? AND carga IS NOT NULL)`)
+      .bind(accountId, profileId, accountId, profileId, accountId, profileId));
+    const resultados = await this.db.batch(lote);
+    return Number(resultados[enEscritura]?.meta?.changes ?? 0) === 1 ? baseRevision + 1 : null;
+  },
+
+  /* El documento y sus trozos en UNA consulta: en dos, una subida en medio
+     dejaba leer la fila nueva con los trozos de la anterior. */
+  async leerDocumentos(donde, ...valores) {
+    const { results } = await this.db.prepare(`SELECT d.profile_id, d.payload, d.carga, d.document_updated_at, d.revision, t.payload AS trozo
+      FROM account_documents d LEFT JOIN account_document_parts t ON t.carga = d.carga WHERE ${donde} ORDER BY d.profile_id, t.part`).bind(...valores).all();
+    const salida = new Map();
+    for (const row of results ?? []) {
+      const previo = salida.get(row.profile_id);
+      if (previo) { if (vaEnTrozos(row)) previo.payload += row.trozo; continue; }
+      salida.set(row.profile_id, { profileId: row.profile_id, payload: vaEnTrozos(row) ? row.trozo : row.payload, documentUpdatedAt: row.document_updated_at, revision: row.revision });
+    }
+    return [...salida.values()];
   },
 
   async documents(accountId) {
-    const { results } = await this.db.prepare("SELECT profile_id, payload, document_updated_at, revision FROM account_documents WHERE account_id = ?").bind(accountId).all();
-    return (results ?? []).map((row) => ({ profileId: row.profile_id, payload: row.payload, documentUpdatedAt: row.document_updated_at, revision: row.revision }));
+    return await this.leerDocumentos("d.account_id = ?", accountId);
+  },
+
+  /** La revisión de un documento sin traerlo; `null` si no existe. */
+  async revisionOf(accountId, profileId) {
+    const row = await this.db.prepare("SELECT revision FROM account_documents WHERE account_id = ? AND profile_id = ?").bind(accountId, profileId).first();
+    return row?.revision ?? null;
+  },
+
+  // ---- copias de días anteriores ---------------------------------------------
+
+  async copiesOf(accountId, profileId) {
+    const { results } = await this.db.prepare("SELECT dia, stored_at FROM account_document_copies WHERE account_id = ? AND profile_id = ? ORDER BY dia DESC").bind(accountId, profileId).all();
+    return (results ?? []).map((row) => ({ dia: row.dia, storedAt: row.stored_at }));
+  },
+
+  async copyOf(accountId, profileId, dia) {
+    const { results } = await this.db.prepare(`SELECT c.payload, c.carga, c.stored_at, t.payload AS trozo FROM account_document_copies c
+      LEFT JOIN account_document_parts t ON t.carga = c.carga WHERE c.account_id = ? AND c.profile_id = ? AND c.dia = ? ORDER BY t.part`).bind(accountId, profileId, dia).all();
+    if (!results?.length) return null;
+    return { payload: vaEnTrozos(results[0]) ? results.map((r) => r.trozo).join("") : results[0].payload, storedAt: results[0].stored_at };
+  },
+
+  /** Quedan todas las recientes, una por semana hasta el corte, y siempre la
+   *  última de cada perfil (la misma regla que `copiasQueQuedan`). */
+  async purgeCopies(now) {
+    const { fin, diarias } = cortesDeCopias(now);
+    const semana = "CAST((julianday(X.dia) - julianday('1970-01-01') + 3) / 7 AS INTEGER)";
+    await this.db.batch([
+      this.db.prepare(`DELETE FROM account_document_copies WHERE dia < ?
+        AND dia <> (SELECT MAX(u.dia) FROM account_document_copies u WHERE u.account_id = account_document_copies.account_id AND u.profile_id = account_document_copies.profile_id)
+        AND (dia < ? OR EXISTS (SELECT 1 FROM account_document_copies a WHERE a.account_id = account_document_copies.account_id AND a.profile_id = account_document_copies.profile_id
+          AND a.dia < account_document_copies.dia AND ${semana.replace("X", "a")} = ${semana.replace("X", "account_document_copies")}))`).bind(diarias, fin),
+      this.db.prepare(`DELETE FROM account_document_parts WHERE carga NOT IN (
+        SELECT carga FROM account_documents WHERE carga IS NOT NULL UNION SELECT carga FROM account_document_copies WHERE carga IS NOT NULL)`)
+    ]);
+  },
+
+  /** Los documentos propios y los que se ven por invitación, sólo con su revisión.
+   *  Con un id en los dos lados manda el propio, igual que al bajar. */
+  async visibleRevisions(accountId) {
+    const { results } = await this.db.prepare(`SELECT profile_id, revision, 1 AS propio FROM account_documents WHERE account_id = ?
+      UNION ALL
+      SELECT d.profile_id, d.revision, 0 AS propio FROM account_profile_shares s
+        JOIN account_documents d ON d.account_id = s.owner_account_id AND d.profile_id = s.profile_id
+        WHERE s.member_account_id = ?`).bind(accountId, accountId).all();
+    const filas = new Map();
+    for (const row of [...(results ?? [])].sort((a, b) => a.propio - b.propio)) filas.set(row.profile_id, { profileId: row.profile_id, revision: row.revision });
+    return [...filas.values()];
   },
 
   async putRegistry(accountId, payload, now) {
@@ -441,6 +575,18 @@ Object.assign(D1RelayStore.prototype, {
   async invitationByHash(tokenHash, now) {
     return invitationRow(await this.db.prepare("SELECT * FROM account_invitations WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
       .bind(tokenHash, now).first());
+  },
+
+  /** Un documento propio, y sólo propio: el de una casa vive en la fila de su
+   *  dueño. Se va con sus trozos y sus copias. */
+  async deleteDocument(accountId, profileId) {
+    await this.db.batch(["account_documents", "account_document_copies", "account_document_parts"]
+      .map((tabla) => this.db.prepare(`DELETE FROM ${tabla} WHERE account_id = ? AND profile_id = ?`).bind(accountId, profileId)));
+  },
+
+  /** ¿Invitó alguna vez esta cuenta a ese espacio? Usadas y vencidas cuentan. */
+  async hasInvitedTo(ownerAccountId, profileId) {
+    return Boolean(await this.db.prepare("SELECT 1 AS si FROM account_invitations WHERE owner_account_id = ? AND profile_id = ? LIMIT 1").bind(ownerAccountId, profileId).first());
   },
 
   /** Consume la invitación: sólo sirve una vez y sólo si no venció. */
@@ -487,9 +633,121 @@ Object.assign(D1RelayStore.prototype, {
     return row ? row.owner_account_id : null;
   },
 
+  /** Desde cuándo una cuenta está en la casa de otra; `null` si no está. */
+  async shareSince(memberAccountId, profileId) {
+    const row = await this.db.prepare("SELECT created_at FROM account_profile_shares WHERE member_account_id = ? AND profile_id = ?").bind(memberAccountId, profileId).first();
+    return row ? row.created_at : null;
+  },
+
   async documentOf(accountId, profileId) {
-    const row = await this.db.prepare("SELECT profile_id, payload, document_updated_at, revision FROM account_documents WHERE account_id = ? AND profile_id = ?")
-      .bind(accountId, profileId).first();
-    return row ? { profileId: row.profile_id, payload: row.payload, documentUpdatedAt: row.document_updated_at, revision: row.revision } : null;
+    return (await this.leerDocumentos("d.account_id = ? AND d.profile_id = ?", accountId, profileId))[0] ?? null;
+  }
+});
+
+/* El buzón de Atajos (ADR-0012). */
+const categoriasDe = (texto) => {
+  try { const lista = JSON.parse(texto ?? "[]"); return Array.isArray(lista) ? lista.filter((c) => typeof c === "string") : []; }
+  catch { return []; }
+};
+
+Object.assign(D1RelayStore.prototype, {
+  /** Crear otra clave reemplaza a la anterior y conserva las categorías. El
+   *  total del mes vuelve a apagarse: si se cambió el enlace porque alguien
+   *  más lo tenía, no se le sigue mostrando nada a nadie sin volver a decidir. */
+  async putCaptureKey(accountId, keyHash, now) {
+    await this.db.prepare(
+      "INSERT INTO capture_keys (account_id, key_hash, created_at, last_used_at) VALUES (?, ?, ?, NULL) "
+      + "ON CONFLICT(account_id) DO UPDATE SET key_hash = excluded.key_hash, created_at = excluded.created_at, last_used_at = NULL, summary = NULL"
+    ).bind(accountId, keyHash, now).run();
+  },
+
+  async captureKeyOf(accountId) {
+    const row = await this.db.prepare("SELECT categories, created_at, last_used_at, summary FROM capture_keys WHERE account_id = ?").bind(accountId).first();
+    return row ? { createdAt: row.created_at, lastUsedAt: row.last_used_at ?? null, categories: categoriasDe(row.categories), total: row.summary != null } : null;
+  },
+
+  async captureKeyByHash(keyHash) {
+    const row = await this.db.prepare("SELECT account_id, categories, summary FROM capture_keys WHERE key_hash = ?").bind(keyHash).first();
+    return row ? { accountId: row.account_id, categories: categoriasDe(row.categories), summary: resumenDe(row.summary) } : null;
+  },
+
+  /** Enciende (con lo que sabe la app, o `{}`) o apaga (`null`) el total. */
+  async setCaptureTotal(accountId, summary) {
+    await this.db.prepare("UPDATE capture_keys SET summary = ? WHERE account_id = ?")
+      .bind(summary == null ? null : JSON.stringify(summary), accountId).run();
+  },
+
+  /** Lo que sube la app al abrirse. Sólo se guarda si el total está encendido:
+   *  apagado, la columna sigue vacía y el número no queda en ninguna parte. */
+  async updateCaptureSummary(accountId, summary) {
+    await this.db.prepare("UPDATE capture_keys SET summary = ? WHERE account_id = ? AND summary IS NOT NULL")
+      .bind(JSON.stringify(summary), accountId).run();
+  },
+
+  async deleteCaptureKey(accountId) {
+    await this.db.prepare("DELETE FROM capture_keys WHERE account_id = ?").bind(accountId).run();
+  },
+
+  async setCaptureCategories(accountId, categories) {
+    await this.db.prepare("UPDATE capture_keys SET categories = ? WHERE account_id = ?").bind(JSON.stringify(categories), accountId).run();
+  },
+
+  /** Suma un envío a la ventana y devuelve cuántos van. En una sola sentencia,
+   *  para que dos envíos a la vez no lean la misma cuenta: SQLite evalúa cada
+   *  CASE con los valores de antes del UPDATE. */
+  async countCaptureAttempt(accountId, now, windowMs) {
+    const row = await this.db.prepare(
+      "UPDATE capture_keys SET "
+      + "window_count = CASE WHEN window_start < ? THEN 1 ELSE window_count + 1 END, "
+      + "window_start = CASE WHEN window_start < ? THEN ? ELSE window_start END "
+      + "WHERE account_id = ? RETURNING window_count"
+    ).bind(now - windowMs, now - windowMs, now, accountId).first();
+    return row ? row.window_count : 0;
+  },
+
+  async touchCaptureKey(accountId, now) {
+    await this.db.prepare("UPDATE capture_keys SET last_used_at = ? WHERE account_id = ?").bind(now, accountId).run();
+  },
+
+  /** El tope se comprueba en la misma sentencia que inserta: leer la cuenta y
+   *  luego insertar dejaba pasar a dos atajos que llegaran a la vez. */
+  async addCaptureItem(accountId, item, max) {
+    /* Con número de operación, la misma sentencia comprueba que no haya otra
+       pendiente igual: dos envíos de la misma constancia a la vez dejaban
+       pasar a los dos si se miraba primero y se insertaba después. */
+    const operacion = item.operacion ?? null;
+    const result = await this.db.prepare(
+      "INSERT INTO capture_items (item_id, account_id, payload, received_at) "
+      + "SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM capture_items WHERE account_id = ?) < ? "
+      + "AND (? IS NULL OR NOT EXISTS (SELECT 1 FROM capture_items WHERE account_id = ? AND json_extract(payload, '$.operacion') = ?))"
+    ).bind(item.id, accountId, item.payload, item.receivedAt, accountId, max, operacion, accountId, operacion).run();
+    return Number(result?.meta?.changes ?? 0) > 0;
+  },
+
+  async captureIdByOperation(accountId, operacion) {
+    const row = await this.db.prepare("SELECT item_id FROM capture_items WHERE account_id = ? AND json_extract(payload, '$.operacion') = ? LIMIT 1")
+      .bind(accountId, operacion).first();
+    return row ? row.item_id : null;
+  },
+
+  async recentCaptureId(accountId, payload, since) {
+    const row = await this.db.prepare("SELECT item_id FROM capture_items WHERE account_id = ? AND payload = ? AND received_at >= ? LIMIT 1")
+      .bind(accountId, payload, since).first();
+    return row ? row.item_id : null;
+  },
+
+  async captureItems(accountId) {
+    const { results } = await this.db.prepare("SELECT item_id, payload, received_at FROM capture_items WHERE account_id = ? ORDER BY received_at ASC")
+      .bind(accountId).all();
+    return (results ?? []).map((row) => ({ id: row.item_id, payload: row.payload, receivedAt: row.received_at }));
+  },
+
+  async deleteCaptureItem(accountId, itemId) {
+    const result = await this.db.prepare("DELETE FROM capture_items WHERE account_id = ? AND item_id = ?").bind(accountId, itemId).run();
+    return Number(result?.meta?.changes ?? 0) > 0;
+  },
+
+  async purgeCaptures(now, retentionDays) {
+    await this.db.prepare("DELETE FROM capture_items WHERE received_at < ?").bind(now - retentionDays * 86_400_000).run();
   }
 });

@@ -83,8 +83,10 @@
   --glass-blur-thick: blur(40px) saturate(1.8);
   --glass-chrome: rgb(255 255 255 / 0.46);
   --glass-thick: rgb(250 249 247 / 0.82);
-  --glass-control: rgb(255 255 255 / 0.62);
-  --glass-control-hover: rgb(255 255 255 / 0.80);
+  /* Tono piedra, no blanco: los paneles son blancos y un botón blanco encima
+     se leía como texto suelto (2026-12-22). Se ve igual sobre el papel y el lienzo. */
+  --glass-control: rgb(28 28 26 / 0.065);
+  --glass-control-hover: rgb(28 28 26 / 0.11);
   --glass-well: rgb(28 28 26 / 0.055);
   /* La acción principal: grafito, no el color de cada sección. Un solo
      acento sobrio en toda la app; el oliva queda para la marca y lo activo. */
@@ -243,7 +245,6 @@
   .plan-month-head,
   .category-board-name small,
   .category-usage,
-  .cards-strip-today b,
   .cards-row-name small,
   .cards-row-line small,
   .cards-row-figure small,
@@ -313,9 +314,9 @@
  * Segmentos: riel hundido con una gota plana. */
 :root[data-material] :is(
   .button-secondary, .pill-button, .select-button, .month-label, .month-step, .scope-chip,
-  .house-chip, .fx-dial-value, .icon-button, .danger-row, .ghost-button
+  button.house-chip, .fx-dial-value, .icon-button, .danger-row, .ghost-button
 ):not(.touch-nav *, .sidebar *, .primary, [class*="primary"], .danger, .is-danger) {
-  border-color: var(--glass-edge);
+  border-color: transparent;
   background: var(--glass-control);
   box-shadow: none;
   -webkit-backdrop-filter: none;
@@ -325,7 +326,7 @@
   border-radius: var(--radius-round);
 }
 @media (hover: hover) and (pointer: fine) {
-  :root[data-material] :is(.button-secondary, .pill-button, .select-button, .month-label, .month-step, .scope-chip, .house-chip, .icon-button, .ghost-button):not(.touch-nav *, .sidebar *, .primary, [class*="primary"]):hover {
+  :root[data-material] :is(.button-secondary, .pill-button, .select-button, .month-label, .month-step, .scope-chip, button.house-chip, .icon-button, .ghost-button):not(.touch-nav *, .sidebar *, .primary, [class*="primary"]):hover {
     background: var(--glass-control-hover);
   }
 }
@@ -361,7 +362,7 @@
   box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08);
 }
 :root[data-material] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea, .flow-searchbar, .select-trigger):focus-visible {
-  background-color: var(--glass-control-hover);
+  background-color: var(--field-bg-focus, var(--color-surface-raised));
   box-shadow: var(--focus-halo);
 }
 :root[data-material][data-theme="dark"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea, .flow-searchbar, .select-trigger) {
@@ -474,7 +475,7 @@
   border-radius: 50%;
   background: transparent;
   box-shadow: none;
-  color: var(--color-ink-secondary);
+  color: var(--color-ink-muted);
 }
 :root[data-material] .sidebar .sidebar-profile-switcher { grid-column: auto; order: -1; }
 :root[data-material] .sidebar .sidebar-settings-nav,
@@ -744,14 +745,13 @@
 :root[data-material] .input-affix:focus-within { box-shadow: var(--focus-halo); }
 /* «Omitir esta fecha» al lado del botón: mismo tamaño de letra, más callado. */
 :root[data-material] .dues-list .due-post { align-items: center; }
-:root[data-material] .dues-list .due-post .text-button { font-size: var(--text-foot); color: var(--color-ink-muted); }
 /* El sello de cada emisor (BCP, IB…) lleva su propio color de letra: la
    tinta suave de los rótulos lo apagaba sobre el color del banco. */
 :root[data-material] .issuer-badge.issuer-badge.issuer-badge { color: var(--badge-on); text-shadow: 0 1px 1px rgb(0 0 0 / 0.18); }
 
 /* Chips de filtro: los mismos que los de alcance. */
 :root[data-material] .chip:not(.touch-nav *, .sidebar *) {
-  border-color: var(--glass-edge);
+  border-color: transparent;
   background: var(--glass-control);
   box-shadow: none;
 }

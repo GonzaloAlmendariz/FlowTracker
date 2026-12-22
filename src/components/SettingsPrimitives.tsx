@@ -1,19 +1,23 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { useEsTelefono } from "../lib/viewport";
-import { IconAdd, IconDelete, IconExport, IconRestore, IconTune } from "../visual-kit/icons";
+import { IconAdd, IconDelete, IconExport, IconOpen, IconRestore, IconTune } from "../visual-kit/icons";
+import type { ProfileChoice } from "../state/profileChoices";
+import { ProfileRow } from "./ProfileSwitcher";
 import { AvatarPicker } from "./AvatarPicker";
 import { FtMark } from "./Brand";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { useSalida } from "../lib/salida";
-import { SectionHeading } from "./ProductPrimitives";
+import { SectionHeading, SwitchRow } from "./ProductPrimitives";
 
 export interface ProfileInstrumentItem {
   id: string;
   name: string;
   kind: "personal" | "shared";
   linkedProfileIds?: string[];
+  /** Una casa de la que ya no formas parte: se mira, no se cambia. */
+  detachedAt?: number;
   /** La foto del espacio, si su dueño puso una. Local a este aparato. */
   avatar?: string;
 }
@@ -26,8 +30,7 @@ export interface ProfileHubItem extends ProfileInstrumentItem {
 }
 
 export interface ProfileSelectionHubProps {
-  profiles: readonly ProfileHubItem[];
-  activeProfileId: string;
+  profiles: readonly ProfileChoice[];
   onSelect: (profileId: string) => boolean;
   onExit: () => void;
   preview?: boolean;
@@ -50,6 +53,8 @@ export interface ProfilesInstrumentProps {
 export interface BackupInspection<T> {
   data: T;
   movementCount: number;
+  /** Qué cambia al restaurarlo, para leerlo antes de aceptar. */
+  detail?: ReactNode;
 }
 
 export interface DataResilienceWorkspaceProps<T> {
@@ -68,87 +73,43 @@ export interface DataResilienceWorkspaceProps<T> {
    *  revés: más información en el acto menos peligroso. */
   movementCount: number;
   onRestoreEverything: (file: File) => void;
+  /** Lo demás que se guarda en archivo, debajo de los respaldos. */
+  children?: ReactNode;
+  /** Lo que va entre los archivos y el restablecimiento: conectar el teléfono. */
+  connections?: ReactNode;
   onInspectBackup: (file: File) => Promise<BackupInspection<T>>;
   onRestore: (data: T) => boolean;
   onReset: () => boolean;
   initialPreview?: { kind: "restore"; inspection: BackupInspection<T> } | { kind: "error"; message: string } | { kind: "reset" };
 }
 
-/** Standalone local-space gate. It selects the existing profile registry; it is not authentication. */
-export function ProfileSelectionHub({ profiles, activeProfileId, onSelect, onExit, preview = false }: ProfileSelectionHubProps) {
+/** La entrada cuando el último perfil ya no se puede abrir: elegir otro.
+ *  No es una puerta de seguridad, y no tiene «volver»: no hay a dónde. */
+export function ProfileSelectionHub({ profiles, onSelect, onExit, preview = false }: ProfileSelectionHubProps) {
   const [operationError, setOperationError] = useState<string>();
-  const activeButton = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (preview) return;
-    window.requestAnimationFrame(() => activeButton.current?.focus());
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onExit();
-      }
-    };
-    document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [onExit, preview]);
+    if (!preview) list.current?.querySelector("button")?.focus({ focusVisible: false } as FocusOptions);
+  }, [preview]);
 
-  const announceFailure = (message: string) => {
-    setOperationError(message);
+  const enter = (profileId: string) => {
+    if (onSelect(profileId)) { onExit(); return; }
+    setOperationError("No se pudo abrir ese perfil. Prueba con otro.");
     window.requestAnimationFrame(() => errorSummary.current?.focus());
   };
 
-  const enter = (profileId: string) => {
-    if (profileId === activeProfileId || onSelect(profileId)) {
-      setOperationError(undefined);
-      onExit();
-      return;
-    }
-    announceFailure("No se pudo abrir ese espacio. El espacio activo no cambió.");
-  };
-
-  /* Rehecha antes del deploy (Gonzalo: «esta pantalla puede verse mucho
-     mejor»): la entrada de una app, no un formulario. La marca, una pregunta y
-     los espacios como avatares grandes —la foto si la hay—; tocar uno entra. */
   return (
-    <main className={`profile-hub hub-welcome ${preview ? "is-preview" : ""}`.trim()} aria-labelledby="profile-hub-title" data-profile-count={profiles.length}>
-      <div className="hub-welcome-frame">
-        <header className="hub-welcome-top">
-          <FtMark aria-hidden="true" className="hub-welcome-mark" />
-          <button className="profile-hub-close hub-welcome-close" type="button" onClick={onExit}>Volver</button>
-        </header>
-
-        <section className="hub-welcome-main">
-          <h1 id="profile-hub-title">Selecciona un perfil</h1>
-          <p>Cada perfil guarda sus movimientos y preferencias por separado.</p>
-
-          {operationError && <div ref={errorSummary} className="status-banner error profile-hub-error" role="alert" tabIndex={-1}>{operationError}</div>}
-
-          <section className="hub-welcome-grid" aria-label="Espacios disponibles" data-count={profiles.length}>
-            {profiles.map((profile) => {
-              const active = profile.id === activeProfileId;
-              const initials = profile.name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toLocaleUpperCase("es-PE") || "P";
-              return (
-                <button
-                  key={profile.id}
-                  ref={active ? activeButton : undefined}
-                  type="button"
-                  className={`profile-hub-account hub-welcome-space ${active ? "is-active" : ""} is-${profile.kind}`}
-                  aria-current={active ? "true" : undefined}
-                  aria-label={`${active ? "Continuar con" : "Abrir"} ${profile.name}. Espacio local en ${profile.currency}`}
-                  onClick={() => enter(profile.id)}
-                >
-                  <span className="profile-hub-avatar hub-welcome-avatar" role="img" aria-label={`Perfil local ${profile.name}`}>
-                    {profile.avatar ? <img src={profile.avatar} alt="" /> : initials}
-                  </span>
-                  <strong>{profile.name}</strong>
-                  <small>{active && profiles.length > 1 ? "Abierto" : profile.kind === "shared" ? "Casa compartida" : "Personal"}</small>
-                </button>
-              );
-            })}
-          </section>
+    <main className={`profile-hub entrada ${preview ? "is-preview" : ""}`.trim()} aria-labelledby="profile-hub-title" data-profile-count={profiles.length}>
+      <div className="entrada-marco">
+        <FtMark aria-hidden="true" className="entrada-marca" />
+        <h1 id="profile-hub-title">Selecciona un perfil</h1>
+        <p>El último perfil ya no está disponible.</p>
+        {operationError && <div ref={errorSummary} className="status-banner error" role="alert" tabIndex={-1}>{operationError}</div>}
+        <section ref={list} className="entrada-lista" aria-label="Perfiles disponibles">
+          {profiles.map((profile) => <ProfileRow key={profile.id} profile={profile} onSelect={() => enter(profile.id)} trailing={<IconOpen className="perfil-fila-marca" aria-hidden="true" />} />)}
         </section>
-
       </div>
     </main>
   );
@@ -284,18 +245,11 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
             <legend>Integrantes</legend>
             <div className="profile-member-options">
               {personalProfiles.map((profile) => (
-                <label className="checkbox-field" key={profile.id}>
-            <input
-              type="checkbox"
-              checked={linkedProfileIds.includes(profile.id)}
-              onChange={(event) => {
-                setLinkedProfileIds((current) => event.target.checked ? [...new Set([...current, profile.id])] : current.filter((id) => id !== profile.id));
-                setMembersError(undefined);
-              }}
-              aria-invalid={Boolean(membersError)}
-            />
-            <span>{profile.name}</span>
-                </label>
+                <SwitchRow key={profile.id} label={profile.name} checked={linkedProfileIds.includes(profile.id)}
+                  onChange={(on) => {
+                    setLinkedProfileIds((current) => on ? [...new Set([...current, profile.id])] : current.filter((id) => id !== profile.id));
+                    setMembersError(undefined);
+                  }} />
               ))}
             </div>
             {/* Decía «crea primero otro perfil personal», que pedía un
@@ -347,18 +301,11 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
                   <legend>Integrantes</legend>
                   <div className="profile-member-options">
                     {personalProfiles.map((profile) => (
-                      <label className="checkbox-field" key={profile.id}>
-                        <input
-                          type="checkbox"
-                          checked={linkedProfileIds.includes(profile.id)}
-                          onChange={(event) => {
-                            setLinkedProfileIds((current) => event.target.checked ? [...new Set([...current, profile.id])] : current.filter((id) => id !== profile.id));
-                            setMembersError(undefined);
-                          }}
-                          aria-invalid={Boolean(membersError)}
-                        />
-                        <span>{profile.name}</span>
-                      </label>
+                      <SwitchRow key={profile.id} label={profile.name} checked={linkedProfileIds.includes(profile.id)}
+                  onChange={(on) => {
+                    setLinkedProfileIds((current) => on ? [...new Set([...current, profile.id])] : current.filter((id) => id !== profile.id));
+                    setMembersError(undefined);
+                  }} />
                     ))}
                   </div>
                   {/* Decía «crea primero otro perfil personal», que pedía un
@@ -470,7 +417,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
 }
 
 /** Complete local data-resilience workspace: export, inspected restore and safe reset. */
-export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount }: DataResilienceWorkspaceProps<T>) {
+export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount, children, connections }: DataResilienceWorkspaceProps<T>) {
   const importInput = useRef<HTMLInputElement>(null);
   const fullInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
@@ -520,13 +467,21 @@ export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRes
     <div className="data-resilience-workspace">
       <div className="settings-main">
         <section className="paper-section route-surface backup-section">
-          <SectionHeading eyebrow="RESPALDO" title="Respaldo en archivo" />
-          <p className="backup-copy">Descarga una copia manual o restaura un archivo compatible. Esta sección no conecta el teléfono ni envía el respaldo fuera del dispositivo.</p>
+          <SectionHeading eyebrow="EN TU APARATO" title="Respaldo en archivo" />
+          <p className="backup-copy">{`Un archivo con ${movementCount === 1 ? "el único movimiento" : `los ${movementCount} movimientos`} de este perfil. Se queda donde tú lo guardes.`}</p>
           <div className="backup-actions">
             <button className="button-secondary" type="button" onClick={onExport}><IconExport aria-hidden="true" /> Exportar respaldo</button>
             <input ref={importInput} className="sr-only" type="file" accept="application/json,.json" onChange={(event) => inspectBackup(event.target.files?.[0])} aria-label="Seleccionar respaldo JSON" />
-            <button id="backup-import-trigger" ref={importTrigger} className="button-primary" type="button" onClick={() => importInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar respaldo</button>
+            <button id="backup-import-trigger" ref={importTrigger} className="button-secondary" type="button" onClick={() => importInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar respaldo</button>
           </div>
+          {pendingBackup && (
+            <div className="backup-confirm" role="group" aria-label="Confirmar restauración del respaldo">
+              <p><strong>Respaldo listo para restaurar</strong><span>{pendingBackup.movementCount === 1 ? "Trae 1 movimiento" : `Trae ${pendingBackup.movementCount} movimientos`} y reemplaza los datos actuales.</span></p>
+              {pendingBackup.detail && <div className="backup-confirm-detail">{pendingBackup.detail}</div>}
+              <button className="button-secondary" type="button" autoFocus onClick={cancelRestore}>Conservar datos actuales</button>
+              <button className="button-primary expense" type="button" onClick={confirmRestore}>Restaurar datos</button>
+            </div>
+          )}
           {importError && (
             <div className="backup-error" role="alert">
               <strong>No pudimos preparar el respaldo.</strong>
@@ -552,15 +507,10 @@ export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRes
               <button className="button-secondary" type="button" onClick={() => fullInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar todos los perfiles</button>
             </div>
           </div>
-          {pendingBackup && (
-            <div className="backup-confirm" role="group" aria-label="Confirmar restauración del respaldo">
-              <p><strong>Respaldo listo para restaurar</strong><span>{pendingBackup.movementCount} movimientos · reemplazará los datos actuales.</span></p>
-              <button className="button-secondary" type="button" autoFocus onClick={cancelRestore}>Conservar datos actuales</button>
-              <button className="button-primary expense" type="button" onClick={confirmRestore}>Restaurar datos</button>
-            </div>
-          )}
+          {children}
         </section>
       </div>
+      {connections}
       <aside className="settings-aside">
         <button id="reset-local-data" ref={resetTrigger} className="danger-row" type="button" onClick={() => setPendingReset(true)} aria-expanded={pendingReset}>
           <IconDelete aria-hidden="true" /><span><strong>Restablecer datos locales</strong><small>Vuelve al conjunto inicial</small></span>

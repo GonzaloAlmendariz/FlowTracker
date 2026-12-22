@@ -9,12 +9,14 @@
 // unread — deleting them is his call. See docs/scope-lock-v4-workspaces-2026-09-18.md.
 
 import { peruDateOf } from "./dates";
+import { conCambios } from "../sync/camposMarcados";
 import {
   REGISTRY_KEY,
   SCHEMA_VERSION,
   seedDocument,
   seedHouseholdDocument,
   seedPaymentInstruments,
+  type CategoryGroup,
   type Profile,
   type ProfileDocument,
   type ProfileKind,
@@ -40,9 +42,15 @@ export function freshProfileDocument(now: number, today: string, name = "Persona
 export function backfillDocument(doc: ProfileDocument, now: number): ProfileDocument {
   const needsInstruments = !doc.paymentInstruments?.length;
   const needsCardAnchors = (doc.creditCards ?? []).some((card) => !Number.isFinite(card.openingDebtMinor) || !card.openingAsOf);
-  if (!needsInstruments && doc.loans && doc.householdAgreements && doc.categoryRules && doc.assets && doc.movementComments && !needsCardAnchors) return doc;
+  /* El grupo que sembraba la app se llamaba «Mi plata» (Gonzalo, 2026-12-22: se
+     dice «dinero»). Sólo si nadie lo renombró. La marca sale de la suya, no del
+     reloj: dos aparatos que lo corrigen escriben lo mismo y le ganan al viejo. */
+  const oldGroup = (group: CategoryGroup) => group.id === "pg-plata" && group.name === "Mi plata";
+  const needsGroupName = (doc.categoryGroups ?? []).some(oldGroup);
+  if (!needsInstruments && doc.loans && doc.householdAgreements && doc.categoryRules && doc.assets && doc.movementComments && !needsCardAnchors && !needsGroupName) return doc;
   return {
     ...doc,
+    ...(needsGroupName ? { categoryGroups: doc.categoryGroups.map((group) => (oldGroup(group) ? conCambios(group, { name: "Mi dinero" }, group.updatedAt + 1) : group)) } : {}),
     loans: doc.loans ?? [],
     householdAgreements: doc.householdAgreements ?? [],
     categoryRules: doc.categoryRules ?? [],
@@ -117,7 +125,13 @@ export function bootstrap(repo: Repository, now: number, today: string): BootRes
     return { registry, document: backfillDocument(recuperados[0], now) };
   }
 
-  const { profile, document } = freshProfileDocument(now, today);
+  /* Aparato vacío: el único arranque que pregunta cuánta plata hay hoy. Si la
+     persona entra a una cuenta que ya tiene perfiles, este perfil se descarta
+     al sincronizar (`mergeRegistries`) y la pregunta se va con él. La marca
+     va antes de `updatedAt`, el orden en que la deja la fusión: si no, el
+     documento recién subido se leería como distinto y subiría dos veces. */
+  const { profile, document: seeded } = freshProfileDocument(now, today);
+  const document: ProfileDocument = { ...seeded, preferences: { firstSteps: "pending", ...seeded.preferences } };
   const registry: Registry = { schemaVersion: SCHEMA_VERSION, activeProfileId: profile.id, profiles: [profile] };
   repo.saveRegistry(registry);
   repo.saveProfile(document);

@@ -32,11 +32,14 @@ const preferences = z.looseObject({
   fieldUpdatedAt: z.record(z.string(), z.number()).optional(),
   combinedCurrencyView: z.boolean().optional(),
   preferredCurrency: z.string().optional(),
+  firstSteps: z.enum(["pending", "later", "done"]).optional(),
   updatedAt: z.number()
 });
 const account = z.looseObject({ id, name: z.string(), holderProfileIds: z.array(id).optional(), kind: z.enum(["bank", "wallet", "cash"]), currency: z.string(), openingBalanceMinor: minor, openingAsOf: iso, updatedAt: z.number() });
+const openingOverdue = z.looseObject({ dueOn: iso, minorByCurrency: z.record(z.string(), minor.nonnegative()) }).optional();
 const creditCard = z.looseObject({
   id,
+  openingOverdue,
   name: z.string(),
   currency: z.string(),
   currencies: z.array(z.string()).min(1).optional(),
@@ -47,8 +50,21 @@ const creditCard = z.looseObject({
   // Un día fuera del mes rompía el calendario de la tarjeta entero (D15).
   closingDay: z.number().int().min(1).max(31),
   dueDay: z.number().int().min(1).max(31),
+  pastCycles: z.array(z.looseObject({
+    until: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    closingDay: z.number().int().min(1).max(31),
+    dueDay: z.number().int().min(1).max(31)
+  })).optional(),
+  statements: z.array(z.looseObject({
+    id: z.string().min(1),
+    closeOn: iso,
+    dueOn: iso.optional(),
+    totalMinorByCurrency: z.record(z.string(), z.number().int().nonnegative()),
+    minimumMinorByCurrency: z.record(z.string(), z.number().int().nonnegative()).optional()
+  })).optional(),
   annualRatePercent: z.number().nonnegative().optional(),
   minimumPaymentPercent: z.number().positive().max(100).optional(),
+  minimumPaymentDivisor: z.number().int().positive().max(120).optional(),
   /* Cuotas que ya venían con la tarjeta. Opcional: un documento anterior a
      esto sigue siendo válido y `SCHEMA_VERSION` se queda en 3. */
   openingInstallments: z.array(z.looseObject({
@@ -63,6 +79,7 @@ const creditCard = z.looseObject({
 });
 const loan = z.looseObject({
   id,
+  openingOverdue,
   name: z.string(),
   currency: z.string(),
   openingBalanceMinor: minor.nonnegative(),
@@ -71,6 +88,18 @@ const loan = z.looseObject({
   installmentMinor: minor.nonnegative(),
   dueDay: z.number().int().min(1).max(31),
   termMonths: z.number().int().positive().optional(),
+  agreement: z.looseObject({
+    stages: z.array(z.looseObject({
+      id,
+      at: z.number(),
+      on: iso,
+      form: z.enum(["cuotas", "pago-unico", "roto"]),
+      owedMinor: minor.nonnegative(),
+      dues: z.array(z.looseObject({ date: iso, amountMinor: minor.positive() })).min(1).max(361),
+      ratePercent: z.number().nonnegative().optional()
+    })).min(1),
+    certificateOn: iso.optional()
+  }).optional(),
   updatedAt: z.number()
 });
 const paymentInstrument = z.looseObject({

@@ -22,7 +22,29 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { TransactionList } from "./TransactionList";
 import { IconOpen } from "../visual-kit/icons";
 
-const colorOf = (row: CashNowAccount) => colorVar(row.colorRole as Parameters<typeof colorVar>[0]);
+/** «0%» junto a S/ 119.85 dice que ahí no hay nada: lo que no llega al uno se dice «<1%». */
+const shareLabel = (row: CashNowAccount) => row.sharePercent == null ? "" : row.sharePercent === 0 && row.minor > 0 ? "<1%" : `${row.sharePercent}%`;
+type Role = Parameters<typeof colorVar>[0];
+/* Tres cuentas del mismo banco guardan el mismo color y la barra era un solo
+   bloque verde. La primera conserva el suyo; las demás toman uno libre. */
+const SPARE_ROLES: Role[] = ["transport", "food", "education", "housing", "leisure", "services", "health"];
+/* Ingreso y ahorro comparten verde en la paleta de datos. */
+const toneOf = (role: string) => (role === "savings" ? "income" : role);
+export const accountColors = (rows: readonly Pick<CashNowAccount, "id" | "colorRole">[]): Map<string, string> => {
+  const out = new Map<string, string>();
+  const used = new Set<string>();
+  const repeated: string[] = [];
+  for (const row of rows) {
+    const tone = toneOf(row.colorRole);
+    if (used.has(tone)) repeated.push(row.id); else { used.add(tone); out.set(row.id, colorVar(row.colorRole as Role)); }
+  }
+  for (const id of repeated) {
+    const role = SPARE_ROLES.find((option) => !used.has(option)) ?? "other";
+    used.add(role);
+    out.set(id, colorVar(role));
+  }
+  return out;
+};
 
 export function CashNowCard({ doc, baseCurrency, onOpenAccount, today = todayISO() }: {
   doc: ProfileDocument;
@@ -33,6 +55,8 @@ export function CashNowCard({ doc, baseCurrency, onOpenAccount, today = todayISO
 }) {
   const lens = useMemo(() => moneyLens(doc, baseCurrency), [doc, baseCurrency]);
   const now = useMemo(() => cashNow(lens.doc, lens.currency, today), [lens, today]);
+  const colors = useMemo(() => accountColors(now.accounts), [now]);
+  const colorOf = (row: CashNowAccount) => colors.get(row.id) ?? "var(--color-data-other)";
   if (now.accounts.length === 0 && now.foreign.length === 0) return null;
   const m = (minor: number) => formatMoney(minor, now.currency);
   const shared = now.accounts.filter((row) => row.sharePercent != null);
@@ -57,11 +81,11 @@ export function CashNowCard({ doc, baseCurrency, onOpenAccount, today = todayISO
         <ul className="cash-now-rows">
           {now.accounts.map((row) => (
             <li key={row.id}>
-              <button type="button" className="cash-now-row" onClick={() => onOpenAccount(row.id)} aria-label={`Ver ${row.name}: ${m(row.minor)}${row.sharePercent != null ? `, ${row.sharePercent}% del total` : ""}`}>
+              <button type="button" className="cash-now-row" onClick={() => onOpenAccount(row.id)} aria-label={`Ver ${row.name}: ${m(row.minor)}${row.sharePercent != null ? `, ${shareLabel(row)} del total` : ""}`}>
                 <span className="cash-now-dot" style={{ ["--dot" as string]: colorOf(row) } as CSSProperties} aria-hidden="true" />
                 <span className="cash-now-name"><b>{row.name}</b>{row.bankName && <small>{row.bankName}</small>}</span>
                 <strong className={row.minor < 0 ? "is-negative" : undefined}>{m(row.minor)}</strong>
-                <span className="cash-now-share">{row.sharePercent != null ? `${row.sharePercent}%` : ""}</span>
+                <span className="cash-now-share">{shareLabel(row)}</span>
               </button>
             </li>
           ))}
@@ -71,7 +95,7 @@ export function CashNowCard({ doc, baseCurrency, onOpenAccount, today = todayISO
   );
 }
 
-type RecentFilter = "todos" | "ingresos" | "gastos";
+export type RecentFilter = "todos" | "ingresos" | "gastos";
 const FILTERS: Array<{ key: RecentFilter; label: string }> = [
   { key: "todos", label: "Todos" },
   { key: "ingresos", label: "Ingresos" },
@@ -81,10 +105,14 @@ const FILTERS: Array<{ key: RecentFilter; label: string }> = [
 /** Los cinco movimientos más recientes que ya ocurrieron. Lo fechado adelante
  *  (un sueldo registrado para el 25) no es un «último» movimiento. */
 export const recentMovements = (transactions: DisplayTx[], filter: RecentFilter, today: string, count = 5): DisplayTx[] =>
+  recentPool(transactions, filter, today).slice(0, count);
+
+/** De dónde salen esos cinco: con esto el total de un día cuenta el día entero
+ *  aunque sólo quepan algunas de sus filas. */
+const recentPool = (transactions: DisplayTx[], filter: RecentFilter, today: string): DisplayTx[] =>
   transactions
     .filter((tx) => tx.date <= today)
-    .filter((tx) => filter === "todos" || (filter === "ingresos" ? tx.type === "income" : tx.type !== "income"))
-    .slice(0, count);
+    .filter((tx) => filter === "todos" || (filter === "ingresos" ? tx.type === "income" : tx.type !== "income"));
 
 export function RecentMovesPanel({ transactions, categories, onEdit, onDelete, onSeeAll, onAdd, today = todayISO() }: {
   /** Todos los movimientos, del más nuevo al más viejo (`displayTransactions`). */
@@ -92,16 +120,18 @@ export function RecentMovesPanel({ transactions, categories, onEdit, onDelete, o
   categories: DisplayCategory[];
   onEdit?: (transaction: DisplayTx) => void;
   onDelete?: (id: string) => boolean;
-  onSeeAll: () => void;
+  /** Recibe el filtro puesto: «Ver todos» con Ingresos marcado abre los ingresos. */
+  onSeeAll: (filter: RecentFilter) => void;
   onAdd: () => void;
   today?: string;
 }) {
   const [filter, setFilter] = useState<RecentFilter>("todos");
-  const rows = useMemo(() => recentMovements(transactions, filter, today), [transactions, filter, today]);
+  const pool = useMemo(() => recentPool(transactions, filter, today), [transactions, filter, today]);
+  const rows = pool.slice(0, 5);
   return (
     <DomainPanel className="cash-now-recent">
       <PanelHeading title="Últimos movimientos">
-        <button type="button" className="panel-link" onClick={onSeeAll}>Ver todos <IconOpen size={14} aria-hidden="true" /></button>
+        <button type="button" className="pill-button" onClick={() => onSeeAll(filter)}>Ver todos <IconOpen size={14} aria-hidden="true" /></button>
       </PanelHeading>
       <div className="panel-body">
         <div className="house-seg" role="group" aria-label="Filtrar movimientos">
@@ -109,7 +139,7 @@ export function RecentMovesPanel({ transactions, categories, onEdit, onDelete, o
             <button key={option.key} type="button" aria-pressed={filter === option.key} onClick={() => setFilter(option.key)}>{option.label}</button>
           ))}
         </div>
-        <TransactionList transactions={rows} categories={categories} onEdit={onEdit} onDelete={onDelete} showDate
+        <TransactionList transactions={rows} categories={categories} onEdit={onEdit} onDelete={onDelete} showDate byDay={false}
           emptyLabel={filter === "ingresos" ? "Aún no hay ingresos registrados" : filter === "gastos" ? "Aún no hay gastos registrados" : "Aún no hay movimientos"}
           emptyDetail="Lo que registres aparece aquí, y se puede corregir tocándolo."
           emptyAction={filter === "todos" ? onAdd : undefined} emptyActionLabel="Registrar un gasto" />

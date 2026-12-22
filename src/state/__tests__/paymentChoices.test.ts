@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frequentPaymentKeys, paymentChoices } from "../paymentChoices";
+import { frequentPaymentKeys, medioAlGuardar, paymentChoices } from "../paymentChoices";
 import type { Movement } from "../../data/model";
 
 const accounts = [
@@ -33,6 +33,23 @@ describe("la fila de la forma de pago", () => {
   it("las más usadas van primero y el resto guarda su orden", () => {
     const keys = paymentChoices({ type: "expense", accounts, cards, instruments, frequent: ["medio:yape", "card:v1", "acc:a3"] }).map((choice) => choice.key);
     expect(keys).toEqual(["medio:yape", "card:v1:PEN", "card:v1:USD", "acc:a3", "acc:a1", "acc:a2"]);
+  });
+});
+
+describe("dos botones iguales para la misma plata", () => {
+  it("si sólo hay Efectivo y viene elegido, guarda su medio aunque nadie lo toque", () => {
+    const [unica, ...otras] = paymentChoices({ type: "expense", accounts: [accounts[0]!], cards: [], instruments: [{ value: "cash", label: "Efectivo", accountId: "a1" }] });
+    expect(otras).toEqual([]);
+    expect(medioAlGuardar("", unica)).toBe("cash");
+    expect(medioAlGuardar("suelto", unica)).toBe("suelto");
+    expect(medioAlGuardar("", undefined)).toBe("");
+  });
+  it("el medio que se llama como su cuenta no se repite, y lo usado cuenta", () => {
+    const con = [...instruments, { value: "cash", label: "efectivo", accountId: "a1" }];
+    const keys = paymentChoices({ type: "expense", accounts, cards, instruments: con, frequent: ["medio:cash", "medio:yape"] }).map((choice) => choice.key);
+    expect(keys).toEqual(["acc:a1", "medio:yape", "acc:a2", "acc:a3", "card:v1:PEN", "card:v1:USD"]);
+    // Y elegirla guarda el medio: el gasto sigue contando como pagado en efectivo.
+    expect(paymentChoices({ type: "expense", accounts, cards, instruments: con })[0]).toMatchObject({ key: "acc:a1", instrumentId: "cash" });
   });
 });
 

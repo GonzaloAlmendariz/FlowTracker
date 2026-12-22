@@ -4,29 +4,38 @@
  * lista: así se revisa un ciclo fila por fila (J y K) sin abrir y cerrar
  * diálogos. En el teléfono nada de esto existe: la lista sigue como estaba. */
 
-import { useState } from "react";
-import { formatMoney } from "../data/money";
-import { dayMonthLabel } from "../data/format";
-import { categoriaDeLaFila, type DisplayCategory, type DisplayTx } from "../state/display";
+import { useMemo, useState } from "react";
+import { formatMoney, NO_FIGURE } from "../data/money";
+import { dayMonthLabel, sharePercentLabel } from "../data/format";
+import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
+import { movementShares, movementTotals, type MovementShare, type MovementTotals } from "../state/movementSearch";
+import { categoriaDeLaFila, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
 import { IconClose, IconDelete, IconEdit } from "../visual-kit/icons";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { VoucherDelMovimiento } from "./VoucherDelMovimiento";
 
 export type SortKey = "date" | "description" | "category" | "account" | "amount";
 
 const COLLATOR = new Intl.Collator("es-PE", { sensitivity: "base", numeric: true });
-const signed = (tx: DisplayTx) => (tx.type === "income" || tx.refund ? tx.amount : -tx.amount);
 
 /** Ordena sin tocar la lista original. El empate se rompe por fecha (lo más
  *  nuevo primero), para que un orden por categoría no baraje cada vez. */
 export function sortMovements(list: readonly DisplayTx[], key: SortKey, dir: 1 | -1, categories: readonly DisplayCategory[]): DisplayTx[] {
+  /* La lista ya viene de lo más nuevo a lo más viejo, con el orden dentro del
+     día resuelto (`displayTransactions`): por fecha se conserva o se voltea entera. */
+  if (key === "date") {
+    const newest = [...list].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    return dir === 1 ? newest.reverse() : newest;
+  }
   const names = new Map(categories.map((c) => [c.id, c.name]));
   const value = (tx: DisplayTx): string | number => {
     switch (key) {
-      case "date": return `${tx.date}T${tx.time ?? "00:00"}`;
       case "description": return tx.description;
       case "category": return tx.householdLabel ?? names.get(tx.categoryId) ?? tx.categoryName ?? "";
       case "account": return tx.paymentLabel ?? "";
-      case "amount": return signed(tx);
+      /* Por tamaño, no por signo: con el signo, «Monto» de mayor a menor abría
+         Gastos por el más chico (−3.01 es mayor que −1,350). */
+      case "amount": return tx.amount;
     }
   };
   return [...list].sort((a, b) => {
@@ -62,9 +71,84 @@ export function MovementsTableHead({ sort, onSort, selecting }: { sort: { key: S
   );
 }
 
+/** Cuántos son y cuánto suman, como cifras y no como una línea de letra chica:
+ *  es la respuesta a «¿cuánto llevo en taxis?». El lector de pantalla ya la oye
+ *  en el resumen del buscador. */
+export function MovementTally({ count, of, spent, earned, houseMinor = 0 }: {
+  count: number;
+  /** Con un filtro puesto: de cuántos salen. */
+  of?: number;
+  spent?: MovementTotals["spent"];
+  earned?: MovementTotals["earned"];
+  houseMinor?: number;
+}) {
+  const figures = (amounts: MovementTotals["spent"]) => amounts.length
+    ? amounts.map((amount) => <b key={amount.currency}>{formatMoney(amount.minor, amount.currency)}</b>) : <b>{NO_FIGURE}</b>;
+  return (
+    <div className={`movement-tally ${of != null ? "is-filtered" : ""}`.trim()} aria-hidden="true">
+      <div className="is-count"><span>{count === 1 ? "Movimiento" : "Movimientos"}</span><b>{count}</b>{of != null && <small>de {of}</small>}</div>
+      {spent && <div><span>Gastos</span>{figures(spent)}{houseMinor > 0 && <small>{formatMoney(houseMinor, "PEN")} para la casa</small>}</div>}
+      {earned && <div><span>Ingresos</span>{figures(earned)}</div>}
+    </div>
+  );
+}
+
+const SHARES_SHOWN = 6;
+
+/** Con nada elegido, el costado responde en qué se fue lo que está en la lista.
+ *  Cada fila filtra por su categoría; tocarla otra vez la quita. */
+function MovementBreakdown({ rows, currency, kind, categories, picked, onPick }: {
+  rows: MovementShare[];
+  currency: string;
+  kind: "expense" | "income";
+  categories: DisplayCategory[];
+  picked?: string;
+  onPick: (categoryId: string) => void;
+}) {
+  const total = rows.reduce((sum, row) => sum + row.minor, 0);
+  const lookOf = (id: string) => {
+    if (id === HOUSE_SPEND_CATEGORY_ID) return { name: "Para la casa", color: HOUSE_SPEND_COLOR };
+    const category = categories.find((item) => item.id === id);
+    return { name: category?.name ?? (kind === "income" ? "Sin fuente" : "Sin categoría"), color: category?.color ?? "var(--color-data-other)", known: Boolean(category) };
+  };
+  const shown = rows.length > SHARES_SHOWN ? rows.slice(0, SHARES_SHOWN - 1) : rows;
+  const rest = rows.slice(shown.length);
+  const restMinor = rest.reduce((sum, row) => sum + row.minor, 0);
+  const share = (minor: number) => sharePercentLabel((minor / total) * 100);
+  return (
+    <div className="movement-breakdown">
+      <h3>{kind === "income" ? "Ingresos por fuente" : "Gastos por categoría"}</h3>
+      <span className="movement-breakdown-bar" aria-hidden="true">
+        {shown.map((row) => <i key={row.id} style={{ flexGrow: row.minor, background: lookOf(row.id).color }} />)}
+        {rest.length > 0 && <i style={{ flexGrow: restMinor, background: "var(--color-data-other)" }} />}
+      </span>
+      <ul>
+        {shown.map((row) => {
+          const look = lookOf(row.id);
+          const inside = <><i style={{ background: look.color }} aria-hidden="true" /><span>{look.name}</span><b>{formatMoney(row.minor, currency)}</b><small>{share(row.minor)}</small></>;
+          return (
+            <li key={row.id}>
+              {look.known === false ? <span className="movement-breakdown-row">{inside}</span>
+                : <button type="button" className="movement-breakdown-row" aria-pressed={picked === row.id} aria-label={`${picked === row.id ? "Quitar el filtro" : "Ver sólo"} ${look.name}: ${formatMoney(row.minor, currency)}, ${share(row.minor)}`} onClick={() => onPick(row.id)}>{inside}</button>}
+            </li>
+          );
+        })}
+        {rest.length > 0 && <li><span className="movement-breakdown-row is-rest"><i style={{ background: "var(--color-data-other)" }} aria-hidden="true" /><span>Otras {rest.length}</span><b>{formatMoney(restMinor, currency)}</b><small>{share(restMinor)}</small></span></li>}
+      </ul>
+    </div>
+  );
+}
+
 /** El detalle al costado. Vacío, dice cómo se usa en vez de quedar en blanco. */
-export function MovementAside({ tx, categories, attached, onEdit, onDelete, onClose }: {
+export function MovementAside({ tx, visible = [], counts, kind = "expense", shared = false, pickedCategory, onPickCategory, categories, attached, onEdit, onDelete, onClose }: {
   tx?: DisplayTx;
+  /** Lo que muestra la lista: con nada elegido, se reparte por categoría. */
+  visible?: readonly DisplayTx[];
+  counts?: (categoryId: string) => boolean;
+  kind?: "expense" | "income";
+  shared?: boolean;
+  pickedCategory?: string;
+  onPickCategory?: (categoryId: string) => void;
   categories: DisplayCategory[];
   attached?: boolean;
   onEdit: (tx: DisplayTx) => void;
@@ -72,7 +156,16 @@ export function MovementAside({ tx, categories, attached, onEdit, onDelete, onCl
   onClose: () => void;
 }) {
   const [confirming, setConfirming] = useState<string>();
+  const totals = useMemo(() => movementTotals(visible, counts), [visible, counts]);
+  const currency = (kind === "income" ? totals.earned : totals.spent)[0]?.currency;
+  const shares = useMemo(() => (currency ? movementShares(visible, kind, currency, counts, shared) : []), [visible, kind, currency, counts, shared]);
   if (!tx) {
+    if (currency && shares.length && onPickCategory) return (
+      <aside className="movement-aside" aria-label={kind === "income" ? "Ingresos por fuente" : "Gastos por categoría"}>
+        <MovementBreakdown rows={shares} currency={currency} kind={kind} categories={categories} picked={pickedCategory} onPick={onPickCategory} />
+        <p className="movement-aside-hint"><kbd>J</kbd> <kbd>K</kbd> Anterior y siguiente · <kbd>E</kbd> Editar</p>
+      </aside>
+    );
     return (
       <aside className="movement-aside is-empty" aria-label="Detalle del movimiento">
         <p className="movement-aside-hint"><strong>Elige un movimiento</strong>Tócalo para ver su detalle aquí. Con <kbd>J</kbd> y <kbd>K</kbd> pasas al siguiente y al anterior; <kbd>E</kbd> lo edita.</p>
@@ -87,14 +180,13 @@ export function MovementAside({ tx, categories, attached, onEdit, onDelete, onCl
     [tx.type === "income" ? "Fuente" : "Categoría", household ? tx.householdLabel : tx.splits && tx.splits.length >= 2
       ? tx.splits.map((part) => `${categories.find((c) => c.id === part.categoryId)?.name ?? "Sin categoría"} ${formatMoney(part.amountMinor, tx.currency)}`).join(" · ")
       : category ? `${category.emoji ? `${category.emoji} ` : ""}${category.name}` : tx.categoryName],
-    [tx.type === "income" ? "Entró a" : tx.paymentMethod === "credit" ? "Tarjeta" : "Salió de", tx.paymentLabel],
+    [tx.paymentMethod === "credit" ? "Tarjeta" : tx.type === "income" || tx.refund ? "Entró a" : "Salió de", tx.paymentLabel],
     ["Medio", tx.mediumLabel && tx.mediumLabel !== tx.paymentLabel ? tx.mediumLabel : undefined],
     ["Tipo", tx.behavior ? (tx.behavior === "fixed" ? "Fijo" : "Variable") : undefined],
     ["Cuotas", (tx.installmentCount ?? 0) >= 2 ? `${tx.installmentCount} cuotas` : undefined],
     ["Por cobrar", tx.reimbursable ? (tx.owedBy ?? "Sí") : undefined],
     ["Etiquetas", tx.tags?.length ? tx.tags.map((tag) => `#${tag}`).join(" ") : undefined],
-    ["Nota", tx.note],
-    ["Voucher", attached ? "Guardado en este dispositivo" : undefined]
+    ["Nota", tx.note]
   ];
   return (
     <aside className="movement-aside" aria-label={`Detalle de ${tx.description}`}>
@@ -109,6 +201,7 @@ export function MovementAside({ tx, categories, attached, onEdit, onDelete, onCl
       <dl className="movement-aside-facts">
         {facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
+      {attached && <VoucherDelMovimiento key={tx.id} movementId={tx.id} />}
       {confirming === tx.id ? (
         <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${tx.description}`}
           title={household ? "¿Retirar este gasto de la casa?" : "¿Retirar este movimiento?"}
@@ -117,7 +210,8 @@ export function MovementAside({ tx, categories, attached, onEdit, onDelete, onCl
           onConfirm={() => { setConfirming(undefined); onDelete(tx.id); }} />
       ) : (
         <div className="movement-aside-actions">
-          {!household && <button type="button" className="button-primary" onClick={() => onEdit(tx)}><IconEdit size={15} aria-hidden="true" /> Editar</button>}
+          {/* Un adelanto a la casa también se edita (igual que en la lista del teléfono). */}
+          {(!household || tx.houseAdvance) && <button type="button" className="button-primary" onClick={() => onEdit(tx)}><IconEdit size={15} aria-hidden="true" /> Editar</button>}
           <button type="button" className="button-secondary" onClick={() => setConfirming(tx.id)}><IconDelete size={15} aria-hidden="true" /> {household ? "Retirar" : "Eliminar"}</button>
         </div>
       )}

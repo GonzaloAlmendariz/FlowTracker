@@ -1,0 +1,63 @@
+/* Pago mínimo (PR 56, 2026-12-22): el aviso al pagar menos que el mes, la hoja
+ * del costo del crédito y la de la línea. Sólo tokens; las hojas ya flotan
+ * sobre vidrio, así que adentro los bloques son superficies planas. */
+
+/* ---- Una cantidad y sus partes ---- */
+.partes { display: grid; gap: var(--space-3); }
+.partes-bar { display: flex; gap: calc(var(--space-1) / 2); height: var(--space-3); border-radius: var(--radius-round); overflow: hidden; }
+.partes-bar > span { flex: 1 1 0; min-width: var(--space-1); }
+.partes-list { margin: 0; display: grid; gap: var(--space-2); }
+.partes-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.partes-list dt { display: flex; align-items: center; gap: var(--space-2); color: var(--color-ink-muted); font-size: var(--text-note); }
+.partes-list dt > i { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-round); }
+.partes-list dd { margin: 0; font-size: var(--text-note); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-parte="capital"] { background: var(--data-serie, var(--color-ink-muted)); }
+[data-parte="cuotas"] { background: var(--cat-leisure, var(--color-ink-subtle)); }
+[data-parte="atraso"] { background: var(--cat-food, var(--color-line-strong)); }
+[data-parte="interes"] { background: var(--color-data-outflow); }
+
+/* ---- Pagar: qué pasa con lo que queda. Va dentro de .hoja-efecto ---- */
+.pay-outcome { display: grid; gap: var(--space-2); }
+.pay-outcome p, p.pay-outcome { margin: 0; }
+.pay-outcome .hoja-efecto-fila > strong { font-size: var(--text-note); white-space: nowrap; }
+.pay-outcome .is-cost > strong { color: var(--color-data-outflow-ink); }
+.pay-outcome.is-clear, .pay-outcome-alert { display: flex; align-items: center; gap: var(--space-2); font: var(--weight-regular, 400) var(--text-note)/1.4 var(--font-body); color: var(--color-ink-muted); }
+.pay-outcome svg { flex: none; }
+.pay-outcome.is-clear > svg { color: var(--color-data-income); }
+.pay-outcome-note { color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.45; text-wrap: pretty; }
+.pay-outcome-alert { color: var(--color-data-outflow-ink); font-weight: var(--weight-strong, 600); }
+
+/* ---- Costo del crédito: la lista ---- */
+.cost-list-note { margin: 0 0 var(--space-2); color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.45; text-wrap: pretty; }
+.cost-row .cost-interest { color: var(--color-data-outflow-ink); }
+
+/* ---- Costo del crédito: la hoja ---- */
+.credit-cost { gap: var(--space-3); }
+.credit-cost p { margin: 0; }
+.credit-cost-block, .credit-cost > .cost-figures { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-card); background: var(--hoja-superficie); box-shadow: var(--hoja-filo); }
+.credit-cost-lead { color: var(--color-ink-muted); font-size: var(--text-note); }
+.credit-cost-hero { margin-top: calc(var(--space-2) * -1) !important; font: 600 var(--text-display)/1.15 var(--font-display); letter-spacing: -.02em; color: var(--color-ink-primary); text-wrap: balance; }
+.credit-cost-hero.is-bad { color: var(--color-data-outflow-ink); }
+.credit-cost-figure { margin-top: calc(var(--space-2) * -1) !important; font: 600 var(--text-title)/1.2 var(--font-display); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.credit-cost-total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); font-size: var(--text-note); }
+.credit-cost-total strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.credit-cost-ask { font: 600 var(--text-section)/1.3 var(--font-display); }
+.credit-cost-note { color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.45; text-wrap: pretty; }
+.credit-cost > .cost-figures { gap: 0; padding-block: var(--space-1); }
+.credit-cost > .cost-figures > div:last-child { border-bottom: 0; }
+.credit-cost > .cost-figures dt { font-size: var(--text-note); }
+.credit-cost > .cost-figures dd { font-size: var(--text-note); }
+.credit-cost-disclaimer { padding-inline: var(--space-4); color: var(--color-ink-subtle); font-size: var(--text-foot); line-height: 1.45; }
+
+/* ---- La línea de la tarjeta: usa las piezas de .hoja-tarjeta ---- */
+.credit-form-hint { margin: 0; color: var(--color-ink-muted); font-size: var(--text-foot); line-height: 1.45; }
+.credit-form .input-affix.is-suffix b { left: auto; right: var(--space-3); }
+.credit-form .input-affix.is-suffix input { padding-left: var(--space-3); padding-right: var(--space-7); }
+.credit-form-preview { display: grid; gap: var(--space-3); }
+.credit-form-preview:empty { display: none; }
+.credit-form-preview > div { display: grid; gap: var(--space-2); }
+.credit-form-preview p { margin: 0; }
+.credit-form-badge { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: var(--space-4); }
+.credit-form-badge > :first-child { margin-bottom: var(--space-3); }
+/* Los dos campos de la línea, del mismo alto. */
+.credit-form .hoja-par :is(.select-button, .input-affix, .input-affix input):not(#x) { min-height: calc(var(--kit-touch-target) + var(--space-1)); }

@@ -27,7 +27,7 @@ import { TABLETA_VERTICAL, useCoincide } from "./lib/viewport";
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
-import { ErrorBoundary, ExportSheet, memberNames, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
+import { ErrorBoundary, ExportSheet, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
 const VidrioLab = lazy(() => import("./routes/VidrioLab").then((m) => ({ default: m.VidrioLab })));
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
@@ -60,6 +60,7 @@ import {
   accountOptions, fuentesDeIngresoFijo, instrumentOptions,
   buildMovementInput,
   cardOptions,
+  categoriasQueUsa,
   displayCategories,
   displayCategoryGroups,
   displayTransactions,
@@ -68,30 +69,36 @@ import {
   type MovementForm,
   
   householdOf,
+  notaPropia,
   installmentPlanOf,
   mesTrasCambioDeDia
 } from "./state/display";
 import { accountViews } from "./state/views";
 import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo, knownCashForecast } from "./data/selectors";
-import { formatMoney, parseMoneyToMinor } from "./data/money";
+import { formatMoney, montoEditable, parseMoneyToMinor } from "./data/money";
 import { DeviceNotices } from "./components/DeviceNotices";
+import { EnlaceDeAtajosVivo } from "./account/EnlaceDeAtajosVivo";
 import { LockGate } from "./components/PasskeyLock";
 import { markBackup } from "./lib/deviceSafety";
 import { PorResolver } from "./components/PorResolver";
 import { DebtPlanner } from "./components/DebtPlanner";
 import { MonthReport } from "./components/MonthReport";
+import type { MovementsFilter } from "./components/Movements";
 import { LecturasLink } from "./components/LecturasLink";
 import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
 import type { MovementDraft } from "./components/TransactionDialog";
-import { frequentPaymentKeys } from "./state/paymentChoices";
-import { categoryRuleFor, householdFunding, isHouseAdvanceLeg, overdueStatement, upcomingDues } from "./data/selectors";
+import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites } from "./state/paymentChoices";
+import { categoryRuleFor, householdFunding, isHouseAdvanceLeg, overdueInstallments, overdueStatement, upcomingDues } from "./data/selectors";
 import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
-import { paydayOutlook } from "./data/outlook";
+import { paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
-import { assignedTotal, groupAmount, groupPlan } from "./data/groupPlan";
-import { deviceOwnerId, openableProfiles } from "./data/ownership";
+import { groupAmount, groupPlan } from "./data/groupPlan";
+import { upcomingCycles } from "./data/upcomingCycles";
+import { deviceOwnerId, houseOf } from "./data/ownership";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
+import { mustChooseProfile } from "./data/startProfile";
+import { activeChoice, profileChoices } from "./state/profileChoices";
 import { dayMonthLabel } from "./data/format";
 import type { Installments, ManualFxRate, ProfileDocument } from "./data/model";
 import {
@@ -116,6 +123,7 @@ import {
   type RouteId
 } from "./navigation";
 import { AVISO_EVENT, peekAviso, publishAviso, takeAviso, takeInvitationToken } from "./account/session";
+import { useBuzonDeAtajos } from "./account/buzon";
 import { reminderItems, reminderMessage } from "./lib/dueReminder";
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture } from "./sync/personal/surfaces";
@@ -203,6 +211,8 @@ export default function App() {
   const [houseAdvanceId, setHouseAdvanceId] = useState<string | null>(null);
   const [dialogType, setDialogType] = useState<MovementType>("expense");
   const [dialogForHousehold, setDialogForHousehold] = useState(false);
+  /** El diálogo se abrió desde Por revisar para completar ese gasto. */
+  const [completando, setCompletando] = useState(false);
   const [editing, setEditing] = useState<DisplayTx | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   useEffect(() => {
@@ -216,9 +226,10 @@ export default function App() {
     window.addEventListener(AVISO_EVENT, alAviso);
     return () => window.removeEventListener(AVISO_EVENT, alAviso);
   }, []);
-  /* Quien llega por una invitación va directo a la casa: el selector de
-     perfiles en medio sólo le hacía elegir lo que ya eligió al aceptar. */
-  const [profileHubOpen, setProfileHubOpen] = useState(() => openableProfiles(snapshot.registry).length > 1 && !takeInvitationToken() && !peekAviso()?.enterProfile);
+  /* Se abre en el último perfil. El selector queda sólo para cuando el último ya
+     no se puede abrir (cambiar de perfil está en la foto); quien llega por una
+     invitación ya eligió, así que va directo a la casa. */
+  const [profileHubOpen, setProfileHubOpen] = useState(() => mustChooseProfile(snapshot.registry) && !takeInvitationToken() && !peekAviso()?.enterProfile);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [dialogDraft, setDialogDraft] = useState<MovementDraft | null>(null);
@@ -238,6 +249,7 @@ export default function App() {
     }
   }, []);
   const [expenseSearchRequest, setExpenseSearchRequest] = useState(0);
+  const [movementsFilter, setMovementsFilter] = useState<MovementsFilter & { id: number }>();
   const [labHash, setLabHash] = useState(() => window.location.hash); // dev-only #lab kit route
   const openMovementRef = useRef<(type?: MovementType) => void>(() => {});
 
@@ -251,8 +263,7 @@ export default function App() {
    *
    * Sólo categorías: ningún saldo ni cuenta ajena cruza, así que no abre nada
    * que ADR-0005 cierre. */
-  const sharedProfileForCategories = snapshot.registry.profiles.find((profile) =>
-    profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(snapshot.registry.activeProfileId))?.id;
+  const sharedProfileForCategories = houseOf(snapshot.registry, snapshot.registry.activeProfileId)?.id;
   /* El abono acordado a la casa entra a TU proyección de caja (Inicio ›
      Calendario): el acuerdo vive en el libro compartido, la plata sale del tuyo. */
   const householdCashEvents = useMemo(
@@ -278,20 +289,17 @@ export default function App() {
   const personalOutlookEvents = useMemo(() => [...householdCashEvents, ...usdOutflowsInSoles], [householdCashEvents, usdOutflowsInSoles]);
   const personalOutlook = useMemo(() => (personalActive ? paydayOutlook(doc, todayISO(), "PEN", personalOutlookEvents) : null), [personalActive, doc, personalOutlookEvents]);
   const personalCycle = useMemo(() => (personalOutlook ? personalCycleView(doc, personalOutlook) : null), [doc, personalOutlook]);
-  const upcomingCycles = useMemo<UpcomingCycleRow[]>(() => {
+  const cycleRows = useMemo<UpcomingCycleRow[]>(() => {
     if (!personalOutlook?.salary || !personalCycle) return [];
-    const fx = doc.preferences.manualFxRate?.rates.USD;
-    const fixedMinor = doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.cadence === "monthly")
-      .reduce((total, rule) => total + (rule.cardCurrency === "USD" ? (fx ? Math.round(rule.amountMinor * fx) : 0) : rule.amountMinor), 0);
-    const fixedItems = doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.cadence === "monthly")
-      .map((rule) => ({ label: rule.label, amountMinor: rule.cardCurrency === "USD" ? (fx ? Math.round(rule.amountMinor * fx) : 0) : rule.amountMinor, note: rule.cardCurrency === "USD" ? `US$ ${(rule.amountMinor / 100).toFixed(0)}` : undefined }));
     // Desde el ciclo en curso: seis ciclos, del que vives al que viene.
     const from = personalCycle.range.startDate;
-    const shares = sharedProfileForCategories ? store.householdShareByCycle(from, 6, "PEN") : [];
-    const startDay = doc.preferences.startDayOfMonth ?? 1;
-    const cycles = shares.length ? shares : Array.from({ length: 6 }, (_, index) => ({ cycle: financialMonthKeyOf(addMonths(from, index), startDay), shareMinor: 0, cuotasMinor: 0 }));
-    return cycles.map((entry) => ({ cycle: entry.cycle, salaryMinor: personalOutlook.salary!.amountMinor, houseMinor: entry.shareMinor, cuotasMinor: entry.cuotasMinor, fixedMinor, fixedItems }));
-  }, [doc, personalOutlook, personalCycle, sharedProfileForCategories]);
+    return upcomingCycles(doc, {
+      salaryRules: salaryRulesOf(doc, "PEN", todayISO()),
+      from, today: todayISO(),
+      shares: sharedProfileForCategories ? store.householdShareByCycle(from, 6, "PEN") : [],
+      groups: groupPlan(spendDoc, financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), "PEN")
+    });
+  }, [doc, spendDoc, personalOutlook, personalCycle, sharedProfileForCategories]);
   /* Avisos: con cada cambio del libro (y al encenderlos) se recalcula la agenda
      y se entrega lo que ya toca. Sólo en un libro personal: la casa no cobra
      sueldo ni tiene tarjetas propias. */
@@ -321,20 +329,15 @@ export default function App() {
     [sharedProfileForCategories, doc]
   );
   const categoryGroups = useMemo(() => displayCategoryGroups(doc), [doc]);
+  /* Las del diálogo: al corregir entran las que el movimiento ya usa aunque estén archivadas. */
+  const dialogCategories = useMemo(() => (editing ? displayCategories(doc, categoriasQueUsa(editing)) : categories), [doc, editing, categories]);
   const editingAccountId = editing?.accountId;
   const editingCardId = editing?.cardId;
   const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc, { accountId: editingAccountId }), [doc, editingAccountId]);
   const fixedIncomeSources = useMemo(() => fuentesDeIngresoFijo(doc), [doc]);
-  /* Las ocho categorías de gasto más usadas en los últimos 120 días, para el registro rápido. */
-  const frequentCategoryIds = useMemo(() => {
-    const since = addMonths(todayISO(), -4);
-    const counts = new Map<string, number>();
-    for (const movement of doc.movements) {
-      if (movement.deletedAt != null || movement.kind !== "expense" || movement.date < since || !movement.categoryId) continue;
-      counts.set(movement.categoryId, (counts.get(movement.categoryId) ?? 0) + 1);
-    }
-    return [...counts].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([id]) => id);
-  }, [doc.movements]);
+  /* Las categorías de gasto que más usas en los últimos cuatro meses, para el registro rápido. */
+  const frequentCategoryIds = useMemo(() => categoriasFrecuentes(doc.movements, addMonths(todayISO(), -4)), [doc.movements]);
+  const repetidos = useMemo(() => gastosQueRepites(doc, todayISO()), [doc]);
   /* Con qué pagas más y a qué cuenta te entra más, en los mismos 120 días: ordena la fila de la forma de pago. */
   const frequentPayments = useMemo(() => {
     const since = addMonths(todayISO(), -4);
@@ -380,10 +383,14 @@ export default function App() {
     const currency = doc.accounts.find((account) => !account.deletedAt)?.currency ?? "PEN";
     const overdueCards = doc.creditCards.filter((card) => card.deletedAt == null).flatMap((card) => {
       const vencido = overdueStatement(doc, card.id, today, currency);
-      return vencido ? [{ label: card.name, dueOn: vencido.dueOn, amountMinor: vencido.amountMinor }] : [];
+      return vencido ? [{ label: card.name, dueOn: vencido.dueOn, amountMinor: vencido.amountMinor, partlyPaid: vencido.partlyPaid }] : [];
+    });
+    const overdueLoans = (doc.loans ?? []).filter((loan) => loan.deletedAt == null && !loan.archived && loan.currency === currency).flatMap((loan) => {
+      const vencida = overdueInstallments(doc, loan.id, today);
+      return vencida ? [{ label: loan.name, dueOn: vencida.dueOn, amountMinor: vencida.amountMinor, kind: "prestamo" as const }] : [];
     });
     // Lo que la casa te DEVUELVE no vence: no es un pago que avisar.
-    const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents.filter((event) => event.kind !== "income"), today, days, overdueCards);
+    const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents.filter((event) => event.kind !== "income"), today, days, [...overdueCards, ...overdueLoans]);
     const message = reminderMessage(items, today, (minor) => formatMoney(minor, currency), dayMonthLabel);
     if (message) publishAviso({ message, tone: "info" });
   }, [doc, isLoading, householdCashEvents]);
@@ -475,6 +482,8 @@ export default function App() {
   useEffect(() => { document.documentElement.dataset.density = compact ? "compact" : "comfortable"; }, [compact]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    /* Para que la próxima apertura ya empiece en este tema (public/apertura.js). */
+    try { localStorage.setItem("flowtracker.tema", theme); } catch { /* sin almacenamiento */ }
     /* La franja de la barra de estado. Instalada en la pantalla de inicio, el
        sistema pinta esa franja con `theme-color`, que estaba escrito a mano en
        el HTML con el color claro: en tema oscuro quedaba una banda clara
@@ -571,6 +580,17 @@ export default function App() {
     }
   }, [route, snapshot.registry]);
 
+  /* La cabecera y las tarjetas terminan en la misma línea también donde la
+     barra de desplazamiento ocupa sitio (Windows, Mac con ratón). Se mide con
+     una caja de prueba para no depender de qué ruta está montada. */
+  useEffect(() => {
+    const prueba = document.createElement("div");
+    prueba.style.cssText = "position:absolute;visibility:hidden;width:100px;height:100px;overflow:auto;scrollbar-gutter:stable";
+    document.body.append(prueba);
+    document.documentElement.style.setProperty("--barra-ancho", `${prueba.offsetWidth - prueba.clientWidth}px`);
+    prueba.remove();
+  }, []);
+
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       window.scrollTo({ top: 0, left: 0, behavior: "auto" });
@@ -608,6 +628,7 @@ export default function App() {
   const openMovement = useCallback((type: MovementType = "expense") => {
     setToast(null);
     setEditing(null);
+    setCompletando(false);
     setDialogDraft(null);
     setDialogForHousehold(false);
     setDialogType(type);
@@ -630,7 +651,7 @@ export default function App() {
     return [...seen.values()].sort((a, b) => a.localeCompare(b, "es"));
   }, [doc]);
 
-  const recordHouseExpenseFromPersonal = useCallback((personalId: string) => {
+  const recordHouseExpenseFromPersonal = useCallback((personalId: string, draft: MovementDraft) => {
     setDialogOpen(false);
     setEditing(null);
     if (!store.switchProfile(personalId)) {
@@ -638,6 +659,9 @@ export default function App() {
       return;
     }
     window.requestAnimationFrame(() => {
+      /* Lo que ya se escribió va con la persona; y si no escribió nada, tampoco
+         reaparece el borrador de un registro anterior. */
+      setDialogDraft(draft);
       setDialogForHousehold(true);
       setDialogType("expense");
       setDialogOpen(true);
@@ -658,20 +682,31 @@ export default function App() {
     }
     if (transaction.type === "household") return;
     setToast(null);
+    setCompletando(false);
     setEditing(transaction);
     setDialogType(transaction.type);
     setDialogOpen(true);
   }, []);
+
+  /* «Completar» desde Por revisar: abrir el gasto, ponerle lo que falta y
+     guardarlo ES revisarlo. Pedía además volver a la lista y tocar «Listo». */
+  const completeMovement = useCallback((transaction: DisplayTx) => {
+    editMovement(transaction);
+    setCompletando(true);
+  }, [editMovement]);
 
   const closeMovement = useCallback(() => {
     setDialogOpen(false);
     setEditing(null);
   }, []);
 
-  const openProfileHub = useCallback(() => setProfileHubOpen(true), []);
-  const closeProfileHub = useCallback(() => {
-    setProfileHubOpen(false);
-    window.requestAnimationFrame(() => document.getElementById("profile-hub-trigger")?.focus());
+  const closeProfileHub = useCallback(() => setProfileHubOpen(false), []);
+  /* Cambiar de perfil desde la foto: lo nuevo entra con la misma animación que
+     un cambio de sección, y si no se puede abrir, se dice. */
+  const openProfile = useCallback((id: string) => {
+    let opened = false;
+    conTransicion(() => { flushSync(() => { opened = store.switchProfile(id); }); });
+    if (!opened) setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo abrir ese perfil.", tone: "error" });
   }, []);
 
   /* El «Deshacer» de un aviso deshace SU acción: guarda la marca de lo que
@@ -737,23 +772,25 @@ export default function App() {
       if (!advanced) return store.getSnapshot().notice?.message ?? "No se pudo guardar el gasto de la casa.";
       setDialogOpen(false);
       setEditing(null);
-      setToast({ message: `Gasto de ${household.name} guardado.` });
+      setToast({ message: `Gasto de ${household.name} guardado.`, action: deshacerAccion() });
       return null;
     }
-    const input = buildMovementInput(form, doc);
+    const input = buildMovementInput(form, doc, editing?.id);
     if ("error" in input) return input.error;
-    const ok = editing ? store.editMovement(editing.id, input) : store.addMovement(input);
+    const revisado = Boolean(editing && completando);
+    const ok = editing ? store.editMovement(editing.id, revisado && input.kind === "expense" ? { ...input, reviewedAt: Date.now() } : input) : store.addMovement(input);
     if (ok) {
       setDialogOpen(false);
       setEditing(null);
       setToast({ message: editing
-        ? "Movimiento actualizado."
-        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado.`,
+        ? revisado ? "Gasto completo y revisado." : "Movimiento actualizado."
+        /* Con otra fecha puede no salir en la lista que se está viendo: se dice. */
+        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.date === todayISO() ? "" : ` con fecha ${dayMonthLabel(form.date)}`}.`,
         action: deshacerAccion() });
       return null;
     }
     return store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
-  }, [doc, editing, deshacerAccion]);
+  }, [doc, editing, completando, deshacerAccion]);
 
   /* Deshacer es uno solo para toda la app: lo que el store guardó como último
      acto —un gasto guardado, una edición, varios recategorizados, una regla
@@ -846,10 +883,10 @@ export default function App() {
       return;
     }
     try {
-      const parsed = JSON.parse(await file.text()) as Parameters<typeof store.restoreEverything>[0];
-      const restored = store.restoreEverything(parsed);
+      const parsed = JSON.parse(await file.text()) as Parameters<typeof store.restoreFile>[0];
+      const restored = store.restoreFile(parsed);
       setToast(restored
-        ? { message: `Restaurados ${parsed.registry?.profiles?.length ?? 0} perfiles con sus enlaces.`, tone: "success" }
+        ? { message: restored.message, tone: restored.partial ? "info" : "success" }
         : { message: store.getSnapshot().notice?.message ?? "Ese archivo no es un respaldo completo.", tone: "error" });
     } catch {
       setToast({ message: "No se pudo leer el archivo.", tone: "error" });
@@ -857,10 +894,17 @@ export default function App() {
   }, []);
 
   const restoreBackup = useCallback((data: ProfileDocument) => {
-    const restored = store.replaceActive(data);
+    const restored = store.restoreActive(data);
     setToast({ message: restored ? `Respaldo restaurado: ${data.movements.filter((m) => m.deletedAt == null).length} movimientos.` : store.getSnapshot().notice?.message ?? "El respaldo no cumple las reglas de integridad.", tone: restored ? "success" : "error" });
     return restored;
   }, []);
+
+  /* Volver a un día anterior es un cambio más: el aviso trae su «Deshacer». */
+  const returnToDay = useCallback((data: ProfileDocument, message: string) => {
+    const restored = store.restoreActive(data);
+    if (restored) setToast({ message, action: deshacerAccion() });
+    return restored;
+  }, [deshacerAccion]);
 
   const totals = useMemo<Totals>(() => {
     const baseTransactions = visibleTransactions.filter((item) => item.currency === "PEN");
@@ -884,6 +928,11 @@ export default function App() {
     tabMemory.current[route] = id;
     setSubTab(id);
     window.location.hash = serializeNavigation(route, id);
+  };
+
+  const seeMovements = (filter: MovementsFilter) => {
+    setMovementsFilter((current) => ({ ...filter, id: (current?.id ?? 0) + 1 }));
+    navigate("movimientos", "todos");
   };
 
   const openSearch = () => {
@@ -912,7 +961,7 @@ export default function App() {
   const repeatLast = lastExpense ? {
     label: `${lastExpense.description} · ${formatMoney(Math.round(lastExpense.amount * 100), lastExpense.currency)}`,
     draft: {
-      type: "expense" as const, description: lastExpense.description, amount: String(lastExpense.amount), categoryId: lastExpense.splits?.length ? undefined : lastExpense.categoryId,
+      type: "expense" as const, description: notaPropia(lastExpense.note, lastExpense.categoryName) || undefined, amount: montoEditable(lastExpense.amount), categoryId: lastExpense.splits?.length ? undefined : lastExpense.categoryId,
       ...(lastExpense.paymentMethod === "credit" ? { cardId: lastExpense.cardId, cardCurrency: lastExpense.currency } : { accountId: lastExpense.accountId }),
       instrumentId: lastExpense.instrumentId, behavior: lastExpense.behavior
     }
@@ -959,6 +1008,12 @@ export default function App() {
      de #lab/data a la app sumaba un hook entre dos renders y React tiraba la
      pantalla entera («Rendered more hooks than during the previous render»). */
   const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0);
+  /* El buzón de Atajos (ADR-0012): lo que dejó un atajo del iPhone, en
+     Inicio. También es un hook: va antes de los `return` tempranos. */
+  const buzonDeAtajos = useBuzonDeAtajos(doc, activeProfile?.kind !== "shared");
+  /* Los gastos del iPhone se anotan en el perfil personal: desde la casa, Inicio
+     sólo avisa que esperan allá y lleva con un toque. */
+  const perfilPersonalId = snapshot.registry.profiles.find((profile) => profile.kind !== "shared")?.id;
 
   if (personalSyncState.role === "phone-capture" || labHash.startsWith("#captura")) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -986,12 +1041,6 @@ export default function App() {
     </MotionConfig>
   );
 
-  const activeProfileInitials = activeProfileName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0] ?? "")
-    .join("")
-    .toLocaleUpperCase("es-PE") || "P";
   const isSharedProfile = activeProfile?.kind === "shared";
   const visibleSectionTabs = (id: RouteId) => {
     const tabs = sectionTabs[id];
@@ -1010,15 +1059,18 @@ export default function App() {
     return personal.length > 1 ? personal : undefined;
   };
   const baseRouteTitle = isSharedProfile && route === "hogar" && subTab === "aportes"
-    ? { eyebrow: "APORTES", title: "Aportes", subtitle: "Lo que cada integrante puso en la cuenta común." }
+    ? { eyebrow: "APORTES", title: "Aportes", subtitle: "" }
     : (isSharedProfile && SHARED_ROUTE_TITLES[route]) || ROUTE_TITLES[route];
   const routeTitle = route === "cuentas" && subTab === "movimientos"
-    ? { ...baseRouteTitle, subtitle: isSharedProfile ? "Ingresos y salidas de la cuenta de la casa." : "Ingresos, salidas y transferencias entre tus cuentas." }
+    ? { ...baseRouteTitle, subtitle: isSharedProfile ? "" : "Ingresos, salidas y transferencias entre tus cuentas." }
     : baseRouteTitle;
 
   /* A dónde lleva cada acto de la casa: el plan vive en Plan › Plan del
      ciclo, los aportes y acuerdos en la ruta de la casa. */
   const householdNavigate = (next: string) => next === "plan" ? navigate("plan", "ciclo") : next === "categorias" ? navigate("categorias") : navigate("hogar", next);
+
+  const choices = profileChoices(snapshot.registry);
+  const openChoice = activeChoice(snapshot.registry, choices);
 
   if (profileHubOpen) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -1029,8 +1081,7 @@ export default function App() {
         /* Sin los perfiles ajenos: ni los remotos ni los de las otras personas
            de tu casa que viven en este aparato («me deja entrar a la cuenta
            personal de Rocco»). */
-        profiles={openableProfiles(snapshot.registry)}
-        activeProfileId={snapshot.registry.activeProfileId}
+        profiles={choices}
         onSelect={(profileId) => store.switchProfile(profileId)}
         onExit={closeProfileHub}
       />
@@ -1116,28 +1167,27 @@ export default function App() {
      cuenta común y lo que falta aportar este ciclo. */
   const houseFunding = isSharedProfile ? householdFunding(doc, monthKey, householdMembers.map((member) => member.id), drawerBase) : null;
   const drawerStats = isSharedProfile ? [
-    { value: formatMoney(liquidBalancesByCurrency(doc, todayISO())[drawerBase] ?? 0, drawerBase), label: "en la cuenta común" },
-    { value: houseFunding && houseFunding.missingMinor > 0 ? formatMoney(houseFunding.missingMinor, drawerBase) : "nada", label: "falta aportar" }
+    { value: formatMoney(liquidBalancesByCurrency(doc, todayISO())[drawerBase] ?? 0, drawerBase), label: "En la cuenta común" },
+    { value: houseFunding && houseFunding.missingMinor > 0 ? formatMoney(houseFunding.missingMinor, drawerBase) : "Nada", label: "Falta aportar" }
   ] : [
-    { value: formatMoney(drawerCash, drawerBase), label: "en cuentas" },
-    { value: formatMoney(drawerDebt, drawerBase), label: "debes" }
+    { value: formatMoney(drawerCash, drawerBase), label: "En cuentas" },
+    { value: formatMoney(drawerDebt, drawerBase), label: "Debes" }
   ];
   const drawerGroups: { title?: string; items: DrawerItem[] }[] = isSharedProfile
     ? [
       /* Con su dato debajo, como en el perfil personal: en la casa la lista
          salía desnuda y Categorías pasaba de largo (Gonzalo, 2026-09-26). */
       { title: "La casa", items: [
-        drawerRoute("cuentas", formatMoney(liquidBalancesByCurrency(doc, todayISO())[drawerBase] ?? 0, drawerBase), "resumen", "Cuenta común", IconBalance),
+        drawerRoute("cuentas", "Saldo y movimientos", "resumen", "Cuenta común", IconBalance),
         drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "grupo", "grupos")} · ${plural(liveCount(doc.categories), "categoría", "categorías")}`, undefined, "Categorías", IconFilter)
       ] },
       { title: "Tus datos", items: [exportItem, backupItem] }
     ]
     : [
       { title: "Tu dinero", items: [
-        drawerRoute("cuentas", `${plural(drawerAccounts.length, "cuenta", "cuentas")} · ${formatMoney(drawerCash, drawerBase)}`, "resumen", "Cuentas", IconBalance),
+        drawerRoute("cuentas", plural(drawerAccounts.length, "cuenta", "cuentas"), "resumen", "Cuentas", IconBalance),
         drawerRoute("cuentas", plural(liveCount(doc.paymentInstruments), "medio", "medios"), "medios", "Medios de pago", IconCard),
-        ...(ownHousehold ? [{ key: "casa", label: "Casa", detail: ownHousehold.name, icon: IconHousingCategory, onSelect: () => store.switchProfile(ownHousehold.id) }] : []),
-        drawerRoute("plan", liveCount(doc.savingsGoals) ? plural(liveCount(doc.savingsGoals), "meta", "metas") : "Aparta para algo", "metas", "Metas", IconWallet)
+        drawerRoute("plan", liveCount(doc.savingsGoals) ? plural(liveCount(doc.savingsGoals), "meta", "metas") : "Sin metas", "metas", "Metas", IconWallet)
       ] },
       { title: "Ordenar", items: [
         drawerRoute("analisis", "Tendencias y proyección", undefined, "Análisis", IconReports),
@@ -1162,9 +1212,6 @@ export default function App() {
   const contributionAccounts = dialogOpen && houseMemberPersonalId
     ? { [houseMemberPersonalId]: (() => { const book = store.documentOf(houseMemberPersonalId); return book ? accountOptions(book).filter((option) => option.currency === activeProfileCurrency) : []; })() }
     : undefined;
-  const drawerSpaces = openableProfiles(snapshot.registry)
-    .filter((profile) => profile.id === activeProfile?.id || profile.kind === "shared" || profile.id === deviceOwner)
-    .map((profile) => ({ id: profile.id, name: profile.kind === "shared" ? "Casa" : (profile.name.trim() || "Personal"), active: profile.id === activeProfile?.id }));
 
   return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -1175,26 +1222,25 @@ export default function App() {
         activeTab={subTab}
         collapsed={railEfectivo}
         homeHref={serializeNavigation(isSharedProfile ? SHARED_HOME : "overview", isSharedProfile ? undefined : "tarjetas")}
-        profileName={activeProfileName}
-        profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar}
+        profiles={choices}
+        profile={openChoice}
         onNavigate={navigate}
         onTabChange={navigateSectionTab}
         onToggle={toggleRail}
         onAdd={() => openMovement("expense")}
         onSearch={openSearch}
         onExport={() => setExportOpen(true)}
-        onOpenProfiles={openProfileHub}
+        onSwitchProfile={openProfile}
+        onManageProfiles={() => navigate("settings", "perfiles")}
       />
 
-      <DesktopAccessibilityToolbar faces={householdMembers} profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} onOpenMenu={() => setDrawerOpen(true)} />
+      <DesktopAccessibilityToolbar profile={openChoice} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenMenu={() => setDrawerOpen(true)} />
       <MobileTabBar items={touchItems} />
       {/* El «+» abre en lo que la pantalla pide: en Aportes de la casa, un
           aporte; en el resto, un gasto (el diálogo deja cambiar). */}
       {!dialogOpen && <FloatingAdd onAdd={() => openMovement(isSharedProfile && route === "hogar" && subTab === "aportes" ? "income" : "expense")} />}
-      <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} profileName={activeProfileName} profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar}
-        spaces={drawerSpaces} onSwitchSpace={(id) => store.switchProfile(id)} onManageSpaces={openProfileHub}
-        groups={drawerGroups} stats={drawerStats} theme={{ value: theme, onChange: setTheme }} footer={[drawerRoute("settings")]}
-        people={householdMembers.length > 0 ? { names: memberNames(householdMembers), faces: [...householdMembers].sort((a, b) => Number(Boolean(b.you)) - Number(Boolean(a.you))) } : undefined} />
+      <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} profile={openChoice} profiles={choices} onSwitchProfile={openProfile} onManageProfiles={() => navigate("settings", "perfiles")}
+        groups={drawerGroups} stats={drawerStats} theme={{ value: theme, onChange: setTheme }} footer={[drawerRoute("settings")]} />
 
       <main className="main-content" id="main-content">
         {VISTA_PREVIA && (
@@ -1211,6 +1257,7 @@ export default function App() {
             action={{ label: "Cerrar", onAction: () => store.clearNotice() }}
           >{snapshot.notice.message}</StatusBanner>
         )}
+        {activeProfile?.detachedAt != null && <StatusBanner tone="info" action={{ label: "Ver opciones", onAction: () => navigate("settings", "perfiles") }}>Ya no formas parte de {activeProfileName}. Puedes mirar lo anotado hasta que saliste, pero no cambiarlo.</StatusBanner>}
         {queryState === "offline" && <StatusBanner tone="info" icon={IconOffline}>Sin conexión. Estás viendo los datos guardados en este navegador.</StatusBanner>}
         {queryState === "error" && <StatusBanner tone="error" action={{ label: "Reintentar", onAction: recoverFromFixtureError }}>No pudimos actualizar una fuente. Tus datos guardados siguen disponibles.</StatusBanner>}
         <PageIntro {...routeTitle} monthScoped={isMonthScoped(route, subTab)} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={doc.preferences.startDayOfMonth ?? 1} />
@@ -1233,18 +1280,28 @@ export default function App() {
               /* «La casa me devolvió» se anota desde TU perfil: sólo tu libro sabe
                  a qué cuenta entró. */
               onReturned={houseMemberPersonalId ? () => { if (store.switchProfile(houseMemberPersonalId)) navigate("cuentas", "resumen"); } : undefined} />}
+            {route === "overview" && <EnlaceDeAtajosVivo onRevisar={() => navigate("settings", "cuenta")} />}
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
-            {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
+            {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
               resolver={<PorResolver doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })}
                 revisar={{
                   categories,
                   household: ownHousehold && sharedProfileForCategories && householdCategoryOptions ? { id: ownHousehold.id, name: ownHousehold.name, categories: householdCategoryOptions } : undefined,
-                  onEdit: (movementId) => { const tx = transactions.find((candidate) => candidate.id === movementId); if (tx) editMovement(tx); },
+                  onEdit: (movementId) => { const tx = transactions.find((candidate) => candidate.id === movementId); if (tx) completeMovement(tx); },
+                  onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
+                }}
+                atajosEnOtroPerfil={isSharedProfile && buzonDeAtajos.items.length > 0 && perfilPersonalId ? {
+                  cantidad: buzonDeAtajos.items.length,
+                  onIr: () => { if (!store.switchProfile(perfilPersonalId)) setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo abrir tu perfil personal.", tone: "error" }); }
+                } : undefined}
+                atajos={isSharedProfile ? undefined : {
+                  estado: buzonDeAtajos,
+                  categories,
                   onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
                 }} />}
               transactions={queryState === "empty" ? [] : transactions} onEdit={editMovement} onDelete={deleteMovement}
-              renderTask={(scopeKey) => <Home lens="gasto" scopeKey={scopeKey} hideRecent={scopeKey === "all"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
-            {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0}
+              renderTask={(scopeKey) => <Home lens="gasto" shared={isSharedProfile} scopeKey={scopeKey} hideRecent={scopeKey === "all"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onSeeMovements={seeMovements} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
+            {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
             {route === "plan" && isSharedProfile && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />
@@ -1256,11 +1313,11 @@ export default function App() {
                   <RecurrencesView doc={doc} type="income" onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                 </div>
               ) : subTab === "metas" ? <><SavingsView doc={doc} shared={householdMembers.length > 0} /><LecturasLink to="metas" onNavigate={navigate} /></>
-                : subTab === "proximos" ? <><PlanUpcoming rows={upcomingCycles} currency="PEN" startDay={startDayOfMonth} assignedMinor={assignedTotal(groupPlan(spendDoc, monthKey, "PEN"))} />
+                : subTab === "proximos" ? <><PlanUpcoming rows={cycleRows} currency="PEN" startDay={startDayOfMonth} doc={doc} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                   {/* El Calendario de Inicio vive aquí desde el 2026-12-12: «qué viene» es una sola pregunta. */}
                   <Overview tab="calendario" calendarEvents={isSharedProfile ? undefined : householdCashEvents.map((event) => ({ date: event.date, label: event.label, kind: "casa" as const, amountMinor: event.amountMinor }))} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />
                   <LecturasLink to="fechas" onNavigate={navigate} /></>
-                : <><PlanCycle doc={spendDoc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} /><LecturasLink to="presupuesto" onNavigate={navigate} /></>
+                : <><PlanCycle doc={spendDoc} book={doc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} onManageGroups={() => navigate("categorias")} onNotify={(message) => setToast({ message, action: deshacerAccion() })} /><LecturasLink to="presupuesto" onNavigate={navigate} /></>
             )}
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold}
               houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <LecturasLink to="patrimonio" onNavigate={navigate} />}</>}
@@ -1288,7 +1345,7 @@ export default function App() {
                 <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
               </div>
             )}
-            {route === "settings" && <SettingsView tab={subTab} document={doc} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} houseMemberIds={isSharedProfile ? householdMembers.map((member) => member.id) : undefined} />}
+            {route === "settings" && <SettingsView tab={subTab} document={doc} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReturnToDay={returnToDay} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} houseMemberIds={isSharedProfile ? householdMembers.map((member) => member.id) : undefined} />}
             </ErrorBoundary>
           </fx.div>
         )}
@@ -1300,7 +1357,7 @@ export default function App() {
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
       <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <TransactionDialog open={dialogOpen} groupPulse={groupPulse} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} usdRate={doc.preferences.manualFxRate?.rates.USD} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: () => recordHouseExpenseFromPersonal(houseMemberPersonalId) } : undefined} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
+      <TransactionDialog open={dialogOpen} groupPulse={groupPulse} repeated={repetidos} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} usdRate={doc.preferences.manualFxRate?.rates.USD} categories={dialogCategories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: (draft) => recordHouseExpenseFromPersonal(houseMemberPersonalId, draft) } : undefined} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
         profileId={doc.profileId}
         onAttachPending={(files) => {
           /* El movimiento recién guardado es el primero del libro (`addMovement`
@@ -1355,7 +1412,7 @@ export default function App() {
       <ToastNotice
         message={toast?.message ?? ""}
         tone={toast?.tone}
-        action={toast?.action ? { label: toast.action.label, onAction: () => { toast.action?.run(); setToast(null); } } : undefined}
+        action={toast?.action ? { label: toast.action.label, onAction: () => { toast.action?.run(); } } : undefined}
         onDismiss={() => setToast(null)}
       />
       </div>

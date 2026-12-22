@@ -51,33 +51,33 @@ record("collapsed-rail-accessible-names",
   { links: collapsedRailNames, add: { label: await collapsedAdd.getAttribute("aria-label"), title: await collapsedAdd.getAttribute("title") } });
 await page.getByRole("button", { name: "Expandir el menú" }).click();
 
-const profileEntryEvidence = await page.locator(".sidebar-profile-switcher, .profile-avatar-button").evaluateAll((buttons) => buttons.map((button) => ({
+const profileEntryEvidence = await page.locator(".riel-perfil, .profile-avatar-button").evaluateAll((buttons) => buttons.map((button) => ({
   label: button.getAttribute("aria-label"),
   profileImageLabel: button.querySelector('[role="img"]')?.getAttribute("aria-label") ?? null
 })));
 // El avatar abre el cajón (decisión decision-drawer-and-floating-add-2026-09-22):
 // una entrada cambia de espacio, la otra abre el menú; las dos nombran el activo.
 record("profile-entry-semantics", profileEntryEvidence.length === 2
-  && profileEntryEvidence.some(({ label }) => label?.startsWith("Cambiar espacio financiero. Activo:"))
-  && profileEntryEvidence.some(({ label }) => label?.startsWith("Abrir menú. Espacio activo:"))
+  && profileEntryEvidence.some(({ label }) => label?.startsWith("Cambiar de perfil. Abierto:"))
+  && profileEntryEvidence.some(({ label }) => label?.startsWith("Abrir menú. Perfil abierto:"))
   && profileEntryEvidence.every(({ profileImageLabel }) => profileImageLabel?.startsWith("Perfil local ")), profileEntryEvidence);
 
 const profileHubTrigger = page.locator("#profile-hub-trigger");
 await profileHubTrigger.click();
-await page.getByRole("heading", { name: "Selecciona un perfil" }).waitFor();
-const activeProfileChoice = page.locator('.profile-hub-account[aria-current="true"]');
-await page.waitForFunction(() => document.activeElement?.matches('.profile-hub-account[aria-current="true"]'));
-record("profile-hub-initial-focus", await activeProfileChoice.evaluate((node) => node === document.activeElement), "The active local space receives focus when the hub opens.");
-record("profile-hub-selection-only", await page.locator(".profile-hub form").count() === 0 && await page.getByRole("button", { name: /Crear/ }).count() === 0, "The entry hub exposes only profile choices; creation belongs to Settings.");
+const activeProfileChoice = page.locator('.perfil-menu .perfil-fila[aria-current="true"]');
+await activeProfileChoice.waitFor();
+await page.waitForFunction(() => document.activeElement?.matches('.perfil-menu .perfil-fila[aria-current="true"]'));
+record("profile-hub-initial-focus", await activeProfileChoice.evaluate((node) => node === document.activeElement), "The active local space receives focus when the profile menu opens.");
+record("profile-hub-selection-only", await page.locator(".perfil-menu form").count() === 0 && await page.getByRole("button", { name: /Crear/ }).count() === 0, "The profile menu exposes only profile choices; creation belongs to Settings.");
 await page.keyboard.press("Escape");
-await page.waitForFunction(() => !document.querySelector(".profile-hub"));
+await page.waitForFunction(() => !document.querySelector(".perfil-menu"));
 // Waiting for the hub to vanish is not waiting for focus to come back: the app restores
 // it on the next frame, so checking right here is a coin flip and this assertion failed
 // about half the time. Opening already waits for focus (above); closing has to as well.
 // A real regression still fails loudly — the wait times out instead of passing by luck.
 const focusReturned = await page.waitForFunction(() => document.activeElement?.id === "profile-hub-trigger", null, { timeout: 2_000 })
   .then(() => true, () => false);
-record("profile-hub-focus-return", focusReturned && await profileHubTrigger.evaluate((node) => node === document.activeElement), "Escape closes the hub and returns focus to its rail trigger.");
+record("profile-hub-focus-return", focusReturned && await profileHubTrigger.evaluate((node) => node === document.activeElement), "Escape closes the menu and returns focus to its rail trigger.");
 // Inicio ya no lista movimientos: la lista vive en Movimientos. Se mira en otra
 // pestaña del mismo contexto para no mover la página principal.
 const emojiProbe = await context.newPage();
@@ -440,7 +440,7 @@ const guardarHoja = () => page.getByRole("dialog").last().getByRole("button", { 
 // El panel lateral vive montado como `role="dialog"` bajo aria-hidden: no cuenta.
 const sinHojas = () => page.waitForFunction(() => [...document.querySelectorAll('[role="dialog"]')].every((node) => node.closest('[aria-hidden="true"]')), null, { timeout: 4000 }).catch(() => {});
 const cerrarHoja = async () => { await page.keyboard.press("Escape"); await sinHojas(); };
-await page.getByRole("button", { name: "+ Nuevo grupo" }).click();
+await page.getByRole("button", { name: "Nuevo grupo" }).click();
 await guardarHoja();
 await recordInvalidFocus("group-create-validation", page.getByPlaceholder("Ej. Disfrutar"), "Escribe un nombre para el grupo");
 await cerrarHoja();
@@ -461,7 +461,7 @@ await guardarHoja();
 await recordInvalidFocus("category-edit-validation", categoryEditName, "Escribe un nombre para la categoría");
 await cerrarHoja();
 // Un grupo nuevo, vacío, para probar el retiro sin tocar los de la demo.
-await page.getByRole("button", { name: "+ Nuevo grupo" }).click();
+await page.getByRole("button", { name: "Nuevo grupo" }).click();
 await page.getByPlaceholder("Ej. Disfrutar").fill("Grupo temporal QA");
 await guardarHoja();
 await sinHojas();
@@ -821,7 +821,7 @@ const mobileRouteOrigin = await mobilePage.evaluate(() => ({
 }));
 record("desktop-route-origin", mobileRouteOrigin.scrollY === 0 && mobileRouteOrigin.routeScrollTop === 0 && mobileRouteOrigin.introTop >= mobileRouteOrigin.topbarBottom, mobileRouteOrigin);
 await mobilePage.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
-await mobilePage.getByRole("button", { name: "+ Nuevo grupo" }).click();
+await mobilePage.getByRole("button", { name: "Nuevo grupo" }).click();
 const emojiTrigger = mobilePage.getByRole("button", { name: "Elegir emoji" });
 await emojiTrigger.click();
 await mobilePage.waitForFunction(() => document.activeElement?.classList.contains("emoji-cell"));

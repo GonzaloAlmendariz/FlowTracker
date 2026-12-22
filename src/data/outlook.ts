@@ -6,10 +6,10 @@
  * (fijos, tarjetas, cuotas, el abono a la casa). El gasto del día a día NO se
  * inventa dentro de la cifra: se muestra aparte, como ritmo habitual medido en
  * tu propio libro, para compararlo con lo que queda libre por día. */
-import { addDays, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange } from "./dates";
+import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import type { ExpenseMovement, Movement, ProfileDocument, RecurringRule } from "./model";
-import { confirmedRecurrenceDates, isLive, knownCashForecast, movementCurrency, statementCloseOf, type KnownCashEvent } from "./selectors";
+import { cardCloseOf, confirmedRecurrenceDates, isLive, isUndatedRule, knownCashForecast, movementCurrency, type KnownCashEvent } from "./selectors";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 
 /** Hasta dónde se busca el sueldo y su ciclo: dos meses y algo cubren un sueldo
@@ -70,13 +70,19 @@ const monthlyEquivalent = (rule: RecurringRule): number =>
   rule.cadence === "weekly" ? (rule.amountMinor * 52) / 12 : rule.cadence === "yearly" ? rule.amountMinor / 12 : rule.amountMinor;
 
 /** El sueldo es el ingreso fijo más grande que se repite (mensual o semanal) y
- *  llega a una cuenta de esta moneda. Uno solo: es el que marca el ritmo. */
-const salaryRuleOf = (doc: ProfileDocument, currency: string): RecurringRule | undefined =>
+ *  llega a una cuenta de esta moneda. Uno solo: es el que marca el ritmo.
+ *
+ *  Sólo uno VIGENTE: el sueldo del trabajo anterior, con su fecha de fin y un
+ *  monto mayor, tapaba al de ahora y la app se quedaba sin próximo sueldo. Y
+ *  sólo uno con día: «durante el mes» no dice cuándo llega, la proyección no lo
+ *  suma, y tomarlo de sueldo abría un ciclo con S/ 0 de ingreso. */
+export const salaryRulesOf = (doc: ProfileDocument, currency: string, today: string): RecurringRule[] =>
   doc.recurringRules
     .filter(isLive)
-    .filter((rule) => rule.type === "income" && rule.cadence !== "yearly" && rule.amountMinor > 0)
+    .filter((rule) => rule.type === "income" && rule.cadence !== "yearly" && rule.amountMinor > 0 && !isUndatedRule(rule))
+    .filter((rule) => rule.endDate == null || recurringOccurrenceDates(rule, rule.endDate).some((date) => compareISO(date, addDays(today, -LATE_SALARY_DAYS)) >= 0))
     .filter((rule) => doc.accounts.find((account) => account.id === rule.accountId)?.currency === currency)
-    .sort((a, b) => monthlyEquivalent(b) - monthlyEquivalent(a))[0];
+    .sort((a, b) => monthlyEquivalent(b) - monthlyEquivalent(a));
 
 /** Ritmo habitual: lo gastado con débito o efectivo que NO es fijo, por día, en
  *  los últimos 90 días (o desde el primer movimiento, si hay menos). */
@@ -146,14 +152,20 @@ export const paydayOutlook = (
 ): PaydayOutlook => {
   const habitual = habitualDailySpend(doc, today, currency);
   const base = { currency, today, habitualPerDayMinor: habitual.perDayMinor, habitualBasisDays: habitual.basisDays };
-  const rule = salaryRuleOf(doc, currency);
   const horizonEnd = addDays(today, MAX_HORIZON_DAYS);
 
   /* Las fechas anteriores entran a la búsqueda para que cada cobro pasado se
-     empareje con SU fecha y no con la que está pendiente. */
-  const dates = rule ? recurringOccurrenceDates(rule, horizonEnd).filter((date) => compareISO(date, addDays(today, -LATE_SALARY_DAYS - 62)) >= 0) : [];
-  const confirmed = rule ? confirmedRecurrenceDates(doc, rule, dates) : new Set<string>();
-  const dueOn = dates.find((date) => !confirmed.has(date) && compareISO(date, addDays(today, -LATE_SALARY_DAYS)) >= 0);
+     empareje con SU fecha y no con la que está pendiente. El primero al que le
+     queda una fecha: si el último del contrato viejo ya llegó, manda el nuevo. */
+  let rule: RecurringRule | undefined;
+  let dates: string[] = [];
+  let dueOn: string | undefined;
+  for (const candidate of salaryRulesOf(doc, currency, today)) {
+    const own = recurringOccurrenceDates(candidate, horizonEnd).filter((date) => compareISO(date, addDays(today, -LATE_SALARY_DAYS - 62)) >= 0);
+    const confirmed = confirmedRecurrenceDates(doc, candidate, own);
+    const next = own.find((date) => !confirmed.has(date) && compareISO(date, addDays(today, -LATE_SALARY_DAYS)) >= 0);
+    if (next) { rule = candidate; dates = own; dueOn = next; break; }
+  }
 
   // Sin sueldo declarado (o sin próxima fecha): hasta el fin del ciclo.
   if (!rule || !dueOn) {
@@ -164,7 +176,9 @@ export const paydayOutlook = (
   }
   const payday = compareISO(dueOn, today) > 0 ? dueOn : today;
   const following = dates.find((date) => compareISO(date, dueOn) > 0);
-  const cycleEnd = following ? addDays(following, -1) : horizonEnd;
+  /* El último sueldo de un contrato no tiene siguiente: su ciclo dura lo que
+     duraría, no los 75 días de la búsqueda. */
+  const cycleEnd = addDays(following ?? (rule.cadence === "weekly" ? addDays(dueOn, 7) : addMonths(dueOn, 1)), -1);
   const forecast = knownCashForecast(doc, today, daysBetween(today, cycleEnd), currency, extraEvents);
   const salary: OutlookSalary = { ruleId: rule.id, label: rule.label, amountMinor: rule.amountMinor, dueOn, overdue: compareISO(dueOn, today) < 0 };
 
@@ -231,7 +245,7 @@ export const whatIfOutlook = (
       paymentMethod: "credit",
       cardId: id,
       cardCurrency: currency,
-      installments: count > 1 ? { count, startMonth: statementCloseOf(purchase.date, card.closingDay).slice(0, 7) } : undefined
+      installments: count > 1 ? { count, startMonth: cardCloseOf(card, purchase.date).slice(0, 7) } : undefined
     } as Movement, ...movements];
   }
   const outlook = paydayOutlook({ ...doc, movements }, today, currency, extra);

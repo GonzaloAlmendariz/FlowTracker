@@ -1,0 +1,28 @@
+/* Cómo poner la app en la pantalla de inicio del iPhone, antes de crear la
+ * cuenta: instalada después, había que entrar otra vez. Los pasos sirven para
+ * las dos barras de Safari, la que trae el botón Compartir y la de los tres
+ * puntos. Cada paso enseña el ícono que hay que buscar. */
+import { Share, SquarePlus } from "../vendor/lucide-react";
+
+export function InstallSteps({ email, onUseHere }: {
+  /** El correo de la invitación, si se llegó por una: con él espera en la app. */
+  email?: string | null;
+  onUseHere: () => void;
+}) {
+  return (
+    <div className="acceso-instalar">
+      <ol>
+        <li><span className="acceso-paso" aria-hidden="true"><Share size={20} strokeWidth={1.8} /></span>
+          <p>Toca <b>Compartir</b><small>O los tres puntos junto a la dirección.</small></p></li>
+        <li><span className="acceso-paso" aria-hidden="true"><SquarePlus size={20} strokeWidth={1.8} /></span>
+          <p>Elige <b>Agregar a pantalla de inicio</b></p></li>
+        <li><img className="acceso-paso" src="/icons/apple-touch-icon.png" alt="" width={40} height={40} />
+          <p>Toca <b>Agregar</b> y abre la app
+            {email && <small>Entra con <strong>{email}</strong></small>}</p></li>
+      </ol>
+      <div className="acceso-otras">
+        <button type="button" className="button-secondary" onClick={onUseHere}>Seguir en Safari</button>
+      </div>
+    </div>
+  );
+}

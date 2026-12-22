@@ -66,6 +66,14 @@ export interface Versioned {
   id: string;
   updatedAt: number;
   deletedAt?: number;
+  /** Cuándo se editó cada campo, para que dos personas que tocan campos
+   *  distintos del mismo registro no se pisen (`sync/camposMarcados.ts`). Lo
+   *  pone el store al guardar; nadie más lo escribe a mano. */
+  fieldUpdatedAt?: Record<string, number>;
+  /** Los `createdAt` de las copias que se juntaron en este registro, si dos
+   *  aparatos lo anotaron por su cuenta con el mismo id. Dice a cuáles alcanza
+   *  un borrado (`src/sync/camposMarcados.ts`). */
+  bornAt?: number[];
 }
 
 // ---- ledger references ---------------------------------------------------------
@@ -263,6 +271,9 @@ export interface ExpenseMovement extends MovementBase {
    *  the payer's own outflow, but not their own consumption, so the personal analysis
    *  can net it out without guessing. Never written into a shared document. */
   advanceFor?: string;
+  /** Sólo en la casa: gastos con los que se parecía y alguien dijo que son otros.
+   *  Viaja con el libro, así que la pregunta se contesta una vez entre los dos. */
+  distinctFrom?: string[];
 }
 
 export interface TransferMovement extends MovementBase {
@@ -271,6 +282,15 @@ export interface TransferMovement extends MovementBase {
   to: LedgerRef;
   amountToMinor?: Minor; // cross-currency: amount received on the `to` side (manual)
   goalId?: string; // funding a backed goal
+  /** Pago de tarjeta que pasa de lo que se debía: qué hace el banco con lo de
+   *  más. Sin el campo se aplica la regla de la SBS (quita cuotas del final si
+   *  pasa de dos); `next` cuando la persona le pidió al banco dejarlo a favor
+   *  de los próximos estados. Opcional y sin migración. */
+  excessTo?: "next";
+  /** Sólo en un abono a la casa: el ciclo (`YYYY-MM`) al que corresponde, cuando
+   *  no es el de su fecha. Quien deposita el 24 lo del ciclo que abre el 25 está
+   *  poniendo su parte del que viene, no el doble de la que ya puso. */
+  houseCycle?: string;
 }
 
 export type Movement = IncomeMovement | ExpenseMovement | TransferMovement;
@@ -312,6 +332,10 @@ export interface AccountCheckpoint {
   gapSettledAt?: number;
 }
 
+/** Deuda que ya estaba vencida al registrarla: desde qué fecha de pago y cuánto.
+ *  Es parte de la deuda declarada, no se suma a ella. */
+export interface OpeningOverdue { dueOn: string; minorByCurrency: Record<string, Minor> }
+
 export interface CardCheckpoint {
   id: string;
   date: string;
@@ -323,6 +347,7 @@ export interface CardCheckpoint {
    *  este mes»). El resto se reparte entre el estado abierto y las cuotas que
    *  la app ya conoce. */
   statementMinorByCurrency?: Record<string, Minor>;
+  overdue?: OpeningOverdue;
   /** Ver `AccountCheckpoint.gapSettledAt`. */
   gapSettledAt?: number;
 }
@@ -345,6 +370,32 @@ export interface Account extends Versioned {
   checkpoints?: AccountCheckpoint[];
 }
 
+/** Los días de cierre y pago que valieron ANTES. El banco los cambia, y sin
+ *  esto el día nuevo movía de estado las compras de meses ya pagados. */
+export interface PastCardCycle {
+  /** Último mes de estado de cuenta (YYYY-MM) en que valieron. */
+  until: string;
+  closingDay: number;
+  dueDay: number;
+}
+
+/** Lo que dice el estado de cuenta del banco, anotado por la persona (dic. 2026).
+ *
+ *  La app no puede saber los intereses, comisiones ni el pago mínimo: los pone
+ *  el banco. Con esto deja de suponerlos. Uno por mes de cierre. */
+export interface CardStatementRecord {
+  id: string;
+  /** El cierre, según los días de la tarjeta. Se busca por su mes. */
+  closeOn: string;
+  at: number;
+  /** Último día de pago impreso, si no es el de siempre (feriados). */
+  dueOn?: string;
+  totalMinorByCurrency: Record<string, Minor>;
+  minimumMinorByCurrency?: Record<string, Minor>;
+  /** Los gastos que creó la diferencia con lo que calculaba la app. */
+  differenceIds?: string[];
+}
+
 export interface CreditCard extends Versioned {
   name: string;
   issuerName?: string;
@@ -360,9 +411,14 @@ export interface CreditCard extends Versioned {
   creditLimitsMinor?: Record<string, Minor>; // deprecated v3.0 shape; retained only for import compatibility
   closingDay: number; // statement close day (1..31)
   dueDay: number; // payment due day (1..31)
+  /** Días anteriores, si el banco los cambió. Opcional y sin migración. */
+  pastCycles?: PastCardCycle[];
+  /** Estados de cuenta anotados. Opcional y sin migración. */
+  statements?: CardStatementRecord[];
   openingDebtMinor: Minor; // >= 0
   openingDebtMinorByCurrency?: Record<string, Minor>;
   openingAsOf: string;
+  openingOverdue?: OpeningOverdue;
   /** Compras en cuotas que YA venían con la tarjeta cuando se empezó a
    *  registrarla. Son parte de la deuda de apertura, pero no vencen de golpe:
    *  sin declararlas, una lavadora en 3×612.35 se leía como 1 837.05 a pagar
@@ -375,6 +431,8 @@ export interface CreditCard extends Versioned {
   annualRatePercent?: number;
   /** Minimum payment as a percent of the statement balance, e.g. 5. */
   minimumPaymentPercent?: number;
+  /** Entre cuánto divide el banco la deuda para el pago mínimo. Sin él, 36. */
+  minimumPaymentDivisor?: number;
   /** Puntos de partida declarados después de abrir la tarjeta. Ver `CardCheckpoint`. */
   checkpoints?: CardCheckpoint[];
   colorRole: ColorRole;
@@ -407,16 +465,46 @@ export interface PaymentInstrument extends Versioned {
   archived?: boolean;
 }
 
+/** Un acuerdo con el banco (o con quien compró la deuda) por una deuda vencida.
+ *
+ *  Es un `Loan` con cronograma propio: las fechas y los montos son los del papel,
+ *  no una cuota repetida. Cada etapa reemplaza a la anterior desde su fecha: el
+ *  primer acuerdo, su incumplimiento y el acuerdo nuevo que venga después. */
+export interface AgreementDue { date: string; amountMinor: Minor; initial?: boolean }
+export interface AgreementStage {
+  id: string;
+  /** Cuándo se registró: ordena los pagos hechos el mismo día. */
+  at: number;
+  on: string;
+  /** `roto`: se incumplió y se debe el saldo que dijo el banco. */
+  form: "cuotas" | "pago-unico" | "roto";
+  /** Saldo según el banco en `on`. */
+  owedMinor: Minor;
+  dues: AgreementDue[];
+  /** TEA del papel. Informativa: las cuotas ya traen el interés. */
+  ratePercent?: number;
+}
+export interface DebtAgreement {
+  stages: AgreementStage[];
+  /** Cuándo entregó el banco la constancia de que no se debe nada. */
+  certificateOn?: string;
+}
+
 export interface Loan extends Versioned {
   name: string;
   lenderName?: string;
   currency: string;
   openingBalanceMinor: Minor; // outstanding at openingAsOf; >= 0
+  /** Lo que de ese saldo ya estaba vencido, y desde qué cuota. */
+  openingOverdue?: OpeningOverdue;
   openingAsOf: string;
   annualRatePercent?: number; // TEA; without it no interest accrues
   installmentMinor: Minor; // agreed monthly payment
   dueDay: number; // 1..31
   termMonths?: number; // omitted for open-ended debt
+  /** Presente si es un acuerdo por deuda vencida; entonces el saldo y las fechas
+   *  salen de sus etapas y no de `openingBalanceMinor` ni de `dueDay`. */
+  agreement?: DebtAgreement;
   colorRole: ColorRole;
   iconKey: IconKey;
   emoji?: string;
@@ -507,6 +595,10 @@ export interface RecurringRule extends Versioned {
    *  gasto registrado o esta marca— y mientras no la tenga se avisa como
    *  atrasada. Opcional y aditivo: `SCHEMA_VERSION` no cambia. */
   skippedDates?: string[];
+  /** Fechas pagadas EN PARTES: el pago atado a ellas no las cierra hasta
+   *  completar el monto. Pagar S/ 750 de un alquiler de S/ 1,500 lo daba por
+   *  pagado y la otra mitad desaparecía de lo pendiente. Opcional y aditivo. */
+  partialDates?: string[];
   /** El monto es una estimación, no una cifra exacta: la luz y el agua «tienen
    *  una fecha pero no vienen igual». La partida se muestra con «~» y la cifra
    *  real la pone el recibo. Opcional y aditivo. */
@@ -574,6 +666,14 @@ export interface Profile {
    *  aparato → identificador en el libro. El sync lo aplica en la frontera;
    *  lo guardado aquí usa siempre los identificadores de este aparato. */
   personMap?: Record<string, string>;
+  /** Una casa de otra persona, a la que entraste por invitación: su correo.
+   *  Es lo que distingue «esta casa no es mía y el servidor dejó de dármela»
+   *  de «esta casa es mía y todavía no subió». */
+  sharedFrom?: string;
+  /** Ya no formas parte de esa casa (saliste, te quitaron o la borraron). Lo
+   *  anotado se puede mirar, pero no se escribe, no se sube y no cuenta en tu
+   *  libro. Volver a entrar lo quita. */
+  detachedAt?: number;
   currency: string; // base/display currency
   locale: string;
   createdAt: number;
@@ -632,6 +732,12 @@ export interface Preferences {
   combinedCurrencyView?: boolean;
   /** Which currency to read when NOT combining. Defaults to the first one held. */
   preferredCurrency?: string;
+  /** Los primeros pasos de una cuenta nueva: decir cuánta plata hay hoy.
+   *  "pending" lo pone SÓLO el primer perfil de un aparato vacío; "later" es
+   *  "Ahora no" y "done" es respondido. Un documento sin este campo es de
+   *  alguien que ya usaba la app: nunca se le pregunta. Opcional y sin
+   *  migración. Ver `data/firstSteps.ts`. */
+  firstSteps?: "pending" | "later" | "done";
   /** Optional monthly expense ceiling in the profile base currency (PEN today). */
   monthlyExpenseBudgetMinor?: Minor;
   /** Shared profile only: how the month's house spending divides by default. A member
@@ -840,11 +946,12 @@ export const seedCategoryGroups = (now: number): CategoryGroup[] => [
   { id: "pg-yo", name: "Yo", colorRole: "health", emoji: "🧍", sortOrder: 0, updatedAt: now },
   { id: "pg-moverme", name: "Moverme", colorRole: "transport", emoji: "🚌", sortOrder: 1, updatedAt: now },
   { id: "pg-disfrutar", name: "Disfrutar", colorRole: "leisure", emoji: "🎉", sortOrder: 2, updatedAt: now },
-  { id: "pg-plata", name: "Mi plata", colorRole: "savings", emoji: "💳", sortOrder: 3, updatedAt: now }
+  { id: "pg-plata", name: "Mi dinero", colorRole: "savings", emoji: "💳", sortOrder: 3, updatedAt: now }
 ];
 
 /* Los macrogrupos DE LA CASA, con los nombres que le puso su dueño el
- * 2026-09-20. Propios y no heredados: una casa no tiene «Estilo de vida» ni
+ * 2026-09-20, salvo el de su gata: una casa ajena nacía con "Comida de
+ * Antonia" (2026-12-21). La suya, ya creada, conserva los suyos. Propios y no heredados: una casa no tiene «Estilo de vida» ni
  * «Finanzas», y heredarlos dejaba dos cajones vacíos para siempre.
  *
  * Ids con prefijo `hg-`/`h-` a propósito: hasta hoy los dos libros nacían con
@@ -856,7 +963,7 @@ export const seedHouseholdCategoryGroups = (now: number): CategoryGroup[] => [
   { id: "hg-vivienda", name: "Vivienda y servicios", colorRole: "housing", emoji: "🏠", sortOrder: 0, updatedAt: now },
   { id: "hg-alimentacion", name: "Alimentación", colorRole: "food", emoji: "🍽️", sortOrder: 1, updatedAt: now },
   { id: "hg-aseo", name: "Aseo y limpieza", colorRole: "services", emoji: "🧽", sortOrder: 2, updatedAt: now },
-  { id: "hg-antonia", name: "Antonia", colorRole: "other", emoji: "🐈", sortOrder: 3, updatedAt: now }
+  { id: "hg-mascotas", name: "Mascotas", colorRole: "other", emoji: "🐈", sortOrder: 3, updatedAt: now }
 ];
 
 // What a shared home actually spends on. Deliberately shorter than the personal set and
@@ -869,25 +976,29 @@ export const seedHouseholdCategories = (now: number): Category[] => [
   { id: "h-despensa", name: "Despensa", groupId: "hg-alimentacion", colorRole: "food", iconKey: "food", emoji: "🍽️", sortOrder: 3, updatedAt: now },
   { id: "h-limpieza", name: "Limpieza", groupId: "hg-aseo", colorRole: "services", iconKey: "services", emoji: "🧽", sortOrder: 4, updatedAt: now },
   { id: "h-aseo", name: "Aseo personal", groupId: "hg-aseo", colorRole: "health", iconKey: "health", emoji: "🧴", sortOrder: 5, updatedAt: now },
-  { id: "h-antonia", name: "Comida de Antonia", groupId: "hg-antonia", colorRole: "other", iconKey: "other", emoji: "🐈", sortOrder: 6, updatedAt: now },
-  { id: "h-veterinario", name: "Veterinario", groupId: "hg-antonia", colorRole: "health", iconKey: "health", emoji: "🩺", sortOrder: 7, updatedAt: now }
+  { id: "h-mascota", name: "Comida de la mascota", groupId: "hg-mascotas", colorRole: "other", iconKey: "other", emoji: "🐈", sortOrder: 6, updatedAt: now },
+  { id: "h-veterinario", name: "Veterinario", groupId: "hg-mascotas", colorRole: "health", iconKey: "health", emoji: "🩺", sortOrder: 7, updatedAt: now }
 ];
 
 /* Los ids se conservan aunque el nombre y el grupo cambien: lo guardado es una
  * clave semántica y renombrar NUNCA debe reescribir un movimiento histórico.
  * «Alimentación» pasa a «Comer fuera» porque eso es lo que de verdad significa
  * desde que la comida de la casa vive en el otro libro; el id sigue siendo
- * `food` y todo lo registrado antes sigue resolviendo. */
+ * `food` y todo lo registrado antes sigue resolviendo.
+ *
+ * Nacen SIN presupuesto (2026-12-21): los montos de ejemplo sumaban S/ 2,660
+ * al mes y la app decía "te queda" sobre un plan que nadie había puesto. Quien
+ * ya tiene su perfil conserva los suyos: esto sólo cambia el perfil nuevo. */
 export const seedCategories = (now: number): Category[] => [
-  { id: "health", name: "Salud", groupId: "pg-yo", colorRole: "health", iconKey: "health", emoji: "❤️", budgetMinor: toMinor(340, "PEN"), sortOrder: 0, updatedAt: now },
-  { id: "care", name: "Ropa y cuidado", groupId: "pg-yo", colorRole: "other", iconKey: "other", emoji: "👕", budgetMinor: toMinor(220, "PEN"), sortOrder: 1, updatedAt: now },
-  { id: "education", name: "Educación", groupId: "pg-yo", colorRole: "education", iconKey: "education", emoji: "📚", budgetMinor: toMinor(300, "PEN"), sortOrder: 2, updatedAt: now },
-  { id: "transport", name: "Transporte", groupId: "pg-moverme", colorRole: "transport", iconKey: "transport", emoji: "🚌", budgetMinor: toMinor(420, "PEN"), sortOrder: 3, updatedAt: now },
-  { id: "food", name: "Comer fuera", groupId: "pg-disfrutar", colorRole: "food", iconKey: "food", emoji: "🍽️", budgetMinor: toMinor(380, "PEN"), sortOrder: 4, updatedAt: now },
-  { id: "leisure", name: "Salidas", groupId: "pg-disfrutar", colorRole: "leisure", iconKey: "leisure", emoji: "🎉", budgetMinor: toMinor(460, "PEN"), sortOrder: 5, updatedAt: now },
-  { id: "subscriptions", name: "Suscripciones", groupId: "pg-disfrutar", colorRole: "services", iconKey: "services", emoji: "📺", budgetMinor: toMinor(120, "PEN"), sortOrder: 6, updatedAt: now },
-  { id: "fees", name: "Deudas y comisiones", groupId: "pg-plata", colorRole: "debt", iconKey: "card", emoji: "💳", budgetMinor: toMinor(180, "PEN"), sortOrder: 7, updatedAt: now },
-  { id: "other", name: "Otros", groupId: "pg-plata", colorRole: "other", iconKey: "other", emoji: "📦", budgetMinor: toMinor(240, "PEN"), sortOrder: 8, updatedAt: now }
+  { id: "health", name: "Salud", groupId: "pg-yo", colorRole: "health", iconKey: "health", emoji: "❤️", sortOrder: 0, updatedAt: now },
+  { id: "care", name: "Ropa y cuidado", groupId: "pg-yo", colorRole: "other", iconKey: "other", emoji: "👕", sortOrder: 1, updatedAt: now },
+  { id: "education", name: "Educación", groupId: "pg-yo", colorRole: "education", iconKey: "education", emoji: "📚", sortOrder: 2, updatedAt: now },
+  { id: "transport", name: "Transporte", groupId: "pg-moverme", colorRole: "transport", iconKey: "transport", emoji: "🚌", sortOrder: 3, updatedAt: now },
+  { id: "food", name: "Comer fuera", groupId: "pg-disfrutar", colorRole: "food", iconKey: "food", emoji: "🍽️", sortOrder: 4, updatedAt: now },
+  { id: "leisure", name: "Salidas", groupId: "pg-disfrutar", colorRole: "leisure", iconKey: "leisure", emoji: "🎉", sortOrder: 5, updatedAt: now },
+  { id: "subscriptions", name: "Suscripciones", groupId: "pg-disfrutar", colorRole: "services", iconKey: "services", emoji: "📺", sortOrder: 6, updatedAt: now },
+  { id: "fees", name: "Deudas y comisiones", groupId: "pg-plata", colorRole: "debt", iconKey: "card", emoji: "💳", sortOrder: 7, updatedAt: now },
+  { id: "other", name: "Otros", groupId: "pg-plata", colorRole: "other", iconKey: "other", emoji: "📦", sortOrder: 8, updatedAt: now }
 ];
 
 export const seedIncomeSources = (now: number): IncomeSource[] => [

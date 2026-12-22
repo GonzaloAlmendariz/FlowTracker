@@ -71,7 +71,9 @@ describe("creditCostReading", () => {
   it("prices one month of carrying the balance", () => {
     const reading = creditCostReading(docWith({ annualRatePercent: 89.9 }), "visa", "PEN", "2026-04-20");
     expect(reading?.monthlyInterestMinor).toBe(Math.round(100_000 * monthlyRateFromAnnual(89.9)));
-    expect(reading?.payoff).toBeUndefined(); // no minimum stated yet
+    // Sin un porcentaje declarado, la ruta usa la fórmula de la SBS (dic. 2026).
+    expect(reading?.minimumSource).toBe("estimado");
+    expect(reading?.payoff?.amortizes).toBe(true);
   });
 
   it("adds the payoff horizon once a minimum is stated", () => {

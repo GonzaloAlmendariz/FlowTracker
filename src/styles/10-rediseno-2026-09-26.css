@@ -258,8 +258,6 @@
 .plan-month-head span:first-child { justify-content: flex-start; }
 .plan-month-head i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .plan-month-row { row-gap: 6px; }
-.plan-month-bar { grid-column: 1 / 5; display: flex; gap: 2px; height: 6px; border-radius: var(--radius-round); overflow: hidden; background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
-.plan-month-bar i { height: 100%; border-radius: 2px; }
 .plan-month-row strong:not(.is-low):not(.is-neg) { color: color-mix(in srgb, var(--color-data-income) 75%, var(--color-ink-primary)); }
 .plan-month-head span { white-space: nowrap; }
 
@@ -327,21 +325,6 @@
 .cards-due-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
 .cards-due-head .house-eyebrow { flex-basis: 100%; }
 .cards-due-head strong { font: 700 30px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
-.cards-strip { position: relative; height: 64px; margin: 0 var(--space-2); }
-.cards-strip-track, .cards-strip-past { position: absolute; left: 0; top: 30px; height: 6px; border-radius: var(--radius-round); }
-.cards-strip-track { right: 0; background: var(--color-surface-sunken); }
-.cards-strip-past { background: color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
-.cards-strip-today { position: absolute; top: 24px; width: 2px; height: 18px; margin-left: -1px; background: var(--color-ink-primary); border-radius: 1px; }
-.cards-strip-today b { position: absolute; top: 20px; left: 50%; translate: -50% 0; font: 700 9px var(--font-body); letter-spacing: .04em; text-transform: uppercase; color: var(--color-ink-primary); white-space: nowrap; }
-.cards-strip-due { position: absolute; top: 0; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.cards-strip-due b { font: 700 var(--text-micro) var(--font-data); color: var(--color-ink-primary); }
-.cards-strip-due i { display: grid; place-items: center; min-width: 26px; height: 18px; padding: 0 4px; border-radius: 6px; font: 700 9px var(--font-body); font-style: normal; color: #fff; box-shadow: 0 0 0 2px var(--color-surface-paper); }
-/* El vencido impago, en su fecha pasada: el número en rojo y el distintivo con borde rojo. */
-.cards-strip-due.is-overdue b { color: var(--tone-bad-ink); }
-.cards-strip-due.is-overdue i { box-shadow: 0 0 0 2px var(--color-surface-paper), 0 0 0 4px var(--tone-bad-fill); }
-.cards-strip-edge { position: absolute; bottom: 0; font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); }
-.cards-strip-edge.is-start { left: 0; }
-.cards-strip-edge.is-end { right: 0; }
 .cards-rows { padding-block: var(--space-1); }
 .cards-row { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: 8px; align-items: center; padding: var(--space-3) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .cards-row > .issuer-badge, .cards-row > :first-child { grid-row: 1; grid-column: 1; }
@@ -371,12 +354,6 @@
 .house-account-flow-row b { font: 700 var(--text-body) var(--font-data); color: var(--color-ink-primary); font-variant-numeric: tabular-nums; min-width: 84px; text-align: right; }
 .house-account-hero .house-legend { justify-content: center; }
 .house-row-figure strong.is-in { color: var(--color-data-income-ink, var(--color-data-income)); }
-.house-account-caja { display: grid; grid-template-columns: 36px minmax(0, 1fr) 14px; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.house-account-caja .house-row-name small { white-space: normal; }
-.house-account-caja > .house-glyph { grid-area: auto; grid-column: 1; grid-row: 1; width: 36px; height: 36px; }
-.house-account-caja > .house-row-name { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; gap: 2px; font: 600 var(--text-body) var(--font-body); }
-.house-account-caja > .house-row-name small { font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
-.house-account-caja > .plan-group-chev { grid-column: 3; grid-row: 1; color: var(--color-ink-subtle); }
 .house-account .house-budget-tools { display: flex; justify-content: center; }
 .house-account-empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-6) var(--space-5); text-align: center; }
 .house-account-empty > .house-glyph { grid-area: auto; width: 48px; height: 48px; font-size: 24px; }
