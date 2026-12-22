@@ -71,3 +71,10 @@
  *     una hoja o un diálogo abierto. Los de error y los que traen «Deshacer»
  *     siguen encima. */
 .toast.info:not(:has(.toast-action)) { z-index: calc(var(--kit-layer-sheet) - 1); }
+
+/* 11. Las acciones de una meta, con el mismo relleno piedra que los demás
+ *     botones secundarios: eran las únicas blancas con contorno. */
+:root[data-material][data-material] .goal-row-actions .row-action.is-text { border-color: transparent; background: var(--glass-control); box-shadow: none; }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-material][data-material] .goal-row-actions .row-action.is-text:hover { background: var(--glass-control-hover); }
+}
