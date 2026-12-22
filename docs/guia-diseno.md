@@ -143,7 +143,11 @@ están en `docs/harmony-contract-v3.md`.
 **Botones del kit.** `.button-primary`, `.button-secondary`, `.button-danger`,
 `.icon-button` y `.pill-button`. En vidrio son planos como en cualquier otro
 material: el principal es una cápsula grafito, sin degradado, brillo ni sombra,
-y al pasar el puntero solo aclara su tono. El vidrio queda para lo que flota:
+y al pasar el puntero solo aclara su tono. Los secundarios van en tono piedra
+(`--glass-control`), sin borde: blancos sobre una tarjeta blanca se leían como
+texto suelto, y `botones-secundarios.contract.test.ts` impide que vuelvan. Una
+caja dentro de una tarjeta va plana, sin sombra propia. El título de la página
+usa `--text-display` y el de cada panel `--text-section`. El vidrio queda para lo que flota:
 el riel de escritorio, la barra del teléfono, el botón "+", los menús, las
 hojas, los diálogos y los avisos (Gonzalo, 12 de diciembre de 2026: "El vidrio
 solo donde valga la pena"). La parte de abajo del teléfono lleva vidrio

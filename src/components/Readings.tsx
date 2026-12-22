@@ -158,6 +158,25 @@ function ChartPanel({ title, periodo, conclusion, note, action, children, classN
 /* Filas parejas en la grilla de dos columnas: una lectura sin datos pasa al
    final como una línea a todo el ancho, y si una tarjeta queda sola en su
    fila cruza las dos columnas en vez de dejar media fila vacía al lado. */
+/* Monitores anchos (28-escritorio.css): seis tramos por fila. Una lectura
+   ancha pide cuatro y una normal dos; si la siguiente no cabe, la fila se
+   cierra repartiendo lo que sobra, así nunca queda un hueco. */
+function repartirTramos(lecturas: readonly HTMLElement[]) {
+  let fila: HTMLElement[] = [];
+  let ocupado = 0;
+  const cerrar = () => {
+    const extra = fila.length ? (6 - ocupado) / fila.length : 0;
+    for (const h of fila) h.style.setProperty("--lectura-tramo", String((h.classList.contains("reading-wide") ? 4 : 2) + extra));
+    fila = []; ocupado = 0;
+  };
+  for (const h of lecturas) {
+    const pide = h.classList.contains("reading-wide") ? 4 : 2;
+    if (ocupado + pide > 6) cerrar();
+    fila.push(h); ocupado += pide;
+  }
+  cerrar();
+}
+
 function useFilasParejas() {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -180,6 +199,7 @@ function useFilasParejas() {
         previa = col === 1 ? h : null;
       }
       if (col === 1 && previa) previa.classList.add("is-sola");
+      repartirTramos(llenas);
     };
     const mo = new MutationObserver(ordenar);
     mo.observe(grid, { childList: true, subtree: true });

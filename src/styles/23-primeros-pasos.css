@@ -37,7 +37,6 @@
 
 .first-steps-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .first-steps.is-spent .first-steps-actions { margin-top: auto; padding-top: var(--space-3); }
-:root[data-material] .first-steps-actions .button-secondary:not(:hover) { border-color: var(--color-line-strong); }
 
 /* En la hoja que abre Plan van en pareja y a todo el ancho, como sus campos. */
 .detail-body .first-steps-form .first-steps-actions { flex-wrap: nowrap; }

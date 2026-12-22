@@ -573,6 +573,17 @@ export default function App() {
     }
   }, [route, snapshot.registry]);
 
+  /* La cabecera y las tarjetas terminan en la misma línea también donde la
+     barra de desplazamiento ocupa sitio (Windows, Mac con ratón). Se mide con
+     una caja de prueba para no depender de qué ruta está montada. */
+  useEffect(() => {
+    const prueba = document.createElement("div");
+    prueba.style.cssText = "position:absolute;visibility:hidden;width:100px;height:100px;overflow:auto;scrollbar-gutter:stable";
+    document.body.append(prueba);
+    document.documentElement.style.setProperty("--barra-ancho", `${prueba.offsetWidth - prueba.clientWidth}px`);
+    prueba.remove();
+  }, []);
+
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       window.scrollTo({ top: 0, left: 0, behavior: "auto" });
