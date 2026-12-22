@@ -8,7 +8,7 @@
 
 import { useId, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from "react";
 import { account } from "../account/controller";
-import { firstStepsForm, firstStepsStage, spentToday, type FirstStepsStage } from "../data/firstSteps";
+import { firstStepsForm, firstStepsStage, spentToday, type FirstStepsStage, type StartingSteps } from "../data/firstSteps";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import type { Account, ProfileDocument } from "../data/model";
 import { store } from "../state/useStore";
@@ -19,7 +19,7 @@ import { Toggle } from "./ProductPrimitives";
 import { RollingMoney } from "./RollingMoney";
 import { RuleForm } from "./Recurrences";
 import { DetailSheet } from "./TaskPrimitives";
-import { IconCard, IconOutflow, IconInflow, IconOpen, IconRecurring } from "../visual-kit/icons";
+import { IconCard, IconConfirmed, IconInflow, IconOutflow, IconOpen, IconRecurring } from "../visual-kit/icons";
 
 /** La etapa, sólo cuando la cuenta ya se puso al día en este aparato: antes de
  *  la primera sincronización el perfil es el sembrado, y a quien ya usa la app
@@ -48,9 +48,9 @@ export function FirstSteps({ doc, stage, today }: { doc: ProfileDocument; stage:
     <section className="house-card cash-now first-steps is-spent" aria-label="Gastado hoy">
       <span className="house-eyebrow">Gastado hoy</span>
       <div className="personal-available-figure"><strong><RollingMoney text={formatMoney(spentToday(doc, currency, today), currency)} /></strong></div>
-      <span className="cash-now-note">Tu saldo aparece aquí cuando anotes de cuánto dispones.</span>
+      <span className="cash-now-note">Sin saldo anotado</span>
       <div className="first-steps-actions">
-        <button type="button" className="button-secondary" onClick={() => setAnswering(true)}>Anotar de cuánto dispongo</button>
+        <button type="button" className="button-secondary" onClick={() => setAnswering(true)}>Anotar saldo</button>
       </div>
     </section>
   );
@@ -77,7 +77,7 @@ export function FirstBalancesForm({ doc, onLater, onSaved }: { doc: ProfileDocum
     event.preventDefault();
     const typed = accounts.map((row) => ({ row, raw: values[row.id]?.trim() ?? "" }));
     const fail = (accountId: string, message: string) => { setError({ accountId, message }); focusFirstInvalid(form.current); };
-    if (typed.every((entry) => !entry.raw)) { fail(accounts[0].id, "Escribe un monto. Si no dispones de nada, pon 0."); return; }
+    if (typed.every((entry) => !entry.raw)) { fail(accounts[0].id, "Escribe un monto, aunque sea 0"); return; }
     const parsed = typed.map(({ row, raw }) => ({ id: row.id, balanceMinor: raw ? parseMoneyToMinor(raw, row.currency) : 0 }));
     const bad = parsed.find((entry) => entry.balanceMinor == null || entry.balanceMinor < 0);
     if (bad) { fail(bad.id, "No se entiende el monto. Escríbelo así: 350 o 350.50"); return; }
@@ -137,32 +137,42 @@ export function FirstBalancesForm({ doc, onLater, onSaved }: { doc: ProfileDocum
   );
 }
 
-/** Por dónde empezar, mientras no hay nada registrado. Cada fila es entera un
+/** Por dónde empezar, mientras hay poco o nada registrado. Cada fila es entera un
  *  botón y lleva directo a la acción. */
-export function FirstActions({ doc, onAdd, onNavigate, onNotify }: {
-  doc: ProfileDocument; onAdd: (type: "income" | "expense") => void; onNavigate: (route: RouteId, tab?: string) => void; onNotify?: (message: string) => void;
+export function FirstActions({ doc, steps, onAdd, onNavigate, onNotify }: {
+  doc: ProfileDocument;
+  /** Los pasos dados quedan marcados; desde el primero, las filas van a lo ancho. */
+  steps: StartingSteps; onAdd: (type: "income" | "expense") => void; onNavigate: (route: RouteId, tab?: string) => void; onNotify?: (message: string) => void;
 }) {
   const [adding, setAdding] = useState<"income" | "expense" | null>(null);
   // La hoja se monta al abrirla y se queda, para que también salga animada.
   const [opened, setOpened] = useState(false);
   const openRule = (type: "income" | "expense") => { setOpened(true); setAdding(type); };
+  const started = steps.expense || steps.salary || steps.fixed;
   const rows = [
-    { title: "Registrar un gasto", detail: "En efectivo, Yape o desde tu cuenta", icon: IconOutflow, tone: "outflow", open: () => onAdd("expense") },
-    { title: "Anotar tu sueldo", detail: "Cuánto es y qué día llega", icon: IconInflow, tone: "income", open: () => openRule("income") },
-    { title: "Agregar un gasto fijo", detail: "Alquiler, recibos o suscripciones", icon: IconRecurring, tone: "housing", open: () => openRule("expense") },
-    { title: "Agregar una tarjeta", detail: "Cuánto debes y cuándo se paga", icon: IconCard, tone: "transport", open: () => onNavigate("tarjetas", "tarjetas") }
+    { title: "Registrar un gasto", detail: "Efectivo, Yape o cuenta", icon: IconOutflow, tone: "outflow", done: steps.expense, open: () => onAdd("expense") },
+    { title: "Anotar tu sueldo", detail: "Monto y día de pago", icon: IconInflow, tone: "income", done: steps.salary, open: () => openRule("income") },
+    { title: "Agregar un gasto fijo", detail: "Alquiler, luz, internet", icon: IconRecurring, tone: "housing", done: steps.fixed, open: () => openRule("expense") },
+    { title: "Agregar una tarjeta", detail: "Línea, cierre y pago", icon: IconCard, tone: "transport", done: false, open: () => onNavigate("tarjetas", "tarjetas") }
   ];
   return (
-    <section className="house-card first-actions" aria-labelledby="first-actions-title">
+    <section className={`house-card first-actions ${started ? "is-started" : ""}`.trim()} aria-labelledby="first-actions-title">
       <h2 id="first-actions-title">Para empezar</h2>
       <ul>
-        {rows.map(({ title, detail, icon: Icon, tone, open }) => (
+        {rows.map(({ title, detail, icon: Icon, tone, done, open }) => (
           <li key={title}>
-            <button type="button" className="first-action" onClick={open}>
-              <span className="first-action-icon" style={{ ["--tone" as string]: `var(--color-data-${tone})` } as CSSProperties}><Icon aria-hidden={true} /></span>
-              <span className="first-action-copy"><b>{title}</b><small>{detail}</small></span>
-              <IconOpen size={16} aria-hidden="true" />
-            </button>
+            {done ? (
+              <div className="first-action is-done">
+                <span className="first-action-icon"><IconConfirmed aria-hidden={true} /></span>
+                <span className="first-action-copy"><b>{title}</b><small>Listo</small></span>
+              </div>
+            ) : (
+              <button type="button" className="first-action" onClick={open}>
+                <span className="first-action-icon" style={{ ["--tone" as string]: `var(--color-data-${tone})` } as CSSProperties}><Icon aria-hidden={true} /></span>
+                <span className="first-action-copy"><b>{title}</b><small>{detail}</small></span>
+                <IconOpen size={16} aria-hidden="true" />
+              </button>
+            )}
           </li>
         ))}
       </ul>

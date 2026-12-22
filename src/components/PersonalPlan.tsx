@@ -102,10 +102,10 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
       {unanswered ? (
         <section className="house-card plan-reparto-head plan-first">
           <div className="plan-first-copy">
-            <h2>Tu plan empieza en cero</h2>
-            <span>Anota de cuánto dispones y repártelo entre tus grupos.</span>
+            <h2>Falta tu saldo</h2>
+            <span>Para repartir entre tus grupos</span>
           </div>
-          <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setDeclaring(true)}>Anotar de cuánto dispongo</button>
+          <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setDeclaring(true)}>Anotar saldo</button>
         </section>
       ) : <section className="house-card plan-reparto-head">
         <div className="plan-reparto-top">
