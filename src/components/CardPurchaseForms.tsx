@@ -223,7 +223,7 @@ export function CardInstallmentsForm({ doc, cardId, movementId, onDone }: {
   const presets = movementId ? PRESETS_CORREGIR : PRESETS_NUEVA;
   const [other, setOther] = useState(() => draft.count !== "" && !presets.includes(Number(draft.count)));
   const [error, setError] = useState<string>();
-  if (!purchases.length) return <p className="compra-vacio">No hay compras de un solo pago en los últimos 12 meses.</p>;
+  if (!purchases.length) return <p className="compra-vacio">No hay compras para pasar a cuotas en los últimos 12 meses. Los gastos fijos no se incluyen.</p>;
   const picker = <PurchasePicker doc={doc} card={card} purchases={purchases} value={purchaseId} onChange={(id) => { setPurchaseId(id); setDraft(seed(purchases.find((m) => m.id === id))); setOther(false); setError(undefined); }} />;
   if (!purchase) return picker;
 
