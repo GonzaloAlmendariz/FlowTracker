@@ -274,3 +274,21 @@ button.movement-breakdown-row { cursor: pointer; }
 
 /* Los ingresos del gráfico en oscuro: el verde de estado no se leía. */
 :root[data-theme="dark"] .personal-chart-drop.is-in { fill: var(--color-data-income); }
+
+/* La tabla con el dedo (iPad acostado): editar y eliminar sólo aparecían al
+   pasar el puntero, así que quedaban invisibles y su columna, vacía. Como en la
+   lista por día, tocar la fila la abre; el monto llega al borde. */
+@media (min-width: 1180px) and (hover: none), (min-width: 1180px) and (pointer: coarse) {
+  .tx-table-head:not(.is-selecting),
+  .transaction-list.is-table .transaction-row:not(.selectable) { grid-template-columns: 64px 36px minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) 128px; }
+  .transaction-list.is-table .transaction-row:not(.selectable) { position: relative; }
+  :root:is([data-material], :not([data-material])) .transaction-list.is-table .transaction-row:not(.selectable) > .transaction-actions:not(.transaction-select) { display: contents; }
+  :root:is([data-material], :not([data-material])) .transaction-list.is-table .transaction-row:not(.selectable) > .transaction-actions > .row-action.row-action { display: none; }
+  :root:is([data-material], :not([data-material])) .transaction-list.is-table .transaction-row:not(.selectable, .is-openable) > .transaction-actions > .row-action:is([id^="edit-"], [id^="view-"]) {
+    display: block; position: absolute; inset: 0; z-index: 1; width: auto; height: auto; min-height: 0;
+    border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none;
+  }
+  .transaction-list.is-table .transaction-row:not(.selectable, .is-openable) > .transaction-actions > .row-action:is([id^="edit-"], [id^="view-"]) svg { display: none; }
+  .transaction-list.is-table .transaction-row:not(.selectable, .is-openable) .tx-comments { position: relative; z-index: 2; }
+  .transaction-list.is-table .pay-badge.tx-comments.is-empty { display: inline; }
+}

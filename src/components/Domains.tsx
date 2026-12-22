@@ -13,12 +13,12 @@ import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSPr
 import { store } from "../state/useStore";
 import { FIGURES, moneyLens } from "../data/figures";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView} from "../state/views";
-import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, combinedTotal, lastAccountActivity, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, cardCloseOf, cardDueForClose, overdueStatement, type CardEntry, type Receivable } from "../data/selectors";
+import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, combinedTotal, lastAccountActivity, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, cardCloseOf, cardDueForClose, type CardEntry, type Receivable } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
 import { compareISO, daysBetween, financialMonthKeyOf, statementMonthForDue, todayISO } from "../data/dates";
 import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument, Split } from "../data/model";
-import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune, IconMore, IconDebt, IconConfirmed, IconPeriod } from "../visual-kit/icons";
+import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune, IconMore, IconDebt, IconConfirmed, IconPeriod, IconRecurring } from "../visual-kit/icons";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { KpiTile, ProgressRing } from "./KpiTile";
 import { Select } from "./Select";
@@ -36,6 +36,7 @@ import { CardPayForm } from "./CardPayForm";
 import { CardDaysForm } from "./CardDaysForm";
 import { CardInstallmentsForm, CardRefundForm } from "./CardPurchaseForms";
 import { CardStatementForm } from "./CardStatementForm";
+import { PartialPaymentNotice } from "./BankStatement";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { MontoQueCambia } from "./RollingMoney";
@@ -1322,10 +1323,9 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
   const [paying, setPaying] = useState(false);
   const [addingCurrency, setAddingCurrency] = useState(false);
   const [editingDays, setEditingDays] = useState(false);
-  const [notingStatement, setNotingStatement] = useState(false);
+  const [notingStatement, setNotingStatement] = useState<boolean | string>(false);
   const [refunding, setRefunding] = useState(false);
   const [splitting, setSplitting] = useState(false);
-  const partlyPaid = card.currencyLanes.some((lane) => overdueStatement(doc, card.id, todayISO(), lane.currency)?.partlyPaid);
   const [newCurrencyDebt, setNewCurrencyDebt] = useState("");
   const [editingLine, setEditingLine] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -1695,12 +1695,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
       </div>
       {/* Un pago parcial puede ser el mínimo, y entonces lo que falta no está
           vencido: sólo el estado del banco lo dice. */}
-      {partlyPaid && (
-        <div className="credit-trend">
-          <p className="credit-trend-conclusion">Tu último pago no cubre todo el estado. Si pagaste el mínimo, anota el estado del banco y deja de salir vencido.</p>
-          <button type="button" className="button-secondary" onClick={() => setNotingStatement(true)}>Anotar estado del banco</button>
-        </div>
-      )}
+      <PartialPaymentNotice doc={doc} card={card} today={todayISO()} onNote={setNotingStatement} />
       <div className="credit-card-foot has-statement">
         <button type="button" className="button-secondary credit-statement" onClick={() => setShowStatement(true)} aria-haspopup="dialog">Estado de cuenta</button>
         <button className="button-primary credit-pay" onClick={() => setPaying(true)} aria-haspopup="dialog" disabled={allAccounts.length === 0}>Pagar tarjeta</button>
@@ -1712,7 +1707,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setEditingDays(true); }}><IconPeriod aria-hidden="true" /><span><strong>Cambiar días</strong><small>Cierra el {card.closingDay} y paga el {card.dueDay}</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setNotingStatement(true); }}><IconConfirmed aria-hidden="true" /><span><strong>Anotar estado del banco</strong><small>Pago total, pago mínimo y último día de pago</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRefunding(true); }}><IconInflow aria-hidden="true" /><span><strong>Registrar devolución</strong><small>Una tienda te devolvió dinero a esta tarjeta</small></span></button>
-          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setSplitting(true); }}><IconPeriod aria-hidden="true" /><span><strong>Pasar compra a cuotas</strong><small>Con el monto de cada cuota que dice tu banco</small></span></button>
+          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setSplitting(true); }}><IconRecurring aria-hidden="true" /><span><strong>Pasar compra a cuotas</strong><small>Con el monto de cada cuota que dice tu banco</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRetaking(true); }}><IconDebt aria-hidden="true" /><span><strong>Ajustar deuda a hoy</strong><small>Escribe lo que dice tu banco y sigue desde ahí</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setReconciling(true); }}><IconDebt aria-hidden="true" /><span><strong>Conciliar con el banco</strong><small>Sube el CSV de tu banca y compara</small></span></button>
           <button type="button" className="drawer-row" onClick={() => {
@@ -1738,17 +1733,17 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
         />
       )}
       </DetailSheet>
-      <DetailSheet open={editingDays} title={`Días de ${card.name}`} onClose={() => setEditingDays(false)}>
-        {editingDays && <CardDaysForm card={card} onDone={() => { setEditingDays(false); onNotify?.(`${card.name} tiene sus días al día.`, true); }} />}
+      <DetailSheet open={editingDays} full title={`Días de ${card.name}`} onClose={() => setEditingDays(false)}>
+        {editingDays && <CardDaysForm card={card} onDone={(message) => { setEditingDays(false); onNotify?.(message, true); }} />}
       </DetailSheet>
       <DetailSheet open={refunding} title={`Devolución a ${card.name}`} onClose={() => setRefunding(false)}>
         {refunding && <CardRefundForm doc={doc} cardId={card.id} onDone={(message) => { setRefunding(false); onNotify?.(message, true); }} />}
       </DetailSheet>
-      <DetailSheet open={splitting} title={`Compra en cuotas con ${card.name}`} onClose={() => setSplitting(false)}>
+      <DetailSheet open={splitting} title={`Cuotas con ${card.name}`} onClose={() => setSplitting(false)}>
         {splitting && <CardInstallmentsForm doc={doc} cardId={card.id} onDone={(message) => { setSplitting(false); onNotify?.(message, true); }} />}
       </DetailSheet>
-      <DetailSheet open={notingStatement} title={`Estado de ${card.name}`} onClose={() => setNotingStatement(false)}>
-        {notingStatement && <CardStatementForm doc={doc} card={card} onDone={(message) => { setNotingStatement(false); onNotify?.(message, true); }} />}
+      <DetailSheet open={Boolean(notingStatement)} title={`Estado de ${card.name}`} onClose={() => setNotingStatement(false)}>
+        {notingStatement && <CardStatementForm doc={doc} card={card} initialClose={typeof notingStatement === "string" ? notingStatement : undefined} onDone={(message) => { setNotingStatement(false); onNotify?.(message, true); }} />}
       </DetailSheet>
       <RetakeSheet doc={doc} open={retaking} only={{ kind: "card", id: card.id }} onClose={() => setRetaking(false)} />
       <DetailSheet open={reconciling} title={`Conciliar ${card.name}`} onClose={() => setReconciling(false)}>
