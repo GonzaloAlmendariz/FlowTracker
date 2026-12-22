@@ -68,6 +68,31 @@ describe("A pagar en Deudas", () => {
     expect(pen?.totalMinor).toBeGreaterThanOrEqual(owedNow);
   });
 
+  it("la cabecera cuenta lo vencido igual que la fila de la tarjeta", () => {
+    // 17 dic.: la Visa venció el 5 sin pagarse y su estado vigente ya corrió a
+    // enero. La fila decía «venció 5 dic.» y la cabecera «A pagar: S/ 0.00».
+    const hoy = "2026-12-17";
+    const doc = demo();
+    const cards = cardViews(doc, hoy);
+    const cycle = { startDate: "2026-12-01", endDate: "2026-12-31" };
+    const dues = cardDuesInCycle(cards, cycle, hoy);
+    for (const card of cards.filter((candidate) => candidate.overdue && candidate.currencyLanes.some((lane) => lane.currentMinor > 0))) {
+      expect(dues.some((due) => due.cardId === card.id && due.overdue && due.date === card.overdueOn)).toBe(true);
+    }
+  });
+
+  it("sólo lo vencido se marca vencido; lo del estado nuevo conserva su fecha", () => {
+    // Un estado viejo impago junto a uno recién cerrado: S/ 100 vencidos el 5 dic.
+    // y S/ 200 que vencen el 5 ene. no son S/ 300 vencidos ni de este ciclo.
+    const [base] = cardViews(demo(), TODAY);
+    const card = { ...base, overdue: true, overdueOn: "2026-12-05", dueOfCurrent: "2027-01-05",
+      currencyLanes: [{ ...base.currencyLanes[0], currency: "PEN", currentMinor: 30_000, overdueMinor: 10_000, nextMinor: 0 }] };
+    const dues = cardDuesInCycle([card], { startDate: "2026-12-01", endDate: "2026-12-31" }, "2026-12-17");
+    expect(dues).toEqual([{ cardId: card.id, date: "2026-12-05", currency: "PEN", amountMinor: 10_000, overdue: true }]);
+    const enero = cardDuesInCycle([card], { startDate: "2026-12-01", endDate: "2027-01-31" }, "2026-12-17");
+    expect(enero.find((due) => !due.overdue)).toEqual({ cardId: card.id, date: "2027-01-05", currency: "PEN", amountMinor: 20_000, overdue: false });
+  });
+
   it("lo que vence después del fin del ciclo no es de este ciclo", () => {
     const doc = demo();
     const cards = cardViews(doc, TODAY);
