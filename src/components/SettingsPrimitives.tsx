@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { useEsTelefono } from "../lib/viewport";
-import { IconAdd, IconDelete, IconExport, IconRestore, IconTune } from "../visual-kit/icons";
+import { IconAdd, IconDelete, IconExport, IconOpen, IconRestore, IconTune } from "../visual-kit/icons";
+import type { ProfileChoice } from "../state/profileChoices";
+import { ProfileRow } from "./ProfileSwitcher";
 import { AvatarPicker } from "./AvatarPicker";
 import { FtMark } from "./Brand";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -28,8 +30,7 @@ export interface ProfileHubItem extends ProfileInstrumentItem {
 }
 
 export interface ProfileSelectionHubProps {
-  profiles: readonly ProfileHubItem[];
-  activeProfileId: string;
+  profiles: readonly ProfileChoice[];
   onSelect: (profileId: string) => boolean;
   onExit: () => void;
   preview?: boolean;
@@ -82,81 +83,33 @@ export interface DataResilienceWorkspaceProps<T> {
   initialPreview?: { kind: "restore"; inspection: BackupInspection<T> } | { kind: "error"; message: string } | { kind: "reset" };
 }
 
-/** Standalone local-space gate. It selects the existing profile registry; it is not authentication. */
-export function ProfileSelectionHub({ profiles, activeProfileId, onSelect, onExit, preview = false }: ProfileSelectionHubProps) {
+/** La entrada cuando el último perfil ya no se puede abrir: elegir otro.
+ *  No es una puerta de seguridad, y no tiene «volver»: no hay a dónde. */
+export function ProfileSelectionHub({ profiles, onSelect, onExit, preview = false }: ProfileSelectionHubProps) {
   const [operationError, setOperationError] = useState<string>();
-  const activeButton = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (preview) return;
-    window.requestAnimationFrame(() => activeButton.current?.focus());
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onExit();
-      }
-    };
-    document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [onExit, preview]);
+    if (!preview) list.current?.querySelector("button")?.focus({ focusVisible: false } as FocusOptions);
+  }, [preview]);
 
-  const announceFailure = (message: string) => {
-    setOperationError(message);
+  const enter = (profileId: string) => {
+    if (onSelect(profileId)) { onExit(); return; }
+    setOperationError("No se pudo abrir ese perfil. Prueba con otro.");
     window.requestAnimationFrame(() => errorSummary.current?.focus());
   };
 
-  const enter = (profileId: string) => {
-    if (profileId === activeProfileId || onSelect(profileId)) {
-      setOperationError(undefined);
-      onExit();
-      return;
-    }
-    announceFailure("No se pudo abrir ese espacio. El espacio activo no cambió.");
-  };
-
-  /* Rehecha antes del deploy (Gonzalo: «esta pantalla puede verse mucho
-     mejor»): la entrada de una app, no un formulario. La marca, una pregunta y
-     los espacios como avatares grandes —la foto si la hay—; tocar uno entra. */
   return (
-    <main className={`profile-hub hub-welcome ${preview ? "is-preview" : ""}`.trim()} aria-labelledby="profile-hub-title" data-profile-count={profiles.length}>
-      <div className="hub-welcome-frame">
-        <header className="hub-welcome-top">
-          <FtMark aria-hidden="true" className="hub-welcome-mark" />
-          <button className="profile-hub-close hub-welcome-close" type="button" onClick={onExit}>Volver</button>
-        </header>
-
-        <section className="hub-welcome-main">
-          <h1 id="profile-hub-title">Selecciona un perfil</h1>
-          <p>Cada perfil guarda sus movimientos y preferencias por separado.</p>
-
-          {operationError && <div ref={errorSummary} className="status-banner error profile-hub-error" role="alert" tabIndex={-1}>{operationError}</div>}
-
-          <section className="hub-welcome-grid" aria-label="Espacios disponibles" data-count={profiles.length}>
-            {profiles.map((profile) => {
-              const active = profile.id === activeProfileId;
-              const initials = profile.name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toLocaleUpperCase("es-PE") || "P";
-              return (
-                <button
-                  key={profile.id}
-                  ref={active ? activeButton : undefined}
-                  type="button"
-                  className={`profile-hub-account hub-welcome-space ${active ? "is-active" : ""} is-${profile.kind}`}
-                  aria-current={active ? "true" : undefined}
-                  aria-label={`${active ? "Continuar con" : "Abrir"} ${profile.name}. Espacio local en ${profile.currency}`}
-                  onClick={() => enter(profile.id)}
-                >
-                  <span className="profile-hub-avatar hub-welcome-avatar" role="img" aria-label={`Perfil local ${profile.name}`}>
-                    {profile.avatar ? <img src={profile.avatar} alt="" /> : initials}
-                  </span>
-                  <strong>{profile.name}</strong>
-                  <small>{active && profiles.length > 1 ? "Abierto" : profile.kind === "shared" ? "Casa compartida" : "Personal"}</small>
-                </button>
-              );
-            })}
-          </section>
+    <main className={`profile-hub entrada ${preview ? "is-preview" : ""}`.trim()} aria-labelledby="profile-hub-title" data-profile-count={profiles.length}>
+      <div className="entrada-marco">
+        <FtMark aria-hidden="true" className="entrada-marca" />
+        <h1 id="profile-hub-title">Selecciona un perfil</h1>
+        <p>El último que usaste ya no se puede abrir aquí.</p>
+        {operationError && <div ref={errorSummary} className="status-banner error" role="alert" tabIndex={-1}>{operationError}</div>}
+        <section ref={list} className="entrada-lista" aria-label="Perfiles disponibles">
+          {profiles.map((profile) => <ProfileRow key={profile.id} profile={profile} onSelect={() => enter(profile.id)} trailing={<IconOpen className="perfil-fila-marca" aria-hidden="true" />} />)}
         </section>
-
       </div>
     </main>
   );

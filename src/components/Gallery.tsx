@@ -2,6 +2,7 @@
 // recipe is registered here and links to a live or structurally exact specimen.
 // Reached from ⌘K or `#lab`, without becoming a competing product route.
 
+import type { ProfileChoice } from "../state/profileChoices";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import {
   IconAdd, IconInflow, IconOutflow, IconSearch, IconBalance, IconDebt,
@@ -107,6 +108,10 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
   const [taskDetailOpen, setTaskDetailOpen] = useState(false);
   const [toastDemoOpen, setToastDemoOpen] = useState(true);
   const [kitRailCollapsed, setKitRailCollapsed] = useState(false);
+  const kitChoices: ProfileChoice[] = [
+    { id: "kit-yo", name: "Personal", kind: "personal", people: [{ id: "kit-yo", name: "Personal", tone: 0 }], detail: "Personal" },
+    { id: "kit-casa", name: "La casa", kind: "shared", people: [{ id: "kit-yo", name: "Personal", tone: 0 }, { id: "kit-otra", name: "Renzo", tone: 1 }], detail: "Con Renzo" }
+  ];
   const [kitProfiles, setKitProfiles] = useState<ProfileHubItem[]>([
     { id: "kit-personal", name: "Personal", kind: "personal", currency: "PEN", updatedAt: Date.UTC(2026, 6, 20) },
     { id: "kit-hogar", name: "Hogar", kind: "personal", currency: "PEN", updatedAt: Date.UTC(2026, 6, 18) },
@@ -835,21 +840,22 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
                 activeTab={analysisTab}
                 collapsed={kitRailCollapsed}
                 homeHref="#inicio/tarjetas"
-                profileName="Personal"
-                profileInitials="GA"
+                profiles={kitChoices}
+                profile={kitChoices[0]}
                 onNavigate={() => undefined}
                 onTabChange={(tabId) => setAnalysisTab(tabId as AnalysisTabId)}
                 onToggle={() => setKitRailCollapsed((current) => !current)}
                 onAdd={() => undefined}
                 onSearch={() => undefined}
-                onOpenProfiles={() => undefined}
+                onSwitchProfile={() => undefined}
+                onManageProfiles={() => undefined}
                 preview
               />
             </div>
           </Cell>
           <Cell label="DesktopAccessibilityToolbar · reflujo de texto" wide>
             <div className="lab-full kit-toolbar-specimen">
-              <DesktopAccessibilityToolbar profileInitials="GA" profileName="Gonzalo Almendariz" onHome={() => undefined} onOpenCommand={() => setPaletteDemoOpen(true)} onAdd={() => setDialogDemoOpen(true)} onOpenProfiles={() => undefined} preview />
+              <DesktopAccessibilityToolbar profile={kitChoices[0]} onHome={() => undefined} onOpenCommand={() => setPaletteDemoOpen(true)} onAdd={() => setDialogDemoOpen(true)} onOpenMenu={() => undefined} preview />
             </div>
           </Cell>
           <Cell label="MobileTabBar · la navegación del teléfono" wide>
@@ -892,12 +898,11 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           </Cell>
         </Family>
 
-        <Family id="settings-profiles" title="Perfiles locales · instrumento real" note="El hub sólo permite elegir; crear y renombrar perfiles pertenece al gestor de Ajustes, con el alta contenida en un popover.">
+        <Family id="settings-profiles" title="Perfiles locales · instrumento real" note="La entrada sólo permite elegir y sale si el último perfil ya no se puede abrir; crear y renombrar perfiles pertenece al gestor de Ajustes, con el alta contenida en un popover.">
           <Cell label="ProfileSelectionHub · selector centrado" wide>
             <div className="lab-full kit-profile-hub-specimen">
               <ProfileSelectionHub
-                profiles={kitProfiles}
-                activeProfileId={kitActiveProfileId}
+                profiles={kitChoices}
                 onSelect={(profileId) => { setKitActiveProfileId(profileId); return true; }}
                 onExit={() => undefined}
                 preview

@@ -27,7 +27,7 @@ import { TABLETA_VERTICAL, useCoincide } from "./lib/viewport";
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
-import { ErrorBoundary, ExportSheet, memberNames, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
+import { ErrorBoundary, ExportSheet, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
 const VidrioLab = lazy(() => import("./routes/VidrioLab").then((m) => ({ default: m.VidrioLab })));
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
@@ -94,10 +94,11 @@ import { paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
 import { groupAmount, groupPlan } from "./data/groupPlan";
 import { upcomingCycles } from "./data/upcomingCycles";
-import { deviceOwnerId, houseOf, openableProfiles } from "./data/ownership";
+import { deviceOwnerId, houseOf } from "./data/ownership";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
 import { mustChooseProfile } from "./data/startProfile";
+import { activeChoice, profileChoices } from "./state/profileChoices";
 import { dayMonthLabel } from "./data/format";
 import type { Installments, ManualFxRate, ProfileDocument } from "./data/model";
 import {
@@ -225,8 +226,8 @@ export default function App() {
     window.addEventListener(AVISO_EVENT, alAviso);
     return () => window.removeEventListener(AVISO_EVENT, alAviso);
   }, []);
-  /* Se abre en el último perfil. El selector queda para cuando se pide desde el
-     menú de la foto, o si el último ya no se puede abrir; quien llega por una
+  /* Se abre en el último perfil. El selector queda sólo para cuando el último ya
+     no se puede abrir (cambiar de perfil está en la foto); quien llega por una
      invitación ya eligió, así que va directo a la casa. */
   const [profileHubOpen, setProfileHubOpen] = useState(() => mustChooseProfile(snapshot.registry) && !takeInvitationToken() && !peekAviso()?.enterProfile);
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -477,6 +478,8 @@ export default function App() {
   useEffect(() => { document.documentElement.dataset.density = compact ? "compact" : "comfortable"; }, [compact]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    /* Para que la próxima apertura ya empiece en este tema (public/apertura.js). */
+    try { localStorage.setItem("flowtracker.tema", theme); } catch { /* sin almacenamiento */ }
     /* La franja de la barra de estado. Instalada en la pantalla de inicio, el
        sistema pinta esa franja con `theme-color`, que estaba escrito a mano en
        el HTML con el color claro: en tema oscuro quedaba una banda clara
@@ -693,10 +696,13 @@ export default function App() {
     setEditing(null);
   }, []);
 
-  const openProfileHub = useCallback(() => setProfileHubOpen(true), []);
-  const closeProfileHub = useCallback(() => {
-    setProfileHubOpen(false);
-    window.requestAnimationFrame(() => document.getElementById("profile-hub-trigger")?.focus());
+  const closeProfileHub = useCallback(() => setProfileHubOpen(false), []);
+  /* Cambiar de perfil desde la foto: lo nuevo entra con la misma animación que
+     un cambio de sección, y si no se puede abrir, se dice. */
+  const openProfile = useCallback((id: string) => {
+    let opened = false;
+    conTransicion(() => { flushSync(() => { opened = store.switchProfile(id); }); });
+    if (!opened) setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo abrir ese perfil.", tone: "error" });
   }, []);
 
   /* El «Deshacer» de un aviso deshace SU acción: guarda la marca de lo que
@@ -1031,12 +1037,6 @@ export default function App() {
     </MotionConfig>
   );
 
-  const activeProfileInitials = activeProfileName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0] ?? "")
-    .join("")
-    .toLocaleUpperCase("es-PE") || "P";
   const isSharedProfile = activeProfile?.kind === "shared";
   const visibleSectionTabs = (id: RouteId) => {
     const tabs = sectionTabs[id];
@@ -1065,6 +1065,9 @@ export default function App() {
      ciclo, los aportes y acuerdos en la ruta de la casa. */
   const householdNavigate = (next: string) => next === "plan" ? navigate("plan", "ciclo") : next === "categorias" ? navigate("categorias") : navigate("hogar", next);
 
+  const choices = profileChoices(snapshot.registry);
+  const openChoice = activeChoice(snapshot.registry, choices);
+
   if (profileHubOpen) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
       <ProfileSelectionHub
@@ -1074,8 +1077,7 @@ export default function App() {
         /* Sin los perfiles ajenos: ni los remotos ni los de las otras personas
            de tu casa que viven en este aparato («me deja entrar a la cuenta
            personal de Renzo»). */
-        profiles={openableProfiles(snapshot.registry)}
-        activeProfileId={snapshot.registry.activeProfileId}
+        profiles={choices}
         onSelect={(profileId) => store.switchProfile(profileId)}
         onExit={closeProfileHub}
       />
@@ -1161,27 +1163,26 @@ export default function App() {
      cuenta común y lo que falta aportar este ciclo. */
   const houseFunding = isSharedProfile ? householdFunding(doc, monthKey, householdMembers.map((member) => member.id), drawerBase) : null;
   const drawerStats = isSharedProfile ? [
-    { value: formatMoney(liquidBalancesByCurrency(doc, todayISO())[drawerBase] ?? 0, drawerBase), label: "en la cuenta común" },
-    { value: houseFunding && houseFunding.missingMinor > 0 ? formatMoney(houseFunding.missingMinor, drawerBase) : "nada", label: "falta aportar" }
+    { value: formatMoney(liquidBalancesByCurrency(doc, todayISO())[drawerBase] ?? 0, drawerBase), label: "En la cuenta común" },
+    { value: houseFunding && houseFunding.missingMinor > 0 ? formatMoney(houseFunding.missingMinor, drawerBase) : "Nada", label: "Falta aportar" }
   ] : [
-    { value: formatMoney(drawerCash, drawerBase), label: "en cuentas" },
-    { value: formatMoney(drawerDebt, drawerBase), label: "debes" }
+    { value: formatMoney(drawerCash, drawerBase), label: "En cuentas" },
+    { value: formatMoney(drawerDebt, drawerBase), label: "Debes" }
   ];
   const drawerGroups: { title?: string; items: DrawerItem[] }[] = isSharedProfile
     ? [
       /* Con su dato debajo, como en el perfil personal: en la casa la lista
          salía desnuda y Categorías pasaba de largo (Gonzalo, 2026-09-26). */
       { title: "La casa", items: [
-        drawerRoute("cuentas", formatMoney(liquidBalancesByCurrency(doc, todayISO())[drawerBase] ?? 0, drawerBase), "resumen", "Cuenta común", IconBalance),
+        drawerRoute("cuentas", "Saldo y movimientos", "resumen", "Cuenta común", IconBalance),
         drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "grupo", "grupos")} · ${plural(liveCount(doc.categories), "categoría", "categorías")}`, undefined, "Categorías", IconFilter)
       ] },
       { title: "Tus datos", items: [exportItem, backupItem] }
     ]
     : [
       { title: "Tu dinero", items: [
-        drawerRoute("cuentas", `${plural(drawerAccounts.length, "cuenta", "cuentas")} · ${formatMoney(drawerCash, drawerBase)}`, "resumen", "Cuentas", IconBalance),
+        drawerRoute("cuentas", plural(drawerAccounts.length, "cuenta", "cuentas"), "resumen", "Cuentas", IconBalance),
         drawerRoute("cuentas", plural(liveCount(doc.paymentInstruments), "medio", "medios"), "medios", "Medios de pago", IconCard),
-        ...(ownHousehold ? [{ key: "casa", label: "Casa", detail: ownHousehold.name, icon: IconHousingCategory, onSelect: () => store.switchProfile(ownHousehold.id) }] : []),
         drawerRoute("plan", liveCount(doc.savingsGoals) ? plural(liveCount(doc.savingsGoals), "meta", "metas") : "Aparta para algo", "metas", "Metas", IconWallet)
       ] },
       { title: "Ordenar", items: [
@@ -1207,9 +1208,6 @@ export default function App() {
   const contributionAccounts = dialogOpen && houseMemberPersonalId
     ? { [houseMemberPersonalId]: (() => { const book = store.documentOf(houseMemberPersonalId); return book ? accountOptions(book).filter((option) => option.currency === activeProfileCurrency) : []; })() }
     : undefined;
-  const drawerSpaces = openableProfiles(snapshot.registry)
-    .filter((profile) => profile.id === activeProfile?.id || profile.kind === "shared" || profile.id === deviceOwner)
-    .map((profile) => ({ id: profile.id, name: profile.kind === "shared" ? "Casa" : (profile.name.trim() || "Personal"), active: profile.id === activeProfile?.id }));
 
   return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -1220,26 +1218,25 @@ export default function App() {
         activeTab={subTab}
         collapsed={railEfectivo}
         homeHref={serializeNavigation(isSharedProfile ? SHARED_HOME : "overview", isSharedProfile ? undefined : "tarjetas")}
-        profileName={activeProfileName}
-        profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar}
+        profiles={choices}
+        profile={openChoice}
         onNavigate={navigate}
         onTabChange={navigateSectionTab}
         onToggle={toggleRail}
         onAdd={() => openMovement("expense")}
         onSearch={openSearch}
         onExport={() => setExportOpen(true)}
-        onOpenProfiles={openProfileHub}
+        onSwitchProfile={openProfile}
+        onManageProfiles={() => navigate("settings", "perfiles")}
       />
 
-      <DesktopAccessibilityToolbar faces={householdMembers} profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} onOpenMenu={() => setDrawerOpen(true)} />
+      <DesktopAccessibilityToolbar profile={openChoice} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenMenu={() => setDrawerOpen(true)} />
       <MobileTabBar items={touchItems} />
       {/* El «+» abre en lo que la pantalla pide: en Aportes de la casa, un
           aporte; en el resto, un gasto (el diálogo deja cambiar). */}
       {!dialogOpen && <FloatingAdd onAdd={() => openMovement(isSharedProfile && route === "hogar" && subTab === "aportes" ? "income" : "expense")} />}
-      <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} profileName={activeProfileName} profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar}
-        spaces={drawerSpaces} onSwitchSpace={(id) => store.switchProfile(id)} onManageSpaces={openProfileHub}
-        groups={drawerGroups} stats={drawerStats} theme={{ value: theme, onChange: setTheme }} footer={[drawerRoute("settings")]}
-        people={householdMembers.length > 0 ? { names: memberNames(householdMembers), faces: [...householdMembers].sort((a, b) => Number(Boolean(b.you)) - Number(Boolean(a.you))) } : undefined} />
+      <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} profile={openChoice} profiles={choices} onSwitchProfile={openProfile} onManageProfiles={() => navigate("settings", "perfiles")}
+        groups={drawerGroups} stats={drawerStats} theme={{ value: theme, onChange: setTheme }} footer={[drawerRoute("settings")]} />
 
       <main className="main-content" id="main-content">
         {VISTA_PREVIA && (
