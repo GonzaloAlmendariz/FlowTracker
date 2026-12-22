@@ -292,8 +292,8 @@ button.movement-breakdown-row { cursor: pointer; }
 .analysis-stack, .readings, .readings-group { align-content: start; }
 
 /* Una lectura que ocupa la fila entera no tiene vecina con quien igualarse:
-   crece hasta mostrar su nota y su botón. */
-@media (min-width: 1100px) {
+   crece hasta mostrar su nota y su botón. Desde 2 200 px sí comparte fila. */
+@media (min-width: 1100px) and (max-width: 2199px) {
   :root:is([data-material], :not([data-material])) .readings-grid > .reading-panel.reading-wide { height: auto; min-height: var(--lectura-alto); }
 }
 
