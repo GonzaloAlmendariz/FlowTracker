@@ -6,10 +6,11 @@ import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
 import { withDate } from "../data/format";
-import { creditCostReading, installmentOutlook, paymentCost, statementMinimum, previewPrepaidPlans, suggestedPaymentAccount, type PrepaidPlan } from "../data/selectors";
+import { creditCostReading, installmentOutlook, statementMinimum, previewPrepaidPlans, suggestedPaymentAccount, type PrepaidPlan } from "../data/selectors";
 import { dateLabel } from "../state/display";
 import { store } from "../state/useStore";
 import { accountViews, type CardView } from "../state/views";
+import { CardPayCost } from "./CardPayCost";
 import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Opcion } from "./HojaTarjeta";
@@ -60,15 +61,8 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
   /* Lo que falta del mínimo de este estado: el del banco si se anotó; si no,
      estimado, y se dice. Sin un estado por pagar no hay mínimo. */
   const minimum = statementMinimum(doc, card.id, todayISO(), payLane);
-  /* Fase 6: lo que cuesta pagar menos que el estado, a la vista antes de pagar. */
   const statementMinor = selectedLane?.currentMinor ?? 0;
   const typedMinor = parseMoneyToMinor(amount, payLane) ?? 0;
-  const cost = statementMinor > 0 && typedMinor > 0 ? paymentCost(statementMinor, typedMinor, costReading?.annualRatePercent) : undefined;
-  const costLine = !cost ? undefined
-    : cost.unpaidMinor === 0 ? "Cubre el estado del mes: no genera intereses."
-    : cost.interestMinor != null
-      ? `Quedan ${formatMoney(cost.unpaidMinor, payLane)} del estado; a la TEA de ${costReading?.annualRatePercent} % generarían unos ${formatMoney(cost.interestMinor, payLane)} de intereses el próximo mes (aproximado).`
-      : `Quedan ${formatMoney(cost.unpaidMinor, payLane)} del estado, que generan intereses. Declara la TEA en Configurar línea para ver cuánto.`;
   /* Lo que pasa de lo que se debe hoy: con más de dos cuotas de exceso el banco
      quita cuotas del final, salvo que se le pida otra cosa. Se dice antes de
      registrar, porque cambia cuánto se paga el próximo mes. */
@@ -144,7 +138,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
         <section className="hoja-efecto" aria-label="Qué cambia con este pago" aria-live="polite">
           <div className="hoja-efecto-fila"><span>{overMinor > 0 ? "Pagas de más" : "Después de pagar debes"}</span><strong>{formatMoney(overMinor > 0 ? overMinor : debtMinor - typedMinor, payLane)}</strong></div>
           <div className="hoja-barra" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (typedMinor / debtMinor) * 100)}%` }} /></div>
-      {costLine && <p className="pay-cost field-wide" role="status">{costLine}</p>}
+          <CardPayCost lane={payLane} statementMinor={statementMinor} payMinor={typedMinor} reading={costReading} minimum={minimum} />
         </section>
       )}
 
