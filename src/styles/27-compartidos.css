@@ -71,3 +71,8 @@
  *     una hoja o un diálogo abierto. Los de error y los que traen «Deshacer»
  *     siguen encima. */
 .toast.info:not(:has(.toast-action)) { z-index: calc(var(--kit-layer-sheet) - 1); }
+
+/* 11. En pantalla táctil el «+» de Categorías crecía sólo a lo alto y salía ovalado. */
+@media (pointer: coarse) {
+  :root .category-board .category-board-top > .category-board-add.category-board-add { width: var(--kit-touch-target); height: var(--kit-touch-target); min-height: 0; }
+}
