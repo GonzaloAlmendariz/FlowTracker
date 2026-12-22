@@ -217,7 +217,7 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     // El ejemplo muestra lo que cambia: con el total apagado no lo dice.
     expect(apagado).not.toContain("Este mes llevas");
     expect(apagado).toContain('role="switch" aria-checked="false"');
-    expect(apagado).toContain("Cualquiera que tenga tu enlace también podrá ver ese total.");
+    expect(apagado).toContain("Quien tenga tu enlace también verá ese total");
     // Fuera del camino principal.
     expect(apagado.indexOf("Total del mes")).toBeGreaterThan(apagado.indexOf("Más opciones"));
     const encendido = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null, total: true }, clave: "fta_prueba" });

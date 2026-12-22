@@ -66,7 +66,9 @@ const run = async (name, viewport, theme) => {
   await page.waitForTimeout(600);
   const row = page.locator("#tx-g1");
   await row.scrollIntoViewIfNeeded();
-  const meta = (await row.locator(".tx-meta").innerText()).replace(/\s+/g, " ");
+  /* La línea de datos y el globo, que dice cuántos hay en su nombre accesible. */
+  const leer = (id) => page.locator(id).evaluate((el) => [el.querySelector(".tx-meta")?.textContent, el.querySelector(".tx-comments:not(.is-empty)")?.getAttribute("aria-label")].join(" · ").replace(/\s+/g, " "));
+  const meta = await leer("#tx-g1");
   record(`${name}: la fila dice cuántos comentarios y que hay uno nuevo`, /1 comentario/.test(meta) && /Nuevo/.test(meta), meta);
   await page.screenshot({ path: `${out}/${name}-1-lista.png`, fullPage: false });
 
@@ -99,9 +101,9 @@ const run = async (name, viewport, theme) => {
 
   await page.keyboard.press("Escape");
   await page.waitForTimeout(500);
-  const after = (await row.locator(".tx-meta").innerText()).replace(/\s+/g, " ");
+  const after = await leer("#tx-g1");
   record(`${name}: al cerrar, la fila ya no dice Nuevo`, /1 comentario/.test(after) && !/Nuevo/.test(after), after);
-  const other = (await page.locator("#tx-g2 .tx-meta").innerText()).replace(/\s+/g, " ");
+  const other = await leer("#tx-g2");
   record(`${name}: un gasto sin comentarios no lleva el dato`, !/comentario/.test(other), other);
   await page.screenshot({ path: `${out}/${name}-5-lista-despues.png` });
   record(`${name}: sin errores en la página`, errors.length === 0, errors.join(" | "));

@@ -110,8 +110,8 @@ export function CommentThread({ movementId, comments }: { movementId: string; co
                         onCancel={() => setDeletingId(null)} onConfirm={() => { if (store.removeMovementComment(comment.id)) setDeletingId(null); }} />
                     : (
                       <div className="house-comment-tools">
-                        <button type="button" className="text-button" onClick={() => { setDeletingId(null); setEditText(comment.text); setEditingId(comment.id); }}>Editar</button>
-                        <button type="button" className="text-button" onClick={() => setDeletingId(comment.id)}>Borrar</button>
+                        <button type="button" className="button-secondary" onClick={() => { setDeletingId(null); setEditText(comment.text); setEditingId(comment.id); }}>Editar</button>
+                        <button type="button" className="button-secondary" onClick={() => setDeletingId(comment.id)}>Borrar</button>
                       </div>
                     ))}
                 </li>

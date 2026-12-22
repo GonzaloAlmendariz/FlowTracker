@@ -46,6 +46,6 @@
 :root:is([data-material], :not([data-material])) .select-button > svg:last-child:not(:only-child) {
   margin-inline-end: -2px;
 }
-:root:is([data-material], :not([data-material])) .panel-link > svg:last-child:not(:only-child) {
+:root:is([data-material], :not([data-material])) .pill-button > svg:last-child:not(:only-child) {
   margin-inline-end: -2px;
 }

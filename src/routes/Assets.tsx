@@ -89,7 +89,7 @@ function AssetRow({ asset, today, onNotify }: { asset: Asset; today: string; onN
           <small>{KIND_LABEL[asset.kind]}{last ? ` · anotado el ${dayMonthLabel(last.date)}` : ""}{change != null && change !== 0 ? ` · ${change > 0 ? "+" : "−"}${formatMoney(Math.abs(change), asset.currency)} desde el ${dayMonthLabel(previous!.date)}` : ""}</small>
         </span>
         <strong className="task-row-amount">{formatMoney(current, asset.currency)}</strong>
-        <button type="button" className="text-button" aria-expanded={updating} onClick={() => setUpdating(!updating)}>Actualizar valor</button>
+        <button type="button" className="button-secondary" aria-expanded={updating} onClick={() => setUpdating(!updating)}>Actualizar valor</button>
         <button type="button" className="row-action danger" aria-label={`Quitar ${asset.name}`} onClick={() => { if (store.removeAsset(asset.id)) onNotify(`${asset.name} ya no cuenta en tu patrimonio.`, true); }}><IconDelete /></button>
       </div>
       {updating && (

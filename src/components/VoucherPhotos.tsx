@@ -146,7 +146,7 @@ export function VoucherPhotos({ inicial }: { inicial?: number } = {}) {
       {cuantas === 0 ? (
         <div className="vouchers-vacio">
           <span className="aparato-icono"><IconPhoto aria-hidden="true" /></span>
-          <p>Adjunta la foto o el PDF al registrar un gasto y aparecerá aquí. Si descargaste tus fotos antes, puedes restaurarlas.</p>
+          <p>Se adjuntan al registrar un gasto. También puedes restaurar una descarga.</p>
         </div>
       ) : (
         <ul className="vouchers-tira">

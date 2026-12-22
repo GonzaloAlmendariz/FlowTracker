@@ -68,6 +68,30 @@
   .home-summary.is-single > .home-summary-body:has(> .cash-now) > .first-actions { grid-column: 2; grid-row: 1; margin: 0; }
 }
 
+/* Con el primer gasto anotado: el paso hecho queda marcado y, desde la tableta,
+   los cuatro van en piezas iguales debajo del saldo y los movimientos. */
+.first-action.is-done { cursor: default; grid-template-columns: auto minmax(0, 1fr); }
+.first-action.is-done:hover { background: none; }
+.first-action.is-done .first-action-icon { --tone: var(--color-status-success); }
+.first-action.is-done b { color: var(--color-ink-muted); font-weight: 500; }
+@media (min-width: 761px) {
+  .first-actions.is-started { gap: var(--space-3); }
+  .first-actions.is-started > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .first-actions.is-started li { border: 0; }
+  .first-actions.is-started .first-action { min-height: 72px; padding: var(--space-3); border-radius: var(--field-radius, var(--radius-control)); background: var(--color-surface-sunken); }
+  .first-actions.is-started .first-action.is-done { background: none; box-shadow: inset 0 0 0 1px var(--color-line-subtle); }
+}
+@media (hover: hover) and (min-width: 761px) { .first-actions.is-started button.first-action:hover { background: color-mix(in srgb, var(--color-ink-primary) 9%, transparent); } }
+@media (min-width: 1180px) {
+  .first-actions.is-started > ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-summary.is-single > .home-summary-body:has(> .cash-now) > .first-actions.is-started { grid-column: 1 / -1; grid-row: 2; }
+  /* Con sueldo o un fijo ya hay proyección: va antes, y los pasos bajan. */
+  .home-summary.is-single > .home-summary-body:has(> .cash-now):has(.personal-projection) > .first-actions.is-started { grid-row: 3; }
+  .home-summary.is-single > .home-summary-body:has(> .first-actions):has(.personal-projection) .por-resolver { grid-column: 1 / -1; grid-row: 4; }
+  /* Con uno a cuatro movimientos, "Últimos movimientos" mide lo que tiene. */
+  .home-summary.is-single > .home-summary-body.home-summary-body:has(> .first-actions) > .cash-now-recent { contain: none; }
+}
+
 /* Plan sin saldo anotado: qué falta y el botón que lo resuelve. */
 .plan-reparto-head.plan-first { flex-flow: row wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .plan-first-copy { display: grid; gap: var(--space-1); min-width: 0; }

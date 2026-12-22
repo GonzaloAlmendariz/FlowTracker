@@ -15,9 +15,9 @@ import { IssuerBadge, issuerMonogram } from "./TaskPrimitives";
 
 type Rule = "36" | "24" | "percent";
 const RULES: Array<{ key: Rule; label: string; hint: string }> = [
-  { key: "36", label: "La deuda entre 36", hint: "Más las cuotas del mes. Es lo más común" },
+  { key: "36", label: "La deuda entre 36", hint: "Más las cuotas del mes. La más común" },
   { key: "24", label: "La deuda entre 24", hint: "Más las cuotas del mes. En algunas tarjetas de tienda" },
-  { key: "percent", label: "Un porcentaje", hint: "Siempre el mismo, sobre lo que debes" }
+  { key: "percent", label: "Un porcentaje", hint: "Sobre la deuda total" }
 ];
 const toNumber = (text: string) => text.trim() === "" ? undefined : Number(text.replace(",", "."));
 
@@ -102,7 +102,7 @@ export function CardLineForm({ doc, card, onSaved }: { doc: ProfileDocument; car
           <label className={`field ${errors.amount ? "is-error" : ""}`}><span>Monto</span><span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); clear("amount"); }} placeholder="0.00" aria-label={`Monto de la línea en ${currency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${id}-amount` : undefined} /></span></label>
         </div>
         <FieldError id={`${id}-amount`}>{errors.amount}</FieldError>
-        {currency !== card.lineCurrency && <p className="credit-form-hint">Tus consumos, deudas y pagos registrados siguen en su moneda.</p>}
+        {currency !== card.lineCurrency && <p className="credit-form-hint">No cambia la moneda de tus consumos y pagos.</p>}
       </section>
 
       <section className="hoja-bloque">
@@ -111,7 +111,7 @@ export function CardLineForm({ doc, card, onSaved }: { doc: ProfileDocument; car
       </section>
 
       <section className="hoja-bloque">
-        <h3 id={`${id}-rule`}>¿Cómo calcula tu banco el pago mínimo?</h3>
+        <h3 id={`${id}-rule`}>Cálculo del pago mínimo</h3>
         <div className="hoja-opciones" role="radiogroup" aria-labelledby={`${id}-rule`}>
           {RULES.map((option) => <Opcion key={option.key} on={rule === option.key} onPick={() => { setRule(option.key); clear("percent"); }} title={option.label} hint={option.hint} figure={figureOf(option.key)} />)}
         </div>

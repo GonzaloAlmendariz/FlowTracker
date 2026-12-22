@@ -99,7 +99,7 @@ describe("pagar dólares con soles", () => {
 it("la hoja de días dice que lo de antes no se mueve", () => {
   const d = emptyDoc({ creditCards: [card("visa")] });
   const html = renderToStaticMarkup(<CardDaysForm card={cardViews(d)[0]!} onDone={() => {}} />);
-  expect(html).toContain("Lo de antes conserva sus días");
+  expect(html).toContain("Los estados anteriores conservan sus días");
   expect(html).toContain("Guardar días");
 });
 

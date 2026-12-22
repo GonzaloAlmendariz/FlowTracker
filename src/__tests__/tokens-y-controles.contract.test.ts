@@ -15,7 +15,7 @@ const archivos = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
 const todos = archivos(raiz).map((path) => ({ path, text: readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "") }));
 
 /** Los que ya estaban y son de otra pantalla. Esta lista sólo se acorta. */
-const POR_ARREGLAR = ["--color-accent", "--domain-gap", "--kit-content-track-lg", "--material-soft", "--stroke-hairline"];
+const POR_ARREGLAR = ["--domain-gap", "--kit-content-track-lg", "--material-soft", "--stroke-hairline"];
 
 const tokensSinDefinir = (fuentes: { path: string; text: string }[]): string[] => {
   const definidos = new Set(fuentes.flatMap(({ text }) => [

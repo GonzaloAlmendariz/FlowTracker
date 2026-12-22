@@ -1183,7 +1183,7 @@ export default function App() {
       { title: "Tu dinero", items: [
         drawerRoute("cuentas", plural(drawerAccounts.length, "cuenta", "cuentas"), "resumen", "Cuentas", IconBalance),
         drawerRoute("cuentas", plural(liveCount(doc.paymentInstruments), "medio", "medios"), "medios", "Medios de pago", IconCard),
-        drawerRoute("plan", liveCount(doc.savingsGoals) ? plural(liveCount(doc.savingsGoals), "meta", "metas") : "Aparta para algo", "metas", "Metas", IconWallet)
+        drawerRoute("plan", liveCount(doc.savingsGoals) ? plural(liveCount(doc.savingsGoals), "meta", "metas") : "Sin metas", "metas", "Metas", IconWallet)
       ] },
       { title: "Ordenar", items: [
         drawerRoute("analisis", "Tendencias y proyección", undefined, "Análisis", IconReports),

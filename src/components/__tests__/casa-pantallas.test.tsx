@@ -55,7 +55,7 @@ describe("el gasto del ciclo", () => {
   it("un gasto sin partida se cuenta una sola vez", () => {
     const view = houseCycle(doc, "2026-12", ["g", "r"], "2026-12-22", "PEN");
     const html = renderToStaticMarkup(<HouseCycleHome doc={doc} view={view} members={members} onOpenBudget={nada} onOpenAportes={nada} onAdd={nada} />).replace(/\u00a0/g, " ");
-    expect(html).toContain("La casa gastó S/ 45.00 de S/ 445.00 en diciembre");
+    expect(html).toContain("Gasto de la casa: S/ 45.00 de S/ 445.00 en diciembre");
     expect(html).not.toContain("S/ 90.00");
   });
 });
