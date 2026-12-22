@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DesdeAtajos } from "../DesdeAtajos";
 import { PorResolver } from "../PorResolver";
 import { AtajosSettings, cuandoLlego } from "../../account/AtajosSettings";
+import { AccionesDelEnlace } from "../../account/EnlaceDelIphone";
 import { EnlaceDeAtajosVivo } from "../../account/EnlaceDeAtajosVivo";
 import { enlacePorRevisar, enlaceRevisado, pedirRevisarEnlace } from "../../account/enlaceVivo";
 import type { Category } from "../../data/model";
@@ -267,16 +268,28 @@ describe("tras cambiar la contraseña o cerrar las otras sesiones", () => {
 
   it("Ajustes pregunta qué hacer con el enlace, y los botones salen una sola vez", () => conRevision("clave", () => {
     const html = renderToStaticMarkup(<AtajosSettings inicial={activo} />);
-    expect(html).toContain("<strong>Tu enlace sigue activo</strong>");
-    expect(html).toContain("Cambiaste tu contraseña, pero el enlace de los atajos funciona aparte.");
+    expect(html).toContain("Tu enlace sigue activo</strong>");
+    expect(html).toContain("Cambiaste tu contraseña, pero este enlace funciona aparte.");
     expect(html).toContain("Dejarlo como está</button>");
-    for (const boton of ["Crear un enlace nuevo</button>", "Apagar</button>"]) expect(veces(html, boton)).toBe(1);
+    for (const boton of ["Crear un enlace nuevo</strong>", "Apagar los atajos</strong>"]) expect(veces(html, boton)).toBe(1);
     expect(html).not.toMatch(/type="checkbox"|text-button|button-danger/);
     enlaceRevisado();
     const despues = renderToStaticMarkup(<AtajosSettings inicial={activo} />);
     expect(despues).not.toContain("Tu enlace sigue activo");
-    expect(veces(despues, "Apagar</button>")).toBe(1);
+    expect(veces(despues, "Apagar los atajos</strong>")).toBe(1);
   }));
+
+  it("al confirmar dice qué pasa, con Cancelar y un solo botón principal", () => {
+    const nada = async () => {};
+    for (const [accion, pregunta, boton] of [["nuevo", "¿Crear un enlace nuevo?", "Crear enlace"], ["apagar", "¿Apagar los atajos?", "Apagar"]] as const) {
+      const html = renderToStaticMarkup(<AccionesDelEnlace inicial={accion} ocupado={false} onNuevo={nada} onApagar={nada} />);
+      expect(html).toContain(pregunta);
+      expect(html).toContain(`>${boton}</button>`);
+      expect(html).toContain("Cancelar</button>");
+      expect(veces(html, "button-primary")).toBe(1);
+      expect(html).not.toContain("enlace-accion\"");
+    }
+  });
 
   it("con los atajos apagados no pregunta nada", () => conRevision("clave", () => {
     expect(renderToStaticMarkup(<AtajosSettings inicial={{ estado: { active: false } }} />)).not.toContain("sigue activo");
@@ -285,7 +298,7 @@ describe("tras cambiar la contraseña o cerrar las otras sesiones", () => {
 
   it("Inicio también lo dice, con el motivo", () => conRevision("sesiones", () => {
     const html = renderToStaticMarkup(<EnlaceDeAtajosVivo inicial onRevisar={() => {}} />);
-    expect(html).toContain("<strong>El enlace de tus atajos sigue activo</strong> Cerraste las otras sesiones,");
+    expect(html).toContain("<strong>Tus atajos siguen activos</strong> Cerraste las otras sesiones,");
     expect(html).toContain("Dejarlo así</button>");
     expect(html).toContain("Revisar</button>");
   }));

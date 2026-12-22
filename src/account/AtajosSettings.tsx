@@ -17,7 +17,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode 
 import { account } from "./controller";
 import { direccionDelBuzon, mensajeParaLaPersona, type EstadoBuzon } from "./session";
 import { buzon, cambiarTotalDelMes, olvidarCategoriasSubidas, subirCategoriasDelAtajo } from "./buzon";
-import { alCambiarEnlacePorRevisar, enlacePorRevisar, enlaceRevisado, queCambio } from "./enlaceVivo";
+import { alCambiarEnlacePorRevisar, enlacePorRevisar, enlaceRevisado } from "./enlaceVivo";
+import { AccionesDelEnlace, EnlacePorRevisarAviso } from "./EnlaceDelIphone";
 import { ENLACES_DE_ATAJOS } from "./atajosEnlaces";
 import { store } from "../state/useStore";
 import { IconAdd, IconBalance, IconCard, IconContinue, IconCopy, IconDisclosure, IconOffline, IconOverview, IconReports, IconSettings, IconTransactions, IconWallet } from "../visual-kit/icons";
@@ -101,7 +102,6 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
   const buzonActual = useSyncExternalStore(buzon.subscribe, buzon.getSnapshot, buzon.getSnapshot);
   const [estado, setEstado] = useState<EstadoBuzon | null>(inicial?.estado ?? null);
   const [claveNueva, setClaveNueva] = useState<string | null>(inicial?.clave ?? null);
-  const [confirmando, setConfirmando] = useState<"nuevo" | "apagar" | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState("");
   const [error, setError] = useState("");
@@ -127,10 +127,10 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
     setOcupado(true); setError(""); setAviso("");
     try { await accion(); }
     catch (causa) { setError(mensajeParaLaPersona(causa, "No se pudo completar. Revisa tu conexión e inténtalo otra vez.")); }
-    finally { setOcupado(false); setConfirmando(null); }
+    finally { setOcupado(false); }
   };
 
-  const activar = () => void hacer(async () => {
+  const activar = () => hacer(async () => {
     const nueva = await account.createCaptureKey();
     olvidarCategoriasSubidas();
     setClaveNueva(nueva.key);
@@ -178,40 +178,19 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
     setAviso(encender ? "Listo: el aviso dirá cuánto llevas este mes." : "Listo: el aviso ya no dice el total.");
   });
 
-  /* Cambió la contraseña y el enlace es de antes: se pregunta arriba, con los
-     mismos botones de «Más opciones». */
+  /* Cambió la contraseña y el enlace es de antes: se pregunta arriba, con las
+     mismas acciones de «Más opciones». */
   const revision = useSyncExternalStore(alCambiarEnlacePorRevisar, enlacePorRevisar, enlacePorRevisar);
   const porRevisar = estado?.active ? revision : null;
-  const botonesDelEnlace = confirmando === "nuevo" ? (
-    <>
-      <p className="account-note">Los atajos que agregaste dejan de funcionar hasta que los vuelvas a agregar. El total del mes se apaga.</p>
-      <div className="panel-actions">
-        <button className="button-secondary" type="button" disabled={ocupado} onClick={activar}>Sí, crear uno nuevo</button>
-        <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
-      </div>
-    </>
-  ) : confirmando === "apagar" ? (
-    <>
-      <p className="account-note">Los atajos dejan de mandar gastos. Lo que ya llegó sigue en Inicio.</p>
-      <div className="panel-actions">
-      <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
-        await account.deleteCaptureKey();
-        olvidarCategoriasSubidas();
-        setClaveNueva(null);
-        guardarClave(null);
-        enlaceRevisado();
-        setAviso("Listo, quedó apagado.");
-        recargar();
-      })}>Sí, apagar</button>
-      <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
-      </div>
-    </>
-  ) : (
-    <div className="panel-actions">
-      <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("nuevo")}>Crear un enlace nuevo</button>
-      <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando("apagar")}>Apagar</button>
-    </div>
-  );
+  const apagar = () => hacer(async () => {
+    await account.deleteCaptureKey();
+    olvidarCategoriasSubidas();
+    setClaveNueva(null);
+    guardarClave(null);
+    enlaceRevisado();
+    setAviso("Listo, quedó apagado.");
+    recargar();
+  });
 
   const funcionando = Boolean(estado?.lastUsedAt);
   const esperando = buzonActual.items.length;
@@ -261,16 +240,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
       </header>
 
       {porRevisar && (
-        <div className="account-house" role="status">
-          <strong>Tu enlace sigue activo</strong>
-          <p className="account-note">{queCambio(porRevisar.motivo)}, pero el enlace de los atajos funciona aparte. Si alguien más pudo verlo, crea uno nuevo o apágalo. Si no, déjalo como está.</p>
-          {!confirmando && (
-            <div className="panel-actions">
-              <button className="button-primary" type="button" disabled={ocupado} onClick={enlaceRevisado}>Dejarlo como está</button>
-            </div>
-          )}
-          {botonesDelEnlace}
-        </div>
+        <EnlacePorRevisarAviso revision={porRevisar} ocupado={ocupado} onNuevo={activar} onApagar={apagar} />
       )}
 
       {!activo && sinRespuesta ? (
@@ -284,7 +254,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
           <EjemploDeAviso conTotal={false} />
           <div>
             <p><strong>Anota en dos toques</strong><span>Eliges el monto y la categoría sin abrir la app. Lo revisas en Inicio antes de que cuente.</span></p>
-            <button className="button-primary" type="button" disabled={ocupado || !estado} onClick={activar}>Activar</button>
+            <button className="button-primary" type="button" disabled={ocupado || !estado} onClick={() => void activar()}>Activar</button>
           </div>
         </div>
       ) : funcionando ? (
@@ -347,7 +317,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
               </SettingRow>
             )}
 
-            {!porRevisar && botonesDelEnlace}
+            {!porRevisar && <AccionesDelEnlace ocupado={ocupado} onNuevo={activar} onApagar={apagar} />}
           </Pliegue>
         </div>
       )}

@@ -33,6 +33,7 @@ export {
   Minus as IconDeltaFlat,
   Pencil as IconEdit,
   Plus as IconAdd,
+  Power as IconPower,
   ReceiptText as IconTransactions,
   Search as IconSearch,
   SearchX as IconNoResults,
