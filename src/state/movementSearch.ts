@@ -14,6 +14,7 @@
 import { addDays, compareISO, isValidISODate, todayISO } from "../data/dates";
 import { formatMoney, parseMoneyToMinor, toMinor } from "../data/money";
 import type { DisplayCategory, DisplayTx } from "./display";
+import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 
 export const normalizeSearch = (value: string): string => value
   .normalize("NFD")
@@ -168,4 +169,61 @@ export const dayNet = (transactions: readonly DisplayTx[], date: string): { coun
   const day = transactions.filter((tx) => compareISO(tx.date, date) === 0);
   if (!day.length || new Set(day.map((tx) => tx.currency)).size !== 1) return null;
   return { count: day.length, currency: day[0].currency, minor: day.reduce((sum, tx) => sum + (tx.type === "income" || tx.refund ? 1 : -1) * toMinor(tx.amount, tx.currency), 0) };
+};
+
+/** El nombre partido en trozos, con lo que la búsqueda encontró marcado. Se
+ *  compara sin tildes ni mayúsculas, pero se devuelve el texto tal como está. */
+export const highlightParts = (text: string, words: readonly string[]): { text: string; hit: boolean }[] => {
+  if (!words.length) return [{ text, hit: false }];
+  // Letra por letra: así cada posición del texto comparable apunta a la suya en el original.
+  let plain = "";
+  const from: number[] = [];
+  let at = 0;
+  for (const char of text) {
+    const clean = char.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-PE");
+    for (let i = 0; i < clean.length; i += 1) from.push(at);
+    plain += clean;
+    at += char.length;
+  }
+  from.push(text.length);
+  const hits = new Array<boolean>(text.length).fill(false);
+  for (const word of words) {
+    for (let i = word ? plain.indexOf(word) : -1; i >= 0; i = plain.indexOf(word, i + word.length)) {
+      for (let k = from[i]; k < from[i + word.length]; k += 1) hits[k] = true;
+    }
+  }
+  const out: { text: string; hit: boolean }[] = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const last = out.at(-1);
+    if (last && last.hit === hits[i]) last.text += text[i]; else out.push({ text: text[i], hit: hits[i] });
+  }
+  return out;
+};
+
+/** Las palabras de la búsqueda que se pueden marcar en un nombre. */
+export const highlightWords = (query: string): string[] =>
+  parseMovementQuery(query).flatMap((term) => (term.kind === "numero" ? (term.moneda ? [] : [term.texto]) : term.texto ? [term.texto] : []));
+
+export interface MovementShare { id: string; minor: number }
+
+/** En qué se fue (o de dónde vino) lo que está en la lista, de mayor a menor.
+ *  Una sola moneda, la primera de `movementTotals`: dos no comparten una barra. */
+export const movementShares = (
+  transactions: readonly DisplayTx[],
+  kind: "expense" | "income",
+  currency: string,
+  counts?: (categoryId: string) => boolean,
+  /** En el libro de la casa cada gasto ya tiene su categoría. */
+  shared = false
+): MovementShare[] => {
+  const sums = new Map<string, number>();
+  const add = (id: string, minor: number) => sums.set(id, (sums.get(id) ?? 0) + minor);
+  for (const tx of transactions) {
+    if (tx.currency !== currency || (tx.type === "income") !== (kind === "income")) continue;
+    const sign = tx.refund ? -1 : 1;
+    if (!shared && (tx.type === "household" || tx.householdLabel)) add(HOUSE_SPEND_CATEGORY_ID, sign * toMinor(tx.amount, tx.currency));
+    else if (tx.splits?.length) for (const part of tx.splits) { if (!counts || counts(part.categoryId)) add(part.categoryId, sign * part.amountMinor); }
+    else add(tx.categoryId, sign * toMinor(tx.amount, tx.currency));
+  }
+  return [...sums].map(([id, minor]) => ({ id, minor })).filter((row) => row.minor > 0).sort((a, b) => b.minor - a.minor);
 };

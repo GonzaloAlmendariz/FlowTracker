@@ -90,9 +90,9 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
                 {report.categories.map((row) => (
                   <tr key={row.id}>
                     <th scope="row">{row.name}</th>
-                    <td>{m(row.now)}</td>
-                    <td>{report.expense > 0 ? `${Math.round((row.now / report.expense) * 100)} %` : "—"}</td>
-                    <td>{m(row.before)}</td>
+                    <td>{row.now === 0 ? "—" : m(row.now)}</td>
+                    <td>{report.expense > 0 && row.now !== 0 ? `${Math.round((row.now / report.expense) * 100)} %` : "—"}</td>
+                    <td>{row.before === 0 ? "—" : m(row.before)}</td>
                     <td>{change(row.now, row.before)}</td>
                   </tr>
                 ))}

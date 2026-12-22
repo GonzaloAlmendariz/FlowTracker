@@ -24,7 +24,27 @@ import { IconOpen } from "../visual-kit/icons";
 
 /** «0%» junto a S/ 119.85 dice que ahí no hay nada: lo que no llega al uno se dice «<1%». */
 const shareLabel = (row: CashNowAccount) => row.sharePercent == null ? "" : row.sharePercent === 0 && row.minor > 0 ? "<1%" : `${row.sharePercent}%`;
-const colorOf = (row: CashNowAccount) => colorVar(row.colorRole as Parameters<typeof colorVar>[0]);
+type Role = Parameters<typeof colorVar>[0];
+/* Tres cuentas del mismo banco guardan el mismo color y la barra era un solo
+   bloque verde. La primera conserva el suyo; las demás toman uno libre. */
+const SPARE_ROLES: Role[] = ["transport", "food", "education", "housing", "leisure", "services", "health"];
+/* Ingreso y ahorro comparten verde en la paleta de datos. */
+const toneOf = (role: string) => (role === "savings" ? "income" : role);
+export const accountColors = (rows: readonly Pick<CashNowAccount, "id" | "colorRole">[]): Map<string, string> => {
+  const out = new Map<string, string>();
+  const used = new Set<string>();
+  const repeated: string[] = [];
+  for (const row of rows) {
+    const tone = toneOf(row.colorRole);
+    if (used.has(tone)) repeated.push(row.id); else { used.add(tone); out.set(row.id, colorVar(row.colorRole as Role)); }
+  }
+  for (const id of repeated) {
+    const role = SPARE_ROLES.find((option) => !used.has(option)) ?? "other";
+    used.add(role);
+    out.set(id, colorVar(role));
+  }
+  return out;
+};
 
 export function CashNowCard({ doc, baseCurrency, onOpenAccount, today = todayISO() }: {
   doc: ProfileDocument;
@@ -35,6 +55,8 @@ export function CashNowCard({ doc, baseCurrency, onOpenAccount, today = todayISO
 }) {
   const lens = useMemo(() => moneyLens(doc, baseCurrency), [doc, baseCurrency]);
   const now = useMemo(() => cashNow(lens.doc, lens.currency, today), [lens, today]);
+  const colors = useMemo(() => accountColors(now.accounts), [now]);
+  const colorOf = (row: CashNowAccount) => colors.get(row.id) ?? "var(--color-data-other)";
   if (now.accounts.length === 0 && now.foreign.length === 0) return null;
   const m = (minor: number) => formatMoney(minor, now.currency);
   const shared = now.accounts.filter((row) => row.sharePercent != null);
@@ -117,7 +139,7 @@ export function RecentMovesPanel({ transactions, categories, onEdit, onDelete, o
             <button key={option.key} type="button" aria-pressed={filter === option.key} onClick={() => setFilter(option.key)}>{option.label}</button>
           ))}
         </div>
-        <TransactionList transactions={rows} categories={categories} onEdit={onEdit} onDelete={onDelete} showDate dayTotalsFrom={pool}
+        <TransactionList transactions={rows} categories={categories} onEdit={onEdit} onDelete={onDelete} showDate byDay={false}
           emptyLabel={filter === "ingresos" ? "Aún no hay ingresos registrados" : filter === "gastos" ? "Aún no hay gastos registrados" : "Aún no hay movimientos"}
           emptyDetail="Lo que registres aparece aquí, y se puede corregir tocándolo."
           emptyAction={filter === "todos" ? onAdd : undefined} emptyActionLabel="Registrar un gasto" />

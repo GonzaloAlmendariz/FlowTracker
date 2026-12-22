@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountsLabel, dayNet, movementMatcher, movementTotals } from "../movementSearch";
+import { amountsLabel, dayNet, highlightParts, highlightWords, movementMatcher, movementShares, movementTotals } from "../movementSearch";
 import type { DisplayTx } from "../display";
 
 const HOY = "2026-12-21";
@@ -79,5 +79,32 @@ describe("lo que suma una lista", () => {
     expect(dayNet(lista, "2026-12-20")).toEqual({ count: 2, currency: "PEN", minor: -2800 });
     expect(dayNet(lista, "2026-10-10")).toEqual({ count: 1, currency: "PEN", minor: -6000 });
     expect(dayNet([...lista, tx({ date: "2026-12-11" })], "2026-12-11")).toBeNull();
+  });
+});
+
+describe("marcar lo que coincide", () => {
+  const marcado = (text: string, query: string) => highlightParts(text, highlightWords(query)).filter((part) => part.hit).map((part) => part.text);
+
+  it("marca el texto original aunque se busque sin tildes ni mayúsculas", () => {
+    expect(marcado("Alimentación y café", "cafe")).toEqual(["café"]);
+    expect(marcado("Taxi al aeropuerto", "TAXI")).toEqual(["Taxi"]);
+  });
+
+  it("nunca cambia el texto, sólo lo parte", () => {
+    for (const text of ["Taxi al aeropuerto", "🍽️ Devolución", ""]) expect(highlightParts(text, ["a", "vuel"]).map((part) => part.text).join("")).toBe(text);
+  });
+});
+
+describe("en qué se fue", () => {
+  it("reparte los divididos, junta lo de la casa y suma lo mismo que el total de la lista", () => {
+    const shares = movementShares(lista, "expense", "PEN");
+    expect(shares.reduce((sum, row) => sum + row.minor, 0)).toBe(movementTotals(lista).spent.find((entry) => entry.currency === "PEN")?.minor);
+    expect(shares.find((row) => row.id === "health")?.minor).toBe(3_000);
+    expect(shares.map((row) => row.minor)).toEqual([...shares.map((row) => row.minor)].sort((a, b) => b - a));
+    expect(shares.some((row) => row.minor === 6_000)).toBe(true);
+  });
+
+  it("una devolución resta de su categoría", () => {
+    expect(movementShares([tx({ amount: 50 }), tx({ amount: 20, refund: true })], "expense", "PEN")).toEqual([{ id: "food", minor: 3_000 }]);
   });
 });
