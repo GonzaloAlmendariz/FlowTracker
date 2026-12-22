@@ -4,6 +4,8 @@ import { todayISO } from "../data/dates";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import {
   accountOptions,
+  cardOptions,
+  categoriasQueUsa,
   buildMovementInput,
   displayCategories,
   displayCategoryGroups,
@@ -39,7 +41,7 @@ export function MobileCapture() {
   const [transferOpen, setTransferOpen] = useState(false);
   const [editingTransfer, setEditingTransfer] = useState<TransferMovement | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
-  const [toast, setToast] = useState<string>();
+  const [toast, setToast] = useState<{ message: string; token?: number | null }>();
   const [pairingError, setPairingError] = useState<string>();
 
   useEffect(() => {
@@ -51,7 +53,12 @@ export function MobileCapture() {
   }, []);
 
   const transactions = useMemo(() => displayTransactions(doc).slice(0, 50), [doc]);
-  const categories = useMemo(() => displayCategories(doc), [doc]);
+  /* Al corregir, lo que el movimiento ya usa entra aunque esté archivado, y su
+     tarjeta también: sin ella, corregir un consumo desde el teléfono obligaba a
+     pasarlo a una cuenta. Registrar con tarjeta sigue siendo de la app entera. */
+  const categories = useMemo(() => displayCategories(doc, categoriasQueUsa(editing)), [doc, editing]);
+  const editAccounts = useMemo(() => accountOptions(doc, { accountId: editing?.accountId }), [doc, editing]);
+  const editCards = useMemo(() => editing?.cardId ? cardOptions(doc, { cardId: editing.cardId }) : [], [doc, editing]);
   const groups = useMemo(() => displayCategoryGroups(doc), [doc]);
   const accounts = useMemo(() => accountOptions(doc), [doc]);
   const transfers = useMemo(() => doc.movements
@@ -66,25 +73,32 @@ export function MobileCapture() {
   };
 
   const submitMovement = (form: MovementForm): string | null => {
-    const input = buildMovementInput(form, doc);
+    const input = buildMovementInput(form, doc, editing?.id);
     if ("error" in input) return input.error;
     const saved = editing ? store.editMovement(editing.id, input) : store.addMovement(input);
     if (!saved) return store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
     setDialogOpen(false);
     setEditing(null);
-    setToast(editing ? "Movimiento actualizado en este teléfono." : "Movimiento guardado en este teléfono.");
+    setToast({ message: editing ? "Movimiento actualizado en este teléfono." : "Movimiento guardado en este teléfono.", token: store.undoToken() });
     syncAfterChange();
     return null;
   };
 
   const remove = (id: string) => {
     if (!store.removeMovement(id)) {
-      setToast(store.getSnapshot().notice?.message ?? "No se pudo eliminar.");
+      setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo eliminar." });
       return;
     }
     setPendingDelete(null);
-    setToast("Movimiento eliminado. La eliminación se sincronizará.");
+    setToast({ message: "Movimiento eliminado. La eliminación se sincronizará.", token: store.undoToken() });
     syncAfterChange();
+  };
+
+  /* El mismo «Deshacer» que en la app entera: deshace lo que dice el aviso. */
+  const undo = (token: number | null) => {
+    const undone = store.undoIf(token);
+    setToast({ message: undone ? "Se deshizo." : store.getSnapshot().notice?.message ?? "No hay nada que deshacer." });
+    if (undone) syncAfterChange();
   };
 
   if (!sync.configured || sync.phase === "pairing" || !sync.hydrated) {
@@ -140,7 +154,8 @@ export function MobileCapture() {
               <div><strong>{transaction.description}</strong><small>{transaction.date} · {transaction.paymentLabel ?? "Perfil personal"}</small></div>
               <strong className={transaction.type}>{transaction.type === "income" ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
               <div className="mobile-row-actions">
-                {transaction.type !== "household" && (
+                {/* La pierna de un gasto de la casa se corrige en la app entera, con las otras. */}
+                {transaction.type !== "household" && !transaction.householdLabel && (
                   <button type="button" onClick={() => { setEditing(transaction); setDialogType(transaction.type === "income" ? "income" : "expense"); setDialogOpen(true); }} aria-label={`Editar ${transaction.description}`}><IconEdit /></button>
                 )}
                 {transaction.type !== "household" && (
@@ -173,9 +188,9 @@ export function MobileCapture() {
 
       <footer className="mobile-capture-foot"><IconOffline aria-hidden="true" /> Tus datos permanecen cifrados y disponibles sin conexión.</footer>
 
-      <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={groups} accounts={accounts} cards={[]} instruments={instrumentOptions(doc)} initialType={dialogType} initialMovement={editing} onClose={() => { setDialogOpen(false); setEditing(null); }} onSubmit={submitMovement} />
-      <TransferDialog open={transferOpen} accounts={accounts} initial={editingTransfer} onClose={() => { setTransferOpen(false); setEditingTransfer(null); }} onSaved={(message) => { setTransferOpen(false); setEditingTransfer(null); setToast(message); syncAfterChange(); }} />
-      {toast && <ToastNotice message={toast} onDismiss={() => setToast(undefined)} />}
+      <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={groups} accounts={editAccounts} cards={editCards} instruments={instrumentOptions(doc)} initialType={dialogType} initialMovement={editing} onClose={() => { setDialogOpen(false); setEditing(null); }} onSubmit={submitMovement} />
+      <TransferDialog open={transferOpen} accounts={accounts} initial={editingTransfer} onClose={() => { setTransferOpen(false); setEditingTransfer(null); }} onSaved={(message) => { setTransferOpen(false); setEditingTransfer(null); setToast({ message, token: store.undoToken() }); syncAfterChange(); }} />
+      {toast && <ToastNotice message={toast.message} action={toast.token != null ? { label: "Deshacer", onAction: () => undo(toast.token ?? null) } : undefined} onDismiss={() => setToast(undefined)} />}
     </main>
   );
 }
@@ -210,7 +225,9 @@ function TransferDialog({ open, accounts, initial, onClose, onSaved }: {
     setDate(initial?.date ?? todayISO());
     setNote(initial?.note ?? "");
     setError("");
-  }, [accounts, initial, open]);
+    // Sólo al abrir: una sincronización cambia `accounts` y vaciaba lo escrito.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial, open]);
 
   if (!open && !leaving) return null;
   const selectedFrom = from || accounts[0]?.id || "";
