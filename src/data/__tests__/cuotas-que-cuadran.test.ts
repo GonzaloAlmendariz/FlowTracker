@@ -94,3 +94,30 @@ it("en cualquier fecha las partes suman la deuda, y el detalle cuadra con ellas"
     for (const part of cardDebtBreakdown(d, "visa", today)!.parts) expect(part.lines.reduce((sum, line) => sum + line.amountMinor, 0)).toBe(part.amountMinor);
   }
 });
+
+describe("devoluciones en su fecha", () => {
+  it("un punto de partida anterior a la devolución no la cuenta como deuda", () => {
+    // TV de 12 × 100. El 1 nov se declara: debe 1,200 y 100 ya están cerrados. El 12 nov devuelven 400.
+    const d = doc([tv({ createdAt: 1 }), buy(40_000, "2026-11-12", { id: "dev", refundOf: "tv", createdAt: 9 })], {
+      checkpoints: [{ id: "cp", date: "2026-11-01", at: 5, debtMinorByCurrency: { PEN: 120_000 }, statementMinorByCurrency: { PEN: 10_000 } }]
+    });
+    expect(split(d, "2026-11-13")).toEqual({ debt: 80_000, current: 10_000, next: 10_000, future: 60_000 });
+    expect(split(d, "2026-11-23")).toEqual({ debt: 80_000, current: 20_000, next: 10_000, future: 50_000 });
+  });
+  it("una devolución posterior no reescribe lo que un pago anterior ya hizo", () => {
+    const d = doc([tv(), pay(60_000, "2026-11-10"), buy(60_000, "2026-12-12", { id: "dev", refundOf: "tv" })]);
+    // El 11 nov: 100 al estado cerrado y 500 en quitar cinco cuotas. Quedan seis.
+    expect(plan(d, "2026-11-11")).toMatchObject({ prepaidCount: 5, refundedCount: 0, remainingMinor: 60_000 });
+    // El 13 dic: quedaban cinco por facturar (500) y se devuelven; los otros 100 pagan la que ya se facturó.
+    expect(split(d, "2026-12-13")).toEqual({ debt: 0, current: 0, next: 0, future: 0 });
+    expect(plan(d, "2026-12-13")).toMatchObject({ prepaidCount: 5, refundedCount: 5, remainingMinor: 0 });
+  });
+  it("devolver todo después de adelantar deja la misma deuda que devolverlo primero", () => {
+    const conInteres = tv({ installments: { count: 12, startMonth: "2026-10", interestMinor: 12_000 } });
+    const d = doc([conInteres, pay(11_000, "2026-11-10"), pay(55_000, "2026-11-11"), buy(120_000, "2026-11-20", { id: "dev", refundOf: "tv" })]);
+    const { debt, current, next, future } = split(d, "2026-11-21");
+    expect(debt).toBe(11_000 * 12 - 66_000 - 120_000 - (11_000 * 11 - 120_000));
+    expect([current, next, future]).toEqual([0, 0, 0]); // quedó saldo a favor
+    expect(plan(d, "2026-11-21").remainingMinor).toBe(0);
+  });
+});
