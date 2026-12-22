@@ -294,7 +294,10 @@ Object.assign(MemoryRelayStore.prototype, {
     return [...filas.values()];
   },
 
-  async deleteDocument(accountId, profileId) { this.docs().delete(`${accountId}::${profileId}`); },
+  async deleteDocument(accountId, profileId) {
+    this.docs().delete(`${accountId}::${profileId}`);
+    this.copias().delete(`${accountId}::${profileId}`);
+  },
 
   async hasInvitedTo(ownerAccountId, profileId) {
     return [...this.invitaciones().values()].some((i) => i.ownerAccountId === ownerAccountId && i.profileId === profileId);

@@ -577,9 +577,11 @@ Object.assign(D1RelayStore.prototype, {
       .bind(tokenHash, now).first());
   },
 
-  /** Un documento propio, y sólo propio: el de una casa vive en la fila de su dueño. */
+  /** Un documento propio, y sólo propio: el de una casa vive en la fila de su
+   *  dueño. Se va con sus trozos y sus copias. */
   async deleteDocument(accountId, profileId) {
-    await this.db.prepare("DELETE FROM account_documents WHERE account_id = ? AND profile_id = ?").bind(accountId, profileId).run();
+    await this.db.batch(["account_documents", "account_document_copies", "account_document_parts"]
+      .map((tabla) => this.db.prepare(`DELETE FROM ${tabla} WHERE account_id = ? AND profile_id = ?`).bind(accountId, profileId)));
   },
 
   /** ¿Invitó alguna vez esta cuenta a ese espacio? Usadas y vencidas cuentan. */

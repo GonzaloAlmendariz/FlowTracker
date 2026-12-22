@@ -394,9 +394,10 @@ class AccountController {
       await this.enVuelo?.catch(() => {});
       const alDia = await this.ponerseAlDia();
       /* Después de sincronizar, no antes: es ahí donde este aparato se entera de
-         que ya no forma parte de una casa. */
+         que ya no forma parte de una casa. `force` es sólo para los cambios sin
+         subir: aceptar perderlos no es aceptar perder la casa. */
       const sueltas = store.getSnapshot().registry.profiles.filter((perfil) => perfil.detachedAt != null);
-      if (!force && sueltas.length) throw casaSoloAqui(sueltas.map((perfil) => perfil.name.trim() || "la casa"));
+      if (sueltas.length) throw casaSoloAqui(sueltas.map((perfil) => perfil.name.trim() || "la casa"));
       if (!force && !alDia) throw new CambiosSinSubir();
     }
     this.soltarSesion();
@@ -590,7 +591,6 @@ class AccountController {
          gasto quedaba en tu teléfono, con la app diciendo «al día». */
       const registro: Registry = store.getSnapshot().registry;
       const problemas: string[] = [];
-      let faltaUnoNuevo = false;
       let pisaba = false;
       /* Uno que no cabe no detiene a los demás, ni se vuelve a mandar mientras no cambie. */
       const sinSubir: string[] = [];
