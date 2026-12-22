@@ -69,7 +69,7 @@ export function CardDaysForm({ card, onDone }: { card: CardView; onDone: (messag
     </button>
   );
   return (
-    <form className="inline-category-form card-days-form" onSubmit={submit}>
+    <form className="inline-category-form card-days-form hoja-tarjeta" onSubmit={submit}>
       <div className="card-days-picker">
         <div className="card-day-tiles" role="tablist" aria-label="Qué día cambiar">
           {tile("closing", "Cierra el")}
@@ -113,7 +113,7 @@ export function CardDaysForm({ card, onDone }: { card: CardView; onDone: (messag
       </section>
 
       <FieldError id={`${formId}-error`}>{error}</FieldError>
-      <button className="button-primary" type="submit" disabled={!changed}>Guardar días</button>
+      <div className="hoja-pie"><button className="button-primary" type="submit" disabled={!changed}>Guardar días</button></div>
     </form>
   );
 }
