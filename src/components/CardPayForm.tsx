@@ -1,21 +1,24 @@
 /* Pagar una tarjeta: cuánto, desde qué cuenta y qué hace el banco con lo que
  * pasa de lo que se debe. Vivía dentro de la fila de la tarjeta en Domains.tsx;
  * es el mismo formulario, en su archivo. */
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type CSSProperties } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
 import { withDate } from "../data/format";
-import { creditCostReading, paymentCost, statementMinimum, previewPrepaidPlans, suggestedPaymentAccount } from "../data/selectors";
+import { creditCostReading, installmentOutlook, paymentCost, statementMinimum, previewPrepaidPlans, suggestedPaymentAccount, type PrepaidPlan } from "../data/selectors";
 import { dateLabel } from "../state/display";
 import { store } from "../state/useStore";
 import { accountViews, type CardView } from "../state/views";
+import { CardCrossPay } from "./CardCrossPay";
 import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
+import { Opcion } from "./HojaTarjeta";
 import { Select } from "./Select";
 import { categoryOptions, feesCategoryId } from "./CardStatementForm";
 
-const accountOptions = (accounts: { id: string; name: string; currency: string }[]) => accounts.map((a) => ({ value: a.id, label: `${a.name} · ${a.currency}` }));
+/* La moneda se dice sólo cuando no es la de la deuda: ahí cambia lo que sale. */
+const accountOptions = (accounts: { id: string; name: string; currency: string }[], lane: string) => accounts.map((a) => ({ value: a.id, label: a.currency === lane ? a.name : `${a.name} · ${a.currency}` }));
 
 export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: {
   doc: ProfileDocument;
@@ -74,18 +77,15 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
     () => typedMinor > 0 && typedMinor < (selectedLane?.debtMinor ?? 0) ? previewPrepaidPlans(doc, card.id, payLane, typedMinor, payDate || todayISO()) : [],
     [doc, card.id, payLane, typedMinor, payDate, selectedLane?.debtMinor]
   );
-  const prepaidLine = prepaidPlans.map((plan) => plan.removedCount > 0
-    ? `quita ${plan.removedCount} ${plan.removedCount === 1 ? "cuota" : "cuotas"} del final de ${plan.label}`
-    : `baja ${formatMoney(plan.cutMinor, payLane)} de la última cuota de ${plan.label}`).join(" y ");
   const overMinor = Math.max(0, typedMinor - Math.max(0, selectedLane?.debtMinor ?? 0));
   const fromCurrency = allAccounts.find((account) => account.id === fromId)?.currency ?? payLane;
   const crossCurrency = fromCurrency !== payLane;
   const leftMinor = crossCurrency ? parseMoneyToMinor(leftAccount, fromCurrency) : undefined;
   const payOptions: Array<{ key: "month" | "all" | "minimum" | "other"; label: string; minor?: number; hint: string; disabled?: boolean }> = [
-    { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `Estado cerrado · ${card.overdue ? "venció" : "vence"} el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
+    { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `${card.overdue ? "Venció" : "Vence"} el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
     { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Deja la tarjeta en cero, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
     ...(minimum && minimum.leftMinor > 0 && minimum.leftMinor < (selectedLane?.currentMinor ?? 0) ? [{ key: "minimum" as const, label: minimum.source === "banco" ? "Pago mínimo" : "Pago mínimo estimado", minor: minimum.leftMinor, hint: minimum.source === "banco" ? "El que dice tu estado del banco" : "Mira el exacto en tu estado de cuenta" }] : []),
-    { key: "other", label: "Otra cantidad", hint: "Una parte de la deuda, el monto que tú decidas" }
+    { key: "other", label: "Otra cantidad", hint: "Una parte de la deuda o más de lo que toca" }
   ];
   const pay = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -111,56 +111,103 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
        dice qué pasó y deja deshacerlo. */
     onPaid(`Pagaste ${formatMoney(validMinor, payLane)} de ${card.name}.`);
   };
+  const amountId = `${paymentFormId}-amount`;
+  const debtMinor = Math.max(0, selectedLane?.debtMinor ?? 0);
+  const setPreset = (option: (typeof payOptions)[number]) => {
+    setPayChoice(option.key);
+    if (option.minor != null) setAmount((option.minor / 100).toFixed(2));
+    else { setAmount(""); window.requestAnimationFrame(() => document.getElementById(amountId)?.focus()); }
+    setPaymentErrors((current) => ({ ...current, amount: undefined }));
+  };
   return (
-    <form className="inline-category-form card-payment-form" onSubmit={pay}>
+    <form className="inline-category-form card-payment-form hoja-tarjeta" onSubmit={pay}>
       {card.currencyLanes.length > 1 && <label className="field"><span>Deuda a pagar</span><Select value={selectedLane?.currency ?? card.currency} onChange={(value) => { setPaymentCurrency(value); onCurrency(value); setFromId(proposedFrom(value)); setAmount(""); setPayChoice("other"); setPaymentErrors({}); }} ariaLabel="Moneda de la deuda a pagar" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: `${lane.currency === "PEN" ? "Soles" : "Dólares"} · ${lane.debtLabel}` }))} /></label>}
-      <div className="pay-options field-wide" role="radiogroup" aria-label="Qué quieres pagar">
+
+      {/* El monto es lo primero y se escribe ahí mismo; las opciones de abajo
+          sólo lo llenan. */}
+      <div className={`hoja-monto ${paymentErrors.amount ? "is-error" : ""}`.trim()}>
+        <label htmlFor={amountId}>Monto a pagar</label>
+        <span className="hoja-monto-cifra">
+          <b aria-hidden="true">{simboloDeMoneda(payLane)}</b>
+          <input id={amountId} inputMode="decimal" autoComplete="off" value={amount} style={{ "--largo": `${Math.max(4, amount.length)}ch` } as CSSProperties} onChange={(e) => { setAmount(e.target.value); setPayChoice("other"); setPaymentErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.amount)} aria-describedby={paymentErrors.amount ? `${amountId}-error` : undefined} />
+        </span>
+        <FieldError id={`${amountId}-error`}>{paymentErrors.amount}</FieldError>
+      </div>
+
+      <div className="hoja-opciones" role="radiogroup" aria-label="Qué quieres pagar">
         {payOptions.map((option) => (
-          <button key={option.key} type="button" role="radio" aria-checked={payChoice === option.key} disabled={option.disabled}
-            className={`pay-option${payChoice === option.key ? " is-on" : ""}`}
-            onClick={() => {
-              setPayChoice(option.key);
-              if (option.minor != null) setAmount((option.minor / 100).toFixed(2));
-              else { setAmount(""); window.requestAnimationFrame(() => document.getElementById(`${paymentFormId}-amount`)?.focus()); }
-              setPaymentErrors((current) => ({ ...current, amount: undefined }));
-            }}>
-            <strong>{option.label}</strong>
-            <span>{option.minor != null ? formatMoney(option.minor, selectedLane?.currency ?? card.currency) : "Tú eliges el monto"}</span>
-            <small>{option.hint}</small>
-          </button>
+          <Opcion key={option.key} className="pay-option" on={payChoice === option.key} disabled={option.disabled} onPick={() => setPreset(option)}
+            title={option.label} hint={option.hint} figure={option.minor != null ? formatMoney(option.minor, payLane) : undefined} />
         ))}
       </div>
-      <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountOptions(accounts)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
-      <div className="field"><span>Fecha del pago</span><DateField value={payDate} onChange={setPayDate} ariaLabel="Fecha del pago" /></div>
-      <label className={`field ${paymentErrors.amount ? "is-error" : ""}`}><span>Monto · {selectedLane?.currency}</span><span className="input-affix"><b>{simboloDeMoneda(selectedLane?.currency ?? "PEN")}</b><input id={`${paymentFormId}-amount`} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setPayChoice("other"); setPaymentErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.amount)} aria-describedby={paymentErrors.amount ? `${paymentFormId}-amount-error` : undefined} /></span><FieldError id={`${paymentFormId}-amount-error`}>{paymentErrors.amount}</FieldError></label>
-      {crossCurrency && (
-        <label className={`field ${paymentErrors.left ? "is-error" : ""}`}><span>Salió de tu cuenta · {fromCurrency}</span><span className="input-affix"><b>{simboloDeMoneda(fromCurrency)}</b><input inputMode="decimal" value={leftAccount} onChange={(e) => { setLeftAccount(e.target.value); setPaymentErrors((current) => ({ ...current, left: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.left)} aria-describedby={paymentErrors.left ? `${paymentFormId}-left-error` : undefined} /></span>
-          {leftMinor != null && leftMinor > 0 && typedMinor > 0 && <small className="field-hint">Tipo de cambio que te cobró el banco: {(fromCurrency === "PEN" ? leftMinor / typedMinor : typedMinor / leftMinor).toFixed(3)}</small>}
-          <FieldError id={`${paymentFormId}-left-error`}>{paymentErrors.left}</FieldError></label>
-      )}
+
+      {typedMinor > 0 && debtMinor > 0 && (
+        <section className="hoja-efecto" aria-label="Qué cambia con este pago" aria-live="polite">
+          <div className="hoja-efecto-fila"><span>{overMinor > 0 ? "Pagas de más" : "Después de pagar debes"}</span><strong>{formatMoney(overMinor > 0 ? overMinor : debtMinor - typedMinor, payLane)}</strong></div>
+          <div className="hoja-barra" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (typedMinor / debtMinor) * 100)}%` }} /></div>
       {costLine && <p className="pay-cost field-wide" role="status">{costLine}</p>}
+        </section>
+      )}
+
       {overMinor > 0 && (
-        <div className="field field-wide">
-          <span>Pagas {formatMoney(overMinor, payLane)} más de lo que debes en la app</span>
-          <Select value={overAs} onChange={setOverAs} ariaLabel="Qué es lo que pagas de más" options={[
-            { value: "", label: "Queda a mi favor en la tarjeta" },
-            { value: feesCategoryId(doc), label: `Son intereses o comisiones, registrar en ${categoryOptions(doc).find((option) => option.value === feesCategoryId(doc))?.label ?? "gastos"}` }
-          ]} />
-        </div>
+        <section className="hoja-bloque">
+          <h3 id={`${paymentFormId}-over`}>¿Qué es lo que pagas de más?</h3>
+          <div className="hoja-opciones" role="radiogroup" aria-labelledby={`${paymentFormId}-over`}>
+            <Opcion on={overAs === ""} onPick={() => setOverAs("")} title="Queda a mi favor" hint="La tarjeta lo descuenta de lo próximo que compres" />
+            <Opcion on={overAs !== ""} onPick={() => setOverAs(feesCategoryId(doc))} title="Son intereses o comisiones" hint={`Se registra como gasto en ${categoryOptions(doc).find((option) => option.value === feesCategoryId(doc))?.label ?? "gastos"}`} />
+          </div>
+        </section>
       )}
+
       {prepaidPlans.length > 0 && (
-        <div className="field field-wide">
-          <span>Lo que pagas de más</span>
-          <Select value={excessTo} onChange={(value) => setExcessTo(value as "quotas" | "next")} ariaLabel="Qué hace el banco con lo que pagas de más" options={[
-            { value: "quotas", label: "Quita cuotas del final" },
-            { value: "next", label: "Queda a favor de los próximos meses" }
-          ]} />
-          <p className="card-ledger-hint" role="status">{excessTo === "quotas"
-            ? `Este pago ${prepaidLine}. El próximo mes la cuota sigue igual. Es lo que hacen los bancos si no les pides otra cosa.`
-            : "Elígelo solo si se lo pediste al banco. Los próximos meses pagarás menos y las cuotas terminan cuando iban a terminar."}</p>
-        </div>
+        <section className="hoja-bloque">
+          <h3 id={`${paymentFormId}-excess`}>¿Qué hace el banco con los {formatMoney(prepaidPlans.reduce((sum, plan) => sum + plan.cutMinor, 0), payLane)} que sobran?</h3>
+          <div className="hoja-opciones" role="radiogroup" aria-labelledby={`${paymentFormId}-excess`}>
+            <Opcion on={excessTo === "quotas"} onPick={() => setExcessTo("quotas")} title="Quita cuotas del final" hint="Es lo normal si no pides otra cosa. El próximo mes pagas igual" />
+            <Opcion on={excessTo === "next"} onPick={() => setExcessTo("next")} title="Baja los próximos meses" hint="Solo si se lo pediste al banco. Terminas cuando ibas a terminar" />
+          </div>
+          <PlanesTrasElPago doc={doc} plans={prepaidPlans} currency={payLane} remove={excessTo === "quotas"} />
+        </section>
       )}
-      <button className="button-primary" type="submit">Registrar pago</button>
+
+      <div className="hoja-par">
+        <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountOptions(accounts, payLane)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
+        <div className="field"><span>Fecha del pago</span><DateField value={payDate} onChange={setPayDate} ariaLabel="Fecha del pago" /></div>
+      </div>
+      {crossCurrency && (
+        <CardCrossPay fromCurrency={fromCurrency} debtCurrency={payLane} paidMinor={typedMinor} leftMinor={leftMinor ?? 0} value={leftAccount} usualRate={doc.preferences.manualFxRate}
+          error={paymentErrors.left} onChange={(value) => { setLeftAccount(value); setPaymentErrors((current) => ({ ...current, left: undefined })); }} />
+      )}
+      <div className="hoja-pie"><button className="button-primary" type="submit">Registrar pago</button></div>
     </form>
+  );
+}
+
+/* Cada compra en cuotas después del pago: una casilla por cuota. Las que ya
+   se facturaron van llenas, las que siguen con su color y las que este pago
+   quita quedan en contorno, al final. */
+function PlanesTrasElPago({ doc, plans, currency, remove }: { doc: ProfileDocument; plans: PrepaidPlan[]; currency: string; remove: boolean }) {
+  const outlook = useMemo(() => installmentOutlook(doc, todayISO().slice(0, 7)).plans, [doc]);
+  return (
+    <ul className="hoja-cuotas">
+      {plans.map((cut) => {
+        const plan = outlook.find((candidate) => candidate.movementId === cut.movementId);
+        if (!plan) return null;
+        const live = plan.count - plan.prepaidCount - plan.refundedCount;
+        const removed = remove ? cut.removedCount : 0;
+        const left = Math.max(0, live - plan.paidCount - removed);
+        const reading = !remove ? `Quedan ${left} ${left === 1 ? "cuota" : "cuotas"}`
+          : removed > 0 ? `${removed} ${removed === 1 ? "cuota menos" : "cuotas menos"}, ${left === 0 ? "queda pagada" : left === 1 ? "queda 1" : `quedan ${left}`}`
+          : `La última baja ${formatMoney(cut.cutMinor, currency)}`;
+        return (
+          <li key={cut.movementId}>
+            <div><strong>{cut.label}</strong><span>{reading}</span></div>
+            <div className="hoja-cuotas-tira" aria-hidden="true">
+              {Array.from({ length: live }, (_, i) => <i key={i} className={i < plan.paidCount ? "is-facturada" : i >= live - removed ? "is-quitada" : undefined} />)}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

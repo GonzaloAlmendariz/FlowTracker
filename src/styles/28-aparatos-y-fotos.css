@@ -1,0 +1,122 @@
+/* Ajustes › Cuenta, los aparatos conectados y las fotos de los vouchers
+ * (Gonzalo, 2026-12-22: «un refuerzo estético profundo»). Cuenta era una sola
+ * lámina de texto y cápsulas blancas sobre blanco; ahora cada tema es una
+ * tarjeta con filas, y lo que se aprieta se reconoce como botón. Sólo tokens. */
+
+/* 1. Las tarjetas de Cuenta llenan la columna, como las de los otros Ajustes. */
+.settings-grid:has(> .settings-main > .account-settings) { width: 100%; }
+.account-rows { display: grid; }
+/* Misma columna de iconos que los aparatos, y el botón al costado también en el
+   teléfono: son rótulos cortos y así cada ajuste es una sola fila. */
+:root :is(.account-rows, .account-goodbye) > .setting-row.setting-row.setting-row { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; column-gap: var(--space-4); padding-block: var(--space-3); }
+:root :is(.account-rows, .account-goodbye) > .setting-row.setting-row.setting-row > :is(.button-secondary, .button-danger) { grid-column: 3; justify-self: end; }
+:is(.account-rows, .account-goodbye) > .setting-row > .setting-icon { justify-self: center; }
+.account-rows > .setting-row:last-child, .account-goodbye > .setting-row { border-bottom: 0; }
+.account-rows[data-phase="ready"] > .setting-row:first-child > .setting-icon { color: var(--color-accent-olive-ink); }
+.account-rows[data-phase="error"] > .setting-row:first-child > .setting-icon { color: var(--color-status-danger); }
+.account-rows > :is(.form-error, .account-form) { margin-block: var(--space-3); }
+.account-privacy.account-privacy.account-privacy { max-width: none; margin-top: var(--space-3); padding-block: var(--space-4) var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.account-result { margin-block: var(--space-3); }
+/* El nombre propio de la sección ya lo dice la tarjeta. */
+.settings-section > .account-houses:only-child { margin-block: 0 var(--space-3); }
+.account-shared > .account-houses > .account-house:first-child { border-top: 0; }
+
+/* Blanco sobre blanco no se lee como botón: lleva el contorno del kit. */
+:root[data-material] :is(.account-settings, .account-shared, .account-goodbye, .aparatos, .vouchers, .voucher-hoja, .attachment-field) .button-secondary.button-secondary { border-color: var(--color-line-strong); }
+/* Lo que cierra o borra, con su contorno rojo también en vidrio. */
+:root[data-material] :is(.account-settings, .account-goodbye, .aparato-ficha) .button-danger.button-danger { border-color: color-mix(in srgb, var(--color-status-danger) 55%, transparent); }
+@media (min-width: 761px) { .account-rows .button-secondary, .account-goodbye .button-danger { min-width: calc(var(--space-10) * 2); } }
+
+/* 2. Un aparato por fila, con su dibujo. La fila entera abre su ficha. */
+.aparatos-lista { margin: 0; padding: 0; list-style: none; display: grid; }
+.aparato-fila { width: 100%; min-height: var(--kit-setting-row-height); padding: var(--space-3) 0; border: 0; background: transparent; color: inherit; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-4); font: inherit; text-align: left; }
+.aparatos-lista > li + li { border-top: 1px solid var(--color-line-subtle); }
+button.aparato-fila { position: relative; isolation: isolate; cursor: pointer; }
+/* El tono al pasar sobresale de la fila para que el texto no se mueva. */
+button.aparato-fila::before { content: ""; position: absolute; inset: var(--space-1) calc(var(--space-2) * -1); z-index: -1; border-radius: var(--radius-control); background: var(--color-ink-primary); opacity: 0; transition: opacity var(--motion-fast) var(--ease-standard); }
+button.aparato-fila:active::before { opacity: .07; }
+@media (hover: hover) and (pointer: fine) { button.aparato-fila:hover::before { opacity: .045; } }
+.aparato-icono { width: var(--space-8); height: var(--space-8); display: grid; place-items: center; border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--color-ink-muted); }
+.aparato-icono > svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
+.is-current > .aparato-icono { background: var(--color-surface-olive-tint); color: var(--color-accent-olive-ink); }
+.aparato-texto { min-width: 0; display: grid; gap: var(--space-1); }
+.aparato-texto > strong { color: var(--color-ink-primary); font: 600 var(--text-body)/1.25 var(--font-body); }
+.aparato-texto > span { display: flex; flex-wrap: wrap; column-gap: var(--space-3); color: var(--color-ink-muted); font: var(--text-foot)/1.4 var(--font-body); font-variant-numeric: tabular-nums; }
+.aparato-aqui { padding: var(--space-1) var(--space-3); border-radius: var(--radius-round); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); font: 600 var(--text-foot)/1.4 var(--font-body); white-space: nowrap; }
+.aparato-abrir { width: var(--kit-icon-sm); height: var(--kit-icon-sm); color: var(--color-ink-subtle); }
+.aparatos-pie { padding-block: var(--space-4) var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.aparatos-aviso { padding-bottom: var(--space-3); }
+
+/* La ficha: qué aparato es, desde cuándo, y el único acto. */
+.aparato-ficha { display: grid; gap: var(--space-5); }
+.aparato-ficha-cabeza { display: grid; justify-items: center; gap: var(--space-1); padding-top: var(--space-3); text-align: center; }
+.aparato-ficha-cabeza > strong { font: 620 var(--text-title)/1.2 var(--font-display); }
+.aparato-ficha-cabeza > span:last-child:not(.aparato-icono) { color: var(--color-ink-muted); font: var(--text-note)/1.4 var(--font-body); }
+.aparato-icono.is-grande { width: calc(var(--space-10) + var(--space-2)); height: calc(var(--space-10) + var(--space-2)); margin-bottom: var(--space-2); border-radius: var(--radius-panel); color: var(--color-ink-primary); }
+.aparato-icono.is-grande > svg { width: var(--space-7); height: var(--space-7); stroke-width: 1.5; }
+.aparato-datos { margin: 0; padding-inline: var(--space-4); border-radius: var(--radius-card); background: color-mix(in srgb, var(--color-ink-primary) 4.5%, transparent); }
+.aparato-datos > div { min-height: var(--kit-touch-target); display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.aparato-datos > div + div { border-top: 1px solid var(--color-line-subtle); }
+.aparato-datos dt { color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+.aparato-datos dd { margin: 0; text-align: right; font: 600 var(--text-note) var(--font-body); font-variant-numeric: tabular-nums; }
+.aparato-ficha > .button-danger { width: 100%; min-height: var(--kit-touch-target); font-size: var(--text-note); }
+
+/* 3. Las fotos, a la vista: una tira de miniaturas y la galería en su hoja. */
+.vouchers { container-type: inline-size; gap: var(--space-4); }
+.vouchers-cabeza { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.vouchers-cabeza > div { min-width: 0; display: grid; gap: var(--space-1); }
+.vouchers-cabeza > .button-secondary { flex: 0 0 auto; }
+.vouchers-tira { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.vouchers-tira > li:nth-child(n + 5) { display: none; }
+@container (min-width: 560px) {
+  .vouchers-tira { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--space-3); }
+  .vouchers-tira > li:nth-child(n + 5) { display: block; }
+}
+.voucher-mini { width: 100%; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; display: grid; gap: var(--space-2); font: inherit; text-align: left; cursor: pointer; }
+.voucher-mini-foto { position: relative; aspect-ratio: 3 / 4; display: block; overflow: hidden; border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+/* El filo va por encima de la foto: un voucher blanco sobre una tarjeta blanca
+   se quedaba sin borde. */
+.voucher-mini-foto::after, .voucher-visor-foto::after, .attachment-thumb > a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 13%, transparent); pointer-events: none; transition: background var(--motion-fast) var(--ease-standard); }
+.voucher-mini-foto > img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: top; }
+@media (hover: hover) and (pointer: fine) {
+  .voucher-mini:hover > .voucher-mini-foto::after, .attachment-thumb > a:hover::after { background: color-mix(in srgb, var(--color-ink-primary) 10%, transparent); }
+}
+.miniatura-hoja { width: 100%; height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-1); color: var(--color-ink-muted); font: 600 var(--text-micro) var(--font-body); }
+.miniatura-hoja > svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
+.vouchers-vacio { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-4); }
+
+.voucher-hoja { display: grid; gap: var(--space-4); }
+.vouchers-galeria { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4) var(--space-3); }
+.voucher-mini-datos { min-width: 0; display: grid; }
+.voucher-mini-datos > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voucher-mini-datos > strong { font: 600 var(--text-foot)/1.4 var(--font-body); }
+.voucher-mini-datos > span { color: var(--color-ink-muted); font: var(--text-foot)/1.4 var(--font-body); font-variant-numeric: tabular-nums; }
+.voucher-visor { display: grid; gap: var(--space-4); }
+.voucher-visor-datos { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); }
+.voucher-visor-datos > div { min-width: 0; display: grid; gap: var(--space-1); }
+.voucher-visor-datos strong { font: 620 var(--text-section)/1.25 var(--font-display); overflow-wrap: anywhere; }
+.voucher-visor-datos span { color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+.voucher-visor-datos > b { flex: 0 0 auto; font: 620 var(--text-section)/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
+.voucher-visor-foto { position: relative; height: 56dvh; overflow: hidden; border-radius: var(--radius-card); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: inherit; text-decoration: none; }
+.voucher-visor-foto > img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.voucher-visor-pasos { display: flex; align-items: center; justify-content: center; gap: var(--space-4); color: var(--color-ink-muted); font: var(--text-note) var(--font-body); font-variant-numeric: tabular-nums; }
+.voucher-visor-pasos > .icon-button:disabled { opacity: .35; }
+@media (max-width: 760px) {
+  /* La hoja del teléfono decide su altura al abrirse; con la misma altura en la
+     galería y en la foto no salta al pasar de una a otra. */
+  .voucher-hoja { min-height: 88dvh; align-content: start; }
+  .voucher-visor-foto { height: 56dvh; }
+  .detail-sheet:not(.is-tall) .voucher-visor-foto { height: 33dvh; }
+}
+
+/* 4. El voucher dentro del formulario: la misma miniatura, y quitar con una
+   cruz sobre la foto. Se ve chica y se toca con holgura. */
+.attachment-list { gap: var(--space-3); }
+.attachment-thumb { width: calc(var(--space-10) + var(--space-2)); height: auto; aspect-ratio: 3 / 4; border: 0; overflow: visible; background: transparent; }
+.attachment-thumb > a { position: relative; overflow: hidden; border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+.attachment-thumb img { object-position: top; }
+.attachment-remove { position: absolute; top: calc(var(--space-3) * -1); right: calc(var(--space-3) * -1); width: var(--space-8); height: var(--space-8); padding: 0; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; }
+.attachment-remove > span { width: var(--space-5); height: var(--space-5); display: grid; place-items: center; border-radius: var(--radius-round); background: color-mix(in srgb, black 74%, transparent); color: white; }
+.attachment-remove svg { width: var(--space-3); height: var(--space-3); stroke-width: 2.5; }
+.attachment-add { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.attachment-add > svg { width: var(--kit-icon-sm); height: var(--kit-icon-sm); }

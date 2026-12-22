@@ -1,0 +1,59 @@
+/* Días de la tarjeta y pago en otra moneda (2026-12-22). Sólo tokens.
+ *
+ * Dos colores de dato con un solo significado en toda la hoja: el cierre y las
+ * compras que entran en él, y el plazo para pagar. */
+.card-days-form { --day-closing: var(--color-data-inicio); --day-due: var(--color-data-food); }
+.card-days-form .is-closing { --day-hue: var(--day-closing); }
+.card-days-form .is-due { --day-hue: var(--day-due); }
+
+/* Los dos días, grandes: son también el selector de cuál se está cambiando. */
+.card-days-picker { display: grid; gap: var(--space-3); }
+.card-day-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-card); background: var(--glass-well, var(--color-surface-sunken)); }
+.card-day-tile { display: grid; justify-items: start; gap: var(--space-1); padding: var(--space-3); border: 0; border-radius: calc(var(--radius-card) - var(--space-1)); background: transparent; color: var(--color-ink-muted); text-align: start; cursor: pointer; transition: color var(--motion-fast) ease; }
+.card-day-tile-label { display: inline-flex; align-items: center; gap: var(--space-2); font: 600 var(--text-foot)/1.3 var(--font-body); }
+.card-day-tile-label::before { content: ""; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-round); background: var(--day-hue); }
+.card-day-tile strong { font: 600 var(--text-display)/1.1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.card-day-tile small { font: 500 var(--text-foot)/1.3 var(--font-body); color: var(--color-ink-muted); }
+.card-day-tile[aria-selected="true"] { background: var(--segment-pill, var(--color-surface-paper)); box-shadow: var(--segment-pill-shadow, 0 0 0 1px var(--color-line-subtle)); color: var(--color-ink-primary); }
+@media (hover: hover) { .card-day-tile:hover { color: var(--color-ink-primary); } }
+
+/* El mes de 31 días. La zona que se aprieta es la celda entera; la marca, un
+   círculo centrado en ella. */
+.card-days-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.card-day { display: grid; place-items: center; min-height: var(--space-8); padding: 0; border: 0; background: transparent; color: var(--color-ink-primary); font: 500 var(--text-body)/1 var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer; }
+.card-day > span { display: grid; place-items: center; width: calc(var(--space-8) - var(--space-1)); height: calc(var(--space-8) - var(--space-1)); border-radius: var(--radius-round); }
+.card-day:is(.is-closing, .is-due) { font-weight: 600; }
+.card-day:is(.is-closing, .is-due) > span { background: color-mix(in srgb, var(--day-hue) 24%, transparent); }
+.card-day[aria-checked="true"] > span { box-shadow: inset 0 0 0 2px var(--day-hue); }
+/* Los dos en el mismo día: el fondo del cierre y el aro del pago. */
+.card-day.is-closing.is-due > span { background: color-mix(in srgb, var(--day-closing) 24%, transparent); box-shadow: inset 0 0 0 2px var(--day-due); }
+@media (hover: hover) { .card-day:not(.is-closing, .is-due):hover > span { background: var(--color-surface-sunken); } }
+.card-days-grid .card-day.card-day:not(#x):focus-visible { outline: none; box-shadow: none; }
+.card-day:focus-visible > span { outline: 2px solid var(--color-ink-primary); outline-offset: 1px; }
+@media (pointer: coarse) { .card-day { min-height: var(--kit-touch-target, 44px); } }
+
+.card-days-form .scope-chips.rule-when > .scope-chip { padding-inline: var(--space-1); font-size: var(--text-foot); white-space: nowrap; }
+.card-days-form .scope-chips.rule-when { margin-inline: 0; }
+.card-days-form .card-ledger-hint { font-size: var(--text-foot); line-height: 1.4; text-wrap: pretty; }
+
+/* Cómo queda el estado: los días de compra y el plazo, a escala. */
+.card-cycle { display: grid; gap: var(--space-3); }
+.card-cycle h3 { margin: 0; font: 600 var(--text-foot)/1.3 var(--font-body); color: var(--color-ink-primary); }
+.card-cycle-track { display: grid; gap: 2px; height: var(--space-3); }
+.card-cycle-track i { border-radius: var(--space-1); background: var(--day-hue); }
+.card-cycle dl { display: flex; justify-content: space-between; gap: var(--space-4); margin: 0; }
+.card-cycle dl > div:last-child { text-align: end; }
+.card-cycle dt { font: 500 var(--text-foot)/1.4 var(--font-body); color: var(--color-ink-muted); }
+.card-cycle dd { margin: 0; font: 600 var(--text-note)/1.4 var(--font-body); color: var(--color-ink-primary); font-variant-numeric: tabular-nums; }
+
+/* Lo que salió de la cuenta y a cuánto quedó cada dólar, en una sola caja. */
+.card-cross-pay > label { font: 600 var(--text-micro) var(--font-display); }
+.card-cross-box { display: grid; border-radius: var(--radius-card); background: var(--color-surface-sunken); }
+.card-cross-rate { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
+.card-cross-rate > span { display: grid; gap: var(--space-1); min-width: 0; font: 500 var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-primary); }
+.card-cross-rate small { font: inherit; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.card-cross-rate strong { font: 600 var(--text-title)/1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--color-ink-primary); }
+.card-cross-rate strong.is-empty { color: var(--color-ink-muted); }
+/* Al escribir, la hoja se desplaza hasta que el tipo de cambio quede por encima
+   del pie fijo, no sólo el campo. */
+.card-cross-box { scroll-margin-block-end: calc(var(--space-10) + var(--space-7)); }

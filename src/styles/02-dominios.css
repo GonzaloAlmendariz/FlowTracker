@@ -179,18 +179,6 @@ html[data-motion="off"] .ring-value { transition: none; }
   .statement-category-bar { grid-column: 1 / -1; grid-row: 2; }
 }
 
-/* Pagar tarjeta: qué pagar, como opciones con su monto. */
-.pay-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-2); }
-.pay-option { display: grid; gap: var(--space-1); padding: var(--space-3); text-align: start; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-paper); color: var(--color-ink-primary); cursor: pointer; transition: border-color var(--motion-fast), background var(--motion-fast); }
-.pay-option strong { font: 600 var(--text-foot) var(--font-display); }
-.pay-option span { font: 600 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; }
-.pay-option small { color: var(--color-ink-muted); font-size: var(--text-micro); }
-.pay-option.is-on { border-color: var(--color-accent-olive); background: var(--color-surface-olive-tint); box-shadow: inset 0 0 0 1px var(--color-accent-olive); }
-.pay-option:disabled { opacity: .5; cursor: not-allowed; }
-.card-payment-form > .pay-options { grid-column: 1 / -1; }
-.pay-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.pay-option:last-child:nth-child(odd) { grid-column: 1 / -1; }
-
 /* Crédito › Compromisos — the forward view of already-agreed installments.
    Both panels stretch so the section owns its canvas instead of leaving dead space
    under a short chart. */
@@ -236,13 +224,7 @@ html[data-motion="off"] .ring-value { transition: none; }
 
 /* Recurrencias — the expectation layer (Ingresos/Gastos › Recurrentes). */
 .rule-list { display: grid; gap: var(--space-3); }
-.rule-row { display: grid; gap: var(--space-1); padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-line-subtle); }
-.rule-list > .rule-row:last-child { padding-bottom: 0; border-bottom: none; }
-.rule-row > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
-.rule-row > header strong { font-size: var(--text-foot); }
 .rule-amount { font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rule-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); color: var(--color-ink-muted); font-size: var(--text-micro); }
-.rule-meta .row-action { margin-left: auto; }
 .rule-category { color: var(--color-ink-primary); }
 .rule-undated { color: var(--color-data-outflow); }
 
