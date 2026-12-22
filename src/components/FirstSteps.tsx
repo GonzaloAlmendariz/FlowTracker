@@ -77,7 +77,7 @@ export function FirstBalancesForm({ doc, onLater, onSaved }: { doc: ProfileDocum
     event.preventDefault();
     const typed = accounts.map((row) => ({ row, raw: values[row.id]?.trim() ?? "" }));
     const fail = (accountId: string, message: string) => { setError({ accountId, message }); focusFirstInvalid(form.current); };
-    if (typed.every((entry) => !entry.raw)) { fail(accounts[0].id, "Escribe un monto, aunque sea 0"); return; }
+    if (typed.every((entry) => !entry.raw)) { fail(accounts[0].id, "Escribe un monto. Puede ser 0"); return; }
     const parsed = typed.map(({ row, raw }) => ({ id: row.id, balanceMinor: raw ? parseMoneyToMinor(raw, row.currency) : 0 }));
     const bad = parsed.find((entry) => entry.balanceMinor == null || entry.balanceMinor < 0);
     if (bad) { fail(bad.id, "No se entiende el monto. Escríbelo así: 350 o 350.50"); return; }

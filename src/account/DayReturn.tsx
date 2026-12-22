@@ -87,7 +87,7 @@ export function DayReturn({ ahora, antes, shared = false, accion, onAccion }: {
 
   if (sinCambios(cambios)) return (
     <div className="day-return">
-      <p className="day-return-same"><strong>Está igual que ahora</strong><span>No hay nada que recuperar de esa copia.</span></p>
+      <p className="day-return-same"><strong>Está igual que ahora</strong><span>Sin cambios que recuperar.</span></p>
     </div>
   );
   /* Tres ceros no dicen nada: si sólo cambia lo demás, se dice con palabras. */

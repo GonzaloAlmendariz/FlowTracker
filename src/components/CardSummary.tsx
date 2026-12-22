@@ -63,7 +63,7 @@ export function CardLine({ card }: { card: CardView }) {
       </header>
       {card.utilizationPercent != null
         ? <ProgressTrack label={`Línea usada de ${card.name}`} percent={card.utilizationPercent} color={over ? "var(--color-data-outflow)" : card.color} valueText={`${card.utilizationPercent}% de la línea compartida utilizado${over ? ", sobre la línea" : ""}`} />
-        : <p>Falta un tipo de cambio en Ajustes para calcular cuánto te queda de la línea.</p>}
+        : <p>Agrega un tipo de cambio en Ajustes para calcular la línea disponible.</p>}
       {card.estimatedSharedLine && card.fxAsOf && <p>Conversión estimada con tu tipo de cambio del {dateLong(card.fxAsOf)}.</p>}
     </section>
   );
@@ -74,7 +74,7 @@ export function CardTrend({ doc, card }: { doc: ProfileDocument; card: CardView 
   const lanes = card.currencyLanes.filter((lane) => lane.debtTrend.some((value) => value > 0));
   if (lanes.length === 0) return null;
   return (
-    <section className="deuda-evolucion" aria-label={`Cómo viene la deuda de ${card.name}`}>
+    <section className="deuda-evolucion" aria-label={`Evolución de la deuda de ${card.name}`}>
       {lanes.map((lane) => {
         const ends = monthEnds(todayISO(), lane.debtTrend.length, doc.preferences.startDayOfMonth ?? 1);
         const points = lane.debtTrend.map((minor, i) => ({ label: ends[i].label, asOf: ends[i].asOf, minor })).filter((point) => point.asOf >= card.openingAsOf);

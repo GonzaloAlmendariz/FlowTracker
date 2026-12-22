@@ -265,7 +265,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
   );
 }
 
-/* Lo que pone cada uno (Gonzalo, 2026-12-12: «el porcentaje de aporte de cada
+/* Aportes (Gonzalo, 2026-12-12: «el porcentaje de aporte de cada
  * uno»). Era tres tarjetas —cuánto puso, cuánto le toca y cuánto le falta— con
  * las mismas dos personas en cada una; ahora es una fila por persona. Lo puesto
  * es lo depositado más lo que pagó de su bolsillo para la casa. */
@@ -280,7 +280,7 @@ function AbonoCard({ view, members, onOpen, onSetup }: { view: HouseCycle; membe
   return (
     <button type="button" className="house-card house-abono" onClick={due ? onOpen : onSetup}>
       <span className="house-abono-head">
-        <span className="house-abono-title">Lo que pone cada uno{cuando && <small>{cuando}</small>}</span>
+        <span className="house-abono-title">Aportes{cuando && <small>{cuando}</small>}</span>
         <span className={`house-chip is-date ${due ? "" : "is-estimate"}`.trim()}><KindIcon kind="fecha" />{due ? dayMonthLabel(due) : "Día de depositar"}</span>
       </span>
       {view.members.map((row) => {
@@ -302,7 +302,7 @@ function AbonoCard({ view, members, onOpen, onSetup }: { view: HouseCycle; membe
                   { value: pct(row.advancedMinor - row.returnedMinor, row.shareMinor), className: "is-person-soft" }
                 ]} rest={row.toDepositMinor > 0} />
             </span>
-            <small className="house-abono-detail">{detail || "Todavía no pone nada este ciclo"}</small>
+            <small className="house-abono-detail">{detail || "Sin aportes este ciclo"}</small>
             {/* Sin presupuesto no hay parte que cumplir: decir «ya puso su parte» con S/ 0.00 sería falso. */}
             {(row.shareMinor > 0 || row.toDepositMinor > 0) && <strong className={row.toDepositMinor === 0 ? "is-done" : undefined}>{row.toDepositMinor === 0 ? <><CheckIcon /> {member?.you ? "Ya pusiste tu parte" : "Ya puso su parte"}</> : <>{member?.you ? "Te falta poner" : "Le falta poner"} {m(row.toDepositMinor)}</>}</strong>}
           </span>
@@ -1299,12 +1299,12 @@ function MonthCard({ view, partidas, cycleName }: { view: HouseCycle; partidas: 
     : byKind;
   const inside = view.today >= view.range.startDate && view.today <= view.range.endDate;
   return (
-    <section className="house-card house-mes" aria-label={`La casa gastó ${m(spent)} de ${m(need)} en ${cycleName}`}>
+    <section className="house-card house-mes" aria-label={`Gasto de la casa: ${m(spent)} de ${m(need)} en ${cycleName}`}>
       <header className="house-section-head">
         <h2>Gasto de {cycleName}</h2>
         {inside && <span className="house-chip">Día {view.day} de {view.days}</span>}
       </header>
-      <p className="house-mes-figure"><strong>{m(spent)}</strong>{byKind.length > 0 && <span>de {m(need)} que necesita</span>}</p>
+      <p className="house-mes-figure"><strong>{m(spent)}</strong>{byKind.length > 0 && <span>de {m(need)} previstos</span>}</p>
       {parts.length > 0 && (
         <>
           <span className="house-need-bar" role="img" aria-label={parts.map((entry) => `${entry.label} ${m(entry.planned)}, gastado ${m(entry.spent)}`).join("; ")}>

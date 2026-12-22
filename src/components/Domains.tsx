@@ -929,7 +929,7 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
           <div className="panel-body">
             {/* Qué es la cifra de cada fila, dicho una vez para todas: repetido
                 en cada tarjeta ocupaba cuatro líneas del teléfono. */}
-            <p className="cost-list-note">Lo que debes hasta tu próximo estado de cuenta. Genera intereses si no lo pagas a tiempo.</p>
+            <p className="cost-list-note">Deuda hasta tu próximo estado de cuenta. Genera intereses si no se paga a tiempo.</p>
             <ul className="task-row-list cost-list">
               {laneCosts.map((entry) => (
                 <li key={`${entry.cardId}-${entry.currency}`} className="task-row-item cost-row">

@@ -498,7 +498,7 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
             {/* Fuera de la fila de botones: en Inicio esa columna es angosta y la pregunta se encimaba con la fecha. */}
             {isAsking(row) && (
               <div className="due-partial" role="group" aria-label={`Lo que falta de ${row.label}`}>
-                <p><b>¿Queda algo por pagar?</b> Es menos de lo previsto.</p>
+                <p><b>¿Queda algo por pagar?</b> Monto menor al previsto.</p>
                 <PartialBar paidMinor={Number((drafts[row.id] ?? row.amountDraft).replace(/,/g, ""))} totalMinor={Number(row.amountDraft)} />
                 <button type="button" className="button-secondary" onClick={() => post(row, true)}>Sí, faltan {row.leftAfter?.(drafts[row.id] ?? row.amountDraft)}</button>
                 <button type="button" className="button-secondary" onClick={() => post(row)}>No, ya está</button>
