@@ -9,27 +9,12 @@
   .dues-compact .dues-list .due-post .due-post-field { flex: 1 1 calc(var(--space-8) * 2); min-width: 0; }
 }
 
-/* «¿Queda algo por pagar?», debajo de la fila y a todo su ancho. */
-.dues-list li > .due-partial { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
-.due-partial > p { margin: 0; font-size: var(--text-note); color: var(--color-ink-primary); }
-@media (max-width: 760px) {
-  .due-partial > p { flex: 1 1 100%; }
-  .dues-list li > .due-partial { justify-content: flex-start; }
-}
-
 /* En vidrio los botones secundarios son blancos sobre una tarjeta blanca y se
    leían como un texto suelto. El contorno del kit los vuelve botones. */
 :root[data-material] :is(.personal-plan, .dues-compact, .due-partial) :is(.pill-button, .button-secondary):not(:hover) { border-color: var(--color-line-strong); }
 
-/* Cada suma con su signo, para que un «+» no quede solo al final de la línea. */
-.plan-reparto-sum { display: inline-flex; align-items: center; gap: inherit; }
-
 /* Los fijos que ya terminaron van al final, con su rótulo. */
 .rule-group-title { margin: var(--space-2) 0 0; font: 600 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
-
-/* En qué va un fijo, a todo el ancho; debajo, sus datos y sus botones. */
-.rule-meta > .rule-state { grid-column: 1 / -1; font-weight: 600; color: var(--color-ink-primary); }
-.rule-meta > .rule-state.rule-undated { color: var(--color-data-outflow); }
 
 /* Las próximas fechas de un fijo mientras se escribe. */
 .rule-preview { font-variant-numeric: tabular-nums; }
