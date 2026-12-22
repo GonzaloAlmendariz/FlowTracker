@@ -910,7 +910,7 @@ export const seedCategoryGroups = (now: number): CategoryGroup[] => [
   { id: "pg-yo", name: "Yo", colorRole: "health", emoji: "🧍", sortOrder: 0, updatedAt: now },
   { id: "pg-moverme", name: "Moverme", colorRole: "transport", emoji: "🚌", sortOrder: 1, updatedAt: now },
   { id: "pg-disfrutar", name: "Disfrutar", colorRole: "leisure", emoji: "🎉", sortOrder: 2, updatedAt: now },
-  { id: "pg-plata", name: "Mi plata", colorRole: "savings", emoji: "💳", sortOrder: 3, updatedAt: now }
+  { id: "pg-plata", name: "Mi dinero", colorRole: "savings", emoji: "💳", sortOrder: 3, updatedAt: now }
 ];
 
 /* Los macrogrupos DE LA CASA, con los nombres que le puso su dueño el

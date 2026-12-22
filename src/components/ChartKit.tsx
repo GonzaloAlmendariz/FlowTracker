@@ -563,7 +563,7 @@ function NetWorthHistoryChartFull({
   // In a house these read as accusations —"lo que debes"— which is exactly the
   // vocabulary the product owner asked this app to stay out of: the arrangement is
   // about contributing to the home, not about who owes whom.
-  const holdingsLabel = shared ? "La casa tiene" : "Tienes";
+  const holdingsLabel = shared ? "La casa dispone" : "Dispones";
   const debtLabel = shared ? "La casa debe" : "Debes";
   const netWorthLabel = "Patrimonio neto";
   /* Un mes SIN balance no es un patrimonio de cero: se pasa como `null` y el
@@ -1107,7 +1107,7 @@ export function MarginRateChart(props: Parameters<typeof MarginRateChartFull>[0]
 export function NetWorthHistoryChart(props: Parameters<typeof NetWorthHistoryChartFull>[0]) {
   if (observedCount(props.netWorth) > 0 && observedCount(props.netWorth) <= FEW_POINTS)
     return <CompactSeries labels={props.netWorth.map((_, i) => props.labels?.[i] ?? String(i + 1))} unit={props.unit ?? "S/"} caption="Patrimonio neto"
-      series={[{ label: "Tienes", color: "var(--color-data-income)", values: props.holdings }, { label: "Debes", color: "var(--color-data-outflow)", values: props.debt }, { label: "Neto", color: "var(--color-data-inicio)", values: props.netWorth }]} />;
+      series={[{ label: "Dispones", color: "var(--color-data-income)", values: props.holdings }, { label: "Debes", color: "var(--color-data-outflow)", values: props.debt }, { label: "Neto", color: "var(--color-data-inicio)", values: props.netWorth }]} />;
   return <NetWorthHistoryChartFull {...props} />;
 }
 

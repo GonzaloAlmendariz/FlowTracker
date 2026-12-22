@@ -205,8 +205,8 @@ export function HouseholdSummary(props: HouseholdSummaryProps) {
           {props.coverage && !props.close && (
             <p className={`household-coverage ${props.coverage.covered ? "" : "tone-bad"}`.trim()}>
               {props.coverage.covered
-                ? `Queda por pagar ${m(props.coverage.owedMinor)} y la cuenta común tiene ${m(props.coverage.availableMinor)}: alcanza.`
-                : `Queda por pagar ${m(props.coverage.owedMinor)} y la cuenta común tiene ${m(props.coverage.availableMinor)}: no alcanza.`}
+                ? `Queda por pagar ${m(props.coverage.owedMinor)} y la cuenta común dispone de ${m(props.coverage.availableMinor)}: alcanza.`
+                : `Queda por pagar ${m(props.coverage.owedMinor)} y la cuenta común dispone de ${m(props.coverage.availableMinor)}: no alcanza.`}
             </p>
           )}
           {props.unassignedMinor > 0 && (

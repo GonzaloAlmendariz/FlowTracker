@@ -251,10 +251,10 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           : seen.length > 1 && delta !== 0
             ? { direction: delta > 0 ? "up" : "down", tone: delta > 0 ? "good" : "bad", text: `${delta > 0 ? "subió" : "bajó"} ${formatMoney(Math.abs(delta), n.currency)} desde ${cycleName(firstSeen!.month)}` }
             : lastSeen
-              ? { direction: "flat", tone: "neutral", text: `tienes ${formatMoney(lastSeen.holdingsMinor, n.currency)} · debes ${formatMoney(lastSeen.debtMinor, n.currency)}` }
+              ? { direction: "flat", tone: "neutral", text: `dispones de ${formatMoney(lastSeen.holdingsMinor, n.currency)} · debes ${formatMoney(lastSeen.debtMinor, n.currency)}` }
               : { direction: "flat", tone: "neutral", text: "sin registros todavía" };
         return (
-          <Block key={n.currency} label={isShared ? `Lo que la casa tiene · ${n.currency}` : `${FIGURES.patrimonioNeto.label} · ${worthLens.combined ? "solo " : ""}${n.currency}`} value={n.label} reference={reference}
+          <Block key={n.currency} label={isShared ? `Dinero de la casa · ${n.currency}` : `${FIGURES.patrimonioNeto.label} · ${worthLens.combined ? "solo " : ""}${n.currency}`} value={n.label} reference={reference}
             onOpen={() => setWorthOpen(n.currency)} />
         );
       })}
@@ -299,7 +299,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
                 );
               })}
             </ul>
-          ) : <PanelEmpty title="Aún no tienes cuentas" detail="Una cuenta es de dónde sale y a dónde entra tu plata. Sin ninguna no hay movimientos que registrar." actionLabel="Crear mi primera cuenta" onAction={openAccountForm} />}
+          ) : <PanelEmpty title="Aún no tienes cuentas" detail="Una cuenta es de dónde sale y a dónde entra tu dinero. Sin ninguna no hay movimientos que registrar." actionLabel="Crear mi primera cuenta" onAction={openAccountForm} />}
         </div>
       </DomainPanel>
 
@@ -332,7 +332,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         </form>
       </DetailSheet>
 
-      <DetailSheet open={Boolean(worthOpen)} title={isShared ? `Lo que la casa tiene · ${worthOpen ?? ""}` : worthOpen === COMBINED_WORTH ? `${FIGURES.patrimonioNeto.label} · todo en ${worthLens.currency}` : `${FIGURES.patrimonioNeto.label} · ${worthOpen ?? ""}`} onClose={() => setWorthOpen(null)}>
+      <DetailSheet open={Boolean(worthOpen)} title={isShared ? `Dinero de la casa · ${worthOpen ?? ""}` : worthOpen === COMBINED_WORTH ? `${FIGURES.patrimonioNeto.label} · todo en ${worthLens.currency}` : `${FIGURES.patrimonioNeto.label} · ${worthOpen ?? ""}`} onClose={() => setWorthOpen(null)}>
         {worthOpen === COMBINED_WORTH && combinedWorth && (
           <NetWorthDetail doc={worthLens.doc} currency={worthLens.currency} isShared={false} monthKey={currentCycle}
             liquidity={combinedWorth.liquidity} combined={null} estimate={worthLens.estimate}
@@ -473,10 +473,10 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
         {receivable && <div><dt>Por cobrar</dt><dd>{receivable.label}</dd></div>}
         {combined && <div><dt>{`Todo en ${combined.base}`}</dt><dd>{formatMoney(combined.minor, combined.base)}</dd></div>}
       </dl>
-      {receivable && <p className="detail-note">{receivableCount} {receivableCount === 1 ? "gasto marcado" : "gastos marcados"} «por cobrar». No se suma al patrimonio: la plata ya salió.</p>}
+      {receivable && <p className="detail-note">{receivableCount} {receivableCount === 1 ? "gasto marcado" : "gastos marcados"} «por cobrar». No se suma al patrimonio: el dinero ya salió.</p>}
       {estimate && <p className="detail-note">{estimate}</p>}
       {combined && <p className="detail-note">Estimado con tu tipo de cambio del {dateLong(doc.preferences.manualFxRate?.asOf ?? "")}.</p>}
-      {!isShared && <p className="detail-note">Lo que tienes en tus cuentas menos lo que debes en tarjetas y préstamos.</p>}
+      {!isShared && <p className="detail-note">El dinero del que dispones en tus cuentas menos lo que debes en tarjetas y préstamos.</p>}
     </section>
   );
 }
@@ -560,8 +560,8 @@ function AccountDetail({ doc, account, activity, confirming, canMove, canRetake 
                     <div><dt>Diferencia</dt><dd>{gap === 0 ? "Cuadra" : `${gap > 0 ? "+" : "−"}${formatMoney(Math.abs(gap), account.currency)}`}</dd></div>
                   </dl>
                   <p>{gap === 0 ? "Tus registros coinciden con el banco."
-                    : gap > 0 ? "El banco tiene más de lo que dice la app: busca un gasto registrado que todavía no sale del banco, o un ingreso que no registraste."
-                    : "El banco tiene menos de lo que dice la app: busca un gasto que no registraste o un monto distinto al del banco."}</p>
+                    : gap > 0 ? "En el banco hay más de lo que dice la app: busca un gasto registrado que todavía no sale del banco, o un ingreso que no registraste."
+                    : "En el banco hay menos de lo que dice la app: busca un gasto que no registraste o un monto distinto al del banco."}</p>
                 </div>
               )}
               <div className="reconcile-actions">
@@ -1711,7 +1711,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); openLineEditor(); }}><IconDebt aria-hidden="true" /><span><strong>Configurar línea</strong><small>Monto, moneda, TEA, pago mínimo y abreviatura</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setEditingDays(true); }}><IconPeriod aria-hidden="true" /><span><strong>Cambiar días</strong><small>Cierra el {card.closingDay} y paga el {card.dueDay}</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setNotingStatement(true); }}><IconConfirmed aria-hidden="true" /><span><strong>Anotar estado del banco</strong><small>Pago total, pago mínimo y último día de pago</small></span></button>
-          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRefunding(true); }}><IconInflow aria-hidden="true" /><span><strong>Registrar devolución</strong><small>Una tienda te devolvió plata a esta tarjeta</small></span></button>
+          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRefunding(true); }}><IconInflow aria-hidden="true" /><span><strong>Registrar devolución</strong><small>Una tienda te devolvió dinero a esta tarjeta</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setSplitting(true); }}><IconPeriod aria-hidden="true" /><span><strong>Pasar compra a cuotas</strong><small>Con el monto de cada cuota que dice tu banco</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRetaking(true); }}><IconDebt aria-hidden="true" /><span><strong>Ajustar deuda a hoy</strong><small>Escribe lo que dice tu banco y sigue desde ahí</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setReconciling(true); }}><IconDebt aria-hidden="true" /><span><strong>Conciliar con el banco</strong><small>Sube el CSV de tu banca y compara</small></span></button>
@@ -1863,7 +1863,7 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
       <section className="house-card house-account-empty goals-empty">
         <span className="house-glyph" aria-hidden="true">🎯</span>
         <strong>Sin metas</strong>
-        <span>Nombre, monto y fecha objetivo. La plata apartada se queda en tu cuenta.</span>
+        <span>Nombre, monto y fecha objetivo. El dinero apartado se queda en tu cuenta.</span>
         <button id="new-goal" type="button" className="button-primary" onClick={() => setAdding(true)}>Nueva meta</button>
       </section>
     </div>
@@ -1905,7 +1905,7 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
                  ciegas, y el objetivo se movería después sin que nadie hubiera
                  dicho de dónde salía. */
               : <label className={`field ${goalErrors.months ? "is-error" : ""}`}><span>Meses de gastos</span><input inputMode="numeric" value={months} onChange={(e) => { setMonths(e.target.value); setGoalErrors((current) => ({ ...current, months: undefined })); }} placeholder="6" aria-invalid={Boolean(goalErrors.months)} aria-describedby={goalErrors.months ? `${goalFormId}-months-error` : `${goalFormId}-months-hint`} /><FieldError id={`${goalFormId}-months-error`}>{goalErrors.months}</FieldError>{!goalErrors.months && <small id={`${goalFormId}-months-hint`} className="goal-derived-target">{gastoMedio > 0 && metaPorMeses > 0 ? `${formatMoney(metaPorMeses, "PEN")} con tu gasto medio de ${formatMoney(gastoMedio, "PEN")} al mes. La meta se moverá si cambia tu gasto.` : "Sin gastos registrados todavía no hay promedio del que sacar la meta."}</small>}</label>}
-            <label className="field"><span>Tipo</span><Select value={funding} onChange={(v) => { setFunding(v as typeof funding); setGoalErrors((current) => ({ ...current, account: undefined })); }} ariaLabel="Tipo de meta" options={[{ value: "earmark", label: "Reserva (la plata se queda en tu cuenta)" }, { value: "backed", label: "Respaldada (aportas a una cuenta)" }]} /></label>
+            <label className="field"><span>Tipo</span><Select value={funding} onChange={(v) => { setFunding(v as typeof funding); setGoalErrors((current) => ({ ...current, account: undefined })); }} ariaLabel="Tipo de meta" options={[{ value: "earmark", label: "Reserva (el dinero se queda en tu cuenta)" }, { value: "backed", label: "Respaldada (aportas a una cuenta)" }]} /></label>
             <label className={`field ${goalErrors.account ? "is-error" : ""}`}><span>Cuenta</span><Select value={backingAccountId} onChange={(value) => { setBackingAccountId(value); setGoalErrors((current) => ({ ...current, account: undefined })); }} ariaLabel="Cuenta" options={accountSelectOptions(penAccounts)} invalid={Boolean(goalErrors.account)} describedBy={goalErrors.account ? `${goalFormId}-account-error` : undefined} /><FieldError id={`${goalFormId}-account-error`}>{goalErrors.account}</FieldError></label>
             <div className="field"><span>Fecha meta <small>opcional</small></span><DateField value={targetDate} onChange={setTargetDate} ariaLabel="Fecha meta" /></div>
             <button className="button-primary" type="submit">Crear meta</button>
@@ -2001,7 +2001,7 @@ function GoalRow({ goal, accounts, shared = false, pace }: { goal: ReturnType<ty
     const nextErrors = {
       from: fromId ? undefined : taking ? "Elige la cuenta que lo recibe." : `Elige la cuenta desde la que ${goal.funding === "earmark" ? "reservarás" : "aportarás"}.`,
       amount: !minor || minor <= 0 ? `Ingresa un monto para ${taking ? "sacar" : goal.funding === "earmark" ? "reservar" : "aportar"}.`
-        : taking && minor > goal.reservedMinor ? `Tienes ${goal.reservedLabel} en esta meta.` : undefined
+        : taking && minor > goal.reservedMinor ? `Dispones de ${goal.reservedLabel} en esta meta.` : undefined
     };
     if (nextErrors.from || nextErrors.amount) {
       setContributionErrors(nextErrors);

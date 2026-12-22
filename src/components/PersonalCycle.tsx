@@ -84,7 +84,7 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
             llena). Se dice con cifras, y la barra queda para cuando reparte. */}
         {faltan > 0 && view.path.length === 0 && (
           <p className="personal-short">
-            Antes del {dayMonthLabel(view.untilDate)} vencen <strong>{m(comprometido)}</strong> y con lo que tienes no alcanza: <strong>faltan {m(faltan)}</strong>.
+            Antes del {dayMonthLabel(view.untilDate)} vencen <strong>{m(comprometido)}</strong> y con el dinero del que dispones no alcanza: <strong>faltan {m(faltan)}</strong>.
           </p>
         )}
         {view.path.length > 0 && (
@@ -146,11 +146,11 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut 
   const end = view.path.reduce((sum, row) => sum + row.sign * row.amountMinor, view.openingMinor);
   return (
     <div className="money-path">
-      <span className="house-eyebrow">Tu plata hasta el sueldo</span>
-      <ol aria-label="Tu plata hasta el sueldo">
+      <span className="house-eyebrow">Tu dinero hasta el sueldo</span>
+      <ol aria-label="Tu dinero hasta el sueldo">
         <li className="money-path-row is-start">
           <span className="money-path-date">Hoy</span>
-          <span className="money-path-label">{onlyOneCurrency ? `Tienes en tus cuentas en ${view.currency === "PEN" ? "soles" : view.currency}` : "Tienes en tus cuentas"}</span>
+          <span className="money-path-label">{onlyOneCurrency ? `Dispones en tus cuentas en ${view.currency === "PEN" ? "soles" : view.currency}` : "Dispones en tus cuentas"}</span>
           <b className="money-path-amount">{m(view.openingMinor)}</b>
         </li>
         {view.path.map((row) => (

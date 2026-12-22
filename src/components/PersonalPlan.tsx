@@ -47,7 +47,7 @@ const stateText = ({ kind, date, next, leftMinor }: RuleState, today: string, mo
 /** La cifra grande del reparto y lo que dice de ella. En un ciclo que no es el
  *  de hoy no hay plata que repartir: ahí se lee lo gastado o lo asignado. */
 const headline = (plan: CyclePlan, m: (minor: number) => string): { figure: string; text: string; tone: "" | "is-over" | "is-done" } => {
-  if (plan.moment === "past") return { figure: m(plan.spentMinor), text: plan.assignedMinor > 0 ? `gastado en este ciclo, de ${m(plan.assignedMinor)} que tienes asignado hoy` : "gastado en este ciclo", tone: "" };
+  if (plan.moment === "past") return { figure: m(plan.spentMinor), text: plan.assignedMinor > 0 ? `gastado en este ciclo, de ${m(plan.assignedMinor)} asignados hoy` : "gastado en este ciclo", tone: "" };
   if (plan.moment === "future") return plan.assignedMinor > 0
     ? { figure: m(plan.assignedMinor), text: "asignado a tus grupos en cada ciclo", tone: "" }
     : { figure: "Sin asignar", text: "todavía no pones montos a tus grupos", tone: "" };
@@ -140,7 +140,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
         {groups.length === 0 && (
           <div className="house-card house-account-empty">
             <strong>Aún no tienes grupos</strong>
-            <span>Un grupo junta categorías, como Casa o Comida, para repartir tu plata entre ellas.</span>
+            <span>Un grupo junta categorías, como Casa o Comida, para repartir tu dinero entre ellas.</span>
             {onManageGroups && <button type="button" className="button-primary" onClick={onManageGroups}>Crear mis grupos</button>}
           </div>
         )}
@@ -178,7 +178,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
           <header className="house-section-head"><h2>Gastos fijos</h2><button type="button" className="pill-button" onClick={onManageFixed}>Ver fijos</button></header>
           <div className="house-card house-account-empty">
             <strong>Aún no tienes gastos fijos</strong>
-            <span>El alquiler, los recibos o una suscripción: su plata queda separada hasta que los pagues.</span>
+            <span>El alquiler, los recibos o una suscripción: su dinero queda separado hasta que los pagues.</span>
             <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setAddingRule(true)}>Agregar gasto fijo</button>
           </div>
         </section>

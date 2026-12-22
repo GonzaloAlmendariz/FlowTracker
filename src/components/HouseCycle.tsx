@@ -840,7 +840,7 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
           <strong>{m(view.commonBalanceMinor)}</strong>
         </div>
         <div className="house-tile">
-          <span className="house-eyebrow">Plata de la casa para este ciclo</span>
+          <span className="house-eyebrow">Dinero de la casa para este ciclo</span>
           <strong>{m(view.fundMinor)}</strong>
         </div>
       </div>
@@ -1175,7 +1175,7 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
       {caja && (
         <button type="button" className="house-card house-account-caja" onClick={() => onOpenAccount(caja.id)} aria-haspopup="dialog">
           <span className="house-glyph" aria-hidden="true">👛</span>
-          <span className="house-row-name">{caja.name}<small>Lo que cada uno paga con su plata se descuenta de lo que deposita.</small></span>
+          <span className="house-row-name">{caja.name}<small>Lo que cada uno paga con su dinero se descuenta de lo que deposita.</small></span>
           <span className="plan-group-chev" aria-hidden="true">›</span>
         </button>
       )}
@@ -1208,12 +1208,12 @@ export function HouseCajaDetail({ doc, cajaId, view, members }: { doc: ProfileDo
             <div key={row.profileId} className="house-tile" style={personStyle(member?.tone)}>
               <span className="house-eyebrow"><PersonDot member={member} small /> {member?.name ?? "Integrante"}</span>
               <strong>{m(row.advancedMinor)}</strong>
-              <small>pagado con su plata{due ? `, se descuenta el ${dayMonthLabel(due)}` : ""}</small>
+              <small>pagado con su dinero{due ? `, se descuenta el ${dayMonthLabel(due)}` : ""}</small>
             </div>
           );
         })}
       </div>
-      <p className="house-quiet">Lo que cada uno paga con su plata no pasa por la cuenta común: por eso aquí el saldo siempre es {m(0)}.</p>
+      <p className="house-quiet">Lo que cada uno paga con su dinero no pasa por la cuenta común: por eso aquí el saldo siempre es {m(0)}.</p>
       {paid.length ? (
         <ul className="house-card house-list">
           {paid.map((movement) => {
@@ -1230,7 +1230,7 @@ export function HouseCajaDetail({ doc, cajaId, view, members }: { doc: ProfileDo
             );
           })}
         </ul>
-      ) : <p className="house-quiet">Todavía nadie pagó cosas de la casa con su plata.</p>}
+      ) : <p className="house-quiet">Todavía nadie pagó cosas de la casa con su dinero.</p>}
     </div>
   );
 }

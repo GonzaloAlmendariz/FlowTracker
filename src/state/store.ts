@@ -2265,7 +2265,7 @@ export class FlowStore {
   declareFirstBalances(input: { balances: { id: string; balanceMinor: Minor }[]; wallets?: { instrumentIds: string[]; accountId: string } }): boolean {
     const doc = this.snapshot.document;
     if (this.activeProfileKind() === "shared") return this.reject("Los primeros pasos son de tu perfil personal.", "blocked");
-    if (!input.balances.length) return this.reject("Escribe cuánto tienes.");
+    if (!input.balances.length) return this.reject("Escribe de cuánto dispones.");
     const today = todayISO();
     const t = now();
     const alive = (id: string) => doc.accounts.find((account) => account.id === id && account.deletedAt == null && !account.archived);

@@ -40,7 +40,7 @@ const MEASURE = () => {
 
   const zero = /S\/\s*0[.,]00/;
   // Los agregados sobre tenencias declaradas, reconocidos por su rótulo.
-  const holdingsAggregate = /patrimonio neto|saldo l[ií]quido|lo que tienes|disponible real|saldo hoy|saldo proyectado|saldo inicial|saldo al cierre/i;
+  const holdingsAggregate = /patrimonio neto|saldo l[ií]quido|lo que (?:tienes|dispones)|disponible real|saldo hoy|saldo proyectado|saldo inicial|saldo al cierre/i;
   body.querySelectorAll("*").forEach((el) => {
     if (el.children.length || el.closest(".sr-only")) return;
     /* La excepción que §V3.16 ya declara, y su razón: cuando el hecho EXISTE y su

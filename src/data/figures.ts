@@ -89,7 +89,7 @@ export const FIGURES: Record<FigureId, FigureDefinition> = {
   },
   patrimonioNeto: {
     label: "Patrimonio neto",
-    definition: "Todo lo que tienes (cuentas, metas respaldadas, inversiones y bienes) menos todo lo que debes (tarjetas y préstamos)."
+    definition: "Todo aquello de lo que dispones (cuentas, metas respaldadas, inversiones y bienes) menos todo lo que debes (tarjetas y préstamos)."
   },
   aPagar: {
     label: "A pagar",

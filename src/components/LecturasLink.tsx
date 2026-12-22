@@ -13,7 +13,7 @@ const FRASE: Record<string, string> = {
   patrimonio: "Patrimonio y saldos en el tiempo",
   deudas: "Cómo evolucionó lo que debes",
   metas: "El avance de tus metas",
-  fechas: "Cuándo entra y sale la plata en el mes"
+  fechas: "Cuándo entra y sale el dinero en el mes"
 };
 
 export function LecturasLink({ to, onNavigate }: { to: string; onNavigate: (route: RouteId, tab?: string) => void }) {
