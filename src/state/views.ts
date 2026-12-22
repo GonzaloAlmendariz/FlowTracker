@@ -19,6 +19,7 @@ import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpen
   cardDebtTrend,
   cardLineCurrency,
   creditCostReading,
+  statementMinimumParts,
   type MinimumSource,
   currentStatementBalance,
   futureInstallmentBalance,
@@ -608,12 +609,17 @@ export interface CreditCostView {
   /** False when the card has no TEA on file: the reading stops at the balance. */
   rateStated: boolean;
   rateLabel?: string;
+  /** La misma tasa sin la mensual: en una fila no caben las dos. */
+  rateShortLabel?: string;
   monthlyInterestLabel?: string;
   minimumLabel?: string;
   minimumSource?: MinimumSource;
   payoffMonths?: number;
   payoffLabel?: string;
   payoffInterestLabel?: string;
+  payoffInterestMinor?: number;
+  /** De qué se compone el mínimo, sólo si es estimado; vacío si no se sabe. */
+  minimumParts: Array<{ key: "capital" | "cuotas" | "atraso" | "interes"; label: string; minor: number; amountLabel: string }>;
   amortizes?: boolean;
 }
 
@@ -632,6 +638,7 @@ export const creditCostViews = (doc: ProfileDocument, today = todayISO()): Credi
       const reading = creditCostReading(doc, card.id, currency, today);
       if (!reading || reading.revolvingMinor <= 0) continue;
       const payoff = reading.payoff;
+      const parts = statementMinimumParts(doc, card.id, today, currency);
       out.push({
         cardId: card.id,
         cardName: card.name,
@@ -642,12 +649,20 @@ export const creditCostViews = (doc: ProfileDocument, today = todayISO()): Credi
         rateLabel: reading.annualRatePercent != null
           ? `${reading.annualRatePercent}% anual (TEA) · ${reading.monthlyRatePercent!.toFixed(2)}% mensual`
           : undefined,
+        rateShortLabel: reading.annualRatePercent != null ? `${reading.annualRatePercent}% anual` : undefined,
         monthlyInterestLabel: reading.monthlyInterestMinor != null ? formatMoney(reading.monthlyInterestMinor, currency) : undefined,
         minimumLabel: reading.minimumPaymentMinor != null ? formatMoney(reading.minimumPaymentMinor, currency) : undefined,
         minimumSource: reading.minimumSource,
         payoffMonths: payoff?.amortizes ? payoff.months : undefined,
         payoffLabel: payoff ? (payoff.amortizes ? payoffDurationLabel(payoff.months) : "No se amortiza") : undefined,
         payoffInterestLabel: payoff?.amortizes ? formatMoney(payoff.totalInterestMinor, currency) : undefined,
+        payoffInterestMinor: payoff?.amortizes ? payoff.totalInterestMinor : undefined,
+        minimumParts: !parts ? [] : ([
+          { key: "capital", label: "Parte de la deuda", minor: parts.capitalMinor },
+          { key: "cuotas", label: "Cuotas del mes", minor: parts.quotasMinor },
+          { key: "atraso", label: "Mínimo atrasado", minor: parts.arrearsMinor },
+          { key: "interes", label: "Intereses", minor: parts.interestMinor }
+        ] as const).filter((part) => part.minor > 0).map((part) => ({ ...part, amountLabel: formatMoney(part.minor, currency) })),
         amortizes: payoff?.amortizes
       });
     }
