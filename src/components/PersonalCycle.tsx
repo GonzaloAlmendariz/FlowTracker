@@ -421,7 +421,9 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
   const detail = picked && doc ? cycleDayDetail(doc, view, picked) : null;
   const pickedX = picked ? x(picked) : 0;
   /* La ficha del día va arriba de la raya, donde el dedo no la tapa. */
-  const tag = picked ? `${dayMonthLabel(picked)}  ${m(levelAt(picked))}` : "";
+  // Su saldo es el mismo del detalle: pasado el sueldo, la línea ya no llega.
+  const pickedBalance = m(detail?.balanceMinor ?? 0);
+  const tag = picked ? `${dayMonthLabel(picked)}  ${pickedBalance}` : "";
   const tagWidth = tag.length * 5.8 + 16;
   const tagX = Math.min(Math.max(pickedX, tagWidth / 2), W - tagWidth / 2);
   const todayPillX = Math.min(Math.max(todayX, L + 16), W - 16);
@@ -495,7 +497,7 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
             <circle cx={pickedX} cy={y(levelAt(picked))} r={5.5} />
             <g transform={`translate(${tagX} -13)`}>
               <rect x={-tagWidth / 2} y={-10} width={tagWidth} height={20} rx={10} className="personal-chart-tag" />
-              <text y={4} textAnchor="middle" className="personal-chart-tag-label">{dayMonthLabel(picked)}<tspan dx={6}>{m(levelAt(picked))}</tspan></text>
+              <text y={4} textAnchor="middle" className="personal-chart-tag-label">{dayMonthLabel(picked)}<tspan dx={6}>{pickedBalance}</tspan></text>
             </g>
           </g>
         )}
