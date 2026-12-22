@@ -764,6 +764,7 @@ export function AnalysisFixedCommitments({
       <div className="panel-body">
         {rows.length ? (
           <div className="fixed-audit">
+            <div className="fixed-rows">
             {rows.map((row) => (
               <article className="fixed-row" key={row.id}>
                 <strong>{row.label}</strong>
@@ -778,6 +779,7 @@ export function AnalysisFixedCommitments({
                 <small>{row.share}% del total fijo mensual</small>
               </article>
             ))}
+            </div>
             <div className="fixed-total" aria-label="Resumen de compromisos fijos">
               <div><span>Mensual fijo</span><strong>{monthlyTotal}</strong></div>
               <div><span>Anual comprometido</span><strong>{annualTotal}</strong></div>

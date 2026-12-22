@@ -216,9 +216,13 @@ export const notaPropia = (note: string | undefined, categoryName: string | unde
 
 /** Para LEER lo ya registrado: también las retiradas. Un gasto de una categoría
  *  archivada salía como «Otros» o «Categoría» en Análisis. */
+/** Lo que pones para la casa es azul de vivienda, pero más hondo: con el mismo
+ *  tono, «Vivienda» y «Para la casa» eran un solo tramo en la barra. */
+export const HOUSE_SPEND_COLOR = "var(--cat-casa, var(--color-data-housing))";
+
 export const displayCategoriesForReading = (doc: ProfileDocument): DisplayCategory[] => [
   ...doc.incomeSources.map(sourceToDisplayCategory),
-  ...doc.categories.map((category) => category.id === HOUSE_SPEND_CATEGORY_ID ? { ...toDisplayCategory(category), color: colorVar("housing") } : toDisplayCategory(category))
+  ...doc.categories.map((category) => category.id === HOUSE_SPEND_CATEGORY_ID ? { ...toDisplayCategory(category), color: HOUSE_SPEND_COLOR } : toDisplayCategory(category))
 ];
 
 export const displayCategoryGroups = (doc: ProfileDocument): DisplayCategoryGroup[] => doc.categoryGroups

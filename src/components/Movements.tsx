@@ -8,7 +8,7 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
-import { amountsLabel, movementMatcher, movementTotals } from "../state/movementSearch";
+import { amountsLabel, highlightWords, movementMatcher, movementTotals } from "../state/movementSearch";
 import { compareISO } from "../data/dates";
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { Select } from "./Select";
@@ -17,12 +17,12 @@ import { countsInCategory, type DisplayCategory, type DisplayCategoryGroup, type
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { FlowSearch } from "./FlowSearch";
 import { TransactionList } from "./TransactionList";
-import { IconAdd } from "../visual-kit/icons";
+import { IconAdd, IconDelete, IconFilter } from "../visual-kit/icons";
 import { NAVIGATION } from "../navigation";
 import { DetailSheet } from "./TaskPrimitives";
 import { dayMonthLabel } from "../data/format";
 import { useCoincide } from "../lib/viewport";
-import { MovementAside, type SortKey, sortMovements, MovementsTableHead } from "./MovementsDesk";
+import { MovementAside, MovementTally, type SortKey, sortMovements, MovementsTableHead } from "./MovementsDesk";
 
 export type MovementsTab = "todos" | "gastos" | "ingresos";
 
@@ -95,6 +95,9 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   /* Escritorio ancho: tabla ordenable con el detalle al costado (plan 2027, fase 3). */
   const desk = useCoincide("(min-width: 1180px)");
+  /* En el teléfono la cuenta se elige en Filtros: eran cuatro filas de
+     controles antes del primer movimiento. */
+  const phone = useCoincide("(max-width: 760px)");
   /* El detalle al costado sólo cuando la tabla aún respira a su lado (≥ 1 400). */
   const wide = useCoincide("(min-width: 1400px)");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "date", dir: -1 });
@@ -105,7 +108,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const q = query.trim();
   const min = parseAmount(minAmount);
   const max = parseAmount(maxAmount);
-  const fineFilters = [categoryFilter, min != null, max != null, fromDate, toDate, tagFilter].filter(Boolean).length;
+  const fineFilters = [phone && source, categoryFilter, min != null, max != null, fromDate, toDate, tagFilter].filter(Boolean).length;
   const history = scope === "todo" && allTransactions != null;
   const pool = history ? allTransactions : transactions;
 
@@ -280,6 +283,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     return categories.find((category) => category.id === categoryFilter)?.name ?? (categoryFilter === HOUSE_SPEND_CATEGORY_ID ? "Para la casa" : "Categoría");
   })();
   const activeFilters = [
+    phone && source && { key: "source", label: source, clear: () => setSource("") },
     categoryFilter && { key: "cat", label: categoryLabel, clear: () => setCategoryFilter("") },
     tagFilter && { key: "tag", label: `#${tagFilter}`, clear: () => setTagFilter("") },
     min != null && { key: "min", label: `Desde S/ ${min.toFixed(2)}`, clear: () => setMinAmount("") },
@@ -287,7 +291,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     fromDate && { key: "from", label: `Del ${dayMonthLabel(fromDate)}`, clear: () => setFromDate("") },
     toDate && { key: "to", label: `Al ${dayMonthLabel(toDate)}`, clear: () => setToDate("") }
   ].filter((item): item is { key: string; label: string; clear: () => void } => Boolean(item));
-  const clearFine = () => { setCategoryFilter(""); setMinAmount(""); setMaxAmount(""); setFromDate(""); setToDate(""); setTagFilter(""); };
+  const clearFine = () => { setCategoryFilter(""); setMinAmount(""); setMaxAmount(""); setFromDate(""); setToDate(""); setTagFilter(""); if (phone) setSource(""); };
 
   useEffect(() => {
     if (searchRequest <= searchServed) return;
@@ -312,6 +316,14 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     tab !== "ingresos" && totals.spent.length ? `gastos ${amountsLabel(totals.spent)}` : "",
     tab !== "gastos" && totals.earned.length ? `ingresos ${amountsLabel(totals.earned)}` : ""
   ].filter(Boolean).join(" · ");
+  const houseMinor = shared || tab === "ingresos" || categoryFilter ? 0 : movementTotals(visible.filter((tx) => tx.currency === "PEN" && (tx.type === "household" || tx.householdLabel))).spent[0]?.minor ?? 0;
+  const words = useMemo(() => highlightWords(q), [q]);
+  const sourceOptions = [{ value: "all", label: "Todas las cuentas y tarjetas" }, ...sources.map((label) => ({ value: label, label }))];
+  const filtersButton = (
+    <button type="button" className={`chip movement-filter-open ${fineFilters ? "is-on" : ""}`.trim()} aria-haspopup="dialog" onClick={() => setFiltersOpen(true)}>
+      <IconFilter size={16} aria-hidden="true" /> <span className={phone ? "sr-only" : undefined}>Filtros</span>{fineFilters ? <b>{fineFilters}</b> : null}
+    </button>
+  );
   const addType = tab === "ingresos" ? "income" : "expense";
 
   return (
@@ -325,8 +337,11 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
           </div>
         </PanelHeading>
         <div className="panel-body">
+          <div className="movement-search">
           <FlowSearch id="transaction-search" value={query} onChange={setQuery} label={history ? "Buscar en todo el historial" : "Buscar en los movimientos del ciclo"}
-            resultText={summary} summaryId="movements-search-summary" />
+            resultText={summary} summaryId="movements-search-summary" quietSummary placeholder={phone ? "Nombre, monto o fecha" : "Buscar por nombre, categoría, monto o fecha"} />
+          {phone && filtersButton}
+          </div>
           <div className="movement-scope">
             {allTransactions && (
               <div className="movement-chips" role="radiogroup" aria-label="Dónde buscar">
@@ -334,9 +349,12 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
                 <button type="button" role="radio" aria-checked={history} className={`chip ${history ? "is-on" : ""}`.trim()} onClick={() => setScope("todo")}>Todo el historial</button>
               </div>
             )}
-            <button type="button" className={`chip ${fineFilters ? "is-on" : ""}`.trim()} aria-haspopup="dialog" onClick={() => setFiltersOpen(true)}>
-              Filtros{fineFilters ? ` · ${fineFilters}` : ""}
-            </button>
+            {!phone && sources.length > 1 && (
+              <div className="movement-source">
+                <Select quiet value={source || "all"} onChange={(value) => setSource(value === "all" ? "" : value)} ariaLabel="Filtrar por cuenta o tarjeta" options={sourceOptions} />
+              </div>
+            )}
+            {!phone && filtersButton}
             {/* Aquí y no en la cabecera del panel: en el teléfono la cabecera
                 esconde sus acciones (añadir vive en el botón flotante). */}
             {canBulk && shown.length > 0 && (
@@ -355,14 +373,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
               {activeFilters.length > 1 && <button type="button" className="button-secondary" onClick={clearFine}>Quitar todos</button>}
             </div>
           )}
-          {sources.length > 1 && (
-            <div className="movement-chips" role="group" aria-label="Filtrar por cuenta o tarjeta">
-              <button type="button" className={`chip ${source ? "" : "is-on"}`.trim()} aria-pressed={!source} onClick={() => setSource("")}>Todas</button>
-              {sources.map((label) => (
-                <button type="button" key={label} className={`chip ${source === label ? "is-on" : ""}`.trim()} aria-pressed={source === label} onClick={() => setSource(source === label ? "" : label)}>{label}</button>
-              ))}
-            </div>
-          )}
+          {!selecting && (visible.length > 0 || filtering) && <MovementTally count={visible.length} of={filtering ? ofType.length : undefined}
+            spent={tab !== "ingresos" ? totals.spent : undefined} earned={tab !== "gastos" ? totals.earned : undefined} houseMinor={houseMinor} />}
           {selecting && (
             <div className="bulk-bar" role="group" aria-label="Acciones sobre los elegidos">
               <strong aria-live="polite">{selected.size === 0 ? "Toca los que quieras elegir" : pickedLabel}</strong>
@@ -391,7 +403,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
                     <button type="button" className="button-danger" onClick={() => { if (onBulkDelete([...selected])) stopSelecting(); else setConfirmBulkDelete(false); }}>Eliminar {selected.size}</button>
                   </span>
                 )
-                : <button type="button" className="button-secondary" disabled={selected.size === 0} onClick={() => setConfirmBulkDelete(true)}>Eliminar</button>)}
+                : <button type="button" className="button-danger" disabled={selected.size === 0} onClick={() => setConfirmBulkDelete(true)}><IconDelete size={16} aria-hidden="true" /> Eliminar</button>)}
             </div>
           )}
           {desk && shown.length > 0 && <MovementsTableHead sort={sort} onSort={(key) => setSort((current) => ({ key, dir: current.key === key ? (current.dir === 1 ? -1 : 1) : key === "date" || key === "amount" ? -1 : 1 }))} selecting={selecting} />}
@@ -404,6 +416,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             selectedIds={selecting ? selected : undefined}
             onToggleSelect={selecting ? toggle : undefined}
             transactions={shown}
+            highlight={words}
             categories={categories}
             /* Sin acción en el vacío: el botón de añadir ya está en la cabecera
                del panel, y dos botones con el mismo nombre en una pantalla son
@@ -424,7 +437,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
           )}
         </div>
       </DomainPanel>
-      {wide && <MovementAside tx={active} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
+      {wide && <MovementAside tx={active} visible={visible} counts={inFilter} kind={tab === "ingresos" ? "income" : "expense"} shared={shared} onPickCategory={(id) => setCategoryFilter((current) => (current === id ? "" : id))} pickedCategory={categoryFilter} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
       <DetailSheet open={mergeOpen && mergePicked.length >= 2} title="Juntar en uno" onClose={() => setMergeOpen(false)}>
         {mergePicked.length >= 2 && (
           <form className="panel-form" onSubmit={(event) => { event.preventDefault(); if (onBulkMerge?.(mergePicked.map((tx) => tx.id), mergeNote)) stopSelecting(); }}>
@@ -449,6 +462,12 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
       </DetailSheet>
       <DetailSheet open={filtersOpen} title="Filtros" onClose={() => setFiltersOpen(false)}>
         <div id={`${filterId}-filters`} className="panel-form movement-filter-sheet" role="group" aria-label="Filtros de movimientos">
+              {phone && sources.length > 1 && (
+                <label className="field">
+                  <span>Cuenta o tarjeta</span>
+                  <Select value={source || "all"} onChange={(value) => setSource(value === "all" ? "" : value)} ariaLabel="Cuenta o tarjeta" options={sourceOptions} />
+                </label>
+              )}
               <label className="field">
                 <span>Categoría</span>
                 <Select value={categoryFilter || "all"} onChange={(value) => setCategoryFilter(value === "all" ? "" : value)} ariaLabel="Categoría" options={categoryOptions} groups={categorySelectGroups} />
