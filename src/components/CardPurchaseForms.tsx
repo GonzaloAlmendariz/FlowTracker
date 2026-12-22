@@ -10,6 +10,7 @@ import { cardCloseOf, cardDaysIn, cardDebt, cardDueForClose, installmentOutlook,
 import { displayCategoriesForReading } from "../state/display";
 import { Opcion } from "./HojaTarjeta";
 import { store } from "../state/useStore";
+import { IconDisclosure } from "../visual-kit/icons";
 import { DateField } from "./DateField";
 import { FlowSearch } from "./FlowSearch";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -60,7 +61,7 @@ function PurchaseFace({ doc, card, purchase }: { doc: ProfileDocument; card: Cre
       <span className="compra-icono" style={{ "--compra": category?.color } as CSSProperties} aria-hidden="true">{category?.emoji ?? (Icon ? <Icon /> : null)}</span>
       <span className="compra-nombre">
         <strong>{labelOf(doc, purchase)}</strong>
-        <small>{dayMonthMaybeYear(purchase.date, todayISO())}{count > 1 ? `, en ${count} cuotas` : ""}{refunded > 0 ? `, ya devueltos ${formatMoney(refunded, currency)}` : ""}</small>
+        <small>{dayMonthMaybeYear(purchase.date, todayISO())}{count > 1 ? `, en ${count} cuotas` : ""}{refunded > 0 ? `, ${formatMoney(refunded, currency)} devueltos` : ""}</small>
       </span>
       <b className="compra-monto">{formatMoney(purchase.amountMinor, currency)}</b>
     </>
@@ -87,7 +88,7 @@ function PurchasePicker({ doc, card, purchases, value, onChange }: { doc: Profil
     return purchases.length === 1
       ? <div className="compra-ficha"><PurchaseFace doc={doc} card={card} purchase={chosen} /></div>
       : <button ref={ficha} type="button" className="compra-ficha" onClick={() => onChange("")} aria-label={`Cambiar de compra. Elegida: ${labelOf(doc, chosen)}, ${formatMoney(chosen.amountMinor, currencyOf(chosen, card))}`}>
-        <PurchaseFace doc={doc} card={card} purchase={chosen} /><span className="compra-cambiar">Cambiar</span>
+        <PurchaseFace doc={doc} card={card} purchase={chosen} /><IconDisclosure size={16} aria-hidden="true" />
       </button>;
   }
   const names = new Map(doc.categories.map((category) => [category.id, category.name]));
@@ -97,7 +98,7 @@ function PurchasePicker({ doc, card, purchases, value, onChange }: { doc: Profil
   const months = [...new Set(shown.map((m) => monthKeyOf(m.date)))];
   return (
     <div className="compra-elegir" ref={lista}>
-      <p className="compra-pregunta">¿Qué compra fue?</p>
+      <p className="compra-pregunta">Elige la compra</p>
       {purchases.length > VISIBLE && <FlowSearch id={searchId} label="Buscar una compra" value={query} onChange={setQuery} placeholder="Nombre, categoría o monto" resultText={wanted ? `${found.length} ${found.length === 1 ? "compra" : "compras"}` : ""} />}
       {months.map((month) => (
         <section key={month} className="compra-mes" aria-label={monthTitle(month)}>
@@ -107,7 +108,7 @@ function PurchasePicker({ doc, card, purchases, value, onChange }: { doc: Profil
           ))}</ul>
         </section>
       ))}
-      {found.length === 0 && <p className="compra-vacio">Ninguna compra con "{query.trim()}" en esta tarjeta en el último año.</p>}
+      {found.length === 0 && <p className="compra-vacio">Sin resultados para "{query.trim()}".</p>}
       {found.length > shown.length && <button type="button" className="button-secondary" onClick={() => setAll(true)}>Ver {found.length - shown.length} compras más</button>}
     </div>
   );
@@ -135,7 +136,7 @@ export function CardRefundForm({ doc, cardId, onDone }: { doc: ProfileDocument; 
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(todayISO());
   const [error, setError] = useState<string>();
-  if (!purchases.length) return <p className="compra-vacio">No hay compras tuyas con esta tarjeta en el último año. Las de la casa se corrigen desde la casa.</p>;
+  if (!purchases.length) return <p className="compra-vacio">No hay compras con esta tarjeta en los últimos 12 meses. Las de la casa se devuelven desde Casa.</p>;
   const picker = <PurchasePicker doc={doc} card={card} purchases={purchases} value={purchaseId} onChange={(id) => { setPurchaseId(id); setPartial(false); setAmount(""); setError(undefined); }} />;
   if (!purchase) return picker;
   const currency = currencyOf(purchase, card);
@@ -148,34 +149,34 @@ export function CardRefundForm({ doc, cardId, onDone }: { doc: ProfileDocument; 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const fail = (message: string) => { setError(message); focusFirstInvalid(event.currentTarget); };
-    if (minor <= 0) return fail("Escribe cuánto te devolvieron.");
-    if (minor > left) return fail(`De esa compra se pueden devolver hasta ${formatMoney(left, currency)}.`);
+    if (minor <= 0) return fail("Escribe el monto devuelto.");
+    if (minor > left) return fail(`El máximo es ${formatMoney(left, currency)}.`);
     if (!date || compareISO(date, purchase.date) < 0) return fail("La devolución no puede ser anterior a la compra.");
     const ok = store.refundCardPurchase(purchase.id, { amountMinor: minor, date, note: `Devolución de ${labelOf(doc, purchase)}` });
     if (!ok) return fail(store.getSnapshot().notice?.message ?? "No se pudo registrar la devolución.");
-    onDone(`Listo: ${formatMoney(minor, currency)} devueltos a ${card.name}.`);
+    onDone(`Devolución de ${formatMoney(minor, currency)} en ${card.name}.`);
   };
   return (
     <form className="hoja-tarjeta" onSubmit={submit} noValidate>
       {picker}
-      <BigAmount id={`${formId}-amount`} label="Cuánto te devolvieron" currency={currency} value={partial ? amount : (left / 100).toFixed(2)} error={error} onChange={(value) => { setPartial(true); setAmount(value); setError(undefined); }} />
-      <div className="hoja-opciones" role="radiogroup" aria-label="Cuánto te devolvieron">
-        <Opcion on={!partial} onPick={() => { setPartial(false); setError(undefined); }} title={left < purchase.amountMinor ? "Todo lo que falta" : "Toda la compra"} figure={formatMoney(left, currency)} />
-        <Opcion on={partial} onPick={() => { setPartial(true); setAmount(""); setError(undefined); window.requestAnimationFrame(() => document.getElementById(`${formId}-amount`)?.focus()); }} title="Solo una parte" hint="Escribe el monto arriba" />
+      <BigAmount id={`${formId}-amount`} label="Monto devuelto" currency={currency} value={partial ? amount : (left / 100).toFixed(2)} error={error} onChange={(value) => { setPartial(true); setAmount(value); setError(undefined); }} />
+      <div className="hoja-opciones" role="radiogroup" aria-label="Monto devuelto">
+        <Opcion on={!partial} onPick={() => { setPartial(false); setError(undefined); }} title={left < purchase.amountMinor ? "El resto de la compra" : "Toda la compra"} figure={formatMoney(left, currency)} />
+        <Opcion on={partial} onPick={() => { setPartial(true); setAmount(""); setError(undefined); window.requestAnimationFrame(() => document.getElementById(`${formId}-amount`)?.focus()); }} title="Una parte" />
       </div>
-      <div className="field"><span>Cuándo</span><DateField value={date} onChange={(value) => { setDate(value); setError(undefined); }} ariaLabel="Fecha de la devolución" /></div>
-      <section className="hoja-efecto" aria-label="Qué cambia con esta devolución" aria-live="polite">
-        <div className="hoja-efecto-fila"><span>{afterMinor < 0 ? "Queda a tu favor" : "Después de la devolución debes"}</span><strong>{formatMoney(Math.abs(afterMinor), currency)}</strong></div>
+      <div className="field"><span>Fecha de la devolución</span><DateField value={date} onChange={(value) => { setDate(value); setError(undefined); }} ariaLabel="Fecha de la devolución" /></div>
+      <section className="hoja-efecto" aria-label="Deuda con la devolución" aria-live="polite">
+        <div className="hoja-efecto-fila"><span>Deuda actual</span><span>{formatMoney(Math.max(0, debtMinor), currency)}</span></div>
         {debtMinor > 0 && <div className="hoja-barra" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, ((debtMinor - afterMinor) / debtMinor) * 100)}%` }} /></div>}
-        <div className="hoja-efecto-fila"><span>Hoy debes {formatMoney(Math.max(0, debtMinor), currency)}</span></div>
+        <div className="hoja-efecto-fila"><span>{afterMinor < 0 ? "Saldo a favor" : "Deuda después"}</span><strong>{formatMoney(Math.abs(afterMinor), currency)}</strong></div>
       </section>
       {plan && (
         <div className="hoja-bloque">
           <ul className="hoja-cuotas"><li>
-            <div><strong>Cuotas de esta compra</strong><span>{plan.removed === 0 ? "La última baja" : plan.live - plan.removed <= plan.paid ? "No queda ninguna" : `${plan.removed} ${plan.removed === 1 ? "cuota" : "cuotas"} menos`}</span></div>
+            <div><strong>Cuotas</strong><span>{plan.removed === 0 ? "Baja la última" : plan.live - plan.removed <= plan.paid ? "Ninguna pendiente" : `${plan.removed} ${plan.removed === 1 ? "cuota" : "cuotas"} menos`}</span></div>
             <div className="hoja-cuotas-tira" aria-hidden="true">{Array.from({ length: plan.live }, (_, i) => <i key={i} className={i < plan.paid ? "is-facturada" : i >= plan.live - plan.removed ? "is-quitada" : undefined} />)}</div>
           </li></ul>
-          <p className="compra-nota">La app quita primero las últimas. Tu banco puede repartirlo de otra forma: compáralo con tu próximo estado de cuenta.</p>
+          <p className="compra-nota">Se descuentan las últimas cuotas. Tu banco puede aplicarlo de otra forma: revisa tu próximo estado de cuenta.</p>
         </div>
       )}
       <div className="hoja-pie"><button className="button-primary" type="submit">Registrar devolución</button></div>
@@ -222,7 +223,7 @@ export function CardInstallmentsForm({ doc, cardId, movementId, onDone }: {
   const presets = movementId ? PRESETS_CORREGIR : PRESETS_NUEVA;
   const [other, setOther] = useState(() => draft.count !== "" && !presets.includes(Number(draft.count)));
   const [error, setError] = useState<string>();
-  if (!purchases.length) return <p className="compra-vacio">No hay compras tuyas de un solo pago con esta tarjeta en el último año.</p>;
+  if (!purchases.length) return <p className="compra-vacio">No hay compras de un solo pago en los últimos 12 meses.</p>;
   const picker = <PurchasePicker doc={doc} card={card} purchases={purchases} value={purchaseId} onChange={(id) => { setPurchaseId(id); setDraft(seed(purchases.find((m) => m.id === id))); setOther(false); setError(undefined); }} />;
   if (!purchase) return picker;
 
@@ -252,27 +253,27 @@ export function CardInstallmentsForm({ doc, cardId, movementId, onDone }: {
     event.preventDefault();
     const fail = (message: string) => { setError(message); focusFirstInvalid(event.currentTarget); };
     if (count < 1 || count > 120) return fail("Escribe un número de cuotas del 1 al 120.");
-    if (count > 1 && !(quotaMinor > 0)) return fail("Escribe cuánto es cada cuota.");
-    if (result && "shortMinor" in result) return fail(`Las cuotas suman ${formatMoney(result.shortMinor, currency)} menos que la compra. Revisa el monto o el número de cuotas.`);
+    if (count > 1 && !(quotaMinor > 0)) return fail("Escribe el monto de cada cuota.");
+    if (result && "shortMinor" in result) return fail(`Faltan ${formatMoney(result.shortMinor, currency)} para cubrir la compra.`);
     const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = purchase;
     const installments = count === 1 ? undefined : { count, startMonth: draft.start, interestMinor: result && "interestMinor" in result && result.interestMinor > 0 ? result.interestMinor : undefined };
     if (!store.editMovement(purchase.id, { ...rest, installments })) return fail(store.getSnapshot().notice?.message ?? "No se pudo guardar.");
-    onDone(count === 1 ? `Listo: ${labelOf(doc, purchase)} se paga de una sola vez.` : `Listo: ${labelOf(doc, purchase)} va en ${count} cuotas.`);
+    onDone(count === 1 ? `${labelOf(doc, purchase)}: un solo pago.` : `${labelOf(doc, purchase)}: ${count} cuotas.`);
   };
   return (
     <form className="hoja-tarjeta" onSubmit={submit} noValidate>
       {picker}
-      <div className="field"><span id={`${formId}-count`}>Cuántas cuotas</span>
+      <div className="field"><span id={`${formId}-count`}>Número de cuotas</span>
         <div className="compra-cuotas" role="group" aria-labelledby={`${formId}-count`}>
           {presets.map((n) => <button key={n} type="button" aria-pressed={!other && count === n} aria-label={n === 1 ? "Un solo pago" : `${n} cuotas`} onClick={() => { setOther(false); changeCount(String(n)); }}>{n}</button>)}
           <button type="button" aria-pressed={other} onClick={() => { setOther(true); window.requestAnimationFrame(() => (document.getElementById(`${formId}-other`) as HTMLInputElement | null)?.select()); }}>Otro</button>
         </div>
-        {other && <input id={`${formId}-other`} inputMode="numeric" autoComplete="off" value={draft.count} onChange={(event) => changeCount(event.target.value)} aria-label="Número de cuotas" placeholder="Número de cuotas" aria-invalid={Boolean(error) && (count < 1 || count > 120)} />}
+        {other && <input id={`${formId}-other`} inputMode="numeric" autoComplete="off" value={draft.count} onChange={(event) => changeCount(event.target.value)} aria-label="Otro número de cuotas" placeholder="Del 1 al 120" aria-invalid={Boolean(error) && (count < 1 || count > 120)} />}
       </div>
-      {count !== 1 && <BigAmount id={`${formId}-quota`} label="Cada cuota, según tu banco" currency={currency} value={draft.quota} error={count >= 1 && count <= 120 ? error : undefined} onChange={(quota) => change({ quota })} />}
-      {count !== 1 && <label className="field"><span>La primera se paga</span><Select value={draft.start} onChange={(start) => change({ start })} ariaLabel="Cuándo se paga la primera cuota" options={months.map((month) => ({ value: month, label: `El ${dayMonthMaybeYear(dueOf(month), today)}` }))} /></label>}
+      {count !== 1 && <BigAmount id={`${formId}-quota`} label="Monto de cada cuota" currency={currency} value={draft.quota} error={count >= 1 && count <= 120 ? error : undefined} onChange={(quota) => change({ quota })} />}
+      {count !== 1 && <label className="field"><span>Primera cuota</span><Select value={draft.start} onChange={(start) => change({ start })} ariaLabel="Primera cuota" options={months.map((month) => ({ value: month, label: dayMonthMaybeYear(dueOf(month), today) }))} /></label>}
       {result && count <= 120 && (
-        <section className="hoja-efecto" aria-label="Así quedan tus cuotas" aria-live="polite">
+        <section className="hoja-efecto" aria-label="Resumen de las cuotas" aria-live="polite">
           <div className={`compra-meses${count > 36 ? " is-denso" : ""}`} aria-hidden="true" style={{ "--n": count, "--tope": Math.max(interestMinor, shortMinor) / (purchase.amountMinor + interestMinor) } as CSSProperties} data-tope={shortMinor > 0 ? "falta" : interestMinor > 0 ? "interes" : undefined}>
             {Array.from({ length: count }, (_, index) => <i key={index} />)}
           </div>
@@ -280,13 +281,13 @@ export function CardInstallmentsForm({ doc, cardId, movementId, onDone }: {
           <dl className="compra-suma">
             <div><dt>Compra</dt><dd>{formatMoney(purchase.amountMinor, currency)}</dd></div>
             {shortMinor > 0
-              ? <div data-tono="falta"><dt>Falta cubrir</dt><dd>{formatMoney(shortMinor, currency)}</dd></div>
+              ? <div data-tono="falta"><dt>Falta</dt><dd>{formatMoney(shortMinor, currency)}</dd></div>
               : <div data-tono={interestMinor > 0 ? "interes" : undefined}><dt>Intereses</dt><dd>{interestMinor > 0 ? formatMoney(interestMinor, currency) : "Sin intereses"}</dd></div>}
           </dl>
-          <div className="hoja-efecto-fila"><span>{shortMinor > 0 ? "Las cuotas suman" : "Pagas en total"}</span><strong>{formatMoney(shortMinor > 0 ? purchase.amountMinor - shortMinor : purchase.amountMinor + interestMinor, currency)}</strong></div>
+          <div className="hoja-efecto-fila"><span>{shortMinor > 0 ? "Suma de las cuotas" : "Total"}</span><strong>{formatMoney(shortMinor > 0 ? purchase.amountMinor - shortMinor : purchase.amountMinor + interestMinor, currency)}</strong></div>
         </section>
       )}
-      {count === 1 && <p className="compra-nota">Se paga entera el {dayMonthMaybeYear(dueOf(first), today)}, en un solo pago de {formatMoney(purchase.amountMinor, currency)}.</p>}
+      {count === 1 && <p className="compra-nota">Un solo pago de {formatMoney(purchase.amountMinor, currency)}, el {dayMonthMaybeYear(dueOf(first), today)}.</p>}
       {(count === 1 || count < 1 || count > 120) && <FieldError id={`${formId}-error`}>{error}</FieldError>}
       <div className="hoja-pie"><button className="button-primary" type="submit">Guardar cuotas</button></div>
     </form>

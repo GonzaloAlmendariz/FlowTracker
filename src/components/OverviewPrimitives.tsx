@@ -1,3 +1,4 @@
+import { DayTile, PartialBar } from "./FixedPieces";
 import { useState } from "react";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import { ProgressTrack } from "./ProgressTrack";
@@ -384,6 +385,8 @@ export interface DueRow {
   /** Con el monto escrito, lo que quedaría por pagar («S/ 750.00»); nada si lo
    *  cubre o si el fijo no viene siempre igual. */
   leftAfter?: (amount: string) => string | undefined;
+  /** La fecha que se confirma, para dibujar su hoja de calendario. */
+  day?: string;
 }
 
 // What is about to fall due, and what passed with nothing recorded. The voice is
@@ -457,7 +460,8 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
       <SectionHeading eyebrow="FECHAS" title={title ?? (rows.some((row) => row.overdue) ? "Por confirmar" : "Lo que viene")} />
       <ul className="dues-list">
         {rows.map((row) => (
-          <li key={row.id} className={row.overdue ? "is-overdue" : ""}>
+          <li key={row.id} className={[row.overdue ? "is-overdue" : "", row.day ? "has-day" : ""].join(" ").trim()}>
+            {row.day && <DayTile date={row.day} tone={row.overdue ? "late" : "due"} />}
             <strong>{row.label}</strong>
             <span>{row.amountLabel}</span>
             <small>{row.whenLabel}</small>
@@ -494,7 +498,8 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
             {/* Fuera de la fila de botones: en Inicio esa columna es angosta y la pregunta se encimaba con la fecha. */}
             {isAsking(row) && (
               <div className="due-partial" role="group" aria-label={`Lo que falta de ${row.label}`}>
-                <p>Es menos de lo previsto. ¿Queda algo por pagar?</p>
+                <p><b>¿Queda algo por pagar?</b> Es menos de lo previsto.</p>
+                <PartialBar paidMinor={Number((drafts[row.id] ?? row.amountDraft).replace(/,/g, ""))} totalMinor={Number(row.amountDraft)} />
                 <button type="button" className="button-secondary" onClick={() => post(row, true)}>Sí, faltan {row.leftAfter?.(drafts[row.id] ?? row.amountDraft)}</button>
                 <button type="button" className="button-secondary" onClick={() => post(row)}>No, ya está</button>
               </div>

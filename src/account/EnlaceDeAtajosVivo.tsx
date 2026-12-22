@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { account } from "./controller";
 import { alCambiarEnlacePorRevisar, enlacePorRevisar, enlaceRevisado, queCambio } from "./enlaceVivo";
+import { IconWarning } from "../visual-kit/icons";
 
 export function EnlaceDeAtajosVivo({ onRevisar, inicial = false }: { onRevisar: () => void; /** Para la prueba de la pantalla. */ inicial?: boolean }) {
   const porRevisar = useSyncExternalStore(alCambiarEnlacePorRevisar, enlacePorRevisar, enlacePorRevisar);
@@ -20,8 +21,9 @@ export function EnlaceDeAtajosVivo({ onRevisar, inicial = false }: { onRevisar: 
   if (!porRevisar || !activo) return null;
   return (
     <div className="device-notices">
-      <div className="device-notice" role="status">
-        <span><strong>El enlace de tus atajos sigue activo</strong> {queCambio(porRevisar.motivo)}, pero ese enlace funciona aparte. Si alguien más pudo verlo, cámbialo o apágalo.</span>
+      <div className="device-notice is-enlace" role="status">
+        <span className="enlace-aviso-icono"><IconWarning aria-hidden="true" /></span>
+        <span><strong>Tus atajos siguen activos</strong> {queCambio(porRevisar.motivo)}, pero su enlace funciona aparte.</span>
         <span className="device-notice-actions">
           <button type="button" className="button-secondary" onClick={enlaceRevisado}>Dejarlo así</button>
           <button type="button" className="button-primary" onClick={onRevisar}>Revisar</button>

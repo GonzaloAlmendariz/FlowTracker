@@ -20,15 +20,17 @@ Para empezar basta con **Gasto rápido**. Lo demás puede esperar a que lo
 uses unos días.
 
 1. Toca **Activar**.
-2. Toca **Copiar mi enlace**.
-3. Toca **Agregar «Gasto rápido»**. Se abre la app Atajos: toca **Agregar
+2. En **Tu enlace**, toca **Copiar**.
+3. En **Agregar "Gasto rápido"**, toca **Agregar**. Se abre la app Atajos: toca **Agregar
    atajo**. Cuando pida el enlace, mantén presionado el espacio en blanco,
    toca **Pegar** y luego **Listo**.
 4. Pon **Gasto rápido** en la pantalla de inicio: mantén presionado un
    espacio vacío › **Editar** › **Agregar widget** › **Atajos** › **Gasto
    rápido**.
 
-La pantalla dice «Funcionando» cuando llega el primer gasto. El botón del
+La pantalla dice "Sin gastos aún" y pasa a "Funcionando" cuando llega el
+primer gasto; desde ahí los pasos quedan plegados en **Configurar otro
+iPhone**. El botón del
 paso 3 aparece cuando quien configura FlowTracker preparó los atajos (abajo).
 
 ### Después, si quieres más
@@ -38,7 +40,7 @@ En la misma pantalla, plegado:
 - **Más formas de anotar:** el atajo **Comprobante** (abre la captura de
   Yape o Plin, toca **Compartir** y elige **Comprobante**) y las
   automatizaciones que anotan al pagar.
-- **Más opciones › Total del mes en el aviso:** apagado al empezar. Encendido,
+- **Más opciones › Total del mes:** apagado al empezar. Encendido,
   el aviso del iPhone dice también cuánto llevas gastado en el mes, y el atajo
   **¿Cuánto llevo?** lo dice cuando lo tocas. **Cualquiera que tenga tu
   enlace también puede ver ese total**: por eso empieza apagado. Crear un
@@ -239,7 +241,7 @@ curl -X POST "TU_ENLACE_PERSONAL" \
 | La única opción de la lista dice que el atajo ya no está conectado | Se creó un enlace nuevo o se apagó. En Ajustes, copia tu enlace y vuelve a agregar el atajo. |
 | Ajustes dice «No se pudo revisar si está activo» | No hay conexión con FlowTracker en este momento. Toca «Intentar de nuevo» cuando tengas señal. |
 | «Ya se anotó o se descartó desde otro aparato» | Lo anotaste en otro teléfono o en la laptop. No hay que hacer nada. |
-| ¿Cuánto llevo? dice «El total del mes está apagado» | Enciéndelo en Ajustes › Cuenta › Más opciones › Total del mes en el aviso. Se apaga solo al crear un enlace nuevo. |
+| ¿Cuánto llevo? dice «El total del mes está apagado» | Enciéndelo en Ajustes › Cuenta › Más opciones › Total del mes. Se apaga solo al crear un enlace nuevo. |
 | ¿Cuánto llevo? dice «Abre FlowTracker una vez» | El total se encendió pero la app todavía no subió lo que va del mes. Abre FlowTracker en tu perfil personal y espera unos segundos en Inicio. |
 | El total no cuadra con Inicio | Cuenta lo que la app tenía la última vez que la abriste, más lo que espera en Llegó del iPhone. Abre la app para ponerlo al día. |
 

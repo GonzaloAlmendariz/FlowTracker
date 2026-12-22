@@ -20,6 +20,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { UpcomingDues } from "./OverviewPrimitives";
+import { DayTile, PartialBar, toneOfState } from "./FixedPieces";
 import { dayMonthMaybeYear } from "../data/format";
 import { remindersEnabled } from "../lib/reminders";
 
@@ -66,7 +67,7 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
       title={title}
       compactSkip={compact}
       postLabel={type === "income" ? "Llegó" : compact ? "Registrar" : "Registrar este gasto"}
-      footnote={limit != null && dues.length > limit ? `Y ${dues.length - limit} más en Plan › Fijos.` : onlyDue ? "" : remindersEnabled()
+      footnote={limit != null && dues.length > limit ? `Y ${dues.length - limit} más en Plan › Fijos.` : onlyDue || type === "income" ? "" : remindersEnabled()
         ? "Además del aviso al abrir la app, este aparato te avisa con la app cerrada."
         : "Esto aparece cuando abres FlowTracker. Para que te avise con la app cerrada, enciende los avisos en Ajustes › Apariencia › Avisos."}
       onPost={(ruleId, amount, partial) => {
@@ -110,6 +111,8 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
           amountDraft: (due.amountMinor / 100).toFixed(2),
           currencySymbol: simboloDeMoneda(currency),
           skipAll: due.missedCount,
+          // En Inicio la fila es de otra forma: ahí la fecha va sólo en la frase.
+          day: onlyDue ? undefined : due.dueOn,
           leftAfter: type === "income" || rule?.amountVaries ? undefined : (amount) => {
             const minor = parseMoneyToMinor(amount, currency);
             return minor != null && minor > 0 && minor < due.amountMinor ? formatMoney(due.amountMinor - minor, currency) : undefined;
@@ -156,25 +159,9 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
    * the projection stop counting a salary that already came in. */
   return (
     <div className="domain-view" id={panelId} role="tabpanel" aria-label={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>
-      <div className="domain-kpis">
-        <KpiTile
-          label={type === "income" ? "Ingresos fijos al mes" : "Gastos fijos al mes"}
-          value={factOr(active.length > 0, formatMoney(monthlyTotal, summaryCurrency))}
-          detail={!active.length ? "Todavía no hay nada que sumar"
-            /* Las casillas «registrados» y «en la proyección» decían un número
-               suelto (Gonzalo, 2026-12-12: separaciones poco naturales). Lo que
-               importa de ellas —si alguno queda fuera del pronóstico— va aquí. */
-            : resumen.countedRules === resumen.totalRules
-              ? outside > 0
-                ? `Equivalente al mes. ${outside} sin fecha o cuenta, fuera del pronóstico`
-                : "Equivalente al mes"
-            : `Equivalente al mes de ${resumen.countedRules} de ${resumen.totalRules}; sólo los de ${summaryCurrency}`}
-        />
-      </div>
-
       {/* Una fila por fecha, como en Inicio: cinco fichas con su formulario
           completo una tras otra eran la pantalla más larga del Plan (fase 5). */}
-      {upcomingDues(doc, today, 7, 3, type).length > 0 && <div className="dues-compact"><DuesBlock doc={doc} type={type} onNotify={onNotify} compact /></div>}
+      {upcomingDues(doc, today, 7, 3, type).length > 0 && <div className="dues-compact"><DuesBlock doc={doc} type={type} onNotify={onNotify} compact title={type === "income" ? "Cobros por confirmar" : "Pagos por confirmar"} /></div>}
 
       <DomainPanel>
         <PanelHeading title={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>
@@ -185,6 +172,21 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
           </div>
         </PanelHeading>
         <DetailSheet open={adding} title={type === "income" ? "Nuevo ingreso fijo" : "Nuevo gasto fijo"} onClose={() => setAdding(false)}><RuleForm doc={doc} type={type} onDone={() => { setAdding(false); onNotify?.(type === "income" ? "Ingreso fijo agregado." : "Gasto fijo agregado."); }} /></DetailSheet>
+        {active.length > 0 && <div className="rule-total">
+          <KpiTile
+            label={type === "income" ? "Ingresos fijos al mes" : "Gastos fijos al mes"}
+            value={factOr(active.length > 0, formatMoney(monthlyTotal, summaryCurrency))}
+            detail={!active.length ? "Todavía no hay nada que sumar"
+              /* Las casillas «registrados» y «en la proyección» decían un número
+                 suelto (Gonzalo, 2026-12-12: separaciones poco naturales). Lo que
+                 importa de ellas —si alguno queda fuera del pronóstico— va aquí. */
+              : resumen.countedRules === resumen.totalRules
+                ? outside > 0
+                  ? `Equivalente al mes. ${outside} sin fecha o cuenta, fuera del pronóstico`
+                  : "Equivalente al mes"
+              : `Equivalente al mes de ${resumen.countedRules} de ${resumen.totalRules}; sólo los de ${summaryCurrency}`}
+          />
+        </div>}
         <div className="panel-body">
           {rules.length ? (
             <div className="rule-list">
@@ -222,7 +224,7 @@ const ruleStateText = (rule: RecurringRule, state: RuleState, today: string, mon
   if (state.kind === "terminado") return `Terminó el ${day(state.date)}`;
   if (state.kind === "pendiente") return state.date === today ? (rule.type === "income" ? "Llega hoy" : "Vence hoy") : `Próxima fecha: ${day(state.date)}`;
   const done = `El de ${monthOf(state.date)} ${state.kind === "omitido" ? "se omitió" : rule.type === "income" ? "ya llegó" : "ya está pagado"}`;
-  return state.next ? `${done}, el próximo es el ${day(state.next)}` : done;
+  return state.next ? `${done}, sigue el ${day(state.next)}` : done;
 };
 
 function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; state: RuleState; doc: ProfileDocument; today: string; onNotify?: (message: string) => void }) {
@@ -234,26 +236,22 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
     ? doc.categories.find((category) => category.id === rule.categoryId)?.name
     : doc.incomeSources.find((source) => source.id === rule.sourceId)?.name;
   const details = [
-    CADENCE_LABEL[rule.cadence],
+    // Casi todos son de cada mes: sólo se dice cuando no lo es.
+    rule.cadence === "monthly" ? "" : CADENCE_LABEL[rule.cadence],
     rule.endDate && state.kind !== "terminado" ? `${ruleHasEnded(rule, today) ? "terminó" : "termina"} el ${dayInWords(rule.endDate, today)}` : "",
     categoryName ? `${rule.type === "expense" ? "en" : "por"} ${categoryName}` : "",
     accountName ? `${rule.type === "income" ? "entra a" : "sale de"} ${accountName}` : cardName ? `con ${cardName}` : ""
-  ].filter(Boolean).join(", ").replace(/([^.])$/, "$1.");
+  ].filter(Boolean).join(", ").replace(/^./, (first) => first.toLocaleUpperCase("es-PE"));
+  const money = (minor: number) => formatMoney(minor, ruleCurrency(doc, rule) ?? "PEN");
+  const close = () => { setEditing(false); setConfirming(false); };
 
   return (
-    <article className="rule-row">
-      {/* Tocar la regla la edita en su propia pantalla (identidad 4.2.0). */}
-      <button type="button" className="rule-row-open" onClick={() => setEditing(true)} aria-haspopup="dialog" aria-label={`Editar ${rule.label}`}>
-        <strong>{rule.label}</strong>
-        <span className="rule-amount">{formatMoney(rule.amountMinor, ruleCurrency(doc, rule) ?? "PEN")}</span>
-      </button>
-      <DetailSheet open={editing} title={`Editar ${rule.label}`} onClose={() => setEditing(false)}>
-        {editing && <RuleForm doc={doc} type={rule.type} rule={rule} onDone={() => { setEditing(false); onNotify?.(`${rule.label}: cambios guardados.`); }} />}
-      </DetailSheet>
-      <footer className="rule-meta">
-        {/* En qué va, en su propia línea y a todo el ancho: en el teléfono cinco
-            datos seguidos hacían cuatro renglones y la fecha quedaba en medio. */}
-        <strong className={`rule-state ${state.kind === "atrasado" ? "rule-undated" : ""}`.trim()}>{ruleStateText(rule, state, today, (minor) => formatMoney(minor, ruleCurrency(doc, rule) ?? "PEN"))}</strong>
+    <article className={`rule-row ${state.kind === "terminado" ? "is-ended" : ""}`.trim()}>
+      {/* Toda la fila abre el fijo; retirarlo vive ahí dentro. Un «Editar» y un
+          tacho en cada fila repetían lo que la fila ya hace. */}
+      <button type="button" className="rule-row-open" onClick={() => setEditing(true)} aria-haspopup="dialog" aria-label={`Editar ${rule.label}, ${rule.amountVaries ? "cerca de " : ""}${money(rule.amountMinor)}. ${ruleStateText(rule, state, today, money)}`}>
+        <DayTile date={state.date} tone={toneOfState(state)} />
+        <span className="rule-name"><strong>{rule.label}</strong><span className="rule-state">{ruleStateText(rule, state, today, money)}</span></span>
         <span className="rule-meta-text">
           {details}
           {/* Una regla pagada con TARJETA no tiene cuenta y está completa: el
@@ -261,32 +259,38 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
               consume, y por eso el pronóstico de caja la salta (contarla
               aquí y en el pago de la tarjeta gastaría el mismo sol dos
               veces). Decirle «Sin cuenta» la trataba de mal configurada. */}
-          {!accountName && !cardName && <span className="rule-undated"> Sin cuenta, fuera del pronóstico.</span>}
+          {!accountName && !cardName && <span className="rule-undated">{details ? ". " : ""}Sin cuenta, fuera del pronóstico</span>}
         </span>
-        <span className="rule-actions">
-        <button type="button" className="row-action rule-edit" onClick={() => setEditing(true)} aria-haspopup="dialog" aria-label={`Editar ${rule.label}: monto, moneda y cómo se paga`}>Editar</button>
-        <button
-          id={`remove-rule-${rule.id}`}
-          className="row-action"
-          onClick={() => setConfirming(true)}
-          aria-label={`Retirar ${rule.label}`}
-        ><IconDelete size={15} /></button>
-        </span>
-      </footer>
-      {confirming && (
-        <InlineDeleteConfirmation
-          ariaLabel={`Confirmar retiro de ${rule.label}`}
-          title={rule.type === "income" ? "¿Retirar este ingreso fijo?" : "¿Retirar este gasto fijo?"}
-          detail="Los movimientos ya registrados se conservan; solo deja de esperarse a futuro."
-          confirmLabel="Retirar"
-          onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => document.getElementById(`remove-rule-${rule.id}`)?.focus()); }}
-          onConfirm={() => {
-            const removed = store.removeRecurringRule(rule.id);
-            if (removed) { setConfirming(false); onNotify?.(`${rule.label}: retirado.`); }
-            window.requestAnimationFrame(() => document.getElementById(removed ? `new-rule-${rule.type}` : `remove-rule-${rule.id}`)?.focus());
-          }}
-        />
-      )}
+        <span className={`rule-amount ${rule.amountVaries ? "is-estimate" : ""}`.trim()}>{rule.amountVaries ? "~" : ""}{money(rule.amountMinor)}</span>
+        {state.leftMinor && <PartialBar paidMinor={rule.amountMinor - state.leftMinor} totalMinor={rule.amountMinor} />}
+        <span className="rule-chev" aria-hidden="true">›</span>
+      </button>
+      <DetailSheet open={editing} title={`Editar ${rule.label}`} onClose={close}>
+        {editing && <>
+          <RuleForm doc={doc} type={rule.type} rule={rule} onDone={() => { close(); onNotify?.(`${rule.label}: cambios guardados.`); }} />
+          <div className="rule-remove">
+            {confirming ? (
+              <InlineDeleteConfirmation
+                ariaLabel={`Confirmar retiro de ${rule.label}`}
+                title={rule.type === "income" ? "¿Retirar este ingreso fijo?" : "¿Retirar este gasto fijo?"}
+                detail="Los movimientos ya registrados se conservan; solo deja de esperarse a futuro."
+                confirmLabel="Retirar"
+                onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => document.getElementById(`remove-rule-${rule.id}`)?.focus()); }}
+                onConfirm={() => {
+                  if (!store.removeRecurringRule(rule.id)) return;
+                  close();
+                  onNotify?.(`${rule.label}: retirado.`);
+                  window.requestAnimationFrame(() => document.getElementById(`new-rule-${rule.type}`)?.focus());
+                }}
+              />
+            ) : (
+              <button type="button" id={`remove-rule-${rule.id}`} className="button-danger" onClick={() => setConfirming(true)} aria-label={`Retirar ${rule.label}`}>
+                <IconDelete size={15} /> {rule.type === "income" ? "Retirar ingreso fijo" : "Retirar gasto fijo"}
+              </button>
+            )}
+          </div>
+        </>}
+      </DetailSheet>
     </article>
   );
 }
