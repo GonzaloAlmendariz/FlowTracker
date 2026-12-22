@@ -22,7 +22,7 @@ import type { DisplayCategory } from "../state/display";
 import { buzon, CUOTAS_POSIBLES, pagosRecordados, type BuzonSnapshot, type Eleccion } from "../account/buzon";
 import { store } from "../state/useStore";
 import { Select } from "./Select";
-import { IconConfirmed, IconEdit } from "../visual-kit/icons";
+import { IconConfirmed, IconEdit, IconOtherCategory } from "../visual-kit/icons";
 import { Toggle } from "./ProductPrimitives";
 
 const VISIBLES = 5;
@@ -31,11 +31,13 @@ const OPCIONES_DE_CUOTAS = [{ value: "1", label: "Sin cuotas" }, ...CUOTAS_POSIB
 
 type Opcion = { value: string; label: string; emoji?: string };
 
-export function DesdeAtajos({ doc, categories, estado, onNotify }: {
+export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = false }: {
   doc: ProfileDocument;
   categories: DisplayCategory[];
   estado: BuzonSnapshot;
   onNotify?: (message: string, undoable?: boolean) => void;
+  /** Dibujar las filas con sus campos abiertos (pruebas y vista previa). */
+  abiertas?: boolean;
 }) {
   const [abierto, setAbierto] = useState(false);
   /* Lo elegido en cada fila vive aquí y no en la fila: «Anotar todos» tiene
@@ -99,7 +101,7 @@ export function DesdeAtajos({ doc, categories, estado, onNotify }: {
         {visibles.map(({ captura, propuesta, eleccion, repetido }) => (
           <FilaDeAtajo key={captura.id} doc={doc} captura={captura} propuesta={propuesta} eleccion={eleccion} repetido={repetido}
             categories={categories} categoryOptions={categoryOptions} pagoOptions={pagoOptions}
-            ocupado={enLote || estado.ocupados.has(captura.id)} onCambio={(parte) => cambiar(captura.id, parte)} onNotify={onNotify} />
+            ocupado={enLote || estado.ocupados.has(captura.id)} onCambio={(parte) => cambiar(captura.id, parte)} onNotify={onNotify} abiertaAlEmpezar={abiertas} />
         ))}
       </ul>
       {/* «Anotar todos» como botón del kit al pie, no como texto en la cabecera. */}
@@ -126,7 +128,7 @@ function origenDe(captura: CapturaDelAtajo): string {
   return "Gasto rápido";
 }
 
-function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, categoryOptions, pagoOptions, ocupado, onCambio, onNotify }: {
+function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, categoryOptions, pagoOptions, ocupado, onCambio, onNotify, abiertaAlEmpezar = false }: {
   doc: ProfileDocument;
   captura: CapturaDelAtajo;
   propuesta: PropuestaDeGasto;
@@ -138,6 +140,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   ocupado: boolean;
   onCambio: (parte: Partial<Eleccion>) => void;
   onNotify?: (message: string, undoable?: boolean) => void;
+  abiertaAlEmpezar?: boolean;
 }) {
   const today = todayISO();
   const [error, setError] = useState<string | null>(null);
@@ -146,6 +149,11 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const [montoEscrito, setMontoEscrito] = useState("");
   const { pagoKey, categoryId } = eleccion;
   const conTarjeta = pagoKey.startsWith("card:");
+  /* Corta: con qué se pagó y la categoría ya están, nada pide mirarlo de
+     cerca y la persona no abrió los campos. */
+  const [abierta, setAbierta] = useState(abiertaAlEmpezar);
+  const corta = !abierta && Boolean(pagoKey && categoryId) && !repetido;
+  const nombreDelPago = pagoOptions.find((o) => o.value === pagoKey)?.label;
 
   const category = categories.find((c) => c.id === categoryId);
   const monedaDelPago = pagoKey.startsWith("acc:")
@@ -159,6 +167,8 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const titulo = comercio ?? category?.name ?? "Gasto del atajo";
   /* Hoy basta la hora; otro día, la fecha y la hora. */
   const cuando = propuesta.date === today ? (propuesta.time ?? "hoy") : `${dayMonthMaybeYear(propuesta.date, today)}${propuesta.time ? ` ${propuesta.time}` : ""}`;
+  const resumen = [nombreDelPago, category?.name, (eleccion.cuotas ?? 1) > 1 ? `${eleccion.cuotas} cuotas` : null, propuesta.date === today ? null : dayMonthMaybeYear(propuesta.date, today)]
+    .filter(Boolean).join(", ");
   /* «Siempre así» sólo tiene sentido con un comercio y si la regla de hoy no
      dice ya esa categoría. */
   const reglaActual = captura.comercio ? categoryRuleFor(doc, captura.comercio, "expense")?.categoryId : undefined;
@@ -203,12 +213,15 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   return (
     <li className="desde-atajos-fila" aria-busy={ocupado || undefined}>
       <div className="revisar-main" role="group" aria-label={`${titulo}, ${monto}`}>
-        <span className="revisar-emoji" aria-hidden="true">{category?.emoji ?? "•"}</span>
-        <span className="revisar-copy"><strong>{titulo}</strong><small>{origenDe(captura)}, {cuando}</small></span>
+        {/* Sin categoría todavía, el icono neutro de la app («Otros»), no un punto suelto. */}
+        <span className="revisar-emoji" aria-hidden="true">{category?.emoji ?? <IconOtherCategory size={16} />}</span>
+        <span className="revisar-copy"><strong>{titulo}</strong><small>{corta ? resumen : `${origenDe(captura)}, ${cuando}`}</small></span>
         <b>{monto}</b>
         {/* Corregir el monto es un botón de solo icono, como pide la guía
             (sección 2): sin caja en reposo, con nombre y globo de ayuda. */}
-        {!corrigiendo && !confirmando && (
+        {/* En la fila corta no va: el monto se corrige con «Cambiar», y así el
+            resumen tiene espacio para leerse en una línea. */}
+        {!corta && !corrigiendo && !confirmando && (
           <button type="button" className="icon-button desde-atajos-lapiz" disabled={ocupado} aria-label={`Cambiar el monto de ${titulo}`} title="Cambiar el monto"
             onClick={() => { setMontoEscrito(montoActual); setCorrigiendo(true); setError(null); }}>
             <IconEdit size={16} aria-hidden="true" />
@@ -237,6 +250,20 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
           <div className="desde-atajos-botones">
             <button type="button" className="button-secondary" disabled={ocupado} onClick={() => void descartar()}>Sí, descartar</button>
             <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(false)}>Cancelar</button>
+          </div>
+        </>
+      ) : corta ? (
+        <>
+          {/* Lo que ya viene resuelto se lee en una línea y se anota con un
+              toque. Los campos se abren sólo para corregir. */}
+          {propuesta.fijo && eleccion.fijo !== false && <p className="desde-atajos-nota">{`Cuenta como tu fijo "${propuesta.fijo.label}".`}</p>}
+          {sugerida && <p className="desde-atajos-nota">Categoría sugerida por el tipo de comercio.</p>}
+          <div className="desde-atajos-botones es-corta">
+            <button type="button" className="button-primary" disabled={ocupado} onClick={() => void anotar()}>
+              <IconConfirmed size={14} aria-hidden="true" /> Anotar
+            </button>
+            <button type="button" className="button-secondary" disabled={ocupado} aria-expanded={false} onClick={() => setAbierta(true)}>Cambiar</button>
+            <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(true)}>Descartar</button>
           </div>
         </>
       ) : (
@@ -288,7 +315,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
           )}
 
           <div className="desde-atajos-botones">
-            <button type="button" className="button-secondary revisar-ok" disabled={ocupado} onClick={() => void anotar()}>
+            <button type="button" className="button-primary" disabled={ocupado} onClick={() => void anotar()}>
               <IconConfirmed size={14} aria-hidden="true" /> Anotar
             </button>
             <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(true)}>Descartar</button>

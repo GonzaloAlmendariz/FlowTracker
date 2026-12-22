@@ -189,7 +189,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
           {/* Si el teléfono no deja copiar solo, el enlace se muestra para copiarlo a mano. */}
           {clave && sinCopia && <input className="atajos-enlace" readOnly value={enlace} aria-label="Tu enlace" onFocus={(e) => e.currentTarget.select()} />}
           <SettingRow icon={IconAdd} title='Agregar "Gasto rápido"'
-            detail={ENLACES_DE_ATAJOS.gastoRapido ? 'Se abre Atajos. Toca "Agregar atajo" y pega tu enlace.' : "Muy pronto, con un toque. Mientras, usa el botón +."}>
+            detail={ENLACES_DE_ATAJOS.gastoRapido ? 'Se abre Atajos. Toca "Agregar atajo" y pega tu enlace.' : 'Pide el atajo a quien configura tu FlowTracker. Al agregarlo, pega tu enlace.'}>
             {ENLACES_DE_ATAJOS.gastoRapido && <a className="button-secondary" href={ENLACES_DE_ATAJOS.gastoRapido} target="_blank" rel="noreferrer">Agregar</a>}
           </SettingRow>
           <SettingRow icon={IconOverview} title="En tu pantalla de inicio" detail='Mantén presionado, toca "Editar", "Agregar widget" y elige Atajos.'>
