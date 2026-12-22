@@ -170,6 +170,13 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         const commentable = Boolean(houseComments) && !selecting && transaction.type === "expense";
         const commentCount = commentable ? houseComments!.of(transaction.id).length : 0;
         const commentNew = commentable && houseComments!.unseen(transaction.id);
+        const commentButton = (commentCount > 0 || (commentable && canEdit)) && (
+          <button type="button" className={`tx-comments ${commentCount === 0 ? "is-empty" : ""}`.trim()} onClick={() => setCommentingId(transaction.id)} aria-haspopup="dialog"
+            aria-label={`${commentCount > 0 ? commentCountLabel(commentCount) : "Comentar"}: ${transaction.description}`}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" /></svg>
+            {commentCount > 0 && <span>{commentCount}</span>}
+          </button>
+        );
         const actionable = canEdit || canDelete || selecting || commentable;
         const selected = selectedIds?.has(transaction.id) ?? false;
         const positiveAmount = transaction.type === "income" || transaction.refund;
@@ -236,10 +243,6 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     transaction.reimbursable && <span key="recv" className="pay-badge receivable">{transaction.owedBy ? `Por cobrar · ${transaction.owedBy}` : "Por cobrar"}</span>,
                     ...(transaction.tags ?? []).map((tag) => <span key={`tag-${tag}`} className="pay-badge tag">#{tag}</span>),
                     attachedIds?.has(transaction.id) && <span key="voucher" className="pay-badge con-voucher"><IconReceipt aria-hidden="true" />Voucher</span>,
-                    /* Con editar, en el teléfono y en la tableta el botón de editar cubre la
-                       fila entera: este dato queda encima y es la entrada a los
-                       comentarios, también cuando aún no hay ninguno. */
-                    (commentCount > 0 || (commentable && canEdit)) && <button key="cmt" type="button" className={`pay-badge tx-comments ${commentCount === 0 ? "is-empty" : ""}`.trim()} onClick={() => setCommentingId(transaction.id)} aria-haspopup="dialog">{commentCount > 0 ? commentCountLabel(commentCount) : "Comentar"}</button>,
                     commentNew && <span key="cmt-new" className="pay-badge comment-new">Nuevo</span>
                   ].filter(Boolean).map((part, index) => (
                     /* El espacio va FUERA del trozo: es ahí donde la línea puede
@@ -248,11 +251,15 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     <Fragment key={index}>{index > 0 && " "}<span className="tx-meta-item">{index > 0 && "· "}{part}</span></Fragment>
                   ))}
                 </span>
+                {table && commentCount > 0 && commentButton}
                 {splitParts && <span className="tx-split">{splitParts.map((part) => `${part.name} ${part.amount}`).join(" · ")}</span>}
               </div>
               {table && <span className="tx-col tx-col-cat">{household ? transaction.householdLabel : splitParts ? `${splitParts.length} categorías` : category?.name ?? "Sin categoría"}</span>}
               {table && <span className="tx-col tx-col-acct">{transaction.paymentLabel ? transaction.paymentLabel : "—"}</span>}
               <strong className={`signed-amount ${positiveAmount ? "income" : "expense"}`}>{positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
+              {/* Bajo el monto, no en la línea de datos: ahí el teléfono la recortaba y
+                  la acción quedaba fuera de la vista. La tabla sí la lleva ahí. */}
+              {!table && commentButton}
               {selecting && (
                 <div className="transaction-actions transaction-select">
                   {/* La marca de la app, no la casilla del navegador: sólo aparece en lo elegido. */}

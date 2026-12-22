@@ -444,11 +444,11 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
       </label>
       {cadence === "monthly" && (
         <div className="field">
-          <span id={`${formId}-when`}>{type === "income" ? "¿Tiene un día fijo?" : "¿Tiene un día de pago?"}</span>
+          <span id={`${formId}-when`}>Fecha</span>
           <div className="scope-chips rule-when" role="radiogroup" aria-labelledby={`${formId}-when`}>
-            <button type="button" role="radio" aria-checked={conFecha} className={`scope-chip ${conFecha ? "is-on" : ""}`.trim()} onClick={() => setConFecha(true)}>Sí, un día fijo</button>
+            <button type="button" role="radio" aria-checked={conFecha} className={`scope-chip ${conFecha ? "is-on" : ""}`.trim()} onClick={() => setConFecha(true)}>Día fijo</button>
             <button type="button" role="radio" aria-checked={!conFecha} className={`scope-chip ${!conFecha ? "is-on" : ""}`.trim()} onClick={() => { setConFecha(false); setErrors((current) => ({ ...current, dueDay: undefined })); }}>
-              {type === "income" ? "No, durante el mes" : "No, sin día fijo"}
+              {type === "income" ? "Durante el mes" : "Sin día fijo"}
             </button>
           </div>
           {!conFecha && type === "expense" && (
@@ -458,10 +458,10 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
       )}
       {cadence === "monthly" && conFecha && type === "expense" && (
         <div className="field">
-          <span id={`${formId}-varia`}>¿El monto es exacto?</span>
+          <span id={`${formId}-varia`}>Tipo de monto</span>
           <div className="scope-chips rule-when" role="radiogroup" aria-labelledby={`${formId}-varia`}>
-            <button type="button" role="radio" aria-checked={!varia} className={`scope-chip ${!varia ? "is-on" : ""}`.trim()} onClick={() => setVaria(false)}>Sí, siempre igual</button>
-            <button type="button" role="radio" aria-checked={varia} className={`scope-chip ${varia ? "is-on" : ""}`.trim()} onClick={() => setVaria(true)}>No, es un estimado</button>
+            <button type="button" role="radio" aria-checked={!varia} className={`scope-chip ${!varia ? "is-on" : ""}`.trim()} onClick={() => setVaria(false)}>Exacto</button>
+            <button type="button" role="radio" aria-checked={varia} className={`scope-chip ${varia ? "is-on" : ""}`.trim()} onClick={() => setVaria(true)}>Estimado</button>
           </div>
         </div>
       )}
@@ -472,7 +472,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
             inputMode="numeric"
             value={dueDay}
             onChange={(event) => { setDueDay(event.target.value); setErrors((current) => ({ ...current, dueDay: undefined })); }}
-            placeholder={type === "expense" ? "sin día todavía" : "15"}
+            placeholder={type === "expense" ? "Sin definir" : "15"}
             aria-label="Día del mes en que se repite"
             aria-invalid={Boolean(errors.dueDay)}
             aria-describedby={errors.dueDay ? `${formId}-dueday-error` : undefined}
@@ -519,10 +519,10 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
         <FieldError id={`${formId}-start-error`}>{errors.startDate}</FieldError>
       </div>
       <div className="field">
-        <span id={`${formId}-termina`}>¿Tiene fecha de fin?</span>
+        <span id={`${formId}-termina`}>Duración</span>
         <div className="scope-chips rule-when" role="radiogroup" aria-labelledby={`${formId}-termina`}>
-          <button type="button" role="radio" aria-checked={!termina} className={`scope-chip ${!termina ? "is-on" : ""}`.trim()} onClick={() => { setTermina(false); setErrors((current) => ({ ...current, endDate: undefined })); }}>No, sigue</button>
-          <button type="button" role="radio" aria-checked={termina} className={`scope-chip ${termina ? "is-on" : ""}`.trim()} onClick={() => setTermina(true)}>Sí, termina</button>
+          <button type="button" role="radio" aria-checked={!termina} className={`scope-chip ${!termina ? "is-on" : ""}`.trim()} onClick={() => { setTermina(false); setErrors((current) => ({ ...current, endDate: undefined })); }}>Indefinida</button>
+          <button type="button" role="radio" aria-checked={termina} className={`scope-chip ${termina ? "is-on" : ""}`.trim()} onClick={() => setTermina(true)}>Con fecha de fin</button>
         </div>
       </div>
       {termina && (

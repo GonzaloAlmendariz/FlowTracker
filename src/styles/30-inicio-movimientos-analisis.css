@@ -283,8 +283,6 @@ button.movement-breakdown-row { cursor: pointer; }
     border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none;
   }
   .transaction-list.is-table .transaction-row:not(.selectable, .is-openable) > .transaction-actions > .row-action:is([id^="edit-"], [id^="view-"]) svg { display: none; }
-  .transaction-list.is-table .transaction-row:not(.selectable, .is-openable) .tx-comments { position: relative; z-index: 2; }
-  .transaction-list.is-table .pay-badge.tx-comments.is-empty { display: inline; }
 }
 
 /* Análisis en una ventana alta: el sobrante queda al pie, no repartido entre
