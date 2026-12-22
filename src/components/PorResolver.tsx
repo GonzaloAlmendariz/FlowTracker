@@ -84,8 +84,9 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
      que dicen el motivo una sola vez, con «Ver las N» pasadas tres filas. */
   /* Una tarjeta con deuda en soles y en dólares es UNA fila con los dos montos. */
   const tarjetasVencidas = juntarMonedasDeTarjeta(vencidas.filter((payment) => payment.kind === "tarjeta"));
-  const prestamosVencidos = vencidas.filter((payment) => payment.kind === "prestamo");
-  const total = nGastos + nIngresos + tarjetasVencidas.length + prestamosVencidos.length + (porCobrar.length ? 1 : 0) + (enOtroPerfil ? 1 : 0);
+  const prestamosVencidos = vencidas.filter((payment) => payment.kind === "prestamo" && !payment.agreement);
+  const acuerdosVencidos = vencidas.filter((payment) => payment.agreement);
+  const total = nGastos + nIngresos + tarjetasVencidas.length + prestamosVencidos.length + acuerdosVencidos.length + (porCobrar.length ? 1 : 0) + (enOtroPerfil ? 1 : 0);
 
   return (
     <section className="por-resolver" aria-labelledby="por-resolver-title">
@@ -113,6 +114,8 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
           <Vencidos id="pr-vencidas" payments={tarjetasVencidas} title={tarjetasVencidas.length === 1 ? "Tarjeta sin pagar" : `${tarjetasVencidas.length} tarjetas sin pagar`}
             reason="Estado de cuenta vencido, sin pago registrado." onOpen={() => onNavigate("tarjetas", "tarjetas")} />
           <Vencidos id="pr-prestamos" payments={prestamosVencidos} title={prestamosVencidos.length === 1 ? "Préstamo con cuotas vencidas" : `${prestamosVencidos.length} préstamos con cuotas vencidas`}
+            reason="Sin pago registrado." onOpen={() => onNavigate("tarjetas", "prestamos")} />
+          <Vencidos id="pr-acuerdos" payments={acuerdosVencidos} title={acuerdosVencidos.length === 1 ? "Acuerdo con pagos vencidos" : `${acuerdosVencidos.length} acuerdos con pagos vencidos`}
             reason="Sin pago registrado." onOpen={() => onNavigate("tarjetas", "prestamos")} />
           {enOtroPerfil && (
             <section className="por-resolver-group" aria-label="Por anotar">
@@ -166,7 +169,7 @@ function Vencidos({ id, title, reason, payments, onOpen }: { id: string; title: 
       <ul className="por-resolver-rows">
         {visibles.map((payment) => {
           const count = payment.count ?? 1;
-          const unit = payment.kind === "prestamo" ? "cuotas" : "estados";
+          const unit = payment.agreement ? "pagos" : payment.kind === "prestamo" ? "cuotas" : "estados";
           const since = `Desde el ${dayMonthLabel(payment.date)} · ${-payment.daysAway} ${payment.daysAway === -1 ? "día" : "días"}${count > 1 ? ` · ${count} ${unit}` : ""}`;
           return (
             <li key={payment.id}>

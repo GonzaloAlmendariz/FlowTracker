@@ -9,10 +9,12 @@ import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { compareISO, todayISO } from "../data/dates";
 import { dateLabel } from "../state/display";
-import { loanDisbursement, loanReading, type OverdueInstallments } from "../data/selectors";
+import { agreementReading, loanDisbursement, loanReading, type OverdueInstallments } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { ProfileDocument } from "../data/model";
 import { IconAdd, IconDebt, IconDelete } from "../visual-kit/icons";
+import { AgreementBreakForm, AgreementDetail, AgreementForm } from "./Agreements";
+import { OverdueFields, overdueDraft, readOverdue } from "./OverdueForm";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -43,14 +45,14 @@ const overdueLabel = (late: OverdueInstallments): string =>
 
 type LoanOf = NonNullable<ProfileDocument["loans"]>[number];
 type LoanReadingOf = NonNullable<ReturnType<typeof loanReading>>;
-type LoanScreen = { id: string; step: "detalle" | "pagar" | "editar" | "retirar" } | null;
+type LoanScreen = { id: string; step: "detalle" | "pagar" | "editar" | "retirar" | "acuerdo" | "incumplido" | "anular" } | null;
 
 /* Deudas › Préstamos (revamp F5). Sin préstamos, la pantalla era dos fichas
  * con «—» y «0» sobre el mismo aviso de vacío: tres maneras de decir nada.
  * Ahora el vacío se dice una vez. Con préstamos: un bloque por moneda con la
  * deuda y su referencia (la cuota del mes y cuándo toca), y la LISTA, donde
  * cada préstamo abre su pantalla para pagar, editar o retirar. */
-export function LoansView({ doc }: { doc: ProfileDocument }) {
+export function LoansView({ doc, onNotify }: { doc: ProfileDocument; onNotify?: (message: string, undo?: boolean) => void }) {
   const today = todayISO();
   const loans = (doc.loans ?? []).filter(live);
   const readings = loans.map((loan) => ({ loan, reading: loanReading(doc, loan.id, today)! })).filter((item) => item.reading);
@@ -65,24 +67,24 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
       {currencies.map((currency) => {
         const scoped = readings.filter((item) => item.loan.currency === currency);
         const balance = scoped.reduce((sum, item) => sum + item.reading.balanceMinor, 0);
-        const installment = scoped.reduce((sum, item) => sum + (item.reading.balanceMinor > 0 ? item.reading.installmentMinor : 0), 0);
+        const installment = scoped.reduce((sum, item) => sum + (item.reading.balanceMinor > 0 && !item.loan.agreement ? item.reading.installmentMinor : 0), 0);
         const next = scoped.filter((item) => item.reading.balanceMinor > 0 && item.reading.nextDueDate)
           .sort((a, b) => (a.reading.nextDueDate! < b.reading.nextDueDate! ? -1 : 1))[0];
         const late = scoped.flatMap((item) => item.reading.overdue ? [{ loan: item.loan, ...item.reading.overdue }] : []).sort((a, b) => compareISO(a.dueOn, b.dueOn));
         const reference: FigureReference = late.length
           ? { direction: "flat", tone: "bad", text: `vencido ${formatMoney(late.reduce((sum, item) => sum + item.amountMinor, 0), currency)} desde el ${withDate(dateLabel, late[0].dueOn)}` }
           : next
-          ? { direction: "flat", tone: "neutral", text: `cuota del mes ${formatMoney(installment, currency)} · toca el ${withDate(dateLabel, next.reading.nextDueDate!)}` }
+          ? { direction: "flat", tone: "neutral", text: next.loan.agreement ? `próximo pago ${formatMoney(next.reading.nextDueMinor ?? 0, currency)} · toca el ${withDate(dateLabel, next.reading.nextDueDate!)}` : `cuota del mes ${formatMoney(installment, currency)} · toca el ${withDate(dateLabel, next.reading.nextDueDate!)}` }
           : { missing: "todo saldado" };
         return (
           <Block key={currency} label={`Deuda en préstamos · ${currency}`} value={formatMoney(balance, currency)} reference={reference}
-            openLabel={next ? `Pagar ${(late[0] ?? next).loan.name}` : "Ver préstamos"}
-            onOpen={() => next ? setScreen({ id: (late[0] ?? next).loan.id, step: "pagar" }) : setScreen({ id: scoped[0].loan.id, step: "detalle" })} />
+            openLabel={late[0] || next ? `Pagar ${(late[0] ?? next).loan.name}` : "Ver préstamos"}
+            onOpen={() => late[0] || next ? setScreen({ id: (late[0] ?? next).loan.id, step: "pagar" }) : setScreen({ id: scoped[0].loan.id, step: "detalle" })} />
         );
       })}
 
       <DomainPanel>
-        <PanelHeading title="Tus préstamos">
+        <PanelHeading title={loans.some((loan) => loan.agreement) ? "Préstamos y acuerdos" : "Tus préstamos"}>
           <div className="panel-actions">
             <button id="new-loan" className="pill-button primary" onClick={() => setAdding(true)} aria-haspopup="dialog">
               <IconAdd size={15} /> Nuevo préstamo
@@ -100,7 +102,7 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
                   amount={formatMoney(reading.balanceMinor, loan.currency)}
                   percent={reading.progress * 100}
                   barLabel={`${Math.round(reading.progress * 100)}% pagado`}
-                  meta={[
+                  meta={loan.agreement ? agreementMeta(doc, loan, reading, today) : [
                     `cuota ${formatMoney(reading.installmentMinor, loan.currency)}`,
                     ...(reading.overdue ? [<span className="loan-warning">{overdueLabel(reading.overdue)}</span>]
                       : reading.nextDueDate && reading.balanceMinor > 0 ? [`toca el ${withDate(dateLabel, reading.nextDueDate)}`] : []),
@@ -121,10 +123,18 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
       <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm doc={doc} onDone={() => setAdding(false)} /></DetailSheet>
 
       <DetailSheet open={Boolean(open)} onClose={close}
-        title={!open ? "" : screen?.step === "pagar" ? `Pagar ${open.loan.name}` : screen?.step === "editar" ? `Editar ${open.loan.name}` : open.loan.name}>
+        title={!open ? "" : screen?.step === "acuerdo" ? "Nuevo acuerdo" : screen?.step === "incumplido" ? "Acuerdo incumplido" : screen?.step === "pagar" ? `Pagar ${open.loan.name}` : screen?.step === "editar" ? `Editar ${open.loan.name}` : open.loan.name}>
         {open && screen?.step === "pagar" && <LoanPaymentForm doc={doc} loan={open.loan} onDone={close} />}
         {open && screen?.step === "editar" && <LoanForm doc={doc} loan={open.loan} onDone={() => setScreen({ id: open.loan.id, step: "detalle" })} />}
-        {open && (screen?.step === "detalle" || screen?.step === "retirar") && (
+        {open && screen?.step === "acuerdo" && <AgreementForm doc={doc} loan={open.loan} onDone={(message) => { close(); onNotify?.(message, true); }} />}
+        {open && screen?.step === "incumplido" && <AgreementBreakForm loan={open.loan} balanceMinor={open.reading.balanceMinor} onDone={(message) => { close(); onNotify?.(message, true); }} />}
+        {open?.loan.agreement && (screen?.step === "detalle" || screen?.step === "retirar" || screen?.step === "anular") && (
+          <AgreementDetail doc={doc} loan={open.loan} reading={open.reading} confirming={screen.step === "detalle" ? undefined : screen.step}
+            onStep={(step) => setScreen({ id: open.loan.id, step })}
+            onVoided={() => { close(); onNotify?.("Acuerdo anulado. La deuda volvió a la tarjeta.", true); }}
+            onRemoved={close} />
+        )}
+        {open && !open.loan.agreement && (screen?.step === "detalle" || screen?.step === "retirar") && (
           <LoanDetail doc={doc} loan={open.loan} reading={open.reading} confirming={screen.step === "retirar"}
             onPay={() => setScreen({ id: open.loan.id, step: "pagar" })}
             onEdit={() => setScreen({ id: open.loan.id, step: "editar" })}
@@ -135,6 +145,19 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
       </DetailSheet>
     </div>
   );
+}
+
+function agreementMeta(doc: ProfileDocument, loan: LoanOf, reading: LoanReadingOf, today: string) {
+  const state = agreementReading(doc, loan.id, today);
+  if (!state) return [];
+  if (state.completed) return ["pagado", ...(loan.agreement?.certificateOn ? [] : ["falta la constancia"])];
+  const late = reading.overdue;
+  return [
+    ...(state.stage.form === "roto" ? [<span className="loan-warning">acuerdo incumplido</span>]
+      : late ? [<span className="loan-warning">{late.installments > 1 ? `${late.installments} pagos vencidos` : "vencido"} desde el {withDate(dateLabel, late.dueOn)}</span>]
+      : reading.nextDueDate ? [`${formatMoney(reading.nextDueMinor ?? 0, loan.currency)} el ${withDate(dateLabel, reading.nextDueDate)}`] : []),
+    ...(state.stage.form === "cuotas" ? [`${reading.monthsRemaining} ${reading.monthsRemaining === 1 ? "pago pendiente" : "pagos pendientes"}`] : [])
+  ];
 }
 
 function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onRemove, onCancelRemove, onRemoved }: {
@@ -194,7 +217,8 @@ function LoanPaymentForm({ doc, loan, onDone }: { doc: ProfileDocument; loan: No
   const formId = useId();
   const accounts = accountViews(doc).filter((account) => account.currency === loan.currency);
   const [fromId, setFromId] = useState(accounts[0]?.id ?? "");
-  const [amount, setAmount] = useState((loan.installmentMinor / 100).toFixed(2));
+  const due = loan.agreement ? loanReading(doc, loan.id) : null;
+  const [amount, setAmount] = useState(((due ? due.overdue?.amountMinor ?? due.nextDueMinor ?? 0 : loan.installmentMinor) / 100).toFixed(2));
   const [date, setDate] = useState(todayISO());
   const [error, setError] = useState<string | undefined>(undefined);
 
@@ -275,6 +299,8 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
      «La tasa»; uno sin ella, y uno nuevo, en «El total a devolver». */
   const [costBy, setCostBy] = useState<"total" | "rate">(loan?.annualRatePercent != null ? "rate" : "total");
   const [openingAsOf, setOpeningAsOf] = useState(loan?.openingAsOf ?? todayISO());
+  const [overdue, setOverdue] = useState(() => overdueDraft(loan?.openingOverdue));
+  const [overdueError, setOverdueError] = useState<string>();
   const [errors, setErrors] = useState<{ name?: string; balance?: string; receivedIn?: string; receivedAmount?: string; installment?: string; dueDay?: string; rate?: string }>({});
   /* La cuenta que ya recibió el dinero sigue en la lista aunque se haya
      archivado: el desembolso pasado no tiene por qué moverse. */
@@ -318,7 +344,11 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
       focusFirstInvalid(event.currentTarget);
       return;
     }
+    const late = readOverdue(overdue, { [currency]: balanceMinor ?? 0 });
+    const lateError = late.error ?? (late.value && compareISO(late.value.dueOn, openingAsOf) > 0 ? "El vencimiento debe ser anterior a la fecha del saldo." : undefined);
+    if (lateError) { setOverdueError(lateError); return; }
     const saved = store.upsertLoan({
+      openingOverdue: late.value,
       id: loan?.id,
       name: name.trim(),
       lenderName: lender.trim() || undefined,
@@ -421,6 +451,7 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
         <span>Saldo medido el</span>
         <DateField value={openingAsOf} onChange={setOpeningAsOf} ariaLabel="Fecha del saldo pendiente" />
       </div>
+      <OverdueFields label="Cuotas vencidas" debts={{ [currency]: typedBalance ?? 0 }} draft={overdue} onChange={(draft) => { setOverdue(draft); setOverdueError(undefined); }} error={overdueError} />
       <button className="button-primary" type="submit">{loan ? "Guardar" : "Crear préstamo"}</button>
     </form>
   );

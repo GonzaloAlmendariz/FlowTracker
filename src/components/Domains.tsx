@@ -33,6 +33,8 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { ProgressTrack } from "./ProgressTrack";
 import { StatusBanner } from "./FeedbackPrimitives";
+import { AgreementForm } from "./Agreements";
+import { CardOverdueForm, OverdueFields, overdueDraft, readOverdue } from "./OverdueForm";
 import { LoansView } from "./Loans";
 import { CardDebtSheet } from "./CardDebtSheet";
 import { RetakeSheet } from "./RetakeSheet";
@@ -785,7 +787,7 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
 
 export function CreditView({ doc, tab = "resumen", shared = false, monthKey, members = [], onNotify }: { doc: ProfileDocument; tab?: string; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
   if (tab === "compromisos") return <CreditCommitmentsView doc={doc} onNotify={onNotify} />;
-  if (tab === "prestamos") return <LoansView doc={doc} />;
+  if (tab === "prestamos") return <LoansView doc={doc} onNotify={onNotify} />;
   return <CreditSummaryView doc={doc} shared={shared} monthKey={monthKey} members={members} onNotify={onNotify} />;
 }
 
@@ -1124,6 +1126,12 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
   const [dueDay, setDueDay] = useState("5");
   const [openingDebt, setOpeningDebt] = useState("");
   const [openingDebtUsd, setOpeningDebtUsd] = useState("");
+  const [overdue, setOverdue] = useState(overdueDraft);
+  const [overdueError, setOverdueError] = useState<string>();
+  const newDebts = {
+    ...(cardCurrencies !== "USD" ? { PEN: parseMoneyToMinor(openingDebt || "0", "PEN") ?? 0 } : {}),
+    ...(cardCurrencies !== "PEN" ? { USD: parseMoneyToMinor(openingDebtUsd || "0", "USD") ?? 0 } : {})
+  };
   const cardFormId = useId();
   const [cardErrors, setCardErrors] = useState<{ name?: string; limit?: string; closingDay?: string; dueDay?: string; openingDebt?: string; openingDebtUsd?: string }>({});
 
@@ -1148,7 +1156,10 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
       focusFirstInvalid(event.currentTarget);
       return;
     }
+    const late = Object.values(newDebts).some((debt) => debt > 0) ? readOverdue(overdue, newDebts) : {};
+    if (late.error) { setOverdueError(late.error); return; }
     const saved = store.upsertCard({
+      openingOverdue: late.value,
       name: name.trim(),
       issuerName: issuer.trim() || undefined,
       shortLabel,
@@ -1166,7 +1177,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
       setCardErrors({ name: store.getSnapshot().notice?.message ?? "No se pudo guardar la tarjeta." });
       return;
     }
-    setName(""); setIssuer(""); setShortLabel(""); setLimit(""); setOpeningDebt(""); setOpeningDebtUsd(""); setCardErrors({}); setAdding(false);
+    setName(""); setIssuer(""); setShortLabel(""); setLimit(""); setOpeningDebt(""); setOpeningDebtUsd(""); setOverdue(overdueDraft()); setCardErrors({}); setAdding(false);
   };
 
   const listaDetalle = !shared && cards.length > 0;
@@ -1259,6 +1270,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
             <label className={`field ${cardErrors.dueDay ? "is-error" : ""}`}><span>Día de pago</span><input inputMode="numeric" value={dueDay} onChange={(e) => { setDueDay(e.target.value); setCardErrors((current) => ({ ...current, dueDay: undefined })); }} aria-invalid={Boolean(cardErrors.dueDay)} aria-describedby={cardErrors.dueDay ? `${cardFormId}-due-error` : undefined} /><FieldError id={`${cardFormId}-due-error`}>{cardErrors.dueDay}</FieldError></label>
             {cardCurrencies !== "USD" && <label className={`field ${cardErrors.openingDebt ? "is-error" : ""}`}><span>Deuda inicial · PEN</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={openingDebt} onChange={(e) => { setOpeningDebt(e.target.value); setCardErrors((current) => ({ ...current, openingDebt: undefined })); }} placeholder="0.00" aria-invalid={Boolean(cardErrors.openingDebt)} aria-describedby={cardErrors.openingDebt ? `${cardFormId}-debt-error` : undefined} /></span><FieldError id={`${cardFormId}-debt-error`}>{cardErrors.openingDebt}</FieldError></label>}
             {cardCurrencies !== "PEN" && <label className={`field ${cardErrors.openingDebtUsd ? "is-error" : ""}`}><span>Deuda inicial · USD</span><span className="input-affix"><b>$</b><input inputMode="decimal" value={openingDebtUsd} onChange={(e) => { setOpeningDebtUsd(e.target.value); setCardErrors((current) => ({ ...current, openingDebtUsd: undefined })); }} placeholder="0.00" aria-invalid={Boolean(cardErrors.openingDebtUsd)} aria-describedby={cardErrors.openingDebtUsd ? `${cardFormId}-debt-usd-error` : undefined} /></span><FieldError id={`${cardFormId}-debt-usd-error`}>{cardErrors.openingDebtUsd}</FieldError></label>}
+            <OverdueFields label="Deuda vencida" debts={newDebts} draft={overdue} onChange={(draft) => { setOverdue(draft); setOverdueError(undefined); }} error={overdueError} />
             <button className="button-primary" type="submit">Crear tarjeta</button>
           </form>
         </DetailSheet>
@@ -1304,6 +1316,8 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
   const [paymentCurrency, setPaymentCurrency] = useState((card.currencyLanes.find((lane) => lane.currentMinor > 0) ?? card.currencyLanes[0])?.currency ?? card.currency);
   const selectedLane = card.currencyLanes.find((lane) => lane.currency === paymentCurrency) ?? card.currencyLanes[0];
   const [paying, setPaying] = useState(false);
+  const [agreeing, setAgreeing] = useState(false);
+  const [notingOverdue, setNotingOverdue] = useState(false);
   const [addingCurrency, setAddingCurrency] = useState(false);
   const [editingDays, setEditingDays] = useState(false);
   const [notingStatement, setNotingStatement] = useState<boolean | string>(false);
@@ -1536,6 +1550,7 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
       <div className="credit-card-foot has-statement">
         <button type="button" className="button-secondary credit-statement" onClick={() => setShowStatement(true)} aria-haspopup="dialog">Estado de cuenta</button>
         <button className="button-primary credit-pay" onClick={() => setPaying(true)} aria-haspopup="dialog" disabled={allAccounts.length === 0}>Pagar tarjeta</button>
+        {card.overdue && <button type="button" className="button-secondary credit-agreement" onClick={() => setAgreeing(true)} aria-haspopup="dialog">Registrar acuerdo</button>}
       </div>
       {/* Un pago parcial puede ser el mínimo, y entonces lo que falta no está
           vencido: sólo el estado del banco lo dice. */}
@@ -1554,6 +1569,8 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
           <section className="hoja-grupo" aria-label="Cuadrar con el banco">
             <h3>Cuadrar con el banco</h3>
             <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setNotingStatement(true); }}><IconConfirmed aria-hidden="true" /><span><strong>Anotar estado del banco</strong><small>Pago total, pago mínimo y último día de pago</small></span></button>
+            <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setNotingOverdue(true); }}><IconPeriod aria-hidden="true" /><span><strong>Registrar deuda vencida</strong><small>Vencida antes de agregar la tarjeta</small></span></button>
+            {card.currencyLanes.some((lane) => lane.debtMinor > 0) && <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setAgreeing(true); }}><IconDebt aria-hidden="true" /><span><strong>Registrar acuerdo</strong><small>Refinanciación en cuotas o pago único</small></span></button>}
             <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setReconciling(true); }}><IconDebt aria-hidden="true" /><span><strong>Conciliar con el banco</strong><small>Sube el CSV de tu banca y compara</small></span></button>
             <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRetaking(true); }}><IconDebt aria-hidden="true" /><span><strong>Ajustar deuda a hoy</strong><small>Escribe lo que dice tu banco y sigue desde ahí</small></span></button>
           </section>
@@ -1599,6 +1616,12 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
       <RetakeSheet doc={doc} open={retaking} only={{ kind: "card", id: card.id }} onClose={() => setRetaking(false)} />
       <DetailSheet open={reconciling} title={`Conciliar ${card.name}`} onClose={() => setReconciling(false)}>
         {reconciling && <CardReconcile doc={doc} cardId={card.id} cardName={card.name} currency={selectedLane?.currency ?? card.currency} />}
+      </DetailSheet>
+      <DetailSheet open={notingOverdue} title={`Deuda vencida de ${card.name}`} onClose={() => setNotingOverdue(false)}>
+        {notingOverdue && <CardOverdueForm doc={doc} card={card} onDone={(message) => { setNotingOverdue(false); onNotify?.(message, true); }} />}
+      </DetailSheet>
+      <DetailSheet open={agreeing} title={`Acuerdo por ${card.name}`} onClose={() => setAgreeing(false)}>
+        {agreeing && <AgreementForm doc={doc} cardId={card.id} onDone={(message) => { setAgreeing(false); onNotify?.(message, true); }} />}
       </DetailSheet>
       <DetailSheet open={paying} title={`Pagar ${card.name}`} onClose={() => setPaying(false)}>
         {paying && <CardPayForm doc={doc} card={card} initialCurrency={selectedLane?.currency ?? card.currency} onCurrency={setPaymentCurrency}

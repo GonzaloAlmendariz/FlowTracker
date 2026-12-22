@@ -57,7 +57,7 @@ export const buildReminders = (
         // La fecha del último: con cada estado o cuota nueva se avisa otra vez.
         id: `vencido:${pago}:${event.lastDueOn ?? event.dueOn}`,
         date: today,
-        title: `${pago} ${loan ? "vencida" : "vencido"}`,
+        title: `${pago} ${event.label.endsWith("(vencida)") ? "vencida" : "vencido"}`,
         body: count > 1
           ? `${count} ${loan ? "cuotas vencidas" : "estados vencidos"} desde el ${dayMonthLabel(event.dueOn)}: ${m(event.amountMinor)}.`
           : `Venció el ${dayMonthLabel(event.dueOn)} y ${event.partlyPaid ? `falta pagar ${m(event.amountMinor)}` : `no hay un pago registrado: ${m(event.amountMinor)}`}.`
