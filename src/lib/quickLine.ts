@@ -7,7 +7,9 @@
  *   «nuevo gasto 25 comida»    → gasto · 25 · categoría Comida
  *   «+1500 sueldo»             → ingreso · 1500 · fuente Sueldo
  *   «almuerzo 18,90 visa»      → gasto · 18.90 · tarjeta Visa
+ *   «taxi 12 ayer»             → gasto · 12 · con la fecha de ayer
  */
+import { addDays, todayISO } from "../data/dates";
 
 export interface QuickLineContext {
   categories: ReadonlyArray<{ id: string; name: string; isIncome?: boolean }>;
@@ -26,8 +28,11 @@ export interface QuickLine {
   accountId?: string;
   cardId?: string;
   cardCurrency?: string;
+  /** Sólo si se escribió «ayer» o «anteayer»: AAAA-MM-DD. */
+  date?: string;
 }
 
+const DIAS = new Map([["hoy", 0], ["ayer", -1], ["anteayer", -2]]);
 const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-PE").trim();
 const FILLER = new Set(["nuevo", "nueva", "registrar", "anotar", "gasto", "gaste", "pague", "de", "en", "con", "por", "s/", "s/.", "soles"]);
 const INCOME_WORDS = new Set(["ingreso", "cobre", "recibi", "llego"]);
@@ -73,6 +78,8 @@ export function parseQuickLine(text: string, ctx: QuickLineContext): QuickLine |
     if (money) { amount = money; continue; }
     if (INCOME_WORDS.has(word)) { type = "income"; continue; }
     if (FILLER.has(word)) continue;
+    const dias = DIAS.get(word);
+    if (dias != null) { if (dias) out.date = addDays(todayISO(), dias); continue; }
     const instrument = !out.instrumentId && matchName(words, i, ctx.instruments, (x) => x.label);
     if (instrument) {
       out.instrumentId = instrument.item.value;
