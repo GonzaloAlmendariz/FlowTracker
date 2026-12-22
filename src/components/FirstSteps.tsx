@@ -32,9 +32,9 @@ export function FirstSteps({ doc, stage, today }: { doc: ProfileDocument; stage:
     <section className="house-card cash-now first-steps" aria-label="Gastado hoy">
       <span className="house-eyebrow">Gastado hoy</span>
       <div className="personal-available-figure"><strong>{formatMoney(spentToday(doc, currency, today), currency)}</strong></div>
-      <span className="cash-now-note">Tu saldo aparece aquí cuando anotes cuánto tienes.</span>
+      <span className="cash-now-note">Tu saldo aparece aquí cuando anotes de cuánto dispones.</span>
       <div className="first-steps-actions">
-        <button type="button" className="button-secondary" onClick={() => setAnswering(true)}>Anotar cuánto tengo</button>
+        <button type="button" className="button-secondary" onClick={() => setAnswering(true)}>Anotar de cuánto dispongo</button>
       </div>
     </section>
   );
@@ -52,7 +52,7 @@ function FirstBalancesForm({ doc, onLater }: { doc: ProfileDocument; onLater: ()
     event.preventDefault();
     const typed = accounts.map((row) => ({ row, raw: values[row.id]?.trim() ?? "" }));
     const fail = (accountId: string, message: string) => { setError({ accountId, message }); focusFirstInvalid(form.current); };
-    if (typed.every((entry) => !entry.raw)) { fail(accounts[0].id, "Escribe un monto. Si no tienes nada, pon 0."); return; }
+    if (typed.every((entry) => !entry.raw)) { fail(accounts[0].id, "Escribe un monto. Si no dispones de nada, pon 0."); return; }
     const parsed = typed.map(({ row, raw }) => ({ id: row.id, balanceMinor: raw ? parseMoneyToMinor(raw, row.currency) : 0 }));
     const bad = parsed.find((entry) => entry.balanceMinor == null || entry.balanceMinor < 0);
     if (bad) { fail(bad.id, "No se entiende el monto. Escríbelo así: 350 o 350.50"); return; }
@@ -66,7 +66,7 @@ function FirstBalancesForm({ doc, onLater }: { doc: ProfileDocument; onLater: ()
 
   return (
     <section className="house-card cash-now first-steps" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>¿Cuánta plata tienes hoy?</h2>
+      <h2 id={`${id}-title`}>¿De cuánto dinero dispones hoy?</h2>
       <form ref={form} className="first-steps-form" onSubmit={submit} noValidate>
         <div className="first-steps-accounts">
           {accounts.map((row) => {

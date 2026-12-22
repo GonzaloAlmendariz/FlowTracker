@@ -910,7 +910,7 @@ export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
   return (
     <div className="readings">
       <Group ctx={ctx} title="Seguimiento de metas">
-        <ChartPanel title="Monto reservado en metas" conclusion={reserved === 0 ? (momento(ctx) === "pasado" ? `Al cierre de ${monthName(ctx.monthKey)} no tenías nada reservado en tus metas.` : "Todavía no hay dinero reservado en tus metas.") : `${momento(ctx) === "pasado" ? `Al cierre de ${monthName(ctx.monthKey)} tenías` : "Hoy tienes"} ${m(reserved)} reservados${history.length > 1
+        <ChartPanel title="Monto reservado en metas" conclusion={reserved === 0 ? (momento(ctx) === "pasado" ? `Al cierre de ${monthName(ctx.monthKey)} no había nada reservado en tus metas.` : "Todavía no hay dinero reservado en tus metas.") : `${momento(ctx) === "pasado" ? `Al cierre de ${monthName(ctx.monthKey)} había` : "Hoy hay"} ${m(reserved)} reservados${history.length > 1
           ? startReserved === 0 ? `, todo apartado desde ${monthName(history[1].month)}` : reserved !== startReserved ? `; al cierre de ${monthName(history[0].month)} eran ${m(startReserved)}` : ""
           : " en tus metas"}${lastFunding?.contributedMinor && history.length > 2 ? `. En ${monthName(lastFunding.month)} apartaste ${m(lastFunding.contributedMinor)}` : ""}.`} note="Sólo cuenta lo que apartaste o liberaste a propósito.">
           <GoalFundingHistoryChart unit={ctx.unit} contributions={history.map((p) => p.contributedMinor / 100)} releases={history.map((p) => p.releasedMinor / 100)}
@@ -1150,7 +1150,7 @@ export function NetWorthReading({ ctx, months = 6 }: { ctx: ReadingContext; mont
   const last = points.at(-1);
   const conclusion = !last ? "Aún no hay cuentas, tarjetas ni préstamos registrados."
     : points.length === 1
-      ? `Registras desde ${cycleName(last.month)}: tienes ${m(last.holdingsMinor)} y debes ${m(last.debtMinor)}, un patrimonio neto de ${last.netWorthMinor < 0 ? "−" : ""}${m(Math.abs(last.netWorthMinor))}. Desde el próximo ciclo se verá cómo cambia.`
+      ? `Registras desde ${cycleName(last.month)}: dispones de ${m(last.holdingsMinor)} y debes ${m(last.debtMinor)}, un patrimonio neto de ${last.netWorthMinor < 0 ? "−" : ""}${m(Math.abs(last.netWorthMinor))}. Desde el próximo ciclo se verá cómo cambia.`
       : (() => {
         const delta = last.netWorthMinor - first!.netWorthMinor;
         const debtDelta = last.debtMinor - first!.debtMinor;
@@ -1163,8 +1163,8 @@ export function NetWorthReading({ ctx, months = 6 }: { ctx: ReadingContext; mont
       })();
   return (
     <ChartPanel className="reading-wide net-worth-reading" title="Evolución del patrimonio" conclusion={conclusion}
-      note="Tienes: todas tus cuentas, lo reservado en metas y tus inversiones y bienes. Debes: tarjetas y préstamos. Sólo cuentan los ciclos desde tu primer registro.">
-      {series.length > 0 && <DivergingBars series={series} currency={ctx.cur} names={{ up: "Tienes", down: "Debes", net: "Patrimonio" }} pickerLabel="Elegir ciclo" />}
+      note="Dispones: el dinero de todas tus cuentas, lo reservado en metas y tus inversiones y bienes. Debes: tarjetas y préstamos. Sólo cuentan los ciclos desde tu primer registro.">
+      {series.length > 0 && <DivergingBars series={series} currency={ctx.cur} names={{ up: "Dispones", down: "Debes", net: "Patrimonio" }} pickerLabel="Elegir ciclo" />}
     </ChartPanel>
   );
 }

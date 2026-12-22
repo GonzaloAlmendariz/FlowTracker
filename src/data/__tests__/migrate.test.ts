@@ -4,7 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { MemoryAdapter, Repository } from "../repository";
 import { backfillDocument, bootstrap } from "../migrate";
-import { V1_KEYS, REGISTRY_KEY } from "../model";
+import { V1_KEYS, REGISTRY_KEY, seedDocument } from "../model";
+import { mergeById } from "../../sync/merge";
 
 const NOW = 1_700_000_000_000;
 
@@ -115,5 +116,26 @@ describe("arranque con datos dañados", () => {
 
     expect(boot.registry.profiles.map((p) => p.id).sort()).toEqual(["b", "c"]);
     expect(adapter.keys().some((k) => k.startsWith(`${REGISTRY_KEY}.corrupto-`) && adapter.read(k) === "{roto")).toBe(true);
+  });
+});
+
+describe("el grupo que se llamaba «Mi plata»", () => {
+  const con = (name: string) => {
+    const libro = seedDocument("p", 1_000, "2026-12-01");
+    return { ...libro, categoryGroups: libro.categoryGroups.map((g) => (g.id === "pg-plata" ? { ...g, name } : g)) };
+  };
+  const grupo = (libro: ReturnType<typeof con>) => libro.categoryGroups.find((g) => g.id === "pg-plata")!;
+
+  it("pasa a «Mi dinero», igual en dos aparatos, y le gana a la copia vieja", () => {
+    const viejo = con("Mi plata");
+    const uno = backfillDocument(viejo, 5_000);
+    expect(grupo(uno).name).toBe("Mi dinero");
+    expect(grupo(backfillDocument(viejo, 9_000))).toEqual(grupo(uno));
+    expect(mergeById([grupo(viejo)], [grupo(uno)])[0].name).toBe("Mi dinero");
+    expect(backfillDocument(uno, 9_000)).toBe(uno);
+  });
+
+  it("si la persona le puso otro nombre, se respeta", () => {
+    expect(grupo(backfillDocument(con("Bancos"), 5_000)).name).toBe("Bancos");
   });
 });

@@ -334,11 +334,11 @@ export function AnalysisFinancialHealthInstrument({
   return (
     <section className="analysis-health-grid" aria-label="Panorama financiero de largo plazo y próximos pagos">
       <DomainPanel className="analysis-health-networth">
-        <PanelHeading eyebrow={shared ? "BALANCE DE LA CASA · 12 MESES" : "BALANCE PERSONAL · 12 MESES"} title={shared ? "Lo que la casa tiene" : "Patrimonio neto"} />
+        <PanelHeading eyebrow={shared ? "BALANCE DE LA CASA · 12 MESES" : "BALANCE PERSONAL · 12 MESES"} title={shared ? "Dinero de la casa" : "Patrimonio neto"} />
         <div className="panel-body analysis-health-chart-body">
           {netWorthChart}
           <AnalysisInsightBand ariaLabel={shared ? "Balance actual de la casa" : "Balance personal actual"} items={[
-            { id: "holdings", icon: IconWallet, label: shared ? "Lo que la casa tiene" : "Lo que tienes", value: holdingsLabel, detail: shared ? "en sus cuentas" : "cuentas y ahorro respaldado" },
+            { id: "holdings", icon: IconWallet, label: shared ? "Dinero de la casa" : "De lo que dispones", value: holdingsLabel, detail: shared ? "en sus cuentas" : "cuentas y ahorro respaldado" },
             { id: "debt", icon: IconDebt, label: shared ? "Lo que la casa debe" : "Lo que debes", value: debtLabel, detail: shared ? "deuda a nombre de la casa" : "deuda vigente de tarjetas y préstamos" },
             { id: "net-worth", icon: IconBalance, label: shared ? "Queda" : "Patrimonio neto", value: netWorthLabel, detail: shared ? "y es de sus miembros, no de la casa" : "tenencias menos deuda" }
           ]} />

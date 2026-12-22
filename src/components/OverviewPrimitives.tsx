@@ -125,8 +125,8 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, fromCommo
       {coverage && (
         <p className="household-coverage">
           {coverage.covered
-            ? `Queda por pagar ${coverage.owedLabel}, y la cuenta común tiene ${coverage.availableLabel}: alcanza.`
-            : `Queda por pagar ${coverage.owedLabel}, y la cuenta común tiene ${coverage.availableLabel}: faltan ${coverage.shortfallLabel}.`}
+            ? `Queda por pagar ${coverage.owedLabel}, y la cuenta común dispone de ${coverage.availableLabel}: alcanza.`
+            : `Queda por pagar ${coverage.owedLabel}, y la cuenta común dispone de ${coverage.availableLabel}: faltan ${coverage.shortfallLabel}.`}
         </p>
       )}
     </section>
@@ -288,7 +288,7 @@ export function HouseholdContributions({
       )}
       {rows.length === 0 ? (
         <p className="household-empty">
-          Todavía no hay ningún aporte registrado este mes. Un aporte es la plata que sale
+          Todavía no hay ningún aporte registrado este mes. Un aporte es el dinero que sale
           de la cuenta de alguien y entra a la cuenta común; hasta que se registre, la casa
           no sabe que llegó.
         </p>
