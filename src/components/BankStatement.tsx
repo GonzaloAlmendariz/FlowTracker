@@ -97,14 +97,16 @@ export function PartialPaymentNotice({ doc, card, today, onNote }: { doc: Profil
   const titleId = useId();
   const late = partialStatement(doc, card, today);
   if (!late) return null;
+  /* «5 dic.» ya trae su punto: el de la oración no se repite. */
+  const dueLabel = dayMonthMaybeYear(late.dueOn, today).replace(/\.$/, "");
   return (
     <section className="partial-payment" aria-labelledby={titleId}>
       <IconWarning size={18} aria-hidden="true" />
       <div className="partial-payment-text">
         <strong id={titleId}>Falta pagar {formatMoney(late.amountMinor, late.currency)}</strong>
         <p>{late.minimumLeftMinor != null
-          ? `Es del estado que venció el ${dayMonthMaybeYear(late.dueOn, today)}. Con ${formatMoney(late.minimumLeftMinor, late.currency)} más completas el pago mínimo y deja de salir vencido.`
-          : `Es del estado que venció el ${dayMonthMaybeYear(late.dueOn, today)}. Si pagaste el mínimo, anota lo que dice el banco y deja de salir vencido.`}</p>
+          ? `Es del estado que venció el ${dueLabel}. Con ${formatMoney(late.minimumLeftMinor, late.currency)} más completas el pago mínimo y deja de salir vencido.`
+          : `Es del estado que venció el ${dueLabel}. Si pagaste el mínimo, anota lo que dice el banco y deja de salir vencido.`}</p>
       </div>
       {late.minimumLeftMinor == null && <button type="button" className="button-secondary" onClick={() => onNote(late.close)}>{late.noted ? "Anotar pago mínimo" : "Anotar estado del banco"}</button>}
     </section>

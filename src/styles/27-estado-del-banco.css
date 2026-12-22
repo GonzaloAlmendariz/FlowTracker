@@ -1,26 +1,26 @@
 /* Anotar el estado del banco y leerlo después (PR 51; Gonzalo, 2026-12-22:
  * «un refuerzo estético profundo»).
  *
- * La hoja imita lo que se copia: un solo papel con sus renglones —pago total
- * grande, mínimo, último día— en vez de cinco cajas sueltas. Debajo, la
- * comparación con lo que calcula la app como barra: lo que coincide en azul
- * petróleo, la diferencia en ámbar o rayada. Solo tokens. */
+ * Va después de 29-deudas.css: usa sus piezas de hoja (hoja-monto, hoja-efecto,
+ * hoja-pie). Lo propio es el papel —los datos que se copian como renglones de
+ * una sola superficie— y la barra que compara al banco con la app: lo que
+ * coincide en azul petróleo, la diferencia en ámbar o rayada. Solo tokens. */
 
 /* 1. La hoja -------------------------------------------------------------- */
-.detail-body form.bank-form { gap: var(--space-4); }
-
 .bank-period { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--kit-touch-target); }
 .bank-period > span { flex: none; color: var(--color-ink-muted); font-size: var(--text-note); }
 .bank-period > strong { font-size: var(--text-body); font-weight: var(--weight-strong, 590); }
 .bank-period .scope-chip { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.bank-period .scope-chip svg { flex: none; color: var(--color-accent-olive); }
+.bank-period .scope-chip svg { flex: none; }
 
 .bank-paper {
   overflow: hidden;
-  border-radius: var(--field-radius, var(--radius-card));
-  background: var(--field-bg, var(--color-surface-paper));
-  box-shadow: var(--field-ring, inset 0 0 0 1px var(--color-line-subtle));
+  border-radius: var(--radius-control);
+  background: var(--hoja-superficie);
+  box-shadow: var(--hoja-filo);
 }
+.bank-total-name { font-size: var(--text-note); color: var(--color-ink-muted); }
+.bank-total > small { color: var(--color-ink-muted); font-size: var(--text-foot); font-variant-numeric: tabular-nums; }
 .bank-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-4); }
 /* Los renglones se separan con una línea que empieza donde empieza el texto. */
 .bank-row::after { content: ""; position: absolute; inset: auto 0 0 var(--space-4); height: 1px; background: var(--color-line-subtle); }
@@ -50,30 +50,29 @@
 :root .bank-form .bank-row.is-main .bank-amount input:not(#x) { flex: 1; font-size: var(--text-metric); letter-spacing: -.02em; text-align: start; }
 
 /* Un solo foco: el renglón entero, por dentro para que el papel no lo corte. */
-.bank-row:focus-within { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--data-serie) 70%, transparent); border-radius: calc(var(--field-radius, var(--radius-card)) - 2px); }
-.bank-row:has(input[aria-invalid="true"]) { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--data-alert) 70%, transparent); border-radius: calc(var(--field-radius, var(--radius-card)) - 2px); }
+.bank-row:focus-within { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--data-serie) 70%, transparent); border-radius: calc(var(--radius-control) - 2px); }
+.bank-row:has(input[aria-invalid="true"]) { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--data-alert) 70%, transparent); border-radius: calc(var(--radius-control) - 2px); }
 
 :root .bank-form .bank-row .select-button:not(#x) { width: auto; min-height: 40px; padding: 0; border: 0; background: transparent; box-shadow: none; font-size: var(--text-section); font-weight: var(--weight-strong, 590); font-variant-numeric: tabular-nums; }
+/* El renglón ya dice que es una fecha: sin el icono cabe en un iPhone SE. */
+.bank-row .select-button .select-value > svg { display: none; }
 
 /* 2. La comparación -------------------------------------------------------- */
-.bank-check { display: grid; gap: var(--space-4); }
-.bank-check-lane { display: grid; gap: var(--space-2); }
-.bank-check-title { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--text-body); }
-.bank-check-title strong { font-weight: var(--weight-strong, 590); font-variant-numeric: tabular-nums; }
-.is-even > .bank-check-title { justify-content: flex-start; gap: var(--space-2); color: var(--color-ink-primary); }
-.is-even > .bank-check-title svg { color: var(--color-accent-olive); }
-.bank-check-bar { display: flex; gap: 2px; height: var(--space-2); overflow: hidden; border-radius: var(--radius-round); }
+.bank-check { gap: var(--space-4); }
+.bank-check-title { margin: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-2); font-size: var(--text-body); }
+.bank-check-title svg { color: var(--color-accent-olive); }
+.bank-check-lane > .hoja-efecto-fila { margin: 0; }
+.bank-check-bar { display: flex; gap: 2px; background: none; }
 .bank-check-bar > span { flex-basis: 0; background: var(--data-serie); }
 .bank-check-bar > .is-gap { min-width: var(--space-2); background: var(--cat-food); }
 /* Lo que el banco no cobra no está: va rayado, no relleno. */
 .is-under .bank-check-bar > .is-gap { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--data-serie) 55%, transparent) 0 2px, transparent 2px 5px); }
 .bank-check-note { margin: 0; color: var(--color-ink-muted); font-size: var(--text-foot); line-height: 1.45; text-wrap: pretty; }
 
-/* 3. El pie: sigue al último dato y no se clava abajo, porque con el teclado
- *    del teléfono abierto ahí no se alcanza. ------------------------------- */
-.bank-foot { display: grid; gap: var(--space-2); }
-.bank-foot .button-danger { display: inline-flex; align-items: center; gap: var(--space-2); }
-.detail-body .bank-form .bank-foot > button { order: 0; width: 100%; min-height: var(--kit-touch-target); margin: 0; justify-content: center; }
+/* 3. Quitar y guardar: el error va pegado al botón que lo provocó. ---------- */
+.detail-body .bank-form > .bank-remove { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--kit-touch-target); }
+.bank-form > .hoja-pie { display: grid; gap: var(--space-2); }
+.bank-form > .hoja-pie > .field-message { text-align: center; }
 
 /* 4. Leerlo en la hoja de la tarjeta ---------------------------------------- */
 .bank-statement { gap: var(--space-3); }

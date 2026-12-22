@@ -4,7 +4,7 @@
  * podía suponerlos. Aquí se copian tres datos del papel. Si el banco cobra más
  * de lo que la app calculaba, se pregunta qué fue; si cobra menos no se toca
  * nada, porque lo que falta es un pago o una devolución sin anotar. */
-import { useId, useState } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import type { ProfileDocument } from "../data/model";
 import { exponentOf, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { addDays, compareISO, todayISO } from "../data/dates";
@@ -108,23 +108,35 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
 
   const amountRow = (lane: (typeof lanes)[number], field: "totals" | "minimums") => {
     const main = field === "totals";
+    const value = draft[field][lane.currency] ?? "";
     const name = `${main ? "Pago total" : "Pago mínimo"}${several ? ` ${inWords(lane.currency)}` : main ? " del mes" : ""}`;
     const invalid = main
       ? lane.totalMinor === null || (Boolean(error) && lane.totalMinor == null && (lane.minimumMinor != null || lanes.every((one) => one.totalMinor == null)))
       : lane.minimumMinor === null || minimumTooHigh(lane);
+    const reading = main && lane.computedMinor != null ? `La app calcula ${formatMoney(Math.abs(lane.computedMinor), lane.currency)}${lane.computedMinor < 0 ? " a tu favor" : ""}` : undefined;
+    const input = <input inputMode="decimal" autoComplete="off" value={value} style={{ "--largo": `${Math.max(4, value.length)}ch` } as CSSProperties} onChange={(event) => change(field, lane.currency, event.target.value)} onBlur={() => tidy(field, lane.currency)} placeholder="0.00" aria-invalid={invalid} aria-describedby={error ? `${formId}-error` : undefined} />;
+    /* Con una moneda, el pago total manda como el monto en Pagar tarjeta. Con
+       dos, cada una lleva el suyo dentro del papel, junto a su mínimo. */
+    if (main && !several) return (
+      <label className={`hoja-monto bank-total${invalid ? " is-error" : ""}`}>
+        <span className="bank-total-name">{name}</span>
+        <span className="hoja-monto-cifra"><b aria-hidden="true">{simboloDeMoneda(lane.currency)}</b>{input}</span>
+        {reading && <small>{reading}</small>}
+      </label>
+    );
     return (
       <label className={`bank-row${main ? " is-main" : ""}`}>
         <span className="bank-row-label">{name}
-          {main && lane.computedMinor != null && <small>{lane.computedMinor < 0 ? `La app calcula ${formatMoney(-lane.computedMinor, lane.currency)} a tu favor` : `La app calcula ${formatMoney(lane.computedMinor, lane.currency)}`}</small>}
+          {reading && <small>{reading}</small>}
           {!main && minimumTooHigh(lane) && <small className="is-wrong">Es mayor que el pago total</small>}
         </span>
-        <span className="bank-amount"><b aria-hidden="true">{simboloDeMoneda(lane.currency)}</b><input inputMode="decimal" autoComplete="off" value={draft[field][lane.currency] ?? ""} onChange={(event) => change(field, lane.currency, event.target.value)} onBlur={() => tidy(field, lane.currency)} placeholder="0.00" aria-invalid={invalid} aria-describedby={error ? `${formId}-error` : undefined} /></span>
+        <span className="bank-amount"><b aria-hidden="true">{simboloDeMoneda(lane.currency)}</b>{input}</span>
       </label>
     );
   };
 
   return (
-    <form className="inline-category-form bank-form" onSubmit={submit} noValidate>
+    <form className="inline-category-form hoja-tarjeta bank-form" onSubmit={submit} noValidate>
       <div className="bank-period">
         <span id={`${formId}-close`}>Cerró el</span>
         {closes.length > 1
@@ -143,8 +155,10 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
           : <strong>{withDate(dateLabel, closeOn)}</strong>}
       </div>
 
+      {!several && amountRow(lanes[0]!, "totals")}
+
       <div className="bank-paper">
-        {lanes.map((lane) => <div className="bank-paper-lane" key={lane.currency}>{amountRow(lane, "totals")}{amountRow(lane, "minimums")}</div>)}
+        {lanes.map((lane) => <div className="bank-paper-lane" key={lane.currency}>{several && amountRow(lane, "totals")}{amountRow(lane, "minimums")}</div>)}
         <div className="bank-row">
           <span className="bank-row-label">Último día de pago{draft.due && <small>{dueCountdown(draft.due, today)}</small>}</span>
           <DateField value={draft.due} onChange={(value) => { setDraft((current) => ({ ...current, due: value })); setError(undefined); }} ariaLabel="Último día de pago" />
@@ -152,15 +166,15 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
       </div>
 
       {compared.length > 0 && (
-        <section className="bank-check" aria-label="Comparación con lo que calcula la app" role="status">
+        <section className="hoja-bloque bank-check" aria-label="Comparación con lo que calcula la app" role="status">
           {compared.map((lane) => {
             const app = Math.max(0, lane.computedMinor!), bank = lane.totalMinor!, gap = lane.gapMinor;
             return (
-              <div className={`bank-check-lane${gap > 0 ? " is-over" : gap < 0 ? " is-under" : " is-even"}`} key={lane.currency}>
-                <p className="bank-check-title">{gap === 0
+              <div className={`hoja-efecto bank-check-lane${gap > 0 ? " is-over" : gap < 0 ? " is-under" : " is-even"}`} key={lane.currency}>
+                <p className={gap === 0 ? "bank-check-title" : "hoja-efecto-fila"}>{gap === 0
                   ? <><IconConfirmed size={16} aria-hidden="true" />Cuadra con la app{several ? ` ${inWords(lane.currency)}` : ""}</>
                   : <><span>El banco cobra {gap > 0 ? "más" : "menos"}</span><strong>{formatMoney(Math.abs(gap), lane.currency)}</strong></>}</p>
-                {gap !== 0 && <div className="bank-check-bar" aria-hidden="true">
+                {gap !== 0 && <div className="hoja-barra bank-check-bar" aria-hidden="true">
                   <span style={{ flexGrow: Math.min(app, bank) }} /><span className="is-gap" style={{ flexGrow: Math.abs(gap) }} />
                 </div>}
               </div>
@@ -177,10 +191,11 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
         </section>
       )}
 
-      <div className="bank-foot">
+      {saved && <button type="button" className="button-danger bank-remove" onClick={() => { if (store.removeCardStatement(card.id, closeOn)) onDone("Listo: se quitó lo que habías anotado."); }}><IconDelete size={16} aria-hidden="true" />Quitar lo anotado</button>}
+
+      <div className="hoja-pie">
         <FieldError id={`${formId}-error`}>{error}</FieldError>
         <button className="button-primary" type="submit">{saved ? "Guardar cambios" : "Guardar estado"}</button>
-        {saved && <button type="button" className="button-danger" onClick={() => { if (store.removeCardStatement(card.id, closeOn)) onDone("Listo: se quitó lo que habías anotado."); }}><IconDelete size={16} aria-hidden="true" />Quitar lo anotado</button>}
       </div>
     </form>
   );
