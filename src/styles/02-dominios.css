@@ -236,13 +236,7 @@ html[data-motion="off"] .ring-value { transition: none; }
 
 /* Recurrencias — the expectation layer (Ingresos/Gastos › Recurrentes). */
 .rule-list { display: grid; gap: var(--space-3); }
-.rule-row { display: grid; gap: var(--space-1); padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-line-subtle); }
-.rule-list > .rule-row:last-child { padding-bottom: 0; border-bottom: none; }
-.rule-row > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
-.rule-row > header strong { font-size: var(--text-foot); }
 .rule-amount { font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rule-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); color: var(--color-ink-muted); font-size: var(--text-micro); }
-.rule-meta .row-action { margin-left: auto; }
 .rule-category { color: var(--color-ink-primary); }
 .rule-undated { color: var(--color-data-outflow); }
 

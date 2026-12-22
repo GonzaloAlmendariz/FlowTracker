@@ -1806,6 +1806,7 @@ try {
   record("recurring-rule-visible-kpis", forecastWithRule.some((text) => /Gastos fijos al mes|Gastos fijos registrados|Reglas activas/.test(text)), forecastWithRule.slice(0, 3));
 
   await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /^Editar Regla automatizada/ }).click();
   await page.getByRole("button", { name: "Retirar Regla automatizada" }).click();
   await page.getByRole("button", { name: "Retirar", exact: true }).click();
   await page.waitForTimeout(150);
