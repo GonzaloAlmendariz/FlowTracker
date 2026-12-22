@@ -18,8 +18,8 @@
  * Necesita macOS 12 o más nuevo, que trae `shortcuts sign` y `plutil`.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { ATAJOS, plist, validarDireccion } from "./atajos.mjs";
 
@@ -37,15 +37,18 @@ const icloud = path.join(homedir(), "Library", "Mobile Documents", "com~apple~Cl
 const base = existsSync(icloud) ? icloud : path.join(homedir(), "Desktop");
 const destino = path.join(base, direccion ? "Atajos de FlowTracker (personales)" : "Atajos de FlowTracker");
 mkdirSync(destino, { recursive: true });
+/* `shortcuts sign` sólo reconoce el archivo si termina en .shortcut, así que lo
+   sin firmar va aparte, con su mismo nombre. */
+const taller = mkdtempSync(path.join(tmpdir(), "atajos-"));
 for (const { archivo, armar } of ATAJOS) {
-  const sinFirmar = path.join(destino, `.${archivo}.sinfirmar`);
+  const sinFirmar = path.join(taller, archivo);
   const firmado = path.join(destino, archivo);
   writeFileSync(sinFirmar, plist(armar(direccion)));
   execFileSync("plutil", ["-convert", "binary1", sinFirmar]);
   execFileSync("shortcuts", ["sign", "--mode", "anyone", "--input", sinFirmar, "--output", firmado], { stdio: "inherit" });
-  rmSync(sinFirmar);
   console.log(`Listo: ${firmado}`);
 }
+rmSync(taller, { recursive: true });
 console.log(direccion
   ? "\nEstos llevan tu enlace: no los compartas. Ábrelos en el iPhone desde Archivos para agregarlos."
   : "\nVersión para compartir: agrégalos en tu iPhone, copia el enlace de iCloud de cada uno y ponlos en src/account/atajosEnlaces.ts.");
