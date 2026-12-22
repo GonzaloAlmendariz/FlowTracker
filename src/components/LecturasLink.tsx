@@ -6,20 +6,20 @@ import type { RouteId } from "../navigation";
 import { IconOpen } from "../visual-kit/icons";
 
 const FRASE: Record<string, string> = {
-  gastos: "Composición, ritmo y patrones de tu gasto",
-  ingresos: "De dónde viene y cuánto queda de lo que entra",
-  flujo: "Ingresos frente a gastos, mes a mes",
-  presupuesto: "Cómo va el plan frente a lo gastado",
-  patrimonio: "Patrimonio y saldos en el tiempo",
-  deudas: "Cómo evolucionó lo que debes",
-  metas: "El avance de tus metas",
-  fechas: "Cuándo entra y sale el dinero en el mes"
+  gastos: "Gastos por categoría, semana y medio de pago",
+  ingresos: "Ingresos fijos, variables y por fuente",
+  flujo: "Ingresos y gastos por mes",
+  presupuesto: "Presupuesto y gasto por grupo",
+  patrimonio: "Patrimonio y saldos por ciclo",
+  deudas: "Deuda total por ciclo",
+  metas: "Avance de las metas",
+  fechas: "Pagos y cobros por fecha"
 };
 
 export function LecturasLink({ to, onNavigate }: { to: string; onNavigate: (route: RouteId, tab?: string) => void }) {
   return (
     <button type="button" className="lecturas-link" onClick={() => onNavigate("analisis", to)}>
-      <span><strong>Ver en Análisis</strong><small>{FRASE[to] ?? "Gráficos y lecturas"}</small></span>
+      <span><strong>Ver en Análisis</strong><small>{FRASE[to] ?? "Gráficos"}</small></span>
       <IconOpen size={15} aria-hidden="true" />
     </button>
   );

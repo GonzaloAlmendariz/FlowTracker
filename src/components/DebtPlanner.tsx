@@ -49,21 +49,21 @@ export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
 
   return (
     <DomainPanel className="debt-planner">
-      <PanelHeading title="¿En qué orden pagar?" />
+      <PanelHeading title="Orden de pago" />
       <div className="panel-body debt-planner-body">
         <label className="field debt-planner-budget" htmlFor={`${id}-budget`}>
-          <span>Lo que puedes destinar al mes a tus deudas</span>
+          <span>Monto mensual para deudas</span>
           <span className="input-affix"><b>{simboloDeMoneda(ctx.cur)}</b><input id={`${id}-budget`} inputMode="decimal" value={budget} placeholder={(suggested / 100).toFixed(2)} onChange={(e) => setBudget(e.target.value)} /></span>
-          <small>{minimums > 0 ? `Las cuotas y mínimos suman ${m(minimums)} al mes.` : "Sin mínimos declarados: todo el monto va a la primera de la fila."}</small>
+          <small>{minimums > 0 ? `Las cuotas y mínimos suman ${m(minimums)} al mes.` : "Sin mínimos declarados. El monto va a la primera deuda."}</small>
         </label>
         <div className="debt-planner-compare">
           {[avalancha, bola].map((plan) => (
             <section key={plan.order} aria-label={plan.order === "avalancha" ? "Avalancha" : "Bola de nieve"}>
               <h3>{plan.order === "avalancha" ? "Avalancha" : "Bola de nieve"}</h3>
-              <p className="debt-planner-why">{plan.order === "avalancha" ? "Primero la tasa más alta: pagas menos intereses." : "Primero el saldo más chico: cierras deudas antes."}</p>
+              <p className="debt-planner-why">{plan.order === "avalancha" ? "Primero la tasa más alta. Menos intereses." : "Primero el saldo más bajo. Menos deudas abiertas."}</p>
               <dl>
-                <div><dt>Todo en cero en</dt><dd>{monthsLabel(plan.months)}</dd></div>
-                <div><dt>Intereses en total</dt><dd>{m(plan.totalInterestMinor)}</dd></div>
+                <div><dt>Plazo</dt><dd>{monthsLabel(plan.months)}</dd></div>
+                <div><dt>Intereses</dt><dd>{m(plan.totalInterestMinor)}</dd></div>
               </dl>
               <ol>{plan.payoffs.map((p) => <li key={p.id}><span>{p.name}</span><small>mes {p.month}</small></li>)}</ol>
             </section>

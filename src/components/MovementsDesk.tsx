@@ -116,7 +116,7 @@ function MovementBreakdown({ rows, currency, kind, categories, picked, onPick }:
   const share = (minor: number) => sharePercentLabel((minor / total) * 100);
   return (
     <div className="movement-breakdown">
-      <h3>{kind === "income" ? "De dónde vino" : "En qué se fue"}</h3>
+      <h3>{kind === "income" ? "Ingresos por fuente" : "Gastos por categoría"}</h3>
       <span className="movement-breakdown-bar" aria-hidden="true">
         {shown.map((row) => <i key={row.id} style={{ flexGrow: row.minor, background: lookOf(row.id).color }} />)}
         {rest.length > 0 && <i style={{ flexGrow: restMinor, background: "var(--color-data-other)" }} />}
@@ -160,9 +160,9 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
   const shares = useMemo(() => (currency ? movementShares(visible, kind, currency, counts, shared) : []), [visible, kind, currency, counts, shared]);
   if (!tx) {
     if (currency && shares.length && onPickCategory) return (
-      <aside className="movement-aside" aria-label={kind === "income" ? "De dónde vino" : "En qué se fue"}>
+      <aside className="movement-aside" aria-label={kind === "income" ? "Ingresos por fuente" : "Gastos por categoría"}>
         <MovementBreakdown rows={shares} currency={currency} kind={kind} categories={categories} picked={pickedCategory} onPick={onPickCategory} />
-        <p className="movement-aside-hint">Toca un movimiento para ver su detalle. <kbd>J</kbd> y <kbd>K</kbd> recorren la lista; <kbd>E</kbd> edita.</p>
+        <p className="movement-aside-hint"><kbd>J</kbd> <kbd>K</kbd> Anterior y siguiente · <kbd>E</kbd> Editar</p>
       </aside>
     );
     return (

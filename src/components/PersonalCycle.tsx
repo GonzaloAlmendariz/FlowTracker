@@ -146,11 +146,11 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut 
   const end = view.path.reduce((sum, row) => sum + row.sign * row.amountMinor, view.openingMinor);
   return (
     <div className="money-path">
-      <span className="house-eyebrow">Tu dinero hasta el sueldo</span>
-      <ol aria-label="Tu dinero hasta el sueldo">
+      <span className="house-eyebrow">Saldo hasta el sueldo</span>
+      <ol aria-label="Saldo hasta el sueldo">
         <li className="money-path-row is-start">
           <span className="money-path-date">Hoy</span>
-          <span className="money-path-label">{onlyOneCurrency ? `Dispones en tus cuentas en ${view.currency === "PEN" ? "soles" : view.currency}` : "Dispones en tus cuentas"}</span>
+          <span className="money-path-label">{onlyOneCurrency ? `Saldo en ${view.currency === "PEN" ? "soles" : view.currency}` : "Saldo en cuentas"}</span>
           <b className="money-path-amount">{m(view.openingMinor)}</b>
         </li>
         {view.path.map((row) => (
@@ -176,11 +176,11 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut 
         ))}
         <li className={`money-path-row is-end ${end < 0 ? "is-short" : ""}`.trim()}>
           <span className="money-path-date">{dayMonthLabel(view.untilDate)}</span>
-          <span className="money-path-label">{end < 0 ? "Te faltarían" : "Te quedarían"}</span>
+          <span className="money-path-label">{end < 0 ? "Faltante estimado" : "Saldo estimado"}</span>
           <b className="money-path-amount">{m(Math.abs(end))}</b>
         </li>
       </ol>
-      <small className="money-path-hint">Sólo cuenta lo que tiene fecha y monto. Tu gasto del día a día sale de lo que quede.</small>
+      <small className="money-path-hint">Incluye pagos con fecha y monto. No incluye el gasto diario.</small>
     </div>
   );
 }
@@ -424,7 +424,7 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
       {doc && (
         <div className="cycle-day" aria-live="polite">
           {!detail ? (
-            <small className="cycle-day-hint">Toca un día del gráfico para ver qué pasó o qué viene.</small>
+            <small className="cycle-day-hint">Selecciona un día para ver su detalle.</small>
           ) : (
             <>
               <div className="cycle-day-head">
@@ -433,7 +433,7 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
                 <button type="button" className="cycle-day-step" onClick={() => step(1)} aria-label="Día siguiente">›</button>
               </div>
               {detail.rows.length === 0
-                ? <p className="cycle-day-empty">{detail.future ? "Nada con fecha para este día." : "Sin movimientos este día."}</p>
+                ? <p className="cycle-day-empty">{detail.future ? "Sin pagos programados." : "Sin movimientos este día."}</p>
                 : (
                   <ul className="cycle-day-rows">
                     {detail.rows.map((row) => (
@@ -444,7 +444,7 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
                     ))}
                   </ul>
                 )}
-              <p className="cycle-day-balance">{detail.future || detail.date === view.today ? "Quedarías con" : "Terminaste con"} <b>{m(detail.balanceMinor)}</b> en tus cuentas</p>
+              <p className="cycle-day-balance">{detail.future || detail.date === view.today ? "Saldo estimado" : "Saldo al cierre"} <b>{m(detail.balanceMinor)}</b></p>
               <button type="button" className="button-secondary cycle-day-close" onClick={() => setPicked(null)}>Cerrar</button>
             </>
           )}
@@ -496,7 +496,7 @@ function SimulateSpend({ view, groups, cuotas }: { view: PersonalCycleView; grou
       {cuotas && cuotas.cards.length > 0 && amount > 0 && <CuotaCompare amountMinor={amount} context={cuotas} currency={view.currency} />}
       {planned.length > 0 && (
         <div className="personal-simulate-groups">
-          <span className="house-eyebrow">¿De qué grupo sale?</span>
+          <span className="house-eyebrow">Grupo</span>
           <div className="personal-simulate-chips" role="radiogroup" aria-label="Grupo del gasto">
             {planned.map((candidate) => (
               <button key={candidate.id} type="button" role="radio" aria-checked={candidate.id === groupId}
@@ -541,7 +541,7 @@ function CuotaCompare({ amountMinor, context, currency }: { amountMinor: number;
   const showFree = context.freeMonthlyMinor != null && context.freeMonthlyMinor > 0;
   return (
     <div className="personal-simulate-groups cuota-compare">
-      <span className="house-eyebrow">¿Y si lo pagas en cuotas?</span>
+      <span className="house-eyebrow">Pago en cuotas</span>
       <span className="house-seg" role="group" aria-label="Cuotas">
         <button type="button" aria-pressed={!withInterest} onClick={() => setWithInterest(false)}>Sin intereses</button>
         <button type="button" aria-pressed={withInterest} onClick={() => setWithInterest(true)}>Con la TEA</button>
