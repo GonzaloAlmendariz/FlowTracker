@@ -153,7 +153,7 @@ export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: Profil
                   );
                 })}
                 {marker >= 0 && marker >= visibles.length && <span className="category-drop-mark" aria-hidden="true" />}
-                {members.length === 0 && marker < 0 && <span className="category-board-empty">Sin categorías. Toca + o arrastra una aquí.</span>}
+                {members.length === 0 && marker < 0 && <span className="category-board-empty">Sin categorías</span>}
               </div>
             )}
           </section>
@@ -161,18 +161,18 @@ export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: Profil
       })}
       {orphans.length > 0 && (
         <section className="house-card category-board-group">
-          <div className="category-board-head is-static"><span className="house-glyph" aria-hidden="true">•</span><span className="category-board-name"><b>Sin grupo</b><small>Tócalas o arrástralas a un grupo</small></span></div>
+          <div className="category-board-head is-static"><span className="house-glyph" aria-hidden="true">•</span><span className="category-board-name"><b>Sin grupo</b></span></div>
           <div className="category-board-chips">
             {orphans.map((category) => (
               <button key={category.id} type="button" data-cat={category.id} className={`house-chip is-pick${drag?.id === category.id ? " is-lifted-source" : ""}`}
                 onPointerDown={(event) => start(event, category.id)}
                 onClick={() => { if (!wasDrag()) setSheet({ kind: "category", id: category.id, groupId: "" }); }}
-                aria-haspopup="dialog">{category.name}</button>
+                aria-haspopup="dialog">{category.emoji ? `${category.emoji} ` : ""}{category.name}</button>
             ))}
           </div>
         </section>
       )}
-      <div className="house-budget-tools"><button type="button" className="pill-button" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog">+ Nuevo grupo</button></div>
+      <div className="house-budget-tools"><button type="button" className="pill-button" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog">Nuevo grupo</button></div>
       {drag && createPortal(
         <span className="house-chip is-pick category-drag-ghost" aria-hidden="true"
           style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w, height: drag.h }}>{drag.label}</span>,

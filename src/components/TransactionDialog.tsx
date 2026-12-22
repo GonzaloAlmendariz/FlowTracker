@@ -932,7 +932,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             {short && description.trim() && <p className="field-note quick-repeat">{description.trim()}</p>}
             {quickCategories.length >= 3 && (
               <div className="field field-wide quick-categories">
-                <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Categorías de ${household?.name ?? "la casa"}` : frequentCategoryIds.length >= 3 ? "Tus categorías de siempre" : "Categoría"}</span>
+                <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Categorías de ${household?.name ?? "la casa"}` : frequentCategoryIds.length >= 3 ? "Categorías frecuentes" : "Categoría"}</span>
                 <div className="category-grid quick-category-grid" role="group" aria-labelledby={`${titleId}-quick-label`}>
                   {quickCategories.map((category) => {
                     const Icon = category.icon;
@@ -1045,9 +1045,9 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
           )}
           {type === "expense" && !initialMovement && paidByMember && (
             <div className="field-note paid-by-member">
-              ¿Lo pagaste con tu tarjeta o tu cuenta?
+              Con tu tarjeta o tu cuenta
               {/* Lo escrito va con él: antes se empezaba de cero en el otro perfil. */}
-              <button type="button" className="button-secondary" onClick={() => paidByMember.onRecordFromPersonal({ type: "expense", description: description.trim() || undefined, amount: amount.trim() || undefined, categoryId: selectedCategory || undefined, date, behavior, tags: tags.trim() || undefined, time: timeProposed ? undefined : time || undefined })}>Registrarlo desde tu perfil</button>
+              <button type="button" className="button-secondary" onClick={() => paidByMember.onRecordFromPersonal({ type: "expense", description: description.trim() || undefined, amount: amount.trim() || undefined, categoryId: selectedCategory || undefined, date, behavior, tags: tags.trim() || undefined, time: timeProposed ? undefined : time || undefined })}>Registrar en tu perfil</button>
             </div>
           )}
 
