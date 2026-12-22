@@ -27,6 +27,16 @@ describe("reglas del proceso principal de escritorio", () => {
     expect(policy.allowPermission("media", "flowtracker://app/", confiable)).toBe(false);
     expect(policy.allowPermission("notifications", undefined, confiable)).toBe(false);
   });
+
+  it("salir de una casa, quitar a alguien y anular una invitación llegan al servidor", () => {
+    expect(policy.allowAccountAction("DELETE", "/shares/p-123")).toBe(true);
+    expect(policy.allowAccountAction("DELETE", "/shares/p-123/members/p-456")).toBe(true);
+    expect(policy.allowAccountAction("DELETE", "/invitations/a1b2c3")).toBe(true);
+    expect(policy.allowAccountAction("POST", "/sessions/revoke-others")).toBe(true);
+    expect(policy.allowAccountAction("GET", "/shares/p-123")).toBe(false);
+    expect(policy.allowAccountAction("DELETE", "/data")).toBe(false);
+    expect(policy.allowAccountAction("DELETE", "/shares/../data")).toBe(false);
+  });
 });
 
 /* Lo que la cuenta pide desde la app y lo que el puente de escritorio deja

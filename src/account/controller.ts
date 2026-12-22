@@ -17,10 +17,12 @@
 import { marcarAparatoConocido } from "./device";
 import { listReceivedInvitations, type InvitacionRecibida } from "./session";
 import { store } from "../state/useStore";
-import { mergeRegistries } from "../sync/merge";
+import { contenidoCompartido, mergeRegistries } from "../sync/merge";
 import { countAttachments } from "../data/attachments";
 import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
+import { avisoDeLaCasa } from "../sync/household/avisos";
+import { conMarcasAcotadas } from "../sync/merge";
 import { SCHEMA_VERSION } from "../data/model";
 import { backfillDocument } from "../data/migrate";
 import { MENSAJE_ESQUEMA_NUEVO } from "../sync/schemaGate";
@@ -30,16 +32,12 @@ import {
   type EstadoBuzon
 } from "./session";
 import { pedirRevisarEnlace } from "./enlaceVivo";
-import { CLAVE_DUENO, CambiosSinSubir, FotosSinCopia, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
+import { CLAVE_DUENO, CambiosSinSubir, CasaSoloAqui, FotosSinCopia, SalirSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
 import {
-  acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, listSessions, listCopies, fetchCopy, closeSession, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
-  mensajeParaLaPersona, mergeRemoteIntoLocal, pushRemote, reconcileHouses, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
+  acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, listSessions, listCopies, fetchCopy, closeSession, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, fetchRevisions, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
+  mensajeParaLaPersona, mergeRemoteIntoLocal, publishAviso, pushRemote, reconcileHouses, reconcileMembership, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
   type AccountSession, type AparatoConectado, type CopiaAnterior, type DatosInvitacion, type HouseInfo, type Invitacion, type InvitacionPendiente
 } from "./session";
-import { conMarcasAcotadas, contenidoCompartido } from "../sync/merge";
-import { avisoDeLaCasa } from "../sync/household/avisos";
-import { fetchRevisions, publishAviso, reconcileMembership } from "./session";
-import { SalirSinSubir, casaSoloAqui } from "./salir";
 
 const RETARDO_SUBIDA = 4_000;
 /** Con la app a la vista, cada cuánto se pregunta si el otro aparato escribió. */
@@ -380,11 +378,12 @@ class AccountController {
   /** Cerrar sesión: sube lo pendiente y, si subió, borra lo de esta cuenta
    *  en este aparato (Gonzalo: «estoy de acuerdo con tu propuesta de borrar
    *  al salir»). Si no pudo subir —sin red, un error— NO borra y lo dice con
-   *  `CambiosSinSubir`; `force` borra igual.
+   *  `CambiosSinSubir`; `force` borra igual, pero no responde por una casa que
+   *  sólo está aquí (`CasaSoloAqui`): eso lo dice `borrarCasas`.
    *
    *  Las fotos de los vouchers no están en la cuenta: sin decir qué hacer con
    *  ellas no se borra nada y se avisa con `FotosSinCopia`. */
-  async logout({ force = false, fotos }: { force?: boolean; fotos?: "borrar" | "conservar" } = {}): Promise<void> {
+  async logout({ force = false, borrarCasas = false, fotos }: { force?: boolean; borrarCasas?: boolean; fotos?: "borrar" | "conservar" } = {}): Promise<void> {
     const cuantas = fotos ? 0 : await countAttachments();
     if (cuantas > 0) throw new FotosSinCopia(cuantas);
     const sesion = this.session;
@@ -397,7 +396,7 @@ class AccountController {
          que ya no forma parte de una casa. `force` es sólo para los cambios sin
          subir: aceptar perderlos no es aceptar perder la casa. */
       const sueltas = store.getSnapshot().registry.profiles.filter((perfil) => perfil.detachedAt != null);
-      if (sueltas.length) throw casaSoloAqui(sueltas.map((perfil) => perfil.name.trim() || "la casa"));
+      if (!borrarCasas && sueltas.length) throw new CasaSoloAqui(sueltas.map((perfil) => perfil.name.trim() || "la casa"));
       if (!force && !alDia) throw new CambiosSinSubir();
     }
     this.soltarSesion();

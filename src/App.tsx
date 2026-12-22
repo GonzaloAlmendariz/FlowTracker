@@ -94,7 +94,7 @@ import { paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
 import { groupAmount, groupPlan } from "./data/groupPlan";
 import { upcomingCycles } from "./data/upcomingCycles";
-import { deviceOwnerId, openableProfiles } from "./data/ownership";
+import { deviceOwnerId, houseOf, openableProfiles } from "./data/ownership";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
 import { mustChooseProfile } from "./data/startProfile";
@@ -135,7 +135,6 @@ import { FluidezMeter } from "./components/FluidezMeter";
 import { GlassAutoSlot } from "./components/GlassAutoSlot";
 import { VISTA_PREVIA, VISTA_PREVIA_RAMA } from "./lib/preview";
 import { conTransicion } from "./lib/transicionPestana";
-import { houseOf } from "./data/ownership";
 
 const routeIcons: Record<RouteId, typeof IconOverview> = {
   overview: IconOverview,

@@ -6,8 +6,8 @@
 // deleted, earmark reservations can't exceed a real balance.
 
 import { refreshHouseholdLabels } from "../data/householdLabels";
-import { deviceOwnerId } from "../data/ownership";
-import { houseCycle, memberCuotasMinor } from "../data/houseCycle";
+import { deviceOwnerId, houseOf } from "../data/ownership";
+import { ciclosDelAbono, cicloSugeridoDelAbono, houseCycle, memberCuotasMinor } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
   demoDocument,
@@ -53,10 +53,12 @@ import { availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardS
 import { addDays, addMonths, financialMonthKeyOf, isValidISODate, monthKeyOf, peruDateOf, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { dayMonthLabel } from "../data/format";
-import { mergeDocuments } from "../sync/merge";
+import { contenidoCompartido, mergeDocuments } from "../sync/merge";
+import { marcarCambios } from "../sync/camposMarcados";
+import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
 import { EMERGENCY_BACKUP_SCHEMA, type EmergencyBackup } from "../data/emergencyBackup";
 import { leerArchivoDeEmergencia } from "../data/emergencyRestore";
-import { invertirHacia } from "./undoInverse";
+import { absorberCambios, invertirHacia } from "./undoInverse";
 import {
   HOUSEHOLD_ADVANCE_CATEGORY_ID,
   HOUSEHOLD_ADVANCE_GROUP_ID,
@@ -77,12 +79,6 @@ import {
   sinNombreViejo,
   tombstone
 } from "./storeRules";
-import { houseOf } from "../data/ownership";
-import { ciclosDelAbono, cicloSugeridoDelAbono } from "../data/houseCycle";
-import { contenidoCompartido } from "../sync/merge";
-import { marcarCambios } from "../sync/camposMarcados";
-import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
-import { absorberCambios } from "./undoInverse";
 
 export interface StoreNotice {
   kind: "quota" | "quarantine" | "blocked" | "info";

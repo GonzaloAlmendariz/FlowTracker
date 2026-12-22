@@ -274,10 +274,6 @@ export interface ExpenseMovement extends MovementBase {
 
 export interface TransferMovement extends MovementBase {
   kind: "transfer";
-  /** Sólo en un abono a la casa: el ciclo (`YYYY-MM`) al que corresponde, cuando
-   *  no es el de su fecha. Quien deposita el 24 lo del ciclo que abre el 25 está
-   *  poniendo su parte del que viene, no el doble de la que ya puso. */
-  houseCycle?: string;
   from: LedgerRef;
   to: LedgerRef;
   amountToMinor?: Minor; // cross-currency: amount received on the `to` side (manual)
@@ -287,6 +283,10 @@ export interface TransferMovement extends MovementBase {
    *  pasa de dos); `next` cuando la persona le pidió al banco dejarlo a favor
    *  de los próximos estados. Opcional y sin migración. */
   excessTo?: "next";
+  /** Sólo en un abono a la casa: el ciclo (`YYYY-MM`) al que corresponde, cuando
+   *  no es el de su fecha. Quien deposita el 24 lo del ciclo que abre el 25 está
+   *  poniendo su parte del que viene, no el doble de la que ya puso. */
+  houseCycle?: string;
 }
 
 export type Movement = IncomeMovement | ExpenseMovement | TransferMovement;

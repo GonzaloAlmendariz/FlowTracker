@@ -382,6 +382,8 @@ describe("lo que encontró la segunda revisión", () => {
     const t = await montar();
     await quitarla(t);
     await expect(t.banco.en(t.a, () => t.a.account.logout())).rejects.toThrow("sólo está en este aparato");
+    // Aceptar perder lo que no subió no es aceptar perder la casa.
+    await expect(t.banco.en(t.a, () => t.a.account.logout({ force: true }))).rejects.toThrow("sólo está en este aparato");
     expect(t.a.store.documentOf(t.casa)).toBeTruthy();
   });
 
