@@ -1,0 +1,196 @@
+/* La entrada y la invitación (2026-12-22).
+ *
+ * Lo primero que ve alguien, y para quien llega invitado lo único que conoce
+ * de la app. En escritorio es UNA tarjeta de alto fijo con dos caras: la marca
+ * (o la invitación) y el formulario; así no salta al pasar de "Iniciar sesión"
+ * a "Crear una cuenta". En el teléfono las caras se apilan y el formulario va
+ * directo sobre el lienzo, sin una caja dentro de otra.
+ *
+ * Los botones secundarios llevan aquí un tono propio (`--entrada-tono`): el
+ * blanco del kit sobre el blanco del panel no se veía como un botón. */
+
+.entrada, .invitacion, .invitaciones {
+  --entrada-tono: color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
+  --entrada-tono-alto: color-mix(in srgb, var(--color-ink-primary) 11%, transparent);
+  --entrada-suya: var(--color-data-housing);
+  --entrada-tuya: var(--color-data-food);
+  /* Cuánto se oscurece el color bajo la inicial blanca, para que pase AA. */
+  --entrada-hondo: 18%;
+}
+:root[data-theme="dark"] :is(.entrada, .invitacion) { --entrada-hondo: 42%; }
+.entrada {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--color-ink-primary);
+  font-family: var(--font-body);
+}
+.entrada :is(h1, h2, p), .invitacion :is(h2, p) { margin: 0; }
+.entrada-marco {
+  width: min(100%, 27.5rem);
+  margin-inline: auto;
+  padding: max(var(--space-5), env(safe-area-inset-top)) max(var(--space-5), env(safe-area-inset-right)) max(var(--space-6), env(safe-area-inset-bottom)) max(var(--space-5), env(safe-area-inset-left));
+  display: grid;
+  align-content: start;
+  gap: var(--space-6);
+}
+
+/* ---- La cara: marca o invitación ---- */
+.entrada-cara { display: grid; gap: var(--space-5); }
+.entrada-marca { display: flex; align-items: center; justify-content: center; gap: var(--space-2); font: 650 var(--text-section)/1 var(--font-display); letter-spacing: -.02em; }
+.entrada-marca .ft-mark { width: var(--space-7); height: var(--space-7); }
+.entrada-reparto {
+  display: block;
+  /* De borde a borde de la pantalla, no de la columna. */
+  width: 100vw;
+  height: clamp(5.5rem, 21dvh, 12rem);
+  margin-inline: calc(50% - 50vw);
+}
+.entrada-lema { display: none; }
+.entrada-invitacion { display: grid; justify-items: center; gap: var(--space-2); text-align: center; }
+.entrada-invitacion h1 { font: 650 var(--text-title)/1.15 var(--font-display); letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.entrada-invitacion p { color: var(--color-ink-muted); font: 400 var(--text-note)/1.45 var(--font-body); text-wrap: pretty; }
+
+/* Dos personas y su casa. */
+.entrada-union { position: relative; width: 15rem; height: 7rem; margin-bottom: var(--space-1); }
+.entrada-union > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.entrada-union > svg path { fill: none; stroke-width: 10; }
+.entrada-union > svg .entrada-union-suya { stroke: var(--entrada-suya); }
+.entrada-union > svg .entrada-union-tuya { stroke: var(--entrada-tuya); }
+.entrada-union > span { position: absolute; display: grid; place-items: center; }
+.entrada-union > span:not(.entrada-union-casa) { top: 0; width: 3.5rem; height: 3.5rem; border-radius: 50%; color: white; font: 650 var(--text-section)/1 var(--font-display); }
+.entrada-union > span.entrada-union-suya { left: 0; background: color-mix(in srgb, black var(--entrada-hondo), var(--entrada-suya)); }
+.entrada-union > span.entrada-union-tuya { right: 0; background: color-mix(in srgb, black calc(var(--entrada-hondo) + 14%), var(--entrada-tuya)); }
+.entrada-union > .entrada-union-casa { left: calc(50% - 1.75rem); bottom: 0; width: 3.5rem; height: 3.5rem; border-radius: var(--radius-card); background: var(--color-ink-primary); color: var(--color-surface-canvas); }
+
+/* ---- El formulario ---- */
+.entrada-panel { display: grid; align-content: start; gap: var(--space-5); min-width: 0; }
+.entrada-titulo { display: grid; gap: var(--space-2); animation: entrada-aparece var(--motion-base) var(--ease-out); }
+.entrada-titulo :is(h1, h2) { font: 650 var(--text-title)/1.15 var(--font-display); letter-spacing: -.02em; }
+.con-invitacion .entrada-titulo h2 { font-size: var(--text-section); }
+.entrada-titulo p { color: var(--color-ink-muted); font: 400 var(--text-note)/1.45 var(--font-body); text-wrap: pretty; }
+.entrada-titulo strong { color: var(--color-ink-primary); font-weight: 600; overflow-wrap: anywhere; }
+@keyframes entrada-aparece { from { opacity: 0; transform: translateY(var(--space-1)); } }
+
+.entrada .entrada-form { display: grid; gap: var(--space-4); margin: 0; }
+.entrada-form .field { display: grid; gap: var(--space-2); }
+.entrada-form :is(.field > span:first-child, .field > label, .entrada-codigo > span:first-child) { color: var(--color-ink-primary); font: 600 var(--text-foot)/1.2 var(--font-body); }
+/* 16 px como mínimo: por debajo, el iPhone acerca la página al escribir. */
+.entrada-form .field input { width: 100%; min-height: 3.125rem; padding: 0 var(--space-4); font-size: max(1rem, var(--text-body)); }
+.entrada-clave > span { position: relative; display: block; }
+.entrada-form .entrada-clave input { padding-right: 3.25rem; }
+.entrada-clave button { position: absolute; inset: 0 0 0 auto; width: 3.125rem; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); cursor: pointer; }
+
+.entrada-recordar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); cursor: pointer; }
+.entrada-recordar > span { display: grid; gap: var(--space-1); }
+.entrada-recordar strong { color: var(--color-ink-primary); font: 600 var(--text-note)/1.2 var(--font-body); }
+.entrada-recordar small { color: var(--color-ink-muted); font: 400 var(--text-foot)/1.3 var(--font-body); }
+.entrada-recordar .toggle { width: var(--switch-width); min-width: var(--switch-width); height: var(--switch-height); min-height: var(--switch-height); }
+
+.entrada .entrada-enviar { width: 100%; min-height: 3.125rem; justify-content: center; font-size: var(--text-body); }
+.entrada .form-error { margin: 0; }
+.entrada-aviso { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-data-income) 12%, transparent); font: 500 var(--text-note)/1.4 var(--font-body); }
+.entrada-aviso svg { color: var(--color-data-income); }
+
+/* Las demás acciones: todas iguales, en una fila que se apila si no caben. */
+.entrada-otras { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-2); }
+.entrada-otras .es-ancho { grid-column: 1 / -1; }
+:root:is([data-material], :not([data-material])) :is(.entrada-otras, .invitacion-acciones, .invitaciones) .button-secondary {
+  min-height: var(--kit-touch-target);
+  justify-content: center;
+  padding-inline: var(--space-2);
+  border-color: transparent;
+  background: var(--entrada-tono);
+  font: 550 var(--text-note)/1.2 var(--font-body);
+  white-space: nowrap;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:is([data-material], :not([data-material])) :is(.entrada-otras, .invitacion-acciones, .invitaciones) .button-secondary:not(:disabled):hover { background: var(--entrada-tono-alto); }
+}
+.entrada-ayuda { color: var(--color-ink-muted); font: 400 var(--text-foot)/1.45 var(--font-body); text-wrap: pretty; }
+
+/* Seis casillas dibujadas sobre un campo de verdad. */
+.entrada-codigo { display: grid; gap: var(--space-2); }
+.entrada-casillas { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); }
+.entrada-casillas > span { display: grid; place-items: center; height: 3.5rem; border-radius: var(--radius-control); background: var(--field-bg, var(--color-surface-paper)); box-shadow: var(--field-ring, inset 0 0 0 1px var(--color-line-strong)); color: var(--color-ink-primary); font: 600 var(--text-title)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.entrada-casillas > .es-actual { box-shadow: inset 0 0 0 2px var(--color-ink-primary); }
+:root:is([data-material], :not([data-material])) .entrada .entrada-casillas input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; outline: 0; color: transparent; caret-color: transparent; font-size: 1rem; opacity: 0; }
+
+/* Los pasos para ponerla en el iPhone. */
+.entrada-instalar { display: grid; gap: var(--space-5); }
+.entrada-instalar ol { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.entrada-instalar li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+.entrada-paso { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--radius-control); background: var(--entrada-tono); }
+.entrada-instalar li p { font: 400 var(--text-body)/1.3 var(--font-body); }
+.entrada-instalar b { font-weight: 600; }
+.entrada-instalar small { display: block; margin-top: var(--space-1); color: var(--color-ink-muted); font: 400 var(--text-foot)/1.4 var(--font-body); overflow-wrap: anywhere; }
+
+/* Pantallas bajas (un iPhone SE, o el teléfono echado): sin dibujo. */
+@media (max-height: 40rem) and (max-width: 59.99rem) {
+  .entrada-reparto { display: none; }
+}
+@media (max-height: 40rem) {
+  .invitacion .entrada-union { display: none; }
+}
+@media (max-height: 30rem) {
+  .entrada .entrada-union { display: none; }
+}
+
+/* ---- Tableta en vertical: la misma columna, centrada ---- */
+@media (min-width: 40rem) and (max-width: 59.99rem) and (min-height: 50rem) {
+  .entrada-marco { align-content: center; }
+}
+
+/* ---- Escritorio: una tarjeta con dos caras ---- */
+@media (min-width: 60rem) {
+  .entrada { place-items: center; padding: var(--space-6); }
+  .entrada-marco {
+    width: min(100%, 60rem);
+    min-height: 38.5rem;
+    padding: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: stretch;
+    gap: 0;
+    overflow: hidden;
+    border-radius: var(--radius-hero);
+    background: var(--color-surface-paper);
+    box-shadow: var(--contenido-anillo, 0 0 0 1px var(--color-line-subtle)), var(--shadow-medium);
+  }
+  .entrada-cara { grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-6); padding: var(--space-8); background: var(--entrada-tono); }
+  .entrada-marca { justify-content: start; }
+  .entrada-reparto { width: calc(100% + 2 * var(--space-8)); height: 100%; margin-inline: calc(-1 * var(--space-8)); }
+  .entrada-lema { display: block; max-width: 22ch; font: 650 var(--text-title)/1.2 var(--font-display); letter-spacing: -.02em; text-wrap: balance; }
+  .entrada-invitacion { grid-row: 2 / -1; align-content: center; padding-bottom: var(--space-8); }
+  .entrada-invitacion h1 { font-size: var(--text-display); }
+  .entrada-invitacion p { max-width: 42ch; }
+  .entrada-union { margin-bottom: var(--space-5); scale: 1.15; }
+  .entrada-panel { align-content: center; padding: var(--space-8); }
+  /* Blanco sobre blanco no se lee como un campo: aquí van en pozo. */
+  :root[data-material]:not([data-theme="dark"]) .entrada-panel { --field-bg: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); --field-bg-focus: var(--color-surface-raised); }
+  .con-invitacion .entrada-titulo h2 { font-size: var(--text-title); }
+}
+
+/* ---- La pregunta con la sesión abierta ---- */
+:root:is([data-material], :not([data-material])) .dialog-backdrop > .avatar-dialog.invitacion { background: var(--contenido, var(--color-surface-paper)); }
+.invitacion:focus { outline: none; }
+.invitacion-cuerpo { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-7) var(--space-6) var(--space-5); overflow-y: auto; text-align: center; }
+.invitacion h2 { font: 650 var(--text-title)/1.15 var(--font-display); letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.invitacion-cuenta { color: var(--color-ink-muted); font: 400 var(--text-note)/1.45 var(--font-body); }
+.invitacion-cuenta strong { color: var(--color-ink-primary); font-weight: 600; overflow-wrap: anywhere; }
+.invitacion ul { justify-self: stretch; display: grid; gap: var(--space-3); margin: var(--space-4) 0 0; padding: var(--space-4); border-radius: var(--radius-card); background: var(--entrada-tono); list-style: none; text-align: start; }
+.invitacion li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); font: 400 var(--text-note)/1.35 var(--font-body); }
+.invitacion li svg { color: var(--color-ink-muted); }
+.invitacion-acciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); padding: 0 var(--space-6) max(var(--space-6), env(safe-area-inset-bottom)); }
+:root:is([data-material], :not([data-material])) .invitacion-acciones button { min-height: 3rem; justify-content: center; font-size: var(--text-body); }
+
+/* ---- Ajustes › Cuenta: las que siguen esperando ---- */
+.invitaciones ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.invitaciones li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.invitaciones-casa { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--radius-control); background: var(--color-ink-primary); color: var(--color-surface-canvas); }
+.invitaciones li p { display: grid; gap: var(--space-1); margin: 0; }
+.invitaciones strong { font: 600 var(--text-body)/1.2 var(--font-body); color: var(--color-ink-primary); }
+.invitaciones small { color: var(--color-ink-muted); font: 400 var(--text-foot)/1.35 var(--font-body); overflow-wrap: anywhere; }
+:root:is([data-material], :not([data-material])) .invitaciones .button-secondary { padding-inline: var(--space-4); }
+@media (max-width: 30rem) {
+  .invitaciones li .button-secondary { grid-column: 1 / -1; }
+}
