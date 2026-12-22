@@ -15,7 +15,7 @@ import type { DisplayCategory } from "../../state/display";
 import type { CapturaDelAtajo } from "../../data/captures";
 import { T0, account, card, emptyDoc, expense } from "../../data/__tests__/helpers";
 
-/* «Llegó del iPhone» (ADR-0012): lo que la persona ve antes de anotar. */
+/* «Por anotar» (ADR-0012): lo que la persona ve antes de anotar. */
 const cat = (id: string, name: string, emoji: string) => ({ id, name, emoji, colorRole: "other", iconKey: "other", updatedAt: T0 } as Category);
 const doc = emptyDoc({
   accounts: [{ ...account("bcp"), name: "BCP Ahorros" }],
@@ -37,14 +37,14 @@ const pintar = (items: CapturaDelAtajo[], d = doc, abiertas = false) =>
   renderToStaticMarkup(<DesdeAtajos doc={d} categories={categories} estado={{ items, ocupados: new Set() }} abiertas={abiertas} />);
 const abiertas = (items: CapturaDelAtajo[], d = doc) => pintar(items, d, true);
 
-describe("Llegó del iPhone", () => {
+describe("Por anotar", () => {
   it("sin nada en el buzón no dibuja nada", () => {
     expect(pintar([])).toBe("");
   });
 
   it("muestra el comercio, el monto, la tarjeta de Wallet y lo propuesto", () => {
     const html = pintar([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })]);
-    expect(html).toMatch(/Llegó del iPhone <span class="por-resolver-count"[^>]*>1<\/span>/);
+    expect(html).toMatch(/Por anotar <span class="por-resolver-count"[^>]*>1<\/span>/);
     // El monto se corrige al abrir la fila, en su propio renglón.
     expect(abiertas([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toContain('aria-label="Monto de Tambo Larco"');
     expect(html).not.toContain("<input");
@@ -341,7 +341,7 @@ describe("tras cambiar la contraseña o cerrar las otras sesiones", () => {
 describe("desde el perfil de la casa", () => {
   it("avisa en una fila que hay gastos del iPhone esperando en el perfil personal", () => {
     const html = renderToStaticMarkup(<PorResolver doc={emptyDoc()} onNavigate={() => {}} atajosEnOtroPerfil={{ cantidad: 3, onIr: () => {} }} />);
-    expect(html).toContain("Gastos del iPhone");
+    expect(html).toContain("Por anotar");
     expect(html).toContain("Esperan en tu perfil personal");
     expect(html).toContain("<b>3</b>");
     expect(html).not.toMatch(/type="checkbox"|text-button|button-danger/);
