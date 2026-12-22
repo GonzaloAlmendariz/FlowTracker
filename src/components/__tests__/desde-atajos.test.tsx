@@ -6,7 +6,8 @@ vi.mock("../TaskPrimitives", async (original) => ({ ...(await original<typeof im
 import { renderToStaticMarkup } from "react-dom/server";
 import { DesdeAtajos } from "../DesdeAtajos";
 import { PorResolver } from "../PorResolver";
-import { AtajosSettings } from "../../account/AtajosSettings";
+import { AtajosSettings, cuandoLlego } from "../../account/AtajosSettings";
+import { AccionesDelEnlace } from "../../account/EnlaceDelIphone";
 import { EnlaceDeAtajosVivo } from "../../account/EnlaceDeAtajosVivo";
 import { enlacePorRevisar, enlaceRevisado, pedirRevisarEnlace } from "../../account/enlaceVivo";
 import type { Category } from "../../data/model";
@@ -165,13 +166,13 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     // El enlace largo no se muestra: sólo si el teléfono no deja copiarlo solo.
     expect(html).not.toContain("https://flowtracker.example/api/sync/v1/capture/fta_prueba");
     expect(html).toContain("En tu pantalla de inicio");
-    expect(html).toContain("<dt>Estado</dt><dd>Activo, sin gastos todavía</dd>");
+    expect(html).toContain('role="status">Sin gastos aún</span>');
     // Sin enlaces de iCloud configurados, lo dice en palabras simples y sin mandar a la Mac.
     // Sin enlaces de iCloud, lo que sí se puede hacer hoy, sin prometer nada.
     expect(html).toContain("Pide el atajo a quien configura tu FlowTracker.");
     expect(html).not.toMatch(/pronto/i);
     // Lo técnico queda plegado en «Más opciones».
-    expect(html).toMatch(/<details class="personal-sync-advanced atajos-guia"><summary>.*Más opciones<\/summary>/);
+    expect(html).toMatch(/<details class="atajos-pliegue"><summary>Más opciones/);
     // Las piezas de Ajustes › Cuenta: ni pasos con marcas ni botones con forma de enlace.
     expect(html).not.toMatch(/text-button|type="checkbox"|<ol/);
   });
@@ -184,7 +185,7 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     expect(principal).toContain("Agregar &quot;Gasto rápido&quot;");
     expect(principal).not.toContain("Comprobante");
     expect(principal).not.toContain("Automatización");
-    expect(html).toMatch(/<summary>.*Más formas de anotar<\/summary><div><div class="setting-row">.*Comprobante de Yape o Plin/);
+    expect(html).toMatch(/<summary>Más formas de anotar.*?<\/summary><div><div class="setting-row">.*Comprobante de Yape o Plin/);
     // Sin párrafos seguidos: ninguna nota larga en el camino principal.
     expect(principal).not.toContain('class="account-note"');
   });
@@ -202,21 +203,41 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
 
   it("el total del mes empieza apagado y dice quién más puede verlo", () => {
     const apagado = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null, total: false }, clave: "fta_prueba" });
-    expect(apagado).toContain("Total del mes en el aviso");
+    expect(apagado).toContain("Total del mes</strong>");
+    // El ejemplo muestra lo que cambia: con el total apagado no lo dice.
+    expect(apagado).not.toContain("Este mes llevas");
     expect(apagado).toContain('role="switch" aria-checked="false"');
     expect(apagado).toContain("Cualquiera que tenga tu enlace también podrá ver ese total.");
     // Fuera del camino principal.
     expect(apagado.indexOf("Total del mes")).toBeGreaterThan(apagado.indexOf("Más opciones"));
     const encendido = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null, total: true }, clave: "fta_prueba" });
     expect(encendido).toContain('role="switch" aria-checked="true"');
+    expect(encendido).toContain("Este mes llevas S/\u00a0640.00.");
   });
 
   it("en otro aparato no muestra el enlace y explica cómo conseguir uno", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada } });
     expect(html).not.toContain("fta_");
     expect(html).toContain("Se copia solo en el aparato donde lo activaste");
-    expect(html).toContain("<dt>Estado</dt><dd>Funcionando</dd>");
+    expect(html).toContain('role="status">Funcionando</span>');
     expect(html).toContain("<dt>Último gasto</dt>");
+  });
+
+  it("ya funcionando, arriba queda el último gasto y configurar se pliega", () => {
+    const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada }, clave: "fta_prueba" });
+    const principal = html.slice(0, html.indexOf("<details"));
+    expect(principal).toContain("<dt>Último gasto</dt>");
+    expect(principal).not.toContain("setting-row");
+    // Un solo aviso de estado y ningún botón principal compitiendo.
+    expect(html).not.toContain("button-primary");
+    expect(html).toContain("<summary>Configurar otro iPhone");
+  });
+
+  it("cuándo llegó se dice como se diría: hoy, ayer o la fecha", () => {
+    const ahora = new Date(2026, 11, 22, 18, 0).getTime();
+    expect(cuandoLlego(new Date(2026, 11, 22, 10, 41).getTime(), ahora)).toMatch(/^Hoy, 10:41/);
+    expect(cuandoLlego(new Date(2026, 11, 21, 23, 5).getTime(), ahora)).toMatch(/^Ayer, 11:05/);
+    expect(cuandoLlego(new Date(2026, 11, 3, 9, 0).getTime(), ahora)).toMatch(/^3 de diciembre, 9:00/);
   });
 
   it("sin conexión lo dice y ofrece intentar de nuevo, en vez de dejar Activar apagado", () => {
@@ -247,16 +268,28 @@ describe("tras cambiar la contraseña o cerrar las otras sesiones", () => {
 
   it("Ajustes pregunta qué hacer con el enlace, y los botones salen una sola vez", () => conRevision("clave", () => {
     const html = renderToStaticMarkup(<AtajosSettings inicial={activo} />);
-    expect(html).toContain("<strong>Tu enlace sigue activo</strong>");
-    expect(html).toContain("Cambiaste tu contraseña, pero el enlace de los atajos funciona aparte.");
+    expect(html).toContain("Tu enlace sigue activo</strong>");
+    expect(html).toContain("Cambiaste tu contraseña, pero este enlace funciona aparte.");
     expect(html).toContain("Dejarlo como está</button>");
-    for (const boton of ["Crear un enlace nuevo</button>", "Apagar</button>"]) expect(veces(html, boton)).toBe(1);
+    for (const boton of ["Crear un enlace nuevo</strong>", "Apagar los atajos</strong>"]) expect(veces(html, boton)).toBe(1);
     expect(html).not.toMatch(/type="checkbox"|text-button|button-danger/);
     enlaceRevisado();
     const despues = renderToStaticMarkup(<AtajosSettings inicial={activo} />);
     expect(despues).not.toContain("Tu enlace sigue activo");
-    expect(veces(despues, "Apagar</button>")).toBe(1);
+    expect(veces(despues, "Apagar los atajos</strong>")).toBe(1);
   }));
+
+  it("al confirmar dice qué pasa, con Cancelar y un solo botón principal", () => {
+    const nada = async () => {};
+    for (const [accion, pregunta, boton] of [["nuevo", "¿Crear un enlace nuevo?", "Crear enlace"], ["apagar", "¿Apagar los atajos?", "Apagar"]] as const) {
+      const html = renderToStaticMarkup(<AccionesDelEnlace inicial={accion} ocupado={false} onNuevo={nada} onApagar={nada} />);
+      expect(html).toContain(pregunta);
+      expect(html).toContain(`>${boton}</button>`);
+      expect(html).toContain("Cancelar</button>");
+      expect(veces(html, "button-primary")).toBe(1);
+      expect(html).not.toContain("enlace-accion\"");
+    }
+  });
 
   it("con los atajos apagados no pregunta nada", () => conRevision("clave", () => {
     expect(renderToStaticMarkup(<AtajosSettings inicial={{ estado: { active: false } }} />)).not.toContain("sigue activo");
@@ -265,7 +298,7 @@ describe("tras cambiar la contraseña o cerrar las otras sesiones", () => {
 
   it("Inicio también lo dice, con el motivo", () => conRevision("sesiones", () => {
     const html = renderToStaticMarkup(<EnlaceDeAtajosVivo inicial onRevisar={() => {}} />);
-    expect(html).toContain("<strong>El enlace de tus atajos sigue activo</strong> Cerraste las otras sesiones,");
+    expect(html).toContain("<strong>Tus atajos siguen activos</strong> Cerraste las otras sesiones,");
     expect(html).toContain("Dejarlo así</button>");
     expect(html).toContain("Revisar</button>");
   }));
