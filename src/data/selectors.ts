@@ -24,6 +24,7 @@ import type {
   ProfileDocument,
   RecurringRule,
   SavingsGoal,
+  Category,
   CategoryRule,
   Asset,
   TransferMovement
@@ -4860,6 +4861,11 @@ export const monthlyExpenseActivity = (
   });
 };
 
+/** El límite que vale para una categoría en un ciclo. Cero es sin límite. Uno
+ *  puesto para el ciclo que viene (`budgetNext`) no toca al que corre. */
+export const categoryLimitOn = (category: Pick<Category, "budgetMinor" | "budgetNext">, monthKey: string): Minor =>
+  (category.budgetNext && monthKey >= category.budgetNext.fromCycle ? category.budgetNext.amountMinor : category.budgetMinor) ?? 0;
+
 export interface BudgetLine {
   id: string;
   usedMinor: Minor;
@@ -4870,8 +4876,8 @@ export interface BudgetLine {
 export const budgetPulse = (doc: ProfileDocument, monthKey: string, currency = "PEN"): BudgetLine[] => {
   const used = new Map(byCategory(doc, monthKey).filter((slice) => slice.currency === currency).map((s) => [s.categoryId, s.amountMinor]));
   return doc.categories
-    .filter((c) => isLive(c) && (c.budgetMinor ?? 0) > 0)
-    .map((c) => budgetLine(c.id, used.get(c.id) ?? 0, c.budgetMinor ?? 0));
+    .filter((c) => isLive(c) && categoryLimitOn(c, monthKey) > 0)
+    .map((c) => budgetLine(c.id, used.get(c.id) ?? 0, categoryLimitOn(c, monthKey)));
 };
 export const budgetPulseByGroup = (doc: ProfileDocument, monthKey: string, currency = "PEN"): BudgetLine[] => {
   const used = new Map(byGroup(doc, monthKey).filter((slice) => slice.currency === currency).map((s) => [s.groupId, s.amountMinor]));
@@ -5348,6 +5354,27 @@ export interface KnownCashForecast {
  *  plata por llegar. Pasado eso, lo honesto es no prometerla. */
 const LATE_INCOME_DAYS = 7;
 
+/** Los pagos que ya tiene una tarjeta: el estado cerrado que todavía no vence y
+ *  el abierto, con los consumos anotados hasta hoy. De una compra en cuotas
+ *  entra sólo la que trae cada estado. Lo vencido va aparte
+ *  (`overdueStatement`). Una sola cuenta para la proyección y lo disponible. */
+export interface CardPaymentAhead { date: string; amountMinor: Minor; open: boolean }
+export const cardPaymentsAhead = (doc: ProfileDocument, card: CreditCard, fromDate: string, currency: string): CardPaymentAhead[] => {
+  const firstDue = nextDueDate(doc, card.id, fromDate);
+  if (!firstDue) return [];
+  const openClose = compareISO(cardCloseOf(card, fromDate), fromDate) > 0
+    ? cardCloseOf(card, fromDate)
+    : cardCloseOf(card, addDays(fromDate, 1));
+  const openDue = cardDueForClose(card, openClose);
+  const openMinor = nextStatementAccruing(doc, card.id, fromDate, currency);
+  // Lo cerrado que todavía no vence: el estado cerrado menos lo que ya está vencido.
+  const closedRest = Math.max(0, currentStatementBalance(doc, card.id, fromDate, currency) - (overdueStatement(doc, card.id, fromDate, currency)?.amountMinor ?? 0));
+  const payments = openDue === firstDue
+    ? [{ date: firstDue, amountMinor: closedRest + openMinor, open: closedRest === 0 }]
+    : [{ date: firstDue, amountMinor: closedRest, open: false }, { date: openDue, amountMinor: openMinor, open: true }];
+  return payments.filter((payment) => payment.amountMinor > 0);
+};
+
 export const knownCashForecast = (
   doc: ProfileDocument,
   fromDate = todayISO(),
@@ -5369,18 +5396,7 @@ export const knownCashForecast = (
    * abierto: sólo con lo ya cerrado, ese pago salía en cero. Lo abierto lleva
    * sólo los consumos registrados hasta hoy, y así lo dice. */
   for (const card of doc.creditCards.filter(isLive)) {
-    const firstDue = nextDueDate(doc, card.id, fromDate);
-    if (!firstDue) continue;
-    const openClose = compareISO(cardCloseOf(card, fromDate), fromDate) > 0
-      ? cardCloseOf(card, fromDate)
-      : cardCloseOf(card, addDays(fromDate, 1));
-    const openDue = cardDueForClose(card, openClose);
-    const closedMinor = currentStatementBalance(doc, card.id, fromDate, currency);
-    const openMinor = nextStatementAccruing(doc, card.id, fromDate, currency);
-    const push = (date: string, amountMinor: Minor, open: boolean) => {
-      if (amountMinor <= 0 || compareISO(date, fromDate) < 0 || compareISO(date, toDate) > 0) return;
-      events.push({ id: `card:${card.id}:${date}:${currency}`, date, label: open ? `Pago ${card.name} (consumos hasta hoy)` : `Pago ${card.name}`, amountMinor, kind: "cardDue" });
-    };
+    if (!nextDueDate(doc, card.id, fromDate)) continue;
     /* El estado ya cerrado cuyo vencimiento PASÓ sin pagarse se debe hoy: es
        atrasado, igual que un fijo atrasado. Antes viajaba al próximo
        vencimiento y la proyección lo daba por pagable el mes siguiente (D11). */
@@ -5388,12 +5404,9 @@ export const knownCashForecast = (
     if (vencido) {
       events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: vencido.dueOn, lastDueOn: vencido.lastDueOn, overdueCount: vencido.statements, debt: "card", overdue: true, ...(vencido.partlyPaid ? { partlyPaid: true } : {}), label: `Pago ${card.name} (vencido)`, amountMinor: vencido.amountMinor, kind: "cardDue" });
     }
-    // Lo cerrado que todavía no vence: el estado cerrado menos lo que ya está vencido.
-    const closedRest = Math.max(0, closedMinor - (vencido?.amountMinor ?? 0));
-    if (openDue === firstDue) push(firstDue, closedRest + openMinor, closedRest === 0);
-    else {
-      push(firstDue, closedRest, false);
-      push(openDue, openMinor, true);
+    for (const { date, amountMinor, open } of cardPaymentsAhead(doc, card, fromDate, currency)) {
+      if (compareISO(date, fromDate) < 0 || compareISO(date, toDate) > 0) continue;
+      events.push({ id: `card:${card.id}:${date}:${currency}`, date, label: open ? `Pago ${card.name} (consumos hasta hoy)` : `Pago ${card.name}`, amountMinor, kind: "cardDue" });
     }
   }
 

@@ -30,7 +30,7 @@ type Role = Parameters<typeof colorVar>[0];
 const SPARE_ROLES: Role[] = ["transport", "food", "education", "housing", "leisure", "services", "health"];
 /* Ingreso y ahorro comparten verde en la paleta de datos. */
 const toneOf = (role: string) => (role === "savings" ? "income" : role);
-export const accountColors = (rows: readonly Pick<CashNowAccount, "id" | "colorRole">[]): Map<string, string> => {
+export const accountColors = (rows: readonly { id: string; colorRole: string }[]): Map<string, string> => {
   const out = new Map<string, string>();
   const used = new Set<string>();
   const repeated: string[] = [];

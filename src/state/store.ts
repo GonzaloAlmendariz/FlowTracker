@@ -2908,7 +2908,9 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const t = now();
     if (category.id && doc.categories.some((c) => c.id === category.id)) {
-      return this.commit({ ...doc, categories: doc.categories.map((c) => (c.id === category.id ? { ...c, ...category, name: category.name.trim(), updatedAt: t } : c)) });
+      // Un monto nuevo manda sobre el que esperaba al ciclo siguiente.
+      const next = "budgetMinor" in category && !("budgetNext" in category) ? { budgetNext: undefined } : {};
+      return this.commit({ ...doc, categories: doc.categories.map((c) => (c.id === category.id ? { ...c, ...next, ...category, name: category.name.trim(), updatedAt: t } : c)) });
     }
     const created: Category = {
       id: category.id ?? uid("cat"),

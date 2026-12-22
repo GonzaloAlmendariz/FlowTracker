@@ -20,7 +20,7 @@ const transferMv = z.looseObject({ kind: z.literal("transfer"), id, amountMinor:
 export const movementSchema = z.discriminatedUnion("kind", [incomeMv, expenseMv, transferMv]);
 
 const incomeSource = z.looseObject({ id, name: z.string().min(1), parentId: id.optional(), updatedAt: z.number() });
-const category = z.looseObject({ id, name: z.string().min(1), groupId: id.optional(), budgetMinor: minor.nonnegative().optional(), updatedAt: z.number() });
+const category = z.looseObject({ id, name: z.string().min(1), groupId: id.optional(), budgetMinor: minor.nonnegative().optional(), budgetNext: z.looseObject({ fromCycle: z.string().regex(/^\d{4}-\d{2}$/), amountMinor: minor.nonnegative() }).optional(), budgetAlert: z.boolean().optional(), updatedAt: z.number() });
 const categoryGroup = z.looseObject({ id, name: z.string().min(1), budgetMinor: minor.nonnegative().optional(), updatedAt: z.number() });
 const preferences = z.looseObject({
   startDayOfMonth: z.number().int().min(1).max(31).optional(),

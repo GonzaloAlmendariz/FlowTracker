@@ -44,6 +44,8 @@ import { CashNowCard, RecentMovesPanel } from "./CashNow";
 import { FirstActions, FirstSteps, useFirstStepsStage } from "./FirstSteps";
 import { startingSteps } from "../data/firstSteps";
 import type { DisplayTx } from "../state/display";
+import type { CapturaDelAtajo } from "../data/captures";
+import { TopSpendingPanel } from "./SpendLimits";
 
 const BASE = "PEN";
 
@@ -152,7 +154,7 @@ export function ScopeChips({ options, value, onChange }: { options: ScopeOption[
 
 // ---- el resumen ------------------------------------------------------------------
 
-export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups, renderTask, resolver, transactions, onEdit, onDelete, onNotify }: {
+export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups, renderTask, resolver, transactions, onEdit, onDelete, onNotify, spendDoc, captures }: {
   doc: ProfileDocument;
   monthKey: string;
   categories: DisplayCategory[];
@@ -174,6 +176,10 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   onEdit?: (transaction: DisplayTx) => void;
   onDelete?: (id: string) => boolean;
   onNotify?: (message: string) => void;
+  /** El libro ya en una sola moneda, para «Mayores gastos». */
+  spendDoc?: ProfileDocument;
+  /** Lo que espera en el buzón del iPhone. */
+  captures?: readonly CapturaDelAtajo[];
 }) {
   const today = todayISO();
   const [key, setKey] = useState("all");
@@ -311,25 +317,30 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
       </>
     );
   } else {
+    // Sólo en un libro personal: la casa tiene su propio presupuesto.
+    const spending = outlookEvents && !blank ? <TopSpendingPanel doc={doc} readDoc={spendDoc} currency={BASE} today={today} captures={captures} onNotify={onNotify} /> : null;
     body = (
       <>
         {/* Inicio sin subpestañas (Gonzalo, 2026-12-12, investigación de
             distribución): primero lo gastable hasta el sueldo, luego lo que
             pide una acción hoy, y el tablero del ciclo debajo. El patrimonio y
             «ingresos frente a gastos» viven en Análisis. */}
-        {/* Primero cuánto tienes hoy y qué se movió último (Gonzalo,
-            2026-12-13, opción A): la proyección responde otra pregunta. */}
+        {/* Primero de cuánto se dispone y qué se lleva más dinero (Gonzalo,
+            2026-12-22, maqueta aprobada); después las cuentas de hoy y lo
+            último que se movió. */}
+        {projectable && cycleView
+          ? <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
+            cuotas={{
+              cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
+              freeMonthlyMinor: outlook?.salaryCycle?.freeMinor
+            }}>{spending}</PersonalCycleTop>
+          : spending}
         {firstSteps
           ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
           : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />}
         {starting && blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
         {!blank && transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
           onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />}
-        {projectable && cycleView && <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
-          cuotas={{
-            cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
-            freeMonthlyMinor: outlook?.salaryCycle?.freeMinor
-          }} />}
         {starting && !blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
         {!starting && savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}
         {resolver}

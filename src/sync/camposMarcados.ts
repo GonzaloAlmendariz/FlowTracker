@@ -24,10 +24,12 @@ export const TODO = "*";
 const DINERO = ["amountMinor", "amountToMinor", "splits", "from", "to"];
 const MEDIO = ["paymentMethod", "accountId", "cardId", "cardCurrency", "installments", "paymentMedium", "instrumentId"];
 const SALDO = ["openingBalanceMinor", "openingAsOf", "checkpoints", "currency"];
+const LIMITE = ["budgetMinor", "budgetNext"];
 const grupos = new Map<string, string>([
   ...DINERO.map((campo) => [campo, "amountMinor"] as const),
   ...MEDIO.map((campo) => [campo, "paymentMethod"] as const),
-  ...SALDO.map((campo) => [campo, "openingBalanceMinor"] as const)
+  ...SALDO.map((campo) => [campo, "openingBalanceMinor"] as const),
+  ...LIMITE.map((campo) => [campo, "budgetMinor"] as const)
 ]);
 const grupoDe = (campo: string): string => grupos.get(campo) ?? campo;
 

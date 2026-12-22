@@ -1,0 +1,285 @@
+/* Mayores gastos, límite de una categoría y «Después de este gasto»
+ * (Gonzalo, 2026-12-22, maqueta aprobada).
+ *
+ * Tres momentos de la misma pregunta: en Inicio, qué se está llevando más; en
+ * la hoja del límite, cuánto se quiere gastar en eso por ciclo; y al registrar,
+ * qué queda si se compra. La app no propone un monto: enseña los de la propia
+ * persona. Los colores son los de cada categoría; el rojo es sólo lo pasado. */
+import { useId, useMemo, useState, type CSSProperties } from "react";
+import type { afterExpense } from "../data/afterExpense";
+import { FIGURES } from "../data/figures";
+import { categoryHistory, currentCycleKey, limitPatch, nextCycleKey, topSpending, type SpendingRow } from "../data/limits";
+import { proponerGasto, type CapturaDelAtajo } from "../data/captures";
+import { dayMonthLabel, monthLabelShort, monthName } from "../data/format";
+import { financialMonthRange, todayISO } from "../data/dates";
+import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
+import type { ProfileDocument } from "../data/model";
+import { categoryLimitOn } from "../data/selectors";
+import { pagosRecordados } from "../account/buzon";
+import { store } from "../state/useStore";
+import { colorVar } from "../visual-kit/categoryVisual";
+import { accountColors } from "./CashNow";
+import { FieldError } from "./FormFeedback";
+import { DomainPanel, PanelHeading, SwitchRow } from "./ProductPrimitives";
+import { RollingMoney } from "./RollingMoney";
+import { DetailSheet } from "./TaskPrimitives";
+
+const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
+const STEP_MINOR = 1000;
+
+/** «S/ 245.00 más que al 18 nov.» */
+export const againstPrevious = (amountMinor: number, previousMinor: number, until: string, currency: string): string => {
+  const delta = amountMinor - previousMinor;
+  return delta === 0 ? `Igual que al ${dayMonthLabel(until)}` : `${formatMoney(Math.abs(delta), currency)} ${delta > 0 ? "más" : "menos"} que al ${dayMonthLabel(until)}`;
+};
+
+/** Lo que dice la fila sobre su límite. */
+export const limitNote = (row: Pick<SpendingRow, "limitMinor" | "usedMinor">, currency: string): { text: string; over: boolean } => {
+  if (row.limitMinor <= 0) return { text: "Sin límite", over: false };
+  const left = row.limitMinor - row.usedMinor;
+  return left < 0
+    ? { text: `Límite pasado por ${formatMoney(-left, currency)}`, over: true }
+    : { text: `Quedan ${formatMoney(left, currency)} de ${formatMoney(row.limitMinor, currency).replace(/^\D+/, "")}`, over: false };
+};
+
+export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today = todayISO(), captures = [], onNotify }: {
+  /** El libro, para guardar el límite. */
+  doc: ProfileDocument;
+  /** El mismo libro ya en una sola moneda, para leer lo gastado. */
+  readDoc?: ProfileDocument;
+  currency?: string;
+  today?: string;
+  /** Lo que dejaron los atajos del iPhone y aún no se anota. */
+  captures?: readonly CapturaDelAtajo[];
+  onNotify?: (message: string) => void;
+}) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const top = useMemo(() => topSpending(readDoc, currency, today), [readDoc, currency, today]);
+  /* Dos categorías pueden guardar el mismo color: en la barra se confundirían. */
+  const colors = useMemo(() => accountColors(top.rows), [top]);
+  if (top.rows.length === 0) return null;
+  const m = (minor: number) => formatMoney(minor, currency);
+  const color = (row: SpendingRow) => colors.get(row.id) ?? "var(--color-data-other)";
+  const largest = top.rows[0].amountMinor;
+  const share = (minor: number) => pct(minor, top.totalMinor);
+  const known = new Set(doc.categories.map((category) => category.id));
+  const open = openId ? doc.categories.find((category) => category.id === openId) : undefined;
+
+  return (
+    <DomainPanel className="top-spending">
+      <PanelHeading title="Mayores gastos"><span className="top-spending-scope">Sin gastos fijos</span></PanelHeading>
+      <div className="panel-body">
+        <div className="top-spending-total">
+          <strong><RollingMoney text={m(top.totalMinor)} /></strong>
+          {top.comparable && <span className={top.totalMinor > top.previousMinor ? "is-over" : undefined}>{againstPrevious(top.totalMinor, top.previousMinor, top.previousUntil, currency)}</span>}
+        </div>
+        <span className="personal-stack" role="img" aria-label={[...top.rows.map((row) => `${row.name} ${Math.round(share(row.amountMinor))} %`), ...(top.restMinor > 0 ? [`Otras ${Math.round(share(top.restMinor))} %`] : [])].join(", ")}>
+          {top.rows.map((row) => <i key={row.id} style={{ width: `${share(row.amountMinor)}%`, background: color(row) }} />)}
+          {top.restMinor > 0 && <i style={{ width: `${share(top.restMinor)}%`, background: "var(--color-line-strong)" }} />}
+        </span>
+        <ul className="top-spending-rows">
+          {top.rows.map((row) => {
+            const note = limitNote(row, currency);
+            const fill = row.limitMinor > 0 ? pct(row.usedMinor, row.limitMinor) : pct(row.amountMinor, largest);
+            const inside = (
+              <>
+                <span className="top-spending-glyph" aria-hidden="true">{row.emoji ?? "•"}</span>
+                <span className="top-spending-text"><b>{row.name}</b><b>{m(row.amountMinor)}</b></span>
+                <span className="top-spending-text"><small>{row.count} {row.count === 1 ? "compra" : "compras"}</small><small className={note.over ? "is-over" : undefined}>{note.text}</small></span>
+                <span className="top-spending-bar" aria-hidden="true"><i className={note.over ? "is-over" : undefined} style={{ width: `${fill}%` }} /></span>
+              </>
+            );
+            const style = { "--tono": color(row) } as CSSProperties;
+            return (
+              <li key={row.id}>
+                {known.has(row.id)
+                  ? <button type="button" className="top-spending-row" style={style} onClick={() => setOpenId(row.id)} aria-haspopup="dialog">{inside}</button>
+                  : <div className="top-spending-row" style={style}>{inside}</div>}
+              </li>
+            );
+          })}
+          {top.rise && (
+            <li className="top-spending-rise">
+              <span>{top.rise.name}: {againstPrevious(top.rise.amountMinor, top.rise.previousMinor, top.previousUntil, currency)}</span>
+              <button type="button" className="button-primary" onClick={() => setOpenId(top.rise!.id)} aria-haspopup="dialog">Poner límite</button>
+            </li>
+          )}
+        </ul>
+      </div>
+      <DetailSheet full open={open != null} title={open ? `Límite de ${open.name}` : "Límite"} onClose={() => setOpenId(null)}>
+        {open && <CategoryLimitForm key={open.id} doc={doc} readDoc={readDoc} categoryId={open.id} currency={currency} today={today} captures={captures}
+          onDone={(message) => { setOpenId(null); onNotify?.(message); }} />}
+      </DetailSheet>
+    </DomainPanel>
+  );
+}
+
+/** Lo que espera en el buzón del iPhone y caería en esta categoría. */
+const pendingFromPhone = (doc: ProfileDocument, captures: readonly CapturaDelAtajo[], categoryId: string, currency: string) => {
+  if (captures.length === 0) return { count: 0, amountMinor: 0 };
+  const remembered = pagosRecordados();
+  let count = 0;
+  let amountMinor = 0;
+  for (const capture of captures) {
+    if ((capture.moneda ?? currency) !== currency || proponerGasto(doc, capture, remembered).categoryId !== categoryId) continue;
+    const minor = parseMoneyToMinor(capture.monto, currency);
+    if (minor == null || minor <= 0) continue;
+    count += 1;
+    amountMinor += minor;
+  }
+  return { count, amountMinor };
+};
+
+export function CategoryLimitForm({ doc, readDoc = doc, categoryId, currency = "PEN", today = todayISO(), captures = [], onDone }: {
+  doc: ProfileDocument;
+  readDoc?: ProfileDocument;
+  categoryId: string;
+  currency?: string;
+  today?: string;
+  captures?: readonly CapturaDelAtajo[];
+  onDone: (message: string) => void;
+}) {
+  const id = useId();
+  const category = doc.categories.find((candidate) => candidate.id === categoryId);
+  const currentKey = currentCycleKey(doc, today);
+  const nextKey = nextCycleKey(doc, today);
+  const waiting = category?.budgetNext && category.budgetNext.fromCycle > currentKey ? category.budgetNext : undefined;
+  const nowLimit = category ? categoryLimitOn(category, currentKey) : 0;
+  const saved = waiting ? waiting.amountMinor : nowLimit;
+  const [raw, setRaw] = useState(saved > 0 ? (saved / 100).toFixed(2) : "");
+  const [from, setFrom] = useState<"current" | "next">(waiting ? "next" : "current");
+  const [alert, setAlert] = useState(category?.budgetAlert ?? nowLimit === 0);
+  const [error, setError] = useState<string>();
+  const history = useMemo(() => categoryHistory(readDoc, categoryId, currency, today), [readDoc, categoryId, currency, today]);
+  const phone = useMemo(() => pendingFromPhone(doc, captures, categoryId, currency), [doc, captures, categoryId, currency]);
+  if (!category) return null;
+
+  const m = (minor: number) => formatMoney(minor, currency);
+  const limit = Math.max(0, parseMoneyToMinor(raw, currency) ?? 0);
+  const write = (minor: number) => { setRaw((minor / 100).toFixed(2)); setError(undefined); };
+  const move = (by: 1 | -1) => {
+    const base = limit || history.previous?.amountMinor || history.usedMinor;
+    write(Math.max(STEP_MINOR, (by > 0 ? Math.floor(base / STEP_MINOR) : Math.ceil(base / STEP_MINOR)) * STEP_MINOR + by * STEP_MINOR));
+  };
+  const top = Math.max(limit, ...history.cycles.map((cycle) => cycle.amountMinor), 1);
+  const left = limit - history.usedMinor;
+  const nextStart = financialMonthRange(nextKey, doc.preferences.startDayOfMonth ?? 1).startDate;
+  const state = limit === 0 ? "Sin límite"
+    : from === "next" ? `${m(limit)} desde el ${dayMonthLabel(nextStart)}`
+    : left < 0 ? `Límite pasado por ${m(-left)}` : `Quedan ${m(left)}`;
+  const save = (amountMinor: number) => {
+    const ok = store.upsertCategory({ id: category.id, name: category.name, ...limitPatch(category, { amountMinor, from: amountMinor ? from : "current", alert: amountMinor > 0 && alert }, doc, today) });
+    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar el límite."); return; }
+    onDone(amountMinor ? `Límite de ${category.name}: ${m(amountMinor)}${from === "next" ? ` desde el ${dayMonthLabel(nextStart)}` : ""}.` : `${category.name} quedó sin límite.`);
+  };
+
+  return (
+    <form className="limit-sheet" style={{ "--tono": colorVar(category.colorRole) } as CSSProperties} noValidate
+      onSubmit={(event) => { event.preventDefault(); if (limit <= 0) { setError("Escribe un monto mayor que cero."); return; } save(limit); }}>
+      <section className="limit-block">
+        <h3>Gasto por ciclo</h3>
+        <div className="limit-chart">
+          <ol className="limit-bars">
+            {history.cycles.map((cycle) => (
+              <li key={cycle.key} aria-label={`${monthName(cycle.key)}: ${m(cycle.amountMinor)}`}>
+                <span className="limit-bar" aria-hidden="true"><i className={limit > 0 && cycle.amountMinor > limit ? "is-over" : undefined} style={{ height: `${pct(cycle.amountMinor, top)}%` }} /></span>
+                <b aria-hidden="true">{Math.round(cycle.amountMinor / 100).toLocaleString("es-PE")}</b>
+                <small aria-hidden="true">{cycle.key === currentKey ? `al ${dayMonthLabel(today)}` : monthLabelShort(cycle.key)}</small>
+              </li>
+            ))}
+          </ol>
+          {limit > 0 && <span className="limit-line" aria-hidden="true"><i style={{ bottom: `${pct(limit, top)}%` }} /></span>}
+        </div>
+      </section>
+
+      <section className="limit-block">
+        <div className="limit-amount">
+          <button type="button" className="plan-step" onClick={() => move(-1)} aria-label="Bajar 10 soles">−</button>
+          <label className={`field ${error ? "is-error" : ""}`.trim()} htmlFor={id}>
+            <span>Límite por ciclo</span>
+            <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
+              <input id={id} inputMode="decimal" value={raw} placeholder="0.00" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
+                onChange={(event) => { setRaw(event.target.value); setError(undefined); }} />
+            </span>
+          </label>
+          <button type="button" className="plan-step" onClick={() => move(1)} aria-label="Subir 10 soles">+</button>
+        </div>
+        <FieldError id={`${id}-error`}>{error}</FieldError>
+        {limit === 0 && history.previous && history.previous.amountMinor > 0 && (
+          <button type="button" className="button-secondary" onClick={() => write(history.previous!.amountMinor)}>Usar {m(history.previous.amountMinor)} de {monthName(history.previous.key)}</button>
+        )}
+        {limit > 0 && (
+          <dl className="limit-facts">
+            {history.averageMinor > 0 && <div><dt>Compras dentro del límite</dt><dd>{Math.floor(limit / history.averageMinor)} de {m(history.averageMinor)}</dd></div>}
+            <div><dt>Por semana</dt><dd>{m(Math.floor((limit * 7) / history.daysInCycle))}</dd></div>
+            {history.previous && <div><dt>Frente a {monthName(history.previous.key)}</dt><dd>{limit === history.previous.amountMinor ? "Igual" : `${m(Math.abs(limit - history.previous.amountMinor))} ${limit < history.previous.amountMinor ? "menos" : "más"}`}</dd></div>}
+          </dl>
+        )}
+      </section>
+
+      <section className="limit-block">
+        <div className="limit-row">
+          <span id={`${id}-from`}>Empieza</span>
+          <span className="house-seg" role="group" aria-labelledby={`${id}-from`}>
+            <button type="button" aria-pressed={from === "current"} onClick={() => setFrom("current")}>Este ciclo</button>
+            <button type="button" aria-pressed={from === "next"} onClick={() => setFrom("next")}>{monthName(nextKey).replace(/^./, (letter) => letter.toLocaleUpperCase("es-PE"))}</button>
+          </span>
+        </div>
+        <dl className="limit-facts">
+          <div><dt>Estado</dt><dd className={limit > 0 && from === "current" && left < 0 ? "is-over" : undefined}>{state}</dd></div>
+          {phone.count > 0 && <div><dt>Por confirmar del iPhone</dt><dd>{m(phone.amountMinor)}, {phone.count} {phone.count === 1 ? "compra" : "compras"}</dd></div>}
+        </dl>
+        <SwitchRow checked={alert} onChange={setAlert} label="Aviso al 80 % del límite" />
+      </section>
+
+      <div className="detail-actions limit-actions">
+        {saved > 0 && <button type="button" className="button-secondary" onClick={() => save(0)}>Quitar límite</button>}
+        <button type="submit" className="button-primary">Guardar límite</button>
+      </div>
+    </form>
+  );
+}
+
+// ---- al registrar ---------------------------------------------------------------
+
+/** Cómo quedan el límite y lo disponible si se guarda este gasto. */
+export function AfterExpense({ result, currency, monthKey, today = todayISO(), date }: {
+  result: ReturnType<typeof afterExpense>;
+  currency: string;
+  /** El ciclo de hoy, para nombrarlo junto al límite. */
+  monthKey: string;
+  date: string;
+  today?: string;
+}) {
+  const m = (minor: number) => formatMoney(minor, currency);
+  const { limit, available } = result;
+  if (!limit && !available) return null;
+  const line = (key: string, label: string, values: { used: number; total: number; add: number; left: number }, tone: string, note: string) => {
+    const over = values.left < 0;
+    const scale = Math.max(values.total, values.used + values.add);
+    return (
+      <div key={key} className={`after-expense-line ${over ? "is-over" : ""}`.trim()} style={{ "--tono": tone } as CSSProperties}>
+        <span>{label}</span>
+        <b>{over ? `Pasa por ${m(-values.left)}` : `Quedan ${m(values.left)}`}</b>
+        <span className="after-expense-bar" aria-hidden="true">
+          <i style={{ width: `${pct(values.used, scale)}%` }} />
+          <i className="is-this" style={{ width: `${pct(values.add, scale)}%` }} />
+        </span>
+        <small>{note}</small>
+      </div>
+    );
+  };
+  const when = available && (available.dueOn
+    ? `${available.installments > 1 ? `Primera cuota de ${m(available.chargeMinor)}` : "Se descuenta hoy"}, se paga el ${dayMonthLabel(available.dueOn)}`
+    : available.addMinor < available.chargeMinor ? "Ya estaba descontado"
+    : date === today ? "Sale hoy de tu cuenta" : `Sale de tu cuenta el ${dayMonthLabel(date)}`);
+  return (
+    <section className="after-expense" aria-live="polite" aria-label="Después de este gasto">
+      <h3>Después de este gasto</h3>
+      {limit && line("limit", `Límite de ${limit.name}`, { used: limit.usedMinor, total: limit.limitMinor, add: limit.addMinor, left: limit.leftMinor },
+        colorVar((limit.colorRole ?? "other") as never), `${m(limit.usedMinor)} de ${m(limit.limitMinor)} en ${monthName(monthKey)}, débito y tarjeta`)}
+      {available && line("available", `${FIGURES.disponible.label} al ${dayMonthLabel(available.untilDate)}`, { used: 0, total: available.availableMinor, add: available.addMinor, left: available.leftMinor },
+        "var(--color-data-income)", `${when?.replace(/\.$/, "")}. ${m(available.perDayMinor)} por día`)}
+    </section>
+  );
+}

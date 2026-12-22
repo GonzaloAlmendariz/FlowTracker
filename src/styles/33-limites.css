@@ -1,0 +1,131 @@
+/* 33 · Mayores gastos, límite de una categoría y «Después de este gasto»
+ * (Gonzalo, 2026-12-22, maqueta aprobada).
+ *
+ * Cada fila de «Mayores gastos» es entera un botón que abre su límite. El color
+ * de la barra es el de la categoría (`--tono`); el rojo es sólo lo pasado.
+ * Sólo tokens: esta hoja empieza en cero en la revisión de diseño. */
+
+/* ---- De las cuentas a lo disponible ------------------------------------ */
+.available-lines { display: grid; margin: 0; }
+.available-lines > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; }
+.available-lines dt { display: flex; align-items: center; gap: var(--space-2); min-width: 0; color: var(--color-ink-primary); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
+.available-lines dt > i { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-round); }
+.available-lines dd { flex: none; margin: 0; font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.available-lines.is-uncovered { padding-top: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
+.available-lines.is-uncovered dd { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+.personal-available > .house-actions { flex-wrap: wrap; }
+.personal-available > .house-actions > button { flex: 1 1 auto; white-space: nowrap; }
+
+/* ---- Mayores gastos ---------------------------------------------------- */
+.top-spending { min-width: 0; margin: 0; }
+.top-spending-scope { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); }
+.top-spending .panel-body { display: grid; gap: var(--space-2); }
+@media (min-width: 761px) { .top-spending.domain-panel > .panel-body.panel-body { padding-inline: var(--space-5); } }
+.top-spending-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); }
+.top-spending-total > strong { font: var(--weight-strong, 600) var(--text-title)/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
+.top-spending-total > span { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); }
+.top-spending-rows { display: grid; margin: 0 calc(-1 * var(--space-1)); padding: 0; list-style: none; }
+.top-spending-rows > li + li { border-top: 1px solid var(--color-line-subtle); }
+.top-spending-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-3); row-gap: 2px;
+  width: 100%; padding: var(--space-3) var(--space-1); border: 0; border-radius: var(--radius-control); background: none;
+  color: var(--color-ink-primary); font: inherit; text-align: start;
+}
+button.top-spending-row { cursor: pointer; transition: background-color var(--motion-fast); }
+@media (hover: hover) and (pointer: fine) {
+  button.top-spending-row:hover { background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); }
+}
+button.top-spending-row:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
+
+.top-spending-glyph {
+  grid-row: 1 / span 2; display: grid; place-items: center; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--tono) 22%, transparent); font-size: var(--text-section); line-height: 1;
+}
+.top-spending-text { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+.top-spending-text > :last-child { flex: none; }
+.top-spending-text > small { white-space: nowrap; }
+.top-spending-text > b { overflow: hidden; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); text-overflow: ellipsis; white-space: nowrap; }
+.top-spending-text > b:last-child { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+.top-spending-row small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.3 var(--font-body); font-variant-numeric: tabular-nums; }
+.top-spending-bar { grid-column: 2; height: 6px; margin-top: var(--space-1); overflow: hidden; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); }
+.top-spending-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--tono); }
+.top-spending-bar > i.is-over { background: var(--color-data-outflow); }
+.top-spending-rise { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-1) 0; }
+.top-spending-rise > span { min-width: 0; color: var(--color-ink-primary); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
+.top-spending-rise > button { flex: none; }
+:is(.top-spending, .limit-sheet) .is-over:is(small, span, dd) { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+
+/* Escritorio: lo disponible y el gráfico arriba, «Mayores gastos» a lo ancho y
+ * después las cuentas y los movimientos. */
+@media (min-width: 1180px) {
+  .home-summary.is-single > .home-summary-body:has(.personal-available) .personal-available.personal-available,
+  .home-summary.is-single > .home-summary-body:has(.personal-available) .personal-projection.personal-projection { grid-row: 1; }
+  .home-summary.is-single > .home-summary-body .top-spending.top-spending { grid-column: 1 / -1; grid-row: 2; }
+  .home-summary.is-single > .home-summary-body:has(.personal-available) > .cash-now.cash-now,
+  .home-summary.is-single > .home-summary-body:has(.personal-available) > .cash-now-recent.cash-now-recent { grid-row: 3; }
+  .home-summary.is-single > .home-summary-body:has(.personal-available) .por-resolver.por-resolver { grid-row: 4; }
+  .top-spending-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-7); }
+  .top-spending-rows > li:nth-child(2) { border-top: 0; }
+  .top-spending-rise { padding-top: 0; }
+  /* El gráfico de al lado manda el alto: las líneas se reparten lo que sobra. */
+  .personal-available > .available-lines:not(.is-uncovered) { flex: 1 1 auto; grid-auto-rows: 1fr; }
+  .personal-available > .available-lines > div { align-items: center; padding: var(--space-2) 0; }
+  .personal-available > .available-lines > div + div { border-top: 1px solid var(--color-line-subtle); }
+  .personal-available > .available-lines :is(dt, dd) { font-size: var(--text-body); }
+}
+
+/* Monitor ancho: tras las tres tarjetas de hoy, «Mayores gastos» en su propia
+ * fila; el ciclo y lo pendiente bajan una (28-escritorio.css). */
+@media (min-width: 2200px) {
+  .home-summary.is-single > .home-summary-body.home-summary-body:has(> .cash-now):has(.personal-projection):has(> .por-resolver) {
+    & .personal-projection.personal-projection.personal-projection { grid-area: 3 / 1 / auto / span 2; }
+    & > .por-resolver.por-resolver.por-resolver { grid-area: 3 / 3; }
+  }
+  .top-spending-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .top-spending-rows > li:nth-child(3) { border-top: 0; }
+}
+
+/* ---- Límite de una categoría ------------------------------------------- */
+.limit-sheet { display: grid; gap: var(--space-3); }
+.limit-block { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-card); background: var(--contenido-alto, var(--color-surface-paper)); box-shadow: var(--contenido-anillo, 0 0 0 1px var(--color-line-subtle)); }
+.limit-block > h3, .after-expense > h3 { margin: 0; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); }
+.limit-chart { position: relative; }
+.limit-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.limit-bars > li { display: grid; justify-items: center; gap: var(--space-1); }
+.limit-bar { display: flex; align-items: flex-end; width: 100%; max-width: var(--space-10); height: 128px; }
+.limit-bar > i { display: block; width: 100%; min-height: 2px; border-radius: var(--radius-control) var(--radius-control) 0 0; background: var(--tono); }
+.limit-bar > i.is-over { background: var(--color-data-outflow); }
+.limit-bars b { font: var(--weight-strong, 600) var(--text-note)/1.3 var(--font-data); font-variant-numeric: tabular-nums; }
+.limit-bars small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.3 var(--font-body); white-space: nowrap; }
+.limit-line { position: absolute; inset: 0 0 auto; height: 128px; pointer-events: none; }
+.limit-line > i { position: absolute; inset-inline: 0; border-top: 2px dashed var(--color-ink-primary); }
+.limit-amount { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: var(--space-3); }
+.limit-amount > .plan-step { width: var(--space-9); height: var(--space-9); font-size: var(--text-title); }
+.limit-amount .field > span:first-child { text-align: center; }
+.limit-amount .input-affix input { font: var(--weight-strong, 600) var(--text-title)/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
+.limit-facts { display: grid; margin: 0; }
+.limit-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--color-line-subtle); }
+.limit-facts dt { min-width: 0; font: var(--weight-regular, 400) var(--text-body)/1.3 var(--font-body); }
+.limit-facts dd { margin: 0; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-data); font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.limit-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font: var(--weight-regular, 400) var(--text-body)/1.3 var(--font-body); }
+.limit-row .house-seg button { min-height: var(--space-8); white-space: nowrap; }
+.limit-block > .limit-facts + .switch-row { border-top: 1px solid var(--color-line-subtle); padding-top: var(--space-2); }
+.limit-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+
+/* ---- Después de este gasto --------------------------------------------- */
+.after-expense { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--r-radio, var(--radius-control)); background: var(--r-pieza, var(--color-surface-paper)); box-shadow: var(--r-anillo, 0 0 0 1px var(--color-line-subtle)); }
+.after-expense-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-3); align-items: baseline; padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.after-expense-line > span:first-child { min-width: 0; font: var(--weight-regular, 400) var(--text-body)/1.3 var(--font-body); }
+.after-expense-line > b { font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.after-expense-line.is-over > b { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+.after-expense-line > small { grid-column: 1 / -1; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); font-variant-numeric: tabular-nums; }
+.after-expense-bar { grid-column: 1 / -1; display: flex; height: var(--space-2); overflow: hidden; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); }
+.after-expense-bar > i { display: block; height: 100%; background: var(--tono); }
+.after-expense-bar > i.is-this { background: color-mix(in srgb, var(--tono) 55%, transparent); }
+.after-expense-line.is-over .after-expense-bar > i.is-this { background: var(--color-data-outflow); }
+@media (max-width: 760px) {
+  .after-expense-line > :is(span:first-child, b) { font-size: var(--text-note); }
+  :root:root:root .registro.registro .dialog-actions:has(> .button-secondary) { flex-flow: row nowrap; }
+  :root:root:root .registro.registro .dialog-actions:has(> .button-secondary) > button { flex: 1 1 0; width: auto; min-height: var(--space-9); margin: 0; padding-inline: var(--space-3); font-size: var(--text-body); }
+  :root:root:root .registro.registro .dialog-actions:has(> .button-secondary) > .button-primary { flex-grow: 1.6; }
+}

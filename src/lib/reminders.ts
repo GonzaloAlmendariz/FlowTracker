@@ -17,6 +17,7 @@ import { dayMonthLabel } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { knownCashForecast, upcomingDues, type KnownCashEvent } from "../data/selectors";
 import { paydayOutlook } from "../data/outlook";
+import { currentCycleKey, limitLevel, limitMessage, limitUses } from "../data/limits";
 
 export interface Reminder {
   /** Estable entre cálculos: es lo que evita avisar dos veces lo mismo. */
@@ -111,6 +112,18 @@ export const buildReminders = (
       date: today,
       title: "Lo comprometido no alcanza antes del sueldo",
       body: `El ${dayMonthLabel(before.lowestDate)} faltarían ${m(before.shortfallMinor)}.`
+    });
+  }
+
+  // Un límite con aviso: al 80 % y al pasarlo, una vez cada uno por ciclo.
+  for (const use of limitUses(doc, currency, today)) {
+    const level = limitLevel(use);
+    if (!use.alert || level === "ok") continue;
+    out.push({
+      id: `limite:${use.id}:${currentCycleKey(doc, today)}:${level}`,
+      date: today,
+      title: level === "over" ? `Límite de ${use.name} pasado` : `Límite de ${use.name} al 80 %`,
+      body: limitMessage(use, m)
     });
   }
 

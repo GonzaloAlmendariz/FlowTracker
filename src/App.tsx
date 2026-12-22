@@ -94,6 +94,8 @@ import { paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
 import { groupAmount, groupPlan } from "./data/groupPlan";
 import { upcomingCycles } from "./data/upcomingCycles";
+import { afterExpense, type PlannedExpense } from "./data/afterExpense";
+import { limitMessage, limitsCrossed, limitUses } from "./data/limits";
 import { deviceOwnerId, houseOf } from "./data/ownership";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
@@ -279,14 +281,14 @@ export default function App() {
   /* Lo que se paga en dólares (el estado en US$ de la Visa Oro) también sale
      de la cuenta en soles: con un tipo de cambio declarado entra convertido,
      para que lo disponible no lo ignore (Gonzalo, 2026-09-26). */
-  const usdOutflowsInSoles = useMemo(() => {
-    const fx = doc.preferences.manualFxRate?.rates.USD;
-    if (!personalActive || !fx) return [];
-    return knownCashForecast(doc, todayISO(), 75, "USD").events
+  const outlookEventsOf = useCallback((book: ProfileDocument) => {
+    const fx = book.preferences.manualFxRate?.rates.USD;
+    const inDollars = !fx ? [] : knownCashForecast(book, todayISO(), 75, "USD").events
       .filter((event) => event.kind !== "income")
       .map((event) => ({ ...event, id: `usd:${event.id}`, label: `${event.label} (US$)`, amountMinor: Math.round(event.amountMinor * fx) }));
-  }, [personalActive, doc]);
-  const personalOutlookEvents = useMemo(() => [...householdCashEvents, ...usdOutflowsInSoles], [householdCashEvents, usdOutflowsInSoles]);
+    return [...householdCashEvents, ...inDollars];
+  }, [householdCashEvents]);
+  const personalOutlookEvents = useMemo(() => (personalActive ? outlookEventsOf(doc) : householdCashEvents), [personalActive, doc, outlookEventsOf, householdCashEvents]);
   const personalOutlook = useMemo(() => (personalActive ? paydayOutlook(doc, todayISO(), "PEN", personalOutlookEvents) : null), [personalActive, doc, personalOutlookEvents]);
   const personalCycle = useMemo(() => (personalOutlook ? personalCycleView(doc, personalOutlook) : null), [doc, personalOutlook]);
   const cycleRows = useMemo<UpcomingCycleRow[]>(() => {
@@ -363,6 +365,11 @@ export default function App() {
     const todayKey = financialMonthKeyOf(todayISO(), startDayOfMonth);
     return new Map(groupPlan(spendDoc, todayKey, "PEN").map((group) => [group.id, { amountMinor: groupAmount(group), spentMinor: group.spentMinor, name: group.name, emoji: group.emoji, colorRole: group.colorRole }]));
   }, [spendDoc, startDayOfMonth, snapshot.registry]);
+
+  /* «Después de este gasto», en el registro: el límite de la categoría y lo
+     disponible, con el gasto que se está escribiendo encima. */
+  const limits = useMemo(() => (personalActive ? limitUses(spendDoc, "PEN", todayISO()) : []), [personalActive, spendDoc]);
+  const previewExpense = useCallback((expense: PlannedExpense) => afterExpense({ doc, view: personalCycle, limits, groups: groupPulse, today: todayISO(), cycleOf: (book) => personalCycleView(book, paydayOutlook(book, todayISO(), "PEN", outlookEventsOf(book))) }, expense), [doc, personalCycle, limits, groupPulse, outlookEventsOf]);
 
   const queryState = new URLSearchParams(window.location.search).get("state");
   // Flow views share the selected financial month and never treat future days as actuals.
@@ -782,15 +789,19 @@ export default function App() {
     if (ok) {
       setDialogOpen(false);
       setEditing(null);
-      setToast({ message: editing
+      /* El aviso del 80 %: se dice al cruzarlo, no cada vez. */
+      const saved = store.getSnapshot().document;
+      const crossed = personalActive && form.type === "expense" ? limitsCrossed(limits, limitUses(saved.preferences.combinedCurrencyView !== false && saved.preferences.manualFxRate ? convertDocumentTo(saved, "PEN") ?? saved : saved, "PEN", todayISO()))[0] : undefined;
+      const limitText = crossed ? ` ${limitMessage(crossed, (minor) => formatMoney(minor, "PEN"))}` : "";
+      setToast({ message: (editing
         ? revisado ? "Gasto completo y revisado." : "Movimiento actualizado."
         /* Con otra fecha puede no salir en la lista que se está viendo: se dice. */
-        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.date === todayISO() ? "" : ` con fecha ${dayMonthLabel(form.date)}`}.`,
+        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.date === todayISO() ? "" : ` con fecha ${dayMonthLabel(form.date)}`}.`) + limitText,
         action: deshacerAccion() });
       return null;
     }
     return store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
-  }, [doc, editing, completando, deshacerAccion]);
+  }, [doc, editing, completando, deshacerAccion, personalActive, limits]);
 
   /* Deshacer es uno solo para toda la app: lo que el store guardó como último
      acto —un gasto guardado, una edición, varios recategorizados, una regla
@@ -1283,6 +1294,7 @@ export default function App() {
             {route === "overview" && <EnlaceDeAtajosVivo onRevisar={() => navigate("settings", "cuenta")} />}
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
             {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
+              spendDoc={spendDoc} captures={buzonDeAtajos.items}
               resolver={<PorResolver doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })}
                 revisar={{
                   categories,
@@ -1357,7 +1369,7 @@ export default function App() {
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
       <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <TransactionDialog open={dialogOpen} groupPulse={groupPulse} repeated={repetidos} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} usdRate={doc.preferences.manualFxRate?.rates.USD} categories={dialogCategories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: (draft) => recordHouseExpenseFromPersonal(houseMemberPersonalId, draft) } : undefined} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
+      <TransactionDialog open={dialogOpen} afterExpense={isSharedProfile ? undefined : previewExpense} cycleKey={financialMonthKeyOf(todayISO(), startDayOfMonth)} repeated={repetidos} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} categories={dialogCategories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: (draft) => recordHouseExpenseFromPersonal(houseMemberPersonalId, draft) } : undefined} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
         profileId={doc.profileId}
         onAttachPending={(files) => {
           /* El movimiento recién guardado es el primero del libro (`addMovement`

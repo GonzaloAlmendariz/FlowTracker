@@ -13,7 +13,7 @@ import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import { categoryReading } from "./readings";
 import type { PersonalCycleView } from "./personalCycle";
-import { earmarkedForAccount, isLive } from "./selectors";
+import { categoryLimitOn, earmarkedForAccount, isLive } from "./selectors";
 
 export const HOUSE_GROUP_ID = "pg-casa";
 export const UNGROUPED_ID = "__sin-grupo__";
@@ -47,7 +47,7 @@ export const groupPlan = (doc: ProfileDocument, monthKey: string, currency = "PE
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   const toPlan = (category: typeof categories[number]): PlanCategory => ({
     id: category.id, name: category.name, emoji: category.emoji,
-    budgetMinor: category.budgetMinor ?? null,
+    budgetMinor: categoryLimitOn(category, monthKey) || null,
     spentMinor: spent.get(category.id) ?? 0,
     previousMinor: previous.get(category.id) ?? 0
   });
