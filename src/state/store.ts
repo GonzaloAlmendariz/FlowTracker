@@ -5,10 +5,10 @@
 // live here: accounts with movements are archive-only, cards with debt can't be
 // deleted, earmark reservations can't exceed a real balance.
 
+import { seededBefore20261222, withSuggestedCategories } from "../data/categorySeeds";
 import { refreshHouseholdLabels } from "../data/householdLabels";
 import { deviceOwnerId, houseOf } from "../data/ownership";
 import { ciclosDelAbono, cicloSugeridoDelAbono, houseCycle, memberCuotasMinor } from "../data/houseCycle";
-import { seededBefore20261222, withSuggestedCategories } from "../data/categorySeeds";
 import {
   SCHEMA_VERSION,
   demoDocument,
