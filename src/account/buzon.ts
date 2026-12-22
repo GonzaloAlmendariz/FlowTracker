@@ -401,14 +401,16 @@ export function useBuzonDeAtajos(doc: ProfileDocument, personal: boolean): Buzon
   }, [conCuenta, estado.lastSyncedAt]);
 
   /* Lo que el libro ya tiene no se muestra; lo que ya no se puede deshacer se
-     borra del buzón. Desde la casa se mira el libro personal, que es donde se
-     anota: si no, el aviso de allá contaba gastos ya anotados. */
+     borra del buzón. El buzón es de la cuenta: se miran todos los perfiles del
+     aparato, no sólo el abierto. Si no, el aviso de la casa contaba gastos ya
+     anotados, y con dos perfiles personales el mismo gasto se ofrecía otra vez
+     en el segundo. */
   const { ocultos, sobran } = useMemo(() => {
-    const libros = personal || !snapshot.items.length ? [doc] : store.getSnapshot().registry.profiles
+    const libros = !snapshot.items.length ? [doc] : store.getSnapshot().registry.profiles
       .map((perfil) => (perfil.id === doc.profileId ? doc : store.documentOf(perfil.id)))
       .filter((libro): libro is ProfileDocument => Boolean(libro));
     return buzon.revisar(libros, snapshot.items);
-  }, [doc, personal, snapshot.items]);
+  }, [doc, snapshot.items]);
   useEffect(() => {
     if (!conCuenta) return;
     for (const id of sobran) void buzon.limpiar(id);
