@@ -63,3 +63,6 @@
 
 /* 8. El círculo del emoji o de la inicial en las listas, visible en claro. */
 :root[data-material][data-material] .task-row .task-row-glyph:not([style*="background"], .is-in, .is-out) { background: var(--color-surface-sunken); box-shadow: none; }
+
+/* 9. La ficha elegida del registro («Hoy») es oscura: su letra va clara. */
+:root[data-material][data-material] .movement-dialog :is(.scope-chip, .house-chip, .chip, .pill-button):is([aria-pressed="true"], [aria-checked="true"], .is-on) { color: var(--paper-solid); }
