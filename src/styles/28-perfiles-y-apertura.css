@@ -120,3 +120,45 @@
   .riel-perfil .cara { --cara: 30px; }
   :root:is([data-material], :not([data-material])) .app-shell:not(.rail-collapsed) .sidebar .sidebar-foot { gap: var(--space-1); padding-top: var(--space-3); }
 }
+
+/* ---- Bloqueada con Face ID -------------------------------------------------
+   Sigue a la apertura: mismo lienzo y la marca en el mismo punto. Opaca, para
+   que los montos no se adivinen detrás. */
+:root:is([data-material], :not([data-material])) .lock-gate.cerrojo { grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); padding: max(var(--space-6), env(safe-area-inset-top)) var(--space-5) max(var(--space-6), env(safe-area-inset-bottom)); background: var(--apertura-lienzo, var(--color-surface-canvas)); -webkit-backdrop-filter: none; backdrop-filter: none; outline: none; }
+.cerrojo-marca { grid-row: 2; width: 72px; height: 72px; color: var(--apertura-tinta, var(--color-ink-primary)); }
+.cerrojo-pie { grid-row: 3; align-self: stretch; width: min(100%, 340px); display: grid; align-content: space-between; gap: var(--space-5); padding-top: var(--space-5); text-align: center; animation: cerrojo-pie-entra var(--motion-base) var(--ease-out); }
+.cerrojo-pie h1 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-title)/1.25 var(--font-display); }
+.cerrojo-pie p { margin: var(--space-2) 0 0; color: var(--color-ink-muted); font: 400 var(--text-body)/1.45 var(--font-body); text-wrap: balance; }
+.cerrojo-pie .button-primary { width: 100%; min-height: calc(var(--space-9) + var(--space-1)); }
+.lock-gate.cerrojo.is-leaving { opacity: 0; pointer-events: none; transition: opacity 200ms var(--ease-out); }
+.cerrojo.is-leaving .cerrojo-marca { transform: scale(1.06); transition: transform 200ms var(--ease-out); }
+@keyframes cerrojo-pie-entra { from { opacity: 0; transform: translateY(6px); } }
+@media (min-width: 761px) {
+  .cerrojo-pie { align-content: start; width: 280px; }
+}
+
+/* Al cambiar de perfil, la cara nueva toma el sitio de la anterior. */
+.cara-cambia { animation: cara-cambia var(--motion-base) var(--ease-out); }
+@keyframes cara-cambia { from { opacity: 0; transform: scale(.8); } }
+@media (prefers-reduced-motion: reduce) {
+  .cerrojo-pie, .cara-cambia { animation: none; }
+}
+
+/* ---- El riel entero en una laptop -------------------------------------------
+   Con las nueve lecturas de Análisis abiertas, «Más» quedaba escondido. Las
+   filas se aprietan siempre, no sólo en Análisis, para que no salten al
+   cambiar de sección. */
+@media (min-width: 1101px) and (max-height: 940px) and (pointer: fine) {
+  .app-shell:not(.rail-collapsed) .sidebar .sidebar-primary-nav.sidebar-primary-nav { margin-top: var(--space-3); gap: 2px; }
+  .app-shell:not(.rail-collapsed) .sidebar .nav-group-label.nav-group-label { margin-block: var(--space-2) 2px; }
+  .app-shell:not(.rail-collapsed) .sidebar .nav-subtabs.nav-subtabs { margin-block: 0 var(--space-1); gap: 0; }
+  .app-shell:not(.rail-collapsed) .sidebar .nav-subtab.nav-subtab { min-height: var(--space-6); }
+}
+@media (min-width: 1101px) and (min-height: 761px) and (max-height: 940px) and (pointer: fine) {
+  :root:is([data-material], :not([data-material])) .app-shell:not(.rail-collapsed) .sidebar .sidebar-primary-nav .nav-item > a { min-height: calc(var(--space-6) + var(--space-2)); }
+  :root:is([data-material], :not([data-material])) .app-shell:not(.rail-collapsed) .sidebar .sidebar-primary-nav .nav-subtab { min-height: calc(var(--space-6) + var(--space-1) / 2); }
+}
+@media (min-width: 1101px) and (min-height: 861px) and (max-height: 940px) and (pointer: fine) {
+  :root:is([data-material], :not([data-material])) .app-shell:not(.rail-collapsed) .sidebar .sidebar-primary-nav .nav-item > a { min-height: calc(var(--space-6) + var(--space-3)); }
+  :root:is([data-material], :not([data-material])) .app-shell:not(.rail-collapsed) .sidebar .sidebar-primary-nav .nav-subtab { min-height: calc(var(--space-6) + var(--space-1)); }
+}

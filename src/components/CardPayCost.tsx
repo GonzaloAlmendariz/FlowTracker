@@ -21,12 +21,12 @@ export function CardPayCost({ lane, statementMinor, payMinor, reading, minimum }
   const onlyMinimum = minimum != null && payMinor === minimum.leftMinor;
   return (
     <div className="pay-outcome" role="status">
-      <p className="hoja-efecto-fila"><span>Queda del estado del mes</span><strong>{formatMoney(cost.unpaidMinor, lane)}</strong></p>
+      <p className="hoja-efecto-fila"><span>Pendiente del estado</span><strong>{formatMoney(cost.unpaidMinor, lane)}</strong></p>
       {cost.interestMinor != null
-        ? <p className="hoja-efecto-fila is-cost"><span>Interés aproximado del próximo mes</span><strong>{formatMoney(cost.interestMinor, lane)}</strong></p>
-        : <p className="pay-outcome-note">Lo que queda genera intereses. Anota la tasa anual en Configurar línea para ver cuánto.</p>}
+        ? <p className="hoja-efecto-fila is-cost"><span>Interés estimado del próximo mes</span><strong>{formatMoney(cost.interestMinor, lane)}</strong></p>
+        : <p className="pay-outcome-note">El saldo pendiente genera intereses. Anota la tasa anual en Configurar línea para calcularlos.</p>}
       {onlyMinimum && reading?.payoff?.amortizes && reading.payoff.months > 1 &&
-        <p className="pay-outcome-note">Si cada mes pagas solo el mínimo, terminas en {payoffDurationLabel(reading.payoff.months)}.</p>}
+        <p className="pay-outcome-note">Plazo pagando el mínimo: {payoffDurationLabel(reading.payoff.months)}.</p>}
       {short && <p className="pay-outcome-alert"><IconWarning size={16} aria-hidden="true" /><span>No llega al pago mínimo{minimum.source === "banco" ? "" : " estimado"} de {formatMoney(minimum.leftMinor, lane)}.</span></p>}
     </div>
   );

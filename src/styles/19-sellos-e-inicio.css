@@ -156,25 +156,6 @@
   :root:is([data-material], :not([data-material])) .transaction-copy > .tx-meta > * { flex: none; }
 }
 
-/* Deudas › Tarjetas en escritorio: lista y detalle. Izquierda, lo que toca
-   pagar y una fila por tarjeta; derecha, la tarjeta elegida entera. Antes
-   cada tarjeta salía dos veces (fila arriba y ficha abajo), apiladas. */
-@media (min-width: 1180px) {
-  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: var(--space-4);
-    align-items: start;
-  }
-  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle > .cards-overview { grid-column: 1; align-self: stretch; display: flex; flex-direction: column; }
-  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle > .cards-overview > .cards-rows { flex: 1 1 auto; align-content: start; }
-  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle > :not(.cards-overview) { grid-column: 2; grid-row: 1; min-width: 0; }
-  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle .card-list-item:not([data-elegida]) { display: none; }
-  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle .cards-row.is-selected {
-    background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent);
-    border-radius: var(--radius-control, 14px);
-  }
-}
 /* Movimientos en el teléfono: «Añadir gasto» repetía el «+» flotante que
    está siempre a la vista; el título queda en una línea. */
 @media (max-width: 760px) {

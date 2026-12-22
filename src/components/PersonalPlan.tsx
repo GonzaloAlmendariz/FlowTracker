@@ -102,10 +102,10 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
       {unanswered ? (
         <section className="house-card plan-reparto-head plan-first">
           <div className="plan-first-copy">
-            <h2>Tu plan empieza en cero</h2>
-            <span>Anota de cuánto dispones y repártelo entre tus grupos.</span>
+            <h2>Falta tu saldo</h2>
+            <span>Para repartir entre tus grupos</span>
           </div>
-          <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setDeclaring(true)}>Anotar de cuánto dispongo</button>
+          <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setDeclaring(true)}>Anotar saldo</button>
         </section>
       ) : <section className="house-card plan-reparto-head">
         <div className="plan-reparto-top">
@@ -417,7 +417,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   return (
     <div className="domain-view personal-plan is-upcoming" id="plan-panel" role="tabpanel" aria-label="Plan, próximos">
       <section className="house-card plan-upcoming-card">
-        <div className="house-section-head"><h2>Lo que queda de tu sueldo</h2></div>
+        <div className="house-section-head"><h2>Saldo de tu sueldo</h2></div>
         <div className={`plan-reparto-headline ${lowest < 0 ? "is-over" : ""}`.trim()}>
           <strong><Cifra texto={m(Math.abs(lowest))} /></strong>
           <span>{uneven ? `${lowest < 0 ? "te faltan" : "te quedan"} en ${monthName(rows.find((row) => free(row) === lowest)!.cycle, startDay, "long").toLowerCase()}, tu mes más justo` : `${lowest < 0 ? "te faltan" : "te quedan"} cada mes`}</span>

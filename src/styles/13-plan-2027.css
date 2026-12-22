@@ -266,13 +266,6 @@
   display: grid; place-items: center; padding: var(--space-5);
   background: var(--color-surface-canvas);
 }
-:root[data-material] .lock-gate { background: radial-gradient(80% 60% at 50% 30%, rgb(255 255 255 / .5), transparent 70%), var(--color-surface-canvas); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); }
-.lock-gate-card { display: grid; justify-items: center; gap: var(--space-3); max-width: 320px; text-align: center; }
-.lock-gate-card h1 { margin: var(--space-3) 0 0; font: 650 22px/1.2 var(--font-display); color: var(--color-ink-primary); }
-.lock-gate-card p { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
-.lock-gate-card .button-primary { min-width: 200px; min-height: 48px; margin-top: var(--space-3); }
-.lock-gate-mark { width: 56px; height: 56px; display: block; }
-.lock-gate-mark svg { width: 100%; height: 100%; }
 
 /* ---- Fase 4 · Web de inicio que se siente nativa ---------------------------
  * iOS 26 ya no tiñe sus barras con theme-color: las pinta con el fondo del
@@ -285,30 +278,6 @@ html { background-color: var(--color-surface-canvas); }
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   }
 }
-
-/* ---- Fase 5 · Registro rápido ------------------------------------------------
- * Un movimiento nuevo: el monto primero y grande, la categoría en segundo
- * lugar, con qué pagaste (recordado) y lo demás bajo «Más detalles». */
-.dialog-body.is-quick { display: flex; flex-direction: column; }
-.dialog-body.is-quick > * { order: 3; }
-.dialog-body.is-quick > :is(.movement-switch, .form-error, .submission-error) { order: 0; }
-.dialog-body.is-quick > .form-grid { order: 1; }
-.dialog-body.is-quick > .category-field { order: 2; }
-.dialog-body.is-quick > .more-details { order: 9; }
-.dialog-body.is-quick:not(.show-more) .is-extra { display: none !important; }
-.dialog-body.is-quick .form-grid > .money-input { order: -1; grid-column: 1 / -1; }
-.dialog-body.is-quick .form-grid > .money-input .input-affix { min-height: 64px; }
-.dialog-body.is-quick .form-grid > .money-input .input-affix input { font: 650 30px/1.1 var(--font-data); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-.dialog-body.is-quick .form-grid > .money-input .input-affix b { font-size: 20px; }
-.more-details {
-  display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap;
-  margin-top: var(--space-4); padding: var(--space-3); border: 0; border-radius: var(--radius-control);
-  background: var(--color-surface-sunken); color: var(--color-ink-primary); font: 600 var(--text-body) var(--font-body); text-align: left; cursor: pointer;
-}
-.more-details small { color: var(--color-ink-muted); font-weight: 500; font-size: var(--text-note); }
-.more-details::after { content: "›"; margin-left: auto; color: var(--color-ink-muted); }
-:root:is([data-material], :not([data-material])) .movement-dialog .dialog-body.is-quick .form-grid > .money-input .input-affix { height: auto; min-height: 64px; }
-.movement-dialog .dialog-body.is-quick .money-input .input-affix input:focus-visible { outline: none; }
 
 /* ---- Regla de diseño (Gonzalo, 2026-12-12): sin franjas de acento a un lado --
  * «Los bloques con una línea más gruesa a la izquierda o a la derecha son un
@@ -392,7 +361,6 @@ html { background-color: var(--color-surface-canvas); }
 :is(.por-resolver, .dues-compact) .dues-list li > span { display: none; }
 :is(.por-resolver, .dues-compact) .dues-list .due-post { flex-wrap: nowrap; align-items: center; }
 :is(.por-resolver, .dues-compact) .dues-list .due-post .due-post-field { flex: 0 0 122px; }
-:is(.por-resolver, .dues-compact) .dues-list .due-post .text-button { white-space: nowrap; }
 @media (min-width: 761px) {
   :is(.por-resolver, .dues-compact) .dues-list li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   :is(.por-resolver, .dues-compact) .dues-list li > small { grid-column: 1; grid-row: 2; }
@@ -586,14 +554,6 @@ html { background-color: var(--color-surface-canvas); }
 @media (max-width: 760px) {
   :root .app-shell.rail-collapsed :is(.main-content, .topbar) { margin-left: 0; }
 }
-
-/* Registro rápido · tus categorías de siempre, bajo el monto (2026-12-12). */
-.dialog-body.is-quick .form-grid > .quick-categories { order: -1; grid-column: 1 / -1; }
-.quick-categories > span { font-size: var(--text-foot, 13px); color: var(--color-ink-muted); }
-.quick-category-grid { margin-top: 6px; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px; }
-.quick-category-grid button { min-height: 62px; padding: 6px 2px; gap: 2px; font-size: 12px; }
-.quick-category-grid .category-icon { width: 26px; height: 26px; font-size: 20px; line-height: 1; }
-.quick-category-grid button > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 2px; }
 
 /* Pasada vista por vista (2026-12-12). Lo de aquí vale para todos los
    materiales. */

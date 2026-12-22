@@ -95,7 +95,7 @@ export function AccountSettings() {
 
   const guardado = estado.lastSyncedAt ? `Guardado ${diaYHora(estado.lastSyncedAt)}` : "Todavía no se guarda en tu cuenta";
   const situacion = estado.phase === "working" ? { titulo: "Sincronizando…", detalle: guardado, icono: IconSync }
-    : estado.phase === "offline" ? { titulo: "Sin conexión", detalle: "Lo que registres se guarda aquí y sube solo en cuanto vuelva.", icono: IconOffline }
+    : estado.phase === "offline" ? { titulo: "Sin conexión", detalle: "Tus registros se guardan aquí y suben al volver la conexión.", icono: IconOffline }
     : estado.phase === "error" ? { titulo: "Con un problema", detalle: guardado, icono: IconWarning }
     : { titulo: "Al día", detalle: guardado, icono: IconConfirmed };
   const resultado = (donde: Zona) => zona === donde && (
@@ -134,7 +134,7 @@ export function AccountSettings() {
           </div>
         </form>
         )}
-        <SettingRow icon={IconSignOut} title="Este aparato" detail="Tus perfiles se borran de aquí y vuelven al entrar.">
+        <SettingRow icon={IconSignOut} title="Este aparato" detail="Borra tus perfiles de este aparato. Siguen en tu cuenta.">
           <button className="button-secondary" type="button" disabled={ocupado} onClick={() => cerrarSesion()}>Cerrar sesión</button>
         </SettingRow>
       </div>
@@ -173,7 +173,7 @@ export function AccountSettings() {
 
       {resultado("cuenta")}
 
-      <p className="account-note account-privacy">El servidor puede leer tus perfiles. Así recuperas la cuenta si olvidas tu contraseña.</p>
+      <p className="account-note account-privacy">El servidor puede leer tus perfiles para devolverte el acceso si olvidas la contraseña.</p>
 
       <ReceivedInvitations />
     </section>
@@ -269,7 +269,7 @@ export function AccountSettings() {
       </section>
 
       <section className="paper-section route-surface settings-section account-goodbye" aria-label="Borrar tu cuenta">
-        <SettingRow icon={IconDelete} title="Borrar tu cuenta" detail="No se puede deshacer.">
+        <SettingRow icon={IconDelete} title="Borrar tu cuenta" detail="Borra todos tus datos del servidor. No se puede deshacer.">
           {!borrando && <button className="button-danger" type="button" disabled={ocupado} onClick={() => { setBorrando(true); setAviso(""); setError(""); }}>Borrar mi cuenta…</button>}
         </SettingRow>
         {borrando && (

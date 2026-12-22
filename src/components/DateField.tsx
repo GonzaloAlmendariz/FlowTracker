@@ -29,8 +29,8 @@ function monthGrid(iso: string): string[] {
   return grid;
 }
 
-export function DateField({ value, onChange, ariaLabel, invalid, describedBy }: { value: string; onChange: (iso: string) => void; ariaLabel?: string; invalid?: boolean; describedBy?: string }) {
-  const [open, setOpen] = useState(false);
+export function DateField({ value, onChange, ariaLabel, invalid, describedBy, abrirAlMontar = false }: { value: string; onChange: (iso: string) => void; ariaLabel?: string; invalid?: boolean; describedBy?: string; /** Nace con el calendario abierto: quien lo pidió ya dijo que quiere elegir. */ abrirAlMontar?: boolean }) {
+  const [open, setOpen] = useState(abrirAlMontar);
   const [view, setView] = useState(value || todayISO());
   const [focusDate, setFocusDate] = useState(value || todayISO());
   const gridRef = useRef<HTMLDivElement>(null);

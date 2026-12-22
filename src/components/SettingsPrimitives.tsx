@@ -105,7 +105,7 @@ export function ProfileSelectionHub({ profiles, onSelect, onExit, preview = fals
       <div className="entrada-marco">
         <FtMark aria-hidden="true" className="entrada-marca" />
         <h1 id="profile-hub-title">Selecciona un perfil</h1>
-        <p>El último que usaste ya no se puede abrir aquí.</p>
+        <p>El último perfil ya no está disponible.</p>
         {operationError && <div ref={errorSummary} className="status-banner error" role="alert" tabIndex={-1}>{operationError}</div>}
         <section ref={list} className="entrada-lista" aria-label="Perfiles disponibles">
           {profiles.map((profile) => <ProfileRow key={profile.id} profile={profile} onSelect={() => enter(profile.id)} trailing={<IconOpen className="perfil-fila-marca" aria-hidden="true" />} />)}

@@ -70,7 +70,7 @@ export function BankStatementSection({ doc, card, today, onNote }: { doc: Profil
             <div key={m.id}><dt>Diferencia registrada</dt><dd>{formatMoney(m.amountMinor, m.cardCurrency ?? card.currency)}<small>{categoryOf(m.categoryId) ?? "Sin categoría"}</small></dd></div>
           ))}
         </dl>
-      </> : <p className="card-ledger-empty">Las cifras de arriba salen de lo que registraste. Los intereses y comisiones entran cuando anotas tu estado de cuenta.</p>}
+      </> : <p className="card-ledger-empty">Calculado con tus registros. No incluye intereses ni comisiones.</p>}
       {onNote && <button type="button" className="button-secondary" onClick={onNote}>{noted ? "Corregir estado del banco" : "Anotar estado del banco"}</button>}
     </section>
   );
@@ -105,8 +105,8 @@ export function PartialPaymentNotice({ doc, card, today, onNote }: { doc: Profil
       <div className="partial-payment-text">
         <strong id={titleId}>Falta pagar {formatMoney(late.amountMinor, late.currency)}</strong>
         <p>{late.minimumLeftMinor != null
-          ? `Es del estado que venció el ${dueLabel}. Con ${formatMoney(late.minimumLeftMinor, late.currency)} más completas el pago mínimo y deja de salir vencido.`
-          : `Es del estado que venció el ${dueLabel}. Si pagaste el mínimo, anota lo que dice el banco y deja de salir vencido.`}</p>
+          ? `Es del estado que venció el ${dueLabel}. Con ${formatMoney(late.minimumLeftMinor, late.currency)} más cubres el pago mínimo.`
+          : `Es del estado que venció el ${dueLabel}. Si pagaste el mínimo, anota el estado del banco.`}</p>
       </div>
       {late.minimumLeftMinor == null && <button type="button" className="button-secondary" onClick={() => onNote(late.close)}>{late.noted ? "Anotar pago mínimo" : "Anotar estado del banco"}</button>}
     </section>

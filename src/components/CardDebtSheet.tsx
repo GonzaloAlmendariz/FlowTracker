@@ -22,12 +22,13 @@ import { useMemo, type CSSProperties } from "react";
 import { financialMonthKeyOf, todayISO } from "../data/dates";
 import { formatMoney } from "../data/money";
 import { BankStatementSection } from "./BankStatement";
-import { dateLong, dayMonthMaybeYear, monthLabelShort } from "../data/format";
+import { dateLong, dayMonthLabel, dayMonthMaybeYear, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { cardDebtBreakdown, cardDebtTrend, cardHistory, installmentOutlook, type CardDebtBreakdown, type CardDebtPart } from "../data/selectors";
 import { removedQuotasLabel, type CardView } from "../state/views";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { changeSentence, TrendArea } from "./HomeSummary";
+import { Cifra } from "./Cifra";
 import { DetailSheet } from "./TaskPrimitives";
 
 const PART_TITLE: Record<CardDebtPart["key"], string> = {
@@ -37,9 +38,9 @@ const PART_TITLE: Record<CardDebtPart["key"], string> = {
 };
 
 const PART_COLOR: Record<CardDebtPart["key"], string> = {
-  current: "var(--color-data-outflow-fill)",
-  next: "var(--color-data-outflow-tint-strong)",
-  later: "var(--color-data-other-tint-strong)"
+  current: "var(--deuda-ahora)",
+  next: "var(--deuda-proximo)",
+  later: "var(--deuda-luego)"
 };
 
 function partSubtitle(part: CardDebtPart, today: string): string {
@@ -52,7 +53,7 @@ function partSubtitle(part: CardDebtPart, today: string): string {
 function partDue(key: CardDebtPart["key"], part: CardDebtPart | undefined, today: string): string {
   if (!part) return key === "later" ? "Sin cuotas pendientes" : "Nada por pagar";
   if (part.key === "later") return "En estados futuros";
-  return part.dueOn ? `Se paga el ${dayMonthMaybeYear(part.dueOn, today)}` : "Estado abierto";
+  return part.dueOn ? `${key === "current" && part.dueOn < today ? "Venció" : "Se paga"} el ${dayMonthLabel(part.dueOn)}` : "Estado abierto";
 }
 
 /* Las tres partes en fila y una barra que las apila: la deuda total se lee de
@@ -68,9 +69,22 @@ function StatementFigures({ breakdowns, today, note }: { breakdowns: CardDebtBre
     <section className="statement-figures" aria-label="Resumen de la deuda">
       <div className="statement-total">
         <span className="task-block-label">Deuda total</span>
-        <strong>{breakdowns.map((b) => <span key={b.currency}>{formatMoney(b.totalMinor, b.currency)}</span>)}</strong>
+        <strong>{breakdowns.map((b) => <Cifra key={b.currency} texto={formatMoney(b.totalMinor, b.currency)} />)}</strong>
         {note && <small>{note}</small>}
       </div>
+      {breakdowns.map((b) => {
+        const positive = keys.map((key) => Math.max(0, partOf(b, key)?.amountMinor ?? 0));
+        /* Con toda la deuda en una sola parte, la barra no reparte nada. */
+        if (positive.filter((value) => value > 0).length < 2) return null;
+        return (
+          <div className="statement-stack-row" key={b.currency}>
+            {several && <span className="statement-stack-currency">{b.currency}</span>}
+            <div className="statement-stack" role="img" aria-label={keys.map((key, i) => `${PART_TITLE[key]}: ${formatMoney(positive[i], b.currency)}`).join(". ")}>
+              {keys.map((key, i) => positive[i] > 0 && <span key={key} style={{ flexGrow: positive[i], background: PART_COLOR[key] }} />)}
+            </div>
+          </div>
+        );
+      })}
       <dl className="statement-kpis">
         {keys.map((key) => (
           <div key={key} className="statement-kpi" style={{ "--kpi-swatch": PART_COLOR[key] } as CSSProperties}>
@@ -88,19 +102,6 @@ function StatementFigures({ breakdowns, today, note }: { breakdowns: CardDebtBre
           </div>
         ))}
       </dl>
-      {breakdowns.map((b) => {
-        const positive = keys.map((key) => Math.max(0, partOf(b, key)?.amountMinor ?? 0));
-        /* Con toda la deuda en una sola parte, la barra no reparte nada. */
-        if (positive.filter((value) => value > 0).length < 2) return null;
-        return (
-          <div className="statement-stack-row" key={b.currency}>
-            {several && <span className="statement-stack-currency">{b.currency}</span>}
-            <div className="statement-stack" role="img" aria-label={keys.map((key, i) => `${PART_TITLE[key]}: ${formatMoney(positive[i], b.currency)}`).join(". ")}>
-              {keys.map((key, i) => positive[i] > 0 && <span key={key} style={{ flexGrow: positive[i], background: PART_COLOR[key] }} />)}
-            </div>
-          </div>
-        );
-      })}
     </section>
   );
 }
@@ -205,7 +206,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
             ? <p className="card-ledger-empty">Línea en otra moneda: falta el tipo de cambio para sumar tus deudas.</p>
             : <>
                 <div className="statement-line-track" role="img" aria-label={`${usedPercent}% de la línea usada`}>
-                  <span style={{ width: `${Math.min(100, usedPercent)}%`, background: usedPercent >= 70 ? "var(--tone-bad-fill)" : "var(--color-accent-olive)" }} />
+                  <span style={{ width: `${Math.min(100, usedPercent)}%`, background: usedPercent >= 70 ? "var(--tone-bad-fill)" : card.color }} />
                 </div>
                 <dl className="statement-line-figures">
                   <div><dt>Usada</dt><dd>{usedPercent}%{card.lineDebtMinor != null ? ` · ${formatMoney(card.lineDebtMinor, card.lineCurrency)}` : ""}</dd></div>

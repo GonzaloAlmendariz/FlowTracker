@@ -118,7 +118,7 @@ export function ConnectedDevices({ inicial, version, onOtrasCerradas }: { inicia
               <div><dt>Último uso</dt><dd>{haceCuanto(ficha.lastSeenAt)}</dd></div>
               <div><dt>Entró a tu cuenta</dt><dd>{haceCuanto(ficha.createdAt)}</dd></div>
             </dl>
-            <p className="account-note">Si no lo reconoces, cierra su sesión y cambia tu contraseña.</p>
+            <p className="account-note">¿No lo reconoces? Cierra su sesión y cambia tu contraseña.</p>
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="button-danger" type="button" disabled={ocupado} onClick={() => void hacer(() => account.closeDevice(ficha.id), `Se cerró la sesión en ${nombreEnFrase}.`, "No se pudo cerrar esa sesión.")}>
               {ocupado ? "Cerrando…" : "Cerrar su sesión"}
@@ -129,7 +129,7 @@ export function ConnectedDevices({ inicial, version, onOtrasCerradas }: { inicia
 
       <DetailSheet open={abierta === "otras"} title="Cerrar las otras sesiones" onClose={() => setAbierta(null)}>
         <div className="aparato-ficha">
-          <p className="account-note">Tendrás que volver a entrar en cada uno.</p>
+          <p className="account-note">Los demás aparatos pedirán tu contraseña.</p>
           <ul className="aparatos-lista">
             {otros.map((aparato) => { const { nombre, desde, tipo } = describirAparato(aparato.device); return (
               <li key={aparato.id}><div className="aparato-fila">
