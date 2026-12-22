@@ -5,7 +5,7 @@ import { FlowStore } from "../store";
 import { MemoryAdapter } from "../../data/repository";
 import { byCategory, cardDebt, cardHistory, installmentOutlook } from "../../data/selectors";
 import { commitmentsView } from "../views";
-import { CardInstallmentsForm, CardRefundForm, cardPurchases, quotaInterest, refundableMinor } from "../../components/CardPurchaseForms";
+import { CardInstallmentsForm, CardRefundForm, cardPurchases, planAfterRefund, quotaInterest, refundableMinor } from "../../components/CardPurchaseForms";
 import type { ExpenseMovement } from "../../data/model";
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-20T15:00:00Z")); });
@@ -46,7 +46,7 @@ describe("la cuota que dice el banco", () => {
   it("el formulario dice los intereses antes de guardar y cuándo se paga la primera", () => {
     const s = preparado();
     const html = renderToStaticMarkup(<CardInstallmentsForm doc={doc(s)} cardId="visa" movementId={buscar(s, "Laptop").id} onDone={() => {}} />);
-    for (const text of ["Laptop", "Cada cuota · PEN", "La primera se paga", "Sin intereses", "Guardar cuotas"]) expect(html).toContain(text);
+    for (const text of ["Laptop", "Cada cuota, según tu banco", "La primera se paga", "Sin intereses", "Guardar cuotas"]) expect(html).toContain(text);
   });
 });
 
@@ -88,6 +88,21 @@ describe("la devolución a la tarjeta", () => {
     s.removeMovement(buscar(s, "Zapatos").id);
     const html = renderToStaticMarkup(<CardRefundForm doc={doc(s)} cardId="visa" onDone={() => {}} />);
     for (const text of ["Tu banco puede repartirlo de otra forma", "Registrar devolución"]) expect(html).toContain(text);
+  });
+  it("con varias compras no elige ninguna por su cuenta", () => {
+    const s = preparado();
+    const html = renderToStaticMarkup(<CardRefundForm doc={doc(s)} cardId="visa" onDone={() => {}} />);
+    for (const text of ["¿Qué compra fue?", "Diciembre 2026", "Zapatos", "Laptop"]) expect(html).toContain(text);
+    expect(html).not.toContain("Registrar devolución");
+  });
+  it("las cuotas que dice que se van son las que se van al guardar", () => {
+    const s = preparado();
+    const laptop = buscar(s, "Laptop");
+    const antes = planAfterRefund(doc(s), laptop, 100_000)!;
+    expect(planAfterRefund(doc(s), laptop, 50_000)!.removed).toBe(0);
+    expect(antes.removed).toBe(1);
+    expect(s.refundCardPurchase(laptop.id, { amountMinor: 100_000, date: "2026-12-20" })).toBe(true);
+    expect(installmentOutlook(doc(s), "2026-12", 12, "2026-12-20").plans[0]!.refundedCount).toBe(antes.removed);
   });
   it("sin compras lo dice en vez de mostrar un formulario vacío", () => {
     const s = new FlowStore(new MemoryAdapter());
