@@ -110,6 +110,7 @@ button.top-spending-row:focus-visible { outline: 2px solid var(--color-ink-prima
 .category-expenses { display: grid; margin: 0 calc(-1 * var(--space-1)) calc(-1 * var(--space-2)); padding: 0; list-style: none; }
 .category-expenses > li { border-top: 1px solid var(--color-line-subtle); }
 .category-expense { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3) var(--space-1); border: 0; border-radius: var(--radius-control); background: none; color: var(--color-ink-primary); font: inherit; text-align: start; }
+.category-expenses-all { width: 100%; justify-content: center; }
 button.category-expense { cursor: pointer; transition: background-color var(--motion-fast); }
 @media (hover: hover) and (pointer: fine) {
   button.category-expense:hover { background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); }

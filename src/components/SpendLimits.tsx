@@ -28,6 +28,8 @@ import { DetailSheet } from "./TaskPrimitives";
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
 const STEP_MINOR = 1000;
+/** Cuántos gastos de una categoría se ven antes de pedirlos todos. */
+const LARGEST = 5;
 
 /** «S/ 245.00 más que al 18 nov.» */
 export const againstPrevious = (amountMinor: number, previousMinor: number, until: string, currency: string): string => {
@@ -137,7 +139,7 @@ const useStepStart = <T extends HTMLElement>() => {
   return ref;
 };
 
-/** Los gastos del ciclo que forman lo que lleva una categoría. */
+/** Los gastos más grandes del ciclo en una categoría; los demás, al pedirlos. */
 export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "PEN", today = todayISO(), transactions = [], onEdit, onLimit }: {
   doc: ProfileDocument;
   readDoc?: ProfileDocument;
@@ -149,6 +151,8 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
   onLimit: () => void;
 }) {
   const start = useStepStart<HTMLDivElement>();
+  const listId = useId();
+  const [all, setAll] = useState(false);
   const category = doc.categories.find((candidate) => candidate.id === categoryId);
   const rows = useMemo(() => categoryExpenses(readDoc, categoryId, currency, today), [readDoc, categoryId, currency, today]);
   const shown = useMemo(() => new Map(transactions.map((transaction) => [transaction.id, transaction])), [transactions]);
@@ -173,10 +177,10 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
         </div>
       </section>
       <section className="limit-block">
-        <h3>{rows.length} {rows.length === 1 ? "gasto" : "gastos"}</h3>
+        <h3>Gastos más grandes</h3>
         {rows.length > 0 && (
-          <ul className="category-expenses">
-            {rows.map((row) => {
+          <ul className="category-expenses" id={listId}>
+            {(all ? rows : rows.slice(0, LARGEST)).map((row) => {
               const transaction = shown.get(row.id);
               const detail = [dayMonthLabel(row.date), transaction?.paymentLabel, row.fixed ? "Fijo" : undefined, row.refund ? "Reembolso" : undefined].filter(Boolean).join(", ");
               const inside = (
@@ -194,6 +198,11 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
               );
             })}
           </ul>
+        )}
+        {rows.length > LARGEST && (
+          <button type="button" className="button-secondary category-expenses-all" aria-expanded={all} aria-controls={listId} onClick={() => setAll(!all)}>
+            {all ? `Ver los ${LARGEST} más grandes` : `Ver los ${rows.length} gastos`}
+          </button>
         )}
       </section>
     </div>

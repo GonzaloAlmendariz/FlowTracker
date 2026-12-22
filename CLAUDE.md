@@ -131,7 +131,7 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     próxima (`cardPaymentsAfter`, `src/data/personalCycle.ts`). El límite de una categoría es
     `Category.budgetMinor` leído SIEMPRE con `categoryLimitOn(category, monthKey)`, porque
     `budgetNext` puede cambiarlo desde el ciclo que viene. Cuenta por fecha de compra con
-    cualquier medio (`src/data/limits.ts`). Inicio › Mayores gastos abre primero los gastos de la
+    cualquier medio (`src/data/limits.ts`). Inicio › Mayores gastos abre primero los 5 gastos más grandes de la
     categoría (`categoryExpenses`) y desde ahí su límite; Nuevo
     gasto muestra «Después de este gasto» (`src/data/afterExpense.ts`).
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,

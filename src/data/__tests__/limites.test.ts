@@ -120,14 +120,14 @@ describe("mayores gastos", () => {
     expect(nota(20_000, 28_600)).toEqual({ text: "Límite pasado por S/ 86.00", over: true });
     expect(nota(0, 1).text).toBe("Sin límite");
   });
-  it("los gastos de una categoría suman lo que dice la fila, del más nuevo al más viejo", () => {
+  it("los gastos de una categoría suman lo que dice la fila, del más grande al más chico", () => {
     const partido = libro([
       compra(20_000, { id: "a" }), conTarjeta(8_600, { id: "b", date: "2026-12-12" }), compra(12_400, { date: "2026-11-09" }),
       compra(10_000, { id: "c", date: "2026-12-05", categoryId: "libros", splits: [{ categoryId: "libros", amountMinor: 7_000 }, { categoryId: "delivery", amountMinor: 3_000 }] }),
       compra(2_000, { id: "d", date: "2026-12-14", refundOf: "a" }), compra(5_000, { id: "e", categoryId: "libros" })
     ]);
     const rows = categoryExpenses(partido, "delivery", "PEN", TODAY);
-    expect(rows.map((row) => [row.id, row.amountMinor])).toEqual([["d", -2_000], ["b", 8_600], ["a", 20_000], ["c", 3_000]]);
+    expect(rows.map((row) => [row.id, row.amountMinor])).toEqual([["a", 20_000], ["b", 8_600], ["c", 3_000], ["d", -2_000]]);
     expect(rows.reduce((sum, row) => sum + row.amountMinor, 0)).toBe(topSpending(partido, "PEN", TODAY).rows.find((row) => row.id === "delivery")?.usedMinor);
   });
   it("la historia trae los ciclos desde el primer registro", () => {

@@ -82,7 +82,7 @@ export const topSpending = (doc: ProfileDocument, currency = "PEN", today = toda
 export interface CategoryExpense { id: string; date: string; note?: string; amountMinor: Minor; fixed: boolean; refund: boolean }
 
 /** Los gastos del ciclo de hoy que suman lo que lleva una categoría, del más
- *  nuevo al más viejo. De una compra repartida entra sólo su parte; una
+ *  grande al más chico. De una compra repartida entra sólo su parte; una
  *  devolución resta. */
 export const categoryExpenses = (doc: ProfileDocument, categoryId: string, currency = "PEN", today = todayISO()): CategoryExpense[] => {
   const cycle = financialMonthRange(currentCycleKey(doc, today), startDayOf(doc));
@@ -91,10 +91,9 @@ export const categoryExpenses = (doc: ProfileDocument, categoryId: string, curre
     .flatMap((m) => {
       const own = pieces(m, "expense").filter((piece) => piece.id === categoryId);
       if (own.length === 0 || m.kind !== "expense") return [];
-      return [{ id: m.id, date: m.date, time: m.time ?? "", createdAt: m.createdAt, note: m.note, amountMinor: own.reduce((sum, piece) => sum + piece.amount, 0), fixed: own[0].fixed, refund: Boolean(m.refundOf) }];
+      return [{ id: m.id, date: m.date, note: m.note, amountMinor: own.reduce((sum, piece) => sum + piece.amount, 0), fixed: own[0].fixed, refund: Boolean(m.refundOf) }];
     })
-    .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time) || b.createdAt - a.createdAt)
-    .map(({ time: _time, createdAt: _createdAt, ...row }) => row);
+    .sort((a, b) => b.amountMinor - a.amountMinor || b.date.localeCompare(a.date));
 };
 
 export interface CategoryHistory {
