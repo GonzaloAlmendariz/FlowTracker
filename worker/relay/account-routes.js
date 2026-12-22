@@ -438,8 +438,10 @@ async function invitar(request, env, store) {
   await store.createInvitation(registro);
 
   const link = `${origenDeEnlaces(request, env, body)}/#invitacion/${invitacion.token}`;
-  const salida = { token: invitacion.token, label, expiresAt, link };
-  if (inviteeEmail) {
+  /* `sendEmail: false`: la invitación queda atada al correo, pero quien invita
+     la manda por WhatsApp. Así también espera dentro de la app de esa persona. */
+  const salida = { token: invitacion.token, label, expiresAt, link, ...(inviteeEmail ? { forEmail: inviteeEmail } : {}) };
+  if (inviteeEmail && body.sendEmail !== false) {
     /* Si el correo no sale, la invitación NO se pierde: el enlace sigue
        sirviendo y la pantalla lo ofrece para mandarlo por otro medio. */
     try {
@@ -474,11 +476,16 @@ async function verInvitacion(request, env, store) {
 async function aceptarInvitacion(request, env, store) {
   const sesion = await sesionDe(request, store);
   const body = await readJson(request);
-  if (typeof body.token !== "string" || !body.token) throw fallo(400, "invalid-token", "Falta el código de la invitación.");
-  const hash = await hashToken(body.token);
+  /* Con el código del enlace, o con el `id` que `invitacionesRecibidas` le dio
+     a esta misma cuenta. El id solo no abre nada: exige ser el correo
+     confirmado al que se invitó, y si no lo es contesta lo mismo que a una
+     invitación que no existe. */
+  const porId = typeof body.invitationId === "string" && body.invitationId ? body.invitationId : null;
+  if (!porId && (typeof body.token !== "string" || !body.token)) throw fallo(400, "invalid-token", "Falta el código de la invitación.");
+  const hash = porId ?? await hashToken(body.token);
   const vigente = await store.invitationByHash(hash, ahora());
-  if (!vigente) throw fallo(400, "invalid-token", "Esta invitación ya se usó o venció. Pide a quien te invitó que te envíe otra.");
   const cuenta = await store.accountById(sesion.accountId);
+  if (!vigente || (porId && !esParaEstaCuenta(vigente, cuenta))) throw fallo(400, "invalid-token", "Esta invitación ya se usó o venció. Pide a quien te invitó que te envíe otra.");
   /* Atada al correo al que se envió: un enlace reenviado por error no le da
      la casa a otra persona. Y NO se gasta, para que la persona correcta
      todavía pueda usarlo. */
@@ -503,6 +510,9 @@ async function aceptarInvitacion(request, env, store) {
   if (invitacion.ownerAccountId !== sesion.accountId) {
     await store.addShare(invitacion.ownerAccountId, invitacion.profileId, sesion.accountId, ahora(), { houseProfileId, localProfileId, memberName });
   }
+  /* Las repetidas de esa misma casa se gastan con ésta: si no, al salir de la
+     casa la app volvería a ofrecer una vieja. */
+  if (cuenta?.emailVerifiedAt) await store.consumeInvitationsFor(cuenta.email, invitacion.ownerAccountId, invitacion.profileId, ahora());
   const dueno = await store.accountById(invitacion.ownerAccountId);
   return jsonResponse(request, env, {
     profileId: invitacion.profileId, label: invitacion.label, sharedFrom: dueno?.email,
@@ -567,6 +577,35 @@ async function misInvitaciones(request, env, store) {
   });
 }
 
+/** ¿La invitación va dirigida a esta cuenta? Sólo si se ató a un correo y esta
+ *  cuenta lo CONFIRMÓ: un correo escrito y sin confirmar no prueba nada. */
+const esParaEstaCuenta = (invitacion, cuenta) =>
+  Boolean(invitacion.inviteeEmail && cuenta?.emailVerifiedAt && invitacion.inviteeEmail === cuenta.email);
+
+/** Las invitaciones que esperan a esta cuenta. En el iPhone, Safari y la app
+ *  de la pantalla de inicio no comparten nada: quien abría el enlace en Safari
+ *  y luego instalaba la app perdía la invitación por el camino. Aquí la app la
+ *  encuentra sola con entrar con ese correo. El `id` no es el código. */
+async function invitacionesRecibidas(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  const cuenta = await store.accountById(sesion.accountId);
+  const invitations = [];
+  if (cuenta?.emailVerifiedAt) {
+    const vistas = new Set();
+    for (const inv of await store.invitationsFor(cuenta.email, ahora())) {
+      const casa = `${inv.ownerAccountId}:${inv.profileId}`;
+      // De una misma casa, sólo la última; y ninguna de una en la que ya está.
+      if (vistas.has(casa) || inv.ownerAccountId === sesion.accountId || !esParaEstaCuenta(inv, cuenta)) continue;
+      vistas.add(casa);
+      if (await store.shareOwnerOf(sesion.accountId, inv.profileId) === inv.ownerAccountId) continue;
+      const dueno = await store.accountById(inv.ownerAccountId);
+      if (!dueno) continue;
+      invitations.push({ id: inv.tokenHash, label: inv.label, inviterName: inv.inviterName ?? dueno.email, inviterEmail: dueno.email, inviteeName: inv.inviteeName ?? null, expiresAt: inv.expiresAt });
+    }
+  }
+  return jsonResponse(request, env, { invitations });
+}
+
 /** Anular una invitación mandada (al correo equivocado, o que ya no va). */
 async function anularInvitacion(request, env, store, id) {
   const sesion = await sesionDe(request, store);
@@ -608,6 +647,7 @@ export async function handleAccountRoute(request, env, store, parts) {
   if (m === "GET" && parts[1] === "data" && parts.length === 2) return await bajar(request, env, store);
   if (m === "POST" && parts[1] === "data" && parts.length === 2) return await subir(request, env, store);
   if (m === "POST" && parts[1] === "me" && parts[2] === "delete" && parts.length === 3) return await borrarCuenta(request, env, store);
+  if (m === "GET" && parts[1] === "invitations" && parts[2] === "received" && parts.length === 3) return await invitacionesRecibidas(request, env, store);
   if (m === "GET" && parts[1] === "invitations" && parts.length === 2) return await misInvitaciones(request, env, store);
   if (m === "DELETE" && parts[1] === "invitations" && parts.length === 3) return await anularInvitacion(request, env, store, parts[2]);
   if (m === "DELETE" && parts[1] === "shares" && parts.length === 5 && parts[3] === "members") return await quitarMiembro(request, env, store, parts[2], parts[4]);

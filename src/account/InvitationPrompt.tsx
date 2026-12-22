@@ -16,16 +16,20 @@ export function InvitationPrompt({ vista, onAnswer, leaving = false }: { vista: 
   }, [onAnswer, leaving]);
 
   const quien = vista.inviterName?.trim() || "Alguien";
+  /* El nombre lo escribe quien invita; el correo de su cuenta no se puede
+     fingir, y es lo que deja reconocerlo cuando la invitación aparece sola. */
+  const cuenta = vista.inviterEmail && vista.inviterEmail !== quien ? vista.inviterEmail : null;
   return (
     <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined}>
       <section className="avatar-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-hidden={leaving || undefined}>
         <header className="dialog-header">
           <div>
             <span className="eyebrow">INVITACIÓN</span>
-            <h2 id={titleId}>{quien} te invitó a «{vista.label}»</h2>
+            <h2 id={titleId}>{quien} te invitó a "{vista.label}"</h2>
           </div>
         </header>
         <div className="avatar-dialog-body">
+          {cuenta && <p className="avatar-hint">La envía la cuenta <strong>{cuenta}</strong>.</p>}
           <p className="avatar-hint">Al unirte, verás y escribirás en ese espacio, y quien te invitó verá tu nombre, tu correo y tu foto. Tu libro personal sigue siendo sólo tuyo.</p>
         </div>
         <footer className="avatar-dialog-actions">
