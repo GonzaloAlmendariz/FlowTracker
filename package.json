@@ -22,6 +22,7 @@
     "cloudflare:migrate:remote": "npx --yes wrangler@4.113.0 d1 migrations apply flowtracker-sync --remote --config wrangler.jsonc",
     "preview": "vite preview",
     "identity:compile": "node scripts/compile-identity.mjs",
+    "atajos:armar": "node scripts/atajos/armar-atajos.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "qa:visual": "node scripts/visual-qa.mjs",

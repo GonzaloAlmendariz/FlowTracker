@@ -77,6 +77,7 @@ import { accountViews } from "./state/views";
 import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo, knownCashForecast } from "./data/selectors";
 import { formatMoney, montoEditable, parseMoneyToMinor } from "./data/money";
 import { DeviceNotices } from "./components/DeviceNotices";
+import { EnlaceDeAtajosVivo } from "./account/EnlaceDeAtajosVivo";
 import { LockGate } from "./components/PasskeyLock";
 import { markBackup } from "./lib/deviceSafety";
 import { PorResolver } from "./components/PorResolver";
@@ -121,6 +122,7 @@ import {
   type RouteId
 } from "./navigation";
 import { AVISO_EVENT, peekAviso, publishAviso, takeAviso, takeInvitationToken } from "./account/session";
+import { useBuzonDeAtajos } from "./account/buzon";
 import { reminderItems, reminderMessage } from "./lib/dueReminder";
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture } from "./sync/personal/surfaces";
@@ -860,10 +862,10 @@ export default function App() {
       return;
     }
     try {
-      const parsed = JSON.parse(await file.text()) as Parameters<typeof store.restoreEverything>[0];
-      const restored = store.restoreEverything(parsed);
+      const parsed = JSON.parse(await file.text()) as Parameters<typeof store.restoreFile>[0];
+      const restored = store.restoreFile(parsed);
       setToast(restored
-        ? { message: `Restaurados ${parsed.registry?.profiles?.length ?? 0} perfiles con sus enlaces.`, tone: "success" }
+        ? { message: restored.message, tone: restored.partial ? "info" : "success" }
         : { message: store.getSnapshot().notice?.message ?? "Ese archivo no es un respaldo completo.", tone: "error" });
     } catch {
       setToast({ message: "No se pudo leer el archivo.", tone: "error" });
@@ -871,7 +873,7 @@ export default function App() {
   }, []);
 
   const restoreBackup = useCallback((data: ProfileDocument) => {
-    const restored = store.replaceActive(data);
+    const restored = store.restoreActive(data);
     setToast({ message: restored ? `Respaldo restaurado: ${data.movements.filter((m) => m.deletedAt == null).length} movimientos.` : store.getSnapshot().notice?.message ?? "El respaldo no cumple las reglas de integridad.", tone: restored ? "success" : "error" });
     return restored;
   }, []);
@@ -978,6 +980,12 @@ export default function App() {
      de #lab/data a la app sumaba un hook entre dos renders y React tiraba la
      pantalla entera («Rendered more hooks than during the previous render»). */
   const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0);
+  /* El buzón de Atajos (ADR-0012): lo que dejó un atajo del iPhone, en
+     Inicio. También es un hook: va antes de los `return` tempranos. */
+  const buzonDeAtajos = useBuzonDeAtajos(doc, activeProfile?.kind !== "shared");
+  /* Los gastos del iPhone se anotan en el perfil personal: desde la casa, Inicio
+     sólo avisa que esperan allá y lleva con un toque. */
+  const perfilPersonalId = snapshot.registry.profiles.find((profile) => profile.kind !== "shared")?.id;
 
   if (personalSyncState.role === "phone-capture" || labHash.startsWith("#captura")) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -1253,6 +1261,7 @@ export default function App() {
               /* «La casa me devolvió» se anota desde TU perfil: sólo tu libro sabe
                  a qué cuenta entró. */
               onReturned={houseMemberPersonalId ? () => { if (store.switchProfile(houseMemberPersonalId)) navigate("cuentas", "resumen"); } : undefined} />}
+            {route === "overview" && <EnlaceDeAtajosVivo onRevisar={() => navigate("settings", "cuenta")} />}
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
             {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
               resolver={<PorResolver doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })}
@@ -1260,6 +1269,15 @@ export default function App() {
                   categories,
                   household: ownHousehold && sharedProfileForCategories && householdCategoryOptions ? { id: ownHousehold.id, name: ownHousehold.name, categories: householdCategoryOptions } : undefined,
                   onEdit: (movementId) => { const tx = transactions.find((candidate) => candidate.id === movementId); if (tx) completeMovement(tx); },
+                  onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
+                }}
+                atajosEnOtroPerfil={isSharedProfile && buzonDeAtajos.items.length > 0 && perfilPersonalId ? {
+                  cantidad: buzonDeAtajos.items.length,
+                  onIr: () => { if (!store.switchProfile(perfilPersonalId)) setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo abrir tu perfil personal.", tone: "error" }); }
+                } : undefined}
+                atajos={isSharedProfile ? undefined : {
+                  estado: buzonDeAtajos,
+                  categories,
                   onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
                 }} />}
               transactions={queryState === "empty" ? [] : transactions} onEdit={editMovement} onDelete={deleteMovement}

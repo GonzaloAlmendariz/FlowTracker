@@ -355,6 +355,8 @@ describe("salir, quitar y volver", () => {
     const { banco, a, casa } = await montar();
     await banco.en(a, () => a.account.leaveHouse(casa));
     await expect(banco.en(a, () => a.account.logout())).rejects.toThrow("sólo está en este aparato");
+    // Aceptar perder los cambios sin subir no es aceptar perder la casa.
+    await expect(banco.en(a, () => a.account.logout({ force: true }))).rejects.toThrow("sólo está en este aparato");
     expect(a.store.documentOf(casa)).toBeTruthy();
     await banco.en(a, () => { a.store.forgetHouse(casa); });
     await banco.en(a, () => a.account.logout());

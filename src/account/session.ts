@@ -16,6 +16,7 @@
  * aparatos.
  */
 
+import type { ResumenDelMes } from "../data/captures";
 import type { Profile, ProfileDocument, Registry } from "../data/model";
 import { mergeDocuments } from "../sync/merge";
 import { translateHouseholdPeople, type PersonMap } from "../sync/household/people";
@@ -403,6 +404,26 @@ export const leaveHouse = (token: string, profileId: string) =>
 export const revokeOtherSessions = (token: string) =>
   pedir<{ ok: true }>("/sessions/revoke-others", { method: "POST", body: "{}" }, token);
 
+/** Un aparato con la sesión abierta en esta cuenta. `id` lo cierra; no sirve
+ *  para entrar. */
+export interface AparatoConectado { id: string; device: string | null; createdAt: number; lastSeenAt: number; current: boolean }
+
+export const listSessions = (token: string) =>
+  pedir<{ sessions: AparatoConectado[] }>("/sessions", {}, token);
+
+export const closeSession = (token: string, id: string) =>
+  pedir<{ ok: true }>(`/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+
+/** Una copia de cómo estaba un perfil: `dia` la nombra al pedirla, `storedAt`
+ *  es cuándo se guardó lo que contiene. */
+export interface CopiaAnterior { dia: string; storedAt: number }
+
+export const listCopies = (token: string, profileId: string) =>
+  pedir<{ copies: CopiaAnterior[] }>(`/copies/${encodeURIComponent(profileId)}`, {}, token);
+
+export const fetchCopy = (token: string, profileId: string, dia: string) =>
+  pedir<{ storedAt: number; document: ProfileDocument }>(`/copies/${encodeURIComponent(profileId)}/${encodeURIComponent(dia)}`, {}, token);
+
 /** Cambiar la contraseña sabiendo la actual. Devuelve una sesión nueva:
  *  el servidor echa a las demás, incluida la que hizo la petición. */
 export const changePassword = (token: string, current: string, password: string) =>
@@ -479,3 +500,28 @@ export function mergeRemoteIntoLocal(
   }
   return salida;
 }
+
+// ---- el buzón de Atajos (ADR-0012) -----------------------------------------------
+
+/** Lo que se sabe de la clave del buzón de esta cuenta. */
+export interface EstadoBuzon { active: boolean; createdAt?: number; lastUsedAt?: number | null; categories?: string[]; total?: boolean }
+
+/** La dirección a la que el atajo manda los gastos. En la app de escritorio
+ *  es la web publicada, la misma que usan los enlaces de invitación. */
+export const direccionDelBuzon = (): string => `${origenDeEnlaces()}/api/sync/v1/capture`;
+
+export const captureKeyStatus = (token: string) => pedir<EstadoBuzon>("/capture-key", {}, token);
+export const createCaptureKey = (token: string) => pedir<{ key: string; createdAt: number }>("/capture-key", { method: "POST" }, token);
+/* POST «…/delete» y no DELETE: la app de escritorio sólo lleva GET y POST. */
+export const deleteCaptureKey = (token: string) => pedir<void>("/capture-key/delete", { method: "POST" }, token);
+export const setCaptureCategories = (token: string, categories: string[]) =>
+  pedir<void>("/capture-key/categories", { method: "POST", body: JSON.stringify({ categories }) }, token);
+/** Encender o apagar el total del mes que muestra el atajo (ADR-0012, 13). */
+export const setCaptureTotal = (token: string, activo: boolean, resumen?: ResumenDelMes) =>
+  pedir<void>("/capture-key/total", { method: "POST", body: JSON.stringify({ activo, resumen }) }, token);
+/** Lo que va del mes. El servidor lo guarda sólo si el total está encendido. */
+export const setCaptureSummary = (token: string, resumen: ResumenDelMes) =>
+  pedir<void>("/capture-key/summary", { method: "POST", body: JSON.stringify({ resumen }) }, token);
+export const fetchCaptures = (token: string) => pedir<unknown>("/captures", {}, token);
+export const discardCapture = (token: string, id: string) =>
+  pedir<void>(`/captures/${encodeURIComponent(id)}/delete`, { method: "POST" }, token);

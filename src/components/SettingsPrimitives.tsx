@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { useEsTelefono } from "../lib/viewport";
 import { IconAdd, IconDelete, IconExport, IconRestore, IconTune } from "../visual-kit/icons";
@@ -70,6 +70,8 @@ export interface DataResilienceWorkspaceProps<T> {
    *  revés: más información en el acto menos peligroso. */
   movementCount: number;
   onRestoreEverything: (file: File) => void;
+  /** Lo demás que se guarda en archivo, debajo de los respaldos. */
+  children?: ReactNode;
   onInspectBackup: (file: File) => Promise<BackupInspection<T>>;
   onRestore: (data: T) => boolean;
   onReset: () => boolean;
@@ -472,7 +474,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
 }
 
 /** Complete local data-resilience workspace: export, inspected restore and safe reset. */
-export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount }: DataResilienceWorkspaceProps<T>) {
+export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount, children }: DataResilienceWorkspaceProps<T>) {
   const importInput = useRef<HTMLInputElement>(null);
   const fullInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
@@ -554,6 +556,7 @@ export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRes
               <button className="button-secondary" type="button" onClick={() => fullInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar todos los perfiles</button>
             </div>
           </div>
+          {children}
           {pendingBackup && (
             <div className="backup-confirm" role="group" aria-label="Confirmar restauración del respaldo">
               <p><strong>Respaldo listo para restaurar</strong><span>{pendingBackup.movementCount} movimientos · reemplazará los datos actuales.</span></p>
