@@ -288,6 +288,28 @@ describe("lo que la casa te devuelve entra a la proyección ciclo por ciclo", ()
   });
 });
 
+/* Gonzalo, 2026-12-22: Rocco pone 700 en vez de 500 «solo por este mes». */
+describe("un tope distinto sólo en un ciclo", () => {
+  const con = (capByCycle?: Record<string, number>) => casa([], {
+    householdAgreements: [
+      { id: "a-g", profileId: G, contributionDay: 30, updatedAt: now },
+      { id: "a-r", profileId: R, capMinor: 40000, capByCycle, contributionDay: 30, updatedAt: now }
+    ]
+  } as Partial<ProfileDocument>);
+  const parte = (doc: ProfileDocument, cycle: string, who: string) => houseCycle(doc, cycle, members, "2026-12-12").members.find((row) => row.profileId === who)!.shareMinor;
+
+  it("mueve la diferencia entre los dos y el ciclo siguiente vuelve solo", () => {
+    const antes = con();
+    const doc = con({ "2027-01": 45000 });
+    expect(parte(doc, "2027-01", R)).toBe(45000);
+    expect(parte(doc, "2027-01", G)).toBe(parte(antes, "2027-01", G) - 5000);
+    for (const cycle of ["2026-12", "2027-02"]) {
+      expect(parte(doc, cycle, R)).toBe(40000);
+      expect(parte(doc, cycle, G)).toBe(parte(antes, cycle, G));
+    }
+  });
+});
+
 describe("el abono que llega antes de que abra su ciclo", () => {
   // Ciclo 2026-10: del 25 set. al 24 oct. A cada uno le tocan S/ 955.
   const parte = 95_500;

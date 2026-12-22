@@ -800,6 +800,10 @@ export interface HouseholdAgreement extends Versioned {
    *  lo que falte para 100. El tope sigue siendo un techo encima de esto. */
   sharePercent?: number;
   capMinor?: Minor;
+  /** Un tope distinto en un ciclo suelto (Gonzalo, 2026-12-22: «solo por este
+   *  mes»), por clave de ciclo. Manda sobre `capMinor` sólo en ese ciclo; en el
+   *  siguiente vuelve el acuerdo de siempre sin que nadie tenga que acordarse. */
+  capByCycle?: Record<string, Minor>;
   contributionDay?: number;
 }
 

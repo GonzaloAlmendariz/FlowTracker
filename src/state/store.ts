@@ -559,7 +559,7 @@ export class FlowStore {
    *
    *  Sin tope y sin día no hay acuerdo que guardar: la fila se marca borrada en
    *  vez de quedarse vacía, y así el borrado también viaja. */
-  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; contributionDay?: number; sharePercent?: number }, options: { restTo?: string } = {}): boolean {
+  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; capByCycle?: Record<string, Minor>; contributionDay?: number; sharePercent?: number }, options: { restTo?: string } = {}): boolean {
     const doc = this.snapshot.document;
     const t = now();
     const rows = doc.householdAgreements ?? [];
@@ -579,7 +579,7 @@ export class FlowStore {
     const libre = agreement.sharePercent == null || !options.restTo ? base
       : base.map((row) => (row.profileId === options.restTo && row.deletedAt == null && row.sharePercent != null ? { ...row, sharePercent: undefined, updatedAt: t } : row));
     const existing = base.find((row) => row.profileId === profileId && row.deletedAt == null);
-    const empty = agreement.capMinor == null && agreement.contributionDay == null && agreement.sharePercent == null;
+    const empty = agreement.capMinor == null && agreement.capByCycle == null && agreement.contributionDay == null && agreement.sharePercent == null;
     if (existing) {
       const next = libre.map((row) => (row.id === existing.id
         ? { ...row, ...agreement, ...(empty ? { deletedAt: t } : { deletedAt: undefined }), updatedAt: t }

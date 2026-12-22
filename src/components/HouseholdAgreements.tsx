@@ -100,6 +100,13 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
   const [mode, setMode] = useState<"pct" | "monto">("pct");
   const [part, setPart] = useState(mine?.sharePercent != null ? String(Math.round(mine.sharePercent * 10) / 10) : "");
   const [cap, setCap] = useState(mine?.capMinor != null ? String(mine.capMinor / 100) : "");
+  /* El tope de siempre, o uno suelto para el ciclo que se mira («Rocco pone 700
+     sólo este mes»): el siguiente vuelve solo al de siempre. */
+  const capByCycle = (doc.householdAgreements ?? []).find((row) => row.profileId === member.id && row.deletedAt == null)?.capByCycle;
+  const cycleCapMinor = capByCycle?.[cycle];
+  const cycleRange = financialMonthRange(cycle, doc.preferences.startDayOfMonth ?? 1);
+  const [capScope, setCapScope] = useState<"siempre" | "ciclo">(cycleCapMinor != null ? "ciclo" : "siempre");
+  const [cycleCap, setCycleCap] = useState(cycleCapMinor != null ? String(cycleCapMinor / 100) : "");
   const [day, setDay] = useState(mine?.contributionDay != null ? String(mine.contributionDay) : "");
   const [errors, setErrors] = useState<{ part?: string; cap?: string; day?: string }>({});
   const formId = useId();
@@ -131,20 +138,28 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
   const save = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const capMinor = cap.trim() ? parseMoneyToMinor(cap, currency) : undefined;
+    const cycleMinor = cycleCap.trim() ? parseMoneyToMinor(cycleCap, currency) : undefined;
+    const capBad = Boolean(cap.trim()) && (capMinor == null || capMinor < 0);
+    const cycleBad = Boolean(cycleCap.trim()) && (cycleMinor == null || cycleMinor < 0);
     const dayNumber = day.trim() ? Number(day) : undefined;
     const sharePercent = partPercent();
     const next = {
       part: sharePercent === null
         ? mode === "pct" ? "Usa un porcentaje del 0 al 100." : targetMinor <= 0 ? "Arma primero el plan del ciclo, para saber de cuánto es." : `Escribe un monto hasta ${formatMoney(targetMinor, currency)}.`
         : undefined,
-      cap: cap.trim() && (capMinor == null || capMinor < 0) ? "Escribe un monto válido, o déjalo vacío si no hay tope." : undefined,
+      cap: capBad || cycleBad ? "Escribe un monto válido, o déjalo vacío si no hay tope." : undefined,
       day: dayNumber != null && !(Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 31) ? "Usa un día del 1 al 31." : undefined
     };
-    if (Object.values(next).some(Boolean)) { setErrors(next); focusFirstInvalid(event.currentTarget); return; }
+    if (Object.values(next).some(Boolean)) {
+      if (capBad !== cycleBad) setCapScope(cycleBad ? "ciclo" : "siempre");
+      setErrors(next); focusFirstInvalid(event.currentTarget); return;
+    }
+    const { [cycle]: _previous, ...otherCycles } = capByCycle ?? {};
+    const nextByCycle = cycleMinor != null ? { ...otherCycles, [cycle]: cycleMinor } : otherCycles;
     /* Una sola escritura: el otro queda con lo que falta para 100 y su % propio
        se borra en el mismo acto. Eran dos, y si la segunda no entraba la casa
        se quedaba sumando 115 %. */
-    if (!store.setHouseholdAgreement(member.id, { sharePercent: sharePercent ?? undefined, capMinor: capMinor ?? undefined, contributionDay: dayNumber }, { restTo: other?.id })) {
+    if (!store.setHouseholdAgreement(member.id, { sharePercent: sharePercent ?? undefined, capMinor: capMinor ?? undefined, capByCycle: Object.keys(nextByCycle).length > 0 ? nextByCycle : undefined, contributionDay: dayNumber }, { restTo: other?.id })) {
       setErrors({ part: store.getSnapshot().notice?.message ?? "No se pudo guardar. Inténtalo otra vez." });
       return;
     }
@@ -157,7 +172,8 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
     : mine?.sharePercent != null ? `${pctLabel(mine.sharePercent)} del ciclo` : "Partes iguales";
   const extras = [
     mine?.sharePercent != null && targetMinor > 0 && realPct != null ? `Acuerdo ${pctLabel(mine.sharePercent)}` : undefined,
-    mine?.capMinor != null ? `Tope ${formatMoney(mine.capMinor, currency)}` : undefined,
+    cycleCapMinor != null ? `Tope ${formatMoney(cycleCapMinor, currency)}, solo este ciclo`
+      : mine?.capMinor != null ? `Tope ${formatMoney(mine.capMinor, currency)}` : undefined,
     mine?.contributionDay ? `Día ${mine.contributionDay}` : undefined
   ].filter(Boolean);
   // El monto ya va a la derecha: con un acuerdo dicho, el % real sobra.
@@ -203,13 +219,17 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
             {!preview && <small className="field-hint" id={`${formId}-part-hint`}>{(targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50 · 50 %` : "Vacío: 50 · 50 %")}</small>}
             <FieldError id={`${formId}-part-error`}>{errors.part}</FieldError>
           </label>
+          <span className="house-seg household-part-mode" role="group" aria-label="Hasta cuándo vale el tope">
+            <button type="button" aria-pressed={capScope === "siempre"} onClick={() => setCapScope("siempre")}>Tope de siempre</button>
+            <button type="button" aria-pressed={capScope === "ciclo"} onClick={() => setCapScope("ciclo")}>Solo este ciclo</button>
+          </span>
           <label className={`field ${errors.cap ? "is-error" : ""}`}>
-            <span>Tope</span>
+            <span>{capScope === "ciclo" ? `Tope del ${dayMonthLabel(cycleRange.startDate)} al ${dayMonthLabel(cycleRange.endDate)}` : "Tope"}</span>
             <input
               inputMode="decimal"
-              value={cap}
-              placeholder="Sin tope"
-              onChange={(event) => { setCap(event.target.value); setErrors((current) => ({ ...current, cap: undefined })); }}
+              value={capScope === "ciclo" ? cycleCap : cap}
+              placeholder={capScope === "ciclo" ? (cap.trim() ? `Igual que siempre: ${cap}` : "Igual que siempre") : "Sin tope"}
+              onChange={(event) => { (capScope === "ciclo" ? setCycleCap : setCap)(event.target.value); setErrors((current) => ({ ...current, cap: undefined })); }}
               aria-invalid={Boolean(errors.cap)}
               aria-describedby={errors.cap ? `${formId}-cap-error` : undefined}
             />

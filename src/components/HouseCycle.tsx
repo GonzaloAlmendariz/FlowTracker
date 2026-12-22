@@ -525,7 +525,7 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
   const groups: Partida["kind"][] = ["bolsa", "fecha", "cuota"];
   const selected = view.partidas.find((partida) => partida.key === editing);
   // El acuerdo vigente, venga del arreglo nuevo o del campo viejo de preferencias.
-  const capped = householdAgreementsOf(doc).some((entry) => entry.capMinor != null && members.some((member) => member.id === entry.profileId));
+  const capped = householdAgreementsOf(doc, view.cycle).some((entry) => entry.capMinor != null && members.some((member) => member.id === entry.profileId));
   /* Cómo se reparte, en una ficha: «50 · 50 %» parejo, o los porcentajes del
      ciclo («60 · 40 %») cuando alguien declaró el suyo. */
   const declaredPct = householdAgreementsOf(doc).some((entry) => entry.sharePercent != null && members.some((member) => member.id === entry.profileId));
@@ -742,7 +742,7 @@ function HouseSplit({ doc, members, currency, cycle }: { doc: ProfileDocument; m
         <small className="field-hint">Ciclo actual: {dayMonthLabel(range.startDate)} – {dayMonthLabel(range.endDate)}</small>
       </label>
       <ul className="task-row-list house-split-list">
-        {members.map((member) => <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} others={members} currency={currency} cycle={cycle} />)}
+        {members.map((member) => <MemberAgreement key={`${member.id}:${cycle}`} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} others={members} currency={currency} cycle={cycle} />)}
       </ul>
     </section>
   );
