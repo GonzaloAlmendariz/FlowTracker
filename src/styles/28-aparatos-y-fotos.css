@@ -118,3 +118,8 @@ button.aparato-fila:active::before { opacity: .07; }
 .attachment-remove svg { width: var(--space-3); height: var(--space-3); stroke-width: 2.5; }
 .attachment-add { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
 .attachment-add > svg { width: var(--kit-icon-sm); height: var(--kit-icon-sm); }
+/* «Borrar mi cuenta…» es un rótulo largo: en el teléfono baja a su renglón,
+   que al costado dejaba el texto en cuatro palabras por línea. */
+@media (max-width: 760px) {
+  :root .account-goodbye > .setting-row.setting-row.setting-row > .button-danger { grid-column: 2 / -1; grid-row: 2; justify-self: end; margin-top: var(--space-2); }
+}
