@@ -20,8 +20,9 @@ import { buzon, cambiarTotalDelMes, olvidarCategoriasSubidas, subirCategoriasDel
 import { alCambiarEnlacePorRevisar, enlacePorRevisar, enlaceRevisado } from "./enlaceVivo";
 import { AccionesDelEnlace, EnlacePorRevisarAviso } from "./EnlaceDelIphone";
 import { ENLACES_DE_ATAJOS, hayEnlacesDeAtajos } from "./atajosEnlaces";
-import { store } from "../state/useStore";
+import { store, useStore } from "../state/useStore";
 import { IconAdd, IconBalance, IconCard, IconContinue, IconCopy, IconDisclosure, IconOffline, IconReports, IconSettings, IconTransactions, IconWallet } from "../visual-kit/icons";
+import { Select } from "../components/Select";
 import { SettingRow, Toggle } from "../components/ProductPrimitives";
 import { FtMark } from "../components/Brand";
 
@@ -92,6 +93,31 @@ function EjemploDeAviso({ conTotal }: { conTotal: boolean }) {
         <p><strong>FlowTracker</strong><span>{"Listo: S/\u00a018.50 en Tambo. "}{conTotal ? "Este mes llevas S/\u00a0640.00." : "Revísalo en FlowTracker."}</span></p>
       </div>
     </figure>
+  );
+}
+
+/** De qué cuenta sale cada billetera. Es la misma relación de Cuentas y medios,
+ *  puesta donde se necesita: con ella, lo que manda el atajo cae siempre en la
+ *  cuenta correcta (Gonzalo, 22 dic.: «el usuario lo hace y así ya sabe el
+ *  atajo»). Con dos Plin, cada uno tiene su fila. */
+function CuentasDeLosMedios() {
+  const { document: doc, registry } = useStore();
+  if (registry.profiles.find((p) => p.id === registry.activeProfileId)?.kind === "shared") return null;
+  const vivo = (r: { deletedAt?: number; archived?: boolean }) => r.deletedAt == null && !r.archived;
+  const medios = (doc.paymentInstruments ?? []).filter((m) => vivo(m) && (m.kind === "wallet" || /plin/i.test(m.name)));
+  const cuentas = doc.accounts.filter((a) => vivo(a) && a.kind !== "cash" && a.liquidity !== "caja");
+  if (!medios.length || !cuentas.length) return null;
+  const variasMonedas = new Set(cuentas.map((a) => a.currency)).size > 1;
+  const opciones = cuentas.map((a) => ({ value: a.id, label: variasMonedas ? `${a.name} (${a.currency === "PEN" ? "soles" : a.currency === "USD" ? "dólares" : a.currency})` : a.name, emoji: a.emoji }));
+  return (
+    <div className="atajos-grupo">
+      {medios.map((m) => (
+        <SettingRow key={m.id} icon={IconWallet} title={m.name} detail="Usa siempre esta cuenta.">
+          <Select quiet value={cuentas.some((a) => a.id === m.accountId) ? m.accountId! : ""} placeholder="Elegir cuenta" ariaLabel={`Cuenta de ${m.name}`} options={opciones}
+            onChange={(accountId) => { store.upsertInstrument({ id: m.id, name: m.name, accountId }); }} />
+        </SettingRow>
+      ))}
+    </div>
   );
 }
 
@@ -296,6 +322,8 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
       ) : (
         <div className="atajos-grupo">{configurar}</div>
       )}
+
+      {activo && <CuentasDeLosMedios />}
 
       {activo && (
         <div className="atajos-grupo">

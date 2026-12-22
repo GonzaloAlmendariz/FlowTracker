@@ -73,6 +73,10 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
    servidor sin esas rutas conteste un error y nunca lo guarde como gasto. El
    buzón lo marca con `tipo`; al anotarlo es un ingreso o una transferencia, y
    no suma al total de gastos del mes.
+   *Enmienda del 2026-12-22, la cuenta del medio:* el atajo sólo dice «Yape»; de
+   qué cuenta sale lo pone la persona una vez (Cuentas y medios, o Anotar desde
+   el iPhone) y gana a lo último que eligió. Sin cuenta puesta se pregunta, no
+   se adivina.
    Los errores del atajo vuelven con `mensaje` en palabras simples, porque es
    lo que muestra su aviso.
 8. **Constancias de Yape y Plin.** El atajo «Comprobante» manda el texto de

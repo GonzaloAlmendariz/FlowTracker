@@ -206,8 +206,8 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
   it("el camino principal es Apple Pay y Gasto rápido: lo demás queda plegado para después", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" });
     const principal = html.slice(0, html.indexOf("<details"));
-    // Dos filas de ajuste: lo automático primero.
-    expect(principal.match(/<div class="setting-row">/g)).toHaveLength(2);
+    // Dos filas para agregar, lo automático primero, y la cuenta de Yape y de Plin.
+    expect(principal.match(/<strong>[^<]+<\/strong>/g)).toEqual(["<strong>Apple Pay</strong>", "<strong>Gasto rápido</strong>", "<strong>Yape</strong>", "<strong>Plin</strong>"]);
     expect(principal.indexOf("<strong>Apple Pay</strong>")).toBeLessThan(principal.indexOf("Gasto rápido"));
     expect(principal).not.toContain("Comprobante");
     expect(principal).not.toContain("Automatización");
@@ -253,7 +253,8 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada }, clave: "fta_prueba" });
     const principal = html.slice(0, html.indexOf("<details"));
     expect(principal).toContain("<dt>Último gasto</dt>");
-    expect(principal).not.toContain("setting-row");
+    // Sólo quedan a la vista las cuentas de Yape y Plin.
+    expect(principal.match(/<strong>[^<]+<\/strong>/g)).toEqual(["<strong>Yape</strong>", "<strong>Plin</strong>"]);
     // Un solo aviso de estado y ningún botón principal compitiendo.
     expect(html).not.toContain("button-primary");
     expect(html).toContain("<summary>Configurar otro iPhone");

@@ -112,6 +112,16 @@ describe("gastoDesdeCaptura", () => {
     expect(validateMovement(gasto as never, doc).ok).toBe(true);
   });
 
+  it("la cuenta puesta en el medio gana a lo último elegido, y sin cuenta no se adivina", () => {
+    expect(proponerGasto(doc, captura({ medio: "Yape" }), { yape: "acc:ibk" }).pago?.key).toBe("acc:bcp");
+    const sinCuenta = { ...doc, paymentInstruments: [{ ...yape, accountId: undefined }] };
+    expect(proponerGasto(sinCuenta, captura({ medio: "Yape" })).pago).toBeUndefined();
+    expect(proponerGasto(sinCuenta, captura({ medio: "Yape" }), { yape: "acc:ibk" }).pago?.key).toBe("acc:ibk");
+    const dosPlin = { ...doc, paymentInstruments: [{ ...yape, id: "p1", name: "Plin Interbank", accountId: "ibk" }, { ...yape, id: "p2", name: "Plin BCP", accountId: "bcp" }] };
+    expect(proponerGasto(dosPlin, captura({ medio: "Plin" }), { plin: "acc:bcp" }).pago?.key).toBe("acc:bcp");
+    expect(proponerGasto(dosPlin, captura({ medio: "Plin Interbank" })).pago?.key).toBe("acc:ibk");
+  });
+
   it("si la persona cambia la cuenta, el Yape propuesto ya no va", () => {
     const gasto = gastoDesdeCaptura(doc, captura({ medio: "Yape" }), { pagoKey: "acc:ibk", categoryId: "comida" });
     expect(gasto).toMatchObject({ accountId: "ibk", instrumentId: undefined });

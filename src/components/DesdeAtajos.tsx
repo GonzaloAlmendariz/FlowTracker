@@ -333,7 +333,15 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
         onChange={(value) => { onCambio(pregunta.parte(value)); setError(null); }} />
     </div>
   );
-  const campoDeCuenta = (
+  /* Un medio declarado sale siempre de su cuenta: se cambia en Cuentas y
+     medios, no en cada fila (Gonzalo, 22 dic.). Un traslado puede ir al revés. */
+  const cuentaFija = tipo !== "traslado" && propuesta.pagoPorque === "medio" && pagoKey === propuesta.pago?.key ? pago : undefined;
+  const campoDeCuenta = cuentaFija ? (
+    <div className="llego-campo">
+      <span>{rotuloCuenta}</span>
+      <strong className="llego-fijo">{cuentaFija.name}</strong>
+    </div>
+  ) : (
     <div className="llego-campo">
       <span>{rotuloCuenta}</span>
       <Select quiet value={pagoKey} placeholder="Elegir" ariaLabel={nombreDeLaCuenta} options={pagoOptions}

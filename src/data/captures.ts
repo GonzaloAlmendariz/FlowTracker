@@ -298,11 +298,23 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
   let pago: PagoPropuesto | undefined;
   let pagoPorque: PropuestaDeGasto["pagoPorque"];
 
+  /* El medio declarado en Cuentas y medios, si es uno solo: «Yape sale de mi
+     cuenta BCP» es una regla de la persona, no un parecido, y gana a lo último
+     que eligió. Con dos («Plin Interbank» y «Plin BBVA») «Plin» no dice cuál. */
+  const puntajes = captura.medio && !captura.tarjeta ? medios.map((m) => coincide(m.name, captura.medio!)) : [];
+  const mayor = Math.max(0, ...puntajes);
+  const declarado = mayor > 0 && puntajes.filter((p) => p === mayor).length === 1 ? medios[puntajes.indexOf(mayor)] : undefined;
+  const suCuenta = declarado?.accountId ? cuentas.find((a) => a.id === declarado.accountId) : undefined;
+  if (declarado && suCuenta) {
+    pago = { key: `acc:${suCuenta.id}`, method: "debit", accountId: suCuenta.id, instrumentId: declarado.id };
+    pagoPorque = "medio";
+  }
+
   /* 0. Lo que la persona eligió la última vez para este mismo nombre: gana a
         cualquier parecido, si esa cuenta o tarjeta sigue viva. */
   const recordada = claveRecordada(captura);
   const elegidaAntes = recordada ? recordados[recordada] : undefined;
-  if (elegidaAntes) {
+  if (!pago && elegidaAntes) {
     const [tipo, id] = elegidaAntes.split(/:(.*)/s);
     if (tipo === "card" && tarjetas.some((c) => c.id === id)) pago = { key: elegidaAntes, method: "credit", cardId: id };
     if (tipo === "acc" && cuentas.some((a) => a.id === id)) {
@@ -332,8 +344,9 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
     }
   }
   /* 3. Sin pista: la primera cuenta en la moneda del gasto, para que el toque
-        de «Anotar» tenga con qué. La fila lo dice y se cambia ahí mismo. */
-  if (!pago) {
+        de «Anotar» tenga con qué. La fila lo dice y se cambia ahí mismo. Con
+        un Yape sin cuenta puesta no se adivina: se pregunta. */
+  if (!pago && !(declarado && !suCuenta)) {
     const moneda = captura.moneda;
     const cuenta = cuentas.find((a) => !moneda || a.currency === moneda);
     if (cuenta) { pago = { key: `acc:${cuenta.id}`, method: "debit", accountId: cuenta.id }; pagoPorque = "moneda"; }
