@@ -3,8 +3,6 @@
  * Dos colores de dato con un solo significado en toda la hoja: el cierre y las
  * compras que entran en él, y el plazo para pagar. */
 .card-days-form { --day-closing: var(--color-data-inicio); --day-due: var(--color-data-food); }
-.inline-category-form.card-days-form { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); align-items: start; }
-.card-days-form > * { grid-column: 1 / -1; }
 .card-days-form .is-closing { --day-hue: var(--day-closing); }
 .card-days-form .is-due { --day-hue: var(--day-due); }
 
@@ -30,7 +28,7 @@
 /* Los dos en el mismo día: el fondo del cierre y el aro del pago. */
 .card-day.is-closing.is-due > span { background: color-mix(in srgb, var(--day-closing) 24%, transparent); box-shadow: inset 0 0 0 2px var(--day-due); }
 @media (hover: hover) { .card-day:not(.is-closing, .is-due):hover > span { background: var(--color-surface-sunken); } }
-.card-day:focus-visible { outline: none; }
+.card-days-grid .card-day.card-day:not(#x):focus-visible { outline: none; box-shadow: none; }
 .card-day:focus-visible > span { outline: 2px solid var(--color-ink-primary); outline-offset: 1px; }
 @media (pointer: coarse) { .card-day { min-height: var(--kit-touch-target, 44px); } }
 
