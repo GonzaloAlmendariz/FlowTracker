@@ -175,11 +175,11 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     expect(html).toContain(">Copiar</button>");
     // El enlace largo no se muestra: sólo si el teléfono no deja copiarlo solo.
     expect(html).not.toContain("https://flowtracker.example/api/sync/v1/capture/fta_prueba");
-    expect(html).toContain("En tu pantalla de inicio");
+    expect(html).toContain("<strong>Apple Pay</strong>");
     expect(html).toContain('role="status">Sin gastos aún</span>');
-    // Sin enlaces de iCloud configurados, lo dice en palabras simples y sin mandar a la Mac.
-    // Sin enlaces de iCloud, lo que sí se puede hacer hoy, sin prometer nada.
-    expect(html).toContain("Pide el atajo a quien configura tu FlowTracker.");
+    // Sin enlaces de iCloud lo dice, sin mandar a la persona a pedirle nada a nadie.
+    expect(html).toContain("Aún no disponible");
+    expect(html).not.toMatch(/quien configura/);
     expect(html).not.toMatch(/pronto/i);
     // Lo técnico queda plegado en «Más opciones».
     expect(html).toMatch(/<details class="atajos-pliegue"><summary>Más opciones/);
@@ -187,12 +187,12 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     expect(html).not.toMatch(/text-button|type="checkbox"|<ol/);
   });
 
-  it("el camino principal es sólo Gasto rápido: lo demás queda plegado para después", () => {
+  it("el camino principal es Apple Pay y Gasto rápido: lo demás queda plegado para después", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" });
     const principal = html.slice(0, html.indexOf("<details"));
-    // Tres filas de ajuste, como en Apariencia: enlace, Gasto rápido y pantalla de inicio.
-    expect(principal.match(/<div class="setting-row">/g)).toHaveLength(3);
-    expect(principal).toContain("Agregar &quot;Gasto rápido&quot;");
+    // Dos filas de ajuste: lo automático primero.
+    expect(principal.match(/<div class="setting-row">/g)).toHaveLength(2);
+    expect(principal.indexOf("<strong>Apple Pay</strong>")).toBeLessThan(principal.indexOf("Gasto rápido"));
     expect(principal).not.toContain("Comprobante");
     expect(principal).not.toContain("Automatización");
     expect(html).toMatch(/<summary>Más formas de anotar.*?<\/summary><div><div class="setting-row">.*Comprobante de Yape o Plin/);
@@ -228,7 +228,7 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
   it("en otro aparato no muestra el enlace y explica cómo conseguir uno", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada } });
     expect(html).not.toContain("fta_");
-    expect(html).toContain("Se copia solo en el aparato donde lo activaste");
+    expect(html).toContain("Solo está en el aparato donde lo activaste.");
     expect(html).toContain('role="status">Funcionando</span>');
     expect(html).toContain("<dt>Último gasto</dt>");
   });

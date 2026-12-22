@@ -59,9 +59,13 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
    arma una vez los atajos **para compartir** (`npm run atajos:armar`, en la
    Mac): no llevan el enlace de nadie y lo **preguntan al agregarse**. Publica
    sus enlaces de iCloud en `src/account/atajosEnlaces.ts`. En Ajustes, la otra
-   persona toca Activar, Copiar mi enlace y Agregar, y pega cuando Atajos lo
-   pide. Lo técnico queda plegado en «Más opciones». Las automatizaciones
-   (Wallet, al cerrar una app) siguen siendo a mano: iOS no deja importarlas.
+   persona toca Activar y Agregar, que copia su enlace, y pega cuando Atajos lo
+   pide. Lo técnico queda plegado en «Más opciones».
+   *Enmienda del 2026-12-22:* en iOS 27 la automatización va dentro del atajo,
+   así que «Pago con Apple Pay» trae la de Wallet y sólo hay que encenderla.
+   Firmarlo pide macOS 27; falta comprobarlo en un iPhone. La de Yape o Plin
+   (al cerrar la app) sigue siendo a mano. Mientras falta un enlace de iCloud,
+   Ajustes dice «Aún no disponible» y no manda a pedirlo a nadie.
    Los errores del atajo vuelven con `mensaje` en palabras simples, porque es
    lo que muestra su aviso.
 8. **Constancias de Yape y Plin.** El atajo «Comprobante» manda el texto de

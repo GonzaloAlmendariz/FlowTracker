@@ -19,9 +19,9 @@ import { direccionDelBuzon, mensajeParaLaPersona, type EstadoBuzon } from "./ses
 import { buzon, cambiarTotalDelMes, olvidarCategoriasSubidas, subirCategoriasDelAtajo } from "./buzon";
 import { alCambiarEnlacePorRevisar, enlacePorRevisar, enlaceRevisado } from "./enlaceVivo";
 import { AccionesDelEnlace, EnlacePorRevisarAviso } from "./EnlaceDelIphone";
-import { ENLACES_DE_ATAJOS } from "./atajosEnlaces";
+import { ENLACES_DE_ATAJOS, hayEnlacesDeAtajos } from "./atajosEnlaces";
 import { store } from "../state/useStore";
-import { IconAdd, IconBalance, IconCard, IconContinue, IconCopy, IconDisclosure, IconOffline, IconOverview, IconReports, IconSettings, IconTransactions, IconWallet } from "../visual-kit/icons";
+import { IconAdd, IconBalance, IconCard, IconContinue, IconCopy, IconDisclosure, IconOffline, IconReports, IconSettings, IconTransactions, IconWallet } from "../visual-kit/icons";
 import { SettingRow, Toggle } from "../components/ProductPrimitives";
 import { FtMark } from "../components/Brand";
 
@@ -63,12 +63,22 @@ export function cuandoLlego(ms: number, ahora = Date.now()): string {
 
 /** El camino que se toca dentro del iPhone, paso a paso y a la vista: antes
  *  iba en una frase con seis nombres entre comas. */
-function Ruta({ pasos }: { pasos: string[] }) {
+function Ruta({ titulo, pasos }: { titulo?: string; pasos: string[] }) {
   return (
-    <div className="atajos-ruta" role="list" aria-label="Qué tocar en el iPhone">
+    <div className="atajos-ruta" role="list" aria-label={titulo ?? "Qué tocar en el iPhone"}>
+      {titulo && <small aria-hidden="true">{titulo}</small>}
       {pasos.map((paso, i) => <span role="listitem" key={paso}>{paso}{i < pasos.length - 1 && <IconContinue aria-hidden="true" />}</span>)}
     </div>
   );
+}
+
+/** Los nombres que la persona va a leer en su iPhone, que puede estar en
+ *  inglés aunque FlowTracker esté en español. */
+function nombresEnAtajos() {
+  const enIngles = typeof navigator !== "undefined" && /^en\b/i.test(navigator.language ?? "");
+  return enIngles
+    ? { app: "Shortcuts", biblioteca: "Library", automatizacion: "Automation", editar: "Edit", agregarWidget: "Add Widget", cierra: "Is Closed" }
+    : { app: "Atajos", biblioteca: "Biblioteca", automatizacion: "Automatización", editar: "Editar", agregarWidget: "Agregar widget", cierra: "Se cierra" };
 }
 
 /** Cómo se ve el aviso del iPhone al anotar. Las palabras son las que manda el
@@ -207,27 +217,37 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
     : funcionando ? { texto: "Funcionando", tono: "es-bien" }
     : { texto: "Sin gastos aún", tono: "es-pendiente" };
 
-  /* El camino para dejarlo andando: copiar el enlace, agregar "Gasto rápido"
-     y ponerlo en la pantalla de inicio (Doc "Primeros pasos", tropiezo 9). */
+  /* "Agregar" hace las dos cosas: copia el enlace y abre Atajos, que lo pide.
+     Sin la llave en este aparato no hay qué pegar, y sin el atajo publicado no
+     hay qué abrir: se dice, en vez de mandar a la persona a pedirlo. */
+  const agregar = (url: string | undefined, principal = false) => (
+    !url ? <span className="atajos-falta">Aún no disponible</span>
+      : !clave ? null
+      : <a className={principal ? "button-primary" : "button-secondary"} href={url} target="_blank" rel="noreferrer" onClick={() => copiar(enlace, "enlace")}>Agregar</a>
+  );
+  const enlaceAMano = clave && sinCopia && <input className="atajos-enlace" readOnly value={enlace} aria-label="Tu enlace" onFocus={(e) => e.currentTarget.select()} />;
+  const enAtajos = nombresEnAtajos();
+
+  /* Lo automático va primero (Gonzalo, 22 dic.: quiere que el supermercado se
+     registre solo). "Gasto rápido" cubre lo que no pasa por Apple Pay. */
   const configurar = (
     <>
-      <SettingRow icon={IconCopy} title="Tu enlace"
-        detail={clave ? "Solo tuyo. Lo pegas al agregar el atajo." : porRevisar ? 'Se copia solo en el aparato donde lo activaste. Para copiarlo aquí, toca "Crear un enlace nuevo".' : 'Se copia solo en el aparato donde lo activaste. Crea otro en "Más opciones".'}>
-        {clave && (
-          <button className={funcionando ? "button-secondary atajos-copiar" : "button-primary atajos-copiar"} type="button" onClick={() => copiar(enlace, "enlace")}>
-            {copiado === "enlace" ? "Copiado" : "Copiar"}
-          </button>
-        )}
+      {!clave && (
+        <SettingRow icon={IconCopy} title="Tu enlace" detail={`Solo está en el aparato donde lo activaste. Para usar este, crea uno nuevo${porRevisar ? "." : ' en "Más opciones".'}`}>
+          {null}
+        </SettingRow>
+      )}
+      <SettingRow icon={IconCard} title="Apple Pay" detail="Cada pago se registra solo.">
+        {agregar(ENLACES_DE_ATAJOS.pagoApplePay, !funcionando)}
+        {ENLACES_DE_ATAJOS.pagoApplePay && <Ruta titulo="Encender la automatización" pasos={[enAtajos.app, enAtajos.biblioteca, enAtajos.automatizacion, "Wallet"]} />}
       </SettingRow>
+      <SettingRow icon={IconAdd} title="Gasto rápido" detail="Para efectivo, Yape o compras en línea: monto y categoría.">
+        {agregar(ENLACES_DE_ATAJOS.gastoRapido)}
+        {ENLACES_DE_ATAJOS.gastoRapido && <Ruta titulo="En tu pantalla de inicio" pasos={["Mantén presionado", enAtajos.editar, enAtajos.agregarWidget, enAtajos.app]} />}
+      </SettingRow>
+      {clave && hayEnlacesDeAtajos() && <p className="atajos-pie">Al tocar "Agregar" se copia tu enlace. Pégalo cuando Atajos lo pida.</p>}
       {/* Si el teléfono no deja copiar solo, el enlace se muestra para copiarlo a mano. */}
-      {clave && sinCopia && <input className="atajos-enlace" readOnly value={enlace} aria-label="Tu enlace" onFocus={(e) => e.currentTarget.select()} />}
-      <SettingRow icon={IconAdd} title='Agregar "Gasto rápido"'
-        detail={ENLACES_DE_ATAJOS.gastoRapido ? 'Se abre Atajos. Toca "Agregar atajo" y pega tu enlace.' : 'Pide el atajo a quien configura tu FlowTracker. Al agregarlo, pega tu enlace.'}>
-        {ENLACES_DE_ATAJOS.gastoRapido && <a className="button-secondary" href={ENLACES_DE_ATAJOS.gastoRapido} target="_blank" rel="noreferrer">Agregar</a>}
-      </SettingRow>
-      <SettingRow icon={IconOverview} title="En tu pantalla de inicio" detail="Registro sin abrir la app.">
-        <Ruta pasos={["Mantén presionado", "Editar", "Agregar widget", "Atajos"]} />
-      </SettingRow>
+      {enlaceAMano}
     </>
   );
 
@@ -260,7 +280,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         <div className="atajos-grupo atajos-invitacion">
           <EjemploDeAviso conTotal={false} />
           <div>
-            <p><strong>Anota en dos toques</strong><span>Monto y categoría sin abrir la app. Se revisa en Inicio.</span></p>
+            <p><strong>Pagos con Apple Pay, sin anotarlos</strong><span>Cada pago llega a Inicio con su monto y comercio. Lo demás, en dos toques.</span></p>
             <button className="button-primary" type="button" disabled={ocupado || !estado} onClick={() => void activar()}>Activar</button>
           </div>
         </div>
@@ -285,14 +305,11 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
 
           <Pliegue titulo="Más formas de anotar">
             <SettingRow icon={IconTransactions} title="Comprobante de Yape o Plin" detail='Comparte la captura y elige "Comprobante".'>
-              {ENLACES_DE_ATAJOS.comprobante ? <a className="button-secondary" href={ENLACES_DE_ATAJOS.comprobante} target="_blank" rel="noreferrer">Agregar</a> : null}
+              {agregar(ENLACES_DE_ATAJOS.comprobante)}
             </SettingRow>
-            <SettingRow icon={IconWallet} title="Al cerrar Yape o Plin" detail='En la app Atajos, con la entrada "Yape". Para Plin, elige la app de tu banco y la entrada "Plin".'>
-              <Ruta pasos={["Automatización", "App", "Yape", "Se cierra", "Ejecutar inmediatamente", "Gasto rápido"]} />
-            </SettingRow>
-            <SettingRow icon={IconCard} title="Al pagar con Apple Pay" detail='Con la automatización "Wallet". Conviene que la arme quien configura la app.'>
-              {null}
-            </SettingRow>
+            {ENLACES_DE_ATAJOS.gastoRapido && <SettingRow icon={IconWallet} title="Al cerrar Yape o Plin" detail='Abre "Gasto rápido" con la entrada "Yape". Para Plin, la app de tu banco y la entrada "Plin".'>
+              <Ruta pasos={[enAtajos.app, enAtajos.automatizacion, "App", "Yape", enAtajos.cierra, "Gasto rápido"]} />
+            </SettingRow>}
           </Pliegue>
 
           <Pliegue titulo="Más opciones">
@@ -305,10 +322,18 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
                 <EjemploDeAviso conTotal={totalActivo} />
                 {totalActivo && ENLACES_DE_ATAJOS.cuantoLlevo && (
                   <SettingRow icon={IconReports} title='Atajo "¿Cuánto llevo?"' detail="Te dice el total cuando lo tocas.">
-                    <a className="button-secondary" href={ENLACES_DE_ATAJOS.cuantoLlevo} target="_blank" rel="noreferrer">Agregar</a>
+                    {agregar(ENLACES_DE_ATAJOS.cuantoLlevo)}
                   </SettingRow>
                 )}
               </>
+            )}
+
+            {clave && (
+              <SettingRow icon={IconCopy} title="Tu enlace" detail="Solo tuyo. Es lo que piden los atajos al agregarlos.">
+                <button className="button-secondary atajos-copiar" type="button" onClick={() => copiar(enlace, "enlace")}>
+                  {copiado === "enlace" ? "Copiado" : "Copiar"}
+                </button>
+              </SettingRow>
             )}
 
             {/* Para quien arma los atajos: sólo en la app de la Mac (o al
