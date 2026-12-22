@@ -47,7 +47,10 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
   const others = totals.filter(([currency]) => currency !== "PEN");
   const todayAt = Math.min(100, Math.max(0, (daysBetween(cycle.startDate, today) / span) * 100));
   const at = (date: string) => Math.min(100, Math.max(0, (daysBetween(cycle.startDate, date) / span) * 100));
-  const byDate = [...dues.reduce((map, due) => map.set(due.date, [...(map.get(due.date) ?? []), due]), new Map<string, Due[]>())].sort(([a], [b]) => a.localeCompare(b));
+  /* Lo vencido de ciclos anteriores cae todo en el borde de la franja: va junto,
+     como «Antes» y con cuántas tarjetas son, y no un número encima de otro. */
+  const spot = (date: string) => date < cycle.startDate ? "" : date;
+  const byDate = [...dues.reduce((map, due) => map.set(spot(due.date), [...(map.get(spot(due.date)) ?? []), due]), new Map<string, Due[]>())].sort(([a], [b]) => a.localeCompare(b));
 
   /* La fila ELIGE la tarjeta. En escritorio ancho se ve al lado; en el
      teléfono y la tableta, además, la vista baja hasta ella. */
@@ -69,16 +72,18 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
           {others.filter(([, amount]) => amount.overdueMinor > 0).map(([currency, amount]) => <span key={`${currency}-overdue`} className="house-chip is-overdue">{formatMoney(amount.overdueMinor, currency)} vencido</span>)}
         </div>
         <div className="cards-strip" role="img" aria-label={byDate.length
-          ? byDate.map(([date, list]) => `${dayMonthLabel(date)}: ${list.filter((due, i) => list.findIndex((other) => other.cardId === due.cardId) === i).map((due) => `${due.label} ${list.filter((other) => other.cardId === due.cardId).map((other) => formatMoney(other.amountMinor, other.currency)).join(" y ")}${due.overdue ? " (vencido)" : ""}`).join(", ")}`).join(". ")
+          ? byDate.map(([date, list]) => `${date ? dayMonthLabel(date) : "Antes de este ciclo"}: ${list.filter((due, i) => list.findIndex((other) => other.cardId === due.cardId) === i).map((due) => `${due.label} ${list.filter((other) => other.cardId === due.cardId).map((other) => formatMoney(other.amountMinor, other.currency)).join(" y ")}${due.overdue ? " (vencido)" : ""}`).join(", ")}`).join(". ")
           : "Nada por pagar en lo que queda del ciclo"}>
           <span className="cards-strip-track" />
           <span className="cards-strip-past" style={{ width: `${todayAt}%` }} />
           <span className="cards-strip-today" style={{ left: `${todayAt}%` }}><b>Hoy</b></span>
           {byDate.map(([date, list]) => (
-            <span key={date} className={`cards-strip-due ${list.some((due) => due.overdue) ? "is-overdue" : ""}`.trim()} style={{ left: `${at(date)}%` }}>
-              <b>{Number(date.slice(8))}</b>
+            <span key={date} className={`cards-strip-due ${list.some((due) => due.overdue) ? "is-overdue" : ""} ${date ? "" : "is-antes"}`.replace(/\s+/g, " ").trim()} style={{ left: `${date ? at(date) : 0}%` }}>
+              <b>{date ? Number(date.slice(8)) : "Antes"}</b>
               {/* Una tarjeta en soles y dólares vence el mismo día: un nombre, no dos. */}
-              {list.filter((due, i) => list.findIndex((other) => other.cardId === due.cardId) === i).map((due) => <i key={due.cardId} style={{ background: due.color }}>{due.label}</i>)}
+              {!date && new Set(list.map((due) => due.cardId)).size > 1
+                ? <i className="is-count">{new Set(list.map((due) => due.cardId)).size}</i>
+                : list.filter((due, i) => list.findIndex((other) => other.cardId === due.cardId) === i).map((due) => <i key={due.cardId} style={{ background: due.color }}>{due.label}</i>)}
             </span>
           ))}
           {/* Los extremos se callan cuando «Hoy» cae encima de ellos. */}
