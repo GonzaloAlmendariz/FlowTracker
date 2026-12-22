@@ -388,14 +388,15 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
               </div>
             )}
           </div>
-          <p className="llego-nota">
+          {/* Al descartar, sólo la pregunta: dos notas seguidas se leían como un bloque. */}
+          {!confirmando && <p className="llego-nota">
             {[
               `${origenDe(captura)}, ${esHoy ? "hoy" : dia}${propuesta.time ? ` ${propuesta.time}` : ""}`.replace(/\.?$/, "."),
               eleccion.monto ? `Monto corregido: llegó como ${captura.monto}.` : null,
               sugerida ? "Categoría sugerida por el tipo de comercio." : null,
               conTarjeta && cuotas > 1 && minor != null ? `${cuotas} cuotas de ${minor % cuotas === 0 ? "" : "unos "}${formatMoney(Math.ceil(minor / cuotas), moneda)}. Si tienen intereses, agrégalos después en el gasto.` : null
             ].filter(Boolean).join(" ")}
-          </p>
+          </p>}
           {!confirmando && (
             <div className="llego-botones">
               <button type="button" className="button-secondary" disabled={ocupado || saliendo} onClick={() => setConfirmando(true)}>Descartar</button>

@@ -67,7 +67,7 @@
 }
 
 /* ---- Avisos --------------------------------------------------------------- */
-.llego-aviso { display: grid; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-status-warning) 12%, transparent); }
+.llego-aviso { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-status-warning) 12%, transparent); }
 .llego-aviso p { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); color: var(--color-ink-primary); font-size: var(--text-note); line-height: 1.4; }
 .llego-aviso svg { margin-top: 1px; color: var(--color-status-warning); }
 .llego-nota { color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.4; }
@@ -76,7 +76,7 @@
 .llego-panel, .llego-confirmar { display: grid; gap: var(--space-3); min-width: 0; animation: llego-entra var(--motion-fast) var(--ease-out) both; }
 .llego-panel > p, .llego-confirmar > p { margin: 0; }
 @keyframes llego-entra { from { opacity: 0; transform: translateY(calc(var(--space-1) * -1)); } }
-.llego-campos { display: grid; min-width: 0; padding: 0 var(--space-3); border-radius: var(--radius-card); background: var(--color-surface-sunken); }
+.llego-campos { display: grid; min-width: 0; padding: var(--space-1) var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-sunken); }
 .llego-campo { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); min-height: 48px; color: var(--color-ink-primary); font-size: var(--text-note); }
 .llego-campo + .llego-campo { border-top: 1px solid var(--color-line-subtle); }
 .llego-campo > span:first-child { color: var(--color-ink-muted); }
@@ -98,6 +98,9 @@
 /* iOS acerca la página al enfocar un campo de menos de 16: el monto usa el
    tamaño de sección en pantallas táctiles. */
 @media (pointer: coarse) { :root:is([data-material], :not([data-material])) .llego-monto.llego-monto > input { font-size: var(--text-section); } }
+
+/* Las notas bajo la lista arrancan donde arranca su texto, no en el borde. */
+:is(.llego-panel, .llego-confirmar) > .llego-nota { padding-inline: var(--space-4); }
 
 /* ---- Botones --------------------------------------------------------------- */
 .llego-botones, .llego-pie { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
