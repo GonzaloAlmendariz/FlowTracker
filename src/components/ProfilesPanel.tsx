@@ -330,7 +330,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
             <FieldError id={`${formId}-create-error`}>{error}</FieldError>
           </label>
           <div className="profile-kinds" role="radiogroup" aria-label="Tipo de perfil">
-            {([["personal", "Personal", "Un libro privado, sólo tuyo.", IconWallet], ["shared", "Compartido", "La casa nace contigo; la otra persona entra con una invitación.", IconHousingCategory]] as const).map(([value, label, detail, Icon]) => (
+            {([["personal", "Personal", "Un libro privado, sólo tuyo.", IconWallet], ["shared", "Compartido", "La otra persona entra con una invitación.", IconHousingCategory]] as const).map(([value, label, detail, Icon]) => (
               <button key={value} type="button" role="radio" aria-checked={kind === value} className="profile-kind" onClick={() => setKind(value)}>
                 <Icon aria-hidden="true" /><strong>{label}</strong><small>{detail}</small>
               </button>

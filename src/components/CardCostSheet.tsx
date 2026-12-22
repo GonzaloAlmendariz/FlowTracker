@@ -15,26 +15,26 @@ export function CardCostSheet({ cost, onAddRate }: { cost: CreditCostView; onAdd
     <section className="cost-detail credit-cost">
       {cost.payoffLabel && (cost.amortizes ? (
         <div className="credit-cost-block">
-          <p className="credit-cost-lead">Si pagas solo el mínimo, terminas en</p>
+          <p className="credit-cost-lead">Plazo pagando el mínimo</p>
           <p className="credit-cost-hero">{cost.payoffLabel}</p>
-          <PartesBar label="Lo que pagarías en total" partes={[
+          <PartesBar label="Total a pagar" partes={[
             { key: "capital", label: "Lo que debes", minor: cost.revolvingMinor, amountLabel: cost.revolvingLabel },
             { key: "interes", label: "Intereses", minor: interestMinor, amountLabel: formatMoney(interestMinor, cost.currency) }
           ]} />
-          <p className="credit-cost-total"><span>Pagarías en total</span><strong>{formatMoney(cost.revolvingMinor + interestMinor, cost.currency)}</strong></p>
+          <p className="credit-cost-total"><span>Total a pagar</span><strong>{formatMoney(cost.revolvingMinor + interestMinor, cost.currency)}</strong></p>
         </div>
       ) : (
         <div className="credit-cost-block">
-          <p className="credit-cost-lead">Si pagas solo el mínimo</p>
+          <p className="credit-cost-lead">Pagando el mínimo</p>
           <p className="credit-cost-hero is-bad">La deuda no baja</p>
-          <p className="credit-cost-note">Ese pago no alcanza a cubrir el interés de cada mes.</p>
+          <p className="credit-cost-note">El mínimo no cubre el interés mensual.</p>
         </div>
       ))}
 
       {!cost.rateStated && (
         <div className="credit-cost-block">
           <p className="credit-cost-ask">Falta la tasa anual</p>
-          <p className="credit-cost-note">Con ella verás cuánto interés pagas y cuánto demoras si pagas solo el mínimo. Está en tu estado de cuenta, como TEA.</p>
+          <p className="credit-cost-note">Permite calcular el interés y el plazo. Figura como TEA en tu estado de cuenta.</p>
           <button type="button" className="button-primary" onClick={onAddRate}>Anotar tasa anual</button>
         </div>
       )}
@@ -43,8 +43,8 @@ export function CardCostSheet({ cost, onAddRate }: { cost: CreditCostView; onAdd
         <div className="credit-cost-block">
           <p className="credit-cost-lead">{estimated ? "Pago mínimo estimado" : "Pago mínimo"}</p>
           <p className="credit-cost-figure"><Cifra texto={cost.minimumLabel} /></p>
-          {cost.minimumParts.length > 1 && <PartesBar label="De qué se compone el pago mínimo" partes={cost.minimumParts} />}
-          <p className="credit-cost-note">{estimated ? "El exacto está en tu estado de cuenta." : "El que anotaste de tu estado de cuenta."}</p>
+          {cost.minimumParts.length > 1 && <PartesBar label="Composición del pago mínimo" partes={cost.minimumParts} />}
+          <p className="credit-cost-note">{estimated ? "Estimado. El exacto figura en tu estado de cuenta." : "Según tu estado de cuenta."}</p>
         </div>
       )}
 

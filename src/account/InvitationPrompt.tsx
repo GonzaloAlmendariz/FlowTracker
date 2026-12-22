@@ -31,9 +31,9 @@ export function InvitationPrompt({ vista, onAnswer, leaving = false }: { vista: 
           <h2 id={titleId}>{quien} te invitó a {vista.label}</h2>
           {cuenta && <p className="invitacion-cuenta">La envía la cuenta <strong>{cuenta}</strong></p>}
           <ul>
-            <li><PenLine size={18} strokeWidth={1.8} aria-hidden="true" />Verás y anotarás los gastos de ese espacio.</li>
-            <li><UserRound size={18} strokeWidth={1.8} aria-hidden="true" />Quien te invitó verá tu nombre, tu correo y tu foto.</li>
-            <li><LockKeyhole size={18} strokeWidth={1.8} aria-hidden="true" />Tu libro personal sigue siendo sólo tuyo.</li>
+            <li><PenLine size={18} strokeWidth={1.8} aria-hidden="true" />Acceso para ver y registrar sus gastos.</li>
+            <li><UserRound size={18} strokeWidth={1.8} aria-hidden="true" />Se comparten tu nombre, correo y foto.</li>
+            <li><LockKeyhole size={18} strokeWidth={1.8} aria-hidden="true" />Tu perfil personal no se comparte.</li>
           </ul>
         </div>
         <footer className="invitacion-acciones">
