@@ -71,3 +71,26 @@
  *     una hoja o un diálogo abierto. Los de error y los que traen «Deshacer»
  *     siguen encima. */
 .toast.info:not(:has(.toast-action)) { z-index: calc(var(--kit-layer-sheet) - 1); }
+
+/* 11. Las acciones de una meta, con el mismo relleno piedra que los demás
+ *     botones secundarios: eran las únicas blancas con contorno. */
+:root[data-material][data-material] .goal-row-actions .row-action.is-text { border-color: transparent; background: var(--glass-control); box-shadow: none; }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-material][data-material] .goal-row-actions .row-action.is-text:hover { background: var(--glass-control-hover); }
+}
+
+/* 12. Metas: nombre y acciones en el primer renglón, avance y cifra debajo.
+ *     En una sola fila el texto quedaba en una columna de siete renglones. */
+@media (min-width: 761px) {
+  :root .category-plan-row.goal-row { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; column-gap: var(--space-4); row-gap: var(--space-2); }
+  :root .category-plan-row.goal-row > .goal-row-actions { grid-column: 3; grid-row: 1; align-self: start; }
+  :root .category-plan-row.goal-row > .budget-track { grid-column: 2; grid-row: 2; align-self: center; }
+  :root .category-plan-row.goal-row > strong { grid-column: 3; grid-row: 2; justify-self: end; }
+  :root .category-plan-row.goal-row > .goal-pace { grid-row: 3; }
+}
+/*     Sus tres cifras, siempre en una fila: en tableta la tercera dejaba un hueco. */
+@media (min-width: 761px) and (max-width: 1180px) {
+  .domain-kpis:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/*     Y con el mismo filo y la misma sombra que las demás tarjetas. */
+:root[data-material][data-material] .domain-kpis > .kpi-tile { border-color: transparent; background: var(--color-surface-paper); box-shadow: var(--contenido-anillo), var(--shadow-low); }
