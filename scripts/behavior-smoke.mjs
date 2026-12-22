@@ -1716,8 +1716,8 @@ try {
   const commitments = await page.evaluate(() => ({
     freeBadges: [...document.querySelectorAll(".plan-list .task-row-meta > span")].map((node) => node.textContent?.trim()).filter((t) => /sin intereses/i.test(t ?? "")).map(() => "Sin intereses"),
     planRows: document.querySelectorAll(".plan-list .progress-row").length,
-    monthRows: document.querySelectorAll(".commitments-panel .sr-only table tbody tr").length,
-    committedKpi: document.querySelector(".task-block .task-block-value")?.textContent?.trim() ?? ""
+    monthRows: document.querySelectorAll(".commitments-panel .deuda-meses-barras > li").length,
+    committedKpi: document.querySelector(".commitments-view .task-block-value")?.textContent?.trim() ?? ""
   }));
   /* Y la lavadora declarada al abrir la tarjeta tiene que estar AQUÍ también.
      Estaba en el resumen de la tarjeta y esta pantalla decía «sin cuotas

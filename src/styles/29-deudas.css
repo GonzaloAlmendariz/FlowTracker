@@ -88,3 +88,128 @@
   .detail-sheet.is-bottom .detail-body:has(> form.hoja-tarjeta) { padding-bottom: 0; }
   .detail-body form.hoja-tarjeta > .hoja-pie { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
 }
+
+/* ---- 2. Deudas › Tarjetas ----------------------------------------------- */
+/* Lista a la izquierda, la tarjeta elegida a la derecha; debajo de la lista,
+   los meses en que se paga, que llenan hasta el pie del detalle. */
+#credit-panel.is-lista-detalle { display: grid; gap: var(--space-4); align-content: start; }
+#credit-panel.is-lista-detalle > * { min-width: 0; margin: 0; }
+#credit-panel.is-lista-detalle .card-list-item:not([data-elegida]) { display: none; }
+#credit-panel.is-lista-detalle > .deuda-meses { order: 1; }
+@media (min-width: 1180px) {
+  #credit-panel.is-lista-detalle { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto minmax(0, 1fr); }
+  #credit-panel.is-lista-detalle > .cards-overview { grid-area: 1 / 1; }
+  #credit-panel.is-lista-detalle > .deuda-meses { grid-area: 2 / 1; }
+  #credit-panel.is-lista-detalle > .deuda-detalle { grid-area: 1 / 2 / span 2; }
+}
+
+.deuda-lista { padding: var(--space-4) var(--space-3) var(--space-3); }
+.deuda-lista > header, .deuda-meses > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.deuda-lista > header { padding-inline: var(--space-2); }
+.deuda-lista h2, .deuda-meses h2 { margin: 0; font: var(--weight-strong, 600) var(--text-section)/1.25 var(--font-body); color: var(--color-ink-primary); }
+.deuda-lista .cards-rows { margin: var(--space-2) 0 0; padding: 0; }
+.deuda-lista .cards-rows > li { padding: 0; border: 0; }
+.deuda-lista .cards-rows > li + li { margin-top: var(--space-1); }
+.deuda-lista .cards-row.cards-row { padding: var(--space-3) var(--space-2); border-radius: var(--radius-control); }
+.deuda-lista .cards-row.is-selected { background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+.deuda-lista .cards-row-chips { gap: var(--space-1) var(--space-3); }
+.deuda-lista .cards-row-chips .house-chip.house-chip { padding: 0; border: 0; background: none; box-shadow: none; font-weight: var(--weight-regular, 400); font-size: var(--text-foot); color: var(--color-ink-muted); }
+
+/* Los meses en que se paga. */
+.deuda-meses { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-5); }
+.deuda-meses > header { align-items: baseline; }
+.deuda-meses > header > span { font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); color: var(--color-ink-muted); }
+.deuda-meses > header strong { font-weight: var(--weight-strong, 600); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.deuda-meses-barras { flex: 1 1 auto; display: grid; grid-template-columns: repeat(var(--meses), minmax(0, 1fr)); gap: var(--space-3); min-height: calc(var(--space-10) * 2.5); margin: 0; padding: 0; list-style: none; }
+.deuda-meses-barras > li { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-1); justify-items: center; font-variant-numeric: tabular-nums; }
+.deuda-meses-barras b { font: var(--weight-strong, 600) var(--text-note)/1.3 var(--font-data); color: var(--color-ink-primary); }
+.deuda-meses-barras b.is-zero { font-weight: var(--weight-regular, 400); color: var(--color-ink-subtle); }
+.deuda-meses-barras small { font: var(--weight-regular, 400) var(--text-foot)/1.3 var(--font-body); color: var(--color-ink-muted); white-space: nowrap; }
+.deuda-meses-barra { position: relative; width: 100%; border-bottom: 1px solid var(--color-line-strong); }
+.deuda-meses-barra > span { position: absolute; inset-inline: 0; bottom: 0; display: flex; flex-direction: column-reverse; gap: 2px; width: min(100%, var(--space-9)); margin-inline: auto; overflow: hidden; border-radius: var(--space-1) var(--space-1) 0 0; }
+.deuda-meses-barra i { display: block; flex-basis: 0; min-height: 2px; }
+.deuda-meses > footer { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font: var(--weight-regular, 400) var(--text-foot)/1.4 var(--font-body); color: var(--color-ink-muted); }
+.deuda-llave { display: inline-flex; align-items: center; gap: var(--space-2); }
+.deuda-llave > i { width: var(--space-2); height: var(--space-2); border-radius: 2px; }
+
+@media (max-width: 560px) { .deuda-meses-barras { gap: var(--space-2); } .deuda-meses-barras b.is-extra { visibility: hidden; } }
+
+/* La tarjeta elegida: una superficie, bloques separados por aire y una línea. */
+.deuda-detalle.deuda-detalle.domain-panel > .panel-body { display: flex; flex-direction: column; padding: var(--space-5) var(--space-5) var(--space-5); }
+.deuda-detalle .card-list, .deuda-detalle .card-list-item, .deuda-detalle .credit-card { flex: 1 1 auto; }
+.deuda-detalle .card-list { display: flex; }
+.deuda-detalle .card-list-item[data-elegida] { display: flex; min-width: 0; }
+/* Si a la izquierda hay más alto, crece el dibujo y no el hueco del pie. */
+.deuda-detalle .credit-card.credit-card { min-width: 0; }
+.deuda-detalle .deuda-evolucion { flex: 1 1 auto; grid-auto-rows: minmax(min-content, 1fr); }
+.deuda-detalle .deuda-evolucion > div { grid-template-rows: auto minmax(0, 1fr); }
+.deuda-detalle .trend-area { grid-template-rows: minmax(calc(var(--space-10) + var(--space-6)), 1fr) auto; }
+.deuda-detalle .trend-area svg { height: 0; min-height: 100%; }
+.deuda-detalle .card-list { margin: 0; }
+.deuda-detalle .credit-card.credit-card { display: flex; flex-direction: column; gap: var(--space-5); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.deuda-detalle .credit-card-head { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
+.deuda-detalle .credit-card-head strong { font: var(--weight-strong, 600) var(--text-section)/1.25 var(--font-body); }
+.deuda-detalle .credit-card-head span { font-size: var(--text-foot); }
+.deuda-detalle .credit-currency-lanes { gap: var(--space-5); }
+.deuda-detalle .deuda-carril.deuda-carril { gap: var(--space-3); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.deuda-detalle .deuda-carril + .deuda-carril { padding-top: var(--space-5); border-top: 1px solid var(--color-line-subtle); }
+.deuda-carril .credit-currency-head { display: grid; justify-content: start; gap: var(--space-1); padding: 0; border: 0; }
+.deuda-carril .credit-currency-head > strong { font: var(--weight-medium, 500) var(--text-note)/1.3 var(--font-body); color: var(--color-ink-muted); }
+.deuda-carril .credit-currency-head > span { font: var(--weight-strong, 600) var(--text-hero)/1.05 var(--font-data); letter-spacing: -.025em; }
+.deuda-carril .credit-currency-head > span span { font: inherit; }
+.deuda-carril .credit-currency-head .cifra > :not(.cifra-entero) { font-size: .52em; }
+.deuda-barra { display: flex; gap: 2px; height: var(--space-3); overflow: hidden; border-radius: var(--radius-round); }
+.deuda-barra > i { flex-basis: 0; min-width: var(--space-1); }
+.deuda-carril .credit-figures.credit-figures { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.deuda-carril .credit-figures > div { gap: 2px; }
+.deuda-carril .credit-figures > div > span { display: flex; align-items: center; gap: var(--space-2); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); text-transform: none; letter-spacing: 0; }
+.deuda-carril .credit-figures > div > span::before { content: ""; flex: none; width: var(--space-2); height: var(--space-2); border-radius: 2px; background: var(--parte); }
+.deuda-carril .credit-figures > div > strong { font: var(--weight-strong, 600) var(--text-section)/1.3 var(--font-data); font-variant-numeric: tabular-nums; }
+.deuda-carril .credit-figures > div > small { font-size: var(--text-foot); }
+
+/* En vidrio los secundarios son blancos sobre una tarjeta blanca: el contorno
+   los vuelve botones. */
+:root:not(#x) :is(.deuda-detalle .button-secondary, .deuda-lista .pill-button) { border-color: var(--color-line-strong); }
+:root:not(#x) .cards-due .house-chip.is-overdue { border-color: transparent; background: color-mix(in srgb, var(--color-data-outflow) 14%, transparent); color: var(--color-data-outflow-ink, var(--color-data-outflow)); }
+.deuda-detalle .credit-card-foot > button { min-height: var(--kit-touch-target); }
+.deuda-aviso { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--color-surface-sunken); }
+.deuda-aviso > p { margin: 0; font: var(--weight-regular, 400) var(--text-note)/1.4 var(--font-body); color: var(--color-ink-primary); text-wrap: pretty; }
+
+.deuda-linea, .deuda-evolucion { display: grid; gap: var(--space-3); padding-top: var(--space-5); border-top: 1px solid var(--color-line-subtle); }
+.deuda-linea .budget-track { height: var(--space-2); overflow: hidden; border-radius: var(--radius-round); }
+.deuda-linea .budget-track > span { border-radius: inherit; }
+.deuda-linea > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.deuda-linea h3 { display: flex; gap: var(--space-2); margin: 0; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); }
+.deuda-linea h3 > b { font-weight: inherit; font-variant-numeric: tabular-nums; color: var(--color-ink-muted); }
+.deuda-linea header > span { font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); font-variant-numeric: tabular-nums; color: var(--color-ink-muted); }
+.deuda-linea header strong { font-weight: var(--weight-strong, 600); color: var(--color-ink-primary); }
+.deuda-linea > p { margin: 0; font: var(--weight-regular, 400) var(--text-foot)/1.4 var(--font-body); color: var(--color-ink-muted); }
+.deuda-evolucion > div { display: grid; gap: var(--space-2); }
+.deuda-evolucion p { margin: 0; font: var(--weight-strong, 600) var(--text-body)/1.35 var(--font-body); text-wrap: balance; }
+
+@media (max-width: 560px) {
+  .deuda-detalle.deuda-detalle.domain-panel > .panel-body { padding: var(--space-4); }
+  .deuda-meses { padding: var(--space-4); }
+  /* En el teléfono cada parte es una fila: rótulo y fecha a la izquierda, monto al borde. */
+  .deuda-carril .credit-figures.credit-figures { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .deuda-carril .credit-figures > div { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); padding-block: var(--space-2); }
+  .deuda-carril .credit-figures > div + div { border-top: 1px solid var(--color-line-subtle); }
+  .deuda-carril .credit-figures > div > span { color: var(--color-ink-primary); }
+  .deuda-carril .credit-figures > div > strong { grid-area: 1 / 2 / span 2; }
+  .deuda-carril .credit-figures > div > small { grid-area: 2 / 1; padding-inline-start: var(--space-4); }
+  .deuda-aviso { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- 3. Deudas › Cuotas ------------------------------------------------- */
+/* Una tarjeta con la cifra y sus meses; al lado, las compras y el costo. */
+.commitments-view > .commitments-panel { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); }
+.cuotas-cabeza { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.cuotas-cabeza > div { display: grid; gap: var(--space-1); }
+:root:not(#x) .cuotas-cabeza .task-block-label { font: var(--weight-medium, 500) var(--text-note)/1.3 var(--font-body); }
+:root:not(#x) .cuotas-cabeza .task-block-value { font-size: var(--text-hero); line-height: 1.05; }
+:root:not(#x) .cuotas-cabeza .pill-button { border-color: var(--color-line-strong); }
+.commitments-panel > .chart-conclusion { margin: 0; font: var(--weight-regular, 400) var(--text-body)/1.4 var(--font-body); color: var(--color-ink-primary); text-wrap: pretty; }
+@media (max-width: 560px) { .commitments-view > .commitments-panel { padding: var(--space-4); } }
+/* Un solo tamaño de título en las tres pestañas de Deudas, pegado a su lista. */
+:root:not(#x) :is(.commitments-view, .loans-view) > .domain-panel > .panel-head h2 { font-size: var(--text-section); line-height: 1.25; }
+:root:not(#x) :is(.commitments-plans, .commitments-cost, .loans-view > .domain-panel) > .panel-body { padding-top: 0; }
