@@ -153,11 +153,16 @@
  *    debajo del texto. */
 @media (max-width: 760px) {
   :root .setting-row:has(> :is(.button-secondary, .setting-period-select)) {
-    grid-template-columns: var(--space-8) minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     padding-block: var(--space-3);
-    row-gap: var(--space-2);
+    gap: var(--space-2) var(--space-4);
   }
-  :root .setting-row > :is(.button-secondary, .setting-period-select) { grid-column: 2 / -1; justify-self: start; }
+  /* El control se queda al costado si al texto le quedan 9rem; si no, baja. */
+  :root .setting-row:has(> :is(.button-secondary, .setting-period-select)) > div:not(.setting-period-select) { flex: 1 1 9rem; min-width: 0; }
+  :root .setting-row:has(> :is(.button-secondary, .setting-period-select)) > .setting-icon { flex: 0 0 auto; }
+  :root .setting-row > :is(.button-secondary, .setting-period-select) { flex: 0 0 auto; width: auto; margin-left: auto; }
 }
 
 /* 10. La casa › Presupuesto en escritorio: las filas de «Gastos fijos» medían
