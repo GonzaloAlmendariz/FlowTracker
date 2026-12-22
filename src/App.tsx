@@ -88,7 +88,7 @@ import { LecturasLink } from "./components/LecturasLink";
 import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
 import type { MovementDraft } from "./components/TransactionDialog";
 import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites } from "./state/paymentChoices";
-import { categoryRuleFor, householdFunding, isHouseAdvanceLeg, overdueStatement, upcomingDues } from "./data/selectors";
+import { categoryRuleFor, householdFunding, isHouseAdvanceLeg, overdueInstallments, overdueStatement, upcomingDues } from "./data/selectors";
 import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
@@ -385,8 +385,12 @@ export default function App() {
       const vencido = overdueStatement(doc, card.id, today, currency);
       return vencido ? [{ label: card.name, dueOn: vencido.dueOn, amountMinor: vencido.amountMinor, partlyPaid: vencido.partlyPaid }] : [];
     });
+    const overdueLoans = (doc.loans ?? []).filter((loan) => loan.deletedAt == null && !loan.archived && loan.currency === currency).flatMap((loan) => {
+      const vencida = overdueInstallments(doc, loan.id, today);
+      return vencida ? [{ label: loan.name, dueOn: vencida.dueOn, amountMinor: vencida.amountMinor, kind: "prestamo" as const }] : [];
+    });
     // Lo que la casa te DEVUELVE no vence: no es un pago que avisar.
-    const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents.filter((event) => event.kind !== "income"), today, days, overdueCards);
+    const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents.filter((event) => event.kind !== "income"), today, days, [...overdueCards, ...overdueLoans]);
     const message = reminderMessage(items, today, (minor) => formatMoney(minor, currency), dayMonthLabel);
     if (message) publishAviso({ message, tone: "info" });
   }, [doc, isLoading, householdCashEvents]);

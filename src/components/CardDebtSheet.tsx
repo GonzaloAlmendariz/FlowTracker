@@ -45,6 +45,7 @@ const PART_COLOR: Record<CardDebtPart["key"], string> = {
 
 function partSubtitle(part: CardDebtPart, today: string): string {
   const date = (iso: string) => dayMonthMaybeYear(iso, today);
+  if (part.overdue) return `Vencido desde el ${date(part.overdue.dueOn)}`;
   if (part.key === "current") return part.closeOn && part.dueOn ? `Estado que cerró el ${date(part.closeOn)} · se paga el ${date(part.dueOn)}` : "";
   if (part.key === "next") return part.closeOn && part.dueOn ? `Estado abierto: cierra el ${date(part.closeOn)} · se paga el ${date(part.dueOn)}` : "Estado abierto";
   return "Cuotas ya pactadas que irán entrando en estados futuros";
@@ -53,6 +54,7 @@ function partSubtitle(part: CardDebtPart, today: string): string {
 function partDue(key: CardDebtPart["key"], part: CardDebtPart | undefined, today: string): string {
   if (!part) return key === "later" ? "Sin cuotas pendientes" : "Nada por pagar";
   if (part.key === "later") return "En estados futuros";
+  if (part.overdue) return `Vencido desde el ${dayMonthLabel(part.overdue.dueOn)}`;
   return part.dueOn ? `${key === "current" && part.dueOn < today ? "Venció" : "Se paga"} el ${dayMonthLabel(part.dueOn)}` : "Estado abierto";
 }
 

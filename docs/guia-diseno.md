@@ -44,6 +44,8 @@ manda la identidad y la guía se corrige.
 - Un botón se ve como botón. Ninguna acción es texto subrayado ni texto suelto
   con forma de enlace: usa el botón secundario del kit (Gonzalo, 2026-12-22: "no
   usamos botones tipo enlace").
+- Sin casillas: una opción de sí o no va con el interruptor de la app (`SwitchRow`
+  o `Toggle`), con el nombre a la izquierda (Gonzalo, 2026-12-22).
 - Separados: entre botones va el espacio de la escala, nunca pegados ni
   montados uno sobre otro.
 - El texto dice qué pasa, con verbo y objeto: "Registrar entrada", "Agregar

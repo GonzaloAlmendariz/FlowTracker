@@ -5,17 +5,19 @@ import { paymentCost, type CreditCostReading, type MinimumSource } from "../data
 import { payoffDurationLabel } from "../state/views";
 import { IconConfirmed, IconWarning } from "../visual-kit/icons";
 
-export function CardPayCost({ lane, statementMinor, payMinor, reading, minimum }: {
+export function CardPayCost({ lane, statementMinor, payMinor, reading, minimum, overdue = false }: {
   lane: string;
   statementMinor: number;
   payMinor: number;
   reading: CreditCostReading | null;
+  /** Con un estado ya vencido los intereses corren: pagarlo no los evita. */
+  overdue?: boolean;
   minimum: { leftMinor: number; source: MinimumSource } | null;
 }) {
   if (statementMinor <= 0 || payMinor <= 0) return null;
   const cost = paymentCost(statementMinor, payMinor, reading?.annualRatePercent);
   if (cost.unpaidMinor === 0) {
-    return <p className="pay-outcome is-clear" role="status"><IconConfirmed size={16} aria-hidden="true" /><span>Cubre el estado del mes: no genera intereses.</span></p>;
+    return <p className="pay-outcome is-clear" role="status"><IconConfirmed size={16} aria-hidden="true" /><span>{overdue ? "Cubre lo vencido según tus registros. El banco puede cobrar intereses y mora aparte." : "Cubre el estado del mes: no genera intereses."}</span></p>;
   }
   const short = minimum != null && payMinor < minimum.leftMinor;
   const onlyMinimum = minimum != null && payMinor === minimum.leftMinor;

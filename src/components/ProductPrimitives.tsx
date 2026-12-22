@@ -152,3 +152,17 @@ export function Toggle({ checked, onChange, label, disabled = false }: { checked
   if (material !== "motor") return plain;
   return <Suspense fallback={plain}><ToggleVidrio checked={checked} onChange={onChange} label={label} disabled={disabled} /></Suspense>;
 }
+
+/** Una opción de sí o no con su nombre a la vista: la fila entera se aprieta y
+ *  el interruptor dice cómo quedó. La app no usa casillas (Gonzalo, 2026-12-22). */
+export function SwitchRow({ checked, onChange, label, detail, value, className = "" }: {
+  checked: boolean; onChange: (value: boolean) => void; label: ReactNode; detail?: ReactNode; value?: ReactNode; className?: string;
+}) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} className={`switch-row ${className}`.trim()} onClick={() => onChange(!checked)}>
+      <span className="switch-row-text">{label}{detail && <small>{detail}</small>}</span>
+      {value != null && <b>{value}</b>}
+      <span className={`toggle ${checked ? "on" : ""}`.trim()} aria-hidden="true"><span /></span>
+    </button>
+  );
+}

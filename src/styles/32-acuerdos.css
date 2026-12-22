@@ -1,0 +1,44 @@
+/* Acuerdo por una deuda vencida: su formulario y su detalle. Sólo tokens. */
+.acuerdo-saldo { display: grid; gap: var(--space-1); }
+.acuerdo-form .hoja-efecto-fila > b { font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.acuerdo-form .card-ledger-hint { margin: 0; }
+.acuerdo-form .field input { min-width: 0; }
+
+.acuerdo-otras { display: grid; margin: 0; padding: 0; border: 0; min-width: 0; }
+.acuerdo-otras > legend { padding: 0 0 var(--space-1); font: var(--weight-strong, 600) var(--text-foot)/1.3 var(--font-body); color: var(--color-ink-primary); }
+.acuerdo-otras > legend > small { font-weight: var(--weight-regular, 400); color: var(--color-ink-muted); }
+
+.acuerdo-detalle { display: grid; gap: var(--space-5); }
+.acuerdo-detalle > .detail-note { margin: 0; }
+.acuerdo-cronograma { display: grid; gap: var(--space-2); }
+.acuerdo-cronograma > h3 { margin: 0; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); }
+.acuerdo-cronograma > ul { margin: 0; padding: 0; list-style: none; }
+.acuerdo-cronograma li { display: flex; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-2); font-variant-numeric: tabular-nums; }
+.acuerdo-cronograma li + li { border-top: 1px solid var(--color-line-subtle); }
+.acuerdo-cronograma li > span { display: grid; gap: 2px; min-width: 0; }
+.acuerdo-cronograma li > span:last-child { justify-items: end; text-align: end; }
+.acuerdo-cronograma :is(strong, b) { font: var(--weight-medium, 500) var(--text-body)/1.3 var(--font-body); color: var(--color-ink-primary); }
+.acuerdo-cronograma small { font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.acuerdo-cronograma .is-paid :is(strong, b) { color: var(--color-ink-muted); }
+.acuerdo-cronograma .is-overdue > span:last-child small { color: var(--tone-bad-ink); }
+
+.credit-card-foot.has-statement > .credit-agreement { grid-column: 1 / -1; }
+
+/* Campos de una misma fila, del mismo alto: la fecha medía menos que el monto. */
+:is(.acuerdo-form, .vencida-campos) { --campo-alto: 50px; }
+:is(.acuerdo-form, .vencida-campos) .field :is(.select-button, .input-affix) { min-height: var(--campo-alto); }
+.acuerdo-form .hoja-par > .field > input { min-height: var(--campo-alto); }
+@media (max-width: 360px) { :is(.acuerdo-form, .vencida-campos) .hoja-par { grid-template-columns: minmax(0, 1fr); } }
+
+/* Lo que ya venía vencido, dentro de «Nueva tarjeta» y del préstamo. */
+.vencida-campos { display: grid; gap: var(--space-3); min-width: 0; }
+.vencida-campos .hoja-par { align-items: end; }
+
+/* Opción de sí o no: nombre a la izquierda, interruptor al borde derecho. */
+.switch-row { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--kit-touch-target); padding: 0; border: 0; background: none; color: var(--color-ink-primary); font: var(--weight-medium, 500) var(--text-body)/1.3 var(--font-body); text-align: start; cursor: pointer; }
+.switch-row-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.switch-row-text > small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); }
+.switch-row > b { font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-data); font-variant-numeric: tabular-nums; }
+.switch-row > .toggle { flex: none; pointer-events: none; }
+.switch-row:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 3px; border-radius: var(--radius-control); }
+.switch-row + .switch-row { border-top: 1px solid var(--color-line-subtle); }

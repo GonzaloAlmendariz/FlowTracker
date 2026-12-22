@@ -4,7 +4,7 @@
  * las tasas que declaraste; una deuda sin TEA no genera intereses aquí. */
 import { useId, useMemo, useState } from "react";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { creditCostReading, loanReading } from "../data/selectors";
+import { agreementReading, creditCostReading, loanReading } from "../data/selectors";
 import { planDebts, prepayment, type DebtInput } from "../data/debtStrategy";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { Select } from "./Select";
@@ -22,6 +22,8 @@ export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
       return [{ id: card.id, name: card.name, kind: "card" as const, balanceMinor: r.revolvingMinor, annualRatePercent: r.annualRatePercent, minimumMinor: r.minimumPaymentMinor ?? 0 }];
     });
     const loans = (ctx.doc.loans ?? []).filter((l) => l.deletedAt == null && !l.archived && l.currency === ctx.cur).flatMap((loan) => {
+      // Un pago único o un acuerdo incumplido no se acelera con abonos: se paga entero.
+      if (loan.agreement && agreementReading(ctx.doc, loan.id, ctx.today)?.stage.form !== "cuotas") return [];
       const r = loanReading(ctx.doc, loan.id, ctx.today);
       if (!r || r.balanceMinor <= 0) return [];
       return [{ id: loan.id, name: loan.name, kind: "loan" as const, balanceMinor: r.balanceMinor, annualRatePercent: loan.annualRatePercent, minimumMinor: loan.installmentMinor, installmentMinor: loan.installmentMinor }];

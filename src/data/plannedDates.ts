@@ -8,7 +8,7 @@ import { compareISO, dayInMonthOf, isWithinRange, monthKeyOf } from "./dates";
 import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { confirmedRecurrenceDates, dueAmountOf, isLive, isUndatedRule, loanDuesInRange, recurringRuleCurrency } from "./selectors";
+import { agreementReading, confirmedRecurrenceDates, dueAmountOf, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, recurringRuleCurrency } from "./selectors";
 
 export interface PlannedDate { date: string; label: string; kind: "fijo" | "cobro"; amountMinor: Minor; currency: string }
 
@@ -25,6 +25,12 @@ export const plannedInRange = (doc: ProfileDocument, range: { startDate: string;
     }
   }
   for (const loan of (doc.loans ?? []).filter(isLive)) {
+    if (loan.agreement) {
+      for (const due of agreementReading(doc, loan.id, today)?.dues ?? []) {
+        if (due.pendingMinor > 0 && isWithinRange(due.date, range) && compareISO(due.date, today) >= 0) out.push({ date: due.date, label: loanDueLabel(loan), kind: "fijo", amountMinor: due.pendingMinor, currency: loan.currency });
+      }
+      continue;
+    }
     for (const month of new Set([monthKeyOf(range.startDate), monthKeyOf(range.endDate)])) {
       const date = dayInMonthOf(`${month}-01`, loan.dueDay);
       if (!isWithinRange(date, range) || compareISO(date, today) < 0) continue;

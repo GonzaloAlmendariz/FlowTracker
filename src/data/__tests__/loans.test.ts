@@ -123,7 +123,7 @@ describe("loanReading", () => {
 
 describe("cash forecast", () => {
   it("includes the next loan installment", () => {
-    const doc = docWith(loan({ dueDay: 10, installmentMinor: 72_000 }));
+    const doc = docWith(loan({ dueDay: 10, installmentMinor: 72_000, openingAsOf: "2026-06-15" }));
     const forecast = knownCashForecast(doc, "2026-07-01", 30);
     expect(forecast.events).toEqual([
       expect.objectContaining({ date: "2026-07-10", label: "Cuota Préstamo vehicular", kind: "expense", amountMinor: 72_000 })
@@ -131,7 +131,7 @@ describe("cash forecast", () => {
   });
 
   it("never forecasts more than what is still owed", () => {
-    const doc = docWith(loan({ openingBalanceMinor: 30_000, installmentMinor: 72_000, dueDay: 10 }));
+    const doc = docWith(loan({ openingBalanceMinor: 30_000, installmentMinor: 72_000, dueDay: 10, openingAsOf: "2026-06-15" }));
     expect(knownCashForecast(doc, "2026-07-01", 30).events[0]?.amountMinor).toBe(30_000);
   });
 

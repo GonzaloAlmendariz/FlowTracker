@@ -18,9 +18,9 @@ import type { RouteId } from "../navigation";
 import { todayISO } from "../data/dates";
 import { formatMoney } from "../data/money";
 import { receivables, registrationPause, upcomingDues } from "../data/selectors";
-import { dayMonthMaybeYear } from "../data/format";
+import { dayMonthLabel, dayMonthMaybeYear } from "../data/format";
 import { RetakeSheet } from "./RetakeSheet";
-import { juntarMonedasDeTarjeta, montosDelPago, upcomingPayments } from "../data/readings";
+import { juntarMonedasDeTarjeta, montosDelPago, upcomingPayments, type UpcomingPayment } from "../data/readings";
 import { DuesBlock } from "./Recurrences";
 import { IconOpen } from "../visual-kit/icons";
 import { PorRevisar, type PorRevisarHousehold } from "./PorRevisar";
@@ -56,10 +56,9 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
 }) {
   const today = todayISO();
   const [retaking, setRetaking] = useState(false);
-  const [verTodas, setVerTodas] = useState(false);
   const pausa = useMemo(() => (canRetake ? registrationPause(doc, today) : null), [canRetake, doc, today]);
   const vencidas = useMemo(
-    () => upcomingPayments(doc, today, 0).filter((payment) => payment.kind === "tarjeta" && payment.overdue),
+    () => upcomingPayments(doc, today, 0).filter((payment) => payment.kind !== "recurrente" && payment.overdue),
     [doc, today]
   );
   const porCobrar = useMemo(() => receivables(doc).filter((item) => item.pendingMinor > 0), [doc]);
@@ -84,12 +83,10 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
      sección con su cuenta: retomar como aviso arriba, y debajo grupos densos
      que dicen el motivo una sola vez, con «Ver las N» pasadas tres filas. */
   /* Una tarjeta con deuda en soles y en dólares es UNA fila con los dos montos. */
-  const tarjetasVencidas = juntarMonedasDeTarjeta(vencidas);
-  const total = nGastos + nIngresos + tarjetasVencidas.length + (porCobrar.length ? 1 : 0) + (enOtroPerfil ? 1 : 0);
-  const visibles = verTodas ? tarjetasVencidas : tarjetasVencidas.slice(0, TOPE_VENCIDAS);
-  const monedasVencidas = new Map<string, number>();
-  for (const payment of vencidas) monedasVencidas.set(payment.currency, (monedasVencidas.get(payment.currency) ?? 0) + payment.amountMinor);
-  const totalVencidas = [...monedasVencidas.entries()].map(([currency, minor]) => formatMoney(minor, currency)).join(" · ");
+  const tarjetasVencidas = juntarMonedasDeTarjeta(vencidas.filter((payment) => payment.kind === "tarjeta"));
+  const prestamosVencidos = vencidas.filter((payment) => payment.kind === "prestamo" && !payment.agreement);
+  const acuerdosVencidos = vencidas.filter((payment) => payment.agreement);
+  const total = nGastos + nIngresos + tarjetasVencidas.length + prestamosVencidos.length + acuerdosVencidos.length + (porCobrar.length ? 1 : 0) + (enOtroPerfil ? 1 : 0);
 
   return (
     <section className="por-resolver" aria-labelledby="por-resolver-title">
@@ -114,31 +111,12 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
         <div className="por-resolver-card">
           {hayGasto && <DuesBlock doc={doc} type="expense" daysAhead={0} onlyDue limit={TOPE_FIJOS} title="Fijos por confirmar" onNotify={onNotify} />}
           {hayIngreso && <DuesBlock doc={doc} type="income" daysAhead={0} onlyDue limit={TOPE_FIJOS} title="Ingresos por confirmar" onNotify={onNotify} />}
-          {vencidas.length > 0 && (
-            <section className="por-resolver-group" aria-labelledby="pr-vencidas">
-              <header className="por-resolver-group-head">
-                <h3 id="pr-vencidas">{tarjetasVencidas.length === 1 ? "Tarjeta sin pagar" : `${tarjetasVencidas.length} tarjetas sin pagar`}</h3>
-                <b>{totalVencidas}</b>
-                <small>Estado de cuenta vencido, sin pago registrado.</small>
-              </header>
-              <ul className="por-resolver-rows">
-                {visibles.map((payment) => (
-                  <li key={payment.id}>
-                    <button type="button" onClick={() => onNavigate("tarjetas", "tarjetas")} aria-label={`${payment.label}: ${montosDelPago(payment)}, estado de cuenta vencido sin pago registrado`}>
-                      <span>{payment.label}</span>
-                      <b>{montosDelPago(payment)}</b>
-                      <IconOpen size={13} aria-hidden="true" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {tarjetasVencidas.length > TOPE_VENCIDAS && (
-                <button type="button" className="por-resolver-more" onClick={() => setVerTodas((v) => !v)} aria-expanded={verTodas}>
-                  {verTodas ? "Ver menos" : `Ver las ${tarjetasVencidas.length}`}
-                </button>
-              )}
-            </section>
-          )}
+          <Vencidos id="pr-vencidas" payments={tarjetasVencidas} title={tarjetasVencidas.length === 1 ? "Tarjeta sin pagar" : `${tarjetasVencidas.length} tarjetas sin pagar`}
+            reason="Estado de cuenta vencido, sin pago registrado." onOpen={() => onNavigate("tarjetas", "tarjetas")} />
+          <Vencidos id="pr-prestamos" payments={prestamosVencidos} title={prestamosVencidos.length === 1 ? "Préstamo con cuotas vencidas" : `${prestamosVencidos.length} préstamos con cuotas vencidas`}
+            reason="Sin pago registrado." onOpen={() => onNavigate("tarjetas", "prestamos")} />
+          <Vencidos id="pr-acuerdos" payments={acuerdosVencidos} title={acuerdosVencidos.length === 1 ? "Acuerdo con pagos vencidos" : `${acuerdosVencidos.length} acuerdos con pagos vencidos`}
+            reason="Sin pago registrado." onOpen={() => onNavigate("tarjetas", "prestamos")} />
           {enOtroPerfil && (
             <section className="por-resolver-group" aria-label="Por anotar">
               <ul className="por-resolver-rows">
@@ -172,3 +150,45 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
     </section>
   );
 }
+
+/* Deudas vencidas del mismo tipo: el motivo se dice una vez arriba, y cada fila
+ * desde cuándo y cuántas fechas van. */
+function Vencidos({ id, title, reason, payments, onOpen }: { id: string; title: string; reason: string; payments: readonly UpcomingPayment[]; onOpen: () => void }) {
+  const [verTodas, setVerTodas] = useState(false);
+  if (payments.length === 0) return null;
+  const totals = new Map<string, number>();
+  for (const payment of payments) for (const monto of [payment, ...(payment.otrasMonedas ?? [])]) totals.set(monto.currency, (totals.get(monto.currency) ?? 0) + monto.amountMinor);
+  const visibles = verTodas ? payments : payments.slice(0, TOPE_VENCIDAS);
+  return (
+    <section className="por-resolver-group" aria-labelledby={id}>
+      <header className="por-resolver-group-head">
+        <h3 id={id}>{title}</h3>
+        <b>{[...totals.entries()].map(([currency, minor]) => formatMoney(minor, currency)).join(" · ")}</b>
+        <small>{reason}</small>
+      </header>
+      <ul className="por-resolver-rows">
+        {visibles.map((payment) => {
+          const count = payment.count ?? 1;
+          const unit = payment.agreement ? "pagos" : payment.kind === "prestamo" ? "cuotas" : "estados";
+          const since = `Desde el ${dayMonthLabel(payment.date)} · ${-payment.daysAway} ${payment.daysAway === -1 ? "día" : "días"}${count > 1 ? ` · ${count} ${unit}` : ""}`;
+          return (
+            <li key={payment.id}>
+              <button type="button" onClick={onOpen} aria-label={`${payment.label}: ${montosDelPago(payment)}. ${since}`}>
+                <span>{payment.label}<small>{since}</small></span>
+                {/* Una moneda por línea: en el teléfono las dos juntas no dejan sitio al nombre. */}
+                <b>{montosDelPago(payment).split(" · ").map((monto) => <span key={monto}>{monto}</span>)}</b>
+                <IconOpen size={13} aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {payments.length > TOPE_VENCIDAS && (
+        <button type="button" className="por-resolver-more" onClick={() => setVerTodas((v) => !v)} aria-expanded={verTodas}>
+          {verTodas ? "Ver menos" : `Ver ${unitAll(payments)}`}
+        </button>
+      )}
+    </section>
+  );
+}
+const unitAll = (payments: readonly UpcomingPayment[]) => `${payments[0]?.kind === "prestamo" ? "los" : "las"} ${payments.length}`;

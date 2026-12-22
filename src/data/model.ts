@@ -332,6 +332,10 @@ export interface AccountCheckpoint {
   gapSettledAt?: number;
 }
 
+/** Deuda que ya estaba vencida al registrarla: desde qué fecha de pago y cuánto.
+ *  Es parte de la deuda declarada, no se suma a ella. */
+export interface OpeningOverdue { dueOn: string; minorByCurrency: Record<string, Minor> }
+
 export interface CardCheckpoint {
   id: string;
   date: string;
@@ -343,6 +347,7 @@ export interface CardCheckpoint {
    *  este mes»). El resto se reparte entre el estado abierto y las cuotas que
    *  la app ya conoce. */
   statementMinorByCurrency?: Record<string, Minor>;
+  overdue?: OpeningOverdue;
   /** Ver `AccountCheckpoint.gapSettledAt`. */
   gapSettledAt?: number;
 }
@@ -413,6 +418,7 @@ export interface CreditCard extends Versioned {
   openingDebtMinor: Minor; // >= 0
   openingDebtMinorByCurrency?: Record<string, Minor>;
   openingAsOf: string;
+  openingOverdue?: OpeningOverdue;
   /** Compras en cuotas que YA venían con la tarjeta cuando se empezó a
    *  registrarla. Son parte de la deuda de apertura, pero no vencen de golpe:
    *  sin declararlas, una lavadora en 3×612.35 se leía como 1 837.05 a pagar
@@ -459,16 +465,46 @@ export interface PaymentInstrument extends Versioned {
   archived?: boolean;
 }
 
+/** Un acuerdo con el banco (o con quien compró la deuda) por una deuda vencida.
+ *
+ *  Es un `Loan` con cronograma propio: las fechas y los montos son los del papel,
+ *  no una cuota repetida. Cada etapa reemplaza a la anterior desde su fecha: el
+ *  primer acuerdo, su incumplimiento y el acuerdo nuevo que venga después. */
+export interface AgreementDue { date: string; amountMinor: Minor; initial?: boolean }
+export interface AgreementStage {
+  id: string;
+  /** Cuándo se registró: ordena los pagos hechos el mismo día. */
+  at: number;
+  on: string;
+  /** `roto`: se incumplió y se debe el saldo que dijo el banco. */
+  form: "cuotas" | "pago-unico" | "roto";
+  /** Saldo según el banco en `on`. */
+  owedMinor: Minor;
+  dues: AgreementDue[];
+  /** TEA del papel. Informativa: las cuotas ya traen el interés. */
+  ratePercent?: number;
+}
+export interface DebtAgreement {
+  stages: AgreementStage[];
+  /** Cuándo entregó el banco la constancia de que no se debe nada. */
+  certificateOn?: string;
+}
+
 export interface Loan extends Versioned {
   name: string;
   lenderName?: string;
   currency: string;
   openingBalanceMinor: Minor; // outstanding at openingAsOf; >= 0
+  /** Lo que de ese saldo ya estaba vencido, y desde qué cuota. */
+  openingOverdue?: OpeningOverdue;
   openingAsOf: string;
   annualRatePercent?: number; // TEA; without it no interest accrues
   installmentMinor: Minor; // agreed monthly payment
   dueDay: number; // 1..31
   termMonths?: number; // omitted for open-ended debt
+  /** Presente si es un acuerdo por deuda vencida; entonces el saldo y las fechas
+   *  salen de sus etapas y no de `openingBalanceMinor` ni de `dueDay`. */
+  agreement?: DebtAgreement;
   colorRole: ColorRole;
   iconKey: IconKey;
   emoji?: string;

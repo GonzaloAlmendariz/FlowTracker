@@ -13,7 +13,7 @@ import { addDays, compareISO, financialMonthKeyOf, financialMonthRange, isWithin
 import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
-import { billableCharges, cardDueForClose, isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
+import { billableCharges, cardDueForClose, isDebtMove, isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
 
 export type CycleMarkKind = "income" | "house" | "card" | "fixed";
 
@@ -160,7 +160,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
       marks.push({ key: m.id, date: m.date, kind: "income", label: m.note ?? doc.incomeSources.find((source) => source.id === m.sourceId)?.name ?? "Ingreso", amountMinor: m.amountMinor, done: true });
     } else if (m.kind === "expense" && m.behavior === "fixed" && m.paymentMethod === "debit" && !m.advanceFor) {
       marks.push({ key: m.id, date: m.date, kind: "fixed", label: m.note?.trim() || doc.categories.find((c) => c.id === m.categoryId)?.name || "Gasto fijo", amountMinor: m.amountMinor, done: true });
-    } else if (m.kind === "transfer" && m.to.kind === "card" && (m.to.profileId == null || m.to.profileId === doc.profileId)) {
+    } else if (m.kind === "transfer" && !isDebtMove(m) && m.to.kind === "card" && (m.to.profileId == null || m.to.profileId === doc.profileId)) {
       marks.push({ key: m.id, date: m.date, kind: "card", label: m.note ?? "Pago de tarjeta", amountMinor: m.amountMinor, done: true });
     }
   }
@@ -191,7 +191,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
     .map((event) => {
       const kind = pathKindOf(event);
       const cardId = event.kind === "cardDue" ? event.id.split(":")[1] : undefined;
-      const parts = cardId ? cuotasInCardDue(doc, cardId, event.dueOn ?? event.date, currency) : [];
+      const parts = cardId ? cuotasInCardDue(doc, cardId, event.lastDueOn ?? event.dueOn ?? event.date, currency) : [];
       return {
         id: event.id, date: event.date, kind, label: event.label, amountMinor: event.amountMinor,
         sign: event.kind === "income" ? 1 as const : -1 as const,

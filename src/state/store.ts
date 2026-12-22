@@ -33,6 +33,8 @@ import {
   type ProfileKind,
   type ProfileDocument,
   type Installments,
+  type AgreementStage,
+  type OpeningOverdue,
   type Loan,
   type CardStatementRecord,
   type CategorySplit,
@@ -49,8 +51,8 @@ import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migra
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { devolucionesConSuGasto } from "./storeRules";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
-import { addDays, addMonths, financialMonthKeyOf, isValidISODate, monthKeyOf, peruDateOf, todayISO } from "../data/dates";
+import { availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { addDays, addMonths, compareISO, financialMonthKeyOf, isValidISODate, monthKeyOf, peruDateOf, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import { contenidoCompartido, mergeDocuments } from "../sync/merge";
@@ -1885,7 +1887,7 @@ export class FlowStore {
     let skipped = 0;
     const movements = doc.movements.map((m) => {
       if (!wanted.has(m.id) || m.deletedAt != null) return m;
-      if (m.linkId || refunded.has(m.id)) { skipped += 1; return m; }
+      if (m.linkId || refunded.has(m.id) || isDebtMove(m)) { skipped += 1; return m; }
       changed += 1;
       return { ...m, deletedAt: stamp, updatedAt: stamp };
     });
@@ -2082,6 +2084,7 @@ export class FlowStore {
      *
      * Se borra el hecho entero o no se borra nada. */
     const target = doc.movements.find((movement) => movement.id === id);
+    if (target && isDebtMove(target)) return this.reject("Esta deuda pasó a un acuerdo. Anúlalo desde Deudas › Préstamos.", "blocked");
     const linkId = target?.linkId;
     if (!linkId) return this.commit({ ...doc, movements: tombstone(doc.movements, id) });
 
@@ -2394,6 +2397,7 @@ export class FlowStore {
       openingDebtMinor: card.openingDebtMinor ?? 0,
       openingDebtMinorByCurrency: card.openingDebtMinorByCurrency,
       openingAsOf: card.openingAsOf ?? todayISO(),
+      openingOverdue: card.openingOverdue,
       /* Se perdían al CREAR. El objeto enumera campo por campo —a propósito,
          para no dejar entrar basura— y éste se quedó fuera, así que una
          tarjeta creada con su plan de cuotas nacía sin él y sólo sobrevivía
@@ -2410,6 +2414,27 @@ export class FlowStore {
       updatedAt: t
     };
     return this.commit({ ...doc, creditCards: [...doc.creditCards, created] });
+  }
+
+  /** Declara que la deuda con la que se registró la tarjeta ya venía vencida.
+   *  Con un punto de partida posterior («Ajustar deuda a hoy»), la deuda que
+   *  manda es la de ese día y la marca va ahí. */
+  setCardOverdue(cardId: string, overdue: OpeningOverdue | undefined): boolean {
+    const doc = this.snapshot.document;
+    const card = doc.creditCards.find((candidate) => candidate.id === cardId && candidate.deletedAt == null);
+    if (!card) return this.reject("Esa tarjeta ya no existe.");
+    if (overdue && (!isValidISODate(overdue.dueOn) || compareISO(overdue.dueOn, todayISO()) >= 0)) return this.reject("La fecha de vencimiento debe ser anterior a hoy.");
+    const cp = checkpointAt(card.checkpoints);
+    let next: CreditCard;
+    if (cp) {
+      const over = overdue && Object.entries(overdue.minorByCurrency).find(([currency, minor]) => minor > (cp.debtMinorByCurrency[currency] ?? 0));
+      if (over) return this.reject(`Lo vencido supera la deuda que anotaste el ${dayMonthLabel(cp.date)}. Corrígela primero en «Ajustar deuda a hoy».`);
+      next = { ...card, checkpoints: card.checkpoints!.map((item) => item.id === cp.id ? { ...item, overdue } : item) };
+    } else {
+      const debts = Object.fromEntries(cardCurrencies(card).map((currency) => [currency, Math.max(cardOpeningDebtForCurrency(card, currency), overdue?.minorByCurrency[currency] ?? 0)]));
+      next = { ...card, openingOverdue: overdue, openingDebtMinor: debts[card.currency] ?? 0, openingDebtMinorByCurrency: debts };
+    }
+    return this.commit({ ...doc, creditCards: doc.creditCards.map((item) => item.id === cardId ? { ...next, updatedAt: now() } : item) });
   }
 
   /** Corrige los días de cierre y de pago (dic. 2026).
@@ -2666,6 +2691,7 @@ export class FlowStore {
       currency: loan.currency,
       openingBalanceMinor: loan.openingBalanceMinor ?? 0,
       openingAsOf: loan.openingAsOf ?? todayISO(),
+      openingOverdue: loan.openingOverdue,
       annualRatePercent: loan.annualRatePercent,
       installmentMinor: loan.installmentMinor ?? 0,
       dueDay: loan.dueDay ?? 1,
@@ -2675,6 +2701,86 @@ export class FlowStore {
       emoji: loan.emoji,
       updatedAt: t
     };
+  }
+
+  /* Un acuerdo por deuda vencida (ADR-0013). Sin `loanId`, crea el acuerdo y toma
+     la deuda de cada tarjeta en el mismo guardado: nunca quedan las dos. Con
+     `loanId`, reemplaza lo acordado desde `stage.on` (un incumplimiento o un
+     acuerdo nuevo); lo pagado antes queda en su etapa. */
+  recordAgreement(input: { loanId?: string; name: string; lenderName?: string; currency: string; cardIds?: string[]; stage: Omit<AgreementStage, "id" | "at"> }): boolean {
+    const doc = this.snapshot.document;
+    const t = now();
+    const { stage } = input;
+    if (!isValidISODate(stage.on) || compareISO(stage.on, todayISO()) > 0) return this.reject("La fecha del acuerdo no puede ser futura.");
+    if (stage.dues.length === 0 || stage.dues.some((due) => !(due.amountMinor > 0) || !isValidISODate(due.date) || compareISO(due.date, stage.on) < 0)) {
+      return this.reject("Revisa los montos y las fechas de pago: van desde la fecha del acuerdo.");
+    }
+    const existing = input.loanId ? (doc.loans ?? []).find((loan) => loan.id === input.loanId && loan.deletedAt == null) : undefined;
+    if (input.loanId && !existing?.agreement) return this.reject("Ese acuerdo ya no está.");
+    const last = existing?.agreement?.stages.map((item) => item.on).sort(compareISO).at(-1);
+    if (last && compareISO(stage.on, last) < 0) return this.reject(`La fecha no puede ser anterior al ${dayMonthLabel(last)}, cuando empezó lo que reemplaza.`);
+    const saved: AgreementStage = { ...stage, id: uid("etapa"), at: t };
+    const regular = stage.dues.find((due) => !due.initial) ?? stage.dues[0]!;
+    const terms = { installmentMinor: regular.amountMinor, dueDay: Number(regular.date.slice(8)) };
+    if (existing) {
+      return this.commit({ ...doc, loans: doc.loans!.map((loan) => loan.id === existing.id
+        ? { ...loan, ...terms, name: input.name.trim(), lenderName: input.lenderName, agreement: { ...loan.agreement!, certificateOn: undefined, stages: [...loan.agreement!.stages, saved] }, updatedAt: t }
+        : loan) });
+    }
+    const agreedMinor = stage.dues.reduce((sum, due) => sum + due.amountMinor, 0);
+    const loan: Loan = {
+      ...this.newLoan({ name: input.name, lenderName: input.lenderName, currency: input.currency, openingAsOf: stage.on, openingBalanceMinor: stage.form === "cuotas" ? agreedMinor : Math.max(stage.owedMinor, agreedMinor), ...terms }, t),
+      agreement: { stages: [saved] }
+    };
+    let next: ProfileDocument = { ...doc, loans: [...(doc.loans ?? []), loan] };
+    if (!input.cardIds?.length) return this.reject("Elige la tarjeta que entra en el acuerdo.");
+    for (const cardId of input.cardIds) {
+      const card = doc.creditCards.find((item) => item.id === cardId && item.deletedAt == null);
+      if (!card) return this.reject("Elige la tarjeta que entra en el acuerdo.");
+      // Un ajuste de deuda posterior ya resume ese día: el traspaso no bajaría nada y la deuda quedaría en los dos lados.
+      const adjusted = checkpointAt(card.checkpoints);
+      if (adjusted && compareISO(stage.on, adjusted.date) < 0) {
+        return this.reject(`Ajustaste la deuda de ${card.name} el ${dayMonthLabel(adjusted.date)}. La fecha del acuerdo debe ser desde ese día.`);
+      }
+      // Lo pagado o devuelto después bajó la tarjeta, no el acuerdo: esa parte se debería otra vez.
+      const later = doc.movements.filter((m) => m.deletedAt == null && compareISO(m.date, stage.on) > 0
+        && (m.kind === "transfer" ? m.to.kind === "card" && m.to.id === cardId && (m.to.currency ?? card.currency) === input.currency
+          : m.kind === "expense" && m.refundOf != null && m.cardId === cardId && (m.cardCurrency ?? card.currency) === input.currency))
+        .sort((a, b) => compareISO(b.date, a.date))[0];
+      if (later) {
+        return this.reject(`${card.name} tiene ${later.kind === "transfer" ? "un pago" : "una devolución"} del ${dayMonthLabel(later.date)}. La fecha del acuerdo debe ser desde ese día.`);
+      }
+      const amountMinor = cardDebt(doc, cardId, stage.on, input.currency);
+      if (amountMinor <= 0) return this.reject("La tarjeta no tenía deuda en la fecha del acuerdo.");
+      const move: MovementInput = { kind: "transfer", amountMinor, date: stage.on, note: loan.name, from: { kind: "loan", id: loan.id }, to: { kind: "card", id: cardId, currency: input.currency } };
+      const check = validateMovement(move, next);
+      if (!check.ok) return this.reject(check.errors[0]);
+      next = { ...next, movements: [{ ...move, id: `mov-acuerdo-${loan.id}-${cardId}`, createdAt: t, updatedAt: t } as Movement, ...next.movements] };
+    }
+    return this.commit(next);
+  }
+
+  /** Anula un acuerdo registrado por error: la deuda vuelve a sus tarjetas. Con
+   *  pagos registrados no: ese dinero salió de una cuenta y quedaría sin destino. */
+  voidAgreement(id: string): boolean {
+    const doc = this.snapshot.document;
+    if (doc.movements.some((m) => m.deletedAt == null && m.kind === "transfer" && m.to.kind === "loan" && m.to.id === id)) {
+      return this.reject("Este acuerdo ya tiene pagos registrados y no se puede anular.", "blocked");
+    }
+    const t = now();
+    const sources = new Set(agreementSources(doc, id).map((m) => m.id));
+    return this.commit({
+      ...doc,
+      loans: tombstone(doc.loans ?? [], id),
+      movements: doc.movements.map((m) => sources.has(m.id) ? { ...m, deletedAt: t, updatedAt: t } : m)
+    });
+  }
+
+  setAgreementCertificate(id: string, receivedOn: string | undefined): boolean {
+    const doc = this.snapshot.document;
+    if (receivedOn && !agreementReading(doc, id)?.completed) return this.reject("Primero registra los pagos que faltan.");
+    return this.commit({ ...doc, loans: (doc.loans ?? []).map((loan) => loan.id === id && loan.agreement
+      ? { ...loan, agreement: { ...loan.agreement, certificateOn: receivedOn }, updatedAt: now() } : loan) });
   }
 
   // Mirrors the card rule: an outstanding balance may not silently vanish from net worth.

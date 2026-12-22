@@ -85,3 +85,13 @@ describe("cada valor sale de un token (guía de diseño, sección 1)", () => {
     expect(desactualizadas, "Baja la línea base: ACTUALIZAR_LINEA_BASE=1 npx vitest run diseno").toEqual([]);
   });
 });
+
+/* Sección 2: sin casillas. Quedan fuera las dos pantallas internas de muestra. */
+describe("las opciones de sí o no usan el interruptor (guía de diseño, sección 2)", () => {
+  it("ninguna pantalla dibuja una casilla", () => {
+    const conCasilla = readdirSync(raiz, { recursive: true, encoding: "utf8" })
+      .filter((ruta) => ruta.endsWith(".tsx") && !/__tests__|Gallery\.tsx|VidrioLab\.tsx/.test(ruta))
+      .filter((ruta) => /<input[^>]*type="checkbox"/.test(readFileSync(resolve(raiz, ruta), "utf8")));
+    expect(conCasilla).toEqual([]);
+  });
+});

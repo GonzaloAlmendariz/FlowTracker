@@ -293,9 +293,11 @@ export interface CardView {
   dueOfNext: string;
   /** Hay un estado vencido sin pagarse (en alguna moneda). */
   overdue: boolean;
-  /** La fecha en que venció: no siempre `dueOfCurrent` — tras el cierre siguiente, el
+  /** La primera fecha que se incumplió, en cualquier moneda: no siempre `dueOfCurrent` — tras el cierre siguiente, el
    *  vencido es un estado anterior (hueco 3). */
   overdueOn?: string;
+  /** Estados seguidos sin pagar, en la moneda que más debe. */
+  overdueStatements: number;
   /** Compras en cuotas que ya venían con la tarjeta. */
   openingInstallments: OpeningInstallmentPlan[];
   dueDay: number;
@@ -320,6 +322,8 @@ export interface CardCurrencyView {
   currentMinor: Minor;
   /** La parte de `currentMinor` que ya venció sin pagarse (`overdueStatement`). */
   overdueMinor: Minor;
+  /** Desde cuándo está vencida ESTA moneda; ausente si va al día. */
+  overdueOn?: string;
   nextMinor: Minor;
   futureMinor: Minor;
   debtTrend: Minor[];
@@ -331,6 +335,8 @@ export interface CardCurrencyView {
 
 const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] =>
   doc.creditCards.filter(live).map((c) => {
+    const late = new Map(cardCurrencies(c).map((currency) => [currency, overdueStatement(doc, c.id, today, currency)] as const));
+    const lates = [...late.values()].filter((entry) => entry != null);
     const currencyLanes = cardCurrencies(c).map((currency): CardCurrencyView => {
       const debtMinor = cardDebt(doc, c.id, undefined, currency);
       const currentMinor = currentStatementBalance(doc, c.id, today, currency);
@@ -341,7 +347,8 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
         debtMinor,
         openingMinor: cardOpeningDebtForCurrency(c, currency),
         currentMinor,
-        overdueMinor: overdueStatement(doc, c.id, today, currency)?.amountMinor ?? 0,
+        overdueMinor: late.get(currency)?.amountMinor ?? 0,
+        overdueOn: late.get(currency)?.dueOn,
         nextMinor,
         futureMinor,
         debtTrend: cardDebtTrend(doc, c.id, 6, today, currency).map((v) => v.minor),
@@ -391,8 +398,9 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
          que dos deudas con dos días de diferencia se leyeran igual. */
       dueOfCurrent: cardDueForClose(c, cardLastClose(c, today)),
       dueOfNext: cardDueForClose(c, cardCloseOf(c, today)),
-      overdue: cardCurrencies(c).some((currency) => overdueStatement(doc, c.id, today, currency) != null),
-      overdueOn: cardCurrencies(c).map((currency) => overdueStatement(doc, c.id, today, currency)?.dueOn).find(Boolean),
+      overdue: lates.length > 0,
+      overdueOn: lates.map((entry) => entry.dueOn).sort()[0],
+      overdueStatements: Math.max(0, ...lates.map((entry) => entry.statements)),
       openingInstallments: c.openingInstallments ?? [],
       dueDate: nextDueDate(doc, c.id, today),
       debtTrend: primary?.debtTrend ?? [],
