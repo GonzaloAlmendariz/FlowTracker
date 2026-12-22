@@ -271,7 +271,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
           </dl>
           {esperando > 0 && (
             <a className="atajos-pendientes" href="#inicio/resumen">
-              <span>En Inicio</span><strong>{esperando === 1 ? "1 por revisar" : `${esperando} por revisar`}</strong><IconContinue aria-hidden="true" />
+              <span>En Inicio</span><strong>{esperando === 1 ? "1 por anotar" : `${esperando} por anotar`}</strong><IconContinue aria-hidden="true" />
             </a>
           )}
         </div>

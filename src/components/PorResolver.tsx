@@ -140,11 +140,11 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
             </section>
           )}
           {enOtroPerfil && (
-            <section className="por-resolver-group" aria-label="Gastos del iPhone">
+            <section className="por-resolver-group" aria-label="Por anotar">
               <ul className="por-resolver-rows">
                 <li>
                   <button type="button" onClick={enOtroPerfil.onIr}>
-                    <span>Gastos del iPhone<small>{enOtroPerfil.cantidad === 1 ? "Espera" : "Esperan"} en tu perfil personal.</small></span>
+                    <span>Por anotar<small>{enOtroPerfil.cantidad === 1 ? "Espera" : "Esperan"} en tu perfil personal.</small></span>
                     <b>{enOtroPerfil.cantidad}</b>
                     <IconOpen size={13} aria-hidden="true" />
                   </button>

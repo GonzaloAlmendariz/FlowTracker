@@ -75,10 +75,10 @@
 .por-resolver-rows button > span small { display: block; margin-top: 1px; color: var(--color-ink-muted); font-size: 12px; font-weight: 400; white-space: normal; }
 .por-resolver-rows button > b { font-size: 15px; font-weight: 590; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .por-resolver-rows button > svg { color: var(--color-ink-subtle); }
-/* «Gastos del iPhone» (desde la casa) es una fila suelta como «Por cobrar». */
-.por-resolver-group:is([aria-label="Por cobrar"], [aria-label="Gastos del iPhone"]) { padding-top: 6px; }
-.por-resolver-group:is([aria-label="Por cobrar"], [aria-label="Gastos del iPhone"]) .por-resolver-rows { margin-top: 0; }
-.por-resolver-group:is([aria-label="Por cobrar"], [aria-label="Gastos del iPhone"]) .por-resolver-rows button { border-top: 0; }
+/* «Por anotar» (desde la casa) es una fila suelta como «Por cobrar». */
+.por-resolver-group:is([aria-label="Por cobrar"], [aria-label="Por anotar"]) { padding-top: 6px; }
+.por-resolver-group:is([aria-label="Por cobrar"], [aria-label="Por anotar"]) .por-resolver-rows { margin-top: 0; }
+.por-resolver-group:is([aria-label="Por cobrar"], [aria-label="Por anotar"]) .por-resolver-rows button { border-top: 0; }
 :root:is([data-material], :not([data-material])) .por-resolver-more {
   margin: 2px 0 0; padding: 8px 0; border: 0; background: transparent; box-shadow: none;
   color: var(--color-ink-muted); font: inherit; font-size: 13px; font-weight: 590; cursor: pointer;
