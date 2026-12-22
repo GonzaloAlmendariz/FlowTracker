@@ -494,7 +494,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .pairing-link-copy > p svg { flex: 0 0 var(--kit-icon-sm); width: var(--kit-icon-sm); color: var(--color-status-warning); }
 .pairing-link-copy .button-secondary { min-height: var(--kit-touch-target); }
 .pairing-private-link { width: 100%; color: var(--color-ink-muted); font-size: var(--text-micro); }
-.pairing-private-link summary { min-height: var(--space-7); display: flex; align-items: center; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.pairing-private-link summary { min-height: var(--space-7); display: flex; align-items: center; cursor: pointer; }
 .pairing-private-link input { width: 100%; min-height: var(--control-height); padding: var(--space-2); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-paper); color: var(--color-ink-muted); font: var(--text-micro) ui-monospace, monospace; }
 
 .pairing-complete { min-height: calc(var(--kit-module-row-height) + var(--space-3)); display: grid; grid-template-columns: var(--space-9) minmax(0, 1fr); align-items: center; gap: var(--space-4); padding: var(--space-5); border: 1px solid color-mix(in srgb, var(--color-status-success) 40%, var(--color-line-subtle)); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--color-status-success) 7%, var(--color-surface-paper)); }
@@ -511,7 +511,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .personal-sync-management .button-danger { margin-left: auto; }
 .personal-sync-error { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-left: var(--stroke-signature) solid var(--color-status-danger); background: color-mix(in srgb, var(--color-status-danger) 8%, var(--color-surface-paper)); color: var(--color-status-danger); font-size: var(--text-note); }
 .personal-sync-error details { color: var(--color-ink-muted); font-size: var(--text-micro); }
-.personal-sync-error summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.personal-sync-error summary { cursor: pointer; }
 .personal-sync-error p { margin: var(--space-2) 0 0; overflow-wrap: anywhere; }
 
 .mobile-capture-gate,
