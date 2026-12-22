@@ -118,17 +118,17 @@ export function AccountGate() {
   const explicacion = reponiendo
     ? "El enlace sirve una sola vez. Al guardarla se cerrarán las sesiones abiertas con la anterior."
     : mostrarInstalar
-      ? "Se abre como cualquier app y te evita entrar dos veces. Si ya la tienes, ábrela desde su ícono."
+      ? "Si ya la instalaste, ábrela desde su ícono."
     : modo === "verificar"
       ? <>Escribe el código de seis cifras que enviamos a <strong>{email.trim() || "tu correo"}</strong>.</>
     : invitacion && modo === "crear"
-      ? "Al terminar entrarás directamente a la casa. El servidor puede leer tus perfiles: así recuperas el acceso si olvidas la contraseña."
+      ? "El servidor puede leer tus perfiles para devolverte el acceso si olvidas la contraseña."
     : invitacion && modo === "entrar"
-      ? "Entrarás directamente a la casa."
+      ? "Al entrar se abre la casa."
     : modo === "crear" && recienInstalada
-      ? "Si te invitaron a una casa, usa el correo de la invitación. El servidor puede leer tus perfiles: así recuperas el acceso si olvidas la contraseña."
+      ? "Con invitación, usa el correo que la recibió. El servidor puede leer tus perfiles para devolverte el acceso si olvidas la contraseña."
     : modo === "crear"
-      ? "Tus perfiles te acompañan en cualquier navegador. El servidor puede leerlos: así recuperas el acceso si olvidas la contraseña."
+      ? "Tus perfiles, en cualquier navegador. El servidor puede leerlos para devolverte el acceso si olvidas la contraseña."
       : modo === "olvidada"
         ? "Te enviaremos un enlace a tu correo. Vence en treinta minutos y sirve una sola vez."
         : null;
@@ -303,7 +303,7 @@ export function AccountGate() {
             </div>
           )}
           {!reponiendo && modo === "verificar" && (
-            <p className="entrada-ayuda">Si no lo ves, revisa Promociones o Spam. Si ese correo ya tenía cuenta, en vez del código te llegó un enlace para entrar.</p>
+            <p className="entrada-ayuda">Revisa también Promociones y Spam. Si ese correo ya tiene cuenta, recibirás un enlace para entrar.</p>
           )}
           </>}
         </section>

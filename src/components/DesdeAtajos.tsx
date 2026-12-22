@@ -409,7 +409,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
 
       {confirmando && (
         <div className="llego-confirmar">
-          <p className="llego-nota">Se quita de la lista sin anotarse y no se puede recuperar.</p>
+          <p className="llego-nota">No se registra y no se puede recuperar.</p>
           <div className="llego-botones">
             <button type="button" className="button-secondary" autoFocus disabled={ocupado} onClick={() => setConfirmando(false)}>Cancelar</button>
             <button type="button" className="button-secondary" disabled={ocupado} onClick={() => void descartar()}>Sí, descartar</button>

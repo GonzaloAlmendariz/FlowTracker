@@ -42,7 +42,7 @@ import { personalCycleView } from "../data/personalCycle";
 import { CardDebtSheet } from "./CardDebtSheet";
 import { CashNowCard, RecentMovesPanel } from "./CashNow";
 import { FirstActions, FirstSteps, useFirstStepsStage } from "./FirstSteps";
-import { isUntouched } from "../data/firstSteps";
+import { startingSteps } from "../data/firstSteps";
 import type { DisplayTx } from "../state/display";
 
 const BASE = "PEN";
@@ -176,12 +176,13 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   onNotify?: (message: string) => void;
 }) {
   const today = todayISO();
-  const [chosenKey, setKey] = useState("all");
-  /* El primer día no hay nada que leer: en lugar del gráfico, la lista y el
-     tablero vacíos va «Para empezar», hasta el primer registro. Con un abono
+  const [key, setKey] = useState("all");
+  /* Los primeros pasos: el gráfico y el tablero repetirían el saldo y dirían
+     «nada» cuatro veces, así que en su lugar va «Para empezar». Con un abono
      pendiente a la casa sí hay qué proyectar. */
-  const untouched = outlookEvents?.length === 0 && isUntouched(doc);
-  const key = untouched ? "all" : chosenKey;
+  const starting = key === "all" && outlookEvents?.length === 0 ? startingSteps(doc) : null;
+  const projectable = !starting || starting.salary || starting.fixed;
+  const blank = starting != null && !starting.expense && !projectable;
   const [explainingDebt, setExplainingDebt] = useState(false);
   const cards = useMemo(() => cardViews(doc), [doc]);
   const accounts = useMemo(() => accountViews(doc), [doc]);
@@ -321,15 +322,16 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         {firstSteps
           ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
           : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />}
-        {untouched && <FirstActions doc={doc} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
-        {!untouched && transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
+        {starting && blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
+        {!blank && transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
           onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />}
-        {!untouched && cycleView && <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
+        {projectable && cycleView && <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
           cuotas={{
             cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
             freeMonthlyMinor: outlook?.salaryCycle?.freeMinor
           }} />}
-        {!untouched && savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}
+        {starting && !blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
+        {!starting && savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}
         {resolver}
       </>
     );
@@ -338,14 +340,14 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   const options = scopeOptions(doc, false);
   return (
     <div className="domain-view home-summary is-single" id="home-panel" role="region" aria-label="Inicio">
-      {!untouched && options.length > 1 && (
+      {!starting && options.length > 1 && (
         <div className="home-scope">
           <Select quiet value={key} onChange={setKey} ariaLabel="Ver una cuenta o tarjeta"
             options={options.map((option) => ({ value: option.key, label: option.kind === "all" ? "Todas las cuentas y tarjetas" : option.label }))} />
         </div>
       )}
       <div className="home-summary-body">{body}</div>
-      {!untouched && renderTask?.(key)}
+      {!starting && renderTask?.(key)}
     </div>
   );
 }

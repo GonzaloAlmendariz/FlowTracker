@@ -51,7 +51,7 @@ describe("pantallas nuevas de Ajustes", () => {
     expect(igual).not.toContain("<button");
   });
   it("sin días guardados lo dice, y sin cuenta no se dibuja", () => {
-    expect(renderToStaticMarkup(<PreviousDays profileId="p" inicial={{ copias: [] }} />)).toContain("Todavía no hay días guardados");
+    expect(renderToStaticMarkup(<PreviousDays profileId="p" inicial={{ copias: [] }} />)).toContain("Sin días guardados");
     expect(renderToStaticMarkup(<PreviousDays profileId="p" />)).toBe("");
   });
   it("la lista reconoce el aparato propio y no lo abre; los otros sí", () => {

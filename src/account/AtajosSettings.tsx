@@ -225,7 +225,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         detail={ENLACES_DE_ATAJOS.gastoRapido ? 'Se abre Atajos. Toca "Agregar atajo" y pega tu enlace.' : 'Pide el atajo a quien configura tu FlowTracker. Al agregarlo, pega tu enlace.'}>
         {ENLACES_DE_ATAJOS.gastoRapido && <a className="button-secondary" href={ENLACES_DE_ATAJOS.gastoRapido} target="_blank" rel="noreferrer">Agregar</a>}
       </SettingRow>
-      <SettingRow icon={IconOverview} title="En tu pantalla de inicio" detail="Para anotar en dos toques, sin abrir la app.">
+      <SettingRow icon={IconOverview} title="En tu pantalla de inicio" detail="Registro sin abrir la app.">
         <Ruta pasos={["Mantén presionado", "Editar", "Agregar widget", "Atajos"]} />
       </SettingRow>
     </>
@@ -260,7 +260,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         <div className="atajos-grupo atajos-invitacion">
           <EjemploDeAviso conTotal={false} />
           <div>
-            <p><strong>Anota en dos toques</strong><span>Eliges el monto y la categoría sin abrir la app. Lo revisas en Inicio antes de que cuente.</span></p>
+            <p><strong>Anota en dos toques</strong><span>Monto y categoría sin abrir la app. Se revisa en Inicio.</span></p>
             <button className="button-primary" type="button" disabled={ocupado || !estado} onClick={() => void activar()}>Activar</button>
           </div>
         </div>
@@ -299,7 +299,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
             {estado?.active && (
               <>
                 <SettingRow icon={IconBalance} title="Total del mes"
-                  detail="Sale en el aviso. Cualquiera que tenga tu enlace también podrá ver ese total.">
+                  detail="Quien tenga tu enlace también verá ese total.">
                   <Toggle checked={totalActivo} disabled={ocupado} onChange={cambiarTotal} label="Mostrar el total del mes en el aviso del iPhone" />
                 </SettingRow>
                 <EjemploDeAviso conTotal={totalActivo} />

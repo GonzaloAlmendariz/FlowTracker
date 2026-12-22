@@ -9,7 +9,7 @@ const base = {
   categories: [{ id: "c1", name: "Mercado", groupId: "g1", color: "olive", emoji: "🥕", icon: () => null, isIncome: false }, { id: "s1", name: "Sueldo", color: "olive", emoji: "💼", icon: () => null, isIncome: true }],
   categoryGroups: [{ id: "g1", name: "Alimentación", color: "olive" }],
   frequentCategoryIds: ["c1"],
-  accounts: [{ value: "a1", label: "Caja" }],
+  accounts: [{ id: "a1", name: "Caja" }],
   cards: [],
   instruments: [],
   onClose: () => {},
@@ -95,6 +95,6 @@ describe("el formulario corto, a un toque", () => {
     expect(sola).toMatch(/aria-pressed="true"[^>]*><span>Efectivo<\/span>/);
     const casa = renderToStaticMarkup(<TransactionDialog {...varias} initialType="expense" paidByMember={{ houseName: "Casa", onRecordFromPersonal: () => {} }} />);
     expect(casa).toMatch(/aria-pressed="false"[^>]*><span>Efectivo<\/span>/);
-    expect(casa).toContain("Registrarlo desde tu perfil</button>");
+    expect(casa).toContain("Registrar en tu perfil</button>");
   });
 });

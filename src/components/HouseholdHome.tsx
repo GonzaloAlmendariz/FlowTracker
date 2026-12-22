@@ -356,7 +356,7 @@ function PostDue({ due, currency, onDone }: { due: HouseholdDueRow; currency: st
           Sin esto el aviso de atraso no tiene salida que no sea inventar un gasto. */}
       <p className="detail-note">
         ¿No tocaba o se pagó por fuera?{" "}
-        <button type="button" className="text-button" onClick={() => {
+        <button type="button" className="button-secondary" onClick={() => {
           if (!store.skipRecurrence({ ruleId: due.id, date: due.dueOn })) { setError(store.getSnapshot().notice?.message ?? "No se pudo omitir esa fecha."); return; }
           onDone();
         }}>Omitir esta fecha</button>

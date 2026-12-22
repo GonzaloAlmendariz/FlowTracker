@@ -87,7 +87,7 @@ export function PreviousDays({ profileId, shared = false, inicial, onReturn }: {
       <SectionHeading eyebrow="EN TU CUENTA" title="Volver a un día anterior" />
       {lista === "lista" && copias.length > 0 && (
         <>
-          <p className="previous-days-lead">Si se borró algo por error, elige un día. Antes de volver ves qué cambia.</p>
+          <p className="previous-days-lead">Elige un día para ver qué cambia antes de volver.</p>
           <ul className="previous-days-list">
             {visibles.map((copia) => (
               <li key={copia.dia}>
@@ -111,8 +111,8 @@ export function PreviousDays({ profileId, shared = false, inicial, onReturn }: {
           {Array.from({ length: PRIMERAS }, (_, i) => <li key={i} aria-hidden="true"><span className="day-leaf" /><span className="previous-day-copy"><i /><i /></span></li>)}
         </ul>
       )}
-      {lista === "sin-red" && <p className="previous-days-lead" role="status">No se pudieron ver los días guardados. Aparecen cuando vuelva la conexión.</p>}
-      {lista === "lista" && !copias.length && <p className="previous-days-lead">Todavía no hay días guardados. El primero aparece mañana, cuando registres algo.</p>}
+      {lista === "sin-red" && <p className="previous-days-lead" role="status">Sin conexión: no se pudieron cargar los días guardados.</p>}
+      {lista === "lista" && !copias.length && <p className="previous-days-lead">Sin días guardados. El primero estará disponible mañana.</p>}
 
       {/* Se monta con el primer día elegido y ya no se quita: así también sale animada. */}
       {elegida && <DetailSheet open={abierta} title={enTitulo(elegida.copia.storedAt)} onClose={() => setAbierta(false)}>

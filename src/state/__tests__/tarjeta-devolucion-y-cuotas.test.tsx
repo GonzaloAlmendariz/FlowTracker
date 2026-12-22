@@ -48,6 +48,14 @@ describe("la cuota que dice el banco", () => {
     const html = renderToStaticMarkup(<CardInstallmentsForm doc={doc(s)} cardId="visa" movementId={buscar(s, "Laptop").id} onDone={() => {}} />);
     for (const text of ["Laptop", "Monto de cada cuota", "Primera cuota", "Sin intereses", "Guardar cuotas"]) expect(html).toContain(text);
   });
+  it("si sólo hay gastos fijos, dice por qué no salen", () => {
+    const s = new FlowStore(new MemoryAdapter());
+    s.upsertCard({ id: "visa", name: "Visa", currency: "PEN", creditLimitMinor: 900_000, closingDay: 10, dueDay: 5, openingAsOf: "2025-01-01" });
+    s.addMovement({ kind: "expense", amountMinor: 14_900, date: "2026-12-01", paymentMethod: "credit", cardId: "visa", cardCurrency: "PEN", categoryId: "other", behavior: "fixed", note: "Gimnasio" });
+    const d = doc(s);
+    const conFijo = { ...d, movements: d.movements.map((m) => ({ ...m, recurringRuleId: "regla" })) } as typeof d;
+    expect(renderToStaticMarkup(<CardInstallmentsForm doc={conFijo} cardId="visa" onDone={() => {}} />)).toContain("Los gastos fijos no se incluyen");
+  });
 });
 
 describe("la devolución a la tarjeta", () => {

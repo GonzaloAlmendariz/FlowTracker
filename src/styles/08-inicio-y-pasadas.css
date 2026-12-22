@@ -422,7 +422,6 @@
 .reading-events { margin-top: var(--space-2); }
 .reading-event { cursor: default; grid-template-columns: var(--kit-data-rail) minmax(0, 1fr) auto; }
 .task-row-amount.tone-good { color: var(--tone-good-ink); }
-.text-button { padding: 0; border: 0; background: transparent; color: var(--color-ink-primary); font: 600 inherit var(--font-display); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: var(--kit-touch-target); }
 .domain-view.readings { margin-top: 0; }
 @media (min-width: 1100px) {
   .readings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
