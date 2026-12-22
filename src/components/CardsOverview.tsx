@@ -44,8 +44,20 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
   const penEntry = totals.find(([currency]) => currency === "PEN")?.[1];
   const pen = penEntry?.totalMinor ?? 0;
   const others = totals.filter(([currency]) => currency !== "PEN");
-  const overdue = totals.filter(([, amount]) => amount.overdueMinor > 0);
-  const allOverdue = totals.every(([, amount]) => amount.overdueMinor === amount.totalMinor);
+  /* Vencido y por vencer, cada uno con sus montos y a cuántas tarjetas toca. */
+  const states = [{ late: true, name: "Vencido" }, { late: false, name: "Por vencer" }].flatMap(({ late, name }) => {
+    const own = dues.filter((due) => due.overdue === late).sort((a, b) => a.date.localeCompare(b.date));
+    if (!own.length) return [];
+    const count = new Set(own.map((due) => due.cardId)).size;
+    const cardsNote = `${count} ${count === 1 ? "tarjeta" : "tarjetas"}`;
+    const only = own.length === dues.length;
+    return [{
+      late, name,
+      // En el mismo orden que el total de arriba: soles primero.
+      amounts: [...dueTotalsByCurrency(own)].sort(([a], [b]) => Number(b === "PEN") - Number(a === "PEN")).map(([currency, amount]) => formatMoney(amount.totalMinor, currency)),
+      note: only ? `${cardsNote}, ${late ? "desde el" : count === 1 ? "el" : "a partir del"} ${dayMonthLabel(own[0].date)}` : cardsNote
+    }];
+  });
   const spoken = dues.length
     ? [...dues].sort((a, b) => a.date.localeCompare(b.date)).map((due) => `${dayMonthLabel(due.date)}: ${cards.find((card) => card.id === due.cardId)?.name ?? due.label} ${formatMoney(due.amountMinor, due.currency)}${due.overdue ? " (vencido)" : ""}`).join(". ")
     : "Nada por pagar en lo que queda del ciclo";
@@ -66,8 +78,19 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
           <span className="house-eyebrow" title={FIGURES.aPagar.definition}>{FIGURES.aPagar.label} hasta el {dayMonthLabel(cycle.endDate)}</span>
           <strong><Cifra texto={formatMoney(pen, "PEN")} /></strong>
           {others.map(([currency, amount]) => <span key={currency} className="vence-otra">+ {formatMoney(amount.totalMinor, currency)}</span>)}
-          {overdue.length > 0 && <span className="house-chip is-overdue">{allOverdue ? "Todo está vencido" : `Vencido: ${overdue.map(([currency, amount]) => formatMoney(amount.overdueMinor, currency)).join(" y ")}`}</span>}
         </div>
+        {states.length > 0 && (
+          <dl className="vence-estados">
+            {states.map((state) => (
+              <div key={state.name} className={state.late ? "is-overdue" : undefined}>
+                <dt>{state.name}</dt>
+                {/* Con un solo estado su monto ES el total de arriba: no se repite. */}
+                {states.length > 1 && state.amounts.map((amount) => <dd key={amount}>{amount}</dd>)}
+                <dd className="is-nota">{state.note}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         <DueLine dues={dues} cycle={cycle} today={today} label={spoken} />
       </div>
 
