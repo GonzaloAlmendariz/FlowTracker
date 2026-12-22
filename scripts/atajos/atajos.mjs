@@ -14,8 +14,9 @@
  *     Es el del widget y el que corre la automatización de Plin (con la
  *     entrada «Plin»), y la de Yape en iOS 26 o anterior.
  *   · «Registrar movimiento de Yape»: pregunta al salir de Yape. Con Confirm Before Run
- *     encendido, el aviso se toca para anotar o se deja pasar; anota igual que
- *     «Gasto rápido», sin abrir FlowTracker. Lleva dentro su automatización.
+ *     encendido, el aviso se toca o se deja pasar. Pide qué fue (gasto, ingreso
+ *     o entre mis cuentas) y el monto, sin abrir FlowTracker. Lleva dentro su
+ *     automatización.
  *   · «Comprobante»: en la hoja de Compartir de una imagen;
  *     lee el texto de la constancia de Yape o Plin y lo manda.
  *   · «¿Cuánto llevo?»: dice el total del mes. Sólo contesta un
@@ -146,32 +147,58 @@ export function pagoConApplePay(direccion) {
   ], { clases: ["WFAppContentItem", "WFGenericFileContentItem", "WFRichTextContentItem", "WFStringContentItem", "WFURLContentItem"], tipos: ["WFWorkflowTypeShowInSearch"], glifo: 59458, color: 4282601983, preguntas: direccion ? [] : preguntaDelEnlace(), disparadores: alPagarConWallet() });
 }
 
+const preguntarMonto = (uuid, pregunta) =>
+  /* Con decimales (12.50) y sin negativos: el teclado de números de iOS
+     muestra el punto sólo si se pide. */
+  accion("ask", { UUID: uuid, WFAskActionPrompt: pregunta, WFInputType: "Number", WFAskActionAllowsDecimalNumbers: true, WFAskActionAllowsNegativeNumbers: false });
+
+const mandar = (uuid, base, ruta, campos) => accion("downloadurl", {
+  UUID: uuid,
+  WFURL: ruta ? textoConVariables(salida(base, "Text"), ruta) : textoConVariables(salida(base, "Text")),
+  WFHTTPMethod: "POST",
+  WFHTTPBodyType: "JSON",
+  WFJSONValues: cuerpoJson(campos)
+});
+
 /** Elige categoría, escribe el monto y lo manda. `medio` dice con qué se pagó:
  *  la entrada del atajo, o un texto fijo. */
-function preguntarYMandar(direccion, medio, opciones) {
-  const base = randomUUID(), lista = randomUUID(), categorias = randomUUID(), elegida = randomUUID(), monto = randomUUID(), envio = randomUUID();
-  return comun([
-    accion("gettext", { UUID: base, WFTextActionText: direccion ?? "" }),
+function pasosDeGasto(base, medio) {
+  const lista = randomUUID(), categorias = randomUUID(), elegida = randomUUID(), monto = randomUUID(), envio = randomUUID();
+  return [
     accion("downloadurl", { UUID: lista, WFURL: textoConVariables(salida(base, "Text"), "/categories"), WFHTTPMethod: "GET" }),
     accion("getvalueforkey", { UUID: categorias, WFInput: variable(salida(lista, "Contents of URL")), WFDictionaryKey: "categorias", WFGetDictionaryValueType: "Value" }),
     accion("choosefromlist", { UUID: elegida, WFInput: variable(salida(categorias, "Dictionary Value")), WFChooseFromListActionPrompt: "¿En qué gastaste?" }),
-    /* Con decimales (12.50) y sin negativos: el teclado de números de iOS
-       muestra el punto sólo si se pide. */
-    accion("ask", { UUID: monto, WFAskActionPrompt: "¿Cuánto pagaste?", WFInputType: "Number", WFAskActionAllowsDecimalNumbers: true, WFAskActionAllowsNegativeNumbers: false }),
-    accion("downloadurl", {
-      UUID: envio,
-      WFURL: textoConVariables(salida(base, "Text")),
-      WFHTTPMethod: "POST",
-      WFHTTPBodyType: "JSON",
-      WFJSONValues: cuerpoJson({ monto: salida(monto, "Provided Input"), categoria: salida(elegida, "Chosen Item"), medio })
-    }),
+    preguntarMonto(monto, "¿Cuánto pagaste?"),
+    mandar(envio, base, "", { monto: salida(monto, "Provided Input"), categoria: salida(elegida, "Chosen Item"), medio }),
     ...avisoDeRespuesta(envio)
-  ], { clases: ["WFStringContentItem"], color: 4282601983, preguntas: direccion ? [] : preguntaDelEnlace(), ...opciones });
+  ];
+}
+
+/** Lo que no es gasto: sólo el monto. La fuente o la otra cuenta se eligen en
+ *  Por anotar. Va por su propia ruta para que nunca se guarde como gasto. */
+function pasosDeOtro(base, ruta, pregunta, medio) {
+  const monto = randomUUID(), envio = randomUUID();
+  return [preguntarMonto(monto, pregunta), mandar(envio, base, ruta, { monto: salida(monto, "Provided Input"), medio }), ...avisoDeRespuesta(envio)];
+}
+
+/** «Elegir del menú»: cada opción con sus pasos. */
+function menu(pregunta, opciones) {
+  const grupo = randomUUID();
+  const parte = (modo, mas = {}) => accion("choosefrommenu", { GroupingIdentifier: grupo, WFControlFlowMode: modo, ...mas });
+  return [
+    parte(0, { WFMenuPrompt: pregunta, WFMenuItems: opciones.map(([titulo]) => titulo) }),
+    ...opciones.flatMap(([titulo, pasos]) => [parte(1, { WFMenuItemTitle: titulo }), ...pasos]),
+    parte(2, { UUID: randomUUID() })
+  ];
 }
 
 /** Sin `direccion`, la versión para compartir: pregunta el enlace al agregarse. */
 export function gastoRapido(direccion) {
-  return preguntarYMandar(direccion, entradaDelAtajo(), { tipos: ["NCWidget", "WatchKit"], glifo: 59511 });
+  const base = randomUUID();
+  return comun([
+    accion("gettext", { UUID: base, WFTextActionText: direccion ?? "" }),
+    ...pasosDeGasto(base, entradaDelAtajo())
+  ], { clases: ["WFStringContentItem"], tipos: ["NCWidget", "WatchKit"], glifo: 59511, color: 4282601983, preguntas: direccion ? [] : preguntaDelEnlace() });
 }
 
 /** Al salir de Yape. Sólo el identificador de la app: con el nombre y sin el
@@ -182,9 +209,20 @@ const alCerrarYape = () => [{
   WFTriggerUUID: randomUUID().toUpperCase()
 }];
 
-/** El nombre lo eligió Gonzalo (22 dic.). Anota gastos, no lo que se recibe. */
-export function gastoConYape(direccion) {
-  return preguntarYMandar(direccion, "Yape", { clases: ["WFAppContentItem", "WFStringContentItem"], tipos: ["WFWorkflowTypeShowInSearch"], glifo: 59511, disparadores: alCerrarYape() });
+/** Primero qué fue: al salir de Yape pudo haber un gasto, dinero que llegó,
+ *  dinero entre cuentas propias o nada (Gonzalo, 22 dic.; el nombre también lo
+ *  eligió él). */
+export function movimientoDeYape(direccion) {
+  const base = randomUUID();
+  return comun([
+    accion("gettext", { UUID: base, WFTextActionText: direccion ?? "" }),
+    ...menu("¿Qué movimiento hiciste en Yape?", [
+      ["Gasto", pasosDeGasto(base, "Yape")],
+      ["Ingreso", pasosDeOtro(base, "/ingreso", "¿Cuánto recibiste?", "Yape")],
+      ["Entre mis cuentas", pasosDeOtro(base, "/traslado", "¿Cuánto moviste?", "Yape")],
+      ["Ninguno", []]
+    ])
+  ], { clases: ["WFAppContentItem", "WFStringContentItem"], tipos: ["WFWorkflowTypeShowInSearch"], glifo: 59511, color: 4282601983, preguntas: direccion ? [] : preguntaDelEnlace(), disparadores: alCerrarYape() });
 }
 
 export function comprobante(direccion) {
@@ -217,7 +255,7 @@ export function cuantoLlevo(direccion) {
 export const ATAJOS = [
   { archivo: "Pago con Apple Pay.shortcut", armar: pagoConApplePay },
   { archivo: "Gasto rápido.shortcut", armar: gastoRapido },
-  { archivo: "Registrar movimiento de Yape.shortcut", armar: gastoConYape },
+  { archivo: "Registrar movimiento de Yape.shortcut", armar: movimientoDeYape },
   { archivo: "Comprobante.shortcut", armar: comprobante },
   { archivo: "¿Cuánto llevo?.shortcut", armar: cuantoLlevo }
 ];

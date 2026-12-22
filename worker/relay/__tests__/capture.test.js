@@ -291,6 +291,22 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       expect(cuerpo.mensaje).not.toMatch(/clave|buzón/);
     });
 
+    it("un ingreso y un traslado llegan por su ruta, marcados, y no suman al total de gastos", async () => {
+      const store = nuevoStore();
+      const sesion = await alta(store);
+      const clave = await crearClave(store, sesion);
+      const mandar = (ruta, monto) => handleSyncRequest(desdeElAtajo(`/capture/${clave}/${ruta}`, { method: "POST", body: JSON.stringify({ monto, medio: "Yape" }) }), env, store);
+      const ingreso = await mandar("ingreso", 50);
+      expect(ingreso.status).toBe(201);
+      expect((await ingreso.json()).mensaje).toBe("Listo: ingreso de S/ 50.00. Revísalo en FlowTracker.");
+      expect((await (await mandar("traslado", 80)).json()).mensaje).toBe("Listo: S/ 80.00 entre tus cuentas. Revísalo en FlowTracker.");
+      expect((await mandar("otra", 10)).status).toBe(404);
+      const items = await pendientes(store, sesion);
+      expect(items.map((i) => i.tipo).sort()).toEqual(["ingreso", "traslado"]);
+      const total = totalDelPeriodo({ desde: "2000-01-01", hasta: "2999-12-31", diaDeInicio: 1, base: "PEN", gastado: { PEN: 100 } }, items.map((i) => ({ id: i.id, receivedAt: i.receivedAt, payload: JSON.stringify(i) })), Date.now());
+      expect(total.totales).toEqual({ PEN: 100 });
+    });
+
     it("un monto sin sentido vuelve con un motivo que el atajo puede mostrar", async () => {
       const store = nuevoStore();
       const sesion = await alta(store);

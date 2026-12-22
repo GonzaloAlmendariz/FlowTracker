@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ATAJOS, PREGUNTA_ENLACE, comprobante, cuantoLlevo, gastoConYape, gastoRapido, pagoConApplePay, plist, textoConVariables, validarDireccion } from "../atajos/atajos.mjs";
+import { ATAJOS, PREGUNTA_ENLACE, comprobante, cuantoLlevo, movimientoDeYape, gastoRapido, pagoConApplePay, plist, textoConVariables, validarDireccion } from "../atajos/atajos.mjs";
 
 const DIRECCION = `https://flowtracker.example/api/sync/v1/capture/fta_${"a".repeat(43)}`;
 const ids = (atajo) => atajo.WFWorkflowActions.map((a) => a.WFWorkflowActionIdentifier.replace("is.workflow.actions.", ""));
@@ -13,7 +13,7 @@ describe("los atajos armados por código", () => {
   });
 
   it("Registrar movimiento de Yape: corre al salir de Yape y dice que se pagó con Yape", () => {
-    const atajo = gastoConYape(DIRECCION);
+    const atajo = movimientoDeYape(DIRECCION);
     expect(atajo.WFWorkflowTriggers).toEqual([expect.objectContaining({
       WFTriggerIdentifier: "WFAppInFocusTrigger",
       WFTriggerSerializedParameters: { WFAppState: "closed", WFSelectedApps: { BundleIdentifier: "com.bcp.innovacxion.yapeapp" } }
@@ -21,6 +21,16 @@ describe("los atajos armados por código", () => {
     const xml = plist(atajo);
     expect(xml).toContain("<string>Yape</string>");
     expect(xml).not.toContain("ExtensionInput");
+  });
+
+  it("Registrar movimiento de Yape: pregunta qué fue y nunca manda un ingreso como gasto", () => {
+    const acciones = movimientoDeYape(DIRECCION).WFWorkflowActions;
+    const partes = acciones.filter((a) => a.WFWorkflowActionIdentifier.endsWith("choosefrommenu")).map((a) => a.WFWorkflowActionParameters);
+    expect(partes[0].WFMenuItems).toEqual(["Gasto", "Ingreso", "Entre mis cuentas", "Ninguno"]);
+    expect(partes.map((p) => p.WFControlFlowMode)).toEqual([0, 1, 1, 1, 1, 2]);
+    expect(new Set(partes.map((p) => p.GroupingIdentifier)).size).toBe(1);
+    const envios = acciones.map((a) => a.WFWorkflowActionParameters).filter((p) => p.WFHTTPMethod === "POST").map((p) => p.WFURL.Value.string.slice(1));
+    expect(envios).toEqual(["", "/ingreso", "/traslado"]);
   });
 
   it("Gasto rápido: lista, elegir, monto, enviar y avisar", () => {

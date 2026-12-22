@@ -67,6 +67,12 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
    dentro del atajo y conectó; falta verlo con un pago real. La de Yape o Plin
    (al cerrar la app) sigue siendo a mano. Mientras falta un enlace de iCloud,
    Ajustes dice «Aún no disponible» y no manda a pedirlo a nadie.
+   *Enmienda del 2026-12-22, lo que no es gasto:* al salir de Yape pudo entrar
+   dinero o pasar entre cuentas propias. Eso llega por `/capture/fta_…/ingreso`
+   y `/capture/fta_…/traslado`, y no como un campo del cuerpo, para que un
+   servidor sin esas rutas conteste un error y nunca lo guarde como gasto. El
+   buzón lo marca con `tipo`; al anotarlo es un ingreso o una transferencia, y
+   no suma al total de gastos del mes.
    Los errores del atajo vuelven con `mensaje` en palabras simples, porque es
    lo que muestra su aviso.
 8. **Constancias de Yape y Plin.** El atajo «Comprobante» manda el texto de

@@ -86,8 +86,10 @@ comprobó que llega dentro y que el enlace conecta; falta verlo con un pago real
 
 "Registrar movimiento de Yape" trae la de salir de Yape. Ahí se encienden **Automation**
 y también **Confirm Before Run**: iOS pregunta al salir, y si no hubo gasto se
-deja pasar. iOS sólo sabe que se cerró Yape, no si se pagó ni cuánto. Falta
-probarlo en un iPhone. La de Plin todavía se arma a mano.
+deja pasar. iOS sólo sabe que se cerró Yape, no qué pasó ni cuánto, así que lo
+primero que pide es qué fue: **Gasto**, **Ingreso**, **Entre mis cuentas** o
+**Ninguno**. El ingreso y el dinero entre cuentas piden sólo el monto; la fuente
+o la otra cuenta se eligen en Por anotar. Falta probarlo en un iPhone. La de Plin todavía se arma a mano.
 
 - **Yape, en iOS 26 o anterior:** **App › Yape › Se cierra** → **Ejecutar atajo › Gasto rápido**,
   con la entrada `Yape`.

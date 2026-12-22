@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DIAS_EN_EL_BUZON, categoriasParaElAtajo, gastoDesdeCaptura, leerCapturas, posibleRepetido, proponerGasto, seBorraPronto, type CapturaDelAtajo } from "../captures";
+import { DIAS_EN_EL_BUZON, categoriasParaElAtajo, gastoDesdeCaptura, leerCapturas, movimientoDesdeCaptura, posibleRepetido, proponerGasto, seBorraPronto, type CapturaDelAtajo } from "../captures";
 // @ts-expect-error: el Worker es JavaScript sin tipos.
 import { CAPTURE_RETENTION_DAYS } from "../../../worker/relay/capture.js";
 import { validateMovement } from "../validate";
@@ -34,6 +34,42 @@ describe("leerCapturas", () => {
     expect(lista.map((c) => c.id)).toEqual(["b", "a"]);
     expect(lista[0]).toMatchObject({ moneda: "PEN", fecha: undefined });
     expect(leerCapturas(null)).toEqual([]);
+  });
+});
+
+describe("lo que no es un gasto", () => {
+  const conFuente = emptyDoc({ ...doc, incomeSources: [{ id: "extra", name: "Extra", updatedAt: T0 } as never] });
+  const ingreso = captura({ medio: "Yape", tipo: "ingreso", monto: "50" });
+  const traslado = captura({ medio: "Yape", tipo: "traslado", monto: "80" });
+
+  it("un tipo desconocido no pasa la frontera", () => {
+    const [a, b] = leerCapturas({ items: [{ id: "a", receivedAt: 2, monto: "5", tipo: "ingreso" }, { id: "b", receivedAt: 1, monto: "5", tipo: "otro" }] });
+    expect(a.tipo).toBe("ingreso");
+    expect(b.tipo).toBeUndefined();
+  });
+
+  it("un ingreso propone la cuenta de Yape y pide la fuente", () => {
+    const p = proponerGasto(conFuente, ingreso);
+    expect(p.pago?.key).toBe("acc:bcp");
+    expect(p.categoryId).toBeUndefined();
+    expect(movimientoDesdeCaptura(conFuente, ingreso, { pagoKey: "acc:bcp" })).toEqual({ error: "Elige de dónde llegó." });
+    const m = movimientoDesdeCaptura(conFuente, ingreso, { pagoKey: "acc:bcp", sourceId: "extra" });
+    expect(m).toMatchObject({ kind: "income", amountMinor: 5000, accountId: "bcp", sourceId: "extra", instrumentId: "yape" });
+    expect(validateMovement(m as never, conFuente).errors).toEqual([]);
+  });
+
+  it("un traslado pasa entre dos cuentas de la misma moneda", () => {
+    const m = movimientoDesdeCaptura(doc, traslado, { pagoKey: "acc:bcp", destinoKey: "acc:ibk" });
+    expect(m).toMatchObject({ kind: "transfer", amountMinor: 8000, from: { kind: "account", id: "bcp" }, to: { kind: "account", id: "ibk" } });
+    expect(movimientoDesdeCaptura(doc, traslado, { pagoKey: "acc:bcp", destinoKey: "acc:bcp" })).toEqual({ error: "Elige dos cuentas distintas." });
+    expect(movimientoDesdeCaptura(doc, traslado, { pagoKey: "acc:bcp", destinoKey: "acc:usd" })).toHaveProperty("error");
+  });
+
+  it("avisa del repetido sólo entre los de su tipo", () => {
+    const gasto = { ...expense({ id: "g", amountMinor: 5000, date: "2026-12-20" }), accountId: "bcp" };
+    expect(posibleRepetido({ ...conFuente, movements: [gasto] } as never, ingreso)).toBeUndefined();
+    const previo = { ...gasto, id: "i", kind: "income", sourceId: "extra" };
+    expect(posibleRepetido({ ...conFuente, movements: [previo] } as never, ingreso)?.id).toBe("i");
   });
 });
 

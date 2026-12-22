@@ -15,7 +15,7 @@ import { account } from "./controller";
 import { mensajeParaLaPersona } from "./session";
 import { store } from "../state/useStore";
 import type { ProfileDocument } from "../data/model";
-import { categoriasParaElAtajo, claveRecordada, resumenDelMes, gastoDesdeCaptura, capturaDelGasto, idParaAnotar, posibleRepetido, type CapturaDelAtajo, type PagosRecordados } from "../data/captures";
+import { categoriasParaElAtajo, claveRecordada, resumenDelMes, gastoDesdeCaptura, movimientoDesdeCaptura, capturaDelGasto, idParaAnotar, posibleRepetido, type CapturaDelAtajo, type PagosRecordados } from "../data/captures";
 import { categoryRuleFor } from "../data/selectors";
 import { claveDeRegla } from "../data/comercios";
 import { validateMovement } from "../data/validate";
@@ -52,6 +52,9 @@ function recordarPago(captura: CapturaDelAtajo, pagoKey: string): void {
 export interface Eleccion {
   pagoKey: string;
   categoryId: string;
+  /** De un ingreso, su fuente; de un traslado, la cuenta a la que llegó. */
+  sourceId?: string;
+  destinoKey?: string;
   recordar?: boolean;
   /** `false` si la persona dice que no es el fijo que la app reconoció. */
   fijo?: boolean;
@@ -190,14 +193,14 @@ class BuzonDeAtajos {
        sincronizado): no hay nada que escribir. */
     if (doc.movements.some((m) => m.deletedAt == null && capturaDelGasto(m.id) === captura.id)) return null;
     const id = idParaAnotar(doc, captura.id);
-    const sinCuotas = gastoDesdeCaptura(doc, captura, elegido);
+    const sinCuotas = captura.tipo ? movimientoDesdeCaptura(doc, captura, elegido) : gastoDesdeCaptura(doc, captura, elegido);
     if ("error" in sinCuotas) return sinCuotas.error;
     /* Las cuotas salen del mismo cálculo que el registro a mano
        (`installmentPlanOf`): la primera cuota en el estado de cuenta que
        cobra la compra, sin intereses (se agregan después editando el gasto).
        Ese cálculo es del hilo de tarjetas: si cambia allí, cambia aquí. */
     let gasto = sinCuotas;
-    if (sinCuotas.paymentMethod === "credit" && (elegido.cuotas ?? 1) >= 2) {
+    if (sinCuotas.kind === "expense" && sinCuotas.paymentMethod === "credit" && (elegido.cuotas ?? 1) >= 2) {
       const tarjeta = doc.creditCards.find((c) => c.id === sinCuotas.cardId);
       const plan = installmentPlanOf({ installmentCount: elegido.cuotas, installmentInterest: "", date: sinCuotas.date }, tarjeta, sinCuotas.cardCurrency ?? tarjeta?.currency ?? "PEN");
       if (plan && "error" in plan) return plan.error;

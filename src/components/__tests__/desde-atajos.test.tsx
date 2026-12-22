@@ -38,6 +38,22 @@ const pintar = (items: CapturaDelAtajo[], d = doc, abiertas = false) =>
 const abiertas = (items: CapturaDelAtajo[], d = doc) => pintar(items, d, true);
 
 describe("Por anotar", () => {
+  it("un ingreso pide su fuente y a qué cuenta llegó, no una categoría de gasto", () => {
+    const html = abiertas([captura({ tipo: "ingreso", medio: "Yape" })]);
+    expect(html).toContain("Falta la fuente");
+    expect(html).toContain("<span>Llegó a</span>");
+    expect(html).not.toContain("Categoría");
+    expect(html).not.toContain("Pagado con");
+  });
+
+  it("dinero entre mis cuentas pide de dónde salió y a dónde llegó", () => {
+    const html = abiertas([captura({ tipo: "traslado", medio: "Yape" })]);
+    expect(html).toContain("Entre mis cuentas");
+    expect(html).toContain("<span>Salió de</span>");
+    expect(html).toContain("<span>Llegó a</span>");
+    expect(html).not.toContain("Visa BCP");
+  });
+
   it("sin nada en el buzón no dibuja nada", () => {
     expect(pintar([])).toBe("");
   });
