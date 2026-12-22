@@ -924,7 +924,7 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
                 <li key={`${entry.cardId}-${entry.currency}`} className="task-row-item cost-row">
                   <button type="button" className="task-row category-row" onClick={() => setOpenCost(entry.cardId)}>
                     <span className="task-row-glyph" aria-hidden="true">{badgeOf((card) => card.id === entry.cardId)}</span>
-                    <span className="task-row-name">{entry.cardName}<small>Deuda que genera intereses si no la pagas a tiempo</small></span>
+                    <span className="task-row-name">{entry.cardName}<small>Lo que debes hasta tu próximo estado de cuenta. Genera intereses si no lo pagas a tiempo</small></span>
                     <strong className="task-row-amount">{entry.revolvingLabel}</strong>
                     <span className="task-row-meta">
                       {entry.rateStated
@@ -982,7 +982,7 @@ function CreditCostDetail({ cost }: { cost: CreditCostView }) {
   return (
     <section className="cost-detail">
       <dl className="cost-figures">
-        <div><dt>Deuda sin las cuotas por facturar</dt><dd>{cost.revolvingLabel}</dd></div>
+        <div><dt>Deuda hasta tu próximo estado de cuenta</dt><dd>{cost.revolvingLabel}</dd></div>
         <div><dt>Tasa</dt><dd className={cost.rateStated ? undefined : "cost-missing"}>{cost.rateStated ? cost.rateLabel : "Sin declarar"}</dd></div>
         {cost.rateStated && <div><dt>Interés de un mes si no la pagas</dt><dd>{cost.monthlyInterestLabel}</dd></div>}
         {cost.minimumLabel && <div><dt>{cost.minimumSource === "banco" ? "Pago mínimo" : "Pago mínimo estimado"}</dt><dd>{cost.minimumLabel}</dd></div>}
