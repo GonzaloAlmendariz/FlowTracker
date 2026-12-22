@@ -4,21 +4,15 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { addAttachment, attachmentsOf, onAttachmentsChange, removeAttachment, type Attachment } from "../data/attachments";
-import { IconDelete } from "../visual-kit/icons";
+import { IconAdd, IconClose, IconPhoto } from "../visual-kit/icons";
+import { MiniaturaVoucher, useUrlDe } from "./MiniaturaVoucher";
 
 function Thumb({ name, type, blob, onRemove }: { name: string; type: string; blob: Blob; onRemove: () => void }) {
-  const [url, setUrl] = useState<string>();
-  useEffect(() => {
-    const next = URL.createObjectURL(blob);
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [blob]);
+  const url = useUrlDe(blob);
   return (
     <li className="attachment-thumb">
-      <a href={url} target="_blank" rel="noreferrer" aria-label={`Abrir ${name}`}>
-        {type.startsWith("image/") && url ? <img src={url} alt="" /> : <span className="attachment-pdf" aria-hidden="true">PDF</span>}
-      </a>
-      <button type="button" className="row-action danger" aria-label={`Quitar ${name}`} onClick={onRemove}><IconDelete /></button>
+      <a href={url} target="_blank" rel="noreferrer" aria-label={`Abrir ${name}`}><MiniaturaVoucher type={type} url={url} /></a>
+      <button type="button" className="attachment-remove" aria-label={`Quitar ${name}`} onClick={onRemove}><span><IconClose aria-hidden="true" /></span></button>
     </li>
   );
 }
@@ -57,7 +51,7 @@ export function AttachmentField({ profileId, movementId, pending, onPendingChang
   const count = saved.length + pending.length;
   return (
     <div className="field field-wide attachment-field">
-      <span id={`${inputId}-label`}>Voucher <small>(opcional · sólo en este dispositivo)</small></span>
+      <span id={`${inputId}-label`}>Voucher <small>(opcional, solo en este aparato)</small></span>
       {count > 0 && (
         <ul className="attachment-list" aria-labelledby={`${inputId}-label`}>
           {saved.map((item) => <Thumb key={item.id} name={item.name} type={item.type} blob={item.blob} onRemove={() => { void removeAttachment(item.id); }} />)}
@@ -66,7 +60,7 @@ export function AttachmentField({ profileId, movementId, pending, onPendingChang
       )}
       {/* Un botón de verdad que abre el selector: el `input` de archivo queda
           fuera del orden de tabulación para no tener dos paradas. */}
-      <button type="button" className="button-secondary attachment-add" onClick={() => inputRef.current?.click()}>{count ? "Añadir otro" : "Adjuntar foto o PDF"}</button>
+      <button type="button" className="button-secondary attachment-add" onClick={() => inputRef.current?.click()}>{count ? <><IconAdd aria-hidden="true" /> Añadir otro</> : <><IconPhoto aria-hidden="true" /> Adjuntar foto o PDF</>}</button>
       <input ref={inputRef} id={inputId} className="sr-only" type="file" accept="image/*,application/pdf" multiple tabIndex={-1} aria-hidden="true"
         onChange={(event) => { void onFiles(event.target.files); event.target.value = ""; }} />
       {error && <small className="field-message error" role="alert">{error}</small>}
