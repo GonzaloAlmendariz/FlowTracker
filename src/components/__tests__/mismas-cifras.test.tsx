@@ -75,7 +75,8 @@ describe("el gasto del ciclo es uno solo en toda la app", () => {
   it("Inicio dice esa misma cifra y cuánto de ella fue para la casa", async () => {
     const html = await render(h(Home, { lens: "gasto", scopeKey: "all", hideRecent: true, doc, monthKey: MES, transactions: cycle, categories, onNavigate: noop, onEdit: noop, onDelete: () => true, onAdd: noop }));
     expect(html).toContain("2,970.50");
-    expect(html).toContain("Incluye S/ 870.50 para la casa");
+    expect(html).toMatch(/Lo tuyo S\/ 2,100\.00/);
+    expect(html).toMatch(/Para la casa S\/ 870\.50/);
   });
 
   it("en el libro de la casa no hay nada que traducir", async () => {

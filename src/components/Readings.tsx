@@ -75,6 +75,9 @@ export interface ReadingContext {
   categories: DisplayCategory[];
 }
 
+/** Cada fuente de ingreso lleva su color: con uno solo, la barra apilada era un bloque. */
+const SOURCE_COLORS = ["income", "transport", "food", "leisure"].map((k) => `var(--color-data-${k})`);
+
 export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, baseCurrency: string, categories: DisplayCategory[], shared = false): ReadingContext {
   return useMemo(() => {
     /* En un perfil personal, lo que pusiste para la casa se lee como gasto
@@ -626,7 +629,7 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
       <ChartPanel title="Ingresos por fuente" periodo={periodoDeFilas(structure)} conclusion={topSource ? `${sourceName.get(topSource.sourceId) ?? "Tu fuente principal"} aporta el ${pct(topSource.sharePercent)} de tus ingresos de ${cyclesLabel(structure.length)}.` : "Aún no hay ingresos registrados."}>
         <CategoryConcentrationChart shares={sources.map((s) => s.sharePercent)} cumulative={sources.map((s) => s.cumulativePercent)}
           labels={sources.map((s) => s.sourceId === "__other__" ? "Otros" : sourceName.get(s.sourceId) ?? "Fuente")} amountLabels={sources.map((s) => m(s.amountMinor))}
-          colors={sources.map(() => "var(--color-data-income)")}
+          colors={sources.map((s, i) => s.sourceId === "__other__" ? "var(--color-data-other)" : SOURCE_COLORS[i % SOURCE_COLORS.length])}
           caption="Concentración por fuente de ingreso" itemLabel="Fuente" description="Participación y participación acumulada del ingreso por fuente." shareLabel="Parte del ingreso" />
       </ChartPanel>
       <ChartPanel title="Ingresos habituales y extraordinarios" periodo={periodoDeFilas(structure)} conclusion={habitual + extra > 0 ? `En ${cyclesLabel(structure.length)}, el ${pct((habitual / (habitual + extra)) * 100)} de tus ingresos fue habitual.` : "Aún no hay ingresos registrados."}
