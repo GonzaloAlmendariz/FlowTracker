@@ -372,7 +372,8 @@ export function isMonthScoped(route: RouteId, subTab: string): boolean {
      justo cuando se quiere. Las cuatro pestañas del hogar hablan del mismo
      ciclo (ver la historia en git: Aportes mostraba una cifra sin fecha). */
   if (route === "hogar") return true;
-  if (route === "movimientos") return true;
+  /* Lo que espera del iPhone no es de un ciclo: el selector no filtraría nada. */
+  if (route === "movimientos") return subTab !== "por-anotar";
   /* El plan del ciclo de la casa se arma ANTES del abono del 30, para el
      ciclo que viene: sin selector no se podía mirar el siguiente. */
   /* Y Próximos: su calendario seguía el mes elegido en otra pantalla sin decir

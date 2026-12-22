@@ -232,10 +232,7 @@ class BuzonDeAtajos {
     if (!anotado) return motivo ?? "No se pudo anotar.";
     recordarPago(captura, elegido.pagoKey);
     if (marca != null) this.marcas.set(captura.id, marca);
-    /* Con el total del mes encendido, el resumen nuevo (que ya cuenta este
-       gasto y lo nombra) sube ahora: el servidor no lo suma otra vez aunque
-       siga en el buzón. Si la subida falla, el resumen viejo más lo pendiente
-       sigue siendo correcto. */
+    /* Recién confirmado cuenta: el total del mes del iPhone sube ahora. */
     if (totalEncendido) void subirResumenDelMes(libro).catch(() => {});
     return null;
   }

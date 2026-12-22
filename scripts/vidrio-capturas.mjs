@@ -12,7 +12,7 @@ import { sembrarSesion } from "./lib/qa-session.mjs";
 const [baseUrl = "http://127.0.0.1:5173", out = "qa-vidrio"] = process.argv.slice(2);
 const RUTAS = process.env.RUTAS?.split(",") ?? [
   "inicio/resumen", "inicio/gasto", "inicio/ingreso", "inicio/calendario",
-  "movimientos/todos", "movimientos/gastos", "movimientos/ingresos",
+  "movimientos/todos", "movimientos/gastos", "movimientos/ingresos", "movimientos/por-anotar",
   "plan/presupuesto", "plan/proximos", "plan/fijos", "plan/metas",
   "deudas/tarjetas", "deudas/cuotas", "deudas/prestamos", "deudas/evolucion",
   "cuentas/resumen", "cuentas/medios", "categorias", "analisis",

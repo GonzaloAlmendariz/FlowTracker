@@ -1,4 +1,5 @@
-/* Inicio › Por revisar › «Por anotar» (ADR-0012).
+/* Movimientos › «Por anotar» (ADR-0012). En Inicio sólo queda un aviso
+ * (PorAnotar.tsx): lo primero ahí es el dinero disponible (Gonzalo, 2026-12-22).
  *
  * Lo que dejó un atajo del iPhone —Apple Pay, al cerrar Yape o Plin— espera
  * aquí como propuesta. La fila ya trae con qué se pagó y la categoría cuando
@@ -16,7 +17,7 @@
  * a un toque. Lo demás (corregir, cuotas, descartar) aparece al tocar la fila,
  * de a una. El único botón oscuro es el de anotar todo lo que está listo. */
 
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthMaybeYear } from "../data/format";
@@ -31,7 +32,6 @@ import { Select } from "./Select";
 import { IconConfirmed, IconDisclosure, IconOtherCategory, IconWarning } from "../visual-kit/icons";
 import { Toggle } from "./ProductPrimitives";
 
-const VISIBLES = 5;
 /** Cuántas respuestas a un toque ofrece una fila a la que le falta un dato,
  *  sin contar «Otra»: con ella son cuatro, dos por renglón en el teléfono. */
 const RESPUESTAS = 3;
@@ -62,6 +62,13 @@ function useFilasQueSuben(ids: string) {
   return lista;
 }
 
+type Grupo = "listos" | "faltan" | "repetidos";
+const GRUPOS: readonly { id: Grupo; titulo: string }[] = [
+  { id: "listos", titulo: "Listos" },
+  { id: "faltan", titulo: "Por completar" },
+  { id: "repetidos", titulo: "Posibles repetidos" }
+];
+
 type Opcion = { value: string; label: string; emoji?: string };
 
 /** Lo que falta elegir en una fila, en el orden en que se pregunta. Un ingreso
@@ -71,17 +78,14 @@ function loQueFalta(captura: CapturaDelAtajo, eleccion: Eleccion): "que" | "pago
   return !que ? "que" : !eleccion.pagoKey ? "pago" : null;
 }
 
-export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = false, vista = false }: {
+export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = false }: {
   doc: ProfileDocument;
   categories: DisplayCategory[];
   estado: BuzonSnapshot;
   onNotify?: (message: string, undoable?: boolean) => void;
   /** Dibujar las filas con sus campos abiertos (pruebas y vista previa). */
   abiertas?: boolean;
-  /** En Movimientos › Por anotar: la bandeja entera, en dos grupos. */
-  vista?: boolean;
 }) {
-  const [abierto, setAbierto] = useState(false);
   /* Lo elegido en cada fila vive aquí y no en la fila: «Anotar todos» tiene
      que anotar lo que se ve, incluido lo que la persona cambió. */
   const [cambios, setCambios] = useState<Record<string, Partial<Eleccion>>>({});
@@ -89,7 +93,7 @@ export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = fals
   const [enLote, setEnLote] = useState(false);
   /* Una fila abierta a la vez: abrir otra cierra la anterior. */
   const [filaAbierta, setFilaAbierta] = useState<string | null>(null);
-  const titulo = useRef<HTMLHeadingElement>(null);
+  const bandeja = useRef<HTMLDivElement>(null);
 
   const recordados = useMemo(() => pagosRecordados(), [estado.items]);
   const filas = useMemo(() => estado.items.map((captura) => {
@@ -109,15 +113,17 @@ export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = fals
       cuotas: cambio.cuotas
     };
     const repetido = posibleRepetido(doc, efectiva, { pagoKey: eleccion.pagoKey });
-    return { captura, propuesta, eleccion, repetido };
+    /* El grupo es el de cómo LLEGÓ, sin lo que se va eligiendo: al responder lo
+       que faltaba, la fila se queda en su sitio con «Anotar» a la mano, en vez
+       de saltar a otra lista bajo el dedo. */
+    const alLlegar = Object.keys(cambio).length ? proponerGasto(doc, captura, recordados) : propuesta;
+    const inicial: Eleccion = { pagoKey: alLlegar.pago?.key ?? "", categoryId: alLlegar.categoryId ?? "" };
+    const grupo: Grupo = posibleRepetido(doc, captura, { pagoKey: inicial.pagoKey }) ? "repetidos" : loQueFalta(captura, inicial) ? "faltan" : "listos";
+    return { captura, propuesta, eleccion, repetido, grupo };
   }), [doc, estado.items, cambios, recordados]);
 
   const frecuentes = useMemo(() => categoriasFrecuentes(doc), [doc]);
-  const listaFaltan = useFilasQueSuben(vista ? filas.map((f) => f.captura.id).join() : "");
-  const lista = useFilasQueSuben((abierto ? filas : filas.slice(0, VISIBLES)).map((f) => f.captura.id).join());
-
   if (!estado.items.length) return null;
-  const visibles = abierto ? filas : filas.slice(0, VISIBLES);
   const categoryOptions: Opcion[] = categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.name, emoji: c.emoji }));
   const gastables = categories.filter((c) => !c.isIncome);
   const probables: Opcion[] = [...frecuentes.map((id) => gastables.find((c) => c.id === id)).filter((c): c is DisplayCategory => Boolean(c)), ...gastables.filter((c) => !frecuentes.includes(c.id))]
@@ -133,82 +139,58 @@ export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = fals
   const fuentes: Opcion[] = categories.filter((c) => c.isIncome).map((c) => ({ value: c.id, label: c.name, emoji: c.emoji }));
   /* «Anotar todos» sólo con lo que ya está completo y no se parece a algo
      anotado: lo dudoso se decide fila por fila. */
-  const listas = filas.filter((f) => !loQueFalta(f.captura, f.eleccion) && !f.repetido && !estado.ocupados.has(f.captura.id));
+  const seAnota = (f: (typeof filas)[number]) => !loQueFalta(f.captura, f.eleccion) && !f.repetido && !estado.ocupados.has(f.captura.id);
   const cambiar = (id: string, parte: Partial<Eleccion>) => setCambios((actual) => ({ ...actual, [id]: { ...actual[id], ...parte } }));
 
-  const soloGastos = filas.every((f) => !f.captura.tipo);
-
-  const anotarTodos = async () => {
+  const anotarTodos = async (listas: typeof filas) => {
     setErrorLote(null);
     setEnLote(true);
     const { anotados, error } = await buzon.anotarVarios(() => store.getSnapshot().document, listas.map(({ captura, eleccion }) => ({ captura, eleccion })));
     setEnLote(false);
     if (error) setErrorLote(anotados ? `Se anotaron ${anotados}. ${error}` : error);
-    else onNotify?.(`${anotados} ${soloGastos ? (anotados === 1 ? "gasto anotado" : "gastos anotados") : (anotados === 1 ? "movimiento anotado" : "movimientos anotados")}.`);
+    else onNotify?.(`${anotados} ${anotados === 1 ? "movimiento anotado" : "movimientos anotados"}.`);
   };
-
-  const dibujar = (grupo: typeof filas) => grupo.map(({ captura, propuesta, eleccion, repetido }) => (
-      <FilaDeAtajo key={captura.id} doc={doc} captura={captura} propuesta={propuesta} eleccion={eleccion} repetido={repetido}
-        categories={categories} categoryOptions={categoryOptions} pagoOptions={captura.tipo ? pagoOptions.filter((o) => o.value.startsWith("acc:")) : pagoOptions} probables={captura.tipo === "ingreso" ? fuentes.slice(0, RESPUESTAS) : probables} fuentes={fuentes}
-        ocupado={enLote || estado.ocupados.has(captura.id)} onCambio={(parte) => cambiar(captura.id, parte)} onNotify={onNotify}
-        abierta={abiertas || filaAbierta === captura.id} onAbrir={(abrir) => setFilaAbierta(abrir ? captura.id : null)}
-        /* La fila se fue con el botón que tenía el foco: vuelve al título. */
-        onIda={() => requestAnimationFrame(() => { if (document.activeElement === document.body) titulo.current?.focus({ preventScroll: true }); })} />
-      ));
-
-  if (vista) {
-    const lista_ = new Set(listas.map((f) => f.captura.id));
-    const faltan = filas.filter((f) => !lista_.has(f.captura.id));
-    return (
-      <>
-        {errorLote && <p className="form-error" role="alert">{errorLote}</p>}
-        {listas.length > 0 && (
-          <section className="paper-section desde-atajos" aria-labelledby="por-anotar-listos" aria-busy={enLote || undefined}>
-            <header className="section-heading">
-              <h2 id="por-anotar-listos" ref={titulo} tabIndex={-1}>Listos <span className="por-resolver-count">{listas.length}</span></h2>
-              {listas.length > 1 && <button type="button" className={filaAbierta ? "button-secondary" : "button-primary"} disabled={enLote} onClick={() => void anotarTodos()}>Anotar todos</button>}
-            </header>
-            <ul className="llego-lista" ref={lista}>{dibujar(listas)}</ul>
-          </section>
-        )}
-        {faltan.length > 0 && (
-          <section className="paper-section desde-atajos" aria-labelledby="por-anotar-faltan">
-            <header className="section-heading"><h2 id="por-anotar-faltan">Por completar <span className="por-resolver-count">{faltan.length}</span></h2></header>
-            <ul className="llego-lista" ref={listaFaltan}>{dibujar(faltan)}</ul>
-          </section>
-        )}
-      </>
-    );
-  }
+  /* Un solo botón oscuro en la pantalla: el del primer grupo que se puede
+     anotar de una vez, y ninguno con una fila abierta (guía, sección 2). */
+  const grupos = GRUPOS.map(({ id, titulo }) => {
+    const suyas = filas.filter((f) => f.grupo === id);
+    return { id, titulo, suyas, listas: suyas.filter(seAnota) };
+  }).filter((g) => g.suyas.length > 0);
+  const principal = filaAbierta ? undefined : grupos.find((g) => g.listas.length > 1)?.id;
+  /* La fila se fue con el botón que tenía el foco: vuelve al primer título. */
+  const alIrse = () => requestAnimationFrame(() => { if (document.activeElement === document.body) bandeja.current?.querySelector("h2")?.focus({ preventScroll: true }); });
 
   return (
-    <section className="paper-section por-revisar desde-atajos" aria-labelledby="desde-atajos-title" aria-busy={enLote || undefined}>
-      <header className="section-heading">
-        {/* La cuenta va en la misma pastilla que «Por resolver», no tras un punto medio (guía, sección 8). */}
-        <h2 id="desde-atajos-title" ref={titulo} tabIndex={-1}>Por anotar <span className="por-resolver-count" aria-label={`${estado.items.length} ${soloGastos ? "gasto" : "movimiento"}${estado.items.length === 1 ? "" : "s"}`}>{estado.items.length}</span></h2>
-      </header>
+    <div className="por-anotar-grupos" ref={bandeja}>
       {errorLote && <p className="form-error" role="alert">{errorLote}</p>}
-      <ul className="llego-lista" ref={lista}>
-        {dibujar(visibles)}
-      </ul>
-      {(listas.length > 1 || filas.length > VISIBLES) && (
-        <footer className="llego-pie">
-          {filas.length > VISIBLES && (
-            <button type="button" className="button-secondary" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
-              {abierto ? "Ver menos" : `Ver ${filas.length - VISIBLES} más`}
-            </button>
-          )}
-          {/* La acción principal del bloque. Con una fila abierta, la principal
-              es la de esa fila y ésta baja a secundaria (guía, sección 2). */}
-          {listas.length > 1 && (
-            <button type="button" className={filaAbierta ? "button-secondary" : "button-primary"} disabled={enLote} onClick={() => void anotarTodos()}>
-              {listas.length === filas.length ? "Anotar todos" : `Anotar los ${listas.length} listos`}
-            </button>
-          )}
-        </footer>
-      )}
-    </section>
+      {grupos.map(({ id, titulo, suyas, listas }) => (
+        <section className="paper-section desde-atajos" key={id} aria-labelledby={`por-anotar-${id}`} aria-busy={enLote || undefined}>
+          <header className="section-heading">
+            <h2 id={`por-anotar-${id}`} tabIndex={-1}>{titulo} <span className="por-resolver-count" aria-label={`${suyas.length} ${suyas.length === 1 ? "movimiento" : "movimientos"}`}>{suyas.length}</span></h2>
+            {listas.length > 1 && (
+              <button type="button" className={principal === id ? "button-primary" : "button-secondary"} disabled={enLote} onClick={() => void anotarTodos(listas)}>
+                {listas.length === suyas.length ? "Anotar todos" : `Anotar los ${listas.length} completos`}
+              </button>
+            )}
+          </header>
+          <ListaDeFilas ids={suyas.map((f) => f.captura.id).join()}>
+            {suyas.map(({ captura, propuesta, eleccion, repetido }) => (
+              <FilaDeAtajo key={captura.id} doc={doc} captura={captura} propuesta={propuesta} eleccion={eleccion} repetido={repetido}
+                categories={categories} categoryOptions={categoryOptions} pagoOptions={captura.tipo ? pagoOptions.filter((o) => o.value.startsWith("acc:")) : pagoOptions} probables={captura.tipo === "ingreso" ? fuentes.slice(0, RESPUESTAS) : probables} fuentes={fuentes}
+                ocupado={enLote || estado.ocupados.has(captura.id)} onCambio={(parte) => cambiar(captura.id, parte)} onNotify={onNotify}
+                abierta={abiertas || filaAbierta === captura.id} onAbrir={(abrir) => setFilaAbierta(abrir ? captura.id : null)} onIda={alIrse} />
+            ))}
+          </ListaDeFilas>
+        </section>
+      ))}
+    </div>
   );
+}
+
+/** Una lista cuyas filas suben deslizándose cuando otra se va. */
+function ListaDeFilas({ ids, children }: { ids: string; children: ReactNode }) {
+  const lista = useFilasQueSuben(ids);
+  return <ul className="llego-lista" ref={lista}>{children}</ul>;
 }
 
 /** De dónde llegó, en una palabra o dos: la tarjeta o cuenta ya se ve en el

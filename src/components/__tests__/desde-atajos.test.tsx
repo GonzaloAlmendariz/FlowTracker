@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("../TaskPrimitives", async (original) => ({ ...(await original<typeof import("../TaskPrimitives")>()), DetailSheet: () => null }));
 import { renderToStaticMarkup } from "react-dom/server";
 import { DesdeAtajos } from "../DesdeAtajos";
+import { PorAnotarAviso, PorAnotarView } from "../PorAnotar";
+import { displayTransactions } from "../../state/display";
 import { PorResolver } from "../PorResolver";
 import { AtajosSettings, cuandoLlego } from "../../account/AtajosSettings";
 import { AccionesDelEnlace } from "../../account/EnlaceDelIphone";
@@ -60,7 +62,7 @@ describe("Por anotar", () => {
 
   it("muestra el comercio, el monto, la tarjeta de Wallet y lo propuesto", () => {
     const html = pintar([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })]);
-    expect(html).toMatch(/Por anotar <span class="por-resolver-count"[^>]*>1<\/span>/);
+    expect(html).toMatch(/Listos <span class="por-resolver-count"[^>]*>1<\/span>/);
     // El monto se corrige al abrir la fila, en su propio renglón.
     expect(abiertas([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toContain('aria-label="Monto de Tambo Larco"');
     expect(html).not.toContain("<input");
@@ -146,12 +148,12 @@ describe("Por anotar", () => {
     expect(ayer).toMatch(/del 19 dic\. Si es el mismo, descártalo\./);
   });
 
-  it("anotar todos va al pie como botón del kit, no como texto en la cabecera", () => {
+  it("anotar todos va junto a «Listos», como botón del kit", () => {
     const html = pintar([captura({ id: "x", comercio: "Tambo Larco", tarjeta: "BCP Visa" }), captura({ id: "y", comercio: "Tambo Miraflores", tarjeta: "BCP Visa", monto: "8" })]);
     // Es la única acción principal mientras no haya una fila abierta (guía, sección 2).
     expect(html).toMatch(/<button type="button" class="button-primary"[^>]*>Anotar todos<\/button>/);
     expect(html.match(/class="button-primary"/g)).toHaveLength(1);
-    expect(html.slice(0, html.indexOf("</header>"))).not.toContain("Anotar todos");
+    expect(html.slice(0, html.indexOf("</header>"))).toContain("Anotar todos");
     // Abiertas: Pagado con, Categoría y Cuotas en filas con su nombre, no dos menús apretados.
     expect(abiertas([captura({ id: "x", comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toContain('<div class="llego-campo"><span>Pagado con</span>');
   });
@@ -168,6 +170,56 @@ describe("Por anotar", () => {
   it("con dos o más completos ofrece anotarlos de un toque", () => {
     const html = pintar([captura({ comercio: "Tambo" }), captura({ id: "c2", monto: "8", categoria: "Taxi" })]);
     expect(html).toContain("Anotar todos");
+  });
+});
+
+describe("Movimientos › Por anotar y su aviso en Inicio", () => {
+  const conItems = (items: CapturaDelAtajo[]) => ({ items, ocupados: new Set<string>() });
+  const aviso = (items: CapturaDelAtajo[], d = doc) => renderToStaticMarkup(<PorAnotarAviso doc={d} estado={conItems(items)} onOpen={() => {}} />);
+  const vista = (items: CapturaDelAtajo[], d = doc) => renderToStaticMarkup(
+    <PorAnotarView doc={d} categories={categories} estado={conItems(items)} transactions={displayTransactions(d)} onEdit={() => {}} />);
+
+  it("el aviso dice cuántos movimientos son, en singular y en plural", () => {
+    expect(aviso([captura({})])).toContain("<strong>1 movimiento por anotar</strong>");
+    expect(aviso([captura({}), captura({ id: "c2", tipo: "ingreso", monto: "50" })])).toContain("<strong>2 movimientos por anotar</strong>");
+  });
+
+  it("sin nada pendiente el aviso no existe", () => {
+    expect(aviso([])).toBe("");
+  });
+
+  it("suma sólo gastos y no mezcla monedas", () => {
+    const html = aviso([captura({ monto: "10", moneda: "PEN" }), captura({ id: "c2", monto: "5", moneda: "USD" }), captura({ id: "c3", monto: "999", tipo: "ingreso" })]);
+    expect(html).toMatch(/10[.,]00 y [^<]*5[.,]00 en gastos/);
+    expect(html).not.toContain("999");
+    expect(aviso([captura({ tipo: "ingreso" })])).not.toContain("en gastos");
+  });
+
+  it("separa lo listo, lo que falta completar y lo que parece repetido", () => {
+    const conGasto = { ...doc, movements: [expense({ amountMinor: 1250, date: "2026-12-20", accountId: "bcp", note: "Tambo Larco", categoryId: "comida" })] };
+    const html = vista([captura({ comercio: "Tambo Larco" }), captura({ id: "c2", monto: "7", comercio: "Tambo Larco" }), captura({ id: "c3", monto: "9", medio: "Yape" })], conGasto);
+    const orden = ["Listos <", "Por completar <", "Posibles repetidos <"].map((t) => html.indexOf(t));
+    expect(orden.every((i) => i >= 0)).toBe(true);
+    expect([...orden].sort((a, b) => a - b)).toEqual(orden);
+  });
+
+  it("sin pendientes lo dice, y lista lo ya registrado desde el iPhone con sus traslados", () => {
+    const ahora = Date.now();
+    const libro = { ...doc,
+      accounts: [...doc.accounts, { ...account("efe"), name: "Efectivo" }],
+      movements: [
+        { ...expense({ amountMinor: 1850, date: "2026-12-01", accountId: "bcp", note: "Taxi al centro", categoryId: "taxi" }), id: "atajo-a1", createdAt: ahora },
+        { id: "atajo-a2", kind: "transfer", amountMinor: 8000, date: "2026-12-20", from: { kind: "account", id: "bcp" }, to: { kind: "account", id: "efe" }, createdAt: ahora - 1, updatedAt: ahora } as never,
+        { ...expense({ amountMinor: 700, date: "2026-12-20", accountId: "bcp", note: "A mano", categoryId: "comida" }), id: "m1", createdAt: ahora },
+        { ...expense({ amountMinor: 900, date: "2026-12-02", accountId: "bcp", note: "Hace mucho", categoryId: "comida" }), id: "atajo-a3", createdAt: ahora - 9 * 86_400_000 },
+        { ...expense({ amountMinor: 900, date: "2026-12-20", accountId: "bcp", note: "Borrado", categoryId: "comida" }), id: "atajo-a4", createdAt: ahora, deletedAt: ahora }
+      ] };
+    const html = vista([], libro);
+    expect(html).toContain("Todo anotado");
+    // Cuenta desde que se anotó, no desde la fecha del gasto.
+    expect(html).toContain("Taxi al centro");
+    expect(html).toContain("De BCP Ahorros a Efectivo");
+    for (const fuera of ["A mano", "Hace mucho", "Borrado"]) expect(html).not.toContain(fuera);
   });
 });
 
@@ -238,7 +290,7 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     expect(apagado.indexOf("Total del mes")).toBeGreaterThan(apagado.indexOf("Más opciones"));
     const encendido = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null, total: true }, clave: "fta_prueba" });
     expect(encendido).toContain('role="switch" aria-checked="true"');
-    expect(encendido).toContain("Este mes llevas S/\u00a0640.00.");
+    expect(encendido).toContain("Este mes llevas S/\u00a0640.00 confirmados.");
   });
 
   it("en otro aparato no muestra el enlace y explica cómo conseguir uno", () => {

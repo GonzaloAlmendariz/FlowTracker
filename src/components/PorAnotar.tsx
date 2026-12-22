@@ -5,18 +5,47 @@
 
 import { useMemo, type CSSProperties } from "react";
 import type { ProfileDocument } from "../data/model";
-import { formatMoney } from "../data/money";
-import { parseMoneyToMinor } from "../data/money";
-import { capturaDelGasto } from "../data/captures";
-import { addDays, todayISO } from "../data/dates";
+import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { capturaDelGasto, proponerGasto } from "../data/captures";
+import { todayISO } from "../data/dates";
 import { dayMonthMaybeYear } from "../data/format";
 import type { DisplayCategory, DisplayTx } from "../state/display";
-import type { BuzonSnapshot } from "../account/buzon";
+import { pagosRecordados, type BuzonSnapshot } from "../account/buzon";
 import { DesdeAtajos } from "./DesdeAtajos";
-import { IconConfirmed } from "../visual-kit/icons";
+import { IconConfirmed, IconTransfer } from "../visual-kit/icons";
 
-/** Cuántos días atrás se listan los que ya quedaron registrados. */
+/** Cuántos días se listan los que ya quedaron registrados, y cuántos como mucho. */
 const DIAS_REGISTRADOS = 7;
+const TOPE_REGISTRADOS = 10;
+
+interface Registrado { id: string; titulo: string; detalle: string; cuando: string; monto: string; category?: DisplayCategory; tx?: DisplayTx }
+
+/** Lo que ya se anotó desde el iPhone, lo último primero. Cuenta desde que se
+ *  anotó, no desde la fecha del gasto: algo de hace dos semanas anotado hoy
+ *  tiene que verse. Los traslados no están en la lista de Movimientos, así que
+ *  se leen del libro. */
+export function registradosDelIphone(doc: ProfileDocument, categories: readonly DisplayCategory[], transactions: readonly DisplayTx[], ahora = Date.now()): Registrado[] {
+  const hoy = todayISO();
+  const desde = ahora - DIAS_REGISTRADOS * 86_400_000;
+  const porId = new Map(transactions.map((tx) => [tx.id, tx]));
+  return doc.movements
+    .filter((m) => m.deletedAt == null && capturaDelGasto(m.id) && m.createdAt >= desde)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .flatMap((m): Registrado[] => {
+      const cuando = m.date === hoy ? "Hoy" : dayMonthMaybeYear(m.date, hoy);
+      const tx = porId.get(m.id);
+      if (tx) {
+        const category = categories.find((c) => c.id === tx.categoryId);
+        return [{ id: m.id, titulo: tx.description, detalle: category && category.name !== tx.description ? category.name : tx.paymentLabel ?? "", cuando, category, tx,
+          monto: `${tx.type === "income" ? "+" : ""}${formatMoney(Math.round(tx.amount * 100), tx.currency)}` }];
+      }
+      if (m.kind !== "transfer") return [];
+      const cuenta = (id: string) => doc.accounts.find((a) => a.id === id);
+      const origen = cuenta(m.from.id);
+      return [{ id: m.id, titulo: "Entre mis cuentas", detalle: `De ${origen?.name ?? "otra cuenta"} a ${cuenta(m.to.id)?.name ?? "otra cuenta"}`, cuando, monto: formatMoney(m.amountMinor, origen?.currency ?? "PEN") }];
+    })
+    .slice(0, TOPE_REGISTRADOS);
+}
 
 export function PorAnotarView({ doc, categories, estado, transactions, onEdit, onNotify }: {
   doc: ProfileDocument;
@@ -26,28 +55,30 @@ export function PorAnotarView({ doc, categories, estado, transactions, onEdit, o
   onEdit: (tx: DisplayTx) => void;
   onNotify?: (message: string, undoable?: boolean) => void;
 }) {
-  const today = todayISO();
-  const registrados = useMemo(() => transactions
-    .filter((tx) => capturaDelGasto(tx.id) && tx.date >= addDays(today, -DIAS_REGISTRADOS)).slice(0, 10), [transactions, today]);
+  const registrados = useMemo(() => registradosDelIphone(doc, categories, transactions), [doc, categories, transactions]);
   return (
     <div className="por-anotar" id="movimientos-panel" role="tabpanel" aria-label="Por anotar">
       {estado.items.length > 0
-        ? <DesdeAtajos vista doc={doc} categories={categories} estado={estado} onNotify={onNotify} />
+        ? <DesdeAtajos doc={doc} categories={categories} estado={estado} onNotify={onNotify} />
         : <section className="paper-section por-anotar-vacio"><IconConfirmed size={20} aria-hidden="true" /><h2>Todo anotado</h2><p>Los movimientos que envíes desde el iPhone aparecen aquí.</p></section>}
       {registrados.length > 0 && (
         <section className="paper-section desde-atajos" aria-labelledby="por-anotar-registrados">
           <header className="section-heading"><h2 id="por-anotar-registrados">Registrados</h2><span className="por-anotar-lapso">Últimos {DIAS_REGISTRADOS} días</span></header>
           <ul className="llego-lista">
-            {registrados.map((tx) => {
-              const category = categories.find((c) => c.id === tx.categoryId);
+            {registrados.map(({ id, titulo, detalle, cuando, monto, category, tx }) => {
+              const contenido = (
+                <>
+                  <span className={category ? "llego-icono" : "llego-icono is-vacio"} style={category ? { "--llego-cat": category.color } as CSSProperties : undefined} aria-hidden="true">{category?.emoji ?? <IconTransfer size={16} />}</span>
+                  <span className="llego-copia"><strong>{titulo}</strong>{detalle && <small>{detalle}</small>}<small>{cuando}</small></span>
+                </>
+              );
               return (
-                <li className="llego-fila" key={tx.id}>
+                <li className="llego-fila" key={id}>
                   <div className="llego-cabeza">
-                    <button type="button" className="llego-abrir" onClick={() => onEdit(tx)} aria-label={`Editar ${tx.description}`}>
-                      <span className="llego-icono" style={category ? { "--llego-cat": category.color } as CSSProperties : undefined} aria-hidden="true">{category?.emoji}</span>
-                      <span className="llego-copia"><strong>{tx.description}</strong><small>{category?.name}</small><small>{tx.date === today ? "Hoy" : dayMonthMaybeYear(tx.date, today)}</small></span>
-                    </button>
-                    <div className="llego-lado"><b>{formatMoney(Math.round(tx.amount * 100), tx.currency)}</b></div>
+                    {/* Un traslado no se corrige con el formulario de gasto: se lee. */}
+                    {tx ? <button type="button" className="llego-abrir" onClick={() => onEdit(tx)} aria-label={`Editar ${titulo}, ${monto}`}>{contenido}</button>
+                      : <div className="llego-abrir is-fija">{contenido}</div>}
+                    <div className="llego-lado"><b>{monto}</b></div>
                   </div>
                 </li>
               );
@@ -59,15 +90,26 @@ export function PorAnotarView({ doc, categories, estado, transactions, onEdit, o
   );
 }
 
-/** En Inicio, bajo lo disponible: una línea que dice cuánto espera y abre la vista. */
-export function PorAnotarAviso({ estado, onOpen }: { estado: BuzonSnapshot; onOpen: () => void }) {
+/** En Inicio, bajo lo disponible: una línea que dice cuánto espera y abre la
+ *  vista. Sin nada pendiente no existe. */
+export function PorAnotarAviso({ doc, estado, onOpen }: { doc: ProfileDocument; estado: BuzonSnapshot; onOpen: () => void }) {
+  const total = useMemo(() => {
+    const porMoneda = new Map<string, number>();
+    const recordados = pagosRecordados();
+    for (const item of estado.items) {
+      if (item.tipo) continue;
+      /* Sin moneda dicha vale la de la cuenta o tarjeta con que se anotaría. */
+      const pago = item.moneda ? undefined : proponerGasto(doc, item, recordados).pago;
+      const moneda = item.moneda ?? (pago?.method === "credit" ? doc.creditCards.find((c) => c.id === pago.cardId) : doc.accounts.find((a) => a.id === pago?.accountId))?.currency ?? "PEN";
+      porMoneda.set(moneda, (porMoneda.get(moneda) ?? 0) + (parseMoneyToMinor(item.monto, moneda) ?? 0));
+    }
+    return [...porMoneda].filter(([, minor]) => minor > 0).map(([moneda, minor]) => formatMoney(minor, moneda)).join(" y ");
+  }, [doc, estado.items]);
   const n = estado.items.length;
   if (!n) return null;
-  const gastos = estado.items.filter((i) => !i.tipo && (i.moneda ?? "PEN") === "PEN");
-  const total = gastos.reduce((suma, i) => suma + (parseMoneyToMinor(i.monto, "PEN") ?? 0), 0);
   return (
     <section className="por-anotar-aviso" aria-label="Por anotar">
-      <p><strong>{n} por anotar</strong>{total > 0 && <span>{formatMoney(total, "PEN")} en gastos</span>}</p>
+      <p><strong>{n} {n === 1 ? "movimiento" : "movimientos"} por anotar</strong>{total && <span>{total} en gastos</span>}</p>
       <button type="button" className="button-secondary" onClick={onOpen}>Revisar</button>
     </section>
   );

@@ -26,7 +26,7 @@ const ACCIONES = {
     titulo: "Apagar los atajos",
     detalle: "Dejan de mandar gastos.",
     pregunta: "¿Apagar los atajos?",
-    consecuencia: "Los atajos dejan de mandar gastos. Lo que ya llegó sigue en Inicio.",
+    consecuencia: "Los atajos dejan de mandar gastos. Lo que ya llegó sigue en Movimientos, Por anotar.",
     boton: "Apagar"
   }
 } as const;

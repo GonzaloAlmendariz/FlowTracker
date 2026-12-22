@@ -1,6 +1,6 @@
 /* 34 · Movimientos › Por anotar, y su aviso en Inicio. */
-.por-anotar { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
-:root:is([data-material], :not([data-material])) .por-anotar > .desde-atajos > .section-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--kit-touch-target); margin-bottom: var(--space-1); }
+:is(.por-anotar, .por-anotar-grupos) { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
+:root:is([data-material], :not([data-material])) .por-anotar .desde-atajos > .section-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--kit-touch-target); margin-bottom: var(--space-1); }
 .por-anotar-lapso { color: var(--color-ink-muted); font-size: var(--text-note); }
 .por-anotar-vacio { display: grid; justify-items: center; gap: var(--space-2); text-align: center; }
 .por-anotar-vacio :is(h2, p) { margin: 0; }
@@ -10,8 +10,8 @@
 .por-anotar-aviso p { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); min-width: 0; margin: 0; }
 .por-anotar-aviso strong { font-size: var(--text-body); font-weight: 600; }
 .por-anotar-aviso span { color: var(--color-ink-muted); font-size: var(--text-note); font-variant-numeric: tabular-nums; }
-.tab-cuenta { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: var(--space-1); padding: 0 6px; border-radius: 10px; background: var(--color-ink-primary); color: var(--color-surface-paper); font-size: var(--text-micro); font-weight: 600; font-variant-numeric: tabular-nums; }
-:root:is([data-material], :not([data-material])) .por-anotar > .desde-atajos > .section-heading > button { min-height: var(--kit-touch-target); padding: 0 var(--space-5); font: 600 var(--text-note) var(--font-body); white-space: nowrap; }
+:root[data-material][data-material] button .tab-cuenta, .tab-cuenta { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: var(--space-1); padding: 0 6px; border-radius: 10px; background: var(--color-ink-primary); color: var(--color-surface-canvas); font-size: var(--text-micro); font-weight: 600; font-variant-numeric: tabular-nums; }
+:root:is([data-material], :not([data-material])) .por-anotar .desde-atajos > .section-heading > button { min-height: var(--kit-touch-target); padding: 0 var(--space-5); font: 600 var(--text-note) var(--font-body); white-space: nowrap; }
 .por-anotar h2 { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* En escritorio, una franja a todo lo ancho bajo lo disponible y su gráfico. */
 @media (min-width: 1180px) {
@@ -22,3 +22,4 @@
     .por-resolver.por-resolver { grid-row: 5; }
   }
 }
+.llego-abrir.is-fija { cursor: default; }
