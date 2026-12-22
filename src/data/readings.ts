@@ -242,6 +242,8 @@ export interface UpcomingPayment {
   /** Negativo cuando la fecha ya pasó y no se registró nada. */
   daysAway: number;
   overdue: boolean;
+  /** Estados o cuotas vencidos que junta esta fila. */
+  count?: number;
   /** Los montos en otras monedas del MISMO estado de cuenta (misma tarjeta, mismo
    *  día), cuando la lista se junta con `juntarMonedasDeTarjeta`. */
   otrasMonedas?: Array<{ amountMinor: Minor; currency: string }>;
@@ -258,7 +260,8 @@ export const juntarMonedasDeTarjeta = (payments: readonly UpcomingPayment[]): Up
   const porClave = new Map<string, UpcomingPayment>();
   for (const payment of payments) {
     if (payment.kind !== "tarjeta") { out.push(payment); continue; }
-    const clave = `${payment.sourceId}:${payment.date}:${payment.overdue}`;
+    // Lo vencido se junta aunque cada moneda se atrasara en otra fecha: manda la más antigua.
+    const clave = `${payment.sourceId}:${payment.overdue ? "vencido" : payment.date}`;
     const previo = porClave.get(clave);
     if (!previo) {
       const copia = { ...payment, otrasMonedas: [] as Array<{ amountMinor: Minor; currency: string }> };
@@ -267,6 +270,8 @@ export const juntarMonedasDeTarjeta = (payments: readonly UpcomingPayment[]): Up
       continue;
     }
     previo.otrasMonedas!.push({ amountMinor: payment.amountMinor, currency: payment.currency });
+    if (compareISO(payment.date, previo.date) < 0) { previo.date = payment.date; previo.daysAway = payment.daysAway; }
+    if (payment.count != null) previo.count = Math.max(previo.count ?? 1, payment.count);
     previo.id = `${previo.id}+${payment.currency}`;
   }
   return out.map((payment) => (payment.otrasMonedas?.length === 0 ? { ...payment, otrasMonedas: undefined } : payment));
@@ -300,7 +305,7 @@ const computeUpcomingPayments = (doc: ProfileDocument, today = todayISO(), days 
       if (vencido) {
         out.push({
           id: `tarjeta:${card.id}:${currency}:${vencido.dueOn}`, kind: "tarjeta", sourceId: card.id,
-          label: card.name, date: vencido.dueOn, amountMinor: vencido.amountMinor, currency, daysAway: daysBetween(today, vencido.dueOn), overdue: true
+          label: card.name, date: vencido.dueOn, amountMinor: vencido.amountMinor, count: vencido.statements, currency, daysAway: daysBetween(today, vencido.dueOn), overdue: true
         });
       }
       if (!due || !inHorizon(due)) continue;
@@ -316,10 +321,18 @@ const computeUpcomingPayments = (doc: ProfileDocument, today = todayISO(), days 
 
   for (const loan of (doc.loans ?? []).filter(isLive)) {
     const reading = loanReading(doc, loan.id, today);
-    if (!reading?.nextDueDate || reading.installmentMinor <= 0 || !inHorizon(reading.nextDueDate)) continue;
+    if (reading?.overdue) {
+      out.push({
+        id: `prestamo:${loan.id}:${reading.overdue.dueOn}`, kind: "prestamo", sourceId: loan.id,
+        label: loan.name, date: reading.overdue.dueOn, amountMinor: reading.overdue.amountMinor, count: reading.overdue.installments,
+        currency: loan.currency, daysAway: daysBetween(today, reading.overdue.dueOn), overdue: true
+      });
+    }
+    const pendingMinor = reading ? Math.min(reading.installmentMinor, reading.balanceMinor - (reading.overdue?.amountMinor ?? 0)) : 0;
+    if (!reading?.nextDueDate || pendingMinor <= 0 || !inHorizon(reading.nextDueDate)) continue;
     out.push({
       id: `prestamo:${loan.id}:${reading.nextDueDate}`, kind: "prestamo", sourceId: loan.id,
-      label: loan.name, date: reading.nextDueDate, amountMinor: Math.min(reading.installmentMinor, reading.balanceMinor),
+      label: loan.name, date: reading.nextDueDate, amountMinor: pendingMinor,
       currency: loan.currency, daysAway: daysBetween(today, reading.nextDueDate), overdue: false
     });
   }

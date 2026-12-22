@@ -191,7 +191,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
     .map((event) => {
       const kind = pathKindOf(event);
       const cardId = event.kind === "cardDue" ? event.id.split(":")[1] : undefined;
-      const parts = cardId ? cuotasInCardDue(doc, cardId, event.dueOn ?? event.date, currency) : [];
+      const parts = cardId ? cuotasInCardDue(doc, cardId, event.lastDueOn ?? event.dueOn ?? event.date, currency) : [];
       return {
         id: event.id, date: event.date, kind, label: event.label, amountMinor: event.amountMinor,
         sign: event.kind === "income" ? 1 as const : -1 as const,

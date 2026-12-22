@@ -130,7 +130,7 @@ describe("el pago mínimo", () => {
     pagar(s, 5_000, "2026-12-14");
     s.saveCardStatement("visa", { closeOn: "2026-11-20", totalMinorByCurrency: { PEN: 100_000 }, minimumMinorByCurrency: { PEN: 9_000 } });
     const late = overdueStatement(doc(s), "visa", "2026-12-18")!;
-    expect(late).toEqual({ dueOn: "2026-12-15", amountMinor: 95_000, partlyPaid: true });
+    expect(late).toEqual({ dueOn: "2026-12-15", lastDueOn: "2026-12-15", statements: 1, amountMinor: 95_000, partlyPaid: true });
     expect(reminderMessage([{ label: "Visa", ...late, overdue: true, kind: "tarjeta" }], "2026-12-18", (minor) => `S/ ${minor / 100}`, (iso) => iso)).toBe("La Visa venció el 2026-12-15 y falta pagar S/ 950.");
   });
   it("aparece en Pagar tarjeta con lo que falta de él", () => {

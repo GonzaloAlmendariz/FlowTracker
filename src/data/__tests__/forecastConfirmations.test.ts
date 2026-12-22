@@ -82,7 +82,7 @@ describe("knownCashForecast · confirmaciones", () => {
 
   it("la cuota de préstamo pagada antes de su fecha no se resta otra vez", () => {
     const loan: Loan = {
-      id: "auto", name: "Auto", currency: "PEN", openingBalanceMinor: 1_000_000, openingAsOf: "2026-01-01",
+      id: "auto", name: "Auto", currency: "PEN", openingBalanceMinor: 1_000_000, openingAsOf: "2026-09-15",
       installmentMinor: 72_000, dueDay: 10, colorRole: "debt", iconKey: "other", updatedAt: 0
     };
     const paid = emptyDoc({

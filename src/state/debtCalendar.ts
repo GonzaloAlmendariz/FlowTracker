@@ -41,7 +41,13 @@ export const debtCalendar = (lens: Pick<MoneyLens, "doc" | "currency">, today: s
   for (const card of doc.creditCards) {
     if (card.deletedAt != null) continue;
     for (const part of cardDebtBreakdown(doc, card.id, today, lens.currency)?.parts ?? []) {
-      if (part.key !== "later") { add(part.dueOn, card.id, part.amountMinor); continue; }
+      if (part.key !== "later") {
+        // Lo vencido se debe hoy aunque el último estado cerrado venza el mes que viene.
+        const late = part.overdue?.amountMinor ?? 0;
+        add(now, card.id, late);
+        add(part.dueOn, card.id, part.amountMinor - late);
+        continue;
+      }
       for (const line of part.lines) add(line.billedOn && cardDueForClose(card, line.billedOn), card.id, line.amountMinor);
     }
   }

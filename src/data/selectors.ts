@@ -1100,6 +1100,8 @@ export interface CardDebtPart {
   amountMinor: Minor;
   closeOn?: string;
   dueOn?: string;
+  /** De `amountMinor`, lo que ya venció sin pagarse, y desde cuándo. */
+  overdue?: { dueOn: string; amountMinor: Minor };
   lines: CardDebtLine[];
 }
 export interface CardDebtBreakdown {
@@ -1139,10 +1141,11 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
     return { key, amountMinor, closeOn, dueOn: closeOn ? cardDueForClose(card, closeOn) : undefined, lines };
   };
 
+  const late = overdueStatement(doc, cardId, today, lane);
   const parts = [
-    build("current", currentStatementBalance(doc, cardId, today, lane),
+    { ...build("current", currentStatementBalance(doc, cardId, today, lane),
       (billedOn) => compareISO(billedOn, previousClose) > 0 && compareISO(billedOn, lastClose) <= 0,
-      ["Saldo pendiente de estados anteriores", "Lo que ya pagaste de este estado"], lastClose),
+      ["Saldo pendiente de estados anteriores", "Lo que ya pagaste de este estado"], lastClose), ...(late ? { overdue: { dueOn: late.dueOn, amountMinor: late.amountMinor } } : {}) },
     build("next", nextStatementAccruing(doc, cardId, today, lane),
       (billedOn) => compareISO(billedOn, today) > 0 && compareISO(billedOn, nextClose) <= 0,
       [restIsFinanced(doc, card, lane, lastClose, today) ? "Saldo que financia el banco" : "Ajuste del estado abierto", "Pagos adelantados a este estado"], compareISO(nextClose, today) > 0 ? nextClose : undefined),
@@ -1174,7 +1177,36 @@ export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayI
  *  mes siguiente como si nada, Tarjetas lo borraba de «A pagar hasta…» y los
  *  avisos lo saltaban. Gonzalo tenía la Visa Oro y la Mastercard vencidas el
  *  1 oct. y ninguna pantalla lo decía. Una sola vara para todas. */
-export const overdueStatement = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): { dueOn: string; amountMinor: Minor; partlyPaid?: true } | null => {
+export interface OverdueStatement {
+  /** La primera fecha de pago que se incumplió: desde ahí se cuenta el atraso. */
+  dueOn: string;
+  /** La del último estado vencido. Es `dueOn` cuando sólo hay uno. */
+  lastDueOn: string;
+  /** Estados vencidos sin pagar, seguidos. */
+  statements: number;
+  amountMinor: Minor;
+  partlyPaid?: true;
+}
+
+/** Desde qué cierre viene el atraso (2026-12-22). Cada estado nuevo reemplazaba
+ *  la fecha del anterior: una tarjeta impaga desde agosto se leía «venció el
+ *  15 dic.». Se retrocede mes a mes mientras quede algo impago de antes y en
+ *  ese mes no haya ningún pago. Con un pago no se sigue: pudo ser el mínimo, y
+ *  sin el estado del banco la app no puede afirmar que ese mes quedó vencido. */
+const arrearsStart = (doc: ProfileDocument, card: CreditCard, lane: string, lastClose: string, unpaidMinor: Minor, billed: readonly { billedOn: string; amountMinor: Minor }[]): { close: string; statements: number } => {
+  let close = lastClose;
+  let statements = 1;
+  for (; statements < 240; statements += 1) {
+    const previous = cardLastClose(card, addDays(close, -1));
+    // Los pagos van a lo más viejo, así que lo impago es lo último facturado.
+    const recent = billed.reduce((sum, part) => compareISO(part.billedOn, previous) > 0 ? sum + part.amountMinor : sum, 0);
+    if (unpaidMinor <= recent || paidSinceClose(doc, card, lane, previous, close) > 0 || restIsFinanced(doc, card, lane, previous, close)) break;
+    close = previous;
+  }
+  return { close, statements };
+};
+
+export const overdueStatement = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): OverdueStatement | null => {
   const card = cardById(doc, cardId);
   if (!card) return null;
   const lane = currency ?? card.currency;
@@ -1194,17 +1226,15 @@ export const overdueStatement = (doc: ProfileDocument, cardId: string, today = t
   /* Con días que cambiaron, un estado anterior puede vencer DESPUÉS del último
      vencido: ése todavía no cuenta. */
   const late = (billedOn: string) => compareISO(billedOn, close) <= 0 && (!(card.pastCycles?.length || card.statements?.length) || compareISO(cardDueForClose(card, billedOn), today) < 0);
-  let billed = cardOpeningParts(doc, card, lane)
-    .filter((part) => late(part.billedOn))
-    .reduce((sum, part) => sum + part.amountMinor, 0);
   const { charges, paidMinor } = cardAllocation(doc, cardId, lane, today);
-  for (const charge of charges) {
-    if (late(charge.billedOn)) billed += charge.amountMinor;
-  }
+  const lateParts = [...cardOpeningParts(doc, card, lane), ...charges].filter((part) => late(part.billedOn));
+  const billed = lateParts.reduce((sum, part) => sum + part.amountMinor, 0);
   /* Nunca más que lo que falta de los estados cerrados: una devolución abonada
      en un estado posterior ya bajó la deuda, y lo vencido con ella. */
   const amountMinor = Math.max(0, Math.min(billed - paidMinor, currentStatementBalance(doc, cardId, today, lane)));
-  return amountMinor > 0 ? { dueOn, amountMinor, ...(paidSinceClose(doc, card, lane, close, today) > 0 ? { partlyPaid: true as const } : {}) } : null;
+  if (amountMinor <= 0) return null;
+  const start = arrearsStart(doc, card, lane, close, amountMinor, lateParts);
+  return { dueOn: cardDueForClose(card, start.close), lastDueOn: dueOn, statements: start.statements, amountMinor, ...(paidSinceClose(doc, card, lane, close, today) > 0 ? { partlyPaid: true as const } : {}) };
 };
 
 /** La cuenta que «Pagar tarjeta» propone (2026-10-03). No supone: lee.
@@ -1540,6 +1570,46 @@ export const nextLoanDueDate = (doc: ProfileDocument, loanId: string, today = to
   return compareISO(thisMonth, today) >= 0 ? thisMonth : dayInMonthOf(addMonths(today, 1), loan.dueDay);
 };
 
+export interface OverdueInstallments {
+  /** La primera cuota que quedó sin pagar completa. */
+  dueOn: string;
+  lastDueOn: string;
+  installments: number;
+  amountMinor: Minor;
+}
+
+/** Las cuotas cuya fecha ya pasó, desde el saldo de apertura. La del mismo día
+ *  del saldo no cuenta: quien lo anotó ya sabía si la había pagado. */
+const loanDuesBefore = (loan: Loan, today: string): string[] => {
+  const dues: string[] = [];
+  const month = dayInMonthOf(loan.openingAsOf, 1);
+  for (let index = 0; index < 1200; index += 1) {
+    const due = dayInMonthOf(addMonths(month, index), loan.dueDay);
+    if (compareISO(due, today) >= 0) break;
+    if (compareISO(due, loan.openingAsOf) > 0) dues.push(due);
+  }
+  return dues;
+};
+const paidSinceOpening = (doc: ProfileDocument, loan: Loan, today: string): Minor => paymentsToLoan(doc, loan.id)
+  .filter((payment) => compareISO(payment.date, loan.openingAsOf) >= 0 && compareISO(payment.date, today) <= 0)
+  .reduce((sum, payment) => sum + payment.amountMinor, 0);
+
+/** Lo vencido de un préstamo (2026-12-22): cuotas cuya fecha pasó, menos lo
+ *  pagado, que cubre primero la más antigua. Hasta ahora ninguna pantalla lo
+ *  sabía: con cuatro cuotas sin pagar sólo se veía «toca el 15 ene.». */
+export const overdueInstallments = (doc: ProfileDocument, loanId: string, today = todayISO()): OverdueInstallments | null => {
+  const loan = loanById(doc, loanId);
+  if (!loan || loan.installmentMinor <= 0) return null;
+  const dues = loanDuesBefore(loan, today);
+  const paidMinor = paidSinceOpening(doc, loan, today);
+  const amountMinor = Math.min(dues.length * loan.installmentMinor - paidMinor, loanBalance(doc, loanId, today));
+  if (amountMinor <= 0) return null;
+  const first = Math.floor(paidMinor / loan.installmentMinor);
+  // La última cuota puede ser menor, y después de ella ya no vence ninguna.
+  const installments = Math.min(dues.length - first, Math.ceil(amountMinor / loan.installmentMinor));
+  return { dueOn: dues[first]!, lastDueOn: dues[first + installments - 1]!, installments, amountMinor };
+};
+
 export interface LoanReading {
   loanId: string;
   currency: string;
@@ -1547,6 +1617,8 @@ export interface LoanReading {
   paidMinor: Minor; // recorded payments so far
   installmentMinor: Minor;
   nextDueDate?: string;
+  /** Cuotas que vencieron sin pago registrado; null si va al día. */
+  overdue: OverdueInstallments | null;
   annualRatePercent?: number;
   /** Months left at the agreed installment; null when it never amortizes or is unknown. */
   monthsRemaining: number | null;
@@ -1595,6 +1667,7 @@ export const loanReading = (doc: ProfileDocument, loanId: string, today = todayI
     paidMinor,
     installmentMinor: loan.installmentMinor,
     nextDueDate: balanceMinor > 0 ? nextLoanDueDate(doc, loanId, today) : undefined,
+    overdue: overdueInstallments(doc, loanId, today),
     annualRatePercent: loan.annualRatePercent,
     monthsRemaining,
     monthlyInterestMinor,
@@ -1604,21 +1677,17 @@ export const loanReading = (doc: ProfileDocument, loanId: string, today = todayI
   };
 };
 
-/** Lo que ya se adelantó de la cuota que vence en `nextDue`. Lo pagado después
- *  del último vencimiento es esta cuota antes de su fecha o la anterior tarde: si
- *  la anterior no se había pagado y el pago cae más cerca de ella, es de ella.
- *  Sin eso, pagar el 16 la cuota del 15 borraba la del mes siguiente. */
+/** Lo que ya se adelantó de la cuota que vence en `nextDue`: lo pagado después
+ *  del vencimiento anterior, salvo la parte que cubre cuotas vencidas. Un pago
+ *  va primero a la más antigua (`overdueInstallments`), así que pagar el 16 la
+ *  cuota del 15 no borra la del mes siguiente. */
 const loanPaidAhead = (doc: ProfileDocument, loan: Loan, nextDue: string, today: string): Minor => {
-  const dueBefore = (due: string) => dayInMonthOf(addMonths(due, -1), loan.dueDay);
-  const previousDue = dueBefore(nextDue);
-  const paid = (after: string, until: string, only: (date: string) => boolean = () => true) => paymentsToLoan(doc, loan.id)
-    .filter((payment) => compareISO(payment.date, after) > 0 && compareISO(payment.date, until) <= 0 && only(payment.date))
+  const previousDue = dayInMonthOf(addMonths(nextDue, -1), loan.dueDay);
+  const recent = paymentsToLoan(doc, loan.id)
+    .filter((payment) => compareISO(payment.date, previousDue) > 0 && compareISO(payment.date, today) <= 0)
     .reduce((sum, payment) => sum + payment.amountMinor, 0);
-  const recent = paid(previousDue, today);
-  if (recent === 0 || compareISO(previousDue, loan.openingAsOf) <= 0) return recent;
-  const owed = Math.max(0, loan.installmentMinor - paid(dueBefore(previousDue), previousDue));
-  const late = paid(previousDue, today, (date) => daysBetween(previousDue, date) < daysBetween(date, nextDue));
-  return recent - Math.min(owed, late);
+  const surplus = paidSinceOpening(doc, loan, today) - loanDuesBefore(loan, today).length * loan.installmentMinor;
+  return Math.min(recent, Math.max(0, surplus));
 };
 
 /** Lo que un préstamo pide en un ciclo: lo ya pagado en él (hasta la cuota) más
@@ -1635,7 +1704,8 @@ export const loanDuesInRange = (doc: ProfileDocument, loanId: string, range: { s
   const firstDue = nextLoanDueDate(doc, loanId, today);
   if (!firstDue) return total;
   const monthlyRate = loan.annualRatePercent != null && loan.annualRatePercent > 0 ? monthlyRateFromAnnual(loan.annualRatePercent) : 0;
-  let running = loanBalance(doc, loanId, today);
+  // Lo vencido no es de ningún ciclo que viene: se debe hoy y va aparte.
+  let running = loanBalance(doc, loanId, today) - (overdueInstallments(doc, loanId, today)?.amountMinor ?? 0);
   const ahead = loanPaidAhead(doc, loan, firstDue, today);
   for (let index = 0; index < 1200 && running > 0; index += 1) {
     const due = dayInMonthOf(addMonths(firstDue, index), loan.dueDay);
@@ -5092,6 +5162,11 @@ export interface KnownCashEvent {
    *  debiéndose o sigue por llegar; `dueOn` guarda la fecha original. */
   overdue?: boolean;
   dueOn?: string;
+  /** Con varios estados o cuotas vencidos: cuántos, y la fecha del último. */
+  overdueCount?: number;
+  lastDueOn?: string;
+  /** La tarjeta o el préstamo de una deuda vencida. */
+  debt?: "card" | "loan";
   /** Una tarjeta vencida con algún pago después del cierre, pero no entero. */
   partlyPaid?: boolean;
 }
@@ -5169,7 +5244,7 @@ export const knownCashForecast = (
        vencimiento y la proyección lo daba por pagable el mes siguiente (D11). */
     const vencido = overdueStatement(doc, card.id, fromDate, currency);
     if (vencido) {
-      events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: vencido.dueOn, overdue: true, ...(vencido.partlyPaid ? { partlyPaid: true } : {}), label: `Pago ${card.name} (vencido)`, amountMinor: vencido.amountMinor, kind: "cardDue" });
+      events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: vencido.dueOn, lastDueOn: vencido.lastDueOn, overdueCount: vencido.statements, debt: "card", overdue: true, ...(vencido.partlyPaid ? { partlyPaid: true } : {}), label: `Pago ${card.name} (vencido)`, amountMinor: vencido.amountMinor, kind: "cardDue" });
     }
     // Lo cerrado que todavía no vence: el estado cerrado menos lo que ya está vencido.
     const closedRest = Math.max(0, closedMinor - (vencido?.amountMinor ?? 0));
@@ -5185,6 +5260,13 @@ export const knownCashForecast = (
   for (const loan of (doc.loans ?? []).filter(isLive)) {
     if (loan.currency !== currency || loan.installmentMinor <= 0) continue;
     let remaining = loanBalance(doc, loan.id, fromDate);
+    /* Las cuotas que ya vencieron sin pago se deben hoy, como la tarjeta
+       vencida: antes la proyección empezaba en la próxima y las perdía. */
+    const vencidas = overdueInstallments(doc, loan.id, fromDate);
+    if (vencidas) {
+      events.push({ id: `loan:${loan.id}:${fromDate}:atrasado`, date: fromDate, dueOn: vencidas.dueOn, lastDueOn: vencidas.lastDueOn, overdueCount: vencidas.installments, debt: "loan", overdue: true, label: `Cuota ${loan.name} (vencida)`, amountMinor: vencidas.amountMinor, kind: "expense" });
+      remaining -= vencidas.amountMinor;
+    }
     const firstDue = nextLoanDueDate(doc, loan.id, fromDate);
     if (!firstDue) continue;
     for (let index = 0; index < 12 && remaining > 0; index += 1) {

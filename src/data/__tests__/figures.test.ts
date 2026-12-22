@@ -86,7 +86,7 @@ describe("A pagar en Deudas", () => {
     // y S/ 200 que vencen el 5 ene. no son S/ 300 vencidos ni de este ciclo.
     const [base] = cardViews(demo(), TODAY);
     const card = { ...base, overdue: true, overdueOn: "2026-12-05", dueOfCurrent: "2027-01-05",
-      currencyLanes: [{ ...base.currencyLanes[0], currency: "PEN", currentMinor: 30_000, overdueMinor: 10_000, nextMinor: 0 }] };
+      currencyLanes: [{ ...base.currencyLanes[0], currency: "PEN", currentMinor: 30_000, overdueMinor: 10_000, overdueOn: "2026-12-05", nextMinor: 0 }] };
     const dues = cardDuesInCycle([card], { startDate: "2026-12-01", endDate: "2026-12-31" }, "2026-12-17");
     expect(dues).toEqual([{ cardId: card.id, date: "2026-12-05", currency: "PEN", amountMinor: 10_000, overdue: true }]);
     const enero = cardDuesInCycle([card], { startDate: "2026-12-01", endDate: "2027-01-31" }, "2026-12-17");

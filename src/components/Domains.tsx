@@ -1400,7 +1400,9 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
     <article className="credit-card" id={`card-${card.id}`}>
       <header className="credit-card-head">
         <IssuerBadge text={card.shortLabel ?? issuerMonogram(card.issuerName, card.name)} color={card.color} on={cardTone(card.colorRole).on} />
-        <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.overdue ? null : card.dueDate ? `Paga ${withDate(dateLabel, card.dueDate)}` : null].filter(Boolean).join(" · ")}{card.overdue && <> · <b className="tone-bad-text">Venció el {withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}</b></>}</span></div>
+        <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.overdue ? null : card.dueDate ? `Paga ${withDate(dateLabel, card.dueDate)}` : null].filter(Boolean).join(" · ")}{card.overdue && <> · <b className="tone-bad-text">{card.overdueStatements > 1
+          ? `${card.overdueStatements} estados vencidos desde el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}`
+          : `Venció el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}`}</b></>}</span></div>
         {/* Las acciones de la tarjeta viven en «⋯» (Gonzalo, 2026-09-22: «un
             montón de botones abajo que podrían verse más ordenados, quizás
             con unos tres puntos en la esquina»). Afuera queda sólo Pagar. */}

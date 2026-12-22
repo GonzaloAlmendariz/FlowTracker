@@ -14,7 +14,7 @@ import { MontoQueCambia } from "./RollingMoney";
 const swatch = (color: string) => ({ "--parte": color }) as CSSProperties;
 
 function Lane({ card, lane, several }: { card: CardView; lane: CardCurrencyView; several: boolean }) {
-  const overdue = lane.currentMinor > 0 && card.overdue;
+  const overdue = lane.currentMinor > 0 && lane.overdueOn != null;
   const parts = [
     { key: "ahora", minor: lane.currentMinor, color: "var(--deuda-ahora)" },
     { key: "proximo", minor: lane.nextMinor, color: "var(--deuda-proximo)" },
@@ -32,7 +32,7 @@ function Lane({ card, lane, several }: { card: CardView; lane: CardCurrencyView;
       <div className="credit-figures">
         <div style={swatch("var(--deuda-ahora)")}>
           <span>Pago de este mes</span><MontoQueCambia as="strong" text={lane.currentLabel} />
-          {lane.currentMinor > 0 ? <small className={overdue ? "tone-bad-text" : undefined}>{overdue ? "venció el" : "se paga el"} {withDate(dateLabel, overdue ? card.overdueOn ?? card.dueOfCurrent : card.dueOfCurrent)}</small> : <small>nada por pagar</small>}
+          {lane.currentMinor > 0 ? <small className={overdue ? "tone-bad-text" : undefined}>{lane.overdueOn && overdue ? `vencido desde el ${withDate(dateLabel, lane.overdueOn)}` : `se paga el ${withDate(dateLabel, card.dueOfCurrent)}`}</small> : <small>nada por pagar</small>}
         </div>
         <div style={swatch("var(--deuda-proximo)")}>
           <span>Pago del próximo</span><strong>{lane.nextLabel}</strong>

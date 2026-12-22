@@ -74,6 +74,7 @@
 .por-resolver-rows button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 510; }
 .por-resolver-rows button > span small { display: block; margin-top: 1px; color: var(--color-ink-muted); font-size: 12px; font-weight: 400; white-space: normal; }
 .por-resolver-rows button > b { font-size: 15px; font-weight: 590; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.por-resolver-rows button > b > span { display: block; text-align: right; }
 .por-resolver-rows button > svg { color: var(--color-ink-subtle); }
 /* «Por anotar» (desde la casa) es una fila suelta como «Por cobrar». */
 .por-resolver-group:is([aria-label="Por cobrar"], [aria-label="Por anotar"]) { padding-top: 6px; }
