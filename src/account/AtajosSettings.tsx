@@ -246,8 +246,6 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         {ENLACES_DE_ATAJOS.gastoRapido && <Ruta titulo="En tu pantalla de inicio" pasos={["Mantén presionado", enAtajos.editar, enAtajos.agregarWidget, enAtajos.app]} />}
       </SettingRow>
       {clave && hayEnlacesDeAtajos() && <p className="atajos-pie">Al tocar "Agregar" se copia tu enlace. Pégalo cuando Atajos lo pida.</p>}
-      {/* Si el teléfono no deja copiar solo, el enlace se muestra para copiarlo a mano. */}
-      {enlaceAMano}
     </>
   );
 
@@ -356,6 +354,9 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
 
       {aviso && <p className="account-note" role="status">{aviso}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
+      {/* Junto al aviso y fuera de los pliegues: se copia desde varias filas y
+          el enlace tiene que verse también si la suya está cerrada. */}
+      {enlaceAMano}
     </div>
   );
 }
