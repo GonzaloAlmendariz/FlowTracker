@@ -589,7 +589,7 @@ function AccountDetail({ doc, account, activity, confirming, canMove, canRetake 
                 <div className="task-row checkpoint-row">
                   <span className="task-row-name">Saldo desde el {withDate(dateLabel, cp.date)}<small>{cp.gapMinor === 0 ? "Cuadraba con lo registrado" : `Sin registrar antes: ${cp.gapMinor > 0 ? "+" : "−"}${formatMoney(Math.abs(cp.gapMinor), account.currency)} · no cuenta como gasto ni ingreso`}</small></span>
                   <strong className="task-row-amount">{formatMoney(cp.balanceMinor, account.currency)}</strong>
-                  <button type="button" className="text-button" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el punto de partida del ${withDate(dateLabel, cp.date)}`}>Quitar</button>
+                  <button type="button" className="button-secondary" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el punto de partida del ${withDate(dateLabel, cp.date)}`}>Quitar</button>
                 </div>
               </li>
             ))}

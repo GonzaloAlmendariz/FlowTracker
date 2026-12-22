@@ -1171,7 +1171,7 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
       </section>
 
       <section className="house-card house-section" aria-label="Movimientos de la cuenta">
-        <header className="house-section-head"><h2>Movimientos de la cuenta</h2><button type="button" className="panel-link" onClick={onOpenMovements}>Ver todos</button></header>
+        <header className="house-section-head"><h2>Movimientos de la cuenta</h2><button type="button" className="pill-button" onClick={onOpenMovements}>Ver todos</button></header>
         {recent.length ? (
           <ul className="house-list">
             {recent.map((movement) => {
