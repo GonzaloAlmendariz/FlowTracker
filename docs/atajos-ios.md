@@ -1,7 +1,7 @@
 # Registrar gastos desde Atajos del iPhone
 
 Unos atajos del iPhone dejan tus gastos en FlowTracker sin abrir la app. Llegan a
-**Inicio › Por revisar › Llegó del iPhone**, ya con su tarjeta o cuenta y,
+**Inicio › Por anotar**, ya con su tarjeta o cuenta y,
 si se pudo saber, su categoría. Ahí tocas **Anotar** o **Descartar**. Nada
 se anota solo.
 
@@ -151,7 +151,7 @@ encendido):
   tiene intereses, se agregan después editando el gasto.
 - **El total del mes**, si lo encendiste: es lo gastado en el periodo (desde
   el día en que empieza tu mes, en Ajustes) que la app tenía la última vez
-  que la abriste, más lo que espera en Llegó del iPhone. Cada moneda va
+  que la abriste, más lo que espera en Por anotar. Cada moneda va
   aparte.
 
 FlowTracker no puede tener un widget propio mientras sea una web instalada:
@@ -243,7 +243,7 @@ curl -X POST "TU_ENLACE_PERSONAL" \
 | «Ya se anotó o se descartó desde otro aparato» | Lo anotaste en otro teléfono o en la laptop. No hay que hacer nada. |
 | ¿Cuánto llevo? dice «El total del mes está apagado» | Enciéndelo en Ajustes › Cuenta › Más opciones › Total del mes. Se apaga solo al crear un enlace nuevo. |
 | ¿Cuánto llevo? dice «Abre FlowTracker una vez» | El total se encendió pero la app todavía no subió lo que va del mes. Abre FlowTracker en tu perfil personal y espera unos segundos en Inicio. |
-| El total no cuadra con Inicio | Cuenta lo que la app tenía la última vez que la abriste, más lo que espera en Llegó del iPhone. Abre la app para ponerlo al día. |
+| El total no cuadra con Inicio | Cuenta lo que la app tenía la última vez que la abriste, más lo que espera en Por anotar. Abre la app para ponerlo al día. |
 
 ## Lo que conviene saber
 

@@ -1,4 +1,4 @@
-/* Inicio › Por revisar › «Llegó del iPhone» (ADR-0012).
+/* Inicio › Por revisar › «Por anotar» (ADR-0012).
  *
  * Lo que dejó un atajo del iPhone —Apple Pay, al cerrar Yape o Plin— espera
  * aquí como propuesta. La fila ya trae con qué se pagó y la categoría cuando
@@ -136,7 +136,7 @@ export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = fals
     <section className="paper-section por-revisar desde-atajos" aria-labelledby="desde-atajos-title" aria-busy={enLote || undefined}>
       <header className="section-heading">
         {/* La cuenta va en la misma pastilla que «Por resolver», no tras un punto medio (guía, sección 8). */}
-        <h2 id="desde-atajos-title" ref={titulo} tabIndex={-1}>Llegó del iPhone <span className="por-resolver-count" aria-label={`${estado.items.length} ${estado.items.length === 1 ? "gasto" : "gastos"}`}>{estado.items.length}</span></h2>
+        <h2 id="desde-atajos-title" ref={titulo} tabIndex={-1}>Por anotar <span className="por-resolver-count" aria-label={`${estado.items.length} ${estado.items.length === 1 ? "gasto" : "gastos"}`}>{estado.items.length}</span></h2>
       </header>
       {errorLote && <p className="form-error" role="alert">{errorLote}</p>}
       <ul className="llego-lista" ref={lista}>
