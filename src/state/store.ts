@@ -2749,7 +2749,10 @@ export class FlowStore {
       const move: MovementInput = { kind: "transfer", amountMinor, date: stage.on, note: loan.name, from: { kind: "loan", id: loan.id }, to: { kind: "card", id: cardId, currency: input.currency } };
       const check = validateMovement(move, next);
       if (!check.ok) return this.reject(check.errors[0]);
-      next = { ...next, movements: [{ ...move, id: `mov-acuerdo-${loan.id}-${cardId}`, createdAt: t, updatedAt: t } as Movement, ...next.movements] };
+      /* Con un ajuste del mismo día, el traspaso va después de él. Un ajuste hecho en otro
+         aparato puede traer una hora igual o mayor, y lo absorbería. */
+      const createdAt = adjusted?.date === stage.on ? Math.max(t, adjusted.at + 1) : t;
+      next = { ...next, movements: [{ ...move, id: `mov-acuerdo-${loan.id}-${cardId}`, createdAt, updatedAt: t } as Movement, ...next.movements] };
     }
     return this.commit(next);
   }
