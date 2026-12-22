@@ -430,12 +430,12 @@
 .crash-screen { min-height: 100dvh; display: grid; place-items: center; padding: var(--space-6); background: var(--color-surface-canvas); }
 .crash-card { width: min(34rem, 100%); display: grid; gap: var(--space-4); padding: var(--space-6); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-panel); background: var(--color-surface-paper); }
 .crash-card h1 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-display) var(--font-display); }
-.crash-card p { margin: 0; color: var(--color-ink-secondary); font: var(--text-body) var(--font-body); }
+.crash-card p { margin: 0; color: var(--color-ink-muted); font: var(--text-body) var(--font-body); }
 .crash-detail code { display: block; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); font: var(--text-foot) var(--font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
 /* U6: el mismo aviso, dentro de la pantalla que falló; el menú sigue a la vista. */
 .route-crash { width: min(40rem, 100%); display: grid; gap: var(--space-4); padding: var(--space-6); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-panel); background: var(--color-surface-paper); }
 .route-crash h2 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-section) var(--font-display); }
-.route-crash p { margin: 0; color: var(--color-ink-secondary); font: var(--text-body) var(--font-body); }
+.route-crash p { margin: 0; color: var(--color-ink-muted); font: var(--text-body) var(--font-body); }
 .crash-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .crash-actions button { min-height: var(--kit-touch-target); padding-inline: var(--space-5); }
 .crash-foot { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
@@ -458,11 +458,11 @@
 /* La casa compartida, en Ajustes. Hereda la forma de la conexión personal que
    tiene justo encima: mismo panel, mismos controles, mismo aire. */
 .household-sync form { display: grid; gap: var(--space-3); margin-block: var(--space-4); }
-.household-sync label { display: grid; gap: var(--space-2); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.household-sync label { display: grid; gap: var(--space-2); color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
 .household-sync input, .household-sync textarea { min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-primary); font: var(--text-note) var(--font-body); }
 .household-sync textarea { min-height: calc(var(--kit-touch-target) * 2); resize: vertical; overflow-wrap: anywhere; }
 .household-sync h3 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
-.household-sync p { margin: 0; color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.household-sync p { margin: 0; color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
 /* La versión con cuenta: una nota y dos salidas, con el aire de las demás secciones de Ajustes. */
 .household-sync-account p { margin: var(--space-5) 0 var(--space-4); line-height: 1.55; }
 .household-sync-account .panel-actions { display: grid; justify-items: stretch; gap: var(--space-2); }
@@ -480,7 +480,7 @@
    alguien creyendo que se llevó la casa cuando se llevó un perfil. */
 .backup-full { display: grid; gap: var(--space-2); margin-top: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--color-line-subtle); }
 .backup-full h3 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
-.backup-full p { margin: 0; color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.backup-full p { margin: 0; color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
 
 /* Fechas que vienen. Tres columnas fijas —cuándo · qué · cuánto— para que dos
    tarjetas se comparen leyendo hacia abajo y no cruzando la vista. El pago
@@ -517,7 +517,7 @@
 .credit-date-when strong { color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
 .credit-date-what strong { min-width: 0; overflow: hidden; color: var(--color-ink-primary); font: 500 var(--text-note) var(--font-body); text-overflow: ellipsis; white-space: nowrap; }
 .credit-date small { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
-.credit-date-amount { color: var(--color-ink-secondary); font: 600 var(--text-note) var(--font-display); text-align: right; white-space: nowrap; }
+.credit-date-amount { color: var(--color-ink-muted); font: 600 var(--text-note) var(--font-display); text-align: right; white-space: nowrap; }
 .credit-date.is-due .credit-date-amount, .credit-date.is-due .credit-date-when strong { color: var(--color-ink-primary); }
 /* El filo del pago vive en el MARGEN, no en la fila.
    Con márgenes negativos la fila entera se salía del aire de la lista: las
@@ -547,7 +547,7 @@
 .avatar-stage > img { position: absolute; top: 50%; left: 50%; max-width: none; user-select: none; }
 .avatar-stage-current { width: 100%; height: 100%; object-fit: cover; transform: translate(-50%, -50%); }
 .avatar-stage-empty { color: var(--color-ink-muted); font: 720 var(--text-display) var(--font-display); }
-.avatar-zoom { width: 100%; display: grid; gap: var(--space-2); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.avatar-zoom { width: 100%; display: grid; gap: var(--space-2); color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
 .avatar-zoom input { width: 100%; accent-color: var(--color-accent-primary); }
 .avatar-hint { margin: 0; color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); text-align: center; }
 .avatar-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--color-line-subtle); }
@@ -562,7 +562,7 @@
 }
 /* La foto en la lista de perfiles: el mismo círculo que en el conmutador, y
    pulsable porque es donde uno la busca. */
-.profile-row-avatar { width: var(--kit-touch-target); height: var(--kit-touch-target); flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: 1px solid var(--color-line-subtle); border-radius: 50%; background: var(--color-surface-olive-tint); color: var(--color-ink-secondary); font: 650 var(--text-note) var(--font-display); cursor: pointer; overflow: hidden; transition: border-color var(--motion-fast); }
+.profile-row-avatar { width: var(--kit-touch-target); height: var(--kit-touch-target); flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: 1px solid var(--color-line-subtle); border-radius: 50%; background: var(--color-surface-olive-tint); color: var(--color-ink-muted); font: 650 var(--text-note) var(--font-display); cursor: pointer; overflow: hidden; transition: border-color var(--motion-fast); }
 /* Guardado tras `hover: hover` como los demás: en táctil el estado se queda
    pegado después de tocar, y `phone-qa` lo caza — me lo cazó. */
 @media (hover: hover) and (pointer: fine) {
@@ -573,7 +573,7 @@
 /* Tu cuenta. Mismo panel y mismos controles que el resto de Ajustes: es una
    función nueva, no un lenguaje nuevo. */
 .account-form { display: grid; gap: var(--space-3); margin-block: var(--space-4); }
-.account-form label { display: grid; gap: var(--space-2); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.account-form label { display: grid; gap: var(--space-2); color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
 .account-form input { min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-primary); font: var(--text-note) var(--font-body); }
 .account-form button { min-height: var(--kit-touch-target); }
 .account-note { margin: 0; color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
@@ -583,7 +583,9 @@
 .account-house { display: grid; gap: var(--space-2); padding-block: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
 .account-house p { margin: 0; }
 .account-house ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.account-house li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+/* --color-ink-secondary no existe como token y la lista salía con el color
+   heredado: se nombra ese mismo color, sin cambiar cómo se ve. */
+.account-house li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); color: var(--color-ink-primary); font: var(--text-foot) var(--font-body); }
 .account-house button { min-height: var(--kit-touch-target); }
 .account-state { display: grid; gap: var(--space-2); margin-block: var(--space-4); }
 .account-state div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
@@ -635,7 +637,7 @@
 /* Sin `row-action`: ésa es la geometría de un botón de icono —cuadrado de
    `--space-7`, contenido centrado— y metía estas tres frases dentro de 28 px,
    partidas en tres líneas y desbordando su propia caja en el teléfono. */
-.account-switch button { min-height: var(--kit-touch-target); padding: 0 var(--space-2); border: 0; background: none; color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); text-align: start; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.account-switch button { min-height: var(--kit-touch-target); padding: 0 var(--space-2); border: 0; background: none; color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); text-align: start; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 @media (hover: hover) and (pointer: fine) {
   /* Sin la guarda, en el teléfono el `:hover` se queda pegado tras el toque. */
   .account-switch button:hover { color: var(--color-ink-primary); }

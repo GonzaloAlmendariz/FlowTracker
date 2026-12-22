@@ -1,7 +1,8 @@
 import { Fragment, useState, type CSSProperties } from "react";
-import { IconAdd, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
+import { IconAdd, IconConfirmed, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
 import { categoriaDeLaFila, dateLabel, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
+import { dayNet } from "../state/movementSearch";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { dayMonthLabel, withDate } from "../data/format";
 import { DetailSheet } from "./TaskPrimitives";
@@ -18,8 +19,8 @@ interface TransactionListProps {
   showDate?: boolean;
   onEdit?: (transaction: DisplayTx) => void;
   onDelete?: (id: string) => boolean;
-  /** Modo selección (edición de varios): cada fila lleva su casilla en lugar de
-   *  editar/borrar, y tocar la fila la marca. */
+  /** Modo selección (edición de varios): la fila entera se toca para elegirla y
+   *  lo elegido lleva su marca, en lugar de editar/borrar. */
   selectedIds?: ReadonlySet<string>;
   onToggleSelect?: (id: string, range?: boolean) => void;
   /** Escritorio ancho (fase 3 del plan 2027): la lista es una tabla —categoría
@@ -30,6 +31,9 @@ interface TransactionListProps {
   onActivate?: (id: string) => void;
   /** Los que tienen voucher en este dispositivo. */
   attachedIds?: ReadonlySet<string>;
+  /** La lista completa cuando ésta es sólo un trozo (los cinco últimos): el
+   *  total de un día cuenta el día entero, no las filas que alcanzaron a entrar. */
+  dayTotalsFrom?: readonly DisplayTx[];
   /** En la casa: el nombre de quien pagó cada gasto, por su perfil. */
   people?: ReadonlyMap<string, string>;
 }
@@ -44,7 +48,7 @@ const EMPTY_STATE_ICONS = {
   search: { Main: IconNoResults }
 } as const;
 
-export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds, people, table = false, activeId, onActivate }: TransactionListProps) {
+export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds, people, dayTotalsFrom, table = false, activeId, onActivate }: TransactionListProps) {
   const selecting = Boolean(onToggleSelect);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   /* Una fila que no se edita desde aquí —la pierna de un gasto de la casa—
@@ -104,20 +108,18 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
      referentes y de distribución): en la lista —no en la tabla de
      escritorio, que ya tiene la columna Fecha— cada día abre con su
      encabezado y la fila deja de repetir la fecha. Sólo si la lista viene
-     ordenada por fecha y en una sola moneda; si no, queda como estaba. */
+     ordenada por fecha; un día que mezcla monedas va sin total. */
   const ordenada = transactions.every((tx, i) => i === 0 || transactions[i - 1].date >= tx.date);
-  const unaMoneda = new Set(transactions.map((tx) => tx.currency)).size === 1;
   const porDia = showDate && !table && ordenada && transactions.length > 3;
-  const netoDelDia = (date: string) => transactions.filter((tx) => tx.date === date)
-    .reduce((sum, tx) => sum + (tx.type === "income" || tx.refund ? 1 : tx.type === "expense" ? -1 : 0) * Math.round(tx.amount * 100), 0);
   return (
     <div className={`transaction-list ${table ? "is-table" : ""} ${porDia ? "is-by-day" : ""}`.replace(/\s+/g, " ").trim()}>
       {transactions.map((transaction, index) => {
         const abreDia = porDia && (index === 0 || transactions[index - 1].date !== transaction.date);
         /* El total del día sólo si junta dos o más: con uno, repetía la misma
-           cifra de la fila justo debajo. */
-        const variosEseDia = abreDia && transactions[index + 1]?.date === transaction.date;
-        const neto = abreDia && unaMoneda && variosEseDia ? netoDelDia(transaction.date) : 0;
+           cifra de la fila justo debajo. Y si el día no entró completo, lo dice. */
+        const delDia = abreDia ? dayNet(dayTotalsFrom ?? transactions, transaction.date) : null;
+        const neto = delDia && delDia.count > 1 ? delDia.minor : 0;
+        const diaCortado = delDia != null && transactions.filter((tx) => tx.date === transaction.date).length < delDia.count;
         // A household leg has no category of THIS book — its kind lives in the house's
         // categories, and the fallback would have pinned somebody else's name and
         // colour on it.
@@ -165,14 +167,14 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
           {abreDia && (
             <div className="tx-day-head" role="presentation">
               <span>{withDate(dateLabel, transaction.date)}</span>
-              {unaMoneda && neto !== 0 && <span className="tx-day-total">{neto > 0 ? "+" : "−"}{formatMoney(Math.abs(neto), transaction.currency)}</span>}
+              {neto !== 0 && <span className="tx-day-total">{diaCortado ? "Todo el día " : ""}{neto > 0 ? "+" : "−"}{formatMoney(Math.abs(neto), transaction.currency)}</span>}
             </div>
           )}
           <div className="transaction-group">
             <article id={`tx-${transaction.id}`} className={`transaction-row ${actionable ? "actionable" : ""} ${selecting ? "selectable" : ""} ${selected ? "is-selected" : ""} ${table && activeId === transaction.id ? "is-active" : ""} ${table && onActivate ? "is-openable" : ""}`.replace(/\s+/g, " ").trim()} style={{ ["--row-hue" as string]: category?.color } as CSSProperties}
               aria-current={table && activeId === transaction.id ? "true" : undefined}
               onClick={selecting
-                ? (event) => { if (!(event.target as HTMLElement).closest("input")) onToggleSelect?.(transaction.id, event.shiftKey); }
+                ? (event) => onToggleSelect?.(transaction.id, event.shiftKey)
                 : table && onActivate ? (event) => { if (!(event.target as HTMLElement).closest("button, a, input")) onActivate(transaction.id); } : undefined}>
               {showDate && <time dateTime={transaction.date}>{withDate(dateLabel, transaction.date)}</time>}
               {/* La fila de la casa no resuelve ninguna categoría propia —el
@@ -236,7 +238,9 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
               <strong className={`signed-amount ${positiveAmount ? "income" : "expense"}`}>{positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
               {selecting && (
                 <div className="transaction-actions transaction-select">
-                  <input type="checkbox" id={`select-${transaction.id}`} checked={selected} onClick={(event) => { if (event.shiftKey) { event.preventDefault(); onToggleSelect?.(transaction.id, true); } }} onChange={() => onToggleSelect?.(transaction.id)} aria-label={`Elegir ${transaction.description}`} />
+                  {/* La marca de la app, no la casilla del navegador: sólo aparece en lo elegido. */}
+                  <button type="button" id={`select-${transaction.id}`} className="tx-pick" aria-pressed={selected} aria-label={`Elegir ${transaction.description}`}
+                    onClick={(event) => { event.stopPropagation(); onToggleSelect?.(transaction.id, event.shiftKey); }}>{selected && <IconConfirmed size={16} aria-hidden="true" />}</button>
                 </div>
               )}
               {actionable && !selecting && (
@@ -273,14 +277,14 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
             <p className="tx-detail-amount"><strong className={`signed-amount ${viewing.type === "income" || viewing.refund ? "income" : "expense"}`}>{viewing.type === "income" || viewing.refund ? "+" : "−"}{formatMoney(Math.round(viewing.amount * 100), viewing.currency).replace("-", "")}</strong><span>{dayMonthLabel(viewing.date)}</span></p>
             <dl className="tx-detail-facts">
               {viewing.householdLabel && <div><dt>Categoría de la casa</dt><dd>{viewing.householdLabel}</dd></div>}
-              {viewing.paymentLabel && <div><dt>Salió de</dt><dd>{viewing.paymentLabel}</dd></div>}
+              {viewing.paymentLabel && <div><dt>{viewing.refund ? "Entró a" : "Salió de"}</dt><dd>{viewing.paymentLabel}</dd></div>}
             </dl>
-            <p className="tx-detail-note">Es tu registro de un gasto de la casa: se corrige desde el libro de la casa.</p>
+            <p className="tx-detail-note">{viewing.refund ? "Es lo que la casa te devolvió: baja lo que pusiste para ella." : "Es tu registro de un gasto de la casa: se corrige desde el libro de la casa."}</p>
             {confirmingView
-              ? <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${viewing.description}`} title="¿Retirar este gasto de la casa?"
+              ? <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${viewing.description}`} title={viewing.refund ? "¿Retirar esta devolución de la casa?" : "¿Retirar este gasto de la casa?"}
                   detail="Se retira de tu libro y del de la casa a la vez: es un solo hecho." confirmLabel="Retirar"
                   onCancel={() => setConfirmingView(false)} onConfirm={() => { if (onDelete?.(viewing.id)) setViewingId(null); }} />
-              : <button id={`delete-${viewing.id}`} type="button" className="button-secondary" onClick={() => setConfirmingView(true)}>Retirar este gasto</button>}
+              : <button id={`delete-${viewing.id}`} type="button" className="button-secondary" onClick={() => setConfirmingView(true)}>{viewing.refund ? "Retirar esta devolución" : "Retirar este gasto"}</button>}
           </div>
         )}
       </DetailSheet>
