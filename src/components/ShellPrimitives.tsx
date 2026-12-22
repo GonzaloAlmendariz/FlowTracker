@@ -372,7 +372,7 @@ export function NavDrawer({ open, onClose, profile, profiles, onSwitchProfile, o
       <div ref={panelRef} className="nav-drawer" role={open ? "dialog" : undefined} aria-modal={open ? true : undefined} aria-labelledby="nav-drawer-name">
         <header className="nav-drawer-head">
           <div className="cajon-quien">
-            <ProfileFace profile={profile} />
+            <ProfileFace key={profile.id} className="cara-cambia" profile={profile} />
             <div className="perfil-fila-texto">
               <h2 id="nav-drawer-name" ref={nameRef} tabIndex={-1}>{profile.name}</h2>
               <small>{profile.detail}</small>
@@ -388,7 +388,7 @@ export function NavDrawer({ open, onClose, profile, profiles, onSwitchProfile, o
             {others.length === 0 && (
               <button type="button" className="perfil-fila" onClick={() => { onClose(); onManageProfiles(); }}>
                 <span className="cara is-casa" aria-hidden="true"><IconAdd /></span>
-                <span className="perfil-fila-texto"><strong>Agregar un perfil</strong><small>Uno tuyo o una casa</small></span>
+                <span className="perfil-fila-texto"><strong>Agregar un perfil</strong><small>Personal o casa</small></span>
               </button>
             )}
           </div>
@@ -450,7 +450,7 @@ export function DesktopAccessibilityToolbar({ destinations, profile, onHome, onO
       <div className="top-actions command-actions">
         <button className="icon-button" type="button" aria-label="Abrir paleta de comandos (⌘K)" onClick={onOpenCommand}><IconSearch size={18} aria-hidden="true" /></button>
         <button className="command-add add-command" type="button" aria-label="Añadir movimiento" onClick={onAdd}><IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
-        <button className="profile-avatar-button" type="button" onClick={onOpenMenu} aria-haspopup="dialog" aria-label={`Abrir menú. Perfil abierto: ${profile.name}`}><ProfileFace profile={profile} label={`Perfil local ${profile.name}`} /></button>
+        <button className="profile-avatar-button" type="button" onClick={onOpenMenu} aria-haspopup="dialog" aria-label={`Abrir menú. Perfil abierto: ${profile.name}`}><ProfileFace key={profile.id} className="cara-cambia" profile={profile} label={`Perfil local ${profile.name}`} /></button>
       </div>
     </header>
   );

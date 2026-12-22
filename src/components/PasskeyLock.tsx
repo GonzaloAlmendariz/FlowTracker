@@ -1,6 +1,7 @@
 /* La pantalla del cerrojo (fase 4) y su interruptor en Ajustes. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { disableLock, enableLock, lockEnabled, lockSupported, markUnlocked, needsUnlock, unlock } from "../lib/passkeyLock";
+import { useSalida } from "../lib/salida";
 import { FtMark } from "./Brand";
 import { SettingRow } from "./ProductPrimitives";
 import { IconConfirmed } from "../visual-kit/icons";
@@ -8,6 +9,9 @@ import { IconConfirmed } from "../visual-kit/icons";
 export function LockGate() {
   const [locked, setLocked] = useState(() => needsUnlock());
   const [failed, setFailed] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const gate = useRef<HTMLDivElement>(null);
+  const salida = useSalida(locked);
   useEffect(() => {
     /* Mientras la app está a la vista, el reloj del cerrojo se renueva; al
        volver de segundo plano tras más de cinco minutos, se cierra. */
@@ -25,16 +29,33 @@ export function LockGate() {
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = overflow; };
   }, [locked]);
-  if (!locked) return null;
-  const open = async () => { setFailed(false); if (await unlock()) setLocked(false); else setFailed(true); };
+  /* El foco va a la pantalla, no al botón: así Intro desbloquea y no se ve un
+     anillo de teclado que nadie pidió. */
+  useEffect(() => { if (locked) gate.current?.focus(); }, [locked]);
+  if (!salida.shown) return null;
+  const open = async () => {
+    if (asking || !locked) return;
+    setFailed(false);
+    setAsking(true);
+    const ok = await unlock();
+    setAsking(false);
+    if (ok) setLocked(false); else setFailed(true);
+  };
   return (
-    <div className="lock-gate" role="dialog" aria-modal="true" aria-labelledby="lock-gate-title">
-      <div className="lock-gate-card">
-        <FtMark className="lock-gate-mark" />
-        <h1 id="lock-gate-title">FlowTracker está cerrado</h1>
-        <p>Ábrelo con Face ID, Touch ID o el código de este aparato.</p>
-        <button type="button" className="button-primary" autoFocus onClick={() => void open()}>Abrir</button>
-        {failed && <p className="form-error" role="alert">No se pudo verificar. Inténtalo de nuevo.</p>}
+    <div ref={gate} className={`lock-gate cerrojo ${salida.leaving ? "is-leaving" : ""}`.trim()} role="dialog" aria-modal="true" aria-labelledby="lock-gate-title" tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key === "Tab") { event.preventDefault(); gate.current?.querySelector("button")?.focus(); }
+        if (event.key === "Enter" && event.target === gate.current) void open();
+      }}>
+      <FtMark className="cerrojo-marca" aria-hidden="true" />
+      <div className="cerrojo-pie">
+        <div>
+          <h1 id="lock-gate-title">FlowTracker bloqueado</h1>
+          {failed
+            ? <p role="alert">No se pudo verificar</p>
+            : <p>Face ID, Touch ID o código del aparato</p>}
+        </div>
+        <button type="button" className="button-primary" aria-busy={asking} onClick={() => void open()}>{asking ? "Verificando" : "Desbloquear"}</button>
       </div>
     </div>
   );
@@ -48,14 +69,14 @@ export function LockSetting() {
   const toggle = async () => {
     setError(null);
     if (on) { disableLock(); setOn(false); return; }
-    try { await enableLock(); setOn(true); } catch { setError("No se creó la llave: se canceló o el aparato no la ofrece."); }
+    try { await enableLock(); setOn(true); } catch { setError("No se pudo activar"); }
   };
   return (
     <>
       <SettingRow icon={IconConfirmed} title="Abrir con Face ID"
         detail={supported === false
-          ? "Este navegador no ofrece llaves de acceso con Face ID o huella."
-          : "Pide Face ID, huella o el código del aparato al abrir la app y al volver tras 5 minutos. Cierra la pantalla; no cifra los datos guardados."}>
+          ? "No disponible en este navegador"
+          : "Al abrir la app y al volver después de 5 minutos. No cifra los datos."}>
         {supported !== false && <button type="button" className={on ? "button-secondary" : "button-primary"} onClick={() => void toggle()}>{on ? "Quitar" : "Activar"}</button>}
       </SettingRow>
       {error && <p className="form-error" role="alert">{error}</p>}

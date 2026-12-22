@@ -30,9 +30,9 @@ const signed = (minor: number, currency: string) => `${minor > 0 ? "+" : minor <
 
 /** Lo que la app calcula, hasta que se escribe algo: entonces, si cuadra o cuánto falta. */
 function lectura(minor: number | null | undefined, appMinor: number, currency: string): { note: string; tone?: "bad" | "diff" } {
-  if (minor === null) return { note: "No se entiende el monto", tone: "bad" };
-  if (minor === undefined) return { note: `La app calcula ${formatMoney(appMinor, currency)}` };
-  return minor === appMinor ? { note: "Cuadra con la app" } : { note: `Sin registrar: ${signed(minor - appMinor, currency)}`, tone: "diff" };
+  if (minor === null) return { note: "Monto no válido", tone: "bad" };
+  if (minor === undefined) return { note: `En la app: ${formatMoney(appMinor, currency)}` };
+  return minor === appMinor ? { note: "Sin diferencia" } : { note: `Sin registrar: ${signed(minor - appMinor, currency)}`, tone: "diff" };
 }
 
 /** Una fila: qué es y qué calcula la app a la izquierda, lo del banco a la derecha. */
@@ -110,8 +110,8 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (invalid) { setError("Revisa los montos: hay uno que no se entiende."); return; }
-    if (nothing) { setError("Escribe al menos un saldo o una deuda distinta de la que calcula la app."); return; }
+    if (invalid) { setError("Hay un monto no válido"); return; }
+    if (nothing) { setError("No hay cambios por guardar"); return; }
     const byCard = new Map<string, { id: string; debtMinorByCurrency: Record<string, number>; statementMinorByCurrency: Record<string, number> }>();
     for (const change of cardChanges) {
       const entry = byCard.get(change.row.id) ?? { id: change.row.id, debtMinorByCurrency: {}, statementMinorByCurrency: {} };
@@ -136,7 +136,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
     const count = accountChanges.length + byCard.size;
     reset();
     onClose();
-    onDone?.(count === 0 ? "Listo: los fijos atrasados quedaron omitidos." : count === 1 ? "Listo: la app sigue desde el saldo de hoy." : `Listo: ${count} cuentas y tarjetas siguen desde hoy.`);
+    onDone?.(count === 0 ? "Fijos atrasados omitidos" : count === 1 ? "Saldo guardado" : `${count} saldos guardados`);
   };
 
   const single = only ? (accounts[0]?.name ?? cards[0]?.name) : undefined;
@@ -145,7 +145,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
   return (
     <DetailSheet open={open} title={title} onClose={close}>
       <form className="panel-form retake" onSubmit={submit} noValidate>
-        <p className="detail-note">Escribe lo que muestra tu banco hoy, {dayMonthLabel(today)} Lo que ya cuadra, déjalo vacío.</p>
+        <p className="detail-note">Saldos de tu banco al {dayMonthLabel(today)}</p>
 
         {accounts.length > 0 && (
           <fieldset className="saldos-grupo">
@@ -184,15 +184,15 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
           <label className="retake-check">
             <input type="checkbox" checked={skipMissed} onChange={(e) => setSkipMissed(e.target.checked)} />
             <span>
-              Dar por cerrados {missedCount === 1 ? "1 fijo que quedó" : `${missedCount} fijos que quedaron`} sin confirmar
-              <small>{missed.slice(0, 3).map((due) => due.label).join(", ")}{missed.length > 3 ? "…" : ""}. Se omiten esas fechas, no se registran: el saldo de hoy ya los incluye.</small>
+              Omitir {missedCount === 1 ? "1 fijo" : `${missedCount} fijos`} sin confirmar
+              <small>{missed.slice(0, 3).map((due) => due.label).join(", ")}{missed.length > 3 ? "…" : ""}. No se registran como gasto.</small>
             </span>
           </label>
         )}
 
         <FieldError id={`${formId}-error`}>{error}</FieldError>
-        <button type="submit" className="button-primary">{only ? "Usar este saldo desde hoy" : "Guardar mis saldos"}</button>
-        <p className="detail-note saldos-pie">La diferencia no cuenta como gasto ni como ingreso, y lo que ya registraste se queda en su fecha. Puedes deshacerlo.</p>
+        <button type="submit" className="button-primary">{only ? "Guardar saldo" : "Guardar saldos"}</button>
+        <p className="detail-note saldos-pie">La diferencia no se registra como gasto ni ingreso.</p>
       </form>
       {cardCheckpoints.length > 0 && (
         <section className="account-detail-activity" aria-label="Puntos de partida de esta tarjeta">
