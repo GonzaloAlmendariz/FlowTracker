@@ -17,7 +17,7 @@ import { factOr, formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import { financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import type { ProfileDocument } from "../data/model";
-import { countsInCategory, type DisplayCategory, type DisplayTx } from "../state/display";
+import { countsInCategory, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
 import type { RouteId } from "../navigation";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { TransactionList } from "./TransactionList";
@@ -102,6 +102,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   const readDoc = useMemo(() => (shared ? spendDoc : householdAsSpending(spendDoc)), [spendDoc, shared]);
   const reading = useMemo(() => categoryReading(readDoc, monthKey, kind, BASE, today, scope), [readDoc, monthKey, kind, today, scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const houseMinor = kind === "expense" ? reading.rows.find((row) => row.id === HOUSE_SPEND_CATEGORY_ID)?.amountMinor ?? 0 : 0;
+  const ownMinor = reading.totalMinor - houseMinor;
   // Hasta el fin del ciclo mensual, no 30 días (2026-09-26).
   const startDayOfCycle = doc.preferences.startDayOfMonth ?? 1;
   const cycleEndDate = financialMonthRange(financialMonthKeyOf(today, startDayOfCycle), startDayOfCycle).endDate;
@@ -184,7 +185,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   const groupList = (
     <ul className="house-list plan-groups home-groups">
       {groupRows.map((group) => {
-        const color = colorVar(group.colorRole as never);
+        const color = group.id === HOUSE_GROUP_ID && !shared ? HOUSE_SPEND_COLOR : colorVar(group.colorRole as never);
         const over = group.assignedMinor > 0 && group.spentMinor > group.assignedMinor;
         const names = group.rows.slice(0, 3).map((row) => nameOf(row.id)).join(" · ");
         return (
@@ -225,9 +226,19 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
         </div>}
         <div className="home-task-main">
           <Block label={title} value={String(factOr(reading.totalMinor !== 0, formatMoney(reading.totalMinor, BASE)))} reference={reading.totalMinor !== 0 || reading.comparable ? cycleReference(reading) : { missing: kind === "income" ? "aún no entra nada en este ciclo" : "aún no hay gasto en este ciclo" }} onOpen={() => setCycleOpen(true)}>
-            {reading.pendingMinor > 0 && <span className="ref-line tone-neutral">{formatMoney(reading.pendingMinor, BASE)} {kind === "income" ? "por entrar" : "por pagar"} de lo que se repite</span>}
-            {houseMinor > 0 && <span className="ref-line tone-neutral">Incluye {formatMoney(houseMinor, BASE)} para la casa</span>}
-            {kind === "expense" && !scope && assignedTotal > 0 && <span className="ref-line tone-neutral">{formatMoney(assignedTotal, BASE)} asignados a tus grupos en Plan</span>}
+            {/* Cuánto fue tuyo y cuánto de la casa: dos tramos de la misma cifra. */}
+            {houseMinor > 0 && ownMinor >= 0 && (
+              <span className="cycle-share" aria-hidden="true">
+                {ownMinor > 0 && <i style={{ flexGrow: ownMinor, background: "var(--color-data-food)" }} />}
+                <i style={{ flexGrow: houseMinor, background: HOUSE_SPEND_COLOR }} />
+              </span>
+            )}
+            <span className="cycle-facts">
+              {houseMinor > 0 && <span className="cycle-fact"><i style={{ background: "var(--color-data-food)" }} aria-hidden="true" /><span>Lo tuyo</span> <b>{formatMoney(ownMinor, BASE)}</b></span>}
+              {houseMinor > 0 && <span className="cycle-fact"><i style={{ background: HOUSE_SPEND_COLOR }} aria-hidden="true" /><span>Para la casa</span> <b>{formatMoney(houseMinor, BASE)}</b></span>}
+              {reading.pendingMinor > 0 && <span className="cycle-fact is-plain"><span>{kind === "income" ? "Por entrar" : "Por pagar"} de lo que se repite</span> <b>{formatMoney(reading.pendingMinor, BASE)}</b></span>}
+              {kind === "expense" && !scope && assignedTotal > 0 && <span className="cycle-fact is-plain"><span>Asignado en Plan</span> <b>{formatMoney(assignedTotal, BASE)}</b></span>}
+            </span>
           </Block>
           <DomainPanel className="home-task-categories">
             <PanelHeading title={kind === "income" ? "Por fuente" : "Por grupo"}>

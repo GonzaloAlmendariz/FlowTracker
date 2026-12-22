@@ -3,7 +3,7 @@
  * No comprueba montos escritos a mano: comprueba lo que siempre tiene que
  * cumplirse, sea cual sea el libro. */
 import { expect, it } from "vitest";
-import { cardCloseOf, cardDebt, cardDebtBreakdown, cardLastClose, creditCostReading, currentStatementBalance, futureInstallmentBalance, knownCashForecast, nextStatementAccruing, overdueStatement, statementGap, statementMinimum, statementTotalAt } from "../selectors";
+import { cardCloseOf, cardDebt, cardDebtBreakdown, cardLastClose, creditCostReading, currentStatementBalance, futureInstallmentBalance, knownCashForecast, nextStatementAccruing, overdueStatement, statementGap, statementMinimum, statementMinimumParts, statementTotalAt } from "../selectors";
 import { cardViews } from "../../state/views";
 import { FlowStore } from "../../state/store";
 import { MemoryAdapter } from "../repository";
@@ -65,6 +65,11 @@ it("la tarjeta cuadra en 80 libros al azar, cinco fechas cada uno", () => {
       // Lo vencido es parte de lo cerrado; el mínimo también.
       expect(overdueStatement(doc, "v", today)?.amountMinor ?? 0).toBeLessThanOrEqual(current);
       const minimum = statementMinimum(doc, "v", today);
+      const minimumParts = statementMinimumParts(doc, "v", today);
+      if (minimumParts) {
+        expect(Math.min(...Object.values(minimumParts))).toBeGreaterThanOrEqual(0);
+        expect(Object.values(minimumParts).reduce((sum: number, part: number) => sum + part, 0)).toBe(minimum!.minimumMinor);
+      }
       if (minimum) {
         expect(Number.isInteger(minimum.minimumMinor)).toBe(true);
         expect(minimum.leftMinor).toBeGreaterThanOrEqual(0);

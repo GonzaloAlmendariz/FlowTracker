@@ -855,7 +855,7 @@ export const previewPrepaidPlans = (doc: ProfileDocument, cardId: string, lane: 
 /** Lo pagado DESPUÉS de un cierre: es lo que el banco cuenta para ese estado.
  *  Cuenta los pagos reales aunque un punto de partida posterior ya los resuma:
  *  ajustar la deuda no deshace haber pagado el mínimo. */
-const paidSinceClose = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today: string): Minor =>
+export const paidSinceClose = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today: string): Minor =>
   liveMovements(doc).reduce((sum, m) => m.kind === "transfer" && legIs(m.to, "card", card.id, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, closeISO) > 0 && compareISO(m.date, today) <= 0
     ? sum + (m.amountToMinor ?? m.amountMinor) : sum, 0);
 
@@ -911,9 +911,17 @@ const quotasBilledBy = (doc: ProfileDocument, card: CreditCard, lane: string, cl
 const countedSince = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, today: string): Minor =>
   paymentsToCard(doc, card, lane, today).filter((payment) => compareISO(payment.date, closeISO) > 0).reduce((sum, payment) => sum + payment.minor, 0);
 
-const estimateMinimumAt = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, monthsBack = 24): Minor => {
+/** De qué se compone un mínimo estimado. Las partes suman el mínimo exacto. */
+export interface MinimumParts { capitalMinor: Minor; quotasMinor: Minor; arrearsMinor: Minor; interestMinor: Minor }
+const NO_MINIMUM: MinimumParts = { capitalMinor: 0, quotasMinor: 0, arrearsMinor: 0, interestMinor: 0 };
+const minimumPartsTotal = (parts: MinimumParts): Minor => parts.capitalMinor + parts.quotasMinor + parts.arrearsMinor + parts.interestMinor;
+
+const estimateMinimumAt = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, monthsBack = 24): Minor =>
+  minimumPartsTotal(estimateMinimumPartsAt(doc, card, lane, closeISO, monthsBack));
+
+const estimateMinimumPartsAt = (doc: ProfileDocument, card: CreditCard, lane: string, closeISO: string, monthsBack = 24): MinimumParts => {
   const totalMinor = statementBalanceAt(doc, card, lane, closeISO);
-  if (totalMinor <= 0) return 0;
+  if (totalMinor <= 0) return NO_MINIMUM;
   const previousClose = cardLastClose(card, addDays(closeISO, -1));
   const quotas = Math.min(totalMinor, quotasBilledBy(doc, card, lane, closeISO));
   const counted = countedSince(doc, card, lane, previousClose, closeISO);
@@ -926,7 +934,18 @@ const estimateMinimumAt = (doc: ProfileDocument, card: CreditCard, lane: string,
   const arrears = Math.min(carried, Math.max(0, previousMinimum - paidSinceClose(doc, card, lane, previousClose, closeISO)));
   const interest = card.annualRatePercent && !cardStatementOf(card, closeISO) ? Math.round(carried * monthlyRateFromAnnual(card.annualRatePercent)) : 0;
   const loose = totalMinor - quotas - arrears;
-  return Math.min(totalMinor, minimumCapital(loose, lane, card.minimumPaymentDivisor) + quotas + arrears + interest);
+  const capital = minimumCapital(loose, lane, card.minimumPaymentDivisor);
+  /* Nunca se exige más que el estado: lo que no cabe se recorta del interés,
+     porque capital, cuotas y atraso ya son pedazos de esa misma deuda. */
+  return { capitalMinor: capital, quotasMinor: quotas, arrearsMinor: arrears, interestMinor: Math.min(interest, totalMinor - capital - quotas - arrears) };
+};
+
+/** Las partes del mínimo del estado cerrado, sólo cuando la app lo estima: con
+ *  el dato del banco o un porcentaje declarado no hay composición que mostrar. */
+export const statementMinimumParts = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): MinimumParts | null => {
+  const card = cardById(doc, cardId);
+  if (!card || statementMinimum(doc, cardId, today, currency)?.source !== "estimado") return null;
+  return estimateMinimumPartsAt(doc, card, currency ?? card.currency, cardLastClose(card, today));
 };
 
 /** El pago mínimo del estado ya cerrado y lo que falta de él. `null` cuando no

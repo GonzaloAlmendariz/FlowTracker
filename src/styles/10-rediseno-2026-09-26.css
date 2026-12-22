@@ -258,8 +258,6 @@
 .plan-month-head span:first-child { justify-content: flex-start; }
 .plan-month-head i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .plan-month-row { row-gap: 6px; }
-.plan-month-bar { grid-column: 1 / 5; display: flex; gap: 2px; height: 6px; border-radius: var(--radius-round); overflow: hidden; background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
-.plan-month-bar i { height: 100%; border-radius: 2px; }
 .plan-month-row strong:not(.is-low):not(.is-neg) { color: color-mix(in srgb, var(--color-data-income) 75%, var(--color-ink-primary)); }
 .plan-month-head span { white-space: nowrap; }
 

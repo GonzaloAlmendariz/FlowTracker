@@ -6,7 +6,8 @@ vi.mock("../TaskPrimitives", async (original) => ({ ...(await original<typeof im
 import { renderToStaticMarkup } from "react-dom/server";
 import { DesdeAtajos } from "../DesdeAtajos";
 import { PorResolver } from "../PorResolver";
-import { AtajosSettings } from "../../account/AtajosSettings";
+import { AtajosSettings, cuandoLlego } from "../../account/AtajosSettings";
+import { AccionesDelEnlace } from "../../account/EnlaceDelIphone";
 import { EnlaceDeAtajosVivo } from "../../account/EnlaceDeAtajosVivo";
 import { enlacePorRevisar, enlaceRevisado, pedirRevisarEnlace } from "../../account/enlaceVivo";
 import type { Category } from "../../data/model";
@@ -24,7 +25,8 @@ const doc = emptyDoc({
 });
 const categories = [
   { id: "comida", name: "Comida", emoji: "🍔", color: "olive", icon: () => null, isIncome: false },
-  { id: "taxi", name: "Taxi", emoji: "🚕", color: "olive", icon: () => null, isIncome: false }
+  { id: "taxi", name: "Taxi", emoji: "🚕", color: "olive", icon: () => null, isIncome: false },
+  { id: "super", name: "Supermercado", emoji: "🛒", color: "olive", icon: () => null, isIncome: false }
 ] as unknown as DisplayCategory[];
 const llegada = new Date(2026, 11, 20, 9, 41).getTime();
 /* «hoy» para estas pruebas es el día en que llegaron los gastos de ejemplo. */
@@ -43,17 +45,17 @@ describe("Llegó del iPhone", () => {
   it("muestra el comercio, el monto, la tarjeta de Wallet y lo propuesto", () => {
     const html = pintar([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })]);
     expect(html).toMatch(/Llegó del iPhone <span class="por-resolver-count"[^>]*>1<\/span>/);
-    // El monto se corrige al abrir la fila con «Cambiar».
-    // Abierta, con un botón de solo icono, con nombre y globo de ayuda (guía, sección 2).
-    expect(abiertas([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toMatch(/<button type="button" class="icon-button desde-atajos-lapiz" aria-label="Cambiar el monto de Tambo Larco" title="Cambiar el monto">/);
-    expect(html).not.toContain("desde-atajos-lapiz");
-    // Corta: con qué se pagó y la categoría en una línea, y Anotar como acción principal.
-    expect(html).toContain("<small>Visa BCP, Comida</small>");
-    expect(html).toMatch(/<button type="button" class="button-primary">.*Anotar<\/button>/);
-    expect(html).toContain('aria-expanded="false">Cambiar</button>');
+    // El monto se corrige al abrir la fila, en su propio renglón.
+    expect(abiertas([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toContain('aria-label="Monto de Tambo Larco"');
+    expect(html).not.toContain("<input");
+    // Cerrada: la categoría en una línea y con qué se pagó en otra; la fila entera la abre.
+    expect(html).toContain("<small>Comida</small><small>Visa BCP, 09:41</small>");
+    expect(html).toMatch(/<button type="button" class="llego-abrir" aria-expanded="false"/);
+    // «Anotar» va al lado de ese botón, nunca adentro (guía, sección 3).
+    expect(html.slice(html.indexOf('class="llego-abrir"'), html.indexOf("Anotar</button>"))).toContain("</button>");
     expect(html).not.toContain("<span>Pagado con</span>");
     // Abierta, los campos y de dónde llegó.
-    expect(abiertas([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toContain("Apple Pay, 09:41");
+    expect(abiertas([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toContain("Apple Pay, hoy 09:41.");
     // Sin punto medio en títulos y rótulos, y con comillas rectas (guía, secciones 5 y 8).
     expect(html).not.toMatch(/ · |«|»/);
     expect(html).toContain("Tambo Larco");
@@ -61,7 +63,9 @@ describe("Llegó del iPhone", () => {
     // La regla puso Comida: su emoji encabeza la fila.
     expect(html).toContain("🍔");
     expect(html).toContain("Anotar</button>");
-    expect(html).toContain("Descartar</button>");
+    // Descartar no compite en la lista: aparece al abrir la fila.
+    expect(html).not.toContain("Descartar</button>");
+    expect(abiertas([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toContain("Descartar</button>");
     // La regla ya dice Comida: no hace falta ofrecer «Siempre…».
     expect(html).not.toContain("siempre Comida");
   });
@@ -78,9 +82,9 @@ describe("Llegó del iPhone", () => {
   it("limpia el nombre que manda Wallet y reconoce un fijo de Plan", () => {
     const conFijo = emptyDoc({ ...doc, recurringRules: [{ id: "nf", label: "Netflix", type: "expense", amountMinor: 4_490, cadence: "monthly", dueDay: 18, startDate: "2026-01-01", categoryId: "taxi", updatedAt: T0 } as never] });
     // Corta, lo dice en una línea; abierta, con su interruptor.
-    expect(pintar([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo)).toContain("Cuenta como tu fijo &quot;Netflix&quot;.");
+    expect(pintar([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo)).toContain("<small>Taxi, tu fijo</small>");
     const html = abiertas([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo);
-    expect(html).toContain("<strong>Netflix</strong>");
+    expect(html).toContain("<strong>Netflix<");
     expect(html).toContain("Es mi fijo &quot;Netflix&quot;, venció el 18 dic.");
     // El interruptor de la app, encendido; nunca una casilla del navegador.
     expect(html).toMatch(/class="toggle on"[^>]*role="switch" aria-checked="true"/);
@@ -90,8 +94,9 @@ describe("Llegó del iPhone", () => {
   it("avisa cuando la categoría es sólo la sugerencia de la base de comercios", () => {
     const conMercado = emptyDoc({ ...doc, categories: [...doc.categories, cat("super", "Supermercado", "🛒")] });
     const html = pintar([captura({ comercio: "PLAZA VEA SAN ISIDRO", tarjeta: "Visa BCP" })], conMercado);
-    expect(html).toContain("<strong>Plaza Vea</strong>");
-    expect(html).toContain("Categoría sugerida por el tipo de comercio");
+    expect(html).toContain("<strong>Plaza Vea<");
+    expect(html).toContain("<small>Supermercado, sugerida</small>");
+    expect(abiertas([captura({ comercio: "PLAZA VEA SAN ISIDRO", tarjeta: "Visa BCP" })], conMercado)).toContain("Categoría sugerida por el tipo de comercio");
   });
 
   it("usa sólo piezas de la app: interruptores y botones del kit, sin casillas ni botones con forma de enlace", () => {
@@ -116,6 +121,8 @@ describe("Llegó del iPhone", () => {
     const conGasto = { ...doc, movements: [expense({ amountMinor: 1250, date: "2026-12-20", accountId: "bcp", note: "Tambo Larco", categoryId: "comida" })] };
     const html = pintar([captura({ comercio: "Tambo Larco" }), captura({ id: "c2", monto: "7", comercio: "Tambo Larco" })], conGasto);
     expect(html).toContain("Ya hay un gasto igual");
+    // El aviso trae sus dos salidas; la fila repetida no lleva el «Anotar» de siempre.
+    expect(html).toContain("Es otro, anotar</button>");
     expect(html).not.toContain("Anotar todos");
     // Una sola vez el punto, aunque la fecha ya termine en punto.
     expect(html).not.toMatch(/\.\. Si es el mismo/);
@@ -125,17 +132,21 @@ describe("Llegó del iPhone", () => {
 
   it("anotar todos va al pie como botón del kit, no como texto en la cabecera", () => {
     const html = pintar([captura({ id: "x", comercio: "Tambo Larco", tarjeta: "BCP Visa" }), captura({ id: "y", comercio: "Tambo Miraflores", tarjeta: "BCP Visa", monto: "8" })]);
-    expect(html).toMatch(/<button type="button" class="button-secondary desde-atajos-todos"[^>]*>Anotar todos<\/button>/);
+    // Es la única acción principal mientras no haya una fila abierta (guía, sección 2).
+    expect(html).toMatch(/<button type="button" class="button-primary"[^>]*>Anotar todos<\/button>/);
+    expect(html.match(/class="button-primary"/g)).toHaveLength(1);
     expect(html.slice(0, html.indexOf("</header>"))).not.toContain("Anotar todos");
     // Abiertas: Pagado con, Categoría y Cuotas en filas con su nombre, no dos menús apretados.
-    expect(abiertas([captura({ id: "x", comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toContain('<div class="desde-atajos-campo"><span>Pagado con</span>');
+    expect(abiertas([captura({ id: "x", comercio: "Tambo Larco", tarjeta: "BCP Visa" })])).toContain('<div class="llego-campo"><span>Pagado con</span>');
   });
 
-  it("sin categoría, la fila se abre sola y lleva el icono neutro de la app", () => {
+  it("sin categoría, ofrece las más probables a un toque y lleva el icono neutro de la app", () => {
     const html = pintar([captura({ medio: "Yape", comercio: "Rosa Quispe M." })], { ...doc, categoryRules: [] });
-    expect(html).toContain("<span>Categoría</span>");
+    expect(html).toContain("<small>Falta la categoría</small>");
+    expect(html).toMatch(/role="group" aria-label="Categoría de [^"]+"><button type="button" class="chip">.*Comida.*Taxi.*>Otra<\/button>/);
+    expect(html).not.toContain("Anotar</button>");
     expect(html).not.toContain('aria-hidden="true">•</span>');
-    expect(html).toMatch(/<span class="revisar-emoji" aria-hidden="true"><svg/);
+    expect(html).toMatch(/<span class="llego-icono is-vacio" aria-hidden="true"><svg/);
   });
 
   it("con dos o más completos ofrece anotarlos de un toque", () => {
@@ -165,13 +176,13 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     // El enlace largo no se muestra: sólo si el teléfono no deja copiarlo solo.
     expect(html).not.toContain("https://flowtracker.example/api/sync/v1/capture/fta_prueba");
     expect(html).toContain("En tu pantalla de inicio");
-    expect(html).toContain("<dt>Estado</dt><dd>Activo, sin gastos todavía</dd>");
+    expect(html).toContain('role="status">Sin gastos aún</span>');
     // Sin enlaces de iCloud configurados, lo dice en palabras simples y sin mandar a la Mac.
     // Sin enlaces de iCloud, lo que sí se puede hacer hoy, sin prometer nada.
     expect(html).toContain("Pide el atajo a quien configura tu FlowTracker.");
     expect(html).not.toMatch(/pronto/i);
     // Lo técnico queda plegado en «Más opciones».
-    expect(html).toMatch(/<details class="personal-sync-advanced atajos-guia"><summary>.*Más opciones<\/summary>/);
+    expect(html).toMatch(/<details class="atajos-pliegue"><summary>Más opciones/);
     // Las piezas de Ajustes › Cuenta: ni pasos con marcas ni botones con forma de enlace.
     expect(html).not.toMatch(/text-button|type="checkbox"|<ol/);
   });
@@ -184,7 +195,7 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     expect(principal).toContain("Agregar &quot;Gasto rápido&quot;");
     expect(principal).not.toContain("Comprobante");
     expect(principal).not.toContain("Automatización");
-    expect(html).toMatch(/<summary>.*Más formas de anotar<\/summary><div><div class="setting-row">.*Comprobante de Yape o Plin/);
+    expect(html).toMatch(/<summary>Más formas de anotar.*?<\/summary><div><div class="setting-row">.*Comprobante de Yape o Plin/);
     // Sin párrafos seguidos: ninguna nota larga en el camino principal.
     expect(principal).not.toContain('class="account-note"');
   });
@@ -202,21 +213,41 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
 
   it("el total del mes empieza apagado y dice quién más puede verlo", () => {
     const apagado = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null, total: false }, clave: "fta_prueba" });
-    expect(apagado).toContain("Total del mes en el aviso");
+    expect(apagado).toContain("Total del mes</strong>");
+    // El ejemplo muestra lo que cambia: con el total apagado no lo dice.
+    expect(apagado).not.toContain("Este mes llevas");
     expect(apagado).toContain('role="switch" aria-checked="false"');
     expect(apagado).toContain("Cualquiera que tenga tu enlace también podrá ver ese total.");
     // Fuera del camino principal.
     expect(apagado.indexOf("Total del mes")).toBeGreaterThan(apagado.indexOf("Más opciones"));
     const encendido = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null, total: true }, clave: "fta_prueba" });
     expect(encendido).toContain('role="switch" aria-checked="true"');
+    expect(encendido).toContain("Este mes llevas S/\u00a0640.00.");
   });
 
   it("en otro aparato no muestra el enlace y explica cómo conseguir uno", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada } });
     expect(html).not.toContain("fta_");
     expect(html).toContain("Se copia solo en el aparato donde lo activaste");
-    expect(html).toContain("<dt>Estado</dt><dd>Funcionando</dd>");
+    expect(html).toContain('role="status">Funcionando</span>');
     expect(html).toContain("<dt>Último gasto</dt>");
+  });
+
+  it("ya funcionando, arriba queda el último gasto y configurar se pliega", () => {
+    const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada }, clave: "fta_prueba" });
+    const principal = html.slice(0, html.indexOf("<details"));
+    expect(principal).toContain("<dt>Último gasto</dt>");
+    expect(principal).not.toContain("setting-row");
+    // Un solo aviso de estado y ningún botón principal compitiendo.
+    expect(html).not.toContain("button-primary");
+    expect(html).toContain("<summary>Configurar otro iPhone");
+  });
+
+  it("cuándo llegó se dice como se diría: hoy, ayer o la fecha", () => {
+    const ahora = new Date(2026, 11, 22, 18, 0).getTime();
+    expect(cuandoLlego(new Date(2026, 11, 22, 10, 41).getTime(), ahora)).toMatch(/^Hoy, 10:41/);
+    expect(cuandoLlego(new Date(2026, 11, 21, 23, 5).getTime(), ahora)).toMatch(/^Ayer, 11:05/);
+    expect(cuandoLlego(new Date(2026, 11, 3, 9, 0).getTime(), ahora)).toMatch(/^3 de diciembre, 9:00/);
   });
 
   it("sin conexión lo dice y ofrece intentar de nuevo, en vez de dejar Activar apagado", () => {
@@ -247,16 +278,28 @@ describe("tras cambiar la contraseña o cerrar las otras sesiones", () => {
 
   it("Ajustes pregunta qué hacer con el enlace, y los botones salen una sola vez", () => conRevision("clave", () => {
     const html = renderToStaticMarkup(<AtajosSettings inicial={activo} />);
-    expect(html).toContain("<strong>Tu enlace sigue activo</strong>");
-    expect(html).toContain("Cambiaste tu contraseña, pero el enlace de los atajos funciona aparte.");
+    expect(html).toContain("Tu enlace sigue activo</strong>");
+    expect(html).toContain("Cambiaste tu contraseña, pero este enlace funciona aparte.");
     expect(html).toContain("Dejarlo como está</button>");
-    for (const boton of ["Crear un enlace nuevo</button>", "Apagar</button>"]) expect(veces(html, boton)).toBe(1);
+    for (const boton of ["Crear un enlace nuevo</strong>", "Apagar los atajos</strong>"]) expect(veces(html, boton)).toBe(1);
     expect(html).not.toMatch(/type="checkbox"|text-button|button-danger/);
     enlaceRevisado();
     const despues = renderToStaticMarkup(<AtajosSettings inicial={activo} />);
     expect(despues).not.toContain("Tu enlace sigue activo");
-    expect(veces(despues, "Apagar</button>")).toBe(1);
+    expect(veces(despues, "Apagar los atajos</strong>")).toBe(1);
   }));
+
+  it("al confirmar dice qué pasa, con Cancelar y un solo botón principal", () => {
+    const nada = async () => {};
+    for (const [accion, pregunta, boton] of [["nuevo", "¿Crear un enlace nuevo?", "Crear enlace"], ["apagar", "¿Apagar los atajos?", "Apagar"]] as const) {
+      const html = renderToStaticMarkup(<AccionesDelEnlace inicial={accion} ocupado={false} onNuevo={nada} onApagar={nada} />);
+      expect(html).toContain(pregunta);
+      expect(html).toContain(`>${boton}</button>`);
+      expect(html).toContain("Cancelar</button>");
+      expect(veces(html, "button-primary")).toBe(1);
+      expect(html).not.toContain("enlace-accion\"");
+    }
+  });
 
   it("con los atajos apagados no pregunta nada", () => conRevision("clave", () => {
     expect(renderToStaticMarkup(<AtajosSettings inicial={{ estado: { active: false } }} />)).not.toContain("sigue activo");
@@ -265,7 +308,7 @@ describe("tras cambiar la contraseña o cerrar las otras sesiones", () => {
 
   it("Inicio también lo dice, con el motivo", () => conRevision("sesiones", () => {
     const html = renderToStaticMarkup(<EnlaceDeAtajosVivo inicial onRevisar={() => {}} />);
-    expect(html).toContain("<strong>El enlace de tus atajos sigue activo</strong> Cerraste las otras sesiones,");
+    expect(html).toContain("<strong>Tus atajos siguen activos</strong> Cerraste las otras sesiones,");
     expect(html).toContain("Dejarlo así</button>");
     expect(html).toContain("Revisar</button>");
   }));

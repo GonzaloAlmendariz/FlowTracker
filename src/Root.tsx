@@ -13,6 +13,7 @@ import { AccountGate } from "./account/AccountGate";
 import { InvitationPrompt } from "./account/InvitationPrompt";
 import { canjearInvitacion, responderRecibida } from "./account/invitationFlow";
 import { dejarParaLuego, invitacionPorPreguntar, invitacionesParaLuego } from "./account/received";
+import { Apertura } from "./components/Apertura";
 import { useSalida } from "./lib/salida";
 import { CasaSoloAqui } from "./account/localWipe";
 import { RESET_EVENT, publishAviso, clearInvitationToken, mensajeParaLaPersona, previewInvitation, takeInvitationToken, takeResetToken, type VistaInvitacion } from "./account/session";
@@ -151,7 +152,7 @@ export function Root() {
      haya fallado: la sesión es local y el producto funciona sin red. */
   return (
     <>
-      <Suspense fallback={null}><App /></Suspense>
+      <Suspense fallback={<Apertura />}><App /></Suspense>
       {salidaPregunta.shown && <InvitationPrompt vista={salidaPregunta.shown.vista} onAnswer={responder} leaving={salidaPregunta.leaving} />}
     </>
   );

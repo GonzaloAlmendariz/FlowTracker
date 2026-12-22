@@ -1,0 +1,86 @@
+/* Ajustes › Cuenta › Anotar desde el iPhone (ADR-0012, PR 57).
+ *
+ * Una cabecera con el estado y grupos de filas sobre el fondo hundido de la
+ * app. Todo cuelga de `.atajos-settings`; sólo lo propio de esta parte. */
+.atajos-settings { gap: var(--space-3); margin-block: var(--space-6); }
+
+.atajos-cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.atajos-cabecera h3 { flex: 1 1 auto; font-size: var(--text-section); }
+.atajos-estado {
+  --tono: var(--color-ink-muted);
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--space-6); padding-inline: var(--space-3);
+  border-radius: var(--radius-round); background: color-mix(in srgb, var(--tono) 12%, transparent);
+  color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-display); white-space: nowrap;
+}
+.atajos-estado::before { content: ""; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-round); background: var(--tono); }
+.atajos-estado.es-bien { --tono: var(--color-status-success); }
+.atajos-estado.es-pendiente { --tono: var(--color-status-warning); }
+
+/* El grupo: un nivel dentro de la tarjeta de Cuenta, con radio menor. */
+.atajos-grupo { overflow: hidden; border-radius: var(--radius-control); background: var(--color-surface-sunken); }
+.atajos-grupo > * + *, .atajos-pliegue > div > * + .setting-row { border-top: 1px solid var(--color-line-subtle); }
+:root .atajos-settings .setting-row { grid-template-columns: var(--space-7) minmax(0, 1fr) auto; min-height: 0; padding: var(--space-3) var(--space-4); border-bottom: 0; }
+:root .atajos-settings .setting-row > :is(.button-primary, .button-secondary) { grid-column: 3; justify-self: end; }
+.atajos-settings a.button-secondary { display: inline-flex; align-items: center; text-decoration: none; }
+/* "Copiar" y "Copiado" miden lo mismo: el botón no salta al tocarlo. */
+.atajos-copiar { min-width: 6.5em; justify-content: center; }
+.atajos-enlace { display: block; width: calc(100% - 2 * var(--space-4)); margin: 0 var(--space-4) var(--space-3); min-height: var(--kit-touch-target); padding: 0 var(--space-3); border: 1px solid var(--color-line-strong); border-radius: var(--space-2); background: var(--color-surface-raised); font-size: var(--text-note); color: var(--color-ink-primary); }
+
+/* Lo que se toca dentro del iPhone, en orden. Es texto, sin caja: no se aprieta. */
+:root .atajos-settings .setting-row > .atajos-ruta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1); }
+:root .atajos-settings .atajos-ruta > span { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-ink-primary); font-weight: 600; }
+.atajos-ruta svg { width: var(--space-3); height: var(--space-3); color: var(--color-ink-muted); }
+
+/* El aviso de ejemplo. */
+.atajos-ejemplo { margin: 0; padding: 0 var(--space-4) var(--space-4); }
+.atajos-ejemplo figcaption { margin-bottom: var(--space-2); color: var(--color-ink-muted); font-size: var(--text-foot); }
+.atajos-ejemplo > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); max-width: 380px; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-raised); box-shadow: 0 0 0 1px var(--color-line-subtle); }
+.atajos-ejemplo-marca { display: grid; place-items: center; width: var(--space-7); height: var(--space-7); border-radius: var(--space-2); background: var(--color-ink-primary); color: var(--color-surface-canvas); }
+.atajos-ejemplo-marca .ft-mark { width: var(--space-5); height: var(--space-5); color: inherit; }
+.atajos-ejemplo p { display: grid; gap: 2px; margin: 0; color: var(--color-ink-primary); font-size: var(--text-note); line-height: 1.35; font-variant-numeric: tabular-nums; }
+
+/* Apagado: el ejemplo y, al lado o debajo, qué hace y el único botón. */
+.atajos-invitacion { display: grid; align-items: start; }
+.atajos-invitacion > .atajos-ejemplo { padding-block: var(--space-4); }
+.atajos-grupo.atajos-invitacion > * + * { border-top: 0; }
+.atajos-invitacion > div { display: grid; gap: var(--space-4); padding: 0 var(--space-4) var(--space-4); }
+.atajos-invitacion > div > p { display: grid; gap: var(--space-1); margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.45; }
+.atajos-invitacion > div > p strong { color: var(--color-ink-primary); font-size: var(--text-body); }
+.atajos-invitacion .button-primary { justify-content: center; }
+
+/* Ya funciona: lo último que llegó y lo que espera. */
+.atajos-datos { margin: 0; }
+.atajos-datos > div, .atajos-pendientes { display: flex; align-items: center; gap: var(--space-3); min-height: var(--space-8); padding: var(--space-2) var(--space-4); color: var(--color-ink-primary); font-size: var(--text-note); text-decoration: none; }
+.atajos-datos dt, .atajos-pendientes > span { flex: 1; color: var(--color-ink-muted); }
+.atajos-datos dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.atajos-pendientes svg { width: var(--kit-icon-sm); height: var(--kit-icon-sm); color: var(--color-ink-muted); }
+
+.atajos-pliegue summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--space-8); padding: var(--space-2) var(--space-4); color: var(--color-ink-primary); font-size: var(--text-note); font-weight: 600; list-style: none; cursor: pointer; }
+.atajos-pliegue summary::-webkit-details-marker { display: none; }
+.atajos-pliegue summary svg { width: var(--kit-icon-sm); height: var(--kit-icon-sm); color: var(--color-ink-muted); transition: transform var(--motion-fast) var(--ease-out); }
+.atajos-pliegue[open] > summary svg { transform: rotate(180deg); }
+.atajos-pliegue summary:focus-visible, .atajos-pendientes:focus-visible { outline-offset: -3px; }
+@media (hover: hover) { :is(.atajos-pliegue summary, .atajos-pendientes):hover { background: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); } }
+/* Las acciones del enlace (29-enlace-iphone) toman la sangría del grupo. */
+.atajos-pliegue > div > .setting-row ~ :is(.enlace-acciones, .enlace-confirmar) { border-top: 1px solid var(--color-line-subtle); }
+.atajos-pliegue .enlace-accion { min-height: 0; padding: var(--space-3) var(--space-4); border-radius: 0; }
+.atajos-pliegue .enlace-confirmar { padding: var(--space-4); }
+
+@media (pointer: coarse) { .atajos-datos > div, .atajos-pendientes, .atajos-pliegue summary { min-height: var(--kit-touch-target); } }
+@media (min-width: 761px) {
+  /* Debajo de "Total del mes", alineado con el texto de su fila. */
+  .atajos-pliegue .atajos-ejemplo { padding-left: calc(2 * var(--space-4) + var(--space-7)); }
+  .atajos-invitacion { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .atajos-invitacion > div { padding: var(--space-4); }
+  .atajos-invitacion .button-primary { justify-self: start; }
+}
+/* Los botones de texto largo bajan debajo de su fila; los de una palabra se
+   quedan al costado. */
+@media (max-width: 760px) {
+  :root .atajos-settings .setting-row > .atajos-comando { grid-column: 2 / -1; justify-self: start; }
+}
+@media (max-width: 360px) {
+  :root .atajos-settings .setting-row > .atajos-copiar { grid-column: 2 / -1; justify-self: start; }
+  .atajos-settings .setting-row > div { overflow-wrap: anywhere; }
+}
+@media (prefers-reduced-motion: reduce) { .atajos-pliegue summary svg { transition: none; } }
