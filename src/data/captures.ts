@@ -4,7 +4,7 @@
  * como lo dio Wallet o la persona, y si lo sabe, el comercio, la tarjeta, el
  * medio (Yape, Plin) y la categoría. Aquí se decide, sin tocar nada, con qué
  * cuenta o tarjeta y en qué categoría se anotaría; la persona lo confirma con
- * un toque en Inicio › Por revisar o lo descarta.
+ * un toque en Movimientos › Por anotar o lo descarta.
  *
  * Nada se anota solo. El disparador de Wallet a veces llega tarde o se
  * dispara con un pago rechazado: por eso el gasto entra al libro sólo cuando
@@ -519,8 +519,8 @@ export function posibleRepetido(
  *  cuánto va gastado en el periodo que corre, por moneda, con la misma cifra
  *  que Inicio: lo devengado (`totals(...).expenseAccrualMinor`) leído con lo
  *  que pusiste para la casa como gasto tuyo (`householdAsSpending`, del PR de
- *  Inicio, #42), y las fechas del periodo. El
- *  servidor le suma lo que espera en el buzón. Sólo cuenta si la persona
+ *  Inicio, #42), y las fechas del periodo. Lo
+ *  que espera en el buzón no entra hasta confirmarse. Sólo cuenta si la persona
  *  encendió el total; apagado, el servidor no lo guarda. */
 export interface ResumenDelMes {
   desde: string;
@@ -528,16 +528,10 @@ export interface ResumenDelMes {
   diaDeInicio: number;
   base: string;
   gastado: Record<string, number>;
-  /** Los gastos del buzón que este libro ya tiene en el periodo (por el id de
-   *  la captura). Si el buzón todavía no se limpió de alguno, el servidor no
-   *  lo suma dos veces. */
-  incluidos?: string[];
   zona?: string;
 }
 
 const MONEDAS_DEL_TOTAL = new Set(["PEN", "USD", "EUR"]);
-/** Lo que el buzón guarda como mucho (CAPTURE_MAX_PENDING en el Worker). */
-const TOPE_DE_INCLUIDOS = 300;
 
 export function resumenDelMes(doc: ProfileDocument, base: string, hoy = todayISO(), zona?: string): ResumenDelMes {
   const diaDeInicio = doc.preferences.startDayOfMonth ?? 1;
@@ -546,19 +540,12 @@ export function resumenDelMes(doc: ProfileDocument, base: string, hoy = todayISO
   for (const [moneda, minor] of Object.entries(totals(householdAsSpending(doc), periodo.monthKey).expenseAccrualMinor)) {
     if (MONEDAS_DEL_TOTAL.has(moneda) && Number.isSafeInteger(minor) && minor !== 0) gastado[moneda] = minor;
   }
-  const incluidos = doc.movements
-    .filter((m) => m.deletedAt == null && m.id.startsWith("atajo-") && m.date >= periodo.startDate && m.date <= periodo.endDate)
-    .map((m) => capturaDelGasto(m.id)!)
-    .filter((id) => /^[A-Za-z0-9_-]{1,64}$/.test(id))
-    .sort()
-    .slice(-TOPE_DE_INCLUIDOS);
   return {
     desde: periodo.startDate,
     hasta: periodo.endDate,
     diaDeInicio,
     base: MONEDAS_DEL_TOTAL.has(base) ? base : "PEN",
     gastado,
-    ...(incluidos.length ? { incluidos } : {}),
     ...(zona ? { zona } : {})
   };
 }

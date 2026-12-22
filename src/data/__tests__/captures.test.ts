@@ -222,8 +222,6 @@ describe("lo que va del mes para el total del atajo", () => {
     const r = resumenDelMes(d, "PEN", "2026-12-20", "America/Lima");
     expect(r).toMatchObject({ desde: "2026-12-01", hasta: "2026-12-31", diaDeInicio: 1, base: "PEN", zona: "America/Lima" });
     expect(r.gastado.PEN).toBe(1_750);
-    // Los del buzón que ya están en el libro, para que el servidor no los sume otra vez.
-    expect(r.incluidos).toEqual(["c9"]);
   });
 });
 

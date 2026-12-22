@@ -1,4 +1,4 @@
-/* 27 · Inicio › «Por anotar» (2026-12-22). La bandeja donde se confirma
+/* 27 · Movimientos › «Por anotar» (2026-12-22). La bandeja donde se confirma
  * lo que dejaron los atajos (DesdeAtajos.tsx).
  *
  *   · toda fila tiene la misma forma: icono, tres líneas y, a la derecha, el
@@ -104,9 +104,8 @@
 :is(.llego-panel, .llego-confirmar) > .llego-nota { padding-inline: var(--space-4); }
 
 /* ---- Botones --------------------------------------------------------------- */
-.llego-botones, .llego-pie { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
-.llego-pie:has(> :nth-child(2)) { grid-auto-columns: auto; grid-template-columns: auto minmax(0, 1fr); }
-:root:is([data-material], :not([data-material])) :is(.llego-botones, .llego-pie) > button { width: 100%; min-width: 0; min-height: var(--kit-touch-target); justify-content: center; }
+.llego-botones { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+:root:is([data-material], :not([data-material])) .llego-botones > button { width: 100%; min-width: 0; min-height: var(--kit-touch-target); justify-content: center; }
 
 /* ---- iPhone chico: cada punto cuenta --------------------------------------- */
 @container llego (max-width: 320px) {
@@ -129,8 +128,7 @@
   .llego-respuestas { grid-template-columns: repeat(4, minmax(0, 160px)); }
   .llego-aviso { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .llego-panel, .llego-confirmar { max-width: 560px; }
-  .llego-botones, .llego-pie, .llego-pie:has(> :nth-child(2)) { grid-template-columns: none; grid-auto-columns: auto; justify-content: end; }
-  .llego-pie:has(> :nth-child(2)) { justify-content: space-between; }
+  .llego-botones { grid-template-columns: none; grid-auto-columns: auto; justify-content: end; }
 }
 
 @media (prefers-reduced-motion: reduce) {

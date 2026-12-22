@@ -7,6 +7,8 @@ export type SectionTabsVariant = "compact" | "rail";
 export interface SectionTabDefinition<TId extends string = string> {
   id: TId;
   label: string;
+  /** Cuántos esperan en esa vista. */
+  count?: number;
   icon?: typeof IconOverview;
 }
 
@@ -80,7 +82,7 @@ export function SectionTabs<TId extends string>({
             onKeyDown={(event) => move(event, index)}
           >
             {TabIcon && <TabIcon aria-hidden="true" />}
-            <span>{tab.label}</span>
+            <span>{tab.label}{tab.count ? <b className="tab-cuenta">{tab.count}</b> : null}</span>
           </button>
         );
       })}

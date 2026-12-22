@@ -7,7 +7,7 @@
  * «Obtener contenido de URL». Así que el gasto viaja por aquí:
  *
  *   atajo ──POST /capture (clave del buzón)──▶ buzón ──▶ la app lo recoge
- *   al abrirse y lo muestra en Inicio › Por revisar ──▶ Anotar o Descartar.
+ *   al abrirse y lo muestra en Movimientos › Por anotar ──▶ Anotar o Descartar.
  *
  * Tres decisiones que conviene leer antes de tocar esto:
  *
@@ -153,22 +153,6 @@ export function leerMonto(valor) {
   if (!(valorNumerico >= 0.01)) throw fallo(400, "invalid-amount", "No entendí el monto: debe ser mayor que cero.");
   if (valorNumerico > 100_000_000) throw fallo(400, "invalid-amount", "Ese monto es demasiado grande.");
   return { monto: resto, moneda };
-}
-
-/** El monto ya guardado (lo que devolvió `leerMonto`) en céntimos, para sumar
- *  el total del mes. Las mismas formas que acepta `leerMonto`; lo que no
- *  encaja no suma, en vez de sumar algo inventado. */
-export function montoEnCentimos(monto) {
-  const compacto = String(monto ?? "").replace(/[\s']/g, "");
-  const formas = [
-    [/^\d+(?:[.,]\d{1,2})?$/, (t) => t.replace(",", ".")],
-    [/^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d{1,2})?$/, (t) => t.replace(/,/g, "")],
-    [/^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d{1,2})?$/, (t) => t.replace(/\./g, "").replace(",", ".")]
-  ];
-  const forma = formas.find(([patron]) => patron.test(compacto));
-  if (!forma) return null;
-  const [entero, decimales = ""] = forma[1](compacto).split(".");
-  return Number(entero) * 100 + Number(decimales.padEnd(2, "0"));
 }
 
 /* ---- La constancia de Yape o Plin, leída de una captura -------------------
@@ -424,20 +408,21 @@ async function recibir(request, env, store, enRuta, tipo) {
        pendiente), o el buzón está lleno. */
     const mismo = captura.operacion ? await store.captureIdByOperation(accountId, captura.operacion) : null;
     if (mismo) return jsonResponse(request, env, { ok: true, id: mismo, repetido: true, mensaje: `Ya lo tenías en FlowTracker: ${describir(captura)}.` });
-    throw fallo(429, "inbox-full", "Tienes muchos gastos sin revisar. Abre FlowTracker y revísalos en Inicio.");
+    throw fallo(429, "inbox-full", "Tienes muchos gastos sin revisar. Abre FlowTracker y revísalos en Movimientos, Por anotar.");
   }
   await store.touchCaptureKey(accountId, ahora);
-  /* Con el total encendido, el aviso dice también cuánto va del mes. Si algo
-     falla al sumarlo, el gasto ya quedó guardado: se contesta sin el total. */
-  const total = summary && !tipo ? await lineaDelTotal(store, accountId, summary, ahora).catch(() => null) : null;
-  return jsonResponse(request, env, { ok: true, id, mensaje: `Listo: ${describir(captura)}. ${total ?? "Revísalo en FlowTracker."}` }, 201);
+  /* Lo que llega no es un gasto hasta que la persona lo confirma: el aviso lo
+     pide, y con el total encendido dice cuánto va confirmado, sin esto. */
+  const total = summary && !tipo ? lineaDelTotal(summary, ahora) : null;
+  return jsonResponse(request, env, { ok: true, id, mensaje: `Listo: ${describir(captura)}. Confírmalo en FlowTracker.${total ? ` ${total}` : ""}` }, 201);
 }
 
 /* ---- El total del mes (ADR-0012, punto 13) --------------------------------
  *
  * Apagado al empezar. Encendido, la app sube al abrirse cuánto va gastado en
- * el periodo (por moneda) y las fechas del periodo; aquí se le suma lo que
- * espera en el buzón, que todavía no está en el libro. Quien tenga el enlace
+ * el periodo (por moneda) y las fechas del periodo. Lo que espera en el buzón
+ * NO se suma: nada cuenta como gasto hasta que la persona lo confirma en la
+ * app (Gonzalo, 2026-12-22). Quien tenga el enlace
  * del atajo puede leer este número: por eso se enciende a pedido, con ese
  * aviso en Ajustes, y crear un enlace nuevo lo apaga.
  */
@@ -463,24 +448,10 @@ export function fechaEn(zona, ms) {
   }
 }
 
-const ultimoDia = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
-const iso = (y, m, d) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-/** El periodo que contiene `hoy` cuando el mes empieza el día `dia`. Sólo se
- *  usa si la app no se abrió desde que cambió el periodo. */
-export function periodoDe(hoy, dia) {
-  const [y, m, d] = hoy.split("-").map(Number);
-  let iy = y, im = m;
-  if (d < Math.min(dia, ultimoDia(y, m))) { im -= 1; if (im < 1) { im = 12; iy -= 1; } }
-  const desde = iso(iy, im, Math.min(dia, ultimoDia(iy, im)));
-  let ny = iy, nm = im + 1; if (nm > 12) { nm = 1; ny += 1; }
-  const siguiente = Date.UTC(ny, nm - 1, Math.min(dia, ultimoDia(ny, nm)));
-  return { desde, hasta: new Date(siguiente - 86_400_000).toISOString().slice(0, 10) };
-}
-
 /** Lo que manda la app, revisado. `null` si no es un resumen. */
 export function leerResumen(valor) {
   if (!valor || typeof valor !== "object" || Array.isArray(valor)) return null;
-  const { desde, hasta, diaDeInicio, base, gastado, zona, incluidos } = valor;
+  const { desde, hasta, diaDeInicio, base, gastado, zona } = valor;
   if (!esFecha(desde) || !esFecha(hasta) || desde > hasta) return null;
   if (!Number.isInteger(diaDeInicio) || diaDeInicio < 1 || diaDeInicio > 31) return null;
   if (!MONEDAS_DEL_TOTAL.has(base)) return null;
@@ -490,10 +461,7 @@ export function leerResumen(valor) {
     if (!MONEDAS_DEL_TOTAL.has(moneda) || !Number.isSafeInteger(minor) || Math.abs(minor) > 1e13) return null;
     montos[moneda] = minor;
   }
-  /* Los gastos del buzón que el libro ya cuenta: si alguno sigue pendiente
-     (la limpieza falló), no se suma otra vez. */
-  if (incluidos != null && (!Array.isArray(incluidos) || incluidos.length > CAPTURE_MAX_PENDING || !incluidos.every((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id)))) return null;
-  return { desde, hasta, diaDeInicio, base, gastado: montos, ...(incluidos?.length ? { incluidos } : {}), zona: zonaValida(zona) ?? ZONA_POR_DEFECTO };
+  return { desde, hasta, diaDeInicio, base, gastado: montos, zona: zonaValida(zona) ?? ZONA_POR_DEFECTO };
 }
 
 const enSoles = (minor, moneda) => {
@@ -501,32 +469,16 @@ const enSoles = (minor, moneda) => {
   return `${SIMBOLOS[moneda] ?? moneda} ${valor}`;
 };
 
-/** Cuánto va en el periodo: lo que dijo la app más lo que espera en el buzón. */
-export function totalDelPeriodo(summary, items, ahora) {
+/** Cuánto va confirmado en el periodo, según lo último que subió la app. Si el
+ *  periodo cambió y la app no se abrió desde entonces, no se sabe: `null`. */
+export function totalDelPeriodo(summary, ahora) {
   if (!summary?.desde) return null;
   const hoy = fechaEn(summary.zona, ahora);
-  let { desde, hasta } = summary;
-  let totales = { ...summary.gastado };
-  /* El periodo cambió y la app no se abrió desde entonces: lo del libro es del
-     periodo anterior. Se cuenta sólo lo que llegó en el nuevo. */
-  const enElLibro = new Set(summary.incluidos ?? []);
-  if (hoy < desde || hoy > hasta) { ({ desde, hasta } = periodoDe(hoy, summary.diaDeInicio)); totales = {}; enElLibro.clear(); }
-  for (const item of items) {
-    if (enElLibro.has(item.id)) continue;
-    let captura;
-    try { captura = JSON.parse(item.payload); } catch { continue; }
-    if (captura.tipo) continue; // ingreso o traslado: no es gasto
-    const fecha = captura.fecha ?? fechaEn(summary.zona, item.receivedAt);
-    if (fecha < desde || fecha > hasta) continue;
-    const moneda = captura.moneda ?? summary.base;
-    const minor = montoEnCentimos(captura.monto);
-    if (minor == null || !MONEDAS_DEL_TOTAL.has(moneda)) continue;
-    totales[moneda] = (totales[moneda] ?? 0) + minor;
-  }
-  return { desde, diaDeInicio: summary.diaDeInicio, base: summary.base, totales };
+  if (hoy < summary.desde || hoy > summary.hasta) return null;
+  return { desde: summary.desde, diaDeInicio: summary.diaDeInicio, base: summary.base, totales: summary.gastado };
 }
 
-/** «Este mes llevas S/ 1,234.50.» o, si el mes empieza otro día, «Desde el
+/** «Este mes llevas S/ 1,234.50 confirmados.» o, si el mes empieza otro día, «Desde el
  *  15 de diciembre llevas …». Con más de una moneda, cada una aparte. */
 export function fraseDelTotal({ desde, diaDeInicio, base, totales }) {
   const monedas = Object.keys(totales).filter((m) => totales[m] !== 0).sort((a, b) => (a === base ? -1 : b === base ? 1 : a.localeCompare(b)));
@@ -534,11 +486,11 @@ export function fraseDelTotal({ desde, diaDeInicio, base, totales }) {
   const lista = montos.length > 1 ? `${montos.slice(0, -1).join(", ")} y ${montos.at(-1)}` : montos[0];
   const [, mes, dia] = desde.split("-").map(Number);
   const cuando = diaDeInicio === 1 ? "Este mes" : `Desde el ${dia} de ${NOMBRES_DE_MES[mes - 1]}`;
-  return `${cuando} llevas ${lista}.`;
+  return `${cuando} llevas ${lista} confirmados.`;
 }
 
-async function lineaDelTotal(store, accountId, summary, ahora) {
-  const total = totalDelPeriodo(summary, await store.captureItems(accountId), ahora);
+function lineaDelTotal(summary, ahora) {
+  const total = totalDelPeriodo(summary, ahora);
   return total ? fraseDelTotal(total) : null;
 }
 
@@ -546,9 +498,9 @@ async function lineaDelTotal(store, accountId, summary, ahora) {
  *  categorías, contesta siempre con `mensaje`, que es lo que muestra el aviso. */
 async function cuantoLlevo(request, env, store, enRuta) {
   try {
-    const { accountId, summary } = await claveDe(request, store, enRuta);
+    const { summary } = await claveDe(request, store, enRuta);
     if (!summary) return jsonResponse(request, env, { mensaje: "El total del mes está apagado. Se enciende en FlowTracker › Ajustes › Cuenta." });
-    const linea = await lineaDelTotal(store, accountId, summary, Date.now());
+    const linea = lineaDelTotal(summary, Date.now());
     return jsonResponse(request, env, { mensaje: linea ?? "Abre FlowTracker una vez para que el total del mes esté al día." });
   } catch (error) {
     if (Number(error?.status) !== 401) throw error;

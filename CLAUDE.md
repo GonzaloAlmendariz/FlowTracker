@@ -40,7 +40,7 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     guard. **37+ unit tests (vitest, `npm test`).**
   - **UI (`src/`)**: navigation is defined in **`src/navigation.ts`** (read it, not this list,
     when in doubt). Task-based routes since identity 3.6: **Inicio** (Resumen · Gasto · Ingreso ·
-    Calendario) · **Movimientos** (Todos · Gastos · Ingresos) · **Plan** (Este ciclo · Próximos ·
+    Calendario) · **Movimientos** (Todos · Gastos · Ingresos · Por anotar) · **Plan** (Este ciclo · Próximos ·
     Fijos · Metas) · **Tarjetas** (hash `#deudas`: Tarjetas · Cuotas · Préstamos · Evolución), plus
     **Cuentas y medios**, **Análisis**, **Categorías** and **Ajustes** (Cuenta · Moneda ·
     Apariencia · Perfiles · Respaldo), and **Casa** (`#casa`) only with a shared profile.

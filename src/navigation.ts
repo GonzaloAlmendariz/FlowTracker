@@ -51,7 +51,7 @@ export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
      reparto y el día del abono son parte de armar el ciclo). */
   { id: "hogar", label: "Ciclo", tabs: ["resumen"] },
   // La casa recibe aportes, no sueldo, pero sus movimientos son uno solo.
-  { id: "movimientos" },
+  { id: "movimientos", tabs: ["todos", "gastos", "ingresos"] },
   // Sin Recurrentes ni Metas: en la casa lo que se repite es el ACUERDO, y vive
   // en Casa › Acuerdos. Dos editores para una misma cosa es lo que la identidad
   // prohíbe.
@@ -134,7 +134,10 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     tabs: [
       { id: "todos", label: "Todos" },
       { id: "gastos", label: "Gastos" },
-      { id: "ingresos", label: "Ingresos" }
+      { id: "ingresos", label: "Ingresos" },
+      /* Lo que llegó del iPhone y espera confirmación (Gonzalo, 2026-12-22).
+         Sólo en el perfil personal: la casa no tiene buzón. */
+      { id: "por-anotar", label: "Por anotar" }
     ]
   },
   {
@@ -369,7 +372,8 @@ export function isMonthScoped(route: RouteId, subTab: string): boolean {
      justo cuando se quiere. Las cuatro pestañas del hogar hablan del mismo
      ciclo (ver la historia en git: Aportes mostraba una cifra sin fecha). */
   if (route === "hogar") return true;
-  if (route === "movimientos") return true;
+  /* Lo que espera del iPhone no es de un ciclo: el selector no filtraría nada. */
+  if (route === "movimientos") return subTab !== "por-anotar";
   /* El plan del ciclo de la casa se arma ANTES del abono del 30, para el
      ciclo que viene: sin selector no se podía mirar el siguiente. */
   /* Y Próximos: su calendario seguía el mes elegido en otra pantalla sin decir

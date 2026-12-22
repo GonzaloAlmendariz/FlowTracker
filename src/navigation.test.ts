@@ -86,6 +86,8 @@ describe("navigation contract (identidad 4.1.0)", () => {
   it("acota el ciclo por tarea, no por destino", () => {
     expect(isMonthScoped("overview", "gasto")).toBe(true);
     expect(isMonthScoped("movimientos", "todos")).toBe(true);
+    // Lo que espera del iPhone no es de un ciclo.
+    expect(isMonthScoped("movimientos", "por-anotar")).toBe(false);
     expect(isMonthScoped("plan", "presupuesto")).toBe(true);
     expect(isMonthScoped("plan", "proximos")).toBe(true);
     expect(isMonthScoped("categorias", "")).toBe(false);

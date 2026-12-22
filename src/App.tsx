@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   IconBalance,
   IconCard,
+  IconConfirmed,
   IconDebt,
   IconFilter,
   IconInflow,
@@ -80,6 +81,7 @@ import { DeviceNotices } from "./components/DeviceNotices";
 import { EnlaceDeAtajosVivo } from "./account/EnlaceDeAtajosVivo";
 import { LockGate } from "./components/PasskeyLock";
 import { markBackup } from "./lib/deviceSafety";
+import { PorAnotarAviso, PorAnotarView } from "./components/PorAnotar";
 import { PorResolver } from "./components/PorResolver";
 import { DebtPlanner } from "./components/DebtPlanner";
 import { MonthReport } from "./components/MonthReport";
@@ -155,7 +157,7 @@ const navItems = NAVIGATION.map((item) => ({ ...item, icon: routeIcons[item.id] 
 const withIcons = (route: RouteId, icons: readonly (typeof IconOverview)[]) => tabsForRoute(route).map((tab, index) => ({ ...tab, icon: icons[index] ?? IconOverview }));
 const sectionTabs: Partial<Record<RouteId, readonly SectionTabDefinition[]>> = {
   overview: withIcons("overview", [IconCard, IconOutflow, IconInflow, IconPeriod]),
-  movimientos: withIcons("movimientos", [IconTransactions, IconOutflow, IconInflow]),
+  movimientos: withIcons("movimientos", [IconTransactions, IconOutflow, IconInflow, IconConfirmed]),
   plan: withIcons("plan", [IconPlan, IconFilter, IconRecurring, IconWallet]),
   tarjetas: withIcons("tarjetas", [IconCard, IconPeriod, IconDebt]),
   cuentas: withIcons("cuentas", [IconBalance, IconWallet]),
@@ -1065,7 +1067,8 @@ export default function App() {
       return shared.length > 1 ? shared : undefined;
     }
     // En el perfil personal, Plan son tres pestañas; Categorías es su propia sección.
-    const personal = tabs.filter((tab) => !(id === "plan" && ["ciclo", "fijos"].includes(tab.id)));
+    const personal = tabs.filter((tab) => !(id === "plan" && ["ciclo", "fijos"].includes(tab.id)))
+      .map((tab) => tab.id === "por-anotar" ? { ...tab, count: buzonDeAtajos.items.length } : tab);
     // Una sola pestaña no es una elección (Inicio, desde el 2026-12-12).
     return personal.length > 1 ? personal : undefined;
   };
@@ -1295,6 +1298,7 @@ export default function App() {
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
             {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
               spendDoc={spendDoc} captures={buzonDeAtajos.items}
+              porAnotar={isSharedProfile ? undefined : <PorAnotarAviso doc={doc} estado={buzonDeAtajos} onOpen={() => navigate("movimientos", "por-anotar")} />}
               resolver={<PorResolver doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })}
                 revisar={{
                   categories,
@@ -1304,16 +1308,14 @@ export default function App() {
                 }}
                 atajosEnOtroPerfil={isSharedProfile && buzonDeAtajos.items.length > 0 && perfilPersonalId ? {
                   cantidad: buzonDeAtajos.items.length,
-                  onIr: () => { if (!store.switchProfile(perfilPersonalId)) setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo abrir tu perfil personal.", tone: "error" }); }
-                } : undefined}
-                atajos={isSharedProfile ? undefined : {
-                  estado: buzonDeAtajos,
-                  categories,
-                  onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
-                }} />}
+                  onIr: () => { if (store.switchProfile(perfilPersonalId)) navigate("movimientos", "por-anotar"); else setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo abrir tu perfil personal.", tone: "error" }); }
+                } : undefined} />}
               transactions={queryState === "empty" ? [] : transactions} onEdit={editMovement} onDelete={deleteMovement}
               renderTask={(scopeKey) => <Home lens="gasto" shared={isSharedProfile} scopeKey={scopeKey} hideRecent={scopeKey === "all"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onSeeMovements={seeMovements} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
-            {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0}
+            {/* La casa no tiene buzón: con ella abierta, ese hash muestra todos. */}
+            {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
+              onNotify={(message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })} />}
+            {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
             {route === "plan" && isSharedProfile && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />

@@ -1,7 +1,7 @@
 # Registrar gastos desde Atajos del iPhone
 
 Unos atajos del iPhone dejan tus gastos en FlowTracker sin abrir la app. Llegan a
-**Inicio › Por anotar**, ya con su tarjeta o cuenta y,
+**Movimientos › Por anotar** (Inicio avisa cuántos hay), ya con su tarjeta o cuenta y,
 si se pudo saber, su categoría. Ahí tocas **Anotar** o **Descartar**. Nada
 se anota solo.
 
@@ -46,7 +46,7 @@ En la misma pantalla, plegado:
   Yape o Plin, toca **Compartir** y elige **Comprobante**) y las
   automatizaciones que anotan al pagar.
 - **Más opciones › Total del mes:** apagado al empezar. Encendido,
-  el aviso del iPhone dice también cuánto llevas gastado en el mes, y el atajo
+  el aviso del iPhone dice también cuánto llevas confirmado en el mes, y el atajo
   **¿Cuánto llevo?** lo dice cuando lo tocas. **Cualquiera que tenga tu
   enlace también puede ver ese total**: por eso empieza apagado. Crear un
   enlace nuevo lo vuelve a apagar.
@@ -161,8 +161,8 @@ encendido):
   tiene intereses, se agregan después editando el gasto.
 - **El total del mes**, si lo encendiste: es lo gastado en el periodo (desde
   el día en que empieza tu mes, en Ajustes) que la app tenía la última vez
-  que la abriste, más lo que espera en Por anotar. Cada moneda va
-  aparte.
+  que la abriste. Lo que espera en Por anotar no cuenta hasta que lo
+  confirmas. Cada moneda va aparte.
 
 FlowTracker no puede tener un widget propio mientras sea una web instalada:
 iOS sólo da widgets a apps nativas. El widget de Atajos hace lo mismo para
@@ -240,7 +240,7 @@ curl -X POST "TU_ENLACE_PERSONAL" \
 | «No entendí el monto» | El monto llegó vacío o con letras. Revisa que el campo `monto` use la variable del importe o la entrada del número. |
 | «Tienes muchos gastos sin revisar» | Hay 300 gastos sin revisar. Abre FlowTracker y anótalos o descártalos. |
 | El atajo de Apple Pay no corre | Revisa que la automatización esté en **Ejecutar inmediatamente** y que la tarjeta esté marcada. Wallet a veces no avisa; ese gasto se anota a mano. |
-| No aparece nada en Inicio | Entra a tu cuenta en FlowTracker y abre Inicio con conexión. El bloque sólo se ve en tu perfil personal, no en el de la casa. |
+| No aparece nada en Por anotar | Entra a tu cuenta en FlowTracker y ábrelo con conexión. La vista sólo se ve en tu perfil personal, no en el de la casa. |
 | La fila no trae la tarjeta | El nombre de Wallet no se parece al de FlowTracker. Elígela una vez y la próxima vendrá sola. |
 | «Llegaron demasiados gastos seguidos» | Llegaron más de 30 en diez minutos. Espera un rato. Si no fuiste tú, en Ajustes › Cuenta › Más opciones crea un enlace nuevo. |
 | «Eso parece una devolución» | Wallet mandó un reembolso (monto con signo menos). No se anota como gasto. |
@@ -252,8 +252,8 @@ curl -X POST "TU_ENLACE_PERSONAL" \
 | Ajustes dice «No se pudo revisar si está activo» | No hay conexión con FlowTracker en este momento. Toca «Intentar de nuevo» cuando tengas señal. |
 | «Ya se anotó o se descartó desde otro aparato» | Lo anotaste en otro teléfono o en la laptop. No hay que hacer nada. |
 | ¿Cuánto llevo? dice «El total del mes está apagado» | Enciéndelo en Ajustes › Cuenta › Más opciones › Total del mes. Se apaga solo al crear un enlace nuevo. |
-| ¿Cuánto llevo? dice «Abre FlowTracker una vez» | El total se encendió pero la app todavía no subió lo que va del mes. Abre FlowTracker en tu perfil personal y espera unos segundos en Inicio. |
-| El total no cuadra con Inicio | Cuenta lo que la app tenía la última vez que la abriste, más lo que espera en Por anotar. Abre la app para ponerlo al día. |
+| ¿Cuánto llevo? dice «Abre FlowTracker una vez» | El total se encendió pero la app todavía no subió lo que va de este mes. Abre FlowTracker en tu perfil personal y espera unos segundos en Inicio. |
+| El total no cuadra con Inicio | Cuenta lo confirmado que la app tenía la última vez que la abriste; lo que espera en Por anotar no suma. Abre la app para ponerlo al día. |
 
 ## Lo que conviene saber
 

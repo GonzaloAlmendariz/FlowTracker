@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { MemoryRelayStore } from "../memory-store.js";
 import { D1RelayStore } from "../d1-store.js";
 import { handleSyncRequest } from "../protocol.js";
-import { CAPTURE_BURST, CAPTURE_MAX_PENDING, CATEGORIA_PARA_DESPUES, fechaEn, fraseDelTotal, leerConstancia, leerMonto, leerResumen, montoEnCentimos, normalizarCaptura, periodoDe, totalDelPeriodo } from "../capture.js";
+import { CAPTURE_BURST, CAPTURE_MAX_PENDING, CATEGORIA_PARA_DESPUES, fechaEn, fraseDelTotal, leerConstancia, leerMonto, leerResumen, normalizarCaptura, totalDelPeriodo } from "../capture.js";
 
 const origin = "https://flowtracker.example";
 /** «Hoy» para las pruebas que leen fechas: la constancia de ejemplo es de este día. */
@@ -158,7 +158,7 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
 
       const r = await dejar(store, clave, { monto: "S/ 12.50", comercio: "Tambo", tarjeta: "BCP Visa" });
       expect(r.status).toBe(201);
-      expect((await r.json()).mensaje).toBe("Listo: S/ 12.50 en Tambo. Revísalo en FlowTracker.");
+      expect((await r.json()).mensaje).toBe("Listo: S/ 12.50 en Tambo. Confírmalo en FlowTracker.");
 
       const items = await pendientes(store, sesion);
       expect(items).toHaveLength(1);
@@ -291,20 +291,18 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       expect(cuerpo.mensaje).not.toMatch(/clave|buzón/);
     });
 
-    it("un ingreso y un traslado llegan por su ruta, marcados, y no suman al total de gastos", async () => {
+    it("un ingreso y un traslado llegan por su ruta, marcados", async () => {
       const store = nuevoStore();
       const sesion = await alta(store);
       const clave = await crearClave(store, sesion);
       const mandar = (ruta, monto) => handleSyncRequest(desdeElAtajo(`/capture/${clave}/${ruta}`, { method: "POST", body: JSON.stringify({ monto, medio: "Yape" }) }), env, store);
       const ingreso = await mandar("ingreso", 50);
       expect(ingreso.status).toBe(201);
-      expect((await ingreso.json()).mensaje).toBe("Listo: ingreso de S/ 50.00. Revísalo en FlowTracker.");
-      expect((await (await mandar("traslado", 80)).json()).mensaje).toBe("Listo: S/ 80.00 entre tus cuentas. Revísalo en FlowTracker.");
+      expect((await ingreso.json()).mensaje).toBe("Listo: ingreso de S/ 50.00. Confírmalo en FlowTracker.");
+      expect((await (await mandar("traslado", 80)).json()).mensaje).toBe("Listo: S/ 80.00 entre tus cuentas. Confírmalo en FlowTracker.");
       expect((await mandar("otra", 10)).status).toBe(404);
       const items = await pendientes(store, sesion);
       expect(items.map((i) => i.tipo).sort()).toEqual(["ingreso", "traslado"]);
-      const total = totalDelPeriodo({ desde: "2000-01-01", hasta: "2999-12-31", diaDeInicio: 1, base: "PEN", gastado: { PEN: 100 } }, items.map((i) => ({ id: i.id, receivedAt: i.receivedAt, payload: JSON.stringify(i) })), Date.now());
-      expect(total.totales).toEqual({ PEN: 100 });
     });
 
     it("un monto sin sentido vuelve con un motivo que el atajo puede mostrar", async () => {
@@ -403,29 +401,29 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       const total = () => handleSyncRequest(desdeElAtajo("/capture/total", { headers: conToken(clave) }), env, store);
 
       // Apagado: el aviso no dice nada del mes, y «¿Cuánto llevo?» dice que está apagado.
-      expect((await (await dejar(store, clave, { monto: "12.50" })).json()).mensaje).toBe("Listo: S/ 12.50. Revísalo en FlowTracker.");
+      expect((await (await dejar(store, clave, { monto: "12.50" })).json()).mensaje).toBe("Listo: S/ 12.50. Confírmalo en FlowTracker.");
       expect((await (await total()).json()).mensaje).toMatch(/está apagado/);
       const estado = async () => (await (await handleSyncRequest(pedir("/accounts/capture-key", { headers: conToken(sesion) }), env, store)).json()).total;
       expect(await estado()).toBe(false);
 
       // Lo que sube la app con el total apagado no se guarda.
-      const hoy = fechaEn("America/Lima", Date.now());
-      const { desde, hasta } = periodoDe(hoy, 1);
+      const desde = fechaEn("America/Lima", Date.now());
+      const hasta = "2099-12-31";
       const resumen = { desde, hasta, diaDeInicio: 1, base: "PEN", gastado: { PEN: 100_000 }, zona: "America/Lima" };
       const subir = (r) => handleSyncRequest(pedir("/accounts/capture-key/summary", { method: "POST", headers: conToken(sesion), body: JSON.stringify({ resumen: r }) }), env, store);
       expect((await subir(resumen)).status).toBe(204);
       expect((await (await total()).json()).mensaje).toMatch(/está apagado/);
 
-      // Encendido: suma el libro y lo que espera en el buzón.
+      // Encendido: dice sólo lo confirmado; los S/ 12.50 que esperan no cuentan.
       const encender = (activo, r) => handleSyncRequest(pedir("/accounts/capture-key/total", { method: "POST", headers: conToken(sesion), body: JSON.stringify({ activo, resumen: r }) }), env, store);
       expect((await encender(true, resumen)).status).toBe(204);
       expect(await estado()).toBe(true);
-      expect((await (await total()).json()).mensaje).toBe("Este mes llevas S/ 1,012.50.");
-      expect((await (await dejar(store, clave, { monto: "7", categoria: "Taxi" })).json()).mensaje).toBe("Listo: S/ 7 en Taxi. Este mes llevas S/ 1,019.50.");
+      expect((await (await total()).json()).mensaje).toBe("Este mes llevas S/ 1,000.00 confirmados.");
+      expect((await (await dejar(store, clave, { monto: "7", categoria: "Taxi" })).json()).mensaje).toBe("Listo: S/ 7 en Taxi. Confírmalo en FlowTracker. Este mes llevas S/ 1,000.00 confirmados.");
 
       // Con el total encendido, lo que sube la app sí se guarda.
       await subir({ ...resumen, gastado: { PEN: 200_000 } });
-      expect((await (await total()).json()).mensaje).toBe("Este mes llevas S/ 2,019.50.");
+      expect((await (await total()).json()).mensaje).toBe("Este mes llevas S/ 2,000.00 confirmados.");
 
       // Un enlace nuevo lo vuelve a apagar: puede ser que el viejo lo tuviera alguien más.
       const otra = await crearClave(store, sesion);
@@ -442,7 +440,7 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       const r = await handleSyncRequest(desdeElAtajo("/capture/total", { headers: conToken(clave) }), env, store);
       expect((await r.json()).mensaje).toMatch(/Abre FlowTracker una vez/);
       // El gasto entra igual, sin total en el aviso.
-      expect((await (await dejar(store, clave, { monto: "3" })).json()).mensaje).toBe("Listo: S/ 3. Revísalo en FlowTracker.");
+      expect((await (await dejar(store, clave, { monto: "3" })).json()).mensaje).toBe("Listo: S/ 3. Confírmalo en FlowTracker.");
 
       const vieja = "fta_" + "A".repeat(43);
       const sinClave = await handleSyncRequest(desdeElAtajo(`/capture/${vieja}/total`), env, store);
@@ -476,54 +474,21 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
 describe("el total del mes", () => {
   const AHORA = Date.UTC(2026, 11, 20, 15); // 20 dic. 10:00 en Lima
 
-  it("lee los montos como los guarda el buzón, en céntimos", () => {
-    expect(montoEnCentimos("12.50")).toBe(1250);
-    expect(montoEnCentimos("12,5")).toBe(1250);
-    expect(montoEnCentimos("1,234.90")).toBe(123_490);
-    expect(montoEnCentimos("1.234,90")).toBe(123_490);
-    expect(montoEnCentimos("7")).toBe(700);
-    expect(montoEnCentimos("1.2.3")).toBeNull();
-  });
-
-  it("sabe en qué periodo cae un día, también si el mes empieza el 15 o el 31", () => {
-    expect(periodoDe("2026-12-20", 1)).toEqual({ desde: "2026-12-01", hasta: "2026-12-31" });
-    expect(periodoDe("2026-12-20", 15)).toEqual({ desde: "2026-12-15", hasta: "2027-01-14" });
-    expect(periodoDe("2026-12-10", 15)).toEqual({ desde: "2026-11-15", hasta: "2026-12-14" });
-    expect(periodoDe("2026-02-28", 31)).toEqual({ desde: "2026-02-28", hasta: "2026-03-30" });
-    expect(periodoDe("2026-01-05", 15)).toEqual({ desde: "2025-12-15", hasta: "2026-01-14" });
-  });
-
   it("dice el total en palabras, con cada moneda aparte", () => {
-    expect(fraseDelTotal({ desde: "2026-12-01", diaDeInicio: 1, base: "PEN", totales: { PEN: 123_450 } })).toBe("Este mes llevas S/ 1,234.50.");
-    expect(fraseDelTotal({ desde: "2026-12-15", diaDeInicio: 15, base: "PEN", totales: { USD: 2_000, PEN: 5_000 } })).toBe("Desde el 15 de diciembre llevas S/ 50.00 y US$ 20.00.");
-    expect(fraseDelTotal({ desde: "2026-12-01", diaDeInicio: 1, base: "PEN", totales: {} })).toBe("Este mes llevas S/ 0.00.");
+    expect(fraseDelTotal({ desde: "2026-12-01", diaDeInicio: 1, base: "PEN", totales: { PEN: 123_450 } })).toBe("Este mes llevas S/ 1,234.50 confirmados.");
+    expect(fraseDelTotal({ desde: "2026-12-15", diaDeInicio: 15, base: "PEN", totales: { USD: 2_000, PEN: 5_000 } })).toBe("Desde el 15 de diciembre llevas S/ 50.00 y US$ 20.00 confirmados.");
+    expect(fraseDelTotal({ desde: "2026-12-01", diaDeInicio: 1, base: "PEN", totales: {} })).toBe("Este mes llevas S/ 0.00 confirmados.");
   });
 
-  it("suma lo que espera en el buzón del mismo periodo y nada de otro", () => {
-    const resumen = leerResumen({ desde: "2026-12-01", hasta: "2026-12-31", diaDeInicio: 1, base: "PEN", gastado: { PEN: 10_000 }, zona: "America/Lima" });
-    const items = [
-      { payload: JSON.stringify({ monto: "5" }), receivedAt: AHORA },
-      { payload: JSON.stringify({ monto: "3", moneda: "USD" }), receivedAt: AHORA },
-      { payload: JSON.stringify({ monto: "99", fecha: "2026-11-30" }), receivedAt: AHORA },
-      { payload: "no es json", receivedAt: AHORA }
-    ];
-    expect(totalDelPeriodo(resumen, items, AHORA)?.totales).toEqual({ PEN: 10_500, USD: 300 });
+  it("dice lo que subió la app; un resumen de una versión anterior se sigue leyendo", () => {
+    const resumen = leerResumen({ desde: "2026-12-01", hasta: "2026-12-31", diaDeInicio: 1, base: "PEN", gastado: { PEN: 10_000 }, incluidos: ["ya"] });
+    expect(resumen).not.toHaveProperty("incluidos");
+    expect(totalDelPeriodo(resumen, AHORA)?.totales).toEqual({ PEN: 10_000 });
   });
 
-  it("no suma dos veces un gasto que el libro ya tiene y el buzón todavía no limpió", () => {
-    const resumen = leerResumen({ desde: "2026-12-01", hasta: "2026-12-31", diaDeInicio: 1, base: "PEN", gastado: { PEN: 10_500 }, incluidos: ["ya"] });
-    const items = [
-      { id: "ya", payload: JSON.stringify({ monto: "5" }), receivedAt: AHORA },
-      { id: "nuevo", payload: JSON.stringify({ monto: "2" }), receivedAt: AHORA }
-    ];
-    expect(totalDelPeriodo(resumen, items, AHORA)?.totales).toEqual({ PEN: 10_700 });
-    expect(leerResumen({ desde: "2026-12-01", hasta: "2026-12-31", diaDeInicio: 1, base: "PEN", gastado: {}, incluidos: ["../x"] })).toBeNull();
-  });
-
-  it("si cambió el mes y la app no se abrió, cuenta sólo lo nuevo", () => {
+  it("si cambió el mes y la app no se abrió, no inventa un total", () => {
     const resumen = leerResumen({ desde: "2026-11-01", hasta: "2026-11-30", diaDeInicio: 1, base: "PEN", gastado: { PEN: 999_999 } });
-    const items = [{ payload: JSON.stringify({ monto: "4" }), receivedAt: AHORA }];
-    expect(totalDelPeriodo(resumen, items, AHORA)).toMatchObject({ desde: "2026-12-01", totales: { PEN: 400 } });
+    expect(totalDelPeriodo(resumen, AHORA)).toBeNull();
   });
 
   it("no acepta un resumen con monedas, fechas o zonas raras", () => {

@@ -41,6 +41,11 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
    reglas de categoría), y la persona toca Anotar o Descartar. Razón: el
    disparador de Wallet tiene reportes de llegar tarde y de dispararse con
    pagos rechazados; un gasto falso en el libro mueve saldos y proyecciones.
+   *Enmienda del 2026-12-22, dónde se confirma:* Gonzalo pidió que en Inicio lo
+   primero siga siendo el dinero disponible. Ahí queda sólo una franja («4
+   movimientos por anotar», que desaparece sin pendientes) y se confirma en su
+   propia vista, Movimientos › Por anotar: Listos, Por completar, Posibles
+   repetidos y Registrados.
 4. **Al anotar: validar, escribir en el libro y, cuando ya no se pueda
    deshacer, borrar del buzón.** El detalle está en el punto 11.
 5. **La lista de un toque la sube la app.** Las categorías más usadas en 120
@@ -128,8 +133,9 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
     cuánto va gastado en el periodo y el atajo «¿Cuánto llevo?»
     (`GET /capture/<clave>/total`) lo dice a pedido. La app sube el gasto del
     periodo por moneda (`resumenDelMes`, la misma cifra que el ritmo de gasto:
-    `totals(...).expenseAccrualMinor`) y el Worker le suma lo que espera en
-    el buzón. Es lo único que la clave deja LEER además de la lista de
+    `totals(...).expenseAccrualMinor`). El Worker no le suma lo que espera en
+    el buzón (Gonzalo, 2026-12-22: hasta que él confirma, «es mejor no
+    confirmar que haya habido un gasto como tal»). Es lo único que la clave deja LEER además de la lista de
     categorías: quien tenga el enlace ve el total. Por eso: empieza apagado
     (columna `summary` en NULL, migración 0009), la pantalla lo dice junto al
     interruptor, la app sólo sube el resumen si el servidor dice que está

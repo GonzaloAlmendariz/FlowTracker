@@ -1,0 +1,28 @@
+/* 34 · Movimientos › Por anotar, y su aviso en Inicio. */
+:is(.por-anotar, .por-anotar-grupos) { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
+:root:is([data-material], :not([data-material])) .por-anotar .desde-atajos > .section-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--kit-touch-target); margin-bottom: var(--space-1); }
+.por-anotar-lapso { color: var(--color-ink-muted); font-size: var(--text-note); }
+.por-anotar-vacio { display: grid; justify-items: center; gap: var(--space-2); text-align: center; }
+.por-anotar-vacio :is(h2, p) { margin: 0; }
+.por-anotar-vacio p { color: var(--color-ink-muted); font-size: var(--text-note); }
+
+.por-anotar-aviso { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); background: var(--color-surface-paper); }
+.por-anotar-aviso p { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); min-width: 0; margin: 0; }
+.por-anotar-aviso strong { font-size: var(--text-body); font-weight: 600; }
+.por-anotar-aviso span { color: var(--color-ink-muted); font-size: var(--text-note); font-variant-numeric: tabular-nums; }
+:root[data-material][data-material] button .tab-cuenta, .tab-cuenta { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: var(--space-2); padding: 0 6px; border-radius: 10px; background: var(--color-ink-primary); color: var(--color-surface-canvas); font-size: var(--text-micro); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* En la barra lateral el número va al borde de la fila, como en una bandeja de
+   correo: pegado al rótulo se leía como parte del texto (Gonzalo, 2026-12-22). */
+.nav-subtab span:has(> .tab-cuenta) { display: flex; align-items: center; justify-content: space-between; }
+:root:is([data-material], :not([data-material])) .por-anotar .desde-atajos > .section-heading > button { min-height: var(--kit-touch-target); padding: 0 var(--space-5); font: 600 var(--text-note) var(--font-body); white-space: nowrap; }
+.por-anotar h2 { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* En escritorio, una franja a todo lo ancho bajo lo disponible y su gráfico. */
+@media (min-width: 1180px) {
+  .home-summary.is-single > .home-summary-body.home-summary-body:has(.por-anotar-aviso) {
+    .por-anotar-aviso { grid-column: 1 / -1; grid-row: 2; }
+    .top-spending.top-spending { grid-row: 3; }
+    > .cash-now.cash-now, > .cash-now-recent.cash-now-recent { grid-row: 4; }
+    .por-resolver.por-resolver { grid-row: 5; }
+  }
+}
+.llego-abrir.is-fija { cursor: default; }

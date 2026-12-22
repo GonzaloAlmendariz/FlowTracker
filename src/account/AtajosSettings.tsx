@@ -90,7 +90,7 @@ function EjemploDeAviso({ conTotal }: { conTotal: boolean }) {
       <figcaption>Ejemplo del aviso</figcaption>
       <div>
         <span className="atajos-ejemplo-marca" aria-hidden="true"><FtMark /></span>
-        <p><strong>FlowTracker</strong><span>{"Listo: S/\u00a018.50 en Tambo. "}{conTotal ? "Este mes llevas S/\u00a0640.00." : "Revísalo en FlowTracker."}</span></p>
+        <p><strong>FlowTracker</strong><span>{"Listo: S/\u00a018.50 en Tambo. "}Confírmalo en FlowTracker.{conTotal ? " Este mes llevas S/\u00a0640.00 confirmados." : ""}</span></p>
       </div>
     </figure>
   );
@@ -278,7 +278,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
   /* Una cabecera con el estado al lado, y grupos de filas de ajuste
      (`SettingRow`) como el resto de Ajustes. Mientras falta el primer gasto, lo
      principal es configurarlo; cuando ya funciona, eso se pliega y arriba queda
-     lo que sí cambia: el último gasto y lo que espera en Inicio.
+     lo que sí cambia: el último gasto y lo que espera en Por anotar.
 
      Nada de párrafos seguidos ni pasos numerados (Gonzalo, 21 dic.: «todo
      parece escrito en Word»). El comprobante, las automatizaciones y el total
@@ -304,7 +304,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         <div className="atajos-grupo atajos-invitacion">
           <EjemploDeAviso conTotal={false} />
           <div>
-            <p><strong>Pagos con Apple Pay, sin anotarlos</strong><span>Cada pago llega a Inicio con su monto y comercio. Lo demás, en dos toques.</span></p>
+            <p><strong>Pagos con Apple Pay, sin anotarlos</strong><span>Cada pago llega a FlowTracker con su monto y comercio. Lo demás, en dos toques.</span></p>
             <button className="button-primary" type="button" disabled={ocupado || !estado} onClick={() => void activar()}>Activar</button>
           </div>
         </div>
@@ -314,8 +314,8 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
             <div><dt>Último gasto</dt><dd>{cuandoLlego(estado!.lastUsedAt!)}</dd></div>
           </dl>
           {esperando > 0 && (
-            <a className="atajos-pendientes" href="#inicio/resumen">
-              <span>En Inicio</span><strong>{esperando === 1 ? "1 por anotar" : `${esperando} por anotar`}</strong><IconContinue aria-hidden="true" />
+            <a className="atajos-pendientes" href="#movimientos/por-anotar">
+              <span>Por anotar</span><strong>{esperando === 1 ? "1 movimiento" : `${esperando} movimientos`}</strong><IconContinue aria-hidden="true" />
             </a>
           )}
         </div>
