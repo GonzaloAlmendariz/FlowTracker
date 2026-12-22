@@ -9,6 +9,7 @@ import { store } from "../state/useStore";
 import type { CardView } from "../state/views";
 import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
+import { SwitchRow } from "./ProductPrimitives";
 
 export interface OverdueDraft { on: boolean; since: string; amounts: Record<string, string> }
 export const overdueDraft = (saved?: { dueOn: string; minorByCurrency: Record<string, number> }): OverdueDraft => ({
@@ -43,7 +44,7 @@ export function OverdueFields({ label, debts, draft, onChange, error }: {
   if (lanes.length === 0) return null;
   return (
     <div className="vencida-campos field-wide">
-      <label className="vencida-marca"><input type="checkbox" checked={draft.on} onChange={(event) => onChange({ ...draft, on: event.target.checked })} /><span>{label}</span></label>
+      <SwitchRow label={label} checked={draft.on} onChange={(on) => onChange({ ...draft, on })} />
       {draft.on && (
         <div className="hoja-par">
           <div className="field"><span>Vencida desde</span><DateField value={draft.since} onChange={(since) => onChange({ ...draft, since })} ariaLabel="Fecha del primer pago vencido" invalid={Boolean(error)} describedBy={error ? id : undefined} /></div>
