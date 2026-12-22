@@ -34,7 +34,7 @@
 
 .card-days-form .scope-chips.rule-when > .scope-chip { padding-inline: var(--space-1); font-size: var(--text-foot); white-space: nowrap; }
 .card-days-form .scope-chips.rule-when { margin-inline: 0; }
-.card-days-form .card-ledger-hint { font-size: var(--text-foot); line-height: 1.4; }
+.card-days-form .card-ledger-hint { font-size: var(--text-foot); line-height: 1.4; text-wrap: pretty; }
 
 /* Cómo queda el estado: los días de compra y el plazo, a escala. */
 .card-cycle { display: grid; gap: var(--space-3); }
@@ -54,3 +54,6 @@
 .card-cross-rate small { font: inherit; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
 .card-cross-rate strong { font: 600 var(--text-title)/1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--color-ink-primary); }
 .card-cross-rate strong.is-empty { color: var(--color-ink-muted); }
+/* Al escribir, la hoja se desplaza hasta que el tipo de cambio quede por encima
+   del pie fijo, no sólo el campo. */
+.card-cross-box { scroll-margin-block-end: calc(var(--space-10) + var(--space-7)); }

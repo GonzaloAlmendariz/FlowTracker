@@ -30,7 +30,7 @@ export function CardCrossPay({ fromCurrency, debtCurrency, paidMinor, leftMinor,
     <div className={`field field-wide card-cross-pay ${error ? "is-error" : ""}`.trim()}>
       <label htmlFor={`${id}-left`}>Salió de tu cuenta · {fromCurrency}</label>
       <div className="card-cross-box">
-        <span className="input-affix"><b>{simboloDeMoneda(fromCurrency)}</b><input id={`${id}-left`} inputMode="decimal" value={value} onChange={(event) => onChange(event.target.value)} placeholder="0.00" aria-invalid={Boolean(error)} aria-describedby={`${error ? `${id}-error ` : ""}${id}-rate`} /></span>
+        <span className="input-affix"><b>{simboloDeMoneda(fromCurrency)}</b><input id={`${id}-left`} inputMode="decimal" value={value} onChange={(event) => onChange(event.target.value)} onFocus={(event) => event.currentTarget.closest(".card-cross-box")?.scrollIntoView({ block: "nearest" })} placeholder="0.00" aria-invalid={Boolean(error)} aria-describedby={`${error ? `${id}-error ` : ""}${id}-rate`} /></span>
         <div className="card-cross-rate" id={`${id}-rate`} role="status">
           <span>Tipo de cambio que te cobró el banco{usual ? <small>El tuyo en Ajustes es {usual.toFixed(3)}</small> : null}</span>
           <strong className={rate ? undefined : "is-empty"}>{rate ? rate.toFixed(3) : "—"}</strong>
