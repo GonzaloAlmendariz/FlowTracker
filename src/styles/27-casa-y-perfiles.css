@@ -157,13 +157,15 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
   .house-cycle > :is(.house-section:not([data-larga]), .house-empty) { order: 3; }
   .house-cycle:has(> [data-larga]) > .house-spend-chart { grid-column: 1 / 4;  }
   .house-cycle > .house-section[data-larga] { grid-column: 4 / -1;  max-height: 420px; }
-  .house-section[data-larga] > .house-list { overflow-y: auto; scrollbar-width: thin; }
+  /* Una lista de doce partidas no estira a sus vecinas: la fila tiene techo y la lista se desplaza dentro. */
+  .house-cycle > .house-section:not([data-larga]) { max-height: 340px; }
+  .house-cycle > .house-section > .house-list, .house-section[data-larga] > .house-list { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   .house-cycle[data-cortas="2"] > .house-section:not([data-larga]) { grid-column: span 3; }
   .house-cycle[data-cortas="3"] > .house-section:not([data-larga]) { grid-column: span 2; }
 
   /* El aviso en una sola franja: pregunta, los dos recibos y la respuesta. */
   .house-repetido { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) auto; align-items: center; gap: var(--space-5); }
-  .house-repetido > .house-actions { flex-direction: column-reverse; min-width: 172px; }
+  .house-repetido > .house-actions { align-self: stretch; flex-direction: column-reverse; justify-content: space-between; min-width: 172px; }
 
   /* Presupuesto: la lista más larga ocupa su columna; las otras dos se apilan. */
   :root:root .house-budget { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; }
