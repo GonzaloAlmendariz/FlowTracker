@@ -11,7 +11,8 @@
 :root:root .house-card > .house-section-head { align-items: center; margin: 0; padding: 0; min-height: var(--space-7); }
 :root:root .house-card > .house-section-head h2 { font: 600 var(--text-body)/1.3 var(--font-body); color: var(--color-ink-primary); }
 :root:root .house-card > .house-section-head h2 svg { color: var(--color-ink-subtle); }
-:root:root .house-section > .house-list { padding: 0; grid-template-columns: minmax(0, 1fr); align-content: start; }
+/* Plan usa las mismas listas, pero sus filas no traen margen propio. */
+:root:root .house-section > .house-list:not(.personal-plan *) { padding: 0; grid-template-columns: minmax(0, 1fr); align-content: start; }
 :root:root .house-section > .house-list .house-row { min-height: 60px; }
 /* La etiqueta de una fila es texto con su ícono; blanca sobre blanco era una
    sangría sin motivo. */

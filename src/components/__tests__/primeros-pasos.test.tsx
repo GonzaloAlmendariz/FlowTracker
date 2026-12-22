@@ -3,9 +3,11 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { FirstSteps } from "../FirstSteps";
+import { FirstActions, FirstSteps } from "../FirstSteps";
 import { HomeSummary } from "../HomeSummary";
-import { isUntouched } from "../../data/firstSteps";
+import { startingSteps } from "../../data/firstSteps";
+import { paydayOutlook } from "../../data/outlook";
+import { cycleDayDetail, personalCycleView } from "../../data/personalCycle";
 import { account } from "../../account/controller";
 import { seedDocument, type ProfileDocument } from "../../data/model";
 import { todayISO } from "../../data/dates";
@@ -36,7 +38,7 @@ describe("Inicio de una cuenta nueva", () => {
     expect(botones).toEqual(["toggle", "toggle", "button-primary", "button-secondary"]);
   });
 
-  it("sin nada registrado ofrece por dónde empezar, y con el primer gasto vuelve Inicio", () => {
+  it("sin nada registrado ofrece por dónde empezar, y con cinco movimientos vuelve Inicio", () => {
     const tablero = (doc: ProfileDocument, outlookEvents: [] | undefined = []) => texto(renderToStaticMarkup(createElement(HomeSummary, {
       doc, monthKey: todayISO().slice(0, 7), categories: [], onNavigate: () => {}, onAdd: () => {}, outlookEvents, renderTask: () => "TABLERO"
     })));
@@ -46,10 +48,13 @@ describe("Inicio de una cuenta nueva", () => {
       expect(dicho).not.toContain("TABLERO");
     }
     const conGasto: ProfileDocument = { ...nuevo("later"), movements: [{ id: "m", kind: "expense", paymentMethod: "debit", accountId: "acc-bank", categoryId: "food", behavior: "flexible", amountMinor: 1_500, date: todayISO(), createdAt: 1, updatedAt: 1 }] };
-    expect(isUntouched(nuevo("later"))).toBe(true);
-    expect(isUntouched(conGasto)).toBe(false);
+    expect(startingSteps(nuevo("later"))).toEqual({ expense: false, salary: false, fixed: false });
+    expect(startingSteps(conGasto)).toEqual({ expense: true, salary: false, fixed: false });
+    expect(startingSteps({ ...conGasto, movements: Array.from({ length: 5 }, (_, n) => ({ ...conGasto.movements[0], id: `m${n}` })) })).toBeNull();
     // Lo borrado no cuenta: deshacer el primer gasto devuelve el arranque.
-    expect(isUntouched({ ...conGasto, movements: conGasto.movements.map((movement) => ({ ...movement, deletedAt: 2 })) })).toBe(true);
+    expect(startingSteps({ ...conGasto, movements: conGasto.movements.map((movement) => ({ ...movement, deletedAt: 2 })) })).toEqual({ expense: false, salary: false, fixed: false });
+    const pasos = texto(renderToStaticMarkup(createElement(FirstActions, { doc: conGasto, steps: startingSteps(conGasto)!, onAdd: () => {}, onNavigate: () => {} })));
+    expect(pasos).toMatch(/Registrar un gasto\s+Listo/);
     // Quien ya usaba la app no tiene la marca: su Inicio no cambia aunque esté vacío.
     expect(tablero(nuevo())).not.toContain("Para empezar");
     expect(tablero(nuevo())).toContain("TABLERO");
@@ -65,6 +70,14 @@ describe("Inicio de una cuenta nueva", () => {
     expect(dicho).toMatch(/S\/\s?15\s?\.00/);
     expect(dicho).not.toMatch(/[-−]\s?S\/|S\/\s?[-−]/);
     vi.restoreAllMocks();
+  });
+
+  it("la línea del ciclo empieza el día en que se anotó el saldo, no en un cero inventado", () => {
+    const base = nuevo("done");
+    const doc: ProfileDocument = { ...base, accounts: base.accounts.map((row) => ({ ...row, openingAsOf: "2026-12-20", openingBalanceMinor: 10_000 })) };
+    const view = personalCycleView(doc, paydayOutlook(doc, "2026-12-22", "PEN", []))!;
+    expect(view.history.slice(1).map((point) => point.date)).toEqual(["2026-12-20", "2026-12-21"]);
+    expect(cycleDayDetail(doc, view, "2026-12-05").balanceMinor).toBe(0);
   });
 
   it("la hoja nueva está en el índice de estilos", () => {

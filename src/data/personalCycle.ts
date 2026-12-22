@@ -177,7 +177,11 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const history: { date: string; balanceMinor: Minor }[] = [
     { date: range.startDate, balanceMinor: liquidBalancesByCurrency(doc, addDays(range.startDate, -1))[currency] ?? 0 }
   ];
-  for (let date = range.startDate; compareISO(date, today) < 0; date = addDays(date, 1)) {
+  /* Antes de que la primera cuenta declare su saldo no se sabe cuánto había: la
+     línea empieza ese día, en vez de dibujar un cero y un salto el día uno. */
+  const known = doc.accounts.filter((account) => account.deletedAt == null && account.currency === currency)
+    .map((account) => account.openingAsOf).sort(compareISO)[0] ?? range.startDate;
+  for (let date = compareISO(known, range.startDate) > 0 ? known : range.startDate; compareISO(date, today) < 0; date = addDays(date, 1)) {
     history.push({ date, balanceMinor: liquidBalancesByCurrency(doc, date)[currency] ?? 0 });
   }
   /* El recorrido: hoy, y cada fecha hasta el día antes del sueldo. Un pago de
@@ -241,8 +245,8 @@ export const cycleDayDetail = (doc: ProfileDocument, view: PersonalCycleView, da
   const future = compareISO(date, today) > 0;
   const past = view.history.slice(1).find((point) => point.date === date);
   const ahead = view.forecast.filter((point) => compareISO(point.date, date) <= 0).at(-1);
-  const balanceMinor = !future && compareISO(date, today) < 0 && past
-    ? past.balanceMinor
+  const balanceMinor = compareISO(date, today) < 0
+    ? past?.balanceMinor ?? 0
     : ahead?.balanceMinor ?? view.openingMinor;
 
   const accountName = (id?: string) => doc.accounts.find((account) => account.id === id)?.name;

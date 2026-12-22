@@ -31,13 +31,24 @@ export const firstStepsStage = (doc: ProfileDocument, today: string = todayISO()
   return doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "income" && movement.date <= today) ? null : "spent";
 };
 
-/** Un perfil recién estrenado en el que todavía no hay nada que leer: ni un
- *  movimiento, ni una tarjeta, ni algo que se repita. Inicio ofrece ahí por
- *  dónde empezar en lugar de gráficos y listas vacías. Quien ya usaba la app no
- *  tiene la marca y conserva su Inicio, aunque haya borrado todo. */
-export const isUntouched = (doc: ProfileDocument): boolean => doc.preferences.firstSteps != null
-  && [doc.movements, doc.creditCards, doc.loans, doc.recurringRules, doc.savingsGoals, doc.assets]
-    .every((rows) => !(rows as readonly { deletedAt?: number | null }[] | undefined)?.some((row) => row.deletedAt == null));
+type Rows = readonly { deletedAt?: number | null }[] | undefined;
+const countLive = (rows: Rows) => rows?.filter((row) => row.deletedAt == null).length ?? 0;
+
+/** Con cinco movimientos la lista, los grupos y el gráfico ya dicen algo. */
+const ENOUGH_MOVEMENTS = 5;
+
+/** Los pasos del arranque que ya están dados, o `null` si no toca mostrarlos:
+ *  quien ya usaba la app no tiene la marca y conserva su Inicio, y con una
+ *  tarjeta, una meta o cinco movimientos el tablero ya tiene qué mostrar. */
+export interface StartingSteps { expense: boolean; salary: boolean; fixed: boolean }
+
+export const startingSteps = (doc: ProfileDocument): StartingSteps | null => {
+  if (doc.preferences.firstSteps == null) return null;
+  if ([doc.creditCards, doc.loans, doc.savingsGoals, doc.assets].some((rows: Rows) => countLive(rows) > 0)) return null;
+  if (countLive(doc.movements) >= ENOUGH_MOVEMENTS) return null;
+  const has = (type: "income" | "expense") => doc.recurringRules.some((rule) => rule.deletedAt == null && rule.type === type);
+  return { expense: countLive(doc.movements) > 0, salary: has("income"), fixed: has("expense") };
+};
 
 export interface FirstStepsForm {
   accounts: Account[];
