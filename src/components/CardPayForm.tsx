@@ -76,7 +76,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
   const crossCurrency = fromCurrency !== payLane;
   const leftMinor = crossCurrency ? parseMoneyToMinor(leftAccount, fromCurrency) : undefined;
   const payOptions: Array<{ key: "month" | "all" | "minimum" | "other"; label: string; minor?: number; hint: string; disabled?: boolean }> = [
-    { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `${card.overdue ? "Venció" : "Vence"} el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
+    { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `${selectedLane?.overdueOn ? "Vencido desde" : "Vence"} el ${withDate(dateLabel, selectedLane?.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
     { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Deja la tarjeta en cero, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
     ...(minimum && minimum.leftMinor > 0 && minimum.leftMinor < (selectedLane?.currentMinor ?? 0) ? [{ key: "minimum" as const, label: minimum.source === "banco" ? "Pago mínimo" : "Pago mínimo estimado", minor: minimum.leftMinor, hint: minimum.source === "banco" ? "El que dice tu estado del banco" : "Mira el exacto en tu estado de cuenta" }] : []),
     { key: "other", label: "Otra cantidad", hint: "Parte de la deuda o un pago adelantado" }
@@ -139,7 +139,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
         <section className="hoja-efecto" aria-label="Deuda con el pago" aria-live="polite">
           <div className="hoja-efecto-fila"><span>{overMinor > 0 ? "Pagas de más" : "Deuda después"}</span><strong>{formatMoney(overMinor > 0 ? overMinor : debtMinor - typedMinor, payLane)}</strong></div>
           <div className="hoja-barra" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (typedMinor / debtMinor) * 100)}%` }} /></div>
-          <CardPayCost lane={payLane} statementMinor={statementMinor} payMinor={typedMinor} reading={costReading} minimum={minimum} />
+          <CardPayCost overdue={selectedLane?.overdueOn != null} lane={payLane} statementMinor={statementMinor} payMinor={typedMinor} reading={costReading} minimum={minimum} />
         </section>
       )}
 

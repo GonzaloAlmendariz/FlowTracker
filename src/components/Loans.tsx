@@ -9,7 +9,7 @@ import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { compareISO, todayISO } from "../data/dates";
 import { dateLabel } from "../state/display";
-import { loanDisbursement, loanReading } from "../data/selectors";
+import { loanDisbursement, loanReading, type OverdueInstallments } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { ProfileDocument } from "../data/model";
 import { IconAdd, IconDebt, IconDelete } from "../visual-kit/icons";
@@ -38,6 +38,9 @@ const monthsLabel = (months: number | null): string => {
   return rest === 0 ? yearPart : `${yearPart} y ${rest} ${rest === 1 ? "mes" : "meses"}`;
 };
 
+const overdueLabel = (late: OverdueInstallments): string =>
+  late.installments > 1 ? `${late.installments} cuotas vencidas desde el ${withDate(dateLabel, late.dueOn)}` : `cuota vencida el ${withDate(dateLabel, late.dueOn)}`;
+
 type LoanOf = NonNullable<ProfileDocument["loans"]>[number];
 type LoanReadingOf = NonNullable<ReturnType<typeof loanReading>>;
 type LoanScreen = { id: string; step: "detalle" | "pagar" | "editar" | "retirar" } | null;
@@ -65,13 +68,16 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
         const installment = scoped.reduce((sum, item) => sum + (item.reading.balanceMinor > 0 ? item.reading.installmentMinor : 0), 0);
         const next = scoped.filter((item) => item.reading.balanceMinor > 0 && item.reading.nextDueDate)
           .sort((a, b) => (a.reading.nextDueDate! < b.reading.nextDueDate! ? -1 : 1))[0];
-        const reference: FigureReference = next
+        const late = scoped.flatMap((item) => item.reading.overdue ? [{ loan: item.loan, ...item.reading.overdue }] : []).sort((a, b) => compareISO(a.dueOn, b.dueOn));
+        const reference: FigureReference = late.length
+          ? { direction: "flat", tone: "bad", text: `vencido ${formatMoney(late.reduce((sum, item) => sum + item.amountMinor, 0), currency)} desde el ${withDate(dateLabel, late[0].dueOn)}` }
+          : next
           ? { direction: "flat", tone: "neutral", text: `cuota del mes ${formatMoney(installment, currency)} · toca el ${withDate(dateLabel, next.reading.nextDueDate!)}` }
           : { missing: "todo saldado" };
         return (
           <Block key={currency} label={`Deuda en préstamos · ${currency}`} value={formatMoney(balance, currency)} reference={reference}
-            openLabel={next ? `Pagar ${next.loan.name}` : "Ver préstamos"}
-            onOpen={() => next ? setScreen({ id: next.loan.id, step: "pagar" }) : setScreen({ id: scoped[0].loan.id, step: "detalle" })} />
+            openLabel={next ? `Pagar ${(late[0] ?? next).loan.name}` : "Ver préstamos"}
+            onOpen={() => next ? setScreen({ id: (late[0] ?? next).loan.id, step: "pagar" }) : setScreen({ id: scoped[0].loan.id, step: "detalle" })} />
         );
       })}
 
@@ -96,7 +102,8 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
                   barLabel={`${Math.round(reading.progress * 100)}% pagado`}
                   meta={[
                     `cuota ${formatMoney(reading.installmentMinor, loan.currency)}`,
-                    ...(reading.nextDueDate && reading.balanceMinor > 0 ? [`toca el ${withDate(dateLabel, reading.nextDueDate)}`] : []),
+                    ...(reading.overdue ? [<span className="loan-warning">{overdueLabel(reading.overdue)}</span>]
+                      : reading.nextDueDate && reading.balanceMinor > 0 ? [`toca el ${withDate(dateLabel, reading.nextDueDate)}`] : []),
                     <span className={reading.monthsRemaining == null ? "loan-warning" : undefined}>{reading.monthsRemaining ? `faltan ${monthsLabel(reading.monthsRemaining)}` : monthsLabel(reading.monthsRemaining)}</span>
                   ]}
                   onOpen={() => setScreen({ id: loan.id, step: "detalle" })} />
@@ -143,6 +150,8 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onRemove, o
       <dl className="cost-figures">
         <div><dt>Saldo</dt><dd>{formatMoney(reading.balanceMinor, loan.currency)}</dd></div>
         <div><dt>Cuota</dt><dd>{formatMoney(reading.installmentMinor, loan.currency)}</dd></div>
+        {reading.overdue && <div><dt>Vencido desde el {withDate(dateLabel, reading.overdue.dueOn)}</dt><dd className="loan-warning">{formatMoney(reading.overdue.amountMinor, loan.currency)}</dd></div>}
+        {reading.overdue && <div><dt>Cuotas vencidas</dt><dd className="loan-warning">{reading.overdue.installments}</dd></div>}
         {reading.nextDueDate && <div><dt>Próximo pago</dt><dd>{withDate(dateLabel, reading.nextDueDate)}</dd></div>}
         {/* Cuando no se amortiza, se dice POR QUÉ con los dos números que lo
             explican: el interés de un mes al lado de la cuota. */}
@@ -158,6 +167,7 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onRemove, o
         {received && <div><dt>Lo recibiste en</dt><dd>{receivedIn ?? "Una cuenta retirada"} · {formatMoney(received.amountToMinor ?? received.amountMinor, loan.currency)}</dd></div>}
         {loan.lenderName && <div><dt>Prestamista</dt><dd>{loan.lenderName}</dd></div>}
       </dl>
+      {reading.overdue && !confirming && <p className="detail-note">Según tus pagos registrados. Si ya pagaste, registra el pago o corrige el saldo en Editar préstamo.</p>}
       {confirming ? (
         <InlineDeleteConfirmation
           ariaLabel={`Confirmar retiro de ${loan.name}`}

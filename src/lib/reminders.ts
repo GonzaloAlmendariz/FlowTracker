@@ -46,16 +46,21 @@ export const buildReminders = (
 
   // Tarjetas: la víspera. El abono a la casa: con la anticipación elegida.
   for (const event of forecast.events) {
-    /* Una tarjeta vencida e impaga se avisa HOY, una vez por vencimiento (el id
-       lleva la fecha en que venció, no la de hoy). Antes lo vencido se saltaba
+    /* Una tarjeta o una cuota de préstamo vencida se avisa HOY, una vez por vencimiento (el id
+       lleva la fecha del último vencimiento, no la de hoy). Antes lo vencido se saltaba
        entero y el 1 oct. pasó sin que nada lo dijera. */
-    if (event.overdue && event.kind === "cardDue" && event.dueOn) {
-      const pago = event.label.replace(/ \(vencido\)$/, "");
+    if (event.overdue && event.debt && event.dueOn) {
+      const pago = event.label.replace(/ \(vencid[oa]\)$/, "");
+      const count = event.overdueCount ?? 1;
+      const loan = event.debt === "loan";
       out.push({
-        id: `vencido:${pago}:${event.dueOn}`,
+        // La fecha del último: con cada estado o cuota nueva se avisa otra vez.
+        id: `vencido:${pago}:${event.lastDueOn ?? event.dueOn}`,
         date: today,
-        title: `${pago} vencido`,
-        body: `Venció el ${dayMonthLabel(event.dueOn)} y ${event.partlyPaid ? `falta pagar ${m(event.amountMinor)}` : `no hay un pago registrado: ${m(event.amountMinor)}`}.`
+        title: `${pago} ${loan ? "vencida" : "vencido"}`,
+        body: count > 1
+          ? `${count} ${loan ? "cuotas vencidas" : "estados vencidos"} desde el ${dayMonthLabel(event.dueOn)}: ${m(event.amountMinor)}.`
+          : `Venció el ${dayMonthLabel(event.dueOn)} y ${event.partlyPaid ? `falta pagar ${m(event.amountMinor)}` : `no hay un pago registrado: ${m(event.amountMinor)}`}.`
       });
       continue;
     }

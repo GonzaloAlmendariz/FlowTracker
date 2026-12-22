@@ -34,7 +34,7 @@ const conVisaOro = (pagada = false) => {
 describe("tarjeta vencida e impaga", () => {
   it("el selector la reconoce con su fecha y su monto, y no si se pagó", () => {
     const { doc, card } = conVisaOro();
-    expect(overdueStatement(doc, card, HOY, "PEN")).toEqual({ dueOn: "2026-10-01", amountMinor: 27_374 });
+    expect(overdueStatement(doc, card, HOY, "PEN")).toEqual({ dueOn: "2026-10-01", lastDueOn: "2026-10-01", statements: 1, amountMinor: 27_374 });
     // Antes del vencimiento no está vencida.
     expect(overdueStatement(doc, card, "2026-09-30", "PEN")).toBeNull();
     const pagada = conVisaOro(true);
@@ -76,7 +76,7 @@ describe("tarjeta vencida e impaga", () => {
     expect(gasto("2026-09-20", 4_000)).toBe(true);
     const doc = store.getSnapshot().document;
 
-    expect(overdueStatement(doc, card, "2026-10-04", "PEN")).toEqual({ dueOn: "2026-10-01", amountMinor: 27_374 });
+    expect(overdueStatement(doc, card, "2026-10-04", "PEN")).toEqual({ dueOn: "2026-10-01", lastDueOn: "2026-10-01", statements: 1, amountMinor: 27_374 });
     const pagos = upcomingPayments(doc, "2026-10-04", 40).filter((p) => p.sourceId === card);
     expect(pagos.map((p) => [p.date, p.amountMinor, p.overdue])).toEqual([["2026-10-01", 27_374, true], ["2026-11-01", 4_000, false]]);
     const vista = cardViews(doc, "2026-10-04").find((c) => c.id === card)!;
