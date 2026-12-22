@@ -5,13 +5,17 @@
  * y salen como el archivo `.shortcut` que la app Atajos sabe importar. Llevan
  * el enlace personal ya puesto o, en la versión para compartir, lo preguntan.
  *
- * Tres atajos, los que se pueden importar:
- *   · «FlowTracker · Gasto rápido»: elige categoría, escribe el monto, listo.
+ * Cuatro atajos, los que se pueden importar:
+ *   · «Pago con Apple Pay»: corre solo al pagar y manda monto, comercio y
+ *     tarjeta. Desde iOS 27 lleva dentro su automatización de Wallet, que llega
+ *     apagada: la persona la enciende una vez. En iOS 26 o anterior se agrega
+ *     sin ella y la automatización se arma a mano (docs/atajos-ios.md).
+ *   · «Gasto rápido»: elige categoría, escribe el monto, listo.
  *     Es el del widget y el que corren las automatizaciones de Yape y Plin
  *     (con la entrada «Yape» o «Plin»).
- *   · «FlowTracker · Comprobante»: en la hoja de Compartir de una imagen;
+ *   · «Comprobante»: en la hoja de Compartir de una imagen;
  *     lee el texto de la constancia de Yape o Plin y lo manda.
- *   · «FlowTracker · ¿Cuánto llevo?»: dice el total del mes. Sólo contesta un
+ *   · «¿Cuánto llevo?»: dice el total del mes. Sólo contesta un
  *     número si la persona encendió el total en Ajustes; si no, dice que está
  *     apagado (ADR-0012, punto 13).
  *
@@ -23,9 +27,8 @@
  *     lleva el enlace de nadie: una pregunta de importación muestra el valor
  *     que tenía el atajo, y ese valor sería la llave del buzón ajeno.
  *
- * Las automatizaciones (Wallet, «al cerrar Yape») no se pueden importar en
- * iOS: se crean en la pestaña Automatización y su única acción es correr uno
- * de estos atajos, o la petición de Apple Pay de tres campos.
+ * La automatización «al cerrar Yape» todavía se crea en la pestaña
+ * Automatización, y su única acción es correr «Gasto rápido».
  *
  * El formato del archivo es el plist de Atajos (WFWorkflowActions). iOS sólo
  * importa archivos firmados: `armar-atajos.mjs` los firma en la Mac con
@@ -78,14 +81,15 @@ function avisoDeRespuesta(respuesta) {
   ];
 }
 
-export const PREGUNTA_ENLACE = "Pega aquí tu enlace de FlowTracker. Lo copias en FlowTracker › Ajustes › Cuenta › Anotar gastos desde el iPhone › Copiar mi enlace.";
+export const PREGUNTA_ENLACE = "Pega aquí tu enlace de FlowTracker. Se copia en Ajustes, Cuenta, Anotar desde el iPhone.";
 
 /** La pregunta que hace Atajos al agregar la versión para compartir: llena
  *  la primera acción (el texto con el enlace). */
 const preguntaDelEnlace = () => [{ ActionIndex: 0, Category: "Parameter", DefaultValue: "", ParameterKey: "WFTextActionText", Text: PREGUNTA_ENLACE }];
 
-const comun = (acciones, { clases, tipos, glifo, color, preguntas = [] }) => ({
-  WFWorkflowClientVersion: "2302.0.4",
+const comun = (acciones, { clases, tipos, glifo, color, preguntas = [], disparadores }) => ({
+  WFWorkflowClientVersion: disparadores ? "4528.0.4.3" : "2302.0.4",
+  ...(disparadores ? { WFWorkflowTriggers: disparadores } : {}),
   WFWorkflowMinimumClientVersion: 900,
   WFWorkflowMinimumClientVersionString: "900",
   WFWorkflowIcon: { WFWorkflowIconStartColor: color, WFWorkflowIconGlyphNumber: glifo },
@@ -104,9 +108,39 @@ export function validarDireccion(direccion) {
   const url = new URL(direccion);
   if (url.protocol !== "https:" && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) throw new Error("La dirección debe empezar con https://");
   if (!/\/api\/sync\/v1\/capture\/fta_[A-Za-z0-9_-]{43}$/.test(url.pathname)) {
-    throw new Error("Ese no parece el enlace personal: cópialo en FlowTracker › Ajustes › Cuenta › Anotar gastos desde el iPhone › Copiar mi enlace.");
+    throw new Error("Ese no parece el enlace personal: cópialo en FlowTracker, Ajustes, Cuenta, Anotar desde el iPhone.");
   }
   return `${url.origin}${url.pathname}`;
+}
+
+/** Un dato del pago que Wallet le entrega a la automatización. Se piden de a
+ *  uno: la entrada entera, convertida en texto, es sólo el nombre del pago. Los
+ *  nombres van en inglés en el archivo aunque el iPhone esté en español. */
+const delPago = (dato) => ({ Type: "ExtensionInput", Aggrandizements: [{ Type: "WFPropertyVariableAggrandizement", PropertyName: dato }] });
+
+/** La automatización de Wallet de iOS 27, como la guarda la propia app Atajos:
+ *  cualquier tarjeta y los tipos de comercio 1 a 6. Los mismos que exportan
+ *  otros atajos de pagos, que dejan fuera el transporte porque no trae monto. */
+const alPagarConWallet = () => [{
+  WFTriggerIdentifier: "WFWalletTransactionTrigger",
+  WFTriggerSerializedParameters: { WFWalletMerchantTypes: [1, 2, 3, 4, 5, 6].map((merchantType) => ({ merchantType })) },
+  WFTriggerUUID: randomUUID().toUpperCase()
+}];
+
+/** El pago del supermercado se manda solo, sin tocar el teléfono. */
+export function pagoConApplePay(direccion) {
+  const base = randomUUID(), envio = randomUUID();
+  return comun([
+    accion("gettext", { UUID: base, WFTextActionText: direccion ?? "" }),
+    accion("downloadurl", {
+      UUID: envio,
+      WFURL: textoConVariables(salida(base, "Text")),
+      WFHTTPMethod: "POST",
+      WFHTTPBodyType: "JSON",
+      WFJSONValues: cuerpoJson({ monto: delPago("Amount"), comercio: delPago("Merchant"), tarjeta: delPago("Card or Pass") })
+    }),
+    ...avisoDeRespuesta(envio)
+  ], { clases: ["WFAppContentItem", "WFGenericFileContentItem", "WFRichTextContentItem", "WFStringContentItem", "WFURLContentItem"], tipos: ["WFWorkflowTypeShowInSearch"], glifo: 59458, color: 4282601983, preguntas: direccion ? [] : preguntaDelEnlace(), disparadores: alPagarConWallet() });
 }
 
 /** Sin `direccion`, la versión para compartir: pregunta el enlace al agregarse. */
@@ -159,9 +193,10 @@ export function cuantoLlevo(direccion) {
 }
 
 export const ATAJOS = [
-  { archivo: "FlowTracker · Gasto rápido.shortcut", armar: gastoRapido },
-  { archivo: "FlowTracker · Comprobante.shortcut", armar: comprobante },
-  { archivo: "FlowTracker · ¿Cuánto llevo?.shortcut", armar: cuantoLlevo }
+  { archivo: "Pago con Apple Pay.shortcut", armar: pagoConApplePay },
+  { archivo: "Gasto rápido.shortcut", armar: gastoRapido },
+  { archivo: "Comprobante.shortcut", armar: comprobante },
+  { archivo: "¿Cuánto llevo?.shortcut", armar: cuantoLlevo }
 ];
 
 /* ---- plist XML, sin dependencias ---- */
