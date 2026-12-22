@@ -97,7 +97,7 @@ try {
   const accountForm = page.locator(".account-create-form");
   await accountForm.getByPlaceholder("Ej. Cuenta sueldo").fill("Cuenta USD QA");
   await accountForm.getByRole("combobox", { name: "Moneda" }).click();
-  await page.getByRole("option", { name: "USD", exact: true }).click();
+  await page.getByRole("option", { name: "Dólares (USD)", exact: true }).click();
   await accountForm.getByLabel("Cuánto hay hoy").fill("0");
   await accountForm.getByRole("button", { name: "Crear cuenta" }).click();
   const accountCreated = await readActive();

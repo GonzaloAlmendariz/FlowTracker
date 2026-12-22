@@ -1,0 +1,90 @@
+/* Deudas (2026-12-22). Dos partes: las piezas de las hojas de tarjeta, que
+ * comparten pagar, cambiar días, anotar el estado y las cuotas; y la vista
+ * Deudas. Sólo tokens. */
+
+:root {
+  --deuda-ahora: var(--color-data-outflow);
+  --deuda-proximo: color-mix(in srgb, var(--color-data-outflow) 46%, var(--color-surface-paper));
+  --deuda-luego: color-mix(in srgb, var(--color-data-outflow) 20%, var(--color-surface-paper));
+  --hoja-superficie: var(--field-bg, var(--color-surface-paper));
+  --hoja-filo: var(--field-ring, inset 0 0 0 1px var(--color-line-subtle));
+}
+
+/* ---- 1. Hojas de tarjeta ------------------------------------------------ */
+.detail-body form.hoja-tarjeta { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-5); }
+
+/* El monto: grande, centrado y escribible en su sitio. */
+.hoja-monto { display: grid; justify-items: center; gap: var(--space-1); padding-block: var(--space-2); }
+.hoja-monto > label { font: var(--weight-medium, 500) var(--text-note)/1.3 var(--font-body); color: var(--color-ink-muted); }
+.hoja-monto-cifra { display: inline-flex; align-items: baseline; justify-content: center; gap: var(--space-2); max-width: 100%; border-bottom: 1.5px solid var(--color-line-strong); transition: border-color var(--motion-fast) var(--ease-out); }
+.hoja-monto-cifra:focus-within { border-color: var(--color-ink-primary); }
+.hoja-monto.is-error .hoja-monto-cifra { border-color: var(--color-status-danger); }
+.hoja-monto-cifra > b { font: var(--weight-medium, 500) var(--text-title)/1 var(--font-data); color: var(--color-ink-muted); }
+.hoja-monto .hoja-monto-cifra > input:not(#x) {
+  inline-size: var(--largo); min-width: 0; max-width: 100%; min-height: 0; padding: var(--space-1) 0; border: 0; border-radius: 0; outline: 0; background: none; box-shadow: none;
+  font: var(--weight-strong, 600) var(--text-hero)/1.15 var(--font-data); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--color-ink-primary);
+}
+
+@supports (field-sizing: content) { .hoja-monto .hoja-monto-cifra > input:not(#x) { field-sizing: content; inline-size: auto; min-width: 2ch; } }
+
+/* Opciones: una sola superficie, una fila por opción. */
+.hoja-opciones { display: grid; overflow: hidden; border-radius: var(--radius-control); background: var(--hoja-superficie); box-shadow: var(--hoja-filo); }
+.hoja-opcion { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); width: 100%; min-height: calc(var(--kit-touch-target) + var(--space-3)); padding: var(--space-2) var(--space-4); border: 0; background: none; color: var(--color-ink-primary); text-align: start; cursor: pointer; transition: background-color var(--motion-fast) var(--ease-out); }
+.hoja-opcion + .hoja-opcion { border-top: 1px solid var(--color-line-subtle); }
+.hoja-opcion.is-on { background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); }
+@media (hover: hover) and (pointer: fine) { .hoja-opcion:not(:disabled, .is-on):hover { background: color-mix(in srgb, var(--color-ink-primary) 3%, transparent); } }
+.hoja-opcion:focus-visible { outline: 2px solid var(--color-focus, var(--color-ink-primary)); outline-offset: -2px; border-radius: var(--radius-control); }
+.hoja-opcion:disabled { cursor: default; }
+.hoja-opcion:disabled > :not(.hoja-marca) { color: var(--color-ink-subtle); }
+.hoja-opcion:disabled .hoja-marca { opacity: .5; }
+.hoja-marca { display: grid; place-items: center; width: var(--space-5); height: var(--space-5); border-radius: var(--radius-round); box-shadow: inset 0 0 0 1.5px var(--color-line-strong); }
+.hoja-marca::after { content: ""; width: var(--space-2); height: var(--space-2); border-radius: inherit; background: var(--color-surface-canvas); transform: scale(0); transition: transform var(--motion-fast) var(--ease-out); }
+.hoja-opcion.is-on .hoja-marca { background: var(--color-ink-primary); box-shadow: none; }
+.hoja-opcion.is-on .hoja-marca::after { transform: none; }
+.hoja-opcion-texto { display: grid; gap: 2px; min-width: 0; }
+.hoja-opcion-texto > strong { font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); }
+.hoja-opcion-texto > small { font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); text-wrap: pretty; }
+.hoja-opcion-cifra { font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Qué cambia con el pago: la barra es la deuda y lo lleno, lo que pagas. */
+.hoja-efecto { display: grid; gap: var(--space-2); }
+.hoja-efecto-fila { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.hoja-efecto-fila > strong { font: var(--weight-strong, 600) var(--text-section)/1.2 var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.hoja-barra { height: var(--space-2); overflow: hidden; border-radius: var(--radius-round); background: var(--deuda-proximo); }
+.hoja-barra > i { display: block; height: 100%; border-radius: inherit; background: var(--color-data-income); transition: inline-size var(--motion-base, 200ms) var(--ease-out); }
+.hoja-efecto > .pay-cost { padding: 0; background: none; font-size: var(--text-foot); color: var(--color-ink-muted); }
+
+/* Una pregunta con sus opciones. */
+.hoja-bloque { display: grid; gap: var(--space-3); }
+.hoja-bloque > h3 { margin: 0; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); color: var(--color-ink-primary); text-wrap: balance; }
+
+/* Las cuotas, una casilla por cuota. */
+.hoja-cuotas { display: grid; gap: var(--space-4); margin: 0; padding: var(--space-1) 0 0; list-style: none; }
+.hoja-cuotas > li { display: grid; gap: var(--space-2); }
+.hoja-cuotas > li > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.hoja-cuotas strong { min-width: 0; font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-body); color: var(--color-ink-primary); }
+.hoja-cuotas li > div > span { flex: none; font-variant-numeric: tabular-nums; }
+.hoja-cuotas-tira { display: flex; gap: 3px; }
+.hoja-cuotas-tira > i { flex: 1 1 0; min-width: 0; height: var(--space-3); border-radius: 3px; background: var(--deuda-ahora); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
+.hoja-cuotas-tira > .is-facturada { background: color-mix(in srgb, var(--color-ink-primary) 24%, transparent); }
+.hoja-cuotas-tira > .is-quitada { background: none; box-shadow: inset 0 0 0 1px var(--color-data-income); }
+
+/* Dos campos cortos en una línea. */
+.hoja-par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
+
+/* La acción, siempre a la vista al pie de la hoja. El pie cubre el relleno del
+   cuerpo para que nada asome por debajo del botón. */
+.detail-body:has(> form.hoja-tarjeta) { padding-bottom: 0; grid-template-rows: minmax(min-content, 1fr); align-content: stretch; }
+.detail-body form.hoja-tarjeta > .hoja-pie {
+  order: 1; position: sticky; bottom: 0; z-index: 1;
+  margin: auto calc(-1 * var(--space-5)) 0;
+  padding: var(--space-3) var(--space-5) calc(var(--space-4) + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--color-surface-canvas) 82%, transparent);
+  -webkit-backdrop-filter: blur(var(--space-5));
+  backdrop-filter: blur(var(--space-5));
+}
+.detail-body form.hoja-tarjeta > .hoja-pie > .button-primary { margin: 0; }
+@media (max-width: 760px) {
+  .detail-sheet.is-bottom .detail-body:has(> form.hoja-tarjeta) { padding-bottom: 0; }
+  .detail-body form.hoja-tarjeta > .hoja-pie { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+}

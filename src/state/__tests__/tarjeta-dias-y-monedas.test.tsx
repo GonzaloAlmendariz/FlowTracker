@@ -7,6 +7,7 @@ import { accountBalance, cardCloseOf, cardDebt, cardDueForClose, cardLastClose, 
 import { validateDocumentIntegrity } from "../../data/validate";
 import { cardViews } from "../views";
 import { CardPayForm } from "../../components/CardPayForm";
+import { CardCrossPay } from "../../components/CardCrossPay";
 import { CardDaysForm } from "../../components/CardDaysForm";
 import { FinancialCalendar } from "../../components/OverviewCalendar";
 import { account, card, emptyDoc, expense, ref } from "../../data/__tests__/helpers";
@@ -100,4 +101,21 @@ it("la hoja de días dice que lo de antes no se mueve", () => {
   const html = renderToStaticMarkup(<CardDaysForm card={cardViews(d)[0]!} onDone={() => {}} />);
   expect(html).toContain("Lo de antes conserva sus días");
   expect(html).toContain("Guardar días");
+});
+
+it("la hoja de días muestra los 31, con el de cierre y el de pago marcados", () => {
+  const d = emptyDoc({ creditCards: [card("visa", { closingDay: 20, dueDay: 8 })] });
+  const html = renderToStaticMarkup(<CardDaysForm card={cardViews(d)[0]!} onDone={() => {}} />);
+  expect([...html.matchAll(/data-day="/g)]).toHaveLength(31);
+  expect(html).toMatch(/data-day="20" aria-checked="true"[^>]*class="card-day is-closing"/);
+  expect(html).toMatch(/data-day="8" aria-checked="false"[^>]*class="card-day is-due"/);
+  expect(html).toMatch(/type="submit" disabled=""/); // sin cambios no hay qué guardar
+});
+it("el tipo de cambio se lee en soles por dólar en los dos sentidos", () => {
+  const lee = (fromCurrency: string, debtCurrency: string, paidMinor: number, leftMinor: number) =>
+    renderToStaticMarkup(<CardCrossPay fromCurrency={fromCurrency} debtCurrency={debtCurrency} paidMinor={paidMinor} leftMinor={leftMinor} value="" usualRate={{ base: "PEN", rates: { USD: 3.7 }, asOf: "2026-12-01" }} onChange={() => {}} />);
+  expect(lee("PEN", "USD", 12_000, 45_720)).toContain(">3.810<");
+  expect(lee("USD", "PEN", 45_720, 12_000)).toContain(">3.810<");
+  expect(lee("PEN", "USD", 12_000, 0)).toContain(">—<");
+  expect(lee("USD", "PEN", 45_720, 12_000)).toContain("El tuyo en Ajustes es 3.700");
 });

@@ -302,7 +302,10 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
 
   const byDate = new Map<string, CycleMark[]>();
   for (const mark of view.marks) byDate.set(mark.date, [...(byDate.get(mark.date) ?? []), mark]);
-  const placed: { cx: number; ly: number }[] = [];
+  const placed: { from: number; ly: number }[] = [];
+  /** Dónde empieza el monto de un punto: junto al borde derecho se escribe hacia la izquierda. */
+  const LABEL_WIDTH = 46;
+  const labelFrom = (cx: number) => cx > W - 56 ? cx - 8 - LABEL_WIDTH : cx + 8;
   const dots = [...byDate].map(([date, marks]) => {
     const income = marks.filter((mark) => mark.kind === "income").reduce((sum, mark) => sum + mark.amountMinor, 0);
     const out = marks.filter((mark) => mark.kind !== "income").reduce((sum, mark) => sum + mark.amountMinor, 0);
@@ -313,7 +316,7 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
     /* El monto va arriba a la derecha de su punto: a la derecha de una caída
        la línea sigue a esa altura y arriba queda libre. Si choca con otra
        etiqueta o con otro punto, prueba debajo. */
-    const blocked = (candidate: number) => placed.some((prior) => Math.abs(prior.cx - cx) < 46 && Math.abs(prior.ly - candidate) < 14)
+    const blocked = (candidate: number) => placed.some((prior) => Math.abs(prior.from - labelFrom(cx)) < LABEL_WIDTH && Math.abs(prior.ly - candidate) < 14)
       || [...byDate.keys()].some((other) => {
         if (other === date) return false;
         const ox = x(other), oy = y(levelAt(other));
@@ -323,7 +326,7 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
     const options = [cy - 8, cy + 16, cy - 22, cy + 28];
     let ly = options.find((candidate) => !blocked(candidate) && candidate < H - 12 && candidate > -2) ?? options[0];
     if (ly === undefined) ly = cy - 8;
-    placed.push({ cx, ly });
+    placed.push({ from: labelFrom(cx), ly });
     return { date, cx, cy, ly, net, color: COLOR[main.kind], done: marks.every((mark) => mark.done) };
   });
   const totalDays = Math.round(span);
@@ -342,10 +345,11 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
   };
   const detail = picked && doc ? cycleDayDetail(doc, view, picked) : null;
   const pickedX = picked ? x(picked) : 0;
-  /* El saldo final baja bajo la línea si una cifra de punto ya ocupa ese
-     renglón junto al borde derecho. */
-  const endAbove = y(lastPoint.balanceMinor) - 7;
-  const endLabelY = dots.some((dot) => dot.cx > W - 90 && Math.abs(dot.ly - endAbove) < 12) ? y(lastPoint.balanceMinor) + 16 : endAbove;
+  /* El saldo final va sobre la línea; si la cifra de un punto ya ocupa ese
+     renglón junto al borde derecho, busca el siguiente libre. */
+  const endY = y(lastPoint.balanceMinor);
+  const endOptions = [endY - 7, endY + 16, endY + 30, endY - 22].filter((candidate) => candidate > -2 && candidate < H - 4);
+  const endLabelY = endOptions.find((candidate) => !placed.some((label) => label.from + LABEL_WIDTH > W - LABEL_WIDTH && Math.abs(label.ly - candidate) < 12)) ?? endY - 7;
   const fromValue = view.openingMinor;
   const toValue = future.at(-1)?.balanceMinor ?? fromValue;
   const kinds = (Object.keys(GLYPH) as CycleMarkKind[]).filter((kind) => view.marks.some((mark) => mark.kind === kind));
