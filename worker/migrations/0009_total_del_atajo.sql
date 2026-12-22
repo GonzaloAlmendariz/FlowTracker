@@ -6,7 +6,8 @@
 -- enciende sólo a pedido, con ese aviso en la pantalla, y crear un enlace
 -- nuevo lo vuelve a apagar.
 --
--- Va como 0008 y no 0007 porque otra rama abierta ya usa el 0007
--- (0007_aparatos_conectados.sql); las dos son independientes y se aplican en
--- cualquier orden.
+-- Va como 0009: otras ramas abiertas ya usan el 0007
+-- (0007_aparatos_conectados.sql) y el 0008 (0008_documentos_grandes_y_copias.sql).
+-- Sólo agrega una columna a capture_keys (0006): se aplica igual antes o
+-- después de esas dos.
 ALTER TABLE capture_keys ADD COLUMN summary TEXT;
