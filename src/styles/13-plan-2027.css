@@ -481,12 +481,12 @@ html { background-color: var(--color-surface-canvas); }
 @media (hover: hover) { .goal-row-actions .row-action.is-text.danger:hover { color: var(--data-alert, #A2523F); } }
 
 /* Informe del mes (fase 5): lectura de 760 px, cifras tabulares, sin gráficos. */
-.month-report { max-width: 760px; width: 100%; margin-inline: auto; display: grid; gap: var(--space-6); padding: var(--space-6); border-radius: var(--radius-card); background: var(--contenido, var(--color-surface-paper)); box-shadow: var(--contenido-anillo, none); color: var(--color-ink); font-variant-numeric: tabular-nums; }
+.month-report { max-width: 760px; width: 100%; margin-inline: auto; display: grid; gap: var(--space-6); padding: var(--space-6); border-radius: var(--radius-card); background: var(--contenido, var(--color-surface-paper)); box-shadow: var(--contenido-anillo, none); color: var(--color-ink-primary); font-variant-numeric: tabular-nums; }
 .month-report-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
 .month-report-head h2 { margin: 2px 0 4px; font-size: 28px; font-weight: 590; letter-spacing: -0.01em; }
 .month-report-head h2::first-letter { text-transform: uppercase; }
 .month-report-kicker, .month-report-range, .month-report-note, .month-report-foot { margin: 0; font-size: 13px; color: var(--color-ink-subtle); }
-.month-report-figures { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-4); padding-block: var(--space-4); border-block: 0.5px solid var(--color-line); }
+.month-report-figures { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-4); padding-block: var(--space-4); border-block: 0.5px solid var(--color-line-subtle); }
 .month-report-figures div { display: grid; gap: 2px; align-content: start; }
 .month-report-figures dt { font-size: 13px; color: var(--color-ink-subtle); }
 .month-report-figures dd { margin: 0; font-size: 22px; font-weight: 590; }
@@ -495,7 +495,7 @@ html { background-color: var(--color-surface-canvas); }
 .month-report-section { display: grid; gap: var(--space-2); }
 .month-report-section h3 { margin: 0; font-size: 17px; font-weight: 590; }
 .month-report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.month-report-table :is(th, td) { padding: 7px 8px 7px 0; text-align: right; border-bottom: 0.5px solid var(--color-line); white-space: nowrap; }
+.month-report-table :is(th, td) { padding: 7px 8px 7px 0; text-align: right; border-bottom: 0.5px solid var(--color-line-subtle); white-space: nowrap; }
 .month-report-table :is(th, td):first-child, .month-report-table tbody th { text-align: left; }
 .month-report-table tbody th { font-weight: 510; white-space: normal; }
 .month-report-table.is-list :is(th, td):nth-child(2), .month-report-table.is-list :is(th, td):nth-child(3) { text-align: left; }
@@ -520,7 +520,7 @@ html { background-color: var(--color-surface-canvas); }
 }
 
 /* Fase 6: el costo de pagar menos que el estado, en tinta y sin franja. */
-.pay-cost { margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-sunken); font-size: 13px; line-height: 1.45; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+.pay-cost { margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-sunken); font-size: 13px; line-height: 1.45; color: var(--color-ink-primary); font-variant-numeric: tabular-nums; }
 /* «Tasa anual sin registrar» es un dato que falta, no una alarma (fase 6). */
 .cost-row .cost-missing, .cost-missing { color: var(--color-ink-subtle); }
 
@@ -538,7 +538,7 @@ html { background-color: var(--color-surface-canvas); }
 .debt-planner-compare ol { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 13px; }
 .debt-planner-compare li span { margin-right: var(--space-2); }
 .debt-planner-compare li small { color: var(--color-ink-subtle); font-variant-numeric: tabular-nums; }
-.debt-planner-prepay { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: 0.5px solid var(--color-line); }
+.debt-planner-prepay { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: 0.5px solid var(--color-line-subtle); }
 .debt-planner-prepay-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 280px)); gap: var(--space-3); }
 
 /* Inicio: el selector de cuenta es un título que se despliega, no una cápsula
@@ -550,7 +550,7 @@ html { background-color: var(--color-surface-canvas); }
   padding: 4px 10px 4px 2px; margin-left: -2px;
   border: 0; border-radius: 10px; background: transparent; box-shadow: none;
   -webkit-backdrop-filter: none; backdrop-filter: none;
-  font-size: 17px; font-weight: 590; color: var(--color-ink); gap: 6px;
+  font-size: 17px; font-weight: 590; color: var(--color-ink-primary); gap: 6px;
 }
 :root .home-scope > .select-button.is-quiet svg { color: var(--color-ink-subtle); }
 @media (hover: hover) { :root .home-scope > .select-button.is-quiet:hover { background: var(--color-surface-sunken); } }
@@ -562,14 +562,14 @@ html { background-color: var(--color-surface-canvas); }
 .card-reconcile-summary { margin: 0; font-size: 15px; }
 .card-reconcile-result h3 { margin: 0 0 4px; font-size: 15px; font-weight: 590; }
 .card-reconcile-result ul { list-style: none; margin: 0; padding: 0; display: grid; }
-.card-reconcile-result li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--space-2); padding: 7px 0; border-bottom: 0.5px solid var(--color-line); font-size: 13px; font-variant-numeric: tabular-nums; }
+.card-reconcile-result li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--space-2); padding: 7px 0; border-bottom: 0.5px solid var(--color-line-subtle); font-size: 13px; font-variant-numeric: tabular-nums; }
 .card-reconcile-result li span:first-child { color: var(--color-ink-subtle); }
 .card-reconcile-result li span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-reconcile-result li b { font-weight: 510; }
 
 /* Fase 7: fusionar categorías, separado de Guardar por una línea fina. */
-.category-merge { order: 100; display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 0.5px solid var(--color-line); }
-.category-history { order: 90; padding-top: var(--space-3); border-top: 0.5px solid var(--color-line); display: grid; gap: var(--space-2); }
+.category-merge { order: 100; display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 0.5px solid var(--color-line-subtle); }
+.category-history { order: 90; padding-top: var(--space-3); border-top: 0.5px solid var(--color-line-subtle); display: grid; gap: var(--space-2); }
 .category-history-head { margin: 0; display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; font-size: 13px; }
 .category-history-head small { color: var(--color-ink-subtle); }
 .category-history ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }

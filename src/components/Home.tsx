@@ -17,10 +17,13 @@ import { factOr, formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import { financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import type { ProfileDocument } from "../data/model";
-import type { DisplayCategory, DisplayTx } from "../state/display";
+import { countsInCategory, type DisplayCategory, type DisplayTx } from "../state/display";
 import type { RouteId } from "../navigation";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { TransactionList } from "./TransactionList";
+import { recentMovements } from "./CashNow";
+import type { MovementsFilter } from "./Movements";
+import { HOUSE_SPEND_CATEGORY_ID, householdAsSpending } from "../data/houseSpending";
 import { Block, CategoryRow, DebtBands, DetailSheet, PaymentRow, type FigureReference } from "./TaskPrimitives";
 import { IconOpen } from "../visual-kit/icons";
 import { colorVar } from "../visual-kit/categoryVisual";
@@ -42,9 +45,13 @@ interface HomeProps {
   onEdit: (tx: DisplayTx) => void;
   onDelete: (id: string) => boolean;
   onAdd: (type: "income" | "expense") => void;
+  /** Abre Movimientos ya filtrado por lo que se está mirando. Sin ella, el enlace lleva a la lista entera. */
+  onSeeMovements?: (filter: MovementsFilter) => void;
   /** Inicio de una sola página (2026-12-12): el filtro lo pone la cabecera de
    *  Inicio y aquí no se dibujan las fichas. */
   scopeKey?: string;
+  /** El libro de la casa: allí lo de la casa ya es el gasto, no hay nada que traducir. */
+  shared?: boolean;
   /** Con «Todas», Inicio ya muestra los últimos movimientos arriba (2026-12-13). */
   hideRecent?: boolean;
 }
@@ -75,7 +82,7 @@ export const cycleReference = (reading: CategoryReading): FigureReference => {
   };
 };
 
-export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, scopeKey: controlledScope, hideRecent = false }: HomeProps) {
+export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, onSeeMovements, scopeKey: controlledScope, hideRecent = false, shared = false }: HomeProps) {
   const today = todayISO();
   const kind = lens === "ingreso" ? "income" : "expense";
   /* El visor de tarjetas filtra todo lo de abajo (Gonzalo, 2026-09-22): al
@@ -88,7 +95,13 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   const scope: ReadingScope | undefined = scopeKey.startsWith("card:") ? { cardId: scopeKey.slice(5) }
     : scopeKey.startsWith("account:") ? { accountId: scopeKey.slice(8) } : undefined;
   const scopeName = scope ? ("cardId" in scope ? doc.creditCards.find((c) => c.id === scope.cardId)?.name : doc.accounts.find((a) => a.id === scope.accountId)?.name) : undefined;
-  const reading = useMemo(() => categoryReading(spendDoc, monthKey, kind, BASE, today, scope), [spendDoc, monthKey, kind, today, scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* Lo que pones para la casa es gasto tuyo, lo pagues como lo pagues (Gonzalo,
+     2026-09-26; data/houseSpending). Movimientos, el calendario y Análisis ya
+     lo contaban; Inicio no, y su «Gasto del ciclo mensual» era el único que
+     daba otra cifra. */
+  const readDoc = useMemo(() => (shared ? spendDoc : householdAsSpending(spendDoc)), [spendDoc, shared]);
+  const reading = useMemo(() => categoryReading(readDoc, monthKey, kind, BASE, today, scope), [readDoc, monthKey, kind, today, scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const houseMinor = kind === "expense" ? reading.rows.find((row) => row.id === HOUSE_SPEND_CATEGORY_ID)?.amountMinor ?? 0 : 0;
   // Hasta el fin del ciclo mensual, no 30 días (2026-09-26).
   const startDayOfCycle = doc.preferences.startDayOfMonth ?? 1;
   const cycleEndDate = financialMonthRange(financialMonthKeyOf(today, startDayOfCycle), startDayOfCycle).endDate;
@@ -117,18 +130,22 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   const byId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-  const nameOf = (id: string) => byId.get(id)?.name ?? (kind === "income" ? "Sin fuente" : "Sin categoría");
+  // También las retiradas y «Para la casa», que la lista de vigentes no trae.
+  const storedById = useMemo(() => new Map<string, { name: string; emoji?: string }>([...readDoc.incomeSources, ...readDoc.categories].map((c) => [c.id, c])), [readDoc]);
+  const nameOf = (id: string) => byId.get(id)?.name ?? storedById.get(id)?.name ?? (kind === "income" ? "Sin fuente" : "Sin categoría");
   const glyphOf = (id: string) => {
     const category = byId.get(id);
     if (category?.emoji) return category.emoji;
+    if (!category && storedById.get(id)?.emoji) return storedById.get(id)!.emoji;
     const Icon = category?.icon;
     return Icon ? <Icon size={16} style={{ color: category?.color }} /> : "•";
   };
   const previousLabel = `al ${dayMonthLabel(reading.previousWindow.endDate)}`;
   const scale = Math.max(1, ...reading.rows.filter((r) => r.amountMinor !== 0 || r.pendingMinor !== 0).map((r) => Math.max(r.amountMinor, r.budgetMinor ?? 0, r.amountMinor + r.pendingMinor)));
   const cycle = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
-  const recent = scoped.slice(0, 5);
-  const categoryTx = openCategory ? scoped.filter((tx) => tx.categoryId === openCategory && (kind === "income" ? tx.type === "income" : tx.type !== "income")) : [];
+  // «Últimos» son los que ya pasaron: lo fechado para el 28 no es un último movimiento.
+  const recent = recentMovements(scoped, "todos", today);
+  const categoryTx = openCategory ? scoped.filter((tx) => countsInCategory(tx, openCategory, kind, shared)) : [];
   const openRow = openCategory ? reading.rows.find((r) => r.id === openCategory) : undefined;
   const title = `${kind === "income" ? "Ingreso del ciclo mensual" : "Gasto del ciclo mensual"}${scopeName ? ` · ${scopeName}` : ""}`;
 
@@ -146,12 +163,13 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
      grupo dice lo gastado contra lo asignado en Plan; tocarlo abre sus
      categorías. Casa va al final y no tiene asignado: es tu parte. */
   const assignedById = useMemo(() => new Map(groupPlan(spendDoc, monthKey, BASE, today).map((group) => [group.id, groupAmount(group)])), [spendDoc, monthKey, today]);
+  // Un grupo retirado no tiene fila propia: su gasto va a «Sin grupo», o la lista no sumaba la cifra de arriba.
   const groupOf = (categoryId: string) => {
-    const groupId = doc.categories.find((category) => category.id === categoryId)?.groupId;
-    return groupId && doc.categoryGroups.some((group) => group.id === groupId && group.deletedAt == null) ? groupId : UNGROUPED_ID;
+    const groupId = readDoc.categories.find((category) => category.id === categoryId)?.groupId;
+    return groupId && readDoc.categoryGroups.some((group) => group.id === groupId && group.deletedAt == null && !group.archived) ? groupId : UNGROUPED_ID;
   };
   const groupRows = kind === "income" ? [] : [
-    ...doc.categoryGroups.filter((group) => group.deletedAt == null && !group.archived)
+    ...readDoc.categoryGroups.filter((group) => group.deletedAt == null && !group.archived)
       .sort((a, b) => Number(a.id === HOUSE_GROUP_ID) - Number(b.id === HOUSE_GROUP_ID) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
       .map((group) => ({ id: group.id, name: group.name, emoji: group.emoji, colorRole: group.colorRole })),
     { id: UNGROUPED_ID, name: "Sin grupo", emoji: "•", colorRole: "other" }
@@ -208,6 +226,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
         <div className="home-task-main">
           <Block label={title} value={String(factOr(reading.totalMinor !== 0, formatMoney(reading.totalMinor, BASE)))} reference={reading.totalMinor !== 0 || reading.comparable ? cycleReference(reading) : { missing: kind === "income" ? "aún no entra nada en este ciclo" : "aún no hay gasto en este ciclo" }} onOpen={() => setCycleOpen(true)}>
             {reading.pendingMinor > 0 && <span className="ref-line tone-neutral">{formatMoney(reading.pendingMinor, BASE)} {kind === "income" ? "por entrar" : "por pagar"} de lo que se repite</span>}
+            {houseMinor > 0 && <span className="ref-line tone-neutral">Incluye {formatMoney(houseMinor, BASE)} para la casa</span>}
             {kind === "expense" && !scope && assignedTotal > 0 && <span className="ref-line tone-neutral">{formatMoney(assignedTotal, BASE)} asignados a tus grupos en Plan</span>}
           </Block>
           <DomainPanel className="home-task-categories">
@@ -245,10 +264,10 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
 
         {!hideRecent && <DomainPanel className="home-task-recent">
           <PanelHeading title="Últimos movimientos">
-            <button type="button" className="panel-link" onClick={() => onNavigate("movimientos", "todos")}>Ver todos <IconOpen size={14} aria-hidden="true" /></button>
+            <button type="button" className="panel-link" onClick={() => (onSeeMovements ? onSeeMovements({ source: scopeName, history: scoped.length === 0 }) : onNavigate("movimientos", "todos"))}>Ver todos <IconOpen size={14} aria-hidden="true" /></button>
           </PanelHeading>
           <div className="panel-body">
-            <TransactionList transactions={recent} categories={categories} emptyAction={() => onAdd("expense")} emptyActionLabel="Registrar un gasto"
+            <TransactionList transactions={recent} categories={categories} emptyAction={() => onAdd("expense")} emptyActionLabel="Registrar un gasto" dayTotalsFrom={scoped}
               emptyLabel="Aún no hay movimientos en este ciclo" emptyDetail="Lo que registres aparece aquí, y se puede corregir tocándolo." onEdit={onEdit} onDelete={onDelete} showDate />
           </div>
         </DomainPanel>}
@@ -266,6 +285,10 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
         {openRow && categoryList([openRow])}
         <TransactionList transactions={categoryTx} categories={categories} emptyLabel="Sin movimientos en este ciclo"
           emptyDetail={`Lo registrado en ${nameOf(openCategory ?? "")} entre el ${dayMonthLabel(cycle.startDate)} y el ${dayMonthLabel(cycle.endDate)} aparece aquí.`} onEdit={onEdit} onDelete={onDelete} showDate />
+        {/* «¿Y antes?»: la misma categoría en todos los ciclos, sin volver a buscarla. */}
+        {onSeeMovements && openCategory && (byId.has(openCategory) || openCategory === HOUSE_SPEND_CATEGORY_ID) && (
+          <div className="movement-elsewhere"><button type="button" className="button-secondary" onClick={() => { setOpenCategory(null); onSeeMovements({ categoryId: openCategory, source: scopeName, history: true }); }}>Ver todo el historial de {nameOf(openCategory)}</button></div>
+        )}
       </DetailSheet>
 
       <DetailSheet open={Boolean(openGroupRow)} title={openGroupRow?.name ?? ""} onClose={() => setOpenGroup(null)}
