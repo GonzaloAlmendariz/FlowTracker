@@ -19,15 +19,15 @@ describe("la línea de «A pagar»", () => {
     expect(dueTimeline(dues, cycle, 280).map((mark) => mark.label)).toEqual(["20–23"]);
   });
 
-  it("lo vencido de ciclos anteriores va como «Antes», y como «Hasta N» si se junta", () => {
+  it("lo vencido de ciclos anteriores va como «Antes», y como «Hasta el N» si se junta", () => {
     expect(dueTimeline([due("A", "2026-11-12", true), due("B", "2026-11-20", true)], cycle, 300)[0]).toMatchObject({ label: "Antes", overdue: true });
-    expect(dueTimeline([due("A", "2026-11-12", true), due("B", "2026-12-02", true)], cycle, 300).map((mark) => mark.label)).toEqual(["Hasta 2"]);
+    expect(dueTimeline([due("A", "2026-11-12", true), due("B", "2026-12-02", true)], cycle, 300).map((mark) => mark.label)).toEqual(["Hasta el 2"]);
   });
 
-  it("con más de dos tarjetas dice cuántas faltan", () => {
+  it("con más de tres tarjetas dice cuántas faltan", () => {
     const [mark] = dueTimeline(["A", "B", "C", "D"].map((id) => due(id, "2026-12-15")), cycle, 300);
-    expect(mark.cards).toHaveLength(1);
-    expect(mark.hidden).toBe(3);
+    expect(mark.cards).toHaveLength(2);
+    expect(mark.hidden).toBe(2);
   });
 
   it("nunca se pisan ni se salen, con cualquier fecha y ancho", () => {
