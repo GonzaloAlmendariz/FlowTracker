@@ -48,20 +48,26 @@
 .personal-available-figure.is-short strong { color: var(--color-ink-primary); }
 
 /* El gráfico se toca. */
-.personal-chart.is-pickable { cursor: pointer; touch-action: manipulation; }
+.personal-chart.is-pickable { cursor: pointer; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .personal-chart.is-pickable:focus-visible { outline: 2px solid var(--color-focus, var(--color-ink-primary)); outline-offset: 4px; border-radius: 8px; }
 .personal-chart-picked line { stroke: var(--color-ink-primary); stroke-width: 1.5; }
 .personal-chart-picked circle { fill: var(--color-surface-paper, #fff); stroke: var(--color-ink-primary); stroke-width: 2.2; }
+.personal-chart-tag { fill: var(--color-ink-primary); }
+.personal-chart-tag-label { font: 600 11px var(--font-data); font-variant-numeric: tabular-nums; fill: var(--paper-solid, var(--color-surface-paper)); }
 
 .cycle-day { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); margin-top: var(--space-2); text-align: center; }
 .cycle-day-hint { color: var(--color-ink-subtle, var(--color-ink-muted)); font-size: var(--text-micro, 12px); }
-.cycle-day-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+.cycle-day-head { display: grid; grid-template-columns: 48px 1fr 48px; gap: var(--space-2); align-items: center; }
 .cycle-day-head strong { font-weight: 600; font-size: var(--text-body, 15px); }
 .cycle-day-step {
-  width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent;
-  color: var(--color-ink-primary); font-size: 22px; line-height: 1; cursor: pointer;
+  display: grid; place-items: center; width: 48px; height: 44px; padding: 0; border: 0; border-radius: 22px;
+  background: var(--color-surface-sunken, rgba(0, 0, 0, 0.05)); color: var(--color-ink-primary); cursor: pointer;
+  /* Tocar rápido varias veces pasa días; no acerca la página. */
+  touch-action: manipulation; -webkit-user-select: none; user-select: none;
 }
-.cycle-day-step:hover { background: var(--color-surface-sunken, rgba(0, 0, 0, 0.05)); }
+.cycle-day-step svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.cycle-day-step:active:not(:disabled) { background: var(--color-line-subtle); }
+.cycle-day-step:disabled { opacity: 0.35; cursor: default; }
 .cycle-day-rows { list-style: none; margin: 0; padding: 0; text-align: left; }
 .cycle-day-rows li {
   display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2);

@@ -13,7 +13,7 @@ import { addDays, compareISO, financialMonthKeyOf, financialMonthRange, isWithin
 import type { Minor } from "./money";
 import type { CreditCard, ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
-import { billableCharges, cardDueForClose, cardPaymentsAhead, isDebtMove, isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
+import { accountBalance, accountDelta, billableCharges, cardDueForClose, cardPaymentsAhead, isDebtMove, isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
 
 export type CycleMarkKind = "income" | "house" | "card" | "fixed";
 
@@ -332,6 +332,22 @@ export const cycleDayDetail = (doc: ProfileDocument, view: PersonalCycleView, da
         const sign = fromMine && !toMine ? -1 : !fromMine && toMine ? 1 : 0;
         rows.push({ id: m.id, label: m.note?.trim() || (m.to.kind === "card" ? `Pago ${refName(m.to)}` : "Transferencia"), detail: `De ${refName(m.from)} a ${refName(m.to)}`, amountMinor: m.amountMinor, sign, pending: false });
       }
+    }
+    /* Lo que movió el saldo sin ser un movimiento: el día en que declaraste
+       cuánto decía el banco (o con cuánto empezó la cuenta), la línea salta y
+       la lista no lo explicaba (Gonzalo, 2026-12-22). Se deriva del salto
+       —cierre − víspera − lo listado—, así las filas siempre suman. No es un
+       gasto: puede juntar varios pagos sin anotar. */
+    for (const account of doc.accounts) {
+      if (!isLive(account) || account.currency !== currency || account.liquidity === "cts" || account.liquidity === "detracciones") continue;
+      const declared = (account.checkpoints ?? []).some((cp) => cp.date === date);
+      // Donde empieza la primera cuenta nace la línea: ahí no hay salto.
+      const opensLater = account.openingAsOf === date && doc.accounts.some((other) => isLive(other) && other.currency === currency && compareISO(other.openingAsOf, date) < 0);
+      if (!declared && !opensLater) continue;
+      const listed = doc.movements.reduce((sum, m) => isLive(m) && m.date === date ? sum + accountDelta(doc, m, account.id) : sum, 0);
+      const jump = accountBalance(doc, account.id, date) - accountBalance(doc, account.id, addDays(date, -1)) - listed;
+      if (jump === 0) continue;
+      rows.push({ id: `ajuste:${account.id}`, label: declared ? "Ajuste al saldo del banco" : "Saldo inicial", detail: account.name, amountMinor: Math.abs(jump), sign: jump > 0 ? 1 : -1, pending: false });
     }
   }
   if (compareISO(date, today) >= 0) {
