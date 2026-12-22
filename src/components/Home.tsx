@@ -234,10 +234,10 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
               </span>
             )}
             <span className="cycle-facts">
-              {houseMinor > 0 && <span className="cycle-fact"><i style={{ background: "var(--color-data-food)" }} aria-hidden="true" /><span>Lo tuyo</span> <b>{formatMoney(ownMinor, BASE)}</b></span>}
+              {houseMinor > 0 && <span className="cycle-fact"><i style={{ background: "var(--color-data-food)" }} aria-hidden="true" /><span>Gasto personal</span> <b>{formatMoney(ownMinor, BASE)}</b></span>}
               {houseMinor > 0 && <span className="cycle-fact"><i style={{ background: HOUSE_SPEND_COLOR }} aria-hidden="true" /><span>Para la casa</span> <b>{formatMoney(houseMinor, BASE)}</b></span>}
-              {reading.pendingMinor > 0 && <span className="cycle-fact is-plain"><span>{kind === "income" ? "Por entrar" : "Por pagar"} de lo que se repite</span> <b>{formatMoney(reading.pendingMinor, BASE)}</b></span>}
-              {kind === "expense" && !scope && assignedTotal > 0 && <span className="cycle-fact is-plain"><span>Asignado en Plan</span> <b>{formatMoney(assignedTotal, BASE)}</b></span>}
+              {reading.pendingMinor > 0 && <span className="cycle-fact is-plain"><span>{kind === "income" ? "Ingresos" : "Pagos"} fijos pendientes</span> <b>{formatMoney(reading.pendingMinor, BASE)}</b></span>}
+              {kind === "expense" && !scope && assignedTotal > 0 && <span className="cycle-fact is-plain"><span>Presupuesto</span> <b>{formatMoney(assignedTotal, BASE)}</b></span>}
             </span>
           </Block>
           <DomainPanel className="home-task-categories">
@@ -247,7 +247,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
             <div className="panel-body">
               {activeRows.length || groupRows.length ? (kind === "income" ? categoryList() : groupList) : (
                 <div className="home-task-empty">
-                  <p>{kind === "income" ? "Aún no entra nada en este ciclo." : "Aún no hay gasto en este ciclo."}</p>
+                  <p>{kind === "income" ? "Sin ingresos en este ciclo." : "Sin gastos en este ciclo."}</p>
                   <button type="button" className="button-secondary" onClick={() => onAdd(kind)}>{kind === "income" ? "Registrar un ingreso" : "Registrar un gasto"}</button>
                 </div>
               )}
@@ -264,8 +264,8 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
               {filasDePago.length
                 ? <ul className="task-row-list">{filasDePago.slice(0, 4).map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onPayment(p)} />)}</ul>
                 : <p className="home-task-note">{filasDePago.length === 0 && payments.length > 0
-                    ? `Nada más con fecha hasta el ${dayMonthLabel(cycleEndDate).replace(/\.$/, "")}; lo vencido está arriba, en Por resolver.`
-                    : `Nada con fecha hasta el ${dayMonthLabel(cycleEndDate).replace(/\.$/, "")}.`}</p>}
+                    ? `Sin más pagos hasta el ${dayMonthLabel(cycleEndDate).replace(/\.$/, "")}. Los vencidos están en Por resolver.`
+                    : `Sin pagos hasta el ${dayMonthLabel(cycleEndDate).replace(/\.$/, "")}.`}</p>}
             </div>
           </DomainPanel>
           {debt.byCurrency.length > 0
@@ -287,7 +287,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
 
       <DetailSheet open={cycleOpen} title={title} onClose={() => setCycleOpen(false)}>
         <p className="detail-conclusion">{cycleConclusion(reading)}</p>
-        {activeRows.length ? categoryList() : <p className="home-task-note">Todavía no hay nada que desglosar.</p>}
+        {activeRows.length ? categoryList() : <p className="home-task-note">Sin movimientos en este ciclo.</p>}
       </DetailSheet>
 
       <DetailSheet open={Boolean(openCategory)} title={openCategory ? nameOf(openCategory) : ""} onClose={() => setOpenCategory(null)}
@@ -325,11 +325,11 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
 const cycleConclusion = (reading: CategoryReading): string => {
   const top = reading.rows.find((r) => r.amountMinor > 0);
   const total = formatMoney(reading.totalMinor, reading.currency);
-  if (reading.totalMinor === 0) return reading.kind === "income" ? "Aún no entra nada en este ciclo." : "Aún no hay gasto en este ciclo.";
+  if (reading.totalMinor === 0) return reading.kind === "income" ? "Sin ingresos en este ciclo." : "Sin gastos en este ciclo.";
   const share = top && reading.totalMinor > 0 ? Math.round((top.amountMinor / reading.totalMinor) * 100) : 0;
   return reading.kind === "income"
     ? `Entraron ${total} en este ciclo${top ? `; el ${share}% vino de una sola fuente` : ""}.`
-    : `Gastaste ${total} en este ciclo${top ? `; la categoría mayor se lleva el ${share}%` : ""}.`;
+    : `Gastaste ${total} en este ciclo${top ? `; la categoría mayor representa el ${share}%` : ""}.`;
 };
 
 const rowConclusion = (row: CategoryReading["rows"][number], reading: CategoryReading, name: string): string => {
@@ -344,7 +344,7 @@ const rowConclusion = (row: CategoryReading["rows"][number], reading: CategoryRe
 };
 
 const paymentsConclusion = (payments: UpcomingPayment[], until: string): string => {
-  if (!payments.length) return `Nada con fecha hasta el ${until.replace(/\.$/, "")}.`;
+  if (!payments.length) return `Sin pagos hasta el ${until.replace(/\.$/, "")}.`;
   // Se cuentan PAGOS: una tarjeta en soles y dólares es uno; los montos se suman por moneda.
   const pagos = juntarMonedasDeTarjeta(payments);
   const late = pagos.filter((p) => p.overdue || p.daysAway < 0).length;

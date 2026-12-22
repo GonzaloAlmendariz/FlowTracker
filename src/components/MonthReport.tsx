@@ -72,8 +72,8 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
       </header>
 
       <dl className="month-report-figures">
-        <div><dt>Entró</dt><dd>{m(report.income)}</dd></div>
-        <div><dt>Salió</dt><dd>{m(report.expense)}</dd><small>{change(report.expense, report.previousExpense)} frente a {report.running ? `lo que iba al ${dayMonthLabel(report.previousEnd)}` : monthLabelLong(report.previousKey).split(" ")[0]}</small></div>
+        <div><dt>Ingresos</dt><dd>{m(report.income)}</dd></div>
+        <div><dt>Gastos</dt><dd>{m(report.expense)}</dd><small>{change(report.expense, report.previousExpense)} respecto {report.running ? `al ${dayMonthLabel(report.previousEnd)}` : `a ${monthLabelLong(report.previousKey).split(" ")[0]}`}</small></div>
         <div><dt>{FIGURES.diferencia.label}</dt><dd className={diff > 0 ? "is-in" : undefined}>{diff > 0 ? "+" : diff < 0 ? "−" : ""}{m(Math.abs(diff))}</dd></div>
         {report.worth && <div><dt>{FIGURES.patrimonioNeto.label}</dt><dd>{report.worth.label}</dd><small>al {dayMonthLabel(report.range.endDate < ctx.today ? report.range.endDate : ctx.today)}</small></div>}
       </dl>
@@ -103,8 +103,8 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
       </section>
 
       {report.largest.length > 0 && (
-        <section className="month-report-section" aria-label="Los gastos más grandes">
-          <h3>Los gastos más grandes</h3>
+        <section className="month-report-section" aria-label="Gastos de mayor monto">
+          <h3>Gastos de mayor monto</h3>
           <table className="month-report-table is-list">
             <thead><tr><th scope="col">Fecha</th><th scope="col">Descripción</th><th scope="col">Categoría</th><th scope="col">Monto</th></tr></thead>
             <tbody>
