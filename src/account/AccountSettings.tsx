@@ -19,9 +19,9 @@ import { store } from "../state/useStore";
 import { SectionHeading } from "../components/ProductPrimitives";
 import { account } from "./controller";
 import { cuantasFotos, descargarFotos, useCuantasFotos } from "../components/VoucherPhotos";
-import { ConnectedDevices } from "./ConnectedDevices";
-import { CambiosSinSubir, CasaSoloAqui, FotosSinCopia } from "./localWipe";
 import { AtajosSettings } from "./AtajosSettings";
+import { ConnectedDevices } from "./ConnectedDevices";
+import { CambiosSinSubir, CasaSoloAqui, FotosSinCopia, SalirSinSubir } from "./localWipe";
 import { mensajeParaLaPersona, type InvitacionPendiente } from "./session";
 
 export function AccountSettings() {
@@ -37,17 +37,20 @@ export function AccountSettings() {
   /* Cerrar sesión borra lo de esta cuenta en este aparato; si quedaron
      cambios sin subir, se pregunta antes de perderlos. */
   const [sinSubir, setSinSubir] = useState(false);
-  const [casaSoloAqui, setCasaSoloAqui] = useState("");
-  const [sinCasas, setSinCasas] = useState(false);
   /* Y las fotos de los vouchers no están en la cuenta: se avisa cuántas son y
      se ofrece bajarlas antes. */
   const [fotosSinCopia, setFotosSinCopia] = useState(0);
-  const [sinFotos, setSinFotos] = useState(false);
   const fotos = useCuantasFotos();
   const [versionAparatos, setVersionAparatos] = useState(0);
-  const cerrarSesion = (force = false, borrarFotos = sinFotos, borrarCasas = sinCasas) => void hacer(async () => {
+  /* Cada sí (fotos, casa, cambios) vale sólo para ese intento: si se arrepiente
+     en la pregunta siguiente, otro día se le vuelve a preguntar. */
+  const [aceptado, setAceptado] = useState<{ borrarCasas?: boolean; fotos?: "borrar" }>({});
+  const [casaSoloAqui, setCasaSoloAqui] = useState("");
+  const cerrarSesion = (si: { force?: boolean; borrarCasas?: boolean; fotos?: "borrar" } = {}) => void hacer(async () => {
+    const { force = false, ...resto } = si;
+    setSinSubir(false); setCasaSoloAqui(""); setFotosSinCopia(0); setAceptado(resto);
     try {
-      await account.logout({ force, borrarCasas, ...(borrarFotos ? { fotos: "borrar" as const } : {}) });
+      await account.logout({ force, ...resto });
     } catch (causa) {
       if (causa instanceof FotosSinCopia) { setFotosSinCopia(causa.cuantas); return; }
       if (causa instanceof CambiosSinSubir) { setSinSubir(true); return; }
@@ -71,6 +74,17 @@ export function AccountSettings() {
     catch (causa) { setError(mensajeParaLaPersona(causa, "No se pudo completar.")); }
     finally { setOcupado(false); }
   }, [ocupado]);
+
+  const salirDe = (profileId: string, aunqueFalte = false) => void hacer(async () => {
+    try {
+      await account.leaveHouse(profileId, { aunqueFalte });
+    } catch (causa) {
+      if (causa instanceof SalirSinSubir) { setConfirmando(`salir-igual:${profileId}`); return; }
+      throw causa;
+    }
+    setConfirmando(null);
+    setAviso(`Saliste de ${nombreDe(profileId)}.`);
+  });
 
   const situacion = estado.phase === "working" ? "Sincronizando…"
     : estado.phase === "offline" ? "Sin conexión"
@@ -120,7 +134,7 @@ export function AccountSettings() {
             setVersionAparatos((n) => n + 1);
             setAviso("Listo: las sesiones abiertas en otros aparatos se cerraron. Ésta sigue abierta.");
           })}>Cerrar las otras sesiones</button>
-          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setSinFotos(false); cerrarSesion(false, false); }}>Cerrar sesión</button>
+          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => cerrarSesion()}>Cerrar sesión</button>
         </div>
       )}
 
@@ -158,14 +172,16 @@ export function AccountSettings() {
                     })}
                   </ul>
                 )
+              ) : confirmando === `salir-igual:${casa.profileId}` ? (
+                <div className="panel-actions">
+                  <p className="form-error" role="alert">Lo último que anotaste todavía no subió. Si sales ahora, la otra persona no lo verá.</p>
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Esperar</button>
+                  <button className="button-danger" type="button" disabled={ocupado} onClick={() => salirDe(casa.profileId, true)}>Salir igual</button>
+                </div>
               ) : confirmando === `salir:${casa.profileId}` ? (
                 <div className="panel-actions">
                   <p className="account-note">Dejarás de ver lo que se anote ahí y ya no podrás cambiar nada. Lo que ya está en este aparato se queda para mirarlo.</p>
-                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
-                    await account.leaveHouse(casa.profileId);
-                    setConfirmando(null);
-                    setAviso(`Saliste de ${nombreDe(casa.profileId)}.`);
-                  })}>Sí, salir</button>
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => salirDe(casa.profileId)}>Sí, salir</button>
                   <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
                 </div>
               ) : (
@@ -204,24 +220,24 @@ export function AccountSettings() {
         </div>
       )}
 
+      {fotosSinCopia > 0 && (
+        <div className="account-form" role="alert">
+          <p className="form-error">{fotosSinCopia === 1 ? "Hay 1 foto de voucher que está" : `Hay ${fotosSinCopia} fotos de vouchers que están`} solo en este aparato. Si cierras sesión sin descargarlas, no se pueden recuperar.</p>
+          <div className="panel-actions">
+            <button className="button-primary" type="button" disabled={ocupado} onClick={() => void hacer(async () => { setAviso(`Descargaste ${cuantasFotos(await descargarFotos())}. Revisa que el archivo esté guardado antes de cerrar sesión.`); })}>Descargar fotos</button>
+            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => cerrarSesion({ ...aceptado, fotos: "borrar" })}>Cerrar sesión y borrarlas</button>
+            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setFotosSinCopia(0)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+
       {casaSoloAqui && (
         <div className="account-form" role="alert">
           <p className="form-error">{casaSoloAqui}</p>
           <div className="panel-actions">
             <a className="button-primary" href="#settings/perfiles">Abrir Perfiles</a>
             <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setCasaSoloAqui("")}>Cancelar</button>
-            <button className="button-danger" type="button" disabled={ocupado} onClick={() => { setSinCasas(true); setCasaSoloAqui(""); cerrarSesion(false, sinFotos, true); }}>Cerrar sesión y borrarlo</button>
-          </div>
-        </div>
-      )}
-
-      {fotosSinCopia > 0 && (
-        <div className="account-form" role="alert">
-          <p className="form-error">{fotosSinCopia === 1 ? "Hay 1 foto de voucher que está" : `Hay ${fotosSinCopia} fotos de vouchers que están`} solo en este aparato. Si cierras sesión sin descargarlas, no se pueden recuperar.</p>
-          <div className="panel-actions">
-            <button className="button-primary" type="button" disabled={ocupado} onClick={() => void hacer(async () => { setAviso(`Descargaste ${cuantasFotos(await descargarFotos())}. Revisa que el archivo esté guardado antes de cerrar sesión.`); })}>Descargar fotos</button>
-            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setSinFotos(true); setFotosSinCopia(0); cerrarSesion(false, true); }}>Cerrar sesión y borrarlas</button>
-            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setFotosSinCopia(0)}>Cancelar</button>
+            <button className="button-danger" type="button" disabled={ocupado} onClick={() => cerrarSesion({ ...aceptado, borrarCasas: true })}>Cerrar sesión y borrarlo</button>
           </div>
         </div>
       )}
@@ -231,7 +247,7 @@ export function AccountSettings() {
           <p className="form-error">Hay cambios que todavía no subieron a tu cuenta (sin conexión o con un problema). Si cierras sesión ahora, se pierden en este aparato.</p>
           <div className="panel-actions">
             <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setSinSubir(false); void hacer(() => account.syncNow()); }}>Intentar subirlos</button>
-            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => cerrarSesion(true)}>Cerrar sesión y borrarlos</button>
+            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => cerrarSesion({ ...aceptado, force: true })}>Cerrar sesión y borrarlos</button>
           </div>
         </div>
       )}
@@ -240,7 +256,7 @@ export function AccountSettings() {
         <form className="account-form" onSubmit={(e) => { e.preventDefault(); void hacer(() => account.deleteAccount(claveBorrar)); }}>
           <p className="account-note">
             Se borra tu cuenta del servidor con todo lo que guardaba: tus perfiles, las casas que creaste (quienes entraron dejan de verlas)
-            y tus invitaciones. No se puede deshacer. Escribe tu contraseña para confirmar.
+            y tus invitaciones. También se borra lo que haya en este aparato. No se puede deshacer. Escribe tu contraseña para confirmar.
           </p>
           {fotos > 0 && (
             <>

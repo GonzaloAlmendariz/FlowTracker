@@ -8,8 +8,10 @@
 import type { ProfileDocument } from "../../data/model";
 import type { FlowStore } from "../../state/store";
 import { mergeDocuments } from "../merge";
+import { publishAviso } from "../../account/session";
+import { avisoDeLaCasa } from "./avisos";
 
-type StoreDeLaCasa = Pick<FlowStore, "getSnapshot" | "mergeRemote" | "adoptRemoteDocument" | "documentOf">;
+type StoreDeLaCasa = Pick<FlowStore, "getSnapshot" | "mergeRemote" | "adoptRemoteDocument" | "documentOf"> & Partial<Pick<FlowStore, "alignOwnBooks">>;
 
 /* Y12: fundir lo que ya se tenía no es un cambio. Escribirlo igual subía el
    `updatedAt`, la casa lo reempujaba como nuevo y el otro teléfono hacía lo
@@ -28,8 +30,9 @@ export function aplicarALaCasa(store: StoreDeLaCasa, casaId: string, entrante: P
   if (sinMarca(fundida) === sinMarca(guardada)) return "igual";
   if (abierta) {
     if (!store.mergeRemote(remoto)) throw falla();
-    return "aplicado";
-  }
-  if (!store.adoptRemoteDocument(casaId, fundida)) throw falla();
+  } else if (!store.adoptRemoteDocument(casaId, fundida)) throw falla();
+  // Lo que la otra persona borró o corrigió de lo que tú pusiste, también en tu libro.
+  const avisos = store.alignOwnBooks?.() ?? [];
+  if (avisos.length) publishAviso({ message: avisos.map(({ house, cambios }) => avisoDeLaCasa(house, cambios)).join(" "), tone: "info" });
   return "aplicado";
 }

@@ -487,14 +487,15 @@ export const pushRemote = (token: string, payload: { registry?: Registry; docume
  *  y por marca de tiempo, sin que gane «el último que habló». */
 export function mergeRemoteIntoLocal(
   locales: Map<string, ProfileDocument>,
-  remotos: RemoteData["documents"]
+  remotos: RemoteData["documents"],
+  now = Date.now()
 ): { profileId: string; document: ProfileDocument }[] {
   const salida: { profileId: string; document: ProfileDocument }[] = [];
   for (const remoto of remotos) {
     const local = locales.get(remoto.profileId);
     salida.push({
       profileId: remoto.profileId,
-      document: local ? mergeDocuments(local, remoto.document) : remoto.document
+      document: local ? mergeDocuments(local, remoto.document, now) : remoto.document
     });
   }
   return salida;

@@ -754,7 +754,7 @@ export default function App() {
       setToast({ message: `Gasto de ${household.name} guardado.`, action: deshacerAccion() });
       return null;
     }
-    const input = buildMovementInput(form, doc);
+    const input = buildMovementInput(form, doc, editing?.id);
     if ("error" in input) return input.error;
     const revisado = Boolean(editing && completando);
     const ok = editing ? store.editMovement(editing.id, revisado && input.kind === "expense" ? { ...input, reviewedAt: Date.now() } : input) : store.addMovement(input);

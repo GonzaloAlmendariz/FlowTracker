@@ -577,6 +577,18 @@ Object.assign(D1RelayStore.prototype, {
       .bind(tokenHash, now).first());
   },
 
+  /** Un documento propio, y sólo propio: el de una casa vive en la fila de su
+   *  dueño. Se va con sus trozos y sus copias. */
+  async deleteDocument(accountId, profileId) {
+    await this.db.batch(["account_documents", "account_document_copies", "account_document_parts"]
+      .map((tabla) => this.db.prepare(`DELETE FROM ${tabla} WHERE account_id = ? AND profile_id = ?`).bind(accountId, profileId)));
+  },
+
+  /** ¿Invitó alguna vez esta cuenta a ese espacio? Usadas y vencidas cuentan. */
+  async hasInvitedTo(ownerAccountId, profileId) {
+    return Boolean(await this.db.prepare("SELECT 1 AS si FROM account_invitations WHERE owner_account_id = ? AND profile_id = ? LIMIT 1").bind(ownerAccountId, profileId).first());
+  },
+
   /** Consume la invitación: sólo sirve una vez y sólo si no venció. */
   async consumeInvitation(tokenHash, now) {
     const marcado = await this.db.prepare("UPDATE account_invitations SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
@@ -619,13 +631,6 @@ Object.assign(D1RelayStore.prototype, {
     const row = await this.db.prepare("SELECT owner_account_id FROM account_profile_shares WHERE member_account_id = ? AND profile_id = ?")
       .bind(memberAccountId, profileId).first();
     return row ? row.owner_account_id : null;
-  },
-
-  /** Un documento propio, y sólo propio: el de una casa vive en la fila de su
-   *  dueño. Se va con sus trozos y sus copias. */
-  async deleteDocument(accountId, profileId) {
-    await this.db.batch(["account_documents", "account_document_copies", "account_document_parts"]
-      .map((tabla) => this.db.prepare(`DELETE FROM ${tabla} WHERE account_id = ? AND profile_id = ?`).bind(accountId, profileId)));
   },
 
   /** Desde cuándo una cuenta está en la casa de otra; `null` si no está. */

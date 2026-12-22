@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FlowStore } from "../store";
 import { MemoryAdapter } from "../../data/repository";
-import { cardDebt, cardHistory, installmentOutlook } from "../../data/selectors";
+import { byCategory, cardDebt, cardHistory, installmentOutlook } from "../../data/selectors";
 import { commitmentsView } from "../views";
 import { CardInstallmentsForm, CardRefundForm, cardPurchases, quotaInterest, refundableMinor } from "../../components/CardPurchaseForms";
 import type { ExpenseMovement } from "../../data/model";
@@ -31,7 +31,7 @@ describe("la cuota que dice el banco", () => {
   it("corregir la compra cambia el plan sin perder nada más de ella", () => {
     const s = preparado();
     const { id, createdAt: _c, updatedAt: _u, ...rest } = buscar(s, "Laptop");
-    expect(s.editMovement(id, { ...rest, installments: { count: 6, startMonth: "2027-01", interestMinor: 30_000 } }, { eligioMesDeCuotas: true })).toBe(true);
+    expect(s.editMovement(id, { ...rest, installments: { count: 6, startMonth: "2027-01", interestMinor: 30_000 } })).toBe(true);
     expect(cardDebt(doc(s), "visa")).toBe(20_000 + 330_000 + 5_000);
     expect(installmentOutlook(doc(s), "2026-12", 12, "2026-12-20").plans[0]).toMatchObject({ count: 6, perInstallmentMinor: 55_000, paidCount: 0, nextPaidOn: "2027-02-05" });
     s.editMovement(id, { ...rest, installments: undefined });
@@ -59,6 +59,29 @@ describe("la devolución a la tarjeta", () => {
     expect(refundableMinor(doc(s), zapatos)).toBe(5_000);
     expect(cardDebt(doc(s), "visa")).toBe(310_000);
     expect(cardHistory(doc(s), "visa").find((entry) => entry.type === "refund")!.label).toBe("Devolución de Zapatos");
+  });
+  it("una compra repartida entre categorías se devuelve con el mismo reparto", () => {
+    const s = preparado();
+    s.addMovement({ kind: "expense", amountMinor: 10_000, date: "2026-12-05", paymentMethod: "credit", cardId: "visa", cardCurrency: "PEN", categoryId: "food", behavior: "flexible", note: "Súper", splits: [{ categoryId: "food", amountMinor: 7_001 }, { categoryId: "care", amountMinor: 2_999 }] });
+    const compra = buscar(s, "Súper");
+    expect(s.refundCardPurchase(compra.id, { amountMinor: 3_333, date: "2026-12-10", note: "Parte" })).toBe(true);
+    const parte = buscar(s, "Parte");
+    expect(parte.splits!.reduce((sum, split) => sum + split.amountMinor, 0)).toBe(3_333);
+    expect(s.refundCardPurchase(compra.id, { amountMinor: 6_667, date: "2026-12-11", note: "Resto" })).toBe(true);
+    const neto = byCategory(doc(s), "2026-12");
+    expect(neto.filter((row) => row.categoryId === "food" || row.categoryId === "care").every((row) => row.amountMinor === 0)).toBe(true);
+    expect(s.refundCardPurchase(compra.id, { amountMinor: 1, date: "2026-12-12" })).toBe(false);
+  });
+  it("se puede devolver aunque la categoría de la compra ya esté archivada", () => {
+    const s = preparado();
+    const otros = doc(s).categories.find((category) => category.id === "other")!;
+    expect(s.upsertCategory({ ...otros, archived: true })).toBe(true);
+    expect(s.refundCardPurchase(buscar(s, "Zapatos").id, { amountMinor: 20_000, date: "2026-12-10" })).toBe(true);
+    expect(cardDebt(doc(s), "visa")).toBe(300_000 + 5_000);
+  });
+  it("lo de otra persona o ya borrado no se devuelve", () => {
+    const s = preparado();
+    expect(s.refundCardPurchase("no-existe", { amountMinor: 1, date: "2026-12-10" })).toBe(false);
   });
   it("con una compra en cuotas avisa que el banco puede repartirlo distinto", () => {
     const s = preparado();

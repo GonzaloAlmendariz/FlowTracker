@@ -50,6 +50,21 @@ describe("archivo de emergencia", () => {
     expect(vivos(nuevo)).toEqual(vivos(store));
   });
 
+  it.each(["pending", "later"])("la pregunta de los primeros pasos no hace que ese perfil vacío se quede (%s)", (firstSteps) => {
+    const { adapter, store } = aparato();
+    vi.useFakeTimers({ now: Date.now() + 60_000 });
+    const vacio = new MemoryAdapter();
+    const id = new FlowStore(vacio).getSnapshot().document.profileId;
+    const sembrado = JSON.parse(vacio.read(profileKey(id))!);
+    const t = Date.now() + 5_000;
+    vacio.write(profileKey(id), JSON.stringify({ ...sembrado, preferences: { ...sembrado.preferences, firstSteps, ...(firstSteps === "later" ? { updatedAt: t, fieldUpdatedAt: { firstSteps: t } } : {}) } }));
+    const nuevo = new FlowStore(vacio);
+    vi.useRealTimers();
+    expect(nuevo.getSnapshot().document.preferences).toMatchObject({ firstSteps });
+    nuevo.restoreFile(volcar(adapter));
+    expect(nuevo.getSnapshot().registry.profiles.map((p) => p.id)).toEqual(store.getSnapshot().registry.profiles.map((p) => p.id));
+  });
+
   it("un perfil del aparato donde ya se anotó algo se queda", () => {
     const { adapter, store } = aparato();
     vi.useFakeTimers({ now: Date.now() + 60_000 });

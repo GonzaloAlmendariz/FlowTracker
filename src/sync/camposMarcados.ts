@@ -85,6 +85,15 @@ function sinMarcas<T extends Versioned>(registro: T): T {
 export const conCambios = <T extends Versioned>(registro: T, cambios: Partial<T>, t: number): T =>
   marcarRegistro(registro, { ...registro, ...cambios, updatedAt: t });
 
+/** Copia campos de otro registro CON la hora en que allá se escribieron. Con la
+ *  de ahora, una corrección hecha allá un minuto antes y que llega un minuto
+ *  después parecía más vieja que la copia, y no se aplicaba nunca. */
+export function copiarCampos<T extends Versioned>(registro: T, cambios: Partial<T>, marca: (campo: string) => number): T {
+  const marcas: Record<string, number> = { ...(marcasDe(registro) ?? { [TODO]: registro.updatedAt }) };
+  for (const campo of Object.keys(cambios)) marcas[grupoDe(campo)] = Math.max(marca(campo), marcaDeCampo(registro, campo));
+  return { ...registro, ...cambios, updatedAt: Math.max(...Object.values(marcas)), fieldUpdatedAt: marcas };
+}
+
 /** Pone las marcas en una colección entera, comparando con cómo estaba. Lo que
  *  no se tocó conserva su identidad, así que casi todo se salta sin mirar. */
 export function marcarColeccion<T extends Versioned>(clave: string, antes: T[] | undefined, ahora: T[] | undefined): T[] | undefined {
@@ -132,6 +141,10 @@ export function marcarCambios(antes: ProfileDocument, ahora: ProfileDocument): P
  *  marcas que comparar: la regla de siempre. */
 export function fundirRegistro<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) => T): T {
   if (x === y) return x;
+  /* El pago de un fijo tiene el mismo id en los dos aparatos. Si cada uno lo
+     anotó por su cuenta, que uno deshaga el suyo no borra el del otro. */
+  const [nacioX, nacioY] = [suelto(x).createdAt, suelto(y).createdAt];
+  if (nacioX !== nacioY && (x.deletedAt == null) !== (y.deletedAt == null) && nacioX != null && nacioY != null) return x.deletedAt == null ? x : y;
   const deX = marcasDe(x);
   const deY = marcasDe(y);
   if ((!deX && !deY) || cambiaDeIdentidad(x, y)) return enteros(x, y);

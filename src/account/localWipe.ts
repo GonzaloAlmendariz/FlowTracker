@@ -69,6 +69,15 @@ export class CambiosSinSubir extends Error {
   }
 }
 
+/** Las fotos de los vouchers viven sólo aquí: ni la cuenta ni el respaldo las
+ *  tienen, así que antes de borrarlas se pregunta. */
+export class FotosSinCopia extends Error {
+  constructor(readonly cuantas: number) {
+    super(cuantas === 1 ? "Hay una foto de voucher que está solo en este aparato." : `Hay ${cuantas} fotos de vouchers que están solo en este aparato.`);
+    this.name = "FotosSinCopia";
+  }
+}
+
 /** Una casa de la que ya no formas parte no está en tu cuenta: la única copia es
  *  la de este aparato, y cerrar sesión la borraría sin forma de recuperarla. */
 export class CasaSoloAqui extends Error {
@@ -78,11 +87,10 @@ export class CasaSoloAqui extends Error {
   }
 }
 
-/** Las fotos de los vouchers viven sólo aquí: ni la cuenta ni el respaldo las
- *  tienen, así que antes de borrarlas se pregunta. */
-export class FotosSinCopia extends Error {
-  constructor(readonly cuantas: number) {
-    super(cuantas === 1 ? "Hay una foto de voucher que está solo en este aparato." : `Hay ${cuantas} fotos de vouchers que están solo en este aparato.`);
-    this.name = "FotosSinCopia";
+/** Salir de una casa con algo sin subir: después ya no hay cómo subirlo. */
+export class SalirSinSubir extends Error {
+  constructor() {
+    super("Lo último que anotaste todavía no subió, y si sales ahora la otra persona no lo verá. Revisa tu conexión e inténtalo otra vez.");
+    this.name = "SalirSinSubir";
   }
 }

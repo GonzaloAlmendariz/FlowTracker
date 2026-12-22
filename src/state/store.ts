@@ -35,6 +35,7 @@ import {
   type Installments,
   type Loan,
   type CardStatementRecord,
+  type CategorySplit,
   type PastCardCycle,
   type PaymentInstrument,
   type RecurringRule,
@@ -52,7 +53,7 @@ import { availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardS
 import { addDays, addMonths, financialMonthKeyOf, isValidISODate, monthKeyOf, peruDateOf, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { dayMonthLabel } from "../data/format";
-import { mergeDocuments } from "../sync/merge";
+import { contenidoCompartido, mergeDocuments } from "../sync/merge";
 import { marcarCambios } from "../sync/camposMarcados";
 import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
 import { EMERGENCY_BACKUP_SCHEMA, type EmergencyBackup } from "../data/emergencyBackup";
@@ -133,11 +134,15 @@ interface CommitOpts {
   undoCompanion?: ProfileDocument;
 }
 
-/** Idéntico a como lo sembró la app: ni un movimiento, ni un ajuste, ni el nombre. */
+/** Idéntico a como lo sembró la app: ni un movimiento, ni un ajuste, ni el nombre.
+ *  Que esté pendiente la pregunta de cuánta plata hay (`firstSteps`), o que se
+ *  haya dejado para después, no lo estrena: la app la pone sola. */
 function sinEstrenar(profile: Profile, document: ProfileDocument): boolean {
   const sembrado = freshProfileDocument(profile.createdAt, peruDateOf(profile.createdAt));
-  /* La pregunta de los primeros pasos no es un cambio de la persona. */
-  const sinMeta = ({ preferences: { firstSteps: _pregunta, ...preferences }, ...d }: ProfileDocument) => JSON.stringify({ ...d, preferences, meta: null });
+  const sinMeta = (d: ProfileDocument) => {
+    const { firstSteps: _pregunta, updatedAt: _u, fieldUpdatedAt: _f, ...preferences } = d.preferences as ProfileDocument["preferences"] & { firstSteps?: unknown };
+    return JSON.stringify({ ...d, preferences, meta: null });
+  };
   return JSON.stringify(profile) === JSON.stringify(sembrado.profile) && sinMeta(document) === sinMeta(sembrado.document);
 }
 
@@ -284,7 +289,9 @@ export class FlowStore {
 
   private commit(document: ProfileDocument, opts: CommitOpts = {}): boolean {
     const registry = opts.registry ?? this.snapshot.registry;
-    if (!opts.remote && this.houseClosed(document.profileId)) return this.reject(CASA_CERRADA, "blocked");
+    if (!opts.remote && this.houseClosed(document.profileId)
+      // El tema, la foto o de quién es el aparato no son cosa de la casa.
+      && (document.profileId !== this.snapshot.document.profileId || contenidoCompartido(document) !== contenidoCompartido(this.snapshot.document))) return this.reject(CASA_CERRADA, "blocked");
     const antes = this.snapshot.document;
     const marcado = opts.remote || antes.profileId !== document.profileId ? document : marcarCambios(antes, document);
     const stamped: ProfileDocument = { ...this.fundirConDisco(marcado), meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } };
@@ -331,7 +338,10 @@ export class FlowStore {
      bloque copiado en cinco escritores (X1). */
   private commitAct(activeNext: ProfileDocument, other: { next: ProfileDocument; base: ProfileDocument } | undefined, at: number): boolean {
     if (!other) return this.commit(activeNext);
-    if (this.houseClosed(other.next.profileId)) return this.reject(CASA_CERRADA, "blocked");
+    /* A una casa cerrada no se le anota nada nuevo; lo TUYO que ya estaba se
+       puede borrar o corregir, y la copia de aquí lo acompaña para seguir
+       cuadrando. A la otra persona no le llega: esa copia no se sube. */
+    if (this.houseClosed(other.next.profileId) && other.next.movements.length > other.base.movements.length) return this.reject(CASA_CERRADA, "blocked");
     const write = this.repo.saveProfile({ ...marcarCambios(other.base, other.next), meta: { updatedAt: at, schemaVersion: SCHEMA_VERSION } });
     if (!write.ok) return this.reportWriteFailure(write);
     const committed = this.commit(activeNext, { undoCompanion: other.base });
@@ -627,7 +637,11 @@ export class FlowStore {
   undo(): boolean {
     const foto = this.undoStack.at(-1);
     if (!foto) return false;
-    if (this.houseClosed(foto.profileId) || this.houseClosed(this.undoCompanions.at(-1)?.profileId ?? "")) return this.reject(CASA_CERRADA, "blocked");
+    if (this.houseClosed(foto.profileId)) {
+      this.clearUndoState();
+      this.snapshot = { ...this.snapshot, canUndo: false };
+      return this.reject(CASA_CERRADA, "blocked");
+    }
     /* No se repone la foto: se escribe el cambio inverso con marcas de ahora,
        para que la sincronización no lo revierta (E2, ver `invertirHacia`). */
     const t = now();
@@ -1142,9 +1156,9 @@ export class FlowStore {
     if (!check.ok) return this.reject(check.errors[0]);
     const t = now();
     /* El pago de un fijo en una fecha es UN hecho: si los dos lo confirman a la
-       vez, cada uno en su teléfono, es el mismo gasto y no dos. */
+       vez, cada uno en su teléfono, es el mismo gasto y no dos. Dos PARTES del
+       mismo pago sí son dos, y con el mismo id una se comería a la otra. */
     const fijo = `mov-${rule.id}-${input.date}`;
-    // Dos partes de un mismo pago sí son dos hechos.
     const id = input.partial || inParts || doc.movements.some((m) => m.id === fijo) ? uid("mov") : fijo;
     /* Una parte abre la fecha; decir «ya está completo» con menos de lo que falta la cierra. */
     const add = (list: readonly string[] | undefined) => [...new Set([...(list ?? []), input.date])].sort();
@@ -1562,7 +1576,7 @@ export class FlowStore {
     return this.commitAct(sharedDocument, privateDocument && privateBase ? { next: privateDocument, base: privateBase } : undefined, t);
   }
 
-  editMovement(id: string, input: MovementInput, { eligioMesDeCuotas = false }: { eligioMesDeCuotas?: boolean } = {}): boolean {
+  editMovement(id: string, input: MovementInput): boolean {
     const doc = this.snapshot.document;
     const existing = doc.movements.find((m) => m.id === id);
     if (!existing) return false;
@@ -1615,16 +1629,6 @@ export class FlowStore {
       updatedAt: now(),
       deletedAt: existing.deletedAt
     } as Movement;
-
-    /* El mes en que empezó a cobrarse un plan de cuotas es del banco, no del
-     * formulario, que lo recalcula con el día de cierre de HOY. Corregir la nota
-     * de una compra en cuotas la corría de estado de cuenta si la tarjeta había
-     * cambiado de cierre o el plan se declaró a mano. Sólo se recalcula si
-     * cambia la compra: otra fecha u otra tarjeta. */
-    if (!eligioMesDeCuotas && movement.kind === "expense" && existing.kind === "expense" && movement.installments && existing.installments
-      && movement.date === existing.date && movement.cardId === existing.cardId) {
-      movement.installments = { ...movement.installments, startMonth: existing.installments.startMonth };
-    }
 
     /* Una pierna de un hecho de varias no se edita sola: cambiar aquí el monto
      * dejaba a las otras con el viejo y la caja descuadrada. Borrar el adelanto
@@ -2128,12 +2132,13 @@ export class FlowStore {
     const { linkId } = target;
     const t = now();
     const reponer = (list: Movement[]): Movement[] => list.map((movement) =>
-      (movement.id === id || (linkId && movement.linkId === linkId)) && movement.deletedAt != null ? { ...movement, deletedAt: undefined, updatedAt: t } : movement);
+      // Un ingreso que se convirtió en aporte dejó su lápida con el mismo `linkId`: ésa no vuelve.
+      (movement.id === id || (linkId && movement.linkId === linkId && movement.kind !== "income")) && movement.deletedAt != null ? { ...movement, deletedAt: undefined, updatedAt: t } : movement);
     const prepared = prepareDocument({ ...doc, movements: reponer(doc.movements) }, doc.profileId, this.snapshot.registry);
     if (prepared.error) return this.reject(prepared.error, "blocked");
     const otherId = linkId ? this.linkedProfileIdFor(doc, linkId) : undefined;
     const other = otherId ? this.repo.loadProfile(otherId) : undefined;
-    const suya = other?.movements.some((movement) => movement.linkId === linkId && movement.deletedAt != null);
+    const suya = other?.movements.some((movement) => movement.linkId === linkId && movement.kind !== "income" && movement.deletedAt != null);
     return this.commitAct(prepared.document, other && suya ? { next: { ...other, movements: reponer(other.movements) }, base: other } : undefined, t);
   }
 
@@ -2500,6 +2505,44 @@ export class FlowStore {
       movements: doc.movements.map((m) => gone.has(m.id) && m.deletedAt == null ? { ...m, deletedAt: t, updatedAt: t } : m),
       creditCards: doc.creditCards.map((candidate) => candidate.id === card.id ? { ...candidate, statements: left.length ? left : undefined, updatedAt: t } : candidate)
     };
+  }
+
+  /** Una tienda devolvió plata a la tarjeta con la que se compró (dic. 2026).
+   *
+   *  Conserva la categoría de la compra aunque ya esté archivada. Si la compra
+   *  estaba repartida entre varias, la devolución se reparte igual, contando lo
+   *  que ya se devolvió de cada una: devolver todo las deja todas en cero. */
+  refundCardPurchase(purchaseId: string, input: { amountMinor: Minor; date: string; note?: string }): boolean {
+    const doc = this.snapshot.document;
+    const purchase = doc.movements.find((m) => m.id === purchaseId && m.deletedAt == null);
+    if (purchase?.kind !== "expense" || purchase.paymentMethod !== "credit") return this.reject("Esa compra ya no está.");
+    const refund: MovementInput = {
+      kind: "expense", amountMinor: input.amountMinor, date: input.date, paymentMethod: "credit", cardId: purchase.cardId, cardCurrency: purchase.cardCurrency,
+      categoryId: purchase.categoryId, behavior: purchase.behavior, refundOf: purchase.id, note: input.note, splits: this.refundSplits(doc, purchase, input.amountMinor)
+    };
+    const check = validateMovement(refund, doc, { preservedIds: idsQueUsa(purchase) });
+    if (!check.ok) return this.reject(check.errors[0]);
+    const t = now();
+    return this.commit({ ...doc, movements: [{ ...refund, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...doc.movements] });
+  }
+
+  private refundSplits(doc: ProfileDocument, purchase: ExpenseMovement, amountMinor: Minor): CategorySplit[] | undefined {
+    if (!purchase.splits?.length) return undefined;
+    const left = purchase.splits.map((split) => ({ ...split }));
+    const take = (categoryId: string, minor: Minor) => {
+      let rest = minor;
+      for (const split of [...left.filter((one) => one.categoryId === categoryId), ...left]) { const cut = Math.min(split.amountMinor, rest); split.amountMinor -= cut; rest -= cut; }
+    };
+    for (const m of doc.movements) {
+      if (m.deletedAt != null || m.kind !== "expense" || m.refundOf !== purchase.id) continue;
+      for (const part of m.splits?.length ? m.splits : [{ categoryId: m.categoryId, amountMinor: m.amountMinor }]) take(part.categoryId, part.amountMinor);
+    }
+    const total = left.reduce((sum, split) => sum + split.amountMinor, 0);
+    if (total <= 0) return undefined;
+    const parts = left.map((split) => Math.floor((amountMinor * split.amountMinor) / total));
+    let rest = amountMinor - parts.reduce((sum, minor) => sum + minor, 0);
+    for (let i = 0; i < parts.length && rest > 0; i += 1) { const more = Math.min(rest, left[i]!.amountMinor - parts[i]!); if (more > 0) { parts[i]! += more; rest -= more; } }
+    return left.map((split, i) => ({ categoryId: split.categoryId, amountMinor: parts[i]! })).filter((split) => split.amountMinor > 0);
   }
 
   /** Paga una tarjeta y, si el pago pasa de la deuda porque el banco cobró
@@ -3144,8 +3187,18 @@ export class FlowStore {
       const { document, cambios } = alinearConLaCasa(personal, libro);
       if (document === personal) continue;
       // Con marca nueva: es un cambio de este aparato y tiene que subir.
-      if (!this.adoptRemoteDocument(mio, { ...document, meta: { ...document.meta, updatedAt: now() } })) continue;
-      if (cambios.length) out.push({ house: casa.name.trim() || "la casa", cambios });
+      const adoptar = (libroMio: ProfileDocument) => this.adoptRemoteDocument(mio, { ...libroMio, meta: { ...libroMio.meta, updatedAt: now() } });
+      let hechos = cambios;
+      if (!adoptar(document)) {
+        /* Uno que no se puede aplicar no frena a los demás: acto por acto. */
+        hechos = [];
+        for (const linkId of new Set(document.movements.filter((m, i) => m !== personal.movements[i]).map((m) => m.linkId))) {
+          const uno = alinearConLaCasa(this.documentOf(mio)!, { ...libro, movements: libro.movements.filter((m) => m.linkId === linkId) });
+          if (adoptar(uno.document)) hechos.push(...uno.cambios);
+        }
+        this.clearNotice();
+      }
+      if (hechos.length) out.push({ house: casa.name.trim() || "la casa", cambios: hechos });
     }
     return out;
   }
@@ -3183,7 +3236,10 @@ export class FlowStore {
       return null;
     }
     const t = now();
-    const nuevo = uid("p");
+    /* El mismo id si se hace en dos aparatos de la misma cuenta: con uno al azar
+       nacían dos casas y el libro personal apuntaba sólo a una. */
+    const derivado = `${id}-${mio}`;
+    const nuevo = derivado.length > 100 || registry.profiles.some((profile) => profile.id === derivado) ? uid("p") : derivado;
     const cambiar = <T,>(valor: T): T => {
       if (typeof valor === "string") return (valor === id ? nuevo : valor) as T;
       if (!valor || typeof valor !== "object") return valor;
