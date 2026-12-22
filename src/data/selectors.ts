@@ -150,7 +150,8 @@ export const checkpointAt = <T extends Checkpoint>(list: readonly T[] | undefine
   return undefined;
 };
 
-const accountDelta = (doc: ProfileDocument, m: Movement, accountId: string): Minor => {
+/** Cuánto mueve un movimiento el saldo de una cuenta. */
+export const accountDelta = (doc: ProfileDocument, m: Movement, accountId: string): Minor => {
   if (m.kind === "income") return m.accountId === accountId ? m.amountMinor : 0;
   if (m.kind === "expense") return m.paymentMethod === "debit" && m.accountId === accountId ? -m.amountMinor * expenseSign(m) : 0;
   let delta = 0;

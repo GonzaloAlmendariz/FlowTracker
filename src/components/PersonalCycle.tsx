@@ -10,7 +10,7 @@
  * queda por día. Los atajos son sus propios gastos frecuentes. */
 import { colorVar } from "../visual-kit/categoryVisual";
 import { RollingMoney } from "./RollingMoney";
-import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { FIGURES } from "../data/figures";
 import { formatMoney, montoSimulado, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dateLong, dayMonthLabel } from "../data/format";
@@ -306,6 +306,12 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
      tener más detalle»). Se toca en cualquier parte del gráfico: el día más
      cercano, y si hay una fecha marcada a un dedo de distancia, esa. */
   const [picked, setPicked] = useState<string | null>(null);
+  /* Y se recorre arrastrando (Gonzalo, 2026-12-22: «día por día en celular es
+     bien difícil»): el día sigue al dedo. El gesto se decide en los primeros
+     píxeles; si va hacia arriba o abajo, es la página la que se desplaza. */
+  const drag = useRef<{ id: number; x: number; y: number; moving: boolean } | null>(null);
+  const dragged = useRef(false);
+  const [dragging, setDragging] = useState(false);
   const m = (minor: number) => formatMoney(minor, view.currency);
   /* El dibujo mide lo que mide su caja: con un viewBox fijo de 320 estirado al
      100 %, los rótulos crecían a ~20 px en escritorio y bajaban a 9 px en el
@@ -379,20 +385,47 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
   });
   const totalDays = Math.round(span);
   const dateAt = (offset: number) => new Date(Date.parse(`${first}T12:00:00`) + offset * 86_400_000).toISOString().slice(0, 10);
-  const pickAt = (clientX: number, rect: DOMRect) => {
+  /** El día bajo el dedo. Al tocar (`snap`), una fecha marcada cerca atrae; al
+   *  arrastrar no, porque se saltaría los días de al lado. */
+  const pickAt = (clientX: number, rect: DOMRect, snap: boolean) => {
     const px = ((clientX - rect.left) / rect.width) * (W + 6) - 2;
-    const near = dots.filter((dot) => Math.abs(dot.cx - px) <= 14).sort((a, b) => Math.abs(a.cx - px) - Math.abs(b.cx - px))[0];
+    const near = snap && dots.filter((dot) => Math.abs(dot.cx - px) <= 14).sort((a, b) => Math.abs(a.cx - px) - Math.abs(b.cx - px))[0];
     if (near) return near.date;
     const offset = Math.round(((px - L) / (W - L)) * span);
     return dateAt(Math.max(0, Math.min(totalDays, offset)));
   };
+  const startDrag = (event: ReactPointerEvent<SVGSVGElement>) => {
+    dragged.current = false;
+    if (!event.isPrimary || event.button !== 0) return;
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moving: false };
+  };
+  const moveDrag = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const from = drag.current;
+    if (!from || from.id !== event.pointerId) return;
+    if (!from.moving) {
+      const dx = Math.abs(event.clientX - from.x), dy = Math.abs(event.clientY - from.y);
+      if (dx < 5 || dx < dy) return;
+      from.moving = true;
+      dragged.current = true;
+      setDragging(true);
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    setPicked(pickAt(event.clientX, event.currentTarget.getBoundingClientRect(), false));
+  };
+  const endDrag = () => { drag.current = null; setDragging(false); };
+  const pickedOffset = Math.round(at(picked ?? view.today));
   const step = (delta: number) => {
-    const current = picked ?? view.today;
-    const offset = Math.round(at(current)) + delta;
+    const offset = pickedOffset + delta;
     setPicked(dateAt(Math.max(0, Math.min(totalDays, offset))));
   };
   const detail = picked && doc ? cycleDayDetail(doc, view, picked) : null;
   const pickedX = picked ? x(picked) : 0;
+  /* La ficha del día va arriba de la raya, donde el dedo no la tapa. */
+  const tag = picked ? `${dayMonthLabel(picked)}  ${m(levelAt(picked))}` : "";
+  const tagWidth = tag.length * 5.8 + 16;
+  const tagX = Math.min(Math.max(pickedX, tagWidth / 2), W - tagWidth / 2);
+  const todayPillX = Math.min(Math.max(todayX, L + 16), W - 16);
+  const todayPillHidden = picked !== null && Math.abs(tagX - todayPillX) < tagWidth / 2 + 19;
   /* El saldo final va sobre la línea; si la cifra de un punto ya ocupa ese
      renglón junto al borde derecho, busca el siguiente libre. */
   const endY = y(lastPoint.balanceMinor);
@@ -409,13 +442,21 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
       <div ref={measure} className="personal-chart-box">
       <svg viewBox={`-2 -24 ${W + 6} ${H + 46}`} width={W + 6} height={H + 46} className={`personal-chart ${doc ? "is-pickable" : ""}`.trim()} role="img"
         tabIndex={doc ? 0 : undefined}
-        onClick={doc ? (event) => setPicked(pickAt(event.clientX, event.currentTarget.getBoundingClientRect())) : undefined}
+        onPointerDown={doc ? startDrag : undefined}
+        onPointerMove={doc ? moveDrag : undefined}
+        onPointerUp={doc ? endDrag : undefined}
+        onPointerCancel={doc ? endDrag : undefined}
+        onClick={doc ? (event) => {
+          // El clic que cierra un arrastre no elige otro día.
+          if (dragged.current) { dragged.current = false; return; }
+          setPicked(pickAt(event.clientX, event.currentTarget.getBoundingClientRect(), true));
+        } : undefined}
         onKeyDown={doc ? (event) => {
           if (event.key === "ArrowRight") { event.preventDefault(); step(1); }
           else if (event.key === "ArrowLeft") { event.preventDefault(); step(-1); }
           else if (event.key === "Escape") setPicked(null);
         } : undefined}
-        aria-label={`Saldo del ciclo del ${dayMonthLabel(first)} al ${dayMonthLabel(last)}. Hoy ${m(fromValue)}; al ${dayMonthLabel(future.at(-1)?.date ?? view.today)}, ${m(toValue)}. ${[...byDate].map(([date, marks]) => `${dayMonthLabel(date)}: ${marks.map((mark) => `${mark.label} ${mark.kind === "income" ? "+" : "−"}${m(mark.amountMinor)}${mark.done ? "" : " (por venir)"}`).join(", ")}`).join(". ")}.${doc ? " Toca un día, o usa las flechas, para ver su detalle." : ""}`}>
+        aria-label={`Saldo del ciclo del ${dayMonthLabel(first)} al ${dayMonthLabel(last)}. Hoy ${m(fromValue)}; al ${dayMonthLabel(future.at(-1)?.date ?? view.today)}, ${m(toValue)}. ${[...byDate].map(([date, marks]) => `${dayMonthLabel(date)}: ${marks.map((mark) => `${mark.label} ${mark.kind === "income" ? "+" : "−"}${m(mark.amountMinor)}${mark.done ? "" : " (por venir)"}`).join(", ")}`).join(". ")}.${doc ? " Toca un día, desliza el dedo o usa las flechas para ver su detalle." : ""}`}>
         <defs>
           <linearGradient id={`fill-${uid}`} x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor="var(--color-data-income)" stopOpacity="0.24" />
@@ -434,10 +475,10 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
         <path d={line} className="personal-chart-line" clipPath={`url(#past-${uid})`} />
         <path d={line} className="personal-chart-line is-ahead" clipPath={`url(#ahead-${uid})`} />
         <line x1={todayX} x2={todayX} y1={-4} y2={H} className="personal-chart-today" />
-        <g transform={`translate(${Math.min(Math.max(todayX, L + 16), W - 16)} -13)`}>
+        {!todayPillHidden && <g transform={`translate(${todayPillX} -13)`}>
           <rect x={-15} y={-8} width={30} height={16} rx={8} className="personal-chart-today-pill" />
           <text y={4} textAnchor="middle" className="personal-chart-today-label">Hoy</text>
-        </g>
+        </g>}
         {dots.map((dot) => (
           <g key={dot.date}>
             <circle cx={dot.cx} cy={dot.cy} r={4.5} fill={dot.done ? dot.color : "var(--color-surface-paper)"} stroke={dot.color} strokeWidth={2.2} />
@@ -452,6 +493,10 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
           <g className="personal-chart-picked" aria-hidden="true">
             <line x1={pickedX} x2={pickedX} y1={-4} y2={H} />
             <circle cx={pickedX} cy={y(levelAt(picked))} r={5.5} />
+            <g transform={`translate(${tagX} -13)`}>
+              <rect x={-tagWidth / 2} y={-10} width={tagWidth} height={20} rx={10} className="personal-chart-tag" />
+              <text y={4} textAnchor="middle" className="personal-chart-tag-label">{dayMonthLabel(picked)}<tspan dx={6}>{m(levelAt(picked))}</tspan></text>
+            </g>
           </g>
         )}
         <text x={W} y={endLabelY} textAnchor="end" className="personal-chart-end">{Math.round(lastPoint.balanceMinor / 100).toLocaleString("es-PE")}</text>
@@ -470,15 +515,15 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
         <span><i className="is-dot is-ring" />Por venir</span>
       </span>
       {doc && (
-        <div className="cycle-day" aria-live="polite">
+        <div className="cycle-day" aria-live={dragging ? "off" : "polite"}>
           {!detail ? (
-            <small className="cycle-day-hint">Selecciona un día para ver su detalle.</small>
+            <small className="cycle-day-hint">Desliza o toca el gráfico para ver cada día.</small>
           ) : (
             <>
               <div className="cycle-day-head">
-                <button type="button" className="cycle-day-step" onClick={() => step(-1)} aria-label="Día anterior">‹</button>
-                <strong>{detail.date === view.today ? "Hoy" : dateLong(detail.date)}</strong>
-                <button type="button" className="cycle-day-step" onClick={() => step(1)} aria-label="Día siguiente">›</button>
+                <button type="button" className="cycle-day-step" onClick={() => step(-1)} disabled={pickedOffset <= 0} aria-label="Día anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+                <strong>{detail.date === view.today ? "Hoy" : dateLong(detail.date).replace(/ de \d{4}$/, "")}</strong>
+                <button type="button" className="cycle-day-step" onClick={() => step(1)} disabled={pickedOffset >= totalDays} aria-label="Día siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
               </div>
               {detail.rows.length === 0
                 ? <p className="cycle-day-empty">{detail.future ? "Sin pagos programados." : "Sin movimientos este día."}</p>
