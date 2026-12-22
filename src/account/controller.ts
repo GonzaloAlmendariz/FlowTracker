@@ -590,6 +590,7 @@ class AccountController {
          gasto quedaba en tu teléfono, con la app diciendo «al día». */
       const registro: Registry = store.getSnapshot().registry;
       const problemas: string[] = [];
+      let faltaUnoNuevo = false;
       let pisaba = false;
       /* Uno que no cabe no detiene a los demás, ni se vuelve a mandar mientras no cambie. */
       const sinSubir: string[] = [];
@@ -625,6 +626,7 @@ class AccountController {
           const codigo = (causa as { code?: string } | null)?.code;
           if (!codigo || ["invalid-session", "missing-session", "offline"].includes(codigo)) throw causa;
           problemas.push(`${perfil.name.trim() || "Un perfil"}: ${mensajeParaLaPersona(causa, "no se pudo subir.")}`);
+          if (!this.revisiones.has(perfil.id)) faltaUnoNuevo = true;
         }
       }
       /* El registro va después de los documentos que nombra, y sólo si cambió.
