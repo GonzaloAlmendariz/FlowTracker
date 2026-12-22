@@ -5,11 +5,14 @@ import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
 import { cycleName, NetWorthReading, type ReadingContext } from "./Readings";
 import { cardTone } from "./CardCarousel";
 import { CardsOverview } from "./CardsOverview";
+import { CardDebt, CardLine, CardTrend } from "./CardSummary";
+import { DebtCalendar, MonthBars } from "./DebtCalendar";
+import { Cifra } from "./Cifra";
 import { HouseAccount, HouseCajaDetail } from "./HouseCycle";
 import type { HouseMember } from "./HouseholdHome";
 import { houseCycle } from "../data/houseCycle";
 import type { RouteId } from "../navigation";
-import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { FIGURES, moneyLens } from "../data/figures";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView} from "../state/views";
@@ -27,7 +30,7 @@ import { EmojiField } from "./EmojiField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { ProgressTrack } from "./ProgressTrack";
-import { ChartLoading, StatusBanner } from "./FeedbackPrimitives";
+import { StatusBanner } from "./FeedbackPrimitives";
 import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
 import { LoansView } from "./Loans";
 import { CardDebtSheet } from "./CardDebtSheet";
@@ -38,10 +41,8 @@ import { CardInstallmentsForm, CardRefundForm } from "./CardPurchaseForms";
 import { CardStatementForm } from "./CardStatementForm";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
-import { MontoQueCambia } from "./RollingMoney";
 import { dateLong, dayMonthLabel, namesOfCounted, withDate } from "../data/format";
 
-const BarChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.BarChart })));
 
 const accountSelectOptions = (accounts: { id: string; name: string; currency?: string }[]) => accounts.map((a) => ({ value: a.id, label: a.currency ? `${a.name} · ${a.currency}` : a.name }));
 const goalDateLabel = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
@@ -842,10 +843,12 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
   // La frase que va sobre el gráfico: lo que el gráfico dice, dicho.
   const last = laneMonths[laneMonths.length - 1];
   const peak = laneMonths.reduce<(typeof laneMonths)[number] | undefined>((top, entry) => (!top || entry.amountMinor > top.amountMinor ? entry : top), undefined);
-  const flat = laneMonths.every((entry) => entry.amountMinor === laneMonths[0]?.amountMinor);
+  /* Los céntimos del redondeo caen en la última cuota: por ellos solos ningún
+     mes es «el más cargado». */
+  const flat = laneMonths.every((entry) => Math.abs(entry.amountMinor - (laneMonths[0]?.amountMinor ?? 0)) < 100);
   const conclusion = !last || !peak ? ""
     : laneMonths.length === 1 ? `Sólo queda una cuota: ${last.amountLabel} en ${last.monthLabel}.`
-    : flat ? `Pagas ${last.amountLabel} al mes en cuotas hasta ${last.monthLabel}.`
+    : flat ? `Pagas ${laneMonths[0]!.amountLabel} al mes en cuotas hasta ${last.monthLabel}.`
     : `El mes más cargado es ${peak.monthLabel}, con ${peak.amountLabel}; la última cuota cae en ${last.monthLabel}.`;
 
   const reference: FigureReference = nextMonth && laneMonths[0]
@@ -867,25 +870,25 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
         </div>
       )}
 
-      <Block label={`Cuotas por pagar · ${lane}`} value={committed?.label ?? NO_FIGURE} reference={reference} openLabel="Ver por estado de cuenta" onOpen={() => setSchedule(true)} />
-
-      {laneMonths.length > 0 && (
-        <DomainPanel className="commitments-panel">
-          <PanelHeading title="Cuotas por estado de cuenta" />
-          <div className="panel-body">
-            <p className="chart-conclusion">{conclusion}</p>
-            <Suspense fallback={<ChartLoading label="Cargando el calendario de cuotas…" />}>
-              <BarChart
-                values={laneMonths.map((entry) => entry.amountMinor / 100)}
-                labels={laneMonths.map((entry) => entry.monthLabel)}
-                label="Cuotas por mes"
-                unit={simboloDeMoneda(lane)}
-                color={`var(--data-2, ${colorVar("debt")})`}
-              />
-            </Suspense>
-          </div>
-        </DomainPanel>
-      )}
+      {laneMonths.length === 0
+        ? <Block label={`Cuotas por pagar · ${lane}`} value={committed?.label ?? NO_FIGURE} reference={reference} openLabel="Ver por estado de cuenta" onOpen={() => setSchedule(true)} />
+        : (
+          <DomainPanel className="commitments-panel">
+            <header className="cuotas-cabeza">
+              <div>
+                <span className="task-block-label">Cuotas por pagar{currencies.length > 1 ? ` · ${lane}` : ""}</span>
+                <strong className="task-block-value"><Cifra texto={committed?.label ?? NO_FIGURE} /></strong>
+              </div>
+              <button type="button" className="pill-button" onClick={() => setSchedule(true)}>Ver por estado de cuenta</button>
+            </header>
+            <p className="chart-conclusion">{conclusion}{interest && interest.minor > 0 ? ` Incluye ${interest.label} de interés.` : " Sin intereses."}</p>
+            <MonthBars months={laneMonths.map((entry, index) => ({
+              key: entry.month, label: entry.monthLabel, totalMinor: entry.amountMinor,
+              reading: `${entry.amountLabel}, ${entry.planCount} ${entry.planCount === 1 ? "cuota" : "cuotas"}`,
+              parts: [{ key: entry.month, minor: entry.amountMinor, color: index === 0 ? "var(--deuda-ahora)" : "var(--deuda-proximo)" }]
+            }))} />
+          </DomainPanel>
+        )}
 
       <DomainPanel className="commitments-plans">
         <PanelHeading title="Compras en cuotas" />
@@ -1130,7 +1133,8 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
   const [adding, setAdding] = useState(false);
   /* Lista y detalle en escritorio (investigación de distribución, 12-dic):
      a la izquierda el resumen y una fila por tarjeta; a la derecha, sólo la
-     tarjeta elegida, en vez de repetir todas apiladas debajo. */
+     tarjeta elegida, en vez de repetir todas apiladas debajo. Desde el
+     2026-12-22 el teléfono hace lo mismo: elegir una fila muestra esa tarjeta. */
   const [elegida, setElegida] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [issuer, setIssuer] = useState("");
@@ -1187,7 +1191,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
     setName(""); setIssuer(""); setShortLabel(""); setLimit(""); setOpeningDebt(""); setOpeningDebtUsd(""); setCardErrors({}); setAdding(false);
   };
 
-  const listaDetalle = !shared && cards.length > 1;
+  const listaDetalle = !shared && cards.length > 0;
   const elegidaId = cards.find((card) => card.id === elegida)?.id ?? cards[0]?.id;
   const currencies = [...new Set(cards.flatMap((card) => card.currencyLanes.map((lane) => lane.currency)))];
   if (!currencies.length) currencies.push("PEN");
@@ -1203,7 +1207,8 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
           fechas van MEZCLADAS y en orden, no agrupadas por tarjeta: agrupadas
           obligan a comparar dos columnas de números de día en la cabeza, que
           es exactamente donde uno se confunde. */}
-      {!shared && cards.length > 0 && <CardsOverview doc={doc} cards={cards} selectedId={listaDetalle ? elegidaId : undefined} onSelect={listaDetalle ? setElegida : undefined} />}
+      {!shared && cards.length > 0 && <CardsOverview doc={doc} cards={cards} selectedId={elegidaId} onSelect={setElegida} onAdd={() => setAdding(true)} />}
+      {listaDetalle && <DebtCalendar doc={doc} cards={cards} />}
       {(shared || cards.length === 0) && <div className="domain-kpis">
         {/* In a house those four tiles were four zeros about cards it cannot have —
             his original complaint. They are replaced by the figures the house can
@@ -1257,12 +1262,12 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
         </DomainPanel>
       )}
       {(!shared || cards.length > 0) && (
-      <DomainPanel>
-        <PanelHeading title={shared ? "Tarjetas" : "Tus tarjetas"}>
+      <DomainPanel className={listaDetalle ? "deuda-detalle" : ""}>
+        {!listaDetalle && <PanelHeading title={shared ? "Tarjetas" : "Tus tarjetas"}>
           <div className="panel-actions">
             {!shared && <button id="new-card" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>{<><IconAdd size={15} /> Nueva tarjeta</>}</button>}
           </div>
-        </PanelHeading>
+        </PanelHeading>}
         <DetailSheet open={adding} title="Nueva tarjeta" onClose={() => setAdding(false)}>
           <form className="inline-category-form panel-form card-create-form" onSubmit={submitCard}>
             <label className={`field ${cardErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setCardErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Visa BCP" aria-invalid={Boolean(cardErrors.name)} aria-describedby={cardErrors.name ? `${cardFormId}-name-error` : undefined} /><FieldError id={`${cardFormId}-name-error`}>{cardErrors.name}</FieldError></label>
@@ -1485,7 +1490,6 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
             montón de botones abajo que podrían verse más ordenados, quizás
             con unos tres puntos en la esquina»). Afuera queda sólo Pagar. */}
         <button type="button" className="card-menu-button" onClick={() => setMenuOpen(true)} aria-haspopup="dialog" aria-label={`Más acciones de ${card.name}`}><IconMore size={20} aria-hidden="true" /></button>
-        <div className="account-figures"><MontoQueCambia as="strong" text={card.debtLabel} /><small>deuda total</small></div>
       </header>
       <DetailSheet open={customizing} title={`Personalizar ${card.name}`} onClose={() => setCustomizing(false)}>
         <EntityColorPicker id={`card-color-${card.id}`} entity="tarjeta" name={card.name} value={card.colorRole} onChange={(colorRole) => store.upsertCard({ id: card.id, name: card.name, currency: card.currency, colorRole })} />
@@ -1608,20 +1612,6 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
           <button className="button-primary" type="submit">Guardar deuda inicial</button>
         </form>
       </DetailSheet>
-      <section className="shared-credit-line" aria-label={`Línea de crédito compartida de ${card.name}`}>
-        <header>
-          <div><span>LÍNEA COMPARTIDA · <span className="eyebrow-code">{card.lineCurrency}</span></span><strong>{card.limitLabel}</strong></div>
-        </header>
-        <div className="shared-credit-line-values">
-          <div><span>{`Deuda total en ${card.lineCurrency}`}</span><MontoQueCambia as="strong" text={card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)} /></div>
-          <div><span>{card.estimatedSharedLine ? "Disponible estimado" : "Disponible"}</span><MontoQueCambia as="strong" text={card.availableLabel} /></div>
-          <div><span>Línea usada</span><strong>{card.utilizationPercent == null ? "—" : `${card.utilizationPercent}%`}</strong></div>
-        </div>
-        {card.utilizationPercent != null
-          ? <ProgressTrack label={`Línea usada de ${card.name}`} percent={card.utilizationPercent} color={(card.utilization ?? 0) > 1 ? "var(--color-data-outflow)" : card.color} valueText={`${card.utilizationPercent}% de la línea compartida utilizado${(card.utilization ?? 0) > 1 ? ", sobre la línea" : ""}`} />
-          : <p className="shared-credit-line-note is-warning">Configura en Ajustes un tipo de cambio manual para calcular cuánto de la línea compartida queda disponible.</p>}
-        {card.estimatedSharedLine && card.fxAsOf && <p className="shared-credit-line-note">Conversión estimada con tu tipo de cambio del {dateLong(card.fxAsOf)}. Las deudas no se mezclan.</p>}
-      </section>
       <DetailSheet open={editingLine} title={`Configurar línea · ${card.name}`} onClose={() => setEditingLine(false)}>
         <form className="inline-category-form card-line-form" onSubmit={saveSharedLine}>
           <div className="field field-wide"><span>Contrato de la tarjeta</span><p className="card-ledger-hint">Define una sola línea. Cambiar su moneda no cambia la moneda de consumos, deudas ni pagos registrados.</p></div>
@@ -1638,73 +1628,21 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
           <button className="button-primary" type="submit">Guardar línea compartida</button>
         </form>
       </DetailSheet>
-      <div className="credit-currency-lanes">
-        {card.currencyLanes.map((lane) => {
-          return (
-            <section className="credit-currency-lane" key={lane.currency} aria-labelledby={`${card.id}-${lane.currency}-title`}>
-              <header className="credit-currency-head"><strong id={`${card.id}-${lane.currency}-title`}>{lane.currency === "PEN" ? "Deuda en soles" : "Deuda en dólares"}</strong><MontoQueCambia text={lane.debtLabel} /></header>
-              {/* Cada casilla dice CUÁNDO se paga. No es un adorno: «pago de
-                  este mes» y «pago del próximo» pueden distar un mes entero
-                  —con cierre el 21 y pago el 15, dos deudas con dos días de
-                  diferencia se pagan en meses distintos— y sin la fecha las
-                  dos se leían igual. */}
-              {/* «Deuda actual» salía aquí con EXACTAMENTE la misma cifra que
-                  la cabecera del carril, treinta píxeles más arriba: «Deuda
-                  en dólares USD 96.30» y debajo «DEUDA ACTUAL USD 96.30».
-                  Un número repetido no es el único daño: metida en medio del
-                  desglose, la fila no sumaba nada —218.45 no es 218.45 + 0 +
-                  218.45— y el desglose existe precisamente para descomponer
-                  la deuda. Sin ella, las casillas SUMAN la cabecera, que es
-                  la identidad que el producto promete: deuda = pago de este
-                  mes + próximo estado + lo de más adelante. */}
-              <div className="credit-figures">
-                <div>
-                  <span>Pago de este mes</span><MontoQueCambia as="strong" text={lane.currentLabel} />
-                  {lane.currentMinor > 0 && (card.overdue
-                    ? <small className="tone-bad-text">venció el {withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}</small>
-                    : <small>se paga el {withDate(dateLabel, card.dueOfCurrent)}</small>)}
-                </div>
-                <div>
-                  <span>Pago del próximo</span><strong>{lane.nextLabel}</strong>
-                  {lane.nextMinor > 0 && <small>se paga el {withDate(dateLabel, card.dueOfNext)}</small>}
-                </div>
-                {lane.futureMinor > 0 && (
-                  <div>
-                    {/* «Más adelante» y no «cuotas futuras»: aquí cae todo lo
-                        que se factura después del próximo cierre, y no
-                        siempre son cuotas — una deuda de apertura tomada
-                        después del cierre también entra, y llamarla cuota
-                        era falso. */}
-                    <span>Más adelante</span><strong>{lane.futureLabel}</strong>
-                    <small>después del {withDate(dateLabel, card.dueOfNext)}</small>
-                  </div>
-                )}
-              </div>
-              {/* «Evolución · 6 meses» era una línea sin ejes ni conclusión, y no
-                  se entendía (Gonzalo, 2026-09-22). Ahora dice arriba qué pasó
-                  y marca el primer y el último mes. */}
-              {lane.debtTrend.some((value) => value > 0) && (() => {
-                const ends = monthEnds(todayISO(), lane.debtTrend.length, doc.preferences.startDayOfMonth ?? 1);
-                const points = lane.debtTrend.map((minor, i) => ({ label: ends[i].label, asOf: ends[i].asOf, minor })).filter((point) => point.asOf >= card.openingAsOf);
-                const change = changeSentence(points, lane.currency, "Tu deuda", false);
-                return <div className="credit-trend"><p className="credit-trend-conclusion">{change.text}</p><TrendArea points={points} tone={change.tone} currency={lane.currency} label={`Deuda en ${lane.currency} de ${card.name} en los últimos 6 meses. ${change.text}`} /></div>;
-              })()}
-            </section>
-          );
-        })}
-      </div>
-      {/* Un pago parcial puede ser el mínimo, y entonces lo que falta no está
-          vencido: sólo el estado del banco lo dice. */}
-      {partlyPaid && (
-        <div className="credit-trend">
-          <p className="credit-trend-conclusion">Tu último pago no cubre todo el estado. Si pagaste el mínimo, anota el estado del banco y deja de salir vencido.</p>
-          <button type="button" className="button-secondary" onClick={() => setNotingStatement(true)}>Anotar estado del banco</button>
-        </div>
-      )}
+      <CardDebt card={card} />
       <div className="credit-card-foot has-statement">
         <button type="button" className="button-secondary credit-statement" onClick={() => setShowStatement(true)} aria-haspopup="dialog">Estado de cuenta</button>
         <button className="button-primary credit-pay" onClick={() => setPaying(true)} aria-haspopup="dialog" disabled={allAccounts.length === 0}>Pagar tarjeta</button>
       </div>
+      {/* Un pago parcial puede ser el mínimo, y entonces lo que falta no está
+          vencido: sólo el estado del banco lo dice. */}
+      {partlyPaid && (
+        <div className="deuda-aviso">
+          <p>Tu último pago no cubre todo el estado. Si pagaste el mínimo, anota el estado del banco y deja de salir vencido.</p>
+          <button type="button" className="button-secondary" onClick={() => setNotingStatement(true)}>Anotar estado del banco</button>
+        </div>
+      )}
+      <CardLine card={card} />
+      <CardTrend doc={doc} card={card} />
       <CardDebtSheet doc={doc} card={card} open={showStatement} onClose={() => setShowStatement(false)} onNoteStatement={() => setNotingStatement(true)} />
       <DetailSheet open={menuOpen} title={card.name} onClose={() => { setMenuOpen(false); setConfirmingRemoval(false); }}>
         <nav className="action-list" aria-label={`Acciones de ${card.name}`}>

@@ -91,26 +91,6 @@
   /* 9. Tres botones en una cabecera (Cuentas y billeteras): quedaban dos
    *    arriba y el principal solo y corto abajo. El que sobra ocupa la fila. */
   .panel-actions.panel-actions > :last-child:nth-child(odd):not(:first-child) { grid-column: 1 / -1; }
-
-  /* 10. Tarjetas: «Línea usada» y «Más adelante» quedaban solos en una
-   *     segunda fila de una rejilla de dos. En el teléfono cada cifra es una
-   *     fila: rótulo a la izquierda, monto a la derecha. */
-  .shared-credit-line-values,
-  .credit-figures { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .shared-credit-line-values > div,
-  .credit-figures > div {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    column-gap: var(--space-3);
-    row-gap: 0;
-    padding-block: var(--space-2);
-  }
-  .shared-credit-line-values > div + div,
-  .credit-figures > div + div { border-top: 1px solid var(--color-line-subtle); }
-  .shared-credit-line-values > div > strong,
-  .credit-figures > div > strong { grid-column: 2; grid-row: 1; text-align: right; }
-  .shared-credit-line-values > div > small,
-  .credit-figures > div > small { grid-column: 1 / -1; }
 }
 
 /* 11. Teléfono: los filtros secundarios («Todo en PEN», «Este ciclo», las
