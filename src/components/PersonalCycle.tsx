@@ -345,10 +345,11 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
   };
   const detail = picked && doc ? cycleDayDetail(doc, view, picked) : null;
   const pickedX = picked ? x(picked) : 0;
-  /* El saldo final baja bajo la línea si una cifra de punto ya ocupa ese
-     renglón junto al borde derecho. */
-  const endAbove = y(lastPoint.balanceMinor) - 7;
-  const endLabelY = dots.some((dot) => dot.cx > W - 90 && Math.abs(dot.ly - endAbove) < 12) ? y(lastPoint.balanceMinor) + 16 : endAbove;
+  /* El saldo final va sobre la línea; si la cifra de un punto ya ocupa ese
+     renglón junto al borde derecho, busca el siguiente libre. */
+  const endY = y(lastPoint.balanceMinor);
+  const endOptions = [endY - 7, endY + 16, endY + 30, endY - 22].filter((candidate) => candidate > -2 && candidate < H - 4);
+  const endLabelY = endOptions.find((candidate) => !placed.some((label) => label.from + LABEL_WIDTH > W - LABEL_WIDTH && Math.abs(label.ly - candidate) < 12)) ?? endY - 7;
   const fromValue = view.openingMinor;
   const toValue = future.at(-1)?.balanceMinor ?? fromValue;
   const kinds = (Object.keys(GLYPH) as CycleMarkKind[]).filter((kind) => view.marks.some((mark) => mark.kind === kind));
