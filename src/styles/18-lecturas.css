@@ -81,23 +81,5 @@
   font-size: 13px;
 }
 
-/* Casa › Ciclo con filas parejas (mismo criterio): las dos tarjetas de cada
-   fila —«La casa necesita» y el gráfico, el abono y el presupuesto, fijos y
-   variables— miden lo mismo; si un bloque queda solo, cruza las dos
-   columnas. Las listas largas se desplazan dentro. */
-@media (min-width: 1180px) {
-  :root:is([data-material], :not([data-material])) .house-cycle { align-items: stretch; height: auto; }
-  :root:is([data-material], :not([data-material])) .house-cycle > .house-section { display: flex; flex-direction: column; }
-  :root:is([data-material], :not([data-material])) .house-cycle > .house-section > .house-card { flex: 1 1 auto; max-height: 420px; overflow-y: auto; scrollbar-width: thin; }
-  :root:is([data-material], :not([data-material])) .house-cycle > .house-card:not(.house-card-timeline) { display: flex; flex-direction: column; justify-content: center; }
-  :root:is([data-material], :not([data-material])) .house-cycle > .house-spend-chart { justify-content: flex-start; }
-  :root:is([data-material], :not([data-material])) .house-cycle > :is(.house-card, .house-section):nth-child(even of .house-card, .house-section):nth-last-child(1 of .house-card, .house-section) { grid-column: 1 / -1; }
-}
-@media (min-width: 1180px) {
-  /* El abono no tiene cabecera; su vecino sí: baja lo que mide la cabecera
-     para que las dos TARJETAS empiecen a la misma altura. */
-  :root:is([data-material], :not([data-material])) .house-cycle > .house-abono:has(+ .house-section) { margin-top: calc(36px + var(--space-2)); }
-}
-
 /* Qué ciclos lee la tarjeta, sobre su conclusión (2026-12-13). */
 .reading-periodo { margin: 0 0 var(--space-1); color: var(--color-ink-muted); font: var(--text-foot) var(--font-display); }
