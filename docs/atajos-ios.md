@@ -14,24 +14,29 @@ En iOS 26 el disparador de pagos se llama **Wallet**; antes se llamaba
 
 ## Para quien usa la app (todo desde el iPhone)
 
-En FlowTracker: **Ajustes › Cuenta › Anotar gastos desde el iPhone**.
-
-Para empezar basta con **Gasto rápido**. Lo demás puede esperar a que lo
-uses unos días.
+En FlowTracker: **Ajustes › Cuenta › Anotar desde el iPhone**.
 
 1. Toca **Activar**.
-2. En **Tu enlace**, toca **Copiar**.
-3. En **Agregar "Gasto rápido"**, toca **Agregar**. Se abre la app Atajos: toca **Agregar
-   atajo**. Cuando pida el enlace, mantén presionado el espacio en blanco,
-   toca **Pegar** y luego **Listo**.
-4. Pon **Gasto rápido** en la pantalla de inicio: mantén presionado un
-   espacio vacío › **Editar** › **Agregar widget** › **Atajos** › **Gasto
-   rápido**.
+2. En **Apple Pay**, toca **Agregar**. Se copia tu enlace y se abre Atajos.
+   Toca **Configurar atajo** (*Set Up Shortcut*), pega el enlace y toca
+   **Agregar atajo** (*Add Shortcut*).
+3. Enciende su automatización, que llega apagada: abre el atajo con **···**,
+   toca la flecha junto a **When Any Card is tapped** y enciende
+   **Automation**. **Confirm Before Run** queda apagado. Desde ahí, cada pago
+   acercando el iPhone llega a **Por anotar**.
+4. **Gasto rápido** es para lo que no pasa por Apple Pay. Se agrega igual, y se
+   pone en la pantalla de inicio: mantén presionado un espacio vacío ›
+   **Editar** › **Agregar widget** › **Atajos**.
+
+Para comprobar el enlace sin pagar, ejecuta "Pago con Apple Pay" con ▶: el
+aviso "Falta el monto" quiere decir que está conectado.
+
+Apple Pay avisa sólo de los pagos que se hacen acercando el iPhone. Los de la
+tarjeta física y las compras en línea se anotan con Gasto rápido.
 
 La pantalla dice "Sin gastos aún" y pasa a "Funcionando" cuando llega el
-primer gasto; desde ahí los pasos quedan plegados en **Configurar otro
-iPhone**. El botón del
-paso 3 aparece cuando quien configura FlowTracker preparó los atajos (abajo).
+primer gasto. "Aún no disponible" quiere decir que falta publicar el enlace de
+iCloud de ese atajo (abajo).
 
 ### Después, si quieres más
 
@@ -51,17 +56,18 @@ Mac: en el iPhone de quien sólo usa la app no se ve.
 
 ## Para quien configura FlowTracker (una vez)
 
-1. En la Mac, en la carpeta de FlowTracker: `npm run atajos:armar`. Arma los
-   tres atajos (Gasto rápido, Comprobante y ¿Cuánto llevo?) **para compartir** (no llevan el enlace de nadie: lo preguntan
-   al agregarse), los firma y los deja en iCloud Drive › «Atajos de
-   FlowTracker».
-2. En tu iPhone, abre cada archivo desde **Archivos › iCloud Drive** y
-   agrégalo (pega tu enlace cuando lo pida).
-3. En Atajos, mantén presionado cada atajo › **Compartir** › **Copiar enlace
-   de iCloud**.
-4. Pega los enlaces en `src/account/atajosEnlaces.ts` y publica. Desde
-   ahí, Ajustes muestra los botones **Agregar**. El de ¿Cuánto llevo? sólo se
-   ve con el total del mes encendido.
+1. En la Mac, con macOS 27 o más nuevo (uno anterior quita la automatización
+   de Apple Pay al firmar): `npm run atajos:armar`. Arma los cinco atajos **para
+   compartir**, sin el enlace de nadie, y los deja en iCloud Drive › "Atajos de
+   FlowTracker". Desde ahí ya se pueden agregar en un iPhone con la misma
+   cuenta de iCloud: **Archivos › iCloud Drive**.
+2. Para que los agregue cualquiera, agrega cada uno en la Mac **sin pegar tu
+   enlace** (escribe `x`) y copia su enlace de iCloud: clic derecho ›
+   **Compartir** › **Copiar enlace de iCloud**. No compartas el que ya tiene tu
+   enlace: puede llevarlo dentro. Después borra esa copia.
+3. Pon los enlaces en `src/account/atajosEnlaces.ts` y publica. Ajustes
+   muestra entonces los botones **Agregar**. El de ¿Cuánto llevo? sólo se ve con
+   el total del mes encendido.
 
 Con `npm run atajos:armar -- "<enlace>"` sale una versión personal, con el
 enlace ya puesto y sin pregunta. Esa no se comparte: lleva la llave del
@@ -73,22 +79,26 @@ Hasta iOS 26 no se pueden agregar con un toque: se arman una vez en Atajos ›
 **Automatización › Nueva automatización**, siempre con **Ejecutar
 inmediatamente**.
 
-En iOS 27, Apple dice que las automatizaciones van dentro del atajo,
-también en uno compartido ([novedades de iOS 27](https://support.apple.com/en-us/149045)),
-y según [la reseña de MacStories](https://www.macstories.net/stories/ios-and-ipados-27-review/13/)
-llegan apagadas y hay que encenderlas a mano en el atajo. Ninguna de las dos
-fuentes nombra el disparador de Wallet, y `atajos.mjs` todavía no arma
-atajos con la automatización dentro: falta probarlo en un iPhone con iOS 27
-antes de cambiar estos pasos.
+En iOS 27 las automatizaciones van dentro del atajo, también en uno compartido
+([novedades de iOS 27](https://support.apple.com/en-us/149045)), y llegan
+apagadas. "Pago con Apple Pay" trae así la de Wallet. En un iPhone ya se
+comprobó que llega dentro y que el enlace conecta; falta verlo con un pago real.
 
-- **Yape:** **App › Yape › Se cierra** → **Ejecutar atajo › Gasto rápido**,
+"Registrar movimiento de Yape" trae la de salir de Yape. Ahí se encienden **Automation**
+y también **Confirm Before Run**: iOS pregunta al salir, y si no hubo gasto se
+deja pasar. iOS sólo sabe que se cerró Yape, no qué pasó ni cuánto, así que lo
+primero que pide es qué fue: **Gasto**, **Ingreso**, **Entre mis cuentas** o
+**Ninguno**. El ingreso y el dinero entre cuentas piden sólo el monto; la fuente
+o la otra cuenta se eligen en Por anotar. Falta probarlo en un iPhone. La de Plin todavía se arma a mano.
+
+- **Yape, en iOS 26 o anterior:** **App › Yape › Se cierra** → **Ejecutar atajo › Gasto rápido**,
   con la entrada `Yape`.
 - **Plin** no tiene app propia: vive dentro de la app de tu banco
   (Interbank, BBVA, Scotiabank…). La misma automatización con **App › la app
   de tu banco › Se cierra** y la entrada `Plin`. Si pagas con Plin desde dos
   bancos, una por cada app, con el nombre que ese medio tiene en FlowTracker
   (por ejemplo «Plin Interbank»).
-- **Apple Pay:** **Wallet** (antes **Transacción**), con tus tarjetas →
+- **Apple Pay, en iOS 26 o anterior:** **Wallet** (antes **Transacción**), con tus tarjetas →
   **Obtener contenido de URL**: URL = el enlace personal, método **POST**,
   cuerpo **JSON** con tres campos de texto: `monto` = Importe, `comercio` =
   Comercio, `tarjeta` = Tarjeta o pase. Para ver el aviso de «Listo» al pagar,
@@ -103,7 +113,7 @@ elige **Permitir siempre**.
 En todos, la acción que manda es **Obtener contenido de URL** con tu enlace
 personal, método **POST** y cuerpo **JSON**. No hace falta ningún encabezado.
 
-**FlowTracker · Gasto rápido** (en los detalles: **Recibir entrada de:
+**Gasto rápido** (en los detalles: **Recibir entrada de:
 Texto**, y si no hay entrada, **continuar**):
 
 1. **Obtener contenido de URL**: tu enlace personal seguida de
@@ -116,14 +126,14 @@ Texto**, y si no hay entrada, **continuar**):
    atajo**.
 6. **Obtener valor de diccionario** `mensaje` y **Mostrar notificación**.
 
-**FlowTracker · Comprobante** (en los detalles: **Mostrar en hoja de
+**Comprobante** (en los detalles: **Mostrar en hoja de
 Compartir**, que reciba **Imágenes**):
 
 1. **Extraer texto de la imagen** de la **Entrada del atajo**.
 2. **Obtener contenido de URL** (POST, JSON): `texto` = el texto extraído.
 3. **Obtener valor de diccionario** `mensaje` y **Mostrar notificación**.
 
-**FlowTracker · ¿Cuánto llevo?** (sólo dice algo útil con el total del mes
+**¿Cuánto llevo?** (sólo dice algo útil con el total del mes
 encendido):
 
 1. **Obtener contenido de URL**: tu enlace personal seguido de `/total`,

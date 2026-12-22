@@ -216,7 +216,7 @@ const pendingFromPhone = (doc: ProfileDocument, captures: readonly CapturaDelAta
   let count = 0;
   let amountMinor = 0;
   for (const capture of captures) {
-    if ((capture.moneda ?? currency) !== currency || proponerGasto(doc, capture, remembered).categoryId !== categoryId) continue;
+    if (capture.tipo || (capture.moneda ?? currency) !== currency || proponerGasto(doc, capture, remembered).categoryId !== categoryId) continue;
     const minor = parseMoneyToMinor(capture.monto, currency);
     if (minor == null || minor <= 0) continue;
     count += 1;

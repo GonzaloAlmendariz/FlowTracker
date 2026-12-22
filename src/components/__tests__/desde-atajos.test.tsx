@@ -38,6 +38,22 @@ const pintar = (items: CapturaDelAtajo[], d = doc, abiertas = false) =>
 const abiertas = (items: CapturaDelAtajo[], d = doc) => pintar(items, d, true);
 
 describe("Por anotar", () => {
+  it("un ingreso pide su fuente y a qué cuenta llegó, no una categoría de gasto", () => {
+    const html = abiertas([captura({ tipo: "ingreso", medio: "Yape" })]);
+    expect(html).toContain("Falta la fuente");
+    expect(html).toContain("<span>Llegó a</span>");
+    expect(html).not.toContain("Categoría");
+    expect(html).not.toContain("Pagado con");
+  });
+
+  it("dinero entre mis cuentas pide de dónde salió y a dónde llegó", () => {
+    const html = abiertas([captura({ tipo: "traslado", medio: "Yape" })]);
+    expect(html).toContain("Entre mis cuentas");
+    expect(html).toContain("<span>Salió de</span>");
+    expect(html).toContain("<span>Llegó a</span>");
+    expect(html).not.toContain("Visa BCP");
+  });
+
   it("sin nada en el buzón no dibuja nada", () => {
     expect(pintar([])).toBe("");
   });
@@ -175,11 +191,11 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     expect(html).toContain(">Copiar</button>");
     // El enlace largo no se muestra: sólo si el teléfono no deja copiarlo solo.
     expect(html).not.toContain("https://flowtracker.example/api/sync/v1/capture/fta_prueba");
-    expect(html).toContain("En tu pantalla de inicio");
+    expect(html).toContain("<strong>Apple Pay</strong>");
     expect(html).toContain('role="status">Sin gastos aún</span>');
-    // Sin enlaces de iCloud configurados, lo dice en palabras simples y sin mandar a la Mac.
-    // Sin enlaces de iCloud, lo que sí se puede hacer hoy, sin prometer nada.
-    expect(html).toContain("Pide el atajo a quien configura tu FlowTracker.");
+    // Sin enlaces de iCloud lo dice, sin mandar a la persona a pedirle nada a nadie.
+    expect(html).toContain("Aún no disponible");
+    expect(html).not.toMatch(/quien configura/);
     expect(html).not.toMatch(/pronto/i);
     // Lo técnico queda plegado en «Más opciones».
     expect(html).toMatch(/<details class="atajos-pliegue"><summary>Más opciones/);
@@ -187,12 +203,12 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     expect(html).not.toMatch(/text-button|type="checkbox"|<ol/);
   });
 
-  it("el camino principal es sólo Gasto rápido: lo demás queda plegado para después", () => {
+  it("el camino principal es Apple Pay y Gasto rápido: lo demás queda plegado para después", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" });
     const principal = html.slice(0, html.indexOf("<details"));
-    // Tres filas de ajuste, como en Apariencia: enlace, Gasto rápido y pantalla de inicio.
-    expect(principal.match(/<div class="setting-row">/g)).toHaveLength(3);
-    expect(principal).toContain("Agregar &quot;Gasto rápido&quot;");
+    // Dos filas para agregar, lo automático primero, y la cuenta de Yape y de Plin.
+    expect(principal.match(/<strong>[^<]+<\/strong>/g)).toEqual(["<strong>Apple Pay</strong>", "<strong>Gasto rápido</strong>", "<strong>Yape</strong>", "<strong>Plin</strong>"]);
+    expect(principal.indexOf("<strong>Apple Pay</strong>")).toBeLessThan(principal.indexOf("Gasto rápido"));
     expect(principal).not.toContain("Comprobante");
     expect(principal).not.toContain("Automatización");
     expect(html).toMatch(/<summary>Más formas de anotar.*?<\/summary><div><div class="setting-row">.*Comprobante de Yape o Plin/);
@@ -228,7 +244,7 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
   it("en otro aparato no muestra el enlace y explica cómo conseguir uno", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada } });
     expect(html).not.toContain("fta_");
-    expect(html).toContain("Se copia solo en el aparato donde lo activaste");
+    expect(html).toContain("Solo está en el aparato donde lo activaste.");
     expect(html).toContain('role="status">Funcionando</span>');
     expect(html).toContain("<dt>Último gasto</dt>");
   });
@@ -237,7 +253,8 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada }, clave: "fta_prueba" });
     const principal = html.slice(0, html.indexOf("<details"));
     expect(principal).toContain("<dt>Último gasto</dt>");
-    expect(principal).not.toContain("setting-row");
+    // Sólo quedan a la vista las cuentas de Yape y Plin.
+    expect(principal.match(/<strong>[^<]+<\/strong>/g)).toEqual(["<strong>Yape</strong>", "<strong>Plin</strong>"]);
     // Un solo aviso de estado y ningún botón principal compitiendo.
     expect(html).not.toContain("button-primary");
     expect(html).toContain("<summary>Configurar otro iPhone");

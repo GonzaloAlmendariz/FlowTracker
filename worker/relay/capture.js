@@ -385,20 +385,25 @@ export function nombreParaAviso(comercio) {
   if (!limpio) return original;
   return limpio.split(" ").map((p, i) => (i > 0 && MENORES.has(p) ? p : p.replace(/^\p{L}/u, (a) => a.toLocaleUpperCase("es-PE")))).join(" ");
 }
+/** Lo que no es un gasto llega por su propia ruta (`/capture/fta_…/ingreso`) y
+ *  no como un campo del cuerpo: un servidor que todavía no la conoce contesta
+ *  un error, en vez de guardar un ingreso como gasto. */
+const TIPOS_EN_RUTA = new Set(["ingreso", "traslado"]);
 const describir = (captura) => [
-  `${SIMBOLOS[captura.moneda] ?? "S/"} ${captura.monto}`,
-  captura.comercio ? `en ${nombreParaAviso(captura.comercio)}` : captura.categoria ? `en ${captura.categoria}` : null
+  `${captura.tipo === "ingreso" ? "ingreso de " : ""}${SIMBOLOS[captura.moneda] ?? "S/"} ${captura.monto}`,
+  captura.tipo === "traslado" ? "entre tus cuentas" : captura.tipo ? null : captura.comercio ? `en ${nombreParaAviso(captura.comercio)}` : captura.categoria ? `en ${captura.categoria}` : null
 ].filter(Boolean).join(" ");
 
-/** POST /capture: el atajo deja un gasto. */
-async function recibir(request, env, store, enRuta) {
+/** POST /capture: el atajo deja un gasto; con `tipo`, un ingreso o dinero
+ *  movido entre las cuentas de la persona. */
+async function recibir(request, env, store, enRuta, tipo) {
   const { accountId, summary } = await claveDe(request, store, enRuta);
   const ahora = Date.now();
   /* Se cuenta antes de leer el cuerpo: también los envíos mal armados. */
   if (await store.countCaptureAttempt(accountId, ahora, CAPTURE_BURST.windowMs) > CAPTURE_BURST.max) {
     throw fallo(429, "too-many-captures", "Llegaron demasiados gastos seguidos. Espera unos minutos y vuelve a intentarlo.");
   }
-  const captura = normalizarCaptura(await readJson(request), ahora);
+  const captura = { ...normalizarCaptura(await readJson(request), ahora), ...(tipo ? { tipo } : {}) };
   const payload = JSON.stringify(captura);
   /* Wallet a veces dispara dos veces el mismo pago. El mismo pago de Wallet,
      de nuevo y en menos de dos minutos, es el mismo gasto: se contesta con el
@@ -424,7 +429,7 @@ async function recibir(request, env, store, enRuta) {
   await store.touchCaptureKey(accountId, ahora);
   /* Con el total encendido, el aviso dice también cuánto va del mes. Si algo
      falla al sumarlo, el gasto ya quedó guardado: se contesta sin el total. */
-  const total = summary ? await lineaDelTotal(store, accountId, summary, ahora).catch(() => null) : null;
+  const total = summary && !tipo ? await lineaDelTotal(store, accountId, summary, ahora).catch(() => null) : null;
   return jsonResponse(request, env, { ok: true, id, mensaje: `Listo: ${describir(captura)}. ${total ?? "Revísalo en FlowTracker."}` }, 201);
 }
 
@@ -510,6 +515,7 @@ export function totalDelPeriodo(summary, items, ahora) {
     if (enElLibro.has(item.id)) continue;
     let captura;
     try { captura = JSON.parse(item.payload); } catch { continue; }
+    if (captura.tipo) continue; // ingreso o traslado: no es gasto
     const fecha = captura.fecha ?? fechaEn(summary.zona, item.receivedAt);
     if (fecha < desde || fecha > hasta) continue;
     const moneda = captura.moneda ?? summary.base;
@@ -673,6 +679,7 @@ async function rutaDelAtajo(request, env, store, parts) {
   const enRuta = parts[1] && CLAVE_EN_RUTA.test(parts[1]) ? parts[1] : undefined;
   const resto = enRuta ? [parts[0], ...parts.slice(2)] : parts;
   if (request.method === "POST" && resto.length === 1) return await recibir(request, env, store, enRuta);
+  if (request.method === "POST" && resto.length === 2 && TIPOS_EN_RUTA.has(resto[1])) return await recibir(request, env, store, enRuta, resto[1]);
   if (request.method === "GET" && resto.length === 2 && resto[1] === "categories") return await categoriasDelAtajo(request, env, store, enRuta);
   if (request.method === "GET" && resto.length === 2 && resto[1] === "total") return await cuantoLlevo(request, env, store, enRuta);
   throw fallo(404, "route-not-found", "Este atajo no está bien armado. Vuelve a agregarlo desde FlowTracker › Ajustes › Cuenta.");

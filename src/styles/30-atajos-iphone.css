@@ -18,18 +18,22 @@
 
 /* El grupo: un nivel dentro de la tarjeta de Cuenta, con radio menor. */
 .atajos-grupo { overflow: hidden; border-radius: var(--radius-control); background: var(--color-surface-sunken); }
-.atajos-grupo > * + *, .atajos-pliegue > div > * + .setting-row { border-top: 1px solid var(--color-line-subtle); }
-:root .atajos-settings .setting-row { grid-template-columns: var(--space-7) minmax(0, 1fr) auto; min-height: 0; padding: var(--space-3) var(--space-4); border-bottom: 0; }
-:root .atajos-settings .setting-row > :is(.button-primary, .button-secondary) { grid-column: 3; justify-self: end; }
-.atajos-settings a.button-secondary { display: inline-flex; align-items: center; text-decoration: none; }
+.atajos-grupo > * + *, .atajos-pliegue > div > * + :is(.setting-row, .atajos-pie) { border-top: 1px solid var(--color-line-subtle); }
+:root .atajos-settings .atajos-grupo .setting-row { display: grid; grid-template-columns: var(--space-7) minmax(0, 1fr) auto; min-height: 0; padding: var(--space-3) var(--space-4); border-bottom: 0; }
+:root .atajos-settings .atajos-grupo .setting-row > :is(.button-primary, .button-secondary) { grid-column: 3; justify-self: end; margin-left: 0; }
+.atajos-settings a:is(.button-primary, .button-secondary) { display: inline-flex; align-items: center; text-decoration: none; }
 /* "Copiar" y "Copiado" miden lo mismo: el botón no salta al tocarlo. */
 .atajos-copiar { min-width: 6.5em; justify-content: center; }
-.atajos-enlace { display: block; width: calc(100% - 2 * var(--space-4)); margin: 0 var(--space-4) var(--space-3); min-height: var(--kit-touch-target); padding: 0 var(--space-3); border: 1px solid var(--color-line-strong); border-radius: var(--space-2); background: var(--color-surface-raised); font-size: var(--text-note); color: var(--color-ink-primary); }
+.atajos-enlace { display: block; width: 100%; margin: 0; min-height: var(--kit-touch-target); padding: 0 var(--space-3); border: 1px solid var(--color-line-strong); border-radius: var(--space-2); background: var(--color-surface-raised); font-size: var(--text-note); color: var(--color-ink-primary); }
 
 /* Lo que se toca dentro del iPhone, en orden. Es texto, sin caja: no se aprieta. */
-:root .atajos-settings .setting-row > .atajos-ruta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1); }
+:root .atajos-settings .atajos-grupo .setting-row > .atajos-ruta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1); }
 :root .atajos-settings .atajos-ruta > span { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-ink-primary); font-weight: 600; }
 .atajos-ruta svg { width: var(--space-3); height: var(--space-3); color: var(--color-ink-muted); }
+
+.atajos-ruta small { flex: 1 0 100%; color: var(--color-ink-muted); font-size: var(--text-foot); }
+.atajos-falta { color: var(--color-ink-muted); font-size: var(--text-foot); white-space: nowrap; }
+.atajos-pie { margin: 0; padding: var(--space-3) var(--space-4); color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.45; }
 
 /* El aviso de ejemplo. */
 .atajos-ejemplo { margin: 0; padding: 0 var(--space-4) var(--space-4); }
@@ -77,10 +81,10 @@
 /* Los botones de texto largo bajan debajo de su fila; los de una palabra se
    quedan al costado. */
 @media (max-width: 760px) {
-  :root .atajos-settings .setting-row > .atajos-comando { grid-column: 2 / -1; justify-self: start; }
+  :root .atajos-settings .atajos-grupo .setting-row > .atajos-comando { grid-column: 2 / -1; justify-self: start; }
 }
 @media (max-width: 360px) {
-  :root .atajos-settings .setting-row > .atajos-copiar { grid-column: 2 / -1; justify-self: start; }
+  :root .atajos-settings .atajos-grupo .setting-row > :is(.button-primary, .button-secondary) { grid-column: 2 / -1; justify-self: start; }
   .atajos-settings .setting-row > div { overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) { .atajos-pliegue summary svg { transition: none; } }

@@ -64,6 +64,13 @@ function useFilasQueSuben(ids: string) {
 
 type Opcion = { value: string; label: string; emoji?: string };
 
+/** Lo que falta elegir en una fila, en el orden en que se pregunta. Un ingreso
+ *  tiene fuente en vez de categoría, y un traslado, la cuenta a la que llegó. */
+function loQueFalta(captura: CapturaDelAtajo, eleccion: Eleccion): "que" | "pago" | null {
+  const que = captura.tipo === "ingreso" ? eleccion.sourceId : captura.tipo === "traslado" ? eleccion.destinoKey : eleccion.categoryId;
+  return !que ? "que" : !eleccion.pagoKey ? "pago" : null;
+}
+
 export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = false }: {
   doc: ProfileDocument;
   categories: DisplayCategory[];
@@ -92,6 +99,8 @@ export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = fals
     const eleccion: Eleccion = {
       pagoKey: cambio.pagoKey ?? propuesta.pago?.key ?? "",
       categoryId: cambio.categoryId ?? propuesta.categoryId ?? "",
+      sourceId: cambio.sourceId,
+      destinoKey: cambio.destinoKey,
       recordar: cambio.recordar,
       fijo: cambio.fijo,
       monto: cambio.monto,
@@ -118,10 +127,13 @@ export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = fals
     ...cuentasVivas.map((a) => ({ value: `acc:${a.id}`, label: variasMonedas ? `${a.name} (${MONEDA_EN_PALABRAS[a.currency] ?? a.currency})` : a.name, emoji: a.emoji })),
     ...doc.creditCards.filter((c) => c.deletedAt == null && !c.archived).map((c) => ({ value: `card:${c.id}`, label: c.name, emoji: c.emoji }))
   ];
+  const fuentes: Opcion[] = categories.filter((c) => c.isIncome).map((c) => ({ value: c.id, label: c.name, emoji: c.emoji }));
   /* «Anotar todos» sólo con lo que ya está completo y no se parece a algo
      anotado: lo dudoso se decide fila por fila. */
-  const listas = filas.filter((f) => f.eleccion.pagoKey && f.eleccion.categoryId && !f.repetido && !estado.ocupados.has(f.captura.id));
+  const listas = filas.filter((f) => !loQueFalta(f.captura, f.eleccion) && !f.repetido && !estado.ocupados.has(f.captura.id));
   const cambiar = (id: string, parte: Partial<Eleccion>) => setCambios((actual) => ({ ...actual, [id]: { ...actual[id], ...parte } }));
+
+  const soloGastos = filas.every((f) => !f.captura.tipo);
 
   const anotarTodos = async () => {
     setErrorLote(null);
@@ -129,20 +141,20 @@ export function DesdeAtajos({ doc, categories, estado, onNotify, abiertas = fals
     const { anotados, error } = await buzon.anotarVarios(() => store.getSnapshot().document, listas.map(({ captura, eleccion }) => ({ captura, eleccion })));
     setEnLote(false);
     if (error) setErrorLote(anotados ? `Se anotaron ${anotados}. ${error}` : error);
-    else onNotify?.(`${anotados} ${anotados === 1 ? "gasto anotado" : "gastos anotados"}.`);
+    else onNotify?.(`${anotados} ${soloGastos ? (anotados === 1 ? "gasto anotado" : "gastos anotados") : (anotados === 1 ? "movimiento anotado" : "movimientos anotados")}.`);
   };
 
   return (
     <section className="paper-section por-revisar desde-atajos" aria-labelledby="desde-atajos-title" aria-busy={enLote || undefined}>
       <header className="section-heading">
         {/* La cuenta va en la misma pastilla que «Por resolver», no tras un punto medio (guía, sección 8). */}
-        <h2 id="desde-atajos-title" ref={titulo} tabIndex={-1}>Por anotar <span className="por-resolver-count" aria-label={`${estado.items.length} ${estado.items.length === 1 ? "gasto" : "gastos"}`}>{estado.items.length}</span></h2>
+        <h2 id="desde-atajos-title" ref={titulo} tabIndex={-1}>Por anotar <span className="por-resolver-count" aria-label={`${estado.items.length} ${soloGastos ? "gasto" : "movimiento"}${estado.items.length === 1 ? "" : "s"}`}>{estado.items.length}</span></h2>
       </header>
       {errorLote && <p className="form-error" role="alert">{errorLote}</p>}
       <ul className="llego-lista" ref={lista}>
         {visibles.map(({ captura, propuesta, eleccion, repetido }) => (
           <FilaDeAtajo key={captura.id} doc={doc} captura={captura} propuesta={propuesta} eleccion={eleccion} repetido={repetido}
-            categories={categories} categoryOptions={categoryOptions} pagoOptions={pagoOptions} probables={probables}
+            categories={categories} categoryOptions={categoryOptions} pagoOptions={captura.tipo ? pagoOptions.filter((o) => o.value.startsWith("acc:")) : pagoOptions} probables={captura.tipo === "ingreso" ? fuentes.slice(0, RESPUESTAS) : probables} fuentes={fuentes}
             ocupado={enLote || estado.ocupados.has(captura.id)} onCambio={(parte) => cambiar(captura.id, parte)} onNotify={onNotify}
             abierta={abiertas || filaAbierta === captura.id} onAbrir={(abrir) => setFilaAbierta(abrir ? captura.id : null)}
             /* La fila se fue con el botón que tenía el foco: vuelve al título. */
@@ -178,7 +190,7 @@ function origenDe(captura: CapturaDelAtajo): string {
   return "Gasto rápido";
 }
 
-function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, categoryOptions, pagoOptions, probables, ocupado, onCambio, onNotify, abierta, onAbrir, onIda }: {
+function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, categoryOptions, pagoOptions, probables, fuentes, ocupado, onCambio, onNotify, abierta, onAbrir, onIda }: {
   doc: ProfileDocument;
   captura: CapturaDelAtajo;
   propuesta: PropuestaDeGasto;
@@ -189,6 +201,8 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   pagoOptions: Opcion[];
   /** Las categorías que más usa, para elegir de un toque. */
   probables: Opcion[];
+  /** De dónde puede llegar un ingreso. */
+  fuentes: Opcion[];
   ocupado: boolean;
   onCambio: (parte: Partial<Eleccion>) => void;
   onNotify?: (message: string, undoable?: boolean) => void;
@@ -206,9 +220,20 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const panelId = useId();
   const { pagoKey, categoryId } = eleccion;
   const conTarjeta = pagoKey.startsWith("card:");
-  const falta = !categoryId ? "categoria" : !pagoKey ? "pago" : null;
+  const falta = loQueFalta(captura, eleccion);
+  const { tipo } = captura;
+  const destino = tipo === "traslado" ? pagoOptions.find((o) => o.value === eleccion.destinoKey) : undefined;
 
-  const category = categories.find((c) => c.id === categoryId);
+  const category = categories.find((c) => c.id === (tipo === "ingreso" ? eleccion.sourceId : tipo ? "" : categoryId) && c.isIncome === (tipo === "ingreso"));
+  /* La misma fila para los tres: qué se pregunta y qué se escribe al elegir. */
+  const pregunta = tipo === "ingreso"
+    ? { rotulo: "Fuente", valor: eleccion.sourceId ?? "", opciones: fuentes, parte: (v: string): Partial<Eleccion> => ({ sourceId: v }) }
+    : tipo === "traslado"
+      ? { rotulo: "Llegó a", valor: eleccion.destinoKey ?? "", opciones: pagoOptions.filter((o) => o.value !== pagoKey), parte: (v: string): Partial<Eleccion> => ({ destinoKey: v }) }
+      : { rotulo: "Categoría", valor: categoryId, opciones: categoryOptions, parte: (v: string): Partial<Eleccion> => ({ categoryId: v }) };
+  const rotuloCuenta = tipo === "ingreso" ? "Llegó a" : tipo === "traslado" ? "Salió de" : "Pagado con";
+  const faltaQue = tipo === "ingreso" ? "Falta la fuente" : tipo === "traslado" ? "Falta a qué cuenta llegó" : "Falta la categoría";
+  const faltaCuenta = tipo === "ingreso" ? "Falta a qué cuenta llegó" : tipo === "traslado" ? "Falta de qué cuenta salió" : "Falta con qué se pagó";
   const pago = pagoKey.startsWith("acc:")
     ? doc.accounts.find((a) => `acc:${a.id}` === pagoKey)
     : doc.creditCards.find((c) => `card:${c.id}` === pagoKey);
@@ -217,29 +242,34 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const minor = parseMoneyToMinor(montoActual, moneda);
   const monto = minor != null ? formatMoney(minor, moneda) : `${captura.moneda ?? ""} ${montoActual}`.trim();
   const comercio = nombreDeComercio(captura.comercio);
-  const titulo = comercio ?? category?.name ?? "Gasto del atajo";
+  const titulo = comercio ?? category?.name ?? (tipo === "ingreso" ? "Ingreso" : tipo === "traslado" ? "Entre mis cuentas" : "Gasto del atajo");
+  const nombreDeLaPregunta = tipo ? `${pregunta.rotulo}: ${titulo}` : `Categoría de ${titulo}`;
+  const nombreDeLaCuenta = tipo ? `${rotuloCuenta}: ${titulo}` : `Con qué se pagó ${titulo}`;
   const esHoy = propuesta.date === today;
   const dia = dayMonthMaybeYear(propuesta.date, today);
   /* «Siempre así» sólo tiene sentido con un comercio y si la regla de hoy no
      dice ya esa categoría. */
-  const reglaActual = captura.comercio ? categoryRuleFor(doc, captura.comercio, "expense")?.categoryId : undefined;
-  const puedeRecordar = Boolean(captura.comercio && categoryId && reglaActual !== categoryId);
+  const reglaActual = captura.comercio && !tipo ? categoryRuleFor(doc, captura.comercio, "expense")?.categoryId : undefined;
+  const puedeRecordar = Boolean(!tipo && captura.comercio && categoryId && reglaActual !== categoryId);
   /* La base de comercios sólo adivina por el nombre: se dice, para que nadie
      anote «Comer fuera» sin mirarlo. */
   const sugerida = propuesta.categoriaPorque === "comercio" && categoryId === propuesta.categoryId;
   const fijo = propuesta.fijo && eleccion.fijo !== false ? propuesta.fijo : undefined;
   /* Las dos líneas bajo el nombre. La primera, qué es; si el nombre ya es la
      categoría (un Yape sin comercio), de dónde llegó. */
-  const queEs = !category ? "Falta la categoría"
+  const queEs = falta === "que" ? faltaQue
+    : destino ? `A ${destino.label}`
+    : !category ? origenDe(captura)
+    : tipo === "ingreso" ? "Ingreso"
     : !comercio ? origenDe(captura)
     : `${category.name}${fijo ? ", tu fijo" : sugerida ? ", sugerida" : ""}`;
   const cuotas = eleccion.cuotas ?? 1;
-  const conQue = [pago ? `${pago.name}${cuotas > 1 ? ` en ${cuotas} cuotas` : ""}` : "Falta con qué se pagó", esHoy ? propuesta.time ?? "hoy" : dia.replace(" ", "\u00a0")].join(", ");
+  const conQue = [pago ? `${pago.name}${cuotas > 1 ? ` en ${cuotas} cuotas` : ""}` : faltaCuenta, esHoy ? propuesta.time ?? "hoy" : dia.replace(" ", "\u00a0")].join(", ");
   /* «del 19 dic.» ya termina en punto: no se le pone otro. */
   /* Lo que lleva casi dos meses sin anotarse se borra solo: se avisa antes. */
   const borrado = seBorraPronto(captura);
   const repetidoTexto = repetido
-    ? `Ya hay un gasto igual${repetido.note ? `, "${repetido.note}",` : ""} ${repetido.date === today ? "de hoy" : `del ${dayMonthMaybeYear(repetido.date, today)}`}`.replace(/\.?$/, ". Si es el mismo, descártalo.")
+    ? `Ya hay un ${tipo ? "movimiento" : "gasto"} igual${repetido.note ? `, "${repetido.note}",` : ""} ${repetido.date === today ? "de hoy" : `del ${dayMonthMaybeYear(repetido.date, today)}`}`.replace(/\.?$/, ". Si es el mismo, descártalo.")
     : null;
 
   /** Deja escrito el monto corregido. `false` si no se entiende. */
@@ -270,8 +300,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
     setError(null);
     const montoFinal = guardarMonto();
     if (montoFinal === false) return;
-    if (!categoryId) { setError("Elige una categoría."); return; }
-    if (!pagoKey) { setError("Elige con qué se pagó."); return; }
+    if (falta) { setError(`${falta === "que" ? faltaQue : faltaCuenta}.`); return; }
     await salir();
     const fallo = await buzon.anotar(store.getSnapshot().document.profileId === doc.profileId ? store.getSnapshot().document : doc, captura, { ...eleccion, monto: montoFinal, recordar: puedeRecordar && eleccion.recordar });
     if (fallo) { setSaliendo(false); setError(fallo); return; }
@@ -295,7 +324,30 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
     setError(null);
     requestAnimationFrame(() => botonAnotar.current?.focus({ preventScroll: true }));
   };
-  const respuestas = falta === "categoria" ? probables : falta === "pago" ? pagoOptions.slice(0, RESPUESTAS) : [];
+  const respuestas = falta === "que" ? (tipo === "traslado" ? pregunta.opciones.slice(0, RESPUESTAS) : probables) : falta === "pago" ? pagoOptions.slice(0, RESPUESTAS) : [];
+
+  const campoDePregunta = (
+    <div className="llego-campo">
+      <span>{pregunta.rotulo}</span>
+      <Select quiet value={pregunta.valor} placeholder="Elegir" ariaLabel={nombreDeLaPregunta} options={pregunta.opciones}
+        onChange={(value) => { onCambio(pregunta.parte(value)); setError(null); }} />
+    </div>
+  );
+  /* Un medio declarado sale siempre de su cuenta: se cambia en Cuentas y
+     medios, no en cada fila (Gonzalo, 22 dic.). Un traslado puede ir al revés. */
+  const cuentaFija = tipo !== "traslado" && propuesta.pagoPorque === "medio" && pagoKey === propuesta.pago?.key ? pago : undefined;
+  const campoDeCuenta = cuentaFija ? (
+    <div className="llego-campo">
+      <span>{rotuloCuenta}</span>
+      <strong className="llego-fijo">{cuentaFija.name}</strong>
+    </div>
+  ) : (
+    <div className="llego-campo">
+      <span>{rotuloCuenta}</span>
+      <Select quiet value={pagoKey} placeholder="Elegir" ariaLabel={nombreDeLaCuenta} options={pagoOptions}
+        onChange={(value) => { onCambio(value.startsWith("card:") ? { pagoKey: value } : { pagoKey: value, cuotas: undefined }); setError(null); }} />
+    </div>
+  );
 
   return (
     <li className={`llego-fila${saliendo ? " is-saliendo" : ""}`} data-id={captura.id} data-abierta={abierta || undefined} aria-busy={ocupado || saliendo || undefined}>
@@ -331,13 +383,13 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
       {borrado && <p className="llego-nota">{`Si no lo anotas, se borra solo ${borrado === today ? "hoy" : `el ${dayMonthMaybeYear(borrado, today)}`}`.replace(/\.?$/, ".")}</p>}
 
       {!abierta && falta && respuestas.length > 0 && (
-        <div className="llego-respuestas" role="group" aria-label={falta === "categoria" ? `Categoría de ${titulo}` : `Con qué se pagó ${titulo}`}>
+        <div className="llego-respuestas" role="group" aria-label={falta === "que" ? nombreDeLaPregunta : nombreDeLaCuenta}>
           {respuestas.map((o) => (
-            <button type="button" className="chip" key={o.value} disabled={ocupado} onClick={() => responder(falta === "categoria" ? { categoryId: o.value } : { pagoKey: o.value })}>
+            <button type="button" className="chip" key={o.value} disabled={ocupado} onClick={() => responder(falta === "que" ? pregunta.parte(o.value) : { pagoKey: o.value })}>
               {o.emoji && <span aria-hidden="true">{o.emoji}</span>}<span>{o.label}</span>
             </button>
           ))}
-          <button type="button" className="chip" disabled={ocupado} onClick={() => onAbrir(true)}>{falta === "categoria" ? "Otra" : "Otro"}</button>
+          <button type="button" className="chip" disabled={ocupado} onClick={() => onAbrir(true)}>{falta === "que" || tipo ? "Otra" : "Otro"}</button>
         </div>
       )}
 
@@ -352,16 +404,8 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
                   onKeyDown={(e) => { if (e.key === "Enter") guardarMonto(); if (e.key === "Escape") { setMontoEscrito(null); setError(null); } }} />
               </span>
             </div>
-            <div className="llego-campo">
-              <span>Categoría</span>
-              <Select quiet value={categoryId} placeholder="Elegir" ariaLabel={`Categoría de ${titulo}`} options={categoryOptions}
-                onChange={(value) => { onCambio({ categoryId: value }); setError(null); }} />
-            </div>
-            <div className="llego-campo">
-              <span>Pagado con</span>
-              <Select quiet value={pagoKey} placeholder="Elegir" ariaLabel={`Con qué se pagó ${titulo}`} options={pagoOptions}
-                onChange={(value) => { onCambio(value.startsWith("card:") ? { pagoKey: value } : { pagoKey: value, cuotas: undefined }); setError(null); }} />
-            </div>
+            {/* De un traslado se lee primero de dónde salió. */}
+            {tipo === "traslado" ? <>{campoDeCuenta}{campoDePregunta}</> : <>{campoDePregunta}{campoDeCuenta}</>}
             {/* Con tarjeta de crédito, en cuántas cuotas: las mismas opciones que
                 el registro a mano, y «Sin cuotas» de entrada. */}
             {conTarjeta && (

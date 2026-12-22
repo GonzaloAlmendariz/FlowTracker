@@ -59,9 +59,24 @@ tiene un servidor (el Worker con D1) y cuentas con correo.
    arma una vez los atajos **para compartir** (`npm run atajos:armar`, en la
    Mac): no llevan el enlace de nadie y lo **preguntan al agregarse**. Publica
    sus enlaces de iCloud en `src/account/atajosEnlaces.ts`. En Ajustes, la otra
-   persona toca Activar, Copiar mi enlace y Agregar, y pega cuando Atajos lo
-   pide. Lo técnico queda plegado en «Más opciones». Las automatizaciones
-   (Wallet, al cerrar una app) siguen siendo a mano: iOS no deja importarlas.
+   persona toca Activar y Agregar, que copia su enlace, y pega cuando Atajos lo
+   pide. Lo técnico queda plegado en «Más opciones».
+   *Enmienda del 2026-12-22:* en iOS 27 la automatización va dentro del atajo,
+   así que «Pago con Apple Pay» trae la de Wallet y sólo hay que encenderla.
+   Firmarlo pide macOS 27; en un iPhone llegó
+   dentro del atajo y conectó; falta verlo con un pago real. La de Yape o Plin
+   (al cerrar la app) sigue siendo a mano. Mientras falta un enlace de iCloud,
+   Ajustes dice «Aún no disponible» y no manda a pedirlo a nadie.
+   *Enmienda del 2026-12-22, lo que no es gasto:* al salir de Yape pudo entrar
+   dinero o pasar entre cuentas propias. Eso llega por `/capture/fta_…/ingreso`
+   y `/capture/fta_…/traslado`, y no como un campo del cuerpo, para que un
+   servidor sin esas rutas conteste un error y nunca lo guarde como gasto. El
+   buzón lo marca con `tipo`; al anotarlo es un ingreso o una transferencia, y
+   no suma al total de gastos del mes.
+   *Enmienda del 2026-12-22, la cuenta del medio:* el atajo sólo dice «Yape»; de
+   qué cuenta sale lo pone la persona una vez (Cuentas y medios, o Anotar desde
+   el iPhone) y gana a lo último que eligió. Sin cuenta puesta se pregunta, no
+   se adivina.
    Los errores del atajo vuelven con `mensaje` en palabras simples, porque es
    lo que muestra su aviso.
 8. **Constancias de Yape y Plin.** El atajo «Comprobante» manda el texto de

@@ -11,12 +11,12 @@
  * alguien lo mira.
  */
 
-import type { ExpenseMovement, ProfileDocument } from "./model";
+import type { ExpenseMovement, Movement, ProfileDocument } from "./model";
 import { parseMoneyToMinor } from "./money";
 import { cardCurrencies, categoryRuleFor, confirmedRecurrenceDates, normalizeForMatch, totals, upcomingDues } from "./selectors";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 import { addDays, financialMonthKeyOf, financialMonthRange, todayISO } from "./dates";
-import type { ExpenseInput } from "./validate";
+import type { ExpenseInput, IncomeInput, TransferInput } from "./validate";
 import { categoriaParaTipo, comercioConocido, nombreDeComercio, normalizar } from "./comercios";
 import { householdAsSpending } from "./houseSpending";
 
@@ -25,6 +25,8 @@ export interface CapturaDelAtajo {
   id: string;
   /** Cuándo llegó al buzón (ms). Da la fecha y la hora si el atajo no mandó fecha. */
   receivedAt: number;
+  /** Lo que no es un gasto: dinero que llegó, o que pasó entre cuentas propias. */
+  tipo?: "ingreso" | "traslado";
   /** El monto sin símbolo, tal como vino («12.50», «1,234.90»). */
   monto: string;
   moneda?: string;
@@ -92,6 +94,7 @@ export function leerCapturas(raw: unknown): CapturaDelAtajo[] {
     fuera.push({
       id: r.id,
       receivedAt: r.receivedAt,
+      ...(r.tipo === "ingreso" || r.tipo === "traslado" ? { tipo: r.tipo } : {}),
       monto,
       moneda: textoOpcional(r.moneda)?.toUpperCase(),
       comercio: textoOpcional(r.comercio),
@@ -295,11 +298,23 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
   let pago: PagoPropuesto | undefined;
   let pagoPorque: PropuestaDeGasto["pagoPorque"];
 
+  /* El medio declarado en Cuentas y medios, si es uno solo: «Yape sale de mi
+     cuenta BCP» es una regla de la persona, no un parecido, y gana a lo último
+     que eligió. Con dos («Plin Interbank» y «Plin BBVA») «Plin» no dice cuál. */
+  const puntajes = captura.medio && !captura.tarjeta ? medios.map((m) => coincide(m.name, captura.medio!)) : [];
+  const mayor = Math.max(0, ...puntajes);
+  const declarado = mayor > 0 && puntajes.filter((p) => p === mayor).length === 1 ? medios[puntajes.indexOf(mayor)] : undefined;
+  const suCuenta = declarado?.accountId ? cuentas.find((a) => a.id === declarado.accountId) : undefined;
+  if (declarado && suCuenta) {
+    pago = { key: `acc:${suCuenta.id}`, method: "debit", accountId: suCuenta.id, instrumentId: declarado.id };
+    pagoPorque = "medio";
+  }
+
   /* 0. Lo que la persona eligió la última vez para este mismo nombre: gana a
         cualquier parecido, si esa cuenta o tarjeta sigue viva. */
   const recordada = claveRecordada(captura);
   const elegidaAntes = recordada ? recordados[recordada] : undefined;
-  if (elegidaAntes) {
+  if (!pago && elegidaAntes) {
     const [tipo, id] = elegidaAntes.split(/:(.*)/s);
     if (tipo === "card" && tarjetas.some((c) => c.id === id)) pago = { key: elegidaAntes, method: "credit", cardId: id };
     if (tipo === "acc" && cuentas.some((a) => a.id === id)) {
@@ -329,11 +344,17 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
     }
   }
   /* 3. Sin pista: la primera cuenta en la moneda del gasto, para que el toque
-        de «Anotar» tenga con qué. La fila lo dice y se cambia ahí mismo. */
-  if (!pago) {
+        de «Anotar» tenga con qué. La fila lo dice y se cambia ahí mismo. Con
+        un Yape sin cuenta puesta no se adivina: se pregunta. */
+  if (!pago && !(declarado && !suCuenta)) {
     const moneda = captura.moneda;
     const cuenta = cuentas.find((a) => !moneda || a.currency === moneda);
     if (cuenta) { pago = { key: `acc:${cuenta.id}`, method: "debit", accountId: cuenta.id }; pagoPorque = "moneda"; }
+  }
+
+  if (captura.tipo) {
+    /* Ni ingresos ni traslados tocan una tarjeta, un fijo o una categoría. */
+    return { pago: pago?.method === "debit" ? pago : undefined, pagoPorque: pago?.method === "debit" ? pagoPorque : undefined, date, time, note };
   }
 
   const fijo = fijoQuePaga(doc, captura, date, pago);
@@ -395,6 +416,37 @@ export function gastoDesdeCaptura(
   return { error: "Elige con qué se pagó." };
 }
 
+/** Un ingreso o dinero movido entre cuentas propias, con lo que la persona
+ *  dejó elegido en la fila: la cuenta y su fuente, o la cuenta y su destino. */
+export function movimientoDesdeCaptura(
+  doc: ProfileDocument,
+  captura: CapturaDelAtajo,
+  elegido: { pagoKey: string; sourceId?: string; destinoKey?: string },
+  ahora = Date.now()
+): IncomeInput | TransferInput | { error: string } {
+  const cuentaDe = (key = "") => doc.accounts.find((a) => `acc:${a.id}` === key && vivo(a) && a.liquidity !== "caja");
+  const traslado = captura.tipo === "traslado";
+  const cuenta = cuentaDe(elegido.pagoKey);
+  if (!cuenta) return { error: traslado ? "Elige de qué cuenta salió." : "Elige a qué cuenta llegó." };
+  if (captura.moneda && captura.moneda !== cuenta.currency) return { error: `Este movimiento está en ${enPalabras(captura.moneda)} y ${cuenta.name} es en ${enPalabras(cuenta.currency)}. Elige otra cuenta.` };
+  const amountMinor = parseMoneyToMinor(captura.monto, cuenta.currency);
+  if (amountMinor == null || amountMinor <= 0) return { error: "No se entiende el monto. Descártalo y anótalo a mano." };
+  const { date, time, note } = proponerGasto(doc, captura);
+  const base = { amountMinor, date, time, note, reviewedAt: ahora };
+  if (traslado) {
+    const destino = cuentaDe(elegido.destinoKey);
+    if (!destino) return { error: "Elige a qué cuenta llegó." };
+    if (destino.id === cuenta.id) return { error: "Elige dos cuentas distintas." };
+    if (destino.currency !== cuenta.currency) return { error: "Esas cuentas tienen monedas distintas. Descártalo y regístralo en Mover dinero." };
+    return { ...base, kind: "transfer", from: { kind: "account", id: cuenta.id }, to: { kind: "account", id: destino.id } };
+  }
+  if (!elegido.sourceId || !doc.incomeSources.some((s) => s.id === elegido.sourceId && vivo(s))) return { error: "Elige de dónde llegó." };
+  const medio = captura.medio
+    ? mejor((doc.paymentInstruments ?? []).filter((m) => vivo(m) && m.accountId === cuenta.id), (m) => coincide(m.name, captura.medio!))
+    : undefined;
+  return { ...base, kind: "income", accountId: cuenta.id, sourceId: elegido.sourceId, instrumentId: medio?.id };
+}
+
 /** Las categorías que el atajo ofrece para elegir con un toque: las más
  *  usadas primero (las mismas del registro rápido), y si faltan, las demás en
  *  su orden. Sólo etiquetas: el servidor no necesita ningún id del libro. */
@@ -425,7 +477,17 @@ export function posibleRepetido(
   doc: ProfileDocument,
   captura: CapturaDelAtajo,
   elegido: { pagoKey?: string } = {}
-): ExpenseMovement | undefined {
+): Movement | undefined {
+  if (captura.tipo) {
+    const cuenta = doc.accounts.find((a) => `acc:${a.id}` === (elegido.pagoKey ?? proponerGasto(doc, captura).pago?.key));
+    const minor = cuenta ? parseMoneyToMinor(captura.monto, cuenta.currency) : null;
+    if (!cuenta || minor == null) return undefined;
+    const dia = Date.parse(`${proponerGasto(doc, captura).date}T00:00:00Z`);
+    return doc.movements.find((m) => m.deletedAt == null && m.amountMinor === minor
+      && Math.abs(Date.parse(`${m.date}T00:00:00Z`) - dia) <= 86_400_000
+      && (captura.tipo === "ingreso" ? m.kind === "income" && m.accountId === cuenta.id
+        : m.kind === "transfer" && (m.from.id === cuenta.id || m.to.id === cuenta.id)));
+  }
   /* La misma operación ya anotada es el mismo gasto, sin importar el día
      ni el monto que leyó el reconocimiento de texto. */
   if (captura.operacion) {

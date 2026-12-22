@@ -80,6 +80,7 @@
 .llego-campo { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); min-height: 48px; color: var(--color-ink-primary); font-size: var(--text-note); }
 .llego-campo + .llego-campo { border-top: 1px solid var(--color-line-subtle); }
 .llego-campo > span:first-child { color: var(--color-ink-muted); }
+.llego-fijo { min-width: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .llego-campo:has(> .toggle) { grid-template-columns: minmax(0, 1fr) auto; padding-block: var(--space-2); line-height: 1.4; }
 .llego-campo:has(> .toggle) > span:first-child { color: var(--color-ink-primary); }
 /* El valor a la derecha, sin caja propia: la caja es la lista. */

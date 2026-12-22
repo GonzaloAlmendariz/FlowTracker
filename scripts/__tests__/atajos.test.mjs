@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ATAJOS, PREGUNTA_ENLACE, comprobante, cuantoLlevo, gastoRapido, plist, textoConVariables, validarDireccion } from "../atajos/atajos.mjs";
+import { ATAJOS, PREGUNTA_ENLACE, comprobante, cuantoLlevo, movimientoDeYape, gastoRapido, pagoConApplePay, plist, textoConVariables, validarDireccion } from "../atajos/atajos.mjs";
 
 const DIRECCION = `https://flowtracker.example/api/sync/v1/capture/fta_${"a".repeat(43)}`;
 const ids = (atajo) => atajo.WFWorkflowActions.map((a) => a.WFWorkflowActionIdentifier.replace("is.workflow.actions.", ""));
@@ -12,6 +12,27 @@ describe("los atajos armados por código", () => {
     expect(() => validarDireccion(`http://flowtracker.example/api/sync/v1/capture/fta_${"a".repeat(43)}`)).toThrow(/https/);
   });
 
+  it("Registrar movimiento de Yape: corre al salir de Yape y dice que se pagó con Yape", () => {
+    const atajo = movimientoDeYape(DIRECCION);
+    expect(atajo.WFWorkflowTriggers).toEqual([expect.objectContaining({
+      WFTriggerIdentifier: "WFAppInFocusTrigger",
+      WFTriggerSerializedParameters: { WFAppState: "closed", WFSelectedApps: { BundleIdentifier: "com.bcp.innovacxion.yapeapp" } }
+    })]);
+    const xml = plist(atajo);
+    expect(xml).toContain("<string>Yape</string>");
+    expect(xml).not.toContain("ExtensionInput");
+  });
+
+  it("Registrar movimiento de Yape: pregunta qué fue y nunca manda un ingreso como gasto", () => {
+    const acciones = movimientoDeYape(DIRECCION).WFWorkflowActions;
+    const partes = acciones.filter((a) => a.WFWorkflowActionIdentifier.endsWith("choosefrommenu")).map((a) => a.WFWorkflowActionParameters);
+    expect(partes[0].WFMenuItems).toEqual(["Gasto", "Ingreso", "Entre mis cuentas", "Ninguno"]);
+    expect(partes.map((p) => p.WFControlFlowMode)).toEqual([0, 1, 1, 1, 1, 2]);
+    expect(new Set(partes.map((p) => p.GroupingIdentifier)).size).toBe(1);
+    const envios = acciones.map((a) => a.WFWorkflowActionParameters).filter((p) => p.WFHTTPMethod === "POST").map((p) => p.WFURL.Value.string.slice(1));
+    expect(envios).toEqual(["", "/ingreso", "/traslado"]);
+  });
+
   it("Gasto rápido: lista, elegir, monto, enviar y avisar", () => {
     const atajo = gastoRapido(DIRECCION);
     expect(ids(atajo)).toEqual(["gettext", "downloadurl", "getvalueforkey", "choosefromlist", "ask", "downloadurl", "getvalueforkey", "notification"]);
@@ -21,6 +42,18 @@ describe("los atajos armados por código", () => {
     const campos = envio.WFJSONValues.Value.WFDictionaryFieldValueItems.map((i) => i.WFKey.Value.string);
     expect(campos).toEqual(["monto", "categoria", "medio"]);
     expect(atajo.WFWorkflowTypes).toContain("NCWidget");
+  });
+
+  it("Pago con Apple Pay: corre al pagar y manda monto, comercio y tarjeta", () => {
+    const atajo = pagoConApplePay(DIRECCION);
+    expect(ids(atajo)).toEqual(["gettext", "downloadurl", "getvalueforkey", "notification"]);
+    const campos = atajo.WFWorkflowActions[1].WFWorkflowActionParameters.WFJSONValues.Value.WFDictionaryFieldValueItems;
+    // Dato por dato: la entrada entera sería sólo el nombre del pago.
+    expect(Object.fromEntries(campos.map((c) => [c.WFKey.Value.string, c.WFValue.Value.attachmentsByRange["{0, 1}"].Aggrandizements[0].PropertyName])))
+      .toEqual({ monto: "Amount", comercio: "Merchant", tarjeta: "Card or Pass" });
+    // La automatización va dentro sólo en este.
+    expect(atajo.WFWorkflowTriggers).toEqual([expect.objectContaining({ WFTriggerIdentifier: "WFWalletTransactionTrigger" })]);
+    expect(gastoRapido(DIRECCION).WFWorkflowTriggers).toBeUndefined();
   });
 
   it("Comprobante: lee el texto de la imagen compartida y lo manda", () => {
