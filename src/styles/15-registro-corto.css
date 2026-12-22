@@ -127,9 +127,17 @@
 :root:is([data-material], :not([data-material])) .desde-atajos-campo > .select-button { min-height: 40px; height: 40px; }
 @media (pointer: coarse) { :root:is([data-material], :not([data-material])) .desde-atajos-campo > .select-button { min-height: 44px; height: 44px; } }
 
-/* Anotar y Descartar, del mismo ancho y en una sola línea. */
+/* Anotar (principal) y Descartar en una sola línea; en la fila corta, también
+   Cambiar, que abre los campos. */
 .desde-atajos-botones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: var(--space-2); }
-.desde-atajos-botones .button-secondary { width: 100%; justify-content: center; }
+.desde-atajos-botones.es-corta { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); }
+.desde-atajos-botones :is(.button-primary, .button-secondary) { width: 100%; min-width: 0; justify-content: center; padding-inline: var(--space-2); }
+.desde-atajos-botones .button-primary { min-height: 40px; }
+@media (pointer: coarse) { .desde-atajos-botones .button-primary { min-height: 44px; } }
+/* En vidrio, los botones secundarios y los menús son blancos sobre una tarjeta
+   blanca y se leían como texto suelto: el contorno del kit los vuelve botones
+   (la misma solución que Plan, PR #49). */
+:root[data-material] :is(.desde-atajos, .atajos-settings) :is(.pill-button, .button-secondary, .select-button):not(:hover) { border-color: var(--color-line-strong); }
 .desde-atajos-botones .button-secondary { min-height: 40px; }
 @media (pointer: coarse) { .desde-atajos-botones .button-secondary, .desde-atajos-corregir .button-secondary { min-height: 44px; } }
 

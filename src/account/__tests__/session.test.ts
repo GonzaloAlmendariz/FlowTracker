@@ -112,7 +112,7 @@ describe("un error del motor no llega a la pantalla", () => {
   it("un 200 que no trae JSON se declara fallo de contacto, no respuesta vacía", async () => {
     conVentana();
     vi.stubGlobal("fetch", async () => new Response("<!doctype html><html></html>", { status: 200, headers: { "Content-Type": "text/html" } }));
-    await expect(fetchRemote("token")).rejects.toThrow(/no vino de la API/);
+    await expect(fetchRemote("token")).rejects.toThrow(/No se pudo conectar con FlowTracker\. Revisa tu internet/);
     vi.unstubAllGlobals();
   });
 
