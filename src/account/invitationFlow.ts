@@ -15,6 +15,20 @@ export interface PasosInvitacion {
 
 export type ResultadoInvitacion = "aceptada" | "rechazada" | "fallida";
 
+/** La misma pregunta para una que esperaba a esta cuenta en el servidor: ya se
+ *  sabe quién la manda, así que no hay código que leer ni que limpiar. */
+export async function responderRecibida(vista: VistaInvitacion, pasos: Pick<PasosInvitacion, "confirmar" | "avisar" | "fallo"> & { aceptar(): Promise<string>; luego(): void }): Promise<ResultadoInvitacion> {
+  try {
+    if (!(await pasos.confirmar(vista))) { pasos.luego(); return "rechazada"; }
+    const nombre = await pasos.aceptar();
+    pasos.avisar(`Ya formas parte de ${nombre}.`, undefined, true);
+    return "aceptada";
+  } catch (causa) {
+    pasos.avisar(pasos.fallo(causa), "error");
+    return "fallida";
+  }
+}
+
 /** Antes se aceptaba sola: abrir un enlace con la sesión iniciada sumaba a la
  *  persona a un espacio ajeno y le daba a quien invitó su correo, su nombre y
  *  su foto sin que lo dijera. Ahora se ve primero (quién invita y a qué), se

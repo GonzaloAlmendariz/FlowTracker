@@ -17,6 +17,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { FtMark } from "../components/Brand";
 import { account } from "./controller";
+import { abiertaComoApp, aparatoConocido, guardarVerificacion, olvidarVerificacion, puedeInstalarEnIphone, verificacionPendiente } from "./device";
+import { InstallSteps } from "./InstallSteps";
 import { RESET_EVENT, clearInvitationToken, clearResetToken, confirmPasswordReset, mensajeParaLaPersona, previewInvitation, requestPasswordReset, takeInvitationToken, takeResetToken, type VistaInvitacion } from "./session";
 
 type Modo = "entrar" | "crear" | "olvidada" | "verificar";
@@ -24,8 +26,14 @@ type Modo = "entrar" | "crear" | "olvidada" | "verificar";
 const fechaLarga = (ms: number) => new Date(ms).toLocaleDateString("es-PE", { weekday: "long", day: "numeric", month: "long" });
 
 export function AccountGate() {
-  const [modo, setModo] = useState<Modo>("entrar");
-  const [email, setEmail] = useState("");
+  /* Un código a medio escribir manda sobre todo lo demás: se vuelve a él aunque
+     iOS haya cerrado la app mientras se buscaba en el correo. Y quien abre la
+     app recién instalada, en un aparato donde nadie entró, casi siempre viene
+     a crear su cuenta: "Iniciar sesión" lo dejaba ante una puerta ajena. */
+  const [pendiente] = useState(verificacionPendiente);
+  const [recienInstalada] = useState(() => abiertaComoApp() && !aparatoConocido());
+  const [modo, setModo] = useState<Modo>(pendiente ? "verificar" : recienInstalada ? "crear" : "entrar");
+  const [email, setEmail] = useState(pendiente?.email ?? "");
   const [codigo, setCodigo] = useState("");
   /* Pedir otro código tiene su espera: el servidor no manda dos en menos de
      un minuto, y un botón que no hace nada parece roto. */
@@ -41,6 +49,11 @@ export function AccountGate() {
      siempre, sin una palabra de la invitación, y no sabía qué hacer. */
   const [invitacion, setInvitacion] = useState<VistaInvitacion | null>(null);
   const [invitacionFallida, setInvitacionFallida] = useState("");
+  /* "invitado": se llegó por una invitación desde el iPhone y conviene instalar
+     ANTES de crear la cuenta; después habría que entrar dos veces. Sólo si la
+     invitación lleva su correo: sin él, la app instalada no la encontraría. */
+  const [instalable] = useState(puedeInstalarEnIphone);
+  const [instalando, setInstalando] = useState(false);
   useEffect(() => {
     const leer = () => {
       const token = takeInvitationToken();
@@ -48,8 +61,12 @@ export function AccountGate() {
       previewInvitation(token)
         .then((vista) => {
           setInvitacion(vista); setInvitacionFallida("");
+          /* Con un código ya pedido para ese correo, se sigue ahí. */
+          const aMedias = verificacionPendiente();
+          if (aMedias && (!vista.inviteeEmail || aMedias.email.toLowerCase() === vista.inviteeEmail)) return;
           if (vista.inviteeEmail) setEmail(vista.inviteeEmail);
           setModo("crear");
+          setInstalando(puedeInstalarEnIphone() && Boolean(vista.inviteeEmail));
         })
         .catch((causa) => { clearInvitationToken(); setInvitacionFallida(mensajeParaLaPersona(causa, "No se pudo leer la invitación.")); });
     };
@@ -63,7 +80,7 @@ export function AccountGate() {
   const [ocupado, setOcupado] = useState(false);
   /* «Recordarme y no cerrar sesión» (Gonzalo, antes del deploy): activado por
      defecto; se apaga en un aparato ajeno. */
-  const [recordar, setRecordar] = useState(true);
+  const [recordar, setRecordar] = useState(pendiente?.remember ?? true);
   const [verClave, setVerClave] = useState(false);
 
   /* El código del enlace del correo lo recoge `captureResetToken` al arrancar,
@@ -84,7 +101,9 @@ export function AccountGate() {
   }, [ocupado]);
 
   const reponiendo = Boolean(tokenDelCorreo);
+  const mostrarInstalar = instalando && !reponiendo && modo !== "verificar";
   const titulo = reponiendo ? "Nueva contraseña"
+    : mostrarInstalar ? "Pon FlowTracker en tu iPhone"
     : modo === "verificar" ? "Confirma tu correo"
     : invitacion && modo === "crear" ? `Únete a ${invitacion.label}`
     : modo === "crear" ? "Crear una cuenta"
@@ -92,17 +111,26 @@ export function AccountGate() {
     : "Iniciar sesión";
   const explicacion = reponiendo
     ? "El enlace sirve una sola vez. Al guardarla se cerrarán las sesiones abiertas con la anterior."
+    : mostrarInstalar
+      ? "Se abre como cualquier app y te evita entrar dos veces. Si ya la tienes en tu pantalla de inicio, ábrela desde ahí."
     : modo === "verificar"
       ? `Te enviamos un código de seis cifras a ${email.trim() || "tu correo"}. Escríbelo para terminar. Si no lo ves, revisa Promociones o Spam. Si ese correo ya tenía cuenta, en vez del código te llegó un enlace para entrar.`
     : invitacion && modo === "crear"
       ? "Crea tu cuenta con este correo. Al terminar entrarás directamente a la casa."
     : invitacion
       ? "Inicia sesión y entrarás directamente a la casa."
+    : modo === "crear" && recienInstalada
+      ? "Si te invitaron a una casa, usa el correo al que te llegó la invitación: te espera al entrar."
     : modo === "crear"
       ? "Tus perfiles se guardan en tu cuenta y te acompañan en cualquier navegador. El servidor puede leerlos: es lo que permite recuperar el acceso si olvidas la contraseña."
       : modo === "olvidada"
         ? "Te enviaremos un enlace a tu correo. Vence en treinta minutos y sirve una sola vez."
         : "Tus ingresos, gastos y deudas en un solo registro.";
+
+  const esperarCodigo = () => {
+    guardarVerificacion({ email, remember: recordar });
+    setModo("verificar"); setEsperaReenvio(45);
+  };
 
   const enviar = () => void hacer(async () => {
     if (reponiendo) {
@@ -119,13 +147,14 @@ export function AccountGate() {
     if (modo === "olvidada") { await requestPasswordReset(email); setAviso("Si ese correo tiene cuenta, el enlace ya va en camino."); return; }
     if (modo === "verificar") {
       await account.verify(email, codigo, recordar);
+      olvidarVerificacion();
       setPassword(""); setCodigo("");
       return;
     }
     if (modo === "crear") {
       const creada = await account.register(email, password, recordar);
       if (creada.devCode) setCodigo(creada.devCode);
-      setModo("verificar"); setEsperaReenvio(45);
+      esperarCodigo();
       return;
     }
     try {
@@ -136,17 +165,19 @@ export function AccountGate() {
       if ((causa as { code?: string }).code === "email-unverified") {
         const devCode = (causa as { devCode?: string }).devCode;
         if (devCode) setCodigo(devCode);
-        setModo("verificar"); setEsperaReenvio(45);
+        esperarCodigo();
         return;
       }
       throw causa;
     }
+    olvidarVerificacion();
     setPassword("");
   });
 
   const reenviar = () => void hacer(async () => {
     const r = await account.resendCode(email);
     if (r.devCode) setCodigo(r.devCode);
+    guardarVerificacion({ email, remember: recordar });
     setEsperaReenvio(45);
     setAviso("Te enviamos un código nuevo. El anterior ya no sirve.");
   });
@@ -184,6 +215,7 @@ export function AccountGate() {
           <h1 className="account-gate-title gate-title">{titulo}</h1>
           <p className="account-gate-note gate-lead">{explicacion}</p>
 
+          {mostrarInstalar ? <InstallSteps email={invitacion?.inviteeEmail} onUseHere={() => setInstalando(false)} /> : <>
           <form className="account-form gate-form" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
             {modo === "verificar" && !reponiendo && (
               <label className="field gate-code">
@@ -212,7 +244,7 @@ export function AccountGate() {
               </div>
             )}
             {!reponiendo && modo === "entrar" && (
-              <button type="button" className="gate-link gate-forgot" onClick={() => cambiarModo("olvidada")}>Olvidé mi contraseña</button>
+              <button type="button" className="button-secondary gate-forgot" onClick={() => cambiarModo("olvidada")}>Olvidé mi contraseña</button>
             )}
             {!reponiendo && modo !== "olvidada" && modo !== "verificar" && (
               <label className="gate-remember">
@@ -235,20 +267,24 @@ export function AccountGate() {
 
           {!reponiendo && modo === "verificar" && (
             <div className="account-switch gate-switch gate-switch-stack">
-              <button type="button" className="gate-link" disabled={ocupado || esperaReenvio > 0} onClick={reenviar}>
+              <button type="button" className="button-secondary" disabled={ocupado || esperaReenvio > 0} onClick={reenviar}>
                 {esperaReenvio > 0 ? `Enviar otro código (${esperaReenvio} s)` : "Enviar otro código"}
               </button>
-              <button type="button" className="gate-link" onClick={() => { cambiarModo(invitacion ? "crear" : "entrar"); setCodigo(""); }}>Usar otro correo</button>
+              <button type="button" className="button-secondary" onClick={() => { olvidarVerificacion(); cambiarModo(invitacion || recienInstalada ? "crear" : "entrar"); setCodigo(""); }}>Usar otro correo</button>
             </div>
           )}
 
           {!reponiendo && modo !== "verificar" && (
             <div className="account-switch gate-switch">
               {modo === "entrar"
-                ? <><span>¿No tienes cuenta?</span><button type="button" className="gate-link" onClick={() => cambiarModo("crear")}>Crear una cuenta</button></>
-                : <><span>{modo === "crear" ? "¿Ya tienes cuenta?" : "¿Recordaste la contraseña?"}</span><button type="button" className="gate-link" onClick={() => cambiarModo("entrar")}>Ya tengo cuenta</button></>}
+                ? <><span>¿No tienes cuenta?</span><button type="button" className="button-secondary" onClick={() => cambiarModo("crear")}>Crear una cuenta</button></>
+                : <><span>{modo === "crear" ? "¿Ya tienes cuenta?" : "¿Recordaste la contraseña?"}</span><button type="button" className="button-secondary" onClick={() => cambiarModo("entrar")}>Ya tengo cuenta</button></>}
             </div>
           )}
+          {instalable && !invitacion && !reponiendo && modo !== "verificar" && (
+            <button type="button" className="button-secondary gate-install-open" onClick={() => setInstalando(true)}>Ponerla en mi pantalla de inicio</button>
+          )}
+          </>}
         </section>
 
       </div>
