@@ -170,6 +170,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const sorted = useMemo(() => (desk ? sortMovements(visible, sort.key, sort.dir, categories) : visible), [visible, desk, sort, categories]);
   const shown = useMemo(() => (history && sorted.length > HISTORY_ROW_CAP ? sorted.slice(0, HISTORY_ROW_CAP) : sorted), [history, sorted]);
   const active = wide ? shown.find((tx) => tx.id === activeId) : undefined;
+  const aside = wide && visible.length > 0;
   const filtering = Boolean(q || source || fineFilters);
   /* Lo mismo que se busca, fuera del ciclo: un «no encontramos nada» que sí
      está en noviembre se resuelve con un toque, no adivinando el alcance. */
@@ -327,7 +328,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const addType = tab === "ingresos" ? "income" : "expense";
 
   return (
-    <div className={`domain-view movements-view ${desk ? "is-desk" : ""} ${wide ? "has-aside" : ""}`.trim()} id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${NAVIGATION.find((item) => item.id === "movimientos")?.tabs?.find((t) => t.id === tab)?.label ?? "Todos"}`}>
+    <div className={`domain-view movements-view ${desk ? "is-desk" : ""} ${aside ? "has-aside" : ""}`.trim()} id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${NAVIGATION.find((item) => item.id === "movimientos")?.tabs?.find((t) => t.id === tab)?.label ?? "Todos"}`}>
       <DomainPanel>
         <PanelHeading title={history
           ? (tab === "ingresos" ? "Ingresos · todo el historial" : tab === "gastos" ? (shared ? "Gastos de la casa · todo el historial" : "Gastos · todo el historial") : "Movimientos · todo el historial")
@@ -437,7 +438,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
           )}
         </div>
       </DomainPanel>
-      {wide && <MovementAside tx={active} visible={visible} counts={inFilter} kind={tab === "ingresos" ? "income" : "expense"} shared={shared} onPickCategory={(id) => setCategoryFilter((current) => (current === id ? "" : id))} pickedCategory={categoryFilter} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
+      {/* Sin nada en la lista no hay qué elegir: la lista ocupa todo el ancho. */}
+      {aside && <MovementAside tx={active} visible={visible} counts={inFilter} kind={tab === "ingresos" ? "income" : "expense"} shared={shared} onPickCategory={(id) => setCategoryFilter((current) => (current === id ? "" : id))} pickedCategory={categoryFilter} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
       <DetailSheet open={mergeOpen && mergePicked.length >= 2} title="Juntar en uno" onClose={() => setMergeOpen(false)}>
         {mergePicked.length >= 2 && (
           <form className="panel-form" onSubmit={(event) => { event.preventDefault(); if (onBulkMerge?.(mergePicked.map((tx) => tx.id), mergeNote)) stopSelecting(); }}>

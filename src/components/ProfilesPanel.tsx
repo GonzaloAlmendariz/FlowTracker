@@ -191,7 +191,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
         {open && (
           <section className="cost-detail profile-sheet">
             <button type="button" className="profile-sheet-avatar" onClick={() => setPhotoId(open.id)} aria-label={open.avatar ? `Cambiar la foto de ${open.name}` : `Poner una foto a ${open.name}`}>
-              {open.avatar ? <img src={open.avatar} alt="" /> : <span aria-hidden="true" style={tonoDe(open.id)}>{initial(open.name)}</span>}
+              <span className="profile-faces is-grande">{caras(open)}</span>
               <small>{open.avatar ? "Cambiar foto" : "Poner foto"}</small>
             </button>
             <p className="detail-note profile-sheet-kind">{open.kind === "shared" && open.detachedAt == null ? "Casa compartida" : detailOf(open)}</p>
