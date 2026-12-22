@@ -13,7 +13,7 @@
  * activó (se recuerda junto a la sesión de la cuenta). Si se pierde, se crea
  * uno nuevo y el anterior deja de servir. */
 
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { account } from "./controller";
 import { direccionDelBuzon, mensajeParaLaPersona, type EstadoBuzon } from "./session";
 import { buzon, cambiarTotalDelMes, olvidarCategoriasSubidas, subirCategoriasDelAtajo } from "./buzon";
@@ -193,7 +193,14 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
   });
 
   const funcionando = Boolean(estado?.lastUsedAt);
-  const esperando = buzonActual.items.length;
+  /* Lo ya anotado sigue un rato en el buzón, por si se deshace: no se cuenta,
+     igual que en Inicio. */
+  const esperando = useMemo(() => {
+    if (!buzonActual.items.length) return 0;
+    const libros = store.getSnapshot().registry.profiles.map((perfil) => store.documentOf(perfil.id)).filter((libro) => libro != null);
+    const { ocultos } = buzon.revisar(libros, buzonActual.items);
+    return buzonActual.items.filter((item) => !ocultos.has(item.id)).length;
+  }, [buzonActual.items]);
   const situacion = !activo && sinRespuesta ? null
     : !estado && !claveNueva ? { texto: "Revisando", tono: "" }
     : !activo ? { texto: "Apagado", tono: "" }
