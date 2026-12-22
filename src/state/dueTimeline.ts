@@ -8,7 +8,7 @@ import { daysBetween } from "../data/dates";
 export interface TimelineDue { cardId: string; label: string; color: string; ink?: string; date: string; overdue: boolean }
 export interface TimelineCard { cardId: string; label: string; color: string; ink?: string }
 export interface TimelineMark {
-  /** Lo que se lee encima: «5», «20–22», «Antes», «Hasta 3». */
+  /** Lo que se lee encima: «5», «20–22», «Antes», «Hasta el 3». */
   label: string;
   cards: TimelineCard[];
   /** Tarjetas que no caben en la marca y van como «+2». */
@@ -24,14 +24,14 @@ export interface TimelineMark {
 const BADGE = 32;
 const GAP = 2;
 const AIR = 6;
-const VISIBLE = 2;
+const VISIBLE = 3;
 
 interface Group { from: string; to: string; before: boolean; cards: TimelineCard[]; overdue: boolean; first: number; last: number }
 
 const badgesOf = (group: Group) => group.cards.length > VISIBLE ? VISIBLE : group.cards.length;
 const labelOf = (group: Group) => {
   const day = (date: string) => String(Number(date.slice(8)));
-  if (group.before) return group.to ? `Hasta ${day(group.to)}` : "Antes";
+  if (group.before) return group.to ? `Hasta el ${day(group.to)}` : "Antes";
   return group.from === group.to ? day(group.from) : `${day(group.from)}–${day(group.to)}`;
 };
 const widthOf = (group: Group) => Math.max(badgesOf(group) * (BADGE + GAP) - GAP, labelOf(group).length * 8.5);
