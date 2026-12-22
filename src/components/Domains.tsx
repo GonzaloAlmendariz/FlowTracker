@@ -42,7 +42,7 @@ import { CardStatementForm } from "./CardStatementForm";
 import { PartialPaymentNotice } from "./BankStatement";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
-import { dateLong, dayMonthLabel, namesOfCounted, withDate } from "../data/format";
+import { dateLong, dayMonthLabel, monthLabelShort, namesOfCounted, withDate } from "../data/format";
 
 const accountSelectOptions = (accounts: { id: string; name: string; currency?: string }[]) => accounts.map((a) => ({ value: a.id, label: a.currency ? `${a.name} · ${a.currency}` : a.name }));
 const goalDateLabel = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
@@ -883,7 +883,7 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
             </header>
             <p className="chart-conclusion">{conclusion}{interest && interest.minor > 0 ? ` Incluye ${interest.label} de interés.` : " Sin intereses."}</p>
             <MonthBars months={laneMonths.map((entry, index) => ({
-              key: entry.month, label: entry.monthLabel, totalMinor: entry.amountMinor,
+              key: entry.month, label: monthLabelShort(entry.month), totalMinor: entry.amountMinor,
               reading: `${entry.amountLabel}, ${entry.planCount} ${entry.planCount === 1 ? "cuota" : "cuotas"}`,
               parts: [{ key: entry.month, minor: entry.amountMinor, color: index === 0 ? "var(--deuda-ahora)" : "var(--deuda-proximo)" }]
             }))} />
@@ -1322,7 +1322,8 @@ function LedgerGroup({ title, entries, positive }: { title: string; entries: Car
 
 function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: ReturnType<typeof cardViews>[number]; onNotify?: (message: string, undo?: boolean) => void }) {
   const allAccounts = accountViews(doc);
-  const [paymentCurrency, setPaymentCurrency] = useState(card.currencyLanes[0]?.currency ?? card.currency);
+  /* Con dos monedas se propone la que ya toca pagar. */
+  const [paymentCurrency, setPaymentCurrency] = useState((card.currencyLanes.find((lane) => lane.currentMinor > 0) ?? card.currencyLanes[0])?.currency ?? card.currency);
   const selectedLane = card.currencyLanes.find((lane) => lane.currency === paymentCurrency) ?? card.currencyLanes[0];
   const [paying, setPaying] = useState(false);
   const [addingCurrency, setAddingCurrency] = useState(false);

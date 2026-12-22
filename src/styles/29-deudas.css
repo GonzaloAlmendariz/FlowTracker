@@ -18,6 +18,7 @@
 .hoja-monto > label { font: var(--weight-medium, 500) var(--text-note)/1.3 var(--font-body); color: var(--color-ink-muted); }
 .hoja-monto-cifra { display: inline-flex; align-items: baseline; justify-content: center; gap: var(--space-2); max-width: 100%; border-bottom: 1.5px solid var(--color-line-strong); transition: border-color var(--motion-fast) var(--ease-out); }
 .hoja-monto-cifra:focus-within { border-color: var(--color-ink-primary); }
+.hoja-monto > .field-error { justify-self: center; text-align: center; }
 .hoja-monto.is-error .hoja-monto-cifra { border-color: var(--color-status-danger); }
 .hoja-monto-cifra > b { font: var(--weight-medium, 500) var(--text-title)/1 var(--font-data); color: var(--color-ink-muted); }
 .hoja-monto .hoja-monto-cifra > input:not(#x) {
@@ -71,6 +72,7 @@
 
 /* Dos campos cortos en una línea. */
 .hoja-par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
+@media (max-width: 560px) { .hoja-par.is-apilado { grid-template-columns: minmax(0, 1fr); } }
 
 /* La acción, siempre a la vista al pie de la hoja. El pie cubre el relleno del
    cuerpo para que nada asome por debajo del botón. */
@@ -121,7 +123,7 @@
 .deuda-meses > header > span { font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); color: var(--color-ink-muted); }
 .deuda-meses > header strong { font-weight: var(--weight-strong, 600); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
 .deuda-meses-barras { flex: 1 1 auto; display: grid; grid-template-columns: repeat(var(--meses), minmax(0, 1fr)); gap: var(--space-3); min-height: calc(var(--space-10) * 2.5); margin: 0; padding: 0; list-style: none; }
-.deuda-meses-barras > li { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-1); justify-items: center; font-variant-numeric: tabular-nums; }
+.deuda-meses-barras > li { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-1); justify-items: center; font-variant-numeric: tabular-nums; }
 .deuda-meses-barras b { font: var(--weight-strong, 600) var(--text-note)/1.3 var(--font-data); color: var(--color-ink-primary); }
 .deuda-meses-barras b.is-zero { font-weight: var(--weight-regular, 400); color: var(--color-ink-subtle); }
 .deuda-meses-barras small { font: var(--weight-regular, 400) var(--text-foot)/1.3 var(--font-body); color: var(--color-ink-muted); white-space: nowrap; }
@@ -132,7 +134,10 @@
 .deuda-llave { display: inline-flex; align-items: center; gap: var(--space-2); }
 .deuda-llave > i { width: var(--space-2); height: var(--space-2); border-radius: 2px; }
 
-@media (max-width: 560px) { .deuda-meses-barras { gap: var(--space-2); } .deuda-meses-barras b.is-extra { visibility: hidden; } }
+@media (max-width: 560px) { .deuda-meses-barras { gap: var(--space-2); } .deuda-meses-barras > li:has(> .is-extra) > :is(b, small) { visibility: hidden; } }
+
+/* Varios vencidos de antes: uno solo con la cuenta. */
+.cards-strip-due > i.is-count { background: var(--deuda-ahora); }
 
 /* La tarjeta elegida: una superficie, bloques separados por aire y una línea. */
 .deuda-detalle.deuda-detalle.domain-panel > .panel-body { display: flex; flex-direction: column; padding: var(--space-5) var(--space-5) var(--space-5); }
@@ -141,7 +146,8 @@
 .deuda-detalle .card-list-item[data-elegida] { display: flex; min-width: 0; }
 /* Si a la izquierda hay más alto, crece el dibujo y no el hueco del pie. */
 .deuda-detalle .credit-card.credit-card { min-width: 0; }
-.deuda-detalle .deuda-evolucion { flex: 1 1 auto; grid-auto-rows: minmax(min-content, 1fr); }
+.deuda-detalle .deuda-evolucion { flex: 1 1 auto; display: flex; flex-direction: column; }
+.deuda-detalle .deuda-evolucion > div:has(> figure) { flex: 1 1 auto; }
 .deuda-detalle .deuda-evolucion > div { grid-template-rows: auto minmax(0, 1fr); }
 .deuda-detalle .trend-area { grid-template-rows: minmax(calc(var(--space-10) + var(--space-6)), 1fr) auto; }
 .deuda-detalle .trend-area svg { height: 0; min-height: 100%; }
@@ -209,3 +215,24 @@
 /* Un solo tamaño de título en las tres pestañas de Deudas, pegado a su lista. */
 :root:not(#x) :is(.commitments-view, .loans-view) > .domain-panel > .panel-head h2 { font-size: var(--text-section); line-height: 1.25; }
 :root:not(#x) :is(.commitments-plans, .commitments-cost, .loans-view > .domain-panel) > .panel-body { padding-top: 0; }
+
+/* ---- 4. Estado de cuenta ------------------------------------------------ */
+/* La misma lectura que el detalle: cifra, barra y sus tres partes. */
+.statement-figures.statement-figures { gap: var(--space-3); padding: var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--hoja-superficie); box-shadow: var(--hoja-filo); }
+.statement-total > .task-block-label { font: var(--weight-medium, 500) var(--text-note)/1.3 var(--font-body); text-transform: none; letter-spacing: 0; }
+.statement-total > strong { font: var(--weight-strong, 600) var(--text-metric)/1.1 var(--font-data); }
+.statement-total .cifra { color: var(--color-ink-primary); }
+.statement-figures .statement-stack { height: var(--space-3); }
+.statement-figures .statement-stack-row:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+.statement-figures .statement-stack-row > .statement-stack:only-child { grid-column: 1; }
+.statement-figures .statement-kpi { align-content: start; padding: 0; background: none; }
+.statement-figures .statement-kpi dt { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-foot); white-space: nowrap; }
+.statement-figures .statement-kpi dt::before { content: ""; flex: none; width: var(--space-2); height: var(--space-2); border-radius: 2px; background: var(--kpi-swatch); }
+.statement-figures .statement-kpi dd { align-content: start; }
+.statement-figures .statement-kpi dd strong { font-size: var(--text-body); }
+.statement-figures .statement-kpi small { font-size: var(--text-foot); }
+.statement-plan-track > span { height: var(--space-3); border-radius: 3px; background: var(--deuda-ahora); }
+.statement-plan-track > span.is-billed { background: color-mix(in srgb, var(--color-ink-primary) 24%, transparent); }
+@media (max-width: 760px) {
+  .statement-figures .statement-kpi dd small { padding-inline-start: var(--space-4); }
+}
