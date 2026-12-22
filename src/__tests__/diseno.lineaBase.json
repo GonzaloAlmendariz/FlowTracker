@@ -8,8 +8,8 @@
     "hex": 0
   },
   "08-inicio-y-pasadas.css": {
-    "letra": 10,
-    "hex": 3
+    "letra": 6,
+    "hex": 2
   },
   "09-casa.css": {
     "letra": 8,
@@ -40,7 +40,7 @@
     "hex": 1
   },
   "17-por-resolver.css": {
-    "letra": 21,
+    "letra": 20,
     "hex": 7
   },
   "18-lecturas.css": {
@@ -56,7 +56,7 @@
     "hex": 3
   },
   "22-recorrido.css": {
-    "letra": 6,
+    "letra": 5,
     "hex": 1
   }
 }

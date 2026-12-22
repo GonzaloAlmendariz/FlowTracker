@@ -595,45 +595,6 @@
    esta pantalla, no la acción principal, y darles peso de botón competiría
    con la que sí lo es. */
 .account-switch { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-line-subtle); }
-/* La puerta (ADR-0010): ocupa la ventana entera porque no hay nada más, y el
-   panel se centra en los dos ejes. `100dvh` y no `100vh`: en Safari de
-   teléfono la barra del navegador se come la diferencia y el botón «Entrar»
-   quedaba justo debajo del borde. */
-.account-gate {
-  min-height: 100dvh;
-  display: grid;
-  /* Columna DEFINIDA, no `place-items: center`: con la columna en `auto` el
-     ancho lo decide el contenido, y entonces el `100%` del panel se resuelve
-     contra sí mismo y se queda en 248 de 343 disponibles. */
-  grid-template-columns: minmax(0, 1fr);
-  align-content: center;
-  justify-items: center;
-  padding: var(--space-6) max(var(--space-4), env(safe-area-inset-left)) max(var(--space-6), env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-right));
-  background: var(--color-surface-canvas);
-}
-.account-gate-panel {
-  width: min(100%, 26rem);
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-6);
-  border: 1px solid var(--color-line-subtle);
-  border-radius: var(--radius-panel);
-  background: var(--color-surface-paper);
-  box-shadow: var(--shadow-low);
-}
-.account-gate-mark { display: block; margin-bottom: var(--space-2); font-size: var(--text-title); }
-.account-gate-title { margin: 0; color: var(--color-ink-primary); font: 700 var(--text-title) var(--font-display); }
-.account-gate-note { margin: 0; color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
-.account-gate .account-form { margin-block: var(--space-3) 0; }
-.account-gate .account-switch { margin-top: var(--space-4); padding-top: var(--space-4); gap: var(--space-4); }
-@media (width < 24rem) {
-  /* A 375 los dos enlaces suman 2 px más que el ancho interior y caen a dos
-     filas de 44 con un vacío enorme entre ellas. El panel cede el espacio,
-     que es de donde sobra. */
-  .account-gate-panel { padding: var(--space-5); }
-  .account-gate .account-switch { gap: var(--space-3); }
-}
-
 /* Sin `row-action`: ésa es la geometría de un botón de icono —cuadrado de
    `--space-7`, contenido centrado— y metía estas tres frases dentro de 28 px,
    partidas en tres líneas y desbordando su propia caja en el teléfono. */

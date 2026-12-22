@@ -88,5 +88,3 @@
   :root[data-material][data-material] .bottom-nav.touch-nav:has(> a:nth-of-type(5)) a { padding: 0; }
   :root[data-material][data-material] .bottom-nav.touch-nav:has(> a:nth-of-type(5)) .touch-nav-label { letter-spacing: -0.03em; font-size: 9.5px; overflow: visible; text-overflow: clip; }
 }
-.rule-actions { display: flex; align-items: center; gap: 6px; }
-:root:is([data-material], :not([data-material])) .rule-meta .rule-actions .rule-edit { width: auto; padding: 0 12px; font-size: 13px; }

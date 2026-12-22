@@ -41,7 +41,8 @@ import { PersonalCycleTop, type HomeHouseActions, type SimulateGroup } from "./P
 import { personalCycleView } from "../data/personalCycle";
 import { CardDebtSheet } from "./CardDebtSheet";
 import { CashNowCard, RecentMovesPanel } from "./CashNow";
-import { FirstSteps, useFirstStepsStage } from "./FirstSteps";
+import { FirstActions, FirstSteps, useFirstStepsStage } from "./FirstSteps";
+import { isUntouched } from "../data/firstSteps";
 import type { DisplayTx } from "../state/display";
 
 const BASE = "PEN";
@@ -151,7 +152,7 @@ export function ScopeChips({ options, value, onChange }: { options: ScopeOption[
 
 // ---- el resumen ------------------------------------------------------------------
 
-export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups, renderTask, resolver, transactions, onEdit, onDelete }: {
+export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups, renderTask, resolver, transactions, onEdit, onDelete, onNotify }: {
   doc: ProfileDocument;
   monthKey: string;
   categories: DisplayCategory[];
@@ -172,9 +173,15 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   transactions?: DisplayTx[];
   onEdit?: (transaction: DisplayTx) => void;
   onDelete?: (id: string) => boolean;
+  onNotify?: (message: string) => void;
 }) {
   const today = todayISO();
-  const [key, setKey] = useState("all");
+  const [chosenKey, setKey] = useState("all");
+  /* El primer día no hay nada que leer: en lugar del gráfico, la lista y el
+     tablero vacíos va «Para empezar», hasta el primer registro. Con un abono
+     pendiente a la casa sí hay qué proyectar. */
+  const untouched = outlookEvents?.length === 0 && isUntouched(doc);
+  const key = untouched ? "all" : chosenKey;
   const [explainingDebt, setExplainingDebt] = useState(false);
   const cards = useMemo(() => cardViews(doc), [doc]);
   const accounts = useMemo(() => accountViews(doc), [doc]);
@@ -314,14 +321,15 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         {firstSteps
           ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
           : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />}
-        {transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
+        {untouched && <FirstActions doc={doc} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
+        {!untouched && transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
           onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />}
-                {cycleView && <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
+        {!untouched && cycleView && <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
           cuotas={{
             cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
             freeMonthlyMinor: outlook?.salaryCycle?.freeMinor
           }} />}
-        {savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}
+        {!untouched && savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}
         {resolver}
       </>
     );
@@ -330,14 +338,14 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   const options = scopeOptions(doc, false);
   return (
     <div className="domain-view home-summary is-single" id="home-panel" role="region" aria-label="Inicio">
-      {options.length > 1 && (
+      {!untouched && options.length > 1 && (
         <div className="home-scope">
           <Select quiet value={key} onChange={setKey} ariaLabel="Ver una cuenta o tarjeta"
             options={options.map((option) => ({ value: option.key, label: option.kind === "all" ? "Todas las cuentas y tarjetas" : option.label }))} />
         </div>
       )}
       <div className="home-summary-body">{body}</div>
-      {renderTask?.(key)}
+      {!untouched && renderTask?.(key)}
     </div>
   );
 }
