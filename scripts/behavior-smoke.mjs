@@ -2082,9 +2082,9 @@ try {
   const originalProfileState = await readActive();
   const originalProfileName = originalProfileState.registry.profiles.find((profile) => profile.id === originalProfileState.registry.activeProfileId)?.name;
   await page.locator("#profile-hub-trigger").click();
-  await page.getByRole("heading", { name: "Selecciona un perfil" }).waitFor();
-  record("profile-hub-selection-only", await page.locator(".profile-hub form").count() === 0 && await page.getByRole("button", { name: /Crear/ }).count() === 0,
-    "The account gate contains only centered profile choices.");
+  await page.locator(".perfil-menu").waitFor();
+  record("profile-hub-selection-only", await page.locator(".perfil-menu form").count() === 0 && await page.getByRole("button", { name: /Crear/ }).count() === 0,
+    "The profile menu contains only profile choices.");
   await page.keyboard.press("Escape");
   await page.goto(`${baseUrl}/#settings/perfiles`, { waitUntil: "networkidle" });
   /* Perfiles vive en su panel y crea en una hoja «Nuevo perfil». La casa nace
@@ -2137,13 +2137,13 @@ try {
   record("opens-in-last-profile", await page.locator(".profile-hub").count() === 0,
     "Con varios perfiles la app abre en el último, sin preguntar cuál.");
   await page.locator("#profile-hub-trigger").click();
-  const activeSpace = page.locator('.profile-hub-account[aria-current="true"]');
+  const activeSpace = page.locator('.perfil-menu .perfil-fila[aria-current="true"]');
   await activeSpace.waitFor();
-  record("profile-hub-multi-profile-entry", await activeSpace.evaluate((node) => node === document.activeElement) && await page.locator(".profile-hub-account").count() === 3,
+  record("profile-hub-multi-profile-entry", await activeSpace.evaluate((node) => node === document.activeElement) && await page.locator(".perfil-menu .perfil-fila").count() === 3,
     "The avatar trigger opens the selector with every local space and focuses the active choice.");
   // Por su nombre accesible: «Personal» es también el TIPO que muestra otro espacio.
   await page.getByRole("button", { name: new RegExp(`^Abrir ${originalProfileName}\\.`) }).click();
-  await page.waitForFunction(() => !document.querySelector(".profile-hub"));
+  await page.waitForFunction(() => !document.querySelector(".perfil-menu"));
   const restoredProfileState = await readActive();
   record("profile-hub-select-existing", restoredProfileState.registry.profiles.find((profile) => profile.id === restoredProfileState.registry.activeProfileId)?.name === originalProfileName,
     { active: restoredProfileState.registry.activeProfileId, originalProfileName });
@@ -2151,7 +2151,7 @@ try {
   const reopenedProfileTrigger = page.locator("#profile-hub-trigger");
   await reopenedProfileTrigger.click();
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector(".profile-hub"));
+  await page.waitForFunction(() => !document.querySelector(".perfil-menu"));
   // Waited for, not sampled. The app restores focus on the animation frame AFTER the
   // hub unmounts, so checking the instant the element disappears was a coin flip: this
   // check failed 2 runs in 3 while the behaviour was correct (measured 40/40 in the
