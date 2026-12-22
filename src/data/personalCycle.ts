@@ -11,7 +11,7 @@
  * él ya registró, en su propio orden de frecuencia. */
 import { addDays, compareISO, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
-import type { ProfileDocument } from "./model";
+import type { CreditCard, ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
 import { billableCharges, cardDueForClose, cardPaymentsAhead, isDebtMove, isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
 
@@ -132,14 +132,29 @@ const pathKindOf = (event: KnownCashEvent): PathKind =>
 const kindOf = (event: KnownCashEvent): CycleMarkKind =>
   event.kind === "income" ? "income" : event.kind === "houseContribution" ? "house" : event.kind === "cardDue" ? "card" : "fixed";
 
+/** Las cuotas del pago `due` cuya compra ya reservó una cuota anterior, también
+ *  posterior a `untilDate`. */
+const laterInstallments = (doc: ProfileDocument, card: CreditCard, due: string, untilDate: string, currency: string): Minor => {
+  const charges = billableCharges(doc, card.id, currency).map((charge) => ({ ...charge, due: cardDueForClose(card, charge.billedOn) }));
+  const reserved = new Set(charges.filter((charge) => compareISO(charge.due, untilDate) > 0 && compareISO(charge.due, due) < 0).map((charge) => charge.movementId));
+  return charges.filter((charge) => charge.due === due && reserved.has(charge.movementId)).reduce((total, charge) => total + charge.amountMinor, 0);
+};
+
 /** Las compras con tarjeta que se pagan después de `untilDate`, en `currency`.
- *  Los dólares entran al tipo de cambio declarado, como en la proyección. */
+ *  Los dólares entran al tipo de cambio declarado, como en la proyección.
+ *
+ *  De una compra en cuotas entra sólo la PRIMERA que se paga después de esa
+ *  fecha. Al cerrar el estado, la cuota siguiente entra al estado abierto, y con
+ *  las dos lo disponible bajaba sin haber comprado nada. Se mira por fecha de
+ *  pago y no por saldo, para que adelantar un pago tampoco lo baje. */
 export const cardPaymentsAfter = (doc: ProfileDocument, today: string, untilDate: string, currency: string): LaterCard[] => {
   const usdRate = currency === "PEN" ? doc.preferences.manualFxRate?.rates.USD : undefined;
   const lanes: { currency: string; rate: number }[] = [{ currency, rate: 1 }, ...(usdRate ? [{ currency: "USD", rate: usdRate }] : [])];
   return doc.creditCards.filter(isLive).flatMap((card) => lanes.flatMap((lane) =>
     cardPaymentsAhead(doc, card, today, lane.currency)
       .filter((payment) => compareISO(payment.date, untilDate) > 0)
+      .map((payment) => ({ ...payment, amountMinor: payment.amountMinor - laterInstallments(doc, card, payment.date, untilDate, lane.currency) }))
+      .filter((payment) => payment.amountMinor > 0)
       .map((payment) => ({
         id: `later:${card.id}:${payment.date}:${lane.currency}`, cardId: card.id, date: payment.date,
         label: lane.currency === currency ? `Pago ${card.name}` : `Pago ${card.name} (US$)`,

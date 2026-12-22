@@ -270,7 +270,8 @@ export function AfterExpense({ result, currency, monthKey, today = todayISO(), d
     );
   };
   const when = available && (available.dueOn
-    ? `${available.installments > 1 ? `Primera cuota de ${m(available.addMinor)}` : "Se descuenta hoy"}, se paga el ${dayMonthLabel(available.dueOn)}`
+    ? `${available.installments > 1 ? `Primera cuota de ${m(available.chargeMinor)}` : "Se descuenta hoy"}, se paga el ${dayMonthLabel(available.dueOn)}`
+    : available.addMinor < available.chargeMinor ? "Ya estaba descontado"
     : date === today ? "Sale hoy de tu cuenta" : `Sale de tu cuenta el ${dayMonthLabel(date)}`);
   return (
     <section className="after-expense" aria-live="polite" aria-label="Después de este gasto">

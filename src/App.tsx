@@ -281,14 +281,14 @@ export default function App() {
   /* Lo que se paga en dólares (el estado en US$ de la Visa Oro) también sale
      de la cuenta en soles: con un tipo de cambio declarado entra convertido,
      para que lo disponible no lo ignore (Gonzalo, 2026-09-26). */
-  const usdOutflowsInSoles = useMemo(() => {
-    const fx = doc.preferences.manualFxRate?.rates.USD;
-    if (!personalActive || !fx) return [];
-    return knownCashForecast(doc, todayISO(), 75, "USD").events
+  const outlookEventsOf = useCallback((book: ProfileDocument) => {
+    const fx = book.preferences.manualFxRate?.rates.USD;
+    const inDollars = !fx ? [] : knownCashForecast(book, todayISO(), 75, "USD").events
       .filter((event) => event.kind !== "income")
       .map((event) => ({ ...event, id: `usd:${event.id}`, label: `${event.label} (US$)`, amountMinor: Math.round(event.amountMinor * fx) }));
-  }, [personalActive, doc]);
-  const personalOutlookEvents = useMemo(() => [...householdCashEvents, ...usdOutflowsInSoles], [householdCashEvents, usdOutflowsInSoles]);
+    return [...householdCashEvents, ...inDollars];
+  }, [householdCashEvents]);
+  const personalOutlookEvents = useMemo(() => (personalActive ? outlookEventsOf(doc) : householdCashEvents), [personalActive, doc, outlookEventsOf, householdCashEvents]);
   const personalOutlook = useMemo(() => (personalActive ? paydayOutlook(doc, todayISO(), "PEN", personalOutlookEvents) : null), [personalActive, doc, personalOutlookEvents]);
   const personalCycle = useMemo(() => (personalOutlook ? personalCycleView(doc, personalOutlook) : null), [doc, personalOutlook]);
   const cycleRows = useMemo<UpcomingCycleRow[]>(() => {
@@ -369,7 +369,7 @@ export default function App() {
   /* «Después de este gasto», en el registro: el límite de la categoría y lo
      disponible, con el gasto que se está escribiendo encima. */
   const limits = useMemo(() => (personalActive ? limitUses(spendDoc, "PEN", todayISO()) : []), [personalActive, spendDoc]);
-  const previewExpense = useCallback((expense: PlannedExpense) => afterExpense({ doc, view: personalCycle, limits, groups: groupPulse, today: todayISO() }, expense), [doc, personalCycle, limits, groupPulse]);
+  const previewExpense = useCallback((expense: PlannedExpense) => afterExpense({ doc, view: personalCycle, limits, groups: groupPulse, today: todayISO(), cycleOf: (book) => personalCycleView(book, paydayOutlook(book, todayISO(), "PEN", outlookEventsOf(book))) }, expense), [doc, personalCycle, limits, groupPulse, outlookEventsOf]);
 
   const queryState = new URLSearchParams(window.location.search).get("state");
   // Flow views share the selected financial month and never treat future days as actuals.

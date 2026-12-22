@@ -878,7 +878,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   const typedMinor = parseMoneyToMinor(amount, selectedCurrency);
   const after = type === "expense" && !initialMovement && previewExpense && typedMinor != null && typedMinor > 0 && (forHousehold || selectedCategory)
     ? previewExpense({
-      amountMinor: typedMinor, currency: selectedCurrency, date, forHousehold,
+      amountMinor: typedMinor, currency: selectedCurrency, date, forHousehold, behavior, note: description.trim() || undefined,
       categoryId: selectedCategory || undefined, groupId: activeCategoryGroupId,
       source: paymentMissing ? undefined : paymentMethod === "credit" ? { kind: "card", id: selectedCardId } : { kind: "account", id: selectedAccountId },
       installments: paymentMethod === "credit" ? installmentCount : 1,

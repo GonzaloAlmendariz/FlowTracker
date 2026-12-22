@@ -49,6 +49,18 @@ describe("lo disponible con tarjeta", () => {
     expect(view.availableMinor).toBe(190_000);
   });
 
+  it("al cerrar el estado no se suma la cuota siguiente, y adelantar el pago tampoco cambia nada", () => {
+    const doc = libro([conTarjeta(60_000, { installments: { count: 6, startMonth: "2026-12" } })]);
+    expect(vista(doc, "2026-12-18").availableMinor).toBe(190_000);
+    expect(vista(doc, "2026-12-22").availableMinor).toBe(190_000);
+    const pagado = { ...doc, movements: [...doc.movements, { kind: "transfer", id: "pago", amountMinor: 10_000, date: "2026-12-22", from: { kind: "account", id: "acc" }, to: { kind: "card", id: "visa" }, createdAt: 0, updatedAt: 0 } as never] };
+    expect(vista(pagado, "2026-12-22").availableMinor).toBe(190_000);
+  });
+
+  it("dos compras sueltas en estados distintos se descuentan las dos", () => {
+    expect(vista(libro([conTarjeta(5_000), conTarjeta(7_000, { date: "2026-12-21" })]), "2026-12-22").availableMinor).toBe(188_000);
+  });
+
   it("lo que vence antes del sueldo no se descuenta dos veces", () => {
     // Comprado antes del cierre del 20 nov.; se paga el 15 dic.
     const view = vista(libro([conTarjeta(18_000, { date: "2026-11-10" })]), "2026-12-01");
@@ -149,7 +161,7 @@ describe("el límite de una categoría", () => {
 
 describe("después de este gasto", () => {
   const doc = libro([compra(16_500)], { categories: [category({ id: "delivery", name: "Delivery", groupId: "comida", budgetMinor: 20_000 }), category({ id: "libros", name: "Libros", groupId: "comida" })] });
-  const context = { doc, view: vista(doc), limits: limitUses(doc, "PEN", TODAY), today: TODAY };
+  const context = { doc, view: vista(doc), limits: limitUses(doc, "PEN", TODAY), today: TODAY, cycleOf: (book: ProfileDocument) => vista(book) };
   const gasto = { amountMinor: 6_000, currency: "PEN", date: TODAY, categoryId: "delivery" };
   it("con tarjeta descuenta hoy y dice cuándo se paga", () => {
     const result = afterExpense(context, { ...gasto, source: { kind: "card", id: "visa" } });
@@ -162,6 +174,12 @@ describe("después de este gasto", () => {
       const saved = libro([...doc.movements as ExpenseMovement[], conTarjeta(6_000, { date: TODAY, ...(installments > 1 ? { installments: { count: installments, startMonth: "2026-12" } } : {}) })]);
       expect(vista(saved).marginMinor).toBe(promised);
     }
+  });
+  it("un gasto fijo que esperaba su fecha no se descuenta dos veces", () => {
+    const alquiler: RecurringRule = { id: "alquiler", label: "Alquiler", type: "expense", amountMinor: 60_000, cadence: "monthly", dueDay: 19, accountId: "acc", categoryId: "libros", paymentMethod: "debit", behavior: "fixed", startDate: "2026-12-19", updatedAt: 0 } as RecurringRule;
+    const fijo = libro([], { recurringRules: [sueldo, alquiler] });
+    const result = afterExpense({ ...context, doc: fijo, view: vista(fijo) }, { amountMinor: 60_000, currency: "PEN", date: TODAY, categoryId: "libros", behavior: "fixed", source: { kind: "account", id: "acc" } });
+    expect(result.available).toMatchObject({ availableMinor: 140_000, addMinor: 0, chargeMinor: 60_000, leftMinor: 140_000 });
   });
   it("sin medio elegido lee sólo el límite, y sin límite propio, el del grupo", () => {
     expect(afterExpense(context, gasto).available).toBeUndefined();
