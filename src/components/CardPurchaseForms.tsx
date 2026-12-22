@@ -10,6 +10,7 @@ import { cardCloseOf, cardDaysIn, cardDebt, cardDueForClose, installmentOutlook,
 import { displayCategoriesForReading } from "../state/display";
 import { Opcion } from "./HojaTarjeta";
 import { store } from "../state/useStore";
+import { IconDisclosure } from "../visual-kit/icons";
 import { DateField } from "./DateField";
 import { FlowSearch } from "./FlowSearch";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -87,7 +88,7 @@ function PurchasePicker({ doc, card, purchases, value, onChange }: { doc: Profil
     return purchases.length === 1
       ? <div className="compra-ficha"><PurchaseFace doc={doc} card={card} purchase={chosen} /></div>
       : <button ref={ficha} type="button" className="compra-ficha" onClick={() => onChange("")} aria-label={`Cambiar de compra. Elegida: ${labelOf(doc, chosen)}, ${formatMoney(chosen.amountMinor, currencyOf(chosen, card))}`}>
-        <PurchaseFace doc={doc} card={card} purchase={chosen} /><span className="compra-cambiar">Cambiar</span>
+        <PurchaseFace doc={doc} card={card} purchase={chosen} /><IconDisclosure size={16} aria-hidden="true" />
       </button>;
   }
   const names = new Map(doc.categories.map((category) => [category.id, category.name]));
