@@ -9,10 +9,6 @@
   .dues-compact .dues-list .due-post .due-post-field { flex: 1 1 calc(var(--space-8) * 2); min-width: 0; }
 }
 
-/* En vidrio los botones secundarios son blancos sobre una tarjeta blanca y se
-   leían como un texto suelto. El contorno del kit los vuelve botones. */
-:root[data-material] :is(.personal-plan, .dues-compact, .due-partial) :is(.pill-button, .button-secondary):not(:hover) { border-color: var(--color-line-strong); }
-
 /* Los fijos que ya terminaron van al final, con su rótulo. */
 .rule-group-title { margin: var(--space-2) 0 0; font: 600 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
 

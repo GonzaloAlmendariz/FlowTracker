@@ -1544,17 +1544,18 @@ try {
     const filas = [...document.querySelectorAll(".cost-row")];
     return {
       filas: filas.length,
-      conRotulo: filas.filter((f) => /Deuda sujeta a intereses|saldo por revolver/i.test(f.querySelector(".task-row-name small, .cost-balance")?.innerText ?? "")).length,
+      // El rótulo va una vez sobre la lista, no en cada fila.
+      rotulos: [...document.querySelectorAll(".cost-list-note")].filter((n) => /Lo que debes hasta tu próximo estado/i.test(n.innerText)).length,
       instrucciones: document.querySelectorAll(".cost-where-to-declare").length,
       sueltas: filas.filter((f) => /Agrega la TEA/i.test(f.innerText)).length
     };
   });
   record("credit-cost-figure-says-what-it-is",
-    costo.filas > 0 && costo.conRotulo === costo.filas && costo.sueltas === 0 && costo.instrucciones <= 1,
+    costo.filas > 0 && costo.rotulos === 1 && costo.sueltas === 0 && costo.instrucciones <= 1,
     costo);
 
-  /* Y toda fila con TASA declara su pago mínimo, aunque sea para decir que
-     no está. Sin él, la línea más útil de la fila —«pagando solo el
+  /* Y toda fila con TASA declara su pago mínimo: el del banco o, desde el PR 56,
+     uno estimado; ya nunca «Sin declarar». Sin él, la línea más útil de la fila —«pagando solo el
      mínimo»— desaparecía en silencio y nadie sabía qué faltaba para
      recuperarla, mientras la fila de arriba sí sabía decir «Tasa · Sin
      declarar». Se siembra una tarjeta CON tasa y SIN mínimo. */
@@ -1588,7 +1589,7 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("credit-cost-row-declares-its-minimum-payment",
-    sinMinimo.conTasa > 0 && sinMinimo.declaranMinimo === sinMinimo.conTasa && sinMinimo.loDicenAusente === sinMinimo.conTasa,
+    sinMinimo.conTasa > 0 && sinMinimo.declaranMinimo === sinMinimo.conTasa && sinMinimo.loDicenAusente === 0,
     sinMinimo);
 
   await page.goto(`${baseUrl}/#metas`, { waitUntil: "networkidle" });

@@ -246,12 +246,6 @@ button.movement-breakdown-row { cursor: pointer; }
   .month-report-figures { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 
-/* Al pasar por una fila de la tabla el monto dejaba su sitio a Editar y
-   Eliminar, pero los botones no aparecían: quedaba el hueco. */
-@media (hover: hover) and (min-width: 1180px) {
-  :root:is([data-material], :not([data-material])) .transaction-list.is-table .transaction-row:not(.selectable):is(:hover, :has(:focus-visible)) > .transaction-actions:not(.transaction-select) { opacity: 1; translate: 0 0; }
-}
-
 /* Sin movimientos aún: el aviso es parte de la tarjeta, no otra tarjeta
    adentro, y se acomoda al alto que hay sin cortarse. */
 :root:is([data-material], :not([data-material])) .cash-now-recent .empty-state.empty-state {

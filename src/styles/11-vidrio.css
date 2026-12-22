@@ -83,8 +83,10 @@
   --glass-blur-thick: blur(40px) saturate(1.8);
   --glass-chrome: rgb(255 255 255 / 0.46);
   --glass-thick: rgb(250 249 247 / 0.82);
-  --glass-control: rgb(255 255 255 / 0.62);
-  --glass-control-hover: rgb(255 255 255 / 0.80);
+  /* Tono piedra, no blanco: los paneles son blancos y un botón blanco encima
+     se leía como texto suelto (2026-12-22). Se ve igual sobre el papel y el lienzo. */
+  --glass-control: rgb(28 28 26 / 0.065);
+  --glass-control-hover: rgb(28 28 26 / 0.11);
   --glass-well: rgb(28 28 26 / 0.055);
   /* La acción principal: grafito, no el color de cada sección. Un solo
      acento sobrio en toda la app; el oliva queda para la marca y lo activo. */
@@ -313,9 +315,9 @@
  * Segmentos: riel hundido con una gota plana. */
 :root[data-material] :is(
   .button-secondary, .pill-button, .select-button, .month-label, .month-step, .scope-chip,
-  .house-chip, .fx-dial-value, .icon-button, .danger-row, .ghost-button
+  button.house-chip, .fx-dial-value, .icon-button, .danger-row, .ghost-button
 ):not(.touch-nav *, .sidebar *, .primary, [class*="primary"], .danger, .is-danger) {
-  border-color: var(--glass-edge);
+  border-color: transparent;
   background: var(--glass-control);
   box-shadow: none;
   -webkit-backdrop-filter: none;
@@ -325,7 +327,7 @@
   border-radius: var(--radius-round);
 }
 @media (hover: hover) and (pointer: fine) {
-  :root[data-material] :is(.button-secondary, .pill-button, .select-button, .month-label, .month-step, .scope-chip, .house-chip, .icon-button, .ghost-button):not(.touch-nav *, .sidebar *, .primary, [class*="primary"]):hover {
+  :root[data-material] :is(.button-secondary, .pill-button, .select-button, .month-label, .month-step, .scope-chip, button.house-chip, .icon-button, .ghost-button):not(.touch-nav *, .sidebar *, .primary, [class*="primary"]):hover {
     background: var(--glass-control-hover);
   }
 }
@@ -361,7 +363,7 @@
   box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08);
 }
 :root[data-material] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea, .flow-searchbar, .select-trigger):focus-visible {
-  background-color: var(--glass-control-hover);
+  background-color: var(--field-bg-focus, var(--color-surface-raised));
   box-shadow: var(--focus-halo);
 }
 :root[data-material][data-theme="dark"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea, .flow-searchbar, .select-trigger) {
@@ -751,7 +753,7 @@
 
 /* Chips de filtro: los mismos que los de alcance. */
 :root[data-material] .chip:not(.touch-nav *, .sidebar *) {
-  border-color: var(--glass-edge);
+  border-color: transparent;
   background: var(--glass-control);
   box-shadow: none;
 }
