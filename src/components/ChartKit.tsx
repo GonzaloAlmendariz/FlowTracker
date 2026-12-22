@@ -806,7 +806,7 @@ export function CategoryConcentrationChart({ shares, cumulative, labels, amountL
         <span className="concentration-strip" aria-hidden="true">
           {shares.map((share, index) => <i key={index} style={{ flexGrow: Math.max(share, 0.5), background: colorAt(index) }} />)}
         </span>
-        <ol className="concentration-list" aria-hidden="true">
+        <ol className="concentration-list is-inline" aria-hidden="true">
           {shares.map((share, index) => (
             <li key={index} className={isOther(labels[index] ?? "") ? "is-other" : undefined}>
               <span className="concentration-rank">{isOther(labels[index] ?? "") ? "·" : index + 1}</span>

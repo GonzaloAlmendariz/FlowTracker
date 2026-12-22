@@ -1,0 +1,276 @@
+/* Inicio, Movimientos y Análisis: segunda pasada de estética (2026-12-22).
+ *
+ * Las tres pantallas dicen la misma cifra desde el PR 42; aquí se ven como
+ * una familia: la cifra arriba, una barra partida en colores y, debajo, filas
+ * de rótulo a la izquierda y monto a la derecha. Sólo tokens. */
+
+:root:is([data-material], :not([data-material])) {
+  /* Lo que pones para la casa: el azul de vivienda, más hondo en claro y más
+     claro en oscuro, para que no se confunda con «Vivienda» en una barra. */
+  --cat-casa: color-mix(in srgb, var(--cat-housing, var(--color-data-housing)) 70%, var(--color-ink-primary));
+}
+
+/* ---- 1. Movimientos: una fila de búsqueda, una de controles, las sumas ---- */
+
+/* Un solo anillo de foco: el de la píldora. El campo de adentro dibujaba el
+   suyo, un rectángulo dentro de la cápsula. */
+:root:is([data-material], :not([data-material])) .flow-searchbar.flow-searchbar input:is(:focus, :focus-visible) { outline: none; border: 0; box-shadow: none; background: transparent; }
+.flow-searchbar.is-plain .row-action:not(#x) { border: 0; background: none; box-shadow: none; }
+.flow-searchbar.is-plain:not(#x) { grid-template-columns: auto minmax(0, 1fr) auto; margin-bottom: 0; }
+@media (max-width: 760px) { .flow-searchbar.is-plain:not(#x) { grid-template-rows: calc(var(--kit-touch-target) + var(--space-1)); } }
+
+:root:is([data-material], :not([data-material])) .movement-scope.movement-scope.movement-scope { align-items: center; margin-top: var(--space-3); }
+.movement-filter-open > b { min-width: 1.5em; padding: 1px var(--space-1); border-radius: var(--radius-round); background: var(--color-ink-primary); color: var(--color-surface-paper); font: 600 var(--text-micro) var(--font-data); text-align: center; }
+.movement-source { min-width: 0; margin-left: var(--space-2); }
+:root:is([data-material], :not([data-material])) .movement-source > .select-button.is-quiet.is-quiet {
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 34px;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink-primary);
+  font: 600 var(--text-foot) var(--font-display);
+}
+:root:is([data-material], :not([data-material])) .movement-scope.movement-scope > .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: 0;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-primary);
+  box-shadow: none;
+}
+:root:is([data-material], :not([data-material])) .movement-scope.movement-scope > .chip.is-on { background: var(--color-surface-olive-tint); }
+@media (hover: hover) {
+  :root:is([data-material], :not([data-material])) .movement-source > .select-button.is-quiet.is-quiet:hover { background: var(--color-surface-sunken); }
+  :root:is([data-material], :not([data-material])) .movement-scope.movement-scope > .chip:hover { background: color-mix(in srgb, var(--color-ink-primary) 10%, var(--color-surface-sunken)); }
+}
+@media (max-width: 760px) {
+  /* Buscar y filtrar en una fila; el alcance y «Seleccionar» en la otra. */
+  .movement-search { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+  .movement-search > .flow-searchbar.is-plain:not(#x) { flex: 1 1 auto; min-width: 0; margin: 0; }
+  :root:is([data-material], :not([data-material])) .movement-search > .movement-filter-open.chip {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: calc(var(--kit-touch-target) + var(--space-1));
+    height: calc(var(--kit-touch-target) + var(--space-1));
+    padding: 0;
+    border: 0;
+    background: var(--color-surface-sunken);
+    color: var(--color-ink-primary);
+  }
+  .movement-search > .movement-filter-open > svg { width: var(--kit-icon-md, 20px); height: var(--kit-icon-md, 20px); }
+  .movement-search > .movement-filter-open > b { position: absolute; top: 0; right: 0; }
+  :root:is([data-material], :not([data-material])) .movement-scope.movement-scope.movement-scope { flex-wrap: nowrap; }
+  :root:is([data-material], :not([data-material])) .movement-scope.movement-scope.movement-scope > .movement-chips { flex: 1 1 auto; min-width: 0; }
+  :root:is([data-material], :not([data-material])) .movement-scope.movement-scope.movement-scope > .movement-chips > .chip { padding-inline: var(--space-1); }
+  :root:is([data-material], :not([data-material])) .movement-scope.movement-scope.movement-scope > .chip.chip { flex: none; min-height: 40px; padding-inline: var(--space-3); }
+}
+
+/* Cuántos son y cuánto suman. */
+.movement-tally {
+  display: flex;
+  gap: var(--space-6);
+  margin: var(--space-4) 0 var(--space-2);
+  padding-block: var(--space-3);
+  border-block: 1px solid var(--color-line-subtle);
+}
+.movement-tally > div { min-width: 0; display: grid; align-content: start; gap: 2px; }
+.movement-tally > div + div { padding-left: var(--space-6); border-left: 1px solid var(--color-line-subtle); }
+.movement-tally span, .movement-tally small { color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.movement-tally b { color: var(--color-ink-primary); font: 600 var(--text-section) var(--font-data); font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
+.movement-tally small { font-variant-numeric: tabular-nums; }
+.movements-view.is-desk .movement-tally { border-bottom: 0; margin-bottom: 0; }
+@media (max-width: 760px) {
+  /* Sin filtro, cuántos son no es la pregunta: quedan las dos sumas, a la mitad. */
+  .movement-tally { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); }
+  .movement-tally.is-filtered { display: flex; justify-content: space-between; }
+  .movement-tally:not(.is-filtered) > .is-count { display: none; }
+  .movement-tally > div + div { padding-left: var(--space-3); }
+  .movement-tally:not(.is-filtered) > .is-count + div { padding-left: 0; border-left: 0; }
+  .movement-tally.is-filtered b { font-size: var(--text-body); }
+}
+
+/* El día por su nombre, con una sola línea por fila y no dos seguidas. */
+:root:is([data-material], :not([data-material])) .tx-day-head.tx-day-head { padding: var(--space-4) 0 0; border-bottom: 0; color: var(--color-ink-primary); font-size: var(--text-note); text-transform: none; }
+:root:is([data-material], :not([data-material])) .tx-day-head.tx-day-head:first-child { padding-top: var(--space-3); }
+:root:is([data-material], :not([data-material])) .tx-day-head .tx-day-total { color: var(--color-ink-muted); }
+.transaction-list.is-by-day .transaction-group:has(+ .tx-day-head) > .transaction-row { border-bottom-color: transparent; }
+
+/* Lo encontrado, marcado en su sitio. */
+.tx-hit { padding: 0 1px; margin: 0 -1px; border-radius: var(--space-1); background: color-mix(in srgb, var(--color-data-food) 34%, transparent); color: inherit; }
+
+/* La categoría se dice con su color y no dentro de otra pastilla: el icono ya
+   lleva la suya, y dos fondos seguidos cortaban la línea en el teléfono. */
+:root:is([data-material], :not([data-material])) .transaction-copy .tx-category.tx-category { padding: 0; background: none; color: color-mix(in srgb, var(--row-hue) 55%, var(--color-ink-primary)); }
+@media (max-width: 760px) {
+  :root:is([data-material], :not([data-material])) .transaction-list .transaction-copy.transaction-copy > .tx-meta { display: block; text-overflow: ellipsis; mask-image: none; }
+}
+
+/* Elegir varios: las acciones en orden, no botones sueltos. */
+@media (max-width: 760px) {
+  :root:is([data-material], :not([data-material])) .bulk-bar.bulk-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2); padding: var(--space-3); box-shadow: none; }
+  .bulk-bar > :is(strong, .bulk-bar-field, .bulk-bar-tag, .bulk-bar-confirm) { grid-column: 1 / -1; }
+  .bulk-bar > strong + .button-secondary { grid-column: 1 / -1; }
+  .bulk-bar :is(.bulk-bar-tag, .bulk-bar-confirm) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .bulk-bar .bulk-bar-tag input { width: 100%; min-height: var(--kit-touch-target); }
+  .bulk-bar :is(.button-secondary, .button-danger, .select-button) { width: 100%; min-height: var(--kit-touch-target); justify-content: center; }
+}
+:root:is([data-material], :not([data-material])) .bulk-bar .button-secondary { background: var(--color-surface-sunken); }
+
+/* El costado sin nada elegido: en qué se fue lo que está en la lista. */
+.movement-breakdown { display: grid; gap: var(--space-3); }
+.movement-breakdown h3 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-body) var(--font-display); }
+.movement-breakdown-bar, .cycle-share { display: flex; gap: 2px; height: var(--space-3); border-radius: var(--radius-round); overflow: hidden; }
+.movement-breakdown-bar i, .cycle-share i { flex-basis: 0; min-width: 3px; }
+.movement-breakdown ul { margin: 0; padding: 0; list-style: none; }
+.movement-breakdown li + li { border-top: 1px solid var(--color-line-subtle); }
+.movement-breakdown-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 2.6em;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-ink-primary);
+  font: 500 var(--text-note) var(--font-body);
+  text-align: left;
+}
+button.movement-breakdown-row { cursor: pointer; }
+.movement-breakdown-row > i { width: var(--space-2); height: var(--space-2); border-radius: 3px; }
+.movement-breakdown-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.movement-breakdown-row > b { font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; }
+.movement-breakdown-row > small { color: var(--color-ink-muted); font-size: var(--text-foot); font-variant-numeric: tabular-nums; text-align: right; }
+.movement-breakdown-row.is-rest { color: var(--color-ink-muted); }
+.movement-breakdown-row[aria-pressed="true"] > span { font-weight: 650; }
+@media (hover: hover) { button.movement-breakdown-row:hover > span { text-decoration: underline; text-underline-offset: 3px; } }
+@media (min-width: 1180px) {
+  .movement-breakdown + .movement-aside-hint { padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); font-size: var(--text-foot); }
+}
+
+/* ---- 2. Inicio: el gasto del ciclo y los últimos movimientos -------------- */
+
+.cycle-share { justify-self: stretch; margin-top: var(--space-4); }
+.cycle-facts { justify-self: stretch; display: grid; margin-top: var(--space-2); }
+.cycle-fact { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-2); color: var(--color-ink-muted); font: 500 var(--text-note)/1.35 var(--font-body); }
+.cycle-fact + .cycle-fact { border-top: 1px solid var(--color-line-subtle); }
+.cycle-fact > i { flex: none; width: var(--space-2); height: var(--space-2); border-radius: 3px; }
+.cycle-fact > b { margin-left: auto; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Los cinco últimos caben enteros: cada fila con su fecha y el monto en el
+   borde; las acciones aparecen encima del monto, como en la tabla. */
+@media (min-width: 761px) {
+  :root .transaction-list.is-short .transaction-row.transaction-row.transaction-row { position: relative; grid-template-columns: var(--space-9) var(--space-8) minmax(0, 1fr) auto; min-height: 56px; padding-block: var(--space-1); }
+}
+@media (hover: hover) and (min-width: 761px) {
+  .transaction-list.is-short .transaction-row > .transaction-actions { position: absolute; inset-block: 0; right: 0; align-items: center; opacity: 0; }
+  .transaction-list.is-short .transaction-row:is(:hover, :has(:focus-visible)) > .transaction-actions { opacity: 1; }
+  .transaction-list.is-short .transaction-row:is(:hover, :has(:focus-visible)) > .signed-amount { opacity: 0; }
+}
+@media (min-width: 1180px) {
+  .home-summary.is-single > .home-summary-body:has(> .cash-now) > .cash-now-recent > .panel-body > .transaction-list.is-short { padding-bottom: 0; mask-image: linear-gradient(to bottom, black calc(100% - var(--space-3)), transparent); }
+}
+
+/* ---- 3. Análisis: listas parejas y avisos una sola vez -------------------- */
+
+/* La tasa se dice una vez, en el primer grupo: vale para toda la página. */
+.readings-group ~ .readings-group > .readings-estimate { display: none; }
+
+/* Nombre, monto y parte en una línea; la barra debajo. Con el monto en una
+   tercera línea la cuarta fila se cortaba por la mitad. */
+.concentration-list.is-inline li { grid-template-columns: 22px minmax(0, 1fr) auto 3em; grid-template-areas: "rank name amount share" ". bar bar bar"; }
+.concentration-list.is-inline li:not(#x) { padding-block: var(--space-2); }
+.concentration-list.is-inline .concentration-name { font-size: var(--text-note); }
+.concentration-list.is-inline .concentration-amount { align-self: center; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-data); }
+.concentration-list.is-inline .concentration-share { align-self: center; color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-data); text-align: right; }
+.concentration-legend { justify-content: flex-start; text-align: left; }
+.concentration-legend b { flex: none; }
+
+/* La leyenda de una barra partida se lee al mismo tamaño que esas listas. */
+:root:is([data-material], :not([data-material])) .share-layout .donut-legend-button.donut-legend-button { grid-template-columns: var(--space-3) minmax(0, 1fr) auto 3em; }
+:root:is([data-material], :not([data-material])) .share-layout .donut-legend-button.donut-legend-button > :is(span, strong) { font-size: var(--text-note); }
+:root:is([data-material], :not([data-material])) .share-layout .donut-legend-button.donut-legend-button > small { font-size: var(--text-foot); text-align: right; }
+
+.spending-pressure-map + .pressure-legend { margin-top: var(--space-3); }
+:root:is([data-material], :not([data-material])) .reading-panel .reading-ver-todo.reading-ver-todo { background: var(--color-surface-sunken); }
+
+/* Informe: el botón a la derecha del título, no una fila propia. */
+@media (min-width: 761px) { .month-report-head { flex-wrap: nowrap; } .month-report-print { flex: none; } }
+:root:is([data-material], :not([data-material])) .month-report .month-report-print { background: var(--color-surface-sunken); }
+
+/* Veinte píxeles más de alto: la nota de los gráficos entra completa. */
+@media (min-width: 1100px) { :root:is([data-material], :not([data-material])) .readings-grid.readings-grid { --lectura-alto: 460px; } }
+
+/* Un gasto dividido en la tabla: su reparto no toca las líneas de la fila. */
+.transaction-list.is-table .transaction-row:has(.tx-split) { padding-block: var(--space-2); }
+
+/* La fila elegida o abierta tiene aire a los lados: la fecha y el monto
+   tocaban el borde del fondo. Las columnas no se mueven. */
+:root:is([data-material], :not([data-material])) .transaction-list .transaction-row:is(.is-selected, .is-active) { margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--space-2); }
+:root:is([data-material], :not([data-material])) .bulk-bar .select-button.select-button { background: var(--color-surface-sunken); }
+
+/* «Tu dinero hasta el sueldo» y su nota van al margen de sus filas. */
+:root:is([data-material], :not([data-material])) .money-path > :is(.house-eyebrow, .money-path-hint) { justify-self: start; align-self: flex-start; text-align: left; }
+
+/* En oscuro el azul de la casa va por debajo del de vivienda, no por encima:
+   aclarado, los dos eran el mismo celeste. */
+:root:is([data-material], :not([data-material]))[data-theme="dark"] { --cat-casa: color-mix(in srgb, var(--cat-housing, var(--color-data-housing)) 62%, var(--color-surface-canvas)); }
+
+/* Inicio: los títulos de tarjeta y lo que va debajo comparten margen, y «Por
+   grupo» reparte sus filas en todo el alto de la columna vecina. */
+@media (min-width: 761px) {
+  :root:is([data-material], :not([data-material])) .home-summary :is(.cash-now-recent, .home-task-categories, .home-task-payments) > .panel-body.panel-body { padding-inline: var(--space-5); }
+  .home-groups.home-groups { padding-inline: 0; }
+}
+@media (min-width: 1180px) {
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-grid.home-task-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .home-summary .home-task-categories { display: flex; flex-direction: column; }
+  .home-summary .home-task-categories > .panel-body { flex: 1 1 auto; display: grid; }
+  .home-groups.home-groups { grid-auto-rows: 1fr; }
+  .home-groups .plan-group-row { height: 100%; align-content: center; }
+}
+@media (max-width: 760px) {
+  .movement-tally:not(.is-filtered) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .month-report-figures { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+/* Al pasar por una fila de la tabla el monto dejaba su sitio a Editar y
+   Eliminar, pero los botones no aparecían: quedaba el hueco. */
+@media (hover: hover) and (min-width: 1180px) {
+  :root:is([data-material], :not([data-material])) .transaction-list.is-table .transaction-row:not(.selectable):is(:hover, :has(:focus-visible)) > .transaction-actions:not(.transaction-select) { opacity: 1; translate: 0 0; }
+}
+
+/* Sin movimientos aún: el aviso es parte de la tarjeta, no otra tarjeta
+   adentro, y se acomoda al alto que hay sin cortarse. */
+:root:is([data-material], :not([data-material])) .cash-now-recent .empty-state.empty-state {
+  flex: 1 1 auto; min-height: 0; padding: var(--space-4) 0; gap: var(--space-3);
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+
+/* «Peso mensual y anual» mide lo mismo que la lectura de su lado: las filas
+   se desplazan y el total queda siempre a la vista. */
+@media (min-width: 1100px) {
+  :root:is([data-material], :not([data-material])) .readings-grid > .analysis-fixed-instrument { height: var(--lectura-alto); min-height: 0; display: flex; flex-direction: column; }
+  :root:is([data-material], :not([data-material])) .readings-grid > .analysis-fixed-instrument > .panel-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .readings-grid > .analysis-fixed-instrument .fixed-audit { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
+  .readings-grid > .analysis-fixed-instrument .fixed-rows { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .readings-grid > .analysis-fixed-instrument .fixed-row { padding-block: var(--space-2); }
+  .readings-grid > .analysis-fixed-instrument .fixed-total { padding-top: var(--space-3); }
+}
+
+.fixed-rows { display: grid; align-content: start; gap: var(--space-1); }
+
+/* Los ingresos del gráfico en oscuro: el verde de estado no se leía. */
+:root[data-theme="dark"] .personal-chart-drop.is-in { fill: var(--color-data-income); }
