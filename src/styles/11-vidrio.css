@@ -745,7 +745,6 @@
 :root[data-material] .input-affix:focus-within { box-shadow: var(--focus-halo); }
 /* «Omitir esta fecha» al lado del botón: mismo tamaño de letra, más callado. */
 :root[data-material] .dues-list .due-post { align-items: center; }
-:root[data-material] .dues-list .due-post .text-button { font-size: var(--text-foot); color: var(--color-ink-muted); }
 /* El sello de cada emisor (BCP, IB…) lleva su propio color de letra: la
    tinta suave de los rótulos lo apagaba sobre el color del banco. */
 :root[data-material] .issuer-badge.issuer-badge.issuer-badge { color: var(--badge-on); text-shadow: 0 1px 1px rgb(0 0 0 / 0.18); }
