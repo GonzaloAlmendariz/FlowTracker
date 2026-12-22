@@ -42,13 +42,12 @@ describe("Llegó del iPhone", () => {
   it("muestra el comercio, el monto, la tarjeta de Wallet y lo propuesto", () => {
     const html = pintar([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" })]);
     expect(html).toMatch(/Llegó del iPhone <span class="por-resolver-count"[^>]*>1<\/span>/);
-    // Se corrige el monto con un botón del kit, no tocando la cifra.
-    expect(html).toContain("Cambiar monto</button>");
-    expect(html).toContain("Apple Pay con BCP Visa, hoy a las 09:41");
+    // El monto se corrige con un botón de solo icono, con nombre y globo de ayuda (guía, sección 2).
+    expect(html).toMatch(/<button type="button" class="icon-button desde-atajos-lapiz" aria-label="Cambiar el monto de Tambo Larco" title="Cambiar el monto">/);
+    expect(html).toContain("Apple Pay, 09:41");
     // Sin punto medio en títulos y rótulos, y con comillas rectas (guía, secciones 5 y 8).
     expect(html).not.toMatch(/ · |«|»/);
     expect(html).toContain("Tambo Larco");
-    expect(html).toContain("BCP Visa");
     expect(html).toMatch(/12[.,]50/);
     // La regla puso Comida: su emoji encabeza la fila.
     expect(html).toContain("🍔");
@@ -113,6 +112,14 @@ describe("Llegó del iPhone", () => {
     expect(ayer).toMatch(/del 19 dic\. Si es el mismo, descártalo\./);
   });
 
+  it("anotar todos va al pie como botón del kit, no como texto en la cabecera", () => {
+    const html = pintar([captura({ id: "x", comercio: "Tambo Larco", tarjeta: "BCP Visa" }), captura({ id: "y", comercio: "Tambo Miraflores", tarjeta: "BCP Visa", monto: "8" })]);
+    expect(html).toMatch(/<button type="button" class="button-secondary desde-atajos-todos"[^>]*>Anotar todos<\/button>/);
+    expect(html.slice(0, html.indexOf("</header>"))).not.toContain("Anotar todos");
+    // Pagado con, Categoría y Cuotas en filas con su nombre, no dos menús apretados.
+    expect(html).toContain('<div class="desde-atajos-campo"><span>Pagado con</span>');
+  });
+
   it("con dos o más completos ofrece anotarlos de un toque", () => {
     const html = pintar([captura({ comercio: "Tambo" }), captura({ id: "c2", monto: "8", categoria: "Taxi" })]);
     expect(html).toContain("Anotar todos");
@@ -136,12 +143,13 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
 
   it("recién activado, pasos simples con el enlace para copiar", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" });
-    expect(html).toContain("Copiar mi enlace");
-    expect(html).toContain("https://flowtracker.example/api/sync/v1/capture/fta_prueba");
-    expect(html).toContain("Ponlo en tu pantalla de inicio");
+    expect(html).toContain(">Copiar</button>");
+    // El enlace largo no se muestra: sólo si el teléfono no deja copiarlo solo.
+    expect(html).not.toContain("https://flowtracker.example/api/sync/v1/capture/fta_prueba");
+    expect(html).toContain("En tu pantalla de inicio");
     expect(html).toContain("<dt>Estado</dt><dd>Activo, sin gastos todavía</dd>");
     // Sin enlaces de iCloud configurados, lo dice en palabras simples y sin mandar a la Mac.
-    expect(html).toContain("El botón para agregarlo todavía no está listo");
+    expect(html).toContain("Muy pronto, con un toque.");
     // Lo técnico queda plegado en «Más opciones».
     expect(html).toMatch(/<details class="personal-sync-advanced atajos-guia"><summary>.*Más opciones<\/summary>/);
     // Las piezas de Ajustes › Cuenta: ni pasos con marcas ni botones con forma de enlace.
@@ -151,11 +159,14 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
   it("el camino principal es sólo Gasto rápido: lo demás queda plegado para después", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null }, clave: "fta_prueba" });
     const principal = html.slice(0, html.indexOf("<details"));
-    expect(principal.match(/<div class="account-house">/g)).toHaveLength(3);
-    expect(principal).toContain("Agrega &quot;Gasto rápido&quot;");
+    // Tres filas de ajuste, como en Apariencia: enlace, Gasto rápido y pantalla de inicio.
+    expect(principal.match(/<div class="setting-row">/g)).toHaveLength(3);
+    expect(principal).toContain("Agregar &quot;Gasto rápido&quot;");
     expect(principal).not.toContain("Comprobante");
     expect(principal).not.toContain("Automatización");
-    expect(html).toMatch(/<summary>.*Más formas de anotar<\/summary><div><p class="account-note"><strong>Con la captura de un comprobante/);
+    expect(html).toMatch(/<summary>.*Más formas de anotar<\/summary><div><div class="setting-row">.*Comprobante de Yape o Plin/);
+    // Sin párrafos seguidos: ninguna nota larga en el camino principal.
+    expect(principal).not.toContain('class="account-note"');
   });
 
   it("el comando de la Mac sólo aparece para quien configura, en su Mac", () => {
@@ -166,7 +177,7 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
     expect(comun).not.toContain("Para quien configura");
     const enLaMac = pintarAjustes({ estado, clave: "fta_prueba", paraQuienConfigura: true });
     expect(enLaMac).toContain("npm run atajos:armar");
-    expect(enLaMac).toContain("Copiar comando para la Mac");
+    expect(enLaMac).toContain("Copiar comando</button>");
   });
 
   it("el total del mes empieza apagado y dice quién más puede verlo", () => {
@@ -183,15 +194,15 @@ describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
   it("en otro aparato no muestra el enlace y explica cómo conseguir uno", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada } });
     expect(html).not.toContain("fta_");
-    expect(html).toContain("solo se puede copiar en el aparato donde lo activaste");
+    expect(html).toContain("Se copia solo en el aparato donde lo activaste");
     expect(html).toContain("<dt>Estado</dt><dd>Funcionando</dd>");
     expect(html).toContain("<dt>Último gasto</dt>");
   });
 
   it("sin conexión lo dice y ofrece intentar de nuevo, en vez de dejar Activar apagado", () => {
     const html = pintarAjustes({ sinRespuesta: true });
-    expect(html).toContain("No se pudo revisar si está activo. Revisa tu conexión.");
-    expect(html).toContain("Intentar de nuevo</button>");
+    expect(html).toContain("No se pudo revisar si está activo.");
+    expect(html).toContain("Reintentar</button>");
     expect(html).not.toContain(">Activar<");
   });
 
