@@ -1388,7 +1388,8 @@ function HouseSpendChart({ doc, view, partidas, colorOf }: { doc: ProfileDocumen
   const step = (() => { const raw = top / 4; const pow = 10 ** Math.floor(Math.log10(Math.max(raw, 1))); return [1, 2, 2.5, 5, 10].map((f) => f * pow).find((s) => s >= raw) ?? raw; })();
   const ticks: number[] = []; for (let v = 0; v <= top; v += step) ticks.push(v);
   const x = (i: number) => L + (i / days) * (W - L);
-  const y = (v: number) => H - (v / (ticks.at(-1)! || 1)) * H;
+  /* El techo es el mayor entre la última marca y lo que hay que dibujar: con sólo la marca, «Necesita» se salía sobre el título. */
+  const y = (v: number) => H - (v / Math.max(ticks.at(-1)!, top)) * H;
   const path = (points: { i: number; v: number }[]) => points.map((p, n) => `${n ? "L" : "M"}${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
   const stairs = (points: { i: number; v: number }[]) => points.reduce<{ i: number; v: number }[]>((out, p) => { const last = out.at(-1); if (last && last.v !== p.v) out.push({ i: p.i, v: last.v }); out.push(p); return out; }, []);
   const pastPath = path(stairs(past));
