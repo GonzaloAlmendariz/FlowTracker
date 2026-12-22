@@ -46,7 +46,7 @@ describe("la cuota que dice el banco", () => {
   it("el formulario dice los intereses antes de guardar y cuándo se paga la primera", () => {
     const s = preparado();
     const html = renderToStaticMarkup(<CardInstallmentsForm doc={doc(s)} cardId="visa" movementId={buscar(s, "Laptop").id} onDone={() => {}} />);
-    for (const text of ["Laptop", "Cada cuota, según tu banco", "La primera se paga", "Sin intereses", "Guardar cuotas"]) expect(html).toContain(text);
+    for (const text of ["Laptop", "Monto de cada cuota", "Primera cuota", "Sin intereses", "Guardar cuotas"]) expect(html).toContain(text);
   });
 });
 
@@ -87,12 +87,12 @@ describe("la devolución a la tarjeta", () => {
     const s = preparado();
     s.removeMovement(buscar(s, "Zapatos").id);
     const html = renderToStaticMarkup(<CardRefundForm doc={doc(s)} cardId="visa" onDone={() => {}} />);
-    for (const text of ["Tu banco puede repartirlo de otra forma", "Registrar devolución"]) expect(html).toContain(text);
+    for (const text of ["Tu banco puede aplicarlo de otra forma", "Registrar devolución"]) expect(html).toContain(text);
   });
   it("con varias compras no elige ninguna por su cuenta", () => {
     const s = preparado();
     const html = renderToStaticMarkup(<CardRefundForm doc={doc(s)} cardId="visa" onDone={() => {}} />);
-    for (const text of ["¿Qué compra fue?", "Diciembre 2026", "Zapatos", "Laptop"]) expect(html).toContain(text);
+    for (const text of ["Elige la compra", "Diciembre 2026", "Zapatos", "Laptop"]) expect(html).toContain(text);
     expect(html).not.toContain("Registrar devolución");
   });
   it("las cuotas que dice que se van son las que se van al guardar", () => {
@@ -107,6 +107,6 @@ describe("la devolución a la tarjeta", () => {
   it("sin compras lo dice en vez de mostrar un formulario vacío", () => {
     const s = new FlowStore(new MemoryAdapter());
     s.upsertCard({ id: "visa", name: "Visa", currency: "PEN", creditLimitMinor: 1, closingDay: 10, dueDay: 5 });
-    expect(renderToStaticMarkup(<CardRefundForm doc={doc(s)} cardId="visa" onDone={() => {}} />)).toContain("No hay compras tuyas");
+    expect(renderToStaticMarkup(<CardRefundForm doc={doc(s)} cardId="visa" onDone={() => {}} />)).toContain("No hay compras con esta tarjeta");
   });
 });
