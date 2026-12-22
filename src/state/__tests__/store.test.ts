@@ -966,7 +966,7 @@ describe("a shared profile is born as a house, not as a person", () => {
     const names = shared().categories.map((category) => category.name);
 
     expect(names).toContain("Limpieza");
-    expect(names).toContain("Comida de Antonia");
+    expect(names).toContain("Comida de la mascota");
     expect(names).not.toContain("Salud");
     expect(names).not.toContain("Educación");
   });
@@ -978,7 +978,7 @@ describe("a shared profile is born as a house, not as a person", () => {
   it("has its own macrogroups, and none of them is empty or dangling", () => {
     const doc = shared();
     const groupNames = doc.categoryGroups.map((group) => group.name);
-    expect(groupNames).toEqual(["Vivienda y servicios", "Alimentación", "Aseo y limpieza", "Antonia"]);
+    expect(groupNames).toEqual(["Vivienda y servicios", "Alimentación", "Aseo y limpieza", "Mascotas"]);
 
     const declared = new Set(doc.categoryGroups.map((group) => group.id));
     expect(doc.categories.filter((category) => category.groupId && !declared.has(category.groupId))).toEqual([]);

@@ -2132,10 +2132,13 @@ try {
   { account: sharedAccount, fixedHolders, miembros });
 
   await page.reload({ waitUntil: "networkidle" });
+  record("opens-in-last-profile", await page.locator(".profile-hub").count() === 0,
+    "Con varios perfiles la app abre en el último, sin preguntar cuál.");
+  await page.locator("#profile-hub-trigger").click();
   const activeSpace = page.locator('.profile-hub-account[aria-current="true"]');
   await activeSpace.waitFor();
   record("profile-hub-multi-profile-entry", await activeSpace.evaluate((node) => node === document.activeElement) && await page.locator(".profile-hub-account").count() === 3,
-    "A reload with more than one local space opens the selector and focuses the active choice.");
+    "The avatar trigger opens the selector with every local space and focuses the active choice.");
   // Por su nombre accesible: «Personal» es también el TIPO que muestra otro espacio.
   await page.getByRole("button", { name: new RegExp(`^Abrir ${originalProfileName}\\.`) }).click();
   await page.waitForFunction(() => !document.querySelector(".profile-hub"));
