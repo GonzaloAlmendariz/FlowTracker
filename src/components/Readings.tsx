@@ -844,7 +844,7 @@ export function CalendarReadings({ ctx, extraEvents = [] }: { ctx: ReadingContex
   const labels = forecast.points.map((p, i) => (i === 0 ? "Hoy" : dayMonthLabel(p.date)));
   return (
     <div className="readings">
-      <Group ctx={ctx} title={`Hasta el fin del ciclo · ${until}`}>
+      <Group ctx={ctx} title={`Proyección al ${until}`}>
         <ChartPanel title="Saldo proyectado al fin del ciclo" conclusion={`${FIGURES.enCuentas.label} hoy: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, al ${until} quedarían ${m(closing)}.`}
           note="Incluye gastos e ingresos fijos, tarjetas, cuotas de préstamo y el abono a la casa. Los pagos atrasados se cuentan hoy.">
           <KnownCashForecastChart unit={ctx.unit} values={forecast.points.map((p) => p.balanceMinor / 100)} labels={labels} />

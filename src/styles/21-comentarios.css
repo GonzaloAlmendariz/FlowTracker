@@ -3,18 +3,16 @@
    Botones planos: sin sombra ni brillo propio, los del kit. */
 
 .pay-badge.tx-comments {
-  padding: 0;
+  padding: 0 var(--space-2);
   border: 0;
-  background: transparent;
+  border-radius: var(--radius-round);
+  background: var(--color-surface-sunken);
   box-shadow: none;
   font: inherit;
   color: var(--color-ink-primary);
-  text-decoration: underline;
-  text-decoration-color: var(--color-line-subtle);
-  text-underline-offset: 3px;
   cursor: pointer;
 }
-.pay-badge.tx-comments:hover { text-decoration-color: currentColor; }
+@media (hover: hover) and (pointer: fine) { .pay-badge.tx-comments:hover { background: var(--color-line-subtle); } }
 .pay-badge.tx-comments:focus-visible { outline: 2px solid var(--color-accent-olive); outline-offset: 2px; border-radius: 2px; }
 
 .pay-badge.comment-new {
@@ -41,8 +39,8 @@
 .house-comment-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); margin: 0; }
 .house-comment-head span { color: var(--color-ink-muted); font-size: var(--text-note); }
 .house-comment-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.house-comment-tools { display: flex; gap: var(--space-4); }
-.house-comment-tools .text-button { min-height: 32px; font-size: var(--text-note); }
+.house-comment-tools { display: flex; gap: var(--space-2); }
+.house-comment-tools .button-secondary { min-height: var(--space-7); padding-inline: var(--space-3); font-size: var(--text-note); }
 .house-comment-edit,
 .house-comment-new { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; }
 .house-comment-new label { font-size: var(--text-note); color: var(--color-ink-muted); }

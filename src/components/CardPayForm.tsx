@@ -79,7 +79,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
     { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `${card.overdue ? "Venció" : "Vence"} el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
     { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Deja la tarjeta en cero, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
     ...(minimum && minimum.leftMinor > 0 && minimum.leftMinor < (selectedLane?.currentMinor ?? 0) ? [{ key: "minimum" as const, label: minimum.source === "banco" ? "Pago mínimo" : "Pago mínimo estimado", minor: minimum.leftMinor, hint: minimum.source === "banco" ? "El que dice tu estado del banco" : "Mira el exacto en tu estado de cuenta" }] : []),
-    { key: "other", label: "Otra cantidad", hint: "Una parte de la deuda o más de lo que toca" }
+    { key: "other", label: "Otra cantidad", hint: "Parte de la deuda o un pago adelantado" }
   ];
   const pay = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -128,7 +128,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
         <FieldError id={`${amountId}-error`}>{paymentErrors.amount}</FieldError>
       </div>
 
-      <div className="hoja-opciones" role="radiogroup" aria-label="Qué quieres pagar">
+      <div className="hoja-opciones" role="radiogroup" aria-label="Monto a pagar">
         {payOptions.map((option) => (
           <Opcion key={option.key} className="pay-option" on={payChoice === option.key} disabled={option.disabled} onPick={() => setPreset(option)}
             title={option.label} hint={option.hint} figure={option.minor != null ? formatMoney(option.minor, payLane) : undefined} />
@@ -136,8 +136,8 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
       </div>
 
       {typedMinor > 0 && debtMinor > 0 && (
-        <section className="hoja-efecto" aria-label="Qué cambia con este pago" aria-live="polite">
-          <div className="hoja-efecto-fila"><span>{overMinor > 0 ? "Pagas de más" : "Después de pagar debes"}</span><strong>{formatMoney(overMinor > 0 ? overMinor : debtMinor - typedMinor, payLane)}</strong></div>
+        <section className="hoja-efecto" aria-label="Deuda con el pago" aria-live="polite">
+          <div className="hoja-efecto-fila"><span>{overMinor > 0 ? "Pagas de más" : "Deuda después"}</span><strong>{formatMoney(overMinor > 0 ? overMinor : debtMinor - typedMinor, payLane)}</strong></div>
           <div className="hoja-barra" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (typedMinor / debtMinor) * 100)}%` }} /></div>
           <CardPayCost lane={payLane} statementMinor={statementMinor} payMinor={typedMinor} reading={costReading} minimum={minimum} />
         </section>
@@ -145,9 +145,9 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
 
       {overMinor > 0 && (
         <section className="hoja-bloque">
-          <h3 id={`${paymentFormId}-over`}>¿Qué es lo que pagas de más?</h3>
+          <h3 id={`${paymentFormId}-over`}>Monto de más</h3>
           <div className="hoja-opciones" role="radiogroup" aria-labelledby={`${paymentFormId}-over`}>
-            <Opcion on={overAs === ""} onPick={() => setOverAs("")} title="Queda a mi favor" hint="La tarjeta lo descuenta de lo próximo que compres" />
+            <Opcion on={overAs === ""} onPick={() => setOverAs("")} title="Saldo a favor" hint="Se descuenta de tus próximas compras" />
             <Opcion on={overAs !== ""} onPick={() => setOverAs(feesCategoryId(doc))} title="Son intereses o comisiones" hint={`Se registra como gasto en ${categoryOptions(doc).find((option) => option.value === feesCategoryId(doc))?.label ?? "gastos"}`} />
           </div>
         </section>
@@ -157,14 +157,14 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
         <section className="hoja-bloque">
           <h3 id={`${paymentFormId}-excess`}>¿Qué hace el banco con los {formatMoney(prepaidPlans.reduce((sum, plan) => sum + plan.cutMinor, 0), payLane)} que sobran?</h3>
           <div className="hoja-opciones" role="radiogroup" aria-labelledby={`${paymentFormId}-excess`}>
-            <Opcion on={excessTo === "quotas"} onPick={() => setExcessTo("quotas")} title="Quita cuotas del final" hint="Es lo normal si no pides otra cosa. El próximo mes pagas igual" />
-            <Opcion on={excessTo === "next"} onPick={() => setExcessTo("next")} title="Baja los próximos meses" hint="Solo si se lo pediste al banco. Terminas cuando ibas a terminar" />
+            <Opcion on={excessTo === "quotas"} onPick={() => setExcessTo("quotas")} title="Quita cuotas del final" hint="Opción por defecto. La cuota del próximo mes no cambia" />
+            <Opcion on={excessTo === "next"} onPick={() => setExcessTo("next")} title="Baja los próximos meses" hint="A pedido en tu banco. El plazo no cambia" />
           </div>
           <PlanesTrasElPago doc={doc} plans={prepaidPlans} currency={payLane} remove={excessTo === "quotas"} />
         </section>
       )}
 
-      <div className="hoja-par">
+      <div className={`hoja-par ${crossCurrency ? "is-apilado" : ""}`.trim()}>
         <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountOptions(accounts, payLane)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
         <div className="field"><span>Fecha del pago</span><DateField value={payDate} onChange={setPayDate} ariaLabel="Fecha del pago" /></div>
       </div>

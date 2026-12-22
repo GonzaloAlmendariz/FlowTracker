@@ -89,7 +89,7 @@ export function ConnectedDevices({ inicial, version, onOtrasCerradas }: { inicia
       {!aparatos.length ? (
         <div className="aparato-fila is-offline" role="status">
           <span className="aparato-icono"><IconOffline aria-hidden="true" /></span>
-          <span className="aparato-texto"><strong>Sin conexión</strong><span>No se pudo ver dónde está abierta tu cuenta.</span></span>
+          <span className="aparato-texto"><strong>Sin conexión</strong><span>No se pudo cargar la lista.</span></span>
           <button className="button-secondary" type="button" onClick={() => void recargar()}>Reintentar</button>
         </div>
       ) : (
@@ -117,7 +117,7 @@ export function ConnectedDevices({ inicial, version, onOtrasCerradas }: { inicia
               <div><dt>Último uso</dt><dd>{haceCuanto(ficha.lastSeenAt)}</dd></div>
               <div><dt>Entró a tu cuenta</dt><dd>{haceCuanto(ficha.createdAt)}</dd></div>
             </dl>
-            <p className="account-note">Si no lo reconoces, cierra su sesión y cambia tu contraseña. Lo que ya tenía guardado deja de verse cuando se conecte a internet.</p>
+            <p className="account-note">¿No lo reconoces? Cierra su sesión y cambia tu contraseña.</p>
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="button-danger" type="button" disabled={ocupado} onClick={() => void hacer(() => account.closeDevice(ficha.id), `Se cerró la sesión en ${nombreEnFrase}.`, "No se pudo cerrar esa sesión.")}>
               {ocupado ? "Cerrando…" : "Cerrar su sesión"}
@@ -128,7 +128,7 @@ export function ConnectedDevices({ inicial, version, onOtrasCerradas }: { inicia
 
       <DetailSheet open={abierta === "otras"} title="Cerrar las otras sesiones" onClose={() => setAbierta(null)}>
         <div className="aparato-ficha">
-          <p className="account-note">Tu cuenta queda abierta solo aquí. Para volver a usarla en estos aparatos hará falta tu contraseña.</p>
+          <p className="account-note">Los demás aparatos pedirán tu contraseña.</p>
           <ul className="aparatos-lista">
             {otros.map((aparato) => { const { nombre, desde, Icono } = describirAparato(aparato.device); return (
               <li key={aparato.id}><div className="aparato-fila">

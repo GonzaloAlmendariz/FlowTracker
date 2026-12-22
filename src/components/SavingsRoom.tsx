@@ -33,7 +33,7 @@ export function SavingsRoomPanel({ room, onOpenGoals }: { room: SavingsRoom; onO
   return (
     <DomainPanel className="savings-room">
       <PanelHeading title="Capacidad de ahorro">
-        <button type="button" className="panel-link" onClick={onOpenGoals}>Metas</button>
+        <button type="button" className="pill-button" onClick={onOpenGoals}>Metas</button>
       </PanelHeading>
       <div className="panel-body savings-room-body">
         <section className="savings-room-card">
