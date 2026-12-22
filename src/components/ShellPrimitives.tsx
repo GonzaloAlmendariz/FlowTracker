@@ -5,6 +5,8 @@ import type { IconOverview } from "../visual-kit/icons";
 import { IconAdd, IconCollapseRail, IconExpandRail, IconExport, IconSearch } from "../visual-kit/icons";
 import { FtMark } from "./Brand";
 import { SectionTabs, type SectionTabDefinition } from "./SectionTabs";
+import { ProfileFace, ProfileRow, RailProfileMenu } from "./ProfileSwitcher";
+import type { ProfileChoice } from "../state/profileChoices";
 
 export interface DesktopRailItem<TId extends string = string> {
   id: TId;
@@ -21,10 +23,9 @@ export interface DesktopRailProps<TId extends string = string> {
   activeTab: string;
   collapsed: boolean;
   homeHref: string;
-  profileName: string;
-  profileInitials: string;
-  /** La foto del espacio activo, si la hay. Sin ella queda la inicial. */
-  profileAvatar?: string;
+  /** Los perfiles que se pueden abrir aquí, y el abierto. */
+  profiles: readonly ProfileChoice[];
+  profile: ProfileChoice;
   onNavigate: (id: TId) => void;
   onTabChange: (tabId: string) => void;
   onToggle: () => void;
@@ -33,7 +34,8 @@ export interface DesktopRailProps<TId extends string = string> {
   /** Exportar vivía sólo en el cajón del teléfono: en escritorio no había
    *  forma de llegar al CSV del ciclo. */
   onExport?: () => void;
-  onOpenProfiles: () => void;
+  onSwitchProfile: (id: string) => void;
+  onManageProfiles: () => void;
   preview?: boolean;
 }
 
@@ -44,16 +46,16 @@ export function DesktopRail<TId extends string>({
   activeTab,
   collapsed,
   homeHref,
-  profileName,
-  profileInitials,
-  profileAvatar,
+  profiles,
+  profile,
   onNavigate,
   onTabChange,
   onToggle,
   onAdd,
   onSearch,
   onExport,
-  onOpenProfiles,
+  onSwitchProfile,
+  onManageProfiles,
   preview = false
 }: DesktopRailProps<TId>) {
   const material = useMaterial();
@@ -127,18 +129,8 @@ export function DesktopRail<TId extends string>({
               {renderRailItem(settingsItem, false)}
             </nav>
           )}
-          <button
-            id={preview ? undefined : "profile-hub-trigger"}
-            className="sidebar-profile-switcher"
-            type="button"
-            onClick={onOpenProfiles}
-            aria-label={`Cambiar espacio financiero. Activo: ${profileName}`}
-            data-rail-tooltip={`Perfil: ${profileName}`}
-          >
-            <span className="avatar" role="img" aria-label={`Perfil local ${profileName}`}>{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span>
-            <span className="sidebar-profile-name" aria-hidden="true"><span>ESPACIO ACTIVO</span><strong>{profileName}</strong></span>
-          </button>
         </div>
+        <RailProfileMenu profiles={profiles} active={profile} collapsed={collapsed} onSwitch={onSwitchProfile} onManage={onManageProfiles} preview={preview} />
       </div>
     </aside>
   );
@@ -312,20 +304,18 @@ export interface DrawerItem {
 export interface NavDrawerProps {
   open: boolean;
   onClose: () => void;
-  profileName: string;
-  profileInitials: string;
-  profileAvatar?: string;
-  /** Los espacios entre los que se cambia: Personal / Casa. */
-  spaces: readonly { id: string; name: string; active: boolean }[];
-  onSwitchSpace: (id: string) => void;
-  onManageSpaces: () => void;
-  /** En una casa: quién vive en ella («Tú y Renzo»), con sus caras. */
-  people?: { names: string; faces: readonly { id: string; name: string; avatar?: string; tone?: number }[] };
+  /** El perfil abierto y todos los que se pueden abrir: a los demás se pasa
+   *  con un toque, sin otra pantalla en medio. */
+  profile: ProfileChoice;
+  profiles: readonly ProfileChoice[];
+  onSwitchProfile: (id: string) => void;
+  /** A Ajustes › Perfiles: se ofrece cuando sólo hay uno. */
+  onManageProfiles: () => void;
   /** Grupos con título, como el panel de X: lo que es tu plata, lo que la
    *  ordena y lo que sale de la app. */
   groups: readonly { title?: string; items: readonly DrawerItem[] }[];
   footer: readonly DrawerItem[];
-  /** Dos o tres cifras bajo el nombre («S/ 619.28 en cuentas»). */
+  /** Dos cifras bajo el nombre («En cuentas S/ 619.28»). */
   stats?: readonly { value: string; label: string }[];
   theme?: { value: "light" | "dark"; onChange: (value: "light" | "dark") => void };
 }
@@ -333,9 +323,9 @@ export interface NavDrawerProps {
 const DRAWER_FOCUSABLE = 'button:not([disabled]), a[href], [tabindex="0"]';
 
 /** El panel del avatar (identidad 4.1.0, contrato §V3.18): lo ocasional, con el
- *  perfil y el cambio de espacio arriba —que es lo que el avatar abría antes— y
+ *  perfil y el cambio a otro arriba —que es lo que el avatar abría antes— y
  *  Ajustes al pie. Se cierra al elegir, con el velo, con Esc o con «atrás». */
-export function NavDrawer({ open, onClose, profileName, profileInitials, profileAvatar, spaces, onSwitchSpace, onManageSpaces, groups, footer, stats = [], theme, people }: NavDrawerProps) {
+export function NavDrawer({ open, onClose, profile, profiles, onSwitchProfile, onManageProfiles, groups, footer, stats = [], theme }: NavDrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLHeadingElement>(null);
   const closeRef = useRef(onClose);
@@ -366,6 +356,7 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
   /* Cada fila entra un poco después que la anterior (`--i`): el panel se
      arma de arriba abajo en vez de aparecer de golpe. */
   let order = 0;
+  const others = profiles.filter((candidate) => candidate.id !== profile.id);
   const row = (item: DrawerItem) => {
     const Icon = item.icon;
     const style = { "--i": order++ } as CSSProperties;
@@ -380,29 +371,27 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
       <div className="nav-drawer-scrim" onClick={onClose} />
       <div ref={panelRef} className="nav-drawer" role={open ? "dialog" : undefined} aria-modal={open ? true : undefined} aria-labelledby="nav-drawer-name">
         <header className="nav-drawer-head">
-          <span className="avatar nav-drawer-avatar" aria-hidden="true">{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span>
-          <div className="nav-drawer-who">
-            <h2 id="nav-drawer-name" ref={nameRef} tabIndex={-1}>{profileName}</h2>
-            {people && people.faces.length > 0 && (
-              <p className="nav-drawer-people">
-                <span className="house-people-stack" aria-hidden="true">
-                  {people.faces.slice(0, 4).map((face) => <span key={face.id} className="member-initials" data-tone={face.tone != null ? face.tone % 4 : undefined}>{face.avatar ? <img src={face.avatar} alt="" /> : face.name.trim().charAt(0).toLocaleUpperCase("es-PE")}</span>)}
-                </span>
-                <span>{people.names}</span>
-              </p>
-            )}
-            {stats.length > 0 && (
-              <p className="nav-drawer-stats">{stats.map((stat) => <span key={stat.label}><strong>{stat.value}</strong> {stat.label}</span>)}</p>
+          <div className="cajon-quien">
+            <ProfileFace profile={profile} />
+            <div className="perfil-fila-texto">
+              <h2 id="nav-drawer-name" ref={nameRef} tabIndex={-1}>{profile.name}</h2>
+              <small>{profile.detail}</small>
+            </div>
+          </div>
+          {stats.length > 0 && (
+            <dl className="cajon-cifras">{stats.map((stat) => <div key={stat.label}><dt>{stat.label}</dt><dd>{stat.value}</dd></div>)}</dl>
+          )}
+          <div className="cajon-perfiles" role="group" aria-label="Cambiar de perfil">
+            {others.map((other) => (
+              <ProfileRow key={other.id} profile={other} onSelect={() => { onSwitchProfile(other.id); onClose(); }} trailing={<span className="perfil-fila-ir" aria-hidden="true">Cambiar</span>} />
+            ))}
+            {others.length === 0 && (
+              <button type="button" className="perfil-fila" onClick={() => { onClose(); onManageProfiles(); }}>
+                <span className="cara is-casa" aria-hidden="true"><IconAdd /></span>
+                <span className="perfil-fila-texto"><strong>Agregar un perfil</strong><small>Uno tuyo o una casa</small></span>
+              </button>
             )}
           </div>
-          {spaces.length > 1 && (
-            <div className="nav-drawer-spaces" role="group" aria-label="Espacio financiero">
-              {spaces.map((space) => (
-                <button key={space.id} type="button" className={space.active ? "is-on" : undefined} aria-pressed={space.active} onClick={() => { if (!space.active) onSwitchSpace(space.id); onClose(); }}>{space.name}</button>
-              ))}
-            </div>
-          )}
-          <button type="button" className="nav-drawer-manage" onClick={() => { onClose(); onManageSpaces(); }}>Ver todos los espacios</button>
         </header>
         <nav className="nav-drawer-items" aria-label="Más secciones">
           {groups.filter((group) => group.items.length).map((group, index) => (
@@ -443,26 +432,17 @@ export interface DesktopAccessibilityToolbarProps {
   /** Los destinos, en el hueco central. En el teléfono es donde viven ahora;
    *  en escritorio el hueco sigue vacío porque los tiene el riel. */
   destinations?: ReactNode;
-  profileInitials: string;
-  /** La foto del espacio activo, si la hay. Sin ella queda la inicial. */
-  profileAvatar?: string;
-  profileName: string;
+  profile: ProfileChoice;
   onHome: () => void;
   onOpenCommand: () => void;
   onAdd: () => void;
-  onOpenProfiles: () => void;
-  /** En el teléfono el avatar abre el panel lateral (identidad 4.1.0). */
-  onOpenMenu?: () => void;
+  /** El avatar abre el panel lateral (identidad 4.1.0). */
+  onOpenMenu: () => void;
   preview?: boolean;
-  /** En una casa sin foto propia: las caras de quienes viven en ella. */
-  faces?: readonly { id: string; name: string; avatar?: string; tone?: number }[];
 }
 
 /** High-text desktop toolbar; hidden in the standard two-window composition. */
-export function DesktopAccessibilityToolbar({ destinations, profileInitials, profileAvatar, profileName, onHome, onOpenCommand, onAdd, onOpenProfiles, onOpenMenu, preview = false, faces = [] }: DesktopAccessibilityToolbarProps) {
-  /* Una casa sin foto se reconocía por sus iniciales en un cuadrado («LC»):
-     ahora la cara de la casa son las de su gente, como un chat de grupo. */
-  const group = !profileAvatar && faces.length > 1;
+export function DesktopAccessibilityToolbar({ destinations, profile, onHome, onOpenCommand, onAdd, onOpenMenu, preview = false }: DesktopAccessibilityToolbarProps) {
   return (
     <header className={`topbar page-frame-toolbar ${preview ? "kit-toolbar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de herramientas de accesibilidad" : "Herramientas de accesibilidad"}>
       <button className="compact-brand" type="button" onClick={onHome} aria-label="Ir a Inicio"><FtMark /><span>FLOWTRACKER</span></button>
@@ -470,9 +450,7 @@ export function DesktopAccessibilityToolbar({ destinations, profileInitials, pro
       <div className="top-actions command-actions">
         <button className="icon-button" type="button" aria-label="Abrir paleta de comandos (⌘K)" onClick={onOpenCommand}><IconSearch size={18} aria-hidden="true" /></button>
         <button className="command-add add-command" type="button" aria-label="Añadir movimiento" onClick={onAdd}><IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
-        <button className="avatar profile-avatar-button" type="button" onClick={onOpenMenu ?? onOpenProfiles} aria-haspopup={onOpenMenu ? "dialog" : undefined} aria-label={onOpenMenu ? `Abrir menú. Espacio activo: ${profileName}` : `Cambiar espacio financiero. Activo: ${profileName}`}><span role="img" aria-label={`Perfil local ${profileName}`} className={group ? "avatar-group" : undefined}>{profileAvatar ? <img src={profileAvatar} alt="" />
-          : group ? faces.slice(0, 2).map((face) => <span key={face.id} className="member-initials" data-tone={face.tone != null ? face.tone % 4 : undefined}>{face.avatar ? <img src={face.avatar} alt="" /> : face.name.trim().charAt(0).toLocaleUpperCase("es-PE")}</span>)
-          : profileInitials}</span></button>
+        <button className="profile-avatar-button" type="button" onClick={onOpenMenu} aria-haspopup="dialog" aria-label={`Abrir menú. Perfil abierto: ${profile.name}`}><ProfileFace profile={profile} label={`Perfil local ${profile.name}`} /></button>
       </div>
     </header>
   );
