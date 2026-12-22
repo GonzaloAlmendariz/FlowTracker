@@ -113,7 +113,7 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
       {total > 0 && (
         <div className="por-resolver-card">
           {hayGasto && <DuesBlock doc={doc} type="expense" daysAhead={0} onlyDue limit={TOPE_FIJOS} title="Fijos por confirmar" onNotify={onNotify} />}
-          {hayIngreso && <DuesBlock doc={doc} type="income" daysAhead={0} onlyDue limit={TOPE_FIJOS} title="¿Llegó?" onNotify={onNotify} />}
+          {hayIngreso && <DuesBlock doc={doc} type="income" daysAhead={0} onlyDue limit={TOPE_FIJOS} title="Ingresos por confirmar" onNotify={onNotify} />}
           {vencidas.length > 0 && (
             <section className="por-resolver-group" aria-labelledby="pr-vencidas">
               <header className="por-resolver-group-head">

@@ -289,7 +289,7 @@ export const SHARED_ROUTE_TITLES: Partial<Record<RouteId, { eyebrow: string; tit
   movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos", subtitle: "Gastos y aportes de la casa en un solo registro." },
   plan: { eyebrow: "PRESUPUESTO", title: "Presupuesto", subtitle: "Las partidas del ciclo y cómo se reparten." },
   hogar: { eyebrow: "CICLO", title: "Ciclo", subtitle: "Lo que queda de cada partida, el abono de cada uno y lo que viene." },
-  analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "En qué se fue y a qué ritmo." },
+  analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "Gastos, saldos y presupuesto por ciclo." },
   categorias: { eyebrow: "CATEGORÍAS", title: "Categorías", subtitle: "Los grupos de la casa y sus categorías." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Reparto, integrantes y respaldos." }
 };

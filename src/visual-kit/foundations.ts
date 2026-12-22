@@ -82,5 +82,8 @@ export const KIT_MEDIUM_CHART_COLORS = [
   "var(--color-data-transport)",
   "var(--color-data-food)",
   "var(--color-data-leisure)",
-  "var(--color-data-other)"
+  "var(--color-data-other)",
+  "var(--cat-education, var(--color-data-housing))",
+  "var(--cat-services, var(--color-data-income))",
+  "var(--cat-health, var(--color-data-outflow))"
 ] as const;
