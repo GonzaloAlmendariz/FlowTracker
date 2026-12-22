@@ -24,16 +24,16 @@ const inicial = (nombre) => (String(nombre ?? "").trim()[0] ?? "").toLocaleUpper
 const origenDe = (enlace) => { try { return new URL(enlace).origin; } catch { return ""; } };
 
 /** Quien invita, la casa y tú, en una tabla: es el dibujo de la entrada con lo
- *  que un correo sabe pintar. Con las imágenes apagadas queda la ficha oscura
- *  sola: un `alt` con texto dejaba el ícono de imagen rota encima. */
-function dibujoUnion({ de, label, origen }) {
+ *  que un correo sabe pintar. La casa va de fondo de su celda y no como
+ *  `<img>`: con las imágenes bloqueadas queda la ficha oscura limpia, sin el
+ *  ícono de imagen rota encima. */
+function dibujoUnion({ de, origen }) {
   const persona = (texto, color) => `<td width="56" height="56" align="center" valign="middle" style="width:56px;height:56px;border-radius:28px;background:${color};color:#ffffff;font-size:17px;font-weight:600;line-height:56px">${escapar(texto)}</td>`;
   const tramo = (color) => `<td width="36" style="width:36px"><div style="height:8px;line-height:8px;font-size:0;background:${color}">&nbsp;</div></td>`;
-  const casa = origen
-    ? `<img src="${escapar(origen)}/icons/correo-casa.png" width="56" height="56" alt="" style="display:block;width:56px;height:56px;border:0;border-radius:16px">`
-    : escapar(inicial(label));
+  const icono = origen ? `;background-image:url('${escapar(origen)}/icons/correo-casa.png');background-size:56px 56px;background-position:center;background-repeat:no-repeat` : "";
+  const casa = `<td width="56" height="56" style="width:56px;height:56px;border-radius:16px;font-size:0;line-height:56px;background-color:${COLOR.tinta}${icono}">&nbsp;</td>`;
   return `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto 24px"><tr>
-${persona(inicial(de), COLOR.suya)}${tramo(COLOR.linea)}<td width="56" height="56" align="center" valign="middle" style="width:56px;height:56px;border-radius:16px;background:${COLOR.tinta};color:#ffffff;font-size:17px;font-weight:600">${casa}</td>${tramo(COLOR.lineaTuya)}${persona("Tú", COLOR.tuya)}
+${persona(inicial(de), COLOR.suya)}${tramo(COLOR.linea)}${casa}${tramo(COLOR.lineaTuya)}${persona("Tú", COLOR.tuya)}
 </tr></table>`;
 }
 
@@ -139,7 +139,7 @@ export function sendInvitationEmail(env, { to, inviter, inviterEmail, label, lin
     ].join("\n"),
     html: plantilla({
       vista: "Gastos compartidos de la casa. Vence en tres días.",
-      dibujo: dibujoUnion({ de: quien, label, origen: origenDe(link) }),
+      dibujo: dibujoUnion({ de: quien, origen: origenDe(link) }),
       titulo: `${quien} te invitó a ${label}`,
       parrafos: [
         "Gastos compartidos de la casa. Entra o crea tu cuenta con este correo."
@@ -163,7 +163,7 @@ export function sendAccountExistsEmail(env, { to, link }) {
     to,
     subject: "Ya tienes una cuenta de FlowTracker",
     text: [
-      "Este correo ya tiene una cuenta de FlowTracker. Entra con tu contraseña.",
+      "Ya tienes una cuenta de FlowTracker con este correo. Entra con tu contraseña.",
       "",
       `Si no la recuerdas, elige una nueva: ${link}`,
       "",
