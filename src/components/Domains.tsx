@@ -1671,8 +1671,8 @@ function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: Re
         />
       )}
       </DetailSheet>
-      <DetailSheet open={editingDays} title={`Días de ${card.name}`} onClose={() => setEditingDays(false)}>
-        {editingDays && <CardDaysForm card={card} onDone={() => { setEditingDays(false); onNotify?.(`${card.name} tiene sus días al día.`, true); }} />}
+      <DetailSheet open={editingDays} full title={`Días de ${card.name}`} onClose={() => setEditingDays(false)}>
+        {editingDays && <CardDaysForm card={card} onDone={(message) => { setEditingDays(false); onNotify?.(message, true); }} />}
       </DetailSheet>
       <DetailSheet open={refunding} title={`Devolución a ${card.name}`} onClose={() => setRefunding(false)}>
         {refunding && <CardRefundForm doc={doc} cardId={card.id} onDone={(message) => { setRefunding(false); onNotify?.(message, true); }} />}
