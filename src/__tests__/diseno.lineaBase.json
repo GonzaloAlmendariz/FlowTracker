@@ -1,62 +1,82 @@
 {
   "01-base.css": {
     "letra": 0,
-    "hex": 12
+    "hex": 12,
+    "sombra": 2
   },
   "05-riel-y-tactil.css": {
     "letra": 1,
-    "hex": 0
+    "hex": 0,
+    "sombra": 0
   },
   "08-inicio-y-pasadas.css": {
     "letra": 6,
-    "hex": 2
+    "hex": 2,
+    "sombra": 0
   },
   "09-casa.css": {
     "letra": 8,
-    "hex": 3
+    "hex": 3,
+    "sombra": 0
   },
   "10-rediseno-2026-09-26.css": {
     "letra": 38,
-    "hex": 1
+    "hex": 1,
+    "sombra": 0
   },
   "11-vidrio.css": {
     "letra": 4,
-    "hex": 13
+    "hex": 12,
+    "sombra": 0
   },
   "12-vistas.css": {
     "letra": 8,
-    "hex": 8
+    "hex": 8,
+    "sombra": 0
   },
   "13-plan-2027.css": {
     "letra": 27,
-    "hex": 8
+    "hex": 8,
+    "sombra": 0
   },
   "15-registro-corto.css": {
     "letra": 1,
-    "hex": 0
+    "hex": 0,
+    "sombra": 0
   },
   "16-microinteracciones.css": {
     "letra": 1,
-    "hex": 1
+    "hex": 1,
+    "sombra": 0
   },
   "17-por-resolver.css": {
     "letra": 18,
-    "hex": 7
+    "hex": 7,
+    "sombra": 0
   },
   "18-lecturas.css": {
     "letra": 1,
-    "hex": 1
+    "hex": 1,
+    "sombra": 0
   },
   "19-sellos-e-inicio.css": {
     "letra": 1,
-    "hex": 1
+    "hex": 1,
+    "sombra": 0
   },
   "21-color-datos.css": {
     "letra": 0,
-    "hex": 3
+    "hex": 3,
+    "sombra": 0
   },
   "22-recorrido.css": {
     "letra": 5,
-    "hex": 1
+    "hex": 1,
+    "sombra": 0
+  },
+  "31-vouchers.css": {
+    "letra": 0,
+    "hex": 0,
+    "sombra": 1
   }
 }

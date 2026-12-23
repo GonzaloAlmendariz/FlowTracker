@@ -100,9 +100,7 @@
 }
 :root[data-material] .movement-aside {
   border-color: var(--glass-edge);
-  box-shadow: var(--glass-sheen), var(--glass-drop);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--altura-apoyado);
 }
 :root[data-material] .transaction-list.is-table .transaction-row.is-active { background: rgb(255 255 255 / 0.55); box-shadow: inset 0 0 0 0.5px rgb(28 28 26 / 0.08); border-radius: 14px; }
 :root[data-material][data-theme="dark"] .transaction-list.is-table .transaction-row.is-active { background: rgb(255 255 255 / 0.08); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.08); }
@@ -203,7 +201,7 @@
     height: auto;
     max-height: 94dvh;
     border-radius: 22px 22px 0 0;
-    box-shadow: 0 -12px 40px -12px color-mix(in srgb, var(--color-ink-primary) 30%, transparent);
+    box-shadow: var(--altura-hoja);
     touch-action: none;
     overflow: hidden;
   }

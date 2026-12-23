@@ -203,6 +203,27 @@ teléfono y modo oscuro contra una base.
 - No hay una revisión para el punto 3 (controles dentro de otros y bloques que
   parecen botones sin serlo).
 
+**Alturas** (Gonzalo escogió «Relieve suave» el 2026-12-23). La sombra dice a qué
+distancia está algo del fondo, y sólo hay cinco distancias, definidas en
+`src/styles/37-alturas.css` para claro y oscuro. Se escoge por lo que la pieza es:
+
+| Token | Para qué |
+| --- | --- |
+| `--altura-hundido` | rieles de selectores y buscadores: donde algo se escribe o se desliza |
+| `--altura-apoyado` | tarjetas y paneles sobre el fondo |
+| `--altura-levantado` | la opción elegida dentro de un riel, la perilla de un interruptor |
+| `--altura-flotante` | lo que queda quieto mientras el contenido pasa: riel, barra, mes |
+| `--altura-encima` | menús, hojas, buscador y avisos (`--altura-hoja` si sube desde abajo) |
+
+- Ninguna vista escribe su propia sombra: usa un token. Un filo interior, un anillo
+  (`0 0 0 1px`) o una raya de 1 px no cuentan como sombra. Lo cuida
+  `diseno.contract.test.ts`.
+- En oscuro la sombra casi no se ve: la altura la da el tono. El fondo es lo más
+  oscuro, la tarjeta sube un paso, la hoja otro y lo que va dentro de la hoja uno más.
+- Los botones y las cajas dentro de una tarjeta siguen planos.
+- El fondo de la página es de un solo tono, y las hojas y los menús son opacos.
+- Con «más contraste» activado en el aparato, cada altura se vuelve una línea.
+
 ## Preguntas abiertas
 
 Ninguna. La de los botones con vidrio se decidió el 12 de diciembre de 2026:

@@ -73,7 +73,7 @@
     & .personal-projection.personal-projection { grid-area: 2 / 1 / auto / span 2; }
     & > .por-resolver.por-resolver { grid-area: 2 / 3; contain: size; display: flex; flex-direction: column; }
     /* El título entra en la tarjeta: así empieza a la altura del gráfico. */
-    & > .por-resolver.por-resolver { gap: 0; border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--contenido-anillo), var(--shadow-low); overflow: hidden; }
+    & > .por-resolver.por-resolver { gap: 0; border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--altura-apoyado); overflow: hidden; }
     & > .por-resolver > .por-resolver-head { padding: var(--space-4) var(--space-4) var(--space-2); margin: 0; }
     & > .por-resolver > .por-resolver-card.por-resolver-card.por-resolver-card { background: transparent; box-shadow: none; border-radius: 0; }
     & > .por-resolver > .por-resolver-card { flex: 1 1 auto; min-height: 0; grid-auto-rows: max-content; overflow-y: auto; overscroll-behavior: contain; }

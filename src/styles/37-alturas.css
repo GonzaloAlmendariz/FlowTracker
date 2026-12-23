@@ -1,0 +1,138 @@
+/* Alturas: una sola luz para toda la app («Relieve suave», Gonzalo, 2026-12-23).
+ *
+ * Cinco alturas y ninguna más. Cada elemento toma la de su lugar:
+ *
+ *   hundido    buscador y fondo de los selectores
+ *   apoyado    tarjetas y paneles de la página
+ *   levantado  la opción elegida de un selector
+ *   flotante   riel, selector de mes, barra, «+» y lo que se arrastra
+ *   encima     menús, hojas, diálogos y avisos
+ *
+ * La luz viene de arriba, la sombra lleva el tono cálido del lienzo y se aleja
+ * al subir. En oscuro la sombra casi no se ve, así que además la superficie se
+ * aclara: lienzo < tarjeta < riel < hoja. Una caja dentro de una tarjeta va
+ * plana y un botón también.
+ *
+ * Ninguna vista escribe su sombra: usa var(--altura-*). Lo cuida
+ * src/__tests__/diseno.contract.test.ts. */
+
+/* Con el material «actual» las alturas son las sombras de la identidad. */
+:root {
+  --altura-hundido: inset 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 10%, transparent);
+  --altura-apoyado: var(--shadow-soft);
+  --altura-levantado: var(--shadow-low);
+  --altura-flotante: var(--shadow-medium);
+  --altura-encima: var(--shadow-popover);
+  --altura-hoja: var(--shadow-high);
+}
+:root[data-material] {
+  --luz: 58 50 36;
+  --altura-hundido: inset 0 1px 2px rgb(var(--luz) / .08);
+  --altura-apoyado: 0 0 0 .5px rgb(var(--luz) / .09), 0 1px 1px rgb(var(--luz) / .05), 0 3px 6px -1px rgb(var(--luz) / .06), 0 12px 22px -6px rgb(var(--luz) / .11);
+  --altura-levantado: 0 0 0 .5px rgb(var(--luz) / .08), 0 1px 1px rgb(var(--luz) / .06), 0 2px 4px rgb(var(--luz) / .08);
+  --altura-flotante: inset 0 1px 0 rgb(255 255 255 / .9), 0 0 0 .5px rgb(var(--luz) / .10), 0 2px 3px rgb(var(--luz) / .05), 0 7px 12px -3px rgb(var(--luz) / .08), 0 20px 34px -10px rgb(var(--luz) / .16);
+  --altura-encima: 0 0 0 .5px rgb(var(--luz) / .12), 0 4px 6px rgb(var(--luz) / .05), 0 14px 24px -5px rgb(var(--luz) / .12), 0 40px 72px -18px rgb(var(--luz) / .30);
+  /* La hoja que sale de abajo proyecta hacia arriba: la luz no cambia, cambia
+     el borde que se ve. */
+  --altura-hoja: 0 0 0 .5px rgb(var(--luz) / .12), 0 -14px 40px -12px rgb(var(--luz) / .28);
+
+  --shadow-low: 0 1px 2px rgb(var(--luz) / .06);
+  --shadow-soft: var(--altura-apoyado);
+  --shadow-raised: var(--altura-apoyado);
+  --shadow-medium: var(--altura-flotante);
+  --shadow-high: var(--altura-encima);
+  --shadow-popover: var(--altura-encima);
+  --shadow-floating: var(--altura-encima);
+  --material-shadow: var(--altura-flotante);
+  --segment-pill-shadow: var(--altura-levantado);
+}
+:root[data-material][data-theme="dark"] {
+  --altura-hundido: inset 0 1px 2px rgb(0 0 0 / .35);
+  --altura-apoyado: inset 0 1px 0 rgb(255 255 255 / .055), 0 1px 2px rgb(0 0 0 / .4);
+  --altura-levantado: inset 0 1px 0 rgb(255 255 255 / .07), 0 1px 2px rgb(0 0 0 / .35);
+  --altura-flotante: inset 0 1px 0 rgb(255 255 255 / .09), 0 0 0 .5px rgb(0 0 0 / .6), 0 6px 12px rgb(0 0 0 / .35), 0 18px 36px -8px rgb(0 0 0 / .6);
+  --altura-encima: inset 0 1px 0 rgb(255 255 255 / .11), 0 0 0 .5px rgb(0 0 0 / .7), 0 12px 24px rgb(0 0 0 / .4), 0 36px 72px -12px rgb(0 0 0 / .8);
+  --altura-hoja: inset 0 1px 0 rgb(255 255 255 / .11), 0 -14px 40px -12px rgb(0 0 0 / .8);
+  --shadow-low: 0 1px 2px rgb(0 0 0 / .35);
+}
+/* Quien pide más contraste no puede depender de una sombra: todo lleva línea. */
+@media (prefers-contrast: more) {
+  :root[data-material]:root {
+    --contenido-anillo: 0 0 0 1px rgb(28 28 26 / .35);
+    --altura-apoyado: var(--contenido-anillo);
+    --altura-levantado: var(--contenido-anillo);
+    --altura-flotante: var(--contenido-anillo);
+    --altura-encima: var(--contenido-anillo);
+    --altura-hoja: var(--contenido-anillo);
+  }
+  :root[data-material][data-theme="dark"]:root { --contenido-anillo: 0 0 0 1px rgb(255 255 255 / .35); }
+}
+
+/* Lo apoyado: el aviso de pendientes y el del respaldo como sus vecinas. */
+:root[data-material] .por-anotar-aviso { border-color: transparent; border-radius: var(--radius-panel); box-shadow: var(--altura-apoyado); }
+
+:root[data-material][data-material] .toast .toast-action { background: var(--glass-control); }
+/* Un botón de fila es plano, como los demás. */
+:root[data-material][data-material] .row-action { box-shadow: none; }
+
+/* Las hojas y los menús son opacos: el fondo desenfocado los manchaba. Lo que
+ * vive dentro toma el papel de la hoja como su fondo, así la cabecera y el pie
+ * que no se desplazan no quedan de otro color. */
+:root[data-material] { --hoja: #F6F5F1; }
+:root[data-material][data-theme="dark"] { --hoja: var(--contenido-alto); }
+:root[data-material][data-material] :is(.detail-sheet, .movement-dialog, .avatar-dialog, .nav-drawer, .cmdk-content, .dialog, .sheet, [role="dialog"]:not(.cmdk-overlay), [role="menu"], .popover, .emoji-pop, .profile-create-popover) {
+  --color-surface-canvas: var(--hoja);
+  --borde-scroll: var(--hoja);
+  background-color: var(--hoja);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-material][data-material] :is(.detail-head, .emoji-trigger) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-material][data-material] .emoji-trigger { border-color: transparent; background: var(--glass-control); }
+
+/* La ficha del perfil está apoyada en el cajón, no flota sobre él. */
+:root[data-material][data-material] .nav-drawer-head { box-shadow: var(--altura-apoyado); }
+
+/* La lista del buscador vive dentro de su panel: no proyecta sombra propia. */
+:root[data-material][data-material] .cmdk-list { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* En oscuro, lo que va dentro de una hoja sube con ella. */
+:root[data-material][data-material][data-theme="dark"] :is(.detail-sheet, .movement-dialog, .avatar-dialog, .nav-drawer, .cmdk-content, .dialog, .sheet, [role="dialog"]:not(.cmdk-overlay), .select-list, .perfil-menu, [role="menu"], .popover, .emoji-pop, .profile-create-popover) {
+  --color-surface-paper: var(--contenido-pieza);
+  --color-surface-raised: var(--contenido-pieza);
+  --color-ink-subtle: var(--tinta-sutil-alta);
+}
+
+/* El teléfono: lo que se desplaza termina suave bajo la cabecera y bajo la
+ * barra, sin renglones cortados alrededor de las cápsulas. */
+@media (max-width: 760px) {
+  :root[data-material][data-material] .topbar {
+    background: color-mix(in srgb, var(--color-surface-canvas) 94%, transparent);
+    box-shadow: none;
+  }
+  /* La franja de 76 px es para las pestañas pegadas; sin ellas basta un borde. */
+  :root[data-material] .app-shell:not(:has(.main-content > .compact-subtabs)) .topbar::after {
+    height: var(--space-7);
+    background: linear-gradient(180deg, var(--color-surface-canvas), transparent);
+  }
+  :root[data-material] .app-shell:has(.bottom-nav.touch-nav)::after {
+    content: "";
+    position: fixed;
+    z-index: calc(var(--kit-layer-floating-topbar) - 1);
+    inset: auto 0 0;
+    height: calc(var(--kit-touch-nav-height) + max(var(--space-3), env(safe-area-inset-bottom)) + var(--space-8));
+    pointer-events: none;
+    background: linear-gradient(0deg, var(--color-surface-canvas) 18%, color-mix(in srgb, var(--color-surface-canvas) 78%, transparent) 55%, transparent);
+    transition: opacity 160ms cubic-bezier(.23, 1, .32, 1);
+  }
+  :root[data-material][data-chrome="hidden"] .app-shell::after,
+  :root[data-material][data-keyboard="open"] .app-shell::after { opacity: 0; }
+}
+@media print { .app-shell::after { display: none !important; } }
+/* Sin vidrio no hay desenfoque: la cabecera tapa del todo lo que pasa debajo. */
+@media (max-width: 760px) {
+  :root[data-material][data-transparencia="solido"][data-transparencia="solido"] .topbar { background: var(--color-surface-canvas); }
+}
+@media (max-width: 760px) and (prefers-contrast: more) {
+  :root[data-material][data-material][data-material] .topbar { background: var(--color-surface-canvas); }
+}

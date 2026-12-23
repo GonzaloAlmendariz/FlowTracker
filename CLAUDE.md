@@ -165,7 +165,8 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
 Any UI change follows `docs/guia-diseno.md` (in Spanish): the design and visual-review
 criteria shared with ArtTracker. Its first automated check is
 `src/__tests__/diseno.contract.test.ts`, and `.github/workflows/pruebas.yml` runs the tests
-and the build on every PR.
+and the build on every PR. Shadows come only from the five heights in
+`src/styles/37-alturas.css` (`--altura-*`, 2026-12-23); no view writes its own.
 
 ## Agentic OS — skills
 

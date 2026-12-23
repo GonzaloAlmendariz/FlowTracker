@@ -26,7 +26,7 @@
   background: var(--r-hoja);
 }
 :root:root:root[data-material] .registro.registro { --r-hoja: #F3F2EF; }
-:root:root:root[data-material][data-theme="dark"] .registro.registro { --r-hoja: #171716; --r-pieza: #252524; }
+:root:root:root[data-material][data-theme="dark"] .registro.registro { --r-hoja: var(--contenido-alto); --r-pieza: var(--contenido-pieza); --r-anillo: inset 0 0 0 1px var(--color-line-subtle); }
 
 /* ---- La hoja: cabecera, cuerpo y pie del mismo tono -------------------- */
 :root:root:root .registro.registro > .dialog-header {
@@ -112,7 +112,7 @@
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
 }
 :root:root:root .registro.registro :is(.movement-switch, .behavior-options, .registro-dias) button.selected {
-  background: var(--r-pieza); box-shadow: var(--r-anillo), 0 1px 3px rgb(0 0 0 / .08); color: var(--color-ink-primary);
+  background: var(--r-pieza); box-shadow: var(--altura-levantado); color: var(--color-ink-primary);
 }
 :root:root:root[data-theme="dark"] .registro.registro :is(.movement-switch, .behavior-options, .registro-dias) button.selected { background: color-mix(in srgb, var(--color-ink-primary) 18%, var(--r-hoja)); }
 

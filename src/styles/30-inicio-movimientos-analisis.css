@@ -312,5 +312,5 @@ button.movement-breakdown-row { cursor: pointer; }
 /* Inicio: la misma separación entre todas las tarjetas, y en oscuro las que se
    tocan enteras (gasto, deuda) llevan el mismo borde que las demás. */
 :root:is([data-material], :not([data-material])) .home-summary .home-task-grid.home-task-grid { gap: var(--space-4); margin-top: 0; }
-:root[data-material][data-material][data-theme="dark"] .home-summary :is(.task-block, .debt-band) { border-color: transparent; box-shadow: var(--contenido-anillo), 0 1px 2px rgb(0 0 0 / 0.3); }
+:root[data-material][data-material][data-theme="dark"] .home-summary :is(.task-block, .debt-band) { border-color: transparent; box-shadow: var(--altura-apoyado); }
 :root[data-theme="dark"] .savings-room-fit.is-ok small { color: var(--color-data-income); }
