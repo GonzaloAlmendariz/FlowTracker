@@ -15,6 +15,7 @@ import { AfterExpense } from "./SpendLimits";
 import type { afterExpense, PlannedExpense } from "../data/afterExpense";
 import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { categoriasALaVista, conMoneda, medioAlGuardar, paymentChoices, sugerirNombres, type GastoRepetido, type NombreUsado, type PaymentChoice } from "../state/paymentChoices";
+import { Glifo } from "./Glifo";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -924,7 +925,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
           if (type === "income") { setCategoryChosen(true); setRuleHint(null); setCategoryId(name.categoryId); clearError("category"); }
           else pickQuickCategory(name.categoryId);
         }}>
-          {name.category!.emoji && <span className="registro-opcion-emoji" aria-hidden="true">{name.category!.emoji}</span>}
+          {name.category!.emoji && <span className="registro-opcion-emoji" aria-hidden="true"><Glifo emoji={name.category!.emoji} /></span>}
           <span>{name.label}</span>
           <small>{name.category!.name}</small>
         </button>
@@ -936,7 +937,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
      y en los ingresos. */
   const disco = (category: DisplayCategory) => {
     const Icon = category.icon;
-    return <span className="category-icon" aria-hidden="true" style={{ "--tono": category.color } as React.CSSProperties}>{category.emoji ? category.emoji : <Icon />}</span>;
+    return <span className="category-icon" aria-hidden="true" style={{ "--tono": category.color } as React.CSSProperties}><Glifo emoji={category.emoji} fallback={<Icon />} /></span>;
   };
   /* Con tarjeta, en cuántas cuotas: un campo en el formulario entero y una fila
      más de la tarjeta de abajo en el corto. */
@@ -1089,7 +1090,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                       pickQuickCategory(gasto.categoryId);
                       clearError("amount");
                     }}>
-                      {gasto.emoji && <span className="registro-opcion-emoji" aria-hidden="true">{gasto.emoji}</span>}
+                      {gasto.emoji && <span className="registro-opcion-emoji" aria-hidden="true"><Glifo emoji={gasto.emoji} /></span>}
                       <span>{gasto.label}</span>
                       <small>{formatMoney(gasto.amountMinor, "PEN")}</small>
                     </button>
@@ -1167,7 +1168,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                         aria-label={`${group.name}, ${count} ${count === 1 ? "categoría" : "categorías"}`}
                         aria-checked={selected}
                       >
-                        <span className="category-group-icon" aria-hidden="true">{group.emoji ?? "•"}</span>
+                        <span className="category-group-icon" aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
                         <span className="category-group-copy"><strong>{group.name}</strong><small>{count} {count === 1 ? "categoría" : "categorías"}</small></span>
                       </button>
                     );
@@ -1246,7 +1247,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                       aria-invalid={index === 0 && errors.funding ? true : undefined}
                       aria-describedby={errors.funding ? `${titleId}-funding-error` : undefined}
                       onClick={() => choosePayment(choice)}
-                    >{choice.emoji && <span className="registro-opcion-emoji" aria-hidden="true">{choice.emoji}</span>}<span>{nombre}</span>{detalle && <small>{detalle}</small>}</button>
+                    >{choice.emoji && <span className="registro-opcion-emoji" aria-hidden="true"><Glifo emoji={choice.emoji} /></span>}<span>{nombre}</span>{detalle && <small>{detalle}</small>}</button>
                   );
                 })}
                 {choicesALaVista.length < choices.length && (

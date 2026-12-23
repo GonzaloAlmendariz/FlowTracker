@@ -454,7 +454,7 @@ await groupEditName.fill("");
 await guardarHoja();
 await recordInvalidFocus("group-edit-validation", groupEditName, "Escribe un nombre para el grupo");
 await cerrarHoja();
-await page.locator(".category-board-chips .house-chip.is-pick").first().click();
+await page.locator(".category-board-chips .category-fila").first().click();
 const categoryEditName = page.getByRole("dialog").last().getByPlaceholder("Ej. Comer fuera");
 await categoryEditName.fill("");
 await guardarHoja();

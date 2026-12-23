@@ -192,19 +192,19 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const seeElsewhere = elsewhere > 0 ? (visible.length ? `Ver ${elsewhere} más en todo el historial` : `Ver ${elsewhere} en todo el historial`) : "";
   const categoryOptions = useMemo(() => [
     { value: "all", label: "Todas las categorías" },
-    ...categories.filter((c) => (tab === "ingresos" ? c.isIncome : tab === "gastos" ? !c.isIncome : true)).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name }))
+    ...categories.filter((c) => (tab === "ingresos" ? c.isIncome : tab === "gastos" ? !c.isIncome : true)).map((c) => ({ value: c.id, label: c.name, emoji: c.emoji }))
   ], [categories, tab]);
   /* Por GRUPO (maqueta v2): el mismo mapa que Plan. Cada grupo ofrece «todo el
      grupo» y luego sus categorías; las fuentes de ingreso van aparte. */
   const categorySelectGroups = useMemo(() => {
     if (!categoryGroups.length) return undefined;
-    const label = (c: { emoji?: string; name: string }) => c.emoji ? `${c.emoji} ${c.name}` : c.name;
+    const option = (c: { id: string; emoji?: string; name: string }) => ({ value: c.id, label: c.name, emoji: c.emoji });
     // Casa al final, como en Plan y Categorías.
     const ordered = [...categoryGroups].sort((a, b) => Number(a.id === "pg-casa") - Number(b.id === "pg-casa"));
     const expenses = tab === "ingresos" ? [] : ordered.map((group) => ({
-      label: label(group),
+      label: group.name,
       options: [{ value: `g:${group.id}`, label: `Todo ${group.name}` },
-        ...categories.filter((c) => !c.isIncome && c.groupId === group.id).map((c) => ({ value: c.id, label: label(c) }))]
+        ...categories.filter((c) => !c.isIncome && c.groupId === group.id).map(option)]
     })).filter((group) => group.options.length > 1);
     const known = new Set(categoryGroups.map((group) => group.id));
     const loose = tab === "ingresos" ? [] : categories.filter((c) => !c.isIncome && (!c.groupId || !known.has(c.groupId)));
@@ -212,9 +212,9 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     return [
       { label: "Todo", options: [{ value: "all", label: "Todas las categorías" }] },
       ...expenses,
-      ...(offersHouse && !categories.some((c) => c.id === HOUSE_SPEND_CATEGORY_ID) ? [{ label: "Casa", options: [{ value: HOUSE_SPEND_CATEGORY_ID, label: "🏠 Para la casa" }] }] : []),
-      ...(loose.length ? [{ label: "Sin grupo", options: loose.map((c) => ({ value: c.id, label: label(c) })) }] : []),
-      ...(sources.length ? [{ label: "Ingresos", options: sources.map((c) => ({ value: c.id, label: label(c) })) }] : [])
+      ...(offersHouse && !categories.some((c) => c.id === HOUSE_SPEND_CATEGORY_ID) ? [{ label: "Casa", options: [{ value: HOUSE_SPEND_CATEGORY_ID, label: "Para la casa", emoji: "🏠" }] }] : []),
+      ...(loose.length ? [{ label: "Sin grupo", options: loose.map(option) }] : []),
+      ...(sources.length ? [{ label: "Ingresos", options: sources.map(option) }] : [])
     ];
   }, [categories, categoryGroups, tab, offersHouse]);
   /* Lo elegido que ya no se ve (otro filtro, otro alcance) deja de estar
@@ -281,7 +281,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     setMergeNote(names.size === 1 ? `${[...names][0]} ×${mergePicked.length}` : "");
     setMergeOpen(true);
   };
-  const expenseCategoryOptions = useMemo(() => categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name })), [categories]);
+  const expenseCategoryOptions = useMemo(() => categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.name, emoji: c.emoji })), [categories]);
   /* Lo elegido también dice cuánto suma: es lo que se quiere saber antes de juntarlo o borrarlo. */
   const picked = movementTotals(shown.filter((tx) => selected.has(tx.id)));
   const pickedSums = [picked.spent.length ? `gastos ${amountsLabel(picked.spent)}` : "", picked.earned.length ? `ingresos ${amountsLabel(picked.earned)}` : ""].filter(Boolean).join(" · ");

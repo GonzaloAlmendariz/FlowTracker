@@ -30,7 +30,7 @@ export const feesCategoryId = (doc: ProfileDocument): string => {
 };
 export const categoryOptions = (doc: ProfileDocument) => doc.categories
   .filter((category) => category.deletedAt == null && !category.archived)
-  .map((category) => ({ value: category.id, label: `${category.emoji ? `${category.emoji} ` : ""}${category.name}` }));
+  .map((category) => ({ value: category.id, label: category.name, emoji: category.emoji }));
 
 const asText = (minor: number | undefined, currency: string) => {
   if (minor == null) return "";

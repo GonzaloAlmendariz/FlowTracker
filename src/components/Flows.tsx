@@ -1,5 +1,5 @@
 import { DetailSheet } from "./TaskPrimitives";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { TransactionList } from "./TransactionList";
 import { ExpenseBudgetPlanner, ExpenseCategories, FlowTaxonomyWorkspace } from "./Planner";
@@ -17,6 +17,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { RecurrencesView } from "./Recurrences";
 import { namesOfCounted } from "../data/format";
+import { Glifo } from "./Glifo";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
 
@@ -82,7 +83,7 @@ export function IncomeView({ tab, doc, monthKey, transactions, categories, onAdd
                 <span className="card-ledger-title">Por fuente · este mes</span>
                 {sourceRows.map((r) => (
                   <div className="source-row" key={r.id}>
-                    <span className="source-emoji" aria-hidden="true">{r.source?.emoji ?? "💰"}</span>
+                    <span className="source-emoji" aria-hidden="true"><Glifo emoji={r.source?.emoji} fallback="💰" /></span>
                     <strong>{r.source?.name ?? "Fuente"}</strong>
                     <span className="source-bar"><span style={{ width: `${incomeTotal ? Math.round((r.amt / incomeTotal) * 100) : 0}%` }} /></span>
                     <strong>{formatMoney(r.amt, "PEN")}</strong>
@@ -118,7 +119,7 @@ function SourceEditor({ doc }: { doc: ProfileDocument }) {
       <section className="house-card category-board-group">
         <div className="category-board-top">
           <div className="category-board-head is-static">
-            <span className="house-glyph" aria-hidden="true">💼</span>
+            <span className="house-glyph" style={{ "--tono": "var(--color-data-income)" } as CSSProperties} aria-hidden="true"><Glifo emoji="💼" /></span>
             <span className="category-board-name"><b>Fuentes de ingreso</b><small>{`${sources.length} ${sources.length === 1 ? "fuente" : "fuentes"}`}</small></span>
           </div>
           <button id="new-income-source" type="button" className="category-board-add" onClick={() => setSheet({})} aria-haspopup="dialog" aria-label="Nueva fuente de ingreso"><IconAdd size={16} aria-hidden="true" /></button>
@@ -127,8 +128,10 @@ function SourceEditor({ doc }: { doc: ProfileDocument }) {
           {ordered.map((source) => {
             const parent = source.parentId ? sources.find((candidate) => candidate.id === source.parentId) : undefined;
             return (
-              <button key={source.id} type="button" className={`house-chip is-pick source-chip${parent ? " is-child" : ""}`} onClick={() => setSheet({ id: source.id })} aria-haspopup="dialog" aria-label={`Editar ${source.name}`}>
-                {source.emoji ? `${source.emoji} ` : ""}{parent && <small>{parent.name} › </small>}{source.name}
+              <button key={source.id} type="button" className="category-fila" style={{ "--tono": "var(--color-data-income)" } as CSSProperties} onClick={() => setSheet({ id: source.id })} aria-haspopup="dialog" aria-label={`Editar ${source.name}`}>
+                <span className="ficha" aria-hidden="true"><Glifo emoji={source.emoji} fallback="💼" /></span>
+                <span className="category-chip-name">{source.name}</span>
+                {parent && <small className="category-chip-limit">{parent.name}</small>}
               </button>
             );
           })}

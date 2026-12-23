@@ -33,9 +33,12 @@ import { TrendRangeControl } from "./TrendRangeControl";
 import { AnalysisExactTable, AnalysisFixedCommitments } from "./AnalysisPrimitives";
 import { DetailSheet } from "./TaskPrimitives";
 import { accountColors } from "./CashNow";
+import { categoryColor, categoryShades } from "../visual-kit/categoryVisual";
 import { CategoryExpenses, CategoryLimitForm } from "./SpendLimits";
 import { CategoryInsightBlocks } from "./CategoryInsight";
 import { IconOpen } from "../visual-kit/icons";
+import { Glifo } from "./Glifo";
+import { Medidor } from "./Medidor";
 
 const chart = <K extends string>(name: K) => lazy(() => import("../visual-kit/charts").then((m) => ({ default: (m as unknown as Record<K, React.ComponentType<any>>)[name] })));
 const AreaChart = chart("AreaChart");
@@ -93,9 +96,9 @@ function MeterRows({ label, rows }: { label: string; rows: { id: string; name: s
     <ul className="meter-rows" aria-label={label}>
       {rows.map((row) => (
         <li key={row.id} style={{ "--tono": row.color } as CSSProperties}>
-          <span className="meter-row-name">{row.emoji && <span aria-hidden="true">{row.emoji}</span>}{row.name}</span>
+          <span className="meter-row-name">{row.emoji && <span aria-hidden="true"><Glifo emoji={row.emoji} /></span>}{row.name}</span>
           <span className="meter-row-value"><b>{row.value}</b> {row.of}</span>
-          <span className="top-spending-bar" aria-hidden="true"><i className={row.over ? "is-over" : undefined} style={{ width: `${Math.max(0, Math.min(100, row.percent))}%` }} /></span>
+          <Medidor className="meter-row-bar" spent={row.percent} total={100} color={row.color} />
           {row.note && <small className={row.over ? "is-over" : undefined}>{row.note}</small>}
         </li>
       ))}
@@ -448,9 +451,7 @@ function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; on
   const category = new Map(ctx.doc.categories.map((c) => [c.id, c]));
   const named = new Map(ctx.categories.map((c) => [c.id, c]));
   const nameOf = (id: string) => named.get(id)?.name ?? "Sin categoría";
-  /* El gris se confunde con «lo que resta»: una categoría sin color toma uno libre. */
-  const firstRole = rows.map((row) => category.get(row.id)?.colorRole).find((role) => role && role !== "other") ?? "leisure";
-  const colors = accountColors(rows.map((row) => { const role = category.get(row.id)?.colorRole; return { id: row.id, colorRole: !role || role === "other" ? firstRole : role }; }));
+  const colors = categoryShades(rows.map((row) => ({ emoji: category.get(row.id)?.emoji, colorRole: category.get(row.id)?.colorRole, id: row.id })));
   const total = rows.reduce((sum, row) => sum + row.amountMinor, 0);
   const share = (minor: number) => (total > 0 ? (minor / total) * 100 : 0);
   const top = rows[0];
@@ -471,7 +472,7 @@ function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; on
             {rows.map((row) => {
               const inside = <>
                 <i style={{ background: colors.get(row.id) }} aria-hidden="true" />
-                <span>{category.get(row.id)?.emoji ? `${category.get(row.id)!.emoji} ` : ""}{nameOf(row.id)}</span>
+                <span><Glifo emoji={category.get(row.id)?.emoji} antes />{nameOf(row.id)}</span>
                 <b>{m(row.amountMinor)}</b>
                 <small>{pct(share(row.amountMinor))}</small>
               </>;
@@ -969,7 +970,6 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
   const groups = budgetPulseByGroup(ctx.doc, ctx.monthKey, ctx.base);
   const groupName = new Map(ctx.doc.categoryGroups.map((g) => [g.id, g.name]));
   const groupOf = new Map(ctx.doc.categoryGroups.map((g) => [g.id, g]));
-  const groupColors = accountColors(groups.map((g) => ({ id: g.id, colorRole: groupOf.get(g.id)?.colorRole ?? "other" })));
   /* Un grupo puede ir bien con una categoría pasada: se dicen las dos cosas. */
   const overCategories = categoryReading(ctx.doc, ctx.monthKey, "expense", ctx.base, ctx.today).rows
     .filter((row) => row.budgetMinor && row.amountMinor > row.budgetMinor).map((row) => ctx.categories.find((c) => c.id === row.id)?.name ?? "Una categoría");
@@ -986,7 +986,7 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
         {groups.length > 0 && (
           <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "superó su presupuesto" : "superaron su presupuesto"}.` : overCategories.length ? `Todos los grupos están dentro de su presupuesto. Límite superado en ${overCategories.join(", ")}.` : "Todos los grupos están dentro de su presupuesto."}>
             <MeterRows label="Gasto y presupuesto por grupo" rows={groups.map((g) => ({
-              id: g.id, name: groupName.get(g.id) ?? "Grupo", emoji: groupOf.get(g.id)?.emoji, color: groupColors.get(g.id) ?? "var(--color-data-other)",
+              id: g.id, name: groupName.get(g.id) ?? "Grupo", emoji: groupOf.get(g.id)?.emoji, color: categoryColor(groupOf.get(g.id) ?? {}),
               value: m(g.usedMinor), of: `de ${m(g.budgetMinor)}`, percent: g.budgetMinor > 0 ? (g.usedMinor / g.budgetMinor) * 100 : 0, over: g.over,
               note: g.over ? `Exceso: ${m(g.usedMinor - g.budgetMinor)}` : `Saldo: ${m(g.budgetMinor - g.usedMinor)}`
             }))} />
@@ -1049,7 +1049,7 @@ export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
                 const short = p.requiredMonthlyMinor - p.recentAverageMinor;
                 return {
                   id: p.goalId, name: goal?.name ?? "Meta", emoji: goal?.emoji, color: goalColors.get(p.goalId) ?? "var(--color-data-income)",
-                  value: m(p.recentAverageMinor), of: `de ${m(p.requiredMonthlyMinor)}`, percent: p.requiredMonthlyMinor > 0 ? (p.recentAverageMinor / p.requiredMonthlyMinor) * 100 : 100,
+                  value: m(p.recentAverageMinor), of: `de ${m(p.requiredMonthlyMinor)}`, percent: p.requiredMonthlyMinor > 0 ? Math.min(100, (p.recentAverageMinor / p.requiredMonthlyMinor) * 100) : 100,
                   over: short > 0, note: short > 0 ? `Faltan ${m(short)} al mes` : "Al día"
                 };
               })} />}

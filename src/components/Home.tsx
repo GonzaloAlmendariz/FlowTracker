@@ -10,7 +10,7 @@
  * Todo lo que hay aquí se toca: el bloque del ciclo y cada categoría abren su
  * detalle; un pago lleva a su sección; la deuda, a Deudas. */
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { categoryReading, debtReading, juntarMonedasDeTarjeta, upcomingPayments, type CategoryReading, type ReadingScope, type UpcomingPayment } from "../data/readings";
 import { ScopeChips, paymentBadge, scopeOptions } from "./HomeSummary";
 import { factOr, formatMoney } from "../data/money";
@@ -26,8 +26,11 @@ import type { MovementsFilter } from "./Movements";
 import { HOUSE_SPEND_CATEGORY_ID, householdAsSpending } from "../data/houseSpending";
 import { Block, CategoryRow, DebtBands, DetailSheet, PaymentRow, type FigureReference } from "./TaskPrimitives";
 import { IconOpen } from "../visual-kit/icons";
-import { colorVar } from "../visual-kit/categoryVisual";
+import { categoryColor } from "../visual-kit/categoryVisual";
 import { HOUSE_GROUP_ID, UNGROUPED_ID, groupAmount, groupPlan } from "../data/groupPlan";
+import { Glifo } from "./Glifo";
+import { Medidor } from "./Medidor";
+import { Vacio } from "./Vacio";
 
 export type HomeLens = "gasto" | "ingreso";
 
@@ -140,8 +143,8 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   const nameOf = (id: string) => byId.get(id)?.name ?? storedById.get(id)?.name ?? (kind === "income" ? "Sin fuente" : "Sin categoría");
   const glyphOf = (id: string) => {
     const category = byId.get(id);
-    if (category?.emoji) return category.emoji;
-    if (!category && storedById.get(id)?.emoji) return storedById.get(id)!.emoji;
+    if (category?.emoji) return <Glifo emoji={category.emoji} />;
+    if (!category && storedById.get(id)?.emoji) return <Glifo emoji={storedById.get(id)!.emoji} />;
     const Icon = category?.icon;
     return Icon ? <Icon size={16} style={{ color: category?.color }} /> : "•";
   };
@@ -184,24 +187,23 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   }).filter((group) => group.rows.length > 0 || group.assignedMinor > 0);
   const assignedTotal = [...assignedById.values()].reduce((total, value) => total + value, 0);
   const openGroupRow = groupRows.find((group) => group.id === openGroup);
-  const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
   const groupScale = Math.max(1, ...groupRows.map((group) => group.spentMinor));
   const groupList = (
     <ul className="house-list plan-groups home-groups">
       {groupRows.map((group) => {
-        const color = group.id === HOUSE_GROUP_ID && !shared ? HOUSE_SPEND_COLOR : colorVar(group.colorRole as never);
+        const color = group.id === HOUSE_GROUP_ID && !shared ? HOUSE_SPEND_COLOR : categoryColor(group);
         const over = group.assignedMinor > 0 && group.spentMinor > group.assignedMinor;
         const names = group.rows.slice(0, 3).map((row) => nameOf(row.id)).join(" · ");
         return (
           <li key={group.id}>
             <button type="button" className="plan-group-row" onClick={() => setOpenGroup(group.id)} aria-haspopup="dialog">
-              <span className="house-glyph" style={{ background: `color-mix(in srgb, ${color} 20%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
+              <span className="house-glyph" style={{ "--tono": color } as CSSProperties} aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
               <span className="plan-group-name"><b>{group.name}</b><small>{names || "Sin gastos aún"}</small></span>
               <span className="plan-group-figure">
                 <strong className={over ? "is-over" : undefined}>{group.spentMinor < 0 ? "−" : ""}{formatMoney(Math.abs(group.spentMinor), BASE)}</strong>
                 <small>{group.assignedMinor > 0 ? `de ${Math.round(group.assignedMinor / 100).toLocaleString("es-PE")}` : group.id === HOUSE_GROUP_ID ? "tu parte" : "sin asignar"}</small>
               </span>
-              <span className="house-bar plan-group-bar" aria-hidden="true"><i style={{ width: `${group.assignedMinor > 0 ? pct(group.spentMinor, group.assignedMinor) : pct(group.spentMinor, groupScale)}%`, background: over ? "var(--color-data-outflow)" : color }} /></span>
+              <Medidor className="plan-group-bar" spent={group.spentMinor} total={group.assignedMinor > 0 ? group.assignedMinor : groupScale} color={color} />
               <span className="plan-group-chev" aria-hidden="true">›</span>
             </button>
           </li>
@@ -213,7 +215,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   const categoryList = (rows = activeRows) => (
     <ul className="task-row-list">
       {rows.map((row) => (
-        <CategoryRow key={row.id} row={row} name={nameOf(row.id)} glyph={glyphOf(row.id)} currency={BASE} scaleMinor={scale}
+        <CategoryRow key={row.id} row={row} name={nameOf(row.id)} glyph={glyphOf(row.id)} color={byId.get(row.id)?.color} currency={BASE} scaleMinor={scale}
           comparable={reading.comparable} previousLabel={previousLabel} kind={kind} onOpen={() => { setOpenGroup(null); setOpenCategory(row.id); }} />
       ))}
     </ul>
@@ -250,10 +252,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
             </PanelHeading>
             <div className="panel-body">
               {activeRows.length || groupRows.length ? (kind === "income" ? categoryList() : groupList) : (
-                <div className="home-task-empty">
-                  <p>{kind === "income" ? "Sin ingresos en este ciclo." : "Sin gastos en este ciclo."}</p>
-                  <button type="button" className="button-secondary" onClick={() => onAdd(kind)}>{kind === "income" ? "Registrar un ingreso" : "Registrar un gasto"}</button>
-                </div>
+                <Vacio dibujo="barras" title={kind === "income" ? "Sin ingresos en este ciclo" : "Sin gastos en este ciclo"} secondary actionLabel={kind === "income" ? "Registrar un ingreso" : "Registrar un gasto"} onAction={() => onAdd(kind)} />
               )}
             </div>
           </DomainPanel>

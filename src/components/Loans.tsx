@@ -25,6 +25,8 @@ import { Opcion } from "./HojaTarjeta";
 import { DetailSheet, ProgressRow } from "./TaskPrimitives";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { monthLabelShort, withDate } from "../data/format";
+import { Glifo } from "./Glifo";
+import { EstadoTag } from "./EstadoTag";
 
 /* La opción de «no entró a ninguna cuenta»: un préstamo antiguo cuyo dinero ya
    está en tus saldos, o uno que pagó algo directamente (un auto, una casa). */
@@ -55,7 +57,7 @@ const loanPayments = (doc: ProfileDocument, loanId: string) => doc.movements
   .sort((x, y) => compareISO(y.date, x.date));
 
 const overdueLabel = (late: OverdueInstallments): string =>
-  late.installments > 1 ? `${late.installments} cuotas vencidas desde el ${withDate(dateLabel, late.dueOn)}` : `cuota vencida el ${withDate(dateLabel, late.dueOn)}`;
+  late.installments > 1 ? `${late.installments} cuotas desde el ${withDate(dateLabel, late.dueOn)}` : `desde el ${withDate(dateLabel, late.dueOn)}`;
 
 type LoanOf = NonNullable<ProfileDocument["loans"]>[number];
 type LoanReadingOf = NonNullable<ReturnType<typeof loanReading>>;
@@ -104,7 +106,7 @@ export function LoansView({ doc, onNotify }: { doc: ProfileDocument; onNotify?: 
         <DomainPanel>
           <PanelHeading title="Tus préstamos" />
           <div className="panel-body">
-            <PanelEmpty title="Aún no hay préstamos" detail="Registra un préstamo vehicular, hipotecario o personal para que tu patrimonio neto lo descuente." actionLabel="Registrar préstamo" onAction={() => setAdding(true)} />
+            <PanelEmpty dibujo="barras" title="Sin préstamos" detail="Vehicular, hipotecario o personal: saldo, cuotas y fechas de pago." actionLabel="Nuevo préstamo" onAction={() => setAdding(true)} />
           </div>
         </DomainPanel>
         <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm doc={doc} onDone={() => setAdding(false)} /></DetailSheet>
@@ -143,7 +145,7 @@ export function LoansView({ doc, onNotify }: { doc: ProfileDocument; onNotify?: 
           <ul className="task-row-list loan-list">
             {readings.map(({ loan, reading }) => (
               <ProgressRow key={loan.id}
-                glyph={loan.emoji ?? <IconDebt size={16} />}
+                glyph={<Glifo emoji={loan.emoji} fallback={<IconDebt size={16} />} />}
                 name={loan.name}
                 detail={loan.lenderName}
                 amount={formatMoney(reading.balanceMinor, loan.currency)}
@@ -152,7 +154,7 @@ export function LoansView({ doc, onNotify }: { doc: ProfileDocument; onNotify?: 
                 selected={shown?.loan.id === loan.id}
                 meta={loan.agreement ? agreementMeta(doc, loan, reading, today)
                   : reading.balanceMinor <= 0 ? ["pagado"]
-                  : reading.overdue ? [<span className="loan-warning">{overdueLabel(reading.overdue)}</span>]
+                  : reading.overdue ? [<><EstadoTag estado="vencido" /> {overdueLabel(reading.overdue)}</>]
                   : reading.nextDueDate ? [`${formatMoney(nextPay(reading), loan.currency)} el ${withDate(dateLabel, reading.nextDueDate)}`] : []}
                 onOpen={() => select(loan.id)} />
             ))}
@@ -199,7 +201,7 @@ export function LoansView({ doc, onNotify }: { doc: ProfileDocument; onNotify?: 
 function LoanHead({ loan }: { loan: LoanOf }) {
   return (
     <header className="prestamo-cabeza">
-      <span className="task-row-glyph" aria-hidden="true">{loan.emoji ?? <IconDebt size={16} />}</span>
+      <span className="task-row-glyph" aria-hidden="true"><Glifo emoji={loan.emoji} fallback={<IconDebt size={16} />} /></span>
       <div><h2>{loan.name}</h2>{loan.lenderName && <span>{loan.lenderName}</span>}</div>
     </header>
   );
@@ -212,7 +214,7 @@ function agreementMeta(doc: ProfileDocument, loan: LoanOf, reading: LoanReadingO
   const late = reading.overdue;
   return [
     ...(state.stage.form === "roto" ? [<span className="loan-warning">acuerdo incumplido</span>]
-      : late ? [<span className="loan-warning">{late.installments > 1 ? `${late.installments} pagos vencidos` : "vencido"} desde el {withDate(dateLabel, late.dueOn)}</span>]
+      : late ? [<><EstadoTag estado="vencido" /> {late.installments > 1 ? `${late.installments} pagos ` : ""}desde el {withDate(dateLabel, late.dueOn)}</>]
       : reading.nextDueDate ? [`${formatMoney(reading.nextDueMinor ?? 0, loan.currency)} el ${withDate(dateLabel, reading.nextDueDate)}`] : []),
     ...(state.stage.form === "cuotas" ? [`${reading.monthsRemaining} ${reading.monthsRemaining === 1 ? "pago pendiente" : "pagos pendientes"}`] : [])
   ];

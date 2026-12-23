@@ -7,6 +7,7 @@ import { IconBack, IconContinue, IconInflow, IconOutflow } from "../visual-kit/i
 import { AnimatedNumber } from "./Motion";
 import { MonthSelector } from "./MonthSelector";
 import { NO_FIGURE } from "../data/money";
+import { Vacio, type DibujoVacio } from "./Vacio";
 
 export interface PageIntroProps {
   eyebrow: string;
@@ -123,21 +124,16 @@ export function PanelHeading({ eyebrow, title, children, className = "" }: { eye
  *  `action` es opcional a propósito: un vacío que NO se puede llenar —«una casa no
  *  tiene tarjetas propias», «sin cuotas pendientes»— explica y no ofrece nada,
  *  porque un botón ahí sería una promesa falsa. */
-export function PanelEmpty({ title, detail, actionLabel, onAction }: {
+export function PanelEmpty({ title, detail, actionLabel, onAction, actionId, dibujo }: {
   title: ReactNode;
-  detail: ReactNode;
+  detail?: ReactNode;
   actionLabel?: string;
   onAction?: () => void;
+  /** Con la lista vacía el botón de la cabecera no se pinta: este lleva su id. */
+  actionId?: string;
+  dibujo?: DibujoVacio;
 }) {
-  return (
-    <div className="panel-empty">
-      <strong>{title}</strong>
-      <span>{detail}</span>
-      {actionLabel && onAction && (
-        <button type="button" className="button-primary panel-empty-action" onClick={onAction}>{actionLabel}</button>
-      )}
-    </div>
-  );
+  return <Vacio className="panel-empty" dibujo={dibujo} title={title} detail={detail} actionLabel={actionLabel} onAction={onAction} actionId={actionId} />;
 }
 
 type SemanticIcon = ComponentType<{ className?: string; size?: number; "aria-hidden"?: boolean }>;

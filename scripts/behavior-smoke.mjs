@@ -516,7 +516,7 @@ try {
   fuentes.distintos = new Set(fuentes.filas.map((f) => f.dice)).size;
   // Un cambio de hash no cierra el diálogo que dejó abierto la prueba anterior.
   await page.reload({ waitUntil: "networkidle" });
-  await page.locator(".category-board-chips .house-chip").filter({ hasText: /(^|\s)Mascota/ }).first().click();
+  await page.locator(".category-board-chips .category-fila").filter({ hasText: /(^|\s)Mascota/ }).first().click();
   const hojaMascota = page.getByRole("dialog", { name: "Mascota" });
   const mascota = await hojaMascota.locator(".category-usage").textContent({ timeout: 4_000 }).then((t) => t?.trim(), () => undefined);
   await page.keyboard.press("Escape");

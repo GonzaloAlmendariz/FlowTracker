@@ -15,6 +15,7 @@ import { DateField } from "./DateField";
 import { FlowSearch } from "./FlowSearch";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Select } from "./Select";
+import { Glifo } from "./Glifo";
 
 const currencyOf = (m: ExpenseMovement, card: CreditCard) => m.cardCurrency ?? card.currency;
 const labelOf = (doc: ProfileDocument, m: ExpenseMovement) => m.note?.trim() || doc.categories.find((category) => category.id === m.categoryId)?.name || "Compra";
@@ -58,7 +59,7 @@ function PurchaseFace({ doc, card, purchase }: { doc: ProfileDocument; card: Cre
   const currency = currencyOf(purchase, card);
   return (
     <>
-      <span className="compra-icono" style={{ "--compra": category?.color } as CSSProperties} aria-hidden="true">{category?.emoji ?? (Icon ? <Icon /> : null)}</span>
+      <span className="compra-icono" style={{ "--compra": category?.color } as CSSProperties} aria-hidden="true"><Glifo emoji={category?.emoji} fallback={(Icon ? <Icon /> : null)} /></span>
       <span className="compra-nombre">
         <strong>{labelOf(doc, purchase)}</strong>
         <small>{dayMonthMaybeYear(purchase.date, todayISO())}{count > 1 ? `, en ${count} cuotas` : ""}{refunded > 0 ? `, ${formatMoney(refunded, currency)} devueltos` : ""}</small>

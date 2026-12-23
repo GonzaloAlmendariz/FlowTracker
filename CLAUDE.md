@@ -150,6 +150,11 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     tarjetas nunca salen vacías. La proyección suma gastado + fijos pendientes + variable al ritmo propio
     y de los ciclos cerrados, sin las compras atípicas; la de cada categoría usa la misma cuenta.
     «Ahorro del ciclo» no es la «Capacidad de ahorro» de Inicio: esa es otra cifra.
+  - **Elementos visuales (2026-12-23)**: cada categoría tiene un solo color en toda la app
+    (`categoryColor`, y `categoryShades` cuando dos comparten barra), y su dibujo de dos tonos sale del
+    emoji guardado (`Glifo`, `src/visual-kit/categoryGlyphs.ts`; un emoji que no es de fábrica se muestra tal
+    cual). Piezas únicas: `Medidor` (lo lleno es lo gastado), `EstadoTag`, `Vacio` y `CardFace`, con estilos en
+    `src/styles/37-elementos-visuales.css`. Ninguna lista ni gráfico por categoría va sin su ícono.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
     asks for confirmation, by recording the expense or «Omitir esta fecha» (`skippedDates`), and

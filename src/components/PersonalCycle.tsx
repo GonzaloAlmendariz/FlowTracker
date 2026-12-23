@@ -10,7 +10,7 @@
  * con tarjeta sale del sueldo que la paga, no del dinero de hoy.
  * «Simular un gasto» responde con números, sin juicio. Los atajos son sus propios
  * gastos frecuentes. */
-import { colorVar } from "../visual-kit/categoryVisual";
+import { categoryColor } from "../visual-kit/categoryVisual";
 import { RollingMoney } from "./RollingMoney";
 import { useCallback, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { FIGURES } from "../data/figures";
@@ -27,6 +27,7 @@ import { DateField } from "./DateField";
 import { PaymentCapacityPanel, stageName } from "./PaymentCapacity";
 import { Select } from "./Select";
 import { publishAviso } from "../account/session";
+import { Glifo } from "./Glifo";
 
 const GLYPH: Record<CycleMarkKind, string> = { income: "💼", house: "🏡", card: "💳", fixed: "🧾" };
 const COLOR: Record<CycleMarkKind | "free", string> = {
@@ -658,13 +659,13 @@ function SimulateSpend({ view, doc, groups, cuotas }: { view: PersonalCycleView;
             {planned.map((candidate) => (
               <button key={candidate.id} type="button" role="radio" aria-checked={candidate.id === groupId}
                 className={`house-chip is-pick ${candidate.id === groupId ? "is-on" : ""}`.trim()}
-                onClick={() => setGroupId(candidate.id === groupId ? "" : candidate.id)}>{candidate.emoji ? `${candidate.emoji} ` : ""}{candidate.name}</button>
+                onClick={() => setGroupId(candidate.id === groupId ? "" : candidate.id)}><Glifo emoji={candidate.emoji} antes />{candidate.name}</button>
             ))}
           </div>
           {group && (() => {
             const groupLeft = group.amountMinor - group.spentMinor - amount;
             const scale = Math.max(group.amountMinor, group.spentMinor + amount);
-            const color = colorVar(group.colorRole as never);
+            const color = categoryColor(group);
             return (
               <div className={`personal-answer ${amount === 0 ? "" : groupLeft >= 0 ? "is-ok" : "is-over"}`.trim()} aria-live="polite">
                 <span className="house-bar" aria-hidden="true">

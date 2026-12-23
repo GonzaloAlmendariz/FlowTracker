@@ -13,6 +13,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, LabelList
 } from "recharts";
 import { sharePercentLabel } from "../data/format";
+import { Glifo } from "./Glifo";
 
 /* Miles del eje, a mano. El compacto de `es-PE` mezcla mayúscula y minúscula
    según la cifra —«1 K», «4 K» pero «10 k», «30 k»— y dos gráficos vecinos
@@ -1075,7 +1076,7 @@ export function TopPurchasesChart({ items, threshold, unit = "S/", texts }: { it
               <i style={{ width: `${(item.amount / top) * 100}%`, background: "var(--color-data-outflow)" }} />
               {mark != null && <b className="concentration-mark" style={{ left: `${mark}%` }} title="9 de cada 10 compras cuestan esto o menos" />}
             </span>
-            <span className="concentration-amount">{item.emoji ? `${item.emoji} ` : ""}{item.category} · {item.dateLabel}</span>
+            <span className="concentration-amount"><Glifo emoji={item.emoji} antes />{item.category} · {item.dateLabel}</span>
           </li>
         ))}
       </ol>

@@ -11,11 +11,12 @@ import { dateLong, dayMonthLabel, monthLabelShort } from "../data/format";
 import { formatMoney } from "../data/money";
 import { displayTransactions, type DisplayTx } from "../state/display";
 import { IconOpen } from "../visual-kit/icons";
-import { accountColors } from "./CashNow";
+import { categoryShades } from "../visual-kit/categoryVisual";
 import { countNote, signed } from "./CategoryInsight";
 import { Cifra } from "./Cifra";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { CategorySheet, monthName, periodoDe, useWidth, type ReadingContext } from "./Readings";
+import { Vacio } from "./Vacio";
 
 const FIXED = "fixed";
 const REST = "rest";
@@ -458,19 +459,19 @@ export function AnalysisSummaryView({ ctx, onEdit, onNotify }: { ctx: ReadingCon
   const names = useMemo(() => new Map(ctx.categories.map((category) => [category.id, category.name])), [ctx.categories]);
   const colors = useMemo(() => {
     const ids = [...new Set([...data.series.map((row) => row.id), ...(data.change?.rows ?? []).map((row) => row.id), ...data.unusual.map((row) => row.categoryId), ...data.largest.map((row) => row.categoryId)])].filter((id) => id !== FIXED && id !== REST);
-    const role = new Map(ctx.doc.categories.map((category) => [category.id, category.colorRole]));
-    return accountColors([{ id: FIXED, colorRole: "leisure" }, ...ids.map((id) => ({ id, colorRole: role.get(id) ?? "other" }))]);
+    const stored = new Map(ctx.doc.categories.map((category) => [category.id, category]));
+    return categoryShades(ids.map((id) => ({ emoji: stored.get(id)?.emoji, colorRole: stored.get(id)?.colorRole, id })));
   }, [data, ctx.doc]);
   const view: View = {
     ctx, data,
     m: (minor) => formatMoney(minor, ctx.cur),
     name: (id) => id === FIXED ? "Gastos fijos" : id === REST ? "Otras categorías" : names.get(id) ?? "Sin categoría",
-    color: (id) => id === REST ? "var(--color-data-other)" : colors.get(id) ?? "var(--color-data-other)",
+    color: (id) => id === FIXED ? "var(--color-data-inicio)" : id === REST ? "var(--color-data-other)" : colors.get(id) ?? "var(--color-data-other)",
     openCategory: (id) => known.has(id) ? () => setOpenId(id) : undefined,
     openMovement: (id) => { const movement = movements.get(id); return movement && onEdit ? () => onEdit(movement) : undefined; }
   };
   if (data.moment === "future" || (data.spentMinor === 0 && data.reference.length === 0 && data.buckets.length === 0)) {
-    return <div className="analysis-summary"><Card wide title="Resumen" conclusion={data.moment === "future" ? "Este ciclo aún no empieza." : "Registra tu primer gasto para ver la proyección, las causas y las tendencias."}>{null}</Card></div>;
+    return <div className="analysis-summary"><section className="house-card is-wide"><Vacio dibujo="barras" title={data.moment === "future" ? "Este ciclo aún no empieza" : "Sin análisis"} detail={data.moment === "future" ? undefined : "La proyección, los cambios y las tendencias salen de tus gastos registrados."} /></section></div>;
   }
   return (
     <div className="analysis-summary">
