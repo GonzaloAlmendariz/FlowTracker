@@ -8,9 +8,9 @@
  * (brief del 22-sep: «pocos gráficos, cada uno con una conclusión»). Cada
  * uno calcula sólo lo suyo, así que una pantalla no paga los treinta
  * selectores de la vieja Análisis. */
-import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { type CSSProperties, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
-import { formatMoney, simboloDeMoneda, toMajor } from "../data/money";
+import { formatMoney } from "../data/money";
 import { categoryReading, composicionDelGasto } from "../data/readings";
 import { FIGURES, moneyLens } from "../data/figures";
 import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
@@ -32,6 +32,10 @@ import { HourHeatMap } from "./KpiTile";
 import { TrendRangeControl } from "./TrendRangeControl";
 import { AnalysisExactTable, AnalysisFixedCommitments } from "./AnalysisPrimitives";
 import { DetailSheet } from "./TaskPrimitives";
+import { accountColors } from "./CashNow";
+import { CategoryExpenses, CategoryLimitForm } from "./SpendLimits";
+import { CategoryInsightBlocks } from "./CategoryInsight";
+import { IconOpen } from "../visual-kit/icons";
 
 const chart = <K extends string>(name: K) => lazy(() => import("../visual-kit/charts").then((m) => ({ default: (m as unknown as Record<K, React.ComponentType<any>>)[name] })));
 const AreaChart = chart("AreaChart");
@@ -59,6 +63,8 @@ const UpcomingOutflowChart = chart("UpcomingOutflowChart");
 // ---- contexto ----------------------------------------------------------------------
 
 export interface ReadingContext {
+  /** El libro como está guardado, para lo que escribe (el límite de una categoría). */
+  book: ProfileDocument;
   /** El documento que leen los gráficos: convertido a la base cuando el ajuste lo pide. */
   doc: ProfileDocument;
   monthKey: string;
@@ -78,6 +84,25 @@ export interface ReadingContext {
 /** Cada fuente de ingreso lleva su color: con uno solo, la barra apilada era un bloque. */
 const SOURCE_COLORS = ["income", "transport", "food", "leisure"].map((k) => `var(--color-data-${k})`);
 
+/** Un color por día: la barra que reparte el gasto no puede ser de uno solo. */
+const DAY_COLORS = ["food", "transport", "leisure", "income", "housing", "services", "education"].map((k) => `var(--color-data-${k})`);
+
+/** Filas con su barra contra un tope: el nombre se lee entero, sin girarlo bajo un eje. */
+function MeterRows({ label, rows }: { label: string; rows: { id: string; name: string; emoji?: string; value: string; of: string; percent: number; color: string; note?: string; over?: boolean }[] }) {
+  return (
+    <ul className="meter-rows" aria-label={label}>
+      {rows.map((row) => (
+        <li key={row.id} style={{ "--tono": row.color } as CSSProperties}>
+          <span className="meter-row-name">{row.emoji && <span aria-hidden="true">{row.emoji}</span>}{row.name}</span>
+          <span className="meter-row-value"><b>{row.value}</b> {row.of}</span>
+          <span className="top-spending-bar" aria-hidden="true"><i className={row.over ? "is-over" : undefined} style={{ width: `${Math.max(0, Math.min(100, row.percent))}%` }} /></span>
+          {row.note && <small className={row.over ? "is-over" : undefined}>{row.note}</small>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, baseCurrency: string, categories: DisplayCategory[], shared = false): ReadingContext {
   return useMemo(() => {
     /* En un perfil personal, lo que pusiste para la casa se lee como gasto
@@ -89,6 +114,7 @@ export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, bas
     const { combined, estimate } = lens;
     const cur = lens.currency;
     return {
+      book: rawDoc,
       doc: lens.doc,
       monthKey, cur, base: baseCurrency,
       unit: cur === "USD" ? "$" : cur === "PEN" ? "S/" : cur,
@@ -217,11 +243,11 @@ function useFilasParejas() {
    el gráfico de abajo «subió S/ 15,357.52»: el segundo sumaba los USD 200 de
    la cuenta en dólares a 3.70 sin decirlo. Con «Todo en {base}» cada grupo
    de lecturas lo avisa bajo su título. */
-function Group({ ctx, title, children }: { ctx?: ReadingContext; title: string; children: ReactNode }) {
+function Group({ ctx, title, titled = true, children }: { ctx?: ReadingContext; title: string; titled?: boolean; children: ReactNode }) {
   const grid = useFilasParejas();
   return (
     <section className="readings-group" aria-label={title}>
-      <h2 className="readings-heading">{title}</h2>
+      <h2 className={titled ? "readings-heading" : "sr-only"}>{title}</h2>
       {ctx?.estimate && <p className="readings-estimate">{ctx.estimate}</p>}
       <div className="readings-grid" ref={grid}>{children}</div>
     </section>
@@ -388,23 +414,76 @@ function WeeklyFlowReading({ ctx }: { ctx: ReadingContext }) {
 
 // ---- Movimientos › Gastos -----------------------------------------------------------
 
-function CompositionReading({ ctx }: { ctx: ReadingContext }) {
+/* Cada categoría abre sus gastos, como en Inicio (2026-12-23): la lectura decía
+   cuánto y para saber en qué había que ir a Movimientos y filtrar. */
+/** Una categoría por dentro: sus gastos, qué explica el ciclo y su límite. */
+export function CategorySheet({ ctx, openId, onClose, onEdit, onNotify }: { ctx: ReadingContext; openId: string | null; onClose: () => void; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
+  const [step, setStep] = useState<"expenses" | "limit">("expenses");
+  useEffect(() => { setStep("expenses"); }, [openId]);
+  const name = ctx.categories.find((category) => category.id === openId)?.name ?? "Sin categoría";
+  const current = momento(ctx) === "actual";
+  const day = current ? ctx.today : financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1).endDate;
+  /* Del libro guardado, no del convertido: estos movimientos se abren para
+     editar, y un gasto de US$ 10 leído como S/ 37 se guardaría como US$ 37. */
+  const transactions = useMemo(() => (openId ? displayTransactions(ctx.book) : []), [openId, ctx.book]);
+  return (
+    <DetailSheet full open={openId != null} title={!openId ? "Gastos" : step === "limit" ? `Límite de ${name}` : name} onClose={onClose}
+      action={step === "limit" ? <button type="button" className="button-secondary limit-back" onClick={() => setStep("expenses")}>Ver gastos</button> : undefined}>
+      {openId && (step === "limit"
+        ? <CategoryLimitForm doc={ctx.book} readDoc={ctx.doc} categoryId={openId} currency={ctx.cur} today={ctx.today} onDone={(message) => { setStep("expenses"); onNotify?.(message); }} />
+        : <CategoryExpenses doc={ctx.book} readDoc={ctx.doc} categoryId={openId} currency={ctx.cur} today={day} transactions={transactions}
+            insight={<CategoryInsightBlocks doc={ctx.doc} categoryId={openId} monthKey={ctx.monthKey} currency={ctx.cur} today={ctx.today} />}
+            onEdit={onEdit ? (transaction) => { onClose(); onEdit(transaction); } : undefined} onLimit={current ? () => setStep("limit") : undefined} />)}
+    </DetailSheet>
+  );
+}
+
+function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
+  const m = money(ctx);
+  const [openId, setOpenId] = useState<string | null>(null);
   /* X2: la misma respuesta que la lectura por categoría —sin lo adelantado para
      la casa y con lo dividido repartido—, en céntimos y no sumando filas. */
-  const sorted = composicionDelGasto(ctx.doc, ctx.monthKey, ctx.cur, ctx.today)
-    .map(({ id, amountMinor }) => [id, toMajor(amountMinor, ctx.cur)] as const)
-    .map(([id, value]) => { const c = ctx.categories.find((x) => x.id === id); return { label: c?.name ?? "Otros", value, color: c?.color ?? "var(--color-data-other)" }; })
-    .filter((s) => s.value > 0).sort((a, b) => b.value - a.value);
-  const segments = sorted.length <= 5 ? sorted : [...sorted.slice(0, 4), { label: "Otros", value: sorted.slice(4).reduce((s, x) => s + x.value, 0), color: "var(--color-data-other)" }];
-  const total = sorted.reduce((s, x) => s + x.value, 0);
-  const top = sorted[0];
-  // Una categoría que sólo tuvo devoluciones no cabe en una dona, pero sí cambia el total del ciclo.
+  const rows = composicionDelGasto(ctx.doc, ctx.monthKey, ctx.cur, ctx.today)
+    .filter((row) => row.amountMinor > 0).sort((a, b) => b.amountMinor - a.amountMinor);
+  const category = new Map(ctx.doc.categories.map((c) => [c.id, c]));
+  const named = new Map(ctx.categories.map((c) => [c.id, c]));
+  const nameOf = (id: string) => named.get(id)?.name ?? "Sin categoría";
+  /* El gris se confunde con «lo que resta»: una categoría sin color toma uno libre. */
+  const firstRole = rows.map((row) => category.get(row.id)?.colorRole).find((role) => role && role !== "other") ?? "leisure";
+  const colors = accountColors(rows.map((row) => { const role = category.get(row.id)?.colorRole; return { id: row.id, colorRole: !role || role === "other" ? firstRole : role }; }));
+  const total = rows.reduce((sum, row) => sum + row.amountMinor, 0);
+  const share = (minor: number) => (total > 0 ? (minor / total) * 100 : 0);
+  const top = rows[0];
+  // Una categoría que sólo tuvo devoluciones no cabe en la barra, pero sí cambia el total del ciclo.
   const returned = categoryReading(ctx.doc, ctx.monthKey, "expense", ctx.cur, ctx.today).rows.filter((row) => row.amountMinor < 0)
-    .map((row) => `${ctx.categories.find((c) => c.id === row.id)?.name ?? "Sin categoría"} (${money(ctx)(-row.amountMinor)})`);
+    .map((row) => `${nameOf(row.id)} (${m(-row.amountMinor)})`);
+  const known = new Set(ctx.book.categories.filter((c) => c.deletedAt == null).map((c) => c.id));
   return (
-    <ChartPanel title="Gasto por categoría" note={returned.length ? `Excluye categorías con más devoluciones que gastos: ${returned.join(", ")}.` : undefined} periodo={delCiclo(ctx)} conclusion={top && total > 0 ? `${top.label} representa el ${pct((top.value / total) * 100)} del gasto del ciclo.` : "Sin gastos en este ciclo."}>
-      <DonutKit label="Gastos por categoría de este ciclo" segments={segments} />
-    </ChartPanel>
+    <>
+      <ChartPanel title="Gasto por categoría" note={returned.length ? `Excluye categorías con más devoluciones que gastos: ${returned.join(", ")}.` : undefined} periodo={delCiclo(ctx)}
+        conclusion={top ? `${nameOf(top.id)} representa el ${pct(share(top.amountMinor))} del gasto del ciclo.` : "Sin gastos en este ciclo."}>
+        {rows.length === 0 ? <div className="chart-empty">Sin gastos en este ciclo.</div> : <div className="category-share">
+          <p className="category-share-total"><span>Total</span> <strong>{m(total)}</strong></p>
+          <span className="personal-stack" role="img" aria-label={rows.map((row) => `${nameOf(row.id)} ${pct(share(row.amountMinor))}`).join(", ")}>
+            {rows.map((row) => <i key={row.id} style={{ width: `${share(row.amountMinor)}%`, background: colors.get(row.id) }} />)}
+          </span>
+          <ul className="category-share-rows">
+            {rows.map((row) => {
+              const inside = <>
+                <i style={{ background: colors.get(row.id) }} aria-hidden="true" />
+                <span>{category.get(row.id)?.emoji ? `${category.get(row.id)!.emoji} ` : ""}{nameOf(row.id)}</span>
+                <b>{m(row.amountMinor)}</b>
+                <small>{pct(share(row.amountMinor))}</small>
+              </>;
+              return <li key={row.id}>{known.has(row.id)
+                ? <button type="button" className="category-share-row" aria-haspopup="dialog" onClick={() => setOpenId(row.id)}>{inside}<IconOpen size={14} aria-hidden="true" /></button>
+                : <div className="category-share-row">{inside}</div>}</li>;
+            })}
+          </ul>
+        </div>}
+      </ChartPanel>
+      <CategorySheet ctx={ctx} openId={openId} onClose={() => setOpenId(null)} onEdit={onEdit} onNotify={onNotify} />
+    </>
   );
 }
 
@@ -450,7 +529,7 @@ function DeviationReading({ ctx }: { ctx: ReadingContext }) {
   const rows = sinceFirstRecord(ctx.doc, monthlySpendingDeviation(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today));
   const far = rows.filter((r) => r.deviationMinor != null).reduce<(typeof rows)[number] | undefined>((top, r) => (!top || Math.abs(r.deviationMinor!) > Math.abs(top.deviationMinor!) ? r : top), undefined);
   return (
-    <ChartPanel title="Desviación del gasto por ciclo mensual" periodo={periodoDeFilas(rows)} conclusion={far && far.deviationMinor ? `${cycleDetail(ctx.doc, far.month).split(" · ")[0]} fue el más alejado: ${m(Math.abs(far.deviationMinor))} ${far.deviationMinor > 0 ? "por encima" : "por debajo"} de tu promedio.` : rows.filter((r) => r.deviationMinor != null).length >= 2 ? "Tus ciclos completos gastaron lo mismo que su promedio." : "Hacen falta al menos dos ciclos completos con gasto."}
+    <ChartPanel title="Desviación del gasto por ciclo mensual" periodo={periodoDeFilas(rows)} conclusion={far && far.deviationMinor ? `${capitalizar(monthName(far.month))} es el ciclo más alejado de tu promedio: ${m(Math.abs(far.deviationMinor))} por ${far.deviationMinor > 0 ? "encima" : "debajo"}.` : rows.filter((r) => r.deviationMinor != null).length >= 2 ? "Tus ciclos completos gastaron lo mismo que su promedio." : "Hacen falta al menos dos ciclos completos con gasto."}
       note="Sobre cero, el gasto del ciclo superó el promedio; bajo cero, quedó por debajo.">
       <SpendingDeviationChart unit={ctx.unit} values={rows.map((r) => r.deviationMinor == null ? null : r.deviationMinor / 100)} labels={rows.map((r) => monthLabelShort(r.month))} />
     </ChartPanel>
@@ -466,7 +545,7 @@ function PressureReading({ ctx }: { ctx: ReadingContext }) {
   const observed = cells[0]?.observedMonths ?? 0;
   return (
     <ChartPanel title="Gasto por semana del ciclo" periodo={periodoCerrados(cerrados)} conclusion={observed && byWeek[peak] > 0 ? `La semana ${peak + 1} del ciclo concentra más gasto, en ${observed} ${observed === 1 ? "ciclo observado" : "ciclos observados"}.` : "Hace falta un ciclo completo con gastos."}
-      note="S1–S5 son semanas de tu ciclo; L–D, días de la semana.">
+      note="S1 a S5 son las semanas de tu ciclo.">
       <SpendingPressureHeatmap observedMonths={observed} cells={cells.map((c) => ({ ...c, value: c.amountMinor / 100, amountLabel: m(c.amountMinor) }))} />
     </ChartPanel>
   );
@@ -484,6 +563,7 @@ function SpendingDaysReading({ ctx }: { ctx: ReadingContext }) {
     <ChartPanel title="Días de mayor gasto" periodo={v.periodo} conclusion={days.length >= 2 && tied.length > 1 ? `${tied.length} días empatan como los de más gasto en ${cyclesLabel(v.ciclos)}, con ${m(top.amountMinor)} cada uno.` : days.length >= 2 && top ? `El ${dayMonthLabel(top.date)} fue tu día de más gasto en ${cyclesLabel(v.ciclos)}: ${m(top.amountMinor)}, el ${pct(top.sharePercent)} del total.` : "Con menos de dos días de gasto no hay días que comparar."}>
       <CategoryConcentrationChart shares={rows.map((r) => r.sharePercent)} cumulative={rows.map((r) => r.cumulativePercent)}
         labels={rows.map((r) => r.date === "__other__" ? "Otros días" : dayMonthLabel(r.date))} amountLabels={rows.map((r) => m(r.amountMinor))}
+        colors={rows.map((r, i) => r.date === "__other__" ? "var(--color-data-other)" : DAY_COLORS[i % DAY_COLORS.length])}
         caption="Concentración del gasto por fecha" itemLabel="Fecha" description="Participación y participación acumulada del gasto por fecha." />
     </ChartPanel>
   );
@@ -666,28 +746,40 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
 }
 
 /** Lo que Movimientos lee debajo de su lista, según la pestaña. */
-export function MovementReadings({ ctx, scope }: { ctx: ReadingContext; scope: "todos" | "gastos" | "ingresos" }) {
-  if (scope === "ingresos") return <div className="readings"><Group ctx={ctx} title="Ingresos"><IncomeReadings ctx={ctx} /></Group></div>;
-  if (scope === "gastos") return (
+const EXPENSE_VIEWS = [["categorias", "Categorías"], ["fechas", "Fechas"], ["compras", "Compras"]] as const;
+
+/* Gastos tenía once gráficos seguidos: ocho pantallas de teléfono. Un selector
+   muestra un grupo a la vez, y ninguno se retira (2026-12-23). */
+function ExpenseReadings({ ctx, onEdit, onNotify }: { ctx: ReadingContext; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
+  const [view, setView] = useState<(typeof EXPENSE_VIEWS)[number][0]>("categorias");
+  return (
     <div className="readings">
-      <Group ctx={ctx} title="Composición del gasto">
-        <CompositionReading ctx={ctx} />
+      <div className="house-seg readings-switch" role="group" aria-label="Lecturas del gasto">
+        {EXPENSE_VIEWS.map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
+      </div>
+      {view === "categorias" && <Group ctx={ctx} titled={false} title="Composición del gasto">
+        <CompositionReading ctx={ctx} onEdit={onEdit} onNotify={onNotify} />
         <ConcentrationReading ctx={ctx} />
         <FixedVariableReading ctx={ctx} />
         <DeviationReading ctx={ctx} />
-      </Group>
-      <Group ctx={ctx} title="Calendario del gasto">
+      </Group>}
+      {view === "fechas" && <Group ctx={ctx} titled={false} title="Calendario del gasto">
         <PressureReading ctx={ctx} />
         <SpendingDaysReading ctx={ctx} />
         <HourReading ctx={ctx} />
-      </Group>
-      <Group ctx={ctx} title="Hábitos de compra">
+      </Group>}
+      {view === "compras" && <Group ctx={ctx} titled={false} title="Hábitos de compra">
         <RepeatedReading ctx={ctx} />
         <MediumReading ctx={ctx} />
         <PurchaseReadings ctx={ctx} />
-      </Group>
+      </Group>}
     </div>
   );
+}
+
+export function MovementReadings({ ctx, scope, onEdit, onNotify }: { ctx: ReadingContext; scope: "todos" | "gastos" | "ingresos"; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
+  if (scope === "ingresos") return <div className="readings"><Group ctx={ctx} title="Ingresos"><IncomeReadings ctx={ctx} /></Group></div>;
+  if (scope === "gastos") return <ExpenseReadings ctx={ctx} onEdit={onEdit} onNotify={onNotify} />;
   return (
     <div className="readings">
       <Group ctx={ctx} title="Ingresos, gastos y saldo">
@@ -845,7 +937,7 @@ export function CalendarReadings({ ctx, extraEvents = [] }: { ctx: ReadingContex
   return (
     <div className="readings">
       <Group ctx={ctx} title={`Proyección al ${until}`}>
-        <ChartPanel title="Saldo proyectado al fin del ciclo" conclusion={`${FIGURES.enCuentas.label} hoy: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, al ${until} quedarían ${m(closing)}.`}
+        <ChartPanel title="Saldo proyectado al fin del ciclo" conclusion={`${FIGURES.enCuentas.label} hoy: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, el saldo al ${until} es ${m(closing)}.`}
           note="Incluye gastos e ingresos fijos, tarjetas, cuotas de préstamo y el abono a la casa. Los pagos atrasados se cuentan hoy.">
           <KnownCashForecastChart unit={ctx.unit} values={forecast.points.map((p) => p.balanceMinor / 100)} labels={labels} />
           {forecast.events.length > 0 && (
@@ -876,6 +968,11 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
   const m = (minor: number) => formatMoney(minor, ctx.base);
   const groups = budgetPulseByGroup(ctx.doc, ctx.monthKey, ctx.base);
   const groupName = new Map(ctx.doc.categoryGroups.map((g) => [g.id, g.name]));
+  const groupOf = new Map(ctx.doc.categoryGroups.map((g) => [g.id, g]));
+  const groupColors = accountColors(groups.map((g) => ({ id: g.id, colorRole: groupOf.get(g.id)?.colorRole ?? "other" })));
+  /* Un grupo puede ir bien con una categoría pasada: se dicen las dos cosas. */
+  const overCategories = categoryReading(ctx.doc, ctx.monthKey, "expense", ctx.base, ctx.today).rows
+    .filter((row) => row.budgetMinor && row.amountMinor > row.budgetMinor).map((row) => ctx.categories.find((c) => c.id === row.id)?.name ?? "Una categoría");
   const over = groups.filter((g) => g.over);
   const fixed = fixedCommitments(ctx.doc, ctx.monthKey, ctx.cur);
   const fixedTotal = fixed.reduce((s, f) => s + f.monthlyMinor, 0);
@@ -887,8 +984,12 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
     <div className="readings">
       <Group ctx={ctx} title="Seguimiento del presupuesto">
         {groups.length > 0 && (
-          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "ya pasó su presupuesto" : "ya pasaron su presupuesto"}.` : "Todos los grupos van dentro de su presupuesto."}>
-            <BarDuo unit={simboloDeMoneda(ctx.base)} a={groups.map((g) => g.usedMinor / 100)} b={groups.map((g) => g.budgetMinor / 100)} labels={groups.map((g) => groupName.get(g.id) ?? "Grupo")} aLabel="Gastado" bLabel="Presupuesto" />
+          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "superó su presupuesto" : "superaron su presupuesto"}.` : overCategories.length ? `Todos los grupos están dentro de su presupuesto. Límite superado en ${overCategories.join(", ")}.` : "Todos los grupos están dentro de su presupuesto."}>
+            <MeterRows label="Gasto y presupuesto por grupo" rows={groups.map((g) => ({
+              id: g.id, name: groupName.get(g.id) ?? "Grupo", emoji: groupOf.get(g.id)?.emoji, color: groupColors.get(g.id) ?? "var(--color-data-other)",
+              value: m(g.usedMinor), of: `de ${m(g.budgetMinor)}`, percent: g.budgetMinor > 0 ? (g.usedMinor / g.budgetMinor) * 100 : 0, over: g.over,
+              note: g.over ? `Exceso: ${m(g.usedMinor - g.budgetMinor)}` : `Saldo: ${m(g.budgetMinor - g.usedMinor)}`
+            }))} />
           </ChartPanel>
         )}
         <AnalysisFixedCommitments
@@ -928,7 +1029,7 @@ export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
   const onTime = paces.filter((p) => !p.overdue);
   const expired = paces.length - onTime.length;
   const behind = onTime.filter((p) => p.recentAverageMinor < p.requiredMonthlyMinor).length;
-  const goalName = new Map(ctx.doc.savingsGoals.map((g) => [g.id, g.name]));
+  const goalColors = accountColors(ctx.doc.savingsGoals.filter((g) => g.deletedAt == null));
   if (!ctx.doc.savingsGoals.some((g) => g.deletedAt == null)) return null;
   return (
     <div className="readings">
@@ -939,11 +1040,19 @@ export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
           <GoalFundingHistoryChart unit={ctx.unit} contributions={history.map((p) => p.contributedMinor / 100)} releases={history.map((p) => p.releasedMinor / 100)}
             reserved={history.map((p) => p.reservedMinor / 100)} labels={history.map((p) => monthLabelShort(p.month))} />
         </ChartPanel>
-        <ChartPanel title="Aporte mensual frente al necesario" conclusion={onTime.length ? (behind ? `${behind} de ${onTime.length} ${onTime.length === 1 ? "meta va" : "metas van"} por debajo del ritmo que necesita${behind === 1 ? "" : "n"}.` : "Tus metas con fecha van al ritmo que necesitan.") : "Agrega una fecha y un monto a una meta para ver su ritmo."}
-          note="Promedio de 3 ciclos frente a lo que falta dividido entre los ciclos que quedan.">
-          <BarDuo unit={ctx.unit} a={onTime.map((p) => p.recentAverageMinor / 100)} b={onTime.map((p) => p.requiredMonthlyMinor / 100)} labels={onTime.map((p) => goalName.get(p.goalId) ?? "Meta")}
-            aLabel="Tu ritmo" bLabel="Necesario por ciclo" aColor="var(--color-data-income)" bColor="var(--color-data-inicio)" aClass="lg-weekly-income" bClass="lg-plan"
-            emptyMessage={expired > 0 ? "Las metas con fecha ya vencieron: no quedan ciclos entre los que repartir lo que falta." : "Agrega una fecha y un monto objetivo para comparar el ritmo."} />
+        <ChartPanel title="Aporte mensual frente al necesario" conclusion={onTime.length ? (behind ? `${behind} de ${onTime.length} ${onTime.length === 1 ? "meta recibe" : "metas reciben"} menos del aporte necesario.` : "Tus metas con fecha reciben el aporte necesario.") : "Agrega una fecha y un monto a una meta para ver el aporte necesario."}
+          note="Promedio de 3 ciclos frente al monto pendiente dividido entre los ciclos restantes.">
+          {onTime.length === 0
+            ? <div className="chart-empty">{expired > 0 ? "Las metas con fecha ya vencieron: no hay ciclos restantes para calcular el aporte." : "Agrega una fecha y un monto objetivo para comparar el aporte."}</div>
+            : <MeterRows label="Aporte promedio y necesario por meta" rows={onTime.map((p) => {
+                const goal = ctx.doc.savingsGoals.find((g) => g.id === p.goalId);
+                const short = p.requiredMonthlyMinor - p.recentAverageMinor;
+                return {
+                  id: p.goalId, name: goal?.name ?? "Meta", emoji: goal?.emoji, color: goalColors.get(p.goalId) ?? "var(--color-data-income)",
+                  value: m(p.recentAverageMinor), of: `de ${m(p.requiredMonthlyMinor)}`, percent: p.requiredMonthlyMinor > 0 ? (p.recentAverageMinor / p.requiredMonthlyMinor) * 100 : 100,
+                  over: short > 0, note: short > 0 ? `Faltan ${m(short)} al mes` : "Al día"
+                };
+              })} />}
         </ChartPanel>
       </Group>
     </div>
@@ -972,7 +1081,7 @@ const FLOW_NAMES: DivergingNames = { up: "Ingresos", down: "Gastos", net: "Difer
    fijo de 320 el SVG se estiraba con el panel: en escritorio las barras
    medían ~78 px —el tope de 24 no significaba nada— y las cifras se veían
    enormes. 320 mientras no hay medida (primer pintado, pruebas). */
-function useWidth<T extends HTMLElement>(fallback: number) {
+export function useWidth<T extends HTMLElement>(fallback: number) {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(fallback);
   useEffect(() => {

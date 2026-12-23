@@ -340,7 +340,7 @@ export function AnalysisFinancialHealthInstrument({
           <AnalysisInsightBand ariaLabel={shared ? "Balance actual de la casa" : "Balance personal actual"} items={[
             { id: "holdings", icon: IconWallet, label: shared ? "Dinero de la casa" : "De lo que dispones", value: holdingsLabel, detail: shared ? "en sus cuentas" : "cuentas y ahorro respaldado" },
             { id: "debt", icon: IconDebt, label: shared ? "Lo que la casa debe" : "Lo que debes", value: debtLabel, detail: shared ? "deuda a nombre de la casa" : "deuda vigente de tarjetas y préstamos" },
-            { id: "net-worth", icon: IconBalance, label: shared ? "Queda" : "Patrimonio neto", value: netWorthLabel, detail: shared ? "y es de sus miembros, no de la casa" : "tenencias menos deuda" }
+            { id: "net-worth", icon: IconBalance, label: shared ? "Saldo de la casa" : "Patrimonio neto", value: netWorthLabel, detail: shared ? "pertenece a sus miembros" : "tenencias menos deuda" }
           ]} />
         </div>
       </DomainPanel>
@@ -422,7 +422,7 @@ export function AnalysisIncomeMarginInstrument({ marginChart, rateChart, sourceC
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-income-rate">
-        <PanelHeading eyebrow="PORCIÓN DISPONIBLE · 12 MESES" title="Qué parte del ingreso quedó" />
+        <PanelHeading eyebrow="PORCIÓN DISPONIBLE · 12 MESES" title="Porcentaje del ingreso sin gastar" />
         <div className="panel-body analysis-health-chart-body">
           {rateChart}
           <p className="chart-note">Solo usa meses completos con ingreso. No aplica una meta universal ni penaliza meses sin base.</p>
@@ -760,7 +760,7 @@ export function AnalysisFixedCommitments({
 }) {
   return (
     <DomainPanel className={`analysis-fixed-instrument ${className}`.trim()}>
-      <PanelHeading eyebrow="COMPROMISOS FIJOS" title="Peso mensual y anual" />
+      <PanelHeading title="Gastos fijos al mes y al año" />
       <div className="panel-body">
         {rows.length ? (
           <div className="fixed-audit">
@@ -781,8 +781,8 @@ export function AnalysisFixedCommitments({
             ))}
             </div>
             <div className="fixed-total" aria-label="Resumen de compromisos fijos">
-              <div><span>Mensual fijo</span><strong>{monthlyTotal}</strong></div>
-              <div><span>Anual comprometido</span><strong>{annualTotal}</strong></div>
+              <div><span>Total al mes</span><strong>{monthlyTotal}</strong></div>
+              <div><span>Total al año</span><strong>{annualTotal}</strong></div>
             </div>
           </div>
         ) : <div className="panel-empty"><strong>{emptyTitle}</strong><span>{emptyDetail}</span></div>}

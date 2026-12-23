@@ -7,7 +7,7 @@ import { personalCycleView } from "../personalCycle";
 import { ruleTimesInCycle, upcomingCycles } from "../upcomingCycles";
 import { knownCashForecast, loanDuesInRange } from "../selectors";
 import { memberCuotasMinor } from "../houseCycle";
-import { account, allocation, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
+import { account, allocation, card, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
 import type { Loan, ProfileDocument, RecurringRule } from "../model";
 
 const HOY = "2026-12-10";
@@ -113,6 +113,44 @@ describe("los ciclos que vienen", () => {
     expect(filas(semanal).slice(0, 2).map((row) => row.salaryMinor)).toEqual([200_000, 250_000]);
     const contrato = base({ recurringRules: [{ ...sueldo, endDate: "2027-02-28" }] });
     expect(filas(contrato).map((row) => row.salaryMinor)).toEqual([290_000, 290_000, 290_000, 0, 0, 0]);
+  });
+
+  describe("las cuotas de tus tarjetas", () => {
+    const visa = (over: object = {}) => card("visa", { closingDay: 20, dueDay: 15, ...over });
+    const compra = (over: object = {}) => expense({ id: "tv", note: "Televisor", amountMinor: 60_000, date: "2026-12-05", paymentMethod: "credit", cardId: "visa", accountId: undefined, installments: { count: 3, startMonth: "2026-12" }, ...over });
+    const cuotas = (doc: ProfileDocument) => filas(doc).map((row) => row.cardMinor);
+
+    it("van en el mes en que se paga cada una, con su nombre", () => {
+      const doc = base({ creditCards: [visa()], movements: [compra()] });
+      expect(cuotas(doc)).toEqual([0, 20_000, 20_000, 20_000, 0, 0]);
+      expect(filas(doc)[1]!.cardItems).toMatchObject([{ label: "Televisor", note: "cuota 1 de 3" }]);
+    });
+
+    it("una compra en un solo pago no es una cuota", () => {
+      expect(cuotas(base({ creditCards: [visa()], movements: [compra({ installments: undefined })] }))).toEqual([0, 0, 0, 0, 0, 0]);
+    });
+
+    it("la de la casa no se resta otra vez: ya va en tu parte", () => {
+      const forHousehold = { profileId: "casa", categoryLabel: "Muebles", linkId: "l", declaredAt: 0 };
+      const plan = { id: "sofa", label: "Sofá", currency: "PEN", amountMinor: 20_000, count: 3, startMonth: "2026-12" };
+      expect(cuotas(base({ creditCards: [visa({ openingInstallments: [plan] })] }))).toEqual([0, 20_000, 20_000, 20_000, 0, 0]);
+      expect(cuotas(base({ creditCards: [visa({ openingInstallments: [{ ...plan, forHousehold }] })] }))).toEqual([0, 0, 0, 0, 0, 0]);
+      expect(cuotas(base({ creditCards: [visa()], movements: [compra({ advanceFor: "casa" })] }))).toEqual([0, 0, 0, 0, 0, 0]);
+    });
+
+    it("declarar después la deuda de la tarjeta no borra ni repite una cuota", () => {
+      const checkpoints = [{ id: "cp", date: "2026-12-22", at: 2, debtMinorByCurrency: { PEN: 60_000 } }];
+      const doc = base({ creditCards: [visa({ checkpoints })], movements: [compra({ createdAt: 1 })] });
+      const rows = upcomingCycles(doc, { salaryRules: salaryRulesOf(doc, "PEN", "2026-12-23"), from: "2026-12-23", today: "2026-12-23" });
+      expect(rows.map((row) => row.cardMinor)).toEqual([0, 20_000, 20_000, 20_000, 0, 0]);
+    });
+
+    it("en dólares entra al tipo de cambio, y sin él lo dice", () => {
+      const doc = base({ creditCards: [visa({ currencies: ["PEN", "USD"] })], movements: [compra({ currency: "USD", cardCurrency: "USD", amountMinor: 30_000 })] });
+      expect(filas(doc)[1]!.cardItems).toMatchObject([{ amountMinor: 0, unconverted: true }]);
+      const conFx = { ...doc, preferences: { ...doc.preferences, manualFxRate: { base: "PEN", rates: { USD: 3.5 }, asOf: "2026-12-01" } } } as ProfileDocument;
+      expect(filas(conFx)[1]!.cardMinor).toBe(35_000);
+    });
   });
 
   it("un sueldo recién anotado cuenta en el ciclo en curso", () => {

@@ -68,7 +68,6 @@
 /* ---- Próximos: el gráfico y sus cifras, lado a lado --------------------- */
 .plan-upcoming-card { display: flex; flex-direction: column; gap: var(--space-3); }
 .plan-upcoming-card > .house-section-head { margin: 0; }
-.plan-upcoming-card > .house-legend { justify-content: flex-start; }
 .personal-plan .plan-month-table { display: flex; flex-direction: column; }
 .plan-month-table > .house-list { flex: 1; grid-auto-rows: 1fr; }
 .plan-month-table .plan-month-row { height: 100%; min-height: 52px; }

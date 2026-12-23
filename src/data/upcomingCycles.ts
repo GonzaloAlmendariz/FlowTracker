@@ -1,5 +1,5 @@
 /* Plan › Próximos: el sueldo de los ciclos que vienen contra lo que ya tiene
- * dueño (la casa, los fijos y las cuotas de tus préstamos).
+ * dueño (la casa, los fijos, las cuotas de tus préstamos y las de tus tarjetas).
  *
  * Vivía escrito dentro de `App.tsx`, sin pruebas, y contaba la misma suma en
  * los seis meses: un fijo que terminaba en enero seguía en mayo, uno anual o
@@ -8,9 +8,10 @@
 import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
 import { groupAmount, type PlanGroup } from "./groupPlan";
 import { formatMoney, type Minor } from "./money";
+import { fixedCharges } from "./paymentCapacity";
 import type { ProfileDocument, RecurringRule } from "./model";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { convertMinor, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, overdueInstallments, recurringRuleCurrency, skippedBy } from "./selectors";
+import { cardAllocation, cardCharges, cardDueForClose, convertMinor, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, overdueInstallments, recurringRuleCurrency, skippedBy } from "./selectors";
 
 export interface UpcomingFixedItem {
   id: string;
@@ -33,6 +34,10 @@ export interface UpcomingCycleRow {
   fixedMinor: Minor;
   /** Los fijos con nombre, para el detalle del mes. */
   fixedItems?: UpcomingFixedItem[];
+  /** Las cuotas de compras con tarjeta que se pagan en el ciclo, sin las de la
+   *  casa (tu parte ya va en `houseMinor`) ni las que confirman un fijo. */
+  cardMinor?: Minor;
+  cardItems?: UpcomingFixedItem[];
   /** Lo que tus grupos piden ADEMÁS de los fijos que ya están arriba. */
   groupsMinor?: Minor;
 }
@@ -53,6 +58,31 @@ export const ruleTimesInCycle = (rule: RecurringRule, range: Pick<FinancialMonth
   }
   const omitted = skippedBy(rule);
   return recurringOccurrenceDates({ ...rule, startDate }, range.endDate).filter((date) => isWithinRange(date, range) && !omitted(date)).length;
+};
+
+interface CardInstallment { id: string; label: string; dueOn: string; amountMinor: Minor; currency: string; index: number; count: number }
+
+/** Todas las cuotas tuyas de tus tarjetas, con el día en que se pagan.
+ *
+ *  Una cuota que un punto de partida ya resumió también se paga: se toma de
+ *  `cardCharges`, porque el reparto de la deuda no la trae. */
+const cardInstallments = (doc: ProfileDocument, today: string): CardInstallment[] => {
+  const movements = new Map(doc.movements.map((movement) => [movement.id, movement]));
+  return doc.creditCards.filter(isLive).flatMap((card) => {
+    const house = new Set((card.openingInstallments ?? []).filter((plan) => plan.forHousehold).map((plan) => `apertura:${plan.id}`));
+    const fixedByDue = new Map<string, Map<string, string>>();
+    return [...new Set([card.currency, ...(card.currencies ?? [])])].flatMap((lane) =>
+      [...cardAllocation(doc, card.id, lane, today).charges, ...cardCharges(doc, card.id, lane).filter((charge) => charge.absorbed && !charge.carried)].flatMap((charge) => {
+        if (!charge.installment || charge.installment.count < 2 || charge.amountMinor <= 0) return [];
+        const movement = movements.get(charge.movementId);
+        if (house.has(charge.movementId) || (movement?.kind === "expense" && (movement.advanceFor || movement.recurringRuleId))) return [];
+        const dueOn = cardDueForClose(card, charge.billedOn);
+        const fixed = fixedByDue.get(dueOn) ?? fixedCharges(doc, card.id, dueOn);
+        fixedByDue.set(dueOn, fixed);
+        if (fixed.has(charge.movementId)) return [];
+        return [{ id: `${card.id}:${charge.movementId}:${charge.installment.index}`, label: charge.label, dueOn, amountMinor: charge.amountMinor, currency: lane, ...charge.installment }];
+      }));
+  }).sort((a, b) => compareISO(a.dueOn, b.dueOn));
 };
 
 export interface UpcomingCyclesInput {
@@ -78,13 +108,15 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
     ? shares
     : Array.from({ length: count }, (_, index) => ({ cycle: addMonths(`${first}-01`, index).slice(0, 7), shareMinor: 0, cuotasMinor: 0 }));
   const expenses = doc.recurringRules.filter((rule) => isLive(rule) && rule.type === "expense" && rule.amountMinor > 0);
+  const installments = cardInstallments(doc, today);
   const groupOf = new Map(groups.flatMap((group) => group.categories.map((category) => [category.id, group.id] as const)));
 
   /* Dice el monto en la moneda de la pantalla y, si no era ésa, cuánto es en la
      suya. Sin tipo de cambio no se inventa: suma 0 y la línea lo dice. */
-  const stated = (minor: Minor, own: string, times: number): Pick<UpcomingFixedItem, "amountMinor" | "note" | "unconverted"> => {
+  const stated = (minor: Minor, own: string, times: number, detail?: string): Pick<UpcomingFixedItem, "amountMinor" | "note" | "unconverted"> => {
     const converted = convertMinor(minor, own, currency, doc.preferences);
     const notes = [
+      detail,
       own !== currency ? formatMoney(minor, own) : undefined,
       times > 1 ? `${times} veces` : undefined,
       converted == null ? "falta tu tipo de cambio" : undefined
@@ -106,6 +138,8 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
       const dueMinor = loanDuesInRange(doc, loan.id, range, today) + lateMinor;
       if (dueMinor > 0) fixedItems.push({ id: `loan:${loan.id}`, label: loanDueLabel(loan), ...stated(dueMinor, loan.currency, 1) });
     }
+    const cardItems = installments.filter((item) => isWithinRange(item.dueOn, range))
+      .map((item): UpcomingFixedItem => ({ id: item.id, label: item.label, ...stated(item.amountMinor, item.currency, 1, `cuota ${item.index} de ${item.count}`) }));
     /* El sueldo del ciclo: el que manda entre los que de verdad caen en él. Al
        cambiar de trabajo, cada mes lleva el suyo. */
     let salaryMinor = 0;
@@ -127,6 +161,8 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
       cuotasMinor: Math.min(entry.cuotasMinor, entry.shareMinor),
       fixedMinor: fixedItems.reduce((total, item) => total + item.amountMinor, 0),
       fixedItems,
+      cardMinor: cardItems.reduce((total, item) => total + item.amountMinor, 0),
+      cardItems,
       groupsMinor: groups.reduce((total, group) => total + Math.max(0, groupAmount(group) - (fixedByGroup.get(group.id) ?? 0)), 0)
     };
   });

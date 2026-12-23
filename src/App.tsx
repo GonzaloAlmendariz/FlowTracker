@@ -29,7 +29,7 @@ import { NAVEGACION_DE_TELEFONO, TABLETA_VERTICAL, useCoincide } from "./lib/vie
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
-import { ErrorBoundary, ExportSheet, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
+import { ErrorBoundary, ExportSheet, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext, AnalysisSummaryView } from "./visual-kit/components";
 const VidrioLab = lazy(() => import("./routes/VidrioLab").then((m) => ({ default: m.VidrioLab })));
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
@@ -1045,6 +1045,10 @@ export default function App() {
      que va antes de los `return` tempranos de #captura y #lab: debajo, pasar
      de #lab/data a la app sumaba un hook entre dos renders y React tiraba la
      pantalla entera («Rendered more hooks than during the previous render»). */
+  /* Categorías lee en la moneda del perfil, la misma de sus límites: `spendDoc`
+     va siempre en soles y dejaría sin gasto a un perfil en dólares. */
+  const categoryDoc = useMemo(() => activeProfileCurrency === "PEN" ? spendDoc
+    : doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? convertDocumentTo(doc, activeProfileCurrency) ?? doc : doc, [doc, spendDoc, activeProfileCurrency]);
   const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0);
   /* El buzón de Atajos (ADR-0012): lo que dejó un atajo del iPhone, en
      Inicio. También es un hook: va antes de los `return` tempranos. */
@@ -1091,8 +1095,10 @@ export default function App() {
       const shared = sharedTabsFor(id, tabs);
       return shared.length > 1 ? shared : undefined;
     }
-    // En el perfil personal, Plan son tres pestañas; Categorías es su propia sección.
-    const personal = tabs.filter((tab) => !(id === "plan" && ["ciclo", "fijos"].includes(tab.id)))
+    /* En el perfil personal, Plan son tres pestañas; Categorías es su propia
+       sección. «Fijos» sólo aparece estando en ella: sin su pestaña, la franja
+       marcaba «Este ciclo» sobre otra pantalla. */
+    const personal = tabs.filter((tab) => !(id === "plan" && (tab.id === "ciclo" || (tab.id === "fijos" && !(route === "plan" && subTab === "fijos")))))
       .map((tab) => tab.id === "por-anotar" ? { ...tab, count: buzonDeAtajos.items.length } : tab);
     // Una sola pestaña no es una elección (Inicio, desde el 2026-12-12).
     return personal.length > 1 ? personal : undefined;
@@ -1385,7 +1391,8 @@ export default function App() {
                 pregunta por pestaña. */}
             {route === "analisis" && (
               <div className="analysis-stack" id="analysis-panel" role="tabpanel" aria-label={`Análisis · ${tabsForRoute("analisis").find((tab) => tab.id === subTab)?.label ?? ""}`}>
-                {subTab === "gastos" && <MovementReadings ctx={readingCtx} scope="gastos" />}
+                {subTab === "resumen" && <AnalysisSummaryView ctx={readingCtx} onEdit={editMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
+                {subTab === "gastos" && <MovementReadings ctx={readingCtx} scope="gastos" onEdit={editMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
                 {subTab === "ingresos" && <MovementReadings ctx={readingCtx} scope="ingresos" />}
                 {subTab === "flujo" && <MovementReadings ctx={readingCtx} scope="todos" />}
                 {subTab === "presupuesto" && <BudgetReadings ctx={readingCtx} />}
@@ -1399,7 +1406,7 @@ export default function App() {
             {/* Categorías: su propia sección (Gonzalo, 2026-09-26). */}
             {route === "categorias" && (
               <div className="plan-stack" id="categories-panel" role="region" aria-label="Categorías">
-                <CategoryBoard doc={doc} currency={activeProfileCurrency} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
+                <CategoryBoard doc={doc} readDoc={categoryDoc} currency={activeProfileCurrency} transactions={transactions} onEdit={editMovement} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
                 {!isSharedProfile && <IncomeView tab="categorias" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
                 <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
               </div>

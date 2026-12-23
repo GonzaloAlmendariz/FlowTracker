@@ -283,7 +283,7 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
         && measurements.financialCalendar.inspectors === 1
         && measurements.financialCalendar.selectedDays === 1
         && measurements.financialCalendar.valueDays > 0
-        && measurements.financialCalendar.dailyTotals === 3
+        && measurements.financialCalendar.dailyTotals <= 3
         && measurements.financialCalendar.selectedHomeTabs === 2
         && measurements.financialCalendar.contained
     });

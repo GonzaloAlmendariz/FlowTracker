@@ -52,10 +52,10 @@ const headline = (plan: CyclePlan, m: (minor: number) => string): { figure: stri
   if (plan.moment === "past") return { figure: m(plan.spentMinor), text: plan.assignedMinor > 0 ? `gastado en este ciclo, de ${m(plan.assignedMinor)} asignados hoy` : "gastado en este ciclo", tone: "" };
   if (plan.moment === "future") return plan.assignedMinor > 0
     ? { figure: m(plan.assignedMinor), text: "asignado a tus grupos en cada ciclo", tone: "" }
-    : { figure: "Sin asignar", text: "todavía no pones montos a tus grupos", tone: "" };
-  if (plan.freeMinor < 0) return { figure: m(-plan.freeMinor), text: `asignado de más, de ${m(plan.baseMinor)}`, tone: "is-over" };
+    : { figure: "Sin asignar", text: "tus grupos aún no tienen monto", tone: "" };
+  if (plan.freeMinor < 0) return { figure: m(-plan.freeMinor), text: `asignado en exceso, de ${m(plan.baseMinor)}`, tone: "is-over" };
   if (plan.assignedMinor === 0) return { figure: m(plan.freeMinor), text: "para repartir entre tus grupos", tone: "" };
-  if (plan.freeMinor === 0) return { figure: "Cuadra", text: "todo asignado", tone: "is-done" };
+  if (plan.freeMinor === 0) return { figure: m(0), text: `por asignar, de ${m(plan.baseMinor)}`, tone: "is-done" };
   return { figure: m(plan.freeMinor), text: `por asignar, de ${m(plan.baseMinor)}`, tone: "" };
 };
 
@@ -117,7 +117,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
         </div>
         {barTotal > 0 && (
           <span className="plan-reparto-bar" role="img"
-            aria-label={`${shown.map((group) => `${group.name} ${m(group.committedMinor)}`).join(", ")}${!current ? "" : plan.freeMinor < 0 ? `; ${m(-plan.freeMinor)} más de lo que hay` : `; por asignar ${m(plan.freeMinor)}`}`}>
+            aria-label={`${shown.map((group) => `${group.name} ${m(group.committedMinor)}`).join(", ")}${!current ? "" : plan.freeMinor < 0 ? `; ${m(-plan.freeMinor)} asignado en exceso` : `; por asignar ${m(plan.freeMinor)}`}`}>
             {shown.map((group) => (
               /* El emoji une el tramo con su fila de abajo; sin él, los colores pedían una leyenda. */
               <i key={group.id} style={{ width: `${pct(group.committedMinor, barTotal)}%`, background: colorVar(group.colorRole as never) }}>{group.emoji && group.id !== UNGROUPED_ID && pct(group.committedMinor, barTotal) >= 9 && <span>{group.emoji}</span>}</i>
@@ -129,7 +129,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
         {current && view && (plan.spentMinor !== 0 || plan.pendingFixedMinor > 0) && (
           <dl className="plan-reparto-source">
             <div><dt>Disponible</dt><dd>{m(plan.availableMinor)}</dd></div>
-            <div><dt>Ya gastado</dt><dd>{m(plan.spentMinor)}</dd></div>
+            <div><dt>Gastado</dt><dd>{m(plan.spentMinor)}</dd></div>
             {plan.pendingFixedMinor > 0 && <div><dt>Fijos por pagar</dt><dd>{m(plan.pendingFixedMinor)}</dd></div>}
           </dl>
         )}
@@ -139,7 +139,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
             plan.laterFixedMinor > 0 ? `${m(plan.laterFixedMinor)} de fijos del próximo ciclo que vencen antes de tu sueldo` : ""
           ].filter(Boolean).join(" ni ")}.</p>
         )}
-        {current && view && view.shortfallMinor > 0 && <p className="plan-reparto-sentence is-over">Faltan {m(view.shortfallMinor)} para lo que vence hasta el {dayMonthMaybeYear(view.untilDate, today).replace(/([^.])$/, "$1.")}</p>}
+        {current && view && view.shortfallMinor > 0 && <p className="plan-reparto-sentence is-over">Pagos sin cubrir hasta el {dayMonthMaybeYear(view.untilDate, today)}: {m(view.shortfallMinor)}</p>}
       </section>}
       <DetailSheet open={declaring} title="Dinero disponible hoy" onClose={() => setDeclaring(false)}>
         {declaring && <FirstBalancesForm doc={book} onLater={() => setDeclaring(false)} onSaved={() => { onNotify?.("Saldo anotado."); setDeclaring(false); }} />}
@@ -164,13 +164,13 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
               <li key={group.id}>
                 <button type="button" className={`plan-group-row ${amount > 0 ? "" : "is-empty"}`.trim()} onClick={() => setOpen(group.id)} aria-haspopup="dialog">
                   <span className="house-glyph" style={{ background: `color-mix(in srgb, ${color} 20%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
-                  <span className="plan-group-name"><b>{group.name}</b><small>{group.pendingFixedLabels.length > 0 ? `Por pagar: ${group.pendingFixedLabels.join(", ")}` : group.categories.map((category) => category.name).join(" · ")}</small></span>
+                  <span className="plan-group-name"><b>{group.name}</b><small>{group.pendingFixedLabels.length > 0 ? `Por pagar: ${group.pendingFixedLabels.join(", ")}` : group.categories.map((category) => category.name).join(", ")}</small></span>
                   <span className="plan-group-figure">
                     {amount > 0
                       ? untouched
-                        // Sin gasto neto (o con reembolsos que lo superan): mostrar «quedan S/ 3,502.50 de 3,500» confundía.
-                        ? <><strong>{m(amount)}</strong><small>sin gastos aún</small></>
-                        : <><strong className={left < 0 ? "is-over" : undefined}>{m(Math.abs(left))}</strong><small>{left < 0 ? "pasado de" : current ? "quedan de" : "quedaron de"} {Math.round(amount / 100).toLocaleString("es-PE")}</small></>
+                        // Sin gasto neto (o con reembolsos que lo superan): mostrar «saldo S/ 3,502.50 de 3,500» confundía.
+                        ? <><strong>{m(amount)}</strong><small>sin gastos</small></>
+                        : <><strong className={left < 0 ? "is-over" : undefined}>{m(Math.abs(left))}</strong><small>{left < 0 ? "exceso sobre" : "saldo de"} {Math.round(amount / 100).toLocaleString("es-PE")}</small></>
                       : <><strong className="is-empty">Sin asignar</strong>{(group.spentMinor > 0 || group.previousMinor > 0) && <small>{group.spentMinor > 0 ? `gastado ${m(group.spentMinor)}` : `ciclo pasado ${m(group.previousMinor)}`}</small>}</>}
                   </span>
                   {/* Lleno, lo que queda; claro, lo separado para sus fijos. Si se pasó, el
@@ -194,7 +194,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
           <header className="house-section-head"><h2>Gastos fijos</h2><button type="button" className="pill-button" onClick={onManageFixed}>Ver fijos</button></header>
           <div className="house-card house-account-empty">
             <strong>Aún no tienes gastos fijos</strong>
-            <span>El alquiler, los recibos o una suscripción: su dinero queda separado hasta que los pagues.</span>
+            <span>El alquiler, los recibos o una suscripción: su monto se separa hasta la fecha de pago.</span>
             <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setAddingRule(true)}>Agregar gasto fijo</button>
           </div>
         </section>
@@ -216,7 +216,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
                   {/* Tocar un fijo lo corrige aquí mismo: antes había que ir a Fijos y buscarlo otra vez. */}
                   <button type="button" className="house-row" data-kind="fecha" onClick={() => setEditingRule(rule)} aria-haspopup="dialog">
                     <DayTile date={state.date} tone={toneOfState(state)} />
-                    <span className="house-row-name">{rule.label}<small>{[stateText(state, today), card?.name].filter(Boolean).join(" · ")}</small></span>
+                    <span className="house-row-name">{rule.label}<small>{[stateText(state, today), card?.name].filter(Boolean).join(", ")}</small></span>
                     <span className="house-row-figure">
                       <strong className={rule.amountVaries ? "is-estimate" : undefined}>{state.leftMinor ? own(state.leftMinor) : `${rule.amountVaries ? "~" : ""}${total}`}</strong>
                       {state.leftMinor && <small>faltan de {total}</small>}
@@ -281,7 +281,7 @@ function GroupDetail({ group, currency, daysLeft, onEditGroup, onEditCategory }:
             {amount > 0 && left > 0 && group.pendingFixedMinor > 0 && <circle cx="18" cy="18" r="15.9" pathLength={100} className="house-ring-value" style={{ stroke: `color-mix(in srgb, ${color} 32%, transparent)` }} strokeDasharray={`${pct(left + group.pendingFixedMinor, amount)} 100`} />}
             {amount > 0 && left !== 0 && <circle cx="18" cy="18" r="15.9" pathLength={100} className="house-ring-value" style={{ stroke: left < 0 ? "var(--color-data-outflow)" : color }} strokeDasharray={`${left < 0 ? 100 : pct(left, amount)} 100`} />}
           </svg>
-          <div className="house-ring-center"><strong>{amount > 0 ? m(Math.abs(left)) : "—"}</strong><small>{amount === 0 ? "sin asignar" : left < 0 ? "pasado" : "quedan"}</small></div>
+          <div className="house-ring-center"><strong>{amount > 0 ? m(Math.abs(left)) : "—"}</strong><small>{amount === 0 ? "sin asignar" : left < 0 ? "exceso" : "saldo"}</small></div>
         </div>
         <dl className="plan-group-side">
           <div><dt>Asignado al grupo</dt><dd>{onEditGroup ? <button type="button" className="plan-edit" onClick={onEditGroup} aria-haspopup="dialog">{amount > 0 ? m(amount) : "Asignar"}</button> : m(amount)}</dd></div>
@@ -334,7 +334,7 @@ function AmountForm({ initial, currency, room, onSave }: {
         <span>Monto del ciclo</span>
         <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={value} placeholder="0.00" onChange={(event) => { setValue(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? "plan-amount-error" : undefined} /></span>
         <FieldError id="plan-amount-error">{error}</FieldError>
-        {room && <small className="field-hint">{after < 0 ? `Pasa lo que hay por ${formatMoney(-after, currency)}` : `Quedan ${formatMoney(after, currency)} por asignar`}</small>}
+        {room && <small className="field-hint">{after < 0 ? `Supera el monto disponible por ${formatMoney(-after, currency)}` : `Por asignar: ${formatMoney(after, currency)}`}</small>}
       </label>
       <button className="button-primary" type="submit">Guardar</button>
     </form>
@@ -348,10 +348,14 @@ export type { UpcomingCycleRow } from "../data/upcomingCycles";
 const monthName = (cycle: string, startDay: number, style: "short" | "long" = "short") =>
   new Intl.DateTimeFormat("es-PE", { month: style }).format(new Date(`${financialMonthRange(cycle, startDay).endDate}T12:00:00`));
 
+const CARD_CUOTAS = "var(--color-data-food)";
 const HOUSE_CUOTAS = "color-mix(in srgb, var(--color-data-housing) 55%, var(--color-surface-paper))";
 
+/** Lo que ya tiene destino en un ciclo. */
+const committedOf = (row: UpcomingCycleRow) => row.houseMinor + row.fixedMinor + (row.cardMinor ?? 0);
+
 /** Lo que queda del sueldo, mes a mes: barras apiladas (casa, cuotas de la
- *  casa, fijos, lo que queda) con la línea del sueldo; cada mes se abre en su
+ *  casa, fijos, cuotas de tarjeta, lo que queda) con la línea del sueldo; cada mes se abre en su
  *  cuenta, cifra por cifra. */
 export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   rows: UpcomingCycleRow[]; currency: string; startDay: number;
@@ -375,8 +379,8 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   if (rows.length === 0) return (
     <div className="domain-view personal-plan" id="plan-panel" role="tabpanel" aria-label="Plan, próximos">
       <section className="house-card house-account-empty">
-        <strong>Falta tu sueldo</strong>
-        <span>Con su monto y su día, aquí ves qué queda de cada mes después de lo fijo.</span>
+        <strong>Sueldo sin registrar</strong>
+        <span>Con su monto y su día se calcula el saldo de cada mes después de los gastos fijos.</span>
         {doc && <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setAddingSalary(true)}>Agregar sueldo</button>}
       </section>
       <DetailSheet open={addingSalary} title="Tu sueldo" onClose={() => setAddingSalary(false)}>
@@ -388,7 +392,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   const W = Math.max(280, boxWidth - 6), H = W > 520 ? 240 : 190, L = 32;
   const salary = Math.max(...rows.map((row) => row.salaryMinor));
   // El techo cubre también lo comprometido cuando pasa el sueldo (si no, la barra se cortaba arriba).
-  const highest = Math.max(salary * 1.08, ...rows.map((row) => row.houseMinor + row.fixedMinor)) * 1.02;
+  const highest = Math.max(salary * 1.08, ...rows.map(committedOf)) * 1.02;
   /* Una raya cada mil servía hasta diez mil: con un sueldo de S/ 40,000 eran
      cuarenta rayas encimadas. El paso crece para que nunca pasen de nueve. */
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].map((thousands) => thousands * 100000).find((size) => highest / size <= 8) ?? highest;
@@ -398,20 +402,22 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   const bw = Math.min(56, slot * 0.58);
   const ticks: number[] = [];
   for (let value = 0; value <= top; value += step) ticks.push(value);
-  const free = (row: UpcomingCycleRow) => row.salaryMinor - row.houseMinor - row.fixedMinor;
+  const free = (row: UpcomingCycleRow) => row.salaryMinor - committedOf(row);
   const lowest = Math.min(...rows.map(free));
-  /* Con todos los meses iguales no hay un mes más justo que señalar. */
+  /* Con todos los meses iguales no hay un saldo más bajo que señalar. */
   const uneven = rows.some((row) => free(row) !== lowest);
   /* El sueldo puede cambiar de un mes a otro (semanal, o un contrato que
      termina): entonces la raya va por mes y no de lado a lado. */
   const steady = rows.every((row) => row.salaryMinor === salary);
   /* Sin casa compartida la columna «Casa» era una fila de ceros: no se muestra. */
   const hasHouse = rows.some((row) => row.houseMinor > 0);
+  const hasCards = rows.some((row) => (row.cardMinor ?? 0) > 0);
   const segments = (row: UpcomingCycleRow) => [
     { value: row.houseMinor - row.cuotasMinor, color: "var(--color-data-housing)" },
     // Las cuotas SON de la casa (Gonzalo, 2026-09-26): el mismo amarillo, más claro.
     { value: row.cuotasMinor, color: HOUSE_CUOTAS },
     { value: row.fixedMinor, color: "var(--color-data-leisure)" },
+    { value: row.cardMinor ?? 0, color: CARD_CUOTAS },
     { value: Math.max(0, free(row)), color: "var(--color-data-income)" }
   ];
   return (
@@ -420,11 +426,11 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
         <div className="house-section-head"><h2>Saldo de tu sueldo</h2></div>
         <div className={`plan-reparto-headline ${lowest < 0 ? "is-over" : ""}`.trim()}>
           <strong><Cifra texto={m(Math.abs(lowest))} /></strong>
-          <span>{uneven ? `${lowest < 0 ? "te faltan" : "te quedan"} en ${monthName(rows.find((row) => free(row) === lowest)!.cycle, startDay, "long").toLowerCase()}, tu mes más justo` : `${lowest < 0 ? "te faltan" : "te quedan"} cada mes`}</span>
+          <span>{`${lowest < 0 ? "negativo " : ""}${uneven ? `en ${monthName(rows.find((row) => free(row) === lowest)!.cycle, startDay, "long").toLowerCase()}, el más bajo de ${rows.length} meses` : "en cada mes"}`}</span>
         </div>
         <div ref={measure} className="personal-chart-box">
         <svg viewBox={`-2 -10 ${W + 6} ${H + 32}`} width={W + 6} height={H + 32} className="personal-chart plan-upcoming-chart" role="img"
-          aria-label={rows.map((row) => `${monthName(row.cycle, startDay, "long")}: queda ${m(free(row))}`).join(". ")}>
+          aria-label={rows.map((row) => `${monthName(row.cycle, startDay, "long")}: saldo ${m(free(row))}`).join(". ")}>
           <defs>
             <pattern id="plan-falta-rayas" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="6" height="6" className="plan-falta-fondo" /><rect width="3" height="6" className="plan-falta-raya" />
@@ -452,7 +458,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
                 })}
                 {q < 0 && <rect x={bx} y={y(row.salaryMinor - q)} width={bw} height={Math.max(0, y(row.salaryMinor) - y(row.salaryMinor - q))} rx={4} className="plan-falta-svg" />}
                 {/* Con barras angostas (teléfono) la cifra no cabe: la dice la tabla de abajo. */}
-                {bw >= 40 && <text x={bx + bw / 2} y={q > 0 ? y(row.salaryMinor - q / 2) + 4 : y(row.houseMinor + row.fixedMinor) - 6} textAnchor="middle" className={`plan-upcoming-value ${uneven && q === lowest ? "is-low" : ""} ${q <= 0 ? "is-neg" : ""}`.trim()}>
+                {bw >= 40 && <text x={bx + bw / 2} y={q > 0 ? y(row.salaryMinor - q / 2) + 4 : y(committedOf(row)) - 6} textAnchor="middle" className={`plan-upcoming-value ${uneven && q === lowest ? "is-low" : ""} ${q <= 0 ? "is-neg" : ""}`.trim()}>
                   {Math.round(q / 100).toLocaleString("es-PE")}
                 </text>}
                 <text x={bx + bw / 2} y={H + 16} textAnchor="middle" className="personal-chart-axis">{monthName(row.cycle, startDay)}</text>
@@ -469,27 +475,30 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
           {hasHouse && <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>}
           {rows.some((row) => row.cuotasMinor > 0) && <span><i style={{ background: HOUSE_CUOTAS }} />Cuotas de la casa</span>}
           {rows.some((row) => row.fixedMinor > 0) && <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos</span>}
-          {rows.some((row) => free(row) > 0) && <span><i style={{ background: "var(--color-data-income)" }} />Queda</span>}
-          {rows.some((row) => free(row) < 0) && <span><i className="plan-falta-chip" />Falta</span>}
+          {hasCards && <span><i style={{ background: CARD_CUOTAS }} />Cuotas de tarjeta</span>}
+          {rows.some((row) => free(row) > 0) && <span><i style={{ background: "var(--color-data-income)" }} />Saldo</span>}
+          {rows.some((row) => free(row) < 0) && <span><i className="plan-falta-chip" />Saldo negativo</span>}
         </span>
       </section>
 
-      <div className={`house-card plan-month-table ${hasHouse ? "" : "no-house"}`.trim()}>
+      <div className={`house-card plan-month-table ${hasHouse ? "" : "no-house"} ${hasCards ? "has-cards" : ""}`.replace(/\s+/g, " ").trim()}>
         {/* Una tabla, no una frase: cada cifra en su columna y con su nombre. */}
         <div className="plan-month-head" aria-hidden="true"><span>Mes</span>
           {hasHouse && <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>}
           <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos</span>
-          <span><i style={{ background: "var(--color-data-income)" }} />Queda</span><span /></div>
+          {hasCards && <span><i style={{ background: CARD_CUOTAS }} />Cuotas</span>}
+          <span><i style={{ background: "var(--color-data-income)" }} />Saldo</span><span /></div>
         <ul className="house-list">
         {rows.map((row) => {
           const q = free(row);
           return (
             <li key={row.cycle}>
               <button type="button" className="plan-month-row" onClick={() => setOpen(row.cycle)} aria-haspopup="dialog"
-                aria-label={`${monthName(row.cycle, startDay, "long")}: ${hasHouse ? `casa ${m(row.houseMinor)}, ` : ""}fijos ${m(row.fixedMinor)}, te queda ${m(q)}`}>
+                aria-label={`${monthName(row.cycle, startDay, "long")}: ${hasHouse ? `casa ${m(row.houseMinor)}, ` : ""}fijos ${m(row.fixedMinor)}, ${hasCards ? `cuotas de tarjeta ${m(row.cardMinor ?? 0)}, ` : ""}saldo ${m(q)}`}>
                 <b>{monthName(row.cycle, startDay)}</b>
                 {hasHouse && <span className="plan-month-num">{Math.round(row.houseMinor / 100).toLocaleString("es-PE")}</span>}
                 <span className="plan-month-num">{Math.round(row.fixedMinor / 100).toLocaleString("es-PE")}</span>
+                {hasCards && <span className="plan-month-num">{Math.round((row.cardMinor ?? 0) / 100).toLocaleString("es-PE")}</span>}
                 <strong className={`${uneven && q === lowest ? "is-low" : ""} ${q < 0 ? "is-neg" : ""}`.trim() || undefined}>{Math.round(q / 100).toLocaleString("es-PE")}</strong>
                 <span className="plan-month-chev" aria-hidden="true">›</span>
               </button>
@@ -511,15 +520,17 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
                 {hasHouse && <li><span>🏡 Tu parte de la casa</span><strong>−{m(selected.houseMinor - selected.cuotasMinor)}</strong></li>}
                 {selected.cuotasMinor > 0 && <li><span>🏡 Tus cuotas de la casa</span><strong>−{m(selected.cuotasMinor)}</strong></li>}
                 {(selected.fixedItems ?? []).map((item) => <li key={item.id}><span>🧾 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
-                <li className="is-total"><span>Queda para tus grupos</span><strong className={q < 0 ? "is-neg" : undefined}>{m(q)}</strong></li>
+                {(selected.cardItems ?? []).map((item) => <li key={item.id}><span>💳 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
+                <li className="is-total"><span>Saldo para tus grupos</span><strong className={q < 0 ? "is-neg" : undefined}>{m(q)}</strong></li>
               </ul>
               <span className="personal-stack is-gauge" aria-hidden="true">
                 {segments(selected).map((segment, index) => segment.value > 0 && <i key={index} style={{ width: `${pct(segment.value, Math.max(selected.salaryMinor, selected.salaryMinor - q))}%`, background: segment.color }} />)}
               </span>
               {selected.groupsMinor != null && selected.groupsMinor > 0 && (
-                <p className={`plan-reparto-sentence ${selected.groupsMinor > q ? "is-over" : ""}`.trim()}>
-                  Con tus montos de hoy, tus grupos piden {m(selected.groupsMinor)} más: {selected.groupsMinor > q ? `caben ${m(Math.max(0, q))}` : "caben"}.
-                </p>
+                <ul className="house-card house-list plan-month-lines">
+                  <li><span>Montos de tus grupos, sin sus fijos</span><strong>−{m(selected.groupsMinor)}</strong></li>
+                  <li className="is-total"><span>Saldo después de tus grupos</span><strong className={selected.groupsMinor > q ? "is-neg" : undefined}>{m(q - selected.groupsMinor)}</strong></li>
+                </ul>
               )}
             </section>
           );

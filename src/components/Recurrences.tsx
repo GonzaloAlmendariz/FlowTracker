@@ -121,14 +121,14 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
           /* En la bandeja de Inicio (compacta) el motivo va corto: el título
              del grupo ya dice que está por confirmar. */
           whenLabel: `${due.paidMinor ? `Ya pagaste ${formatMoney(due.paidMinor, currency)}, el resto ` : ""}` + (compact && due.overdue
-            ? `${type === "income" ? "debía llegar" : "venció"} el ${dayMonth(due.dueOn)}${due.missedCount > 1 ? ` · ${due.missedCount} fechas` : ""}`
+            ? `${type === "income" ? "debía llegar" : "venció"} el ${dayMonth(due.dueOn)}${due.missedCount > 1 ? `, ${due.missedCount} fechas` : ""}`
             : type === "income"
             ? due.overdue
-              ? `debía llegar el ${dayMonth(due.dueOn)} y no hay cobro registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
-              : due.daysAway === 0 ? "llega hoy" : due.daysAway === 1 ? "llega mañana" : `llega en ${due.daysAway} días · ${dayMonth(due.dueOn)}`
+              ? `debía llegar el ${dayMonth(due.dueOn)} y no hay cobro registrado${due.missedCount > 1 ? `, ${due.missedCount} fechas sin confirmar` : ""}`
+              : due.daysAway === 0 ? "llega hoy" : due.daysAway === 1 ? "llega mañana" : `llega en ${due.daysAway} días, el ${dayMonth(due.dueOn)}`
             : due.overdue
-              ? `atrasado: venció el ${dayMonth(due.dueOn)} y no hay nada registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
-              : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonth(due.dueOn)}`),
+              ? `atrasado: venció el ${dayMonth(due.dueOn)} y no hay nada registrado${due.missedCount > 1 ? `, ${due.missedCount} fechas sin confirmar` : ""}`
+              : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días, el ${dayMonth(due.dueOn)}`),
           overdue: due.overdue
         };
       })}
@@ -535,10 +535,10 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
       {preview.next.length > 0 && (
         <p className="field-hint rule-preview">
           {preview.next.length === 1 ? "Próxima fecha: " : "Próximas fechas: "}{preview.next.map((date) => dayMonthMaybeYear(date, todayISO())).join(", ").replace(/([^.])$/, "$1.")}
-          {preview.left != null && ` ${preview.left === 1 ? "Queda 1" : `Quedan ${preview.left}`}${typedMinor && typedMinor > 0 ? `, ${formatMoney(typedMinor * preview.left, moneda)} en total` : ""}.`}
+          {preview.left != null && ` ${preview.left === 1 ? "1 fecha pendiente" : `${preview.left} fechas pendientes`}${typedMinor && typedMinor > 0 ? `, ${formatMoney(typedMinor * preview.left, moneda)} en total` : ""}.`}
         </p>
       )}
-      {termina && endDate && preview.left === 0 && <p className="field-hint rule-preview">Con ese fin ya no le queda ninguna fecha.</p>}
+      {termina && endDate && preview.left === 0 && <p className="field-hint rule-preview">No hay fechas pendientes antes de ese día.</p>}
       <button className="button-primary" type="submit">{rule ? "Guardar" : type === "income" ? "Crear ingreso fijo" : "Crear gasto fijo"}</button>
     </form>
   );

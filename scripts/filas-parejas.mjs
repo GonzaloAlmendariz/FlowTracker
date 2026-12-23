@@ -11,7 +11,7 @@ const baseUrl = process.argv[2] ?? "http://127.0.0.1:5173";
 const RUTAS = process.env.RUTAS?.split(",") ?? [
   "inicio/resumen", "movimientos/todos", "plan/presupuesto", "plan/proximos", "plan/fijos", "plan/metas",
   "deudas/tarjetas", "deudas/cuotas", "deudas/prestamos", "cuentas/resumen", "cuentas/medios", "categorias",
-  "analisis/gastos", "analisis/ingresos", "analisis/flujo", "analisis/presupuesto", "analisis/patrimonio", "analisis/deudas", "analisis/metas", "analisis/fechas",
+  "analisis/resumen", "analisis/gastos", "analisis/ingresos", "analisis/flujo", "analisis/presupuesto", "analisis/patrimonio", "analisis/deudas", "analisis/metas", "analisis/fechas",
   "settings/cuenta", "settings/perfiles", "settings/iphone", "settings/moneda", "settings/avisos", "settings/apariencia", "settings/datos-respaldo"
 ];
 const ANCHOS = (process.env.ANCHOS ?? "820,1024,1180,1280,1366,1440,1920,2560").split(",").map(Number);
