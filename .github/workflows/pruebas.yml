@@ -48,8 +48,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Chromium y el motor de Safari
-        run: npx playwright install --with-deps chromium webkit
+      # Con Inter, la letra que usan los hilos en la nube: con otra, los centros
+      # se corren medio píxel y lo que allá pasa aquí no.
+      - name: Chromium, el motor de Safari e Inter
+        run: npx playwright install --with-deps chromium webkit && sudo apt-get install -y fonts-inter
       - run: npm run build
       - name: Revisiones de pantalla
         run: npm run qa:pantallas

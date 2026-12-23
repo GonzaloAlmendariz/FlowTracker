@@ -59,8 +59,8 @@ RUTAS=plan/metas npm run qa:pantallas
 ```
 
 Mide alturas, centrado y franjas en esas rutas, en unos 20 segundos. En el PR corren todas, y además
-las pantallas de iPhone y iPad en el motor de Safari: sus capturas quedan en el run, en
-`capturas-safari`.
+las pantallas de iPhone y iPad en el motor de Safari. Esas capturas quedan en el run, en
+`capturas-safari`; se bajan desde el navegador o la Mac, no desde un hilo en la nube.
 
 ## 5. Decir qué se vio
 

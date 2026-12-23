@@ -37,7 +37,7 @@ const TODAS = [
 ];
 const HAY_SAFARI = fs.existsSync(webkit.executablePath());
 const safari = (PERFIL) => ({ nombre: `Motor de Safari, ${PERFIL === "casa" ? "la casa" : "libro personal"}`, guion: "capturas.mjs", args: [path.join(aqui, "../qa-capturas/safari")], env: { NAVEGADOR: "webkit", APARATOS: "iphone,ipad", PERFIL } });
-if (HAY_SAFARI) TODAS.unshift(safari("personal"), safari("casa"));
+if (HAY_SAFARI) TODAS.unshift(safari("personal"), safari("casa"), { nombre: "Motor de Safari, lo que se toca", guion: "safari-qa.mjs" });
 /* Con RUTAS, sólo las que saben mirar una ruta suelta. */
 const revisiones = process.env.RUTAS
   ? [centrado("PC", "desk"), centrado("iPad", "ipad"), centrado("iPhone", "iphone"), ...TODAS.filter((r) => ["sin-franjas.mjs", "filas-parejas.mjs"].includes(r.guion))]
