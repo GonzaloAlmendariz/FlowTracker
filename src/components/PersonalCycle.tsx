@@ -15,8 +15,9 @@ import { RollingMoney } from "./RollingMoney";
 import { useCallback, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { FIGURES } from "../data/figures";
 import { formatMoney, montoSimulado, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
+import { daysBetween } from "../data/dates";
 import { dateLong, dayMonthLabel } from "../data/format";
-import { cycleDayDetail, type CuotaPart, type CycleMark, type CycleMarkKind, type PathRow, type PersonalCycleView } from "../data/personalCycle";
+import { UPCOMING_DAYS, cycleDayDetail, type CuotaPart, type CycleMark, type CycleMarkKind, type PathRow, type PersonalCycleView } from "../data/personalCycle";
 import type { ProfileDocument } from "../data/model";
 import { capacityOnDate } from "../data/paymentCapacity";
 import { DetailSheet } from "./TaskPrimitives";
@@ -332,7 +333,14 @@ export function cycleChartScale(values: number[]): { step: number; top: number; 
 /** El ciclo entero con ejes: escala a la izquierda, fechas abajo; lo ocurrido
  *  en verde fuerte y lo que viene en suave; cada fecha un punto de su color con
  *  su monto y su nombre; «Hoy» y el saldo final marcados. */
-function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocument }) {
+function CycleChart({ view: cycle, doc }: { view: PersonalCycleView; doc?: ProfileDocument }) {
+  /* Al final del ciclo queda poco por ver: pasada la mitad, el gráfico abre en
+     los próximos días (Gonzalo, 2026-12-23). La elección manda sobre eso. */
+  const [chosen, setChosen] = useState<"cycle" | "upcoming" | null>(null);
+  const daysToClose = daysBetween(cycle.today, cycle.range.endDate);
+  const mode = chosen ?? (daysToClose < cycle.days / 2 ? "upcoming" : "cycle");
+  const view = mode === "upcoming" ? { ...cycle, ...cycle.upcoming } : cycle;
+  const choose = (next: "cycle" | "upcoming") => { setChosen(next); setPicked(null); };
   const uid = useId().replace(/:/g, "");
   /* Tocar un día (Gonzalo, 2026-12-12: «no puedo hacer click sobre un día y
      tener más detalle»). Se toca en cualquier parte del gráfico: el día más
@@ -387,7 +395,7 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
   // Fechas: el inicio, cada semana y el fin.
   const dates: string[] = [];
   for (let offset = 0; offset < span; offset += 7) dates.push(new Date(Date.parse(`${first}T12:00:00`) + offset * 86_400_000).toISOString().slice(0, 10));
-  if (span - at(dates.at(-1)!) < 4) dates.pop();
+  if (x(last) - x(dates.at(-1)!) < 64) dates.pop();
   dates.push(last);
 
   const byDate = new Map<string, CycleMark[]>();
@@ -475,6 +483,10 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
   return (
     <div className="house-card personal-projection">
       <div className="house-section-head"><h2>Tu ciclo</h2><span className="house-figure">{m(fromValue)} <small>→ {m(toValue)}</small></span></div>
+      <span className="house-seg personal-chart-range" role="group" aria-label="Días del gráfico">
+        <button type="button" aria-pressed={mode === "cycle"} onClick={() => choose("cycle")}>Este ciclo</button>
+        <button type="button" aria-pressed={mode === "upcoming"} onClick={() => choose("upcoming")}>Próximos {UPCOMING_DAYS} días</button>
+      </span>
       <span className="house-eyebrow personal-chart-caption">Saldo en tus cuentas, día a día</span>
       <div ref={measure} className="personal-chart-box">
       <svg viewBox={`-2 -24 ${W + 6} ${H + 46}`} width={W + 6} height={H + 46} className={`personal-chart ${doc ? "is-pickable" : ""}`.trim()} role="img"
@@ -493,7 +505,7 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
           else if (event.key === "ArrowLeft") { event.preventDefault(); step(-1); }
           else if (event.key === "Escape") setPicked(null);
         } : undefined}
-        aria-label={`Saldo del ciclo del ${dayMonthLabel(first)} al ${dayMonthLabel(last)}. Hoy ${m(fromValue)}; al ${dayMonthLabel(future.at(-1)?.date ?? view.today)}, ${m(toValue)}. ${[...byDate].map(([date, marks]) => `${dayMonthLabel(date)}: ${marks.map((mark) => `${mark.label} ${mark.kind === "income" ? "+" : "−"}${m(mark.amountMinor)}${mark.done ? "" : " (por venir)"}`).join(", ")}`).join(". ")}.${doc ? " Toca un día, desliza el dedo o usa las flechas para ver su detalle." : ""}`}>
+        aria-label={`Saldo del ${dayMonthLabel(first)} al ${dayMonthLabel(last)}. Hoy ${m(fromValue)}; al ${dayMonthLabel(future.at(-1)?.date ?? view.today)}, ${m(toValue)}. ${[...byDate].map(([date, marks]) => `${dayMonthLabel(date)}: ${marks.map((mark) => `${mark.label} ${mark.kind === "income" ? "+" : "−"}${m(mark.amountMinor)}${mark.done ? "" : " (por venir)"}`).join(", ")}`).join(". ")}.${doc ? " Toca un día, desliza el dedo o usa las flechas para ver su detalle." : ""}`}>
         <defs>
           <linearGradient id={`fill-${uid}`} x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor="var(--color-data-income)" stopOpacity="0.24" />
@@ -516,6 +528,8 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
           <rect x={-15} y={-8} width={30} height={16} rx={8} className="personal-chart-today-pill" />
           <text y={4} textAnchor="middle" className="personal-chart-today-label">Hoy</text>
         </g>}
+        {/* La raya va debajo de las cifras: encima, las tachaba. */}
+        {picked && <line x1={pickedX} x2={pickedX} y1={-4} y2={H} className="personal-chart-picked-line" />}
         {dots.map((dot) => (
           <g key={dot.date}>
             <circle cx={dot.cx} cy={dot.cy} r={4.5} fill={dot.done ? dot.color : "var(--color-surface-paper)"} stroke={dot.color} strokeWidth={2.2} />
@@ -526,9 +540,10 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
             </text>
           </g>
         ))}
+        {/* Con la raya encima, la ficha ya dice ese saldo. */}
+        {!(picked && pickedX > W - LABEL_WIDTH) && <text x={W} y={endLabelY} textAnchor="end" className="personal-chart-end">{Math.round(lastPoint.balanceMinor / 100).toLocaleString("es-PE")}</text>}
         {picked && (
           <g className="personal-chart-picked" aria-hidden="true">
-            <line x1={pickedX} x2={pickedX} y1={-4} y2={H} />
             <circle cx={pickedX} cy={y(levelAt(picked))} r={5.5} />
             <g transform={`translate(${tagX} -13)`}>
               <rect x={-tagWidth / 2} y={-10} width={tagWidth} height={20} rx={10} className="personal-chart-tag" />
@@ -536,7 +551,6 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
             </g>
           </g>
         )}
-        <text x={W} y={endLabelY} textAnchor="end" className="personal-chart-end">{Math.round(lastPoint.balanceMinor / 100).toLocaleString("es-PE")}</text>
         {dates.map((date, index) => (
           <g key={date}>
             <line x1={x(date)} x2={x(date)} y1={H} y2={H + 4} className="personal-chart-tick" />

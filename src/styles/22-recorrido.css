@@ -50,8 +50,12 @@
 /* El gráfico se toca. */
 .personal-chart.is-pickable { cursor: pointer; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .personal-chart.is-pickable:focus-visible { outline: 2px solid var(--color-focus, var(--color-ink-primary)); outline-offset: 4px; border-radius: 8px; }
-.personal-chart-picked line { stroke: var(--color-ink-primary); stroke-width: 1.5; }
+.personal-chart-picked-line { stroke: var(--color-ink-primary); stroke-width: 1.5; }
 .personal-chart-picked circle { fill: var(--color-surface-paper, #fff); stroke: var(--color-ink-primary); stroke-width: 2.2; }
+/* Un borde del color de la tarjeta separa las cifras de las rayas que cruzan. */
+.personal-chart-box :is(.personal-chart-drop, .personal-chart-end) { paint-order: stroke; stroke: var(--paper-solid, var(--color-surface-paper)); stroke-width: 4px; stroke-linejoin: round; }
+:root:root .personal-chart-range { display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 360px); max-width: none; margin-block: var(--space-2); }
+:root:root .personal-chart-range > button { white-space: nowrap; }
 .personal-chart-tag { fill: var(--color-ink-primary); }
 .personal-chart-tag-label { font: 600 11px var(--font-data); font-variant-numeric: tabular-nums; fill: var(--paper-solid, var(--color-surface-paper)); }
 
