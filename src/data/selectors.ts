@@ -1402,7 +1402,9 @@ export interface InstallmentMonth {
 
 export interface InstallmentOutlook {
   plans: InstallmentPlan[];
-  byMonth: InstallmentMonth[];
+  byMonth: InstallmentMonth[]; // por el mes en que se FACTURA
+  /** Lo mismo por el mes en que se PAGA: es lo que una pantalla fecha. */
+  byPaymentMonth: InstallmentMonth[];
   committedMinorByCurrency: CurrencyTotals; // everything not yet billed
   interestMinorByCurrency: CurrencyTotals; // agreed interest still to be billed
 }
@@ -1410,6 +1412,8 @@ export interface InstallmentOutlook {
 // The forward view of credit that the card summary cannot give: for every purchase
 // split into quotas, what remains and when it lands. Horizon-bounded for the chart,
 // but the committed totals count EVERY pending quota, however far out.
+const byMonthThenCurrency = (a: InstallmentMonth, b: InstallmentMonth) => compareISO(a.month, b.month) || a.currency.localeCompare(b.currency);
+
 export const installmentOutlook = (
   doc: ProfileDocument,
   fromMonth: string,
@@ -1418,6 +1422,7 @@ export const installmentOutlook = (
 ): InstallmentOutlook => {
   const plans: InstallmentPlan[] = [];
   const monthTotals = new Map<string, InstallmentMonth>();
+  const paymentTotals = new Map<string, InstallmentMonth>();
   const committedMinorByCurrency: CurrencyTotals = {};
   const interestMinorByCurrency: CurrencyTotals = {};
   const horizonEnd = shiftMonthKey(fromMonth, months - 1);
@@ -1479,18 +1484,21 @@ export const installmentOutlook = (
       for (const charge of pending) {
         const month = monthKeyOf(charge.billedOn);
         if (compareISO(month, fromMonth) < 0 || compareISO(month, horizonEnd) > 0) continue;
-        const key = `${month}|${charge.currency}`;
-        const entry = monthTotals.get(key) ?? { month, currency: charge.currency, amountMinor: 0, planCount: 0 };
-        entry.amountMinor += charge.amountMinor;
-        entry.planCount += 1;
-        monthTotals.set(key, entry);
+        for (const [totals, on] of [[monthTotals, month], [paymentTotals, monthKeyOf(cardDueForClose(card, charge.billedOn))]] as const) {
+          const key = `${on}|${charge.currency}`;
+          const entry = totals.get(key) ?? { month: on, currency: charge.currency, amountMinor: 0, planCount: 0 };
+          entry.amountMinor += charge.amountMinor;
+          entry.planCount += 1;
+          totals.set(key, entry);
+        }
       }
     }
   }
 
   return {
     plans: plans.sort((a, b) => b.remainingMinor - a.remainingMinor || compareISO(b.purchaseDate, a.purchaseDate)),
-    byMonth: [...monthTotals.values()].sort((a, b) => compareISO(a.month, b.month) || a.currency.localeCompare(b.currency)),
+    byMonth: [...monthTotals.values()].sort(byMonthThenCurrency),
+    byPaymentMonth: [...paymentTotals.values()].sort(byMonthThenCurrency),
     committedMinorByCurrency,
     interestMinorByCurrency
   };

@@ -53,7 +53,7 @@ export function DebtCalendar({ doc, cards, today = todayISO() }: { doc: ProfileD
     <section className="house-card deuda-meses" aria-label="Cuándo se paga tu deuda">
       <header>
         <h2>Cuándo se paga</h2>
-        <span>{calendar.totalMinor > 0 ? <>Debes <strong>{money(calendar.totalMinor)}</strong></> : "No debes nada en tus tarjetas"}</span>
+        <span>{calendar.totalMinor > 0 ? <>Total <strong>{money(calendar.totalMinor)}</strong></> : "Sin deuda en tarjetas"}</span>
       </header>
       <MonthBars months={calendar.months.map((month) => ({
         key: month.month,
@@ -65,7 +65,7 @@ export function DebtCalendar({ doc, cards, today = todayISO() }: { doc: ProfileD
       {(used.length > 1 || calendar.laterMinor > 0 || estimate) && (
         <footer>
           {used.length > 1 && used.map((card) => <span key={card.id} className="deuda-llave"><i style={{ background: card.color }} aria-hidden="true" />{card.name}</span>)}
-          {calendar.laterMinor > 0 && <span>Y {money(calendar.laterMinor)} después</span>}
+          {calendar.laterMinor > 0 && <span>Después: {money(calendar.laterMinor)}</span>}
           {estimate && <span>{estimate}</span>}
         </footer>
       )}

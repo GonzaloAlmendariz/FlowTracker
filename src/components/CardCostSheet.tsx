@@ -18,7 +18,7 @@ export function CardCostSheet({ cost, onAddRate }: { cost: CreditCostView; onAdd
           <p className="credit-cost-lead">Plazo pagando el mínimo</p>
           <p className="credit-cost-hero">{cost.payoffLabel}</p>
           <PartesBar label="Total a pagar" partes={[
-            { key: "capital", label: "Lo que debes", minor: cost.revolvingMinor, amountLabel: cost.revolvingLabel },
+            { key: "capital", label: "Deuda", minor: cost.revolvingMinor, amountLabel: cost.revolvingLabel },
             { key: "interes", label: "Intereses", minor: interestMinor, amountLabel: formatMoney(interestMinor, cost.currency) }
           ]} />
           <p className="credit-cost-total"><span>Total a pagar</span><strong>{formatMoney(cost.revolvingMinor + interestMinor, cost.currency)}</strong></p>
@@ -33,7 +33,7 @@ export function CardCostSheet({ cost, onAddRate }: { cost: CreditCostView; onAdd
 
       {!cost.rateStated && (
         <div className="credit-cost-block">
-          <p className="credit-cost-ask">Falta la tasa anual</p>
+          <p className="credit-cost-ask">Tasa anual pendiente</p>
           <p className="credit-cost-note">Permite calcular el interés y el plazo. Figura como TEA en tu estado de cuenta.</p>
           <button type="button" className="button-primary" onClick={onAddRate}>Anotar tasa anual</button>
         </div>
