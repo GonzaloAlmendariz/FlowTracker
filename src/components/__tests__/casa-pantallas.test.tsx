@@ -70,7 +70,7 @@ describe("el gasto del ciclo", () => {
 
   it("los depósitos de cada quien entran en Movimientos; los adelantos, que caen en la caja, no", () => {
     const pierna = (id: string, to: string, extra = {}) => ({ id, kind: "transfer", amountMinor: 80_000, date: "2026-12-01", from: { kind: "account", id: "r", profileId: "r" }, to: { kind: "account", id: to }, createdAt: 1, updatedAt: 1, ...extra });
-    const libro = { ...doc, accounts: [...doc.accounts, { ...doc.accounts[0], id: "caja", liquidity: "caja" }], movements: [pierna("d1", "comun"), pierna("d2", "caja"), pierna("d3", "comun", { deletedAt: 2 }), gas] } as unknown as ProfileDocument;
-    expect(houseDepositTransactions(libro, members)).toMatchObject([{ id: "d1", type: "income", amount: 800, description: "Depósito de Rocco", paidBy: "r" }]);
+    const libro = { ...doc, accounts: [...doc.accounts, { ...doc.accounts[0], id: "caja", liquidity: "caja" }], movements: [pierna("d1", "comun", { tags: ["mudanza"] }), pierna("d2", "caja"), pierna("d3", "comun", { deletedAt: 2 }), gas] } as unknown as ProfileDocument;
+    expect(houseDepositTransactions(libro, members)).toMatchObject([{ id: "d1", type: "income", amount: 800, description: "Depósito de Rocco", paidBy: "r", tags: ["mudanza"] }]);
   });
 });

@@ -348,7 +348,7 @@ export const houseDepositTransactions = (doc: ProfileDocument, members: readonly
     // Lo que cae en la caja es un adelanto: ya está en la lista como gasto.
     if (!account || account.liquidity === "caja") continue;
     out.push({ id: m.id, description: m.note?.trim() || `Depósito de ${names.get(m.from.profileId)}`, amount: toMajor(m.amountToMinor ?? m.amountMinor, account.currency), currency: account.currency,
-      type: "income", categoryId: "", categoryName: "Aporte", householdEmoji: "🏦", date: m.date, note: m.note, accountId: account.id, paymentLabel: account.name, paidBy: m.from.profileId });
+      type: "income", categoryId: "", categoryName: "Aporte", householdEmoji: "🏦", date: m.date, note: m.note, accountId: account.id, paymentLabel: account.name, tags: m.tags?.length ? m.tags : undefined, paidBy: m.from.profileId });
   }
   return out;
 };
