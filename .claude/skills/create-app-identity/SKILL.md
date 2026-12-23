@@ -1,6 +1,7 @@
 ---
 name: create-app-identity
 description: Create, evolve, or reconstruct a distinctive app identity from product strategy and evidence, ending in a human-approved canonical identity.json. Use for identity genesis, redesign direction, creative territories, design-system foundations, brand rules, or formalizing an existing app's implicit identity. Do not use merely to generate derivatives, implement React screens, coordinate multiple downstream phases, or audit an implementation.
+disable-model-invocation: true
 ---
 
 # Create App Identity
