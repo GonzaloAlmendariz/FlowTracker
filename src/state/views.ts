@@ -28,6 +28,7 @@ import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpen
   currentStatementBalance,
   futureInstallmentBalance,
   installmentOutlook,
+  type InstallmentQuota,
   netWorthByCurrency,
   nextDueDate,
   nextStatementAccruing,
@@ -519,6 +520,8 @@ export interface InstallmentPlanView {
   openingPlan?: { cardId: string; planId: string };
   /** La tarjeta, cuando es una compra propia registrada aquí: se puede corregir. */
   editableOnCard?: string;
+  /** La categoría de la compra registrada aquí: su color y su ícono. */
+  categoryId?: string;
   /** Declarado gasto de la casa: el tipo de gasto, como lo llama la casa. */
   householdLabel?: string;
   /** El vínculo con el gasto en el libro de la casa, para leer tu parte. */
@@ -546,6 +549,8 @@ export interface CommitmentsView {
   nextMonth: CurrencyAmount[]; // what the next month's quotas add up to
   plans: InstallmentPlanView[];
   byMonth: InstallmentMonthView[];
+  /** Cada cuota pendiente, por el mes en que se paga. */
+  schedule: InstallmentQuota[];
   months: string[]; // the plotted horizon, in order
 }
 
@@ -577,6 +582,7 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
     interest: asCurrencyAmounts(outlook.interestMinorByCurrency),
     nextMonth: asCurrencyAmounts(nextMonthTotals),
     months,
+    schedule: outlook.schedule,
     byMonth: outlook.byPaymentMonth.map((entry) => ({
       month: entry.month,
       monthLabel: monthLabelOf(entry.month),
@@ -603,6 +609,7 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       interestFree: plan.interestMinor === 0,
       nextDueLabel: plan.nextDueMonth ? monthLabelOf(plan.nextDueMonth) : undefined,
       ...planDeApertura(doc, plan.movementId),
+      ...(() => { const own = doc.movements.find((m) => m.id === plan.movementId); return own?.kind === "expense" ? { categoryId: own.categoryId } : {}; })(),
       editableOnCard: doc.movements.some((m) => m.id === plan.movementId && m.kind === "expense" && !m.linkId && !m.advanceFor) ? plan.cardId : undefined,
       nextPaidOn: plan.nextPaidOn
     }))

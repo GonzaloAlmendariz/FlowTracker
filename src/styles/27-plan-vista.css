@@ -68,15 +68,11 @@
 /* ---- Próximos: el gráfico y sus cifras, lado a lado --------------------- */
 .plan-upcoming-card { display: flex; flex-direction: column; gap: var(--space-3); }
 .plan-upcoming-card > .house-section-head { margin: 0; }
-.personal-plan .plan-month-table { display: flex; flex-direction: column; }
-.plan-month-table > .house-list { flex: 1; grid-auto-rows: 1fr; }
-.plan-month-table .plan-month-row { height: 100%; min-height: 52px; }
 :root:is([data-material], :not([data-material])) .plan-month-row:not(#x) strong.is-low { text-decoration: none; }
 .plan-month-row strong { justify-self: end; }
 .plan-month-row strong.is-low { padding: 3px var(--space-2); margin-inline-end: calc(-1 * var(--space-2)); border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); }
 @media (min-width: 1180px) {
   .personal-plan.is-upcoming { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
-  .personal-plan.is-upcoming > :is(.plan-upcoming-card, .plan-month-table) { grid-column: auto; }
 }
 
 .plan-month-lines li { align-items: baseline; }
@@ -85,7 +81,6 @@
    oscura sobre los claros del modo oscuro. */
 :root { --tinta-sobre-dato: #FFFFFF; }
 :root[data-theme="dark"] { --tinta-sobre-dato: #1C1C1A; }
-.plan-upcoming-chart .plan-upcoming-value:not(.is-neg) { fill: var(--tinta-sobre-dato); }
 
 /* ---- Fijos: una lista --------------------------------------------------- */
 .rule-total { padding: 0 var(--space-5) var(--space-2); }

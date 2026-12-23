@@ -50,16 +50,16 @@
  * sólo cambia de tono, porque encogerla mueve el texto que se está leyendo. */
 :root:root:root :is(
   .button-primary, .button-secondary, .button-danger, .pill-button, .round-button, .month-label, .month-step,
-  .scope-chip, .chip, .house-chip, .card-menu-button, .cycle-day-step, .sidebar-add
+  .scope-chip, .chip, .house-chip, .card-menu-button, .cycle-day-step, .sidebar-add, .evolution-picks > button
 ):active:not(:disabled) { transform: scale(.97); transition-duration: var(--motion-press); }
 :root:root:root :is(
   .button-secondary, .pill-button, .round-button, .month-label, .month-step, .scope-chip, .chip, .house-chip,
-  .card-menu-button, .cycle-day-step
+  .card-menu-button, .cycle-day-step, .evolution-picks > button
 ):not(.primary, .is-on, .is-active, .active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):active:not(:disabled) {
   background: var(--control-tono-presionado);
 }
 :root:root:root :is(.button-primary, .pill-button.primary, .button-danger, .sidebar-add):active:not(:disabled) { opacity: .86; }
-:root:root:root :is(.home-digest-row, .rule-row-open, .plan-group-row, .cards-row, .account-row, .ajustes-fila, .confirmar-fila):active { background-color: var(--fila-tono-presionado); }
+:root:root:root :is(.home-digest-row, .rule-row-open, .plan-group-row, .cards-row, .account-row, .ajustes-fila, .confirmar-fila, .plan-month-row, .quota-rows button):active { background-color: var(--fila-tono-presionado); }
 @media (hover: hover) and (pointer: fine) {
   :root:root:root :is(.rule-row-open, .ajustes-fila, .confirmar-fila):hover:not(:active, [aria-current]) { background-color: color-mix(in srgb, var(--color-ink-primary) 3%, transparent); }
   :root:root:root :is(.scope-chip, .cycle-day-step):not(.is-on, .is-active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):hover:not(:active, :disabled) { background: var(--glass-control-hover, var(--color-surface-deep)); }

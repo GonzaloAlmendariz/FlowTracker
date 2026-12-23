@@ -60,3 +60,80 @@
 
 /* «Previsto» no es de la casa: su aro va en tinta, no en el azul de vivienda. */
 .personal-projection .house-legend i.is-ring { border-color: var(--color-ink-muted); }
+
+/* ---- Saldo de tu sueldo ------------------------------------------------- */
+.personal-plan.is-upcoming { grid-template-columns: minmax(0, 1fr); }
+.salary-months { display: grid; margin: 0; padding: 0; list-style: none; }
+.salary-months > li + li { border-top: 1px solid var(--color-line-subtle); }
+.salary-months .plan-month-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-3); min-height: var(--kit-touch-target); }
+.salary-months.salary-months .plan-month-row:not(#x) strong.is-low { margin: 0; padding: 0; background: none; }
+.salary-bar { grid-column: 1 / -1; display: block; height: var(--space-4); }
+.salary-bar > span { position: relative; display: flex; gap: 2px; height: 100%; overflow: hidden; border-radius: var(--radius-control); }
+.salary-bar i { flex-basis: 0; min-width: 2px; border-radius: 3px; }
+.salary-bar u { position: absolute; inset-block: 0; inset-inline-end: 0; background: repeating-linear-gradient(45deg, var(--color-data-outflow) 0 3px, var(--color-surface-paper) 3px 6px); }
+.salary-months .salary-parts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.salary-months .salary-parts > small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); font-variant-numeric: tabular-nums; text-transform: none; }
+.salary-months .salary-parts > small:last-child:not(:first-child) { margin-inline-start: auto; }
+@media (min-width: 900px) {
+  .salary-months .plan-month-row { grid-template-columns: calc(var(--space-10) * 2) minmax(0, 1fr) calc(var(--space-10) * 2); }
+  .salary-months .plan-month-row > strong { grid-column: 3; grid-row: 1; }
+  .salary-months .plan-month-row > .salary-bar { grid-column: 2; grid-row: 1; }
+  .salary-months .plan-month-row > .salary-parts { grid-column: 2; }
+}
+
+/* ---- Calendario de cuotas ------------------------------------------------ */
+.quota-calendar { display: grid; gap: var(--space-4); min-width: 0; }
+.quota-totals, .quota-cells { display: grid; grid-template-columns: repeat(var(--meses), minmax(0, 1fr)); gap: 3px; margin: 0; padding: 0; list-style: none; }
+.quota-totals > li { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: var(--space-1); min-width: 0; font-variant-numeric: tabular-nums; }
+.quota-totals b { color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-foot)/1.3 var(--font-data); white-space: nowrap; }
+.quota-totals i { width: 100%; height: calc(var(--space-10) * 2 * var(--parte)); min-height: 2px; border-radius: 5px; background: var(--data-serie); }
+.quota-totals small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.3 var(--font-body); white-space: nowrap; }
+.quota-totals [data-hidden] { visibility: hidden; }
+.quota-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.quota-rows > li + li { border-top: 1px solid var(--color-line-subtle); }
+.quota-rows button { display: grid; gap: var(--space-2); width: 100%; min-height: var(--kit-touch-target); padding: var(--space-3) 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.quota-rows button:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; border-radius: var(--radius-control); }
+.quota-name { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.quota-name strong { display: flex; gap: var(--space-2); min-width: 0; color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-body); }
+.quota-name small { flex: none; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); font-variant-numeric: tabular-nums; }
+.quota-cells i { display: grid; place-items: center; height: var(--space-6); border-radius: 5px; background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--tinta-sobre-dato); font: var(--weight-strong, 600) var(--text-foot)/1 var(--font-body); }
+.quota-cells i.is-due { background: var(--tono); }
+
+/* ---- Evolución del gasto ------------------------------------------------- */
+.evolution-picks { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-1) var(--space-3); }
+.evolution-picks button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--kit-touch-target); padding-inline: var(--space-3); border: 0; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--color-ink-primary); font: var(--weight-medium, 500) var(--text-note)/1.2 var(--font-body); white-space: nowrap; cursor: pointer; }
+.evolution-picks button[aria-pressed="true"] { background: var(--color-ink-primary); color: var(--paper-solid, var(--color-surface-paper)); }
+.evolution-picks button:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
+.evolution-picks i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.evolution-projected { fill: none; stroke: var(--color-ink-muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.summary-legend i.is-dashed { box-sizing: border-box; border: 1.5px dashed var(--tono); background: none; }
+/* En el teléfono, un renglón que se desliza: seis de fichas empujaban el dibujo. */
+@media (max-width: 760px) {
+  .evolution-picks { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * var(--space-4)); padding: 3px var(--space-4); scrollbar-width: none; }
+  .evolution-picks::-webkit-scrollbar { display: none; }
+  .evolution-picks button { flex: none; }
+}
+
+/* ---- Calendario de gastos ------------------------------------------------ */
+:root {
+  --calor-1: color-mix(in srgb, var(--data-serie) 22%, var(--paper-solid, var(--color-surface-paper)));
+  --calor-2: color-mix(in srgb, var(--data-serie) 48%, var(--paper-solid, var(--color-surface-paper)));
+  --calor-3: var(--data-serie);
+}
+[data-tono="1"] { --calor: var(--calor-1); }
+[data-tono="2"] { --calor: var(--calor-2); }
+[data-tono="3"] { --calor: var(--calor-3); }
+.ov-cal-legend { margin-top: var(--space-2); }
+.ov-cal-legend i { background: var(--calor); }
+.ov-cal-legend i.is-payment { box-sizing: border-box; border: 1.5px dashed var(--color-ink-muted); background: none; }
+.ov-calendar.ov-calendar.ov-calendar .ov-cal-grid { gap: 3px; }
+.ov-calendar.ov-calendar .ov-cal-day { min-height: calc(var(--space-9) + var(--space-3)); border: 1.5px solid transparent; border-radius: 10px; }
+.ov-calendar.ov-calendar .ov-cal-day[data-tono] { background: var(--calor); }
+.ov-calendar.ov-calendar .ov-cal-day.has-payment { border: 1.5px dashed color-mix(in srgb, var(--color-ink-muted) 60%, transparent); }
+.ov-calendar.ov-calendar .ov-cal-day.selected { border: 2px solid var(--color-ink-primary); }
+.ov-calendar.ov-calendar .ov-cal-day[data-tono] :is(.ov-cal-num, .ov-cal-values > span) { color: var(--color-ink-primary); }
+.ov-calendar.ov-calendar .ov-cal-day[data-tono="3"] :is(.ov-cal-num, .ov-cal-values > span, .ov-cal-event) { color: var(--tinta-sobre-dato); }
+.ov-calendar.ov-calendar .ov-cal-day.selected .ov-cal-num { background: var(--color-ink-primary); color: var(--paper-solid, var(--color-surface-paper)); }
+.ov-cal-ledger-icon.is-emoji { background: color-mix(in srgb, var(--tono) 14%, transparent); color: var(--tono); font-size: var(--text-note); }
+.quota-glyph { color: var(--tono); }
+.reading-panel .ov-calendar .ov-cal-inspector { min-height: 0; }

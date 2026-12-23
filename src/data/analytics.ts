@@ -126,7 +126,11 @@ export interface CycleBalance {
 }
 
 export interface TrendBucket { key: string; startDate: string; endDate: string; open: boolean }
-export interface TrendSeries { id: string; values: Minor[]; totalMinor: Minor; reading: TrendReading }
+export interface TrendSeries {
+  id: string; values: Minor[]; totalMinor: Minor; reading: TrendReading;
+  /** Lo esperado al cierre del ciclo en curso. Ausente con una o dos compras: no hay ritmo que medir. */
+  projectedMinor?: Minor;
+}
 export type TrendReading =
   | { kind: "up" | "down"; run: number }
   | { kind: "above" | "below"; percent: number }
@@ -469,9 +473,13 @@ export const analysisSummary = (doc: ProfileDocument, monthKey: string, currency
   const { basis, buckets } = daysElapsed > 0 ? bucketsOf(base, monthKey) : { basis: "week" as const, buckets: [] };
   const inBucket = buckets.map((bucket) => between(entries, bucket.startDate, compareISO(bucket.endDate, until) > 0 ? until : bucket.endDate));
   const flexible = inBucket.map(variable);
+  const projectedOf = (id: string, spent: Minor): { projectedMinor?: Minor } => {
+    if (basis !== "cycle" || !buckets.at(-1)?.open || flexible.at(-1)!.filter((entry) => entry.categoryId === id && entry.purchase).length < PACE_PURCHASES) return {};
+    return { projectedMinor: spent + Math.max(0, Math.round(mean(restEstimates(base, (entry) => entry.categoryId === id).values))) };
+  };
   const series = [...new Set(flexible.flat().map((entry) => entry.categoryId))].map((id): TrendSeries => {
     const values = flexible.map((list) => Math.max(0, sum(list.filter((entry) => entry.categoryId === id))));
-    return { id, values, totalMinor: values.reduce((a, b) => a + b, 0), reading: readTrend(values.filter((_, index) => !buckets[index].open)) };
+    return { id, values, totalMinor: values.reduce((a, b) => a + b, 0), reading: readTrend(values.filter((_, index) => !buckets[index].open)), ...projectedOf(id, values.at(-1) ?? 0) };
   }).filter((row) => row.totalMinor > 0).sort((a, b) => b.totalMinor - a.totalMinor || a.id.localeCompare(b.id));
   return {
     moment: daysElapsed === 0 ? "future" : daysElapsed >= daysInCycle && compareISO(range.endDate, today) < 0 ? "past" : "current",

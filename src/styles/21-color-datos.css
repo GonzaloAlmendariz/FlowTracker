@@ -2,16 +2,12 @@
    se sigue viendo sin color?»). Lo que falta (lo comprometido que pasa el
    sueldo) va rayado en óxido; las cifras negativas siempre en óxido, también
    la más baja (antes quedaba en tinta subrayada). */
-:root:is([data-material], :not([data-material])) .plan-falta-fondo { fill: color-mix(in srgb, var(--color-data-outflow) 30%, var(--color-surface-paper, #FCFCFB)); }
-:root:is([data-material], :not([data-material])) .plan-falta-raya { fill: var(--color-data-outflow); }
-:root:is([data-material], :not([data-material])) .plan-falta-svg { fill: url(#plan-falta-rayas); stroke: var(--color-data-outflow); stroke-width: 1; }
 :root:is([data-material], :not([data-material])) .plan-falta-chip {
   background: repeating-linear-gradient(45deg, var(--color-data-outflow) 0 2px, color-mix(in srgb, var(--color-data-outflow) 25%, var(--color-surface-paper, #FCFCFB)) 2px 4px);
 }
 /* Cifras de «Queda»: en óxido si faltan, en oliva si sobra (el mismo punto de la leyenda). */
 :root:is([data-material], :not([data-material])) .plan-month-row:not(#x) strong { color: color-mix(in srgb, var(--color-data-income) 85%, var(--color-ink-primary)); }
 :root:is([data-material], :not([data-material])) .plan-month-row:not(#x) strong.is-neg { color: var(--color-data-outflow); }
-:root:is([data-material], :not([data-material])) .plan-upcoming-value.is-neg { fill: var(--color-data-outflow); }
 :root:is([data-material], :not([data-material])) .plan-halo {
   paint-order: stroke; stroke: var(--color-surface-paper, #FCFCFB); stroke-width: 4px; stroke-linejoin: round;
 }
