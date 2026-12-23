@@ -408,10 +408,12 @@ const DOUBLE_TAP_MS = 600;
 // botón es el único principal de la tarjeta. Las demás se registran con el visto por
 // el monto que muestran, o se abren tocando su nombre. Antes cada fila repetía campo,
 // «Registrar» y «Omitir»: once botones iguales con cinco pagos.
-export function UpcomingDues({ rows, ariaLabel, title, startOpen = true, onPost, onSkip, onSkipAll, postLabel = "Registrar", footnote }: {
+export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, onPost, onSkip, onSkipAll, postLabel = "Registrar", footnote }: {
   rows: readonly DueRow[];
-  /** La primera fila nace abierta. Con dos listas en una tarjeta, sólo la de arriba. */
-  startOpen?: boolean;
+  /** Esta lista tiene la fila abierta. Con dos en una tarjeta, sólo una a la vez. */
+  active?: boolean;
+  /** Se abrió una fila de esta lista: quien tenga dos cierra la otra. */
+  onOpen?: () => void;
   /** El título; sin él, «Por confirmar» o «Lo que viene» según haya atrasos. */
   title?: string;
   /** El límite honesto de este aviso. En el libro de la casa no hay avisos del
@@ -445,13 +447,14 @@ export function UpcomingDues({ rows, ariaLabel, title, startOpen = true, onPost,
   const postedAt = useRef(0);
   if (rows.length === 0) return null;
   /* La elegida puede haberse registrado ya: entonces se abre la primera que queda. */
-  const openId = rows.some((row) => row.id === chosen) ? chosen : startOpen ? rows[0].id : null;
+  const openId = !active ? null : rows.some((row) => row.id === chosen) ? chosen : rows[0].id;
+  const open = (id: string) => { setChosen(id); setAsking(null); onOpen?.(); };
   const drop = (id: string) => (current: Record<string, string>) => { const next = { ...current }; delete next[id]; return next; };
   const draftOf = (row: DueRow) => drafts[row.id] ?? row.amountDraft;
   const isAsking = (row: DueRow) => asking === row.id && Boolean(row.leftAfter?.(draftOf(row)));
   const fail = (row: DueRow, failure: string) => {
     setErrors((current) => ({ ...current, [row.id]: failure }));
-    setChosen(row.id);
+    open(row.id);
   };
   const post = (row: DueRow, partial?: boolean) => {
     /* Al registrar, la fila siguiente sube y queda bajo el mismo dedo: un doble
@@ -478,24 +481,24 @@ export function UpcomingDues({ rows, ariaLabel, title, startOpen = true, onPost,
       <SectionHeading title={title ?? (rows.some((row) => row.overdue) ? "Por confirmar" : "Lo que viene")} />
       <ul className="confirmar-lista">
         {rows.map((row) => {
-          const open = row.id === openId;
+          const isOpen = row.id === openId;
           const canPost = Boolean(onPost) && row.postable;
           /* El monto ya editado se ve también con la fila cerrada: el visto
              registra lo que la fila muestra, nunca otra cifra. */
           const edited = row.id in drafts && drafts[row.id] !== row.amountDraft;
           return (
-            <li key={row.id} className={[open ? "is-open" : "", row.overdue ? "is-overdue" : ""].join(" ").trim()}>
-              <button type="button" className="confirmar-fila" aria-expanded={open} aria-controls={open ? `${listId}-${row.id}` : undefined} onClick={() => { setChosen(row.id); setAsking(null); }}>
+            <li key={row.id} className={[isOpen ? "is-open" : "", row.overdue ? "is-overdue" : ""].join(" ").trim()}>
+              <button type="button" className="confirmar-fila" aria-expanded={isOpen} aria-controls={isOpen ? `${listId}-${row.id}` : undefined} onClick={() => open(row.id)}>
                 <DayTile date={row.day} tone={row.overdue ? "late" : "due"} />
                 <span className="confirmar-nombre"><strong>{row.label}</strong><small>{row.whenLabel}</small></span>
-                {!(open && canPost) && <b>{row.estimate ? "~" : ""}{row.amountLabel}</b>}
+                {!(isOpen && canPost) && <b>{row.estimate ? "~" : ""}{row.amountLabel}</b>}
               </button>
               {/* Un fijo que no viene siempre igual, o un monto a medio escribir, no se
                   registra a ciegas: ese botón abre la fila para ver la cifra. */}
-              {!open && canPost && (row.estimate || edited
-                ? <button type="button" className="round-button" aria-label={`Escribir el monto de ${row.label}`} title="Escribir el monto" onClick={() => setChosen(row.id)}><IconEdit size={17} /></button>
+              {!isOpen && canPost && (row.estimate || edited
+                ? <button type="button" className="round-button" aria-label={`Escribir el monto de ${row.label}`} title="Escribir el monto" onClick={() => open(row.id)}><IconEdit size={17} /></button>
                 : <button type="button" className="round-button" aria-label={`${postLabel}: ${row.label}, ${row.amountLabel}`} title={postLabel} onClick={() => post(row)}><IconConfirmed size={18} /></button>)}
-              {open && (
+              {isOpen && (
                 <div className="confirmar-acciones" id={`${listId}-${row.id}`}>
                   {/* The amount is editable because a rule states what REPEATS, not what
                       was charged. Posting the expected figure when the bill came in
@@ -525,7 +528,7 @@ export function UpcomingDues({ rows, ariaLabel, title, startOpen = true, onPost,
                   {errors[row.id] && <small className="due-post-error" role="alert">{errors[row.id]}</small>}
                 </div>
               )}
-              {isAsking(row) && open && (
+              {isAsking(row) && isOpen && (
                 <div className="due-partial" role="group" aria-label={`Pago parcial de ${row.label}`}>
                   <p><b>Monto menor al previsto.</b> Pendiente: {row.leftAfter?.(draftOf(row))}</p>
                   <PartialBar paidMinor={Number(draftOf(row).replace(/,/g, ""))} totalMinor={Number(row.amountDraft)} />

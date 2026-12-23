@@ -84,6 +84,8 @@ export function PorResolver({ doc, parte, canRetake = true, onNavigate, onNotify
   const today = todayISO();
   const [retaking, setRetaking] = useState(false);
   const pausa = useMemo(() => (canRetake ? registrationPause(doc, today) : null), [canRetake, doc, today]);
+  /* Un solo pago abierto en toda la tarjeta, sea gasto o ingreso. */
+  const [abierta, setAbierta] = useState<"gastos" | "ingresos">("gastos");
   const [todosLosFijos, setTodosLosFijos] = useState(false);
   const todos = useMemo(() => pendientesDe(doc, today), [doc, today]);
   /* En la página no se repite lo que está en su hoja. */
@@ -129,11 +131,11 @@ export function PorResolver({ doc, parte, canRetake = true, onNavigate, onNotify
       <RetakeSheet doc={doc} open={retaking} onClose={() => setRetaking(false)} onDone={onNotify} />
       {total > 0 && (
         <div className="por-resolver-card">
-          {pendientes.gastos > 0 && <DuesBlock doc={doc} type="expense" daysAhead={0} onlyDue limit={todosLosFijos ? undefined : TOPE_FIJOS} title="Fijos por confirmar" onNotify={onNotify} />}
+          {pendientes.gastos > 0 && <DuesBlock doc={doc} type="expense" daysAhead={0} onlyDue limit={todosLosFijos ? undefined : TOPE_FIJOS} active={abierta === "gastos" || pendientes.ingresos === 0} onOpen={() => setAbierta("gastos")} title="Fijos por confirmar" onNotify={onNotify} />}
           {pendientes.gastos > TOPE_FIJOS && (
             <button type="button" className="button-secondary por-resolver-all" aria-expanded={todosLosFijos} onClick={() => setTodosLosFijos((v) => !v)}>{todosLosFijos ? "Ver menos" : `Ver los ${pendientes.gastos} fijos`}</button>
           )}
-          {pendientes.ingresos > 0 && <DuesBlock doc={doc} type="income" daysAhead={0} onlyDue startOpen={pendientes.gastos === 0} title="Ingresos por confirmar" onNotify={onNotify} />}
+          {pendientes.ingresos > 0 && <DuesBlock doc={doc} type="income" daysAhead={0} onlyDue active={abierta === "ingresos" || pendientes.gastos === 0} onOpen={() => setAbierta("ingresos")} title="Ingresos por confirmar" onNotify={onNotify} />}
           <Vencidos id="pr-vencidas" payments={tarjetasVencidas} title={tarjetasVencidas.length === 1 ? "Tarjeta sin pagar" : `${tarjetasVencidas.length} tarjetas sin pagar`}
             reason="Estado de cuenta vencido, sin pago registrado." onOpen={() => onNavigate("tarjetas", "tarjetas")} />
           <Vencidos id="pr-prestamos" payments={prestamosVencidos} title={prestamosVencidos.length === 1 ? "Préstamo con cuotas vencidas" : `${prestamosVencidos.length} préstamos con cuotas vencidas`}

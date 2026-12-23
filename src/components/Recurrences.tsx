@@ -43,7 +43,7 @@ const ruleCurrency = recurringRuleCurrency;
  * fecha»; «Llegó» para un ingreso. Vive en Plan › Fijos y, sólo lo atrasado o
  * de hoy, en Inicio › Por resolver. Al registrar avisa con «Deshacer» en vez
  * de cambiar en silencio (investigación de microinteracciones). */
-export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify, title, limit, startOpen }: {
+export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify, title, limit, active, onOpen }: {
   doc: ProfileDocument;
   type: RecurringType;
   daysAhead?: number;
@@ -53,8 +53,9 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
   title?: string;
   /** Cuántas filas mostrar; quien pone el tope ofrece ver el resto. */
   limit?: number;
-  /** Si la primera fila nace abierta. */
-  startOpen?: boolean;
+  /** Con dos listas en una tarjeta, cuál tiene la fila abierta (`UpcomingDues`). */
+  active?: boolean;
+  onOpen?: () => void;
 }) {
   const today = todayISO();
   const rules = doc.recurringRules.filter(live).filter((rule) => rule.type === type);
@@ -65,7 +66,8 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
     <UpcomingDues
       ariaLabel={type === "income" ? "Tus cobros" : "Tus pagos"}
       title={title}
-      startOpen={startOpen}
+      active={active}
+      onOpen={onOpen}
       postLabel={type === "income" ? "Llegó" : "Registrar"}
       footnote={onlyDue || type === "income" ? "" : remindersEnabled()
         ? "Además del aviso al abrir la app, este aparato te avisa con la app cerrada."

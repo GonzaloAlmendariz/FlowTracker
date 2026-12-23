@@ -9,8 +9,8 @@ import { UpcomingDues, type DueRow } from "../OverviewPrimitives";
 const fila = (id: string, cambios: Partial<DueRow> = {}): DueRow => ({
   id, label: `Pago ${id}`, amountLabel: "S/ 50.00", amountDraft: "50.00", whenLabel: "vence hoy", overdue: false, postable: true, day: "2026-12-11", ...cambios
 });
-const pintar = (rows: DueRow[], startOpen?: boolean) => renderToStaticMarkup(
-  <UpcomingDues rows={rows} ariaLabel="Tus pagos" startOpen={startOpen} onPost={() => undefined} onSkip={() => undefined} onSkipAll={() => undefined} />
+const pintar = (rows: DueRow[], active?: boolean) => renderToStaticMarkup(
+  <UpcomingDues rows={rows} ariaLabel="Tus pagos" active={active} onPost={() => undefined} onSkip={() => undefined} onSkipAll={() => undefined} />
 );
 const cuantos = (html: string, trozo: string) => html.split(trozo).length - 1;
 
@@ -24,7 +24,7 @@ describe("Pagos por confirmar", () => {
     expect(html).toContain('aria-label="Registrar: Pago b, S/ 50.00"');
   });
 
-  it("la segunda lista de una tarjeta nace cerrada, sin otro botón principal", () => {
+  it("la lista que no está activa va cerrada, sin otro botón principal", () => {
     const html = pintar([fila("a"), fila("b")], false);
     expect(cuantos(html, "button-primary")).toBe(0);
     expect(cuantos(html, "round-button")).toBe(2);
