@@ -79,6 +79,9 @@ export const houseFlow = (doc: ProfileDocument, view: HouseCycle, accountId?: st
   const due = open ? partidas.filter((partida) => partida.kind !== "bolsa" && !partida.paid && partida.dueOn && compareISO(partida.dueOn, endDate) <= 0) : [];
   const bagsMinor = open ? partidas.filter((partida) => partida.kind === "bolsa").reduce((sum, partida) => sum + Math.max(0, partida.remainingMinor), 0) : 0;
   const pendingOf = (partida: (typeof due)[number]) => partida.remainingMinor > 0 ? partida.remainingMinor : partida.plannedMinor;
+  /* Lo que un ciclo anterior dejó sin pagar, o el pago de éste que saldó aquel: sale igual de la cuenta. */
+  const own = new Set(due.map((partida) => `pago:${view.cycle}:${partida.key}`));
+  const carried = open ? upcoming.filter((row) => row.kind === "pago" && !own.has(row.id) && compareISO(row.date, endDate) <= 0) : [];
   const nextDay = (date: string) => Math.min(last, Math.max(todayIndex + 1, at(date)));
   let fixedMinor = 0;
   let fundedMinor = days.at(-1)!.fundedMinor;
@@ -89,6 +92,11 @@ export const houseFlow = (doc: ProfileDocument, view: HouseCycle, accountId?: st
       const amountMinor = pendingOf(partida);
       fixedMinor += amountMinor;
       list.push({ kind: "gasto", label: partida.label, amountMinor, glyph: partida.glyph, categoryId: partida.categoryId });
+    }
+    for (const row of carried) {
+      if (nextDay(row.date) !== index) continue;
+      fixedMinor -= row.amountMinor;
+      list.push({ kind: "gasto", label: row.label, amountMinor: -row.amountMinor, glyph: row.glyph, categoryId: row.categoryId });
     }
     for (const row of upcoming) {
       if (row.kind === "pago" || compareISO(row.date, endDate) > 0 || nextDay(row.date) !== index) continue;
@@ -102,6 +110,6 @@ export const houseFlow = (doc: ProfileDocument, view: HouseCycle, accountId?: st
     });
   }
   // De los pendientes y no del último punto: el último día ya no hay días por delante.
-  const projectedMinor = spentMinor + bagsMinor + due.reduce((sum, partida) => sum + pendingOf(partida), 0);
+  const projectedMinor = spentMinor + bagsMinor + due.reduce((sum, partida) => sum + pendingOf(partida), 0) - carried.reduce((sum, row) => sum + row.amountMinor, 0);
   return { days, todayIndex, open, spentMinor, projectedMinor, openingMinor: accountId ? accountBalance(doc, accountId, addDays(startDate, -1)) : 0 };
 };

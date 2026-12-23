@@ -106,6 +106,14 @@ describe("aportes y gastos de la casa", () => {
     // Los S/ 40 sin pago fijo ya salieron del presupuesto de comida.
     expect(flow.projectedMinor).toBe(flow.spentMinor + 8_000 + 36_000);
   });
+  it("la luz del ciclo cerrado sin registrar también se prevé, una sola vez cada una", () => {
+    const flow = flowOf(doc, "2026-12-26", "2027-01");
+    expect(flow.days[flow.todayIndex + 1].events.map((event) => event.label)).toContain("Luz");
+    expect(flow.days.flatMap((day) => day.events).filter((event) => event.label === "Luz")).toHaveLength(2);
+    expect(flow.days.at(-1)!.spentMinor).toBe(flow.projectedMinor);
+    // Alquiler, comida, la luz de enero y la de diciembre.
+    expect(flow.projectedMinor).toBe(flow.spentMinor + 100_000 + 40_000 + 8_000 + 8_000);
+  });
   it("el último día del ciclo, lo pendiente sigue en el gasto previsto", () => {
     const before = flowOf(doc, "2026-12-23");
     const lastDay = flowOf(doc, "2026-12-24");
