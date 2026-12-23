@@ -55,9 +55,9 @@ export function TimeField({ value, onChange, ariaLabel }: { value: string; onCha
 
   return (
     <div className="timefield" role="group" aria-label={ariaLabel ?? "Hora"}>
-      <Select triggerRef={hourTriggerRef} value={actual ? String(actual.hora) : ""} onChange={setHour} ariaLabel={`${ariaLabel ?? "Hora"} · horas`} placeholder="--" options={HOURS} />
+      <Select triggerRef={hourTriggerRef} value={actual ? String(actual.hora) : ""} onChange={setHour} ariaLabel={`${ariaLabel ?? "Hora"}, horas`} placeholder="--" options={HOURS} />
       <span className="timefield-colon" aria-hidden="true">:</span>
-      <Select value={mm} onChange={setMinute} ariaLabel={`${ariaLabel ?? "Hora"} · minutos`} placeholder="--" options={minuteOptions} />
+      <Select value={mm} onChange={setMinute} ariaLabel={`${ariaLabel ?? "Hora"}, minutos`} placeholder="--" options={minuteOptions} />
       <Select value={value ? periodo : ""} onChange={setPeriod} ariaLabel={`${ariaLabel ?? "Hora"} · a. m. o p. m.`} placeholder={periodo === "pm" ? "p. m." : "a. m."} options={PERIODS} />
       <button
         type="button"

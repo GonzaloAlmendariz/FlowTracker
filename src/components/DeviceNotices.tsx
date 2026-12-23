@@ -27,7 +27,7 @@ export function DeviceNotices({ movements, onBackup }: { movements: number; onBa
     <div className="device-notices">
       {updateReady && (
         <div className="device-notice is-update" role="status">
-          <span><strong>Hay una versión nueva</strong> Guarda lo que estés escribiendo y actualiza.</span>
+          <span><strong>Hay una versión nueva</strong> Guarda tus cambios antes de actualizar.</span>
           <button type="button" className="button-primary" onClick={() => location.reload()}>Actualizar</button>
         </div>
       )}

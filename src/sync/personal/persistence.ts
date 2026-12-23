@@ -24,7 +24,7 @@ export async function updatePersonalReplica(
 ): Promise<PersonalReplicaRecord> {
   return db.transaction("rw", db.replicas, async () => {
     const current = await db.replicas.get(workspaceId);
-    if (!current) throw new Error("La réplica personal no está inicializada.");
+    if (!current) throw new Error("El perfil no está conectado en este aparato.");
     const next = update(current);
     await db.replicas.put(next);
     return next;

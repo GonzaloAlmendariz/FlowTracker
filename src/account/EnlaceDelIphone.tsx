@@ -24,9 +24,9 @@ const ACCIONES = {
   apagar: {
     icono: IconPower,
     titulo: "Apagar los atajos",
-    detalle: "Dejan de mandar gastos.",
+    detalle: "Dejan de enviar gastos.",
     pregunta: "¿Apagar los atajos?",
-    consecuencia: "Los atajos dejan de mandar gastos. Lo que ya llegó sigue en Movimientos, Por anotar.",
+    consecuencia: "Los atajos dejan de enviar gastos. Lo que ya llegó sigue en Movimientos, Por anotar.",
     boton: "Apagar"
   }
 } as const;
@@ -98,7 +98,7 @@ export function EnlacePorRevisarAviso({ revision, ...acciones }: Props & { revis
       </div>
       <AccionesDelEnlace {...acciones} />
       <div className="enlace-aviso-pie">
-        <button className="button-primary" type="button" disabled={acciones.ocupado} onClick={enlaceRevisado}>Dejarlo como está</button>
+        <button className="button-primary" type="button" disabled={acciones.ocupado} onClick={enlaceRevisado}>Mantener el enlace</button>
       </div>
     </section>
   );

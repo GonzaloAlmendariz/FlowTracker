@@ -37,7 +37,7 @@ const VISTA_CADA_MS = 3_600_000;
 
 async function sesionDe(request, store) {
   const token = bearerToken(request);
-  if (!token) throw fallo(401, "missing-session", "Hace falta iniciar sesión.");
+  if (!token) throw fallo(401, "missing-session", "Inicia sesión para continuar.");
   const sesion = await store.sessionByHash(await hashToken(token), ahora());
   if (!sesion) throw fallo(401, "invalid-session", "La sesión venció o no es válida.");
   /* Cuándo se usó cada aparato, para la lista de Ajustes. Una escritura por
@@ -91,7 +91,7 @@ async function enviarCodigo(env, store, cuenta, { forzar = false } = {}) {
 async function registrar(request, env, store) {
   const body = await readJson(request);
   const email = normalizeEmail(body.email);
-  if (!emailIsValid(email)) throw fallo(400, "invalid-email", "Ese correo no parece válido.");
+  if (!emailIsValid(email)) throw fallo(400, "invalid-email", "Correo no válido.");
   exigirBuenaClave(body.password, email);
 
   const derived = await derivePassword(body.password);
@@ -352,17 +352,17 @@ async function subir(request, env, store) {
   const sesion = await sesionDe(request, store);
   const body = await readJson(request, LIMITS.documentRequestBytes);
   if (!Array.isArray(body.documents)) throw fallo(400, "invalid-payload", "Falta la lista de documentos.");
-  if (body.registry && !registroValido(body.registry)) throw fallo(400, "invalid-registry", "La lista de perfiles llegó con una forma que no se entiende.");
+  if (body.registry && !registroValido(body.registry)) throw fallo(400, "invalid-registry", "La lista de perfiles no es válida.");
 
   const guardados = [];
   const conflictos = [];
   for (const entrada of body.documents) {
-    if (typeof entrada?.profileId !== "string" || !entrada.profileId) throw fallo(400, "invalid-payload", "Un documento no dice de qué perfil es.");
+    if (typeof entrada?.profileId !== "string" || !entrada.profileId) throw fallo(400, "invalid-payload", "Un documento no indica su perfil.");
     const texto = JSON.stringify(entrada.document ?? null);
     if (texto === "null") throw fallo(400, "invalid-payload", "Un documento llegó vacío.");
     if (texto.length > MAX_DOC_CHARS) throw fallo(413, "document-too-large", "Ese perfil es demasiado grande para subirlo de una vez.");
     const updatedAt = Number(entrada.updatedAt ?? 0);
-    if (!Number.isFinite(updatedAt)) throw fallo(400, "invalid-payload", "Un documento no dice cuándo se actualizó.");
+    if (!Number.isFinite(updatedAt)) throw fallo(400, "invalid-payload", "Un documento no indica su fecha de actualización.");
     /* Un perfil compartido se escribe en la fila de su DUEÑO. Guardarlo bajo
        la cuenta de quien invita crearía una segunda copia y los dos libros se
        irían separando sin que nadie lo note. */
@@ -371,7 +371,7 @@ async function subir(request, env, store) {
        de alguien a la fila de otra cuenta. */
     const dueno = await duenoDeFila(store, sesion.accountId, entrada.profileId);
     const base = entrada.baseRevision;
-    if (base != null && !(Number.isSafeInteger(base) && base >= 0)) throw fallo(400, "invalid-payload", "La revisión de un documento no se entiende.");
+    if (base != null && !(Number.isSafeInteger(base) && base >= 0)) throw fallo(400, "invalid-payload", "La revisión de un documento no es válida.");
     const revision = await store.putDocument(dueno, entrada.profileId, texto, updatedAt, ahora(), base ?? null);
     /* Alguien escribió desde lo que este aparato leyó: no se pisa. El cliente
        baja, funde y vuelve a subir con la revisión nueva (Y4). */
@@ -482,19 +482,19 @@ async function invitar(request, env, store) {
   const body = await readJson(request);
   const profileId = String(body.profileId ?? "");
   const label = sinEnlaces(String(body.label ?? "")).slice(0, 80) || "un espacio compartido";
-  if (!profileId) throw fallo(400, "invalid-payload", "Falta decir a qué espacio invitas.");
+  if (!profileId) throw fallo(400, "invalid-payload", "Falta el espacio de la invitación.");
   if (await store.revisionOf(sesion.accountId, profileId) == null) {
-    throw fallo(403, "not-your-profile", "Sólo puedes invitar a un espacio tuyo que ya esté sincronizado.");
+    throw fallo(403, "not-your-profile", "Solo puedes invitar a un espacio tuyo que ya esté sincronizado.");
   }
   const inviteeEmail = body.email ? normalizeEmail(body.email) : null;
-  if (inviteeEmail && !emailIsValid(inviteeEmail)) throw fallo(400, "invalid-email", "Ese correo no parece válido.");
+  if (inviteeEmail && !emailIsValid(inviteeEmail)) throw fallo(400, "invalid-email", "Correo no válido.");
   const propia = await store.accountById(sesion.accountId);
   if (inviteeEmail && inviteeEmail === propia?.email) throw fallo(400, "own-email", "Ese es tu propio correo. Escribe el de la persona que invitas.");
   const texto = (valor, max) => { const t = sinEnlaces(String(valor ?? "")).slice(0, max); return t || null; };
   /* Tope de invitaciones con correo: salen del remitente de FlowTracker, y
      sin él cualquier cuenta mandaba correos sin límite a quien quisiera. */
   if (inviteeEmail && await store.emailedInvitationsSince(sesion.accountId, ahora() - 86_400_000) >= INVITACIONES_POR_DIA) {
-    throw fallo(429, "too-many-invitations", "Ya enviaste muchas invitaciones hoy. Comparte el enlace por otro medio o prueba mañana.");
+    throw fallo(429, "too-many-invitations", "Se alcanzó el máximo de invitaciones por hoy. El enlace se puede compartir por otro medio.");
   }
 
   const invitacion = await newSession(ahora());
@@ -597,7 +597,7 @@ async function aceptarInvitacion(request, env, store) {
      nueva se rechazaba para siempre. */
   const chocaCon = vigente.ownerAccountId !== sesion.accountId ? await store.revisionOf(sesion.accountId, vigente.profileId) : null;
   if (chocaCon != null && !await esCopiaDeLaCasa(store, sesion.accountId, vigente)) {
-    throw fallo(409, "profile-id-conflict", "Ya tienes un espacio propio con el mismo identificador que este. Pide a quien te invitó que te envíe una invitación nueva.");
+    throw fallo(409, "profile-id-conflict", "Esta invitación coincide con un espacio tuyo. Pide una nueva a quien te invitó.");
   }
   const invitacion = await store.consumeInvitation(hash, ahora());
   if (!invitacion) throw fallo(400, "invalid-token", "Esta invitación ya se usó o venció. Pide otra a quien te invitó.");

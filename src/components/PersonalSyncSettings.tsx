@@ -10,9 +10,9 @@ import { PersonalSyncQr } from "./PersonalSyncQr";
 
 function ConnectionSteps({ current }: { current: 1 | 2 | 3 }) {
   const steps = [
-    { number: 1, title: "Prepara", detail: "Una acción en la laptop" },
-    { number: 2, title: "Escanea", detail: "Con la cámara del teléfono" },
-    { number: 3, title: "Listo", detail: "Se sincroniza al abrir" }
+    { number: 1, title: "Preparación", detail: "En la computadora" },
+    { number: 2, title: "Escaneo", detail: "Con la cámara del teléfono" },
+    { number: 3, title: "Conexión", detail: "Sincroniza al abrir" }
   ] as const;
 
   return (
@@ -34,7 +34,7 @@ function ConnectionSteps({ current }: { current: 1 | 2 | 3 }) {
 function activationMessage(cause: unknown): { message: string; detail?: string } {
   const detail = cause instanceof Error ? cause.message : undefined;
   return {
-    message: "No pude preparar la conexión. Comprueba Internet y vuelve a intentarlo; tus datos no cambiaron.",
+    message: "No se pudo preparar la conexión. Revisa tu conexión a Internet e inténtalo de nuevo. Tus datos no cambiaron.",
     ...(detail && detail !== "No se pudo activar la sincronización móvil." ? { detail } : {})
   };
 }
@@ -111,7 +111,7 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
       setCopied(true);
       window.setTimeout(() => setCopied(false), 3000);
     } catch {
-      setError("No pude copiar el enlace. Ábrelo abajo y cópialo manualmente.");
+      setError("No se pudo copiar el enlace. Cópialo desde Mostrar enlace privado.");
     }
   };
 
@@ -134,8 +134,8 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
 
   if (profile?.kind === "shared") return (
     <section className="paper-section route-surface settings-section personal-sync-settings">
-      <SectionHeading eyebrow="CAPTURA MÓVIL" title="Solo para perfiles personales" />
-      <p>La captura desde teléfono no modifica espacios compartidos ni sus movimientos.</p>
+      <SectionHeading title="Registro desde el teléfono" />
+      <p>Disponible solo en perfiles personales.</p>
     </section>
   );
 
@@ -145,12 +145,9 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
      generarlo otra vez (docs/sync/02-recuperacion.md). */
   if (recoveryCode && !recoveryAcknowledged) return (
     <section className="paper-section route-surface personal-sync-settings" aria-label="Código de recuperación">
-      <SectionHeading eyebrow="GUÁRDALO AHORA" title="Tu código de recuperación" />
+      <SectionHeading title="Código de recuperación" />
       <p>
-        Con este código recuperas lo sincronizado en otro equipo si pierdes esta laptop
-        (Ajustes › Teléfono › «Recuperar con tu código»). Sin él <strong>no hay forma de
-        recuperarlo</strong>: ni yo, ni el servidor, ni nadie; lo guardado queda cifrado para
-        siempre. No se muestra otra vez.
+        Permite recuperar tus datos en otro equipo desde Ajustes › Teléfono. <strong>No se muestra otra vez</strong> y sin él los datos sincronizados no se pueden recuperar.
       </p>
       <p className="recovery-code" role="note"><code>{recoveryCode}</code></p>
       <div className="panel-actions">
@@ -158,19 +155,18 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
           Copiar el código
         </button>
         <button type="button" className="button-primary" onClick={() => { setRecoveryCode(""); setRecoveryAcknowledged(true); }}>
-          Ya lo guardé fuera de la laptop
+          Código guardado
         </button>
       </div>
       <p className="recovery-hint">
-        Guárdalo donde no dependa de este equipo: en papel, en tu gestor de contraseñas o
-        donde guardas lo importante. Un archivo en esta misma laptop no sirve de nada.
+        Guárdalo fuera de este equipo, en papel o en un gestor de contraseñas.
       </p>
     </section>
   );
 
   return (
     <section className="paper-section route-surface personal-sync-settings" aria-label="Conexión con el teléfono" aria-busy={busy}>
-      <SectionHeading eyebrow="CONEXIÓN MÓVIL" title="Usa FlowTracker en tu teléfono" />
+      <SectionHeading title="Conexión con el teléfono" />
       <ConnectionSteps current={!sync.configured ? 1 : sync.pairingLink ? 2 : 3} />
 
       {sync.recoveryOnServer === false && (
@@ -178,8 +174,7 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
            puede dejar después (la llave de firma de esta laptop no se exporta). Se dice
            en vez de prometer lo que el código no hace. */
         <p className="recovery-hint" role="note">
-          Tu código de recuperación es de antes de que pudiera guardarse en el servidor: <strong>con él no se recupera desde otro equipo</strong>.
-          Tus datos también viven en el teléfono; si pierdes esta laptop, exporta desde ahí un respaldo completo (Ajustes › Respaldo) y restáuralo en la nueva.
+          Tu código de recuperación es de una versión anterior y <strong>no permite recuperar los datos en otro equipo</strong>. El teléfono guarda una copia, que se exporta en Ajustes › Respaldo.
         </p>
       )}
 
@@ -188,19 +183,19 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
           <div className="personal-sync-start-copy">
             <span className="personal-sync-phone-mark" aria-hidden="true"><IconPhone /></span>
             <div>
-              <h3>Conecta este perfil</h3>
-              <p>Podrás registrar gastos, ingresos y transferencias desde el teléfono, incluso cuando la laptop esté apagada.</p>
+              <h3>Perfil por conectar</h3>
+              <p>Permite registrar gastos, ingresos y transferencias desde el teléfono, también con la computadora apagada.</p>
             </div>
           </div>
 
           {automaticActivation ? (
             <button id="personal-sync-start" className="button-primary personal-sync-primary" type="submit" disabled={busy || !profile}>
-              <IconPhone aria-hidden="true" /> {busy ? "Preparando conexión…" : "Preparar mi teléfono"}
+              <IconPhone aria-hidden="true" /> {busy ? "Preparando conexión" : "Conectar teléfono"}
             </button>
           ) : (
             <div className="personal-sync-browser-start">
-              <strong>Empieza desde la app instalada en tu Mac</strong>
-              <span>Ahí FlowTracker puede preparar la conexión de forma segura y mostrarte el QR.</span>
+              <strong>Disponible en la app para Mac</strong>
+              <span>La conexión se prepara desde la app instalada, que muestra el QR.</span>
             </div>
           )}
 
@@ -224,22 +219,22 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
                   <input type="password" autoComplete="off" value={provisioningSecret} onChange={(event) => setProvisioningSecret(event.target.value)} required />
                 </label>
                 <button id="personal-sync-start" className="button-secondary" type="submit" disabled={busy || !profile}>
-                  {busy ? "Preparando conexión…" : "Preparar con código"}
+                  {busy ? "Preparando conexión" : "Preparar con código"}
                 </button>
               </div>
             </details>
           )}
 
-          <p className="personal-sync-boundary"><IconConfirmed aria-hidden="true" /> La laptop conserva el control de cuentas, categorías y presupuestos.</p>
+          <p className="personal-sync-boundary"><IconConfirmed aria-hidden="true" /> Las cuentas, categorías y presupuestos se editan en la computadora.</p>
         </form>
       ) : null}
 
       {!sync.configured ? (
         <form className="personal-sync-restore" onSubmit={restore}>
           <details className="personal-sync-advanced">
-            <summary aria-controls={restoreId}><IconDisclosure aria-hidden="true" /> ¿Perdiste la laptop? Recupera con tu código</summary>
+            <summary aria-controls={restoreId}><IconDisclosure aria-hidden="true" /> Recuperar con un código</summary>
             <div id={restoreId}>
-              <p>Pega el código de recuperación que guardaste al activar la conexión. Lo sincronizado vuelve a este equipo en un perfil nuevo.</p>
+              <p>Los datos sincronizados se restauran en un perfil nuevo de este equipo.</p>
               <label className="field">
                 <span>Código de recuperación</span>
                 <input
@@ -253,7 +248,7 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
                 />
               </label>
               <button className="button-secondary" type="submit" disabled={busy || !codigoParaRestaurar.trim()}>
-                {busy ? "Recuperando…" : "Recuperar"}
+                {busy ? "Recuperando" : "Recuperar"}
               </button>
             </div>
           </details>
@@ -264,18 +259,18 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
             <div className="pairing-link-panel">
               <PersonalSyncQr value={sync.pairingLink} />
               <div className="pairing-link-copy">
-                <span className="eyebrow">PASO 2 DE 3</span>
-                <h3>Ahora usa tu teléfono</h3>
+                <span className="eyebrow">Paso 2 de 3</span>
+                <h3>Escaneo con el teléfono</h3>
                 <ol>
                   <li>Abre la app Cámara.</li>
                   <li>Apunta al QR y toca el aviso.</li>
-                  <li>Espera hasta ver “Al día”.</li>
+                  <li>Espera hasta ver "Al día".</li>
                 </ol>
-                <p><IconOffline aria-hidden="true" /> Este QR es privado. No le tomes una captura ni lo compartas.</p>
-                <button className="button-secondary" type="button" onClick={copyLink}><IconCopy aria-hidden="true" /> {copied ? "Enlace copiado" : "Copiar enlace en vez de escanear"}</button>
+                <p><IconOffline aria-hidden="true" /> Este QR es privado. No lo compartas.</p>
+                <button className="button-secondary" type="button" onClick={copyLink}><IconCopy aria-hidden="true" /> {copied ? "Enlace copiado" : "Copiar enlace"}</button>
                 <details className="pairing-private-link">
                   <summary>Mostrar enlace privado</summary>
-                  <input readOnly value={sync.pairingLink} aria-label="Enlace privado de emparejamiento" />
+                  <input readOnly value={sync.pairingLink} aria-label="Enlace privado de conexión" />
                 </details>
               </div>
             </div>
@@ -284,8 +279,8 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
               <div className="pairing-complete">
                 <span aria-hidden="true"><IconConfirmed /></span>
                 <div>
-                  <strong>Tu teléfono ya está conectado</strong>
-                  <p>Los cambios se sincronizan cuando abres FlowTracker en cualquiera de los dos dispositivos.</p>
+                  <strong>Teléfono conectado</strong>
+                  <p>Los cambios se sincronizan al abrir FlowTracker en cualquiera de los dos aparatos.</p>
                 </div>
               </div>
               <StatusBanner
@@ -319,9 +314,9 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
           </div>
           {confirmingRemoval && (
             <InlineDeleteConfirmation
-              ariaLabel="Confirmar revocación de la sincronización móvil"
+              ariaLabel="Confirmar desconexión del teléfono"
               title="¿Desconectar el teléfono?"
-              detail="Se borrará la copia cifrada de sincronización. Tus movimientos guardados en esta laptop no se borrarán."
+              detail="Se borra la copia de sincronización. Los movimientos de esta computadora se conservan."
               confirmLabel="Desconectar"
               onCancel={() => {
                 setConfirmingRemoval(false);

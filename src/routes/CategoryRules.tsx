@@ -48,7 +48,7 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
     if (!categoryId) { setError(type === "expense" ? "Elige la subcategoría." : "Elige la fuente."); return; }
     if (!store.upsertCategoryRule({ id: editingId, match, type, categoryId })) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar la regla."); return; }
     cerrar();
-    onNotify("Regla guardada: se aplica a lo que registres desde ahora.", true);
+    onNotify("Regla guardada. Se aplica a los próximos registros.", true);
   };
 
   const applyToPast = (rule: CategoryRule) => {
@@ -73,17 +73,17 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
           <p className="household-empty">Asignan la subcategoría según la descripción</p>
           {adding && (
             <div id={`${formId}-form`} className="category-rule-form">
-              <div className="scope-chips" role="radiogroup" aria-label="Para qué movimientos">
+              <div className="scope-chips" role="radiogroup" aria-label="Tipo de movimiento">
                 <button type="button" role="radio" aria-checked={type === "expense"} className={`scope-chip ${type === "expense" ? "is-on" : ""}`.trim()} onClick={() => { setType("expense"); setCategoryId(""); }}>Gastos</button>
                 <button type="button" role="radio" aria-checked={type === "income"} className={`scope-chip ${type === "income" ? "is-on" : ""}`.trim()} onClick={() => { setType("income"); setCategoryId(""); }}>Ingresos</button>
               </div>
               <label className={`field ${error && !match.trim() ? "is-error" : ""}`.trim()}>
-                <span>Si la descripción dice</span>
+                <span>Texto de la descripción</span>
                 <input value={match} maxLength={40} placeholder="Ej. tambo" onChange={(event) => { setMatch(event.target.value); setError(undefined); }} aria-describedby={error ? `${formId}-error` : undefined} />
               </label>
               <label className="field">
-                <span>{type === "expense" ? "Es de la subcategoría" : "Viene de la fuente"}</span>
-                <Select value={categoryId} onChange={(value) => { setCategoryId(value); setError(undefined); }} ariaLabel={type === "expense" ? "Subcategoría de la regla" : "Fuente de la regla"} placeholder="Elegir…" options={options} />
+                <span>{type === "expense" ? "Subcategoría" : "Fuente"}</span>
+                <Select value={categoryId} onChange={(value) => { setCategoryId(value); setError(undefined); }} ariaLabel={type === "expense" ? "Subcategoría de la regla" : "Fuente de la regla"} placeholder="Elegir" options={options} />
               </label>
               <div className="category-rule-actions">
                 <button type="button" className="button-secondary" onClick={cerrar}>Cancelar</button>
@@ -106,7 +106,7 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
                         </button>
                       )}
                       <button type="button" className="row-action" aria-label={`Editar la regla "${rule.match}"`} onClick={() => editar(rule)}><IconEdit /></button>
-                      <button type="button" className="row-action danger" aria-label={`Borrar la regla «${rule.match}»`} onClick={() => { if (!store.removeCategoryRule(rule.id)) return; if (editingId === rule.id) cerrar(); onNotify(`Regla «${rule.match}» borrada.`, true); }}>
+                      <button type="button" className="row-action danger" aria-label={`Borrar la regla "${rule.match}"`} onClick={() => { if (!store.removeCategoryRule(rule.id)) return; if (editingId === rule.id) cerrar(); onNotify(`Regla "${rule.match}" borrada.`, true); }}>
                         <IconDelete />
                       </button>
                     </div>

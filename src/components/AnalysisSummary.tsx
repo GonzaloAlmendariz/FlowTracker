@@ -120,7 +120,7 @@ function ProjectionChart({ data, m }: Pick<View, "data" | "m">) {
         <b>{m(valueAt(active))}</b>
       </p>
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" tabIndex={0} className="is-pickable" {...scrub.props}
-        aria-label={`Gasto acumulado: ${m(spent)} al ${dayMonthLabel(data.until)}${open ? `; ${m(projection.projectedMinor)} proyectado al cierre` : ""}.${path.flatMap((entry) => entry.fixed.map((fixed) => ` ${dayMonthLabel(entry.date)}: ${fixed.label} ${m(fixed.amountMinor)}.`)).join("")}`}>
+        aria-label={`Gasto acumulado: ${m(spent)} al ${dayMonthLabel(data.until)}${open ? `, con ${m(projection.projectedMinor)} proyectados al cierre` : ""}.${path.flatMap((entry) => entry.fixed.map((fixed) => ` ${dayMonthLabel(entry.date)}: ${fixed.label} ${m(fixed.amountMinor)}.`)).join("")}`}>
         {ticks.map((tick) => <g key={tick}><line className="summary-grid-line" x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} /><text x={left - 8} y={y(tick) + 4} textAnchor="end">{tickLabel(tick)}</text></g>)}
         {open && <path d={`${stepped("highMinor").join("")}${[...path].reverse().map((entry, index) => {
           const day = last - index;
@@ -426,7 +426,7 @@ function EvolutionCard({ data, m, name, color: colorOf, emoji }: View) {
         </div>
       )}
       <div ref={ref} className="summary-chart evolution-chart">
-        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${subject}: ${buckets.map((_, index) => `${bucketLabel(data, index)} ${whole(values[index])}`).join(", ")}${projected ? `; proyección al cierre ${whole(projected)}` : ""}`}>
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${subject}: ${buckets.map((_, index) => `${bucketLabel(data, index)} ${whole(values[index])}`).join(", ")}${projected ? `, proyección al cierre ${whole(projected)}` : ""}`}>
           {ticks.map((tick) => <g key={tick}><line className="summary-grid-line" x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} /><text x={left - 8} y={y(tick) + 4} textAnchor="end">{tickLabel(tick)}</text></g>)}
           {buckets.map((bucket, index) => {
             const x = left + slot * index + (slot - bar) / 2;

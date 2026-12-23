@@ -131,13 +131,13 @@ describe("el pago mínimo", () => {
     s.saveCardStatement("visa", { closeOn: "2026-11-20", totalMinorByCurrency: { PEN: 100_000 }, minimumMinorByCurrency: { PEN: 9_000 } });
     const late = overdueStatement(doc(s), "visa", "2026-12-18")!;
     expect(late).toEqual({ dueOn: "2026-12-15", lastDueOn: "2026-12-15", statements: 1, amountMinor: 95_000, partlyPaid: true });
-    expect(reminderMessage([{ label: "Visa", ...late, overdue: true, kind: "tarjeta" }], "2026-12-18", (minor) => `S/ ${minor / 100}`, (iso) => iso)).toBe("La Visa venció el 2026-12-15 y falta pagar S/ 950.");
+    expect(reminderMessage([{ label: "Visa", ...late, overdue: true, kind: "tarjeta" }], "2026-12-18", (minor) => `S/ ${minor / 100}`, (iso) => iso)).toBe("La Visa venció el 2026-12-15 con un pendiente de S/ 950.");
   });
   it("aparece en Pagar tarjeta con lo que falta de él", () => {
     const s = preparado();
     anotar(s); pagar(s, 4_000, "2026-12-18");
     const html = renderToStaticMarkup(<CardPayForm doc={doc(s)} card={cardViews(doc(s))[0]!} initialCurrency="PEN" onCurrency={() => {}} onPaid={() => {}} />);
-    expect(html).toContain("El que dice tu estado del banco");
+    expect(html).toContain("Según tu estado de cuenta");
     expect(html).toContain("50.00");
   });
 });
@@ -176,10 +176,10 @@ describe("lo que se lee después", () => {
   it("el aviso de pago parcial pide el estado, y con el mínimo anotado dice cuánto falta", () => {
     const s = preparado(20, 15);
     pagar(s, 5_000, "2026-12-14");
-    expect(aviso(s, "2026-12-18")).toContain("Anotar estado del banco");
+    expect(aviso(s, "2026-12-18")).toContain("Registrar estado del banco");
     expect(aviso(s, "2026-12-18")).not.toContain("dic..");
     s.saveCardStatement("visa", { closeOn: "2026-11-20", totalMinorByCurrency: { PEN: 100_000 } });
-    expect(aviso(s, "2026-12-18")).toContain("Anotar pago mínimo");
+    expect(aviso(s, "2026-12-18")).toContain("Registrar pago mínimo");
     s.saveCardStatement("visa", { closeOn: "2026-11-20", totalMinorByCurrency: { PEN: 100_000 }, minimumMinorByCurrency: { PEN: 9_000 } });
     expect(aviso(s, "2026-12-18")).toContain("40.00");
     expect(aviso(s, "2026-12-18")).not.toContain("<button");

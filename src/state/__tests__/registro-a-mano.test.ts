@@ -150,19 +150,19 @@ describe("el reparto entre categorías no se pierde a medias", () => {
     expect(repartir(["food", ""], ["", ""])).toMatchObject({ splits: undefined });
   });
   it("una parte con monto y la otra vacía se avisa", () => {
-    expect(repartir(["food", "60"], ["", ""])).toEqual({ error: expect.stringMatching(/falta la otra subcategoría/) });
+    expect(repartir(["food", "60"], ["", ""])).toEqual({ error: expect.stringMatching(/al menos dos subcategorías/) });
   });
   it("un monto sin categoría se avisa", () => {
     expect(repartir(["food", "60"], ["", "40"])).toEqual({ error: expect.stringMatching(/Elige la subcategoría/) });
   });
   it("dos categorías sin ningún monto se avisan", () => {
-    expect(repartir(["food", ""], ["taxi", ""])).toEqual({ error: expect.stringMatching(/cuánto va/) });
+    expect(repartir(["food", ""], ["taxi", ""])).toEqual({ error: expect.stringMatching(/monto de cada subcategoría/) });
   });
   it("la única parte sin monto se lleva el resto", () => {
     expect(repartir(["food", "60"], ["taxi", ""])).toMatchObject({ splits: [{ categoryId: "food", amountMinor: 6_000 }, { categoryId: "taxi", amountMinor: 4_000 }] });
   });
   it("quitar una parte y dejar una sola se avisa, no guarda el gasto entero en otra", () => {
-    expect(repartir(["food", "60"])).toEqual({ error: expect.stringMatching(/falta la otra subcategoría/) });
+    expect(repartir(["food", "60"])).toEqual({ error: expect.stringMatching(/al menos dos subcategorías/) });
   });
   it("si no queda resto, o si no suma, no se guarda", () => {
     expect(repartir(["food", "100"], ["taxi", ""])).toHaveProperty("error");
@@ -172,7 +172,7 @@ describe("el reparto entre categorías no se pierde a medias", () => {
     const nombre = (id: string) => (id === "taxi" ? "Taxi" : "Comida");
     expect(restoDelReparto([{ categoryId: "food", amount: "60" }, { categoryId: "taxi", amount: "" }], "100", "PEN", nombre)).toMatch(/^Resto en Taxi: .*40\.00$/);
     expect(restoDelReparto([{ categoryId: "food", amount: "60" }, { categoryId: "", amount: "" }], "100", "PEN", nombre)).toMatch(/^Por asignar: /);
-    expect(restoDelReparto([{ categoryId: "food", amount: "100" }], "100", "PEN", nombre)).toBe("Cuadra con el total");
+    expect(restoDelReparto([{ categoryId: "food", amount: "100" }], "100", "PEN", nombre)).toBe("Coincide con el total");
   });
 });
 
@@ -291,8 +291,8 @@ describe("el monto", () => {
     expect(errorDeMonto("1,500", "PEN")).toBeUndefined();
     expect(errorDeMonto("", "PEN")).toBe("Ingresa un monto mayor que cero.");
     expect(errorDeMonto("0", "PEN")).toBe("Ingresa un monto mayor que cero.");
-    expect(errorDeMonto("12.5050", "PEN")).toMatch(/No se entiende/);
-    expect(errorDeMonto("doce", "PEN")).toMatch(/No se entiende/);
+    expect(errorDeMonto("12.5050", "PEN")).toMatch(/no válido/);
+    expect(errorDeMonto("doce", "PEN")).toMatch(/no válido/);
   });
   it("al corregir se lee como se escribe", () => {
     expect(montoEditable(12.5)).toBe("12.50");

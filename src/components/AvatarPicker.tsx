@@ -110,7 +110,7 @@ export function AvatarPicker({ name, current, onSave, onRemove, onClose, leaving
       <section className="avatar-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-hidden={leaving || undefined}>
         <header className="dialog-header">
           <div>
-            <span className="eyebrow">FOTO DEL ESPACIO</span>
+            <span className="eyebrow">Foto del espacio</span>
             <h2 id={titleId}>{name}</h2>
           </div>
           <button ref={cerrar} className="icon-button" onClick={onClose} aria-label="Cerrar"><IconClose size={19} /></button>
@@ -149,7 +149,7 @@ export function AvatarPicker({ name, current, onSave, onRemove, onClose, leaving
               <input type="range" min={1} max={3} step={0.01} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
             </label>
           ) : (
-            <p className="avatar-hint">Elige una imagen y encuádrala. Se guarda sólo en este aparato.</p>
+            <p className="avatar-hint">Se guarda solo en este aparato.</p>
           )}
           {origen && <p className="avatar-hint">Arrastra para mover la imagen dentro del círculo.</p>}
           {error && <p className="form-error" role="alert">{error}</p>}

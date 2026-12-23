@@ -4,7 +4,7 @@ import { UPCOMING_DAYS, cycleDayDetail, personalCycleView } from "../personalCyc
 import { addDays } from "../dates";
 import type { ProfileDocument } from "../model";
 
-/* El 23, con el ciclo cerrando el 24, el gráfico no mostraba el abono a la casa
+/* El 23, con el ciclo cerrando el 24, el gráfico no mostraba el aporte a la casa
    ni el pago de la tarjeta del mes que viene (Gonzalo, 2026-12-23). */
 const TODAY = "2026-12-23";
 const doc = (withSalary: boolean) => ({
@@ -16,7 +16,7 @@ const doc = (withSalary: boolean) => ({
   movements: [{ kind: "expense", id: "compra", amountMinor: 45000, date: "2026-12-10", paymentMethod: "credit", cardId: "t", categoryId: "c", behavior: "flexible", createdAt: 1, updatedAt: 1 }],
   preferences: { motion: true, compact: false, startDayOfMonth: 25, updatedAt: 1 }, meta: { updatedAt: 1, schemaVersion: 3 }
 } as unknown as ProfileDocument);
-const abono = { id: "house:casa:2026-12-30", date: "2026-12-30", kind: "houseContribution" as const, amountMinor: 120000, label: "Abono a la casa" };
+const abono = { id: "house:casa:2026-12-30", date: "2026-12-30", kind: "houseContribution" as const, amountMinor: 120000, label: "Aporte a la casa" };
 
 describe.each([["con sueldo", true], ["sin sueldo declarado", false]] as const)("los próximos días, %s", (_name, withSalary) => {
   const d = doc(withSalary);

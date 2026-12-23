@@ -248,7 +248,7 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onRemove, o
       </div>
       <dl className="prestamo-cifras">
         {reading.overdue && <div className="is-overdue"><dt>Vencido</dt><dd>{money(reading.overdue.amountMinor)}</dd><dd className="is-nota">{reading.overdue.installments} {reading.overdue.installments === 1 ? "cuota" : "cuotas"} desde el {withDate(dateLabel, reading.overdue.dueOn)}</dd></div>}
-        <div><dt>Cuota mensual</dt><dd>{money(reading.installmentMinor)}</dd><dd className="is-nota">{reading.nextDueDate && reading.balanceMinor > 0 ? `próxima el ${withDate(dateLabel, reading.nextDueDate)}` : "nada por pagar"}</dd></div>
+        <div><dt>Cuota mensual</dt><dd>{money(reading.installmentMinor)}</dd><dd className="is-nota">{reading.nextDueDate && reading.balanceMinor > 0 ? `próxima el ${withDate(dateLabel, reading.nextDueDate)}` : "sin pagos pendientes"}</dd></div>
         {/* Cuando no se amortiza, se dice POR QUÉ con los dos números que lo
             explican: el interés de un mes al lado de la cuota. */}
         <div className={reading.monthsRemaining == null ? "is-overdue" : undefined}><dt>Plazo restante</dt><dd>{monthsLabel(reading.monthsRemaining)}</dd>
@@ -261,8 +261,8 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onRemove, o
           ariaLabel={`Confirmar retiro de ${loan.name}`}
           title="¿Retirar este préstamo?"
           detail={reading.balanceMinor > 0
-            ? "Aún tiene saldo: primero registra los pagos, para que la deuda no desaparezca de tu patrimonio."
-            : "El préstamo está saldado; su historial de pagos permanece."}
+            ? "Tiene saldo pendiente. Registra primero los pagos."
+            : "El préstamo está pagado. Su historial se conserva."}
           confirmLabel="Retirar préstamo"
           onCancel={onCancelRemove}
           onConfirm={() => { if (store.removeLoan(loan.id)) onRemoved(); }}
@@ -305,8 +305,8 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
   const options = [
     ...(reading.overdue ? [{ key: "late" as LoanPayChoice, title: "Pagar lo vencido", minor: Math.min(reading.overdue.amountMinor, reading.balanceMinor), hint: `${reading.overdue.installments} ${reading.overdue.installments === 1 ? "cuota" : "cuotas"} desde el ${withDate(dateLabel, reading.overdue.dueOn)}` }] : []),
     ...(nextPay(reading) > 0 ? [{ key: "next" as LoanPayChoice, title: loan.agreement ? "Próximo pago" : "Una cuota", minor: nextPay(reading), hint: reading.overdue && !loan.agreement ? "Cubre la más antigua" : reading.nextDueDate ? `Vence el ${withDate(dateLabel, reading.nextDueDate)}` : undefined }] : []),
-    ...(loan.agreement ? [] : [{ key: "all" as LoanPayChoice, title: "Saldo total", minor: reading.balanceMinor, hint: "Termina el préstamo" }]),
-    { key: "other" as LoanPayChoice, title: "Otra cantidad", minor: undefined, hint: undefined }
+    ...(loan.agreement ? [] : [{ key: "all" as LoanPayChoice, title: "Saldo total", minor: reading.balanceMinor, hint: "Cancela el préstamo" }]),
+    { key: "other" as LoanPayChoice, title: "Otro monto", minor: undefined, hint: undefined }
   ];
   const [choice, setChoice] = useState<LoanPayChoice>(options[0]!.key);
   const [amount, setAmount] = useState(options[0]!.minor != null ? (options[0]!.minor / 100).toFixed(2) : "");
@@ -348,7 +348,7 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
         </span>
         <FieldError id={`${formId}-error`}>{error}</FieldError>
       </div>
-      <div className="hoja-opciones" role="radiogroup" aria-label="Qué se paga">
+      <div className="hoja-opciones" role="radiogroup" aria-label="Tipo de pago">
         {options.map((option) => <Opcion key={option.key} on={choice === option.key} onPick={() => pick(option)} title={option.title} hint={option.hint} figure={option.minor != null ? formatMoney(option.minor, loan.currency) : undefined} />)}
       </div>
       {typedMinor > 0 && reading.balanceMinor > 0 && (
@@ -358,7 +358,7 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
         </section>
       )}
       <div className="hoja-par">
-        <label className="field"><span>Desde</span>
+        <label className="field"><span>Cuenta de origen</span>
           <Select value={fromId} onChange={(value) => { setFromId(value); setError(undefined); }} ariaLabel={`Cuenta de origen del pago de ${loan.name}`} options={accounts.map((account) => ({ value: account.id, label: account.name }))} />
         </label>
         <div className="field"><span>Fecha del pago</span><DateField value={date} onChange={setDate} ariaLabel={`Fecha del pago de ${loan.name}`} /></div>
@@ -388,7 +388,7 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
      tengo el interés, solo el monto que voy a tener que devolver»): con la
      tasa, o con el total a devolver. Nunca las dos, porque el interés se
      sumaría encima de un total que ya lo trae. Un préstamo con tasa abre en
-     «La tasa»; uno sin ella, y uno nuevo, en «El total a devolver». */
+     «Tasa anual»; uno sin ella, y uno nuevo, en «Total por devolver». */
   const [costBy, setCostBy] = useState<"total" | "rate">(loan?.annualRatePercent != null ? "rate" : "total");
   const [openingAsOf, setOpeningAsOf] = useState(loan?.openingAsOf ?? todayISO());
   const [overdue, setOverdue] = useState(() => overdueDraft(loan?.openingOverdue));
@@ -419,13 +419,13 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
     const receivedMinor = receivedAmount.trim() ? parseMoneyToMinor(receivedAmount, currency) : balanceMinor;
     const next = {
       name: name.trim() ? undefined : "Escribe un nombre para el préstamo.",
-      balance: balanceMinor != null && balanceMinor > 0 ? undefined : costBy === "total" ? "Ingresa el total que vas a devolver." : "Ingresa el saldo pendiente actual.",
-      receivedIn: receivedIn === "" ? "Elige la cuenta donde entró el dinero, o «No entró a ninguna cuenta»."
+      balance: balanceMinor != null && balanceMinor > 0 ? undefined : costBy === "total" ? "Ingresa el total por devolver." : "Ingresa el saldo pendiente actual.",
+      receivedIn: receivedIn === "" ? "Elige la cuenta de destino, o \"Sin cuenta de destino\"."
         : receivesIntoAccount && !currencyAccounts.some((account) => account.id === receivedIn) ? `Elige una cuenta en ${currency}.`
         : undefined,
       receivedAmount: !receivesIntoAccount ? undefined
         : receivedMinor == null || receivedMinor <= 0 ? "Ingresa un monto mayor que cero."
-        : balanceMinor != null && receivedMinor > balanceMinor && compareISO(disbursement?.date ?? openingAsOf, openingAsOf) >= 0 ? (costBy === "total" ? "Lo que te prestaron no puede ser más de lo que vas a devolver." : "Lo que recibiste no puede ser más de lo que debes.")
+        : balanceMinor != null && receivedMinor > balanceMinor && compareISO(disbursement?.date ?? openingAsOf, openingAsOf) >= 0 ? (costBy === "total" ? "El monto recibido no puede superar el total por devolver." : "El monto recibido no puede superar la deuda.")
         : undefined,
       installment: installmentMinor != null && installmentMinor >= 0 ? undefined : "Ingresa una cuota válida.",
       dueDay: Number.isInteger(day) && day >= 1 && day <= 28 ? undefined : "Usa un día del 1 al 28.",
@@ -472,9 +472,9 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
         <Select value={currency} onChange={setCurrency} ariaLabel="Moneda del préstamo" options={[{ value: "PEN", label: "Soles (PEN)" }, { value: "USD", label: "Dólares (USD)" }]} />
       </label>
       <div className="field">
-        <span id={`${formId}-cost-label`}>¿Qué sabes del costo?</span>
+        <span id={`${formId}-cost-label`}>Dato del costo</span>
         <div className="scope-chips" role="radiogroup" aria-labelledby={`${formId}-cost-label`}>
-          {([["total", "El total a devolver"], ["rate", "La tasa"]] as const).map(([key, label]) => (
+          {([["total", "Total por devolver"], ["rate", "Tasa anual"]] as const).map(([key, label]) => (
             <button key={key} type="button" role="radio" aria-checked={costBy === key} className={`scope-chip ${costBy === key ? "is-on" : ""}`.trim()}
               onClick={() => { setCostBy(key); setErrors((c) => ({ ...c, balance: undefined, rate: undefined })); }}>
               {label}
@@ -484,8 +484,8 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
       </div>
       <label className={`field ${errors.balance ? "is-error" : ""}`}>
         <span>{costBy === "total"
-          ? (loan ? "Saldo por devolver a la fecha de abajo" : "Total a devolver")
-          : (loan ? "Saldo pendiente a la fecha de abajo" : "Saldo pendiente hoy")}</span>
+          ? (loan ? "Saldo por devolver" : "Total por devolver")
+          : (loan ? "Saldo pendiente" : "Saldo pendiente")}</span>
         <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
           <input inputMode="decimal" value={balance} onChange={(e) => { setBalance(e.target.value); setErrors((c) => ({ ...c, balance: undefined })); }} placeholder="0.00" aria-label="Saldo pendiente del préstamo" aria-invalid={Boolean(errors.balance)} aria-describedby={errors.balance ? `${formId}-balance-error` : undefined} />
         </span>
@@ -502,28 +502,28 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
         </label>
       )}
       <label className={`field ${errors.receivedIn ? "is-error" : ""}`}>
-        <span>¿Dónde recibiste el dinero?</span>
+        <span>Cuenta de destino</span>
         <Select
           value={receivedIn}
           onChange={(value) => { setReceivedIn(value); setErrors((c) => ({ ...c, receivedIn: undefined })); }}
-          ariaLabel="Cuenta donde recibiste el dinero del préstamo"
+          ariaLabel="Cuenta de destino del préstamo"
           placeholder="Elige una cuenta"
           invalid={Boolean(errors.receivedIn)}
           describedBy={errors.receivedIn ? `${formId}-received-in-error` : undefined}
           options={[
             ...currencyAccounts.map((account) => ({ value: account.id, label: account.name, emoji: account.emoji })),
-            { value: NO_ACCOUNT, label: "No entró a ninguna cuenta" }
+            { value: NO_ACCOUNT, label: "Sin cuenta de destino" }
           ]}
         />
         <FieldError id={`${formId}-received-in-error`}>{errors.receivedIn}</FieldError>
       </label>
       {receivesIntoAccount && (
         <label className={`field ${errors.receivedAmount ? "is-error" : ""}`}>
-          <span>{costBy === "total" ? "Te prestaron" : <>Monto que recibiste <small>si es distinto del saldo</small></>}</span>
+          <span>{costBy === "total" ? "Monto recibido" : <>Monto que recibiste <small>si es distinto del saldo</small></>}</span>
           <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
             <input inputMode="decimal" value={receivedAmount} onChange={(e) => { setReceivedAmount(e.target.value); setErrors((c) => ({ ...c, receivedAmount: undefined })); }} placeholder={balance || "0.00"} aria-label="Monto que recibiste del préstamo" aria-invalid={Boolean(errors.receivedAmount)} aria-describedby={errors.receivedAmount ? `${formId}-received-amount-error` : undefined} />
           </span>
-          {extraMinor != null && extraMinor > 0 && <small className="field-hint">{`Devuelves ${formatMoney(extraMinor, currency)} más de lo que te prestaron.`}</small>}
+          {extraMinor != null && extraMinor > 0 && <small className="field-hint">{`Costo del préstamo: ${formatMoney(extraMinor, currency)}.`}</small>}
           <FieldError id={`${formId}-received-amount-error`}>{errors.receivedAmount}</FieldError>
         </label>
       )}
@@ -540,7 +540,7 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
         <FieldError id={`${formId}-dueday-error`}>{errors.dueDay}</FieldError>
       </label>
       <div className="field">
-        <span>Saldo medido el</span>
+        <span>Fecha del saldo</span>
         <DateField value={openingAsOf} onChange={setOpeningAsOf} ariaLabel="Fecha del saldo pendiente" />
       </div>
       <OverdueFields label="Cuotas vencidas" debts={{ [currency]: typedBalance ?? 0 }} draft={overdue} onChange={(draft) => { setOverdue(draft); setOverdueError(undefined); }} error={overdueError} />

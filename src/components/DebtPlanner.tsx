@@ -10,7 +10,7 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { Select } from "./Select";
 import type { ReadingContext } from "./Readings";
 
-const monthsLabel = (months: number | null) => months == null ? "no termina con ese monto" : months === 0 ? "ya está en cero" : months < 12 ? `${months} ${months === 1 ? "mes" : "meses"}` : `${Math.floor(months / 12)} ${Math.floor(months / 12) === 1 ? "año" : "años"}${months % 12 ? ` y ${months % 12} ${months % 12 === 1 ? "mes" : "meses"}` : ""}`;
+const monthsLabel = (months: number | null) => months == null ? "el monto no cubre la deuda" : months === 0 ? "sin deuda" : months < 12 ? `${months} ${months === 1 ? "mes" : "meses"}` : `${Math.floor(months / 12)} ${Math.floor(months / 12) === 1 ? "año" : "años"}${months % 12 ? ` y ${months % 12} ${months % 12 === 1 ? "mes" : "meses"}` : ""}`;
 
 export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
   const id = useId();
@@ -56,13 +56,13 @@ export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
         <label className="field debt-planner-budget" htmlFor={`${id}-budget`}>
           <span>Monto mensual para deudas</span>
           <span className="input-affix"><b>{simboloDeMoneda(ctx.cur)}</b><input id={`${id}-budget`} inputMode="decimal" value={budget} placeholder={(suggested / 100).toFixed(2)} onChange={(e) => setBudget(e.target.value)} /></span>
-          <small>{minimums > 0 ? `Las cuotas y mínimos suman ${m(minimums)} al mes.` : "Sin mínimos declarados. El monto va a la primera deuda."}</small>
+          <small>{minimums > 0 ? `Las cuotas y mínimos suman ${m(minimums)} al mes.` : "Sin mínimos registrados. El monto va a la primera deuda."}</small>
         </label>
         <div className="debt-planner-compare">
           {[avalancha, bola].map((plan) => (
-            <section key={plan.order} aria-label={plan.order === "avalancha" ? "Avalancha" : "Bola de nieve"}>
-              <h3>{plan.order === "avalancha" ? "Avalancha" : "Bola de nieve"}</h3>
-              <p className="debt-planner-why">{plan.order === "avalancha" ? "Primero la tasa más alta. Menos intereses." : "Primero el saldo más bajo. Menos deudas abiertas."}</p>
+            <section key={plan.order} aria-label={plan.order === "avalancha" ? "Mayor tasa primero" : "Menor saldo primero"}>
+              <h3>{plan.order === "avalancha" ? "Mayor tasa primero" : "Menor saldo primero"}</h3>
+              <p className="debt-planner-why">{plan.order === "avalancha" ? "Paga menos intereses en total." : "Reduce antes el número de deudas."}</p>
               <dl>
                 <div><dt>Plazo</dt><dd>{monthsLabel(plan.months)}</dd></div>
                 <div><dt>Intereses</dt><dd>{m(plan.totalInterestMinor)}</dd></div>
@@ -72,22 +72,22 @@ export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
           ))}
         </div>
         <p className="chart-conclusion">
-          {avalancha.months == null ? "Con ese monto alguna deuda no baja: súbelo hasta cubrir al menos las cuotas y los intereses."
-            : ahorro > 0 ? `La avalancha te ahorra ${m(ahorro)} en intereses; la bola de nieve cierra antes «${bola.payoffs[0]?.name}».`
-            : "Con estas deudas los dos órdenes cuestan lo mismo."}
+          {avalancha.months == null ? "El monto no cubre las cuotas y los intereses de todas las deudas."
+            : ahorro > 0 ? `Pagar primero la mayor tasa cuesta ${m(ahorro)} menos en intereses. Pagar primero el menor saldo termina antes "${bola.payoffs[0]?.name}".`
+            : "Los dos órdenes cuestan lo mismo."}
         </p>
-        {sinTasa.length > 0 && <p className="chart-note">Sin TEA declarada ({sinTasa.map((d) => d.name).join(", ")}) no se cuentan intereses. Supone que no haces compras nuevas y omite comisiones y seguros.</p>}
+        {sinTasa.length > 0 && <p className="chart-note">El cálculo no incluye compras nuevas, comisiones ni seguros. Tampoco intereses de {sinTasa.map((d) => d.name).join(", ")}, sin TEA registrada.</p>}
 
         {loans.length > 0 && (
           <section className="debt-planner-prepay" aria-label="Simular un prepago">
             <h3>Simular un prepago</h3>
             <div className="debt-planner-prepay-fields">
               {loans.length > 1 && <label className="field"><span>Préstamo</span><Select value={loan?.id ?? ""} onChange={setLoanId} ariaLabel="Préstamo" options={loans.map((l) => ({ value: l.id, label: l.name }))} /></label>}
-              <label className="field" htmlFor={`${id}-prepay`}><span>Si adelantas hoy</span><span className="input-affix"><b>{simboloDeMoneda(ctx.cur)}</b><input id={`${id}-prepay`} inputMode="decimal" value={prepay} placeholder="0.00" onChange={(e) => setPrepay(e.target.value)} /></span></label>
+              <label className="field" htmlFor={`${id}-prepay`}><span>Monto del prepago</span><span className="input-affix"><b>{simboloDeMoneda(ctx.cur)}</b><input id={`${id}-prepay`} inputMode="decimal" value={prepay} placeholder="0.00" onChange={(e) => setPrepay(e.target.value)} /></span></label>
             </div>
             {pre
-              ? <p className="pay-cost" role="status">Con la misma cuota de {m(loan.installmentMinor ?? loan.minimumMinor)}, {loan.name} termina en {monthsLabel(pre.withMonths)} en vez de {monthsLabel(pre.withoutMonths)} y pagas {m(Math.max(0, pre.withoutInterestMinor - pre.withInterestMinor))} menos de intereses.</p>
-              : <p className="chart-note">Escribe un monto para ver cuánto acorta {loan?.name ?? "el préstamo"} y cuánto interés te ahorras.</p>}
+              ? <p className="pay-cost" role="status">Con la misma cuota de {m(loan.installmentMinor ?? loan.minimumMinor)}, {loan.name} termina en {monthsLabel(pre.withMonths)} en lugar de {monthsLabel(pre.withoutMonths)}, con {m(Math.max(0, pre.withoutInterestMinor - pre.withInterestMinor))} menos de intereses.</p>
+              : <p className="chart-note">Escribe un monto para calcular el plazo y los intereses de {loan?.name ?? "el préstamo"}.</p>}
           </section>
         )}
       </div>

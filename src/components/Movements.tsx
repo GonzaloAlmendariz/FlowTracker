@@ -340,7 +340,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     </button>
   );
   const scopeSwitch = allTransactions && (
-    <div className="movement-chips" role="radiogroup" aria-label="Dónde buscar">
+    <div className="movement-chips" role="radiogroup" aria-label="Alcance de la búsqueda">
       <button type="button" role="radio" aria-checked={!history} className={`chip ${!history ? "is-on" : ""}`.trim()} onClick={() => setScope("ciclo")}>Este ciclo</button>
       <button type="button" role="radio" aria-checked={history} className={`chip ${history ? "is-on" : ""}`.trim()} onClick={() => setScope("todo")}>Todo el historial</button>
     </div>
@@ -364,18 +364,18 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const allPicked = selected.size === shown.length;
   const tagForm = onBulkTag && (
     <form className="bulk-bar-tag" onSubmit={(event) => { event.preventDefault(); if (selected.size && bulkTag.trim() && onBulkTag([...selected], bulkTag)) { setBulkTag(""); stopSelecting(); } }}>
-      <input value={bulkTag} maxLength={24} placeholder="Etiqueta" aria-label="Etiqueta para los elegidos" autoFocus={phone} onChange={(event) => setBulkTag(event.target.value)} />
+      <input value={bulkTag} maxLength={24} placeholder="Etiqueta" aria-label="Etiqueta para los seleccionados" autoFocus={phone} onChange={(event) => setBulkTag(event.target.value)} />
       <button type="submit" className="button-secondary" disabled={!selected.size || !bulkTag.trim()}>Etiquetar</button>
     </form>
   );
   const phoneTagging = phone && taggingOpen && selected.size > 0;
   const bulkBar = (
-    <div className={`bulk-bar ${phone ? "is-docked" : ""}`.trim()} role="group" aria-label="Acciones sobre los elegidos">
+    <div className={`bulk-bar ${phone ? "is-docked" : ""}`.trim()} role="group" aria-label="Acciones sobre los seleccionados">
       {phone
-        ? <strong aria-live="polite">{selected.size === 0 ? "Ninguno elegido" : `${selected.size} ${selected.size === 1 ? "elegido" : "elegidos"}`}{pickedSums && <small>{pickedSums}</small>}</strong>
-        : <strong aria-live="polite">{selected.size === 0 ? "Ninguno elegido" : pickedLabel}</strong>}
+        ? <strong aria-live="polite">{selected.size === 0 ? "Ninguno seleccionado" : `${selected.size} ${selected.size === 1 ? "elegido" : "elegidos"}`}{pickedSums && <small>{pickedSums}</small>}</strong>
+        : <strong aria-live="polite">{selected.size === 0 ? "Ninguno seleccionado" : pickedLabel}</strong>}
       <button type="button" className="button-secondary" onClick={() => setSelected(allPicked ? new Set() : new Set(shown.map((tx) => tx.id)))}>
-        {allPicked ? "Ninguno" : phone ? "Todos" : `Elegir los ${shown.length}`}
+        {allPicked ? "Ninguno" : phone ? "Todos" : `Seleccionar los ${shown.length}`}
       </button>
       {phone && <button type="button" className="button-secondary" onClick={stopSelecting}>Listo</button>}
       {phoneTagging && tagForm}
@@ -383,14 +383,14 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
         {onBulkRecategorize && tab !== "ingresos" && (
           <div className="bulk-bar-field">
             <Select value="" onChange={(categoryId) => { if (selected.size && onBulkRecategorize([...selected], categoryId)) stopSelecting(); }}
-              ariaLabel="Cambiar la subcategoría de los elegidos" placeholder={phone ? "Subcategoría" : "Cambiar subcategoría a…"} options={expenseCategoryOptions} />
+              ariaLabel="Cambiar la subcategoría de los seleccionados" placeholder={phone ? "Subcategoría" : "Cambiar subcategoría a"} options={expenseCategoryOptions} />
           </div>
         )}
         {phone
           ? onBulkTag && <button type="button" className="button-secondary" disabled={!selected.size} onClick={() => setTaggingOpen(true)}>Etiquetar</button>
           : tagForm}
         {onBulkMerge && tab !== "ingresos" && (
-          <button type="button" className="button-secondary" disabled={selected.size < 2} onClick={openMerge}>Juntar en uno</button>
+          <button type="button" className="button-secondary" disabled={selected.size < 2} onClick={openMerge}>Fusionar en uno</button>
         )}
       </>}
       {onBulkDelete && !phoneTagging && (confirmBulkDelete
@@ -406,12 +406,12 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const addType = tab === "ingresos" ? "income" : "expense";
 
   return (
-    <div className={`domain-view movements-view ${selecting ? "is-selecting" : ""} ${desk ? "is-desk" : ""} ${aside ? "has-aside" : ""}`.replace(/\s+/g, " ").trim()} id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${NAVIGATION.find((item) => item.id === "movimientos")?.tabs?.find((t) => t.id === tab)?.label ?? "Todos"}`}>
+    <div className={`domain-view movements-view ${selecting ? "is-selecting" : ""} ${desk ? "is-desk" : ""} ${aside ? "has-aside" : ""}`.replace(/\s+/g, " ").trim()} id="movements-panel" role="tabpanel" aria-label={`Movimientos, ${NAVIGATION.find((item) => item.id === "movimientos")?.tabs?.find((t) => t.id === tab)?.label ?? "Todos"}`}>
       <DomainPanel className="movements-panel">
         {/* La página ya dice «Movimientos» y el mes, y añadir está en la barra
             lateral o en el «+»: el título solo se anuncia (2026-12-23). */}
         <h2 className="sr-only">{history
-          ? (tab === "ingresos" ? "Ingresos · todo el historial" : tab === "gastos" ? (shared ? "Gastos de la casa · todo el historial" : "Gastos · todo el historial") : "Movimientos · todo el historial")
+          ? (tab === "ingresos" ? "Historial de ingresos" : tab === "gastos" ? (shared ? "Historial de gastos de la casa" : "Historial de gastos") : "Historial de movimientos")
           : tab === "ingresos" ? "Ingresos del ciclo mensual" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo mensual") : "Movimientos del ciclo mensual"}</h2>
         <div className="panel-body">
           <div className="movement-search">
@@ -463,8 +463,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             /* Sin acción en el vacío: añadir está siempre a la vista en la barra
                lateral, o en el «+» del teléfono. */
             emptyKind={filtering ? "search" : addType === "income" ? "income" : "movements"}
-            emptyLabel={filtering ? "No encontramos movimientos" : history ? "Aún no hay movimientos" : "Aún no hay movimientos en este ciclo"}
-            emptyDetail={filtering ? (elsewhere > 0 ? "En este ciclo no hay ninguno, pero sí en otros." : "Prueba con otra palabra, una fecha (20 dic) o un monto (45.90).") : "Lo que registres aparece aquí, y se corrige tocándolo."}
+            emptyLabel={filtering ? "Sin resultados" : history ? "Aún no hay movimientos" : "Aún no hay movimientos en este ciclo"}
+            emptyDetail={filtering ? (elsewhere > 0 ? "Hay resultados en otros ciclos." : "La búsqueda acepta nombres, fechas (20 dic) y montos (45.90).") : "Los movimientos se corrigen al tocarlos."}
             onEdit={onEdit}
             onDelete={onDelete}
             showDate
@@ -477,13 +477,13 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             </div>
           )}
           {shown.length < visible.length && (
-            <p className="household-empty">Se muestran {shown.length} de {visible.length}{desk && sort.key !== "date" ? "" : sort.dir === 1 && desk ? ", desde el más antiguo" : ", desde el más reciente"}. Afina la búsqueda o los filtros para ver el resto.</p>
+            <p className="household-empty">Se muestran {shown.length} de {visible.length}{desk && sort.key !== "date" ? "" : sort.dir === 1 && desk ? ", desde el más antiguo" : ", desde el más reciente"}. Los filtros permiten ver el resto.</p>
           )}
         </div>
       </DomainPanel>
       {/* Sin nada en la lista no hay qué elegir: la lista ocupa todo el ancho. */}
       {aside && <MovementAside tx={active} visible={visible} counts={inFilter} kind={tab === "ingresos" ? "income" : "expense"} shared={shared} houseTotal={wholeHouse} onPickCategory={(id) => setCategoryFilter((current) => (current === id ? "" : id))} pickedCategory={categoryFilter} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onRepeat={active && canRepeat?.(active) ? onRepeat : undefined} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
-      <DetailSheet open={mergeOpen && mergePicked.length >= 2} title="Juntar en uno" onClose={() => setMergeOpen(false)}>
+      <DetailSheet open={mergeOpen && mergePicked.length >= 2} title="Fusionar en uno" onClose={() => setMergeOpen(false)}>
         {mergePicked.length >= 2 && (
           <form className="panel-form" onSubmit={(event) => { event.preventDefault(); if (onBulkMerge?.(mergePicked.map((tx) => tx.id), mergeNote)) stopSelecting(); }}>
             <p className="house-figure">
@@ -497,9 +497,9 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
               <span>Nota</span>
               <input value={mergeNote} maxLength={72} placeholder="Ej. pasajes de la semana" onChange={(event) => setMergeNote(event.target.value)} />
             </label>
-            <p className="field-hint">Queda un solo gasto con la fecha del último. El saldo de la cuenta no cambia.</p>
+            <p className="field-hint">Se conserva un solo gasto, con la fecha del último. El saldo de la cuenta no cambia.</p>
             <div className="house-actions is-split">
-              <button type="submit" className="button-primary">Juntar</button>
+              <button type="submit" className="button-primary">Fusionar</button>
               <button type="button" className="button-secondary" onClick={() => setMergeOpen(false)}>Cancelar</button>
             </div>
           </form>
@@ -534,11 +534,11 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
               </label>
               <div className="field">
                 <span>Desde</span>
-                <DateField value={fromDate} onChange={setFromDate} ariaLabel="Desde qué fecha" />
+                <DateField value={fromDate} onChange={setFromDate} ariaLabel="Fecha inicial" />
               </div>
               <div className="field">
                 <span>Hasta</span>
-                <DateField value={toDate} onChange={setToDate} ariaLabel="Hasta qué fecha" />
+                <DateField value={toDate} onChange={setToDate} ariaLabel="Fecha final" />
               </div>
           <div className="movement-filter-actions">
             {visible.length === 0 && elsewhere > 0

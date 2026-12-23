@@ -1,5 +1,5 @@
 // Por cobrar (Gonzalo, 2026-09-26: «¿a quién le voy a cobrar?»): el gasto dice a
-// quién, y «Me lo devolvió» es una devolución del gasto, no un ingreso.
+// quién, y «Registrar devolución» es una devolución del gasto, no un ingreso.
 import { describe, expect, it } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter } from "../../data/repository";
@@ -15,7 +15,7 @@ describe("settleReceivable", () => {
     expect(receivables(s.getSnapshot().document)[0]).toMatchObject({ owedBy: "Rocco", pendingMinor: 4_800 });
   });
 
-  it("«Me lo devolvió» baja lo pendiente, devuelve la plata a la cuenta y no es un ingreso", () => {
+  it("«Registrar devolución» baja lo pendiente, devuelve la plata a la cuenta y no es un ingreso", () => {
     const s = freshStore();
     s.addMovement(cine);
     const id = s.getSnapshot().document.movements[0].id;

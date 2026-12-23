@@ -123,7 +123,7 @@ export function PorResolver({ doc, parte, canRetake = true, onNavigate, onNotify
         <button type="button" className="retake-banner" onClick={() => setRetaking(true)} aria-haspopup="dialog">
           <span className="retake-banner-copy">
             <strong>Actualizar saldos</strong>
-            <small>Desde el {dayMonthMaybeYear(pausa.lastDate, today)} no hay nada registrado. Escribe tus saldos de hoy y sigue desde ahí.</small>
+            <small>Desde el {dayMonthMaybeYear(pausa.lastDate, today)} no hay movimientos registrados. Con tus saldos de hoy se retoma el registro.</small>
           </span>
           <span className="retake-banner-go">Empezar</span>
         </button>
@@ -160,7 +160,7 @@ export function PorResolver({ doc, parte, canRetake = true, onNavigate, onNotify
               <ul className="por-resolver-rows">
                 <li>
                   <button type="button" onClick={() => onNavigate("cuentas", "resumen")}>
-                    <span>Por cobrar<small>{quienes ? `Pendiente de ${quienes}` : `${porCobrar.length} ${porCobrar.length === 1 ? "gasto" : "gastos"} por otra persona`}</small></span>
+                    <span>Por cobrar<small>{quienes ? `De ${quienes}` : `${porCobrar.length} ${porCobrar.length === 1 ? "gasto" : "gastos"} por otra persona`}</small></span>
                     <b>{cobrarTexto}</b>
                     <IconOpen size={13} aria-hidden="true" />
                   </button>

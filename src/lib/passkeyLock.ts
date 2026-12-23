@@ -41,7 +41,7 @@ export async function enableLock(): Promise<void> {
       timeout: 60_000
     }
   }) as PublicKeyCredential | null;
-  if (!credential) throw new Error("No se creó la llave.");
+  if (!credential) throw new Error("No se pudo activar Face ID.");
   localStorage.setItem(KEY, toB64(credential.rawId));
   markUnlocked();
 }

@@ -42,9 +42,9 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
      cuenta y no es algo por declarar. */
   const accountOf = (instrument: (typeof instruments)[number]) => accounts.find((account) => account.id === instrument.accountId);
   const groups = [
-    { key: "sin-cuenta", title: "Sin cuenta asociada", note: "Elige de cuál salen", pending: true, items: instruments.filter((item) => !accountOf(item) && item.kind !== "cash") },
+    { key: "sin-cuenta", title: "Sin cuenta asociada", note: "Cuenta pendiente", pending: true, items: instruments.filter((item) => !accountOf(item) && item.kind !== "cash") },
     ...accounts.map((account) => ({ key: account.id, title: account.name, note: account.bankName && account.bankName !== account.name ? account.bankName : undefined, pending: false, items: instruments.filter((item) => accountOf(item)?.id === account.id) })),
-    { key: "efectivo", title: "Billetes y monedas", note: "No sale de ninguna cuenta", pending: false, items: instruments.filter((item) => !accountOf(item) && item.kind === "cash") }
+    { key: "efectivo", title: "Billetes y monedas", note: "Sin cuenta", pending: false, items: instruments.filter((item) => !accountOf(item) && item.kind === "cash") }
   ].filter((group) => group.items.length > 0);
   const open = instruments.find((instrument) => instrument.id === screen?.id);
 
@@ -95,7 +95,7 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
               <InlineDeleteConfirmation
                 ariaLabel={`Confirmar retiro de ${open.name}`}
                 title="¿Retirar este medio?"
-                detail="Solo puede retirarse si ningún movimiento lo usa todavía."
+                detail="Solo puede retirarse si no tiene movimientos."
                 confirmLabel="Retirar medio"
                 onCancel={() => setScreen({ id: open.id, confirming: false })}
                 onConfirm={() => { if (store.removeInstrument(open.id)) setScreen(null); }}
@@ -170,12 +170,12 @@ function InstrumentForm({ accounts, instrument, onDone }: {
         <Select value={kind} onChange={(value) => setKind(value as InstrumentKind)} ariaLabel="Tipo de medio de pago" options={KIND_OPTIONS} />
       </label>
       <label className="field">
-        <span>Sale de la cuenta <small>opcional</small></span>
+        <span>Cuenta de origen <small>opcional</small></span>
         <Select
           value={accountId}
           onChange={setAccountId}
-          ariaLabel={`Cuenta que fondea ${name || "el medio"}`}
-          options={[{ value: "", label: "Sin asociar" }, ...accounts.map((account) => ({ value: account.id, label: `${account.name} · ${account.currency}`, emoji: account.emoji }))]}
+          ariaLabel={`Cuenta de origen de ${name || "el medio"}`}
+          options={[{ value: "", label: "Sin asociar" }, ...accounts.map((account) => ({ value: account.id, label: `${account.name} (${account.currency})`, emoji: account.emoji }))]}
         />
       </label>
       <label className="field">

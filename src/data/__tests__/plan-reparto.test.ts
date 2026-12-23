@@ -103,7 +103,7 @@ describe("los ciclos que vienen", () => {
   it("lo que sale de una cuenta en dólares se convierte, y sin tipo de cambio lo dice", () => {
     const doc = base({ accounts: [account("a", "PEN", 0), account("u", "USD", 0)], recurringRules: [sueldo, rule("hosting", { accountId: "u", amountMinor: 2_000 })] });
     expect(filas(doc)[0]!.fixedItems![0]).toMatchObject({ amountMinor: 0 });
-    expect(filas(doc)[0]!.fixedItems![0]!.note).toContain("falta tu tipo de cambio");
+    expect(filas(doc)[0]!.fixedItems![0]!.note).toContain("sin tipo de cambio");
     const conFx = { ...doc, preferences: { ...doc.preferences, manualFxRate: { base: "PEN", rates: { USD: 3.5 }, asOf: "2026-12-01" } } } as ProfileDocument;
     expect(filas(conFx)[0]!.fixedMinor).toBe(7_000);
   });

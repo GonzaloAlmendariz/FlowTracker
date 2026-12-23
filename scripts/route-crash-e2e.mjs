@@ -1,5 +1,5 @@
 /* U6 · Un solo ErrorBoundary para toda la app: un render que lanzaba en UNA
- * pantalla dejaba todas en «No se pudo dibujar la pantalla», sin menú, y ni
+ * pantalla dejaba todas en «No se pudo mostrar la pantalla», sin menú, y ni
  * navegando se salía. Esta prueba rompe sólo lo que se dibuja DENTRO del
  * cuerpo de una ruta (un ResizeObserver que lanza al observar ahí: Análisis
  * lo usa en sus gráficos) y comprueba que el fallo se queda en Análisis, con

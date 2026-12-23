@@ -115,7 +115,7 @@ function SeriesLegend({
   };
 
   return (
-    <div className="chart-series-controls" role="group" aria-label="Series visibles">
+    <div className="chart-series-controls" role="group" aria-label="Series del gráfico">
       {toggle(aLabel, aVisible, bVisible, onToggleA, aClass)}
       {toggle(bLabel, bVisible, aVisible, onToggleB, bClass)}
     </div>
@@ -125,7 +125,7 @@ function SeriesLegend({
 function MultiSeriesLegend({ items }: { items: Array<{ label: string; colorClass: string; visible: boolean; onToggle: () => void }> }) {
   const visibleCount = items.filter((item) => item.visible).length;
   return (
-    <div className="chart-series-controls" role="group" aria-label="Series visibles">
+    <div className="chart-series-controls" role="group" aria-label="Series del gráfico">
       {items.map((item) => {
         const locked = item.visible && visibleCount === 1;
         return (
@@ -188,8 +188,8 @@ function AreaChartFull({ values, labels, color = "var(--color-data-inicio)", lab
     return (
       <Frame label={`${label}. ${numeric.length ? "Un solo punto." : "Sin datos."}`}>
         <EmptyChart message={numeric.length
-          ? "Con un solo ciclo mensual registrado todavía no hay línea que dibujar; hará falta el siguiente."
-          : "Registra movimientos para construir la serie."} />
+          ? "Hay un solo ciclo registrado. La línea aparece desde el segundo."
+          : "Registra movimientos para ver el gráfico."} />
       </Frame>
     );
   }
@@ -260,8 +260,8 @@ export function BarChart({ values, labels, highlight, color = "var(--color-data-
     return (
       <Frame label={`${label}. Sin datos.`}>
         <EmptyChart message={emptyMessage ?? (todasEnCero
-          ? "Todas las barras valen cero: no hay nada que comparar todavía."
-          : "El gráfico aparecerá cuando exista una serie.")} />
+          ? "Sin montos en el periodo."
+          : "Sin datos en este periodo.")} />
       </Frame>
     );
   }
@@ -281,7 +281,7 @@ const celdaDeSerie = (valor: unknown, unit: string): string =>
   valor == null ? "Sin dato" : fmtSerie(Number(valor), unit);
 
 // ——— Grouped bars (actual vs plan / two comparable measures) ———
-export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto", unit = "S/", aColor = "var(--color-data-outflow)", bColor = "var(--color-data-inicio)", aClass = "lg-used", bClass = "lg-plan", emptyMessage = "Define un presupuesto para construir la comparación." }: { a: Array<number | null>; b: Array<number | null>; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string; aColor?: string; bColor?: string; aClass?: string; bClass?: string; emptyMessage?: string }) {
+export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto", unit = "S/", aColor = "var(--color-data-outflow)", bColor = "var(--color-data-inicio)", aClass = "lg-used", bClass = "lg-plan", emptyMessage = "Define un presupuesto para ver la comparación." }: { a: Array<number | null>; b: Array<number | null>; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string; aColor?: string; bColor?: string; aClass?: string; bClass?: string; emptyMessage?: string }) {
   /* `null` es un punto que NO EXISTE, y no se dibuja como una barra en cero:
      un mes anterior a que hubiera cuenta no tuvo un saldo mínimo de cero,
      no tuvo saldo. */
@@ -299,10 +299,10 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
      —desviación del gasto y peso de compromisos— ya filtraban así; el
      primitivo no. */
   const sinNadaQueComparar = !data.length || [...a, ...b].every((value) => !Number.isFinite(value) || value === 0);
-  if (sinNadaQueComparar) return <Frame label={`${aLabel} vs ${bLabel}. Sin datos.`}><EmptyChart message={emptyMessage} /></Frame>;
-  if (observedCount(a, b) <= FEW_POINTS) return <CompactSeries labels={data.map((row) => row.x)} series={[{ label: aLabel, color: aColor, values: a }, { label: bLabel, color: bColor, values: b }]} unit={unit} caption={`${aLabel} vs ${bLabel}`} />;
+  if (sinNadaQueComparar) return <Frame label={`${aLabel} frente a ${bLabel}. Sin datos.`}><EmptyChart message={emptyMessage} /></Frame>;
+  if (observedCount(a, b) <= FEW_POINTS) return <CompactSeries labels={data.map((row) => row.x)} series={[{ label: aLabel, color: aColor, values: a }, { label: bLabel, color: bColor, values: b }]} unit={unit} caption={`${aLabel} frente a ${bLabel}`} />;
   return (
-    <Frame label={`${aLabel} vs ${bLabel} por categoría.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={`${aClass} is-bar`} bClass={`${bClass} is-bar`} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
+    <Frame label={`${aLabel} frente a ${bLabel} por categoría.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={`${aClass} is-bar`} bClass={`${bClass} is-bar`} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
       {/* Rótulos largos (categorías, metas) inclinados: con el eje a 12 px
           «Esenciales» y «Estilo de vida» chocaban, y una palabra larga no se
           puede partir. Los meses, cortos, van rectos. */}
@@ -312,7 +312,7 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
           { name: aLabel, values: a, kind: "bar", color: aColor, hidden: !aVisible },
           { name: bLabel, values: b, kind: "bar", color: bColor, hidden: !bVisible }
         ]} />
-      <SrTable caption={`${aLabel} vs ${bLabel}`} cols={["Categoría", aLabel, bLabel]} rows={data.map((row) => [row.x, celdaDeSerie(row[aLabel], unit), celdaDeSerie(row[bLabel], unit)])} />
+      <SrTable caption={`${aLabel} frente a ${bLabel}`} cols={["Categoría", aLabel, bLabel]} rows={data.map((row) => [row.x, celdaDeSerie(row[aLabel], unit), celdaDeSerie(row[bLabel], unit)])} />
     </Frame>
   );
 }
@@ -344,15 +344,15 @@ export function LineDuo({ a, b, labels, aLabel = "Ingresos", bLabel = "Gastos", 
   const [aVisible, setAVisible] = useState(true);
   const [bVisible, setBVisible] = useState(true);
   const axis = financialAxis([...(aVisible ? a : []), ...(bVisible ? b : [])]);
-  if (!data.length) return <Frame label={`${aLabel} vs ${bLabel}. Sin datos.`}><EmptyChart message="Registra ingresos o gastos para comparar." /></Frame>;
+  if (!data.length) return <Frame label={`${aLabel} frente a ${bLabel}. Sin datos.`}><EmptyChart message="Registra ingresos o gastos para comparar." /></Frame>;
   return (
-    <Frame label={`${aLabel} vs ${bLabel} por periodo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass="lg-in" bClass="lg-out" aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
+    <Frame label={`${aLabel} frente a ${bLabel} por periodo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass="lg-in" bClass="lg-out" aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
       <Trace label={`${aLabel} y ${bLabel}`} labels={data.map((row) => row.x)} unit={unit} domain={axis.domain} ticks={axis.ticks}
         series={[
           { name: aLabel, values: a, kind: "line", color: "var(--color-data-income)", hidden: !aVisible },
           { name: bLabel, values: b, kind: "line", color: "var(--color-data-outflow)", hidden: !bVisible }
         ]} />
-      <SrTable caption={`${aLabel} vs ${bLabel}`} cols={["Periodo", aLabel, bLabel]} rows={data.map((d) => [d.x, `${unit} ${fmtValue(Number(d[aLabel]))}`, `${unit} ${fmtValue(Number(d[bLabel]))}`])} />
+      <SrTable caption={`${aLabel} frente a ${bLabel}`} cols={["Periodo", aLabel, bLabel]} rows={data.map((d) => [d.x, `${unit} ${fmtValue(Number(d[aLabel]))}`, `${unit} ${fmtValue(Number(d[bLabel]))}`])} />
     </Frame>
   );
 }
@@ -389,7 +389,7 @@ export function BalanceTrajectoryChart({
     ...(balanceVisible ? balance : []),
     ...(expenseVisible ? expense : [])
   ]);
-  if (!data.length) return <Frame label={`${balanceLabel} y ${expenseLabel}. Sin datos.`}><EmptyChart message="Registra movimientos para construir el recorrido diario." /></Frame>;
+  if (!data.length) return <Frame label={`${balanceLabel} y ${expenseLabel}. Sin datos.`}><EmptyChart message="Registra movimientos para ver el saldo por día." /></Frame>;
 
   return (
     <Frame
@@ -465,7 +465,7 @@ function NetWorthHistoryChartFull({
     ...(debtVisible ? debt.map((value) => (value == null ? null : -value)) : []),
     ...(netWorthVisible ? netWorth : [])
   ].filter((value): value is number => value != null));
-  if (!holdings.some((value) => value != null)) return <Frame label="Patrimonio histórico. Sin datos."><EmptyChart message={shared ? "Registra cuentas para construir el balance de la casa." : "Registra cuentas o tarjetas para construir tu balance personal."} /></Frame>;
+  if (!holdings.some((value) => value != null)) return <Frame label="Patrimonio histórico. Sin datos."><EmptyChart message={shared ? "Registra cuentas para ver el patrimonio de la casa." : "Registra cuentas o tarjetas para ver tu patrimonio."} /></Frame>;
 
   return (
     <Frame
@@ -506,7 +506,7 @@ export function GoalFundingHistoryChart({ contributions, releases, reserved, lab
     ...(releasedVisible ? releases.map((value) => -value) : []),
     ...(reservedVisible ? reserved : [])
   ]);
-  if (!data.length || ![...contributions, ...releases, ...reserved].some((value) => value !== 0)) return <Frame label="Historial de ahorro. Sin datos."><EmptyChart message="Registra aportes o reservas para construir el historial de ahorro." /></Frame>;
+  if (!data.length || ![...contributions, ...releases, ...reserved].some((value) => value !== 0)) return <Frame label="Historial de ahorro. Sin datos."><EmptyChart message="Registra aportes o reservas para ver el historial de ahorro." /></Frame>;
 
   return (
     <Frame
@@ -549,7 +549,7 @@ function CoverageHistoryChartFull({ values, labels }: { values: Array<number | n
 export function KnownCashForecastChart({ values, labels, unit = "S/" }: { values: number[]; labels?: string[]; unit?: string }) {
   const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const axis = financialAxis(values);
-  if (!data.length) return <Frame label="Proyección de caja. Sin datos."><EmptyChart message="Registra saldos y compromisos con fecha para construir la proyección." /></Frame>;
+  if (!data.length) return <Frame label="Proyección de caja. Sin datos."><EmptyChart message="Registra saldos y compromisos con fecha para ver la proyección." /></Frame>;
   return (
     <Frame label={`Saldo proyectado desde ${unit} ${fmtValue(values[0] ?? 0)} hasta ${unit} ${fmtValue(values.at(-1) ?? 0)}.`} curve="step">
       {/* Unas cinco fechas, sean cuantos sean los puntos: con «cada 4» fijo, la
@@ -599,11 +599,11 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
   if (numeric.length < 2) return <Frame label="Desviación del gasto. Sin base comparable."><EmptyChart message="Se necesitan al menos dos ciclos mensuales completos con gastos registrados." /></Frame>;
   /* Varios ciclos y todos en su promedio: es un dato, pero un eje de −1 a 1
      sin barras no lo dice — lo dice una frase. */
-  if (allComparableMonthsMatch) return <Frame label="Desviación del gasto. Todos los ciclos en su promedio."><EmptyChart title="Sin desviación que dibujar." message="Cada ciclo completo quedó en su promedio: ninguna barra se aparta del cero." /></Frame>;
+  if (allComparableMonthsMatch) return <Frame label="Desviación del gasto. Todos los ciclos en su promedio."><EmptyChart title="Sin desviación" message="Todos los ciclos completos son iguales al promedio." /></Frame>;
   return (
     <Frame label="Diferencia de cada ciclo mensual frente al promedio de los ciclos completos.">
       <Trace label="Diferencia frente al promedio" labels={data.map((row) => row.x)} unit={unit} domain={[-upper, upper]} ticks={ticks} zero="firm"
-        series={[{ name: "Diferencia vs. promedio", values, kind: "bar", color: (index) => (values[index] ?? 0) > 0 ? "var(--color-data-outflow)" : "var(--color-data-income)" }]} />
+        series={[{ name: "Diferencia frente al promedio", values, kind: "bar", color: (index) => (values[index] ?? 0) > 0 ? "var(--color-data-outflow)" : "var(--color-data-income)" }]} />
       <SrTable caption="Desviación mensual del gasto" cols={["Mes", "Diferencia frente al promedio"]} rows={data.map((row) => [row.x, row.value == null ? "Sin mes completo" : `${row.value > 0 ? "+" : ""}${unit} ${fmtValue(row.value)}`])} />
     </Frame>
   );
@@ -618,7 +618,7 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
    barra que se lee de un vistazo. Lo acumulado sigue en la frase de arriba
    y en la tabla para lectores de pantalla. */
 export function CategoryConcentrationChart({ shares, cumulative, labels, amountLabels, colors, caption = "Concentración por subcategoría", itemLabel = "Subcategoría", description = "Participación del gasto por subcategoría, de mayor a menor." }: { shares: number[]; cumulative: number[]; labels: string[]; amountLabels?: string[]; colors?: Array<string | undefined>; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
-  if (!shares.length) return <Frame label="Concentración por subcategoría. Sin datos."><EmptyChart message="Registra gastos con subcategoría para construir la concentración." /></Frame>;
+  if (!shares.length) return <Frame label="Concentración por subcategoría. Sin datos."><EmptyChart message="Registra gastos con subcategoría para ver la concentración." /></Frame>;
   const top = Math.max(1, ...shares);
   const isOther = (label: string) => /^Otr[oa]s/.test(label);
   const colorAt = (index: number) => isOther(labels[index] ?? "") ? "var(--color-data-other)" : colors?.[index] ?? "var(--color-data-outflow)";
@@ -654,8 +654,8 @@ function CommitmentBurdenChartFull({ values, labels, fixedLabels, incomeLabels }
   return (
     <Frame label="Gasto fijo registrado como porcentaje del ingreso registrado por mes.">
       <Trace label="Gastos fijos frente a ingresos" labels={data.map((row) => row.x)} unit="" suffix="%" domain={[0, upper]} ticks={Array.from({ length: upper / 25 + 1 }, (_, index) => index * 25)}
-        formatY={(value) => `${value}%`} series={[{ name: "Compromisos / ingresos", values, kind: "line", color: "var(--color-data-inicio)", dots: true }]} />
-      <SrTable caption="Peso mensual de compromisos fijos" cols={["Mes", "Gasto fijo", "Ingreso", "Peso"]} rows={data.map((row, index) => [row.x, fixedLabels?.[index] ?? "—", incomeLabels?.[index] ?? "—", row.value == null ? "Sin base" : `${fmtValue(row.value)}%`])} />
+        formatY={(value) => `${value}%`} series={[{ name: "Gastos fijos sobre ingresos", values, kind: "line", color: "var(--color-data-inicio)", dots: true }]} />
+      <SrTable caption="Proporción mensual de gastos fijos" cols={["Mes", "Gasto fijo", "Ingreso", "Proporción"]} rows={data.map((row, index) => [row.x, fixedLabels?.[index] ?? "—", incomeLabels?.[index] ?? "—", row.value == null ? "Sin base" : `${fmtValue(row.value)}%`])} />
     </Frame>
   );
 }
@@ -686,10 +686,10 @@ function MarginRateChartFull({ values, labels }: { values: Array<number | null>;
   const upper = Math.max(100, Math.ceil(Math.max(...numeric) / 25) * 25);
   const ticks = Array.from({ length: (upper - lower) / 25 + 1 }, (_, index) => lower + index * 25);
   return (
-    <Frame label="Porcentaje del ingreso registrado que quedó después del gasto registrado.">
-      <Trace label="Ingreso que quedó" labels={data.map((row) => row.x)} unit="" suffix="%" domain={[lower, upper]} ticks={ticks} zero="alert"
-        formatY={(value) => `${fmtAxis(value)}%`} series={[{ name: "Ingreso que quedó", values, kind: "line", color: "var(--color-data-inicio)", dots: true }]} />
-      <SrTable caption="Porción mensual de ingreso disponible" cols={["Mes", "Ingreso que quedó"]} rows={data.map((row) => [row.x, row.value == null ? "Sin base" : `${fmtValue(row.value)}%`])} />
+    <Frame label="Porcentaje del ingreso registrado disponible después del gasto registrado.">
+      <Trace label="Ingreso sin gastar" labels={data.map((row) => row.x)} unit="" suffix="%" domain={[lower, upper]} ticks={ticks} zero="alert"
+        formatY={(value) => `${fmtAxis(value)}%`} series={[{ name: "Ingreso sin gastar", values, kind: "line", color: "var(--color-data-inicio)", dots: true }]} />
+      <SrTable caption="Porción mensual de ingreso disponible" cols={["Mes", "Ingreso sin gastar"]} rows={data.map((row) => [row.x, row.value == null ? "Sin base" : `${fmtValue(row.value)}%`])} />
     </Frame>
   );
 }
@@ -799,7 +799,7 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
                 type="button"
                 className="donut-legend-button"
                 aria-pressed={selectedAvailable === s.label}
-                aria-label={`${selectedAvailable === s.label ? "Quitar destaque de" : "Destacar"} ${s.label}: ${unit} ${fmtValue(s.value)}, ${sharePercentLabel((s.value / total) * 100)}`}
+                aria-label={`${selectedAvailable === s.label ? "Quitar selección de" : "Destacar"} ${s.label}: ${unit} ${fmtValue(s.value)}, ${sharePercentLabel((s.value / total) * 100)}`}
                 onClick={() => setSelectedSegment((current) => current === s.label ? null : s.label)}
                 onPointerEnter={() => setPreviewSegment(s.label)}
                 onPointerLeave={() => setPreviewSegment(null)}
@@ -826,7 +826,7 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
    nombre (Gonzalo, 2026-09-25: «no se entiende… que diga qué producto y de qué
    categoría»). Ahora son las compras mismas: barras horizontales ordenadas,
    cada una con su nombre y su categoría, el monto al extremo, y una línea en
-   el umbral de «9 de cada 10 compras cuestan esto o menos». */
+   el umbral de «9 de cada 10 compras son de este monto o menos». */
 export interface TopPurchase { id: string; label: string; category: string; emoji?: string; date: string; dateLabel: string; amount: number }
 /* Como la concentración (Gonzalo, 2026-09-26: «igual aquí»): una lista,
    no un gráfico con ejes. El nombre entero, su categoría y su fecha, el
@@ -849,9 +849,9 @@ export function TopPurchasesChart({ items, threshold, unit = "S/", texts }: { it
             <span className="concentration-share">{unit} {fmtValue(item.amount)}</span>
             <span className="concentration-bar">
               <i style={{ width: `${(item.amount / top) * 100}%`, background: "var(--color-data-outflow)" }} />
-              {mark != null && <b className="concentration-mark" style={{ left: `${mark}%` }} title="9 de cada 10 compras cuestan esto o menos" />}
+              {mark != null && <b className="concentration-mark" style={{ left: `${mark}%` }} title="9 de cada 10 compras son de este monto o menos" />}
             </span>
-            <span className="concentration-amount"><Glifo emoji={item.emoji} antes />{item.category} · {item.dateLabel}</span>
+            <span className="concentration-amount"><Glifo emoji={item.emoji} antes />{item.category}, {item.dateLabel}</span>
           </li>
         ))}
       </ol>

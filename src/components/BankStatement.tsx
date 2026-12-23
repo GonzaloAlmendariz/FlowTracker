@@ -31,8 +31,8 @@ export function BankStatementSection({ doc, card, today, onNote }: { doc: Profil
   const categoryOf = (id?: string) => doc.categories.find((category) => category.id === id)?.name;
 
   return (
-    <section className="statement-section bank-statement" aria-label="Lo que dice el banco">
-      <header className="statement-section-head"><h3>Lo que dice el banco</h3><span>Cerró el {dayMonthMaybeYear(close, today)}</span></header>
+    <section className="statement-section bank-statement" aria-label="Estado de cuenta del banco">
+      <header className="statement-section-head"><h3>Estado de cuenta del banco</h3><span>Cerró el {dayMonthMaybeYear(close, today)}</span></header>
       {noted ? <>
         {Object.entries(noted.totalMinorByCurrency).map(([currency, totalMinor]) => {
           const minimumMinor = noted.minimumMinorByCurrency?.[currency];
@@ -41,7 +41,7 @@ export function BankStatementSection({ doc, card, today, onNote }: { doc: Profil
           const share = (minor: number) => totalMinor > 0 ? Math.min(100, (minor / totalMinor) * 100) : 0;
           const status = totalMinor === 0 ? "Nada por pagar"
             : paidMinor >= totalMinor ? "Pagado completo"
-            : minimumMinor == null ? "Sin pago mínimo anotado"
+            : minimumMinor == null ? "Sin pago mínimo registrado"
             : leftMinor === 0 ? "Mínimo cubierto"
             : `Pendiente del mínimo: ${formatMoney(leftMinor!, currency)}`;
           const covered = totalMinor === 0 || paidMinor >= totalMinor || leftMinor === 0;
@@ -73,7 +73,7 @@ export function BankStatementSection({ doc, card, today, onNote }: { doc: Profil
       </> : <p className="card-ledger-empty">{card.overdueOn
         ? "Calculado con tus registros. El banco puede cobrar más por intereses y mora."
         : "Calculado con tus registros. No incluye intereses ni comisiones."}</p>}
-      {onNote && <button type="button" className="button-secondary" onClick={onNote}>{noted ? "Corregir estado del banco" : "Anotar estado del banco"}</button>}
+      {onNote && <button type="button" className="button-secondary" onClick={onNote}>{noted ? "Corregir estado del banco" : "Registrar estado del banco"}</button>}
     </section>
   );
 }
@@ -102,8 +102,8 @@ export function PartialPaymentNotice({ doc, card, today, onNote }: { doc: Profil
   /* «5 dic.» ya trae su punto: el de la oración no se repite. */
   const dueLabel = dayMonthMaybeYear(late.lastDueOn, today).replace(/\.$/, "");
   const origin = late.statements > 1
-    ? `Son ${late.statements} estados vencidos; el último, el ${dueLabel}.`
-    : `Es del estado que venció el ${dueLabel}.`;
+    ? `${late.statements} estados vencidos. El último venció el ${dueLabel}.`
+    : `Corresponde al estado que venció el ${dueLabel}.`;
   return (
     <section className="partial-payment" aria-labelledby={titleId}>
       <IconWarning size={18} aria-hidden="true" />
@@ -111,9 +111,9 @@ export function PartialPaymentNotice({ doc, card, today, onNote }: { doc: Profil
         <strong id={titleId}>Pago pendiente: {formatMoney(late.amountMinor, late.currency)}</strong>
         <p>{late.minimumLeftMinor != null
           ? `${origin} Con ${formatMoney(late.minimumLeftMinor, late.currency)} más cubres el pago mínimo.`
-          : `${origin} Si pagaste el mínimo, anota el estado del banco.`}</p>
+          : `${origin} Si pagaste el mínimo, registra el estado del banco.`}</p>
       </div>
-      {late.minimumLeftMinor == null && <button type="button" className="button-secondary" onClick={() => onNote(late.close)}>{late.noted ? "Anotar pago mínimo" : "Anotar estado del banco"}</button>}
+      {late.minimumLeftMinor == null && <button type="button" className="button-secondary" onClick={() => onNote(late.close)}>{late.noted ? "Registrar pago mínimo" : "Registrar estado del banco"}</button>}
     </section>
   );
 }

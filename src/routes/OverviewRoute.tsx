@@ -89,7 +89,7 @@ export function Overview({ tab, doc, monthKey, transactions, categories, totals,
     </section>
   );
   return (
-    <div className="home-view" id="home-panel" role="tabpanel" aria-label={`Inicio · ${active === "calendario" ? "Calendario" : "Tarjetas"}`}>
+    <div className="home-view" id="home-panel" role="tabpanel" aria-label={`Inicio, ${active === "calendario" ? "Calendario" : "Tarjetas"}`}>
       {active === "tarjetas" && (
         <div className="overview-grid route-grid">
           {marginBand && <div className="span-12">{marginBand}</div>}
@@ -109,7 +109,7 @@ export function Overview({ tab, doc, monthKey, transactions, categories, totals,
                   const homeFunding = householdFunding(doc, monthKey, memberIds, "PEN");
                   return <HouseholdBand
                     emptyReason={homeMonth.sharedMinor + homeMonth.unattributedMinor + homeMonth.fromCommonMinor === 0 && homePositions.every((position) => position.advancedMinor === 0 && position.contributedMinor === 0)
-                      ? "Cuando alguno registre un gasto de la casa, aquí aparecerá cuánto costó, quién lo puso y cómo queda el reparto."
+                      ? "Los gastos de la casa aparecen aquí con su reparto."
                       : undefined}
                     costLabel={formatMoney(homeMonth.sharedMinor + homeMonth.unattributedMinor + homeMonth.fromCommonMinor, "PEN")}
                     fromCommonLabel={homeMonth.fromCommonMinor > 0 ? formatMoney(homeMonth.fromCommonMinor, "PEN") : undefined}

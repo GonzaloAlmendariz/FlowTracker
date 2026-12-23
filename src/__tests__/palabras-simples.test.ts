@@ -34,6 +34,12 @@ const cuentas = Object.fromEntries(pantallas.map((ruta) => [basename(ruta), colo
 if (process.env.ACTUALIZAR_LINEA_BASE === "1") writeFileSync(rutaLineaBase, `${JSON.stringify(cuentas, null, 2)}\n`);
 const lineaBase: Record<string, number> = JSON.parse(readFileSync(rutaLineaBase, "utf8"));
 
+/* Criterio de redacción (Gonzalo, 2026-12-23): el aporte a la casa no es un
+ * «abono», en pantalla se dice «perfil» y no «libro», los avisos no empiezan con
+ * «Listo:» y no se usan comillas angulares ni títulos en mayúsculas. */
+const RETIRADAS = /(?<!\p{L})(?:[Aa]bono (?:a|de) la casa|(?:[Tt]u|[Ee]l) libro(?!\p{L})|sólo(?!\p{L}))|["`>]Listo:|(?<==\{?["`]|>)[^"`<>{}]*[«»“”]|eyebrow="[A-ZÁÉÍÓÚ ]{4,}"/u;
+const SIN_USO = ["AnalysisPrimitives.tsx", "OverviewPrimitives.tsx", "HouseholdHome.tsx", "HouseholdPlan.tsx", "PlanBudget.tsx", "Planner.tsx", "VidrioLab.tsx", "LabDataTools.tsx"];
+
 describe("tono de banco en los montos", () => {
   it("cuenta las coloquiales y deja pasar las que hablan de otra cosa", () => {
     expect(coloquiales("`Quedan ${m(1)} por gastar`")).toBe(1);
@@ -63,6 +69,12 @@ describe("palabras simples en pantalla", () => {
   });
   it("ninguna pantalla usa las que se cambiaron", () => {
     expect(pantallas.flatMap((ruta) => quedan(readFileSync(ruta, "utf8")).map((palabra) => `${ruta}: ${palabra}`))).toEqual([]);
+  });
+  it("sigue el criterio de redacción en palabras y signos", () => {
+    const malas = pantallas.filter((ruta) => !SIN_USO.includes(basename(ruta)))
+      .flatMap((ruta) => sinComentar(readFileSync(ruta, "utf8")).split("\n").filter((linea) => RETIRADAS.test(linea)).map((linea) => `${basename(ruta)}: ${linea.trim().slice(0, 160)}`));
+    expect(malas).toEqual([]);
+    expect(RETIRADAS.test('<b>Abono a la casa</b>') && RETIRADAS.test("mensaje: `Listo: guardado`") && RETIRADAS.test('title="Mis «datos»"')).toBe(true);
   });
   it("un perfil nuevo tampoco dice «plata»", () => {
     const libro = seedDocument("p", 1, "2026-12-22");

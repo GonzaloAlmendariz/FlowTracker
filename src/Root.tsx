@@ -58,7 +58,7 @@ export function Root() {
          fotos de los vouchers se quedan: es la misma persona y va a volver a
          entrar ahora mismo. */
       void account.logout({ fotos: "conservar" }).catch((causa) => publishAviso({
-        message: causa instanceof CasaSoloAqui ? causa.message : "Tienes cambios sin subir a tu cuenta. Conéctate, espera a que suban y vuelve a abrir el enlace del correo.",
+        message: causa instanceof CasaSoloAqui ? causa.message : "Hay cambios sin subir a tu cuenta. Conéctate, espera a que suban y vuelve a abrir el enlace del correo.",
         tone: "error"
       }));
     };

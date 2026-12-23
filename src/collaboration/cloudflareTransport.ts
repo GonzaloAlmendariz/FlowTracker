@@ -43,7 +43,7 @@ export class CloudflareD1Transport implements SyncTransport {
     });
     if (!response.ok && !acceptedErrorStatuses.includes(response.status)) {
       let code = "relay-request-failed";
-      let message = `El relay respondió ${response.status}.`;
+      let message = `El servidor respondió ${response.status}.`;
       try {
         const body = await response.json() as { error?: { code?: string; message?: string } };
         code = body.error?.code ?? code;
@@ -67,7 +67,7 @@ export class CloudflareD1Transport implements SyncTransport {
 
   push(events: EncryptedWorkspaceEvent[]): Promise<PushResult> {
     if (events.some((event) => event.workspaceId !== this.capabilities.workspaceId)) {
-      return Promise.reject(new Error("No se pueden mezclar workspaces en un push."));
+      return Promise.reject(new Error("No se pueden mezclar espacios en un envío."));
     }
     const publicEvents = events.map(({ workspaceId: _workspaceId, ...event }) => event);
     return this.request(this.workspacePath("/events"), {
@@ -106,7 +106,7 @@ export class CloudflareD1Transport implements SyncTransport {
 
   async rotate(next: RelayCapabilities): Promise<{ capabilityEpoch: number; currentKeyVersion: number }> {
     if (next.workspaceId !== this.capabilities.workspaceId || next.capabilityEpoch !== this.capabilities.capabilityEpoch + 1) {
-      throw new Error("La rotación de capabilities no es contigua.");
+      throw new Error("La rotación de permisos no es contigua.");
     }
     const hashes = await capabilityHashes(next);
     const result = await this.request<{ capabilityEpoch: number; currentKeyVersion: number }>(
@@ -143,6 +143,6 @@ export async function fetchRecoveryVault(
     method: "GET", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer"
   });
   if (response.status === 404) return null;
-  if (!response.ok) throw new RelayHttpError(response.status, "relay-request-failed", `El relay respondió ${response.status}.`);
+  if (!response.ok) throw new RelayHttpError(response.status, "relay-request-failed", `El servidor respondió ${response.status}.`);
   return response.json() as Promise<{ workspaceId: string; vault: string }>;
 }

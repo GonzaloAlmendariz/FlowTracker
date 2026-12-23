@@ -116,7 +116,7 @@ describe("credit cost views", () => {
   it("states the annual and derived monthly rate together", () => {
     const view = creditCostViews(docWithRate(89.9, 8), "2026-07-19").find((cost) => cost.cardId === "card-visa");
     expect(view?.rateStated).toBe(true);
-    expect(view?.rateLabel).toBe("89.9% anual (TEA) · 5.49% mensual");
+    expect(view?.rateLabel).toBe("89.9% anual (TEA), 5.49% mensual");
   });
 
   it("pluralises the payoff horizon in Spanish", () => {

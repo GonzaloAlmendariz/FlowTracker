@@ -12,14 +12,14 @@ const base = emptyDoc({ accounts: [account("bcp", "PEN", 50_000)], loans: [loan 
 describe("dónde entró el dinero del préstamo", () => {
   it("se pregunta al crear, sin cuenta marcada", () => {
     const html = renderToStaticMarkup(<LoanForm doc={base} onDone={() => {}} />);
-    expect(html).toContain("¿Dónde recibiste el dinero?");
+    expect(html).toContain("Cuenta de destino");
     expect(html).toContain("Elige una cuenta");
     expect(html).not.toContain("Monto que recibiste");
   });
 
   it("un préstamo guardado sin cuenta se puede corregir al editarlo", () => {
     const html = renderToStaticMarkup(<LoanForm doc={base} loan={loan as never} onDone={() => {}} />);
-    expect(html).toContain("¿Dónde recibiste el dinero?");
+    expect(html).toContain("Cuenta de destino");
     expect(html).not.toContain("Monto que recibiste");
   });
 
@@ -36,22 +36,22 @@ describe("dónde entró el dinero del préstamo", () => {
 describe("tasa o total a devolver", () => {
   it("un préstamo nuevo abre en el total, sin campo de tasa", () => {
     const html = renderToStaticMarkup(<LoanForm doc={base} onDone={() => {}} />);
-    expect(html).toContain("¿Qué sabes del costo?");
-    expect(html).toMatch(/aria-checked="true"[^>]*>El total a devolver/);
-    expect(html).toContain("Total a devolver");
+    expect(html).toContain("Dato del costo");
+    expect(html).toMatch(/aria-checked="true"[^>]*>Total por devolver/);
+    expect(html).toContain("Total por devolver");
     expect(html).not.toContain("Tasa anual (TEA)");
   });
 
   it("uno con tasa abre en la tasa", () => {
     const html = renderToStaticMarkup(<LoanForm doc={base} loan={{ ...loan, annualRatePercent: 30 } as never} onDone={() => {}} />);
-    expect(html).toMatch(/aria-checked="true"[^>]*>La tasa/);
+    expect(html).toMatch(/aria-checked="true"[^>]*>Tasa anual/);
     expect(html).toContain("Tasa anual (TEA)");
   });
 
   it("con lo prestado anotado, dice cuánto se devuelve de más", () => {
     const conDesembolso = { ...base, movements: [{ id: "d1", kind: "transfer", amountMinor: 30_000, date: "2026-12-13", from: { kind: "loan", id: "yape" }, to: { kind: "account", id: "bcp" }, createdAt: 0, updatedAt: 0 }] } as never;
     const html = renderToStaticMarkup(<LoanForm doc={conDesembolso} loan={loan as never} onDone={() => {}} />);
-    expect(html).toContain("Te prestaron");
-    expect(html).toMatch(/Devuelves S\/\s?50\.00 más de lo que te prestaron/);
+    expect(html).toContain("Monto recibido");
+    expect(html).toMatch(/Costo del préstamo: S\/\s?50\.00/);
   });
 });

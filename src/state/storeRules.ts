@@ -112,7 +112,7 @@ export function normalizeGoalOwnership(goal: SavingsGoal, profileId: string): Sa
 export function goalBackingIntegrityError(goal: SavingsGoal, doc: ProfileDocument): string | undefined {
   if (!goal.backingAccountId) return undefined;
   const backingAccount = doc.accounts.find((account) => account.id === goal.backingAccountId && account.deletedAt == null && !account.archived);
-  if (!backingAccount) return "La cuenta de respaldo no existe o está archivada.";
+  if (!backingAccount) return "La cuenta del ahorro no existe o está archivada.";
   if (backingAccount.currency !== goal.currency) return "El ahorro y su cuenta deben usar la misma moneda.";
   return undefined;
 }
@@ -191,13 +191,13 @@ export function dependientesVivos(doc: ProfileDocument, que: { account?: string;
   const metas = que.account == null ? [] : doc.savingsGoals.filter((g) => g.deletedAt == null && !g.archived && g.backingAccountId === que.account);
   const automaticas = que.category == null ? [] : (doc.categoryRules ?? []).filter((r) => r.deletedAt == null && r.categoryId === que.category);
   const partes = [
-    ...reglas.map((r) => `el fijo «${r.label}»`),
-    ...metas.map((g) => `el ahorro «${g.name}»`),
-    ...automaticas.map((r) => `la regla automática «${r.match}»`)
+    ...reglas.map((r) => `el fijo "${r.label}"`),
+    ...metas.map((g) => `el ahorro "${g.name}"`),
+    ...automaticas.map((r) => `la regla automática "${r.match}"`)
   ];
   if (!partes.length) return undefined;
   const lista = partes.length > 3 ? `${partes.slice(0, 3).join(", ")} y ${partes.length - 3} más` : partes.join(", ");
-  return `Todavía lo usa ${lista}: cámbialos o bórralos primero.`;
+  return `En uso por ${lista}. Cámbialos o bórralos primero.`;
 }
 
 export function categoryInUse(doc: ProfileDocument, categoryId: string): boolean {

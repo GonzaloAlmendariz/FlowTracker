@@ -20,7 +20,7 @@ export interface DebtPart {
 export const DEBT_PART_LABEL: Record<DebtPartKey, string> = {
   vencido: "Vencido",
   mes: "Pago de este mes",
-  proximo: "Pago del próximo",
+  proximo: "Pago del próximo mes",
   luego: "Más adelante"
 };
 

@@ -128,7 +128,7 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
             <li key={card.id}>
               <button type="button" className={`cards-row ${selectedId === card.id ? "is-selected" : ""}`.trim()} aria-current={selectedId === card.id ? "true" : undefined} onClick={() => open(card.id)} aria-label={`${card.name}: ${shown.length ? shown.map((s) => formatMoney(s.amount, s.currency)).join(" y ") : "nada"} ${shown.length ? `${isLate ? "vencido desde el" : "el"} ${dayMonthLabel(when)}${after ? ` y ${after}` : ""}` : "por pagar"}. Ver detalle`}>
                 <IssuerBadge text={badge(card)} color={card.color} on={cardTone(card.colorRole).on} />
-                <span className="cards-row-name"><b>{card.name}</b><small>Cierra {card.closingDay} · Paga {card.dueDay}</small></span>
+                <span className="cards-row-name"><b>{card.name}</b><small>Cierre: {card.closingDay}. Pago: {card.dueDay}</small></span>
                 <span className="cards-row-figure">
                   {shown.length
                     ? <strong>{list(shown)}</strong>
@@ -145,7 +145,7 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
                 {(fixed.length > 0 || houseInstallments.length > 0) && (
                   <span className="cards-row-chips">
                     {fixed.map((rule) => <span key={rule.id} className="house-chip">{rule.label}, {formatMoney(rule.amountMinor, rule.cardCurrency ?? card.currency)}{rule.dueDay ? ` cada día ${rule.dueDay}` : " al mes"}</span>)}
-                    {houseInstallments.map((plan) => <span key={plan.id} className="house-chip">{plan.label} · {plan.count} {plan.count === 1 ? "cuota" : "cuotas"} de {formatMoney(plan.amountMinor, plan.currency)}{plan.forHousehold ? " · de la casa" : ""}</span>)}
+                    {houseInstallments.map((plan) => <span key={plan.id} className="house-chip">{plan.label}: {plan.count} {plan.count === 1 ? "cuota" : "cuotas"} de {formatMoney(plan.amountMinor, plan.currency)}{plan.forHousehold ? ", de la casa" : ""}</span>)}
                   </span>
                 )}
               </button>

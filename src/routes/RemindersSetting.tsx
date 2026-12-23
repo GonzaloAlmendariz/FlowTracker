@@ -18,7 +18,7 @@ export function RemindersSetting({ onChanged, disabled = false }: { onChanged?: 
       title="Con la app cerrada"
       detail={!supported
         ? "Este navegador no permite notificaciones."
-        : disabled ? "Elegiste no avisar de los pagos fijos."
+        : disabled ? "Los avisos de pagos fijos están desactivados."
         : note ?? "Notificaciones de este aparato, en Chrome o Edge con la app instalada."}
     >
       <Toggle

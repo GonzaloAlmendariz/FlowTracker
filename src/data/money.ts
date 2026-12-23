@@ -101,7 +101,7 @@ export const parseMoneyToMinor = (input: string, currency: string): Minor | null
  * cero» ante algo que no se entendió deja a la persona sin saber qué corregir. */
 export const errorDeMonto = (raw: string, currency: string): string | undefined => {
   const minor = parseMoneyToMinor(raw, currency);
-  if (minor == null && raw.trim()) return "No se entiende el monto. Escríbelo así: 12.50";
+  if (minor == null && raw.trim()) return "Monto no válido. Ejemplo: 12.50";
   return minor == null || minor <= 0 ? "Ingresa un monto mayor que cero." : undefined;
 };
 

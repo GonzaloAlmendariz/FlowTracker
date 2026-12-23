@@ -81,17 +81,17 @@ describe("personal relay URL policy", () => {
   it("keeps the web build same-origin", () => {
     expect(defaultRelayUrl(web)).toBe(web.pageOrigin);
     expect(resolveRelayUrl("", web)).toBe(web.pageOrigin);
-    expect(() => resolveRelayUrl("https://otro.example", web)).toThrow(/mismo origen/);
+    expect(() => resolveRelayUrl("https://otro.example", web)).toThrow(/misma dirección/);
   });
 
   it("allows Electron to use only its exact compiled relay", () => {
     expect(defaultRelayUrl(desktop)).toBe(desktop.configuredSyncOrigin);
     expect(resolveRelayUrl("https://flowtracker.example/path", desktop)).toBe(desktop.configuredSyncOrigin);
-    expect(() => resolveRelayUrl("https://otro.example", desktop)).toThrow(/solo puede conectarse/);
+    expect(() => resolveRelayUrl("https://otro.example", desktop)).toThrow(/solo se conecta/);
   });
 
   it("fails closed when an Electron build has no relay configuration", () => {
-    expect(() => resolveRelayUrl("", { ...desktop, configuredSyncOrigin: "" })).toThrow(/no tiene configurado/);
+    expect(() => resolveRelayUrl("", { ...desktop, configuredSyncOrigin: "" })).toThrow(/no tiene un servidor/);
   });
 
   it("permits explicit localhost HTTP only for development", () => {

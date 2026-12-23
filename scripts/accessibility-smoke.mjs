@@ -299,7 +299,7 @@ await page.waitForFunction(() => !document.querySelector(".cmdk-content") && doc
 record("command-shortcut-toggle-return", await origin.evaluate((node) => node === document.activeElement), "Toggling the command palette closed returns focus to its previous control.");
 await page.keyboard.press("Control+K");
 await commandInput.fill("kit visual");
-const openVisualKit = page.getByText("Abrir Kit Visual", { exact: true });
+const openVisualKit = page.getByText("Abrir kit visual", { exact: true });
 const visualKitCommandCount = await openVisualKit.count();
 record("visual-kit-command-discoverable", visualKitCommandCount === 1, "Command-K ofrece una sola entrada inequívoca para revisar manualmente el Kit Visual gobernado.");
 if (visualKitCommandCount === 1) {
@@ -691,7 +691,7 @@ record("chart-equivalents", chartEquivalents.every((item) => item.drawn > 0 && i
   && chartEquivalents.some((item) => item.exactCells > 0), chartEquivalents);
 
 await page.goto(`${baseUrl}/#analisis/flujo`, { waitUntil: "networkidle" });
-const seriesControls = page.getByRole("group", { name: "Series visibles" }).first();
+const seriesControls = page.getByRole("group", { name: "Series del gráfico" }).first();
 await seriesControls.waitFor();
 const firstSeriesName = ((await seriesControls.getByRole("button").first().getAttribute("aria-label")) ?? "").replace(/^Ocultar serie /, "");
 await seriesControls.getByRole("button", { name: `Ocultar serie ${firstSeriesName}` }).focus();
@@ -732,7 +732,7 @@ else {
   const donutButtonCount = await donutLegend.locator("button").count();
   record("donut-legend-inspection", donutButtonCount > 1
     && await donutLegend.locator('button[aria-pressed="true"]').count() === 1
-    && await firstSlice.evaluate((node) => node === document.activeElement && Boolean(node.getAttribute("aria-label")?.startsWith("Quitar destaque de ")))
+    && await firstSlice.evaluate((node) => node === document.activeElement && Boolean(node.getAttribute("aria-label")?.startsWith("Quitar selección de ")))
     && donutOpacities.filter((opacity) => opacity > 0.9).length === 1
     && donutOpacities.filter((opacity) => opacity < 0.5).length === donutButtonCount - 1
     && await donutFigure.locator(".sr-only table tbody tr").count() === donutButtonCount,
@@ -1004,13 +1004,13 @@ for (const [name, hash] of houseViews) {
 // Hoy cada depósito sin aportante es UNA fila-botón que abre la hoja de declarar;
 // su nombre (fecha + importe) tiene que distinguirlo de los demás.
 await enterHouse("#hogar/aportes");
-await house.locator("[aria-label='Por declarar'] .house-row").first().waitFor();
-const fixNames = await house.locator("[aria-label='Por declarar'] .house-row").evaluateAll((nodes) =>
+await house.locator("[aria-label='Por asignar'] .house-row").first().waitFor();
+const fixNames = await house.locator("[aria-label='Por asignar'] .house-row").evaluateAll((nodes) =>
   nodes.map((node) => node.getAttribute("aria-label") ?? node.textContent.trim()));
 record("household-income-fix-distinct-names", fixNames.length >= 2 && new Set(fixNames).size === fixNames.length,
   { count: fixNames.length, unique: new Set(fixNames).size, sample: fixNames.slice(0, 2) });
 record("household-income-fix-reachable-by-keyboard",
-  await house.locator("[aria-label='Por declarar'] .house-row").first().evaluate((node) => node.tabIndex >= 0 && !node.disabled),
+  await house.locator("[aria-label='Por asignar'] .house-row").first().evaluate((node) => node.tabIndex >= 0 && !node.disabled),
   "Every offer to fix a deposit is a real button, reachable without a mouse.");
 /* El plan del ciclo, al oído. Cada partida lleva un interruptor, y todos son
    el MISMO control repetido: si su nombre accesible no dice de qué partida es

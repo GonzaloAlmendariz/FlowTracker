@@ -34,7 +34,7 @@ await context.addInitScript(async () => {
   };
   const directory = {
     people: [{ id: personId, displayName: "Personal móvil", signingPublicKey: JSON.stringify(publicJwk), createdAt: now }],
-    devices: [{ id: deviceId, personId, label: "Teléfono · captura", signingPublicKey: JSON.stringify(publicJwk), encryptionPublicKey: "personal-sync-v1", authorizedAt: now }],
+    devices: [{ id: deviceId, personId, label: "Teléfono", signingPublicKey: JSON.stringify(publicJwk), encryptionPublicKey: "personal-sync-v1", authorizedAt: now }],
     workspaces: [{ id: workspaceId, name: "Personal móvil", kind: "personal", lifecycle: "active", currency: "PEN", keyVersion: 1, createdAt: now, updatedAt: now, memberships: [{ personId, role: "owner", addedAt: now, addedByPersonId: personId }] }]
   };
   const config = {
@@ -89,7 +89,7 @@ page.on("requestfailed", (request) => failedRequests.push({ url: request.url(), 
 
 try {
   await page.goto(`${baseUrl}/#captura`, { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Registra y continúa" }).waitFor();
+  await page.getByRole("heading", { name: "Nuevo movimiento" }).waitFor();
   // The seeded profile has one account. Add a second existing account to exercise the
   // phone's transfer boundary without exposing account creation in the mobile UI.
   const addedAccount = await page.evaluate(() => {
@@ -107,7 +107,7 @@ try {
   });
   if (addedAccount) {
     await page.reload({ waitUntil: "networkidle" });
-    await page.getByRole("heading", { name: "Registra y continúa" }).waitFor();
+    await page.getByRole("heading", { name: "Nuevo movimiento" }).waitFor();
   }
   const cachedOfflineShell = await page.evaluate(async (shellCache) => {
     if (!("serviceWorker" in navigator)) throw new Error("service-worker-unavailable");
@@ -226,7 +226,7 @@ try {
   // is optional. This also proves the encrypted outbox survives page lifetime.
   await page.reload({ waitUntil: "domcontentloaded" });
   try {
-    await page.getByRole("heading", { name: "Registra y continúa" }).waitFor({ timeout: 8000 });
+    await page.getByRole("heading", { name: "Nuevo movimiento" }).waitFor({ timeout: 8000 });
   } catch (cause) {
     const diagnostics = await page.evaluate(async (shellCache) => ({
       body: document.body.innerText,

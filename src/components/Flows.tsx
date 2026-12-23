@@ -68,8 +68,8 @@ export function IncomeView({ tab, doc, monthKey, transactions, categories, onAdd
   return (
     <div className="domain-view" id="income-panel" role="tabpanel" aria-label="Movimientos de Ingresos">
       <div className="domain-kpis">
-        <KpiTile label="Ingreso del mes" value={factOr(incomeTotal !== 0, formatMoney(incomeTotal, "PEN"))} detail={sourceRows.length ? `${sourceRows.length} ${sourceRows.length === 1 ? "fuente" : "fuentes"} con movimiento` : "Aún no registras ningún ingreso este mes"} />
-        <KpiTile label="Fuentes activas" value={String(fuentesVivas.length)} detail={namesOfCounted(fuentesVivas.map((source) => source.name), "Todavía no declaras ninguna fuente")} />
+        <KpiTile label="Ingresos del mes" value={factOr(incomeTotal !== 0, formatMoney(incomeTotal, "PEN"))} detail={sourceRows.length ? `${sourceRows.length} ${sourceRows.length === 1 ? "fuente" : "fuentes"} con movimiento` : "Sin ingresos este mes"} />
+        <KpiTile label="Fuentes activas" value={String(fuentesVivas.length)} detail={namesOfCounted(fuentesVivas.map((source) => source.name), "Sin fuentes")} />
       </div>
       <div className="domain-cols">
         <DomainPanel className="income-panel">
@@ -81,7 +81,7 @@ export function IncomeView({ tab, doc, monthKey, transactions, categories, onAdd
           <div className={`panel-body income-content-grid ${sourceRows.length ? "" : "single"}`.trim()}>
             {sourceRows.length > 0 && (
               <div className="source-breakdown">
-                <span className="card-ledger-title">Por fuente · este mes</span>
+                <span className="card-ledger-title">Ingresos por fuente</span>
                 {sourceRows.map((r) => (
                   <div className="source-row" key={r.id}>
                     <span className="source-emoji" aria-hidden="true"><Glifo emoji={r.source?.emoji} fallback="💰" /></span>
@@ -94,7 +94,7 @@ export function IncomeView({ tab, doc, monthKey, transactions, categories, onAdd
             )}
             <div className="income-ledger">
               <span className="card-ledger-title">Movimientos del periodo</span>
-              <TransactionList transactions={income} categories={categories} emptyAction={() => onAdd("income")} emptyActionLabel="Añadir ingreso" emptyKind="income" emptyLabel="Aún no hay ingresos este periodo" emptyDetail="Registra un ingreso para identificar su fuente y ver cómo cambia el saldo del mes." onEdit={onEdit} onDelete={onDelete} />
+              <TransactionList transactions={income} categories={categories} emptyAction={() => onAdd("income")} emptyActionLabel="Añadir ingreso" emptyKind="income" emptyLabel="Sin ingresos en este periodo" emptyDetail="Los ingresos se agrupan por su fuente." onEdit={onEdit} onDelete={onDelete} />
             </div>
           </div>
         </DomainPanel>
@@ -170,7 +170,7 @@ function SourceForm({ source, sources, usos, onDone }: { source?: IncomeSource; 
       {source && <p className="category-usage">{usos === 0 ? "Sin movimientos" : `${usos} ${usos === 1 ? "movimiento" : "movimientos"}`}</p>}
       <label className={`field ${nameError ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setNameError(undefined); }} placeholder="Ej. Alquiler" aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{nameError}</FieldError></label>
       <IconField value={emoji} onChange={setEmoji} label="Ícono de la fuente" />
-      <div className="field"><span>Dentro de <small>opcional</small></span><Select value={parentId} onChange={setParentId} ariaLabel="Categoría de ingreso padre" options={[{ value: "", label: "Categoría principal" }, ...sources.filter((candidate) => !candidate.parentId && candidate.id !== source?.id).map((candidate) => ({ value: candidate.id, label: candidate.name }))]} /></div>
+      <div className="field"><span>Categoría principal <small>opcional</small></span><Select value={parentId} onChange={setParentId} ariaLabel="Categoría de ingreso padre" options={[{ value: "", label: "Categoría principal" }, ...sources.filter((candidate) => !candidate.parentId && candidate.id !== source?.id).map((candidate) => ({ value: candidate.id, label: candidate.name }))]} /></div>
       <button className="button-primary" type="submit">{source ? "Guardar" : "Crear fuente"}</button>
       {source && (confirming
         ? <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${source.name}`} title="¿Retirar esta fuente de ingreso?" detail="Solo puede retirarse si no tiene movimientos, ingresos fijos ni subcategorías." confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => document.getElementById(`remove-source-${source.id}`)?.focus()); }} onConfirm={() => { if (store.removeIncomeSource(source.id)) onDone(); }} />
@@ -237,7 +237,7 @@ function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEd
     <div className="domain-view" id="expenses-panel" role="tabpanel" aria-label="Movimientos de Gastos">
       <div className="domain-kpis">
         <KpiTile label="Gasto del ciclo mensual" value={factOr(accrual !== 0, formatMoney(accrual, "PEN"))} detail={accrual !== 0 ? (shared ? "todo lo que gastó la casa, lo pagara quien lo pagara" : "débito + consumos a crédito") : soloParaLaCasa ?? (shared ? "La casa aún no registra ningún gasto este mes" : "Aún no registras ningún gasto este mes")} />
-        <KpiTile label="Fijo vs. variable" value={factOr(accrual !== 0, `${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`)} detail={accrual !== 0 ? `${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} flexible` : soloParaLaCasa ? "Los gastos de la casa no entran en tu proporción" : "Sin gastos no hay proporción que repartir"} />
+        <KpiTile label="Fijo vs. variable" value={factOr(accrual !== 0, `${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`)} detail={accrual !== 0 ? `${formatMoney(fixed, "PEN")} fijo y ${formatMoney(flexible, "PEN")} variable` : soloParaLaCasa ? "No incluye los gastos de la casa" : "Sin gastos registrados"} />
         <KpiTile label="Movimientos" value={String(expenses.length)} detail={paraLaCasa > 0 ? `${paraLaCasa} ${paraLaCasa === 1 ? "es" : "son"} para la casa` : "Gastos registrados este mes"} />
       </div>
       <DomainPanel>

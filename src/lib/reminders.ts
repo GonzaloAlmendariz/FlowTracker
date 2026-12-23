@@ -61,7 +61,7 @@ export const buildReminders = (
         title: `${pago} ${event.label.endsWith("(vencida)") ? "vencida" : "vencido"}`,
         body: count > 1
           ? `${count} ${loan ? "cuotas vencidas" : "estados vencidos"} desde el ${dayMonthLabel(event.dueOn)}: ${m(event.amountMinor)}.`
-          : `Venció el ${dayMonthLabel(event.dueOn)} y ${event.partlyPaid ? `falta pagar ${m(event.amountMinor)}` : `no hay un pago registrado: ${m(event.amountMinor)}`}.`
+          : `Venció el ${dayMonthLabel(event.dueOn)} y ${event.partlyPaid ? `el pendiente es ${m(event.amountMinor)}` : `no hay un pago registrado: ${m(event.amountMinor)}`}.`
       });
       continue;
     }
@@ -88,8 +88,8 @@ export const buildReminders = (
       date: due.overdue ? today : ahead(due.dueOn),
       title: due.overdue ? `${due.label}: sin registrar` : `${due.label}: vence ${leadDays === 0 ? "hoy" : `el ${dayMonthLabel(due.dueOn)}`}`,
       body: due.overdue
-        ? `Venció el ${dayMonthLabel(due.dueOn)} (${m(due.amountMinor)}). Regístralo u omite la fecha en Plan › Fijos.`
-        : `${m(due.amountMinor)}. Regístralo en Plan › Fijos cuando lo pagues.`
+        ? `Venció el ${dayMonthLabel(due.dueOn)} (${m(due.amountMinor)}). Se registra u omite en Plan › Fijos.`
+        : `${m(due.amountMinor)}. Se registra en Plan › Fijos.`
     });
   }
 
@@ -98,8 +98,8 @@ export const buildReminders = (
     out.push({
       id: `income:${due.ruleId}:${due.dueOn}`,
       date: due.overdue ? today : due.dueOn,
-      title: `¿Llegó ${due.label}?`,
-      body: `Confírmalo en Plan › Fijos: así la proyección no lo vuelve a sumar.`
+      title: `${due.label}: ingreso por confirmar`,
+      body: `Se confirma en Plan › Fijos.`
     });
   }
 
@@ -122,7 +122,7 @@ export const buildReminders = (
     out.push({
       id: `limite:${use.id}:${currentCycleKey(doc, today)}:${level}`,
       date: today,
-      title: level === "over" ? `Límite de ${use.name} pasado` : `Límite de ${use.name} al 80 %`,
+      title: level === "over" ? `Límite de ${use.name} superado` : `Límite de ${use.name} al 80 %`,
       body: limitMessage(use, m)
     });
   }
@@ -187,7 +187,7 @@ export async function setRemindersEnabled(on: boolean): Promise<{ ok: boolean; m
   }
   if (!remindersSupported()) return { ok: false, message: "Este navegador no permite avisos." };
   const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-  if (permission !== "granted") return { ok: false, message: "El navegador no dio permiso para avisar. Puedes darlo en los ajustes del sitio." };
+  if (permission !== "granted") return { ok: false, message: "Avisos sin permiso. Se activan en los ajustes del sitio, en el navegador." };
   try { localStorage.setItem(PREF_KEY, "on"); } catch { /* sin almacenamiento */ }
   return { ok: true };
 }

@@ -171,13 +171,13 @@ export async function verifyAndDecryptWorkspaceEvent<T = unknown>(
   signingPublicKey: CryptoKey
 ): Promise<VerifiedWorkspaceEvent<T>> {
   const packed = base64UrlToBytes(encrypted.ciphertext);
-  if ((await sha256(packed)) !== encrypted.contentHash) throw new Error("El ciphertext no coincide con su hash.");
+  if ((await sha256(packed)) !== encrypted.contentHash) throw new Error("El evento cifrado no coincide con su hash.");
   const signatureOk = await crypto.subtle.verify(
     { name: "ECDSA", hash: "SHA-256" }, signingPublicKey,
     base64UrlToBytes(encrypted.signature), canonicalBytes(signableEnvelope(encrypted))
   );
   if (!signatureOk) throw new Error("La firma del evento no es válida.");
-  if (packed.byteLength <= AES_IV_BYTES) throw new Error("Ciphertext truncado.");
+  if (packed.byteLength <= AES_IV_BYTES) throw new Error("El evento cifrado está incompleto.");
   const iv = packed.slice(0, AES_IV_BYTES);
   const ciphertext = packed.slice(AES_IV_BYTES);
   let decrypted: ArrayBuffer;
@@ -191,7 +191,7 @@ export async function verifyAndDecryptWorkspaceEvent<T = unknown>(
     throw new Error("No se pudo autenticar o descifrar el evento.");
   }
   const decoded = JSON.parse(text(await descomprimirSiHaceFalta(new Uint8Array(decrypted)) as BufferSource)) as { type?: WorkspaceEventType; actorPersonId?: string; payload?: T };
-  if (!decoded.type || !EVENT_TYPES.has(decoded.type) || !decoded.actorPersonId || !("payload" in decoded)) throw new Error("Payload de evento inválido.");
+  if (!decoded.type || !EVENT_TYPES.has(decoded.type) || !decoded.actorPersonId || !("payload" in decoded)) throw new Error("El contenido del evento no es válido.");
   return {
     eventId: encrypted.eventId,
     workspaceId: encrypted.workspaceId,
@@ -232,7 +232,7 @@ export async function sealWorkspaceKeyForDevice(
   recipientDeviceId: string,
   recipientAgreementPublicJwk: JsonWebKey
 ): Promise<SealedWorkspaceKeyForDevice> {
-  if (rawWorkspaceKey.byteLength !== WORKSPACE_KEY_BYTES) throw new Error("La clave de workspace debe tener 256 bits.");
+  if (rawWorkspaceKey.byteLength !== WORKSPACE_KEY_BYTES) throw new Error("La clave del espacio debe tener 256 bits.");
   const recipientPublicKey = await importAgreementPublicKey(recipientAgreementPublicJwk);
   const ephemeral = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]) as CryptoKeyPair;
   const ephemeralPublicJwk = await crypto.subtle.exportKey("jwk", ephemeral.publicKey);
@@ -341,7 +341,7 @@ export async function openRecoveryEnvelope(envelope: RecoveryEnvelope, recoveryC
     if (raw.byteLength !== WORKSPACE_KEY_BYTES) throw new Error("longitud");
     return raw;
   } catch {
-    throw new Error("No se pudo recuperar la clave: código incorrecto o envelope alterado.");
+    throw new Error("No se pudo recuperar la clave: código incorrecto o respaldo alterado.");
   }
 }
 
@@ -391,7 +391,7 @@ export async function openWithWorkspaceKey<T>(
   purpose: string,
   workspaceId: string
 ): Promise<T> {
-  if (sealed.version !== 1 || sealed.purpose !== purpose) throw new Error("El sobre no es el que se esperaba.");
+  if (sealed.version !== 1 || sealed.purpose !== purpose) throw new Error("La respuesta no corresponde a este código.");
   const aad = canonicalBytes({ version: 1, purpose, workspaceId, keyVersion: sealed.keyVersion });
   const plain = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: base64UrlToBytes(sealed.iv) as BufferSource, additionalData: aad as BufferSource },

@@ -18,7 +18,7 @@ export interface UpcomingFixedItem {
   label: string;
   /** En la moneda de la pantalla. 0 si no hay tipo de cambio con qué convertir. */
   amountMinor: Minor;
-  /** «US$ 20.00», «4 veces», «falta tu tipo de cambio». */
+  /** «US$ 20.00», «4 veces», «sin tipo de cambio». */
   note?: string;
   /** Sin tipo de cambio: el monto no entró en la suma. */
   unconverted?: true;
@@ -119,7 +119,7 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
       detail,
       own !== currency ? formatMoney(minor, own) : undefined,
       times > 1 ? `${times} veces` : undefined,
-      converted == null ? "falta tu tipo de cambio" : undefined
+      converted == null ? "sin tipo de cambio" : undefined
     ].filter(Boolean);
     return { amountMinor: converted ?? 0, ...(notes.length ? { note: notes.join(", ") } : {}), ...(converted == null ? { unconverted: true as const } : {}) };
   };

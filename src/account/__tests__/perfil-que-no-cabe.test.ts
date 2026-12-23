@@ -73,7 +73,7 @@ describe("un perfil que no cabe en la cuenta", () => {
     expect(servidor.docs.get(otro)!.document.movements).toHaveLength(1);
     const nombre = store.getSnapshot().registry.profiles.find((p) => p.id === grande)!.name;
     expect(account.getSnapshot()).toMatchObject({ phase: "error", sinSubir: [nombre] });
-    expect(account.getSnapshot().message).toContain(`"${nombre}" ya no cabe en tu cuenta`);
+    expect(account.getSnapshot().message).toContain(`"${nombre}" supera el tamaño máximo de tu cuenta`);
 
     posts.length = 0;
     await account.syncNow();

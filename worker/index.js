@@ -33,7 +33,7 @@ export default {
     const url = new URL(request.url);
     if (isSyncPath(url.pathname)) {
       if (!env.SYNC_DB) {
-        return new Response(JSON.stringify({ error: { code: "relay-not-configured", message: "El relay no está configurado." } }), {
+        return new Response(JSON.stringify({ error: { code: "relay-not-configured", message: "El servidor de sincronización no está configurado." } }), {
           status: 503,
           headers: { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8", "X-FlowTracker-Sync-Protocol": "1" }
         });

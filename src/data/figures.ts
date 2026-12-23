@@ -46,7 +46,7 @@ export const moneyLens = (doc: ProfileDocument, baseCurrency: string): MoneyLens
   const fx = doc.preferences.manualFxRate;
   const usd = fx?.rates.USD;
   const estimate = combined && usd != null
-    ? `Estimado: todo en ${baseCurrency}, con 1 USD = S/ ${rateFormat.format(usd)} declarado el ${dateLong(fx!.asOf)}.`
+    ? `Estimado: todo en ${baseCurrency}, con 1 USD = S/ ${rateFormat.format(usd)} registrado el ${dateLong(fx!.asOf)}.`
     : undefined;
   const estimateShort = combined && usd != null ? `estimado · 1 USD = S/ ${rateFormat.format(usd)}` : undefined;
   return { doc: combined ? combinedDoc! : doc, currency, combined, estimate, estimateShort };
@@ -74,11 +74,11 @@ export interface FigureDefinition {
 export const FIGURES: Record<FigureId, FigureDefinition> = {
   disponible: {
     label: "Disponible",
-    definition: "Lo que puedes gastar hasta tu próximo sueldo: lo que hay en tus cuentas menos lo que vence antes. Una compra con tarjeta que se paga con un sueldo posterior sólo lo reduce en lo que ese sueldo no cubra."
+    definition: "Dinero para gastar hasta tu próximo sueldo: el saldo de tus cuentas menos los pagos que vencen antes. Una compra con tarjeta que se paga con un sueldo posterior solo lo reduce en la parte que ese sueldo no cubre."
   },
   capacidadDePago: {
     label: "Capacidad de pago",
-    definition: "Lo que puedes comprar con tarjeta según el sueldo que la paga: el saldo anterior y tus ingresos, menos la casa, los fijos, las cuotas y las compras que se pagan con ese sueldo. El monto es el mismo para todas las tarjetas que paga; lo que no uses pasa al siguiente."
+    definition: "Máximo en compras con tarjeta según el sueldo que las paga: el saldo anterior y tus ingresos, menos la casa, los fijos, las cuotas y las compras que se pagan con ese sueldo. Es un solo monto para todas las tarjetas y el saldo pasa al sueldo siguiente."
   },
   enCuentas: {
     label: "En tus cuentas",
@@ -86,7 +86,7 @@ export const FIGURES: Record<FigureId, FigureDefinition> = {
   },
   deudaTotal: {
     label: "Tarjetas y préstamos",
-    definition: "Todo lo que debes: la deuda de tus tarjetas, cuotas futuras incluidas, más el saldo de tus préstamos."
+    definition: "La deuda de tus tarjetas, con las cuotas futuras, más el saldo de tus préstamos."
   },
   cuentasMenosDeudas: {
     label: "Cuentas menos deudas",
@@ -94,7 +94,7 @@ export const FIGURES: Record<FigureId, FigureDefinition> = {
   },
   patrimonioNeto: {
     label: "Patrimonio neto",
-    definition: "Todo aquello de lo que dispones (cuentas, ahorro fuera de tus cuentas, inversiones y bienes) menos todo lo que debes (tarjetas y préstamos)."
+    definition: "Cuentas, ahorro fuera de tus cuentas, inversiones y bienes, menos tarjetas y préstamos."
   },
   aPagar: {
     label: "A pagar",
@@ -102,11 +102,11 @@ export const FIGURES: Record<FigureId, FigureDefinition> = {
   },
   porAsignar: {
     label: "Por asignar",
-    definition: "Lo que todavía no tiene categoría en tu plan del ciclo."
+    definition: "Dinero sin categoría en tu plan del ciclo."
   },
   diferencia: {
     label: "Diferencia",
-    definition: "Lo que entró menos lo que salió en el período."
+    definition: "Entradas menos salidas del periodo."
   }
 };
 

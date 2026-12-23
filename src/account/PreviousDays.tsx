@@ -77,7 +77,7 @@ export function PreviousDays({ profileId, shared = false, inicial, onReturn }: {
   const volver = () => {
     if (!elegida?.documento) return;
     if (onReturn?.(elegida.documento, `Volviste al ${fecha(elegida.copia.storedAt)}.`)) setAbierta(false);
-    else setError(store.getSnapshot().notice?.message ?? "No se pudo volver a ese día. Los datos no cambiaron.");
+    else setError(store.getSnapshot().notice?.message ?? "No se pudo volver a ese día. Los datos siguen iguales.");
   };
 
   if (!conSesion) return null;
@@ -107,7 +107,7 @@ export function PreviousDays({ profileId, shared = false, inicial, onReturn }: {
         </>
       )}
       {lista === "cargando" && (
-        <ul className="previous-days-list is-loading" role="status" aria-label="Buscando los días guardados">
+        <ul className="previous-days-list is-loading" role="status" aria-label="Cargando los días guardados">
           {Array.from({ length: PRIMERAS }, (_, i) => <li key={i} aria-hidden="true"><span className="day-leaf" /><span className="previous-day-copy"><i /><i /></span></li>)}
         </ul>
       )}

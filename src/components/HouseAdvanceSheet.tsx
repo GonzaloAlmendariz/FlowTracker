@@ -62,7 +62,7 @@ function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string
       </label>
       <FieldError id={`${formId}-error`}>{error}</FieldError>
       {confirmDelete ? (
-        <InlineDeleteConfirmation ariaLabel="Confirmar borrado del gasto de la casa" title="¿Borrar este gasto de la casa?" detail="Sale de la casa y de tu perfil personal."
+        <InlineDeleteConfirmation ariaLabel="Confirmar borrado del gasto de la casa" title="¿Borrar este gasto de la casa?" detail="Se elimina de la casa y de tu perfil personal."
           confirmLabel="Borrar gasto" onCancel={() => setConfirmDelete(false)}
           onConfirm={() => { if (store.removeMovement(movementId)) onDone("Gasto de la casa borrado de los dos perfiles."); else setError(store.getSnapshot().notice?.message ?? "No se pudo borrar el gasto."); }} />
       ) : (

@@ -1,4 +1,4 @@
-// «Hasta tu próximo sueldo»: el caso de Gonzalo. Sueldo el 30, abono a la casa el 30,
+// «Hasta tu próximo sueldo»: el caso de Gonzalo. Sueldo el 30, aporte a la casa el 30,
 // una tarjeta que se paga el 1 y el alquiler el 20. La pregunta: ¿llego al sueldo, y
 // cuánto del sueldo queda libre después de lo comprometido?
 import { describe, expect, it } from "vitest";
@@ -13,7 +13,7 @@ const rule = (over: Partial<RecurringRule> & Pick<RecurringRule, "id" | "label" 
 const sueldo = rule({ id: "sueldo", label: "Sueldo", type: "income", amountMinor: 290_000, dueDay: 30, sourceId: "empresa" });
 const alquiler = rule({ id: "alquiler", label: "Alquiler", type: "expense", amountMinor: 100_000, dueDay: 20, paymentMethod: "debit", categoryId: "vivienda" });
 const luz = rule({ id: "luz", label: "Luz", type: "expense", amountMinor: 12_000, dueDay: 28, paymentMethod: "debit", categoryId: "servicios" });
-const abono = (date: string, amountMinor = 90_000): KnownCashEvent => ({ id: `house:${date}`, date, label: "Abono a la casa", amountMinor, kind: "houseContribution" });
+const abono = (date: string, amountMinor = 90_000): KnownCashEvent => ({ id: `house:${date}`, date, label: "Aporte a la casa", amountMinor, kind: "houseContribution" });
 
 describe("paydayOutlook", () => {
   it("parte en dos tramos: hasta el sueldo, y el ciclo que abre el sueldo", () => {

@@ -123,8 +123,8 @@ try {
   const codigoEnPantalla = laptopPage.locator(".recovery-code code");
   await codigoEnPantalla.waitFor();
   const codigo = (await codigoEnPantalla.innerText()).trim();
-  await laptopPage.getByRole("button", { name: "Ya lo guardé fuera de la laptop" }).click();
-  await laptopPage.getByLabel("Enlace privado de emparejamiento").waitFor({ state: "attached" });
+  await laptopPage.getByRole("button", { name: "Código guardado" }).click();
+  await laptopPage.getByLabel("Enlace privado de conexión").waitFor({ state: "attached" });
   record("recovery-e2e-bóveda-en-el-relay", (relay.vaults?.size ?? 0) === 1, { bóvedas: relay.vaults?.size ?? 0 });
   const bóveda = JSON.stringify([...(relay.vaults?.values() ?? [])]);
   record("recovery-e2e-el-relay-no-lee-nada", !bóveda.includes("Cena recuperable") && !bóveda.includes(codigo) && !bóveda.includes("Gonzalo"));
@@ -166,7 +166,7 @@ try {
   await abrirConexionPorCodigo(nuevoPage);
 
   // Un código equivocado se dice, no se rompe nada.
-  await nuevoPage.getByText("¿Perdiste la laptop? Recupera con tu código", { exact: true }).click();
+  await nuevoPage.getByText("Recuperar con un código", { exact: true }).click();
   await nuevoPage.getByLabel("Código de recuperación").fill(`FTRK1-${"A".repeat(43)}`);
   await nuevoPage.getByRole("button", { name: "Recuperar" }).click();
   await nuevoPage.getByText(/No hay un respaldo para ese código/).waitFor({ timeout: 10_000 });

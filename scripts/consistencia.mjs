@@ -135,7 +135,7 @@ const HECHOS_HOGAR = [
 ];
 
 const HECHOS_PERSONAL = [
-  { hecho: "Ingreso del mes", casillas: [
+  { hecho: "Ingresos del mes", casillas: [
     ["inicio/calendario", "INGRESOS"],
     ["ingresos/movimientos", "INGRESO DEL MES"],
     ["analisis/ingresos", "INGRESOS DEL MES"]

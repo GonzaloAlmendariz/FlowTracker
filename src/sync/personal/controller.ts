@@ -127,7 +127,7 @@ class PersonalReplicaPersistence implements SyncReplicaPersistence {
 
   async load(workspaceId: string): Promise<SyncReplicaState> {
     const record = await loadPersonalReplica(workspaceId);
-    if (!record) throw new Error("No existe una réplica local para este perfil.");
+    if (!record) throw new Error("Este perfil no está conectado en este aparato.");
     return record;
   }
 
@@ -140,13 +140,13 @@ class PersonalReplicaPersistence implements SyncReplicaPersistence {
 
   async commitRemote(commit: RemoteCommit): Promise<void> {
     const beforeRecord = await loadPersonalReplica(commit.workspaceId);
-    if (!beforeRecord || beforeRecord.cursor !== commit.expectedCursor) throw new Error("La réplica cambió durante la sincronización.");
+    if (!beforeRecord || beforeRecord.cursor !== commit.expectedCursor) throw new Error("Los datos cambiaron durante la sincronización. Inténtalo de nuevo.");
     const beforeDocumentUpdatedAt = store.getSnapshot().document.meta.updatedAt;
     const hadUnqueuedLocalChange = beforeDocumentUpdatedAt > beforeRecord.lastQueuedUpdatedAt;
     const applied = await this.applyRemote(commit.accepted);
 
     await updatePersonalReplica(commit.workspaceId, (record) => {
-      if (record.cursor !== commit.expectedCursor) throw new Error("La réplica cambió durante la sincronización.");
+      if (record.cursor !== commit.expectedCursor) throw new Error("Los datos cambiaron durante la sincronización. Inténtalo de nuevo.");
       return {
         ...record,
         cursor: commit.cursor,
@@ -264,11 +264,11 @@ export class PersonalSyncController {
    *  no se persiste en ninguna parte —si viviera junto al sobre, el sobre no
    *  protegería nada—: quien lo guarda es su dueño, fuera de la máquina. */
   async setupDesktop(profile: Profile, document: ProfileDocument, relayInput: string, provisioningSecret = ""): Promise<string> {
-    if (profile.kind !== "personal") throw new Error("La captura móvil solo puede activarse para un perfil personal.");
+    if (profile.kind !== "personal") throw new Error("El registro desde el teléfono solo se activa en un perfil personal.");
     const relayUrl = safeRelayUrl(relayInput);
     this.setupInProgress = true;
     try {
-      await this.refresh("pairing", "Preparando un espacio cifrado…");
+      await this.refresh("pairing", "Preparando la conexión");
 
       const createdAt = Date.now();
       const personId = randomBase64Url(24);
@@ -305,7 +305,7 @@ export class PersonalSyncController {
           {
             id: phoneDeviceId,
             personId,
-            label: "Teléfono · captura",
+            label: "Teléfono",
             signingPublicKey: JSON.stringify(phoneKeys.publicJwk),
             encryptionPublicKey: "personal-sync-v1",
             authorizedAt: createdAt
@@ -404,7 +404,7 @@ export class PersonalSyncController {
       this.setupInProgress = false;
       await this.refresh("ready", respaldoEnServidor
         ? "Sincronización móvil activada."
-        : "Sincronización móvil activada, pero el respaldo del código no se pudo dejar en el servidor: guarda el código igual.");
+        : "Sincronización móvil activada. El respaldo del código no se guardó en el servidor. Guarda el código.");
       return recoveryCode;
     } catch (error) {
       this.setupInProgress = false;
@@ -420,13 +420,13 @@ export class PersonalSyncController {
   async restoreWithCode(code: string, relayInput = ""): Promise<void> {
     if (await loadPersonalConfig()) throw new Error("Este aparato ya tiene una sincronización activa. Desactívala antes de restaurar.");
     const relayUrl = safeRelayUrl(relayInput);
-    await this.refresh("pairing", "Buscando tu respaldo…");
+    await this.refresh("pairing", "Buscando el respaldo");
     try {
       const hallado = await fetchRecoveryVault(relayUrl, await recoveryLookupId(code));
-      if (!hallado) throw new Error("No hay un respaldo para ese código en este servidor. Revisa que esté completo. Si activaste la conexión antes de que existiera «Recupera con tu código», el código no quedó en el servidor: tus datos siguen en el teléfono, y desde ahí puedes exportar un respaldo completo (Ajustes › Respaldo).");
+      if (!hallado) throw new Error("No hay un respaldo para ese código. Revisa que esté completo. Si la conexión es de una versión anterior, exporta un respaldo desde el teléfono, en Ajustes › Respaldo.");
       const { rawWorkspaceKey, bundle } = await openRecoveryVault(hallado.vault, code);
       const perfil = store.createProfile(bundle.profileName, "personal");
-      if (!perfil) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo crear el perfil para el libro restaurado.");
+      if (!perfil) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo crear el perfil restaurado.");
       store.switchProfile(perfil.id);
       const config: PersonalSyncConfig = {
         id: "active",
@@ -460,7 +460,7 @@ export class PersonalSyncController {
   async acceptPairingHash(hash = window.location.hash): Promise<boolean> {
     const token = pairingTokenFromHash(hash);
     if (!token) return false;
-    await this.refresh("pairing", "Emparejando este teléfono…");
+    await this.refresh("pairing", "Conectando este teléfono");
     const bundle = await decodePairingBundle(token);
     const relayUrl = safeRelayUrl(bundle.relayUrl);
     const workspaceKey = await importWorkspaceKey(base64UrlToBytes(bundle.rawWorkspaceKey));
@@ -512,7 +512,7 @@ export class PersonalSyncController {
       return;
     }
     let replica = await loadPersonalReplica(config.capabilities.workspaceId);
-    if (!replica) throw new Error("No existe la réplica local del perfil.");
+    if (!replica) throw new Error("Este perfil no está conectado en este aparato.");
     /* Lo que baja se funde en el perfil ABIERTO: con otro abierto, el libro
        caería en el equivocado (Y12). Antes del encolado, que un teléfono sin
        hidratar se salta. */
@@ -526,7 +526,7 @@ export class PersonalSyncController {
       await this.refresh("offline", "Sin conexión. Los cambios quedan pendientes en este teléfono.");
       return;
     }
-    await this.refresh("syncing", "Sincronizando cambios cifrados…");
+    await this.refresh("syncing", "Sincronizando cambios");
     try {
       await this.runSync(config);
       /* La restauración termina cuando el motor se puso al día: desde aquí el
@@ -555,7 +555,7 @@ export class PersonalSyncController {
     if (perfilDelLibro && current.document.profileId !== perfilDelLibro) {
       throw new Error(`Abre el perfil ${config.profileName} para sincronizarlo.`);
     }
-    if (activeProfile?.kind === "shared") throw new Error("La captura móvil no sincroniza perfiles compartidos.");
+    if (activeProfile?.kind === "shared") throw new Error("El registro desde el teléfono no sincroniza perfiles compartidos.");
     const workspaceId = config.capabilities.workspaceId;
     const document: ProfileDocument = { ...current.document, profileId: config.logicalProfileId };
     const updatedAt = current.document.meta.updatedAt;
@@ -563,7 +563,7 @@ export class PersonalSyncController {
     await conCerrojo(`flowtracker-sync-${workspaceId}`, () => encolarEncadenado({
       leer: async () => {
         const replica = await loadPersonalReplica(workspaceId);
-        if (!replica) throw new Error("No existe la réplica local del perfil.");
+        if (!replica) throw new Error("Este perfil no está conectado en este aparato.");
         return replica;
       },
       posicion: (replica) => posicionEnCadena(replica, config.deviceId),
@@ -683,7 +683,7 @@ export class PersonalSyncController {
       ventana.antes();
       const applied = role === "phone-capture" ? store.mergeRemoteMovements(remote) : store.mergeRemote(remote);
       ventana.despues();
-      if (!applied) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo aplicar un cambio remoto.");
+      if (!applied) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo aplicar un cambio de otro aparato.");
       changed = true;
     }
     return { changed, sawPhone, ...ventana.cerrar() };
@@ -695,18 +695,18 @@ export class PersonalSyncController {
       await this.refresh();
       return;
     }
-    if (config.role !== "desktop") throw new Error("Solo la laptop propietaria puede revocar la sincronización.");
+    if (config.role !== "desktop") throw new Error("La sincronización se retira desde la computadora que la creó.");
     if (navigator.onLine === false) {
-      throw new Error("Conéctate a Internet para confirmar el borrado remoto antes de retirar las claves locales.");
+      throw new Error("Conéctate a Internet para borrar la copia del servidor.");
     }
 
-    await this.refresh("syncing", "Revocando el teléfono y borrando la copia cifrada remota…");
+    await this.refresh("syncing", "Desconectando el teléfono");
     try {
       await new CloudflareD1Transport(config.relayUrl, config.capabilities).deleteRemote();
     } catch (error) {
       if (!(error instanceof RelayHttpError && error.status === 404)) {
-        const message = error instanceof Error ? error.message : "No se pudo borrar el workspace remoto.";
-        await this.refresh("error", `${message} Las claves locales se conservaron.`);
+        const message = error instanceof Error ? error.message : "No se pudo borrar la copia del servidor.";
+        await this.refresh("error", `${message} La conexión se conserva.`);
         throw error;
       }
     }

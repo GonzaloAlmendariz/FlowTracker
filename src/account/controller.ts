@@ -72,8 +72,8 @@ const esPorTamano = (error: unknown) => ["document-too-large", "request-too-larg
 export function mensajeSinSubir(nombres: string[]): string {
   const quienes = nombres.map((n) => `"${n}"`);
   return quienes.length === 1
-    ? `${quienes[0]} ya no cabe en tu cuenta. Sigue completo en este aparato, pero lo nuevo no se guarda en la cuenta. Descarga un respaldo.`
-    : `${quienes.slice(0, -1).join(", ")} y ${quienes.at(-1)} ya no caben en tu cuenta. Siguen completos en este aparato, pero lo nuevo no se guarda en la cuenta. Descarga un respaldo.`;
+    ? `${quienes[0]} supera el tamaño máximo de tu cuenta. Los cambios nuevos se guardan solo en este aparato. Descarga un respaldo.`
+    : `${quienes.slice(0, -1).join(", ")} y ${quienes.at(-1)} superan el tamaño máximo de tu cuenta. Los cambios nuevos se guardan solo en este aparato. Descarga un respaldo.`;
 }
 
 class AccountController {
@@ -131,7 +131,7 @@ class AccountController {
     if (!sesion) { this.emit({ phase: "anonymous", email: undefined }); return; }
     marcarAparatoConocido();
     this.session = sesion;
-    this.emit({ phase: "working", email: sesion.email, message: "Poniendo tus datos al día…" });
+    this.emit({ phase: "working", email: sesion.email, message: "Actualizando tus datos" });
     this.escuchar();
     await this.syncNow();
   }
@@ -182,7 +182,7 @@ class AccountController {
     this.revisiones.clear();
     this.rechazados.clear();
     saveSession(sesion);
-    this.emit({ phase: "working", email: sesion.email, message: "Trayendo tus datos…" });
+    this.emit({ phase: "working", email: sesion.email, message: "Descargando tus datos" });
     this.escuchar();
     await this.syncNow();
   }
@@ -500,10 +500,10 @@ class AccountController {
     const sesion = this.session;
     if (!sesion) return;
     if (navigator.onLine === false) {
-      this.emit({ phase: "offline", message: "Sin conexión. Lo registrado aquí sube en cuanto vuelva." });
+      this.emit({ phase: "offline", message: "Sin conexión. Lo registrado aquí subirá al recuperarla." });
       return;
     }
-    this.emit({ phase: "working", message: "Sincronizando…" });
+    this.emit({ phase: "working", message: "Sincronizando" });
     try {
       // 1 · Bajar y fundir. Siempre antes de subir.
       const remoto = await fetchRemote(sesion.token);
@@ -579,7 +579,7 @@ class AccountController {
       const mensajes = [
         ...avisos.map(({ house, cambios }) => avisoDeLaCasa(house, cambios)),
         ...left.filter((casa) => !this.saliendoDe.has(casa.id))
-          .map((casa) => `Ya no formas parte de ${casa.name.trim() || "la casa"}. Lo anotado hasta ahora se queda en este aparato, sólo para mirar.`)
+          .map((casa) => `Ya no formas parte de ${casa.name.trim() || "la casa"}. Lo registrado hasta ahora queda en este aparato, solo para consulta.`)
       ];
       if (mensajes.length) publishAviso({ message: mensajes.join(" "), tone: "info" });
 
@@ -646,7 +646,7 @@ class AccountController {
       localStorage.setItem(CLAVE_DUENO, sesion.email.trim().toLowerCase());
 
       if (sinAplicar.size || problemas.length) {
-        const nombres = [...sinAplicar].map(([id, reparo]) => `${registro.profiles.find((p) => p.id === id)?.name.trim() || "Un perfil"} no se pudo poner al día y lo de este aparato sigue aquí${reparo ? `. ${reparo}` : "."}`);
+        const nombres = [...sinAplicar].map(([id, reparo]) => `${registro.profiles.find((p) => p.id === id)?.name.trim() || "Un perfil"} no se pudo actualizar. Los datos de este aparato se conservan${reparo ? `. ${reparo}` : "."}`);
         this.emit({ phase: "error", message: [...nombres, ...problemas, ...(sinSubir.length ? [mensajeSinSubir(sinSubir)] : [])].join(" "), lastSyncedAt: Date.now(), sinSubir: sinSubir.length ? sinSubir : undefined });
         this.programarReintento();
         return;
@@ -665,7 +665,7 @@ class AccountController {
       /* No es «al día»: cerrar sesión borra lo de este aparato, y sólo lo hace cuando todo subió. */
       if (sinSubir.length && !pisaba) { this.emit({ phase: "error", message: mensajeSinSubir(sinSubir), sinSubir }); return; }
       this.emit(pisaba
-        ? { phase: "working", message: "Juntando lo tuyo con lo del otro aparato…" }
+        ? { phase: "working", message: "Combinando los datos de tus aparatos" }
         : { phase: "ready", message: "Tus datos están al día.", lastSyncedAt: Date.now(), sinSubir: undefined });
     } catch (error) {
       const mensaje = mensajeParaLaPersona(error, "No se pudo sincronizar. Vuelve a intentarlo en un momento.");
@@ -679,7 +679,7 @@ class AccountController {
         this.emit({ phase: "anonymous", email: undefined, message: "Tu sesión venció. Entra otra vez." });
         return;
       }
-      if (codigo === "offline") this.emit({ phase: "offline", message: "Sin conexión con tu cuenta. Lo registrado está guardado aquí y sube solo en cuanto vuelva." });
+      if (codigo === "offline") this.emit({ phase: "offline", message: "Sin conexión con tu cuenta. Lo registrado está guardado aquí y subirá al recuperarla." });
       else this.emit({ phase: "error", message: mensaje });
       this.programarReintento();
     }

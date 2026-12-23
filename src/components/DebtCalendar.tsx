@@ -50,9 +50,9 @@ export function DebtCalendar({ doc, cards, today = todayISO() }: { doc: ProfileD
   const estimate = cards.some((card) => card.currencyLanes.some((lane) => lane.currency !== lens.currency && lane.debtMinor > 0)) ? lens.estimateShort : undefined;
   const money = (minor: number) => formatMoney(minor, lens.currency);
   return (
-    <section className="house-card deuda-meses" aria-label="Cuándo se paga tu deuda">
+    <section className="house-card deuda-meses" aria-label="Pagos de la deuda por mes">
       <header>
-        <h2>Cuándo se paga</h2>
+        <h2>Pagos por mes</h2>
         <span>{calendar.totalMinor > 0 ? <>Total <strong>{money(calendar.totalMinor)}</strong></> : "Sin deuda en tarjetas"}</span>
       </header>
       <MonthBars months={calendar.months.map((month) => ({

@@ -76,7 +76,7 @@ class HouseholdReplicaPersistence implements SyncReplicaPersistence {
 
   async load(workspaceId: string): Promise<SyncReplicaState> {
     const record = await loadHouseholdReplica(workspaceId);
-    if (!record) throw new Error("No existe una réplica local de la casa.");
+    if (!record) throw new Error("La casa no está en este aparato.");
     return record;
   }
 
@@ -89,11 +89,11 @@ class HouseholdReplicaPersistence implements SyncReplicaPersistence {
 
   async commitRemote(commit: RemoteCommit): Promise<void> {
     const before = await loadHouseholdReplica(commit.workspaceId);
-    if (!before || before.cursor !== commit.expectedCursor) throw new Error("La réplica de la casa cambió durante la sincronización.");
+    if (!before || before.cursor !== commit.expectedCursor) throw new Error("La casa cambió durante la sincronización. Inténtalo de nuevo.");
     const huboCambioSinEncolar = this.marcaDeLaCasa() > before.lastQueuedUpdatedAt;
     const applied = await this.applyRemote(commit.accepted);
     await updateHouseholdReplica(commit.workspaceId, (record) => {
-      if (record.cursor !== commit.expectedCursor) throw new Error("La réplica de la casa cambió durante la sincronización.");
+      if (record.cursor !== commit.expectedCursor) throw new Error("La casa cambió durante la sincronización. Inténtalo de nuevo.");
       /* Y12: lo que llegó de la pareja no se reenvía como si fuera propio
          (eco), salvo que alguien haya editado en medio (Y10). */
       return {
@@ -185,11 +185,11 @@ export class HouseholdSyncController {
 
   /** Acto 1 · El anfitrión crea el espacio de la casa. */
   async startHousehold(profile: Profile, document: ProfileDocument, relayUrl: string, provisioningSecret: string, displayName: string, myProfileId: string): Promise<string> {
-    if (profile.kind !== "shared") throw new Error("Este espacio es para el libro de la casa, y este perfil no es compartido.");
-    if (!displayName.trim()) throw new Error("Escribe tu nombre: es el que va a ver la otra persona.");
-    if (!myProfileId) throw new Error("Elige cuál de tus perfiles eres tú en esta casa.");
+    if (profile.kind !== "shared") throw new Error("Este espacio es solo para un perfil compartido.");
+    if (!displayName.trim()) throw new Error("Escribe tu nombre. La otra persona lo verá.");
+    if (!myProfileId) throw new Error("Elige tu perfil personal.");
     const now = Date.now();
-    this.emit({ phase: "inviting", message: "Preparando el espacio de la casa…" });
+    this.emit({ phase: "inviting", message: "Preparando el espacio de la casa" });
 
     /* El nombre de la PERSONA, no el del espacio. Usar `profile.name` dejaba a
        los dos miembros llamándose «La casa» en la lista de quién está dentro. */
@@ -231,26 +231,26 @@ export class HouseholdSyncController {
     await saveHouseholdReplica(emptyReplica(capabilities.workspaceId, host.device.id));
     await this.queueCurrentDocument(config, true);
     await this.syncNow();
-    this.emit({ phase: "ready", role: "host", workspaceName: profile.name, members: this.membersOf(config.directory, capabilities.workspaceId), message: "La casa ya tiene su espacio cifrado." });
+    this.emit({ phase: "ready", role: "host", workspaceName: profile.name, members: this.membersOf(config.directory, capabilities.workspaceId), message: "La casa ya tiene un espacio cifrado." });
     return recoveryCode;
   }
 
   /** Acto 2 · Quien entra genera su código. Sus claves nacen aquí y la privada
    *  no sale de este aparato ni queriendo: es un `CryptoKey` no exportable. */
   async createJoinCode(displayName: string, deviceLabel: string): Promise<string> {
-    this.emit({ phase: "joining", message: "Generando tu código…" });
+    this.emit({ phase: "joining", message: "Generando código" });
     this.pendingJoin = await createJoinRequest(displayName, deviceLabel, Date.now());
     const code = await encodeJoinCode({ protocol: 1, request: this.pendingJoin.request });
-    this.emit({ code, message: "Pásale este código a quien lleva la casa." });
+    this.emit({ code, message: "Envía este código a quien creó la casa." });
     return code;
   }
 
   /** Acto 3 · El anfitrión admite a quien pidió entrar y le sella la clave. */
   async grantFromJoinCode(joinCode: string): Promise<string> {
     const config = await loadHouseholdConfig();
-    if (!config || config.role !== "host") throw new Error("Sólo desde el aparato donde se creó el espacio se puede sumar a alguien.");
+    if (!config || config.role !== "host") throw new Error("Los integrantes se agregan desde el aparato donde se creó el espacio.");
     const claveDelEspacio = await claveParaInvitar(config);
-    if (!claveDelEspacio) throw new Error("Este aparato no guarda la clave con la que sellar la invitación.");
+    if (!claveDelEspacio) throw new Error("Este aparato no tiene la clave para crear invitaciones.");
     const { request } = await decodeJoinCode(joinCode);
     const now = Date.now();
 
@@ -299,7 +299,7 @@ export class HouseholdSyncController {
 
   /** Acto 4 · Quien entra abre la respuesta con la clave que nunca salió de aquí. */
   async acceptGrantCode(grantCode: string, localSharedProfileId: string | undefined, myProfileId: string): Promise<void> {
-    if (!this.pendingJoin) throw new Error("Genera primero tu código para entrar, en este mismo aparato.");
+    if (!this.pendingJoin) throw new Error("Genera primero tu código de acceso en este aparato.");
     const envelope = await decodeGrantCode(grantCode);
 
     /* Quien entra NO tiene por qué haber creado la casa antes. Exigírselo
@@ -368,15 +368,15 @@ export class HouseholdSyncController {
     const config = await loadHouseholdConfig();
     if (!config) return;
     if (navigator.onLine === false) {
-      this.emit({ phase: "offline", message: "Sin conexión. Lo registrado aquí sale en cuanto vuelva." });
+      this.emit({ phase: "offline", message: "Sin conexión. Los registros se envían al recuperar Internet." });
       return;
     }
-    this.emit({ phase: "syncing", message: "Poniendo la casa al día…" });
+    this.emit({ phase: "syncing", message: "Sincronizando la casa" });
     try {
       await this.queueCurrentDocument(config);
       await this.runEngine(config);
       const replica = await updateHouseholdReplica(config.capabilities.workspaceId, (record) => ({ ...record, lastSyncedAt: Date.now() }));
-      this.emit({ phase: "ready", message: mensajeAlDia("La casa está al día.", replica.retry?.length ?? 0), lastSyncedAt: replica.lastSyncedAt });
+      this.emit({ phase: "ready", message: mensajeAlDia("Casa sincronizada.", replica.retry?.length ?? 0), lastSyncedAt: replica.lastSyncedAt });
     } catch (error) {
       this.emit({ phase: "error", message: error instanceof Error ? error.message : "No se pudo sincronizar la casa." });
       throw error;
@@ -397,7 +397,7 @@ export class HouseholdSyncController {
     await conCerrojo(`flowtracker-sync-${workspaceId}`, () => encolarEncadenado({
       leer: async () => {
         const replica = await loadHouseholdReplica(workspaceId);
-        if (!replica) throw new Error("No existe una réplica local de la casa.");
+        if (!replica) throw new Error("La casa no está en este aparato.");
         return replica;
       },
       posicion: (replica) => posicionEnCadena(replica, config.deviceId),

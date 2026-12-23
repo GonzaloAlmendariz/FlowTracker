@@ -1,4 +1,4 @@
-// Qué se avisa y cuándo: la víspera del pago de tarjeta y del abono a la casa, el
+// Qué se avisa y cuándo: la víspera del pago de tarjeta y del aporte a la casa, el
 // día de un gasto fijo (y al día siguiente si sigue sin registrar), el día del
 // sueldo, y hoy mismo si lo comprometido no alcanza antes del sueldo.
 import { describe, expect, it } from "vitest";
@@ -33,7 +33,7 @@ describe("buildReminders", () => {
 
   it("avisa el gasto fijo con la anticipación elegida y pregunta por el sueldo el día que llega", () => {
     expect(byId("due:luz")).toMatchObject({ date: "2026-09-27", title: "Luz: vence el 28 set." });
-    expect(byId("income:sueldo")).toMatchObject({ date: "2026-09-30", title: "¿Llegó Sueldo?" });
+    expect(byId("income:sueldo")).toMatchObject({ date: "2026-09-30", title: "Sueldo: ingreso por confirmar" });
   });
 
   it("un gasto fijo atrasado se avisa hoy", () => {

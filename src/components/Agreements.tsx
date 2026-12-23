@@ -125,7 +125,7 @@ export function AgreementForm({ doc, cardId, loan, onDone }: { doc: ProfileDocum
       {lanes.length > 1 && (
         <label className="field"><span>Deuda</span>
           <Select value={currency} onChange={(lane) => pick(lane, [])} ariaLabel="Deuda que entra en el acuerdo"
-            options={lanes.map((lane) => ({ value: lane, label: `${lane === "PEN" ? "Soles" : lane === "USD" ? "Dólares" : lane} · ${formatMoney(cardDebt(doc, card!.id, undefined, lane), lane)}` }))} />
+            options={lanes.map((lane) => ({ value: lane, label: `${lane === "PEN" ? "Soles" : lane === "USD" ? "Dólares" : lane}, ${formatMoney(cardDebt(doc, card!.id, undefined, lane), lane)}` }))} />
         </label>
       )}
       {others.length > 0 && (
@@ -139,7 +139,7 @@ export function AgreementForm({ doc, cardId, loan, onDone }: { doc: ProfileDocum
       )}
       <div className="acuerdo-saldo">
         <MoneyInput label="Saldo según el banco" currency={currency} value={owed} onChange={edit(setOwed, "owed")} error={errors.owed} />
-        {owedMinor !== registeredMinor && <small className="field-hint">En tus registros: {formatMoney(registeredMinor, currency)}</small>}
+        {owedMinor !== registeredMinor && <small className="field-hint">Según tus registros: {formatMoney(registeredMinor, currency)}</small>}
       </div>
       {form === "cuotas" ? (
         <>
@@ -295,10 +295,10 @@ export function AgreementDetail({ doc, loan, reading, confirming, onStep, onVoid
       {!broken && <Schedule dues={state.dues} currency={loan.currency} single={stage.form === "pago-unico"} />}
       <AttachmentField profileId={doc.profileId} movementId={loan.id} pending={[]} onPendingChange={() => {}} label="Documentos" />
       {confirming === "anular" ? (
-        <InlineDeleteConfirmation ariaLabel={`Confirmar anulación de ${loan.name}`} title="¿Anular este acuerdo?" detail="La deuda vuelve a la tarjeta como estaba."
+        <InlineDeleteConfirmation ariaLabel={`Confirmar anulación de ${loan.name}`} title="¿Anular este acuerdo?" detail="La deuda vuelve a la tarjeta con el saldo anterior al acuerdo."
           confirmLabel="Anular acuerdo" onCancel={() => onStep("detalle")} onConfirm={() => { if (store.voidAgreement(loan.id)) onVoided(); }} />
       ) : confirming === "retirar" ? (
-        <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${loan.name}`} title="¿Retirar este acuerdo?" detail="Está pagado; sus pagos se conservan."
+        <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${loan.name}`} title="¿Retirar este acuerdo?" detail="Está pagado. Sus pagos se conservan."
           confirmLabel="Retirar acuerdo" onCancel={() => onStep("detalle")} onConfirm={() => { if (store.removeLoan(loan.id)) onRemoved(); }} />
       ) : (
         <div className="detail-actions">

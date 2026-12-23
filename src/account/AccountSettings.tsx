@@ -72,7 +72,7 @@ export function AccountSettings() {
   }, [ocupado]);
 
   const guardado = estado.lastSyncedAt ? `Guardado ${diaYHora(estado.lastSyncedAt)}` : "Todavía no se guarda en tu cuenta";
-  const situacion = estado.phase === "working" ? { titulo: "Sincronizando…", detalle: guardado, icono: IconSync }
+  const situacion = estado.phase === "working" ? { titulo: "Sincronizando", detalle: guardado, icono: IconSync }
     : estado.phase === "offline" ? { titulo: "Sin conexión", detalle: "Tus registros se guardan aquí y suben al volver la conexión.", icono: IconOffline }
     : estado.phase === "error" ? { titulo: "Con un problema", detalle: guardado, icono: IconWarning }
     : { titulo: "Al día", detalle: guardado, icono: IconConfirmed };
@@ -106,7 +106,7 @@ export function AccountSettings() {
           <label>Contraseña actual<input type="password" autoComplete="current-password" value={actual} onChange={(e) => setActual(e.target.value)} /></label>
           <label>Contraseña nueva<input type="password" autoComplete="new-password" value={nueva} onChange={(e) => setNueva(e.target.value)} /></label>
           <div className="panel-actions">
-            <button className="button-primary" type="submit" disabled={ocupado || !actual || nueva.length < 8}>Guardar la nueva</button>
+            <button className="button-primary" type="submit" disabled={ocupado || !actual || nueva.length < 8}>Guardar contraseña</button>
             <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setCambiando(false); setActual(""); setNueva(""); setError(""); }}>Cancelar</button>
           </div>
         </form>
@@ -158,7 +158,7 @@ export function AccountSettings() {
 
       <section className="paper-section route-surface settings-section account-goodbye" aria-label="Borrar tu cuenta">
         <SettingRow icon={IconDelete} title="Borrar tu cuenta" detail="Borra todos tus datos del servidor. No se puede deshacer.">
-          {!borrando && <button className="button-danger" type="button" disabled={ocupado} onClick={() => { setBorrando(true); setAviso(""); setError(""); }}>Borrar mi cuenta…</button>}
+          {!borrando && <button className="button-danger" type="button" disabled={ocupado} onClick={() => { setBorrando(true); setAviso(""); setError(""); }}>Borrar mi cuenta</button>}
         </SettingRow>
         {borrando && (
         <form className="account-form" onSubmit={(e) => { e.preventDefault(); void hacer(() => account.deleteAccount(claveBorrar), "borrar"); }}>

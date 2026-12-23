@@ -174,10 +174,10 @@ describe("las frases de Análisis", () => {
       transfer({ amountMinor: 10_000, date: "2026-07-05", from: sueldo, to: { kind: "card", id: "visa" } as LedgerRef })
     ] });
     const Debt = ({ book }: { book: typeof doc }) => h(DebtReadings, { ctx: useReadingContext(book, MES, "PEN", []) });
-    expect(await render(h(Debt, { book: paid }))).toContain("Hoy no debes nada; lo más alto fue S/ 100.00, en el ciclo mensual de junio.");
+    expect(await render(h(Debt, { book: paid }))).toContain("Hoy no tienes deuda. El máximo fue S/ 100.00, en el ciclo mensual de junio.");
     expect(await render(h(Debt, { book: emptyDoc({ creditCards: [card("visa")] }) }))).toContain("No hay deuda registrada.");
   });
   it("sin nada reservado no dice «todo apartado»", async () => {
-    expect(await readings(MES, "metas")).toContain("Todavía no hay dinero apartado.");
+    expect(await readings(MES, "metas")).toContain("Sin dinero apartado.");
   });
 });

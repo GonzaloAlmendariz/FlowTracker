@@ -27,7 +27,7 @@ export function reminderItems(dues: readonly UpcomingDue[], houseEvents: readonl
 export function reminderMessage(items: readonly ReminderItem[], today: string, money: (minor: number) => string, dateLabel: (iso: string) => string): string | null {
   if (!items.length) return null;
   const phrase = (item: ReminderItem) => item.kind
-    ? `la ${item.kind === "prestamo" ? "cuota de " : ""}${item.label} venció el ${dateLabel(item.dueOn)} ${item.partlyPaid ? `y falta pagar ${money(item.amountMinor)}` : `sin pago registrado (${money(item.amountMinor)})`}`
+    ? `la ${item.kind === "prestamo" ? "cuota de " : ""}${item.label} venció el ${dateLabel(item.dueOn)} ${item.partlyPaid ? `con un pendiente de ${money(item.amountMinor)}` : `sin pago registrado (${money(item.amountMinor)})`}`
     : item.overdue
     ? `${item.label} quedó sin registrar (vencía el ${dateLabel(item.dueOn)})`
     : `${item.label} ${when(daysBetween(today, item.dueOn), dateLabel(item.dueOn))} (${money(item.amountMinor)})`;

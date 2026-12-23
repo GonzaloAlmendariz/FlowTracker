@@ -31,7 +31,7 @@ describe("deshacer coherente", () => {
 
     expect(s.undoIf(deEsteAviso)).toBe(false);
     expect(s.getSnapshot().document.movements).toHaveLength(1);
-    expect(s.getSnapshot().notice?.message).toMatch(/ya no es lo último/i);
+    expect(s.getSnapshot().notice?.message).toMatch(/cambio más reciente/i);
   });
 
   it("si sigue siendo la última, la deshace", () => {

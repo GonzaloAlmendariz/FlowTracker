@@ -160,7 +160,7 @@ export class CollaborationSyncEngine {
 
   private async executeRun(): Promise<SyncRunResult> {
     const initial = await this.persistence.load(this.workspaceId);
-    if (initial.workspaceId !== this.workspaceId) throw new Error("La réplica cargada pertenece a otro workspace.");
+    if (initial.workspaceId !== this.workspaceId) throw new Error("La copia cargada pertenece a otro espacio.");
     const pushed = await this.pushOutbox(initial);
 
     let cursor = initial.cursor;
@@ -173,16 +173,16 @@ export class CollaborationSyncEngine {
 
     while (hasMore) {
       const page = await this.transport.pull(cursor, PULL_PAGE);
-      if (page.nextCursor < cursor) throw new Error("El relay intentó retroceder el cursor.");
+      if (page.nextCursor < cursor) throw new Error("El servidor devolvió una posición anterior.");
       let relaySequence = cursor;
       for (const event of page.events) {
-        if (event.workspaceId !== this.workspaceId) throw new Error("El relay mezcló workspaces en una página.");
+        if (event.workspaceId !== this.workspaceId) throw new Error("El servidor mezcló espacios en una página.");
         if (!Number.isSafeInteger(event.relaySequence) || event.relaySequence <= relaySequence) {
-          throw new Error("El relay entregó cursores fuera de orden.");
+          throw new Error("El servidor envió los cambios fuera de orden.");
         }
         relaySequence = event.relaySequence;
       }
-      if (page.nextCursor !== relaySequence) throw new Error("El cursor del relay omite o inventa eventos.");
+      if (page.nextCursor !== relaySequence) throw new Error("El servidor omitió o repitió cambios.");
       const verified: VerifiedWorkspaceEvent[] = [];
       const quarantineItems: SyncQuarantineItem[] = [];
       const nuevos = new Set(page.events.map((event) => event.eventId));
@@ -228,7 +228,7 @@ export class CollaborationSyncEngine {
       quarantined += definitivos.length;
       cursor = nextCursor;
       hasMore = page.hasMore;
-      if (!page.events.length && page.hasMore) throw new Error("El relay declaró más datos sin entregar una página.");
+      if (!page.events.length && page.hasMore) throw new Error("El servidor anunció más datos y no los envió.");
     }
 
     return { ...pushed, pulled, accepted, quarantined, retrying: retry.length, cursor };

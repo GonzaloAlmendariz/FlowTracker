@@ -26,7 +26,7 @@ export function CardCostSheet({ cost, onAddRate }: { cost: CreditCostView; onAdd
       ) : (
         <div className="credit-cost-block">
           <p className="credit-cost-lead">Pagando el mínimo</p>
-          <p className="credit-cost-hero is-bad">La deuda no baja</p>
+          <p className="credit-cost-hero is-bad">La deuda no disminuye</p>
           <p className="credit-cost-note">El mínimo no cubre el interés mensual.</p>
         </div>
       ))}
@@ -35,7 +35,7 @@ export function CardCostSheet({ cost, onAddRate }: { cost: CreditCostView; onAdd
         <div className="credit-cost-block">
           <p className="credit-cost-ask">Tasa anual pendiente</p>
           <p className="credit-cost-note">Permite calcular el interés y el plazo. Figura como TEA en tu estado de cuenta.</p>
-          <button type="button" className="button-primary" onClick={onAddRate}>Anotar tasa anual</button>
+          <button type="button" className="button-primary" onClick={onAddRate}>Registrar tasa anual</button>
         </div>
       )}
 
@@ -44,14 +44,14 @@ export function CardCostSheet({ cost, onAddRate }: { cost: CreditCostView; onAdd
           <p className="credit-cost-lead">{estimated ? "Pago mínimo estimado" : "Pago mínimo"}</p>
           <p className="credit-cost-figure"><Cifra texto={cost.minimumLabel} /></p>
           {cost.minimumParts.length > 1 && <PartesBar label="Composición del pago mínimo" partes={cost.minimumParts} />}
-          <p className="credit-cost-note">{estimated ? "Estimado. El exacto figura en tu estado de cuenta." : "Según tu estado de cuenta."}</p>
+          <p className="credit-cost-note">{estimated ? "Estimado. El monto exacto figura en tu estado de cuenta." : "Según tu estado de cuenta."}</p>
         </div>
       )}
 
       <dl className="cost-figures">
         <div><dt>Deuda hasta tu próximo estado de cuenta</dt><dd>{cost.revolvingLabel}</dd></div>
         {cost.rateStated && <div><dt>Tasa</dt><dd>{cost.rateLabel}</dd></div>}
-        {cost.rateStated && <div><dt>Interés de un mes si no la pagas</dt><dd>{cost.monthlyInterestLabel}</dd></div>}
+        {cost.rateStated && <div><dt>Interés mensual sin pago</dt><dd>{cost.monthlyInterestLabel}</dd></div>}
       </dl>
       <p className="credit-cost-disclaimer" role="note">{GUIDANCE_DISCLAIMER}</p>
     </section>
