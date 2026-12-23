@@ -7,12 +7,13 @@
  * persona. Los colores son los de cada categoría; el rojo es sólo lo pasado. */
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { afterExpense } from "../data/afterExpense";
+import { categoryProjections } from "../data/analytics";
 import { FIGURES } from "../data/figures";
 import { categoryExpenses, categoryHistory, currentCycleKey, limitPatch, nextCycleKey, topSpending, type SpendingRow } from "../data/limits";
 import { proponerGasto, type CapturaDelAtajo } from "../data/captures";
 import { dayMonthLabel, monthLabelShort, monthName } from "../data/format";
 import { stageName } from "./PaymentCapacity";
-import { financialMonthRange, todayISO } from "../data/dates";
+import { daysBetween, financialMonthRange, todayISO } from "../data/dates";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import type { ProfileDocument } from "../data/model";
 import { categoryLimitOn } from "../data/selectors";
@@ -23,11 +24,14 @@ import { colorVar } from "../visual-kit/categoryVisual";
 import { IconOpen } from "../visual-kit/icons";
 import { accountColors } from "./CashNow";
 import { FieldError } from "./FormFeedback";
+import { LimitBar, LimitLegend } from "./LimitBar";
 import { DomainPanel, PanelHeading, SwitchRow } from "./ProductPrimitives";
 import { RollingMoney } from "./RollingMoney";
 import { DetailSheet } from "./TaskPrimitives";
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
+/** Una estimación se dice sin céntimos: no los tiene. */
+const units = (minor: number) => Math.round(minor / 100).toLocaleString("es-PE");
 const STEP_MINOR = 1000;
 /** Cuántos gastos de una categoría se ven antes de pedirlos todos. */
 const LARGEST = 5;
@@ -39,12 +43,14 @@ export const againstPrevious = (amountMinor: number, previousMinor: number, unti
 };
 
 /** Lo que dice la fila sobre su límite. */
-export const limitNote = (row: Pick<SpendingRow, "limitMinor" | "usedMinor">, currency: string): { text: string; over: boolean } => {
+export const limitNote = (row: Pick<SpendingRow, "limitMinor" | "usedMinor"> & { projectedMinor?: number }, currency: string): { text: string; over: boolean } => {
   if (row.limitMinor <= 0) return { text: "Sin límite", over: false };
   const left = row.limitMinor - row.usedMinor;
   return left < 0
-    ? { text: `Límite superado por ${formatMoney(-left, currency)}`, over: true }
-    : { text: `Saldo: ${formatMoney(left, currency)} de ${formatMoney(row.limitMinor, currency).replace(/^\D+/, "")}`, over: false };
+    ? { text: `Exceso: ${formatMoney(-left, currency)}`, over: true }
+    : (row.projectedMinor ?? 0) > row.limitMinor
+      ? { text: `Exceso previsto ${simboloDeMoneda(currency)} ${units(row.projectedMinor! - row.limitMinor)}`, over: true }
+      : { text: `Saldo: ${formatMoney(left, currency)} de ${formatMoney(row.limitMinor, currency).replace(/^\D+/, "")}`, over: false };
 };
 
 /** Filas a la vista en Inicio; las demás se abren ahí mismo. */
@@ -96,13 +102,15 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
         <ul className="top-spending-rows">
           {shown.map((row) => {
             const note = limitNote(row, currency);
-            const fill = row.limitMinor > 0 ? pct(row.usedMinor, row.limitMinor) : pct(row.amountMinor, largest);
+            const projected = row.limitMinor > 0 && row.projectedMinor > row.usedMinor;
             const inside = (
               <>
                 <span className="top-spending-glyph" aria-hidden="true">{row.emoji ?? "•"}</span>
                 <span className="top-spending-text"><b>{row.name}</b><b>{m(row.amountMinor)}</b></span>
-                <span className="top-spending-text"><small>{row.count} {row.count === 1 ? "compra" : "compras"}</small><small className={note.over ? "is-over" : undefined}>{note.text}</small></span>
-                <span className="top-spending-bar" aria-hidden="true"><i className={note.over ? "is-over" : undefined} style={{ width: `${fill}%` }} /></span>
+                <span className="top-spending-text"><small>{projected ? `Proyección ${units(row.projectedMinor)}` : `${row.count} ${row.count === 1 ? "compra" : "compras"}`}</small><small className={note.over ? "is-over" : undefined}>{note.text}</small></span>
+                {row.limitMinor > 0
+                  ? <LimitBar usedMinor={row.usedMinor} limitMinor={row.limitMinor} projectedMinor={row.projectedMinor} elapsedShare={top.elapsedShare} />
+                  : <span className="top-spending-bar" aria-hidden="true"><i style={{ width: `${pct(row.amountMinor, largest)}%` }} /></span>}
               </>
             );
             const style = { "--tono": color(row) } as CSSProperties;
@@ -121,6 +129,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
             </li>
           )}
         </ul>
+        {shown.some((row) => row.limitMinor > 0) && <LimitLegend open={top.elapsedShare < 1} />}
         {top.rows.length > SHOWN_ROWS && <button type="button" className="button-secondary top-spending-all" aria-expanded={all} onClick={() => setAll((value) => !value)}>{all ? "Ver menos" : `Ver las ${top.rows.length} categorías`}</button>}
       </div>
       <DetailSheet full open={open != null} title={!open ? "Gastos" : step === "limit" ? `Límite de ${open.name}` : open.name} onClose={() => setOpenId(null)}
@@ -170,8 +179,10 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
   const m = (minor: number) => formatMoney(minor, currency);
   const usedMinor = rows.reduce((sum, row) => sum + row.amountMinor, 0);
   const limitMinor = categoryLimitOn(category, currentCycleKey(doc, today));
-  const note = limitNote({ limitMinor, usedMinor }, currency);
   const cycle = financialMonthRange(currentCycleKey(doc, today), doc.preferences.startDayOfMonth ?? 1);
+  const projectedMinor = Math.max(usedMinor, categoryProjections(readDoc, currentCycleKey(doc, today), currency, today).get(categoryId) ?? 0);
+  const note = limitNote({ limitMinor, usedMinor, projectedMinor }, currency);
+  const elapsedShare = Math.min(1, (daysBetween(cycle.startDate, today) + 1) / (daysBetween(cycle.startDate, cycle.endDate) + 1));
 
   return (
     <div className="limit-sheet" ref={start} tabIndex={-1} style={{ "--tono": colorVar(category.colorRole) } as CSSProperties}>
@@ -180,7 +191,7 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
           <span><strong><RollingMoney text={m(usedMinor)} /></strong>{limitMinor > 0 && <> de {m(limitMinor)}</>}</span>
           <span>Desde el {dayMonthLabel(cycle.startDate)}</span>
         </div>
-        {limitMinor > 0 && <span className="top-spending-bar" aria-hidden="true"><i className={note.over ? "is-over" : undefined} style={{ width: `${pct(usedMinor, limitMinor)}%` }} /></span>}
+        {limitMinor > 0 && <><LimitBar usedMinor={usedMinor} limitMinor={limitMinor} projectedMinor={projectedMinor} elapsedShare={elapsedShare} /><LimitLegend open={elapsedShare < 1} /></>}
         <div className="limit-row">
           <span className={note.over ? "is-over" : undefined}>{limitMinor > 0 && !note.over ? `Saldo: ${m(limitMinor - usedMinor)}` : note.text}</span>
           {onLimit && <button type="button" className="button-secondary" onClick={onLimit}>{limitMinor > 0 || category.budgetNext ? "Editar límite" : "Poner límite"}</button>}

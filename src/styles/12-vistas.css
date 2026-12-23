@@ -301,17 +301,23 @@
   --data-serie: #3F6F86;
   --color-data-inicio: var(--data-serie);
   /* Categorías con color propio (Gonzalo, 2026-12-12: «¿por qué las
-     categorías no tienen color?»). Tonos apagados de luminosidad pareja,
-     para que ninguno grite sobre la piedra; «Otros» sigue en piedra. */
-  --cat-food: #C08B4C;
-  --cat-housing: #5F7896;
-  --cat-transport: #4C8787;
-  --cat-leisure: #9A6C8E;
-  --cat-health: #C47A7F;
-  --cat-education: #7E6FA8;
-  --cat-services: #A69A55;
+     categorías no tienen color?»). Desde el 2026-12-23
+     alternan claros y oscuros para distinguirse también con daltonismo: a 15 o
+     más de distancia en OKLab (8 o más simulado) y a 3:1 contra la tarjeta. Lo
+     fija color-categorias.test.ts; «Otros» sigue en piedra. */
+  /* Lo que sirve de comparación (un promedio, otro ciclo) va en gris: el color
+     es de lo que se está leyendo. */
+  --color-chart-reference: #8E8C84;
+  --cat-food: #763100;
+  --cat-housing: #2645AD;
+  --cat-transport: #0F717D;
+  --cat-leisure: #6E246F;
+  --cat-health: #C93A41;
+  --cat-education: #8284F8;
+  --cat-services: #C18218;
   --cat-other: var(--data-4);
-  --cat-custom: #6F8F6A;
+  --cat-custom: #4FA079;
+  --cat-people: #CA4EBA;
   --cat-debt: var(--data-alert);
   --cat-income: var(--data-in);
   --cat-savings: var(--data-in);
@@ -326,14 +332,16 @@
   --data-alert: #D98C78;
   --data-serie: #8FB6C9;
   --color-ink-subtle: #93918A;
-  --cat-food: #D9A866;
-  --cat-housing: #8AA2BF;
-  --cat-transport: #74AFAE;
-  --cat-leisure: #BE93B2;
-  --cat-health: #DE9DA1;
-  --cat-education: #A598CC;
-  --cat-services: #C6BA78;
-  --cat-custom: #97B391;
+  --color-chart-reference: #86847D;
+  --cat-food: #FFB32C;
+  --cat-housing: #2175CC;
+  --cat-transport: #85D4A1;
+  --cat-leisure: #925786;
+  --cat-health: #EA6896;
+  --cat-education: #9B8FFF;
+  --cat-services: #AB8F03;
+  --cat-custom: #2E7A32;
+  --cat-people: #FFA7F9;
 }
 @media (max-width: 720px) {
   :root[data-material][data-material] {

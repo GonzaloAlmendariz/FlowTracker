@@ -15,13 +15,14 @@ import { accountColors } from "./CashNow";
 import { countNote, signed } from "./CategoryInsight";
 import { Cifra } from "./Cifra";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { useScrub } from "./useScrub";
 import { CategorySheet, monthName, periodoDe, useWidth, type ReadingContext } from "./Readings";
 
 const FIXED = "fixed";
 const REST = "rest";
 const STACKED = 5;
 const NOW_COLOR = "var(--data-serie, var(--color-data-inicio))";
-const REFERENCE_COLOR = "var(--color-data-food)";
+const REFERENCE_COLOR = "var(--color-chart-reference)";
 
 interface View {
   ctx: ReadingContext;
@@ -70,35 +71,77 @@ const tickLabel = (minor: number) => {
 
 // ---- proyección --------------------------------------------------------------------
 
-function ProjectionChart({ data }: { data: AnalysisSummary }) {
+function ProjectionChart({ data, m }: Pick<View, "data" | "m">) {
   const [ref, width] = useWidth<HTMLDivElement>(320);
-  const { projection, curve, referenceCurve, daysInCycle, daysElapsed, range } = data;
-  const height = width > 460 ? 250 : 200;
-  const [left, right, topPad, bottom] = [40, 12, 20, 24];
-  const open = projection && daysElapsed < daysInCycle;
-  const top = Math.max(1, ...curve, ...(referenceCurve ?? []), projection?.highMinor ?? 0);
-  const ticks = ticksFor(top);
-  const x = (day: number) => left + (day / Math.max(1, daysInCycle - 1)) * (width - left - right);
-  const y = (minor: number) => topPad + (1 - Math.max(0, minor) / ticks.at(-1)!) * (height - topPad - bottom);
-  const path = (values: readonly number[]) => values.map((value, day) => `${day ? "L" : "M"}${x(day).toFixed(1)} ${y(value).toFixed(1)}`).join("");
+  const [picked, setPicked] = useState<number | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const { projection, curve, referenceCurve, daysInCycle, daysElapsed, range, average } = data;
+  const wide = width > 460;
+  const height = wide ? 260 : 220;
+  const open = projection && projection.path.length > 1;
+  /* A la derecha, cada línea con su nombre y su cierre, en vez de buscarla abajo. */
+  const [left, right, topPad, bottom] = [40, open || referenceCurve ? 88 : 12, 14, 24];
   const today = daysElapsed - 1;
-  const spent = curve.at(-1) ?? 0;
   const last = daysInCycle - 1;
-  // Las fechas de los extremos y la de hoy; las que se pisan con la de hoy ceden.
+  const path = open ? projection.path : [];
+  const ticks = ticksFor(Math.max(1, ...curve, ...(referenceCurve ?? []), projection?.highMinor ?? 0));
+  const x = (day: number) => left + (day / Math.max(1, last)) * (width - left - right);
+  const y = (minor: number) => topPad + (1 - Math.max(0, minor) / ticks.at(-1)!) * (height - topPad - bottom);
+  const point = (day: number, minor: number) => `${x(day).toFixed(1)} ${y(minor).toFixed(1)}`;
+  /* El gasto variable sube en línea; un pago fijo, de golpe en su fecha. */
+  const stepped = (key: "projectedMinor" | "lowMinor" | "highMinor") => path.map((entry, index) => {
+    const jump = entry.fixed.reduce((sum, fixed) => sum + fixed.amountMinor, 0);
+    return jump ? `L${point(today + index, entry[key] - jump)}L${point(today + index, entry[key])}` : `${index ? "L" : "M"}${point(today + index, entry[key])}`;
+  });
+  const lineOf = (values: readonly number[]) => values.map((value, day) => `${day ? "L" : "M"}${point(day, value)}`).join("");
+  const spent = curve.at(-1) ?? 0;
+  const active = Math.max(0, Math.min(open ? last : today, hovered ?? picked ?? today));
+  const valueAt = (day: number) => day <= today ? curve[day] ?? spent : path[day - today]?.projectedMinor ?? spent;
+  const scrub = useScrub({
+    count: (open ? last : today) + 1, index: active,
+    at: (clientX, rect) => Math.round(((clientX - rect.left - left) / (width - left - right)) * last),
+    onPick: setPicked, onHover: setHovered, onClear: () => setPicked(null)
+  });
+  if (daysElapsed === 0) return null;
+  const upcoming = active > today ? path[active - today]?.fixed ?? [] : [];
+  const gap = referenceCurve ? valueAt(active) - referenceCurve[Math.min(active, referenceCurve.length - 1)] : null;
+  const usual = average?.cycles === 1 ? `el gasto de ${monthName(data.reference.at(-1)!)}` : "el promedio";
+  const note = [
+    upcoming.length > 0 ? `: ${upcoming.map((fixed) => `${fixed.label} ${whole(fixed.amountMinor)}`).join(", ")}` : active > today ? ", previsto" : "",
+    gap !== null ? `, ${gap === 0 ? `igual que ${usual}` : `${m(Math.abs(gap))} ${gap > 0 ? "sobre" : "bajo"} ${usual}`}` : ""
+  ].join("");
+  const ends = [
+    ...(open ? [{ label: "Proyección", minor: projection.projectedMinor }] : []),
+    ...(referenceCurve ? [{ label: average!.cycles === 1 ? monthLabelShort(data.reference.at(-1)!).replace(/^./, (c) => c.toUpperCase()) : "Promedio", minor: referenceCurve.at(-1)! }] : [])
+  ].map((end) => ({ ...end, y: y(end.minor) })).sort((a, b) => a.y - b.y);
+  if (ends.length === 2 && ends[1].y - ends[0].y < 34) {
+    const middle = Math.min(height - bottom - 24, Math.max(topPad + 22, (ends[0].y + ends[1].y) / 2));
+    ends[0].y = middle - 17;
+    ends[1].y = middle + 17;
+  }
   const dates = [0, Math.round(last / 2), last].filter((day) => !open || Math.abs(x(day) - x(today)) > 56);
   return (
     <div ref={ref} className="summary-chart">
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img"
-        aria-label={`Gasto acumulado: ${whole(spent)} al ${dayMonthLabel(data.until)}${open ? `, ${whole(projection.projectedMinor)} proyectado al cierre` : ""}`}>
+      <p className="chart-readout" aria-hidden="true">
+        <span>{active === today && open ? "Hoy, " : ""}{dayMonthLabel(addDays(range.startDate, active))}{note}</span>
+        <b>{m(valueAt(active))}</b>
+      </p>
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" tabIndex={0} className="is-pickable" {...scrub.props}
+        aria-label={`Gasto acumulado: ${m(spent)} al ${dayMonthLabel(data.until)}${open ? `; ${m(projection.projectedMinor)} proyectado al cierre` : ""}.${path.flatMap((entry) => entry.fixed.map((fixed) => ` ${dayMonthLabel(entry.date)}: ${fixed.label} ${m(fixed.amountMinor)}.`)).join("")}`}>
         {ticks.map((tick) => <g key={tick}><line className="summary-grid-line" x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} /><text x={left - 8} y={y(tick) + 4} textAnchor="end">{tickLabel(tick)}</text></g>)}
-        {open && <path d={`M${x(today)} ${y(spent)}L${x(last)} ${y(projection.highMinor)}L${x(last)} ${y(projection.lowMinor)}Z`} fill={NOW_COLOR} opacity={0.2} />}
-        {referenceCurve && <path d={path(referenceCurve)} fill="none" stroke={REFERENCE_COLOR} strokeWidth={2} strokeLinejoin="round" />}
-        <path d={path(curve)} fill="none" stroke={NOW_COLOR} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
-        {open && <path d={`M${x(today)} ${y(spent)}L${x(last)} ${y(projection.projectedMinor)}`} fill="none" stroke={NOW_COLOR} strokeWidth={2.5} strokeDasharray="5 5" />}
-        <circle cx={x(today)} cy={y(spent)} r={5} fill={NOW_COLOR} className="summary-dot" />
+        {open && <path d={`${stepped("highMinor").join("")}${[...path].reverse().map((entry, index) => {
+          const day = last - index;
+          const jump = entry.fixed.reduce((sum, fixed) => sum + fixed.amountMinor, 0);
+          return `L${point(day, entry.lowMinor)}${jump ? `L${point(day, entry.lowMinor - jump)}` : ""}`;
+        }).join("")}Z`} fill={NOW_COLOR} opacity={0.2} />}
+        {referenceCurve && <path d={lineOf(referenceCurve)} fill="none" className="summary-reference" />}
+        <path d={lineOf(curve)} fill="none" stroke={NOW_COLOR} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+        {open && <path d={stepped("projectedMinor").join("")} fill="none" stroke={NOW_COLOR} strokeWidth={2.5} strokeDasharray="2 5" strokeLinecap="round" />}
+        <line x1={x(active)} x2={x(active)} y1={topPad} y2={height - bottom} className="personal-chart-picked-line" />
+        <circle cx={x(active)} cy={y(valueAt(active))} r={6} className="chart-pick" />
+        {ends.map((end) => <text key={end.label} className="is-strong" x={width - right + 10} y={end.y - 1}>{end.label}<tspan className="is-plain" x={width - right + 10} dy={15}>{whole(end.minor)}</tspan></text>)}
         {dates.map((day) => <text key={day} x={x(day)} y={height - 6} textAnchor={day === 0 ? "start" : day === last ? "end" : "middle"}>{dayMonthLabel(addDays(range.startDate, day))}</text>)}
-        {open && <text className="is-strong" x={Math.min(width - 24, Math.max(left + 20, x(today)))} y={height - 6} textAnchor="middle">{dayMonthLabel(data.until)}</text>}
-        {open && <text className="is-strong" x={width - right} y={y(projection.highMinor) - 7} textAnchor="end">{whole(projection.projectedMinor)}</text>}
+        {open && <text className="is-strong" x={Math.max(left + 20, x(today))} y={height - 6} textAnchor="middle">{dayMonthLabel(data.until)}</text>}
       </svg>
     </div>
   );
@@ -131,7 +174,7 @@ function ProjectionCard({ ctx, data, m }: View) {
       period={closed ? periodoDe(ctx.monthKey, ctx.monthKey) : `Ciclo de ${monthName(ctx.monthKey)}, ${plural(daysInCycle - daysElapsed, "día restante", "días restantes")}`}
       figure={m(amount)} figureNote={projection && !closed && projection.highMinor > projection.lowMinor ? `rango de ${whole(projection.lowMinor)} a ${whole(projection.highMinor)}` : undefined}
       conclusion={conclusion ? conclusion + yearly : undefined}>
-      <ProjectionChart data={data} />
+      <ProjectionChart data={data} m={m} />
       <Legend items={[
         { label: monthName(ctx.monthKey).replace(/^./, (c) => c.toUpperCase()), color: NOW_COLOR, shape: "line" },
         ...(data.referenceCurve ? [{ label: average!.cycles === 1 ? monthName(data.reference.at(-1)!).replace(/^./, (c) => c.toUpperCase()) : `Promedio de ${average!.cycles} ciclos`, color: REFERENCE_COLOR, shape: "line" as const }] : []),
@@ -290,11 +333,13 @@ const FINDINGS = 4;
 
 function UnusualCard({ ctx, data, m, name, color, openMovement }: View) {
   const { unusual, largest } = data;
-  const flexible = Math.max(1, data.spentMinor - data.fixedMinor);
+  /* Contra lo comprado y no contra el gasto neto: una devolución lo achica, y las
+     compras podían «ser» más del 100 % del gasto variable. */
+  const flexible = Math.max(1, data.purchasesMinor);
   const found = unusual.map((row) => ({ id: row.id, title: row.note ?? name(row.categoryId), detail: `${dayMonthLabel(row.date)}: ${unusualNote(row, m, name(row.categoryId))}`, minor: row.amountMinor, usual: row.usualMinor, color: color(row.categoryId) }));
   // El espacio que dejan los hallazgos lo ocupan las compras mayores que siguen.
   const big = largest.filter((row) => !unusual.some((other) => other.id === row.id || (other.kind === "repeat" && other.date === row.date && other.note === row.note))).slice(0, FINDINGS - found.length)
-    .map((row) => ({ id: row.id, title: row.note ?? name(row.categoryId), detail: `${dayMonthLabel(row.date)}: ${name(row.categoryId)}, ${percentOf(row.amountMinor, flexible)}% del gasto variable`, minor: row.amountMinor, usual: 0, color: color(row.categoryId) }));
+    .map((row) => ({ id: row.id, title: row.note ?? name(row.categoryId), detail: `${dayMonthLabel(row.date)}: ${name(row.categoryId)}, ${percentOf(row.amountMinor, flexible)}% de las compras`, minor: row.amountMinor, usual: 0, color: color(row.categoryId) }));
   if (found.length + big.length === 0) return null;
   const most = Math.max(...[...found, ...big].map((row) => row.minor));
   const rowsOf = (rows: typeof found) => (
@@ -312,7 +357,7 @@ function UnusualCard({ ctx, data, m, name, color, openMovement }: View) {
   );
   return (
     <Card title={found.length ? "Gastos fuera de lo habitual" : "Compras de mayor monto"} period={periodoDe(ctx.monthKey, ctx.monthKey)}
-      conclusion={found.length ? undefined : `Suman ${m(big.reduce((sum, row) => sum + row.minor, 0))}, el ${percentOf(big.reduce((sum, row) => sum + row.minor, 0), flexible)}% del gasto variable.`}>
+      conclusion={found.length ? undefined : `Suman ${m(big.reduce((sum, row) => sum + row.minor, 0))}, el ${percentOf(big.reduce((sum, row) => sum + row.minor, 0), flexible)}% de las compras del ciclo.`}>
       {found.length > 0 && rowsOf(found)}
       {found.length > 0 && <Legend items={[{ label: "Este gasto", color: found[0].color }, { label: "Monto habitual", color: "var(--color-ink-subtle)", shape: "soft" }]} />}
       {found.length > 0 && big.length > 0 && <h3 className="summary-subtitle">Compras de mayor monto</h3>}

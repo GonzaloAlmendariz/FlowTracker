@@ -150,6 +150,10 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     tarjetas nunca salen vacías. La proyección suma gastado + fijos pendientes + variable al ritmo propio
     y de los ciclos cerrados, sin las compras atípicas; la de cada categoría usa la misma cuenta.
     «Ahorro del ciclo» no es la «Capacidad de ahorro» de Inicio: esa es otra cifra.
+  - **Gráficos (2026-12-23)**: `CycleChart.tsx` («Tu ciclo»: montos en un carril aparte, `laneRows`), `LimitBar.tsx`
+    (gastado, proyección, límite y hoy), `BalanceRange.tsx` y la proyección de Análisis, con el mismo `useScrub.ts` y un
+    renglón de lectura encima. La proyección sube en la fecha de cada fijo (`SpendProjection.path`); una categoría con una o
+    dos compras no se proyecta. Los `--cat-*` los fija `color-categorias.test.ts`: no cambiarlos a ojo.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
     asks for confirmation, by recording the expense or «Omitir esta fecha» (`skippedDates`), and
