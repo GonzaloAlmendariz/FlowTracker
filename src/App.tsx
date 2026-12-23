@@ -1084,6 +1084,9 @@ export default function App() {
   );
 
   const isSharedProfile = activeProfile?.kind === "shared";
+  /* «Añadir» abre en lo que la pantalla pide: un ingreso en Aportes de la casa
+     y en Movimientos › Ingresos; un gasto en el resto. */
+  const addsIncome = (route === "movimientos" && subTab === "ingresos") || (isSharedProfile && route === "hogar" && subTab === "aportes");
   const visibleSectionTabs = (id: RouteId) => {
     const tabs = sectionTabs[id];
     if (!tabs) return tabs;
@@ -1295,17 +1298,15 @@ export default function App() {
         onNavigate={(id) => id === "aportes" ? navigate("hogar", "aportes") : isSharedProfile && id === "hogar" ? navigate("hogar", "resumen") : navigate(id)}
         onTabChange={navigateSectionTab}
         onToggle={toggleRail}
-        onAdd={() => openMovement("expense")}
+        onAdd={() => openMovement(addsIncome ? "income" : "expense")}
         onSearch={() => handleCommandOpenChange(true)}
         onSwitchProfile={openProfile}
         onManageProfiles={() => navigate("settings", "perfiles")}
       />
 
-      <DesktopAccessibilityToolbar profile={openChoice} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => handleCommandOpenChange(true)} onAdd={() => openMovement("expense")} onOpenMenu={() => setDrawerOpen(true)} />
+      <DesktopAccessibilityToolbar profile={openChoice} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => handleCommandOpenChange(true)} onAdd={() => openMovement(addsIncome ? "income" : "expense")} onOpenMenu={() => setDrawerOpen(true)} />
       <MobileTabBar items={touchItems} />
-      {/* El «+» abre en lo que la pantalla pide: en Aportes de la casa, un
-          aporte; en el resto, un gasto (el diálogo deja cambiar). */}
-      {!dialogOpen && <FloatingAdd onAdd={() => openMovement(isSharedProfile && route === "hogar" && subTab === "aportes" ? "income" : "expense")} />}
+      {!dialogOpen && <FloatingAdd onAdd={() => openMovement(addsIncome ? "income" : "expense")} />}
       <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} profile={openChoice} profiles={choices} onSwitchProfile={openProfile} onManageProfiles={() => navigate("settings", "perfiles")}
         groups={drawerGroups} stats={drawerStats} theme={{ value: theme, onChange: setTheme }} footer={[drawerRoute("settings", undefined, "menu")]} />
 
@@ -1366,7 +1367,7 @@ export default function App() {
             {/* La casa no tiene buzón: con ella abierta, ese hash muestra todos. */}
             {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
               onNotify={(message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })} />}
-            {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={queryState === "empty" ? [] : (houseBook ?? ledgerRows).filter((transaction) => isWithinRange(transaction.date, selectedPeriod))} allTransactions={queryState === "empty" ? [] : houseBook ?? ledgerRows} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={(tx) => { if (!openDeposit(tx.id)) editMovement(tx); }} onDelete={(id) => !openDeposit(id) && deleteMovement(id)} onRepeat={(tx) => openDraft(draftOf(tx))} canRepeat={(tx) => canRepeat(tx) && !deposits.some((entry) => entry.id === tx.id)} onBulkRecategorize={bulkRecategorize} onBulkDelete={(ids) => { const own = ids.filter((id) => !deposits.some((tx) => tx.id === id)); return own.length > 0 ? bulkDelete(own) : !openDeposit(ids[0]); }} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0}
+            {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={queryState === "empty" ? [] : (houseBook ?? ledgerRows).filter((transaction) => isWithinRange(transaction.date, selectedPeriod))} allTransactions={queryState === "empty" ? [] : houseBook ?? ledgerRows} categories={categories} categoryGroups={categoryGroups} onEdit={(tx) => { if (!openDeposit(tx.id)) editMovement(tx); }} onDelete={(id) => !openDeposit(id) && deleteMovement(id)} onRepeat={(tx) => openDraft(draftOf(tx))} canRepeat={(tx) => canRepeat(tx) && !deposits.some((entry) => entry.id === tx.id)} onBulkRecategorize={bulkRecategorize} onBulkDelete={(ids) => { const own = ids.filter((id) => !deposits.some((tx) => tx.id === id)); return own.length > 0 ? bulkDelete(own) : !openDeposit(ids[0]); }} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
             {route === "plan" && isSharedProfile && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />
@@ -1385,7 +1386,8 @@ export default function App() {
                 : <><PlanCycle doc={spendDoc} book={doc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} onManageGroups={() => navigate("categorias")} onNotify={(message) => setToast({ message, action: deshacerAccion() })} /><LecturasLink to="presupuesto" onNavigate={navigate} /></>
             )}
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold}
-              houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <LecturasLink to="patrimonio" onNavigate={navigate} />}</>}
+              houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate}
+              assets={isSharedProfile ? undefined : <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />} />{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <LecturasLink to="patrimonio" onNavigate={navigate} />}</>}
             {route === "tarjetas" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}
             {/* Análisis (2026-12-12): las lecturas de cada pantalla, juntas y una
                 pregunta por pestaña. */}

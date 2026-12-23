@@ -206,6 +206,7 @@ npm run dev            # Vite dev server
 npm run build          # tsc -b && vite build
 npm run identity:compile   # regenerate identity artifacts
 npm run qa:visual | qa:house | qa:a11y | qa:behavior | qa:kit | qa:empty
+npm run qa:filas | qa:margenes   # filas parejas; un solo margen y sin vacíos (con el dev server)
 npm run qa:phone | qa:safari | qa:corrupto | qa:hogar | qa:ciclo
 npm run qa:hogar-sync   # dos navegadores + relay real: el libro de la casa cruza
 npm run atajos:armar -- "https://…/api/sync/v1/capture/fta_…"   # en la Mac: arma y firma los atajos de iOS (ADR-0012)

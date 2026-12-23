@@ -1,0 +1,114 @@
+/* 37 · Márgenes (2026-12-23). Gonzalo eligió «Ordenado»: un solo margen
+ * interior por tarjeta (16 px en el teléfono, 20 desde 761), 16 entre
+ * tarjetas, y ninguna tarjeta con más de 60 px vacíos al pie. Lo mide
+ * `npm run qa:margenes`. Va al final a propósito: es quien decide márgenes. */
+
+:root { --margen-tarjeta: var(--space-4); }
+@media (min-width: 761px) { :root { --margen-tarjeta: var(--space-5); } }
+
+/* ---- 1. Un solo margen interior ------------------------------------------ */
+:root:not(#x) .page-frame-body :is(.house-card:not(ul), .task-block):not(.house-card .house-card) { padding: var(--margen-tarjeta); }
+:root:not(#x) .page-frame-body ul.house-card { padding: 0 var(--margen-tarjeta); }
+:root:not(#x) .page-frame-body .panel-head { padding: var(--margen-tarjeta) var(--margen-tarjeta) var(--space-3); }
+:root:not(#x) .page-frame-body .panel-body:not(.pad-0) { padding-inline: var(--margen-tarjeta); padding-bottom: var(--margen-tarjeta); }
+:root:not(#x) .page-frame-body :is(.device-notice, .lecturas-link) { padding: var(--space-3) var(--margen-tarjeta); }
+:root:not(#x) .page-frame-body :is(.por-anotar-aviso, .por-resolver > .por-resolver-head) { padding-inline: var(--margen-tarjeta); }
+:root:not(#x) .page-frame-body .deuda-lista { padding: var(--margen-tarjeta); }
+:root:not(#x) .page-frame-body .deuda-lista > header { padding-inline: 0; }
+:root:not(#x) .page-frame-body .deuda-lista .task-row-list { margin-inline: 0; }
+:root:not(#x) .page-frame-body :is(.domain-view, .personal-cycle) { gap: var(--space-4); }
+:root:not(#x) .main-content > .page-frame-header { padding-inline: 0; }
+
+@media (max-width: 760px) {
+  /* La primera tarjeta empieza a la misma altura en todas las vistas. */
+  :root:not(#x) .main-content { padding-top: var(--space-2); }
+  :root:not(#x) .main-content > .page-frame-header { align-items: center; min-height: 56px; margin-bottom: var(--space-2); padding-block: var(--space-2); }
+}
+
+/* ---- 2. Movimientos ------------------------------------------------------- */
+:root:not(#x) .movements-view > .movements-panel > .panel-body { padding-top: var(--margen-tarjeta); }
+:root:not(#x) .movements-view .transaction-list:is(.is-table, .is-by-day) .transaction-row { min-height: 56px; padding-block: 6px; }
+@media (min-width: 761px) {
+  /* Buscar y sus herramientas en una franja; dónde y cuánto, en la otra. */
+  .movement-search { display: flex; align-items: center; gap: var(--space-2); }
+  :root:not(#x) .movement-search > .flow-searchbar { flex: 1 1 auto; min-width: 0; min-height: 40px; margin: 0; }
+  :root:not(#x) .movement-search > .chip {
+    display: inline-flex; flex: none; align-items: center; justify-content: center; gap: var(--space-2); height: 40px; padding: 0 var(--space-4);
+    border: 0; border-radius: var(--radius-round); background: var(--color-surface-sunken); box-shadow: none; color: var(--color-ink-primary); white-space: nowrap;
+  }
+  :root:not(#x) .movement-search > .chip.is-on { background: var(--color-surface-olive-tint); }
+  :root:not(#x) .movement-scope { flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
+  :root:not(#x) .movement-scope > .movement-source { margin: 0; }
+  :root:not(#x) .movement-scope > .movement-tally { gap: var(--space-4); margin: 0 0 0 auto; padding: 0; border: 0; }
+  :root:not(#x) .movement-scope > .movement-tally:not(.is-filtered) > .is-count { display: none; }
+  :root:not(#x) .movement-scope > .movement-tally > div + div { padding-left: var(--space-4); }
+  :root:not(#x) .movement-scope > .movement-tally:not(.is-filtered) > .is-count + div { padding-left: 0; border-left: 0; }
+}
+@media (hover: hover) and (min-width: 761px) {
+  :root:not(#x) .movement-search > .chip:not(.is-on):hover { background: color-mix(in srgb, var(--color-ink-primary) 10%, var(--color-surface-sunken)); }
+}
+@media (max-width: 760px) {
+  /* La línea separa días, no movimientos. */
+  :root:not(#x) .movements-view .is-by-day .transaction-group,
+  :root:not(#x) .movements-view .is-by-day .transaction-row { border-bottom: 0; }
+  :root:not(#x) .movements-view .is-by-day .tx-day-head { padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); color: var(--color-ink-muted); }
+  :root:not(#x) .movements-view .is-by-day .tx-day-head:first-child { border-top: 0; }
+}
+
+/* ---- 3. Préstamos --------------------------------------------------------- */
+.prestamo-acciones { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: var(--space-3); }
+.prestamo-acciones > button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--kit-touch-target); white-space: nowrap; }
+.prestamo-acciones > .is-danger { color: var(--tone-bad-ink); }
+.loans-view .loan-detail > .detail-note { margin: 0; }
+@media (max-width: 760px) {
+  /* Pagar arriba, a todo el ancho; retirar y editar, debajo y parejos. */
+  .prestamo-acciones { grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+  .prestamo-acciones > .button-primary { grid-column: 1 / -1; order: -1; }
+  .prestamo-acciones > button { padding-inline: var(--space-2); }
+}
+@media (min-width: 1180px) {
+  /* Cada cifra toma el ancho de su texto: parejas, partían el renglón. */
+  :root:not(#x) .loans-view .prestamo-cifras { grid-auto-columns: auto; column-gap: var(--space-3); }
+}
+
+/* ---- 4. Cuentas ----------------------------------------------------------- */
+:root:not(#x) .assets-view > .domain-panel { height: 100%; min-height: 0; margin: 0; }
+@media (min-width: 1180px) {
+  .accounts-view { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .accounts-view > * { grid-column: 1 / -1; min-width: 0; }
+  .accounts-view > .worth-switch { justify-self: start; }
+  .accounts-view > .receivables-panel, .accounts-view > .receivables-panel + .assets-view { grid-column: auto; }
+
+  /* El patrimonio es una franja: la cifra, sus partes y el detalle. */
+  :root:not(#x) .accounts-view > .patrimonio-bloque:has(> .patrimonio-partes) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: clamp(var(--space-5), 3vw, var(--space-8)); align-items: center; min-height: 0; }
+  .patrimonio-bloque:has(> .patrimonio-partes) > :is(.task-block-label, .task-block-value, .ref-line) { grid-column: 1; }
+  .patrimonio-bloque > .patrimonio-partes { grid-area: 1 / 2 / span 3; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; padding: 0; border: 0; }
+  .patrimonio-bloque:has(> .patrimonio-nota) > .patrimonio-partes { grid-row: 1 / span 2; }
+  .patrimonio-bloque > .patrimonio-partes ~ .patrimonio-nota { grid-area: 3 / 2; margin: 0; }
+  :root:not(#x) .patrimonio-bloque > .patrimonio-partes ~ .task-block-open { grid-area: 1 / 3 / span 3; margin: 0; }
+
+  :root:not(#x) .accounts-panel .account-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-7); }
+}
+
+/* ---- 5. Categorías: un grupo por fila ------------------------------------- */
+:root:not(#x) .category-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); max-width: none; }
+.category-board-chips { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+:root:not(#x) .category-board-chips .house-chip.is-pick { justify-content: space-between; width: 100%; margin: 0; padding-inline: var(--space-3); border-radius: var(--radius-control); }
+.category-board-chips .category-chip-name { min-width: 0; white-space: nowrap; }
+.category-board-chips .category-chip-limit { flex: none; }
+/* Al arrastrar, el sitio se marca en el borde de la ficha vecina: una marca
+   con celda propia corría toda la rejilla bajo el puntero. */
+.category-board-chips { --marca: 0 calc(-1 * var(--space-1)) 0 -1px var(--color-ink-primary); --marca-fin: 0 var(--space-1) 0 -1px var(--color-ink-primary); }
+.category-board-chips > .category-drop-mark:not(:only-child) { display: none; }
+.category-board-chips > .category-drop-mark:only-child { grid-column: 1 / -1; width: auto; min-height: 0; height: 3px; }
+:root:not(#x) .category-board-chips > .category-drop-mark + .house-chip { box-shadow: var(--marca); }
+:root:not(#x) .category-board-chips > .house-chip:has(+ .category-drop-mark:last-child) { box-shadow: var(--marca-fin); }
+@media (min-width: 761px) {
+  .category-board-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); --marca: calc(-1 * var(--space-1)) 0 0 -1px var(--color-ink-primary); --marca-fin: var(--space-1) 0 0 -1px var(--color-ink-primary); }
+}
+@media (min-width: 1180px) {
+  :root:not(#x) .category-board > .category-board-group:has(> .category-board-top):not(.is-house) { display: grid; grid-template-columns: 256px minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+  :root:not(#x) .category-board-group:not(.is-house) .category-board-head { column-gap: var(--space-2); }
+  /* Tres por fila si cada ficha mide 232 px o más; con menos, el nombre se cortaba. */
+  .category-board-chips { grid-template-columns: repeat(auto-fill, minmax(max(232px, (100% - 2 * var(--space-2)) / 3), 1fr)); }
+}

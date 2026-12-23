@@ -150,7 +150,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
     return <>
       <span className="category-chip-name">{category.emoji ? `${category.emoji} ` : ""}{category.name}</span>
       {limitMinor > 0 && <>
-        <span className={`category-chip-limit${over ? " is-over" : ""}`}>{usedMinor > 0 ? `${formatMoney(usedMinor, currency)} de ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}` : `Límite ${formatMoney(limitMinor, currency)}`}</span>
+        <span className={`category-chip-limit${over ? " is-over" : ""}`}>{usedMinor > 0 ? `${formatMoney(usedMinor, currency)} de ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}` : `Límite ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}`}</span>
         <i className={`category-chip-bar${over ? " is-over" : ""}`} aria-hidden="true"><em style={{ width: `${Math.min(100, (usedMinor / limitMinor) * 100)}%` }} /></i>
       </>}
     </>;

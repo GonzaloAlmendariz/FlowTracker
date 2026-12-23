@@ -108,7 +108,7 @@ export function AssetsPanel({ doc, onNotify }: { doc: ProfileDocument; onNotify:
   const totals = new Map<string, number>();
   for (const asset of assets) totals.set(asset.currency, (totals.get(asset.currency) ?? 0) + assetValue(asset, today));
   return (
-    <div className="domain-view assets-view" role="region" aria-label="Inversiones y bienes">
+    <div className="assets-view" role="region" aria-label="Inversiones y bienes">
       <DomainPanel>
         <PanelHeading title="Inversiones y bienes">
           <div className="panel-actions">
