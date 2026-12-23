@@ -36,6 +36,10 @@ import { readBackupFile } from "./appShared";
 import { HouseFreshStartSheet } from "../components/HouseholdAgreements";
 import { RetakeSheet } from "../components/RetakeSheet";
 
+/** La tasa para volver a escribirla: dos decimales, o los cuatro que se
+ *  guardaron. Recortada, cambiar sólo la fecha cambiaba también la tasa. */
+export const rateInput = (value: number) => value.toFixed(4).replace(/0{1,2}$/, "");
+
 /* Ajustes › Moneda (Gonzalo, 2026-09-26): «me preocupa que los gastos en
    dólares no estén incluidos en el resto de mis gastos». El tipo de cambio
    vivía en Perfiles, tres pantallas abajo, y sumar los dólares era otro
@@ -58,7 +62,7 @@ function MoneySettings({ document: doc, rate, onRate, currencies, currencyView, 
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => onRate({ base: "PEN", rates: { USD: rounded }, asOf: todayISO() }), 500);
   };
-  const edit = () => { setText(draft != null ? draft.toFixed(2) : ""); setAsOf(rate?.asOf ?? todayISO()); setError(undefined); setTyping(true); };
+  const edit = () => { setText(draft != null ? rateInput(draft) : ""); setAsOf(rate?.asOf ?? todayISO()); setError(undefined); setTyping(true); };
   /* Lo escrito manda sobre un − / + que todavía no se guardaba. */
   const save = (next: ManualFxRate | undefined) => { window.clearTimeout(timer.current); setDraft(next?.rates.USD); onRate(next); setTyping(false); };
   /* Los ejemplos salen de TUS dólares (Gonzalo, 2026-09-26): los últimos
