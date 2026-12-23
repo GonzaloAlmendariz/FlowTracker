@@ -302,7 +302,10 @@ function AbonoCard({ view, members, onOpen, onSetup }: { view: HouseCycle; membe
   const totalPut = view.members.reduce((sum, row) => sum + putOf(row), 0);
   const cuando = daysAway == null ? null : daysAway === 0 ? "Vence hoy" : daysAway > 0 ? `Vence en ${daysAway} ${daysAway === 1 ? "día" : "días"}` : "Vencido";
   // Con todo depositado, el día ya no vence: sólo se nombra.
-  const pendiente = view.members.some((row) => row.toDepositMinor > 0);
+  /* Un ciclo cerrado no reclama: quien puso menos de lo previsto no le debe a la
+     casa (Gonzalo, 2026-12-22). Queda lo que puso cada quien. */
+  const cerrado = view.range.endDate < view.today;
+  const pendiente = !cerrado && view.members.some((row) => row.toDepositMinor > 0);
   return (
     <button type="button" className="house-card house-abono" onClick={due ? onOpen : onSetup}>
       <span className="house-abono-head">
@@ -322,15 +325,15 @@ function AbonoCard({ view, members, onOpen, onSetup }: { view: HouseCycle; membe
             <span className="house-abono-name">{member?.name ?? "Integrante"}{totalPut > 0 && <small>{Math.round((put / totalPut) * 100)} %</small>}</span>
             <span className="house-abono-put"><b>{m(put)}</b>{row.shareMinor > 0 && <small>de {m(row.shareMinor)}</small>}</span>
             <span className="house-abono-bar">
-              <Bar thick label={`${member?.name ?? "Integrante"}: puso ${m(put)} de ${m(row.shareMinor)}; falta ${m(row.toDepositMinor)}`}
+              <Bar thick label={`${member?.name ?? "Integrante"}: puso ${m(put)} de ${m(row.shareMinor)}${cerrado ? "" : `; falta ${m(row.toDepositMinor)}`}`}
                 segments={[
                   { value: pct(row.depositedMinor, row.shareMinor), className: "is-person" },
                   { value: pct(row.advancedMinor - row.returnedMinor, row.shareMinor), className: "is-person-soft" }
-                ]} rest={row.toDepositMinor > 0} />
+                ]} rest={!cerrado && row.toDepositMinor > 0} />
             </span>
             <small className="house-abono-detail">{detail || "Sin aportes"}</small>
             {/* Sin presupuesto no hay parte que cumplir: decir «Completo» con S/ 0.00 sería falso. */}
-            {(row.shareMinor > 0 || row.toDepositMinor > 0) && <strong className={row.toDepositMinor === 0 ? "is-done" : undefined}>{row.toDepositMinor === 0 ? <><CheckIcon /> Completo</> : <>Falta {m(row.toDepositMinor)}</>}</strong>}
+            {(row.toDepositMinor > 0 ? !cerrado : row.shareMinor > 0) && <strong className={row.toDepositMinor === 0 ? "is-done" : undefined}>{row.toDepositMinor === 0 ? <><CheckIcon /> Completo</> : <>Falta {m(row.toDepositMinor)}</>}</strong>}
           </span>
         );
       })}
@@ -914,11 +917,11 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
                 segments={[
                   { value: pct(row.advancedMinor - row.returnedMinor, row.shareMinor), className: "is-person-soft" },
                   { value: pct(row.depositedMinor, row.shareMinor), className: "is-person" }
-                ]} rest={row.toDepositMinor > 0} />
+                ]} rest={view.range.endDate >= view.today && row.toDepositMinor > 0} />
               <span className="house-legend">
                 {row.advancedMinor > 0 && <span><i className="is-person-soft" />Gastos {m(row.advancedMinor)}</span>}
                 {row.depositedMinor > 0 && <span><i className="is-person" />Depósito {m(row.depositedMinor)}</span>}
-                {row.toDepositMinor > 0 && <span><i className="is-due" />Falta {m(row.toDepositMinor)}</span>}
+                {view.range.endDate >= view.today && row.toDepositMinor > 0 && <span><i className="is-due" />Falta {m(row.toDepositMinor)}</span>}
                 {row.toDepositMinor === 0 && row.shareMinor > 0 && <span><CheckIcon /> Completo</span>}
                 {row.overMinor > 0 && <span>Excedente {m(row.overMinor)}</span>}
               </span>
@@ -1143,7 +1146,7 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
       if (movement.from.kind === "account" && movement.from.id === common.id) outMinor += movement.amountMinor;
     }
   }
-  const expected = view.members.reduce((sum, row) => sum + Math.max(0, row.toDepositMinor), 0);
+  const expected = view.range.endDate < view.today ? 0 : view.members.reduce((sum, row) => sum + Math.max(0, row.toDepositMinor), 0);
   const scale = Math.max(inMinor + expected, outMinor, 1);
   // Lo último de la cuenta y de la caja, sin la pierna espejo de un adelanto.
   const recent = doc.movements

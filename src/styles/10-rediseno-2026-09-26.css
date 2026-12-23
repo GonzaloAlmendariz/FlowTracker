@@ -44,6 +44,7 @@
 .personal-stack i { display: block; height: 100%; border-radius: 3px; min-width: 3px; transition: width 260ms cubic-bezier(.2, .8, .2, 1); }
 .personal-stack i:first-child { border-radius: 99px 3px 3px 99px; }
 .personal-stack i:last-child { border-radius: 3px 99px 99px 3px; }
+.personal-stack i:only-child { border-radius: 99px; }
 .personal-stack.is-gauge { height: 14px; }
 .personal-available .house-actions { margin-top: var(--space-2); }
 .personal-chart { width: 100%; height: auto; overflow: visible; display: block; }

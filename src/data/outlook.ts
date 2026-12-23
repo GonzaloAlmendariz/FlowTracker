@@ -9,7 +9,7 @@
 import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import type { ExpenseMovement, Movement, ProfileDocument, RecurringRule } from "./model";
-import { cardCloseOf, confirmedRecurrenceDates, isLive, isUndatedRule, knownCashForecast, movementCurrency, type KnownCashEvent } from "./selectors";
+import { cardCloseOf, cardRuleEvents, confirmedRecurrenceDates, isLive, isUndatedRule, knownCashForecast, movementCurrency, type KnownCashEvent } from "./selectors";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 
 /** Hasta dónde se busca el sueldo y su ciclo: dos meses y algo cubren un sueldo
@@ -64,9 +64,12 @@ export interface PaydayOutlook {
   /** Tu gasto habitual del día a día (débito y efectivo, sin fijos), por día. */
   habitualPerDayMinor: Minor | null;
   habitualBasisDays: number;
+  /** Lo que entró de otro libro o de otra moneda: la capacidad de pago de los
+   *  meses que siguen (`paymentCapacity`) se lee con las mismas salidas. */
+  extraEvents: KnownCashEvent[];
 }
 
-const monthlyEquivalent = (rule: RecurringRule): number =>
+export const monthlyEquivalent = (rule: RecurringRule): number =>
   rule.cadence === "weekly" ? (rule.amountMinor * 52) / 12 : rule.cadence === "yearly" ? rule.amountMinor / 12 : rule.amountMinor;
 
 /** El sueldo es el ingreso fijo más grande que se repite (mensual o semanal) y
@@ -143,6 +146,24 @@ const stageOf = (
 const pointsOf = (forecast: ReturnType<typeof knownCashForecast>) =>
   forecast.points.map((point) => ({ date: point.date, balanceMinor: point.balanceMinor }));
 
+/** Hasta dónde se piden las salidas de otros libros: lo que se compra hoy puede
+ *  pagarse dentro de dos meses, y su sueldo cubre un mes más. */
+export const OUTLOOK_EVENT_DAYS = 130;
+
+/** Las salidas que no están en las cuentas de esta moneda: las de la casa, los
+ *  fijos que se cobran a una tarjeta y lo que se paga en dólares, convertido
+ *  con el tipo de cambio declarado. Sin tipo de cambio, los dólares no entran. */
+export const outlookEvents = (doc: ProfileDocument, today: string, houseEvents: readonly KnownCashEvent[], currency = "PEN"): KnownCashEvent[] => {
+  const rate = currency === "PEN" ? doc.preferences.manualFxRate?.rates.USD : undefined;
+  const inDollars = !rate ? [] : [...knownCashForecast(doc, today, OUTLOOK_EVENT_DAYS, "USD").events, ...cardRuleEvents(doc, today, OUTLOOK_EVENT_DAYS, "USD")]
+    .filter((event) => event.kind !== "income")
+    .map((event) => ({
+      ...event, id: `usd:${event.id}`, label: `${event.label} (US$)`, amountMinor: Math.round(event.amountMinor * rate),
+      original: { amountMinor: event.amountMinor, currency: "USD", rate }
+    }));
+  return [...houseEvents, ...cardRuleEvents(doc, today, OUTLOOK_EVENT_DAYS, currency), ...inDollars];
+};
+
 export const paydayOutlook = (
   doc: ProfileDocument,
   today: string,
@@ -151,7 +172,7 @@ export const paydayOutlook = (
   extraEvents: KnownCashEvent[] = []
 ): PaydayOutlook => {
   const habitual = habitualDailySpend(doc, today, currency);
-  const base = { currency, today, habitualPerDayMinor: habitual.perDayMinor, habitualBasisDays: habitual.basisDays };
+  const base = { currency, today, habitualPerDayMinor: habitual.perDayMinor, habitualBasisDays: habitual.basisDays, extraEvents };
   const horizonEnd = addDays(today, MAX_HORIZON_DAYS);
 
   /* Las fechas anteriores entran a la búsqueda para que cada cobro pasado se

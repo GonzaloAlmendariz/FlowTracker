@@ -30,66 +30,58 @@ const libro = (movements: ExpenseMovement[] = [], over: Partial<ProfileDocument>
 });
 const vista = (doc: ProfileDocument, today = TODAY) => personalCycleView(doc, paydayOutlook(doc, today, "PEN"));
 
+const sinSueldo = (movements: ExpenseMovement[], over: Partial<ProfileDocument> = {}) => libro(movements, { recurringRules: [], preferences: { ...emptyDoc().preferences, startDayOfMonth: 28 }, ...over });
+
 describe("lo disponible con tarjeta", () => {
-  it("una compra con tarjeta baja lo disponible el mismo día aunque venza después del sueldo", () => {
+  it("con sueldo, una compra que paga ese sueldo no baja lo disponible: baja su capacidad de pago", () => {
     const antes = vista(libro());
     const despues = vista(libro([conTarjeta(18_000, { date: TODAY })]));
     expect(antes.untilDate).toBe("2026-12-27");
-    expect(despues.laterCards).toMatchObject([{ date: "2027-01-15", amountMinor: 18_000 }]);
-    expect(antes.availableMinor - despues.availableMinor).toBe(18_000);
+    expect(despues.availableMinor).toBe(antes.availableMinor);
+    expect(antes.capacity!.stages[0].amountMinor - despues.capacity!.stages[0].amountMinor).toBe(18_000);
   });
 
-  it("con débito o con tarjeta queda lo mismo", () => {
-    expect(vista(libro([conTarjeta(18_000)])).availableMinor).toBe(vista(libro([compra(18_000)])).availableMinor);
+  it("lo que supera el sueldo que lo paga sí baja lo disponible, y sólo en el exceso", () => {
+    // 2,000 en la cuenta + 3,000 de sueldo; se compran 3,500: faltan 500 del dinero de hoy.
+    const view = vista(libro([conTarjeta(350_000)]));
+    expect(view).toMatchObject({ availableMinor: 150_000, reservedMinor: 50_000, shortfallMinor: 0 });
+    expect(vista(libro([conTarjeta(550_000)]))).toMatchObject({ availableMinor: 0, marginMinor: -50_000 });
   });
 
-  it("en cuotas sólo sale la próxima", () => {
-    const view = vista(libro([conTarjeta(60_000, { installments: { count: 6, startMonth: "2026-12" } })]));
-    expect(view.laterCardsMinor).toBe(10_000);
-    expect(view.availableMinor).toBe(190_000);
-  });
-
-  it("al cerrar el estado no se suma la cuota siguiente, y adelantar el pago tampoco cambia nada", () => {
-    const doc = libro([conTarjeta(60_000, { installments: { count: 6, startMonth: "2026-12" } })]);
-    expect(vista(doc, "2026-12-18").availableMinor).toBe(190_000);
-    expect(vista(doc, "2026-12-22").availableMinor).toBe(190_000);
-    const pagado = { ...doc, movements: [...doc.movements, { kind: "transfer", id: "pago", amountMinor: 10_000, date: "2026-12-22", from: { kind: "account", id: "acc" }, to: { kind: "card", id: "visa" }, createdAt: 0, updatedAt: 0 } as never] };
-    expect(vista(pagado, "2026-12-22").availableMinor).toBe(190_000);
-  });
-
-  it("dos compras sueltas en estados distintos se descuentan las dos", () => {
-    expect(vista(libro([conTarjeta(5_000), conTarjeta(7_000, { date: "2026-12-21" })]), "2026-12-22").availableMinor).toBe(188_000);
-  });
-
-  it("lo que vence antes del sueldo no se descuenta dos veces", () => {
-    // Comprado antes del cierre del 20 nov.; se paga el 15 dic.
-    const view = vista(libro([conTarjeta(18_000, { date: "2026-11-10" })]), "2026-12-01");
-    expect(view.laterCardsMinor).toBe(0);
-    expect(view.availableMinor).toBe(182_000);
-  });
-
-  it("si las compras superan el dinero de hoy no inventa un faltante: lo deja para el próximo sueldo", () => {
-    const view = vista(libro([conTarjeta(250_000)]));
-    expect(view).toMatchObject({ availableMinor: 0, shortfallMinor: 0, uncoveredCardsMinor: 50_000, marginMinor: -50_000 });
-  });
-
-  it("las líneas de la tarjeta suman lo disponible, también con lo que queda para el sueldo", () => {
-    for (const amount of [18_000, 250_000]) {
-      const view = vista(libro([conTarjeta(amount)]));
+  it("las líneas de la tarjeta suman lo disponible, con y sin exceso, con y sin sueldo", () => {
+    for (const make of [libro, sinSueldo]) for (const amount of [18_000, 250_000, 350_000, 550_000]) {
+      const view = vista(make([conTarjeta(amount)]));
       const suma = availableLines(view).reduce((total, line) => total + line.sign * line.amountMinor, 0);
       expect(suma + view.uncoveredCardsMinor).toBe(view.availableMinor);
     }
   });
 
-  it("los dólares de la tarjeta entran al tipo de cambio declarado", () => {
-    const doc = libro([conTarjeta(1_000, { cardCurrency: "USD" })], { creditCards: [card("visa", { closingDay: 20, dueDay: 15, currencies: ["PEN", "USD"] })] });
+  it("lo que vence antes del sueldo se descuenta una vez", () => {
+    // Comprado antes del cierre del 20 nov.; se paga el 15 dic.
+    expect(vista(libro([conTarjeta(18_000, { date: "2026-11-10" })]), "2026-12-01").availableMinor).toBe(182_000);
+  });
+
+  it("sin sueldo declarado no hay quién la pague después: baja el mismo día, y en cuotas sólo la próxima", () => {
+    expect(vista(sinSueldo([conTarjeta(18_000)]))).toMatchObject({ capacity: null, availableMinor: 182_000, laterCardsMinor: 18_000 });
+    const cuotas = sinSueldo([conTarjeta(60_000, { installments: { count: 6, startMonth: "2026-12" } })]);
+    expect(vista(cuotas, "2026-12-18").availableMinor).toBe(190_000);
+    expect(vista(cuotas, "2026-12-22").availableMinor).toBe(190_000);
+    expect(vista(sinSueldo([conTarjeta(250_000)]))).toMatchObject({ availableMinor: 0, shortfallMinor: 0, uncoveredCardsMinor: 50_000 });
+  });
+
+  it("sin sueldo, los dólares de la tarjeta entran al tipo de cambio declarado", () => {
+    const doc = sinSueldo([conTarjeta(1_000, { cardCurrency: "USD" })], { creditCards: [card("visa", { closingDay: 20, dueDay: 15, currencies: ["PEN", "USD"] })] });
     doc.preferences = { ...doc.preferences, manualFxRate: { base: "PEN", rates: { USD: 3.7 }, asOf: "2026-12-01" } } as never;
     expect(vista(doc).laterCardsMinor).toBe(3_700);
   });
 
-  it("comprar con tarjeta dentro de un grupo con monto no cambia lo que falta asignar", () => {
-    const plan = (doc: ProfileDocument) => cyclePlan(doc, "2026-12", vista(doc), "PEN", TODAY).freeMinor;
-    expect(plan(libro([conTarjeta(18_000)]))).toBe(plan(libro()));
+  it("por asignar es lo disponible menos lo que queda en cada grupo", () => {
+    // Lo comprado con tarjeta ya ocupó su parte del grupo y no sale del dinero de hoy.
+    const plan = (doc: ProfileDocument) => cyclePlan(doc, "2026-12", vista(doc), "PEN", TODAY);
+    for (const doc of [libro(), libro([conTarjeta(18_000)])]) {
+      const { freeMinor, availableMinor, groups } = plan(doc);
+      expect(freeMinor).toBe(availableMinor - groups.reduce((sum, group) => sum + Math.max(0, group.leftMinor), 0));
+    }
   });
 });
 
@@ -173,16 +165,18 @@ describe("después de este gasto", () => {
   const doc = libro([compra(16_500)], { categories: [category({ id: "delivery", name: "Delivery", groupId: "comida", budgetMinor: 20_000 }), category({ id: "libros", name: "Libros", groupId: "comida" })] });
   const context = { doc, view: vista(doc), limits: limitUses(doc, "PEN", TODAY), today: TODAY, cycleOf: (book: ProfileDocument) => vista(book) };
   const gasto = { amountMinor: 6_000, currency: "PEN", date: TODAY, categoryId: "delivery" };
-  it("con tarjeta descuenta hoy y dice cuándo se paga", () => {
+  it("con tarjeta descuenta del sueldo que la paga y dice cuándo", () => {
     const result = afterExpense(context, { ...gasto, source: { kind: "card", id: "visa" } });
     expect(result.limit).toMatchObject({ usedMinor: 16_500, limitMinor: 20_000, leftMinor: -2_500 });
-    expect(result.available).toMatchObject({ addMinor: 6_000, leftMinor: 177_500, dueOn: "2027-01-15" });
+    expect(result.available).toMatchObject({ addMinor: 0, leftMinor: 183_500, dueOn: "2027-01-15" });
+    expect(result.capacity).toMatchObject({ monthKey: "2027-01", addMinor: 6_000, leftMinor: context.view.capacity!.stages[0].marginMinor - 6_000, payOn: "2027-01-15" });
   });
   it("lo que promete es lo que queda al guardarlo", () => {
     for (const installments of [1, 3]) {
-      const promised = afterExpense(context, { ...gasto, source: { kind: "card", id: "visa" }, installments }).available!.leftMinor;
+      const promised = afterExpense(context, { ...gasto, source: { kind: "card", id: "visa" }, installments });
       const saved = libro([...doc.movements as ExpenseMovement[], conTarjeta(6_000, { date: TODAY, ...(installments > 1 ? { installments: { count: installments, startMonth: "2026-12" } } : {}) })]);
-      expect(vista(saved).marginMinor).toBe(promised);
+      expect(vista(saved).marginMinor).toBe(promised.available!.leftMinor);
+      expect(vista(saved).capacity!.stages[0].marginMinor).toBe(promised.capacity!.leftMinor);
     }
   });
   it("un gasto fijo que esperaba su fecha no se descuenta dos veces", () => {

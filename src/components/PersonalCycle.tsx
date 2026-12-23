@@ -6,8 +6,10 @@
  *   - «Disponible hasta …»: lo que se puede gastar sin que el saldo pase por
  *     debajo de cero antes del sueldo, y a dónde va lo que hay hoy;
  *   - el saldo proyectado, con cada caída marcada por su motivo.
- * «Simular un gasto» responde con números, sin juicio: cabe o excede, y cuánto
- * queda por día. Los atajos son sus propios gastos frecuentes. */
+ * Junto a ella va la capacidad de pago (`PaymentCapacity.tsx`): lo que se compra
+ * con tarjeta sale del sueldo que la paga, no del dinero de hoy.
+ * «Simular un gasto» responde con números, sin juicio. Los atajos son sus propios
+ * gastos frecuentes. */
 import { colorVar } from "../visual-kit/categoryVisual";
 import { RollingMoney } from "./RollingMoney";
 import { useCallback, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
@@ -16,9 +18,12 @@ import { formatMoney, montoSimulado, parseMoneyToMinor, simboloDeMoneda } from "
 import { dateLong, dayMonthLabel } from "../data/format";
 import { cycleDayDetail, type CuotaPart, type CycleMark, type CycleMarkKind, type PathRow, type PersonalCycleView } from "../data/personalCycle";
 import type { ProfileDocument } from "../data/model";
+import { capacityOnDate } from "../data/paymentCapacity";
 import { DetailSheet } from "./TaskPrimitives";
 import { cuotaOptions } from "../data/cuotas";
 import { LlevarACasaForm, type HouseholdDeclaration } from "./Domains";
+import { DateField } from "./DateField";
+import { PaymentCapacityPanel, stageName } from "./PaymentCapacity";
 import { Select } from "./Select";
 import { publishAviso } from "../account/session";
 
@@ -65,13 +70,15 @@ export const availableLines = (view: PersonalCycleView): { id: string; label: st
   const cards = out(["card"]) + view.laterCardsMinor;
   const house = out(["house"]);
   const fixed = out(["fixed"]);
-  const incomes = view.availableMinor - (view.openingMinor - cards - house - fixed) - view.uncoveredCardsMinor;
+  const reserved = view.laterCardsMinor > 0 ? 0 : view.reservedMinor;
+  const incomes = view.availableMinor - (view.openingMinor - cards - house - fixed - reserved) - view.uncoveredCardsMinor;
   return [
     { id: "cuentas", label: FIGURES.enCuentas.label, amountMinor: view.openingMinor, sign: 1 as const },
     { id: "ingresos", label: "Cubierto con ingresos por llegar", amountMinor: incomes, sign: 1 as const },
     { id: "card", label: "Compras con tarjeta por pagar", amountMinor: cards, sign: -1 as const },
     { id: "house", label: "Abono a la casa", amountMinor: house, sign: -1 as const },
-    { id: "fixed", label: "Gastos fijos por pagar", amountMinor: fixed, sign: -1 as const }
+    { id: "fixed", label: "Gastos fijos por pagar", amountMinor: fixed, sign: -1 as const },
+    { id: "reserved", label: "Reservado para pagos posteriores", amountMinor: reserved, sign: -1 as const }
   ].filter((line) => line.id === "cuentas" || line.amountMinor > 0);
 };
 
@@ -98,7 +105,6 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
         <span className="house-eyebrow">{faltan > 0 ? `Hasta el ${dayMonthLabel(view.untilDate)} te faltan` : `Disponible hasta el ${dayMonthLabel(view.untilDate)}`}</span>
         <div className={`personal-available-figure ${faltan > 0 ? "is-short" : ""}`.trim()}>
           <strong><RollingMoney text={m(faltan > 0 ? faltan : view.availableMinor)} /></strong>
-          {faltan === 0 && <span className="personal-per-day">{m(view.availablePerDayMinor)} por día</span>}
         </div>
         {/* Con lo que vence MÁS GRANDE que lo que hay, la barra salía entera
             de color de alarma y no decía lo único que importa: cuánto falta
@@ -133,6 +139,7 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
           {faltan === 0 && (view.path.length > 0 || view.laterCards.length > 0) && <button type="button" className="button-secondary" onClick={() => setShowingPath(true)} aria-haspopup="dialog">Ver pagos</button>}
         </div>
       </div>
+      {view.capacity && doc && <PaymentCapacityPanel capacity={view.capacity} doc={doc} />}
       {children}
 
       <CycleChart view={view} doc={doc} />
@@ -141,7 +148,7 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
         {path}
       </DetailSheet>
       <DetailSheet open={simulating} title="Simular un gasto" onClose={() => setSimulating(false)}>
-        <SimulateSpend view={view} groups={groups} cuotas={cuotas} />
+        <SimulateSpend view={view} doc={doc} groups={groups} cuotas={cuotas} />
       </DetailSheet>
       {house && (
         <DetailSheet open={declaring != null} title={declaring ? `Cuota de ${declaring.label}` : "Cuota"} onClose={() => setDeclaring(null)}>
@@ -228,7 +235,7 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut 
           <b className="money-path-amount">{m(Math.abs(end))}</b>
         </li>
       </ol>
-      <small className="money-path-hint">Incluye pagos con fecha y monto. No incluye el gasto diario.</small>
+      <small className="money-path-hint">Incluye los pagos con fecha y monto.</small>
     </div>
   );
 }
@@ -549,8 +556,9 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
   );
 }
 
-/** Un gasto que todavía no existe, contra lo disponible. No escribe nada. */
-function SimulateSpend({ view, groups, cuotas }: { view: PersonalCycleView; groups: SimulateGroup[]; cuotas?: CuotaContext }) {
+/** Un gasto que todavía no existe: con débito, contra lo disponible; con
+ *  tarjeta, contra lo que cubre el sueldo que la paga. No escribe nada. */
+function SimulateSpend({ view, doc, groups, cuotas }: { view: PersonalCycleView; doc?: ProfileDocument; groups: SimulateGroup[]; cuotas?: CuotaContext }) {
   const id = useId();
   const [raw, setRaw] = useState("");
   /* Además del disponible, el GRUPO (maqueta v2): «¿cabe en Disfrutar?». Sólo
@@ -560,8 +568,15 @@ function SimulateSpend({ view, groups, cuotas }: { view: PersonalCycleView; grou
   const group = planned.find((candidate) => candidate.id === groupId);
   const m = (minor: number) => formatMoney(minor, view.currency);
   const amount = montoSimulado(raw, view.currency);
-  const left = view.availableMinor - amount;
-  const perDay = useMemo(() => Math.floor(Math.max(0, left) / Math.max(1, view.daysLeft)), [left, view.daysLeft]);
+  const [source, setSource] = useState("debito");
+  const [date, setDate] = useState(view.today);
+  const cards = view.capacity && doc ? doc.creditCards.filter((card) => card.deletedAt == null && !card.archived) : [];
+  const paid = useMemo(() => (source === "debito" || !view.capacity || !doc ? undefined
+    : capacityOnDate(doc, view.capacity, date).flatMap((entry) => entry.cards.filter((card) => card.cardId === source).map((card) => ({ ...card, stage: entry.stage })))[0]),
+  [source, view.capacity, doc, date]);
+  const name = !paid || paid.stage.current ? "disponible" : `capacidad de pago de ${stageName(paid.stage)}`;
+  const total = paid ? paid.stage.amountMinor : view.availableMinor;
+  const left = total - amount;
   const fits = left >= 0;
   return (
     <section className="house-detail personal-simulate">
@@ -579,14 +594,19 @@ function SimulateSpend({ view, groups, cuotas }: { view: PersonalCycleView; grou
           <input id={id} autoFocus inputMode="decimal" value={raw} placeholder="0.00" onChange={(event) => setRaw(event.target.value)} />
         </span>
       </label>
-      <span className="personal-stack is-gauge" role="img" aria-label={`Gasto ${m(amount)} de ${m(view.availableMinor)} disponibles`}>
-        <i style={{ width: `${pct(amount, Math.max(view.availableMinor, amount))}%`, background: fits ? "var(--color-ink-primary)" : "var(--color-data-outflow)" }} />
+      {cards.length > 0 && (
+        <div className="personal-simulate-source">
+          <div className="field"><span>Pagado con</span><Select value={source} onChange={setSource} ariaLabel="Pagado con" options={[{ value: "debito", label: "Débito" }, ...cards.map((card) => ({ value: card.id, label: card.name }))]} /></div>
+          {source !== "debito" && <div className="field"><span>Fecha de compra</span><DateField value={date} onChange={(next) => setDate(next < view.today ? view.today : next)} ariaLabel="Fecha de compra" /></div>}
+        </div>
+      )}
+      <span className="personal-stack is-gauge" role="img" aria-label={`Gasto ${m(amount)}, ${name} ${m(total)}`}>
+        <i style={{ width: `${pct(amount, Math.max(total, amount))}%`, background: fits ? "var(--color-ink-primary)" : "var(--color-data-outflow)" }} />
         <i style={{ flex: 1, background: "var(--color-data-income)" }} />
       </span>
       <div className={`personal-answer ${amount === 0 ? "" : fits ? "is-ok" : "is-over"}`.trim()} aria-live="polite">
-        <strong>{amount === 0 ? "Escribe un monto" : fits ? "Cabe" : "Excede lo disponible"}</strong>
-        <span>{amount === 0 ? `Disponible ${m(view.availableMinor)} · ${m(view.availablePerDayMinor)} por día`
-          : fits ? `Quedan ${m(left)} · ${m(view.availablePerDayMinor)} → ${m(perDay)} por día` : `Faltan ${m(-left)}`}</span>
+        <strong>{amount === 0 ? `${name[0].toUpperCase()}${name.slice(1)}: ${m(total)}` : fits ? `Dentro de tu ${name}` : `Supera tu ${name} por ${m(-left)}`}</strong>
+        {(paid || (amount > 0 && fits)) && <span>{[amount > 0 && fits ? `Saldo después del gasto: ${m(left)}` : "", paid ? `Pago: ${dayMonthLabel(paid.dueOn)}` : ""].filter(Boolean).join(". ")}</span>}
       </div>
       {cuotas && cuotas.cards.length > 0 && amount > 0 && <CuotaCompare amountMinor={amount} context={cuotas} currency={view.currency} />}
       {planned.length > 0 && (
@@ -609,7 +629,7 @@ function SimulateSpend({ view, groups, cuotas }: { view: PersonalCycleView; grou
                   <i style={{ width: `${pct(group.spentMinor, scale)}%`, background: color }} />
                   {amount > 0 && <i className="is-this" style={{ width: `${pct(amount, scale)}%`, background: groupLeft >= 0 ? color : "var(--color-data-outflow)" }} />}
                 </span>
-                <strong>{amount === 0 ? `${group.name}: quedan ${m(group.amountMinor - group.spentMinor)}` : groupLeft >= 0 ? `Cabe en ${group.name}` : `Te pasas en ${group.name}`}</strong>
+                <strong>{amount === 0 ? `${group.name}: quedan ${m(group.amountMinor - group.spentMinor)}` : groupLeft >= 0 ? `Dentro del monto de ${group.name}` : `Supera el monto de ${group.name}`}</strong>
                 <span>{amount === 0 ? `de ${m(group.amountMinor)} asignados` : groupLeft >= 0 ? `Quedan ${m(groupLeft)} de ${m(group.amountMinor)}` : `Por ${m(-groupLeft)} de ${m(group.amountMinor)}`}</span>
               </div>
             );
