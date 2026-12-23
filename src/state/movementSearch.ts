@@ -112,7 +112,7 @@ export const movementMatcher = (
     const texto = normalizeSearch([
       tx.description, tx.note, names.get(tx.categoryId) ?? tx.categoryName, ...(tx.splits ?? []).map((part) => names.get(part.categoryId)),
       tx.householdLabel, tx.householdLabel || tx.type === "household" ? "para la casa" : undefined,
-      tx.paymentLabel, tx.paymentMethod === "credit" ? "credito tarjeta" : undefined, tx.mediumLabel, tx.owedBy, tx.paidBy ? people?.get(tx.paidBy) : undefined, tx.reimbursable ? "por cobrar" : undefined,
+      tx.type === "transfer" ? `transferencia ${tx.transferTo ?? ""}` : undefined, tx.paymentLabel, tx.paymentMethod === "credit" ? "credito tarjeta" : undefined, tx.mediumLabel, tx.owedBy, tx.paidBy ? people?.get(tx.paidBy) : undefined, tx.reimbursable ? "por cobrar" : undefined,
       tx.refund ? "reembolso devolucion" : undefined, (tx.installmentCount ?? 0) >= 2 ? "cuotas" : undefined,
       ...(tx.tags ?? []).map((tag) => `#${tag}`)
     ].filter(Boolean).join(" "));
@@ -151,6 +151,8 @@ export const movementTotals = (
   const spent = new Map<string, number>();
   const earned = new Map<string, number>();
   for (const tx of transactions) {
+    // Pasar dinero de una cuenta a otra no es gastarlo ni recibirlo.
+    if (tx.type === "transfer") continue;
     const minor = counts && tx.splits?.length
       ? tx.splits.filter((part) => counts(part.categoryId)).reduce((sum, part) => sum + part.amountMinor, 0)
       : toMinor(tx.amount, tx.currency);
@@ -166,7 +168,7 @@ export const amountsLabel = (amounts: MovementTotals["spent"]): string => amount
 /** Lo que movió un día: entradas menos salidas, en céntimos, o nada si ese día
  *  mezcla monedas. Lo que pusiste para la casa también salió. */
 export const dayNet = (transactions: readonly DisplayTx[], date: string): { count: number; currency: string; minor: number } | null => {
-  const day = transactions.filter((tx) => compareISO(tx.date, date) === 0);
+  const day = transactions.filter((tx) => tx.type !== "transfer" && compareISO(tx.date, date) === 0);
   if (!day.length || new Set(day.map((tx) => tx.currency)).size !== 1) return null;
   return { count: day.length, currency: day[0].currency, minor: day.reduce((sum, tx) => sum + (tx.type === "income" || tx.refund ? 1 : -1) * toMinor(tx.amount, tx.currency), 0) };
 };
@@ -219,7 +221,7 @@ export const movementShares = (
   const sums = new Map<string, number>();
   const add = (id: string, minor: number) => sums.set(id, (sums.get(id) ?? 0) + minor);
   for (const tx of transactions) {
-    if (tx.currency !== currency || (tx.type === "income") !== (kind === "income")) continue;
+    if (tx.type === "transfer" || tx.currency !== currency || (tx.type === "income") !== (kind === "income")) continue;
     const sign = tx.refund ? -1 : 1;
     if (!shared && (tx.type === "household" || tx.householdLabel)) add(HOUSE_SPEND_CATEGORY_ID, sign * toMinor(tx.amount, tx.currency));
     else if (tx.splits?.length) for (const part of tx.splits) { if (!counts || counts(part.categoryId)) add(part.categoryId, sign * part.amountMinor); }
