@@ -387,7 +387,7 @@ function EvolutionCard({ data, m, name, color: colorOf, emoji }: View) {
   const share = id === TOTAL || closedTotal <= 0 ? null : percentOf(closed.reduce((a, b) => a + b, 0), closedTotal);
   const peak = values.indexOf(Math.max(...closed, 0));
   const unit = byCycle ? "ciclo" : trendBasis === "week" ? "semana" : "día";
-  const when = peak < 0 ? "" : byCycle ? `en ${monthName(buckets[peak].key)}` : trendBasis === "week" ? `en la semana del ${dayMonthLabel(buckets[peak].startDate)}` : `el ${dayMonthLabel(buckets[peak].key)}`;
+  const when = peak < 0 ? "" : byCycle ? `en ${monthName(buckets[peak].key)}` : trendBasis === "week" ? `en la semana del ${dayMonthLabel(buckets[peak].startDate).replace(/\.$/, "")}` : `el ${dayMonthLabel(buckets[peak].key).replace(/\.$/, "")}`;
   const subject = id === TOTAL ? withFixed ? "Gasto total" : "Gasto variable" : name(id);
   const conclusion = closed.length === 0 || average === 0 ? `${subject}: sin gasto en los ciclos cerrados.`
     : `${subject}: promedio de ${m(average)} por ${unit}${share === null ? "" : `, el ${share}% del gasto`}. El mayor, ${m(values[peak])} ${when}.`;
@@ -518,7 +518,7 @@ const basisNote = (data: AnalysisSummary): string => {
 
 export function AnalysisSummaryView({ ctx, onEdit, onNotify }: { ctx: ReadingContext; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const data = useMemo(() => analysisSummary(ctx.doc, ctx.monthKey, ctx.cur, ctx.today), [ctx.doc, ctx.monthKey, ctx.cur, ctx.today]);
+  const data = useMemo(() => analysisSummary(ctx.doc, ctx.monthKey, ctx.cur, ctx.today, ctx.houseDues), [ctx.doc, ctx.monthKey, ctx.cur, ctx.today, ctx.houseDues]);
   const known = useMemo(() => new Set(ctx.book.categories.filter((category) => category.deletedAt == null).map((category) => category.id)), [ctx.book]);
   // Del libro guardado: lo que se abre para editar lleva su moneda original.
   const movements = useMemo(() => new Map(displayTransactions(ctx.book).map((transaction) => [transaction.id, transaction])), [ctx.book]);

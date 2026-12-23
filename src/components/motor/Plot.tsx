@@ -7,7 +7,7 @@
 import { useId, type ReactNode } from "react";
 import { useMotionReduced } from "../Motion";
 import { KIT_CHART_GEOMETRY } from "../../visual-kit/foundations";
-import { areaPath, barPath, everyTicks, fittingTicks, linePath, linear, segments, type Curve, type Domain, type Point } from "./escala";
+import { areaPath, barPath, everyTicks, withoutOverlap, fittingTicks, linePath, linear, segments, type Curve, type Domain, type Point } from "./escala";
 import { useGeometry } from "./useGeometry";
 import { useScrub } from "./useScrub";
 import { useWidth } from "./useWidth";
@@ -82,8 +82,11 @@ export function Plot({ label, labels, series, domain, ticks, formatY, formatX = 
     Math.max(0, Math.min(count - 1, Math.round(shape.window[0] + ((px - left) / (right - left)) * (shape.window[1] - shape.window[0])))));
 
   const text = labels.map((item) => formatX(item));
-  const shown = xTicks === "fit" ? fittingTicks(text.map(labelWidth), (right - left) / Math.max(target.window[1] - target.window[0], 0.01))
+  const every = xTicks === "fit" ? fittingTicks(text.map(labelWidth), (right - left) / Math.max(target.window[1] - target.window[0], 0.01))
     : xTicks === "slanted" ? everyTicks(count, 1) : everyTicks(count, xTicks.every);
+  /* El rótulo del borde se corre hacia adentro para no salirse, y ahí podía
+     quedar encima de su vecino: se calla el vecino. */
+  const shown = xTicks === "slanted" ? every : withoutOverlap(every, text.map(labelWidth), x, width);
 
   const colorOf = (serie: PlotSerie, index: number) => typeof serie.color === "function" ? serie.color(index) : serie.color;
   const rowsAt = (index: number): PlotTipRow[] => series.flatMap((serie) => {

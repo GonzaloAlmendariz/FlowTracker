@@ -154,4 +154,8 @@ export const transfer = (o: Partial<TransferMovement> & { amountMinor: number; f
   deletedAt: o.deletedAt
 });
 
+/** Un movimiento sin efecto en gastos ni ingresos, cada diez días: esos meses se registraron enteros. */
+export const registrado = (accountId: string, ...months: string[]): TransferMovement[] => months.flatMap((month) =>
+  ["01", "11", "21"].map((day) => transfer({ amountMinor: 1, date: `${month}-${day}`, from: ref("account", accountId), to: ref("account", accountId) })));
+
 export const ref = (kind: LedgerRef["kind"], id: string): LedgerRef => ({ kind, id });

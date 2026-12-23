@@ -2,7 +2,7 @@ import type { ProfileDocument } from "../model";
 import { describe, expect, it } from "vitest";
 import { cashTrajectory, cardDebtTrend, categoryConcentration, expenseCoverageTrend, expensesByHour, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeFixedVariable, repeatedExpenses, weeklyCategorySpend, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals, weeklyCashFlowProfile } from "../selectors";
 import { financialMonthKeyOf, financialMonthRange } from "../dates";
-import { account, allocation, card, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
+import { account, allocation, card, emptyDoc, expense, goal, income, ref, registrado, transfer } from "./helpers";
 
 describe("time-series & pace selectors", () => {
   const doc = emptyDoc({
@@ -56,6 +56,7 @@ describe("time-series & pace selectors", () => {
         { ...account("cts", "PEN", 500_000), liquidity: "cts" }
       ],
       movements: [
+        ...registrado("cash", "2026-04", "2026-05", "2026-06"),
         expense({ amountMinor: 10_000, date: "2026-04-05", accountId: "cash" }),
         expense({ amountMinor: 20_000, date: "2026-05-05", accountId: "cash" }),
         expense({ amountMinor: 30_000, date: "2026-06-05", accountId: "cash" })
@@ -212,6 +213,7 @@ describe("time-series & pace selectors", () => {
     const deviationDoc = emptyDoc({
       accounts: [account("cash", "PEN", 500_000)],
       movements: [
+        ...registrado("cash", "2026-04", "2026-06"),
         expense({ amountMinor: 10_000, date: "2026-04-05", accountId: "cash" }),
         expense({ amountMinor: 30_000, date: "2026-06-05", accountId: "cash" }),
         expense({ amountMinor: 99_000, date: "2026-07-05", accountId: "cash" })
@@ -247,6 +249,7 @@ describe("time-series & pace selectors", () => {
     const burdenDoc = emptyDoc({
       accounts: [account("cash", "PEN", 500_000)],
       movements: [
+        ...registrado("cash", "2026-05", "2026-06"),
         income({ amountMinor: 100_000, date: "2026-05-01", accountId: "cash", sourceId: "salary" }),
         expense({ amountMinor: 25_000, date: "2026-05-02", accountId: "cash", behavior: "fixed" }),
         expense({ amountMinor: 10_000, date: "2026-06-02", accountId: "cash", behavior: "fixed" }),
@@ -263,6 +266,7 @@ describe("time-series & pace selectors", () => {
 
   it("reports completed monthly margin without calling it savings", () => {
     const marginDoc = emptyDoc({ accounts: [account("cash", "PEN", 0)], movements: [
+        ...registrado("cash", "2026-05"),
       income({ amountMinor: 100_000, date: "2026-05-01", accountId: "cash", sourceId: "salary" }),
       expense({ amountMinor: 35_000, date: "2026-05-02", accountId: "cash" }),
       income({ amountMinor: 80_000, date: "2026-07-01", accountId: "cash", sourceId: "salary" })
@@ -291,6 +295,7 @@ describe("time-series & pace selectors", () => {
       preferences: { motion: true, compact: false, startDayOfMonth: 25, updatedAt: 1 },
       accounts: [account("cash", "PEN", 0)],
       movements: [
+        ...registrado("cash", "2026-05", "2026-06"),
         income({ amountMinor: 75_000, date: "2026-05-25", accountId: "cash", sourceId: "salary" }),
         income({ amountMinor: 25_000, date: "2026-06-03", accountId: "cash", sourceId: "rent" })
       ]
@@ -306,6 +311,7 @@ describe("time-series & pace selectors", () => {
       preferences: { motion: true, compact: false, startDayOfMonth: 25, updatedAt: 1 },
       accounts: [account("cash", "PEN", 0)],
       movements: [
+        ...registrado("cash", "2026-05", "2026-06"),
         expense({ id: "monday", amountMinor: 20_000, date: "2026-05-25", accountId: "cash" }),
         expense({ id: "next-week", amountMinor: 30_000, date: "2026-06-01", accountId: "cash" })
       ]
@@ -318,6 +324,7 @@ describe("time-series & pace selectors", () => {
 
   it("averages weekly cash flow across completed observed cycles", () => {
     const weeklyDoc = emptyDoc({ accounts: [account("cash", "PEN", 0)], movements: [
+        ...registrado("cash", "2026-05", "2026-06"),
       income({ amountMinor: 100_000, date: "2026-05-01", accountId: "cash", sourceId: "salary" }),
       expense({ amountMinor: 20_000, date: "2026-05-02", accountId: "cash" }),
       income({ amountMinor: 80_000, date: "2026-06-01", accountId: "cash", sourceId: "salary" }),

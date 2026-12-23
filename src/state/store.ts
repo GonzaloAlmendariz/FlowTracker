@@ -423,7 +423,7 @@ export class FlowStore {
 
   /** Tu parte de la casa en los próximos ciclos de la casa, con lo que sea
    *  cuota (la lavadora) aparte. Sólo lectura: lo usa Plan › Próximos. */
-  householdShareByCycle(fromDate: string, count: number, currency = "PEN"): { cycle: string; shareMinor: Minor; cuotasMinor: Minor }[] {
+  householdShareByCycle(fromDate: string, count: number, currency = "PEN"): { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor }[] {
     const registry = this.snapshot.registry;
     const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
     if (active?.kind !== "personal") return [];
@@ -432,12 +432,13 @@ export class FlowStore {
     if (!shared || !sharedDoc) return [];
     const members = shared.linkedProfileIds ?? [];
     const startDay = sharedDoc.preferences.startDayOfMonth ?? 1;
-    const out: { cycle: string; shareMinor: Minor; cuotasMinor: Minor }[] = [];
+    const out: { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor }[] = [];
     let cycle = financialMonthKeyOf(fromDate, startDay);
     for (let step = 0; step < count; step += 1) {
       const view = houseCycle(sharedDoc, cycle, members, fromDate, currency);
       const mine = view.members.find((member) => member.profileId === active.id);
-      out.push({ cycle, shareMinor: mine?.shareMinor ?? 0, cuotasMinor: memberCuotasMinor(view, active.id, members) });
+      out.push({ cycle, shareMinor: mine?.shareMinor ?? 0, cuotasMinor: memberCuotasMinor(view, active.id, members),
+        ...(mine ? { expectedMinor: Math.max(0, mine.advancedMinor - mine.returnedMinor + mine.depositedMinor + mine.pendingMinor) } : {}) });
       cycle = financialMonthKeyOf(addDays(view.range.endDate, 1), startDay);
     }
     return out;

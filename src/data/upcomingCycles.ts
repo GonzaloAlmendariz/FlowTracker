@@ -11,7 +11,7 @@ import { formatMoney, type Minor } from "./money";
 import { fixedCharges } from "./paymentCapacity";
 import type { ProfileDocument, RecurringRule } from "./model";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { cardAllocation, cardCharges, cardDueForClose, convertMinor, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, overdueInstallments, recurringRuleCurrency, skippedBy } from "./selectors";
+import { cardAllocation, cardCharges, cardDueForClose, convertMinor, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, movementCurrency, overdueInstallments, partialPayments, recurringRuleCurrency, recurrenceMatches, skippedBy } from "./selectors";
 
 export interface UpcomingFixedItem {
   id: string;
@@ -27,8 +27,14 @@ export interface UpcomingFixedItem {
 
 export interface UpcomingCycleRow {
   cycle: string;
+  /** El sueldo del ciclo: lo que llegó y, si aún no llega, lo previsto. */
   salaryMinor: Minor;
-  /** Tu parte de la casa, con sus cuotas dentro. */
+  /** El día en que llegó, si ya se registró. */
+  salaryOn?: string;
+  /** Sólo en el ciclo en curso: lo demás que ya entró (una gratificación). */
+  otherIncomeMinor?: Minor;
+  /** Tu parte de la casa, con sus cuotas dentro. En el ciclo en curso, lo que ya
+   *  pusiste y lo que aún falta. */
   houseMinor: Minor;
   cuotasMinor: Minor;
   fixedMinor: Minor;
@@ -42,22 +48,52 @@ export interface UpcomingCycleRow {
   groupsMinor?: Minor;
 }
 
-/** Cuántas veces cae una regla en un ciclo. Omitida a mano, no cuenta.
- *
- *  Una regla anotada a mitad de este ciclo ya se venía pagando desde antes: su
- *  «Desde» es el día en que se escribió, no el del primer pago. Por eso, si ya
- *  empezó, este ciclo se cuenta entero. */
-export const ruleTimesInCycle = (rule: RecurringRule, range: Pick<FinancialMonthRange, "startDate" | "endDate">, today: string): number => {
-  if (compareISO(rule.startDate, range.endDate) > 0) return 0;
-  if (rule.endDate != null && compareISO(rule.endDate, range.startDate) < 0) return 0;
-  if (isUndatedRule(rule)) return 1;
+/** Los ingresos que cuentan en un ciclo. */
+export const incomeOfRow = (row: Pick<UpcomingCycleRow, "salaryMinor" | "otherIncomeMinor">): Minor => row.salaryMinor + (row.otherIncomeMinor ?? 0);
+
+type CycleRange = Pick<FinancialMonthRange, "startDate" | "endDate">;
+
+/* Una regla anotada a mitad de este ciclo ya se venía pagando desde antes: su
+   «Desde» es el día en que se escribió, no el del primer pago. Por eso, si ya
+   empezó, este ciclo se cuenta entero. */
+const ruleDatesInCycle = (rule: RecurringRule, range: CycleRange, today: string): string[] => {
+  if (compareISO(rule.startDate, range.endDate) > 0) return [];
+  if (rule.endDate != null && compareISO(rule.endDate, range.startDate) < 0) return [];
   let startDate = rule.startDate;
   if (compareISO(startDate, range.startDate) > 0 && compareISO(startDate, today) <= 0) {
     if (rule.cadence === "monthly") startDate = range.startDate;
     else if (rule.cadence === "weekly") startDate = addDays(startDate, -7 * Math.floor(daysBetween(range.startDate, startDate) / 7));
   }
+  return recurringOccurrenceDates({ ...rule, startDate }, range.endDate).filter((date) => isWithinRange(date, range));
+};
+
+interface RuleInCycle { times: number; amountMinor: Minor; movementIds: string[]; paidOn?: string }
+
+/** Cuántas veces cae una regla en un ciclo y cuánto suma. Lo registrado cuenta
+ *  con su monto real; lo que falta, con el previsto. Una fecha omitida a mano no
+ *  cuenta, salvo que después se haya registrado su pago. */
+export const ruleInCycle = (doc: ProfileDocument, rule: RecurringRule, range: CycleRange, today: string): RuleInCycle => {
+  if (isUndatedRule(rule)) {
+    const live = compareISO(rule.startDate, range.endDate) <= 0 && (rule.endDate == null || compareISO(rule.endDate, range.startDate) >= 0);
+    return { times: live ? 1 : 0, amountMinor: live ? rule.amountMinor : 0, movementIds: [] };
+  }
+  const dates = ruleDatesInCycle(rule, range, today);
+  const matches = recurrenceMatches(doc, rule, dates);
   const omitted = skippedBy(rule);
-  return recurringOccurrenceDates({ ...rule, startDate }, range.endDate).filter((date) => isWithinRange(date, range) && !omitted(date)).length;
+  const parts = partialPayments(doc, rule);
+  const out: RuleInCycle = { times: 0, amountMinor: 0, movementIds: [] };
+  for (const date of dates) {
+    const match = matches.get(date);
+    const paid = match && "movementId" in match ? doc.movements.find((movement) => movement.id === match.movementId) : undefined;
+    if (!paid && omitted(date)) continue;
+    out.times += 1;
+    const part = parts.get(date);
+    // Pagada en partes y con lo que faltaba omitido, vale lo que se pagó.
+    out.amountMinor += part ? (omitted(date) ? part.paidMinor : Math.max(rule.amountMinor, part.paidMinor)) : paid?.amountMinor ?? rule.amountMinor;
+    out.movementIds.push(...(part?.movementIds ?? (paid ? [paid.id] : [])));
+    if (paid) out.paidOn = paid.date;
+  }
+  return out;
 };
 
 interface CardInstallment { id: string; label: string; dueOn: string; amountMinor: Minor; currency: string; index: number; count: number }
@@ -93,8 +129,9 @@ export interface UpcomingCyclesInput {
   count?: number;
   currency?: string;
   today: string;
-  /** Tu parte de la casa por ciclo; sin casa, vacío. */
-  shares?: readonly { cycle: string; shareMinor: Minor; cuotasMinor: Minor }[];
+  /** Tu parte de la casa por ciclo; sin casa, vacío. `expectedMinor` es lo que ya
+   *  pusiste en ese ciclo más lo que falta depositar. */
+  shares?: readonly { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor }[];
   /** Los grupos del plan, para no contar dos veces un fijo que vive en uno. */
   groups?: readonly PlanGroup[];
 }
@@ -104,7 +141,7 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
   if (salaryRules.length === 0) return [];
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const first = financialMonthKeyOf(from, startDay);
-  const cycles = shares.length > 0
+  const cycles: NonNullable<UpcomingCyclesInput["shares"]> = shares.length > 0
     ? shares
     : Array.from({ length: count }, (_, index) => ({ cycle: addMonths(`${first}-01`, index).slice(0, 7), shareMinor: 0, cuotasMinor: 0 }));
   const expenses = doc.recurringRules.filter((rule) => isLive(rule) && rule.type === "expense" && rule.amountMinor > 0);
@@ -124,13 +161,20 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
     return { amountMinor: converted ?? 0, ...(notes.length ? { note: notes.join(", ") } : {}), ...(converted == null ? { unconverted: true as const } : {}) };
   };
 
+  const salaryOfNeighbours = (range: FinancialMonthRange) => [addDays(range.startDate, -1), addDays(range.endDate, 1)]
+    .map((date) => financialMonthRange(financialMonthKeyOf(date, startDay), startDay))
+    .flatMap((cycle) => salaryRules.flatMap((rule) => ruleInCycle(doc, rule, cycle, today).movementIds));
+  const receivedIncome = (range: FinancialMonthRange, except: ReadonlySet<string>): Minor => doc.movements.reduce((total, movement) =>
+    movement.kind !== "income" || !isLive(movement) || except.has(movement.id) || !isWithinRange(movement.date, range) || compareISO(movement.date, today) > 0 ? total
+      : total + (convertMinor(movement.amountMinor, movementCurrency(doc, movement) ?? currency, currency, doc.preferences) ?? 0), 0);
+
   return cycles.map((entry) => {
     const range = financialMonthRange(entry.cycle, startDay);
     const fixedItems: UpcomingFixedItem[] = [];
     for (const rule of expenses) {
-      const times = ruleTimesInCycle(rule, range, today);
+      const { times, amountMinor } = ruleInCycle(doc, rule, range, today);
       if (times === 0) continue;
-      fixedItems.push({ id: rule.id, label: rule.label, categoryId: rule.categoryId, ...stated(rule.amountMinor * times, recurringRuleCurrency(doc, rule) ?? currency, times) });
+      fixedItems.push({ id: rule.id, label: rule.label, categoryId: rule.categoryId, ...stated(amountMinor, recurringRuleCurrency(doc, rule) ?? currency, times) });
     }
     for (const loan of (doc.loans ?? []).filter(isLive)) {
       // Lo vencido se paga en el ciclo en curso.
@@ -142,11 +186,18 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
       .map((item): UpcomingFixedItem => ({ id: item.id, label: item.label, ...stated(item.amountMinor, item.currency, 1, `cuota ${item.index} de ${item.count}`) }));
     /* El sueldo del ciclo: el que manda entre los que de verdad caen en él. Al
        cambiar de trabajo, cada mes lleva el suyo. */
-    let salaryMinor = 0;
+    let salary: RuleInCycle | undefined;
     for (const rule of salaryRules) {
-      const times = ruleTimesInCycle(rule, range, today);
-      if (times > 0) { salaryMinor = rule.amountMinor * times; break; }
+      const inCycle = ruleInCycle(doc, rule, range, today);
+      if (inCycle.times > 0) { salary = inCycle; break; }
     }
+    /* En el ciclo en curso cuenta también lo que ya entró. Sin esto, un ciclo con
+       el sueldo omitido y una gratificación registrada salía como si no hubiera
+       entrado nada (Gonzalo, 2026-12-23). El sueldo que llegó antes o después
+       es del ciclo de su fecha: ahí se suma. */
+    const current = isWithinRange(today, range);
+    const otherIncomeMinor = current ? receivedIncome(range, new Set([...(salary?.movementIds ?? []), ...salaryOfNeighbours(range)])) : 0;
+    const houseMinor = current ? entry.expectedMinor ?? entry.shareMinor : entry.shareMinor;
     /* El alquiler ya está en los fijos: lo que «Vivienda» pide de más es su
        monto menos el alquiler. Sumarlo entero lo contaba dos veces. */
     const fixedByGroup = new Map<string, Minor>();
@@ -156,9 +207,11 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
     }
     return {
       cycle: entry.cycle,
-      salaryMinor,
-      houseMinor: entry.shareMinor,
-      cuotasMinor: Math.min(entry.cuotasMinor, entry.shareMinor),
+      salaryMinor: salary?.amountMinor ?? 0,
+      ...(salary?.times === 1 && salary.paidOn ? { salaryOn: salary.paidOn } : {}),
+      ...(otherIncomeMinor > 0 ? { otherIncomeMinor } : {}),
+      houseMinor,
+      cuotasMinor: Math.min(entry.cuotasMinor, houseMinor),
       fixedMinor: fixedItems.reduce((total, item) => total + item.amountMinor, 0),
       fixedItems,
       cardMinor: cardItems.reduce((total, item) => total + item.amountMinor, 0),

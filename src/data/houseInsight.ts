@@ -1,10 +1,11 @@
 /* Lo que un libro compartido necesita leer y uno personal no: cuánto de la cuenta
  * común está libre antes del próximo depósito y en qué gasta la casa. */
-import { isComplete, recordDates, spendEntries } from "./analytics";
+import { spendEntries } from "./analytics";
 import { addDays, compareISO, financialMonthKeyOf, financialMonthRange } from "./dates";
 import type { HouseCycle, HouseUpcoming } from "./houseCycle";
 import type { ProfileDocument } from "./model";
 import type { Minor } from "./money";
+import { isCompleteCycle } from "./selectors";
 
 export interface HouseAvailable {
   balanceMinor: Minor;
@@ -70,8 +71,7 @@ export const houseCategories = (doc: ProfileDocument, view: Pick<HouseCycle, "ra
 
   const previousKey = financialMonthKeyOf(addDays(view.range.startDate, -1), startDay);
   const previous = financialMonthRange(previousKey, startDay);
-  const freshStart = doc.preferences.householdFreshStartOn;
-  const comparable = (!freshStart || compareISO(freshStart, previous.startDate) <= 0) && isComplete(recordDates(doc, view.today), previous);
+  const comparable = isCompleteCycle(doc, previousKey);
   const sameDay = addDays(previous.startDate, view.day - 1);
   const closed = compareISO(view.today, view.range.endDate) >= 0;
   const before = comparable ? totals(previous.startDate, closed || compareISO(sameDay, previous.endDate) > 0 ? previous.endDate : sameDay) : undefined;

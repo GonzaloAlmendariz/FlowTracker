@@ -26,6 +26,7 @@ import {
 import { SCHEMA_VERSION, type Loan, type Movement, type ProfileDocument } from "../model";
 import { T0 } from "./helpers";
 import { categoryReading, debtReading } from "../readings";
+import { depositsAsIncome } from "../houseSpending";
 
 // ---- deterministic scenario generator ------------------------------------------
 
@@ -407,6 +408,18 @@ describe("accounting invariants over 200 generated scenarios", () => {
           expect(actual[currency] ?? 0).toBe(minor);
         }
       }
+    }
+  });
+
+  it("I16 · leer los aportes a la casa como ingreso suma lo depositado y no mueve ningún saldo", () => {
+    for (const { doc } of SCENARIOS) {
+      const cuenta = doc.accounts[0]!;
+      const deposito = { id: "dep", kind: "transfer", amountMinor: 73_000, date: "2026-05-10", from: { kind: "account", id: "x", profileId: "otro" }, to: { kind: "account", id: cuenta.id }, createdAt: T0, updatedAt: T0 } as Movement;
+      const casa = { ...doc, movements: [...doc.movements, deposito] };
+      const leido = depositsAsIncome(casa);
+      const ingreso = (book: ProfileDocument) => totals(book, "2026-05").incomeMinor[cuenta.currency] ?? 0;
+      expect(ingreso(leido) - ingreso(casa)).toBe(73_000);
+      for (const account of doc.accounts) expect(accountBalance(leido, account.id)).toBe(accountBalance(casa, account.id));
     }
   });
 });

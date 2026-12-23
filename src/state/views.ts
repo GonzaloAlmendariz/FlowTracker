@@ -423,7 +423,10 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       overdueOn: lates.map((entry) => entry.dueOn).sort()[0],
       overdueStatements: Math.max(0, ...lates.map((entry) => entry.statements)),
       openingInstallments: c.openingInstallments ?? [],
-      dueDate: nextDueDate(doc, c.id, today),
+      /* Sin nada que pagar en el estado cerrado, el próximo pago es el del que
+         está abierto: «1 ene.» con S/ 0 por pagar anunciaba un pago que no hay. */
+      dueDate: cardCurrencies(c).some((lane) => currentStatementBalance(doc, c.id, today, lane) > 0) || !cardCurrencies(c).some((lane) => nextStatementAccruing(doc, c.id, today, lane) > 0)
+        ? nextDueDate(doc, c.id, today) : cardDueForClose(c, cardCloseOf(c, today)),
       debtTrend: primary?.debtTrend ?? [],
       debtLabel: currencyLanes.map((lane) => lane.debtLabel).join(" · "),
       currentLabel: currencyLanes.map((lane) => lane.currentLabel).join(" · "),

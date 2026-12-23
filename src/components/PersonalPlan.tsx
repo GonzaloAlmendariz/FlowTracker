@@ -8,13 +8,13 @@
  * «Próximos» muestra el sueldo de los ciclos que vienen contra lo que ya tiene
  * dueño: la parte de la casa (con las cuotas de la lavadora) y los fijos. */
 import { useMemo, useState } from "react";
-import { dayMonthMaybeYear } from "../data/format";
+import { dayMonthLabel, dayMonthMaybeYear } from "../data/format";
 import type { ProfileDocument, RecurringRule } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { financialMonthRange, todayISO } from "../data/dates";
 import { cyclePlan, groupAmount, UNGROUPED_ID, type CyclePlan, type CyclePlanGroup } from "../data/groupPlan";
 import { recurringRuleCurrency, rulesByState, type RuleState } from "../data/selectors";
-import type { UpcomingCycleRow } from "../data/upcomingCycles";
+import { incomeOfRow, type UpcomingCycleRow } from "../data/upcomingCycles";
 import { categoryColor } from "../visual-kit/categoryVisual";
 import type { PersonalCycleView } from "../data/personalCycle";
 import { store } from "../state/useStore";
@@ -356,11 +356,13 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   );
   const selected = rows.find((row) => row.cycle === open);
   /* Todas las filas con la misma vara: el sueldo más alto, o lo comprometido si lo pasa. */
-  const full = Math.max(1, ...rows.map((row) => Math.max(row.salaryMinor, committedOf(row))));
-  const free = (row: UpcomingCycleRow) => row.salaryMinor - committedOf(row);
-  const lowest = Math.min(...rows.map(free));
+  const full = Math.max(1, ...rows.map((row) => Math.max(incomeOfRow(row), committedOf(row))));
+  const free = (row: UpcomingCycleRow) => incomeOfRow(row) - committedOf(row);
+  /* El mes en curso sin ningún ingreso registrado no es el más bajo: le falta el dato. */
+  const compared = rows.length > 1 && incomeOfRow(rows[0]) === 0 ? rows.slice(1) : rows;
+  const lowest = Math.min(...compared.map(free));
   /* Con todos los meses iguales no hay un saldo más bajo que señalar. */
-  const uneven = rows.some((row) => free(row) !== lowest);
+  const uneven = compared.some((row) => free(row) !== lowest);
   /* Sin casa compartida la columna «Casa» era una fila de ceros: no se muestra. */
   const hasHouse = rows.some((row) => row.houseMinor > 0);
   const hasCards = rows.some((row) => (row.cardMinor ?? 0) > 0);
@@ -382,7 +384,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
         <div className="house-section-head"><h2>Saldo de tu sueldo</h2></div>
         <div className={`plan-reparto-headline ${lowest < 0 ? "is-over" : ""}`.trim()}>
           <strong><Cifra texto={m(Math.abs(lowest))} /></strong>
-          <span>{`${lowest < 0 ? "negativo " : ""}${uneven ? `en ${long(rows.find((row) => free(row) === lowest)!).toLowerCase()}, el más bajo de ${rows.length} meses` : "en cada mes"}`}</span>
+          <span>{`${lowest < 0 ? "negativo " : ""}${uneven ? `en ${long(compared.find((row) => free(row) === lowest)!).toLowerCase()}, el más bajo de ${compared.length} meses` : "en cada mes"}`}</span>
         </div>
         <ul className="salary-months">
           {rows.map((row) => {
@@ -395,7 +397,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
                   <b>{long(row)}</b>
                   <strong className={`${uneven && q === lowest ? "is-low" : ""} ${q < 0 ? "is-neg" : ""}`.trim() || undefined}>{m(q)}</strong>
                   <span className="salary-bar" aria-hidden="true">
-                    <span style={{ inlineSize: `${pct(Math.max(row.salaryMinor, committedOf(row)), full)}%` }}>
+                    <span style={{ inlineSize: `${pct(Math.max(incomeOfRow(row), committedOf(row)), full)}%` }}>
                       {parts.map((segment) => <i key={segment.label} style={{ flexGrow: segment.value, background: segment.color }} />)}
                       {/* Lo que pasa del sueldo, rayado sobre el final de la barra. */}
                       {q < 0 && <u style={{ inlineSize: `${pct(-q, committedOf(row))}%` }} />}
@@ -403,7 +405,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
                   </span>
                   <span className="salary-parts" aria-hidden="true">
                     {parts.filter((segment) => segment.label !== "Saldo").map((segment) => <small key={segment.label}>{segment.label} {whole(segment.value)}</small>)}
-                    {row.salaryMinor > 0 && <small>Sueldo {whole(row.salaryMinor)}</small>}
+                    {incomeOfRow(row) > 0 && <small>{row.otherIncomeMinor ? "Ingresos" : "Sueldo"} {whole(incomeOfRow(row))}</small>}
                   </span>
                 </button>
               </li>
@@ -428,7 +430,8 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
             <section className="house-detail">
               <span className="house-chip">{`${range.startDate.slice(8)}/${range.startDate.slice(5, 7)} – ${range.endDate.slice(8)}/${range.endDate.slice(5, 7)}`}</span>
               <ul className="house-card house-list plan-month-lines">
-                <li><span>💼 Sueldo</span><strong className="is-in">+{m(selected.salaryMinor)}</strong></li>
+                {(selected.salaryMinor > 0 || !selected.otherIncomeMinor) && <li><span>💼 Sueldo{selected.salaryOn ? ` (recibido el ${dayMonthLabel(selected.salaryOn).replace(/\.$/, "")})` : ""}</span><strong className="is-in">+{m(selected.salaryMinor)}</strong></li>}
+                {selected.otherIncomeMinor != null && <li><span>💵 Otros ingresos recibidos</span><strong className="is-in">+{m(selected.otherIncomeMinor)}</strong></li>}
                 {hasHouse && <li><span>🏡 Tu parte de la casa</span><strong>−{m(selected.houseMinor - selected.cuotasMinor)}</strong></li>}
                 {selected.cuotasMinor > 0 && <li><span>🏡 Tus cuotas de la casa</span><strong>−{m(selected.cuotasMinor)}</strong></li>}
                 {(selected.fixedItems ?? []).map((item) => <li key={item.id}><span>🧾 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
@@ -436,7 +439,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
                 <li className="is-total"><span>Saldo para tus categorías</span><strong className={q < 0 ? "is-neg" : undefined}>{m(q)}</strong></li>
               </ul>
               <span className="personal-stack is-gauge" aria-hidden="true">
-                {segments(selected).map((segment, index) => segment.value > 0 && <i key={index} style={{ width: `${pct(segment.value, Math.max(selected.salaryMinor, selected.salaryMinor - q))}%`, background: segment.color }} />)}
+                {segments(selected).map((segment, index) => segment.value > 0 && <i key={index} style={{ width: `${pct(segment.value, Math.max(incomeOfRow(selected), incomeOfRow(selected) - q))}%`, background: segment.color }} />)}
               </span>
               {selected.groupsMinor != null && selected.groupsMinor > 0 && (
                 <ul className="house-card house-list plan-month-lines">

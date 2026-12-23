@@ -5,7 +5,7 @@ import { sameDayWindows } from "../dates";
 import { categoryReading, debtReading, upcomingPayments } from "../readings";
 import { cardDebt, totals } from "../selectors";
 import type { Loan, RecurringRule } from "../model";
-import { account, card, emptyDoc, expense, income } from "./helpers";
+import { account, card, emptyDoc, expense, registrado, income } from "./helpers";
 
 const sol = (n: number) => Math.round(n * 100);
 
@@ -54,6 +54,7 @@ describe("categoryReading — cuánto va por categoría y contra qué", () => {
     const doc = { ...base(), movements: [
       expense({ amountMinor: sol(50), date: "2026-08-03", accountId: "a1", categoryId: "food" }),
       expense({ amountMinor: sol(300), date: "2026-08-25", accountId: "a1", categoryId: "food" }), // después del día 10: no cuenta
+      ...registrado("a1", "2026-08"),
       expense({ amountMinor: sol(80), date: "2026-09-04", accountId: "a1", categoryId: "food" })
     ] };
     const reading = categoryReading(doc, "2026-09", "expense", "PEN", "2026-09-10");

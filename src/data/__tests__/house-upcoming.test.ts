@@ -165,8 +165,9 @@ describe("gasto de la casa por categoría", () => {
   });
   it("no compara contra un ciclo sin registrar ni anterior al corte", () => {
     expect(lee(casa()).reading.previousKey).toBeUndefined();
-    const lleno = (extra = {}) => { const doc = casa(extra); for (const date of ["2026-10-25", "2026-10-31", "2026-11-05", "2026-11-10", "2026-11-15", "2026-11-20", "2026-11-24"]) doc.movements.push(pago(`x${date}`, "otra", 1_000, date) as never); return doc; };
-    expect(lee(lleno()).reading).toMatchObject({ previousKey: "2026-11", rows: [{ categoryId: "c", beforeMinor: 6_000 }] });
+    // Un ciclo entero tiene también pagados el alquiler y la luz.
+    const lleno = (extra = {}) => { const doc = casa(extra); for (const date of ["2026-10-25", "2026-10-31", "2026-11-05", "2026-11-10", "2026-11-15", "2026-11-20", "2026-11-24"]) doc.movements.push(pago(`x${date}`, "otra", 1_000, date) as never); doc.movements.push(pago("alq-nov", "alq", 100_000, "2026-11-04") as never, pago("luz-nov", "luz", 8_000, "2026-11-20") as never); return doc; };
+    expect(lee(lleno()).reading).toMatchObject({ previousKey: "2026-11", rows: [{ categoryId: "c", beforeMinor: 114_000 }] });
     const base = casa().preferences;
     expect(lee(lleno({ preferences: { ...base, householdFreshStartOn: "2026-11-30" } })).reading.previousKey).toBeUndefined();
   });

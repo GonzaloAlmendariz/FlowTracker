@@ -5,6 +5,7 @@
 // as income or expense (they move money, they don't create or destroy it). Balances
 // are always derived here, never stored.
 
+import { memoByDoc } from "./memo";
 import type {
   Split,
   Account,
@@ -3209,10 +3210,9 @@ export const ruleNextStatus = (doc: ProfileDocument, rule: RecurringRule, today 
   const floor = addDays(today, -DUES_LOOKBACK_DAYS);
   const dates = recurringOccurrenceDates(rule, primera).filter((date) => compareISO(date, floor) >= 0);
   if (!dates.includes(primera)) dates.push(primera);
-  const confirmed = confirmedRecurrenceDates(doc, rule, dates, graceDays);
-  if (!confirmed.has(primera)) return { primera, estado: "pendiente", next: primera };
-  const omitida = skippedBy(rule)(primera);
-  return { primera, estado: omitida ? "omitida" : "registrada", next: nextRuleOccurrence(rule, addDays(primera, 1)) };
+  const met = recurrenceMatches(doc, rule, dates, graceDays).get(primera);
+  if (!met) return { primera, estado: "pendiente", next: primera };
+  return { primera, estado: "skipped" in met ? "omitida" : "registrada", next: nextRuleOccurrence(rule, addDays(primera, 1)) };
 };
 
 /** En qué va un fijo hoy, para las listas que sólo lo nombran. */
@@ -3280,6 +3280,50 @@ export const missedDuesBefore = (doc: ProfileDocument, today = todayISO(), grace
  *  hoy, o un punto de partida) y cuántos días van desde entonces. Sin nada
  *  registrado no hay pausa: hay un libro nuevo. */
 export const PAUSE_DAYS = 21;
+/** Días que puede tardar el primer registro de un ciclo para darlo por entero. */
+const START_SLACK_DAYS = 5;
+
+/** Los días con algún registro, de cualquier tipo: anotar un ingreso también es usar la app. */
+export const recordDates = memoByDoc((doc: ProfileDocument, until: string): string[] =>
+  [...new Set(liveMovements(doc).filter((m) => compareISO(m.date, until) <= 0).map((m) => m.date))].sort());
+
+/** Un ciclo se registró entero: empezó a tiempo y no tuvo una pausa larga. Es la
+ *  única vara para comparar o promediar ciclos: medio ciclo registrado, o uno
+ *  vacío, da un «más que el anterior» o un promedio que no existió. En la casa no
+ *  cuenta lo anterior a su corte. */
+export const isCompleteCycle = memoByDoc((doc: ProfileDocument, monthKey: string): boolean => {
+  const range = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
+  const freshStart = doc.preferences.householdFreshStartOn;
+  if (freshStart && compareISO(freshStart, range.startDate) > 0) return false;
+  const dates = recordDates(doc, range.endDate);
+  if (!dates.length || compareISO(dates[0], addDays(range.startDate, START_SLACK_DAYS)) > 0) return false;
+  const inside = dates.filter((date) => compareISO(date, range.startDate) >= 0);
+  if (!inside.length) return false;
+  const marks = [range.startDate, ...inside, range.endDate];
+  if (marks.some((date, index) => index > 0 && daysBetween(marks[index - 1], date) >= PAUSE_DAYS)) return false;
+  /* Sin el alquiler anotado, el ciclo siguiente parecía diez veces más caro: si
+     los fijos sin registrar superan a lo registrado, falta la mayor parte. */
+  const spent: CurrencyTotals = {};
+  for (const m of movementsForMonth(doc, monthKey)) {
+    // Una compra repartida entre ciclos (la cama en cinco) no dice que el resto esté anotado.
+    if (m.kind !== "expense" || (m.householdSpread?.count ?? 0) >= 2) continue;
+    const currency = movementCurrency(doc, m) ?? "PEN";
+    spent[currency] = (spent[currency] ?? 0) + m.amountMinor * expenseSign(m);
+  }
+  const missing: CurrencyTotals = {};
+  for (const rule of (doc.recurringRules ?? []).filter(isLive)) {
+    if (rule.type !== "expense" || isUndatedRule(rule)) continue;
+    const due = recurringOccurrenceDates(rule, range.endDate).filter((date) => compareISO(date, range.startDate) >= 0);
+    if (due.length === 0) continue;
+    const met = confirmedRecurrenceDates(doc, rule, due);
+    const currency = recurringRuleCurrency(doc, rule) ?? "PEN";
+    missing[currency] = (missing[currency] ?? 0) + due.filter((date) => !met.has(date)).length * rule.amountMinor;
+  }
+  return Object.entries(missing).every(([currency, minor]) => (minor ?? 0) <= (spent[currency] ?? 0));
+});
+/** Ya terminó y se registró entero. */
+const isClosedAndComplete = (doc: ProfileDocument, monthKey: string, today: string): boolean =>
+  compareISO(financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1).endDate, today) < 0 && isCompleteCycle(doc, monthKey);
 export const registrationPause = (doc: ProfileDocument, today = todayISO()): { lastDate: string; days: number } | null => {
   let lastDate: string | undefined;
   for (const m of liveMovements(doc)) {
@@ -3438,6 +3482,23 @@ const matchDates = (
     return out;
   };
 
+  /* Omitir una fecha y después registrar su pago es haberla pagado. Sólo cuenta
+     un pago ATADO a este fijo que no sirva para ninguna fecha sin omitir: el
+     sueldo que llega antes es del ciclo que viene, no del omitido. */
+  const paidAfterSkipping = (found: Map<string, RecurrenceMatch>) => {
+    if (isUndatedRule(rule) || !sorted.some(isSkipped)) return found;
+    const near = recurringOccurrenceDates(rule, addDays(to, 45)).filter((date) => compareISO(date, addDays(from, -45)) >= 0);
+    for (const m of candidates) {
+      if (m.recurringRuleId !== rule.id || claimed.has(m.id)) continue;
+      const own = near.filter((dueOn) => rankFor(m, dueOn) === 3);
+      if (own.length === 0 || own.some((dueOn) => !isSkipped(dueOn))) continue;
+      const dueOn = own.reduce((best, date) => (distance(m, date) < distance(m, best) ? date : best));
+      const match = found.get(dueOn);
+      if (match && "skipped" in match) found.set(dueOn, { movementId: m.id, rank: 3 });
+    }
+    return found;
+  };
+
   /* Los fijos que compiten por un mismo movimiento suelto. Casi nunca hay: sólo
      entonces se reparte en conjunto, con las fechas de todos. */
   const loose = candidates.filter((m) => m.recurringRuleId !== rule.id && sorted.some((dueOn) => rankFor(m, dueOn) > 0));
@@ -3495,7 +3556,7 @@ const matchDates = (
 
   for (const id of holder.keys()) claimed.add(id);
   for (const dueOn of sorted) { const pair = settled.get(`${rule.id}|${dueOn}`); if (pair) out.set(dueOn, { movementId: pair.movementId, rank: pair.rank }); }
-  return settleLate(new Set(mine.filter((dueOn) => settled.has(`${rule.id}|${dueOn}`))));
+  return paidAfterSkipping(settleLate(new Set(mine.filter((dueOn) => settled.has(`${rule.id}|${dueOn}`)))));
 };
 
 export const recurrenceMatches = (doc: ProfileDocument, rule: RecurringRule, dates: readonly string[], graceDays = 3): Map<string, RecurrenceMatch> => {
@@ -4331,6 +4392,17 @@ export const monthlyIncomeFixedVariable = (
   return { month, fixedMinor, variableMinor, variableBySource };
 });
 
+/** Los ciclos que lee una serie: los cerrados y completos de la ventana. Sin
+ *  ninguno, el elegido con lo que lleva, para que la tarjeta no salga vacía por
+ *  falta de historial (Gonzalo, 2026-12-23); quien la muestra dice que es parcial. */
+export const readableCycles = (doc: ProfileDocument, anchorMonth: string, months: number, today = todayISO()): { months: string[]; partial: boolean } => {
+  const complete = Array.from({ length: months }, (_, index) => monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1)))
+    .filter((month) => isClosedAndComplete(doc, month, today));
+  if (complete.length) return { months: complete, partial: false };
+  const started = compareISO(financialMonthRange(anchorMonth, doc.preferences.startDayOfMonth ?? 1).startDate, today) <= 0;
+  return { months: started ? [anchorMonth] : [], partial: true };
+};
+
 // Deviation from the person's own completed, observed months in the visible
 // window. Sparse history stays sparse: no movement is not silently called S/ 0.
 export const monthlySpendingDeviation = (
@@ -4342,8 +4414,7 @@ export const monthlySpendingDeviation = (
 ): SpendingDeviationPoint[] => {
   const rows = Array.from({ length: months }, (_, index) => {
     const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
-    const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
-    const complete = compareISO(period.endDate, today) < 0;
+    const complete = isClosedAndComplete(doc, month, today);
     const observed = movementsForMonth(doc, month).some((movement) =>
       movement.kind === "expense" && movementCurrency(doc, movement) === currency
     );
@@ -4406,10 +4477,11 @@ export const monthlyCommitmentBurden = (
   months = 12,
   currency = "PEN",
   today = todayISO()
-): CommitmentBurdenPoint[] => Array.from({ length: months }, (_, index) => {
+): CommitmentBurdenPoint[] => {
+  const readable = readableCycles(doc, anchorMonth, months, today).months;
+  return Array.from({ length: months }, (_, index) => {
   const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
-  const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
-  if (compareISO(period.endDate, today) >= 0) return { month, fixedMinor: null, incomeMinor: null, burdenPercent: null };
+  if (!readable.includes(month)) return { month, fixedMinor: null, incomeMinor: null, burdenPercent: null };
   const monthTotals = totals(doc, month);
   const fixedMinor = monthTotals.fixedMinor[currency] ?? 0;
   const incomeMinor = monthTotals.incomeMinor[currency] ?? 0;
@@ -4420,6 +4492,7 @@ export const monthlyCommitmentBurden = (
     burdenPercent: incomeMinor > 0 ? (fixedMinor / incomeMinor) * 100 : null
   };
 });
+};
 
 // Completed observed months only. Margin is money left after recorded expenses;
 // it is deliberately not named "savings" because the ledger cannot know intent.
@@ -4429,13 +4502,14 @@ export const monthlyMarginTrend = (
   months = 12,
   currency = "PEN",
   today = todayISO()
-): MonthlyMarginPoint[] => Array.from({ length: months }, (_, index) => {
+): MonthlyMarginPoint[] => {
+  const readable = readableCycles(doc, anchorMonth, months, today).months;
+  return Array.from({ length: months }, (_, index) => {
   const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
-  const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
   const observed = movementsForMonth(doc, month).some((movement) =>
     movement.kind !== "transfer" && movementCurrency(doc, movement) === currency
   );
-  if (compareISO(period.endDate, today) >= 0 || !observed) {
+  if (!readable.includes(month) || !observed) {
     return { month, incomeMinor: null, expenseMinor: null, marginMinor: null, marginPercent: null };
   }
   const monthTotals = totals(doc, month);
@@ -4444,6 +4518,7 @@ export const monthlyMarginTrend = (
   const marginMinor = incomeMinor - expenseMinor;
   return { month, incomeMinor, expenseMinor, marginMinor, marginPercent: incomeMinor > 0 ? (marginMinor / incomeMinor) * 100 : null };
 });
+};
 
 export const incomeSourceConcentration = (
   doc: ProfileDocument,
@@ -4483,10 +4558,8 @@ export const incomeTimingProfile = (
   today = todayISO()
 ): IncomeTimingPoint[] => {
   const daily = new Array<Minor>(31).fill(0);
-  for (let index = months - 1; index >= 0; index--) {
-    const month = monthKeyOf(addMonths(`${anchorMonth}-01`, -index));
+  for (const month of readableCycles(doc, anchorMonth, months, today).months) {
     const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
-    if (compareISO(period.endDate, today) >= 0) continue;
     const dates = datesInRange(period.startDate, period.endDate);
     const position = new Map(dates.map((date, dayIndex) => [date, dayIndex]));
     for (const movement of movementsForMonth(doc, month)) {
@@ -4504,9 +4577,9 @@ export const incomeTimingProfile = (
 };
 
 export const observedCompletedCycles = (doc: ProfileDocument, anchorMonth: string, months: number, currency: string, today: string) =>
-  Array.from({ length: months }, (_, index) => monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1)))
+  readableCycles(doc, anchorMonth, months, today).months
     .map((month) => ({ month, range: financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1) }))
-    .filter(({ month, range }) => compareISO(range.endDate, today) < 0 && movementsForMonth(doc, month).some((movement) =>
+    .filter(({ month }) => movementsForMonth(doc, month).some((movement) =>
       movement.kind !== "transfer" && movementCurrency(doc, movement) === currency
     ));
 
@@ -4768,9 +4841,14 @@ export const monthlyCashLowPoints = (
   /* U7: el saldo de un día sólo cambia si ese día hay un movimiento o empieza
      una cuenta (ver accountBalance); entre esos días es el mismo. Antes se
      recalculaba entero en CADA día del año (≈365 × n). */
+  /* Un punto de partida corrige el saldo con el del banco. Ese salto no es una
+     caída: la mayor se mide sin cruzarlo. */
+  const ajustes = new Set(doc.accounts.filter((account) => isLive(account) && account.currency === currency)
+    .flatMap((account) => (account.checkpoints ?? []).map((checkpoint) => checkpoint.date)));
   const diasConCambio = new Set<string>([
     ...liveMovements(doc).map((movement) => movement.date),
-    ...doc.accounts.map((account) => account.openingAsOf)
+    ...doc.accounts.map((account) => account.openingAsOf),
+    ...ajustes
   ]);
   return Array.from({ length: months }, (_, index) => {
   const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
@@ -4813,7 +4891,7 @@ export const monthlyCashLowPoints = (
       : liquidBalancesByCurrency(doc, date)[currency] ?? 0;
     anterior = balanceMinor;
     closingMinor = balanceMinor;
-    peakMinor = Math.max(peakMinor, balanceMinor);
+    peakMinor = ajustes.has(date) ? balanceMinor : Math.max(peakMinor, balanceMinor);
     maximumMinor = Math.max(maximumMinor, balanceMinor);
     maxDrawdownMinor = Math.max(maxDrawdownMinor, peakMinor - balanceMinor);
     if (balanceMinor < minimumMinor) {
@@ -5187,8 +5265,11 @@ export const averageMonthlyExpense = (doc: ProfileDocument, today = todayISO()):
      tres meses de 3 000 daban 2 775 (D13). */
   const avg: CurrencyTotals = {};
   for (const currency of activeCurrencies(doc)) {
-    const months = closedExpenseMonths(doc, currency, today);
-    if (!months.length) continue;
+    const closed = closedExpenseMonths(doc, currency, today);
+    if (!closed.length) continue;
+    /* Medio ciclo registrado baja el promedio: si hay alguno entero, mandan ésos. */
+    const complete = closed.filter((month) => isCompleteCycle(doc, month));
+    const months = complete.length ? complete : closed;
     const total = months.reduce((sum, month) => sum + (totals(doc, month).expenseAccrualMinor[currency] ?? 0), 0);
     avg[currency] = Math.round(total / months.length);
   }
@@ -5322,11 +5403,17 @@ export const expenseCoverageTrend = (
   const baselineAnchor = incomplete ? monthKeyOf(addMonths(`${month}-01`, -1)) : month;
   const samples = Array.from({ length: 3 }, (_, sampleIndex) => {
     const sampleMonth = monthKeyOf(addMonths(`${baselineAnchor}-01`, sampleIndex - 2));
-    return totals(doc, sampleMonth).expenseAccrualMinor[currency] ?? 0;
+    return !isCompleteCycle(doc, sampleMonth) ? 0 : totals(doc, sampleMonth).expenseAccrualMinor[currency] ?? 0;
   }).filter((value) => value > 0);
+  /* Sin un ciclo completo de referencia, el ritmo del que corre, desde su primera
+     semana: antes, el alquiler del primer día daba un gasto mensual enorme. */
+  const elapsed = daysBetween(period.startDate, today) + 1;
+  const paceMinor = month === anchorMonth && incomplete && elapsed >= 7
+    ? Math.max(0, Math.round((totals(doc, month).expenseAccrualMinor[currency] ?? 0) * (daysBetween(period.startDate, period.endDate) + 1) / elapsed))
+    : 0;
   const averageExpenseMinor = samples.length
     ? Math.round(samples.reduce((sum, value) => sum + value, 0) / samples.length)
-    : 0;
+    : paceMinor;
   const liquidMinor = liquidBalancesByCurrency(doc, analyticalMonthAsOf(doc, month, today))[currency] ?? 0;
   return {
     month,
