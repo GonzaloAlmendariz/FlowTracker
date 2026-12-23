@@ -194,7 +194,7 @@ acciones repetidas abre una fila a la vez y resume las demás en una línea, com
 | --- | --- | --- |
 | `npm test` | Todas las pruebas, incluida `src/__tests__/diseno.contract.test.ts` | Sí, desde esta guía (`.github/workflows/pruebas.yml`) |
 | `npm run build` | Chequeo de tipos y build | Sí, desde esta guía |
-| `npm run qa:pantallas` | Con la app abierta: `qa:filas`, `qa:centrado`, `qa:contrast`, `qa:sin-franjas`, `qa:ciclo` y el motor de Safari | Sí, desde el 2026-12-23 |
+| `npm run qa:pantallas` | Con la app abierta: `qa:filas`, `qa:margenes`, `qa:centrado`, `qa:contrast`, `qa:sin-franjas`, `qa:ciclo` y el motor de Safari | Sí, desde el 2026-12-23 |
 
 `diseno.contract.test.ts` es la primera revisión de esta guía (sección 1):
 cuenta por hoja de `src/styles/` los tamaños de letra en px y los colores hex
