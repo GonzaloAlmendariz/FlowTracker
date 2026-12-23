@@ -2,8 +2,10 @@
 
 App de finanzas personales **local-first**: registra ingresos y gastos, separa lo fijo de
 lo variable, y muestra saldos, tarjetas, préstamos, metas y análisis. Los datos viven en
-el navegador de cada dispositivo; un Worker de Cloudflare sirve la app y un relay que
-sincroniza los dispositivos con cifrado de extremo a extremo.
+el navegador de cada dispositivo; un Worker de Cloudflare sirve la app y la sincroniza de
+dos formas: con una cuenta, que guarda los libros en el servidor para poder recuperar la
+contraseña (ADR-0010), o entre dispositivos emparejados con cifrado de extremo a extremo
+(ADR-0006).
 
 React 19 · Vite · TypeScript · Cloudflare Workers + D1 · Electron (escritorio) · `es-PE` / PEN.
 
@@ -24,8 +26,9 @@ desarrollo, y `bash scripts/mac/instalar-lanzador-mac.sh` la deja como app de un
 Fusionar a `main` publica solo (`.github/workflows/deploy.yml`). El flujo usa tres
 secretos del repositorio: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` y
 `WRANGLER_JSONC`. `wrangler.jsonc` **nunca** se sube a Git; la plantilla es
-`worker/wrangler.example.jsonc`. Antes de publicar, sube la versión en `package.json`
-(también nombra la caché del service worker). Detalle en `docs/sync/04-publicar.md`.
+`worker/wrangler.example.jsonc`. Antes de publicar, sube la versión en `package.json` y
+en la caché de `public/sw.js`; los pasos están en `.claude/skills/publicar/SKILL.md`. Detalle
+en `docs/sync/04-publicar.md`.
 
 ## Estructura
 
@@ -55,5 +58,6 @@ docs/           lo vigente: ADRs, sync, operación, brief y contratos actuales
 
 ## Para agentes
 
-`CLAUDE.md` tiene el estado actual, las reglas de la casa y todos los comandos;
-`AGENTS.md` es la entrada para Codex.
+`CLAUDE.md` tiene lo que no se ve en el código, `.claude/rules/` las reglas de cada área y
+`.claude/skills/` los procedimientos (`verify` y `publicar`). `AGENTS.md` es la entrada para
+Codex.

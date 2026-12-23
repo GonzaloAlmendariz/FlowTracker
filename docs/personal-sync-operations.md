@@ -243,7 +243,8 @@ terminaba antes de que la nueva versión estuviera activa en todos los edges.
 - Pull incremental no retrocede ni salta cursores.
 - El primer read de cada request parte del primario D1; el teléfono recibe el snapshot inicial sin
   depender de la convergencia eventual de una réplica.
-- D1 no contiene notas, montos, categorías, claves de contenido ni capabilities en claro.
+- Las tablas del relay no contienen notas, montos, categorías, claves de contenido ni capabilities
+  en claro. Las de las cuentas sí guardan los libros legibles (ADR-0010).
 - Teléfono y laptop convergen tras creación, edición, transferencia y eliminación.
 - Abrir o recargar la laptop dispara sincronización sin intervención.
 - El teléfono puede recargar offline después de una visita completa.
@@ -261,8 +262,9 @@ Antes de una migración remota:
 npx --yes wrangler@4.113.0 d1 export flowtracker-sync --remote --output flowtracker-sync-backup.sql
 ```
 
-El archivo contiene envelopes cifrados y metadatos de réplica, no el libro financiero descifrado.
-Debe guardarse fuera del repositorio y con acceso restringido. Restaurar D1 no recupera las claves
+El archivo contiene los envelopes cifrados del relay y, desde las cuentas (ADR-0010), también los
+libros de cada cuenta en claro (`account_documents` y sus partes y copias). Trátalo como el libro
+mismo: fuera del repositorio y con acceso restringido. Restaurar D1 no recupera las claves
 de contenido perdidas: la recuperación de dispositivo/clave pertenece a una fase separada y no se
 considera terminada hasta probarla desde un perfil limpio.
 
