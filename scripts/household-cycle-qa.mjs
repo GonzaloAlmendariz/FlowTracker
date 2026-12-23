@@ -94,7 +94,7 @@ const sinDuro = (text) => (text ?? "").replace(/ /g, " ");
  *   Ciclo       «Gonzalo: aporte de S/ X; acuerdo de S/ PARTE; depósito previsto de S/ Z»   (si hay abono que mostrar)
  *   Presupuesto «Gonzalo: S/ PARTE, Rocco: S/ PARTE»           (Total del ciclo)
  *   Aportes     la misma barra que Ciclo, y su desglose por filas. */
-const leerCiclo = (target) => target.evaluate(() => [...document.querySelectorAll(".house-abono .house-abono-row")].map((row) => ({
+const leerCiclo = (target) => target.evaluate(() => [...document.querySelectorAll(".house-abono .house-plate")].map((row) => ({
   bar: row.querySelector("[role='img']")?.getAttribute("aria-label") ?? "",
   cifra: row.querySelector(".house-abono-lines")?.textContent?.trim() ?? ""
 }))).then((rows) => rows.map((row) => {

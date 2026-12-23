@@ -155,6 +155,8 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     categoría). Lo puesto por cada quien se lee en tres partes que suman: `aporteMinor`, `cuotasPutMinor`, `gastosMinor`.
     Nunca se escribe «Falta»: antes del día se dice «Depósito previsto» (`pendingMinor`). `quotaInDeposit` (lista de cambios
     por ciclo) mete la parte de quien pagó la cuota en su depósito y la casa le devuelve la cuota entera.
+    Ciclo son cuatro tarjetas que cambian al tocarlas (disponible, aportes en placas, gasto por tipo o categoría, saldo previsto
+    fecha por fecha): lo nuevo entra en una de ellas o en una hoja, no como tarjeta apilada (Gonzalo).
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
     asks for confirmation, by recording the expense or «Omitir esta fecha» (`skippedDates`), and
