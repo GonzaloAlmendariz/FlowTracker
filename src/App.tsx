@@ -1,3 +1,4 @@
+import { settingsLabel } from "./routes/SettingsIndex";
 import { flushSync } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -17,14 +18,14 @@ import {
   IconRestore,
   IconSettings,
   IconTransactions,
-  IconWallet, IconHousingCategory, IconExport, IconSearch, IconPhone
+  IconWallet, IconHousingCategory, IconExport
 } from "./visual-kit/icons";
 import { Home, HomeSummary, CategoryBoard, PlanCycle, PlanUpcoming, type UpcomingCycleRow, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
 import { CategoryRulesPanel } from "./routes/CategoryRules";
 import { AssetsPanel } from "./routes/Assets";
 import { descargarArchivo } from "./lib/download";
 import { useMaterial } from "./lib/material";
-import { TABLETA_VERTICAL, useCoincide } from "./lib/viewport";
+import { NAVEGACION_DE_TELEFONO, TABLETA_VERTICAL, useCoincide } from "./lib/viewport";
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
@@ -111,7 +112,7 @@ import {
   DRAWER_DESTINATIONS,
   SHARED_BAR,
   SHARED_PROFILE_ROUTES,
-  rutasDelPerfil,
+  rutasDelPerfil, destinosDelPerfil,
   SHARED_HOME,
   SHARED_NAVIGATION,
   SHARED_ROUTE_TITLES,
@@ -126,7 +127,7 @@ import {
   tabsForRoute,
   type RouteId
 } from "./navigation";
-import { AVISO_EVENT, peekAviso, publishAviso, takeAviso, takeInvitationToken } from "./account/session";
+import { AVISO_EVENT, peekAviso, takeAviso, takeInvitationToken } from "./account/session";
 import { useBuzonDeAtajos } from "./account/buzon";
 import { reminderItems, reminderMessage } from "./lib/dueReminder";
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
@@ -163,7 +164,6 @@ const sectionTabs: Partial<Record<RouteId, readonly SectionTabDefinition[]>> = {
   cuentas: withIcons("cuentas", [IconBalance, IconWallet]),
   hogar: withIcons("hogar", [IconOverview, IconPlan, IconBalance, IconInflow, IconRecurring]),
   analisis: ANALYSIS_TABS,
-  settings: withIcons("settings", [IconOverview, IconWallet, IconRestore])
 };
 const sectionPanelIds: Partial<Record<RouteId, string>> = {
   overview: "home-panel",
@@ -181,7 +181,8 @@ const sectionPanelIds: Partial<Record<RouteId, string>> = {
 const CREDIT_TAB: Record<string, string> = { tarjetas: "resumen", cuotas: "compromisos", prestamos: "prestamos" };
 
 
-interface ToastState { message: string; tone?: "success" | "error" | "info"; action?: { label: string; run: () => void } }
+/** `ms`: cuánto queda a la vista. Con acción y sin `ms`, hasta que se cierre. */
+interface ToastState { message: string; tone?: "success" | "error" | "info"; action?: { label: string; run: () => void }; ms?: number }
 
 
 export default function App() {
@@ -383,6 +384,7 @@ export default function App() {
      dice. No hay notificaciones del sistema en una app web: el aviso llega
      cuando la abres, que es cuando puedes hacer algo con él. */
   const reminderShown = useRef(false);
+  const navigateRef = useRef<(id: RouteId, tab?: string) => void>(() => {});
   useEffect(() => {
     if (reminderShown.current || isLoading) return;
     reminderShown.current = true;
@@ -400,7 +402,10 @@ export default function App() {
     // Lo que la casa te DEVUELVE no vence: no es un pago que avisar.
     const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents.filter((event) => event.kind !== "income"), today, days, [...overdueCards, ...overdueLoans]);
     const message = reminderMessage(items, today, (minor) => formatMoney(minor, currency), dayMonthLabel);
-    if (message) publishAviso({ message, tone: "info" });
+    /* Corto y con a dónde ir: tapaba media pantalla con seis renglones y no
+       había qué tocar. Se va solo, porque Próximos lo sigue diciendo. */
+    const shared = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.kind === "shared";
+    if (message) setToast({ message, tone: "info", ms: 8000, action: { label: "Ver", run: () => { setToast(null); navigateRef.current("plan", shared ? "ciclo" : "proximos"); } } });
   }, [doc, isLoading, householdCashEvents]);
 
   /* Gonzalo, 2026-09-25: Apariencia se queda sólo con el tema («el único que
@@ -444,7 +449,7 @@ export default function App() {
     return saved;
   }, []);
   const setDueReminderDays = useCallback((value: number) => savePreference("dueReminderDays", value), [savePreference]);
-  const setTheme = useCallback((value: "light" | "dark") => savePreference("theme", value), [savePreference]);
+  const setTheme = useCallback((value: "light" | "dark" | undefined) => savePreference("theme", value), [savePreference]);
   // Manual, dated FX (ADR-0003): the user states the rate, the app never fetches one.
   const setCurrencyView = useCallback((value: string) => {
     if (value === "__combined__") {
@@ -473,6 +478,7 @@ export default function App() {
      el riel arranca plegado (sólo íconos) y el botón lo abre para esta
      visita, sin tocar la preferencia guardada del escritorio. */
   const esTableta = useCoincide(TABLETA_VERTICAL);
+  const esTelefono = useCoincide(NAVEGACION_DE_TELEFONO);
   const [railTableta, setRailTableta] = useState(false);
   const railEfectivo = esTableta ? !railTableta : railCollapsed;
   const toggleRail = useCallback(() => esTableta ? setRailTableta((v) => !v) : setRailCollapsed((v) => {
@@ -622,8 +628,8 @@ export default function App() {
   }, [handleCommandOpenChange]);
 
   useEffect(() => {
-    if (!toast || toast.action) return;
-    const timer = window.setTimeout(() => setToast(null), 5200);
+    if (!toast || (toast.action && !toast.ms)) return;
+    const timer = window.setTimeout(() => setToast(null), toast.ms ?? 5200);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -950,6 +956,8 @@ export default function App() {
     setSubTab(location.subTab);
   };
 
+  navigateRef.current = navigate;
+
   const navigateSectionTab = (id: string) => {
     tabMemory.current[route] = id;
     setSubTab(id);
@@ -1088,11 +1096,16 @@ export default function App() {
     // Una sola pestaña no es una elección (Inicio, desde el 2026-12-12).
     return personal.length > 1 ? personal : undefined;
   };
+  /* Sin nada anotado no hay ciclo que leer: el título lo dice y el selector de
+     mes, que sólo llevaría a otros meses vacíos, espera al primer registro. */
+  const primerDia = route === "overview" && !isSharedProfile && transactions.length === 0 && !doc.recurringRules.some((rule) => rule.deletedAt == null);
   const baseRouteTitle = isSharedProfile && route === "hogar" && subTab === "aportes"
     ? { eyebrow: "APORTES", title: "Aportes", subtitle: "" }
     : (isSharedProfile && SHARED_ROUTE_TITLES[route]) || ROUTE_TITLES[route];
   const routeTitle = route === "cuentas" && subTab === "movimientos"
     ? { ...baseRouteTitle, subtitle: isSharedProfile ? "" : "Ingresos, salidas y transferencias entre tus cuentas." }
+    : route === "settings" && esTelefono ? { ...baseRouteTitle, title: settingsLabel(subTab) }
+    : primerDia ? { ...baseRouteTitle, title: "Primeros pasos", subtitle: "" }
     : baseRouteTitle;
 
   /* A dónde lleva cada acto de la casa: el plan vive en Plan › Plan del
@@ -1192,7 +1205,7 @@ export default function App() {
   const liveCount = <T extends { deletedAt?: number; archived?: boolean }>(rows: readonly T[] | undefined) => (rows ?? []).filter((row) => row.deletedAt == null && !row.archived).length;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const exportItem: DrawerItem = { key: "exportar", label: "Exportar", detail: "CSV del ciclo", icon: IconExport, current: exportOpen, onSelect: () => setExportOpen(true) };
-  const backupItem = drawerRoute("settings", "Copia para restaurar en otro teléfono", "datos-respaldo", "Respaldo y teléfono", IconPhone);
+  const backupItem = drawerRoute("settings", "Copias y archivos", "datos-respaldo", "Respaldo", IconRestore);
   /* La casa también dice sus dos cifras bajo el nombre: lo que hay en la
      cuenta común y lo que falta aportar este ciclo. */
   const houseFunding = isSharedProfile ? householdFunding(doc, monthKey, householdMembers.map((member) => member.id), drawerBase) : null;
@@ -1210,7 +1223,7 @@ export default function App() {
          salía desnuda y Categorías pasaba de largo (Gonzalo, 2026-09-26). */
       { title: "La casa", items: [
         drawerRoute("cuentas", "Saldo y movimientos", "resumen", "Cuenta común", IconBalance),
-        drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "grupo", "grupos")} · ${plural(liveCount(doc.categories), "categoría", "categorías")}`, undefined, "Categorías", IconFilter)
+        drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "grupo", "grupos")} y ${plural(liveCount(doc.categories), "categoría", "categorías")}`, undefined, "Categorías", IconFilter)
       ] },
       { title: "Tus datos", items: [exportItem, backupItem] }
     ]
@@ -1222,9 +1235,8 @@ export default function App() {
       ] },
       { title: "Ordenar", items: [
         drawerRoute("analisis", "Tendencias y proyección", undefined, "Análisis", IconReports),
-        drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "grupo", "grupos")} · ${plural(liveCount(doc.categories), "categoría", "categorías")}`, undefined, "Categorías", IconFilter),
-        drawerRoute("plan", `${plural(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense").length, "gasto", "gastos")} · ${plural(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "income").length, "ingreso", "ingresos")}`, "fijos", "Gastos e ingresos fijos", IconRecurring),
-        { key: "buscar", label: "Buscar movimientos", detail: "Por nombre, monto o categoría", icon: IconSearch, onSelect: openSearch }
+        drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "grupo", "grupos")} y ${plural(liveCount(doc.categories), "categoría", "categorías")}`, undefined, "Categorías", IconFilter),
+        drawerRoute("plan", `${plural(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense").length, "gasto", "gastos")} y ${plural(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "income").length, "ingreso", "ingresos")}`, "fijos", "Gastos e ingresos fijos", IconRecurring)
       ] },
       { title: "Tus datos", items: [exportItem, backupItem] }
     ];
@@ -1259,19 +1271,18 @@ export default function App() {
         onTabChange={navigateSectionTab}
         onToggle={toggleRail}
         onAdd={() => openMovement("expense")}
-        onSearch={openSearch}
-        onExport={() => setExportOpen(true)}
+        onSearch={() => handleCommandOpenChange(true)}
         onSwitchProfile={openProfile}
         onManageProfiles={() => navigate("settings", "perfiles")}
       />
 
-      <DesktopAccessibilityToolbar profile={openChoice} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenMenu={() => setDrawerOpen(true)} />
+      <DesktopAccessibilityToolbar profile={openChoice} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => handleCommandOpenChange(true)} onAdd={() => openMovement("expense")} onOpenMenu={() => setDrawerOpen(true)} />
       <MobileTabBar items={touchItems} />
       {/* El «+» abre en lo que la pantalla pide: en Aportes de la casa, un
           aporte; en el resto, un gasto (el diálogo deja cambiar). */}
       {!dialogOpen && <FloatingAdd onAdd={() => openMovement(isSharedProfile && route === "hogar" && subTab === "aportes" ? "income" : "expense")} />}
       <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} profile={openChoice} profiles={choices} onSwitchProfile={openProfile} onManageProfiles={() => navigate("settings", "perfiles")}
-        groups={drawerGroups} stats={drawerStats} theme={{ value: theme, onChange: setTheme }} footer={[drawerRoute("settings")]} />
+        groups={drawerGroups} stats={drawerStats} theme={{ value: theme, onChange: setTheme }} footer={[drawerRoute("settings", undefined, "menu")]} />
 
       <main className="main-content" id="main-content">
         {VISTA_PREVIA && (
@@ -1291,7 +1302,7 @@ export default function App() {
         {activeProfile?.detachedAt != null && <StatusBanner tone="info" action={{ label: "Ver opciones", onAction: () => navigate("settings", "perfiles") }}>Ya no formas parte de {activeProfileName}. Puedes mirar lo anotado hasta que saliste, pero no cambiarlo.</StatusBanner>}
         {queryState === "offline" && <StatusBanner tone="info" icon={IconOffline}>Sin conexión. Estás viendo los datos guardados en este navegador.</StatusBanner>}
         {queryState === "error" && <StatusBanner tone="error" action={{ label: "Reintentar", onAction: recoverFromFixtureError }}>No pudimos actualizar una fuente. Tus datos guardados siguen disponibles.</StatusBanner>}
-        <PageIntro {...routeTitle} monthScoped={isMonthScoped(route, subTab)} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={doc.preferences.startDayOfMonth ?? 1} />
+        <PageIntro {...routeTitle} back={route === "settings" && esTelefono && subTab !== "menu" ? { label: "Ajustes", onBack: () => navigate("settings", "menu") } : undefined} monthScoped={isMonthScoped(route, subTab) && !primerDia} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={doc.preferences.startDayOfMonth ?? 1} />
         {/* En la casa, #plan abre con la pestaña por defecto de la ruta
              («presupuesto»), que la casa no ofrece: el contenido era el del
              plan del ciclo pero ninguna pestaña se veía activa. */}
@@ -1311,7 +1322,7 @@ export default function App() {
               /* «La casa me devolvió» se anota desde TU perfil: sólo tu libro sabe
                  a qué cuenta entró. */
               onReturned={houseMemberPersonalId ? () => { if (store.switchProfile(houseMemberPersonalId)) navigate("cuentas", "resumen"); } : undefined} />}
-            {route === "overview" && <EnlaceDeAtajosVivo onRevisar={() => navigate("settings", "cuenta")} />}
+            {route === "overview" && <EnlaceDeAtajosVivo onRevisar={() => navigate("settings", "iphone")} />}
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
             {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
               spendDoc={spendDoc} captures={buzonDeAtajos.items}
@@ -1376,7 +1387,7 @@ export default function App() {
                 <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
               </div>
             )}
-            {route === "settings" && <SettingsView tab={subTab} document={doc} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReturnToDay={returnToDay} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} houseMemberIds={isSharedProfile ? householdMembers.map((member) => member.id) : undefined} />}
+            {route === "settings" && <SettingsView tab={subTab} onTab={(tab) => navigate("settings", tab)} document={doc} theme={doc.preferences.theme} setTheme={setTheme} startDayOfMonth={startDayOfMonth} setStartDayOfMonth={setStartDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} onExportCsv={() => setExportOpen(true)} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReturnToDay={returnToDay} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} houseMemberIds={isSharedProfile ? householdMembers.map((member) => member.id) : undefined} />}
             </ErrorBoundary>
           </fx.div>
         )}
@@ -1384,7 +1395,7 @@ export default function App() {
 
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
-      <CommandPalette routes={rutasDelPerfil(isSharedProfile)} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined}
+      <CommandPalette destinations={destinosDelPerfil(isSharedProfile)} transactions={ledgerRows} categories={categories} onOpenMovement={editMovement} onSeeMovements={(query) => seeMovements({ query, history: true })} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined}
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
       <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

@@ -14,7 +14,7 @@ const RUTAS = process.env.RUTAS?.split(",") ?? [
   "plan/presupuesto", "plan/proximos", "plan/fijos", "plan/metas",
   "deudas/tarjetas", "deudas/cuotas", "deudas/prestamos", "deudas/evolucion",
   "cuentas/resumen", "cuentas/medios", "categorias", "analisis",
-  "settings/cuenta", "settings/moneda", "settings/apariencia", "settings/perfiles", "settings/datos-respaldo"
+  "settings/menu", "settings/cuenta", "settings/perfiles", "settings/iphone", "settings/moneda", "settings/avisos", "settings/apariencia", "settings/datos-respaldo"
 ];
 const VARIANTES = {
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },

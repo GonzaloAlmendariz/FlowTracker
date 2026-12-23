@@ -77,7 +77,7 @@ export function LockSetting() {
         detail={supported === false
           ? "No disponible en este navegador"
           : "Al abrir la app y tras 5 minutos fuera. No cifra los datos."}>
-        {supported !== false && <button type="button" className={on ? "button-secondary" : "button-primary"} onClick={() => void toggle()}>{on ? "Quitar" : "Activar"}</button>}
+        {supported !== false && <button type="button" className="button-secondary" onClick={() => void toggle()}>{on ? "Quitar" : "Activar"}</button>}
       </SettingRow>
       {error && <p className="form-error" role="alert">{error}</p>}
     </>

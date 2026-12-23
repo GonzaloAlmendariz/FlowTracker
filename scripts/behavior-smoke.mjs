@@ -46,7 +46,7 @@ const RUTAS_DEL_BARRIDO = [
   "credito/resumen", "credito/compromisos", "credito/prestamos", "metas",
   "analisis/indicadores", "analisis/tendencias", "analisis/ingresos-margen", "analisis/patrones-gasto",
   "analisis/actividad-compras", "analisis/ritmo-fechas", "analisis/credito-metas", "analisis/plan", "analisis/reportes",
-  "settings/perfiles", "settings/apariencia"
+  "settings/perfiles", "settings/iphone", "settings/moneda", "settings/avisos", "settings/apariencia"
 ];
 
 const readActive = () => page.evaluate(() => {
@@ -76,13 +76,13 @@ try {
      La celda del calendario sigue compactando —caben unos 50 px— pero a
      soles enteros, y el importe exacto vive en su nombre accesible y en la
      lectura del día. Se barre sobre las rutas con dinero a la vista. */
-  /* Ajustes › Perfiles entra en la lista porque el tipo de cambio se
+  /* Ajustes › Moneda entra en la lista porque el tipo de cambio se
      escribe con el prefijo «S/ » y se leía «S/ 3.7»: la regla del medio
      centavo no lo vio durante un tick entero sólo porque esa ruta no estaba
      en el recorrido. Un barrido vale lo que vale su lista de rutas. */
   const RUTAS_CON_DINERO = ["inicio/tarjetas", "inicio/calendario", "gastos/movimientos", "cuentas/resumen",
     "credito/resumen", "credito/compromisos", "analisis/tendencias", "analisis/patrones-gasto", "analisis/reportes",
-    "settings/perfiles"];
+    "settings/moneda"];
   const medioCentavo = [];
   for (const ruta of RUTAS_CON_DINERO) {
     await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });
@@ -177,7 +177,8 @@ try {
     && homeArchitecture.scopeSelect === 1
     && ["Por grupo", "Próximos pagos", "Últimos movimientos"].every((title) => homeArchitecture.titles.includes(title))
     && !homeArchitecture.titles.includes("Evolución del patrimonio"), homeArchitecture);
-  await page.getByRole("button", { name: "Buscar movimientos", exact: true }).click();
+  await page.locator(".riel-buscar").click();
+  await page.getByRole("option", { name: "Buscar movimientos" }).click();
   await page.waitForURL(/#movimientos\/todos$/);
   const search = page.locator("#transaction-search");
   await page.waitForFunction(() => document.activeElement?.id === "transaction-search", null, { timeout: 3_000 }).catch(() => {});
@@ -1082,10 +1083,10 @@ try {
     color: document.querySelector('meta[name="theme-color"]')?.getAttribute("content")
   }));
   const franjaAntes = await leerFranja();
-  await page.getByRole("switch", { name: /oscuro/i }).first().click();
+  await page.getByRole("radio", { name: franjaAntes.tema === "dark" ? "Claro" : "Oscuro" }).click();
   await page.waitForTimeout(400);
   const franjaDespues = await leerFranja();
-  await page.getByRole("switch", { name: /oscuro/i }).first().click();
+  await page.getByRole("radio", { name: franjaAntes.tema === "dark" ? "Oscuro" : "Claro" }).click();
   await page.waitForTimeout(400);
   const franjaVuelta = await leerFranja();
   record("the-status-bar-band-follows-the-app-s-theme",
@@ -1921,7 +1922,8 @@ try {
   const customCategory = categorized.document.categories.find((category) => category.name === "Mascotas");
   record("category-create-v3", customCategory?.id.startsWith("cat-") && customCategory.groupId === "g-lifestyle" && customCategory.budgetMinor === 26000 && customCategory.colorRole === "custom", customCategory);
 
-  await page.getByRole("button", { name: "Buscar movimientos", exact: true }).click();
+  await page.locator(".riel-buscar").click();
+  await page.getByRole("option", { name: "Buscar movimientos" }).click();
   await search.waitFor({ state: "visible" });
   await page.waitForFunction(() => document.activeElement?.id === "transaction-search");
   record(
@@ -1930,7 +1932,8 @@ try {
     "Buscar movimientos cierra el editor de categorías antes de enfocar la consulta."
   );
 
-  // Exportar es una hoja propia (Revamp F6): en escritorio, el botón del pie del riel.
+  // Exportar es una hoja propia (Revamp F6): se llega desde Ajustes › Respaldo.
+  await page.goto(`${baseUrl}/#settings/datos-respaldo`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Exportar CSV del ciclo" }).click();
   const [csvDownload] = await Promise.all([
     page.waitForEvent("download"),
@@ -1964,8 +1967,8 @@ try {
      tema sí, ese es el único que veo realmente relevante»). Animaciones y
      vista compacta salieron: el movimiento lo decide el sistema. En su lugar,
      Avisos › cuándo avisar de un pago fijo. */
-  const tema = page.getByRole("switch", { name: "Activar tema oscuro" });
-  if (await tema.getAttribute("aria-checked") !== "true") await tema.click();
+  await page.getByRole("radio", { name: "Oscuro" }).click();
+  await page.evaluate(() => { location.hash = "settings/avisos"; });
   await page.getByRole("combobox", { name: "Cuándo avisar de un pago fijo" }).click();
   await page.getByRole("option", { name: "1 semana antes" }).click();
   await page.waitForTimeout(300);
@@ -1974,12 +1977,12 @@ try {
     interruptor: Boolean(fila.querySelector('[role="switch"]'))
   })));
   record("appearance-switch-describes-its-on-position",
-    /* Dos interruptores: el tema y «También con la app cerrada», que es la
-       misma decisión de avisos llevada a notificaciones del sistema. */
-    interruptores.filter((fila) => fila.interruptor).length === 2
+    /* Un interruptor, «Con la app cerrada»: la misma decisión de avisos
+       llevada a notificaciones del sistema. El tema se elige entre tres. */
+    interruptores.filter((fila) => fila.interruptor).length === 1
       && !interruptores.some((fila) => /Animaciones|compacta/i.test(fila.titulo))
-      && interruptores.some((fila) => /Avisarme de un pago fijo/.test(fila.titulo))
-      && interruptores.some((fila) => /También con la app cerrada/.test(fila.titulo)),
+      && interruptores.some((fila) => /Al abrir la app/.test(fila.titulo))
+      && interruptores.some((fila) => /Con la app cerrada/.test(fila.titulo)),
     interruptores);
 
   const preferences = await readActive();
@@ -1991,13 +1994,13 @@ try {
     { stored: preferences.document.preferences, dom: preferenceDom }
   );
   await page.reload({ waitUntil: "networkidle" });
-  await page.evaluate(() => { location.hash = "settings/apariencia"; });
+  await page.evaluate(() => { location.hash = "settings/avisos"; });
   await page.waitForTimeout(500);
   const restoredPreferenceDom = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme,
     aviso: document.querySelector('[aria-label="Cuándo avisar de un pago fijo"]')?.textContent?.trim() }));
   record("preference-persistence", restoredPreferenceDom.theme === "dark" && /1 semana antes/.test(restoredPreferenceDom.aviso ?? ""), restoredPreferenceDom);
 
-  await page.getByRole("tab", { name: "Respaldo" }).click();
+  await page.locator(".ajustes").getByRole("link", { name: /^Respaldo/ }).click();
 
   const [backupDownload] = await Promise.all([
     page.waitForEvent("download"),

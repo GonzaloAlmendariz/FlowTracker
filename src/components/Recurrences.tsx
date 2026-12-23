@@ -69,7 +69,7 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
       postLabel={type === "income" ? "Llegó" : compact ? "Registrar" : "Registrar este gasto"}
       footnote={limit != null && dues.length > limit ? `Y ${dues.length - limit} más en Plan › Fijos.` : onlyDue || type === "income" ? "" : remindersEnabled()
         ? "Además del aviso al abrir la app, este aparato te avisa con la app cerrada."
-        : "Esto aparece cuando abres FlowTracker. Para que te avise con la app cerrada, enciende los avisos en Ajustes › Apariencia › Avisos."}
+        : "Esto aparece cuando abres FlowTracker. Para que te avise con la app cerrada, enciende los avisos en Ajustes › Avisos."}
       onPost={(ruleId, amount, partial) => {
         const due = dues.find((candidate) => candidate.ruleId === ruleId);
         if (!due) return "Ese vencimiento ya no está en la lista.";

@@ -39,7 +39,7 @@ export function FirstSteps({ doc, stage, today }: { doc: ProfileDocument; stage:
   const [answering, setAnswering] = useState(false);
   if (stage === "ask" || answering) return (
     <section className="house-card cash-now first-steps" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>¿De cuánto dinero dispones hoy?</h2>
+      <h2 id={`${id}-title`}>Dinero disponible hoy</h2>
       <FirstBalancesForm doc={doc} onLater={() => { setAnswering(false); store.setPreference("firstSteps", "later"); }} />
     </section>
   );
@@ -118,7 +118,7 @@ export function FirstBalancesForm({ doc, onLater, onSaved }: { doc: ProfileDocum
       </div>
       {wallets.length > 0 && (
         <fieldset className="first-steps-wallets">
-          <legend>¿Pagas con Yape o Plin desde el banco?</legend>
+          <legend>Yape y Plin desde el banco</legend>
           <div>
             {wallets.map((wallet) => (
               <label key={wallet.id} className="first-steps-wallet">

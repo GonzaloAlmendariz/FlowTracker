@@ -2,6 +2,7 @@
 // recipe is registered here and links to a live or structurally exact specimen.
 // Reached from ⌘K or `#lab`, without becoming a competing product route.
 
+import { destinosDelPerfil } from "../navigation";
 import type { ProfileChoice } from "../state/profileChoices";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import {
@@ -964,6 +965,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
         </Family>
       </div>
       <CommandPalette
+        destinations={destinosDelPerfil(false)}
         open={paletteDemoOpen}
         onOpenChange={setPaletteDemoOpen}
         onNavigate={(route) => { window.location.hash = route; }}

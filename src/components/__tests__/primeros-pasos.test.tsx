@@ -21,11 +21,11 @@ const inicio = (doc: ProfileDocument) => renderToStaticMarkup(createElement(Home
 
 describe("Inicio de una cuenta nueva", () => {
   it("espera a que la cuenta se ponga al día antes de preguntar", () => {
-    expect(texto(inicio(nuevo("pending")))).not.toContain("¿De cuánto dinero dispones hoy?");
+    expect(texto(inicio(nuevo("pending")))).not.toContain("Dinero disponible hoy");
     vi.spyOn(account, "getSnapshot").mockReturnValue({ phase: "ready" });
-    expect(texto(inicio(nuevo("pending")))).toContain("¿De cuánto dinero dispones hoy?");
-    expect(texto(inicio(nuevo("done")))).not.toContain("¿De cuánto dinero dispones hoy?");
-    expect(texto(inicio(nuevo()))).not.toContain("¿De cuánto dinero dispones hoy?");
+    expect(texto(inicio(nuevo("pending")))).toContain("Dinero disponible hoy");
+    expect(texto(inicio(nuevo("done")))).not.toContain("Dinero disponible hoy");
+    expect(texto(inicio(nuevo()))).not.toContain("Dinero disponible hoy");
     vi.restoreAllMocks();
   });
 

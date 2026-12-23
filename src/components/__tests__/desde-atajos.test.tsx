@@ -223,7 +223,7 @@ describe("Movimientos › Por anotar y su aviso en Inicio", () => {
   });
 });
 
-describe("Ajustes › Cuenta › Anotar gastos desde el iPhone", () => {
+describe("Ajustes › Anotar desde el iPhone", () => {
   const conVentana = <T,>(fn: () => T): T => {
     const g = globalThis as unknown as { window?: unknown };
     const antes = g.window;

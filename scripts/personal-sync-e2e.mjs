@@ -5,7 +5,7 @@ import path from "node:path";
 import { chromium } from "@playwright/test";
 import { handleSyncRequest, isSyncPath } from "../worker/relay/protocol.js";
 import { MemoryRelayStore } from "../worker/relay/memory-store.js";
-import { sembrarSesion } from "./lib/qa-session.mjs";
+import { sembrarSesion, abrirConexionPorCodigo } from "./lib/qa-session.mjs";
 
 const root = process.cwd();
 const dist = path.join(root, "dist");
@@ -87,6 +87,7 @@ phonePage.on("pageerror", (error) => runtimeErrors.push(`phone:${error.stack ?? 
 
 const syncLaptop = async () => {
   await laptopPage.goto(`${origin}/#settings/datos-respaldo`, { waitUntil: "networkidle" });
+  await abrirConexionPorCodigo(laptopPage);
   const button = laptopPage.getByRole("button", { name: "Sincronizar ahora" });
   await button.click();
   await laptopPage.waitForTimeout(300);
@@ -97,6 +98,7 @@ const syncLaptop = async () => {
 
 try {
   await laptopPage.goto(`${origin}/#settings/datos-respaldo`, { waitUntil: "networkidle" });
+  await abrirConexionPorCodigo(laptopPage);
   await laptopPage.getByText("Activación avanzada", { exact: true }).click();
   await laptopPage.getByLabel("Dirección del servicio").fill(origin);
   await laptopPage.getByLabel("Código de activación avanzada").fill(provisioningSecret);

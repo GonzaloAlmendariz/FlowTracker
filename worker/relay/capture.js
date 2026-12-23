@@ -17,7 +17,7 @@
  * 2. **La clave del buzón no es la sesión.** Va pegada dentro de un atajo, que
  *    se comparte o se respalda sin pensarlo. Sólo deja ESCRIBIR en el buzón y
  *    LEER la lista de categorías del atajo; no abre la cuenta ni sus datos. Se
- *    cambia o se apaga desde Ajustes › Cuenta.
+ *    cambia o se apaga desde Ajustes › Anotar desde el iPhone.
  * 3. **El monto se valida aquí sin intentar ser contable.** Lo justo para que
  *    el atajo reciba un «no entendí el monto» en el momento; la lectura exacta
  *    en céntimos la hace la app con `parseMoneyToMinor`, la única puerta de
@@ -346,9 +346,9 @@ const CLAVE_EN_RUTA = /^fta_[A-Za-z0-9_-]{43}$/;
 
 async function claveDe(request, store, enRuta) {
   const token = enRuta ?? bearerToken(request);
-  if (!token) throw fallo(401, "missing-capture-key", "Este atajo no está conectado a FlowTracker. Vuelve a agregarlo desde FlowTracker › Ajustes › Cuenta.");
+  if (!token) throw fallo(401, "missing-capture-key", "Este atajo no está conectado a FlowTracker. Vuelve a agregarlo desde FlowTracker › Ajustes › Anotar desde el iPhone.");
   const clave = await store.captureKeyByHash(await hashToken(token));
-  if (!clave) throw fallo(401, "invalid-capture-key", "Este atajo ya no está conectado a tu FlowTracker. Vuelve a agregarlo desde FlowTracker › Ajustes › Cuenta.");
+  if (!clave) throw fallo(401, "invalid-capture-key", "Este atajo ya no está conectado a tu FlowTracker. Vuelve a agregarlo desde FlowTracker › Ajustes › Anotar desde el iPhone.");
   return clave;
 }
 
@@ -499,7 +499,7 @@ function lineaDelTotal(summary, ahora) {
 async function cuantoLlevo(request, env, store, enRuta) {
   try {
     const { summary } = await claveDe(request, store, enRuta);
-    if (!summary) return jsonResponse(request, env, { mensaje: "El total del mes está apagado. Se enciende en FlowTracker › Ajustes › Cuenta." });
+    if (!summary) return jsonResponse(request, env, { mensaje: "El total del mes está apagado. Se enciende en FlowTracker › Ajustes › Anotar desde el iPhone." });
     const linea = lineaDelTotal(summary, Date.now());
     return jsonResponse(request, env, { mensaje: linea ?? "Abre FlowTracker una vez para que el total del mes esté al día." });
   } catch (error) {
@@ -634,5 +634,5 @@ async function rutaDelAtajo(request, env, store, parts) {
   if (request.method === "POST" && resto.length === 2 && TIPOS_EN_RUTA.has(resto[1])) return await recibir(request, env, store, enRuta, resto[1]);
   if (request.method === "GET" && resto.length === 2 && resto[1] === "categories") return await categoriasDelAtajo(request, env, store, enRuta);
   if (request.method === "GET" && resto.length === 2 && resto[1] === "total") return await cuantoLlevo(request, env, store, enRuta);
-  throw fallo(404, "route-not-found", "Este atajo no está bien armado. Vuelve a agregarlo desde FlowTracker › Ajustes › Cuenta.");
+  throw fallo(404, "route-not-found", "Este atajo no está bien armado. Vuelve a agregarlo desde FlowTracker › Ajustes › Anotar desde el iPhone.");
 }

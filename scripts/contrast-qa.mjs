@@ -173,14 +173,14 @@ const sweep = async (page, label) => {
   for (const top of tops) {
     await page.evaluate((hash) => { window.location.hash = `#${hash}`; }, top);
     await page.waitForTimeout(700);
-    const tabs = await page.evaluate(() => [...new Set([...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent.trim()))]);
+    const tabs = await page.evaluate(() => [...new Set([...document.querySelectorAll('[role="tab"], .ajustes a')].map((t) => t.textContent.trim()))]);
     if (!tabs.length) {
       out.push({ route: `${label}:${top}`, ...(await page.evaluate(MEASURE)) });
       continue;
     }
     for (const tab of tabs) {
       await page.evaluate((name) => {
-        const button = [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.trim() === name);
+        const button = [...document.querySelectorAll('[role="tab"], .ajustes a')].find((t) => t.textContent.trim() === name);
         if (button) button.click();
       }, tab);
       await page.waitForTimeout(600);

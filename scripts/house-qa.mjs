@@ -241,8 +241,8 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
      desaparecieron del informe. El gate seguía en verde sin medir nada. */
   if (route.startsWith("settings")) {
     Object.assign(assertions, {
-      /* Desde 2026-09-25 Apariencia tiene un solo interruptor (el tema);
-         Animaciones y Vista compacta salieron. */
+      /* El interruptor se mide en Moneda y ciclo («Sumar los dólares en
+         soles»): el tema se elige entre tres opciones, ya no es un sí o no. */
       masterSwitchGeometry: measurements.toggles.length >= 1
         && measurements.toggles.every((item) => item.width === 44 && item.height === 24),
       /* La posición del pulgar se pina por su SIMETRÍA, no por dos números.
@@ -332,7 +332,7 @@ await inspect({ id: "05", name: "cuentas-macbook-air-15", route: "cuentas/resume
 await inspect({ id: "06", name: "gastos-search-1366x641", route: "movimientos/gastos", viewport: DESKTOP_COMPACT_HEIGHT, searchChecks: true });
 /* La pestaña se nombra: Ajustes ya no abre en Apariencia desde que existe
    Cuenta, y el pin contaba cero interruptores sin que eso fuera un defecto. */
-await inspect({ id: "07", name: "settings-switches-macbook-air-15", route: "settings/apariencia", viewport: MACBOOK_AIR_15 });
+await inspect({ id: "07", name: "settings-switches-macbook-air-15", route: "settings/moneda", viewport: MACBOOK_AIR_15 });
 await inspect({ id: "08", name: "reduced-motion-1366x641", route: "inicio/resumen", viewport: DESKTOP_COMPACT_HEIGHT, reducedMotion: true });
 await inspect({ id: "09", name: "inicio-calendario-macbook-air-15", route: "inicio/calendario", viewport: MACBOOK_AIR_15 });
 await inspect({ id: "10", name: "inicio-calendario-1366x641", route: "inicio/calendario", viewport: DESKTOP_COMPACT_HEIGHT });

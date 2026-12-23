@@ -1,4 +1,4 @@
-/* Ajustes › Apariencia › Avisos: los mismos avisos, también con la app cerrada,
+/* Ajustes › Avisos: los mismos avisos, también con la app cerrada,
  * como notificaciones del sistema en ESTE dispositivo.
  * Es por aparato y no por perfil —el permiso de notificaciones es del
  * navegador—, así que vive en el dispositivo y no en el libro. */
@@ -15,11 +15,11 @@ export function RemindersSetting({ onChanged, disabled = false }: { onChanged?: 
   return (
     <SettingRow
       icon={IconRecurring}
-      title="También con la app cerrada"
+      title="Con la app cerrada"
       detail={!supported
         ? "Este navegador no permite notificaciones."
         : disabled ? "Elegiste no avisar de los pagos fijos."
-        : note ?? "Notificaciones en este dispositivo: lo fijo y el abono con la anticipación de arriba, la víspera del pago de tarjeta y el día del sueldo. Llegan con la app cerrada en Chrome o Edge con la app instalada."}
+        : note ?? "Notificaciones de este aparato, en Chrome o Edge con la app instalada."}
     >
       <Toggle
         checked={on && !disabled}

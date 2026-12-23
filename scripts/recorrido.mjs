@@ -113,7 +113,7 @@ const RUTAS_PERSONAL = [
   "analisis/indicadores", "analisis/tendencias", "analisis/ingresos", "analisis/patrones-gasto",
   "analisis/actividad-compras", "analisis/ritmo-fechas", "analisis/credito-metas",
   "analisis/plan", "analisis/reportes",
-  "settings/cuenta", "settings/apariencia", "settings/perfiles", "settings/datos-respaldo"
+  "settings/cuenta", "settings/perfiles", "settings/iphone", "settings/moneda", "settings/avisos", "settings/apariencia", "settings/datos-respaldo"
 ];
 
 const ROTO = /\b(undefined|null|NaN|\[object Object\]|Invalid Date)\b/;
