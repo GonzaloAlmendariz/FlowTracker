@@ -244,6 +244,8 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
         <h2>Calendario</h2>
         {proximos.length > 0 && <span className="house-figure"><small>Próximo pago</small> {proximos.map((event) => event.label).join(" y ")}, {dayMonthLabel(proximos[0].date)}</span>}
       </header>
+      {/* Sin presupuesto no hay gráfico que lleve el selector: va aquí. */}
+      {partidas.length === 0 && selector}
       <CycleTimeline startDate={view.range.startDate} endDate={view.range.endDate} today={view.today} days={view.days}
         events={timelineEvents} label={`Ciclo del ${financialMonthLabel(view.cycle, doc.preferences.startDayOfMonth ?? 1)}`} />
     </section>
@@ -260,9 +262,9 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
           <HouseBalanceChart doc={doc} accountId={commonId} upcoming={upcoming} members={members} selector={selector} hasBudget={partidas.some((partida) => partida.kind === "bolsa")} currency={view.currency} />
           <UpcomingList upcoming={upcoming} members={members} currency={view.currency} colorOf={(id) => (id && categoryColor.get(id) ? colorVar(categoryColor.get(id) as never) : undefined)} onOpenPartida={setOpen} onOpenAportes={onOpenAportes} />
         </>
-      ) : partidas.length > 0 && (
+      ) : (partidas.length > 0 || view.plan.unplanned.length > 0 || selector) && (
         <>
-          <HouseSpendChart doc={doc} view={view} partidas={partidas} colorOf={partidaColor} selector={selector} />
+          {partidas.length > 0 && <HouseSpendChart doc={doc} view={view} partidas={partidas} colorOf={partidaColor} selector={selector} />}
           {calendario}
         </>
       )}
