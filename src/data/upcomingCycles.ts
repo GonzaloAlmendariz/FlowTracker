@@ -78,7 +78,12 @@ export const ruleInCycle = (doc: ProfileDocument, rule: RecurringRule, range: Cy
     return { times: live ? 1 : 0, amountMinor: live ? rule.amountMinor : 0, movementIds: [] };
   }
   const dates = ruleDatesInCycle(rule, range, today);
-  const matches = recurrenceMatches(doc, rule, dates);
+  if (dates.length === 0) return { times: 0, amountMinor: 0, movementIds: [] };
+  /* Se empareja junto con las fechas vecinas: por separado, un sueldo adelantado
+     confirmaba a la vez el ciclo en que llegó y el siguiente. */
+  const near = { startDate: addDays(range.startDate, -31), endDate: addDays(range.endDate, 31) };
+  const around = recurringOccurrenceDates(rule, near.endDate).filter((date) => isWithinRange(date, near));
+  const matches = recurrenceMatches(doc, rule, [...new Set([...dates, ...around])]);
   const omitted = skippedBy(rule);
   const parts = partialPayments(doc, rule);
   const out: RuleInCycle = { times: 0, amountMinor: 0, movementIds: [] };

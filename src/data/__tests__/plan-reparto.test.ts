@@ -196,6 +196,13 @@ describe("los ciclos que vienen", () => {
       expect(dic).toMatchObject({ salaryMinor: 280_000, salaryOn: "2026-11-26", otherIncomeMinor: 150_000 });
     });
 
+    it("un solo pago adelantado, con el anterior sin registrar ni omitir, cuenta en un solo ciclo", () => {
+      const rows = ver(libro([adelantado], { skippedDates: [] }));
+      expect(rows.filter((row) => row.salaryOn).length).toBe(1);
+      expect([rows[0]!, rows[1]!].map((row) => row.salaryMinor).sort()).toEqual([290_000, 300_000]);
+      expect(rows[0]!.otherIncomeMinor).toBeUndefined();
+    });
+
     it("de la casa cuenta lo puesto y no lo previsto, sólo en el ciclo en curso", () => {
       const shares = [{ cycle: "2026-12", shareMinor: 160_000, cuotasMinor: 0, expectedMinor: 140_000 }, { cycle: "2027-01", shareMinor: 160_000, cuotasMinor: 0, expectedMinor: 0 }];
       expect(ver(libro([grati]), { shares }).map((row) => row.houseMinor)).toEqual([140_000, 160_000]);
