@@ -918,7 +918,7 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("a-budgeted-row-prints-its-zero-spend",
-    gastadoEnPpto.length > 0 && gastadoEnPpto.every((f) => /^S\//.test(f.queda) && f.gastado && /^(quedan|pasado) de /.test(f.gastado)),
+    gastadoEnPpto.length > 0 && gastadoEnPpto.every((f) => /^S\//.test(f.queda) && f.gastado && /^(saldo de|exceso sobre) /.test(f.gastado)),
     gastadoEnPpto.slice(0, 4));
 
   /* Con gasto registrado y ninguno fijo, la casilla dice S/ 0.00 y no «—».
@@ -2240,7 +2240,7 @@ try {
   // Perfil personal (2026-09-26): Plan › Próximos, Ajustes › Moneda y Ajustes › Categorías.
   await page.goto(`${baseUrl}/#plan/proximos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
-  const proximos = await page.evaluate(() => ({ filas: document.querySelectorAll(".plan-month-row").length, sinSueldo: /Falta tu sueldo/.test(document.querySelector(".main-content")?.innerText ?? "") }));
+  const proximos = await page.evaluate(() => ({ filas: document.querySelectorAll(".plan-month-row").length, sinSueldo: /Sueldo sin registrar/.test(document.querySelector(".main-content")?.innerText ?? "") }));
   record("plan-upcoming-renders", proximos.filas > 0 || proximos.sinSueldo, proximos);
 
   const tasaGuardada = () => page.evaluate(() => {

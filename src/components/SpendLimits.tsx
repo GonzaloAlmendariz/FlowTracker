@@ -43,8 +43,8 @@ export const limitNote = (row: Pick<SpendingRow, "limitMinor" | "usedMinor">, cu
   if (row.limitMinor <= 0) return { text: "Sin límite", over: false };
   const left = row.limitMinor - row.usedMinor;
   return left < 0
-    ? { text: `Límite pasado por ${formatMoney(-left, currency)}`, over: true }
-    : { text: `Quedan ${formatMoney(left, currency)} de ${formatMoney(row.limitMinor, currency).replace(/^\D+/, "")}`, over: false };
+    ? { text: `Límite superado por ${formatMoney(-left, currency)}`, over: true }
+    : { text: `Saldo: ${formatMoney(left, currency)} de ${formatMoney(row.limitMinor, currency).replace(/^\D+/, "")}`, over: false };
 };
 
 export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today = todayISO(), captures = [], transactions = [], onEdit, onNotify }: {
@@ -174,7 +174,7 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
         </div>
         {limitMinor > 0 && <span className="top-spending-bar" aria-hidden="true"><i className={note.over ? "is-over" : undefined} style={{ width: `${pct(usedMinor, limitMinor)}%` }} /></span>}
         <div className="limit-row">
-          <span className={note.over ? "is-over" : undefined}>{limitMinor > 0 && !note.over ? `Quedan ${m(limitMinor - usedMinor)}` : note.text}</span>
+          <span className={note.over ? "is-over" : undefined}>{limitMinor > 0 && !note.over ? `Saldo: ${m(limitMinor - usedMinor)}` : note.text}</span>
           {onLimit && <button type="button" className="button-secondary" onClick={onLimit}>{limitMinor > 0 || category.budgetNext ? "Editar límite" : "Poner límite"}</button>}
         </div>
       </section>
@@ -264,11 +264,11 @@ export function CategoryLimitForm({ doc, readDoc = doc, categoryId, currency = "
   const nextStart = financialMonthRange(nextKey, doc.preferences.startDayOfMonth ?? 1).startDate;
   const state = limit === 0 ? "Sin límite"
     : from === "next" ? `${m(limit)} desde el ${dayMonthLabel(nextStart)}`
-    : left < 0 ? `Límite pasado por ${m(-left)}` : `Quedan ${m(left)}`;
+    : left < 0 ? `Límite superado por ${m(-left)}` : `Saldo: ${m(left)}`;
   const save = (amountMinor: number) => {
     const ok = store.upsertCategory({ id: category.id, name: category.name, ...limitPatch(category, { amountMinor, from: amountMinor ? from : "current", alert: amountMinor > 0 && alert }, doc, today) });
     if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar el límite."); return; }
-    onDone(amountMinor ? `Límite de ${category.name}: ${m(amountMinor)}${from === "next" ? ` desde el ${dayMonthLabel(nextStart)}` : ""}.` : `${category.name} quedó sin límite.`);
+    onDone(amountMinor ? `Límite de ${category.name}: ${m(amountMinor)}${from === "next" ? ` desde el ${dayMonthLabel(nextStart)}` : ""}.` : `${category.name} está sin límite.`);
   };
 
   return (

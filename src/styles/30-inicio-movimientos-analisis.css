@@ -195,7 +195,7 @@ button.movement-breakdown-row { cursor: pointer; }
 .concentration-list.is-inline .concentration-name { font-size: var(--text-note); }
 .concentration-list.is-inline .concentration-amount { align-self: center; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-data); }
 .concentration-list.is-inline .concentration-share { align-self: center; color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-data); text-align: right; }
-.concentration-legend { justify-content: flex-start; text-align: left; }
+.concentration-legend { justify-content: center; text-align: center; }
 .concentration-legend b { flex: none; }
 
 /* La leyenda de una barra partida se lee al mismo tamaño que esas listas. */

@@ -589,7 +589,7 @@ function NetWorthHistoryChartFull({
 
   return (
     <Frame
-      label={`${holdingsLabel}, ${debtLabel.toLowerCase()} y ${shared ? "lo que queda" : "patrimonio neto"} por mes.`}
+      label={`${holdingsLabel}, ${debtLabel.toLowerCase()} y ${shared ? "saldo de la casa" : "patrimonio neto"} por mes.`}
       legend={<MultiSeriesLegend items={[
         { label: holdingsLabel, colorClass: "lg-holdings is-bar", visible: holdingsVisible, onToggle: () => setHoldingsVisible((visible) => !visible) },
         { label: debtLabel, colorClass: "lg-debt is-bar", visible: debtVisible, onToggle: () => setDebtVisible((visible) => !visible) },

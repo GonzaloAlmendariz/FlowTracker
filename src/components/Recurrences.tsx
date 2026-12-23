@@ -535,10 +535,10 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
       {preview.next.length > 0 && (
         <p className="field-hint rule-preview">
           {preview.next.length === 1 ? "Próxima fecha: " : "Próximas fechas: "}{preview.next.map((date) => dayMonthMaybeYear(date, todayISO())).join(", ").replace(/([^.])$/, "$1.")}
-          {preview.left != null && ` ${preview.left === 1 ? "Queda 1" : `Quedan ${preview.left}`}${typedMinor && typedMinor > 0 ? `, ${formatMoney(typedMinor * preview.left, moneda)} en total` : ""}.`}
+          {preview.left != null && ` ${preview.left === 1 ? "1 fecha pendiente" : `${preview.left} fechas pendientes`}${typedMinor && typedMinor > 0 ? `, ${formatMoney(typedMinor * preview.left, moneda)} en total` : ""}.`}
         </p>
       )}
-      {termina && endDate && preview.left === 0 && <p className="field-hint rule-preview">Con ese fin ya no le queda ninguna fecha.</p>}
+      {termina && endDate && preview.left === 0 && <p className="field-hint rule-preview">No hay fechas pendientes antes de ese día.</p>}
       <button className="button-primary" type="submit">{rule ? "Guardar" : type === "income" ? "Crear ingreso fijo" : "Crear gasto fijo"}</button>
     </form>
   );

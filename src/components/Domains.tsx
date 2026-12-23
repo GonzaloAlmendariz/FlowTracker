@@ -1793,13 +1793,13 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
           </form>
         </DetailSheet>
       <div className="goal-cards">
-        {goals.map((goal) => <GoalRow key={goal.id} goal={goal} color={goalColors.get(goal.id) ?? goal.color} accounts={accounts} shared={shared} pace={goalFundingPace(doc, todayISO(), goal.currency, 3).find((p) => p.goalId === goal.id)} />)}
+        {goals.map((goal) => <GoalRow key={goal.id} goal={goal} color={goalColors.get(goal.id) ?? goal.color} accounts={accounts} pace={goalFundingPace(doc, todayISO(), goal.currency, 3).find((p) => p.goalId === goal.id)} />)}
       </div>
     </div>
   );
 }
 
-function GoalRow({ goal, color, accounts, shared = false, pace }: { goal: ReturnType<typeof goalViews>[number]; color: string; accounts: ReturnType<typeof accountViews>; shared?: boolean; pace?: GoalFundingPacePoint }) {
+function GoalRow({ goal, color, accounts, pace }: { goal: ReturnType<typeof goalViews>[number]; color: string; accounts: ReturnType<typeof accountViews>; pace?: GoalFundingPacePoint }) {
   /* Editar la meta en su propia pantalla (revamp F4): antes sólo se podía
      aportar o retirar. */
   const [editingGoal, setEditingGoal] = useState(false);
@@ -1885,7 +1885,7 @@ function GoalRow({ goal, color, accounts, shared = false, pace }: { goal: Return
       </button>
       <dl className="goal-card-facts">
         {complete ? <div><dt>Avance</dt><dd>{goal.percent}%</dd></div> : goal.overdue || !pace
-          ? <><div><dt>Avance</dt><dd>{goal.percent}%</dd></div><div><dt>{shared ? "Falta" : "Te falta"}</dt><dd>{goal.remainingLabel}</dd></div></>
+          ? <><div><dt>Avance</dt><dd>{goal.percent}%</dd></div><div><dt>Pendiente</dt><dd>{goal.remainingLabel}</dd></div></>
           : <><div><dt>Aporte necesario al mes</dt><dd>{formatMoney(pace.requiredMonthlyMinor, goal.currency)}</dd></div>
               <div><dt>Aporte promedio al mes</dt><dd>{formatMoney(pace.recentAverageMinor, goal.currency)}</dd></div></>}
       </dl>

@@ -927,7 +927,7 @@ export function CalendarReadings({ ctx, extraEvents = [] }: { ctx: ReadingContex
   return (
     <div className="readings">
       <Group ctx={ctx} title={`Proyección al ${until}`}>
-        <ChartPanel title="Saldo proyectado al fin del ciclo" conclusion={`${FIGURES.enCuentas.label} hoy: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, al ${until} quedarían ${m(closing)}.`}
+        <ChartPanel title="Saldo proyectado al fin del ciclo" conclusion={`${FIGURES.enCuentas.label} hoy: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, el saldo al ${until} es ${m(closing)}.`}
           note="Incluye gastos e ingresos fijos, tarjetas, cuotas de préstamo y el abono a la casa. Los pagos atrasados se cuentan hoy.">
           <KnownCashForecastChart unit={ctx.unit} values={forecast.points.map((p) => p.balanceMinor / 100)} labels={labels} />
           {forecast.events.length > 0 && (
@@ -974,11 +974,11 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
     <div className="readings">
       <Group ctx={ctx} title="Seguimiento del presupuesto">
         {groups.length > 0 && (
-          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "ya pasó su presupuesto" : "ya pasaron su presupuesto"}.` : overCategories.length ? `Todos los grupos están dentro de su presupuesto. Límite superado en ${overCategories.join(", ")}.` : "Todos los grupos están dentro de su presupuesto."}>
+          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "superó su presupuesto" : "superaron su presupuesto"}.` : overCategories.length ? `Todos los grupos están dentro de su presupuesto. Límite superado en ${overCategories.join(", ")}.` : "Todos los grupos están dentro de su presupuesto."}>
             <MeterRows label="Gasto y presupuesto por grupo" rows={groups.map((g) => ({
               id: g.id, name: groupName.get(g.id) ?? "Grupo", emoji: groupOf.get(g.id)?.emoji, color: groupColors.get(g.id) ?? "var(--color-data-other)",
               value: m(g.usedMinor), of: `de ${m(g.budgetMinor)}`, percent: g.budgetMinor > 0 ? (g.usedMinor / g.budgetMinor) * 100 : 0, over: g.over,
-              note: g.over ? `Exceso: ${m(g.usedMinor - g.budgetMinor)}` : `Quedan ${m(g.budgetMinor - g.usedMinor)}`
+              note: g.over ? `Exceso: ${m(g.usedMinor - g.budgetMinor)}` : `Saldo: ${m(g.budgetMinor - g.usedMinor)}`
             }))} />
           </ChartPanel>
         )}
@@ -1031,9 +1031,9 @@ export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
             reserved={history.map((p) => p.reservedMinor / 100)} labels={history.map((p) => monthLabelShort(p.month))} />
         </ChartPanel>
         <ChartPanel title="Aporte mensual frente al necesario" conclusion={onTime.length ? (behind ? `${behind} de ${onTime.length} ${onTime.length === 1 ? "meta recibe" : "metas reciben"} menos del aporte necesario.` : "Tus metas con fecha reciben el aporte necesario.") : "Agrega una fecha y un monto a una meta para ver el aporte necesario."}
-          note="Promedio de 3 ciclos frente a lo que falta dividido entre los ciclos que quedan.">
+          note="Promedio de 3 ciclos frente al monto pendiente dividido entre los ciclos restantes.">
           {onTime.length === 0
-            ? <div className="chart-empty">{expired > 0 ? "Las metas con fecha ya vencieron: no quedan ciclos entre los que repartir lo que falta." : "Agrega una fecha y un monto objetivo para comparar el aporte."}</div>
+            ? <div className="chart-empty">{expired > 0 ? "Las metas con fecha ya vencieron: no hay ciclos restantes para calcular el aporte." : "Agrega una fecha y un monto objetivo para comparar el aporte."}</div>
             : <MeterRows label="Aporte promedio y necesario por meta" rows={onTime.map((p) => {
                 const goal = ctx.doc.savingsGoals.find((g) => g.id === p.goalId);
                 const short = p.requiredMonthlyMinor - p.recentAverageMinor;

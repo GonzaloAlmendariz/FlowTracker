@@ -170,7 +170,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
             <div className="category-board-top">
               <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog" aria-label={`Editar el grupo ${group.name}`}>
                 <span className="house-glyph" style={{ background: `color-mix(in srgb, ${colorVar(group.colorRole as never)} 22%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
-                <span className="category-board-name"><b>{group.name}</b><small>{house ? "Lo que pones para la casa, fuera del reparto" : members.length === 0 ? "Sin categorías" : `${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
+                <span className="category-board-name"><b>{group.name}</b><small>{house ? "Aporte a la casa, fuera del reparto" : members.length === 0 ? "Sin categorías" : `${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
                 {groupSpent > 0 && <span className="category-board-spent"><b>{formatMoney(groupSpent, currency)}</b><small>este ciclo</small></span>}
               </button>
               {!house && <button type="button" className="category-board-add" onClick={() => setSheet({ kind: "category", groupId: group.id })} aria-haspopup="dialog" aria-label={`Nueva categoría en ${group.name}`}><IconAdd size={16} aria-hidden="true" /></button>}
