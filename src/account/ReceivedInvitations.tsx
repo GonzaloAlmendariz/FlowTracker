@@ -1,4 +1,4 @@
-/* Ajustes › Cuenta › invitaciones que te mandaron. Aquí queda la que se dejó
+/* Ajustes › Perfiles › invitaciones que te mandaron. Aquí queda la que se dejó
  * con "Ahora no" y la que no se pudo aceptar, hasta que venza. */
 import { useCallback, useEffect, useState } from "react";
 import { House } from "../vendor/lucide-react";

@@ -27,7 +27,7 @@ import { MovementAside, MovementTally, type SortKey, sortMovements, MovementsTab
 export type MovementsTab = "todos" | "gastos" | "ingresos";
 
 /** Con qué filtros se abre la lista cuando se llega desde otra pantalla. */
-export interface MovementsFilter { categoryId?: string; source?: string; history?: boolean }
+export interface MovementsFilter { categoryId?: string; source?: string; history?: boolean; query?: string }
 
 /* Un pedido (buscar, abrir filtrado) se atiende una vez. La lista se vuelve a
    montar en cada visita: sin esto, tras usar «Buscar» una vez, el teclado se
@@ -302,7 +302,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   useEffect(() => {
     if (!filterRequest || filterRequest.id <= filterServed) return;
     filterServed = filterRequest.id;
-    setQuery(""); setMinAmount(""); setMaxAmount(""); setFromDate(""); setToDate(""); setTagFilter("");
+    setQuery(filterRequest.query ?? ""); setMinAmount(""); setMaxAmount(""); setFromDate(""); setToDate(""); setTagFilter("");
     setCategoryFilter(filterRequest.categoryId ?? "");
     setSource(filterRequest.source ?? "");
     setScope(filterRequest.history ? "todo" : "ciclo");

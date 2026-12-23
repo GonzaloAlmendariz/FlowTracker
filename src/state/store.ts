@@ -3331,7 +3331,7 @@ export class FlowStore {
   forgetHouse(id: string): boolean {
     const { registry } = this.snapshot;
     const casa = registry.profiles.find((profile) => profile.id === id);
-    if (casa?.kind !== "shared" || casa.detachedAt == null) return this.reject("Primero sal de esa casa en Ajustes › Cuenta.", "blocked");
+    if (casa?.kind !== "shared" || casa.detachedAt == null) return this.reject("Primero sal de esa casa en Ajustes › Perfiles.", "blocked");
     if (registry.activeProfileId === id) {
       const mio = deviceOwnerId(registry);
       if (!mio || !this.switchProfile(mio)) return this.reject("No se pudo abrir tu perfil personal.");

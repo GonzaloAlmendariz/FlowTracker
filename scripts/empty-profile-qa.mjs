@@ -146,7 +146,7 @@ const routes = await page.evaluate(() => [...document.querySelectorAll('nav a[hr
 for (const route of routes) {
   await page.evaluate((hash) => { window.location.hash = `#${hash}`; }, route);
   await page.waitForTimeout(600);
-  const tabs = await page.evaluate(() => [...new Set([...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent.trim()))]);
+  const tabs = await page.evaluate(() => [...new Set([...document.querySelectorAll('[role="tab"], .ajustes a')].map((t) => t.textContent.trim()))]);
   const visit = async (label) => {
     const found = await page.evaluate(MEASURE);
     visited.push(label);
@@ -159,7 +159,7 @@ for (const route of routes) {
   if (!tabs.length) { await visit(route); continue; }
   for (const tab of tabs) {
     await page.evaluate((name) => {
-      const button = [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.trim() === name);
+      const button = [...document.querySelectorAll('[role="tab"], .ajustes a')].find((t) => t.textContent.trim() === name);
       if (button) button.click();
     }, tab);
     await page.waitForTimeout(500);

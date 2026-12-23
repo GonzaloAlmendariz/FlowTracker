@@ -16,7 +16,7 @@ import path from "node:path";
 import { chromium } from "@playwright/test";
 import { handleSyncRequest, isSyncPath } from "../worker/relay/protocol.js";
 import { MemoryRelayStore } from "../worker/relay/memory-store.js";
-import { sembrarSesion } from "./lib/qa-session.mjs";
+import { sembrarSesion, abrirConexionPorCodigo } from "./lib/qa-session.mjs";
 
 const root = process.cwd();
 const dist = path.join(root, "dist");
@@ -174,6 +174,7 @@ const abrir = async (page) => {
     secciones: [...document.querySelectorAll("section[aria-label]")].map((n) => n.getAttribute("aria-label")).slice(0, 8),
     main: document.querySelector(".main-content")?.innerText.replace(/\n+/g, " | ").slice(0, 120) }));
   console.log("   AL ABRIR:", JSON.stringify(vista));
+  await abrirConexionPorCodigo(page);
   await page.locator(".household-sync").waitFor({ state: "visible", timeout: 15000 });
   // Con sesión de cuenta, los códigos quedan detrás de un enlace (2026-09-25).
   const sinCuenta = page.getByRole("button", { name: "Conectar sin cuenta, con dos códigos" });

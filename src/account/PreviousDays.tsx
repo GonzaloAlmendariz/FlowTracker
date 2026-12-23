@@ -84,7 +84,7 @@ export function PreviousDays({ profileId, shared = false, inicial, onReturn }: {
   const visibles = todas ? copias : copias.slice(0, PRIMERAS);
   return (
     <section className="paper-section route-surface previous-days">
-      <SectionHeading eyebrow="EN TU CUENTA" title="Volver a un día anterior" />
+      <SectionHeading title="Volver a un día anterior" />
       {lista === "lista" && copias.length > 0 && (
         <>
           <p className="previous-days-lead">Elige un día para ver qué cambia antes de volver.</p>

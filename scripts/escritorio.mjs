@@ -17,7 +17,7 @@ const RUTAS = process.env.RUTAS?.split(",") ?? [
   "plan/presupuesto", "plan/proximos", "plan/fijos", "plan/metas",
   "deudas/tarjetas", "deudas/cuotas", "deudas/prestamos",
   "cuentas/resumen", "cuentas/medios", "categorias", "analisis/gastos", "analisis/patrimonio", "analisis/informe",
-  "settings/cuenta", "settings/moneda", "settings/apariencia", "settings/perfiles", "settings/datos-respaldo"
+  "settings/menu", "settings/cuenta", "settings/perfiles", "settings/iphone", "settings/moneda", "settings/avisos", "settings/apariencia", "settings/datos-respaldo"
 ];
 const ANCHOS = (process.env.ANCHOS ?? "1280,1440,1920").split(",").map(Number);
 const MATERIALES = (process.env.MATERIALES ?? "actual,vidrio").split(",");

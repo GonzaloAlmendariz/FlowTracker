@@ -85,7 +85,7 @@ function avisoDeRespuesta(respuesta) {
   ];
 }
 
-export const PREGUNTA_ENLACE = "Pega aquí tu enlace de FlowTracker. Se copia en Ajustes, Cuenta, Anotar desde el iPhone.";
+export const PREGUNTA_ENLACE = "Pega aquí tu enlace de FlowTracker. Se copia en Ajustes, Anotar desde el iPhone.";
 
 /** La pregunta que hace Atajos al agregar la versión para compartir: llena
  *  la primera acción (el texto con el enlace). */
@@ -112,7 +112,7 @@ export function validarDireccion(direccion) {
   const url = new URL(direccion);
   if (url.protocol !== "https:" && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) throw new Error("La dirección debe empezar con https://");
   if (!/\/api\/sync\/v1\/capture\/fta_[A-Za-z0-9_-]{43}$/.test(url.pathname)) {
-    throw new Error("Ese no parece el enlace personal: cópialo en FlowTracker, Ajustes, Cuenta, Anotar desde el iPhone.");
+    throw new Error("Ese no parece el enlace personal: cópialo en FlowTracker, Ajustes, Anotar desde el iPhone.");
   }
   return `${url.origin}${url.pathname}`;
 }

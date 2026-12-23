@@ -13,20 +13,18 @@
  * precio acordado a cambio de poder reponer una contraseña olvidada.
  */
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ReceivedInvitations } from "./ReceivedInvitations";
-import { store } from "../state/useStore";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { SectionHeading, SettingRow } from "../components/ProductPrimitives";
 import { diaYHora } from "../lib/cuando";
 import { IconConfirmed, IconDelete, IconOffline, IconPassword, IconSignOut, IconSync, IconWarning } from "../visual-kit/icons";
 import { account } from "./controller";
 import { cuantasFotos, descargarFotos, useCuantasFotos } from "../components/VoucherPhotos";
-import { AtajosSettings } from "./AtajosSettings";
+import { LockSetting } from "../components/PasskeyLock";
 import { ConnectedDevices } from "./ConnectedDevices";
-import { CambiosSinSubir, CasaSoloAqui, FotosSinCopia, SalirSinSubir } from "./localWipe";
-import { mensajeParaLaPersona, type InvitacionPendiente } from "./session";
+import { CambiosSinSubir, CasaSoloAqui, FotosSinCopia } from "./localWipe";
+import { mensajeParaLaPersona } from "./session";
 
-type Zona = "cuenta" | "casas" | "borrar";
+type Zona = "cuenta" | "borrar";
 
 export function AccountSettings() {
   const estado = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
@@ -38,8 +36,6 @@ export function AccountSettings() {
   const [ocupado, setOcupado] = useState(false);
   /* Lo que pasó se dice en la tarjeta donde se apretó, no al final de la página. */
   const [zona, setZona] = useState<Zona>("cuenta");
-  /* Quitar a alguien o salir se confirma en un segundo toque: no se deshace. */
-  const [confirmando, setConfirmando] = useState<string | null>(null);
   /* Cerrar sesión borra lo de esta cuenta en este aparato; si quedaron
      cambios sin subir, se pregunta antes de perderlos. */
   const [sinSubir, setSinSubir] = useState(false);
@@ -66,13 +62,6 @@ export function AccountSettings() {
   });
   const [borrando, setBorrando] = useState(false);
   const [claveBorrar, setClaveBorrar] = useState("");
-  const [invitaciones, setInvitaciones] = useState<InvitacionPendiente[]>([]);
-  const recargarInvitaciones = useCallback(() => {
-    account.pendingInvitations().then(setInvitaciones).catch(() => setInvitaciones([]));
-  }, []);
-  useEffect(() => { recargarInvitaciones(); }, [recargarInvitaciones, estado.lastSyncedAt]);
-  const nombreDe = (id: string) => store.getSnapshot().registry.profiles.find((p) => p.id === id)?.name ?? "Espacio compartido";
-
   const hacer = useCallback(async (accion: () => Promise<void>, donde: Zona = "cuenta") => {
     if (ocupado) return;
     setZona(donde);
@@ -81,17 +70,6 @@ export function AccountSettings() {
     catch (causa) { setError(mensajeParaLaPersona(causa, "No se pudo completar.")); }
     finally { setOcupado(false); }
   }, [ocupado]);
-
-  const salirDe = (profileId: string, aunqueFalte = false) => void hacer(async () => {
-    try {
-      await account.leaveHouse(profileId, { aunqueFalte });
-    } catch (causa) {
-      if (causa instanceof SalirSinSubir) { setConfirmando(`salir-igual:${profileId}`); return; }
-      throw causa;
-    }
-    setConfirmando(null);
-    setAviso(`Saliste de ${nombreDe(profileId)}.`);
-  }, "casas");
 
   const guardado = estado.lastSyncedAt ? `Guardado ${diaYHora(estado.lastSyncedAt)}` : "Todavía no se guarda en tu cuenta";
   const situacion = estado.phase === "working" ? { titulo: "Sincronizando…", detalle: guardado, icono: IconSync }
@@ -104,12 +82,11 @@ export function AccountSettings() {
       {error && <p className="form-error account-result" role="alert">{error}</p>}
     </>
   );
-  const hayCasas = (estado.houses ?? []).length > 0;
 
   return (
     <>
     <section className="paper-section route-surface settings-section account-settings" aria-label="Tu cuenta" aria-busy={estado.phase === "working"}>
-      <SectionHeading eyebrow="TU CUENTA" title={estado.email ?? "Tu cuenta"} />
+      <SectionHeading title={estado.email ?? "Tu cuenta"} />
 
       <div className="account-rows" data-phase={estado.phase}>
         <SettingRow icon={situacion.icono} title={situacion.titulo} detail={situacion.detalle}>
@@ -134,6 +111,7 @@ export function AccountSettings() {
           </div>
         </form>
         )}
+        <LockSetting />
         <SettingRow icon={IconSignOut} title="Este aparato" detail="Borra tus perfiles de este aparato. Siguen en tu cuenta.">
           <button className="button-secondary" type="button" disabled={ocupado} onClick={() => cerrarSesion()}>Cerrar sesión</button>
         </SettingRow>
@@ -174,99 +152,9 @@ export function AccountSettings() {
       {resultado("cuenta")}
 
       <p className="account-note account-privacy">El servidor puede leer tus perfiles para devolverte el acceso si olvidas la contraseña.</p>
-
-      <ReceivedInvitations />
     </section>
 
       <ConnectedDevices version={versionAparatos} />
-
-      {(hayCasas || invitaciones.length > 0) && (
-        <section className="paper-section route-surface settings-section account-shared" aria-label="Espacios compartidos">
-          <SectionHeading eyebrow="CON OTRAS PERSONAS" title={hayCasas ? "Espacios compartidos" : "Invitaciones pendientes"} />
-      {(estado.houses ?? []).length > 0 && (
-        <div className="account-houses">
-          {(estado.houses ?? []).map((casa) => (
-            <div key={casa.profileId} className="account-house">
-              <p><strong>{nombreDe(casa.profileId)}</strong>{casa.owned ? ", creada por ti" : ", te invitaron"}</p>
-              {casa.owned ? (
-                casa.members.length === 0 ? <p className="account-note">Nadie más entró con invitación.</p> : (
-                  <ul>
-                    {casa.members.map((m) => {
-                      const clave = `quitar:${casa.profileId}:${m.id}`;
-                      return (
-                        <li key={m.id}>
-                          <span>{m.name}{m.email ? ` · ${m.email}` : ""}</span>
-                          {confirmando === clave && <p className="account-note">Conserva en su aparato lo anotado hasta hoy, pero no verá nada nuevo ni podrá escribir. Puedes volver a invitar a {m.name} cuando quieras.</p>}
-                          {confirmando === clave ? (
-                            <span className="panel-actions">
-                              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
-                                await account.removeHouseMember(casa.profileId, m.id);
-                                setConfirmando(null);
-                                setAviso(`${m.name} ya no ve ni escribe en ${nombreDe(casa.profileId)}. Para que vuelva, envía otra invitación desde Ajustes › Perfiles.`);
-                              }, "casas")}>Sí, quitar</button>
-                              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
-                            </span>
-                          ) : (
-                            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(clave)}>Quitar</button>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )
-              ) : confirmando === `salir-igual:${casa.profileId}` ? (
-                <div className="panel-actions">
-                  <p className="form-error" role="alert">Lo último que anotaste todavía no subió. Si sales ahora, la otra persona no lo verá.</p>
-                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Esperar</button>
-                  <button className="button-danger" type="button" disabled={ocupado} onClick={() => salirDe(casa.profileId, true)}>Salir igual</button>
-                </div>
-              ) : confirmando === `salir:${casa.profileId}` ? (
-                <div className="panel-actions">
-                  <p className="account-note">Dejarás de ver lo que se anote ahí y ya no podrás cambiar nada. Lo que ya está en este aparato se queda para mirarlo.</p>
-                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => salirDe(casa.profileId)}>Sí, salir</button>
-                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
-                </div>
-              ) : (
-                <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(`salir:${casa.profileId}`)}>Salir de este espacio</button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {invitaciones.length > 0 && (
-        <div className="account-houses">
-          {hayCasas && <h3>Invitaciones pendientes</h3>}
-          <ul className="account-house">
-            {invitaciones.map((inv) => (
-              <li key={inv.id}>
-                <span>{inv.label} · {inv.inviteeEmail ?? inv.inviteeName ?? "por enlace"} · vence {new Date(inv.expiresAt).toLocaleDateString("es-PE")}</span>
-                {confirmando === `anular:${inv.id}` ? (
-                  <span className="panel-actions">
-                    <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
-                      await account.cancelInvitation(inv.id);
-                      setConfirmando(null);
-                      setAviso("Invitación anulada: ese enlace ya no sirve.");
-                      recargarInvitaciones();
-                    }, "casas")}>Sí, anular</button>
-                    <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
-                  </span>
-                ) : (
-                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(`anular:${inv.id}`)}>Anular</button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-          {resultado("casas")}
-        </section>
-      )}
-
-      <section className="paper-section route-surface settings-section" aria-label="Anotar desde el iPhone">
-        <AtajosSettings />
-      </section>
 
       <section className="paper-section route-surface settings-section account-goodbye" aria-label="Borrar tu cuenta">
         <SettingRow icon={IconDelete} title="Borrar tu cuenta" detail="Borra todos tus datos del servidor. No se puede deshacer.">
