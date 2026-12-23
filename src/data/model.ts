@@ -296,6 +296,10 @@ export interface TransferMovement extends MovementBase {
    *  no es el de su fecha. Quien deposita el 24 lo del ciclo que abre el 25 está
    *  poniendo su parte del que viene, no el doble de la que ya puso. */
   houseCycle?: string;
+  /** Sólo en una devolución de la casa: el `linkId` del gasto que se devuelve.
+   *  Sin él la devolución cubre primero las cuotas pendientes. Opcional y sin
+   *  migración: el esquema del movimiento es `looseObject`. */
+  returnOf?: string;
 }
 
 export type Movement = IncomeMovement | ExpenseMovement | TransferMovement;

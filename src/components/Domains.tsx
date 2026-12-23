@@ -11,7 +11,7 @@ import { CardDebt, CardLine, CardTrend } from "./CardSummary";
 import { DebtCalendar } from "./DebtCalendar";
 import { InstallmentCalendar } from "./InstallmentCalendar";
 import { Cifra } from "./Cifra";
-import { HouseAccount, HouseCajaDetail } from "./HouseCycle";
+import { HouseAccount, HouseCajaDetail, ReturnForm } from "./HouseCycle";
 import type { HouseMember } from "./HouseholdHome";
 import { houseCycle } from "../data/houseCycle";
 import type { RouteId } from "../navigation";
@@ -360,7 +360,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       </DetailSheet>
 
       <DetailSheet open={Boolean(contributing && household)} title="Aportar a la casa" onClose={() => setContributing(false)}>{household && <ContributeForm doc={doc} household={household} onDone={() => setContributing(false)} />}</DetailSheet>
-      <DetailSheet open={Boolean(refunding && household && profile)} title="Registrar devolución de la casa" onClose={() => setRefunding(false)}>{household && profile && <RefundForm doc={doc} household={household} memberProfileId={profile.id} onDone={() => setRefunding(false)} />}</DetailSheet>
+      <DetailSheet open={Boolean(refunding && household && profile)} title="Registrar devolución de la casa" onClose={() => setRefunding(false)}>{household && profile && <ReturnForm houseId={household.id} profileId={profile.id} currency={store.houseTransfer(profile.id)?.account.currency ?? "PEN"} amountMinor={0} onDone={() => setRefunding(false)} />}</DetailSheet>
       <DetailSheet open={moving} title="Mover dinero" onClose={() => setMoving(false)}><MoveMoneyForm doc={doc} onDone={() => setMoving(false)} /></DetailSheet>
     </div>
   );
@@ -711,55 +711,6 @@ function ContributeForm({ doc, household, onDone }: { doc: ProfileDocument; hous
       </div>
       <p className="household-rule">Se registra en {household.name} como aporte tuyo, sin mostrar la cuenta de origen.</p>
       <div className="form-actions"><button type="submit" className="button-primary">Registrar aporte</button></div>
-    </form>
-  );
-}
-
-// ADR-0005 case 4, from the side of the person being paid back. The house is the one
-// acting — the money leaves the joint account — but the destination is a card or an
-// account of theirs, which only their own book knows. So it is recorded here, and the
-// writer resolves the joint account on its own.
-// The word is "devolver", never "pagar la deuda": this household counts everything as
-// contribution, and naming it a debt turns a shared account into a claim.
-// Y va a una CUENTA, nunca a una tarjeta: «la casa nunca paga tarjetas; cada quien
-// paga la suya» (Gonzalo, 2026-09-26). Lo adelantado se descuenta del abono, y esto
-// sólo existe para el mes en que pesa esperar al abono siguiente.
-function RefundForm({ doc, household, memberProfileId, onDone }: { doc: ProfileDocument; household: { id: string; name: string }; memberProfileId: string; onDone: () => void }) {
-  const accounts = accountViews(doc);
-  const targets = accounts.map((account) => ({ value: `account:${account.id}`, label: `${account.name} (${account.currency})` }));
-  const [target, setTarget] = useState(targets[0]?.value ?? "");
-  const [amount, setAmount] = useState("");
-  const [error, setError] = useState<string | undefined>();
-  const formId = useId();
-
-  const submit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const minor = parseMoneyToMinor(amount, "PEN");
-    if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
-    const [, id] = target.split(":");
-    const saved = store.addHouseholdSettlement({
-      sharedProfileId: household.id, memberProfileId, amountMinor: minor, date: todayISO(),
-      note: `Devolución de ${household.name}`,
-      target: { kind: "account", id }
-    });
-    if (!saved) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar la devolución."); return; }
-    setAmount(""); setError(undefined); onDone();
-  };
-
-  if (targets.length === 0) return null;
-  return (
-    <form className="inline-category-form panel-form transfer-form" onSubmit={submit}>
-      <div className="field">
-        <span>Entra a</span>
-        <Select value={target} onChange={setTarget} ariaLabel="Destino de la devolución" options={targets} />
-      </div>
-      <div className={`field ${error ? "is-error" : ""}`} aria-invalid={Boolean(error)}>
-        <span>Monto</span>
-        <input id={`${formId}-amount`} type="text" inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} placeholder="0.00" />
-        <FieldError id={`${formId}-amount-error`}>{error}</FieldError>
-      </div>
-      <p className="household-rule">Sale de la cuenta común de {household.name} y reduce el monto por devolver. No cuenta como gasto de la casa.</p>
-      <div className="form-actions"><button type="submit" className="button-primary">Registrar devolución</button></div>
     </form>
   );
 }
