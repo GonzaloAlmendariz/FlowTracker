@@ -86,6 +86,21 @@ export function fittingTicks(widths: number[], spacing: number, gap = 14): numbe
 export const everyTicks = (count: number, step: number): number[] =>
   Array.from({ length: Math.ceil(count / step) }, (_, index) => index * step);
 
+/** Quita los rótulos que tocarían al siguiente, contando desde el último. `at`
+ *  da el centro de cada uno; los de los bordes se corren para caber en `width`. */
+export function withoutOverlap(indices: number[], widths: number[], at: (index: number) => number, width: number, gap = 6): number[] {
+  const out: number[] = [];
+  let limit = Number.POSITIVE_INFINITY;
+  for (const index of [...indices].reverse()) {
+    const half = widths[index] / 2;
+    const center = Math.min(Math.max(at(index), half), width - half);
+    if (center + half + gap > limit) continue;
+    out.unshift(index);
+    limit = center - half;
+  }
+  return out;
+}
+
 /** «jul», «jul.» y «jul 26» nombran el mismo periodo: el año sólo aparece
  *  cuando la vista cruza dos. */
 const periodKey = (label: string) => label.replace(/^([a-zé]{3,4})\.?( \d{2})?$/, "$1");

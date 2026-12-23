@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { houseCycle, houseUpcoming } from "../houseCycle";
 import { houseAvailable, houseCategories, houseSpendTotal } from "../houseInsight";
-import type { ProfileDocument } from "../model";
+import { profileKey, type ProfileDocument } from "../model";
+import { MemoryAdapter } from "../repository";
+import { FlowStore } from "../../state/store";
+import { emptyDoc } from "./helpers";
 
 /* Un día antes del cierre la casa no enseñaba nada por delante (Gonzalo,
    2026-12-23). Ciclo del 25: el depósito es el 30 y los pagos caen después. */
@@ -165,8 +168,9 @@ describe("gasto de la casa por categoría", () => {
   });
   it("no compara contra un ciclo sin registrar ni anterior al corte", () => {
     expect(lee(casa()).reading.previousKey).toBeUndefined();
-    const lleno = (extra = {}) => { const doc = casa(extra); for (const date of ["2026-10-25", "2026-10-31", "2026-11-05", "2026-11-10", "2026-11-15", "2026-11-20", "2026-11-24"]) doc.movements.push(pago(`x${date}`, "otra", 1_000, date) as never); return doc; };
-    expect(lee(lleno()).reading).toMatchObject({ previousKey: "2026-11", rows: [{ categoryId: "c", beforeMinor: 6_000 }] });
+    // Un ciclo entero tiene también pagados el alquiler y la luz.
+    const lleno = (extra = {}) => { const doc = casa(extra); for (const date of ["2026-10-25", "2026-10-31", "2026-11-05", "2026-11-10", "2026-11-15", "2026-11-20", "2026-11-24"]) doc.movements.push(pago(`x${date}`, "otra", 1_000, date) as never); doc.movements.push(pago("alq-nov", "alq", 100_000, "2026-11-04") as never, pago("luz-nov", "luz", 8_000, "2026-11-20") as never); return doc; };
+    expect(lee(lleno()).reading).toMatchObject({ previousKey: "2026-11", rows: [{ categoryId: "c", beforeMinor: 114_000 }] });
     const base = casa().preferences;
     expect(lee(lleno({ preferences: { ...base, householdFreshStartOn: "2026-11-30" } })).reading.previousKey).toBeUndefined();
   });
@@ -196,5 +200,18 @@ describe("tu parte de la cuota, dentro de tu depósito desde enero", () => {
   it("la cuenta común termina igual: entra más y sale más", () => {
     const cierre = (doc: ProfileDocument) => houseUpcoming(doc, ["g", "r"], HOY).closingMinor;
     expect(cierre(conDeposito())).toBe(cierre(conCama()));
+  });
+});
+
+describe("tu parte de la casa en Plan › Próximos", () => {
+  it("el ciclo se escoge por su inicio y lo depositado se mira a hoy", () => {
+    const adapter = new MemoryAdapter();
+    const perfil = (id: string, kind: string, extra = {}) => ({ id, name: id, kind, currency: "PEN", locale: "es-PE", createdAt: T, updatedAt: T, ...extra });
+    adapter.write("flowtracker.v3.registry", JSON.stringify({ schemaVersion: 3, activeProfileId: "g", profiles: [perfil("g", "personal"), perfil("r", "personal", { remote: true }), perfil("casa", "shared", { linkedProfileIds: ["g", "r"] })] }));
+    adapter.write(profileKey("g"), JSON.stringify({ ...emptyDoc({ profileId: "g" }), meta: { updatedAt: T, schemaVersion: 3 } }));
+    adapter.write(profileKey("casa"), JSON.stringify(casa()));
+    // Le tocaban S/ 740 y ya depositó S/ 700: pasado el día, no se le resta más.
+    const [dic] = new FlowStore(adapter).householdShareByCycle("2026-11-25", 1, "PEN", HOY);
+    expect(dic).toMatchObject({ cycle: "2026-12", shareMinor: 74_000, expectedMinor: 70_000 });
   });
 });

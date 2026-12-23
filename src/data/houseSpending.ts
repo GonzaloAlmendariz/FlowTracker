@@ -21,7 +21,7 @@
  * Los saldos no cambian: un gasto de débito y una transferencia saliente
  * restan lo mismo de la misma cuenta. El libro no se toca; los movimientos de
  * la lista siguen siendo lo que son. */
-import type { Category, CategoryGroup, ExpenseMovement, Movement, ProfileDocument } from "./model";
+import type { Category, CategoryGroup, ExpenseMovement, IncomeSource, Movement, ProfileDocument } from "./model";
 
 export const HOUSE_SPEND_CATEGORY_ID = "para-la-casa";
 const HOUSE_SPEND_GROUP_ID = "pg-casa";
@@ -65,5 +65,27 @@ export const householdAsSpending = (doc: ProfileDocument): ProfileDocument => {
     : [...(doc.categoryGroups ?? []), { id: HOUSE_SPEND_GROUP_ID, name: "Casa", colorRole: "housing", emoji: "🏠", sortOrder: -1, updatedAt: at } as CategoryGroup];
   const out = { ...doc, movements, categories, categoryGroups };
   cache.set(doc, out);
+  return out;
+};
+
+const HOUSE_DEPOSIT_SOURCE_ID = "aportes-casa";
+const depositCache = new WeakMap<ProfileDocument, ProfileDocument>();
+
+/** Lo mismo, visto desde la casa: lo que cada quien pone entra a su libro como
+ *  transferencia y Análisis decía «Ingresos S/ 0» con los depósitos registrados.
+ *  Para leer, cada aporte es un ingreso de la cuenta que lo recibe; los saldos no
+ *  cambian. Lo que la casa devuelve sigue siendo una transferencia. */
+export const depositsAsIncome = (doc: ProfileDocument): ProfileDocument => {
+  const hit = depositCache.get(doc);
+  if (hit) return hit;
+  const isDeposit = (m: Movement) => m.kind === "transfer" && m.deletedAt == null && foreign(doc, m.from.profileId) && m.to.kind === "account" && !foreign(doc, m.to.profileId);
+  const out: ProfileDocument = !doc.movements.some(isDeposit) ? doc : {
+    ...doc,
+    incomeSources: [...doc.incomeSources, { id: HOUSE_DEPOSIT_SOURCE_ID, name: "Aportes", updatedAt: doc.meta?.updatedAt ?? 0 } as IncomeSource],
+    movements: doc.movements.map((m): Movement => m.kind === "transfer" && isDeposit(m)
+      ? { kind: "income", id: m.id, amountMinor: m.amountToMinor ?? m.amountMinor, date: m.date, time: m.time, note: m.note, accountId: m.to.id, sourceId: HOUSE_DEPOSIT_SOURCE_ID, createdAt: m.createdAt, updatedAt: m.updatedAt }
+      : m)
+  };
+  depositCache.set(doc, out);
   return out;
 };
