@@ -489,9 +489,9 @@ function NetWorthHistoryChartFull({
 
 // ——— Explicit goal funding through time: contributions, releases, running reserve ———
 export function GoalFundingHistoryChart({ contributions, releases, reserved, labels, unit = "S/" }: { contributions: number[]; releases: number[]; reserved: number[]; labels?: string[]; unit?: string }) {
-  const contributedLabel = "Aportado / reservado";
-  const releasedLabel = "Liberado";
-  const reservedLabel = "Total reservado";
+  const contributedLabel = "Aportado";
+  const releasedLabel = "Retirado";
+  const reservedLabel = "Total apartado";
   const data = contributions.map((value, index) => ({
     x: labels?.[index] ?? String(index + 1),
     [contributedLabel]: value,
@@ -506,11 +506,11 @@ export function GoalFundingHistoryChart({ contributions, releases, reserved, lab
     ...(releasedVisible ? releases.map((value) => -value) : []),
     ...(reservedVisible ? reserved : [])
   ]);
-  if (!data.length || ![...contributions, ...releases, ...reserved].some((value) => value !== 0)) return <Frame label="Historial de metas. Sin datos."><EmptyChart message="Registra aportes o reservas para construir el historial de metas." /></Frame>;
+  if (!data.length || ![...contributions, ...releases, ...reserved].some((value) => value !== 0)) return <Frame label="Historial de ahorro. Sin datos."><EmptyChart message="Registra aportes o reservas para construir el historial de ahorro." /></Frame>;
 
   return (
     <Frame
-      label="Aportes, liberaciones y total reservado en metas por mes."
+      label="Aportes, liberaciones y total apartado por mes."
       legend={<MultiSeriesLegend items={[
         { label: contributedLabel, colorClass: "lg-contributed is-bar", visible: contributedVisible, onToggle: () => setContributedVisible((visible) => !visible) },
         /* Sin nada liberado en el periodo la clave nombraba una serie que no
@@ -519,13 +519,13 @@ export function GoalFundingHistoryChart({ contributions, releases, reserved, lab
         { label: reservedLabel, colorClass: "lg-reserved", visible: reservedVisible, onToggle: () => setReservedVisible((visible) => !visible) }
       ]} />}
     >
-      <Trace label="Historial de metas" labels={data.map((row) => row.x)} unit={unit} absolute={releasedLabel} domain={axis.domain} ticks={axis.ticks} zero="firm"
+      <Trace label="Historial de ahorro" labels={data.map((row) => row.x)} unit={unit} absolute={releasedLabel} domain={axis.domain} ticks={axis.ticks} zero="firm"
         series={[
           { name: contributedLabel, values: contributions, kind: "bar", stack: "funding", color: "var(--color-data-income)", hidden: !contributedVisible },
           { name: releasedLabel, values: releases.map((value) => -value), kind: "bar", stack: "funding", color: "var(--color-data-outflow)", hidden: !releasedVisible },
           { name: reservedLabel, values: reserved, kind: "line", color: "var(--color-data-inicio)", dots: true, hidden: !reservedVisible }
         ]} />
-      <SrTable caption="Historial de fondos en metas" cols={["Mes", contributedLabel, releasedLabel, reservedLabel]} rows={data.map((row, index) => [row.x, `${unit} ${fmtValue(Number(row[contributedLabel]))}`, `${unit} ${fmtValue(releases[index] ?? 0)}`, `${unit} ${fmtValue(Number(row[reservedLabel]))}`])} />
+      <SrTable caption="Historial de dinero apartado" cols={["Mes", contributedLabel, releasedLabel, reservedLabel]} rows={data.map((row, index) => [row.x, `${unit} ${fmtValue(Number(row[contributedLabel]))}`, `${unit} ${fmtValue(releases[index] ?? 0)}`, `${unit} ${fmtValue(Number(row[reservedLabel]))}`])} />
     </Frame>
   );
 }

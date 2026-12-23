@@ -15,11 +15,30 @@
 /* ---- Metas -------------------------------------------------------------- */
 .goals-head { padding: var(--space-5); }
 .goals-totals { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-7); min-width: 0; }
-.goals-head .plan-reparto-top > .button-primary { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); }
-/* La última fila reparte su ancho: tres metas en dos columnas no dejan hueco. */
+.goals-head .plan-reparto-top > .button-secondary { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); }
+/* A qué está destinado el saldo de cada cuenta. */
+.fondos { display: grid; gap: var(--space-4); }
+.fondos > * { min-width: 0; }
+@media (min-width: 1101px) {
+  /* Con un solo fondo, las dos tarjetas van a la par: a lo ancho quedaban vacías. */
+  .fondos.is-single { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fondos.is-single > .status-banner { grid-column: 1 / -1; order: -1; }
+}
+.fondos-cuentas { margin-top: var(--space-2); display: grid; gap: var(--space-4) var(--space-7); }
+@media (min-width: 1101px) { .fondos:not(.is-single) .fondos-cuentas { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); } }
+.fondos-cuenta { align-content: start; display: grid; gap: var(--space-2); }
+.fondos-cuenta > p { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
+.fondos-cuenta b { color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; }
+.fondos-leyenda { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1) var(--space-5); margin: 0; padding: 0; list-style: none; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); }
+.fondos-leyenda > li { display: inline-flex; align-items: center; gap: var(--space-2); }
+.fondos-leyenda b { font-size: var(--text-foot); }
+.fondos-leyenda i { flex: none; width: var(--space-3); height: var(--space-3); border-radius: var(--space-1); }
+.fondos-leyenda i.is-free { background: repeating-linear-gradient(135deg, transparent 0 2px, color-mix(in srgb, var(--color-ink-primary) 34%, transparent) 2px 4px); }
+
+/* La última fila reparte su ancho: tres fondos en dos columnas no dejan hueco. */
 .goal-cards { --por-fila: 1; display: flex; flex-wrap: wrap; gap: var(--space-4); }
 @media (min-width: 761px) { .goal-cards { --por-fila: 2; } }
-@media (min-width: 1101px) { .goal-cards { --por-fila: 3; } }
+@media (min-width: 1101px) { .goal-cards:not(:has(> :nth-child(4):last-child)) { --por-fila: 3; } }
 .goal-cards > .goal-card { flex: 1 1 calc((100% - (var(--por-fila) - 1) * var(--space-4)) / var(--por-fila)); display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; margin: 0; padding: var(--space-5); }
 .goal-card-open {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-4) var(--space-3);
@@ -28,13 +47,14 @@
 .goal-card-open:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
 :root:is([data-material], :not([data-material])) .goal-card-open > .house-glyph { grid-area: auto; display: grid; place-items: center; width: var(--kit-touch-target); height: var(--kit-touch-target); border-radius: var(--radius-control); background: color-mix(in srgb, var(--meta) 18%, var(--color-surface-paper)); font-size: var(--text-title); }
 .goal-card-name { display: grid; gap: 2px; min-width: 0; }
-.goal-card-name > strong { font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-display); overflow-wrap: anywhere; }
+.goal-card-name > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-display); overflow-wrap: anywhere; }
 .goal-card-name > small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); }
 .goal-status { align-self: start; justify-self: end; padding: var(--space-1) var(--space-2); border-radius: var(--radius-round); font: var(--weight-strong, 600) var(--text-foot)/1.3 var(--font-body); white-space: nowrap; }
 .goal-status.is-good { background: color-mix(in srgb, var(--color-data-income) 14%, transparent); color: var(--tone-good-ink, var(--color-data-income)); }
 .goal-status.is-bad { background: color-mix(in srgb, var(--color-data-outflow) 12%, transparent); color: var(--tone-bad-ink, var(--color-data-outflow)); }
 .goal-card-figure { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); font-variant-numeric: tabular-nums; }
 .goal-card-figure > strong { font: var(--weight-strong, 600) var(--text-title)/1.2 var(--font-data); }
+.goal-card-figure > b { margin-inline-start: auto; font: var(--weight-strong, 600) var(--text-note)/1.3 var(--font-data); }
 .goal-card-figure > small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); }
 .goal-card-bar { grid-column: 1 / -1; display: block; height: var(--space-2); overflow: hidden; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 9%, transparent); }
 .goal-card-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--meta); }
@@ -43,7 +63,49 @@
 .goal-card-facts dt { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
 .goal-card-facts dd { flex: none; margin: 0; font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; }
 .goal-card > .goal-card-add { width: 100%; justify-content: center; }
-.goal-card > .category-plan-form { margin: 0; }
+
+/* Sin fondos: qué es y qué hace, en tres pasos. */
+.fondos-ejemplo { display: grid; gap: var(--space-4); padding-top: var(--space-5); border-top: 1px solid var(--color-line-subtle); }
+.fondos-ejemplo h3 { margin: 0; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-display); text-align: center; }
+.fondos-pasos { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; counter-reset: paso; }
+.fondos-pasos > li { counter-increment: paso; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--space-3); align-items: center; }
+.fondos-pasos > li::before { content: counter(paso); grid-row: 1 / span 2; display: grid; place-items: center; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-round); background: var(--color-surface-sunken); font: var(--weight-strong, 600) var(--text-note)/1 var(--font-data); }
+.fondos-pasos b { font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-body); }
+.fondos-pasos span { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.4 var(--font-body); }
+@media (min-width: 761px) { .fondos-pasos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); } }
+
+/* La hoja de un fondo. */
+.fondo-form, .fondo-detalle { display: grid; gap: var(--space-4); }
+.fondo-form > *, .fondo-detalle > * { min-width: 0; }
+.fondo-form > .button-primary { width: 100%; justify-content: center; }
+:root:root .fondo-form > .scope-chips.rule-when { margin-inline: 0; }
+@media (max-width: 760px) {
+  :root:root:root .fondo-form > .button-primary { min-height: 52px; font-size: var(--text-body); }
+  :root:root:root .fondo-form .field :is(.select-button, .datefield-trigger, .select-trigger, input) { min-height: 48px; }
+}
+.fondo-detalle-cifra { display: grid; justify-items: center; gap: var(--space-1); }
+.fondo-detalle-cifra > strong { font: var(--weight-strong, 600) var(--text-display)/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.fondo-detalle-cifra > span:not(.medidor, .estado-tag) { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); }
+.fondo-detalle-cifra > .medidor { width: 100%; margin-top: var(--space-2); }
+.fondo-acciones { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+.fondo-acciones > button { justify-content: center; padding-inline: var(--space-2); }
+.fondo-historial h3 { margin: 0 0 var(--space-1); font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-display); }
+.fondo-historial ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.fondo-historial li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-2); }
+.fondo-historial li + li { border-top: 1px solid var(--color-line-subtle); }
+.fondo-historial li > span { display: grid; gap: 2px; min-width: 0; }
+.fondo-historial li b { font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
+.fondo-historial li small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); }
+.fondo-historial li strong { flex: none; font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; }
+.fondo-historial > button { width: 100%; justify-content: center; }
+.fondo-despues { padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-sunken); }
+.fondo-despues dd { font-weight: var(--weight-regular, 400); }
+.fondo-despues b { font-weight: var(--weight-strong, 600); }
+.fondo-destinos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.fondo-destino { display: grid; justify-items: center; align-content: center; gap: var(--space-1); min-height: var(--space-9); padding: var(--space-2) var(--space-1); border: 0; border-radius: var(--radius-control); background: var(--color-surface-sunken); color: var(--color-ink-primary); font: var(--weight-regular, 400) var(--text-foot)/1.3 var(--font-body); cursor: pointer; }
+.fondo-destino > .glifo { width: var(--space-6); height: var(--space-6); }
+.fondo-destino.is-on { background: var(--color-ink-primary); color: var(--color-surface-paper); }
+.fondo-destino:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
 @media (max-width: 760px) {
   .goals-head, .goal-cards > .goal-card { padding: var(--space-4); }
   .goals-head .plan-reparto-top { flex-wrap: wrap; }
@@ -105,7 +167,7 @@ button.category-share-row:focus-visible { outline: 2px solid var(--color-ink-pri
 .meter-rows small.is-over { color: var(--tone-bad-ink, var(--color-data-outflow)); }
 
 /* ---- Riel plegado: las pestañas de la sección, a la vista ---------------- */
-/* Con el riel en íconos no había forma de pasar de «Este ciclo» a «Metas». */
+/* Con el riel en íconos no había forma de pasar de «Este ciclo» a «Ahorro». */
 @media (min-width: 761px) {
   :root[data-theme] .app-shell.rail-collapsed:not([data-domain="settings"]) .main-content > .compact-subtabs.compact-subtabs {
     position: relative; isolation: isolate; display: flex; gap: var(--space-1); width: max-content; max-width: 100%; margin: 0 0 var(--space-4); padding: var(--space-1); overflow-x: auto; scrollbar-width: none;

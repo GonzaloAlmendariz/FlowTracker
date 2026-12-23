@@ -7,11 +7,11 @@ import { IconConfirmed, IconDeltaUp, IconPeriod, IconRecurring, IconWarning } fr
 type Icono = ComponentType<{ size?: number; "aria-hidden"?: boolean }>;
 const ESTADOS = {
   "al-dia": { text: "Al día", tone: "good", icon: IconConfirmed },
-  completada: { text: "Completada", tone: "good", icon: IconConfirmed },
+  completado: { text: "Completado", tone: "good", icon: IconConfirmed },
   "por-vencer": { text: "Por vencer", tone: "warn", icon: IconPeriod },
   "por-confirmar": { text: "Por confirmar", tone: "warn", icon: IconRecurring },
   "por-exceder": { text: "Por exceder", tone: "warn", icon: IconWarning },
-  atrasada: { text: "Atrasada", tone: "warn", icon: IconWarning },
+  pendiente: { text: "Pendiente", tone: "warn", icon: IconPeriod },
   vencido: { text: "Vencido", tone: "bad", icon: IconWarning },
   vencida: { text: "Vencida", tone: "bad", icon: IconWarning },
   excedido: { text: "Excedido", tone: "bad", icon: IconDeltaUp }

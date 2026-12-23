@@ -82,7 +82,7 @@ export const FIGURES: Record<FigureId, FigureDefinition> = {
   },
   enCuentas: {
     label: "En tus cuentas",
-    definition: "El saldo de tus cuentas y billeteras de uso diario. No incluye CTS, detracciones, metas respaldadas ni inversiones."
+    definition: "El saldo de tus cuentas y billeteras de uso diario. No incluye CTS, detracciones, ahorro fuera de tus cuentas ni inversiones."
   },
   deudaTotal: {
     label: "Tarjetas y préstamos",
@@ -94,7 +94,7 @@ export const FIGURES: Record<FigureId, FigureDefinition> = {
   },
   patrimonioNeto: {
     label: "Patrimonio neto",
-    definition: "Todo aquello de lo que dispones (cuentas, metas respaldadas, inversiones y bienes) menos todo lo que debes (tarjetas y préstamos)."
+    definition: "Todo aquello de lo que dispones (cuentas, ahorro fuera de tus cuentas, inversiones y bienes) menos todo lo que debes (tarjetas y préstamos)."
   },
   aPagar: {
     label: "A pagar",

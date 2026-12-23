@@ -133,7 +133,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
         )}
         {current && (plan.savedMinor > 0 || plan.laterFixedMinor > 0) && (
           <p className="plan-reparto-sentence">Sin contar {[
-            plan.savedMinor > 0 ? `${m(plan.savedMinor)} apartados en tus metas` : "",
+            plan.savedMinor > 0 ? `${m(plan.savedMinor)} apartados en Ahorro` : "",
             plan.laterFixedMinor > 0 ? `${m(plan.laterFixedMinor)} de fijos del próximo ciclo que vencen antes de tu sueldo` : ""
           ].filter(Boolean).join(" ni ")}.</p>
         )}

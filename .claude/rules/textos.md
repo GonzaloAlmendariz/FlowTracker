@@ -30,6 +30,7 @@ de un banco: nombres cortos y exactos.
 | En qué se fue | Gastos por categoría |
 | Lo tuyo | Gasto personal |
 | Listo: gasto guardado | Gasto guardado |
+| meta, metas | ahorro (la sección es «Ahorro»); «Monto objetivo», «Fecha objetivo» |
 
 - Una cifra lleva el nombre de `FIGURES` (`src/data/figures.ts`). Dos cifras distintas no
   comparten nombre: «De los ingresos al ahorro» (Análisis) no es «Capacidad de ahorro» (Inicio).

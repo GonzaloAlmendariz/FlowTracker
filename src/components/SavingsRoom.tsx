@@ -34,7 +34,7 @@ export function SavingsRoomPanel({ room, onOpenGoals }: { room: SavingsRoom; onO
   return (
     <DomainPanel className="savings-room">
       <PanelHeading title="Capacidad de ahorro">
-        <button type="button" className="pill-button" onClick={onOpenGoals}>Metas</button>
+        <button type="button" className="pill-button" onClick={onOpenGoals}>Ver ahorro</button>
       </PanelHeading>
       <div className="panel-body savings-room-body">
         <section className="savings-room-card">
@@ -79,14 +79,14 @@ export function SavingsRoomPanel({ room, onOpenGoals }: { room: SavingsRoom; onO
             </ul>
             {dated.length >= 2 && (
               <div className={`savings-room-fit ${need <= room.roomMinor ? "is-ok" : "is-over"}`}>
-                <span>{`Aporte para ${dated.length} metas`}</span>
+                <span>{`Aporte para ${dated.length} ahorros`}</span>
                 <strong>{`${m(need)} al mes`}</strong>
                 <small>{need <= room.roomMinor ? `Margen restante: ${m(room.roomMinor - need)}` : `Faltante: ${m(need - room.roomMinor)} al mes`}</small>
               </div>
             )}
           </>
         ) : (
-          <button type="button" className="savings-room-card savings-room-empty" onClick={onOpenGoals}>Crea una meta para calcular su plazo.</button>
+          <button type="button" className="savings-room-card savings-room-empty" onClick={onOpenGoals}>Crea un ahorro para calcular su plazo.</button>
         )}
         <small className="savings-room-note">Gasto diario: promedio reciente con débito y efectivo. No es una recomendación.</small>
       </div>

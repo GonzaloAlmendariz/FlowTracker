@@ -353,7 +353,7 @@ export function AnalysisFinancialHealthInstrument({
             <div><dt>Cobertura actual</dt><dd>{coverageLabel}</dd></div>
             <div><dt>Base de cálculo</dt><dd>{coverageBasis}</dd></div>
           </dl>
-          <p className="chart-note">Describe cuánto duraría el saldo líquido al ritmo reciente. No fija una meta universal.</p>
+          <p className="chart-note">Describe cuánto duraría el saldo líquido al ritmo reciente. No fija un objetivo universal.</p>
         </div>
       </DomainPanel>
 
@@ -425,7 +425,7 @@ export function AnalysisIncomeMarginInstrument({ marginChart, rateChart, sourceC
         <PanelHeading eyebrow="PORCIÓN DISPONIBLE · 12 MESES" title="Porcentaje del ingreso sin gastar" />
         <div className="panel-body analysis-health-chart-body">
           {rateChart}
-          <p className="chart-note">Solo usa meses completos con ingreso. No aplica una meta universal ni penaliza meses sin base.</p>
+          <p className="chart-note">Solo usa meses completos con ingreso. No aplica un objetivo universal ni penaliza meses sin base.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-income-sources">
@@ -462,7 +462,7 @@ export function AnalysisIncomeStructurePanel({ chart }: { chart: ReactNode }) {
 /** Recorded debt and goal-funding history, kept in one currency lane. */
 export function AnalysisDebtSavingsInstrument({ debtChart, cardFlowChart, goalHistoryChart, goalPaceChart, currency = "PEN" }: { debtChart: ReactNode; cardFlowChart: ReactNode; goalHistoryChart: ReactNode; goalPaceChart: ReactNode; currency?: string }) {
   return (
-    <section className="analysis-health-grid analysis-debt-savings-grid" aria-label="Historial de deuda y avance de metas">
+    <section className="analysis-health-grid analysis-debt-savings-grid" aria-label="Historial de deuda y avance del ahorro">
       <DomainPanel className="analysis-debt-history">
         <PanelHeading eyebrow={`DEUDA · 12 MESES · ${currency}`} title="Evolución de la deuda" />
         <div className="panel-body analysis-health-chart-body">
@@ -478,14 +478,14 @@ export function AnalysisDebtSavingsInstrument({ debtChart, cardFlowChart, goalHi
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-goal-history">
-        <PanelHeading eyebrow={`METAS · 12 MESES · ${currency}`} title="Evolución de lo reservado" />
+        <PanelHeading eyebrow={`AHORRO · 12 MESES · ${currency}`} title="Evolución de lo apartado" />
         <div className="panel-body analysis-health-chart-body">
           {goalHistoryChart}
           <p className="chart-note">Solo cuenta aportes, reservas y liberaciones explícitas. El margen mensual no se trata automáticamente como ahorro.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-goal-pace">
-        <PanelHeading eyebrow={`RITMO DE METAS · HOY · ${currency}`} title="Ritmo reciente frente al necesario" />
+        <PanelHeading eyebrow={`RITMO DE AHORRO · HOY · ${currency}`} title="Ritmo reciente frente al necesario" />
         <div className="panel-body analysis-health-chart-body">
           {goalPaceChart}
           <p className="chart-note">Compara el promedio neto registrado de 3 meses con saldo pendiente ÷ meses hasta la fecha. Es una proyección aritmética sobre lo ya registrado.</p>

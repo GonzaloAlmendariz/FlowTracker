@@ -178,6 +178,6 @@ describe("las frases de Análisis", () => {
     expect(await render(h(Debt, { book: emptyDoc({ creditCards: [card("visa")] }) }))).toContain("No hay deuda registrada.");
   });
   it("sin nada reservado no dice «todo apartado»", async () => {
-    expect(await readings(MES, "metas")).toContain("Todavía no hay dinero reservado en tus metas.");
+    expect(await readings(MES, "metas")).toContain("Todavía no hay dinero apartado.");
   });
 });

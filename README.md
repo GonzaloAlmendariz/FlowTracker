@@ -1,7 +1,7 @@
 # FlowTracker
 
 App de finanzas personales **local-first**: registra ingresos y gastos, separa lo fijo de
-lo variable, y muestra saldos, tarjetas, préstamos, metas y análisis. Los datos viven en
+lo variable, y muestra saldos, tarjetas, préstamos, ahorro y análisis. Los datos viven en
 el navegador de cada dispositivo; un Worker de Cloudflare sirve la app y la sincroniza de
 dos formas: con una cuenta, que guarda los libros en el servidor para poder recuperar la
 contraseña (ADR-0010), o entre dispositivos emparejados con cifrado de extremo a extremo

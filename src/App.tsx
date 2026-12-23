@@ -77,6 +77,7 @@ import {
   mesTrasCambioDeDia
 } from "./state/display";
 import { accountViews } from "./state/views";
+import { savingsRoom } from "./data/savingsRoom";
 import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo } from "./data/selectors";
 import { formatMoney, montoEditable, parseMoneyToMinor } from "./data/money";
 import { DeviceNotices } from "./components/DeviceNotices";
@@ -1259,7 +1260,7 @@ export default function App() {
       { title: "Tu dinero", items: [
         drawerRoute("cuentas", plural(drawerAccounts.length, "cuenta", "cuentas"), "resumen", "Cuentas", IconBalance),
         drawerRoute("cuentas", plural(liveCount(doc.paymentInstruments), "medio", "medios"), "medios", "Medios de pago", IconCard),
-        drawerRoute("plan", liveCount(doc.savingsGoals) ? plural(liveCount(doc.savingsGoals), "meta", "metas") : "Sin metas", "metas", "Metas", IconWallet)
+        drawerRoute("plan", liveCount(doc.savingsGoals) ? plural(liveCount(doc.savingsGoals), "ahorro", "ahorros") : "Sin ahorros", "metas", "Ahorro", IconWallet)
       ] },
       { title: "Ordenar", items: [
         drawerRoute("analisis", "Tendencias y proyección", undefined, "Análisis", IconReports),
@@ -1378,7 +1379,7 @@ export default function App() {
                   <RecurrencesView doc={doc} type="expense" onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                   <RecurrencesView doc={doc} type="income" onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                 </div>
-              ) : subTab === "metas" ? <><SavingsView doc={doc} shared={householdMembers.length > 0} /><LecturasLink to="metas" onNavigate={navigate} /></>
+              ) : subTab === "metas" ? <><SavingsView doc={doc} room={personalOutlook ? savingsRoom(doc, personalOutlook) : null} />{liveCount(doc.savingsGoals) > 0 && <LecturasLink to="metas" onNavigate={navigate} />}</>
                 : subTab === "proximos" ? <><PlanUpcoming rows={cycleRows} currency="PEN" startDay={startDayOfMonth} doc={doc} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                   {/* El Calendario de Inicio vive aquí desde el 2026-12-12: «qué viene» es una sola pregunta. */}
                   <Overview tab="calendario" calendarEvents={isSharedProfile ? undefined : householdCashEvents.map((event) => ({ date: event.date, label: event.label, kind: event.kind === "income" ? "cobro" as const : "casa" as const, amountMinor: event.amountMinor }))} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />
