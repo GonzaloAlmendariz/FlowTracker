@@ -1,5 +1,5 @@
 import { Fragment, useState, type CSSProperties } from "react";
-import { IconAdd, IconConfirmed, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconIncomeCategory, IconNoResults, IconReceipt, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
+import { IconAdd, IconConfirmed, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconIncomeCategory, IconNoResults, IconReceipt, IconRecurring, IconTransactions, IconTransfer, IconVariable } from "../visual-kit/icons";
 import { categoriaDeLaFila, dateLabel, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
 import { dayNet, highlightParts } from "../state/movementSearch";
@@ -141,7 +141,8 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
          * propio, y las dos deben leerse igual. Mirar sólo el tipo dejaba a la
          * mitad de los adelantos sin su etiqueta ni su insignia. */
         const household = transaction.type === "household" || Boolean(transaction.householdLabel);
-        const category = household
+        const transfer = transaction.type === "transfer";
+        const category = household || transfer
           ? undefined
           : categoriaDeLaFila(categories, transaction);
         const Icon = category?.icon;
@@ -165,7 +166,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
          * arreglar: sin ello, el «Deshacer» del aviso traía el acto a medias. */
         /* Un adelanto a la casa ya se edita entero (sus tres piernas, en su
            ventana); el abono no, se corrige en Casita › Aportes. */
-        const canEdit = Boolean(onEdit) && (!household || Boolean(transaction.houseAdvance)) && !selecting;
+        const canEdit = Boolean(onEdit) && (transfer ? Boolean(transaction.transferEdit) : !household || Boolean(transaction.houseAdvance)) && !selecting;
         const canDelete = Boolean(onDelete) && !selecting;
         const commentable = Boolean(houseComments) && !selecting && transaction.type === "expense";
         const commentCount = commentable ? houseComments!.of(transaction.id).length : 0;
@@ -181,7 +182,8 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         const selected = selectedIds?.has(transaction.id) ?? false;
         const positiveAmount = transaction.type === "income" || transaction.refund;
         const paymentPrefix = transaction.paymentMethod === "credit" ? "Crédito · " : "";
-        const distinctMedium = transaction.mediumLabel && transaction.mediumLabel !== transaction.paymentLabel ? transaction.mediumLabel : undefined;
+        // «Otro» no dice con qué se pagó: no gasta sitio en la fila.
+        const distinctMedium = transaction.mediumLabel && transaction.mediumLabel !== "Otro" && transaction.mediumLabel !== transaction.paymentLabel ? transaction.mediumLabel : undefined;
         return (
           <Fragment key={transaction.id}>
           {abreDia && (
@@ -204,7 +206,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                   gastos ya registrados no lo traen y caen al icono de vivienda,
                   que es lo que la fila ya dice en palabras. */}
               <span className="transaction-icon" style={{ color: household ? HOUSE_SPEND_COLOR : category?.color }}>
-                {category?.emoji ? <span aria-hidden="true">{category.emoji}</span>
+                {transfer ? <IconTransfer aria-hidden="true" /> : category?.emoji ? <span aria-hidden="true">{category.emoji}</span>
                   : transaction.householdEmoji ? <span aria-hidden="true">{transaction.householdEmoji}</span>
                   : Icon ? <Icon aria-hidden="true" />
                   : household ? <IconHousingCategory aria-hidden="true" />
@@ -223,16 +225,19 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                       const label = household ? transaction.householdLabel : splitParts ? `Repartido en ${splitParts.length} categorías` : category?.name;
                       const same = label && label.trim().toLocaleLowerCase("es-PE") === transaction.description.trim().toLocaleLowerCase("es-PE");
                       /* En la tabla la categoría tiene su columna. */
-                      return same || table ? null : <span key="cat" className="tx-category">{label}</span>;
+                      return same || table || transfer ? null : <span key="cat" className="tx-category">{label}</span>;
                     })(),
+                    transfer && table && <span key="to" className="pay-badge">A {transaction.transferTo}</span>,
+                    transfer && !table && <span key="route" className="pay-badge tx-pay">{transaction.paymentLabel} → {transaction.transferTo}</span>,
                     household && <span key="casa" className="pay-badge household">Para la casa</span>,
-                    !table && transaction.paymentLabel && <span key="pay" className="pay-badge tx-pay">{(transaction.paidBy && people?.get(transaction.paidBy)) || <>{paymentPrefix}{transaction.paymentLabel}</>}</span>,
+                    !table && !transfer && transaction.paymentLabel && <span key="pay" className="pay-badge tx-pay">{(transaction.paidBy && people?.get(transaction.paidBy)) || <>{paymentPrefix}{transaction.paymentLabel}</>}</span>,
                     /* En la tabla la cuenta tiene su columna y ahí «Crédito · Visa Sig…» se cortaba. */
                     table && transaction.paymentMethod === "credit" && <span key="credit" className="pay-badge">Crédito</span>,
                     /* Después de la cuenta: en el teléfono la línea se corta por el
                        final, y de dónde salió importa más que si es variable. */
                     table && transaction.paidBy && people?.get(transaction.paidBy) && <span key="who" className="pay-badge tx-who">{people.get(transaction.paidBy)}</span>,
-                    transaction.behavior && <em key="beh">{transaction.behavior === "fixed" ? "Fijo" : "Variable"}</em>,
+                    /* Casi todo es variable: sólo se señala lo que no lo es. */
+                    transaction.behavior === "fixed" && <em key="beh">Fijo</em>,
                     distinctMedium && <span key="med" className="pay-badge medium">{distinctMedium}</span>,
                     /* Una compra en cuotas lo dice donde se registra. El plan ya viajaba
                        hasta `DisplayTx` y ninguna fila lo pintaba: la lavadora de la casa
@@ -255,9 +260,9 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                 {table && commentCount > 0 && commentButton}
                 {splitParts && <span className="tx-split">{splitParts.map((part) => `${part.name} ${part.amount}`).join(" · ")}</span>}
               </div>
-              {table && <span className="tx-col tx-col-cat">{household ? transaction.householdLabel : splitParts ? `${splitParts.length} categorías` : category?.name ?? "Sin categoría"}</span>}
-              {table && <span className="tx-col tx-col-acct">{transaction.paymentLabel ? transaction.paymentLabel : "—"}</span>}
-              <strong className={`signed-amount ${positiveAmount ? "income" : "expense"}`}>{positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
+              {table && <span className="tx-col tx-col-cat">{transfer ? "Transferencia" : household ? transaction.householdLabel : splitParts ? `${splitParts.length} categorías` : category?.name ?? "Sin categoría"}</span>}
+              {table && <span className="tx-col tx-col-acct">{transaction.paymentLabel || "—"}</span>}
+              <strong className={`signed-amount ${transfer ? "is-transfer" : positiveAmount ? "income" : "expense"}`}>{transfer ? "" : positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
               {/* Bajo el monto, no en la línea de datos: ahí el teléfono la recortaba y
                   la acción quedaba fuera de la vista. La tabla sí la lleva ahí. */}
               {!table && commentButton}
@@ -299,17 +304,18 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
       <DetailSheet open={Boolean(viewing)} title={viewing?.description ?? ""} onClose={() => setViewingId(null)}>
         {viewing && (
           <div className="panel-form house-detail tx-detail">
-            <p className="tx-detail-amount"><strong className={`signed-amount ${viewing.type === "income" || viewing.refund ? "income" : "expense"}`}>{viewing.type === "income" || viewing.refund ? "+" : "−"}{formatMoney(Math.round(viewing.amount * 100), viewing.currency).replace("-", "")}</strong><span>{dayMonthLabel(viewing.date)}</span></p>
+            <p className="tx-detail-amount"><strong className={`signed-amount ${viewing.type === "transfer" ? "is-transfer" : viewing.type === "income" || viewing.refund ? "income" : "expense"}`}>{viewing.type === "transfer" ? "" : viewing.type === "income" || viewing.refund ? "+" : "−"}{formatMoney(Math.round(viewing.amount * 100), viewing.currency).replace("-", "")}</strong><span>{dayMonthLabel(viewing.date)}</span></p>
             <dl className="tx-detail-facts">
               {viewing.householdLabel && <div><dt>Categoría de la casa</dt><dd>{viewing.householdLabel}</dd></div>}
               {viewing.paymentLabel && <div><dt>{viewing.refund ? "Entró a" : "Salió de"}</dt><dd>{viewing.paymentLabel}</dd></div>}
+              {viewing.transferTo && <div><dt>Destino</dt><dd>{viewing.transferTo}</dd></div>}
             </dl>
-            <p className="tx-detail-note">{viewing.refund ? "Es lo que la casa te devolvió: baja lo que pusiste para ella." : "Es tu registro de un gasto de la casa: se corrige desde el libro de la casa."}</p>
+            {viewing.type !== "transfer" && <p className="tx-detail-note">{viewing.refund ? "Es lo que la casa te devolvió: baja lo que pusiste para ella." : "Es tu registro de un gasto de la casa: se corrige desde el libro de la casa."}</p>}
             {confirmingView
-              ? <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${viewing.description}`} title={viewing.refund ? "¿Retirar esta devolución de la casa?" : "¿Retirar este gasto de la casa?"}
-                  detail="Se retira de tu libro y del de la casa a la vez: es un solo hecho." confirmLabel="Retirar"
+              ? <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${viewing.description}`} title={viewing.type === "transfer" ? "¿Eliminar este movimiento?" : viewing.refund ? "¿Retirar esta devolución de la casa?" : "¿Retirar este gasto de la casa?"}
+                  detail={viewing.type === "transfer" ? "Se recalculan los saldos y las deudas." : "Se retira de tu libro y del de la casa a la vez: es un solo hecho."} confirmLabel={viewing.type === "transfer" ? "Eliminar" : "Retirar"}
                   onCancel={() => setConfirmingView(false)} onConfirm={() => { if (onDelete?.(viewing.id)) setViewingId(null); }} />
-              : <button id={`delete-${viewing.id}`} type="button" className="button-secondary" onClick={() => setConfirmingView(true)}>{viewing.refund ? "Retirar esta devolución" : "Retirar este gasto"}</button>}
+              : <button id={`delete-${viewing.id}`} type="button" className="button-secondary" onClick={() => setConfirmingView(true)}>{viewing.type === "transfer" ? "Eliminar" : viewing.refund ? "Retirar esta devolución" : "Retirar este gasto"}</button>}
           </div>
         )}
       </DetailSheet>

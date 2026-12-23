@@ -88,8 +88,8 @@ import { MonthReport } from "./components/MonthReport";
 import type { MovementsFilter } from "./components/Movements";
 import { LecturasLink } from "./components/LecturasLink";
 import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
-import type { MovementDraft } from "./components/TransactionDialog";
-import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites } from "./state/paymentChoices";
+import type { MovementDraft, TransferForm } from "./components/TransactionDialog";
+import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites, nombresUsados } from "./state/paymentChoices";
 import { categoryRuleFor, householdFunding, isHouseAdvanceLeg, overdueInstallments, overdueStatement, upcomingDues } from "./data/selectors";
 import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { OUTLOOK_EVENT_DAYS, outlookEvents, paydayOutlook, salaryRulesOf } from "./data/outlook";
@@ -335,6 +335,7 @@ export default function App() {
   const fixedIncomeSources = useMemo(() => fuentesDeIngresoFijo(doc), [doc]);
   /* Las categorías de gasto que más usas en los últimos cuatro meses, para el registro rápido. */
   const frequentCategoryIds = useMemo(() => categoriasFrecuentes(doc.movements, addMonths(todayISO(), -4)), [doc.movements]);
+  const usedNames = useMemo(() => nombresUsados(doc.movements), [doc.movements]);
   const repetidos = useMemo(() => gastosQueRepites(doc, todayISO()), [doc]);
   /* Con qué pagas más y a qué cuenta te entra más, en los mismos 120 días: ordena la fila de la forma de pago. */
   const frequentPayments = useMemo(() => {
@@ -371,6 +372,9 @@ export default function App() {
   // Flow views share the selected financial month and never treat future days as actuals.
   const selectedPeriod = useMemo(() => financialMonthRange(monthKey, startDayOfMonth), [monthKey, startDayOfMonth]);
   const monthTransactions = useMemo(() => transactions.filter((transaction) => isWithinRange(transaction.date, selectedPeriod)), [transactions, selectedPeriod]);
+  /* Movimientos › Todos sí muestra las transferencias; los totales y las demás
+     pantallas siguen leyendo sólo gastos e ingresos. */
+  const ledgerRows = useMemo(() => (personalActive ? displayTransactions(doc, { transfers: true }) : transactions), [doc, personalActive, transactions]);
   const visibleTransactions = queryState === "empty" ? [] : monthTransactions;
   const isLoading = queryState === "loading";
   /* Ajustes › Avisos: al abrir la app, UNA vez, si un gasto fijo o el abono a
@@ -684,10 +688,11 @@ export default function App() {
       setToast(null); setHouseAdvanceId(movement.id); return;
     }
     if (transaction.type === "household") return;
+    if (transaction.type === "transfer" && !transaction.transferEdit) return;
     setToast(null);
     setCompletando(false);
     setEditing(transaction);
-    setDialogType(transaction.type);
+    setDialogType(transaction.type === "income" ? "income" : "expense");
     setDialogOpen(true);
   }, []);
 
@@ -865,6 +870,19 @@ export default function App() {
     return removed;
   }, [deshacerAccion]);
 
+  const submitTransfer = useCallback((form: TransferForm) => {
+    const input = {
+      kind: "transfer" as const, amountMinor: form.amountMinor, amountToMinor: form.amountToMinor, date: form.date, time: form.time, note: form.note,
+      from: { kind: "account" as const, id: form.fromId }, to: { kind: "account" as const, id: form.toId }
+    };
+    const ok = editing ? store.editMovement(editing.id, input) : store.addMovement(input);
+    if (!ok) return store.getSnapshot().notice?.message ?? "No se pudo guardar la transferencia.";
+    setDialogOpen(false);
+    setEditing(null);
+    setToast({ message: editing ? "Transferencia actualizada." : "Transferencia guardada.", action: deshacerAccion() });
+    return null;
+  }, [editing, deshacerAccion]);
+
   const exportBackup = useCallback(() => {
     const backup = { schema: "flowtracker.local-backup", schemaVersion: 3, exportedAt: new Date().toISOString(), data: doc };
     descargarArchivo(`${JSON.stringify(backup, null, 2)}\n`, "flowtracker-respaldo.json", "application/json");
@@ -965,13 +983,16 @@ export default function App() {
     }
     return best;
   }, [transactions]);
+  /* Lo mismo que ese movimiento, para anotarlo otra vez hoy. */
+  const draftOf = (tx: DisplayTx): MovementDraft => ({
+    type: tx.type === "income" ? "income" : "expense", description: notaPropia(tx.note, tx.categoryName) || undefined, amount: montoEditable(tx.amount), categoryId: tx.splits?.length ? undefined : tx.categoryId,
+    ...(tx.paymentMethod === "credit" ? { cardId: tx.cardId, cardCurrency: tx.currency } : { accountId: tx.accountId }),
+    instrumentId: tx.instrumentId, behavior: tx.behavior
+  });
+  const canRepeat = (tx: DisplayTx) => (tx.type === "income" || tx.type === "expense") && !tx.refund && !tx.householdLabel;
   const repeatLast = lastExpense ? {
     label: `${lastExpense.description} · ${formatMoney(Math.round(lastExpense.amount * 100), lastExpense.currency)}`,
-    draft: {
-      type: "expense" as const, description: notaPropia(lastExpense.note, lastExpense.categoryName) || undefined, amount: montoEditable(lastExpense.amount), categoryId: lastExpense.splits?.length ? undefined : lastExpense.categoryId,
-      ...(lastExpense.paymentMethod === "credit" ? { cardId: lastExpense.cardId, cardCurrency: lastExpense.currency } : { accountId: lastExpense.accountId }),
-      instrumentId: lastExpense.instrumentId, behavior: lastExpense.behavior
-    }
+    draft: draftOf(lastExpense)
   } : undefined;
   const quickContext = useMemo(() => ({
     categories: categories.map((c) => ({ id: c.id, name: c.name, isIncome: c.isIncome })),
@@ -1310,7 +1331,7 @@ export default function App() {
             {/* La casa no tiene buzón: con ella abierta, ese hash muestra todos. */}
             {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
               onNotify={(message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })} />}
-            {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0}
+            {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={queryState === "empty" ? [] : ledgerRows.filter((transaction) => isWithinRange(transaction.date, selectedPeriod))} allTransactions={queryState === "empty" ? [] : ledgerRows} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onRepeat={(tx) => openDraft(draftOf(tx))} canRepeat={canRepeat} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
             {route === "plan" && isSharedProfile && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />
@@ -1366,7 +1387,7 @@ export default function App() {
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
       <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <TransactionDialog open={dialogOpen} afterExpense={isSharedProfile ? undefined : previewExpense} cycleKey={financialMonthKeyOf(todayISO(), startDayOfMonth)} repeated={repetidos} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} categories={dialogCategories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: (draft) => recordHouseExpenseFromPersonal(houseMemberPersonalId, draft) } : undefined} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
+      <TransactionDialog open={dialogOpen} afterExpense={isSharedProfile ? undefined : previewExpense} cycleKey={financialMonthKeyOf(todayISO(), startDayOfMonth)} repeated={repetidos} usedNames={usedNames} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} categories={dialogCategories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: (draft) => recordHouseExpenseFromPersonal(houseMemberPersonalId, draft) } : undefined} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
         profileId={doc.profileId}
         onAttachPending={(files) => {
           /* El movimiento recién guardado es el primero del libro (`addMovement`
@@ -1398,6 +1419,8 @@ export default function App() {
           return id;
         }}
         onDelete={editing ? () => deleteMovement(editing.id) : undefined}
+        onRepeat={editing && canRepeat(editing) ? () => openDraft(draftOf(editing)) : undefined}
+        onSubmitTransfer={isSharedProfile ? undefined : submitTransfer}
         onClose={closeMovement} onSubmit={submitMovement}
         /* En la casa lo que entra es un APORTE de alguien, no un ingreso; en el
            perfil personal sigue siendo un ingreso. */
