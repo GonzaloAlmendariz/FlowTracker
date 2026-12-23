@@ -104,7 +104,7 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, childr
             lo que falta, y el recorrido de abajo dice de dónde sale. */}
         {/* El mismo título, línea y tamaño que «Capacidad de pago»: valen lo
             mismo y se leen juntas (Gonzalo, 2026-12-22). */}
-        <h2>{FIGURES.disponible.label}</h2>
+        <h2>{FIGURES.disponible.label} hoy</h2>
         <span className="payment-capacity-source">{faltan > 0 ? "Faltante hasta" : "Hasta"} el {dayMonthLabel(view.untilDate)}</span>
         <div className={`personal-available-figure ${faltan > 0 ? "is-short" : ""}`.trim()}>
           <strong><RollingMoney text={m(faltan > 0 ? faltan : view.availableMinor)} /></strong>

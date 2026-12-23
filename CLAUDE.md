@@ -130,7 +130,8 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
   - **Capacidad de pago (2026-12-22)**: con sueldo declarado, una compra con tarjeta sale del
     sueldo que la paga (`src/data/paymentCapacity.ts`), y «Disponible» baja sólo por lo que ese
     sueldo no cubra. Cada sueldo abre un tramo y las tarjetas que se pagan en él comparten el
-    monto; lo no usado pasa al siguiente. No se reserva gasto diario (Gonzalo lo rechazó). Sin
+    monto; lo no usado pasa al siguiente. En Inicio, una placa con borde punteado y «Sueldo por recibir» es
+    dinero que aún no llega; la suma que muestra cierra contra `capacityBreakdown`. No se reserva gasto diario (Gonzalo lo rechazó). Sin
     sueldo rige la regla anterior (`cardPaymentsAfter`). Toda pantalla pide sus salidas por
     `outlookEvents`, o se pierden los dólares y los fijos a tarjeta. Un ciclo cerrado de la casa
     no muestra «Falta aportar». El límite de una categoría es
