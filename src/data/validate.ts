@@ -244,17 +244,17 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
       .filter((ref) => ref.kind === "savings" && (ref.profileId == null || ref.profileId === doc.profileId))
       .map((ref) => ref.id);
     if (localSavingsIds.length > 0) {
-      if (!input.goalId || !localSavingsIds.includes(input.goalId)) errors.push("La transferencia debe identificar la misma meta de ahorro que su ledger.");
+      if (!input.goalId || !localSavingsIds.includes(input.goalId)) errors.push("La transferencia debe identificar el mismo ahorro que su ledger.");
       for (const goalId of localSavingsIds) {
         const goal = allowHistorical ? doc.savingsGoals.find((item) => item.id === goalId) : liveGoal(doc, goalId);
-        if (goal && goal.funding !== "backed") errors.push("Solo una meta respaldada puede recibir o devolver transferencias.");
+        if (goal && goal.funding !== "backed") errors.push("Solo un ahorro fuera de la cuenta puede recibir o devolver transferencias.");
       }
     } else if (input.goalId != null && savingsRefs.length === 0) {
-      errors.push("La transferencia identifica una meta, pero no contiene un ledger de ahorro.");
+      errors.push("La transferencia identifica un ahorro, pero no contiene un ledger de ahorro.");
     }
     if (input.to.kind === "savings" && (input.to.profileId == null || input.to.profileId === doc.profileId)) {
       const goal = allowHistorical ? doc.savingsGoals.find((item) => item.id === input.to.id) : liveGoal(doc, input.to.id);
-      if (goal?.funding !== "backed") errors.push("Esta meta no recibe aportes mediante transferencias.");
+      if (goal?.funding !== "backed") errors.push("Este ahorro no recibe aportes mediante transferencias.");
       if (context.enforceCurrentFunds !== false && (input.from.kind !== "account" || (input.from.profileId != null && input.from.profileId !== doc.profileId))) {
         errors.push("El aporte debe salir de una cuenta real de este perfil.");
       } else if (context.enforceCurrentFunds !== false && input.amountMinor > availableReal(aggregateDoc(), input.from.id)) {
@@ -325,8 +325,8 @@ export function validateDocumentIntegrity(doc: ProfileDocument): ValidationResul
   for (const goal of doc.savingsGoals) {
     if (goal.deletedAt != null || goal.archived || !goal.backingAccountId) continue;
     const account = liveAccount(doc, goal.backingAccountId);
-    if (!account) errors.push(`La meta “${goal.name}” apunta a una cuenta de respaldo inexistente o archivada.`);
-    else if (account.currency !== goal.currency) errors.push(`La meta “${goal.name}” y su cuenta de respaldo usan monedas distintas.`);
+    if (!account) errors.push(`El ahorro “${goal.name}” apunta a una cuenta de respaldo inexistente o archivada.`);
+    else if (account.currency !== goal.currency) errors.push(`El ahorro “${goal.name}” y su cuenta de respaldo usan monedas distintas.`);
   }
 
   for (const movement of doc.movements) {
@@ -347,23 +347,23 @@ export function validateDocumentIntegrity(doc: ProfileDocument): ValidationResul
     if (allocation.deletedAt != null) continue;
     const goal = doc.savingsGoals.find((candidate) => candidate.id === allocation.goalId);
     if (!goal) {
-      errors.push(`La reserva “${allocation.id}” apunta a una meta inexistente.`);
+      errors.push(`La reserva “${allocation.id}” apunta a un ahorro inexistente.`);
       continue;
     }
-    if (goal.funding !== "earmark") errors.push(`La reserva “${allocation.id}” pertenece a una meta que no admite reservas.`);
+    if (goal.funding !== "earmark") errors.push(`La reserva “${allocation.id}” pertenece a un ahorro que no admite reservas.`);
     if (!isValidMinor(allocation.amountMinor) || allocation.amountMinor === 0) errors.push(`La reserva “${allocation.id}” tiene un monto inválido.`);
     if (!isValidISODate(allocation.date)) errors.push(`La reserva “${allocation.id}” tiene una fecha inválida.`);
     const accountId = allocation.accountId ?? goal.backingAccountId;
     const account = accountId ? doc.accounts.find((candidate) => candidate.id === accountId) : undefined;
     if (!account) errors.push(`La reserva “${allocation.id}” no tiene una cuenta de respaldo válida.`);
-    else if (account.currency !== goal.currency) errors.push(`La reserva “${allocation.id}” mezcla monedas entre la meta y su cuenta.`);
+    else if (account.currency !== goal.currency) errors.push(`La reserva “${allocation.id}” mezcla monedas entre el ahorro y su cuenta.`);
     if (allocation.accountId != null && goal.backingAccountId != null && allocation.accountId !== goal.backingAccountId) {
-      errors.push(`La reserva “${allocation.id}” no coincide con la cuenta de respaldo de su meta.`);
+      errors.push(`La reserva “${allocation.id}” no coincide con la cuenta de respaldo de su ahorro.`);
     }
   }
 
   for (const goal of doc.savingsGoals.filter((candidate) => candidate.deletedAt == null && !candidate.archived)) {
-    if (goalReserved(doc, goal.id) < 0) errors.push(`La meta “${goal.name}” tiene un saldo reservado negativo.`);
+    if (goalReserved(doc, goal.id) < 0) errors.push(`El ahorro “${goal.name}” tiene un saldo reservado negativo.`);
   }
   for (const account of doc.accounts.filter((candidate) => candidate.deletedAt == null && !candidate.archived)) {
     const reserved = doc.savingsAllocations

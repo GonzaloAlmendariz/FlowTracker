@@ -190,7 +190,7 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
     if (ref.kind === "account") return accounts.get(ref.id)?.name ?? "Cuenta archivada";
     if (ref.kind === "card") return cards.get(ref.id)?.name ?? "Tarjeta archivada";
     if (ref.kind === "loan") return (doc.loans ?? []).find((loan) => loan.id === ref.id)?.name ?? "Préstamo retirado";
-    return goals.get(ref.id)?.name ?? "Meta archivada";
+    return goals.get(ref.id)?.name ?? "Ahorro archivado";
   };
 
   const accountLeg = (accountId: string, direction: AccountActivityDirection, amountMinor: Minor): AccountActivityLegView | null => {

@@ -11,7 +11,6 @@ import { CardDebt, CardLine, CardTrend } from "./CardSummary";
 import { DebtCalendar } from "./DebtCalendar";
 import { InstallmentCalendar } from "./InstallmentCalendar";
 import { Cifra } from "./Cifra";
-import { accountColors } from "./CashNow";
 import { HouseAccount, HouseCajaDetail } from "./HouseCycle";
 import type { HouseMember } from "./HouseholdHome";
 import { houseCycle } from "../data/houseCycle";
@@ -19,8 +18,8 @@ import type { RouteId } from "../navigation";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { store } from "../state/useStore";
 import { FIGURES, moneyLens } from "../data/figures";
-import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthParts, netWorthView, overcommitViews, type AccountActivityView, type InstallmentPlanView } from "../state/views";
-import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, averageMonthlyExpense, combinedTotal, lastAccountActivity, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, cardCloseOf, cardDueForClose, type Receivable } from "../data/selectors";
+import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, netWorthParts, netWorthView, type AccountActivityView, type InstallmentPlanView } from "../state/views";
+import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, combinedTotal, lastAccountActivity, householdMedia, netWorthByCurrency, pendingReceivablesByCurrency, receivables, cardCloseOf, cardDueForClose, type Receivable } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dateLabel, displayCategories, householdOf } from "../state/display";
 import { compareISO, daysBetween, financialMonthKeyOf, statementMonthForDue, todayISO } from "../data/dates";
@@ -34,7 +33,6 @@ import { EmojiField } from "./EmojiField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { ProgressTrack } from "./ProgressTrack";
-import { StatusBanner } from "./FeedbackPrimitives";
 import { AgreementForm } from "./Agreements";
 import { CardOverdueForm, OverdueFields, overdueDraft, readOverdue } from "./OverdueForm";
 import { LoansView } from "./Loans";
@@ -49,14 +47,10 @@ import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { monthLabelLong, dateLong, dayMonthLabel, monthName, withDate } from "../data/format";
 import { Glifo } from "./Glifo";
-import { EstadoTag, type Estado } from "./EstadoTag";
-import { Medidor } from "./Medidor";
-import { Vacio } from "./Vacio";
+import { EstadoTag } from "./EstadoTag";
 import { CardFace } from "./CardFace";
 
 const accountSelectOptions = (accounts: { id: string; name: string; currency?: string }[]) => accounts.map((a) => ({ value: a.id, label: a.currency ? `${a.name} · ${a.currency}` : a.name }));
-const goalDateLabel = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
-const formatGoalDate = (value: string): string => goalDateLabel.format(new Date(`${value}T12:00:00`));
 
 const ENTITY_COLOR_OPTIONS: Array<{ role: ColorRole; label: string }> = [
   { role: "income", label: "Verde bosque" },
@@ -1670,280 +1664,6 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
           <div className="field field-wide"><span>Nueva moneda de consumo</span><p className="card-ledger-hint">La deuda en {missingCurrency} se mantendrá separada de {card.currencyLanes[0].currency} y usará la misma línea compartida de {card.limitLabel}. Los pagos elegirán la moneda de la deuda.</p></div>
           <label className={`field ${currencyDebtError ? "is-error" : ""}`}><span>Deuda actual · {missingCurrency}</span><span className="input-affix"><b>{simboloDeMoneda(missingCurrency ?? "PEN")}</b><input inputMode="decimal" value={newCurrencyDebt} onChange={(event) => { setNewCurrencyDebt(event.target.value); setCurrencyDebtError(undefined); }} placeholder="0.00" aria-invalid={Boolean(currencyDebtError)} aria-describedby={currencyDebtError ? `${paymentFormId}-currency-debt-error` : undefined} /></span><FieldError id={`${paymentFormId}-currency-debt-error`}>{currencyDebtError}</FieldError></label>
           <button className="button-primary" type="submit">Habilitar {missingCurrency}</button>
-        </form>
-      </DetailSheet>
-    </article>
-  );
-}
-
-// ---- Ahorros -------------------------------------------------------------------
-
-export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; shared?: boolean }) {
-  const goals = goalViews(doc);
-  const overcommits = overcommitViews(doc);
-  const accounts = accountViews(doc);
-  const penAccounts = accounts.filter((account) => account.currency === "PEN");
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [target, setTarget] = useState("");
-  const [funding, setFunding] = useState<"earmark" | "backed">("earmark");
-  const [backingAccountId, setBackingAccountId] = useState(penAccounts[0]?.id ?? "");
-  const [targetDate, setTargetDate] = useState("");
-  /* El modo «meses de gastos» existía en el modelo y en `goalProgress` desde
-     siempre, pero el formulario sólo sabía pedir un monto: un fondo de
-     emergencia —que es la meta que se declara así— no había forma de crearlo.
-     El motor ya lo calculaba; lo que faltaba era la puerta. */
-  const [targetMode, setTargetMode] = useState<"fixed" | "monthsOfExpenses">("fixed");
-  const [months, setMonths] = useState("6");
-  const gastoMedio = useMemo(() => averageMonthlyExpense(doc).PEN ?? 0, [doc]);
-  const mesesPedidos = Number(months.replace(",", "."));
-  const metaPorMeses = Number.isFinite(mesesPedidos) && mesesPedidos > 0 ? Math.round(mesesPedidos * gastoMedio) : 0;
-  const goalFormId = useId();
-  const [goalErrors, setGoalErrors] = useState<{ name?: string; target?: string; account?: string; months?: string }>({});
-
-  const submitGoal = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const targetMinor = parseMoneyToMinor(target || "0", "PEN");
-    const porMeses = targetMode === "monthsOfExpenses";
-    const nextErrors = {
-      name: name.trim() ? undefined : "Escribe un nombre para la meta.",
-      /* Con la meta atada al gasto, el monto no se escribe: se deriva. Y una
-         meta de cero no es una meta, así que si todavía no hay gasto que
-         promediar se dice POR QUÉ no se puede en vez de guardar un objetivo
-         vacío que parecería alcanzado desde el primer día. */
-      target: porMeses || (targetMinor != null && targetMinor > 0) ? undefined : "Ingresa una meta mayor que cero.",
-      months: !porMeses ? undefined
-        : !(Number.isFinite(mesesPedidos) && mesesPedidos > 0) ? "Indica cuántos meses de gastos quieres cubrir."
-        : gastoMedio <= 0 ? "Todavía no hay gastos registrados de los que sacar un promedio."
-        : undefined,
-      account: backingAccountId ? undefined : "Elige la cuenta que respaldará la meta."
-    };
-    if (nextErrors.name || nextErrors.target || nextErrors.months || nextErrors.account) {
-      setGoalErrors(nextErrors);
-      focusFirstInvalid(event.currentTarget);
-      return;
-    }
-    const saved = store.upsertGoal({
-      name: name.trim(),
-      currency: "PEN",
-      targetAmountMinor: porMeses ? 0 : (targetMinor ?? 0),
-      targetMode,
-      monthsOfExpenses: porMeses ? mesesPedidos : undefined,
-      funding,
-      backingAccountId: backingAccountId || undefined,
-      targetDate: targetDate || undefined
-    });
-    if (!saved) {
-      setGoalErrors({ name: store.getSnapshot().notice?.message ?? "No se pudo guardar la meta." });
-      return;
-    }
-    setName(""); setTarget(""); setTargetDate(""); setFunding("earmark"); setTargetMode("fixed"); setMonths("6"); setGoalErrors({}); setAdding(false);
-  };
-
-  const currencySummaries = goalCurrencySummaries(goals);
-  const monthlyCurrencySummaries = currencySummaries.filter((summary) => summary.monthlyGoals > 0);
-  /* «Próxima fecha» es la próxima de verdad: apuntaba a la más antigua
-     aunque ya hubiera pasado, así que con una meta vencida en julio la
-     pantalla anunciaba julio como lo que viene, estando en setiembre. Si
-     todas vencieron, se dice eso en vez de nombrar la más vieja. */
-  const hoyISO = todayISO();
-  const fechadas = goals.filter((goal) => goal.targetDate).sort((a, b) => (a.targetDate ?? "").localeCompare(b.targetDate ?? ""));
-  const nearestGoal = fechadas.find((goal) => (goal.targetDate ?? "") >= hoyISO);
-  const vencidas = fechadas.filter((goal) => (goal.targetDate ?? "") < hoyISO && goal.overdue);
-  /* Dos metas pueden guardar el mismo color: en la barra se confundirían. */
-  const goalColors = accountColors(doc.savingsGoals.filter((goal) => goals.some((view) => view.id === goal.id)));
-
-  /* Sin metas, una sola invitación (maqueta aprobada, 2026-09-26): antes eran
-     una casilla «Metas activas 0», un panel titulado «Metas activas» y un vacío
-     que decía lo mismo por tercera vez. La hoja de alta vive abajo, igual. */
-  if (goals.length === 0 && !adding) return (
-    <div className="domain-view">
-      <section className="house-card">
-        <Vacio dibujo="meta" title="Sin metas" detail="Nombre, monto y fecha objetivo. El dinero apartado se queda en tu cuenta." actionId="new-goal" actionLabel="Nueva meta" onAction={() => setAdding(true)} />
-      </section>
-    </div>
-  );
-
-  return (
-    <div className="domain-view">
-      {/* Una cifra, su barra y dos datos, como «Este ciclo» (2026-12-23): antes
-          eran tres casillas y, al final, un panorama que repetía lo mismo. */}
-      <section className="house-card plan-reparto-head goals-head" aria-label="Síntesis de tus metas">
-        <div className="plan-reparto-top">
-          <div className="goals-totals">
-            {currencySummaries.map((summary) => (
-              <div className="plan-reparto-headline" key={summary.currency}>
-                <strong><Cifra texto={formatMoney(summary.reservedMinor, summary.currency)} /></strong>
-                <span>apartado, de {formatMoney(summary.targetMinor, summary.currency)}{shared ? " en la cuenta común" : ""}</span>
-              </div>
-            ))}
-          </div>
-          <button id="new-goal" type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setAdding(true)}><IconAdd size={15} aria-hidden="true" /> Nueva meta</button>
-        </div>
-        {currencySummaries.map((summary) => summary.targetMinor > 0 && (
-          <span key={summary.currency} className="plan-reparto-bar" role="img" aria-label={`${summary.percent}% alcanzado${currencySummaries.length > 1 ? ` en ${summary.currency}` : ""}`}>
-            {goals.filter((goal) => goal.currency === summary.currency && goal.reservedMinor > 0).map((goal) => {
-              const share = (goal.reservedMinor / Math.max(summary.targetMinor, summary.reservedMinor)) * 100;
-              return <i key={goal.id} style={{ width: `${share}%`, background: goalColors.get(goal.id) }}>{goal.emoji && share >= 5 && <span><Glifo emoji={goal.emoji} /></span>}</i>;
-            })}
-            {summary.reservedMinor < summary.targetMinor && <i className="is-free" />}
-          </span>
-        ))}
-        {(monthlyCurrencySummaries.length > 0 || nearestGoal || vencidas.length > 0) && (
-          <dl className="plan-reparto-source">
-            {monthlyCurrencySummaries.length > 0 && <div><dt>Aporte necesario al mes</dt><dd>{monthlyCurrencySummaries.map((summary) => formatMoney(summary.monthlyNeededMinor, summary.currency)).join(" y ")}</dd></div>}
-            {nearestGoal?.targetDate && <div><dt>Próxima fecha</dt><dd><time dateTime={nearestGoal.targetDate}>{formatGoalDate(nearestGoal.targetDate)}</time>, {nearestGoal.name}</dd></div>}
-            {vencidas.length > 0 && <div><dt>Fecha vencida</dt><dd>{vencidas.map((goal) => goal.name).join(", ")}</dd></div>}
-          </dl>
-        )}
-      </section>
-      {overcommits.length > 0 && (
-        <StatusBanner tone="error" icon={IconOutflow}>Reservaste más de lo que hay en {overcommits.map((o) => `${o.accountName} (${o.earmarkedLabel} sobre ${o.realLabel})`).join(", ")}.</StatusBanner>
-      )}
-        <DetailSheet open={adding} title="Nueva meta" onClose={() => setAdding(false)}>
-          <form className="inline-category-form panel-form goal-create-form" onSubmit={submitGoal}>
-            <label className={`field ${goalErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setGoalErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Viaje" aria-invalid={Boolean(goalErrors.name)} aria-describedby={goalErrors.name ? `${goalFormId}-name-error` : undefined} /><FieldError id={`${goalFormId}-name-error`}>{goalErrors.name}</FieldError></label>
-            <label className="field"><span>Cómo se fija</span><Select value={targetMode} onChange={(v) => { setTargetMode(v as typeof targetMode); setGoalErrors((current) => ({ ...current, target: undefined, months: undefined })); }} ariaLabel="Cómo se fija la meta" options={[{ value: "fixed", label: "Un monto que tú decides" }, { value: "monthsOfExpenses", label: "Meses de gastos cubiertos" }]} /></label>
-            {targetMode === "fixed"
-              ? <label className={`field ${goalErrors.target ? "is-error" : ""}`}><span>Meta</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={target} onChange={(e) => { setTarget(e.target.value); setGoalErrors((current) => ({ ...current, target: undefined })); }} placeholder="0.00" aria-invalid={Boolean(goalErrors.target)} aria-describedby={goalErrors.target ? `${goalFormId}-target-error` : undefined} /></span><FieldError id={`${goalFormId}-target-error`}>{goalErrors.target}</FieldError></label>
-              /* La cifra derivada se enseña ANTES de guardar, con la base de la
-                 que sale. Escribir «6» y no ver cuánto es sería pactar a
-                 ciegas, y el objetivo se movería después sin que nadie hubiera
-                 dicho de dónde salía. */
-              : <label className={`field ${goalErrors.months ? "is-error" : ""}`}><span>Meses de gastos</span><input inputMode="numeric" value={months} onChange={(e) => { setMonths(e.target.value); setGoalErrors((current) => ({ ...current, months: undefined })); }} placeholder="6" aria-invalid={Boolean(goalErrors.months)} aria-describedby={goalErrors.months ? `${goalFormId}-months-error` : `${goalFormId}-months-hint`} /><FieldError id={`${goalFormId}-months-error`}>{goalErrors.months}</FieldError>{!goalErrors.months && <small id={`${goalFormId}-months-hint`} className="goal-derived-target">{gastoMedio > 0 && metaPorMeses > 0 ? `${formatMoney(metaPorMeses, "PEN")} con tu gasto medio de ${formatMoney(gastoMedio, "PEN")} al mes. La meta se moverá si cambia tu gasto.` : "Sin gastos registrados todavía no hay promedio del que sacar la meta."}</small>}</label>}
-            <label className="field"><span>Tipo</span><Select value={funding} onChange={(v) => { setFunding(v as typeof funding); setGoalErrors((current) => ({ ...current, account: undefined })); }} ariaLabel="Tipo de meta" options={[{ value: "earmark", label: "Reserva (el dinero se queda en tu cuenta)" }, { value: "backed", label: "Respaldada (aportas a una cuenta)" }]} /></label>
-            <label className={`field ${goalErrors.account ? "is-error" : ""}`}><span>Cuenta</span><Select value={backingAccountId} onChange={(value) => { setBackingAccountId(value); setGoalErrors((current) => ({ ...current, account: undefined })); }} ariaLabel="Cuenta" options={accountSelectOptions(penAccounts)} invalid={Boolean(goalErrors.account)} describedBy={goalErrors.account ? `${goalFormId}-account-error` : undefined} /><FieldError id={`${goalFormId}-account-error`}>{goalErrors.account}</FieldError></label>
-            <div className="field"><span>Fecha meta <small>opcional</small></span><DateField value={targetDate} onChange={setTargetDate} ariaLabel="Fecha meta" /></div>
-            <button className="button-primary" type="submit">Crear meta</button>
-          </form>
-        </DetailSheet>
-      <div className="goal-cards">
-        {goals.map((goal) => <GoalRow key={goal.id} goal={goal} color={goalColors.get(goal.id) ?? goal.color} accounts={accounts} pace={goalFundingPace(doc, todayISO(), goal.currency, 3).find((p) => p.goalId === goal.id)} />)}
-      </div>
-    </div>
-  );
-}
-
-function GoalRow({ goal, color, accounts, pace }: { goal: ReturnType<typeof goalViews>[number]; color: string; accounts: ReturnType<typeof accountViews>; pace?: GoalFundingPacePoint }) {
-  /* Editar la meta en su propia pantalla (revamp F4): antes sólo se podía
-     aportar o retirar. */
-  const [editingGoal, setEditingGoal] = useState(false);
-  const [goalName, setGoalName] = useState(goal.name);
-  const [goalTarget, setGoalTarget] = useState((goal.targetMinor / 100).toFixed(2));
-  const [goalDate, setGoalDate] = useState(goal.targetDate ?? "");
-  const [goalError, setGoalError] = useState<string>();
-  const openGoalEditor = () => { setConfirmingRemoval(false); setGoalName(goal.name); setGoalTarget((goal.targetMinor / 100).toFixed(2)); setGoalDate(goal.targetDate ?? ""); setGoalError(undefined); setEditingGoal(true); };
-  const saveGoal = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const target = parseMoneyToMinor(goalTarget, goal.currency);
-    if (!goalName.trim()) { setGoalError("Escribe un nombre para la meta."); return; }
-    if (!goal.monthsOfExpenses && (target == null || target <= 0)) { setGoalError("Ingresa un objetivo mayor que cero."); return; }
-    const ok = store.upsertGoal({ id: goal.id, name: goalName.trim(), currency: goal.currency, ...(goal.monthsOfExpenses ? {} : { targetAmountMinor: target ?? 0 }), targetDate: goalDate || undefined });
-    if (!ok) { setGoalError(store.getSnapshot().notice?.message ?? "No se pudo guardar la meta."); return; }
-    setEditingGoal(false);
-  };
-  /* El ritmo: lo que vienes aportando al mes contra lo que hace falta al mes
-     para llegar a la fecha. La palabra y las cifras lo dicen: el color no va solo. */
-  const complete = goal.targetMinor > 0 && goal.reservedMinor >= goal.targetMinor;
-  const status: Estado | null = complete ? "completada"
-    : goal.overdue ? "vencida"
-    : !pace ? null
-    : pace.recentAverageMinor >= pace.requiredMonthlyMinor ? "al-dia"
-    : "atrasada";
-  /* La etiqueta entra con su animación sólo si se completó con la vista abierta. */
-  const [wasComplete] = useState(complete);
-  const when = [goal.monthsOfExpenses ? `${goal.monthsOfExpenses} ${goal.monthsOfExpenses === 1 ? "mes" : "meses"} de gastos` : "",
-    !goal.targetDate ? "Sin fecha" : goal.overdue ? `La fecha pasó el ${formatGoalDate(goal.targetDate)}` : formatGoalDate(goal.targetDate)].filter(Boolean).join(", ");
-  const eligibleAccounts = accounts.filter((account) => account.currency === goal.currency);
-  const sourceAccounts = goal.funding === "earmark"
-    ? eligibleAccounts.filter((account) => account.id === goal.backingAccountId)
-    : eligibleAccounts;
-  const sourceOptions = sourceAccounts.map((account) => ({ value: account.id, label: `${account.name} · Disponible ${account.availableLabel}` }));
-  const [contributing, setContributing] = useState(false);
-  const [amount, setAmount] = useState("");
-  /* Sacar una parte: la única forma de usar lo apartado era retirar la meta
-     entera y volver a crearla. */
-  const [taking, setTaking] = useState(false);
-  const canTake = goal.reservedMinor > 0;
-  const [fromId, setFromId] = useState(goal.backingAccountId ?? eligibleAccounts[0]?.id ?? "");
-  const contributionFormId = useId();
-  const [contributionErrors, setContributionErrors] = useState<{ from?: string; amount?: string }>({});
-  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
-  const contribute = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const minor = parseMoneyToMinor(amount, goal.currency);
-    const nextErrors = {
-      from: fromId ? undefined : taking ? "Elige la cuenta que lo recibe." : `Elige la cuenta desde la que ${goal.funding === "earmark" ? "reservarás" : "aportarás"}.`,
-      amount: !minor || minor <= 0 ? `Ingresa un monto para ${taking ? "sacar" : goal.funding === "earmark" ? "reservar" : "aportar"}.`
-        : taking && minor > goal.reservedMinor ? `Dispones de ${goal.reservedLabel} en esta meta.` : undefined
-    };
-    if (nextErrors.from || nextErrors.amount) {
-      setContributionErrors(nextErrors);
-      focusFirstInvalid(event.currentTarget);
-      return;
-    }
-    const validMinor = minor ?? 0;
-    if (goal.funding === "earmark") {
-      const saved = store.allocateSavings(goal.id, taking ? -validMinor : validMinor, todayISO());
-      if (!saved) {
-        setContributionErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar la reserva." });
-        return;
-      }
-    } else if (fromId) {
-      const own = { kind: "account" as const, id: fromId };
-      const pot = { kind: "savings" as const, id: goal.id };
-      const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, date: todayISO(), from: taking ? pot : own, to: taking ? own : pot, goalId: goal.id });
-      if (!saved) {
-        setContributionErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte." });
-        return;
-      }
-    }
-    setAmount(""); setContributionErrors({}); setContributing(false);
-  };
-  return (
-    <article className="house-card goal-row goal-card" style={{ "--meta": color } as React.CSSProperties}>
-      {/* La tarjeta abre la meta; aportar, que es lo de todos los meses, queda a un toque. */}
-      <button type="button" className="goal-card-open" onClick={openGoalEditor} aria-label={`Editar ${goal.name}`} aria-haspopup="dialog">
-        <span className="house-glyph" aria-hidden="true"><Glifo emoji={goal.emoji} fallback="🎯" /></span>
-        <span className="goal-card-name"><strong>{goal.name}</strong><small>{when}</small></span>
-        {status && <span className="goal-status"><EstadoTag key={status} estado={status} nuevo={complete && !wasComplete} /></span>}
-        <span className="goal-card-figure"><strong>{goal.reservedLabel}</strong><small>de {goal.targetLabel}</small></span>
-        <Medidor className="goal-card-bar" spent={Math.min(100, goal.percent)} total={100} color={color} label={`${goal.percent}% de la meta alcanzado`} />
-      </button>
-      <dl className="goal-card-facts">
-        {complete ? <div><dt>Avance</dt><dd>{goal.percent}%</dd></div> : goal.overdue || !pace
-          ? <><div><dt>Avance</dt><dd>{goal.percent}%</dd></div><div><dt>Pendiente</dt><dd>{goal.remainingLabel}</dd></div></>
-          : <><div><dt>Aporte necesario al mes</dt><dd>{formatMoney(pace.requiredMonthlyMinor, goal.currency)}</dd></div>
-              <div><dt>Aporte promedio al mes</dt><dd>{formatMoney(pace.recentAverageMinor, goal.currency)}</dd></div></>}
-      </dl>
-      <button type="button" className="button-secondary goal-card-add" onClick={() => { setTaking(false); setAmount(""); setContributionErrors({}); setContributing(true); }} aria-label={`Aportar a ${goal.name}`} aria-haspopup="dialog">{goal.funding === "earmark" ? "Reservar" : "Aportar"}</button>
-      <DetailSheet open={editingGoal} title={`Editar ${goal.name}`} onClose={() => setEditingGoal(false)}>
-        <form onSubmit={saveGoal}>
-          <label className="field"><span>Nombre</span><input value={goalName} onChange={(e) => { setGoalName(e.target.value); setGoalError(undefined); }} /></label>
-          {!goal.monthsOfExpenses && <label className="field"><span>Objetivo · {goal.currency}</span><span className="input-affix"><b>{simboloDeMoneda(goal.currency)}</b><input inputMode="decimal" value={goalTarget} onChange={(e) => { setGoalTarget(e.target.value); setGoalError(undefined); }} /></span></label>}
-          <div className="field"><span>Fecha objetivo <small>opcional</small></span><DateField value={goalDate} onChange={setGoalDate} ariaLabel={`Fecha objetivo de ${goal.name}`} />{goalDate && <button type="button" className="button-secondary" onClick={() => setGoalDate("")}>Sin fecha</button>}</div>
-          <FieldError id={`goal-edit-${goal.id}-error`}>{goalError}</FieldError>
-          <button className="button-primary" type="submit">Guardar</button>
-        </form>
-        <div className="rule-remove">
-          {!confirmingRemoval && <button id={`remove-goal-${goal.id}`} type="button" className="button-danger" onClick={() => setConfirmingRemoval(true)} aria-label={`Retirar meta ${goal.name}`}>Retirar meta</button>}
-          {confirmingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la meta ${goal.name}`} title="¿Retirar esta meta?" detail={goal.reservedMinor > 0 ? (goal.funding === "earmark" ? `${goal.reservedLabel} se liberará en su cuenta de origen y quedará registrado.` : `${goal.reservedLabel} volverá a sus cuentas de origen. Si este saldo antiguo no tiene origen trazable, se descartará sin inventar una devolución.`) : "La meta se retirará; su historial permanecerá trazable."} confirmLabel={goal.reservedMinor > 0 ? (goal.funding === "earmark" ? "Retirar y liberar" : "Retirar y devolver") : "Retirar meta"} onCancel={() => { setConfirmingRemoval(false); window.requestAnimationFrame(() => document.getElementById(`remove-goal-${goal.id}`)?.focus()); }} onConfirm={() => { const removed = store.removeGoal(goal.id, { forceUntraceable: true }); if (removed) setConfirmingRemoval(false); window.requestAnimationFrame(() => document.getElementById(removed ? "new-goal" : `remove-goal-${goal.id}`)?.focus()); }} />}
-        </div>
-      </DetailSheet>
-      <DetailSheet open={contributing} title={taking ? `Sacar de ${goal.name}` : `Aportar a ${goal.name}`} onClose={() => setContributing(false)}>
-        <form className="category-edit-form goal-contribution-form" onSubmit={contribute}>
-          {canTake && (
-            <div className="scope-chips rule-when field-wide" role="radiogroup" aria-label={`Qué hacer con ${goal.name}`}>
-              <button type="button" role="radio" aria-checked={!taking} className={`scope-chip ${!taking ? "is-on" : ""}`.trim()} onClick={() => { setTaking(false); setContributionErrors({}); }}>{goal.funding === "earmark" ? "Reservar" : "Aportar"}</button>
-              <button type="button" role="radio" aria-checked={taking} className={`scope-chip ${taking ? "is-on" : ""}`.trim()} onClick={() => { setTaking(true); setContributionErrors({}); }}>Sacar</button>
-            </div>
-          )}
-          <label className={`field ${contributionErrors.from ? "is-error" : ""}`}><span>{taking ? "Vuelve a" : "Desde"}</span><Select value={fromId} onChange={(value) => { setFromId(value); setContributionErrors((current) => ({ ...current, from: undefined })); }} ariaLabel={taking ? "Cuenta que lo recibe" : "Cuenta de origen"} options={sourceOptions} invalid={Boolean(contributionErrors.from)} describedBy={contributionErrors.from ? `${contributionFormId}-from-error` : undefined} /><FieldError id={`${contributionFormId}-from-error`}>{contributionErrors.from}</FieldError></label>
-          <label className={`field ${contributionErrors.amount ? "is-error" : ""}`}><span>{taking ? "Monto a sacar" : goal.funding === "earmark" ? "Reservar" : "Aportar"}</span><span className="input-affix"><b>{simboloDeMoneda(goal.currency)}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setContributionErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" autoFocus aria-invalid={Boolean(contributionErrors.amount)} aria-describedby={contributionErrors.amount ? `${contributionFormId}-amount-error` : undefined} /></span><FieldError id={`${contributionFormId}-amount-error`}>{contributionErrors.amount}</FieldError></label>
-          <div className="category-edit-actions">
-            <button className="button-secondary" type="button" onClick={() => setContributing(false)}>Cancelar</button>
-            <button className="button-primary" type="submit">{taking ? "Sacar" : goal.funding === "earmark" ? "Reservar" : "Aportar"}</button>
-          </div>
         </form>
       </DetailSheet>
     </article>

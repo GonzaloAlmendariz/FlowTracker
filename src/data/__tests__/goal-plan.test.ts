@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { goalAccountSplits, goalEntries, goalPlan } from "../goalPlan";
+import type { ProfileDocument } from "../model";
+import { emptyDoc } from "./helpers";
+
+/* El aporte de un ciclo, la fecha estimada y el reparto de la cuenta: las tres
+ * cifras de Plan › Ahorro. */
+const HOY = "2026-12-22";
+const libro = (aportes: [string, number][], extra: Partial<ProfileDocument["savingsGoals"][number]> = {}): ProfileDocument => {
+  const doc = emptyDoc();
+  doc.preferences = { ...doc.preferences, startDayOfMonth: 1 };
+  doc.accounts = [{ id: "banco", name: "Ahorros", kind: "bank", currency: "PEN", openingBalanceMinor: 340_000, openingAsOf: "2026-01-01", colorRole: "savings", iconKey: "bank", updatedAt: 1 }];
+  doc.savingsGoals = [{ id: "viaje", name: "Viaje", currency: "PEN", targetAmountMinor: 120_000, targetMode: "fixed", targetDate: "2027-06-15", funding: "earmark", backingAccountId: "banco", colorRole: "leisure", iconKey: "goal", updatedAt: 1, ...extra }];
+  doc.savingsAllocations = aportes.map(([date, amountMinor], index) => ({ id: `a${index}`, goalId: "viaje", accountId: "banco", amountMinor, date, updatedAt: 1 }));
+  return doc;
+};
+
+describe("el aporte de este ciclo", () => {
+  it("reparte lo pendiente entre los meses hasta la fecha", () => {
+    expect(goalPlan(libro([]), "viaje", HOY)).toMatchObject({ dueMinor: 20_000, pendingMinor: 20_000, estimatedMonth: null });
+  });
+  it("no baja al aportar: con el aporte completo, no hay nada pendiente", () => {
+    expect(goalPlan(libro([["2026-12-05", 5_000]]), "viaje", HOY)).toMatchObject({ dueMinor: 20_000, pendingMinor: 15_000 });
+    expect(goalPlan(libro([["2026-12-05", 20_000]]), "viaje", HOY)).toMatchObject({ dueMinor: 20_000, pendingMinor: 0 });
+  });
+  it("sacar lo aportado lo vuelve a dejar pendiente", () => {
+    expect(goalPlan(libro([["2026-12-05", 20_000], ["2026-12-10", -20_000]]), "viaje", HOY)).toMatchObject({ dueMinor: 20_000, pendingMinor: 20_000 });
+  });
+  it("sin fecha, vencido o completo desde antes, no toca ninguno", () => {
+    expect(goalPlan(libro([], { targetDate: undefined }), "viaje", HOY)!.dueMinor).toBeNull();
+    expect(goalPlan(libro([], { targetDate: "2026-11-15" }), "viaje", HOY)!.dueMinor).toBeNull();
+    expect(goalPlan(libro([["2026-10-05", 120_000]]), "viaje", HOY)!.dueMinor).toBeNull();
+  });
+});
+
+describe("la fecha estimada", () => {
+  it("sale del aporte promedio, tenga o no fecha objetivo", () => {
+    // S/ 200 al ciclo y S/ 600 pendientes: tres meses.
+    const aportes: [string, number][] = [["2026-10-05", 20_000], ["2026-11-05", 20_000], ["2026-12-05", 20_000]];
+    expect(goalPlan(libro(aportes), "viaje", HOY)!.estimatedMonth).toBe("2027-03");
+    expect(goalPlan(libro(aportes, { targetDate: undefined }), "viaje", HOY)!.estimatedMonth).toBe("2027-03");
+  });
+});
+
+describe("a qué está destinada una cuenta", () => {
+  it("lo apartado y lo demás suman el saldo", () => {
+    const [split] = goalAccountSplits(libro([["2026-12-05", 40_000]]), HOY);
+    expect(split).toMatchObject({ balanceMinor: 340_000, freeMinor: 300_000, parts: [{ goalId: "viaje", amountMinor: 40_000 }] });
+  });
+  it("una cuenta sin nada apartado no sale", () => expect(goalAccountSplits(libro([]), HOY)).toEqual([]));
+});
+
+it("el historial va del más nuevo al más viejo, con los retiros en negativo", () => {
+  expect(goalEntries(libro([["2026-10-05", 20_000], ["2026-12-05", -5_000]]), "viaje").map((row) => [row.date, row.amountMinor])).toEqual([["2026-12-05", -5_000], ["2026-10-05", 20_000]]);
+});

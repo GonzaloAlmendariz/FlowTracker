@@ -95,7 +95,7 @@ export function visualKitLiveLabel(target: VisualKitLiveTarget): string {
     deudas: "Deudas", categorias: "Categorías", settings: "Ajustes"
   };
   const tabLabel: Record<string, string> = {
-    gasto: "Gasto", calendario: "Calendario", categorias: "Categorías", presupuesto: "Presupuesto", metas: "Metas", todos: "Todos", gastos: "Gastos", ingresos: "Ingresos", evolucion: "Evolución"
+    gasto: "Gasto", calendario: "Calendario", categorias: "Categorías", presupuesto: "Presupuesto", metas: "Ahorro", todos: "Todos", gastos: "Gastos", ingresos: "Ingresos", evolucion: "Evolución"
   };
   return tab ? `${routeLabel[route]} · ${tabLabel[tab]}` : routeLabel[route];
 }
@@ -182,9 +182,9 @@ export const VISUAL_KIT_CATALOG: readonly VisualKitEntry[] = [
   { id: "credit-ledger", label: "Resumen de tarjetas", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · CreditView", specimen: "domain-workspaces", appUse: "Crédito" },
   { id: "credit-utilization", label: "Utilización de crédito", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · ProgressTrack", specimen: "micro-data", appUse: "Crédito" },
   { id: "credit-payment", label: "Pago de tarjeta", family: "Superficies de producto", kind: "compuesto", source: "Domains.tsx · CreditView", specimen: "domain-workspaces", appUse: "Crédito" },
-  { id: "saving-goal", label: "Meta de ahorro", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · SavingsView", specimen: "domain-workspaces", appUse: "Metas" },
-  { id: "saving-summary", label: "Síntesis de metas", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · SavingsView", specimen: "domain-workspaces", appUse: "Metas" },
-  { id: "saving-contribution", label: "Aporte a meta", family: "Superficies de producto", kind: "compuesto", source: "Domains.tsx · SavingsView", specimen: "domain-workspaces", appUse: "Metas" },
+  { id: "saving-goal", label: "Meta de ahorro", family: "Superficies de producto", kind: "instrumento", source: "Goals.tsx · SavingsView", specimen: "domain-workspaces", appUse: "Metas" },
+  { id: "saving-summary", label: "Síntesis de metas", family: "Superficies de producto", kind: "instrumento", source: "Goals.tsx · SavingsView", specimen: "domain-workspaces", appUse: "Metas" },
+  { id: "saving-contribution", label: "Aporte a meta", family: "Superficies de producto", kind: "compuesto", source: "Goals.tsx · SavingsView", specimen: "domain-workspaces", appUse: "Metas" },
   // Superficies del Revamp F7-F10 que se publicaron sin ficha (qa:kit, 2026-09-24).
   { id: "home-summary", label: "Inicio · Resumen", family: "Superficies de producto", kind: "sistema", source: "HomeSummary.tsx · HomeSummary", specimen: "domain-workspaces", appUse: "Inicio · Resumen" },
   { id: "home-lens", label: "Inicio · Gasto e Ingreso", family: "Superficies de producto", kind: "sistema", source: "Home.tsx · Home", specimen: "domain-workspaces", appUse: "Inicio · Gasto e Ingreso" },

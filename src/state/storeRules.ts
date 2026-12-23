@@ -113,7 +113,7 @@ export function goalBackingIntegrityError(goal: SavingsGoal, doc: ProfileDocumen
   if (!goal.backingAccountId) return undefined;
   const backingAccount = doc.accounts.find((account) => account.id === goal.backingAccountId && account.deletedAt == null && !account.archived);
   if (!backingAccount) return "La cuenta de respaldo no existe o está archivada.";
-  if (backingAccount.currency !== goal.currency) return "La meta y su cuenta de respaldo deben usar la misma moneda.";
+  if (backingAccount.currency !== goal.currency) return "El ahorro y su cuenta deben usar la misma moneda.";
   return undefined;
 }
 
@@ -192,7 +192,7 @@ export function dependientesVivos(doc: ProfileDocument, que: { account?: string;
   const automaticas = que.category == null ? [] : (doc.categoryRules ?? []).filter((r) => r.deletedAt == null && r.categoryId === que.category);
   const partes = [
     ...reglas.map((r) => `el fijo «${r.label}»`),
-    ...metas.map((g) => `la meta «${g.name}»`),
+    ...metas.map((g) => `el ahorro «${g.name}»`),
     ...automaticas.map((r) => `la regla automática «${r.match}»`)
   ];
   if (!partes.length) return undefined;

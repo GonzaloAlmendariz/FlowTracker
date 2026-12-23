@@ -2858,15 +2858,15 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const goal = doc.savingsGoals.find((g) => g.id === goalId && g.deletedAt == null);
     if (!goal) return false;
-    if (!Number.isInteger(amountMinor) || amountMinor === 0) return this.reject("El monto de la reserva debe ser un entero de céntimos distinto de cero.");
-    if (goal.funding !== "earmark") return this.reject("Las metas respaldadas reciben aportes mediante una transferencia.");
-    if (!goal.backingAccountId) return this.reject("La reserva necesita una cuenta de respaldo.", "blocked");
+    if (!Number.isInteger(amountMinor) || amountMinor === 0) return this.reject("El monto apartado debe ser un entero de céntimos distinto de cero.");
+    if (goal.funding !== "earmark") return this.reject("Los ahorros fuera de la cuenta reciben aportes mediante una transferencia.");
+    if (!goal.backingAccountId) return this.reject("El ahorro necesita una cuenta.", "blocked");
     const backingAccount = doc.accounts.find((account) => account.id === goal.backingAccountId && account.deletedAt == null && !account.archived);
     if (!backingAccount) return this.reject("La cuenta de respaldo no existe o está archivada.", "blocked");
-    if (backingAccount.currency !== goal.currency) return this.reject("La meta y su cuenta de respaldo deben usar la misma moneda.", "blocked");
-    if (amountMinor < 0 && Math.abs(amountMinor) > goalReserved(doc, goalId)) return this.reject("No puedes liberar más de lo reservado.", "blocked");
+    if (backingAccount.currency !== goal.currency) return this.reject("El ahorro y su cuenta deben usar la misma moneda.", "blocked");
+    if (amountMinor < 0 && Math.abs(amountMinor) > goalReserved(doc, goalId)) return this.reject("El monto supera lo apartado.", "blocked");
     if (amountMinor > 0 && amountMinor > availableReal(doc, goal.backingAccountId)) {
-      return this.reject("La reserva supera el dinero disponible real de la cuenta de origen.", "blocked");
+      return this.reject("El monto supera lo disponible en la cuenta.", "blocked");
     }
     const alloc: SavingsAllocation = { id: uid("alloc"), goalId, accountId: goal.backingAccountId, amountMinor, date, updatedAt: now() };
     return this.commit({ ...doc, savingsAllocations: [alloc, ...doc.savingsAllocations] });
@@ -2877,12 +2877,12 @@ export class FlowStore {
     const goal = doc.savingsGoals.find((candidate) => candidate.id === id && candidate.deletedAt == null);
     if (!goal) return false;
     const reservedMinor = goalReserved(doc, id);
-    if (reservedMinor < 0) return this.reject("La meta tiene un saldo inconsistente; no se puede retirar automáticamente.", "blocked");
+    if (reservedMinor < 0) return this.reject("El ahorro tiene un saldo inconsistente; no se puede retirar automáticamente.", "blocked");
 
     let savingsAllocations = doc.savingsAllocations;
     let movements = doc.movements;
     if (reservedMinor > 0 && goal.funding === "earmark") {
-      if (!goal.backingAccountId) return this.reject("No se puede identificar la cuenta de origen de esta reserva.", "blocked");
+      if (!goal.backingAccountId) return this.reject("No se puede identificar la cuenta de origen de este ahorro.", "blocked");
       const release: SavingsAllocation = {
         id: uid("alloc"),
         goalId: id,
@@ -2907,7 +2907,7 @@ export class FlowStore {
         id: uid("mov"),
         amountMinor,
         date: todayISO(),
-        note: `Devolución al retirar meta: ${goal.name}`,
+        note: `Devolución al retirar ahorro: ${goal.name}`,
         from: { kind: "savings", id },
         to: { kind: "account", id: accountId },
         goalId: id,

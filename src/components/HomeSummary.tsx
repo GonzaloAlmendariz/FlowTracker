@@ -312,7 +312,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
               <div><span>Entró</span><span className="flow-bar"><span className="is-in" style={{ width: `${(inMinor / flowMax) * 100}%` }} /></span><strong>{inMinor ? money(inMinor) : NO_FIGURE}</strong></div>
               <div><span>Salió</span><span className="flow-bar"><span className="is-out" style={{ width: `${(outMinor / flowMax) * 100}%` }} /></span><strong>{outMinor ? money(outMinor) : NO_FIGURE}</strong></div>
             </div>
-            {moved && <p className="chart-note">{moved} es dinero que cambió de lugar: pagos de tarjeta, metas u otras cuentas. No cuenta como ingreso ni gasto.</p>}
+            {moved && <p className="chart-note">{moved} es dinero que cambió de lugar: pagos de tarjeta, ahorro u otras cuentas. No cuenta como ingreso ni gasto.</p>}
           </div>
         </DomainPanel>
         <DomainPanel className="summary-trend">
@@ -335,7 +335,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
       <HomeDigest doc={doc} spendDoc={spendDoc ?? doc} monthKey={monthKey} today={today} currency={BASE} transactions={transactions} savings={savings}
         actions={{
           movimientos: { label: "Ver todos", run: () => onNavigate("movimientos", "todos") },
-          ahorro: { label: "Metas", run: () => onNavigate("plan", "metas") }
+          ahorro: { label: "Ver ahorro", run: () => onNavigate("plan", "metas") }
         }}
         detail={(id, close) => id === "cuentas" ? <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(account) => { close(); setKey(`account:${account}`); }} />
           : id === "movimientos" ? <RecentMovesPanel transactions={transactions ?? []} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}

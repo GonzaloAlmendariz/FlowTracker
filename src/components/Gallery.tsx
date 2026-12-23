@@ -481,7 +481,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           <Cell label="Gastos · presupuesto" wide><div className="lab-full"><ExpensesView tab="presupuesto" doc={doc} monthKey={demoMonth} transactions={kitTransactions} categories={kitCategories} onAdd={() => undefined} onEdit={() => undefined} onDelete={() => false} /></div></Cell>
           <Cell label="Cuentas" wide><div className="lab-full"><AccountsView doc={doc} /></div></Cell>
           <Cell label="Crédito" wide><div className="lab-full"><CreditView doc={doc} /></div></Cell>
-          <Cell label="Metas" wide><div className="lab-full"><SavingsView doc={doc} /></div></Cell>
+          <Cell label="Ahorro" wide><div className="lab-full"><SavingsView doc={doc} /></div></Cell>
         </Family>
 
         {/* ——— CONTROLES TEMPORALES ——— */}
