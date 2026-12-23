@@ -10,16 +10,16 @@
  *  3. La proyección de cada categoría y la del total usan la misma cuenta, así
  *     que las partes suman el total. */
 import { addDays, addMonths, compareISO, daysBetween, financialMonthRange, monthKeyOf, todayISO } from "./dates";
+import { HOUSE_SPEND_CATEGORY_ID } from "./houseSpending";
 import type { ExpenseMovement, ProfileDocument } from "./model";
 import { splitMinor, type Minor } from "./money";
-import { categoryReading, pendingFixedExpenses, pieces } from "./readings";
-import { isLive, movementCurrency, normalizeForMatch, PAUSE_DAYS } from "./selectors";
+import { categoryReading, pendingFixedExpenses, pieces, type PendingFixed } from "./readings";
+import { isCompleteCycle, isLive, movementCurrency, normalizeForMatch, PAUSE_DAYS, recordDates } from "./selectors";
 
 /** Cuántos ciclos cerrados hacen falta para leer una tendencia por ciclo. */
 export const TREND_CYCLES = 3;
 /** Días de registro antes de proyectar sin ciclos de referencia. */
 export const PROJECTION_DAYS = 3;
-const START_SLACK_DAYS = 5;
 const MAX_CYCLES = 12;
 const AVERAGE_CYCLES = 3;
 const PREVIOUS_REACH = 3;
@@ -206,19 +206,6 @@ interface Base {
   oneOffs: Set<SpendEntry>;
 }
 
-/** Los días con algún registro, de cualquier tipo: anotar un ingreso también es usar la app. */
-export const recordDates = (doc: ProfileDocument, until: string): string[] =>
-  [...new Set(doc.movements.filter((m) => isLive(m) && compareISO(m.date, until) <= 0).map((m) => m.date))].sort();
-
-/** Un ciclo se registró entero: empezó a tiempo y no tuvo una pausa larga. */
-export const isComplete = (dates: readonly string[], range: { startDate: string; endDate: string }): boolean => {
-  if (!dates.length || compareISO(dates[0], addDays(range.startDate, START_SLACK_DAYS)) > 0) return false;
-  const inside = dates.filter((date) => compareISO(date, range.startDate) >= 0 && compareISO(date, range.endDate) <= 0);
-  if (!inside.length) return false;
-  const marks = [range.startDate, ...inside, range.endDate];
-  return marks.every((date, index) => index === 0 || daysBetween(marks[index - 1], date) < PAUSE_DAYS);
-};
-
 /** Compras muy por encima de las demás de su categoría. */
 const unusualAmounts = (pool: readonly SpendEntry[], candidates: readonly SpendEntry[]): { entry: SpendEntry; usualMinor: Minor }[] => {
   const purchases = pool.filter((entry) => entry.purchase);
@@ -243,7 +230,7 @@ const baseOf = (doc: ProfileDocument, monthKey: string, currency: string, today:
   const dates = recordDates(doc, until);
   const reference = Array.from({ length: MAX_CYCLES }, (_, index) => shift(monthKey, index - MAX_CYCLES)).filter((key) => {
     const cycle = rangeOf(key);
-    return isComplete(dates, cycle) && sum(between(entries, cycle.startDate, cycle.endDate)) > 0;
+    return isCompleteCycle(doc, key) && sum(between(entries, cycle.startDate, cycle.endDate)) > 0;
   });
   let streakStart = dates.at(-1);
   for (let index = dates.length - 2; index >= 0 && daysBetween(dates[index], dates[index + 1]) < PAUSE_DAYS; index -= 1) streakStart = dates[index];
@@ -272,13 +259,14 @@ const restEstimates = (base: Base, keep: (entry: SpendEntry) => boolean = () => 
   return { values: [...(observed >= PROJECTION_DAYS || !past.length ? [own] : []), ...past], daily };
 };
 
-const projectionOf = (doc: ProfileDocument, base: Base, monthKey: string, currency: string, today: string): SpendProjection | undefined => {
+const projectionOf = (doc: ProfileDocument, base: Base, monthKey: string, currency: string, today: string, extra: readonly PendingFixed[]): SpendProjection | undefined => {
   const spentMinor = sum(between(base.entries, base.range.startDate, base.until));
   const left = base.daysInCycle - base.daysElapsed;
   if (left <= 0) return { spentMinor, fixedPendingMinor: 0, variableRestMinor: 0, projectedMinor: spentMinor, lowMinor: spentMinor, highMinor: spentMinor, path: [] };
   const { values, daily } = restEstimates(base);
   if (!base.reference.length && daily.length < PROJECTION_DAYS) return undefined;
-  const fixedPendingMinor = categoryReading(doc, monthKey, "expense", currency, today).pendingMinor;
+  const outside = extra.filter((due) => due.amountMinor > 0 && compareISO(due.date, base.range.endDate) <= 0);
+  const fixedPendingMinor = categoryReading(doc, monthKey, "expense", currency, today).pendingMinor + sum(outside);
   const rest = Math.max(0, mean(values));
   /* Con dos ciclos o más el rango es lo que de verdad pasó en esos días; con
      menos, lo que varían los días de este ciclo. */
@@ -288,7 +276,7 @@ const projectionOf = (doc: ProfileDocument, base: Base, monthKey: string, curren
   const variableRestMinor = Math.round(rest);
   const [lowRest, highRest] = [Math.round(Math.max(0, low)), Math.round(Math.max(0, high))];
   /* Lo atrasado entra el primer día que viene, como en «Tu ciclo». */
-  const pending = pendingFixedExpenses(doc, monthKey, currency);
+  const pending = [...pendingFixedExpenses(doc, monthKey, currency), ...outside];
   let fixedSoFar = 0;
   const path = Array.from({ length: left + 1 }, (_, day): ProjectionDay => {
     const date = addDays(base.until, day);
@@ -362,7 +350,10 @@ const changeOf = (base: Base, monthKey: string, visible: number): SpendChange | 
     before = { startDate: addDays(base.until, -13), endDate: addDays(base.until, -7) };
     if (!base.streakStart || compareISO(base.streakStart, before.startDate) > 0) return undefined;
   }
-  const [flexNow, flexBefore] = [variable(between(base.entries, now.startDate, now.endDate)), variable(between(base.entries, before.startDate, before.endDate))];
+  /* Entre dos semanas, lo que la casa devolvió no es gastar menos: la semana
+     siguiente salía con un alza de «0 compras» por ese monto. */
+  const compared = (from: string, to: string) => variable(between(base.entries, from, to)).filter((entry) => basis === "cycle" || entry.categoryId !== HOUSE_SPEND_CATEGORY_ID || entry.amountMinor > 0);
+  const [flexNow, flexBefore] = [compared(now.startDate, now.endDate), compared(before.startDate, before.endDate)];
   const ids = [...new Set([...flexNow, ...flexBefore].map((entry) => entry.categoryId))];
   const of = (entries: readonly SpendEntry[], keep: (id: string) => boolean) => entries.filter((entry) => keep(entry.categoryId));
   const byWeight = (a: ChangeRow, b: ChangeRow) => Math.abs(b.deltaMinor) - Math.abs(a.deltaMinor) || a.id.localeCompare(b.id);
@@ -463,11 +454,13 @@ const balancesOf = (doc: ProfileDocument, base: Base, monthKey: string, currency
   return [...closed, { ...make(monthKey, known || usual, projection.projectedMinor, open), ...(usual > 0 ? { usualIncome: true } : {}) }];
 };
 
-export const analysisSummary = (doc: ProfileDocument, monthKey: string, currency = "PEN", today = todayISO()): AnalysisSummary => {
+/** `outside`: pagos previstos que no salen de los fijos de este libro, como el
+ *  aporte a la casa que aún no se deposita. */
+export const analysisSummary = (doc: ProfileDocument, monthKey: string, currency = "PEN", today = todayISO(), outside: readonly PendingFixed[] = []): AnalysisSummary => {
   const base = baseOf(doc, monthKey, currency, today);
   const { entries, range, until, daysElapsed, daysInCycle, reference, rangeOf } = base;
   const current = between(entries, range.startDate, until);
-  const projection = daysElapsed > 0 ? projectionOf(doc, base, monthKey, currency, today) : undefined;
+  const projection = daysElapsed > 0 ? projectionOf(doc, base, monthKey, currency, today, outside) : undefined;
   const totalOf = (key: string) => { const cycle = rangeOf(key); return sum(between(entries, cycle.startDate, cycle.endDate)); };
   const recent = reference.slice(-AVERAGE_CYCLES);
   const lastYearKey = shift(monthKey, -12);

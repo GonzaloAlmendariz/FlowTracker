@@ -12,7 +12,7 @@ import { movementTotals } from "../../state/movementSearch";
 import { categoryReading, composicionDelGasto } from "../../data/readings";
 import { HOUSE_SPEND_CATEGORY_ID, householdAsSpending } from "../../data/houseSpending";
 import { financialMonthRange, isWithinRange } from "../../data/dates";
-import { account, card, emptyDoc, expense, goal, income, transfer } from "../../data/__tests__/helpers";
+import { account, card, emptyDoc, expense, goal, income, registrado, transfer } from "../../data/__tests__/helpers";
 import type { Category, IncomeSource, LedgerRef } from "../../data/model";
 
 // Las hojas viven en un portal y sin navegador no hay dónde colgarlas: aquí se lee la pantalla.
@@ -34,6 +34,7 @@ const doc = emptyDoc({
   savingsGoals: [goal("viaje")],
   movements: [
     income({ amountMinor: 120_000, accountId: "sueldo", sourceId: "s", date: "2026-11-01" }),
+    ...registrado("sueldo", "2026-10", "2026-11"),
     expense({ id: "nov", amountMinor: 288_450, accountId: "sueldo", date: "2026-11-12" }),
     income({ amountMinor: 700_000, accountId: "sueldo", sourceId: "s", date: "2026-12-01" }),
     transfer({ id: "abono", amountMinor: 80_000, date: "2026-12-05", from: sueldo, to: casa }),

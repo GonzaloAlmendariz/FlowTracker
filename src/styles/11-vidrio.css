@@ -1000,6 +1000,12 @@
     font-weight: 600;
     transition: color 200ms ease;
   }
+  /* Mide 34 px a la vista; el dedo dispone de 44. */
+  :root[data-material][data-material] .main-content > .compact-subtabs button::before {
+    content: "";
+    position: absolute;
+    inset: -5px 0;
+  }
   :root[data-material][data-material] .main-content > .compact-subtabs button[aria-selected="true"] {
     color: var(--color-ink-primary);
     font-weight: 650;

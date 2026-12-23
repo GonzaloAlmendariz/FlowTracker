@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { cyclePlan } from "../groupPlan";
 import { paydayOutlook, salaryRulesOf } from "../outlook";
 import { personalCycleView } from "../personalCycle";
-import { ruleTimesInCycle, upcomingCycles } from "../upcomingCycles";
-import { knownCashForecast, loanDuesInRange } from "../selectors";
+import { incomeOfRow, ruleInCycle, upcomingCycles } from "../upcomingCycles";
+import { knownCashForecast, loanDuesInRange, ruleState } from "../selectors";
 import { memberCuotasMinor } from "../houseCycle";
 import { account, allocation, card, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
 import type { Loan, ProfileDocument, RecurringRule } from "../model";
@@ -159,7 +159,54 @@ describe("los ciclos que vienen", () => {
   });
 
   it("omitida a mano, esa fecha no cuenta", () => {
-    expect(ruleTimesInCycle(rule("x", { skippedDates: ["2026-12-20"] }), { startDate: "2026-12-01", endDate: "2026-12-31" }, HOY)).toBe(0);
+    const x = rule("x", { skippedDates: ["2026-12-20"] });
+    expect(ruleInCycle(base({ recurringRules: [x] }), x, { startDate: "2026-12-01", endDate: "2026-12-31" }, HOY).times).toBe(0);
+  });
+
+  it("omitida y después pagada, cuenta con lo que se pagó", () => {
+    const x = rule("x", { skippedDates: ["2026-12-20"] });
+    const doc = base({ recurringRules: [sueldo, x], movements: [expense({ amountMinor: 11_000, date: "2026-12-09", accountId: "a", categoryId: "alquiler", recurringRuleId: "x" })] });
+    expect(ruleInCycle(doc, x, { startDate: "2026-12-01", endDate: "2026-12-31" }, HOY)).toMatchObject({ times: 1, amountMinor: 11_000 });
+    expect(ruleState(doc, x, HOY)).toMatchObject({ kind: "pagado" });
+  });
+
+  describe("lo que ya entró en el ciclo en curso", () => {
+    /* Ciclo del 25 al 24. El sueldo de noviembre se omitió al retomar la app, en
+       diciembre entró una gratificación y el sueldo de enero llegó una semana antes. */
+    const cobro = { ...sueldo, dueDay: 25, startDate: "2026-09-25", skippedDates: ["2026-10-25", "2026-11-25"] };
+    const libro = (movements: ProfileDocument["movements"], over: Partial<RecurringRule> = {}) => {
+      const doc = base({ recurringRules: [{ ...cobro, ...over }], movements });
+      return { ...doc, preferences: { ...doc.preferences, startDayOfMonth: 25 } };
+    };
+    const ver = (doc: ProfileDocument, over: object = {}) => upcomingCycles(doc, { salaryRules: salaryRulesOf(doc, "PEN", "2026-12-20"), from: "2026-12-20", today: "2026-12-20", ...over });
+    const grati = income({ id: "grati", amountMinor: 150_000, date: "2026-12-15", accountId: "a", sourceId: "otra" });
+    const adelantado = income({ id: "pago", amountMinor: 300_000, date: "2026-12-18", accountId: "a", sourceId: "s", recurringRuleId: "sueldo" });
+
+    it("con el sueldo omitido cuenta la gratificación, y el sueldo adelantado va una sola vez en su ciclo", () => {
+      const [dic, ene, feb] = ver(libro([grati, adelantado]));
+      expect(dic).toMatchObject({ cycle: "2026-12", salaryMinor: 0, otherIncomeMinor: 150_000 });
+      expect(ene).toMatchObject({ salaryMinor: 300_000, salaryOn: "2026-12-18" });
+      expect(ene!.otherIncomeMinor).toBeUndefined();
+      expect(feb!.salaryMinor).toBe(290_000);
+      expect([dic, ene].reduce((sum, row) => sum + incomeOfRow(row!), 0)).toBe(450_000);
+    });
+
+    it("el sueldo que llegó vale lo que llegó y no se suma otra vez como otro ingreso", () => {
+      const [dic] = ver(libro([income({ amountMinor: 280_000, date: "2026-11-26", accountId: "a", sourceId: "s", recurringRuleId: "sueldo" }), grati], { skippedDates: [] }));
+      expect(dic).toMatchObject({ salaryMinor: 280_000, salaryOn: "2026-11-26", otherIncomeMinor: 150_000 });
+    });
+
+    it("un solo pago adelantado, con el anterior sin registrar ni omitir, cuenta en un solo ciclo", () => {
+      const rows = ver(libro([adelantado], { skippedDates: [] }));
+      expect(rows.filter((row) => row.salaryOn).length).toBe(1);
+      expect([rows[0]!, rows[1]!].map((row) => row.salaryMinor).sort()).toEqual([290_000, 300_000]);
+      expect(rows[0]!.otherIncomeMinor).toBeUndefined();
+    });
+
+    it("de la casa cuenta lo puesto y no lo previsto, sólo en el ciclo en curso", () => {
+      const shares = [{ cycle: "2026-12", shareMinor: 160_000, cuotasMinor: 0, expectedMinor: 140_000 }, { cycle: "2027-01", shareMinor: 160_000, cuotasMinor: 0, expectedMinor: 0 }];
+      expect(ver(libro([grati]), { shares }).map((row) => row.houseMinor)).toEqual([140_000, 160_000]);
+    });
   });
 
   it("un fijo que ya vive en un grupo no se cuenta dos veces en lo que piden tus grupos", () => {

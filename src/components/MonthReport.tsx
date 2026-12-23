@@ -9,6 +9,7 @@ import { FIGURES } from "../data/figures";
 import { dayMonthLabel, monthLabelLong } from "../data/format";
 import { addMonths, financialMonthRange, isWithinRange, sameDayWindows } from "../data/dates";
 import { displayTransactions, type DisplayTx } from "../state/display";
+import { isCompleteCycle } from "../data/selectors";
 import { netWorthView } from "../state/views";
 import type { ReadingContext } from "./Readings";
 
@@ -28,6 +29,8 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
     const windows = sameDayWindows(ctx.monthKey, startDay, ctx.today);
     const running = range.endDate >= ctx.today;
     const previousKey = addMonths(`${ctx.monthKey}-01`, -1).slice(0, 7);
+    /* Contra un ciclo que no se registró entero, cada fila decía «nuevo». */
+    const comparable = isCompleteCycle(ctx.doc, previousKey);
     const all = displayTransactions(ctx.doc).filter((t) => t.currency === ctx.cur);
     const now = all.filter((t) => isWithinRange(t.date, range));
     const before = windows.daysElapsed > 0 ? all.filter((t) => isWithinRange(t.date, windows.previous)) : [];
@@ -45,10 +48,10 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
     };
     add(now, "now"); add(before, "before");
     // También la que sólo tuvo devoluciones (en negativo): sin ella, la tabla no suma su total.
-    const categories = [...byCategory.entries()].map(([id, row]) => ({ id, ...row })).filter((row) => row.now !== 0 || row.before !== 0).sort((a, b) => b.now - a.now || b.before - a.before);
+    const categories = [...byCategory.entries()].map(([id, row]) => ({ id, ...row })).filter((row) => row.now !== 0 || (comparable && row.before !== 0)).sort((a, b) => b.now - a.now || b.before - a.before);
     const largest = now.filter((t) => t.type === "expense" && !t.refund).sort((a, b) => b.amount - a.amount).slice(0, 5);
     const worth = netWorthView(ctx.doc, range.endDate < ctx.today ? range.endDate : ctx.today).find((row) => row.currency === ctx.cur);
-    return { range, running, previousEnd: windows.previous.endDate, previousKey, income, expense, fixed, categories, largest, worth, count: now.length, previousExpense: sum(before, "expense") };
+    return { range, running, previousEnd: windows.previous.endDate, previousKey, income, expense, fixed, categories, largest, worth, count: now.length, comparable, previousExpense: sum(before, "expense") };
   }, [ctx]);
 
   const m = (minor: number) => formatMoney(minor, ctx.cur);
@@ -73,7 +76,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
 
       <dl className="month-report-figures">
         <div><dt>Ingresos</dt><dd>{m(report.income)}</dd></div>
-        <div><dt>Gastos</dt><dd>{m(report.expense)}</dd><small>{change(report.expense, report.previousExpense)} respecto {report.running ? `al ${dayMonthLabel(report.previousEnd)}` : `a ${monthLabelLong(report.previousKey).split(" ")[0]}`}</small></div>
+        <div><dt>Gastos</dt><dd>{m(report.expense)}</dd>{report.comparable && <small>{change(report.expense, report.previousExpense)} respecto {report.running ? `al ${dayMonthLabel(report.previousEnd)}` : `a ${monthLabelLong(report.previousKey).split(" ")[0]}`}</small>}</div>
         <div><dt>{FIGURES.diferencia.label}</dt><dd className={diff > 0 ? "is-in" : undefined}>{diff > 0 ? "+" : diff < 0 ? "−" : ""}{m(Math.abs(diff))}</dd></div>
         {report.worth && <div><dt>{FIGURES.patrimonioNeto.label}</dt><dd>{report.worth.label}</dd><small>al {dayMonthLabel(report.range.endDate < ctx.today ? report.range.endDate : ctx.today)}</small></div>}
       </dl>
@@ -85,19 +88,18 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
           ? <p className="month-report-empty">Sin gastos en este ciclo.</p>
           : (
             <table className="month-report-table">
-              <thead><tr><th scope="col">Subcategoría</th><th scope="col">Este ciclo</th><th scope="col">Parte</th><th scope="col">{report.running ? `Al ${dayMonthLabel(report.previousEnd)}` : "Ciclo anterior"}</th><th scope="col">Cambio</th></tr></thead>
+              <thead><tr><th scope="col">Subcategoría</th><th scope="col">Este ciclo</th><th scope="col">Parte</th>{report.comparable && <><th scope="col">{report.running ? `Al ${dayMonthLabel(report.previousEnd)}` : "Ciclo anterior"}</th><th scope="col">Cambio</th></>}</tr></thead>
               <tbody>
                 {report.categories.map((row) => (
                   <tr key={row.id}>
                     <th scope="row">{row.name}</th>
                     <td>{row.now === 0 ? "—" : m(row.now)}</td>
                     <td>{report.expense > 0 && row.now !== 0 ? `${Math.round((row.now / report.expense) * 100)} %` : "—"}</td>
-                    <td>{row.before === 0 ? "—" : m(row.before)}</td>
-                    <td>{change(row.now, row.before)}</td>
+                    {report.comparable && <><td>{row.before === 0 ? "—" : m(row.before)}</td><td>{change(row.now, row.before)}</td></>}
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><th scope="row">Total</th><td>{m(report.expense)}</td><td>100 %</td><td>{m(report.previousExpense)}</td><td>{change(report.expense, report.previousExpense)}</td></tr></tfoot>
+              <tfoot><tr><th scope="row">Total</th><td>{m(report.expense)}</td><td>100 %</td>{report.comparable && <><td>{m(report.previousExpense)}</td><td>{change(report.expense, report.previousExpense)}</td></>}</tr></tfoot>
             </table>
           )}
       </section>
