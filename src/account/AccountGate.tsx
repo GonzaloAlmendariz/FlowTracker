@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Check, Eye, EyeOff, LinkIcon, MailCheck } from "../vendor/lucide-react";
 import { FtMark } from "../components/Brand";
 import { FieldError, focusFirstInvalid } from "../components/FormFeedback";
+import { ToqueIPhone } from "../components/ProductPrimitives";
 import { account } from "./controller";
 import { abiertaComoApp, aparatoConocido, guardarVerificacion, olvidarVerificacion, puedeInstalarEnIphone, verificacionPendiente } from "./device";
 import { ArteFlujo, ArteUnion } from "./EntradaArte";
@@ -305,7 +306,7 @@ export function AccountGate() {
             {!reponiendo && modo !== "olvidada" && modo !== "verificar" && (
               <label className="acceso-recordar">
                 <span>Mantener la sesión iniciada</span>
-                <button type="button" role="switch" aria-checked={recordar} className={`toggle ${recordar ? "on" : ""}`} onClick={() => setRecordar((v) => !v)} aria-label="Mantener la sesión iniciada"><span /></button>
+                <button type="button" role="switch" aria-checked={recordar} className={`toggle ${recordar ? "on" : ""}`} onClick={() => setRecordar((v) => !v)} aria-label="Mantener la sesión iniciada"><span /><ToqueIPhone /></button>
               </label>
             )}
             {aviso && <p className="acceso-aviso" role="status">{modo === "olvidada" ? <MailCheck size={18} strokeWidth={1.8} aria-hidden="true" /> : <Check size={18} strokeWidth={2} aria-hidden="true" />}<span>{aviso}</span></p>}

@@ -16,7 +16,7 @@ import { HouseAccount, HouseCajaDetail } from "./HouseCycle";
 import type { HouseMember } from "./HouseholdHome";
 import { houseCycle } from "../data/houseCycle";
 import type { RouteId } from "../navigation";
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { store } from "../state/useStore";
 import { FIGURES, moneyLens } from "../data/figures";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthParts, netWorthView, overcommitViews, type AccountActivityView, type InstallmentPlanView } from "../state/views";
@@ -47,7 +47,12 @@ import { CardStatementForm } from "./CardStatementForm";
 import { PartialPaymentNotice } from "./BankStatement";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
-import { dateLong, dayMonthLabel, monthName, withDate } from "../data/format";
+import { monthLabelLong, dateLong, dayMonthLabel, monthName, withDate } from "../data/format";
+import { Glifo } from "./Glifo";
+import { EstadoTag, type Estado } from "./EstadoTag";
+import { Medidor } from "./Medidor";
+import { Vacio } from "./Vacio";
+import { CardFace } from "./CardFace";
 
 const accountSelectOptions = (accounts: { id: string; name: string; currency?: string }[]) => accounts.map((a) => ({ value: a.id, label: a.currency ? `${a.name} · ${a.currency}` : a.name }));
 const goalDateLabel = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
@@ -100,7 +105,9 @@ function EntityColorPicker({ id, entity, name, value, onChange }: { id: string; 
 }
 // ---- Cuentas -------------------------------------------------------------------
 
-export function AccountsView({ doc, profile, profiles = [], household, tab = "resumen", houseMembers, onNavigate }: { doc: ProfileDocument; profile?: Profile; profiles?: readonly Profile[]; household?: { id: string; name: string }; tab?: string;
+export function AccountsView({ doc, profile, profiles = [], household, tab = "resumen", houseMembers, onNavigate, assets }: { doc: ProfileDocument; profile?: Profile; profiles?: readonly Profile[]; household?: { id: string; name: string }; tab?: string;
+  /** Inversiones y bienes, que comparte fila con «Por cobrar». */
+  assets?: ReactNode;
   /** En la casa: sus integrantes, para decir quién movió cada peso de la cuenta común. */
   houseMembers?: HouseMember[]; onNavigate?: (route: RouteId, tab?: string) => void }) {
   const active = tab || "resumen";
@@ -244,6 +251,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
 
       <DomainPanel className="accounts-panel">
         <PanelHeading title="Cuentas y billeteras">
+          {accounts.length >= 2 && <button id="new-account" type="button" className="round-button" onClick={openAccountForm} aria-haspopup="dialog" aria-label="Nueva cuenta" title="Nueva cuenta"><IconAdd size={18} /></button>}
           <div className="panel-actions">
             {/* Mover dinero es lo que se hace a diario; crear una cuenta, una vez
                 al año. Volver después de una pausa (2026-12-12): todas las
@@ -251,8 +259,8 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
             {accounts.length >= 2 && <button type="button" className="pill-button primary" onClick={() => setMoving(true)} aria-haspopup="dialog"><IconContinue size={15} /> Mover dinero</button>}
             {household && accounts.length >= 1 && <button type="button" className="pill-button" onClick={() => setContributing(true)} aria-haspopup="dialog">{`Aportar a ${household.name}`}</button>}
             {household && profile && accounts.length >= 1 && <button type="button" className="pill-button" onClick={() => setRefunding(true)} aria-haspopup="dialog">La casa me devolvió</button>}
-            {!isShared && accounts.length > 0 && <button type="button" className="pill-button" onClick={() => setRetaking(true)} aria-haspopup="dialog">Poner mis saldos al día</button>}
-            <button id="new-account" className={`pill-button ${accounts.length >= 2 ? "" : "primary"}`.trim()} onClick={openAccountForm} aria-haspopup="dialog"><IconAdd size={15} /> Nueva cuenta</button>
+            {!isShared && accounts.length > 0 && <button type="button" className="pill-button" onClick={() => setRetaking(true)} aria-haspopup="dialog">Actualizar saldos</button>}
+            {accounts.length === 1 && <button id="new-account" type="button" className="pill-button primary" onClick={openAccountForm} aria-haspopup="dialog"><IconAdd size={15} /> Nueva cuenta</button>}
           </div>
         </PanelHeading>
         <div className="panel-body">
@@ -271,7 +279,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
                 return (
                   <li key={account.id} className="task-row-item">
                     <button type="button" className="task-row category-row account-row" onClick={() => setAccountScreen({ id: account.id, step: "detalle" })}>
-                      <span className="task-row-glyph" style={{ color: account.color }} aria-hidden="true">{account.emoji ?? <Icon size={16} />}</span>
+                      <span className="task-row-glyph" style={{ color: account.color }} aria-hidden="true"><Glifo emoji={account.emoji} fallback={<Icon size={16} />} /></span>
                       <span className="task-row-name">{account.name}<small>{account.bankName && account.bankName !== account.name ? account.bankName : account.kindLabel}</small></span>
                       <strong className="task-row-amount">{account.balanceLabel}</strong>
                       {(held || quietSince || account.holderProfileIds?.length || account.strandedBeforeOpening > 0) ? (
@@ -289,13 +297,14 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
             </ul>
             </section>
             ))
-          ) : <PanelEmpty title="Aún no tienes cuentas" detail="Una cuenta es de dónde sale y a dónde entra tu dinero. Sin ninguna no hay movimientos que registrar." actionLabel="Crear mi primera cuenta" onAction={openAccountForm} />}
+          ) : <PanelEmpty title="Sin cuentas" detail="Tu banco, tu efectivo o tu billetera: de ahí sale y ahí entra tu dinero." actionLabel="Nueva cuenta" actionId="new-account" onAction={openAccountForm} />}
         </div>
       </DomainPanel>
 
       </>}
 
       {!isShared && openReceivables.length > 0 && <ReceivablesPanel doc={doc} items={openReceivables} />}
+      {!isShared && assets}
 
       <RetakeSheet doc={doc} open={retaking} onClose={() => setRetaking(false)} />
 
@@ -949,10 +958,7 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
               ))}
             </ul>
           ) : (
-            <div className="panel-empty">
-              <strong>Aún no hay compras en cuotas</strong>
-              <span>Registra un gasto a crédito con cuotas para seguir su avance aquí.</span>
-            </div>
+            <PanelEmpty dibujo="calendario" title="Sin compras en cuotas" detail="Un gasto con tarjeta en cuotas muestra aquí su avance." />
           )}
         </div>
       </DomainPanel>
@@ -995,10 +1001,7 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
             ))}
           </ol>
         ) : (
-          <div className="panel-empty">
-            <strong>Sin cuotas pendientes</strong>
-            <span>Cuando registres un gasto a crédito en cuotas, aquí verás cuánto cae cada mes antes de gastar nada nuevo.</span>
-          </div>
+          <PanelEmpty dibujo="calendario" title="Sin cuotas pendientes" detail="Aquí va el monto de cada mes." />
         )}
         <p className="detail-note">Por el mes en que se paga cada cuota.</p>
       </DetailSheet>
@@ -1127,7 +1130,9 @@ function InstallmentPlanDetail({ doc, plan, household, onDone }: { doc: ProfileD
           que se elige en la casa se lee aquí, con las mismas palabras. */}
       {plan.householdLabel && (
         <p className="detail-note">{part
-          ? part.mode === "own"
+          ? part.depositFrom
+            ? `El banco te cobra ${plan.perInstallmentLabel} cada mes. Desde ${monthLabelLong(part.depositFrom).split(" ")[0]}, tu parte (${formatMoney(part.mineMinor, plan.currency)}) va en tu depósito y ${household?.name ?? "la casa"} te devuelve la cuota entera.`
+            : part.mode === "own"
             ? `El banco te cobra ${plan.perInstallmentLabel} cada mes. Tu parte es ${formatMoney(part.mineMinor, plan.currency)}; los otros ${formatMoney(part.backMinor, plan.currency)} los ponen en la cuenta común y tú los sacas para pagar la tarjeta (Inicio › «La casa te devuelve»).`
             : `El banco te cobra ${plan.perInstallmentLabel} cada mes. Tu parte es ${formatMoney(part.mineMinor, plan.currency)}; los otros ${formatMoney(part.backMinor, plan.currency)} se descuentan de tu abono a ${household?.name ?? "la casa"}. Se cambia en ${household?.name ?? "la casa"} › Presupuesto › Cuotas.`
           : `La casa la tiene en su plan como gasto fijo: ${plan.perInstallmentLabel} por ciclo mensual mientras duren las cuotas, y entra en el abono de cada integrante.`}</p>
@@ -1235,7 +1240,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
       {!shared && cards.length > 0 && <CardsOverview doc={doc} cards={cards} selectedId={elegidaId} onSelect={setElegida} onAdd={() => setAdding(true)}
         onPay={doc.accounts.some((account) => account.deletedAt == null && !account.archived) ? (cardId) => { setElegida(cardId); setPagando(cardId); } : undefined} />}
       {listaDetalle && <DebtCalendar doc={doc} cards={cards} />}
-      {(shared || cards.length === 0) && <div className="domain-kpis">
+      {shared && <div className="domain-kpis">
         {/* In a house those four tiles were four zeros about cards it cannot have —
             his original complaint. They are replaced by the figures the house can
             actually answer: what was put on each medium, and by whom. */}
@@ -1291,7 +1296,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
       <DomainPanel className={listaDetalle ? "deuda-detalle" : ""}>
         {!listaDetalle && <PanelHeading title={shared ? "Tarjetas" : "Tus tarjetas"}>
           <div className="panel-actions">
-            {!shared && <button id="new-card" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>{<><IconAdd size={15} /> Nueva tarjeta</>}</button>}
+            {!shared && cards.length > 0 && <button id="new-card" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>{<><IconAdd size={15} /> Nueva tarjeta</>}</button>}
           </div>
         </PanelHeading>}
         <DetailSheet open={adding} title="Nueva tarjeta" onClose={() => setAdding(false)}>
@@ -1332,11 +1337,13 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
               {cards.map((card) => <div key={card.id} className="card-list-item" data-elegida={card.id === elegidaId ? "true" : undefined}><CreditCardRow doc={doc} card={card} paying={pagando === card.id} onPaying={(open) => setPagando(open ? card.id : null)} onNotify={onNotify} /></div>)}
             </div>
           ) : <PanelEmpty
-              title="Aún no hay tarjetas"
-              detail={shared ? "Una casa no tiene tarjetas propias: cada miembro las lleva en su libro y aquí sólo se ve lo que aportó." : "Agrega una tarjeta para seguir tu deuda, la línea usada y pagos sin duplicar el gasto."}
+              dibujo="tarjeta"
+              title="Sin tarjetas"
+              detail={shared ? "Una casa no tiene tarjetas propias: cada miembro las lleva en su libro y aquí sólo se ve lo que aportó." : "Deuda, línea usada y fechas de pago de cada tarjeta."}
               /* En la casa no hay botón porque no hay nada que crear: la casa no
                  puede tener tarjetas, y ofrecerlo sería prometer lo que no existe. */
-              actionLabel={shared ? undefined : "Agregar mi primera tarjeta"}
+              actionLabel={shared ? undefined : "Nueva tarjeta"}
+              actionId="new-card"
               onAction={shared ? undefined : () => setAdding(true)}
             />}
         </div>
@@ -1443,16 +1450,13 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
   };
   return (
     <article className="credit-card" id={`card-${card.id}`}>
-      <header className="credit-card-head">
-        <IssuerBadge text={card.shortLabel ?? issuerMonogram(card.issuerName, card.name)} color={card.color} on={cardTone(card.colorRole).on} />
-        <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.overdue ? null : card.dueDate ? `Paga ${withDate(dateLabel, card.dueDate)}` : null].filter(Boolean).join(" · ")}{card.overdue && <> · <b className="tone-bad-text">{card.overdueStatements > 1
-          ? `${card.overdueStatements} estados vencidos`
-          : `Venció el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}`}</b></>}</span></div>
-        {/* Las acciones de la tarjeta viven en «⋯» (Gonzalo, 2026-09-22: «un
-            montón de botones abajo que podrían verse más ordenados, quizás
-            con unos tres puntos en la esquina»). Afuera queda sólo Pagar. */}
-        <button type="button" className="card-menu-button" onClick={() => setMenuOpen(true)} aria-haspopup="dialog" aria-label={`Más acciones de ${card.name}`}><IconMore size={20} aria-hidden="true" /></button>
-      </header>
+      {/* Las acciones de la tarjeta viven en «⋯» (Gonzalo, 2026-09-22: «un
+          montón de botones abajo que podrían verse más ordenados, quizás
+          con unos tres puntos en la esquina»). Afuera queda sólo Pagar. */}
+      <CardFace card={card} action={<button type="button" className="card-menu-button" onClick={() => setMenuOpen(true)} aria-haspopup="dialog" aria-label={`Más acciones de ${card.name}`}><IconMore size={20} aria-hidden="true" /></button>} />
+      {(card.overdue || card.dueDate) && <p className="card-cara-pie">{card.overdue
+        ? <><EstadoTag estado="vencido" /><span>{card.overdueStatements > 1 ? `${card.overdueStatements} estados de cuenta` : `desde el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}`}</span></>
+        : <span>Próximo pago: {withDate(dateLabel, card.dueDate!)}</span>}</p>}
       <DetailSheet open={customizing} title={`Personalizar ${card.name}`} onClose={() => setCustomizing(false)}>
         <EntityColorPicker id={`card-color-${card.id}`} entity="tarjeta" name={card.name} value={card.colorRole} onChange={(colorRole) => store.upsertCard({ id: card.id, name: card.name, currency: card.currency, colorRole })} />
         <form className="inline-category-form card-opening-form" onSubmit={(event) => {
@@ -1754,11 +1758,8 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
      que decía lo mismo por tercera vez. La hoja de alta vive abajo, igual. */
   if (goals.length === 0 && !adding) return (
     <div className="domain-view">
-      <section className="house-card house-account-empty goals-empty">
-        <span className="house-glyph" aria-hidden="true">🎯</span>
-        <strong>Sin metas</strong>
-        <span>Nombre, monto y fecha objetivo. El dinero apartado se queda en tu cuenta.</span>
-        <button id="new-goal" type="button" className="button-primary" onClick={() => setAdding(true)}>Nueva meta</button>
+      <section className="house-card">
+        <Vacio dibujo="meta" title="Sin metas" detail="Nombre, monto y fecha objetivo. El dinero apartado se queda en tu cuenta." actionId="new-goal" actionLabel="Nueva meta" onAction={() => setAdding(true)} />
       </section>
     </div>
   );
@@ -1783,7 +1784,7 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
           <span key={summary.currency} className="plan-reparto-bar" role="img" aria-label={`${summary.percent}% alcanzado${currencySummaries.length > 1 ? ` en ${summary.currency}` : ""}`}>
             {goals.filter((goal) => goal.currency === summary.currency && goal.reservedMinor > 0).map((goal) => {
               const share = (goal.reservedMinor / Math.max(summary.targetMinor, summary.reservedMinor)) * 100;
-              return <i key={goal.id} style={{ width: `${share}%`, background: goalColors.get(goal.id) }}>{goal.emoji && share >= 5 && <span>{goal.emoji}</span>}</i>;
+              return <i key={goal.id} style={{ width: `${share}%`, background: goalColors.get(goal.id) }}>{goal.emoji && share >= 5 && <span><Glifo emoji={goal.emoji} /></span>}</i>;
             })}
             {summary.reservedMinor < summary.targetMinor && <i className="is-free" />}
           </span>
@@ -1844,11 +1845,13 @@ function GoalRow({ goal, color, accounts, pace }: { goal: ReturnType<typeof goal
   /* El ritmo: lo que vienes aportando al mes contra lo que hace falta al mes
      para llegar a la fecha. La palabra y las cifras lo dicen: el color no va solo. */
   const complete = goal.targetMinor > 0 && goal.reservedMinor >= goal.targetMinor;
-  const status = complete ? { tone: "good", text: "Completa" }
-    : goal.overdue ? { tone: "bad", text: "Vencida" }
+  const status: Estado | null = complete ? "completada"
+    : goal.overdue ? "vencida"
     : !pace ? null
-    : pace.recentAverageMinor >= pace.requiredMonthlyMinor ? { tone: "good", text: "Al día" }
-    : { tone: "bad", text: "Atrasada" };
+    : pace.recentAverageMinor >= pace.requiredMonthlyMinor ? "al-dia"
+    : "atrasada";
+  /* La etiqueta entra con su animación sólo si se completó con la vista abierta. */
+  const [wasComplete] = useState(complete);
   const when = [goal.monthsOfExpenses ? `${goal.monthsOfExpenses} ${goal.monthsOfExpenses === 1 ? "mes" : "meses"} de gastos` : "",
     !goal.targetDate ? "Sin fecha" : goal.overdue ? `La fecha pasó el ${formatGoalDate(goal.targetDate)}` : formatGoalDate(goal.targetDate)].filter(Boolean).join(", ");
   const eligibleAccounts = accounts.filter((account) => account.currency === goal.currency);
@@ -1901,11 +1904,11 @@ function GoalRow({ goal, color, accounts, pace }: { goal: ReturnType<typeof goal
     <article className="house-card goal-row goal-card" style={{ "--meta": color } as React.CSSProperties}>
       {/* La tarjeta abre la meta; aportar, que es lo de todos los meses, queda a un toque. */}
       <button type="button" className="goal-card-open" onClick={openGoalEditor} aria-label={`Editar ${goal.name}`} aria-haspopup="dialog">
-        <span className="house-glyph" aria-hidden="true">{goal.emoji ?? "🎯"}</span>
+        <span className="house-glyph" aria-hidden="true"><Glifo emoji={goal.emoji} fallback="🎯" /></span>
         <span className="goal-card-name"><strong>{goal.name}</strong><small>{when}</small></span>
-        {status && <span className={`goal-status is-${status.tone}`}>{status.text}</span>}
+        {status && <span className="goal-status"><EstadoTag key={status} estado={status} nuevo={complete && !wasComplete} /></span>}
         <span className="goal-card-figure"><strong>{goal.reservedLabel}</strong><small>de {goal.targetLabel}</small></span>
-        <span className="goal-card-bar" role="img" aria-label={`${goal.percent}% de la meta alcanzado`}><i style={{ width: `${Math.min(100, goal.percent)}%` }} /></span>
+        <Medidor className="goal-card-bar" spent={Math.min(100, goal.percent)} total={100} color={color} label={`${goal.percent}% de la meta alcanzado`} />
       </button>
       <dl className="goal-card-facts">
         {complete ? <div><dt>Avance</dt><dd>{goal.percent}%</dd></div> : goal.overdue || !pace

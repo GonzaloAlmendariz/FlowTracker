@@ -262,6 +262,10 @@ export interface ExpenseMovement extends MovementBase {
    *  lo que también forma parte del presupuesto inicial del ciclo en perfil
    *  compartido». */
   householdSpread?: { count: number; startCycle: string };
+  /** Desde qué ciclo la parte de quien pagó las cuotas va dentro de su depósito y
+   *  la casa le devuelve la cuota ENTERA (Gonzalo, 2026-12-23). Es una lista de
+   *  cambios y no una marca: apagarlo no reescribe los ciclos ya cerrados. */
+  quotaInDeposit?: { from: string; on: boolean }[];
   splits?: CategorySplit[];
   refundOf?: string; // nets against the original expense id; NOT income
   reimbursable?: boolean; // "por cobrar" — a receivable, not net spend until repaid

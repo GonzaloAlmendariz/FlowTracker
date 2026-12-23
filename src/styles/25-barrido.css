@@ -78,17 +78,6 @@
 @media (min-width: 761px) and (max-width: 1179px) {
   .category-board { max-width: none; }
 }
-@media (min-width: 1000px) and (max-width: 1179px) {
-  .category-board {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
-    align-items: start;
-    align-content: start;
-  }
-  .category-board > .house-budget-tools { grid-column: 1 / -1; }
-}
-
 /* 6. iPhone SE y mini (≤ 380 px): «Movimientos» no cabía en su pestaña por
  *    2 px y salía «Movimien…». Sin el relleno lateral y un pelo más junto,
  *    cabe entero. */

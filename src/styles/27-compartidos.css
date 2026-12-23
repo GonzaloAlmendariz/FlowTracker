@@ -55,7 +55,7 @@
   border-color: transparent;
   border-radius: var(--radius-panel);
   background: var(--color-surface-paper);
-  box-shadow: var(--contenido-anillo), var(--shadow-low);
+  box-shadow: var(--altura-apoyado);
 }
 
 /* 7. Lo que entra, en oscuro: el verde del gráfico del ciclo casi no se leía. */
@@ -93,7 +93,7 @@
   .domain-kpis:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 /*     Y con el mismo filo y la misma sombra que las demás tarjetas. */
-:root[data-material][data-material] .domain-kpis > .kpi-tile { border-color: transparent; background: var(--color-surface-paper); box-shadow: var(--contenido-anillo), var(--shadow-low); }
+:root[data-material][data-material] .domain-kpis > .kpi-tile { border-color: transparent; background: var(--color-surface-paper); box-shadow: var(--altura-apoyado); }
 
 /* 13. En pantalla táctil el «+» de Categorías crecía sólo a lo alto y salía ovalado. */
 @media (pointer: coarse) {

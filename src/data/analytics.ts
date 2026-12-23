@@ -205,11 +205,11 @@ interface Base {
 }
 
 /** Los días con algún registro, de cualquier tipo: anotar un ingreso también es usar la app. */
-const recordDates = (doc: ProfileDocument, until: string): string[] =>
+export const recordDates = (doc: ProfileDocument, until: string): string[] =>
   [...new Set(doc.movements.filter((m) => isLive(m) && compareISO(m.date, until) <= 0).map((m) => m.date))].sort();
 
 /** Un ciclo se registró entero: empezó a tiempo y no tuvo una pausa larga. */
-const isComplete = (dates: readonly string[], range: { startDate: string; endDate: string }): boolean => {
+export const isComplete = (dates: readonly string[], range: { startDate: string; endDate: string }): boolean => {
   if (!dates.length || compareISO(dates[0], addDays(range.startDate, START_SLACK_DAYS)) > 0) return false;
   const inside = dates.filter((date) => compareISO(date, range.startDate) >= 0 && compareISO(date, range.endDate) <= 0);
   if (!inside.length) return false;

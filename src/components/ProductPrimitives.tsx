@@ -7,6 +7,7 @@ import { IconBack, IconContinue, IconInflow, IconOutflow } from "../visual-kit/i
 import { AnimatedNumber } from "./Motion";
 import { MonthSelector } from "./MonthSelector";
 import { NO_FIGURE } from "../data/money";
+import { Vacio, type DibujoVacio } from "./Vacio";
 
 export interface PageIntroProps {
   eyebrow: string;
@@ -123,21 +124,16 @@ export function PanelHeading({ eyebrow, title, children, className = "" }: { eye
  *  `action` es opcional a propósito: un vacío que NO se puede llenar —«una casa no
  *  tiene tarjetas propias», «sin cuotas pendientes»— explica y no ofrece nada,
  *  porque un botón ahí sería una promesa falsa. */
-export function PanelEmpty({ title, detail, actionLabel, onAction }: {
+export function PanelEmpty({ title, detail, actionLabel, onAction, actionId, dibujo }: {
   title: ReactNode;
-  detail: ReactNode;
+  detail?: ReactNode;
   actionLabel?: string;
   onAction?: () => void;
+  /** Con la lista vacía el botón de la cabecera no se pinta: este lleva su id. */
+  actionId?: string;
+  dibujo?: DibujoVacio;
 }) {
-  return (
-    <div className="panel-empty">
-      <strong>{title}</strong>
-      <span>{detail}</span>
-      {actionLabel && onAction && (
-        <button type="button" className="button-primary panel-empty-action" onClick={onAction}>{actionLabel}</button>
-      )}
-    </div>
-  );
+  return <Vacio className="panel-empty" dibujo={dibujo} title={title} detail={detail} actionLabel={actionLabel} onAction={onAction} actionId={actionId} />;
 }
 
 type SemanticIcon = ComponentType<{ className?: string; size?: number; "aria-hidden"?: boolean }>;
@@ -148,9 +144,19 @@ export function SettingRow({ icon: Icon, title, detail, children }: { icon: Sema
 }
 
 /** Accessible binary control used by preferences and the Living Kit. */
+/** La vibración corta del iPhone al cambiar un interruptor. Safari sólo la da
+ *  cuando el dedo toca de verdad un interruptor suyo (un clic programado ya no
+ *  sirve), así que uno invisible cubre el control y recibe el toque. Su clic sube
+ *  al botón, que es quien cambia el valor. En un navegador sin ese soporte no se
+ *  dibuja nada. */
+export function ToqueIPhone() {
+  if (typeof HTMLInputElement === "undefined" || !("switch" in HTMLInputElement.prototype)) return null;
+  return <input className="toque-iphone" type="checkbox" {...{ switch: "" }} tabIndex={-1} aria-hidden="true" />;
+}
+
 export function Toggle({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean }) {
   const material = useMaterial();
-  const plain = <button className={`toggle ${checked ? "on" : ""}`} type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}><span /></button>;
+  const plain = <button className={`toggle ${checked ? "on" : ""}`} type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}><span /><ToqueIPhone /></button>;
   /* Con «motor», el interruptor de vidrio de la librería (ToggleVidrio). */
   if (material !== "motor") return plain;
   return <Suspense fallback={plain}><ToggleVidrio checked={checked} onChange={onChange} label={label} disabled={disabled} /></Suspense>;
@@ -166,6 +172,7 @@ export function SwitchRow({ checked, onChange, label, detail, value, className =
       <span className="switch-row-text">{label}{detail && <small>{detail}</small>}</span>
       {value != null && <b>{value}</b>}
       <span className={`toggle ${checked ? "on" : ""}`.trim()} aria-hidden="true"><span /></span>
+      <ToqueIPhone />
     </button>
   );
 }

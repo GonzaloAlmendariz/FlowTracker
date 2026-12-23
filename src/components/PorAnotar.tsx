@@ -13,6 +13,7 @@ import type { DisplayCategory, DisplayTx } from "../state/display";
 import { pagosRecordados, type BuzonSnapshot } from "../account/buzon";
 import { DesdeAtajos } from "./DesdeAtajos";
 import { IconConfirmed, IconTransfer } from "../visual-kit/icons";
+import { Glifo } from "./Glifo";
 
 /** Cuántos días se listan los que ya quedaron registrados, y cuántos como mucho. */
 const DIAS_REGISTRADOS = 7;
@@ -68,7 +69,7 @@ export function PorAnotarView({ doc, categories, estado, transactions, onEdit, o
             {registrados.map(({ id, titulo, detalle, cuando, monto, category, tx }) => {
               const contenido = (
                 <>
-                  <span className={category ? "llego-icono" : "llego-icono is-vacio"} style={category ? { "--llego-cat": category.color } as CSSProperties : undefined} aria-hidden="true">{category?.emoji ?? <IconTransfer size={16} />}</span>
+                  <span className={category ? "llego-icono" : "llego-icono is-vacio"} style={category ? { "--llego-cat": category.color } as CSSProperties : undefined} aria-hidden="true"><Glifo emoji={category?.emoji} fallback={<IconTransfer size={16} />} /></span>
                   <span className="llego-copia"><strong>{titulo}</strong>{detalle && <small>{detalle}</small>}<small>{cuando}</small></span>
                 </>
               );

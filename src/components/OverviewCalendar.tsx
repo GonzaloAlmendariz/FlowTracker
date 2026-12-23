@@ -16,6 +16,7 @@ import { dayMonthLabel } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { KIT_CALENDAR_GEOMETRY } from "../visual-kit/foundations";
 import { IconCard, IconInflow, IconOutflow, IconTransactions } from "../visual-kit/icons";
+import { Glifo } from "./Glifo";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 
 const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
@@ -78,6 +79,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   const txs = displayTransactions(doc).filter((transaction) => transaction.currency === money && isWithinRange(transaction.date, period));
   const categories = displayCategories(doc);
   const categoryById = new Map(categories.map((category) => [category.id, category.name]));
+  const colorById = new Map(categories.map((category) => [category.id, category.color]));
   const emojiById = new Map(categories.map((category) => [category.id, category.emoji]));
   const spendByDay = spendingByDay(doc, period, money);
   const incomeByDay = new Map<string, number>();
@@ -202,7 +204,8 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
           const isStrong = spend >= strong && spend > 0;
           const hasDue = due.has(iso);
           const hasClosing = closing.has(iso);
-          const hasIncome = incomeByDay.has(iso);
+          // Lo que entró ese día: el ingreso, y la devolución que supera al gasto.
+          const entered = (incomeByDay.get(iso) ?? 0) + Math.max(0, -spend);
           /* Una sola marca por día, legible sin leyenda (Gonzalo, 2026-09-22:
              «puntos de colores y una leyenda no se ve bien»): el gasto con su
              signo; si no hubo gasto, el ingreso; y el pago de tarjeta con un
@@ -211,11 +214,11 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
               <span className="ov-cal-day-head">
                 <span className="ov-cal-num">{dayOfMonth(iso)}</span>
               </span>
-              {inMonth && (spend > 0 || hasIncome) && (
+              {inMonth && (spend > 0 || entered > 0) && (
                 <span className="ov-cal-values" aria-hidden="true">
                   {spend > 0
                     ? <span className="is-expense">−{cellFigure(spend)}</span>
-                    : <span className="is-income">+{cellFigure(incomeByDay.get(iso)!)}</span>}
+                    : <span className="is-income">+{cellFigure(entered)}</span>}
                 </span>
               )}
               {/* Si el mismo día paga una tarjeta y cierra otra, las dos
@@ -281,7 +284,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
             const MovementIcon = enters ? IconInflow : IconOutflow;
             return (
               <li key={transaction.id}>
-                <span className={`ov-cal-ledger-icon ${emojiById.get(transaction.categoryId) ? "is-emoji" : ""}`.trim()} data-kind={transaction.type}>{emojiById.get(transaction.categoryId) ? <span aria-hidden="true">{emojiById.get(transaction.categoryId)}</span> : <MovementIcon size={15} aria-hidden="true" />}</span>
+                <span className={`ov-cal-ledger-icon ${emojiById.get(transaction.categoryId) ? "is-emoji" : ""}`.trim()} data-kind={transaction.type} style={{ "--tono": colorById.get(transaction.categoryId) } as CSSProperties}>{emojiById.get(transaction.categoryId) ? <Glifo emoji={emojiById.get(transaction.categoryId)} /> : <MovementIcon size={15} aria-hidden="true" />}</span>
                 <span className="ov-cal-ledger-copy"><strong>{transaction.description}</strong><small>{categoryById.get(transaction.categoryId) ?? (transaction.type === "income" ? "Ingreso" : "Gasto")}</small></span>
                 <strong className={`ov-cal-ledger-amount ${enters ? "is-income" : "is-expense"}`}>{enters ? "+" : "−"}{m(transaction.amount)}</strong>
               </li>
@@ -351,7 +354,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   );
 }
 
-const IconCalendarGlyph = ({ kind }: { kind: CalendarEvent["kind"] }) => <span aria-hidden="true">{kind === "casa" ? "🏡" : kind === "cobro" ? "💼" : "🧾"}</span>;
+const IconCalendarGlyph = ({ kind }: { kind: CalendarEvent["kind"] }) => <Glifo emoji={kind === "casa" ? "🏡" : kind === "cobro" ? "💼" : "🧾"} />;
 
 /** Exact professional calendar surface consumed by Inicio and reviewed in the Visual Kit. */
 export function FinancialCalendarInstrument({ doc, monthKey, movementCount, events }: { doc: ProfileDocument; monthKey: string; movementCount: number; events?: CalendarEvent[] }) {

@@ -19,7 +19,7 @@ async function loadDemo(page) {
 
 async function openExpense(page) {
   await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Añadir gasto" }).click();
+  await page.getByRole("button", { name: "Añadir movimiento" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.waitFor();
   return dialog;

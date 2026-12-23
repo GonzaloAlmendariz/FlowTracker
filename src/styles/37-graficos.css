@@ -134,5 +134,6 @@
 .ov-calendar.ov-calendar .ov-cal-day[data-tono] :is(.ov-cal-num, .ov-cal-values > span) { color: var(--color-ink-primary); }
 .ov-calendar.ov-calendar .ov-cal-day[data-tono="3"] :is(.ov-cal-num, .ov-cal-values > span, .ov-cal-event) { color: var(--tinta-sobre-dato); }
 .ov-calendar.ov-calendar .ov-cal-day.selected .ov-cal-num { background: var(--color-ink-primary); color: var(--paper-solid, var(--color-surface-paper)); }
-.ov-cal-ledger-icon.is-emoji { font-size: var(--text-note); }
+.ov-cal-ledger-icon.is-emoji { background: color-mix(in srgb, var(--tono) 14%, transparent); color: var(--tono); font-size: var(--text-note); }
+.quota-glyph { color: var(--tono); }
 .reading-panel .ov-calendar .ov-cal-inspector { min-height: 0; }

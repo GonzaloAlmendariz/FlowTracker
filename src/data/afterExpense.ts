@@ -35,14 +35,14 @@ export interface AfterExpenseContext {
   view: PersonalCycleView | null;
   limits: readonly LimitUse[];
   /** Los grupos con monto en el plan: valen si la categoría no tiene límite propio. */
-  groups?: ReadonlyMap<string, { amountMinor: Minor; spentMinor: Minor; name: string; colorRole?: string }>;
+  groups?: ReadonlyMap<string, { amountMinor: Minor; spentMinor: Minor; name: string; emoji?: string; colorRole?: string }>;
   today: string;
   /** El ciclo leído sobre otro libro: lo disponible se compara con el libro como
    *  quedaría, porque un gasto fijo que esperaba su fecha ya estaba descontado. */
   cycleOf: (doc: ProfileDocument, extra?: KnownCashEvent[]) => PersonalCycleView | null;
 }
 
-export interface AfterLimit { name: string; colorRole?: string; limitMinor: Minor; usedMinor: Minor; addMinor: Minor; leftMinor: Minor }
+export interface AfterLimit { name: string; emoji?: string; colorRole?: string; limitMinor: Minor; usedMinor: Minor; addMinor: Minor; leftMinor: Minor }
 export interface AfterAvailable {
   untilDate: string;
   availableMinor: Minor;
@@ -95,8 +95,8 @@ export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpen
     const own = context.limits.find((use) => use.id === expense.categoryId);
     const group = expense.categoryId && expense.groupId ? context.groups?.get(expense.groupId) : undefined;
     const use = own ?? (group && group.amountMinor > 0
-      ? { name: group.name, colorRole: group.colorRole, limitMinor: group.amountMinor, usedMinor: Math.max(0, group.spentMinor) } : undefined);
-    if (use) out.limit = { name: use.name, colorRole: use.colorRole, limitMinor: use.limitMinor, usedMinor: use.usedMinor, addMinor: amount, leftMinor: use.limitMinor - use.usedMinor - amount };
+      ? { name: group.name, emoji: group.emoji, colorRole: group.colorRole, limitMinor: group.amountMinor, usedMinor: Math.max(0, group.spentMinor) } : undefined);
+    if (use) out.limit = { name: use.name, emoji: use.emoji, colorRole: use.colorRole, limitMinor: use.limitMinor, usedMinor: use.usedMinor, addMinor: amount, leftMinor: use.limitMinor - use.usedMinor - amount };
   }
 
   if (!view || !expense.source) return out;

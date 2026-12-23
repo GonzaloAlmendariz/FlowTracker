@@ -21,6 +21,7 @@ import { store } from "../state/useStore";
 import { DetailSheet } from "./TaskPrimitives";
 import { FieldError } from "./FormFeedback";
 import { SwitchRow } from "./ProductPrimitives";
+import { Glifo } from "./Glifo";
 
 export type RetakeTarget = { kind: "account" | "card"; id: string } | null;
 
@@ -37,10 +38,10 @@ function lectura(minor: number | null | undefined, appMinor: number, currency: s
 }
 
 /** Una fila: qué es y qué calcula la app a la izquierda, lo del banco a la derecha. */
-function SaldoFila({ id, name, currency, value, onChange, note, tone }: { id: string; name: string; currency: string; value: string; onChange: (value: string) => void; note: string; tone?: "bad" | "diff" }) {
+function SaldoFila({ id, name, emoji, currency, value, onChange, note, tone }: { id: string; name: string; emoji?: string; currency: string; value: string; onChange: (value: string) => void; note: string; tone?: "bad" | "diff" }) {
   return (
     <div className="saldos-fila">
-      <label htmlFor={id}>{name}</label>
+      <label htmlFor={id}><Glifo emoji={emoji} antes />{name}</label>
       <small id={`${id}-nota`} data-tone={tone} aria-live="polite">{note}</small>
       <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
         <input id={id} inputMode="decimal" autoComplete="off" value={value} onChange={(event) => onChange(event.target.value)} placeholder="Sin cambio" aria-invalid={tone === "bad"} aria-describedby={`${id}-nota`} />
@@ -141,7 +142,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
   };
 
   const single = only ? (accounts[0]?.name ?? cards[0]?.name) : undefined;
-  const title = !only ? "Poner mis saldos al día" : only.kind === "account" ? `Ajustar saldo de ${single ?? "la cuenta"}` : `Ajustar deuda de ${single ?? "la tarjeta"}`;
+  const title = !only ? "Actualizar saldos" : only.kind === "account" ? `Ajustar saldo de ${single ?? "la cuenta"}` : `Ajustar deuda de ${single ?? "la tarjeta"}`;
 
   return (
     <DetailSheet open={open} title={title} onClose={close}>
@@ -154,7 +155,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
             <div className="saldos-tarjeta">
               {accounts.map((row) => {
                 const minor = parsed(row.key, row.currency);
-                return <SaldoFila key={row.key} id={`${formId}-${row.key}`} name={`${row.emoji ? `${row.emoji} ` : ""}${row.name}`} currency={row.currency} value={values[row.key] ?? ""} onChange={(value) => set(row.key, value)}
+                return <SaldoFila key={row.key} id={`${formId}-${row.key}`} name={row.name} emoji={row.emoji} currency={row.currency} value={values[row.key] ?? ""} onChange={(value) => set(row.key, value)}
                   {...lectura(minor, row.appMinor, row.currency)} />;
               })}
             </div>
@@ -166,11 +167,11 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
             {!only && <legend className="task-block-label">Tarjetas</legend>}
             {cards.map((row) => {
               const several = cards.filter((r) => r.id === row.id).length > 1;
-              const name = `${row.emoji ? `${row.emoji} ` : ""}${row.name}${several ? ` (${row.currency})` : ""}`;
+              const name = `${row.name}${several ? ` (${row.currency})` : ""}`;
               const month = `${row.key}:mes`;
               return (
                 <div key={row.key} className="saldos-tarjeta" role="group" aria-label={name}>
-                  {(!only || several) && <p className="saldos-nombre">{name}</p>}
+                  {(!only || several) && <p className="saldos-nombre"><Glifo emoji={row.emoji} antes />{name}</p>}
                   <SaldoFila id={`${formId}-${row.key}`} name="Deuda con cuotas" currency={row.currency} value={values[row.key] ?? ""} onChange={(value) => set(row.key, value)}
                     {...lectura(parsed(row.key, row.currency), row.appMinor, row.currency)} />
                   <SaldoFila id={`${formId}-${month}`} name="Pago de este mes" currency={row.currency} value={values[month] ?? ""} onChange={(value) => set(month, value)}

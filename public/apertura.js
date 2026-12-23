@@ -5,6 +5,6 @@ try {
   var tema = localStorage.getItem("flowtracker.tema");
   if (tema === "dark" || tema === "light") {
     document.documentElement.dataset.theme = tema;
-    document.querySelector('meta[name="theme-color"]').content = tema === "dark" ? "#0C0C0B" : "#E7E5E0";
+    document.querySelector('meta[name="theme-color"]').content = tema === "dark" ? "#0F0F0E" : "#E8E6E0";
   }
 } catch (error) { /* sin almacenamiento: sigue al sistema */ }

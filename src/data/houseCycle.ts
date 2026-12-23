@@ -16,7 +16,7 @@
  *
  * Una cuota (la lavadora en tres) pesa lo de SU ciclo en las dos cuentas: en la
  * partida y en lo adelantado, porque la tarjeta también se la cobra de a una. */
-import { addDays, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO, type FinancialMonthRange } from "./dates";
+import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import { splitMinor } from "./money";
 import type { ExpenseMovement, ProfileDocument } from "./model";
@@ -33,6 +33,7 @@ import {
   shareOut,
   splitWeights,
   monthsBetweenKeys,
+  quotaInDepositOn,
   accountBalance,
   checkpointAt,
   movementCurrency,
@@ -82,6 +83,22 @@ export interface CycleEvent {
   done?: boolean;
 }
 
+/** La parte de alguien en una cuota de la casa. No es aporte: el aporte sostiene
+ *  la casa y la cuota paga una compra que termina (Gonzalo, 2026-12-23: «hay que
+ *  separar bien lo que se aporta a la casa de las cuotas»). */
+export interface AporteCuota {
+  key: string;
+  label: string;
+  amountMinor: Minor;
+  /** Lo ya puesto de esa parte: entera si la pagó directo; si va en el depósito,
+   *  sólo cuando el depósito llegó. */
+  putMinor: Minor;
+  index: number;
+  count: number;
+  /** `directo`: la pagó con su tarjeta. `deposito`: va dentro de su depósito. */
+  via: "directo" | "deposito";
+}
+
 export interface AbonoMember {
   profileId: string;
   /** El día acordado de su abono en este ciclo, si lo declaró. */
@@ -96,6 +113,10 @@ export interface AbonoMember {
   depositedMinor: Minor;
   /** Lo que le falta depositar: parte − adelantado + devuelto − depositado. */
   toDepositMinor: Minor;
+  /** Lo que se anuncia como «Falta». Es `toDepositMinor` mientras el depósito
+   *  está por llegar; con el ciclo cerrado, o pasado su día y ya depositado algo,
+   *  es 0: aportar menos de lo previsto no es deberle a la casa (Gonzalo, 2026-12-22). */
+  pendingMinor: Minor;
   /** Lo que puso por encima de su parte en este ciclo. Se dice, y no se
    *  descuenta solo de ningún otro: qué hacer con eso lo deciden ellos. */
   overMinor: Minor;
@@ -108,6 +129,15 @@ export interface AbonoMember {
    *  anteriores y descontando lo que ya le devolvió. */
   owedBackPendingMinor: Minor;
   owedBackItems: { label: string; amountMinor: Minor }[];
+  /** Pagó una cuota con su tarjeta y su propia parte va en su depósito. */
+  ownInDeposit: boolean;
+  /** Su parte de las cuotas de este ciclo. */
+  cuotas: AporteCuota[];
+  /** Lo que puso, partido en tres que suman `depositado + adelantado − devuelto`:
+   *  el aporte a la casa, su parte de las cuotas y los gastos que pagó. */
+  aporteMinor: Minor;
+  cuotasPutMinor: Minor;
+  gastosMinor: Minor;
 }
 
 export interface HouseCycle {
@@ -197,7 +227,9 @@ export const houseCycle = (
   /* La parte de cada quien en una cuota con reparto propio, con la MISMA
      división que usa el reparto del ciclo (`householdPlanShares`). Sin reparto
      propio la cuota sigue el acuerdo general y se descuenta entera del abono. */
-  const ownSplitPart = (m: ExpenseMovement, cuota: Minor, profileId: string): { mine: Minor; others: Minor } | undefined => {
+  const ownSplitPart = (m: ExpenseMovement, cuota: Minor, profileId: string, ofCycle: string): { mine: Minor; others: Minor } | undefined => {
+    /* Su parte va en su depósito: la casa le devuelve la cuota entera. */
+    if (quotaInDepositOn(m, ofCycle)) return { mine: 0, others: cuota };
     const index = members.indexOf(profileId);
     if (!m.split || index < 0) return undefined;
     const mine = shareOut(cuota, splitWeights(m.split, members))[index] ?? 0;
@@ -212,6 +244,13 @@ export const houseCycle = (
   const restart = checkpointAt(doc.accounts.find((account) => account.id === commonId)?.checkpoints, asOf);
   const restartCycle = restart ? financialMonthKeyOf(restart.date, startDay) : undefined;
   const restartFrom = restartCycle ? financialMonthRange(restartCycle, startDay).startDate : undefined;
+
+  /* Lo que cada quien pone del plan general, ya con porcentajes y topes: así se
+     parte una cuota sin reparto propio cuando va en los depósitos. */
+  const generalWeights = members.map((id, index) => Math.max(0,
+    (funding.members.find((row) => row.profileId === id)?.dueMinor ?? 0)
+    - plan.lines.filter((line) => line.included && line.split && line.plannedMinor !== 0)
+      .reduce((total, line) => total + (shareOut(line.plannedMinor, splitWeights(line.split!, members))[index] ?? 0), 0)));
 
   const memberRows: AbonoMember[] = members.map((profileId) => {
     const agreed = agreements.find((entry) => entry.profileId === profileId)?.contributionDay;
@@ -243,11 +282,11 @@ export const houseCycle = (
              demás la DEVUELVE la casa desde la cuenta común, no baja su abono. */
           const firstOwed = restartCycle ? Math.max(0, monthsBetweenKeys(spread.startCycle, restartCycle)) : 0;
           for (let i = firstOwed; i < Math.min(spread.count, index + 1); i += 1) {
-            const own = ownSplitPart(m, cuotas[i], profileId);
+            const own = ownSplitPart(m, cuotas[i], profileId, addMonths(`${spread.startCycle}-01`, i).slice(0, 7));
             if (own) owedToDateMinor += own.others;
           }
           if (index >= 0 && index < spread.count) {
-            const own = ownSplitPart(m, cuotas[index], profileId);
+            const own = ownSplitPart(m, cuotas[index], profileId, cycle);
             if (!own) advancedMinor += cuotas[index];
             else {
               advancedMinor += own.mine;
@@ -279,6 +318,27 @@ export const houseCycle = (
       if (inWindow(ret.date)) returnedMinor += ret.amountMinor - paysCuota;
     }
     const extraReturnedMinor = returnedMinor;
+    const toDepositMinor = Math.max(0, shareMinor - advancedMinor + extraReturnedMinor - depositedMinor);
+    /* Una cuota con reparto propio tiene la parte de cada quien; sin él la adelanta
+       entera quien la pagó, y los demás la cubren con su aporte. Si va en los
+       depósitos, cada quien pone la suya según el acuerdo general. */
+    const rest = { directo: Math.max(0, advancedMinor), deposito: depositedMinor };
+    const cuotas = partidas.flatMap((partida): AporteCuota[] => {
+      if (partida.kind !== "cuota" || !partida.included || !partida.spread) return [];
+      const bought = movements.get(partida.line.movementId ?? "");
+      const inDeposit = bought?.kind === "expense" && quotaInDepositOn(bought, cycle);
+      const direct = partida.line.payerProfileId === profileId && !inDeposit;
+      const weights = partida.line.split ? splitWeights(partida.line.split, members) : inDeposit ? generalWeights : undefined;
+      const amountMinor = weights
+        ? shareOut(partida.plannedMinor, weights)[members.indexOf(profileId)] ?? 0
+        : direct ? partida.plannedMinor : 0;
+      if (amountMinor <= 0) return [];
+      const via = direct ? "directo" : "deposito";
+      const putMinor = Math.min(amountMinor, rest[via]);
+      rest[via] -= putMinor;
+      return [{ key: partida.key, label: partida.label, amountMinor, putMinor, ...partida.spread, via }];
+    });
+    const settled = compareISO(asOf, range.endDate) > 0 || (dueOn != null && compareISO(asOf, dueOn) > 0 && depositedMinor > 0);
     return {
       profileId,
       dueOn,
@@ -286,12 +346,18 @@ export const houseCycle = (
       advancedMinor,
       returnedMinor: extraReturnedMinor,
       depositedMinor,
-      toDepositMinor: Math.max(0, shareMinor - advancedMinor + extraReturnedMinor - depositedMinor),
+      toDepositMinor,
+      pendingMinor: settled ? 0 : toDepositMinor,
       overMinor: shareMinor > 0 ? Math.max(0, advancedMinor - extraReturnedMinor + depositedMinor - shareMinor) : 0,
       nextCreditMinor,
       owedBackMinor,
       owedBackPendingMinor,
-      owedBackItems
+      owedBackItems,
+      ownInDeposit: cuotas.some((cuota) => cuota.via === "deposito" && partidas.find((partida) => partida.key === cuota.key)?.line.payerProfileId === profileId),
+      cuotas,
+      aporteMinor: rest.deposito,
+      cuotasPutMinor: cuotas.reduce((total, cuota) => total + cuota.putMinor, 0),
+      gastosMinor: advancedMinor - extraReturnedMinor - cuotas.filter((cuota) => cuota.via === "directo").reduce((total, cuota) => total + cuota.putMinor, 0)
     };
   });
 
@@ -373,7 +439,8 @@ export const householdBackEvents = (
     const addedMinor = Math.max(0, mine.owedBackPendingMinor - countedMinor);
     countedMinor = Math.max(countedMinor, mine.owedBackPendingMinor);
     if (addedMinor > 0) {
-      const others = view.members.filter((row) => row.profileId !== profileId && row.shareMinor > 0);
+      /* Con su parte en el depósito, la devolución espera también el suyo. */
+      const others = view.members.filter((row) => row.shareMinor > 0 && (row.profileId !== profileId || mine.ownInDeposit));
       const settled = others.length > 0 && others.every((row) => row.toDepositMinor === 0);
       const date = others.map((row) => row.dueOn).filter((due): due is string => Boolean(due)).sort(compareISO).at(-1)
         ?? mine.dueOn ?? view.range.startDate;
@@ -391,6 +458,69 @@ export const householdBackEvents = (
     ? [{ id: `house-back:${house.id}`, date: fromDate, kind: "income", amountMinor: readyMinor, label: labelOf(readyItems) }]
     : [];
   return [...ready, ...later];
+};
+
+/** Cuántos días adelante mira «Próximos 30 días», igual que en Inicio. */
+export const HOUSE_UPCOMING_DAYS = 30;
+
+export interface HouseUpcomingRow {
+  id: string;
+  date: string;
+  kind: "deposito" | "pago" | "devolucion";
+  label: string;
+  /** Con signo: lo que entra a la cuenta común suma y lo que sale resta. */
+  amountMinor: Minor;
+  estimated: boolean;
+  /** Su día ya pasó: se cuenta hoy. */
+  overdueSince?: string;
+  glyph?: string;
+  categoryId?: string;
+  profileId?: string;
+  /** La partida que se abre al tocarla, si es de este ciclo. */
+  partidaKey?: string;
+}
+
+export interface HouseUpcoming { fromDate: string; toDate: string; openingMinor: Minor; closingMinor: Minor; rows: HouseUpcomingRow[] }
+
+/** Lo que entra y sale de la cuenta común en los próximos días, cruzando el
+ *  cierre: el depósito de cada quien, los pagos con fecha y lo que la casa
+ *  devuelve por las cuotas. Un día antes del cierre el ciclo ya no enseñaba
+ *  nada por delante (Gonzalo, 2026-12-23).
+ *
+ *  Los gastos de Presupuesto (comida) no llevan fecha y no se reparten por día.
+ *  `opening + Σ filas = closing` siempre. */
+export const houseUpcoming = (doc: ProfileDocument, members: string[], asOf = todayISO(), currency = "PEN", horizonDays = HOUSE_UPCOMING_DAYS): HouseUpcoming => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const toDate = addDays(asOf, horizonDays);
+  const rows: HouseUpcomingRow[] = [];
+  const current = financialMonthKeyOf(asOf, startDay);
+  let openingMinor = 0;
+  for (let cycle = current; ;) {
+    const view = houseCycle(doc, cycle, members, asOf, currency);
+    if (compareISO(view.range.startDate, toDate) > 0) break;
+    if (cycle === current) openingMinor = view.commonBalanceMinor;
+    for (const row of view.members) {
+      // Sin día acordado no hay fecha que anunciar.
+      if (!row.dueOn || row.pendingMinor <= 0 || compareISO(row.dueOn, toDate) > 0) continue;
+      const late = compareISO(row.dueOn, asOf) < 0;
+      rows.push({ id: `deposito:${cycle}:${row.profileId}`, date: late ? asOf : row.dueOn, kind: "deposito", label: "Depósito", amountMinor: row.pendingMinor, estimated: false, overdueSince: late ? row.dueOn : undefined, profileId: row.profileId });
+    }
+    for (const partida of view.partidas) {
+      if (partida.kind !== "fecha" || !partida.included || partida.paid || !partida.dueOn || partida.remainingMinor <= 0 || compareISO(partida.dueOn, toDate) > 0) continue;
+      const late = compareISO(partida.dueOn, asOf) < 0;
+      rows.push({ id: `pago:${cycle}:${partida.key}`, date: late ? asOf : partida.dueOn, kind: "pago", label: partida.label, amountMinor: -partida.remainingMinor, estimated: partida.estimated, overdueSince: late ? partida.dueOn : undefined, glyph: partida.glyph, categoryId: partida.categoryId, partidaKey: cycle === current ? partida.key : undefined });
+    }
+    cycle = financialMonthKeyOf(addDays(view.range.endDate, 1), startDay);
+  }
+  // La misma lectura que usa el perfil personal, vista desde la cuenta común.
+  for (const profileId of members) {
+    for (const event of householdBackEvents(doc, profileId, members, asOf, horizonDays, currency)) {
+      rows.push({ id: `devolucion:${profileId}:${event.date}:${event.id}`, date: event.date, kind: "devolucion", label: "Devolución", amountMinor: -event.amountMinor, estimated: false, profileId });
+    }
+  }
+  const order = { deposito: 0, devolucion: 1, pago: 2 };
+  rows.sort((a, b) => compareISO(a.date, b.date) || order[a.kind] - order[b.kind] || a.label.localeCompare(b.label, "es-PE"));
+  return { fromDate: asOf, toDate, openingMinor, closingMinor: rows.reduce((sum, row) => sum + row.amountMinor, openingMinor), rows };
 };
 
 /** Cuántos días antes de que abra un ciclo se puede estar depositando ya lo suyo. */

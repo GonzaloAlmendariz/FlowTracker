@@ -39,7 +39,7 @@ describe("el calendario de cuotas", () => {
       plans={[{ id: "a", label: "Laptop", emoji: "💻", color: "red", remainingMinor }]} />);
     expect(html(20_000)).toContain("Última");
     expect(html(90_000)).not.toContain("Última");
-    expect(html(20_000)).toContain("💻");
+    expect(html(20_000)).toContain("quota-glyph");
   });
 });
 

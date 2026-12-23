@@ -91,15 +91,15 @@ const go = async (target, hash) => {
 };
 const sinDuro = (text) => (text ?? "").replace(/ /g, " ");
 /* Lo que le toca a cada uno, dicho en los tres lugares que lo dicen:
- *   Ciclo       «Gonzalo: aporte de S/ X de un total de S/ PARTE; falta S/ Z»   (si hay abono que mostrar)
+ *   Ciclo       «Gonzalo: aporte de S/ X; acuerdo de S/ PARTE; depósito previsto de S/ Z»   (si hay abono que mostrar)
  *   Presupuesto «Gonzalo: S/ PARTE, Rocco: S/ PARTE»           (Total del ciclo)
- *   Aportes     «Gonzalo: depósito de … y gastos de …, de un total de S/ PARTE» + «Falta S/ Z» */
-const leerCiclo = (target) => target.evaluate(() => [...document.querySelectorAll(".house-abono .house-abono-row")].map((row) => ({
+ *   Aportes     la misma barra que Ciclo, y su desglose por filas. */
+const leerCiclo = (target) => target.evaluate(() => [...document.querySelectorAll(".house-abono .house-plate")].map((row) => ({
   bar: row.querySelector("[role='img']")?.getAttribute("aria-label") ?? "",
-  cifra: row.querySelector(":scope > strong")?.textContent?.trim() ?? ""
+  cifra: row.querySelector(".house-abono-lines")?.textContent?.trim() ?? ""
 }))).then((rows) => rows.map((row) => {
   const bar = sinDuro(row.bar);
-  const m = bar.match(/^(\S+): aporte de S\/ ([\d,.]+) de un total de S\/ ([\d,.]+); falta S\/ ([\d,.]+)/);
+  const m = bar.match(/^(\S+): aporte de S\/ ([\d,.]+); acuerdo de S\/ ([\d,.]+); depósito previsto de S\/ ([\d,.]+)/);
   return { quien: m?.[1], parte: m?.[3], falta: m?.[4], cifra: sinDuro(row.cifra), bar };
 }));
 const leerPresupuesto = (target) => target.evaluate(() => ({
@@ -113,14 +113,14 @@ const leerPresupuesto = (target) => target.evaluate(() => ({
 }));
 const leerAportes = (target) => target.evaluate(() => [...document.querySelectorAll(".house-aporte-row")].map((row) => ({
   bar: row.querySelector("[role='img']")?.getAttribute("aria-label") ?? "",
-  leyenda: row.querySelector(".house-legend")?.innerText ?? ""
+  leyenda: row.querySelector(".house-abono-lines")?.innerText ?? ""
 }))).then((rows) => rows.map((row) => {
   const bar = sinDuro(row.bar);
   const leyenda = sinDuro(row.leyenda).replace(/\n/g, " · ");
   return {
-    quien: bar.match(/^(\S+):/)?.[1], parte: bar.match(/un total de S\/ ([\d,.]+)/)?.[1],
-    depositado: leyenda.match(/Depósito S\/ ([\d,.]+)/)?.[1] ?? "0.00",
-    falta: leyenda.match(/Falta S\/ ([\d,.]+)/)?.[1] ?? "0.00", leyenda
+    quien: bar.match(/^(\S+):/)?.[1], parte: bar.match(/acuerdo de S\/ ([\d,.]+)/)?.[1],
+    depositado: leyenda.match(/Aporte a la casa[^\d]*S\/ ([\d,.]+)/)?.[1] ?? "0.00",
+    falta: bar.match(/depósito previsto de S\/ ([\d,.]+)/)?.[1] ?? "0.00", leyenda
   };
 }));
 
@@ -159,13 +159,16 @@ record("cycle-counts-its-own-spending", totalGastado === 1745, { totalGastado, f
  *     (tope 500, día 30) depositó 500 dentro del ciclo: Ciclo lo dice «Al día»,
  *     la línea del ciclo marca su abono hecho y Aportes lo cuenta depositado. */
 const enCiclo = await leerCiclo(page);
+// El calendario del ciclo está en «Este ciclo»; pasada la mitad se abre en los próximos días.
+const esteCiclo = page.getByRole("button", { name: "Este ciclo", exact: true });
+if (await esteCiclo.count() > 0) { await esteCiclo.click(); await page.waitForTimeout(200); }
 const linea = await page.evaluate(() => document.querySelector("figure.cycle-timeline")?.getAttribute("aria-label") ?? "");
 await go(page, "#casa/aportes");
 const enAportes = await leerAportes(page);
 const roccoCiclo = enCiclo.find((row) => row.quien === "Rocco");
 const roccoAportes = enAportes.find((row) => row.quien === "Rocco");
 record("cycle-never-claims-a-paid-deposit-is-missing",
-  roccoCiclo?.parte === "500.00" && roccoCiclo?.falta === "0.00" && /Completo/.test(roccoCiclo?.cifra ?? "")
+  roccoCiclo?.parte === "500.00" && roccoCiclo?.falta === "0.00" && !/Depósito previsto/.test(roccoCiclo?.cifra ?? "")
   && /: Aporte a la cuenta común \(hecho\)/.test(sinDuro(linea))
   && roccoAportes?.depositado === "500.00" && roccoAportes?.falta === "0.00",
   { roccoCiclo, roccoAportes, linea: sinDuro(linea) });

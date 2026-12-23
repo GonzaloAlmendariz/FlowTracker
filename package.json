@@ -1,7 +1,7 @@
 {
   "name": "flowtracker",
   "productName": "FlowTracker",
-  "version": "3.14.0",
+  "version": "3.16.0",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -46,6 +46,7 @@
     "qa:behavior": "node scripts/behavior-smoke.mjs",
     "qa:vidrio": "node scripts/vidrio-auditoria.mjs",
     "qa:filas": "node scripts/filas-parejas.mjs",
+    "qa:margenes": "node scripts/margenes.mjs",
     "qa:centrado": "node scripts/qa-centrado.mjs",
     "qa:vidrio-capturas": "node scripts/vidrio-capturas.mjs",
     "qa:vidrio-animaciones": "node scripts/vidrio-animaciones.mjs",
@@ -74,7 +75,6 @@
     "qrcode": "^1.5.4",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "recharts": "^3.9.2",
     "zod": "^4.4.3"
   },
   "devDependencies": {

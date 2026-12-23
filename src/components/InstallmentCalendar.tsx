@@ -8,6 +8,7 @@ import { addMonths } from "../data/dates";
 import { monthLabelShort } from "../data/format";
 import { formatMoney } from "../data/money";
 import type { InstallmentQuota } from "../data/selectors";
+import { Glifo } from "./Glifo";
 import { useWidth } from "./Readings";
 
 export interface InstallmentCalendarPlan {
@@ -75,7 +76,7 @@ export function InstallmentCalendar({ schedule, plans, currency, onOpen }: { sch
         {rows.map(({ plan, paid, last, ends, detail }) => (
           <li key={plan.id}>
             <button type="button" onClick={() => onOpen(plan.id)} aria-haspopup="dialog" aria-label={`${plan.label}: ${detail}${ends ? `, última en ${name(last)}` : ""}`}>
-              <span className="quota-name"><strong>{plan.emoji && <span aria-hidden="true">{plan.emoji}</span>}{plan.label}</strong><small>{detail}</small></span>
+              <span className="quota-name"><strong>{plan.emoji && <span className="quota-glyph" style={{ "--tono": plan.color } as CSSProperties} aria-hidden="true"><Glifo emoji={plan.emoji} /></span>}{plan.label}</strong><small>{detail}</small></span>
               <span className="quota-cells" aria-hidden="true">
                 {months.map((month) => <i key={month} className={paid.has(month) ? "is-due" : undefined} style={{ "--tono": plan.color } as CSSProperties}>{ends && month === last && column >= 52 ? "Última" : ""}</i>)}
               </span>

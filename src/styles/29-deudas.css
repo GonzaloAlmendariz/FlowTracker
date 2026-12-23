@@ -114,6 +114,7 @@
 .deuda-lista .cards-rows > li + li { margin-top: var(--space-1); }
 .deuda-lista .cards-row.cards-row { padding: var(--space-3) var(--space-2); border-radius: var(--radius-control); }
 .deuda-lista .cards-row.is-selected { background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+:root[data-material][data-theme="dark"] .deuda-lista .cards-row.is-selected { --color-ink-subtle: var(--tinta-sutil-alta); }
 .deuda-lista .cards-row-chips { gap: var(--space-1) var(--space-3); }
 .deuda-lista .cards-row-chips .house-chip.house-chip { padding: 0; border: 0; background: none; box-shadow: none; font-weight: var(--weight-regular, 400); font-size: var(--text-foot); color: var(--color-ink-muted); }
 

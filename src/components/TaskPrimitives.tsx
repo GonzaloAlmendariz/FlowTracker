@@ -15,10 +15,12 @@ import { createPortal } from "react-dom";
 import { formatMoney, NO_FIGURE } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import { montosDelPago, type CategoryPace, type CategoryReadingRow, type DebtByCurrency, type UpcomingPayment } from "../data/readings";
-import { IconClose, IconConfirmed, IconDeltaDown, IconDeltaFlat, IconDeltaUp, IconOpen, IconWarning } from "../visual-kit/icons";
+import { IconClose, IconDeltaDown, IconDeltaFlat, IconDeltaUp, IconOpen, IconWarning } from "../visual-kit/icons";
 import { AnimatePresence, EASE_OUT, motion, MOTION_DURATION, useMotionReduced } from "./Motion";
 import { animate as animateValue, useDragControls, useMotionValue } from "motion/react";
 import { Cifra } from "./Cifra";
+import { Medidor } from "./Medidor";
+import { EstadoTag, type Estado } from "./EstadoTag";
 
 // ---- Referencia ---------------------------------------------------------------
 
@@ -73,11 +75,7 @@ export function Block({ label, value, reference, onOpen, openLabel = "Ver detall
 
 // ---- Fila de categoría ------------------------------------------------------------
 
-const PACE: Record<Exclude<CategoryPace, "sin-presupuesto">, { word: string; tone: ReferenceTone; icon: ReactNode }> = {
-  bien: { word: "Bien", tone: "good", icon: <IconConfirmed size={14} aria-hidden="true" /> },
-  "se-pasara": { word: "Se pasará", tone: "bad", icon: <IconWarning size={14} aria-hidden="true" /> },
-  pasado: { word: "Pasado", tone: "bad", icon: <IconDeltaUp size={14} aria-hidden="true" /> }
-};
+const PACE: Record<Exclude<CategoryPace, "sin-presupuesto">, Estado> = { bien: "al-dia", "se-pasara": "por-exceder", pasado: "excedido" };
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
 
@@ -87,7 +85,7 @@ const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(1
  * continuación del relleno: lo que todavía no pasó no puede pintarse igual que
  * lo que ya pasó. Era de sólo borde y se leía como una barra vacía; ahora el
  * texto lleva la misma muestra rayada, así la barra se explica sola. */
-export function CategoryRow({ row, name, glyph, currency, scaleMinor, comparable, previousLabel, onOpen, hideComparison = false, kind = "expense" }: {
+export function CategoryRow({ row, name, glyph, color, currency, scaleMinor, comparable, previousLabel, onOpen, hideComparison = false, kind = "expense" }: {
   /** Un gasto fijo pendiente «falta pagar»; un ingreso fijo pendiente «por llegar». */
   kind?: "expense" | "income";
   /** Sin la línea «vs. ciclo pasado»: donde la referencia es el plan, no el ciclo anterior. */
@@ -95,6 +93,8 @@ export function CategoryRow({ row, name, glyph, currency, scaleMinor, comparable
   row: CategoryReadingRow;
   name: string;
   glyph: ReactNode;
+  /** El color de la categoría: el de su dibujo y el de su barra. */
+  color?: string;
   currency: string;
   /** Contra qué se mide la barra cuando no hay presupuesto. */
   scaleMinor: number;
@@ -105,25 +105,21 @@ export function CategoryRow({ row, name, glyph, currency, scaleMinor, comparable
 }) {
   const scale = row.budgetMinor ?? scaleMinor;
   const filled = pct(Math.max(0, row.amountMinor), scale);
-  const pending = Math.min(100 - filled, pct(row.pendingMinor, scale));
   const pace = row.pace === "sin-presupuesto" ? null : PACE[row.pace];
   const amount = formatMoney(row.amountMinor, currency);
   const previous = comparable ? `${formatMoney(row.previousToDateMinor, currency)} ${previousLabel}` : "sin ciclo anterior";
   return (
     <li className="task-row-item">
       <button type="button" className="task-row category-row" onClick={onOpen}>
-        <span className="task-row-glyph" aria-hidden="true">{glyph}</span>
+        <span className="task-row-glyph" style={color ? { "--tono": color } as CSSProperties : undefined} aria-hidden="true">{glyph}</span>
         <span className="task-row-name">{name}</span>
         <strong className="task-row-amount">{amount}</strong>
-        <span className="category-bar" role="img" aria-label={row.budgetMinor
+        <Medidor className="category-bar" spent={row.amountMinor} pending={row.pendingMinor} total={scale} color={color} label={row.budgetMinor
           ? `${Math.round(pct(row.amountMinor, row.budgetMinor))}% del presupuesto${row.pendingMinor > 0 ? `, más ${formatMoney(row.pendingMinor, currency)} de fijos ${kind === "income" ? "por llegar" : "por pagar"}` : ""}`
-          : `${Math.round(filled)}% de la categoría mayor`}>
-          <span className={`category-bar-fill ${pace ? `tone-${pace.tone}` : ""}`.trim()} style={{ width: `${filled}%` }} />
-          {pending > 0 && <span className="category-bar-pending" style={{ width: `${pending}%` }} />}
-        </span>
+          : `${Math.round(filled)}% de la categoría mayor`} />
         <span className="task-row-meta">
           <span>{row.budgetMinor ? `de ${formatMoney(row.budgetMinor, currency)}` : "sin presupuesto"}</span>
-          {pace && <span className={`pace tone-${pace.tone}`}>{pace.icon}{pace.word}</span>}
+          {pace && <EstadoTag estado={pace} />}
           {row.pendingMinor > 0 && <span className="category-pending-note"><span className="category-pending-swatch" aria-hidden="true" />{formatMoney(row.pendingMinor, currency)} {kind === "income" ? "fijo por llegar" : "fijo por pagar"}</span>}
           {!hideComparison && <span>{previous}</span>}
         </span>
@@ -214,9 +210,7 @@ export function ProgressRow({ glyph, name, detail, amount, percent, barLabel, me
         <span className="task-row-glyph" aria-hidden="true">{glyph}</span>
         <span className="task-row-name">{name}{detail && <small>{detail}</small>}</span>
         <strong className="task-row-amount">{amount}</strong>
-        <span className="category-bar" role="img" aria-label={barLabel}>
-          <span className="category-bar-fill" style={{ width: `${Math.max(0, Math.min(100, percent))}%` }} />
-        </span>
+        <Medidor className="category-bar" spent={Math.min(100, percent)} total={100} label={barLabel} />
         <span className="task-row-meta">{meta.map((item, index) => <span key={index}>{item}</span>)}</span>
       </button>
     </li>

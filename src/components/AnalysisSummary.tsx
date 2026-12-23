@@ -10,18 +10,18 @@ import { addDays, daysBetween } from "../data/dates";
 import { dateLong, dayMonthLabel, monthLabelShort } from "../data/format";
 import { formatMoney } from "../data/money";
 import { displayTransactions, type DisplayTx } from "../state/display";
-import { colorVar } from "../visual-kit/categoryVisual";
 import { IconOpen } from "../visual-kit/icons";
-import { accountColors } from "./CashNow";
+import { categoryShades } from "../visual-kit/categoryVisual";
 import { countNote, signed } from "./CategoryInsight";
 import { Cifra } from "./Cifra";
+import { Glifo } from "./Glifo";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { useScrub } from "./useScrub";
 import { CategorySheet, monthName, periodoDe, useWidth, type ReadingContext } from "./Readings";
+import { Vacio } from "./Vacio";
 
 const FIXED = "fixed";
 const REST = "rest";
-const GREY = colorVar("other");
 const NOW_COLOR = "var(--data-serie, var(--color-data-inicio))";
 const REFERENCE_COLOR = "var(--color-chart-reference)";
 
@@ -376,11 +376,14 @@ const bucketLabel = (data: AnalysisSummary, index: number): string => {
 };
 
 const TOTAL = "total";
+/* El morado de los fijos en «Tu ciclo» y en Plan: aquí van sobre lo variable, que es el azul del ciclo. */
+const FIXED_COLOR = "var(--color-data-leisure)";
 
 /* Un solo dato por vez (propuesta aprobada, 2026-12-23): «Total» separa sólo lo
    fijo de lo variable, y cada categoría se ve sola, con su propia escala. Con
    seis colores apilados, en un teléfono las partes chicas eran una raya. */
-function EvolutionCard({ data, m, name, color, emoji }: View) {
+function EvolutionCard({ data, m, name, color: colorOf, emoji }: View) {
+  const color = (id: string) => id === FIXED ? FIXED_COLOR : colorOf(id);
   const [ref, width] = useWidth<HTMLDivElement>(320);
   const [chosen, setChosen] = useState(TOTAL);
   const chips = useRef<HTMLDivElement>(null);
@@ -442,7 +445,7 @@ function EvolutionCard({ data, m, name, color, emoji }: View) {
         <div ref={chips} className="evolution-picks" role="group" aria-label="Gasto que se muestra">
           {options.map((option) => (
             <button key={option} type="button" data-option={option} aria-pressed={option === id} onClick={() => pick(option)}>
-              {option !== TOTAL && <><i style={{ background: color(option) }} aria-hidden="true" /><span aria-hidden="true">{option === FIXED ? "🧾" : emoji(option)}</span></>}
+              {option !== TOTAL && <><i style={{ background: color(option) }} aria-hidden="true" /><span aria-hidden="true"><Glifo emoji={option === FIXED ? "🧾" : emoji(option)} /></span></>}
               {option === TOTAL ? "Total" : name(option)}
             </button>
           ))}
@@ -546,25 +549,23 @@ export function AnalysisSummaryView({ ctx, onEdit, onNotify }: { ctx: ReadingCon
   // Del libro guardado: lo que se abre para editar lleva su moneda original.
   const movements = useMemo(() => new Map(displayTransactions(ctx.book).map((transaction) => [transaction.id, transaction])), [ctx.book]);
   const names = useMemo(() => new Map(ctx.categories.map((category) => [category.id, category.name])), [ctx.categories]);
-  /* Con más categorías que colores libres, repetir el suyo dice más que un gris. */
-  const ownColors = useMemo(() => new Map(ctx.categories.map((category) => [category.id, category.color])), [ctx.categories]);
   const emojis = useMemo(() => new Map(ctx.categories.flatMap((category) => category.emoji ? [[category.id, category.emoji] as const] : [])), [ctx.categories]);
   const colors = useMemo(() => {
     const ids = [...new Set([...data.series.map((row) => row.id), ...(data.change?.rows ?? []).map((row) => row.id), ...data.unusual.map((row) => row.categoryId), ...data.largest.map((row) => row.categoryId)])].filter((id) => id !== FIXED && id !== REST);
-    const role = new Map(ctx.doc.categories.map((category) => [category.id, category.colorRole]));
-    return accountColors([{ id: FIXED, colorRole: "leisure" }, ...ids.map((id) => ({ id, colorRole: role.get(id) ?? "other" }))]);
+    const stored = new Map(ctx.doc.categories.map((category) => [category.id, category]));
+    return categoryShades(ids.map((id) => ({ emoji: stored.get(id)?.emoji, colorRole: stored.get(id)?.colorRole, id })));
   }, [data, ctx.doc]);
   const view: View = {
     ctx, data,
     m: (minor) => formatMoney(minor, ctx.cur),
     name: (id) => id === FIXED ? "Gastos fijos" : id === REST ? "Otras categorías" : names.get(id) ?? "Sin categoría",
-    color: (id) => id === REST ? "var(--color-data-other)" : (colors.get(id) !== GREY ? colors.get(id) : ownColors.get(id)) ?? GREY,
+    color: (id) => id === FIXED ? "var(--color-data-inicio)" : id === REST ? "var(--color-data-other)" : colors.get(id) ?? "var(--color-data-other)",
     emoji: (id) => emojis.get(id) ?? "🏷️",
     openCategory: (id) => known.has(id) ? () => setOpenId(id) : undefined,
     openMovement: (id) => { const movement = movements.get(id); return movement && onEdit ? () => onEdit(movement) : undefined; }
   };
   if (data.moment === "future" || (data.spentMinor === 0 && data.reference.length === 0 && data.buckets.length === 0)) {
-    return <div className="analysis-summary"><Card wide title="Resumen" conclusion={data.moment === "future" ? "Este ciclo aún no empieza." : "Registra tu primer gasto para ver la proyección, las causas y las tendencias."}>{null}</Card></div>;
+    return <div className="analysis-summary"><section className="house-card is-wide"><Vacio dibujo="barras" title={data.moment === "future" ? "Este ciclo aún no empieza" : "Sin análisis"} detail={data.moment === "future" ? undefined : "La proyección, los cambios y las tendencias salen de tus gastos registrados."} /></section></div>;
   }
   return (
     <div className="analysis-summary">

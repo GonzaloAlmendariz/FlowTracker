@@ -17,10 +17,10 @@
 .goals-totals { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-7); min-width: 0; }
 .goals-head .plan-reparto-top > .button-primary { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); }
 /* La última fila reparte su ancho: tres metas en dos columnas no dejan hueco. */
-.goal-cards { --por-fila: 1; display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.goal-cards { --por-fila: 1; display: flex; flex-wrap: wrap; gap: var(--space-4); }
 @media (min-width: 761px) { .goal-cards { --por-fila: 2; } }
 @media (min-width: 1101px) { .goal-cards { --por-fila: 3; } }
-.goal-cards > .goal-card { flex: 1 1 calc((100% - (var(--por-fila) - 1) * var(--space-3)) / var(--por-fila)); display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; margin: 0; padding: var(--space-5); }
+.goal-cards > .goal-card { flex: 1 1 calc((100% - (var(--por-fila) - 1) * var(--space-4)) / var(--por-fila)); display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; margin: 0; padding: var(--space-5); }
 .goal-card-open {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-4) var(--space-3);
   width: 100%; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--color-ink-primary); font: inherit; text-align: start; cursor: pointer;
@@ -59,10 +59,6 @@
 .category-board-chips .house-chip.is-pick { position: relative; overflow: hidden; }
 .category-chip-limit { margin-inline-start: var(--space-2); color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
 .category-chip-limit.is-over, .category-now .is-over { color: var(--tone-bad-ink, var(--color-data-outflow)); }
-.category-chip-bar { display: block; height: var(--space-1); overflow: hidden; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 9%, transparent); }
-.category-board-chips .category-chip-bar { position: absolute; inset: auto 0 0; border-radius: 0; }
-.category-chip-bar > em { display: block; height: 100%; background: var(--color-data-income); }
-.category-chip-bar.is-over > em { background: var(--color-data-outflow); }
 .category-now { display: grid; gap: var(--space-3); }
 .category-now-figure { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); font-variant-numeric: tabular-nums; }
 .category-now-figure strong { color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-title)/1.2 var(--font-data); }

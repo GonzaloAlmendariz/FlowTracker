@@ -10,7 +10,7 @@ import {
   IconPlan,
   IconWallet
 } from "../visual-kit/icons";
-import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { DomainPanel, PanelHeading, PanelEmpty } from "./ProductPrimitives";
 import { ProgressTrack } from "./ProgressTrack";
 import { HourHeatMap } from "./KpiTile";
 
@@ -601,7 +601,7 @@ export function AnalysisExactTable({
   if (rows.length === 0 || rows.every((row) => row.empty)) {
     return (
       <div className="panel-body trend-detail-rows is-empty" role="table" aria-label={ariaLabel}>
-        <div className="panel-empty"><strong>{emptyTitle}</strong><span>{emptyDetail}</span></div>
+        <PanelEmpty dibujo="barras" title={emptyTitle} detail={emptyDetail} />
       </div>
     );
   }
@@ -736,7 +736,7 @@ export function AnalysisBudgetInstrument({
               ))}
             </div>
           </>
-        ) : <div className="panel-empty"><strong>{emptyTitle}</strong><span>{emptyDetail}</span></div>}
+        ) : <PanelEmpty dibujo="barras" title={emptyTitle} detail={emptyDetail} />}
       </div>
     </DomainPanel>
   );
@@ -785,7 +785,7 @@ export function AnalysisFixedCommitments({
               <div><span>Total al año</span><strong>{annualTotal}</strong></div>
             </div>
           </div>
-        ) : <div className="panel-empty"><strong>{emptyTitle}</strong><span>{emptyDetail}</span></div>}
+        ) : <PanelEmpty dibujo="barras" title={emptyTitle} detail={emptyDetail} />}
       </div>
     </DomainPanel>
   );
@@ -837,7 +837,7 @@ export function AnalysisPatternsInstrument({
                 {mediumChart}
                 {mediumNote && <p className="chart-note">{mediumNote}</p>}
               </>
-            ) : <div className="panel-empty"><strong>{emptyTitle}</strong><span>{emptyDetail}</span></div>}
+            ) : <PanelEmpty dibujo="barras" title={emptyTitle} detail={emptyDetail} />}
           </div>
         </DomainPanel>
       </div>
@@ -971,10 +971,7 @@ export function AnalysisReportPreview({
           </table>
         </div>
       ) : (
-        <div className="panel-empty">
-          <strong>{emptyTitle}</strong>
-          <span>{emptyDetail}</span>
-        </div>
+        <PanelEmpty dibujo="barras" title={emptyTitle} detail={emptyDetail} />
       )}
     </div>
   );

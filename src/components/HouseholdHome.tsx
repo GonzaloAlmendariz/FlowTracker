@@ -23,6 +23,7 @@ import { FieldError } from "./FormFeedback";
 import { IncomeVsExpenseReading, useReadingContext } from "./Readings";
 import { IconOpen } from "../visual-kit/icons";
 import { CycleClosePanel, type cycleClose } from "./HouseholdPlan";
+import { Glifo } from "./Glifo";
 
 /** Quien vive en la casa, con lo que este aparato sabe de él: su foto, si es
  *  quien tiene el teléfono en la mano, y si ya entró con su propia cuenta. */
@@ -247,7 +248,7 @@ export function HouseholdSummary(props: HouseholdSummaryProps) {
               {activeRows.map((row) => {
                 const category = byId.get(row.id);
                 return (
-                  <CategoryRow key={row.id} row={row} name={category?.name ?? "Otros"} glyph={category?.emoji ?? "•"} currency={currency} scaleMinor={scale}
+                  <CategoryRow key={row.id} row={row} name={category?.name ?? "Otros"} glyph={<Glifo emoji={category?.emoji} fallback="•" />} color={category?.color} currency={currency} scaleMinor={scale}
                     comparable={reading.comparable} previousLabel={`al ${dayMonthLabel(reading.previousWindow.endDate)}`} onOpen={() => setCategoryOpen(row.id)} />
                 );
               })}
