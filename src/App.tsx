@@ -65,6 +65,7 @@ import {
   displayCategories,
   displayCategoryGroups,
   displayTransactions,
+  houseDepositTransactions,
   type DisplayTx,
   type LedgerOption,
   type MovementForm,
@@ -1117,6 +1118,24 @@ export default function App() {
       tabs: visibleSectionTabs(item.id),
       panelId: sectionPanelIds[item.id]
     }));
+  /* Aportes es destino propio también en escritorio: sólo estaba en la barra del
+     teléfono, y en el riel se veía «Ciclo» marcado estando en Aportes. */
+  const railItems: (Omit<typeof availableNavItems[number], "id"> & { id: RouteId | "aportes" })[] = isSharedProfile
+    ? availableNavItems.flatMap((item) => item.id === "plan"
+      ? [item, { ...item, id: "aportes" as const, label: "Aportes", icon: IconWallet, href: serializeNavigation("hogar", "aportes"), tabs: undefined, panelId: undefined }]
+      : item.id === "hogar" ? [{ ...item, href: serializeNavigation("hogar", "resumen"), tabs: undefined }] : [item])
+    : availableNavItems;
+
+  /* El libro de la casa con sus depósitos. Se corrigen en Aportes, que mueve
+     también la pierna de tu perfil personal. */
+  const deposits = isSharedProfile && queryState !== "empty" ? houseDepositTransactions(doc, householdMembers) : [];
+  const houseBook = deposits.length > 0 ? [...transactions, ...deposits].sort((a, b) => b.date.localeCompare(a.date)) : undefined;
+  const openDeposit = (id: string) => {
+    if (!deposits.some((tx) => tx.id === id)) return false;
+    setToast({ message: "Los depósitos se corrigen en Aportes.", tone: "info" });
+    navigate("hogar", "aportes");
+    return true;
+  };
 
   /* La barra táctil: cuatro destinos. En la casa, uno de ellos es una pestaña
      de Casa (Aportes) promovida a destino; Casa está activa en sus demás
@@ -1226,14 +1245,14 @@ export default function App() {
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
       <div className={`app-shell ${railEfectivo ? "rail-collapsed" : ""}`} data-domain={route} data-subtabs={visibleSectionTabs(route)?.length ? "true" : undefined}>
       <DesktopRail
-        items={availableNavItems}
-        activeId={route}
+        items={railItems}
+        activeId={isSharedProfile && route === "hogar" && subTab === "aportes" ? "aportes" : route}
         activeTab={subTab}
         collapsed={railEfectivo}
         homeHref={serializeNavigation(isSharedProfile ? SHARED_HOME : "overview", isSharedProfile ? undefined : "tarjetas")}
         profiles={choices}
         profile={openChoice}
-        onNavigate={navigate}
+        onNavigate={(id) => id === "aportes" ? navigate("hogar", "aportes") : isSharedProfile && id === "hogar" ? navigate("hogar", "resumen") : navigate(id)}
         onTabChange={navigateSectionTab}
         onToggle={toggleRail}
         onAdd={() => openMovement("expense")}
@@ -1286,9 +1305,7 @@ export default function App() {
                 cambiar de ruta, el guardián se reinicia (key). */}
             <ErrorBoundary alcance="ruta" key={`${route}/${subTab}`}>
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} houseName={activeProfileName} onNavigateTab={householdNavigate} onAdd={openMovement}
-              /* «La casa me devolvió» se anota desde TU perfil: sólo tu libro sabe
-                 a qué cuenta entró. */
-              onReturned={houseMemberPersonalId ? () => { if (store.switchProfile(houseMemberPersonalId)) navigate("cuentas", "resumen"); } : undefined} />}
+              onDraft={openDraft} onEdit={editMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
             {route === "overview" && <EnlaceDeAtajosVivo onRevisar={() => navigate("settings", "cuenta")} />}
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
             {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
@@ -1310,7 +1327,7 @@ export default function App() {
             {/* La casa no tiene buzón: con ella abierta, ese hash muestra todos. */}
             {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
               onNotify={(message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })} />}
-            {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0}
+            {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={houseBook ? houseBook.filter((tx) => isWithinRange(tx.date, selectedPeriod)) : visibleTransactions} allTransactions={queryState === "empty" ? [] : houseBook ?? transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={(tx) => { if (!openDeposit(tx.id)) editMovement(tx); }} onDelete={(id) => !openDeposit(id) && deleteMovement(id)} onBulkRecategorize={bulkRecategorize} onBulkDelete={(ids) => { const own = ids.filter((id) => !deposits.some((tx) => tx.id === id)); return own.length > 0 ? bulkDelete(own) : !openDeposit(ids[0]); }} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
             {route === "plan" && isSharedProfile && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />

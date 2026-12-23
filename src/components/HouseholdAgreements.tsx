@@ -83,7 +83,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
 /** Un porcentaje legible: entero si lo es, con un decimal si no. */
 const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })} %`;
 
-export function MemberAgreement({ doc, member, memberIds, others, currency, cycle: shownCycle }: { doc: ProfileDocument; member: { id: string; name: string }; memberIds: string[]; others?: { id: string; name: string }[]; currency: string; cycle?: string }) {
+export function MemberAgreement({ doc, member, memberIds, others, currency, cycle: shownCycle, title }: { doc: ProfileDocument; member: { id: string; name: string }; memberIds: string[]; others?: { id: string; name: string }[]; currency: string; cycle?: string; /** Cómo se llama la fila; sin él, la persona. */ title?: string }) {
   const rule = householdAgreementsOf(doc);
   const mine = rule.find((entry) => entry.profileId === member.id);
   /* Lo que pone en el ciclo en curso, ya con su porcentaje y los topes: la
@@ -167,23 +167,27 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
     setErrors({}); setEditing(false);
   };
 
+  /* En una casa de dos, el acuerdo de uno es el resto del otro: se dice igual
+     en las dos filas. «Acuerdo 60 %» arriba y «41.3 %» abajo no cuadraban. */
+  const otherPct = mine?.sharePercent == null && other ? rule.find((entry) => entry.profileId === other.id)?.sharePercent : undefined;
+  const agreedPct = mine?.sharePercent ?? (otherPct != null ? Math.max(0, 100 - otherPct) : undefined);
   const parte = targetMinor > 0 && realPct != null
     ? pctLabel(realPct)
-    : mine?.sharePercent != null ? `${pctLabel(mine.sharePercent)} del ciclo` : "Partes iguales";
+    : agreedPct != null ? `${pctLabel(agreedPct)} del ciclo` : "Partes iguales";
   const extras = [
-    mine?.sharePercent != null && targetMinor > 0 && realPct != null ? `Acuerdo ${pctLabel(mine.sharePercent)}` : undefined,
+    agreedPct != null && targetMinor > 0 && realPct != null ? `${title ? "" : "Acuerdo "}${pctLabel(agreedPct)}` : undefined,
     cycleCapMinor != null ? `Tope ${formatMoney(cycleCapMinor, currency)}, solo este ciclo`
       : mine?.capMinor != null ? `Tope ${formatMoney(mine.capMinor, currency)}` : undefined,
     mine?.contributionDay ? `Día ${mine.contributionDay}` : undefined
   ].filter(Boolean);
   // El monto ya va a la derecha: con un acuerdo dicho, el % real sobra.
-  const resumen = mine?.sharePercent != null && targetMinor > 0 && extras.length > 0 ? extras.join(" · ") : [parte, ...extras].join(" · ");
+  const resumen = agreedPct != null && targetMinor > 0 && extras.length > 0 ? extras.join(" · ") : [parte, ...extras].join(" · ");
 
   return (
     <li className="task-row-item household-agreement">
       <button type="button" className="task-row category-row" onClick={() => setEditing(true)} aria-haspopup="dialog">
         <span className="task-row-glyph" aria-hidden="true"><span className="member-initials" data-tone={Math.max(0, memberIds.indexOf(member.id)) % 4}>{member.name.slice(0, 1).toUpperCase()}</span></span>
-        <span className="task-row-name">{member.name}<small>{resumen}</small></span>
+        <span className="task-row-name">{title ?? member.name}<small>{resumen}</small></span>
         <span className="household-agreement-end">{targetMinor > 0 && <b>{formatMoney(dueMinor, currency)}</b>}<i aria-hidden="true">›</i></span>
       </button>
       <DetailSheet open={editing} title={`Acuerdo de ${member.name}`} onClose={() => setEditing(false)}>

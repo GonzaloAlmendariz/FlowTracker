@@ -333,6 +333,26 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
   return out;
 };
 
+/* Lo que cada integrante deposita en la cuenta común, como entrada del libro de
+ * la casa. Es una transferencia con la otra punta en el libro de alguien, así
+ * que `displayTransactions` la deja fuera y Movimientos › Ingresos salía vacío
+ * con S/ 1,700 depositados. Va aparte y no allí: los análisis de la casa ya
+ * cuentan los aportes por su cuenta y sumarlos ahí los duplicaría. */
+export const houseDepositTransactions = (doc: ProfileDocument, members: readonly { id: string; name: string }[]): DisplayTx[] => {
+  const names = new Map(members.map((member) => [member.id, member.name]));
+  const accounts = new Map(doc.accounts.map((account) => [account.id, account]));
+  const out: DisplayTx[] = [];
+  for (const m of newestFirst(doc.movements)) {
+    if (m.kind !== "transfer" || m.to.kind !== "account" || !m.from.profileId || !names.has(m.from.profileId)) continue;
+    const account = accounts.get(m.to.id);
+    // Lo que cae en la caja es un adelanto: ya está en la lista como gasto.
+    if (!account || account.liquidity === "caja") continue;
+    out.push({ id: m.id, description: m.note?.trim() || `Depósito de ${names.get(m.from.profileId)}`, amount: toMajor(m.amountToMinor ?? m.amountMinor, account.currency), currency: account.currency,
+      type: "income", categoryId: "", categoryName: "Aporte", householdEmoji: "🏦", date: m.date, note: m.note, accountId: account.id, paymentLabel: account.name, paidBy: m.from.profileId });
+  }
+  return out;
+};
+
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const monthLabel = (ym: string): string => MONTHS[Number(ym.slice(5, 7)) - 1] ?? ym;
 
