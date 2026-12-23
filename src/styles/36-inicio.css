@@ -26,6 +26,11 @@
 .top-spending-text:has(> small) { flex-wrap: wrap; row-gap: 0; }
 .top-spending-text > small:last-child { margin-inline-start: auto; }
 
+/* ---- Avisos: juntos, uno bajo otro --------------------------------------- */
+.inicio-avisos { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.inicio-avisos:empty { display: none; }
+@media (min-width: 1180px) { .home-summary.is-single > .home-summary-body .inicio-avisos { grid-column: 1 / -1; grid-row: 2; } }
+
 /* ---- Por resolver -------------------------------------------------------- */
 .home-summary.is-single { align-content: start; }
 #por-resolver-title { scroll-margin-top: calc(var(--space-9) * 2.5); }
@@ -72,19 +77,21 @@
   .personal-available.personal-available:has(+ .payment-capacity) > .available-lines { flex: 0 0 auto; grid-auto-rows: auto; }
   .personal-available.personal-available:has(+ .payment-capacity) > .available-lines :is(dt, dd) { font-size: var(--text-note); }
   .personal-available.personal-available:has(+ .payment-capacity) > .available-lines > div { padding-block: var(--space-1); border-top: 0; }
-  :root:root:root .home-summary.is-single > .home-summary-body.home-summary-body:has(.payment-capacity) {
+  :root:root:root .home-summary.is-single > .home-summary-body.home-summary-body:has(.personal-available) {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     > *, > .personal-cycle > * { grid-area: auto / 1 / auto / -1; align-self: stretch; margin: 0; min-width: 0; }
     > .personal-cycle > :is(.personal-available, .payment-capacity), > :is(.cash-now, .cash-now-recent) { grid-area: auto / span 3; }
     > .personal-cycle > .personal-available:has(+ .payment-capacity > ul > li:nth-child(2)) { grid-column: span 2; }
     > .personal-cycle > .payment-capacity:has(> ul > li:nth-child(2)) { grid-column: span 4; }
     > .personal-cycle > :is(.personal-available, .payment-capacity) { order: -3; }
-    > .personal-cycle > .por-anotar-aviso { order: -2; }
+    > .personal-cycle > .inicio-avisos { order: -2; }
     > .personal-cycle > :is(.top-spending, .personal-projection) { order: -1; }
+    /* Sin sueldo o sin tarjetas no hay capacidad: el gráfico ocupa su lugar. */
+    &:not(:has(.payment-capacity)) > .personal-cycle.personal-cycle.personal-cycle > .personal-projection.personal-projection { order: -3; grid-area: auto / span 3; }
     /* Con cuatro filas o más, «Mayores gastos» mide lo que el gráfico. */
-    &:has(.top-spending-rows > li:nth-child(4)) > .personal-cycle > :is(.top-spending, .personal-projection) { --ciclo-alto: 310; grid-area: auto / span 3; }
-    &:has(.top-spending-rows > li:nth-child(4)) .top-spending-rows { grid-template-columns: minmax(0, 1fr); }
-    &:has(.top-spending-rows > li:nth-child(4)) .top-spending-rows > li + li { border-top: 1px solid var(--color-line-subtle); }
+    &:has(.payment-capacity):has(.top-spending-rows > li:nth-child(4)) > .personal-cycle > :is(.top-spending, .personal-projection) { --ciclo-alto: 310; grid-area: auto / span 3; }
+    &:has(.payment-capacity):has(.top-spending-rows > li:nth-child(4)) .top-spending-rows { grid-template-columns: minmax(0, 1fr); }
+    &:has(.payment-capacity):has(.top-spending-rows > li:nth-child(4)) .top-spending-rows > li + li { border-top: 1px solid var(--color-line-subtle); }
   }
 }
 /* Monitor ancho: el gráfico con los mayores gastos, y las cuentas, los
@@ -92,11 +99,13 @@
 @media (min-width: 2200px) {
   :root:root:root .home-summary.is-single > .home-summary-body.home-summary-body:has(.payment-capacity):has(> .cash-now) {
     > .personal-cycle.personal-cycle.personal-cycle > .personal-projection.personal-projection { order: -2; grid-area: auto / span 4; }
-    > .personal-cycle > .por-anotar-aviso { order: -3; }
+    > .personal-cycle > .inicio-avisos { order: -3; }
     > .personal-cycle.personal-cycle.personal-cycle > .top-spending.top-spending { order: -1; grid-area: auto / span 2; }
     .top-spending.top-spending > .panel-body { align-content: start; }
     .top-spending-rows.top-spending-rows { grid-template-columns: minmax(0, 1fr); }
     .top-spending-rows.top-spending-rows > li + li { border-top: 1px solid var(--color-line-subtle); }
-    &:has(> .por-resolver) > :is(.cash-now, .cash-now-recent, .por-resolver) { grid-area: auto / span 2; }
+  }
+  :root:root:root .home-summary.is-single > .home-summary-body.home-summary-body:has(.personal-available):has(> .cash-now):has(> .por-resolver) {
+    > .cash-now, > .cash-now-recent, > .por-resolver.por-resolver.por-resolver { grid-area: auto / span 2; }
   }
 }

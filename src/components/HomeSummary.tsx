@@ -322,8 +322,9 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   } else {
     // Sólo en un libro personal: la casa tiene su propio presupuesto.
     const spending = outlookEvents && !blank ? <TopSpendingPanel doc={doc} readDoc={spendDoc} currency={BASE} today={today} captures={captures} transactions={transactions} onEdit={onEdit} onNotify={onNotify} /> : null;
-    /* La lista de pendientes va abajo; aquí, en una línea, cuántos son. */
-    const avisos = <>{porAnotar}{outlookEvents && !starting && resolver && <PendientesAviso doc={doc} today={today} />}</>;
+    /* La lista de pendientes va abajo; aquí, en una línea, cuántos son. Los dos
+       avisos van juntos en una caja para que nunca caigan en la misma celda. */
+    const avisos = <div className="inicio-avisos">{porAnotar}{outlookEvents && !starting && resolver && <PendientesAviso doc={doc} today={today} />}</div>;
     body = (
       <>
         {/* Inicio sin subpestañas (Gonzalo, 2026-12-12, investigación de
