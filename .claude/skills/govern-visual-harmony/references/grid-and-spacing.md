@@ -39,7 +39,7 @@ When the app declares a module, check it is commensurate with the base spacing u
 4. **Margin/gutter constancy** — is the content-edge margin the same on every route, and are inter-column gutters one repeated value? Varying margins per screen breaks the shared structure.
 5. **Optical vs. mathematical grid** — hairlines, chamfers (`clip-path`), and borders can make an element sit visually one pixel off its box. Measure the *content* edge, not the border box, when deciding alignment.
 
-### How to measure (runtime, via visual-ui-inspector)
+### How to measure (runtime, with Playwright)
 
 - Capture the route at a fixed width (e.g. 1440). Collect `getBoundingClientRect().left` / `.right` for the primary content blocks. Cluster them: distinct clusters = the de-facto columns. Many singleton clusters = no real grid.
 - Overlay the declared module (e.g. `72px`) mentally or with a debug outline and check whether block edges and major gaps fall on module lines or halves.

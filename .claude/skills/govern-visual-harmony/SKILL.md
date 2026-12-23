@@ -1,6 +1,7 @@
 ---
 name: govern-visual-harmony
 description: Govern the visual-harmony (compositional geometry) layer of an app's identity across both builders. DIRECT the grid system, spacing scale, alignment/proximity/repetition/Gestalt/balance/hierarchy rules, design-token geometry, and Swiss-style composition that create-app-identity encodes into identity.json and that build-branded-react-app implements — issued as a binding Harmony Contract plus per-builder briefs — then AUDIT conformance and issue a PASS / PASS_WITH_EXCEPTIONS / FAIL / UNVERIFIABLE verdict. Use to author or update the harmony contract, brief the identity or frontend builder on composition, set spacing/grid geometry direction before building, or verify composition after. Do not finalize brand meaning or hand-edit identity.json (create-app-identity owns that gate), do not restyle the UI yourself (build-branded-react-app), and do not issue the broad brand/semantics/accessibility verdict (audit-app-identity).
+disable-model-invocation: true
 ---
 
 # Govern Visual Harmony
@@ -44,7 +45,7 @@ Verify conformance to the contract you direct. Stay read-only.
      --tokens src/generated/tokens.css --scan "src/styles.css,src" --out /tmp/harmony
    ```
 
-   With `visual-ui-inspector`'s browser tools, measure the rendered DOM at each route/viewport for alignment rails, proximity gaps, optical balance, and hierarchy steps.
+   With Playwright (`scripts/lib/navegador.mjs`), measure the rendered DOM at each route/viewport for alignment rails, proximity gaps, optical balance, and hierarchy steps.
 3. **Evaluate the ten principles** against the contract and the references; grade coverage with evidence.
 4. **Classify findings** per [references/findings-and-verdict.md](references/findings-and-verdict.md): principle-drift class + severity, root vs. symptom, nearest-token/nearest-rail repair. Separate a **magic** value (off-contract) from a **raw-tokenizable** literal (right value, wrong form) from a **governed exception** (documented pin).
 5. **Issue one verdict** — `PASS` / `PASS_WITH_EXCEPTIONS` / `FAIL` / `UNVERIFIABLE` — against the contract, on adherence evidence, not taste.

@@ -79,10 +79,10 @@ Queda en `https://flowtracker-private.flowtracker-gonzalo.workers.dev`, que es
 exactamente el origen que el código ya trae por defecto
 (`vite.config.ts: DEFAULT_SYNC_ORIGIN`). No hay nada que reconfigurar.
 
-**Tus datos no viajan.** Viven en el `localStorage` del origen donde los
-registraste. Al abrir la URL pública verás FlowTracker **vacía**: es un origen
-nuevo. Para llevarlos: Ajustes → Teléfono y respaldo → **Exportar respaldo** en
-el equipo de siempre, y **Restaurar respaldo** en el navegador nuevo.
+**Sin una cuenta, tus datos no viajan.** Viven en el `localStorage` del origen
+donde los registraste, y al abrir la URL pública verás FlowTracker **vacía**: es
+un origen nuevo. Con una cuenta llegan al iniciar sesión (ADR-0010). Sin ella, se
+llevan con un respaldo, en Ajustes › Respaldo.
 
 ## Lo que publicar NO resuelve
 

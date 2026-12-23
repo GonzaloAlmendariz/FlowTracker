@@ -4,12 +4,13 @@
  * escritorio y teléfono, con el material publicado y con vidrio, y falla si
  * encuentra un borde lateral ≥ 2 px distinto de los otros, una sombra interior
  * desplazada a un lado o un ::before/::after de 2-6 px de ancho a lo alto.
- *   node scripts/sin-franjas.mjs   (con vite en 5173) */
-import { chromium } from "playwright";
+ *   node scripts/sin-franjas.mjs [baseUrl]
+ *   RUTAS=plan/metas,categorias node scripts/sin-franjas.mjs [baseUrl] */
+import { chromium } from "./lib/navegador.mjs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
 const BASE = process.argv[2] ?? "http://127.0.0.1:5173";
-const RUTAS = ["inicio/resumen","inicio/gasto","inicio/ingreso","inicio/calendario","movimientos/todos","movimientos/gastos","movimientos/ingresos","movimientos/por-anotar","plan/presupuesto","plan/proximos","plan/fijos","plan/metas","deudas/tarjetas","deudas/cuotas","deudas/prestamos","deudas/evolucion","cuentas/resumen","cuentas/medios","categorias","analisis","analisis/tendencias","analisis/patrones-gasto","analisis/ritmo-fechas","analisis/reportes","settings/cuenta","settings/moneda","settings/apariencia","settings/perfiles","settings/datos-respaldo","lab/vidrio"];
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+const RUTAS = process.env.RUTAS?.split(",") ?? ["inicio/resumen","inicio/gasto","inicio/ingreso","inicio/calendario","movimientos/todos","movimientos/gastos","movimientos/ingresos","movimientos/por-anotar","plan/presupuesto","plan/proximos","plan/fijos","plan/metas","deudas/tarjetas","deudas/cuotas","deudas/prestamos","deudas/evolucion","cuentas/resumen","cuentas/medios","categorias","analisis","analisis/tendencias","analisis/patrones-gasto","analisis/ritmo-fechas","analisis/reportes","settings/cuenta","settings/moneda","settings/apariencia","settings/perfiles","settings/datos-respaldo","lab/vidrio"];
+const browser = await chromium.launch();
 const found = new Map();
 for (const mat of ["actual", "vidrio"]) for (const [w, h] of [[1440, 1000], [390, 844]]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(w < 600 ? { isMobile: true, hasTouch: true } : {}) });

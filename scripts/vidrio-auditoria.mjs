@@ -4,7 +4,7 @@
  * grande), lo que conserva versalitas y la letra vieja. Es la prueba de «no
  * queda nada con el estilo viejo».
  *   node scripts/vidrio-auditoria.mjs [baseUrl] */
-import { chromium } from "playwright";
+import { chromium } from "./lib/navegador.mjs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:5173";
@@ -23,7 +23,7 @@ const VARIANTES = {
   deskdark: { viewport: { width: 1440, height: 900 }, colorScheme: "dark" }
 };
 const solo = process.env.CENSO_SOLO?.split(",");
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+const browser = await chromium.launch();
 const hallazgos = new Map();
 for (const [variante, options] of Object.entries(VARIANTES)) {
   if (solo && !solo.includes(variante)) continue;

@@ -14,7 +14,7 @@
  *
  *     node scripts/consistencia.mjs http://127.0.0.1:4202 --doc /tmp/suyo.json
  */
-import { chromium } from "@playwright/test";
+import { chromium } from "./lib/navegador.mjs";
 import { readFileSync } from "node:fs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
 

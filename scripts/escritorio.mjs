@@ -5,7 +5,7 @@
  * vista de trabajo vuelve a ser una columna de 720 centrada.
  *   node scripts/escritorio.mjs [baseUrl] [outDir]
  *   ANCHOS=1440 MATERIALES=vidrio RUTAS=plan/presupuesto node scripts/escritorio.mjs */
-import { chromium } from "playwright";
+import { chromium } from "./lib/navegador.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { sembrarSesion } from "./lib/qa-session.mjs";
@@ -25,7 +25,7 @@ const MATERIALES = (process.env.MATERIALES ?? "actual,vidrio").split(",");
 const DE_TRABAJO = { "plan/presupuesto": ".personal-plan", categorias: ".category-board", "movimientos/todos": ".movements-view" };
 
 fs.mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+const browser = await chromium.launch();
 const fallas = [];
 for (const material of MATERIALES) {
   for (const ancho of ANCHOS) {

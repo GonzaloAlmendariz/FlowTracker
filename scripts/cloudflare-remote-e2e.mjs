@@ -3,7 +3,8 @@ import { formularioEntero } from "./lib/formulario-entero.mjs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { chromium, _electron as electron } from "playwright";
+import { _electron as electron } from "playwright";
+import { chromium } from "./lib/navegador.mjs";
 import { sembrarSesion, abrirConexionPorCodigo } from "./lib/qa-session.mjs";
 
 const root = process.cwd();

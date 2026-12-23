@@ -17,7 +17,7 @@
  * Con `--doc` siembra un documento real; sin él, deja que la app siembre el
  * suyo. La app tiene puerta (ADR-0010), así que siempre siembra sesión.
  */
-import { chromium } from "@playwright/test";
+import { chromium } from "./lib/navegador.mjs";
 import { readFileSync } from "node:fs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
 

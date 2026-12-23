@@ -13,7 +13,7 @@
  * cambiaron y cuánto, y deja cada diferencia como imagen en qa-censo/diff.
  *
  * Compara en el navegador con un canvas para no sumar dependencias. */
-import { chromium } from "playwright";
+import { chromium } from "./lib/navegador.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { sembrarSesion } from "./lib/qa-session.mjs";
@@ -43,10 +43,7 @@ const VARIANTES = {
 };
 const solo = process.env.CENSO_SOLO?.split(",");
 
-const launch = async () => {
-  try { return await chromium.launch(); } catch { return chromium.launch({ executablePath: "/opt/pw-browsers/chromium" }); }
-};
-const browser = await launch();
+const browser = await chromium.launch();
 const report = [];
 for (const [variante, options] of Object.entries(VARIANTES)) {
   if (solo && !solo.includes(variante)) continue;

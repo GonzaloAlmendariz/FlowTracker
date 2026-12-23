@@ -1,6 +1,7 @@
 ---
 name: audit-app-identity
 description: Perform an independent read-only audit of an app identity across identity.json, compiled artifacts, source code, runtime UI, accessibility, governance, and provenance, ending in PASS, PASS_WITH_EXCEPTIONS, FAIL, or UNVERIFIABLE. Use for design-system compliance reviews, drift detection, release gates, identity debt assessments, or verifying an implementation. Do not use to create, compile, implement, or repair the identity unless a separate change request is approved.
+disable-model-invocation: true
 ---
 
 # Audit App Identity
