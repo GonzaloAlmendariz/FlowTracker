@@ -548,6 +548,19 @@ export class FlowStore {
     return this.commit({ ...doc, movements: doc.movements.map((m) => (m.id === movementId ? { ...m, householdSpread: { ...movement.householdSpread!, startCycle }, updatedAt: t } as Movement : m)) });
   }
 
+  /* «Lo ideal sería que yo también lo ponga directamente en el depósito»
+     (Gonzalo, 2026-12-23). Vale desde `from`: los ciclos anteriores no cambian. */
+  setQuotaInDeposit(movementId: string, from: string, on: boolean): boolean {
+    const doc = this.snapshot.document;
+    if (this.activeProfileKind() !== "shared") return this.reject("Las cuotas de la casa se cambian en la casa.", "blocked");
+    const movement = doc.movements.find((m) => m.id === movementId && m.deletedAt == null);
+    if (!movement || movement.kind !== "expense" || !movement.householdSpread) return this.reject("Esas cuotas ya no existen.");
+    const before = (movement.quotaInDeposit ?? []).filter((change) => change.from < from);
+    const quotaInDeposit = (before.at(-1)?.on ?? false) === on ? before : [...before, { from, on }];
+    const t = now();
+    return this.commit({ ...doc, movements: doc.movements.map((m) => (m.id === movementId ? { ...m, quotaInDeposit, updatedAt: t } as Movement : m)) });
+  }
+
   removePlanLine(id: string): boolean {
     const doc = this.snapshot.document;
     return this.commit({ ...doc, householdPlan: tombstone(doc.householdPlan ?? [], id) });

@@ -2615,13 +2615,17 @@ export const splitWeights = (split: Split, members: string[]): number[] => {
   return weights.some((weight) => weight > 0) ? weights : members.map(() => 1);
 };
 
+/** ¿La parte de quien pagó esta compra va en su depósito, en ese ciclo? */
+export const quotaInDepositOn = (m: Pick<ExpenseMovement, "quotaInDeposit">, cycle: string): boolean =>
+  (m.quotaInDeposit ?? []).filter((change) => change.from <= cycle).sort((a, b) => a.from.localeCompare(b.from)).at(-1)?.on ?? false;
+
 /** Tu parte de UNA cuota de la casa que adelantaste con tu tarjeta, leída
  *  desde el libro de la casa («he configurado mitad y mitad en el compartido y
  *  en el personal nada me lo dice», Gonzalo, 2026-12-12). Usa el reparto de
  *  esa compra si lo tiene; si no, el acuerdo general del ciclo. */
 export const householdPartOfLinked = (
   sharedDoc: ProfileDocument, members: string[], linkId: string, payerId: string, amountMinor: Minor
-): { mineMinor: Minor; backMinor: Minor; mode: "own" | "general"; percent: number } | undefined => {
+): { mineMinor: Minor; backMinor: Minor; mode: "own" | "general"; percent: number; depositFrom?: string } | undefined => {
   const index = members.indexOf(payerId);
   if (index < 0) return undefined;
   const expense = sharedDoc.movements.find((m) => m.deletedAt == null && m.kind === "expense" && m.linkId === linkId);
@@ -2634,7 +2638,7 @@ export const householdPartOfLinked = (
   const mineMinor = expense.split
     ? shareOut(amountMinor, weights)[index] ?? 0
     : householdShares(amountMinor, members, householdAgreementsOf(sharedDoc)).get(payerId) ?? 0;
-  return { mineMinor, backMinor: amountMinor - mineMinor, mode: expense.split ? "own" : "general", percent: total > 0 ? Math.round((weights[index] / total) * 1000) / 10 : 0 };
+  return { mineMinor, backMinor: amountMinor - mineMinor, mode: expense.split ? "own" : "general", percent: total > 0 ? Math.round((weights[index] / total) * 1000) / 10 : 0, ...(quotaInDepositOn(expense, "9999-12") ? { depositFrom: expense.quotaInDeposit!.filter((change) => change.on).map((change) => change.from).sort().at(-1) } : {}) };
 };
 
 /** Lo que pone cada quien en el ciclo: las partidas con reparto propio se

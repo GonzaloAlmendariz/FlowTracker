@@ -435,3 +435,56 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
   :root:root .house-budget-row :is(.house-row-name, .house-row-meta) { grid-column: 1; }
   :root:root .house-budget-row .house-row-figure { grid-column: 2; }
 }
+
+/* ------------------------ 2026-12-23 · próximos 30 días ------------------------ */
+.house-spend-chart > .personal-chart-range { align-self: center; }
+:root:root .house-balance-note { margin: 0; text-align: center; font: 500 var(--text-foot)/1.35 var(--font-body); }
+.house-upcoming .house-row-figure strong.is-in { color: var(--color-data-income); }
+@media (min-width: 1180px) {
+  .house-cycle[data-cortas="4"] > .house-section:not([data-larga]) { grid-column: span 3; }
+}
+
+/* ---------------- 2026-12-23 · aporte y cuotas, cada cosa en su fila --------------- */
+:root:root .house-abono-row { grid-template-areas: "cara name put put" "cara bar bar bar" "cara lines lines lines"; row-gap: var(--space-2); }
+.house-abono-lines { grid-area: lines; display: grid; gap: 6px; text-align: start; font: 500 var(--text-foot)/1.35 var(--font-body); }
+.house-abono-lines > span { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); color: var(--color-ink-muted); }
+.house-abono-lines > .is-empty { display: block; }
+.house-abono-lines > span > span { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); }
+.house-abono-lines small { color: var(--color-ink-subtle); font: 500 var(--text-micro) var(--font-body); }
+.house-abono-lines b { color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.house-abono-lines i { width: 10px; height: 10px; border-radius: 3px; background: var(--person, var(--color-ink-muted)); }
+.house-abono-lines i.is-person-soft { background: color-mix(in srgb, var(--person, var(--color-ink-muted)) 50%, var(--color-surface-paper)); }
+.house-abono-lines i.is-person-pale, .house-bar > i.is-person-pale { background: color-mix(in srgb, var(--person, var(--color-ink-muted)) 24%, var(--color-surface-paper)); }
+.house-abono-lines i.is-expected { background: transparent; box-shadow: inset 0 0 0 1.5px var(--color-line-strong); }
+.house-aporte-row > :is(.house-abono-lines, .house-abono-bar) { margin-inline-start: 48px; }
+:root:root .house-aporte-row > .house-abono-bar > .house-bar { margin-inline-start: 0; }
+
+/* ----------------- 2026-12-23 · disponible y gasto por categoría ---------------- */
+:root:root .house-dato { display: flex; flex-direction: column; gap: var(--space-4); }
+.house-dato .house-section-head { padding: 0; margin: 0; }
+.house-available .house-mes-figure { margin: 0; }
+.house-available .house-mes-figure .is-over { color: var(--color-data-outflow); }
+.house-resta { margin: 0; flex: 1; display: grid; grid-auto-rows: 1fr; }
+.house-resta > div { min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.house-resta > div + div { border-top: 1px solid var(--color-line-subtle); }
+.house-resta dt { color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-body); }
+.house-resta dd { margin: 0; font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.house-categories ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.house-categories li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "glyph name figure" "glyph bar note"; column-gap: var(--space-3); row-gap: 4px; align-items: center; }
+.house-categories .house-glyph { grid-area: glyph; }
+.house-categories .house-row-name { font-size: var(--text-note); }
+.house-categories li > strong { grid-area: figure; justify-self: end; font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.house-categories li > small { grid-area: note; justify-self: end; min-width: 13ch; text-align: end; color: var(--color-ink-muted); font: 500 var(--text-micro) var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.house-categories-bar { grid-area: bar; position: relative; height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); }
+.house-categories-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--partida); }
+.house-categories-bar > b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--color-ink-primary); }
+@media (min-width: 1180px) {
+  .house-cycle > .house-dato { order: 3; }
+  .house-cycle > :is(.house-section:not([data-larga]), .house-empty) { order: 4; }
+  .house-cycle > .house-card-timeline { order: 5; }
+  .house-cycle > .house-dato:has(+ .house-dato), .house-cycle > .house-dato + .house-dato { grid-column: span 3; }
+}
+/* La lista mide lo que el gráfico de al lado: la fila no queda dispareja. */
+@media (min-width: 1180px) { .house-cycle:has(> .house-spend-chart) > .house-section[data-larga] { max-height: none; } }
+/* En el teléfono la nota va siempre debajo: dos filas iguales no miden distinto. */
+@media (max-width: 480px) { .house-abono-lines > span > span { flex-direction: column; } }

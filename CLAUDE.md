@@ -150,6 +150,11 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     tarjetas nunca salen vacías. La proyección suma gastado + fijos pendientes + variable al ritmo propio
     y de los ciclos cerrados, sin las compras atípicas; la de cada categoría usa la misma cuenta.
     «Ahorro del ciclo» no es la «Capacidad de ahorro» de Inicio: esa es otra cifra.
+  - **La casa mira adelante y separa aporte de cuotas (2026-12-23)**: `houseUpcoming` (depósitos, pagos con fecha y
+    devoluciones de los próximos 30 días), `src/data/houseInsight.ts` (disponible de la cuenta común y gasto por
+    categoría). Lo puesto por cada quien se lee en tres partes que suman: `aporteMinor`, `cuotasPutMinor`, `gastosMinor`.
+    Nunca se escribe «Falta»: antes del día se dice «Depósito previsto» (`pendingMinor`). `quotaInDeposit` (lista de cambios
+    por ciclo) mete la parte de quien pagó la cuota en su depósito y la casa le devuelve la cuota entera.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
     asks for confirmation, by recording the expense or «Omitir esta fecha» (`skippedDates`), and

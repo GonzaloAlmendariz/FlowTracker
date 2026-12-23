@@ -2327,6 +2327,20 @@ describe("unas cuotas de apertura se declaran de la casa", () => {
     expect(after.amountMinor).toBe(gasto.amountMinor);
   });
 
+  it("tu parte va en el depósito desde un ciclo; apagarlo después no reescribe los anteriores", () => {
+    const { store, mine, casa, card, casaCategory } = setup();
+    store.declareOpeningInstallmentsForHousehold({ cardId: card, planId: "oi-lav", sharedProfileId: casa, payerProfileId: mine, sharedCategoryId: casaCategory("Mercado"), behavior: "fixed", split: { mode: "even" } });
+    expect(store.switchProfile(casa)).toBe(true);
+    const id = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!.id;
+    const cambios = () => { const m = store.getSnapshot().document.movements.find((entry) => entry.id === id)!; return m.kind === "expense" ? m.quotaInDeposit : undefined; };
+    expect(store.setQuotaInDeposit(id, "2027-01", true)).toBe(true);
+    expect(cambios()).toEqual([{ from: "2027-01", on: true }]);
+    store.setQuotaInDeposit(id, "2027-03", false);
+    expect(cambios()).toEqual([{ from: "2027-01", on: true }, { from: "2027-03", on: false }]);
+    store.setQuotaInDeposit(id, "2027-01", false);
+    expect(cambios()).toEqual([]);
+  });
+
   it("no se puede declarar dos veces", () => {
     const { store, mine, casa, card, casaCategory } = setup();
     const declarar = () => store.declareOpeningInstallmentsForHousehold({

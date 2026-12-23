@@ -46,7 +46,7 @@ import { CardStatementForm } from "./CardStatementForm";
 import { PartialPaymentNotice } from "./BankStatement";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
-import { dateLong, dayMonthLabel, monthLabelShort, monthName, withDate } from "../data/format";
+import { monthLabelLong, dateLong, dayMonthLabel, monthLabelShort, monthName, withDate } from "../data/format";
 
 const accountSelectOptions = (accounts: { id: string; name: string; currency?: string }[]) => accounts.map((a) => ({ value: a.id, label: a.currency ? `${a.name} · ${a.currency}` : a.name }));
 const goalDateLabel = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
@@ -1122,7 +1122,9 @@ function InstallmentPlanDetail({ doc, plan, household, onDone }: { doc: ProfileD
           que se elige en la casa se lee aquí, con las mismas palabras. */}
       {plan.householdLabel && (
         <p className="detail-note">{part
-          ? part.mode === "own"
+          ? part.depositFrom
+            ? `El banco te cobra ${plan.perInstallmentLabel} cada mes. Desde ${monthLabelLong(part.depositFrom).split(" ")[0]}, tu parte (${formatMoney(part.mineMinor, plan.currency)}) va en tu depósito y ${household?.name ?? "la casa"} te devuelve la cuota entera.`
+            : part.mode === "own"
             ? `El banco te cobra ${plan.perInstallmentLabel} cada mes. Tu parte es ${formatMoney(part.mineMinor, plan.currency)}; los otros ${formatMoney(part.backMinor, plan.currency)} los ponen en la cuenta común y tú los sacas para pagar la tarjeta (Inicio › «La casa te devuelve»).`
             : `El banco te cobra ${plan.perInstallmentLabel} cada mes. Tu parte es ${formatMoney(part.mineMinor, plan.currency)}; los otros ${formatMoney(part.backMinor, plan.currency)} se descuentan de tu abono a ${household?.name ?? "la casa"}. Se cambia en ${household?.name ?? "la casa"} › Presupuesto › Cuotas.`
           : `La casa la tiene en su plan como gasto fijo: ${plan.perInstallmentLabel} por ciclo mensual mientras duren las cuotas, y entra en el abono de cada integrante.`}</p>
