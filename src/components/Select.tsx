@@ -10,6 +10,7 @@ import { useMaterial } from "../lib/material";
 /* Con «motor», la lista sale del botón como vidrio (SelectVidrio). */
 const SelectVidrio = lazy(() => import("./SelectVidrio"));
 import { IconConfirmed, IconDisclosure } from "../visual-kit/icons";
+import { Glifo } from "./Glifo";
 
 export interface SelectOption {
   value: string;
@@ -45,7 +46,7 @@ function Item({ opt }: { opt: SelectOption }) {
   return (
     <RSelect.Item value={toRadix(opt.value)} className="select-option">
       <RSelect.ItemText>
-        {opt.emoji && <span className="select-emoji" aria-hidden="true">{opt.emoji}</span>}
+        {opt.emoji && <span className="select-emoji" aria-hidden="true"><Glifo emoji={opt.emoji} /></span>}
         {opt.label}
       </RSelect.ItemText>
       <RSelect.ItemIndicator className="select-check"><IconConfirmed size={14} /></RSelect.ItemIndicator>

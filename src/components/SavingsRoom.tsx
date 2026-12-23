@@ -6,6 +6,7 @@ import type { CSSProperties } from "react";
 import { formatMoney } from "../data/money";
 import type { SavingsRoom } from "../data/savingsRoom";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { Glifo } from "./Glifo";
 
 const monthYear = (iso: string) => new Intl.DateTimeFormat("es-PE", { month: "short", year: "numeric" }).format(new Date(`${iso}T12:00:00`)).replace(".", "");
 const monthsText = (months: number) => (months <= 1 ? "1 mes" : months < 12 ? `${months} meses` : `${Math.floor(months / 12)} ${Math.floor(months / 12) === 1 ? "año" : "años"}${months % 12 ? ` y ${months % 12} ${months % 12 === 1 ? "mes" : "meses"}` : ""}`);
@@ -63,7 +64,7 @@ export function SavingsRoomPanel({ room, onOpenGoals }: { room: SavingsRoom; onO
                 return (
                   <li key={goal.goalId} className="savings-room-card">
                     <div className="savings-goal-head">
-                      <strong>{goal.emoji ? `${goal.emoji} ` : ""}{goal.name}</strong>
+                      <strong><Glifo emoji={goal.emoji} antes />{goal.name}</strong>
                       <span>Pendiente: {m(goal.remainingMinor)}</span>
                     </div>
                     <div className="savings-goal-facts">

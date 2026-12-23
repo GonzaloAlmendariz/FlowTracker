@@ -20,6 +20,7 @@ import { IconOpen } from "../visual-kit/icons";
 import { recentMovements } from "./CashNow";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { DetailSheet } from "./TaskPrimitives";
+import { Glifo } from "./Glifo";
 
 export type DigestId = "cuentas" | "gasto" | "movimientos" | "pagos" | "ahorro" | "deuda";
 
@@ -107,7 +108,7 @@ export function HomeDigest({ detail, actions = {}, ...data }: Parameters<typeof 
         {rows.map((row) => (
           <li key={row.id}>
             <button type="button" className="home-digest-row" onClick={() => setOpenId(row.id)} aria-haspopup="dialog">
-              <span className="home-digest-glyph" style={{ "--tono": row.tone } as CSSProperties} aria-hidden="true">{row.glyph}</span>
+              <span className="home-digest-glyph" style={{ "--tono": row.tone } as CSSProperties} aria-hidden="true"><Glifo emoji={row.glyph} /></span>
               <span className="home-digest-name"><b>{row.name}</b><small>{row.note}</small></span>
               <span className="home-digest-amount">{row.amounts.map((amount) => <b key={amount}>{amount}</b>)}</span>
               <IconOpen size={14} aria-hidden="true" />

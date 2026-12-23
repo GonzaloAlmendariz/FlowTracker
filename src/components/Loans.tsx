@@ -25,6 +25,8 @@ import { Opcion } from "./HojaTarjeta";
 import { DetailSheet, ProgressRow } from "./TaskPrimitives";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { monthLabelShort, withDate } from "../data/format";
+import { Glifo } from "./Glifo";
+import { EstadoTag } from "./EstadoTag";
 
 /* La opción de «no entró a ninguna cuenta»: un préstamo antiguo cuyo dinero ya
    está en tus saldos, o uno que pagó algo directamente (un auto, una casa). */
@@ -55,7 +57,7 @@ const loanPayments = (doc: ProfileDocument, loanId: string) => doc.movements
   .sort((x, y) => compareISO(y.date, x.date));
 
 const overdueLabel = (late: OverdueInstallments): string =>
-  late.installments > 1 ? `${late.installments} cuotas vencidas desde el ${withDate(dateLabel, late.dueOn)}` : `cuota vencida el ${withDate(dateLabel, late.dueOn)}`;
+  late.installments > 1 ? `${late.installments} cuotas desde el ${withDate(dateLabel, late.dueOn)}` : `desde el ${withDate(dateLabel, late.dueOn)}`;
 
 type LoanOf = NonNullable<ProfileDocument["loans"]>[number];
 type LoanReadingOf = NonNullable<ReturnType<typeof loanReading>>;
@@ -104,7 +106,7 @@ export function LoansView({ doc, onNotify }: { doc: ProfileDocument; onNotify?: 
         <DomainPanel>
           <PanelHeading title="Tus préstamos" />
           <div className="panel-body">
-            <PanelEmpty title="Aún no hay préstamos" detail="Registra un préstamo vehicular, hipotecario o personal para que tu patrimonio neto lo descuente." actionLabel="Registrar préstamo" onAction={() => setAdding(true)} />
+            <PanelEmpty dibujo="barras" title="Sin préstamos" detail="Vehicular, hipotecario o personal: saldo, cuotas y fechas de pago." actionLabel="Nuevo préstamo" onAction={() => setAdding(true)} />
           </div>
         </DomainPanel>
         <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm doc={doc} onDone={() => setAdding(false)} /></DetailSheet>
@@ -143,7 +145,7 @@ export function LoansView({ doc, onNotify }: { doc: ProfileDocument; onNotify?: 
           <ul className="task-row-list loan-list">
             {readings.map(({ loan, reading }) => (
               <ProgressRow key={loan.id}
-                glyph={loan.emoji ?? <IconDebt size={16} />}
+                glyph={<Glifo emoji={loan.emoji} fallback={<IconDebt size={16} />} />}
                 name={loan.name}
                 detail={loan.lenderName}
                 amount={formatMoney(reading.balanceMinor, loan.currency)}
@@ -152,7 +154,7 @@ export function LoansView({ doc, onNotify }: { doc: ProfileDocument; onNotify?: 
                 selected={shown?.loan.id === loan.id}
                 meta={loan.agreement ? agreementMeta(doc, loan, reading, today)
                   : reading.balanceMinor <= 0 ? ["pagado"]
-                  : reading.overdue ? [<span className="loan-warning">{overdueLabel(reading.overdue)}</span>]
+                  : reading.overdue ? [<><EstadoTag estado="vencido" /> {overdueLabel(reading.overdue)}</>]
                   : reading.nextDueDate ? [`${formatMoney(nextPay(reading), loan.currency)} el ${withDate(dateLabel, reading.nextDueDate)}`] : []}
                 onOpen={() => select(loan.id)} />
             ))}
@@ -199,7 +201,7 @@ export function LoansView({ doc, onNotify }: { doc: ProfileDocument; onNotify?: 
 function LoanHead({ loan }: { loan: LoanOf }) {
   return (
     <header className="prestamo-cabeza">
-      <span className="task-row-glyph" aria-hidden="true">{loan.emoji ?? <IconDebt size={16} />}</span>
+      <span className="task-row-glyph" aria-hidden="true"><Glifo emoji={loan.emoji} fallback={<IconDebt size={16} />} /></span>
       <div><h2>{loan.name}</h2>{loan.lenderName && <span>{loan.lenderName}</span>}</div>
     </header>
   );
@@ -212,7 +214,7 @@ function agreementMeta(doc: ProfileDocument, loan: LoanOf, reading: LoanReadingO
   const late = reading.overdue;
   return [
     ...(state.stage.form === "roto" ? [<span className="loan-warning">acuerdo incumplido</span>]
-      : late ? [<span className="loan-warning">{late.installments > 1 ? `${late.installments} pagos vencidos` : "vencido"} desde el {withDate(dateLabel, late.dueOn)}</span>]
+      : late ? [<><EstadoTag estado="vencido" /> {late.installments > 1 ? `${late.installments} pagos ` : ""}desde el {withDate(dateLabel, late.dueOn)}</>]
       : reading.nextDueDate ? [`${formatMoney(reading.nextDueMinor ?? 0, loan.currency)} el ${withDate(dateLabel, reading.nextDueDate)}`] : []),
     ...(state.stage.form === "cuotas" ? [`${reading.monthsRemaining} ${reading.monthsRemaining === 1 ? "pago pendiente" : "pagos pendientes"}`] : [])
   ];
@@ -245,24 +247,8 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onRemove, o
             explican: el interés de un mes al lado de la cuota. */}
         <div className={reading.monthsRemaining == null ? "is-overdue" : undefined}><dt>Plazo restante</dt><dd>{monthsLabel(reading.monthsRemaining)}</dd>
           <dd className="is-nota">{reading.monthsRemaining == null && reading.monthlyInterestMinor != null ? `el interés de un mes es ${money(reading.monthlyInterestMinor)}` : endsOn ? `última cuota en ${endsOn}` : ""}</dd></div>
-      </dl>
-      {!confirming && (
-        <div className="credit-card-foot has-statement">
-          <button className="button-secondary" type="button" onClick={onEdit} aria-haspopup="dialog">Editar préstamo</button>
-          {reading.balanceMinor > 0 && <button className="button-primary" type="button" onClick={onPay} aria-haspopup="dialog">Registrar pago</button>}
-        </div>
-      )}
-      {(reading.annualRatePercent != null || received) && <dl className="cost-figures">
         {reading.annualRatePercent != null && <div><dt>Tasa anual (TEA)</dt><dd>{reading.annualRatePercent}%</dd></div>}
-        {received && <div><dt>Monto recibido</dt><dd>{money(receivedMinor)} en {receivedIn ?? "una cuenta retirada"}</dd></div>}
-        {received && loan.openingBalanceMinor > receivedMinor && <div><dt>Costo del préstamo</dt><dd>{money(loan.openingBalanceMinor - receivedMinor)}</dd></div>}
-      </dl>}
-      {payments.length > 0 && (
-        <section className="prestamo-pagos" aria-label={`Últimos pagos de ${loan.name}`}>
-          <h3>Últimos pagos</h3>
-          <dl className="cost-figures">{payments.slice(0, 6).map((payment) => <div key={payment.id}><dt>{withDate(dateLabel, payment.date)}</dt><dd>{money(payment.kind === "transfer" ? payment.amountToMinor ?? payment.amountMinor : payment.amountMinor)}</dd></div>)}</dl>
-        </section>
-      )}
+      </dl>
       {reading.overdue && !confirming && <p className="detail-note">Según tus pagos registrados. Si ya pagaste, registra el pago o corrige el saldo en Editar préstamo.</p>}
       {confirming ? (
         <InlineDeleteConfirmation
@@ -276,9 +262,23 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onRemove, o
           onConfirm={() => { if (store.removeLoan(loan.id)) onRemoved(); }}
         />
       ) : (
-        <div className="detail-actions">
-          <button className="button-secondary is-danger" type="button" onClick={onRemove}><IconDelete size={15} /> Retirar préstamo</button>
+        /* Las tres acciones en una fila: con «Retirar» aparte, la lista de al
+           lado se estiraba 170 px vacíos (2026-12-23). */
+        <div className="prestamo-acciones">
+          <button className="button-secondary is-danger" type="button" onClick={onRemove}><IconDelete size={15} aria-hidden="true" /> Retirar préstamo</button>
+          <button className="button-secondary" type="button" onClick={onEdit} aria-haspopup="dialog">Editar préstamo</button>
+          {reading.balanceMinor > 0 && <button className="button-primary" type="button" onClick={onPay} aria-haspopup="dialog">Registrar pago</button>}
         </div>
+      )}
+      {received && <dl className="cost-figures">
+        <div><dt>Monto recibido</dt><dd>{money(receivedMinor)} en {receivedIn ?? "una cuenta retirada"}</dd></div>
+        {loan.openingBalanceMinor > receivedMinor && <div><dt>Costo del préstamo</dt><dd>{money(loan.openingBalanceMinor - receivedMinor)}</dd></div>}
+      </dl>}
+      {payments.length > 0 && (
+        <section className="prestamo-pagos" aria-label={`Últimos pagos de ${loan.name}`}>
+          <h3>Últimos pagos</h3>
+          <dl className="cost-figures">{payments.slice(0, 6).map((payment) => <div key={payment.id}><dt>{withDate(dateLabel, payment.date)}</dt><dd>{money(payment.kind === "transfer" ? payment.amountToMinor ?? payment.amountMinor : payment.amountMinor)}</dd></div>)}</dl>
+        </section>
       )}
     </section>
   );

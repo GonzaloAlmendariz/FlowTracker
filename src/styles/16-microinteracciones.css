@@ -63,11 +63,11 @@
 .category-drag-ghost {
   position: fixed; z-index: 2147483000; pointer-events: none; margin: 0;
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
-  scale: 1.06; box-shadow: 0 10px 24px rgb(0 0 0 / .18), 0 2px 6px rgb(0 0 0 / .12);
+  scale: 1.06; box-shadow: var(--altura-flotante);
   background: var(--color-surface-paper, #FCFCFB); color: var(--color-ink-primary);
   animation: micro-lift 160ms cubic-bezier(.23, 1, .32, 1) both;
 }
-@keyframes micro-lift { from { scale: 1; box-shadow: none; } }
+@keyframes micro-lift { from { scale: 1; } }
 @media (prefers-reduced-motion: reduce) { .category-drag-ghost { animation: none; } }
 .source-chip small { color: var(--color-ink-muted); font-weight: 400; }
 .source-taxonomy.category-board.is-single { max-width: none; }

@@ -27,7 +27,8 @@ function Lane({ card, lane, several }: { card: CardView; lane: CardCurrencyView;
   const filled = parts.filter((part) => part.amountMinor > 0);
   return (
     <section className="credit-currency-lane deuda-carril" aria-labelledby={`${card.id}-${lane.currency}-title`}>
-      <header className="credit-currency-head">
+      {/* Con una sola moneda el total ya está en la cara de la tarjeta. */}
+      <header className={several ? "credit-currency-head" : "sr-only"}>
         <strong id={`${card.id}-${lane.currency}-title`}>{!several ? "Deuda total" : lane.currency === "PEN" ? "Deuda en soles" : "Deuda en dólares"}</strong>
         <MontoQueCambia text={lane.debtLabel} cifra />
       </header>

@@ -85,7 +85,7 @@
 .entrada-lista { width: 100%; margin-top: var(--space-6); padding: var(--space-2); display: grid; gap: 2px; border-radius: var(--radius-card); background: var(--contenido, var(--color-surface-paper)); box-shadow: var(--contenido-anillo, 0 0 0 1px var(--color-line-subtle)), var(--shadow-low); }
 .entrada-lista .perfil-fila { min-height: var(--space-10); border-radius: calc(var(--radius-card) - var(--space-2)); }
 .entrada-lista .cara { --cara: 44px; }
-/* ---- Poner mis saldos al día ----------------------------------------------
+/* ---- Actualizar saldos ----------------------------------------------
    Como un estado de cuenta: qué es a la izquierda, lo del banco a la derecha. */
 .saldos-grupo { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: var(--space-2); }
 .saldos-grupo legend { padding: 0; margin-bottom: var(--space-2); }

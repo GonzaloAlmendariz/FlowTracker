@@ -33,7 +33,7 @@
   display: grid; min-width: 0; padding: 2px 16px;
   border-radius: var(--radius-card, 16px);
   background: var(--color-surface-paper, #FCFCFB);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 7%, transparent), 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 5%, transparent);
+  box-shadow: var(--altura-apoyado);
 }
 :root:is([data-material], :not([data-material])) .por-resolver-card > * + * { border-top: 1px solid var(--color-line-subtle); }
 
@@ -46,17 +46,7 @@
 :root:is([data-material], :not([data-material])) .por-resolver-card .paper-section :is(.section-heading, .panel-head) { margin: 0; padding: 0; border: 0; min-height: 0; }
 :root:is([data-material], :not([data-material])) .por-resolver-card .paper-section :is(.section-heading, .panel-head) h2,
 :root:is([data-material], :not([data-material])) .por-resolver-group-head h3 { margin: 0; font-size: 15px; font-weight: 590; letter-spacing: 0; text-transform: none; }
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list { margin: 0; }
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li { padding: 8px 0; border: 0; gap: 2px 10px; }
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > strong { font-size: 15px; font-weight: 510; }
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > small { font-size: 12px; color: var(--color-ink-muted); }
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li.is-overdue > small { color: var(--color-data-outflow-ink, #A2523F); }
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list .due-post { gap: 8px; }
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list .due-post .due-post-field { flex: 0 0 104px; }
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list .due-post :is(input, .input-affix) { min-height: 36px; font-size: 15px; }
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list .due-post .button-secondary { min-height: 36px; padding: 0 14px; font-size: 13px; }
-:root:is([data-material], :not([data-material])) .por-resolver-card .paper-section > p,
-:root:is([data-material], :not([data-material])) .por-resolver-card .paper-section .dues-footnote { margin: 2px 0 0; color: var(--color-ink-muted); font-size: 12px; }
+:root:is([data-material], :not([data-material])) .por-resolver-card .paper-section > p { margin: 2px 0 0; color: var(--color-ink-muted); font-size: 12px; }
 
 /* Grupo de tarjetas vencidas: el motivo una vez, filas de una línea. */
 .por-resolver-group { padding: 12px 0 6px; min-width: 0; }
@@ -88,29 +78,11 @@
   .por-resolver-rows button:hover > span, .por-resolver-more:hover { color: var(--color-ink-primary); }
 }
 
-/* Cada fijo en dos líneas: nombre y motivo a la izquierda; monto, Registrar
-   y Omitir a la derecha, en vez de una fila de controles debajo. */
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li.dues-li,
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
-}
-.por-resolver-card .dues-list li > strong { grid-column: 1; grid-row: 1; align-self: end; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.por-resolver-card .dues-list li > small { grid-column: 1; grid-row: 2; align-self: start; }
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > .due-post {
-  grid-column: 2; grid-row: 1 / span 2; margin: 0;
-  display: grid; grid-template-columns: auto auto; align-items: center; justify-items: end; gap: 4px 10px;
-}
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > .due-post .due-post-field { grid-column: 1 / -1; width: 132px; flex: none; }
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > .due-post .button-secondary { min-height: 30px; padding: 0 12px; }
-.por-resolver-card .dues-list li > .due-post .due-post-error { grid-column: 1 / -1; justify-self: start; }
-
 /* Las líneas entre grupos y entre filas, con la misma fuerza que lo que las aplana. */
 :root:is([data-material], :not([data-material])) .por-resolver-card.por-resolver-card > * + *.paper-section.paper-section.paper-section,
 :root:is([data-material], :not([data-material])) .por-resolver-card.por-resolver-card > * + * { border-top: 1px solid var(--color-line-subtle); }
 :root:is([data-material], :not([data-material])) .por-resolver-rows li + li button,
 :root:is([data-material], :not([data-material])) .por-resolver-group:has(.por-resolver-group-head) .por-resolver-rows li:first-child button { border-top: 1px solid var(--color-line-subtle); }
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list .due-post .field .input-affix,
-:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list .due-post .field input { min-height: 34px; height: 34px; padding-block: 0; border-radius: 10px; font-size: 15px; }
 :root[data-theme="dark"] .retake-banner-go { color: #141413; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .retake-banner-go { color: #141413; } }
 

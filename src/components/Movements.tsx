@@ -15,10 +15,10 @@ import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
 import { countsInCategory, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx } from "../state/display";
-import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { DomainPanel } from "./ProductPrimitives";
 import { FlowSearch } from "./FlowSearch";
 import { TransactionList } from "./TransactionList";
-import { IconAdd, IconConfirmed, IconDelete, IconFilter } from "../visual-kit/icons";
+import { IconDelete, IconFilter, IconSelectMany } from "../visual-kit/icons";
 import { NAVIGATION } from "../navigation";
 import { DetailSheet } from "./TaskPrimitives";
 import { dayMonthLabel } from "../data/format";
@@ -49,7 +49,7 @@ const parseAmount = (value: string): number | null => {
   return minor != null && minor >= 0 ? minor / 100 : null;
 };
 
-export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onAdd, onEdit, onDelete, onRepeat, canRepeat, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, filterRequest, shared = false, people }: {
+export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onEdit, onDelete, onRepeat, canRepeat, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, filterRequest, shared = false, people }: {
   tab: string;
   /** En la casa: quién es quién, para decir quién pagó cada gasto. */
   people?: ReadonlyMap<string, string>;
@@ -60,7 +60,6 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   categories: DisplayCategory[];
   /** Los grupos: se filtra por un grupo entero o por una de sus categorías. */
   categoryGroups?: DisplayCategoryGroup[];
-  onAdd: (type: "income" | "expense") => void;
   onEdit: (tx: DisplayTx) => void;
   onDelete: (id: string) => boolean;
   /** Abrir un registro nuevo, de hoy, con lo mismo. */
@@ -192,19 +191,19 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const seeElsewhere = elsewhere > 0 ? (visible.length ? `Ver ${elsewhere} más en todo el historial` : `Ver ${elsewhere} en todo el historial`) : "";
   const categoryOptions = useMemo(() => [
     { value: "all", label: "Todas las categorías" },
-    ...categories.filter((c) => (tab === "ingresos" ? c.isIncome : tab === "gastos" ? !c.isIncome : true)).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name }))
+    ...categories.filter((c) => (tab === "ingresos" ? c.isIncome : tab === "gastos" ? !c.isIncome : true)).map((c) => ({ value: c.id, label: c.name, emoji: c.emoji }))
   ], [categories, tab]);
   /* Por GRUPO (maqueta v2): el mismo mapa que Plan. Cada grupo ofrece «todo el
      grupo» y luego sus categorías; las fuentes de ingreso van aparte. */
   const categorySelectGroups = useMemo(() => {
     if (!categoryGroups.length) return undefined;
-    const label = (c: { emoji?: string; name: string }) => c.emoji ? `${c.emoji} ${c.name}` : c.name;
+    const option = (c: { id: string; emoji?: string; name: string }) => ({ value: c.id, label: c.name, emoji: c.emoji });
     // Casa al final, como en Plan y Categorías.
     const ordered = [...categoryGroups].sort((a, b) => Number(a.id === "pg-casa") - Number(b.id === "pg-casa"));
     const expenses = tab === "ingresos" ? [] : ordered.map((group) => ({
-      label: label(group),
+      label: group.name,
       options: [{ value: `g:${group.id}`, label: `Todo ${group.name}` },
-        ...categories.filter((c) => !c.isIncome && c.groupId === group.id).map((c) => ({ value: c.id, label: label(c) }))]
+        ...categories.filter((c) => !c.isIncome && c.groupId === group.id).map(option)]
     })).filter((group) => group.options.length > 1);
     const known = new Set(categoryGroups.map((group) => group.id));
     const loose = tab === "ingresos" ? [] : categories.filter((c) => !c.isIncome && (!c.groupId || !known.has(c.groupId)));
@@ -212,9 +211,9 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     return [
       { label: "Todo", options: [{ value: "all", label: "Todas las categorías" }] },
       ...expenses,
-      ...(offersHouse && !categories.some((c) => c.id === HOUSE_SPEND_CATEGORY_ID) ? [{ label: "Casa", options: [{ value: HOUSE_SPEND_CATEGORY_ID, label: "🏠 Para la casa" }] }] : []),
-      ...(loose.length ? [{ label: "Sin grupo", options: loose.map((c) => ({ value: c.id, label: label(c) })) }] : []),
-      ...(sources.length ? [{ label: "Ingresos", options: sources.map((c) => ({ value: c.id, label: label(c) })) }] : [])
+      ...(offersHouse && !categories.some((c) => c.id === HOUSE_SPEND_CATEGORY_ID) ? [{ label: "Casa", options: [{ value: HOUSE_SPEND_CATEGORY_ID, label: "Para la casa", emoji: "🏠" }] }] : []),
+      ...(loose.length ? [{ label: "Sin grupo", options: loose.map(option) }] : []),
+      ...(sources.length ? [{ label: "Ingresos", options: sources.map(option) }] : [])
     ];
   }, [categories, categoryGroups, tab, offersHouse]);
   /* Lo elegido que ya no se ve (otro filtro, otro alcance) deja de estar
@@ -281,7 +280,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     setMergeNote(names.size === 1 ? `${[...names][0]} ×${mergePicked.length}` : "");
     setMergeOpen(true);
   };
-  const expenseCategoryOptions = useMemo(() => categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name })), [categories]);
+  const expenseCategoryOptions = useMemo(() => categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.name, emoji: c.emoji })), [categories]);
   /* Lo elegido también dice cuánto suma: es lo que se quiere saber antes de juntarlo o borrarlo. */
   const picked = movementTotals(shown.filter((tx) => selected.has(tx.id)));
   const pickedSums = [picked.spent.length ? `gastos ${amountsLabel(picked.spent)}` : "", picked.earned.length ? `ingresos ${amountsLabel(picked.earned)}` : ""].filter(Boolean).join(" · ");
@@ -344,11 +343,16 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   );
   const selectButton = canBulk && shown.length > 0 && (
     <button type="button" className={`chip ${selecting ? "is-on" : ""}`.trim()} aria-pressed={selecting} title={phone && !selecting ? "Seleccionar" : undefined} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
-      {selecting ? "Listo" : phone ? <><IconConfirmed size={18} aria-hidden="true" /><span className="sr-only">Seleccionar</span></> : "Seleccionar"}
+      {selecting ? "Listo" : phone ? <><IconSelectMany size={18} aria-hidden="true" /><span className="sr-only">Seleccionar</span></> : "Seleccionar"}
     </button>
   );
   /* En el teléfono la lista empieza antes: dónde buscar sólo se pregunta al
      buscar o filtrar (y está en Filtros), y elegir varios va junto a las sumas. */
+  const showsTally = !selecting && (visible.length > 0 || filtering);
+  const tally = (
+    <MovementTally count={visible.length} of={filtering ? ofType.length : undefined}
+      spent={tab !== "ingresos" ? totals.spent : undefined} earned={tab !== "gastos" ? totals.earned : undefined} houseMinor={houseMinor} />
+  );
   const showsScope = !phone || filtering || history;
   /* Las acciones sobre los elegidos. En el teléfono la barra ocupa el sitio de
      la navegación: arriba de la lista se perdía al bajar, justo cuando ya había
@@ -400,28 +404,26 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   return (
     <div className={`domain-view movements-view ${selecting ? "is-selecting" : ""} ${desk ? "is-desk" : ""} ${aside ? "has-aside" : ""}`.replace(/\s+/g, " ").trim()} id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${NAVIGATION.find((item) => item.id === "movimientos")?.tabs?.find((t) => t.id === tab)?.label ?? "Todos"}`}>
       <DomainPanel className="movements-panel">
-        <PanelHeading title={history
+        {/* La página ya dice «Movimientos» y el mes, y añadir está en la barra
+            lateral o en el «+»: el título solo se anuncia (2026-12-23). */}
+        <h2 className="sr-only">{history
           ? (tab === "ingresos" ? "Ingresos · todo el historial" : tab === "gastos" ? (shared ? "Gastos de la casa · todo el historial" : "Gastos · todo el historial") : "Movimientos · todo el historial")
-          : tab === "ingresos" ? "Ingresos del ciclo mensual" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo mensual") : "Movimientos del ciclo mensual"}>
-          <div className="panel-actions">
-            <button className="pill-button primary" onClick={() => onAdd(addType)}><IconAdd size={15} aria-hidden="true" /> {addType === "income" ? "Añadir ingreso" : "Añadir gasto"}</button>
-          </div>
-        </PanelHeading>
+          : tab === "ingresos" ? "Ingresos del ciclo mensual" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo mensual") : "Movimientos del ciclo mensual"}</h2>
         <div className="panel-body">
           <div className="movement-search">
           <FlowSearch id="transaction-search" value={query} onChange={setQuery} label={history ? "Buscar en todo el historial" : "Buscar en los movimientos del ciclo"}
             resultText={summary} summaryId="movements-search-summary" quietSummary placeholder={phone ? "Nombre, monto o fecha" : "Buscar por nombre, categoría, monto o fecha"} />
-          {phone && filtersButton}
+          {filtersButton}
+          {!phone && selectButton}
           </div>
-          {showsScope && <div className="movement-scope">
+          {(showsScope || (!phone && showsTally)) && <div className="movement-scope">
             {scopeSwitch}
             {!phone && sources.length > 1 && (
               <div className="movement-source">
                 <Select quiet value={source || "all"} onChange={(value) => setSource(value === "all" ? "" : value)} ariaLabel="Filtrar por cuenta o tarjeta" options={sourceOptions} />
               </div>
             )}
-            {!phone && filtersButton}
-            {!phone && selectButton}
+            {!phone && showsTally && tally}
           </div>}
           {/* Los filtros viven en su propia hoja (Gonzalo, 2026-09-26: «invasivo»):
               en la lista sólo queda lo activo, como fichas que se quitan. */}
@@ -435,11 +437,10 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
               {activeFilters.length > 1 && <button type="button" className="button-secondary" onClick={clearFine}>Quitar todos</button>}
             </div>
           )}
-          {!selecting && (visible.length > 0 || filtering) && (
+          {phone && showsTally && (
             <div className="movement-summary">
-              <MovementTally count={visible.length} of={filtering ? ofType.length : undefined}
-                spent={tab !== "ingresos" ? totals.spent : undefined} earned={tab !== "gastos" ? totals.earned : undefined} houseMinor={houseMinor} />
-              {phone && selectButton}
+              {tally}
+              {selectButton}
             </div>
           )}
           {selecting && (phone ? createPortal(bulkBar, document.body) : bulkBar)}
@@ -455,9 +456,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             transactions={shown}
             highlight={words}
             categories={categories}
-            /* Sin acción en el vacío: el botón de añadir ya está en la cabecera
-               del panel, y dos botones con el mismo nombre en una pantalla son
-               uno de más. */
+            /* Sin acción en el vacío: añadir está siempre a la vista en la barra
+               lateral, o en el «+» del teléfono. */
             emptyKind={filtering ? "search" : addType === "income" ? "income" : "movements"}
             emptyLabel={filtering ? "No encontramos movimientos" : history ? "Aún no hay movimientos" : "Aún no hay movimientos en este ciclo"}
             emptyDetail={filtering ? (elsewhere > 0 ? "En este ciclo no hay ninguno, pero sí en otros." : "Prueba con otra palabra, una fecha (20 dic) o un monto (45.90).") : "Lo que registres aparece aquí, y se corrige tocándolo."}

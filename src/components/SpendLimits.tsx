@@ -20,14 +20,14 @@ import { categoryLimitOn } from "../data/selectors";
 import { pagosRecordados } from "../account/buzon";
 import type { DisplayTx } from "../state/display";
 import { store } from "../state/useStore";
-import { colorVar } from "../visual-kit/categoryVisual";
+import { categoryColor, categoryShades } from "../visual-kit/categoryVisual";
 import { IconOpen } from "../visual-kit/icons";
-import { accountColors } from "./CashNow";
 import { FieldError } from "./FormFeedback";
 import { LimitBar, LimitLegend } from "./LimitBar";
 import { DomainPanel, PanelHeading, SwitchRow } from "./ProductPrimitives";
 import { RollingMoney } from "./RollingMoney";
 import { DetailSheet } from "./TaskPrimitives";
+import { Glifo } from "./Glifo";
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
 /** Una estimación se dice sin céntimos: no los tiene. */
@@ -76,8 +76,8 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
   const [step, setStep] = useState<"expenses" | "limit">("expenses");
   const show = (id: string, next: "expenses" | "limit") => { setStep(next); setOpenId(id); };
   const top = useMemo(() => topSpending(readDoc, currency, today), [readDoc, currency, today]);
-  /* Dos categorías pueden guardar el mismo color: en la barra se confundirían. */
-  const colors = useMemo(() => accountColors(top.rows), [top]);
+  /* Cada categoría con su color de siempre; dos del mismo grupo, en dos tonos. */
+  const colors = useMemo(() => categoryShades(top.rows), [top]);
   if (top.rows.length === 0) return null;
   const m = (minor: number) => formatMoney(minor, currency);
   const color = (row: SpendingRow) => colors.get(row.id) ?? "var(--color-data-other)";
@@ -105,7 +105,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
             const projected = row.limitMinor > 0 && row.projectedMinor > row.usedMinor;
             const inside = (
               <>
-                <span className="top-spending-glyph" aria-hidden="true">{row.emoji ?? "•"}</span>
+                <span className="top-spending-glyph" aria-hidden="true"><Glifo emoji={row.emoji} fallback="•" /></span>
                 <span className="top-spending-text"><b>{row.name}</b><b>{m(row.amountMinor)}</b></span>
                 <span className="top-spending-text"><small>{projected ? `Proyección ${units(row.projectedMinor)}` : `${row.count} ${row.count === 1 ? "compra" : "compras"}`}</small><small className={note.over ? "is-over" : undefined}>{note.text}</small></span>
                 {row.limitMinor > 0
@@ -185,7 +185,7 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
   const elapsedShare = Math.min(1, (daysBetween(cycle.startDate, today) + 1) / (daysBetween(cycle.startDate, cycle.endDate) + 1));
 
   return (
-    <div className="limit-sheet" ref={start} tabIndex={-1} style={{ "--tono": colorVar(category.colorRole) } as CSSProperties}>
+    <div className="limit-sheet" ref={start} tabIndex={-1} style={{ "--tono": categoryColor(category) } as CSSProperties}>
       <section className="limit-block">
         <div className="category-spent">
           <span><strong><RollingMoney text={m(usedMinor)} /></strong>{limitMinor > 0 && <> de {m(limitMinor)}</>}</span>
@@ -292,7 +292,7 @@ export function CategoryLimitForm({ doc, readDoc = doc, categoryId, currency = "
   };
 
   return (
-    <form className="limit-sheet" ref={start} tabIndex={-1} style={{ "--tono": colorVar(category.colorRole) } as CSSProperties} noValidate
+    <form className="limit-sheet" ref={start} tabIndex={-1} style={{ "--tono": categoryColor(category) } as CSSProperties} noValidate
       onSubmit={(event) => { event.preventDefault(); if (limit <= 0) { setError("Escribe un monto mayor que cero."); return; } save(limit); }}>
       <section className="limit-block">
         <h3>Gasto por ciclo</h3>
@@ -395,7 +395,7 @@ export function AfterExpense({ result, currency, monthKey, today = todayISO(), d
     <section className="after-expense" aria-live="polite" aria-label="Saldo después del gasto">
       <h3>Saldo después del gasto</h3>
       {limit && line("limit", `Límite de ${limit.name}`, { used: limit.usedMinor, total: limit.limitMinor, add: limit.addMinor, left: limit.leftMinor },
-        colorVar((limit.colorRole ?? "other") as never), `${m(limit.usedMinor)} de ${m(limit.limitMinor)} en ${monthName(monthKey)}, débito y tarjeta`)}
+        categoryColor(limit), `${m(limit.usedMinor)} de ${m(limit.limitMinor)} en ${monthName(monthKey)}, débito y tarjeta`)}
       {capacity && line("capacity", `${FIGURES.capacidadDePago.label} de ${stageName(capacity)}`, { used: 0, total: capacity.capacityMinor, add: capacity.addMinor, left: capacity.leftMinor },
         "var(--color-data-income)", `${capacity.leftMinor < 0 ? `Supera tu capacidad de pago por ${m(-capacity.leftMinor)}` : "Dentro de tu capacidad de pago"}. ${due ?? `Cargo en cuenta: ${dayMonthLabel(capacity.payOn)}`}`)}
       {available && line("available", `${FIGURES.disponible.label} hasta el ${dayMonthLabel(available.untilDate)}`, { used: 0, total: available.availableMinor, add: available.addMinor, left: available.leftMinor },

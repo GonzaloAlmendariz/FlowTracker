@@ -150,10 +150,26 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     tarjetas nunca salen vacías. La proyección suma gastado + fijos pendientes + variable al ritmo propio
     y de los ciclos cerrados, sin las compras atípicas; la de cada categoría usa la misma cuenta.
     «Ahorro del ciclo» no es la «Capacidad de ahorro» de Inicio: esa es otra cifra.
+  - **La casa mira adelante y separa aporte de cuotas (2026-12-23)**: `houseUpcoming` (depósitos, pagos con fecha y
+    devoluciones de los próximos 30 días), `src/data/houseInsight.ts` (disponible de la cuenta común y gasto por
+    categoría). Lo puesto por cada quien se lee en tres partes que suman: `aporteMinor`, `cuotasPutMinor`, `gastosMinor`.
+    Nunca se escribe «Falta»: antes del día se dice «Depósito previsto» (`pendingMinor`). `quotaInDeposit` (lista de cambios
+    por ciclo) mete la parte de quien pagó la cuota en su depósito y la casa le devuelve la cuota entera.
+    Ciclo son cuatro tarjetas que cambian al tocarlas (disponible, aportes en placas, gasto por tipo o categoría, saldo previsto
+    fecha por fecha): lo nuevo entra en una de ellas o en una hoja, no como tarjeta apilada (Gonzalo).
   - **Gráficos (2026-12-23)**: `CycleChart.tsx` («Tu ciclo»: montos en un carril aparte, `laneRows`), `LimitBar.tsx`
     (gastado, proyección, límite y hoy), `BalanceRange.tsx` y la proyección de Análisis, con el mismo `useScrub.ts` y un
     renglón de lectura encima. La proyección sube en la fecha de cada fijo (`SpendProjection.path`); una categoría con una o
     dos compras no se proyecta. Los `--cat-*` los fija `color-categorias.test.ts`: no cambiarlos a ojo.
+  - **Botones y controles (2026-12-23)**: `src/styles/37-botones.css` fija letra, alturas y
+    respuesta al presionar; todo control nuevo se suma a su sección 2. «Pagos por confirmar» (`UpcomingDues`, en
+    Plan › Fijos e Inicio › Por resolver) abre un pago a la vez, y el visto registra el monto que la fila muestra; un fijo
+    que varía nunca se registra sin abrirlo. `ToqueIPhone` pone el interruptor de Safari sobre el nuestro para que vibre.
+  - **Elementos visuales (2026-12-23)**: cada categoría tiene un solo color en toda la app
+    (`categoryColor`, y `categoryShades` cuando dos comparten barra), y su dibujo de dos tonos sale del
+    emoji guardado (`Glifo`, `src/visual-kit/categoryGlyphs.ts`; un emoji que no es de fábrica se muestra tal
+    cual). Piezas únicas: `Medidor` (lo lleno es lo gastado), `EstadoTag`, `Vacio` y `CardFace`, con estilos en
+    `src/styles/37-elementos-visuales.css`. Ninguna lista ni gráfico por categoría va sin su ícono.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
     asks for confirmation, by recording the expense or «Omitir esta fecha» (`skippedDates`), and
@@ -169,7 +185,8 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
 Any UI change follows `docs/guia-diseno.md` (in Spanish): the design and visual-review
 criteria shared with ArtTracker. Its first automated check is
 `src/__tests__/diseno.contract.test.ts`, and `.github/workflows/pruebas.yml` runs the tests
-and the build on every PR.
+and the build on every PR. Shadows come only from the five heights in
+`src/styles/37-alturas.css` (`--altura-*`, 2026-12-23); no view writes its own.
 
 ## Agentic OS — skills
 
@@ -199,6 +216,7 @@ npm run dev            # Vite dev server
 npm run build          # tsc -b && vite build
 npm run identity:compile   # regenerate identity artifacts
 npm run qa:visual | qa:house | qa:a11y | qa:behavior | qa:kit | qa:empty
+npm run qa:filas | qa:margenes   # filas parejas; un solo margen y sin vacíos (con el dev server)
 npm run qa:phone | qa:safari | qa:corrupto | qa:hogar | qa:ciclo
 npm run qa:hogar-sync   # dos navegadores + relay real: el libro de la casa cruza
 npm run atajos:armar -- "https://…/api/sync/v1/capture/fta_…"   # en la Mac: arma y firma los atajos de iOS (ADR-0012)

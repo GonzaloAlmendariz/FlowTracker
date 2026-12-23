@@ -106,6 +106,10 @@ manda la identidad y la guía se corrige.
 - Cada vista resuelve su vacío dentro de su marco: dice qué falta y qué hacer.
 - Una pantalla nueva copia la forma de la mejor pantalla de su app antes de
   mostrarse. El mínimo que funciona casi nunca basta.
+- FlowTracker, márgenes "Ordenado" (Gonzalo, 2026-12-23): 16 px dentro de cada tarjeta en el
+  teléfono y 20 desde 761 (`--margen-tarjeta`), 16 entre tarjetas, 8 dentro de un dato, 12 entre
+  datos y 24 entre temas. Una tarjeta con más de 60 px vacíos al pie pide otra distribución, no
+  relleno. Lo revisa `npm run qa:margenes`; las reglas están en `src/styles/37-margenes.css`.
 
 ## 7. Movimiento y foco
 
@@ -168,6 +172,22 @@ excepción que Gonzalo decidió mantener el 12 de diciembre de 2026. El material
 "motor" del laboratorio sigue usando su motor de vidrio en los botones; es
 opcional y no se tocó.
 
+**Tamaños, forma y respuesta** (opción que eligió Gonzalo el 23 de diciembre de
+2026; `37-botones.css`). La letra de un botón es `--text-note`: 13 px en
+escritorio y 15 en el teléfono, igual para el principal y los secundarios. En
+escritorio hay dos alturas, 40 px y 32 px para los controles compactos; en el
+teléfono todo mide 44, y 52 con letra de 17 sólo la acción que cierra una hoja o
+una tarjeta. La cápsula es una acción; la ficha de esquinas de
+`--radius-control`, un dato que se elige (las categorías). Una tarjeta lleva un
+solo botón principal. Crear algo que se hace una vez al año va en un botón
+redondo "+" junto al título, con su nombre en `aria-label`.
+
+Todo lo que se toca contesta al presionarlo, porque la app quita el destello de
+Safari: la cápsula se hunde a 0.97 y cambia de tono, la fila sólo cambia de tono.
+Un control nuevo se suma a la lista de `37-botones.css`, sección 2. Una lista de
+acciones repetidas abre una fila a la vez y resume las demás en una línea, como
+"Pagos por confirmar" (`UpcomingDues`).
+
 **Revisiones que corren sin abrir la app.**
 
 | Comando | Qué revisa | En cada PR |
@@ -177,7 +197,7 @@ opcional y no se tocó.
 
 `diseno.contract.test.ts` es la primera revisión de esta guía (sección 1):
 cuenta por hoja de `src/styles/` los tamaños de letra en px y los colores hex
-escritos fuera de una variable. Hoy son 140 y 64. La cuenta de cada hoja solo
+escritos fuera de una variable. Hoy son 114 y 60. La cuenta de cada hoja solo
 puede bajar y una hoja nueva empieza en cero. Cuando un cambio la baja, la
 línea base se actualiza en el mismo commit:
 
@@ -192,7 +212,7 @@ navegador ni botones con aspecto de enlace.
 
 **Revisiones con la app abierta** (`npm run dev`): `qa:kit`, `qa:house`,
 `qa:vidrio`, `qa:sin-franjas`, `qa:contrast`, `qa:a11y`, `qa:centrado`, `qa:filas` (las tarjetas de una
-misma fila miden lo mismo, de 820 a 2560 px),
+misma fila miden lo mismo, de 820 a 2560 px), `qa:margenes` (un solo margen y sin vacíos, de 390 a 1920 px),
 `qa:phone` y `qa:censo`, que compara capturas de 23 rutas en escritorio,
 teléfono y modo oscuro contra una base.
 
@@ -202,6 +222,27 @@ teléfono y modo oscuro contra una base.
   (40) y `13-plan-2027.css` (36).
 - No hay una revisión para el punto 3 (controles dentro de otros y bloques que
   parecen botones sin serlo).
+
+**Alturas** (Gonzalo escogió «Relieve suave» el 2026-12-23). La sombra dice a qué
+distancia está algo del fondo, y sólo hay cinco distancias, definidas en
+`src/styles/37-alturas.css` para claro y oscuro. Se escoge por lo que la pieza es:
+
+| Token | Para qué |
+| --- | --- |
+| `--altura-hundido` | rieles de selectores y buscadores: donde algo se escribe o se desliza |
+| `--altura-apoyado` | tarjetas y paneles sobre el fondo |
+| `--altura-levantado` | la opción elegida dentro de un riel, la perilla de un interruptor |
+| `--altura-flotante` | lo que queda quieto mientras el contenido pasa: riel, barra, mes |
+| `--altura-encima` | menús, hojas, buscador y avisos (`--altura-hoja` si sube desde abajo) |
+
+- Ninguna vista escribe su propia sombra: usa un token. Un filo interior, un anillo
+  (`0 0 0 1px`) o una raya de 1 px no cuentan como sombra. Lo cuida
+  `diseno.contract.test.ts`.
+- En oscuro la sombra casi no se ve: la altura la da el tono. El fondo es lo más
+  oscuro, la tarjeta sube un paso, la hoja otro y lo que va dentro de la hoja uno más.
+- Los botones y las cajas dentro de una tarjeta siguen planos.
+- El fondo de la página es de un solo tono, y las hojas y los menús son opacos.
+- Con «más contraste» activado en el aparato, cada altura se vuelve una línea.
 
 ## Preguntas abiertas
 

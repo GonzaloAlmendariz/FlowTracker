@@ -75,10 +75,7 @@
      suave. Un solo juego para todo lo que flota. */
   --glass-edge: rgb(255 255 255 / 0.62);
   --glass-edge-soft: rgb(255 255 255 / 0.34);
-  --glass-sheen: inset 0 1px 0 rgb(255 255 255 / 0.85), inset 0 0 0 1px rgb(255 255 255 / 0.28);
   --glass-sheen-soft: inset 0 1px 0 rgb(255 255 255 / 0.55);
-  --glass-drop: 0 1px 2px rgb(28 28 26 / 0.05), 0 10px 30px -10px rgb(28 28 26 / 0.20);
-  --glass-drop-high: 0 2px 6px rgb(28 28 26 / 0.08), 0 30px 70px -20px rgb(28 28 26 / 0.38);
   --glass-blur: blur(24px) saturate(1.8);
   --glass-blur-thick: blur(40px) saturate(1.8);
   --glass-chrome: rgb(255 255 255 / 0.46);
@@ -95,18 +92,10 @@
   --paper-solid: #FBFAF8;
 
   --border-structural: 1px solid var(--glass-edge);
-  --shadow-low: 0 1px 2px rgb(28 28 26 / 0.06);
-  --shadow-soft: var(--glass-drop);
-  --shadow-medium: 0 2px 4px rgb(28 28 26 / 0.05), 0 18px 40px -14px rgb(28 28 26 / 0.26);
-  --shadow-high: var(--glass-drop-high);
-  --shadow-raised: var(--glass-drop);
-  --shadow-popover: var(--glass-drop-high);
-  --shadow-floating: var(--glass-drop-high);
   --material-base: var(--glass-chrome);
   --material-strong: var(--glass-thick);
   --material-chrome: var(--glass-chrome);
   --material-border: var(--glass-edge);
-  --material-shadow: var(--glass-sheen), var(--glass-drop);
   --focus-halo: 0 0 0 4px color-mix(in srgb, var(--color-accent-primary) 40%, transparent);
 
   /* El riel deja de ser losa oliva: es vidrio claro, con tinta oscura. */
@@ -118,17 +107,9 @@
   --color-rail-ink-muted: var(--color-ink-muted);
   --color-rail-line: rgb(28 28 26 / 0.08);
 
-  /* El fondo: un campo de color con la paleta de la marca (salvia, azul
-     gris, cítrico, oliva). Grande y suave, como un fondo de pantalla. */
-  /* El fondo: piedra y grafito casi sin color, con luz suave en vez de
-     manchas de paleta (Gonzalo, 2026-12-11: «muy colorinche»). El color
-     queda para lo que lo merece: el acento, las cifras y los datos. */
-  --vidrio-lienzo:
-    radial-gradient(60% 50% at 12% 0%, rgb(255 255 255 / 0.95), transparent 70%),
-    radial-gradient(50% 45% at 92% 18%, rgb(214 216 214 / 0.9), transparent 72%),
-    radial-gradient(55% 50% at 78% 88%, rgb(222 217 206 / 0.9), transparent 72%),
-    radial-gradient(50% 45% at 8% 86%, rgb(208 210 204 / 0.8), transparent 72%),
-    linear-gradient(170deg, #F3F2EF 0%, #E7E6E2 55%, #E4E2DC 100%);
+  /* El fondo es liso (--color-surface-canvas): las manchas de luz cambiaban el
+     contraste de tarjetas iguales según su sitio (2026-12-23). */
+  --vidrio-lienzo: none;
 }
 
 :root[data-material][data-theme="dark"] {
@@ -149,10 +130,7 @@
 
   --glass-edge: rgb(255 255 255 / 0.13);
   --glass-edge-soft: rgb(255 255 255 / 0.07);
-  --glass-sheen: inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 0 0 1px rgb(255 255 255 / 0.05);
   --glass-sheen-soft: inset 0 1px 0 rgb(255 255 255 / 0.08);
-  --glass-drop: 0 1px 2px rgb(0 0 0 / 0.30), 0 14px 34px -12px rgb(0 0 0 / 0.55);
-  --glass-drop-high: 0 2px 8px rgb(0 0 0 / 0.35), 0 34px 80px -20px rgb(0 0 0 / 0.75);
   --glass-chrome: rgb(30 30 29 / 0.55);
   --glass-thick: rgb(27 27 26 / 0.86);
   --glass-control: rgb(255 255 255 / 0.10);
@@ -162,19 +140,11 @@
   --vidrio-accion: rgb(242 241 238 / 0.92);
   --vidrio-accion-on: #161615;
 
-  --shadow-low: 0 1px 2px rgb(0 0 0 / 0.35);
-  --shadow-medium: 0 2px 6px rgb(0 0 0 / 0.30), 0 20px 44px -14px rgb(0 0 0 / 0.60);
 
   --gradient-rail: linear-gradient(180deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.05));
   --color-rail-top: rgb(255 255 255 / 0.09);
   --color-rail-bottom: rgb(255 255 255 / 0.05);
   --color-rail-line: rgb(255 255 255 / 0.08);
-
-  --vidrio-lienzo:
-    radial-gradient(55% 45% at 10% 0%, rgb(72 72 68 / 0.55), transparent 72%),
-    radial-gradient(45% 40% at 95% 20%, rgb(56 60 62 / 0.45), transparent 72%),
-    radial-gradient(50% 45% at 80% 90%, rgb(66 62 54 / 0.40), transparent 72%),
-    linear-gradient(170deg, #161615 0%, #0F0F0E 60%, #121211 100%);
 }
 
 /* ---- 2. El fondo ---------------------------------------------------------- */
@@ -279,7 +249,7 @@
   .plan-group, .category-board, .cards-row, .metric
 ) {
   border-color: var(--glass-edge);
-  box-shadow: var(--glass-sheen), var(--glass-drop);
+  box-shadow: var(--altura-apoyado);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
@@ -358,21 +328,21 @@
 :root[data-material] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea, .flow-searchbar, .select-trigger) {
   border-color: transparent;
   background-color: var(--glass-well);
-  box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08);
+  box-shadow: var(--altura-hundido);
 }
 :root[data-material] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea, .flow-searchbar, .select-trigger):focus-visible {
   background-color: var(--field-bg-focus, var(--color-surface-raised));
   box-shadow: var(--focus-halo);
 }
 :root[data-material][data-theme="dark"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea, .flow-searchbar, .select-trigger) {
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35);
+  box-shadow: var(--altura-hundido);
 }
 /* Segmentos. */
 :root[data-material] :is(.trend-range, .vidrio-lab-segment, .house-seg, .segmented, .movement-switch, .segmented-control) {
   border-color: transparent;
   border-radius: var(--radius-round);
   background: var(--glass-well);
-  box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08);
+  box-shadow: var(--altura-hundido);
 }
 :root[data-material] :is(.trend-range, .vidrio-lab-segment, .house-seg, .segmented, .segmented-control) :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], .selected, .current) {
   border-radius: var(--radius-round);
@@ -396,9 +366,9 @@
 /* El riel de escritorio: un panel de vidrio claro que flota sobre el fondo. */
 :root[data-material] .sidebar {
   border: 1px solid var(--glass-edge);
-  background: var(--gradient-rail);
+  background: var(--glass-chrome);
   color: var(--color-ink-primary);
-  box-shadow: var(--glass-sheen), var(--glass-drop);
+  box-shadow: var(--altura-flotante);
   -webkit-backdrop-filter: var(--glass-blur-thick);
   backdrop-filter: var(--glass-blur-thick);
 }
@@ -512,7 +482,7 @@
   border-color: var(--color-line-subtle);
   border-radius: 10px;
   background: var(--paper-solid);
-  box-shadow: 0 1px 2px rgb(28 28 26 / 0.10), 0 8px 24px -8px rgb(28 28 26 / 0.30);
+  box-shadow: var(--altura-encima);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -553,14 +523,7 @@
   background:
     radial-gradient(120% 140% at 50% -30%, rgb(255 255 255 / 0.42), transparent 60%),
     linear-gradient(180deg, rgb(255 255 255 / 0.30), rgb(246 245 241 / 0.22));
-  box-shadow:
-    inset 0 1px 0.5px rgb(255 255 255 / 0.95),
-    inset 0 -1px 1px rgb(255 255 255 / 0.45),
-    inset 0 0 0 1px rgb(255 255 255 / 0.30),
-    inset 0 -10px 18px -14px rgb(28 28 26 / 0.10),
-    0 0 0 0.5px rgb(28 28 26 / 0.12),
-    0 2px 6px rgb(28 28 26 / 0.06),
-    0 16px 36px -14px rgb(28 28 26 / 0.32);
+  box-shadow: var(--altura-flotante);
   -webkit-backdrop-filter: blur(9px) saturate(1.8) brightness(1.04);
   backdrop-filter: blur(9px) saturate(1.8) brightness(1.04);
 }
@@ -568,23 +531,18 @@
   background:
     radial-gradient(120% 140% at 50% -30%, rgb(255 255 255 / 0.10), transparent 60%),
     linear-gradient(180deg, rgb(44 44 41 / 0.42), rgb(24 24 22 / 0.36));
-  box-shadow:
-    inset 0 1px 0.5px rgb(255 255 255 / 0.22),
-    inset 0 -1px 1px rgb(255 255 255 / 0.06),
-    inset 0 0 0 1px rgb(255 255 255 / 0.07),
-    0 0 0 0.5px rgb(0 0 0 / 0.55),
-    0 16px 36px -14px rgb(0 0 0 / 0.65);
+  box-shadow: var(--altura-flotante);
   -webkit-backdrop-filter: blur(9px) saturate(1.5) brightness(0.82);
   backdrop-filter: blur(9px) saturate(1.5) brightness(0.82);
 }
 /* El destino activo: una gota más clara dentro de la barra. */
 :root[data-material] .bottom-nav.touch-nav a.current {
   background: rgb(255 255 255 / 0.62) !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 0.5px rgb(28 28 26 / 0.06), 0 2px 6px rgb(28 28 26 / 0.10);
+  box-shadow: var(--altura-levantado);
 }
 :root[data-material][data-theme="dark"] .bottom-nav.touch-nav a.current {
   background: rgb(255 255 255 / 0.14) !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 0.5px rgb(255 255 255 / 0.06);
+  box-shadow: var(--altura-levantado);
 }
 :root[data-material] :is(.floating-add, .sidebar-add, .sidebar .add-command) {
   border: 1px solid rgb(255 255 255 / 0.32);
@@ -592,7 +550,7 @@
     linear-gradient(180deg, rgb(255 255 255 / 0.24), transparent 55%),
     var(--vidrio-accion);
   color: var(--vidrio-accion-on);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), var(--glass-drop);
+  box-shadow: var(--altura-flotante);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
@@ -644,7 +602,7 @@
 ) {
   border-color: var(--glass-edge);
   background-color: var(--glass-thick);
-  box-shadow: var(--glass-sheen), var(--glass-drop-high);
+  box-shadow: var(--altura-encima);
   -webkit-backdrop-filter: var(--glass-blur-thick);
   backdrop-filter: var(--glass-blur-thick);
 }
@@ -654,7 +612,7 @@
   border-radius: 24px;
   background: var(--glass-thick);
   color: var(--color-ink-primary);
-  box-shadow: var(--glass-sheen), var(--glass-drop-high);
+  box-shadow: var(--altura-encima);
   -webkit-backdrop-filter: var(--glass-blur-thick);
   backdrop-filter: var(--glass-blur-thick);
 }
@@ -738,12 +696,10 @@
 :root[data-material] .input-affix {
   border-radius: 12px;
   background-color: var(--glass-well);
-  box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08);
+  box-shadow: var(--altura-hundido);
 }
-:root[data-material][data-theme="dark"] .input-affix { box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35); }
+:root[data-material][data-theme="dark"] .input-affix { box-shadow: var(--altura-hundido); }
 :root[data-material] .input-affix:focus-within { box-shadow: var(--focus-halo); }
-/* «Omitir esta fecha» al lado del botón: mismo tamaño de letra, más callado. */
-:root[data-material] .dues-list .due-post { align-items: center; }
 /* El sello de cada emisor (BCP, IB…) lleva su propio color de letra: la
    tinta suave de los rótulos lo apagaba sobre el color del banco. */
 :root[data-material] .issuer-badge.issuer-badge.issuer-badge { color: var(--badge-on); text-shadow: 0 1px 1px rgb(0 0 0 / 0.18); }
@@ -766,13 +722,13 @@
 :root[data-material] .toggle {
   border-color: transparent;
   background: rgb(28 28 26 / 0.14);
-  box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.12);
+  box-shadow: var(--altura-hundido);
 }
 :root[data-material][data-theme="dark"] .toggle { background: rgb(255 255 255 / 0.16); }
 :root[data-material] .toggle span,
 :root[data-material] .toggle.on span {
   background: #FFFFFF;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18), 0 3px 8px rgb(0 0 0 / 0.12);
+  box-shadow: var(--altura-levantado);
 }
 :root[data-material] .toggle.on {
   border-color: transparent;
@@ -795,7 +751,7 @@
     background:
       radial-gradient(70% 50% at 50% 40%, rgb(255 255 255 / 0.35), transparent 70%),
       var(--color-surface-ice);
-    box-shadow: var(--glass-sheen), var(--glass-drop);
+    box-shadow: var(--altura-flotante);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
   }
@@ -856,7 +812,7 @@
    apagado —sobrio, no de caramelo— y con la luz del vidrio encima. */
 :root[data-material] .money-card {
   filter: saturate(0.55);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 0 0 1px rgb(255 255 255 / 0.16), var(--glass-drop-high);
+  box-shadow: var(--altura-encima);
 }
 
 /* El rojo de «venció» sobre vidrio oscuro: la tinta aclarada del tema. */
@@ -874,7 +830,7 @@
     border: 0;
     border-radius: var(--radius-round);
     background: var(--glass-well);
-    box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08);
+    box-shadow: var(--altura-hundido);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -912,10 +868,10 @@
   border: 0;
   border-radius: var(--radius-round);
   background: var(--glass-well);
-  box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08), inset 0 0 0 0.5px rgb(28 28 26 / 0.04);
+  box-shadow: var(--altura-hundido);
 }
 :root[data-material][data-theme="dark"] :is(.scope-chips, .movement-chips:not(.movement-active-filters), .trend-range, .house-seg, .segmented-control) {
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35), inset 0 0 0 0.5px rgb(255 255 255 / 0.04);
+  box-shadow: var(--altura-hundido);
 }
 :root[data-material] .scope-chips.rule-when { width: auto; }
 :root[data-material][data-material] :is(.scope-chips, .movement-chips:not(.movement-active-filters)) > :is(.scope-chip, .chip) {
@@ -950,12 +906,9 @@
 :root[data-material][data-material] :is(.trend-range, .house-seg, .segmented-control) > button { border-color: transparent; }
 :root[data-material] {
   --segment-pill: rgb(255 255 255 / 0.86);
-  /* La gota elegida es plana: un filo de medio píxel la recorta del riel. */
-  --segment-pill-shadow: 0 0 0 0.5px rgb(28 28 26 / 0.10);
 }
 :root[data-material][data-theme="dark"] {
   --segment-pill: rgb(255 255 255 / 0.15);
-  --segment-pill-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.08);
 }
 .segment-glide { display: none; }
 :root[data-material] .segment-glide {
@@ -1024,11 +977,7 @@
     background:
       radial-gradient(120% 140% at 50% -30%, rgb(255 255 255 / 0.42), transparent 60%),
       linear-gradient(180deg, rgb(255 255 255 / 0.34), rgb(246 245 241 / 0.26));
-    box-shadow:
-      inset 0 1px 0.5px rgb(255 255 255 / 0.95),
-      inset 0 0 0 1px rgb(255 255 255 / 0.30),
-      0 0 0 0.5px rgb(28 28 26 / 0.10),
-      0 8px 22px -12px rgb(28 28 26 / 0.30);
+    box-shadow: var(--altura-flotante);
     -webkit-backdrop-filter: blur(12px) saturate(1.8) brightness(1.04);
     backdrop-filter: blur(12px) saturate(1.8) brightness(1.04);
   }
@@ -1036,11 +985,7 @@
     background:
       radial-gradient(120% 140% at 50% -30%, rgb(255 255 255 / 0.08), transparent 60%),
       linear-gradient(180deg, rgb(44 44 41 / 0.50), rgb(24 24 22 / 0.44));
-    box-shadow:
-      inset 0 1px 0.5px rgb(255 255 255 / 0.18),
-      inset 0 0 0 1px rgb(255 255 255 / 0.06),
-      0 0 0 0.5px rgb(0 0 0 / 0.5),
-      0 8px 22px -12px rgb(0 0 0 / 0.6);
+    box-shadow: var(--altura-flotante);
     -webkit-backdrop-filter: blur(12px) saturate(1.5) brightness(0.85);
     backdrop-filter: blur(12px) saturate(1.5) brightness(0.85);
   }
@@ -1096,11 +1041,11 @@
   border-radius: 9px;
   background: linear-gradient(180deg, rgb(255 255 255 / 0.95), rgb(236 235 230 / 0.9));
   color: var(--color-ink-primary);
-  box-shadow: inset 0 1px 0 #fff, 0 0 0 0.5px rgb(28 28 26 / 0.10), 0 1px 2px rgb(28 28 26 / 0.10);
+  box-shadow: var(--altura-levantado);
 }
 :root[data-material][data-theme="dark"] .setting-icon {
   background: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.08));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 0 0 0.5px rgb(0 0 0 / 0.5);
+  box-shadow: var(--altura-levantado);
 }
 :root[data-material] .setting-row { grid-template-columns: 32px minmax(0, 1fr) auto; column-gap: var(--space-4); }
 :root[data-material] .setting-row > div strong { font-size: var(--text-body); font-weight: 600; }
@@ -1134,7 +1079,7 @@
     overflow: hidden;
     border-radius: 16px;
     background: rgb(255 255 255 / 0.55);
-    box-shadow: inset 0 0 0 0.5px rgb(28 28 26 / 0.08), 0 1px 2px rgb(28 28 26 / 0.05);
+    box-shadow: inset 0 0 0 0.5px rgb(28 28 26 / 0.08);
   }
   :root[data-material][data-theme="dark"] .account-settings > .panel-actions { background: rgb(255 255 255 / 0.06); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.07); }
   :root[data-material][data-material] .account-settings > .panel-actions > button {
@@ -1157,22 +1102,6 @@
   :root[data-material][data-material] .account-settings > .panel-actions > button:last-child { border-bottom: 0; }
   :root[data-material][data-material] .account-settings > .panel-actions > button:active { background: rgb(28 28 26 / 0.06); }
 }
-
-/* 10.5 «Por confirmar» (Plan › Este ciclo, Inicio): cada fecha es una tarjeta
-   hundida, sin la raya oliva a la izquierda (eso era papel). */
-:root[data-material] .dues-list { gap: var(--space-2); }
-:root[data-material] .dues-list li,
-:root[data-material] .dues-list li.is-overdue {
-  padding: var(--space-3) var(--space-4);
-  border: 0;
-  border-radius: 16px;
-  background: rgb(255 255 255 / 0.42);
-  box-shadow: inset 0 0 0 0.5px rgb(28 28 26 / 0.06);
-}
-:root[data-material][data-theme="dark"] .dues-list li { background: rgb(255 255 255 / 0.05); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.06); }
-:root[data-material] .dues-list li.is-overdue small { color: var(--color-data-outflow-ink, var(--color-ink-muted)); }
-:root[data-material] .dues-list strong { font-size: var(--text-body); }
-
 
 /* 10.7 Categorías: el tablero es sólo la columna; las tarjetas son los
    grupos. Llevaba la receta de superficie y dibujaba un rectángulo de esquinas
@@ -1322,8 +1251,8 @@
   background: transparent !important;
   box-shadow: none !important;
 }
-:root[data-material] .bottom-nav.touch-nav[data-lens] a .lens-mark { background: rgb(255 255 255 / 0.62); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 0.5px rgb(28 28 26 / 0.06), 0 2px 6px rgb(28 28 26 / 0.10); }
-:root[data-material][data-theme="dark"] .bottom-nav.touch-nav[data-lens] a .lens-mark { background: rgb(255 255 255 / 0.14); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 0.5px rgb(255 255 255 / 0.06); }
+:root[data-material] .bottom-nav.touch-nav[data-lens] a .lens-mark { background: rgb(255 255 255 / 0.62); box-shadow: var(--altura-levantado); }
+:root[data-material][data-theme="dark"] .bottom-nav.touch-nav[data-lens] a .lens-mark { background: rgb(255 255 255 / 0.14); box-shadow: var(--altura-levantado); }
 
 /* ── 12. El Select de la librería (SelectVidrio, sólo con «motor») ────────
    La lista es la superficie de vidrio que sale del botón (GlassPopup): la

@@ -1,5 +1,5 @@
 import { Fragment, useState, type CSSProperties } from "react";
-import { IconAdd, IconConfirmed, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconIncomeCategory, IconNoResults, IconReceipt, IconRecurring, IconTransactions, IconTransfer, IconVariable } from "../visual-kit/icons";
+import { IconConfirmed, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconReceipt, IconTransfer } from "../visual-kit/icons";
 import { categoriaDeLaFila, dateLabel, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
 import { dayNet, highlightParts } from "../state/movementSearch";
@@ -8,6 +8,8 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { dayMonthLabel, withDate } from "../data/format";
 import { DetailSheet } from "./TaskPrimitives";
 import { CommentThread, commentCountLabel, useHouseComments } from "./HouseComments";
+import { Glifo } from "./Glifo";
+import { Vacio } from "./Vacio";
 
 interface TransactionListProps {
   transactions: DisplayTx[];
@@ -53,14 +55,6 @@ export const dayHeading = (date: string, today: string = todayISO()): string => 
 
 export type EmptyStateKind = "movements" | "income" | "fixed" | "variable" | "search";
 
-const EMPTY_STATE_ICONS = {
-  movements: { Main: IconTransactions },
-  income: { Main: IconIncomeCategory },
-  fixed: { Main: IconTransactions, Badge: IconRecurring },
-  variable: { Main: IconTransactions, Badge: IconVariable },
-  search: { Main: IconNoResults }
-} as const;
-
 export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds, people, dayTotalsFrom, highlight, byDay = true, table = false, activeId, onActivate }: TransactionListProps) {
   const selecting = Boolean(onToggleSelect);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -101,21 +95,9 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
     });
   };
   if (!transactions.length) {
-    const { Main, ...emptyIcons } = EMPTY_STATE_ICONS[emptyKind];
-    const Badge = "Badge" in emptyIcons ? emptyIcons.Badge : undefined;
-    return (
-      <div className="empty-state" data-empty-kind={emptyKind}>
-        <div className="empty-state-mark" aria-hidden="true">
-          <Main className="empty-state-main-icon" />
-          {Badge && <span className="empty-state-badge"><Badge /></span>}
-        </div>
-        <div className="empty-state-copy">
-          <h3>{emptyLabel ?? "Aún no hay movimientos"}</h3>
-          <p>{emptyDetail ?? "Cuando registres tu primer movimiento, aparecerá aquí con su fecha, categoría y medio de pago."}</p>
-        </div>
-        {emptyAction && <button className="button-primary" onClick={emptyAction}><IconAdd size={16} /> {emptyActionLabel}</button>}
-      </div>
-    );
+    return <Vacio className="empty-state" dibujo={emptyKind === "search" ? "buscar" : emptyKind === "fixed" ? "calendario" : "lista"}
+      title={emptyLabel ?? "Sin movimientos"} detail={emptyDetail ?? "Aquí van la fecha, la categoría y el medio de pago de cada uno."}
+      actionLabel={emptyActionLabel} onAction={emptyAction} />;
   }
   /* Por día, con su subtotal (Apple Card, Monarch; investigación de
      referentes y de distribución): en la lista —no en la tabla de
@@ -206,8 +188,8 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                   gastos ya registrados no lo traen y caen al icono de vivienda,
                   que es lo que la fila ya dice en palabras. */}
               <span className="transaction-icon" style={{ color: household ? HOUSE_SPEND_COLOR : category?.color }}>
-                {transfer ? <IconTransfer aria-hidden="true" /> : category?.emoji ? <span aria-hidden="true">{category.emoji}</span>
-                  : transaction.householdEmoji ? <span aria-hidden="true">{transaction.householdEmoji}</span>
+                {transfer ? <IconTransfer aria-hidden="true" /> : category?.emoji ? <span aria-hidden="true"><Glifo emoji={category.emoji} /></span>
+                  : transaction.householdEmoji ? <Glifo emoji={transaction.householdEmoji} />
                   : Icon ? <Icon aria-hidden="true" />
                   : household ? <IconHousingCategory aria-hidden="true" />
                   : null}

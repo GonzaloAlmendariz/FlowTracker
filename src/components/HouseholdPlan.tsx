@@ -26,6 +26,8 @@ import { displayCategories, displayTransactions } from "../state/display";
 import { isWithinRange } from "../data/dates";
 import { RuleForm } from "./Recurrences";
 import { IconAdd, IconCard } from "../visual-kit/icons";
+import { Glifo } from "./Glifo";
+import { categoryColor } from "../visual-kit/categoryVisual";
 
 export interface HouseholdPlanProps {
   plan: HouseholdCyclePlan;
@@ -138,7 +140,7 @@ export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding,
                 : "Todavía no hay gastos en este ciclo mensual."}</p>
               <ul className="task-row-list">
                 {byCategory.map((row) => (
-                  <CategoryRow key={row.id} row={row} name={category.get(row.id)?.name ?? "Otros"} glyph={category.get(row.id)?.emoji ?? "•"} currency={currency} scaleMinor={scale}
+                  <CategoryRow key={row.id} row={row} name={category.get(row.id)?.name ?? "Otros"} glyph={<Glifo emoji={category.get(row.id)?.emoji} fallback="•" />} color={category.has(row.id) ? categoryColor(category.get(row.id)!) : undefined} currency={currency} scaleMinor={scale}
                     comparable={false} previousLabel="" hideComparison onOpen={() => setCategoryOpen(row.id)} />
                 ))}
               </ul>
@@ -160,7 +162,7 @@ export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding,
                 {plan.unplanned.map((row) => (
                   <li key={row.movementId} className="task-row-item">
                     <div className="task-row account-move-row">
-                      <span className="task-row-glyph" aria-hidden="true">{(row.categoryId && category.get(row.categoryId)?.emoji) || "•"}</span>
+                      <span className="task-row-glyph" aria-hidden="true"><Glifo emoji={row.categoryId ? category.get(row.categoryId)?.emoji : undefined} fallback="•" /></span>
                       <span className="task-row-name">{row.label}<small>{[row.categoryId && category.get(row.categoryId)?.name !== row.label ? category.get(row.categoryId)?.name : undefined, dayMonthLabel(row.date)].filter(Boolean).join(" · ")}{row.spread && ` · cuota ${row.spread.index} de ${row.spread.count}`}</small></span>
                       <strong className="task-row-amount">{m(row.amountMinor)}</strong>
                     </div>
@@ -235,7 +237,7 @@ function PlanLine({ line, cycle, currency, memberName, categoryName, glyph }: { 
   if (line.kind === "cuota") return (
     <li className="task-row-item household-plan-line" data-included="true">
       <div className="task-row account-move-row">
-        <span className="task-row-glyph" aria-hidden="true">{glyph ?? <IconCard size={16} />}</span>
+        <span className="task-row-glyph" aria-hidden="true"><Glifo emoji={glyph} fallback={<IconCard size={16} />} /></span>
         <span className="task-row-name">{line.label}<small>
           {categoryName ? `${categoryName} · ` : ""}{`cuota ${line.spread?.index} de ${line.spread?.count}`}
           {line.payerProfileId && memberName ? ` · adelantada por ${memberName(line.payerProfileId)}` : ""}
@@ -251,7 +253,7 @@ function PlanLine({ line, cycle, currency, memberName, categoryName, glyph }: { 
         {/* La fila abre su pantalla para ajustar el monto; el interruptor, a la
             derecha, decide si entra este ciclo («switch elegante», pedido). */}
         <button type="button" className="task-row household-plan-open" onClick={() => setEditing(true)} aria-haspopup="dialog">
-          <span className="task-row-glyph" aria-hidden="true">{glyph ?? "•"}</span>
+          <span className="task-row-glyph" aria-hidden="true"><Glifo emoji={glyph} fallback="•" /></span>
           <span className="task-row-name">{line.label}<small>
             {categoryName ? `${categoryName} · ` : ""}
             {line.kind === "asignado" ? "monto asignado" : line.dueOn ? `se paga el ${dayMonthLabel(line.dueOn)}` : "sin fecha declarada"}

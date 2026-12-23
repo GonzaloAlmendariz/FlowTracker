@@ -31,6 +31,7 @@ import { store } from "../state/useStore";
 import { Select } from "./Select";
 import { IconConfirmed, IconDisclosure, IconOtherCategory, IconWarning } from "../visual-kit/icons";
 import { Toggle } from "./ProductPrimitives";
+import { Glifo } from "./Glifo";
 
 /** Cuántas respuestas a un toque ofrece una fila a la que le falta un dato,
  *  sin contar «Otra»: con ella son cuatro, dos por renglón en el teléfono. */
@@ -366,7 +367,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
       <div className="llego-cabeza">
         {/* Toda la fila abre sus datos; «Anotar» va encima, no adentro. */}
         <button type="button" className="llego-abrir" aria-expanded={abierta} aria-controls={abierta ? panelId : undefined} aria-label={`${titulo}, ${monto}. ${queEs}. ${conQue}. ${abierta ? "Cerrar" : "Ver y cambiar"}`} onClick={alternar}>
-          <span className={category ? "llego-icono" : "llego-icono is-vacio"} style={category ? { "--llego-cat": category.color } as CSSProperties : undefined} aria-hidden="true">{category?.emoji ?? <IconOtherCategory size={16} />}</span>
+          <span className={category ? "llego-icono" : "llego-icono is-vacio"} style={category ? { "--llego-cat": category.color } as CSSProperties : undefined} aria-hidden="true"><Glifo emoji={category?.emoji} fallback={<IconOtherCategory size={16} />} /></span>
           <span className="llego-copia">
             <strong>{titulo}<IconDisclosure size={14} aria-hidden="true" /></strong>
             <small>{queEs}</small>
@@ -398,7 +399,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
         <div className="llego-respuestas" role="group" aria-label={falta === "que" ? nombreDeLaPregunta : nombreDeLaCuenta}>
           {respuestas.map((o) => (
             <button type="button" className="chip" key={o.value} disabled={ocupado} onClick={() => responder(falta === "que" ? pregunta.parte(o.value) : { pagoKey: o.value })}>
-              {o.emoji && <span aria-hidden="true">{o.emoji}</span>}<span>{o.label}</span>
+              {o.emoji && <span aria-hidden="true"><Glifo emoji={o.emoji} /></span>}<span>{o.label}</span>
             </button>
           ))}
           <button type="button" className="chip" disabled={ocupado} onClick={() => onAbrir(true)}>{falta === "que" || tipo ? "Otra" : "Otro"}</button>
