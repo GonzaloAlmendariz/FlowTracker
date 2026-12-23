@@ -39,6 +39,7 @@ import {
   movementCurrency,
   confirmedRecurrenceDates,
   isUndatedRule,
+  skippedBy,
   DUES_LOOKBACK_DAYS,
   type HouseholdCyclePlan,
   type HouseholdPlanReading,
@@ -510,9 +511,10 @@ const pagosEntreCiclos = (doc: ProfileDocument, views: HouseCycle[], current: st
       return partida?.dueOn ? [{ view, partida, dueOn: partida.dueOn, paidBy: partida.paid ? [...partida.movementIds] : [] }] : [];
     });
     if (slots.length === 0) continue;
+    const skipped = skippedBy(rule);
     const confirmed = confirmedRecurrenceDates(doc, rule, slots.map((slot) => slot.dueOn));
     slots.forEach((slot, index) => {
-      if (slot.paidBy.length > 0 || !past.includes(slot.view) || compareISO(slot.dueOn, floor) < 0) return;
+      if (slot.paidBy.length > 0 || !past.includes(slot.view) || compareISO(slot.dueOn, floor) < 0 || skipped(slot.dueOn)) return;
       if (compareISO(slot.dueOn, rule.startDate) < 0 || (rule.endDate && compareISO(slot.dueOn, rule.endDate) > 0)) return;
       const next = slots[index + 1];
       const late = next?.paidBy.find((id) => {
@@ -521,7 +523,7 @@ const pagosEntreCiclos = (doc: ProfileDocument, views: HouseCycle[], current: st
       });
       if (late) {
         next.paidBy = next.paidBy.filter((id) => id !== late);
-        if (next.paidBy.length === 0 && next.view.cycle >= current) stillDue.add(`${next.view.cycle}:${next.partida.key}`);
+        if (next.paidBy.length === 0 && next.view.cycle >= current && !skipped(next.dueOn)) stillDue.add(`${next.view.cycle}:${next.partida.key}`);
         return;
       }
       if (!confirmed.has(slot.dueOn)) overdue.push({ view: slot.view, partida: slot.partida });
@@ -558,7 +560,11 @@ export const houseUpcoming = (doc: ProfileDocument, members: string[], asOf = to
     const late = compareISO(partida.dueOn!, asOf) < 0;
     rows.push({ id: `pago:${cycle}:${partida.key}`, date: late ? asOf : partida.dueOn!, kind: "pago", label: partida.label, amountMinor: -amountMinor, estimated: partida.estimated, overdueSince: late ? partida.dueOn : undefined, glyph: partida.glyph, categoryId: partida.categoryId, ...(opens ? { partidaKey: partida.key, cycle } : {}) });
   };
-  for (const { view, partida } of overdue) if (partida.remainingMinor > 0) pay(view, partida, partida.remainingMinor, true);
+  // Con `paid`, su pago saldó el de un ciclo anterior: se debe entera, y su hoja la daría por pagada.
+  for (const { view, partida } of overdue) {
+    const amountMinor = partida.paid ? partida.plannedMinor : partida.remainingMinor;
+    if (amountMinor > 0) pay(view, partida, amountMinor, !partida.paid);
+  }
   for (const view of views) {
     const { cycle } = view;
     if (cycle < current) continue;

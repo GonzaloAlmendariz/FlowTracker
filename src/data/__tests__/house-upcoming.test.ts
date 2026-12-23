@@ -78,6 +78,15 @@ describe("un pago sin registrar cruza el cierre", () => {
     expect(vencidas(sinLuz(tarde, pago("enero", "luz", 8_000, "2027-01-20")), "2027-01-21")).toEqual([]);
     expect(vencidas(sinLuz(tarde), "2027-01-22")).toEqual([["2027-01-22", -8_000, "2027-01-20"]]);
   });
+  it("el de enero, sin pagar, también cruza su propio cierre", () => {
+    const doc = sinLuz(pago("tarde", "luz", 8_400, "2026-12-26"));
+    for (const hoy of ["2027-01-24", "2027-01-25"]) expect(luz(doc, hoy)[0]).toEqual([hoy, -8_000, "2027-01-20"]);
+  });
+  it("una fecha omitida no se queda con el pago del ciclo siguiente", () => {
+    const doc = sinLuz(pago("tarde", "luz", 8_400, "2026-12-26"));
+    doc.recurringRules = doc.recurringRules.map((rule) => (rule.id === "luz" ? { ...rule, skippedDates: ["2026-12-20"] } : rule));
+    expect(luz(doc, "2026-12-27")).toEqual([]);
+  });
   it("el pago del ciclo nuevo no salda el anterior", () => {
     expect(luz(sinLuz(pago("enero", "luz", 8_000, "2027-01-19")), "2027-01-21").filter((row) => row[2])).toEqual([["2027-01-21", -8_000, "2026-12-20"]]);
   });
