@@ -66,7 +66,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
       <DomainPanel className="household-agreements">
         <PanelHeading title="Aporte de cada integrante" />
         <div className="panel-body">
-          <p className="household-rule">Cada uno pone su porcentaje del plan del ciclo; sin porcentaje, partes iguales. Con tope, aporta lo menor entre su parte y ese tope, y el resto lo cubren los demás. El día es cuando se espera el abono.</p>
+          <p className="household-rule">Porcentaje del presupuesto del ciclo por integrante; sin porcentaje, partes iguales. Con tope, el aporte no supera ese monto y la diferencia pasa a los demás.</p>
           <ul className="task-row-list household-agreement-list">
             {members.map((member) => (
               <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} others={members} currency={currency} />
@@ -145,7 +145,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
     const sharePercent = partPercent();
     const next = {
       part: sharePercent === null
-        ? mode === "pct" ? "Usa un porcentaje del 0 al 100." : targetMinor <= 0 ? "Arma primero el plan del ciclo, para saber de cuánto es." : `Escribe un monto hasta ${formatMoney(targetMinor, currency)}.`
+        ? mode === "pct" ? "Usa un porcentaje del 0 al 100." : targetMinor <= 0 ? "Registra primero el presupuesto del ciclo." : `Escribe un monto hasta ${formatMoney(targetMinor, currency)}.`
         : undefined,
       cap: capBad || cycleBad ? "Escribe un monto válido, o déjalo vacío si no hay tope." : undefined,
       day: dayNumber != null && !(Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 31) ? "Usa un día del 1 al 31." : undefined
@@ -286,7 +286,7 @@ export function HouseFreshStartSheet({ doc, memberIds, currency: fallbackCurrenc
   return (
       <DetailSheet open={open} title="Empezar de cero" onClose={onClose}>
         <form className="panel-form" onSubmit={submit}>
-          <p className="household-rule">Desde el día que elijas, nadie le debe nada a nadie. Los movimientos anteriores no se borran: quedan como historial.</p>
+          <p className="household-rule">Los saldos entre integrantes empiezan en cero desde esa fecha. Los movimientos anteriores se conservan en el historial.</p>
           <label className="field">
             <span>Desde el</span>
             <DateField value={date} onChange={(iso) => { setDate(iso); setError(undefined); }} ariaLabel="Día del corte" />
@@ -300,7 +300,7 @@ export function HouseFreshStartSheet({ doc, memberIds, currency: fallbackCurrenc
                   onChange={(event) => { setBalance(event.target.value); setError(undefined); }}
                   aria-invalid={Boolean(error)} aria-describedby={`${formId}-hint${error ? ` ${formId}-error` : ""}`} />
               </span>
-              <small className="field-hint" id={`${formId}-hint`}>{derived != null ? `La app calcula ${formatMoney(derived, currency)}. Vacío: se queda con eso. Lo que haya es reserva de la casa, de nadie en particular.` : "Lo que haya es reserva de la casa, de nadie en particular."}</small>
+              <small className="field-hint" id={`${formId}-hint`}>{derived != null ? `Saldo calculado: ${formatMoney(derived, currency)}. Se usa si no escribes otro monto. Es reserva común de la casa.` : "Es reserva común de la casa."}</small>
             </label>
           )}
           <FieldError id={`${formId}-error`}>{error}</FieldError>

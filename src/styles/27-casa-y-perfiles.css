@@ -136,7 +136,6 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
 .house-aportes-actions { grid-column: 1 / -1; }
 .house-account-name { color: var(--color-ink-muted); font: 600 var(--text-note) var(--font-body); }
 :root:root .house-aporte { gap: var(--space-5); }
-:root:root .house-aporte .house-legend { justify-content: flex-start; text-align: start; }
 :root:root .house-aporte-row :is(.house-bar, .house-legend) { margin-inline-start: 48px; }
 @media (max-width: 480px) {
   :root:root .house-tiles { gap: var(--space-3); }
@@ -221,7 +220,6 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
 :root:root .house-account-flow-row { grid-template-columns: 64px minmax(0, 1fr) auto; }
 :root:root .house-account-flow-row b { font-weight: 600; }
 :root:root .house-account-net b { font: 600 var(--text-body) var(--font-data); }
-:root:root .house-account-hero .house-legend { justify-content: flex-start; }
 :root:root .house-account-hero > .house-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--space-2); }
 :root:root .house-account-hero > .house-actions > button { min-width: 0; padding-inline: var(--space-1); white-space: nowrap; }
 
