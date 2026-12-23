@@ -190,7 +190,7 @@ try {
      (con la misma identidad; si volviera a la secuencia 1 sería un fork). */
   const eventosAntes = [...relay.events.values()][0]?.length ?? 0;
   await nuevoPage.goto(`${origin}/#gastos/movimientos`, { waitUntil: "networkidle" });
-  await nuevoPage.getByRole("button", { name: "Añadir gasto" }).first().click();
+  await nuevoPage.getByRole("button", { name: "Añadir movimiento" }).first().click();
   await formularioEntero(nuevoPage);
   const dialogo = nuevoPage.getByRole("dialog", { name: "Nuevo gasto" });
   await dialogo.getByPlaceholder("Ej. mercado semanal").fill("Después de recuperar");

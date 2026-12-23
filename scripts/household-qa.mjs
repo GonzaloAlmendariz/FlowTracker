@@ -357,7 +357,7 @@ if (await elegirYo.count() > 0) {
   await paginaPersonal.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
 }
 await paginaPersonal.waitForTimeout(400);
-await paginaPersonal.getByRole("button", { name: "Añadir gasto" }).click();
+await paginaPersonal.getByRole("button", { name: "Añadir movimiento" }).click();
 await formularioEntero(paginaPersonal);
 await paginaPersonal.getByRole("dialog").waitFor();
 const interruptor = paginaPersonal.getByRole("switch", { name: /es de la casa/i });

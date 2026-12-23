@@ -9,6 +9,7 @@
  * Falla si algo pide centrado horizontal y se corre >1 px, o si el texto se
  * corre >2.5 px en vertical (por tinta y por métrica a la vez: la letra de
  * Linux no es la de Apple, y bajo eso la medida vertical del texto es ruido).
+ * Un emoji o el dibujo de una categoría (`Glifo`) no es simétrico: se le aceptan 1.5 px.
  * Lo que toca el filo de su caja (recortado por un carril que se desliza) no cuenta. Las filas alineadas a la izquierda por diseño van
  * en DISENO. Lo que ya estaba corrido vive en lineas-base/centrado.json.
  *   node scripts/qa-centrado.mjs [baseUrl]   (SOLO=desk,iphone,ipad  RUTAS=…  HOJAS=1) */
@@ -69,7 +70,7 @@ const CAND = (rootSel) => {
         opt = +(((capTop + base) / 2) - (r.top + r.height / 2)).toFixed(2);
       }
     }
-    out.push({ cut, emoji: /^\p{Extended_Pictographic}/u.test(e.textContent.trim()), opt, k, t: e.textContent.trim().replace(/\s+/g, " ").slice(0, 30), x: r.left, y: r.top, w: r.width, h: r.height, wantX, b: Math.max(bl, bt), rad,
+    out.push({ cut, emoji: /^\p{Extended_Pictographic}/u.test(e.textContent.trim()) || Boolean(e.querySelector("svg.glifo")), opt, k, t: e.textContent.trim().replace(/\s+/g, " ").slice(0, 30), x: r.left, y: r.top, w: r.width, h: r.height, wantX, b: Math.max(bl, bt), rad,
       multi: e.getClientRects().length > 1 || (e.textContent.trim() && r.height > parseFloat(cs.lineHeight || "20") * 1.9 + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)) });
   }
   return out;
@@ -133,7 +134,7 @@ for (const [v,o] of Object.entries(V)) {
 }
 await b.close();
 fs.writeFileSync(process.env.OUT || "qa-centrado.json", JSON.stringify(all, null, 1));
-const DISENO = /^(a\.|a$|button\.nav-subtab|button\.is-text-only|button\.category-board-head|button\.donut-legend-button|button\.danger-row|button\.tx-head|button\.home-digest-row|button\.lg\.chart-legend-toggle|div\.movement-chips|span\.house-account-net)/;
+const DISENO = /^(a\.|a$|button\.nav-subtab|button\.is-text-only|button\.category-board-head|button\.category-fila|button\.donut-legend-button|button\.danger-row|button\.tx-head|button\.home-digest-row|button\.lg\.chart-legend-toggle|div\.movement-chips|span\.house-account-net)/;
 const bad = all.filter((f) => !DISENO.test(f.k) && !f.clip && !f.cut && ((f.wantX && Math.abs(f.dx) > (f.emoji ? 1.5 : 1)) || (f.opt !== null ? Math.abs(f.opt) > 2.5 && Math.abs(f.dy) > 2.5 : (!f.multi && Math.abs(f.dy) > 1.25))));
 const agg = {};
 for (const f of bad) { const k = f.k; (agg[k] ??= { n: 0, ex: [] }).n++; if (agg[k].ex.length < 4) agg[k].ex.push(`${f.v}/${f.r} «${f.t}» ${f.w|0}x${f.h|0} dx${f.dx} dy${f.dy} opt${f.opt}${f.wantX?"":" (x libre)"}`); }

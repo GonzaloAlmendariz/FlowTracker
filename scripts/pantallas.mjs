@@ -32,6 +32,7 @@ const TODAS = [
   { nombre: "Contraste en claro y oscuro", guion: "contrast-qa.mjs" },
   { nombre: "Sin franjas a un lado", guion: "sin-franjas.mjs" },
   centrado("iPhone", "iphone"),
+  { nombre: "Márgenes y espacios vacíos", guion: "margenes.mjs" },
   { nombre: "Mismo alto en cada fila", guion: "filas-parejas.mjs" },
   { nombre: "Ciclo de la casa", guion: "household-cycle-qa.mjs" }
 ];
@@ -40,7 +41,7 @@ const safari = (PERFIL) => ({ nombre: `Motor de Safari, ${PERFIL === "casa" ? "l
 if (HAY_SAFARI) TODAS.unshift(safari("personal"), safari("casa"));
 /* Con RUTAS, sólo las que saben mirar una ruta suelta. */
 const revisiones = process.env.RUTAS
-  ? [centrado("PC", "desk"), centrado("iPad", "ipad"), centrado("iPhone", "iphone"), ...TODAS.filter((r) => ["sin-franjas.mjs", "filas-parejas.mjs"].includes(r.guion))]
+  ? [centrado("PC", "desk"), centrado("iPad", "ipad"), centrado("iPhone", "iphone"), ...TODAS.filter((r) => ["sin-franjas.mjs", "filas-parejas.mjs", "margenes.mjs"].includes(r.guion))]
   : TODAS;
 
 const correr = (revision) => new Promise((listo) => {

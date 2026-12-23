@@ -208,7 +208,7 @@ try {
     && await page.locator("#movements-search-summary").getByText(/^\d+ movimientos?/).count() === 1,
     { allRows, note: "Al limpiar vuelve la lista entera del ciclo con su resumen." });
 
-  await page.getByRole("button", { name: /Añadir gasto/ }).click();
+  await page.getByRole("button", { name: /Añadir movimiento/ }).click();
   await formularioEntero(page);
   const dialog = page.getByRole("dialog");
   const movementDescription = dialog.getByPlaceholder("Ej. mercado semanal");
@@ -311,7 +311,7 @@ try {
 
   // Cuotas sin intereses: the common promo here. The quotas must add up to exactly the
   // purchase price, bill one per statement, and surface in Crédito › Compromisos.
-  await page.getByRole("button", { name: /Añadir gasto/ }).click();
+  await page.getByRole("button", { name: /Añadir movimiento/ }).click();
   await formularioEntero(page);
   const planDialog = page.getByRole("dialog");
   await planDialog.getByPlaceholder("Ej. mercado semanal").fill("Televisor en cuotas");
@@ -347,7 +347,7 @@ try {
      pantalla y perder lo escrito. Se comprueba el acto completo: crear desde
      el diálogo, que quede SELECCIONADA, y que el gasto se guarde con ella. */
   await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: /Añadir gasto|Gasto Dinero que sale/ }).first().click();
+  await page.getByRole("button", { name: /Añadir movimiento|Gasto Dinero que sale/ }).first().click();
   await formularioEntero(page);
   const dialogo = page.getByRole("dialog");
   await dialogo.getByPlaceholder("Ej. mercado semanal").fill("Comida de la gata");
@@ -431,7 +431,7 @@ try {
   });
   let medioMueveCuenta = { saltado: "el libro no tiene un medio con cuenta declarada" };
   if (medioDeclarado.con) {
-    await page.getByRole("button", { name: /Añadir gasto|Gasto Dinero que sale/ }).first().click();
+    await page.getByRole("button", { name: /Añadir movimiento|Gasto Dinero que sale/ }).first().click();
     await formularioEntero(page);
     await page.waitForTimeout(300);
     const cuentaElegida = () => page.evaluate(() => document.querySelector('[role="dialog"] [aria-label="Pagado con"]')?.textContent?.trim() ?? "");
@@ -516,7 +516,7 @@ try {
   fuentes.distintos = new Set(fuentes.filas.map((f) => f.dice)).size;
   // Un cambio de hash no cierra el diálogo que dejó abierto la prueba anterior.
   await page.reload({ waitUntil: "networkidle" });
-  await page.locator(".category-board-chips .house-chip").filter({ hasText: /(^|\s)Mascota/ }).first().click();
+  await page.locator(".category-board-chips .category-fila").filter({ hasText: /(^|\s)Mascota/ }).first().click();
   const hojaMascota = page.getByRole("dialog", { name: "Mascota" });
   const mascota = await hojaMascota.locator(".category-usage").textContent({ timeout: 4_000 }).then((t) => t?.trim(), () => undefined);
   await page.keyboard.press("Escape");
@@ -834,7 +834,7 @@ try {
         /* Las marcas de eje van sin punto a propósito (ChartKit `axisLabel`,
            rótulos compactos): «ago» ahí es «ago.» abreviado, no la forma de
            España. En un eje sólo delata la forma ajena «sep». */
-        const enEje = Boolean(n.closest(".recharts-cartesian-axis-tick, .recharts-cartesian-axis-tick-labels"));
+        const enEje = Boolean(n.closest(".plot-tick"));
         if (t && t.length < 40 && (enEje ? /\bsept?\b/i.test(t) : re.test(t))) out.add(t.slice(0, 40));
       }
       return [...out];
@@ -1181,7 +1181,7 @@ try {
      extractos. Una función con datos, con lectura y sin puerta de entrada. */
   await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
-  await page.getByRole("button", { name: /Añadir gasto/ }).click();
+  await page.getByRole("button", { name: /Añadir movimiento/ }).click();
   await formularioEntero(page);
   const repartoDialog = page.getByRole("dialog");
   await repartoDialog.getByPlaceholder("Ej. mercado semanal").fill("Mercado repartido");
@@ -1462,7 +1462,7 @@ try {
   await page.goto(`${baseUrl}/#analisis/credito-metas`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const conConsumos = await page.evaluate(() => ({
-    graficos: document.querySelectorAll(".main-content .recharts-responsive-container").length,
+    graficos: document.querySelectorAll(".main-content .plot").length,
     vacios: [...document.querySelectorAll(".main-content *")].filter((n) => !n.children.length && /Sin datos en este periodo/.test(n.textContent ?? "")).length
   }));
   const claveCredito = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);

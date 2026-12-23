@@ -43,7 +43,7 @@ const ruleCurrency = recurringRuleCurrency;
  * fecha»; «Llegó» para un ingreso. Vive en Plan › Fijos y, sólo lo atrasado o
  * de hoy, en Inicio › Por resolver. Al registrar avisa con «Deshacer» en vez
  * de cambiar en silencio (investigación de microinteracciones). */
-export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify, title, limit, compact = onlyDue }: {
+export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify, title, limit, active, onOpen }: {
   doc: ProfileDocument;
   type: RecurringType;
   daysAhead?: number;
@@ -53,8 +53,9 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
   title?: string;
   /** Cuántas filas mostrar; quien pone el tope ofrece ver el resto. */
   limit?: number;
-  /** Una fila por fecha con rótulos cortos («Registrar», «Omitir»). */
-  compact?: boolean;
+  /** Con dos listas en una tarjeta, cuál tiene la fila abierta (`UpcomingDues`). */
+  active?: boolean;
+  onOpen?: () => void;
 }) {
   const today = todayISO();
   const rules = doc.recurringRules.filter(live).filter((rule) => rule.type === type);
@@ -65,8 +66,9 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
     <UpcomingDues
       ariaLabel={type === "income" ? "Tus cobros" : "Tus pagos"}
       title={title}
-      compactSkip={compact}
-      postLabel={type === "income" ? "Llegó" : compact ? "Registrar" : "Registrar este gasto"}
+      active={active}
+      onOpen={onOpen}
+      postLabel={type === "income" ? "Llegó" : "Registrar"}
       footnote={onlyDue || type === "income" ? "" : remindersEnabled()
         ? "Además del aviso al abrir la app, este aparato te avisa con la app cerrada."
         : "Esto aparece cuando abres FlowTracker. Para que te avise con la app cerrada, enciende los avisos en Ajustes › Avisos."}
@@ -111,24 +113,21 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
           amountDraft: (due.amountMinor / 100).toFixed(2),
           currencySymbol: simboloDeMoneda(currency),
           skipAll: due.missedCount,
-          // En Inicio la fila es de otra forma: ahí la fecha va sólo en la frase.
-          day: onlyDue ? undefined : due.dueOn,
+          estimate: rule?.amountVaries,
+          day: due.dueOn,
           leftAfter: type === "income" || rule?.amountVaries ? undefined : (amount) => {
             const minor = parseMoneyToMinor(amount, currency);
             return minor != null && minor > 0 && minor < due.amountMinor ? formatMoney(due.amountMinor - minor, currency) : undefined;
           },
           postable: type === "income" ? Boolean(rule?.accountId && rule?.sourceId) : Boolean(rule?.categoryId && rule?.paymentMethod),
-          /* En la bandeja de Inicio (compacta) el motivo va corto: el título
-             del grupo ya dice que está por confirmar. */
-          whenLabel: `${due.paidMinor ? `Ya pagaste ${formatMoney(due.paidMinor, currency)}, el resto ` : ""}` + (compact && due.overdue
-            ? `${type === "income" ? "debía llegar" : "venció"} el ${dayMonth(due.dueOn)}${due.missedCount > 1 ? `, ${due.missedCount} fechas` : ""}`
+          /* El motivo va corto: el título ya dice que está por confirmar. */
+          whenLabel: `${due.paidMinor ? `Ya pagaste ${formatMoney(due.paidMinor, currency)}, el resto ` : ""}` + (due.overdue
+            ? due.missedCount > 1 && !due.paidMinor
+              ? `${due.missedCount} fechas atrasadas, desde el ${dayMonth(due.dueOn)}`
+              : `${type === "income" ? "debía llegar" : "venció"} el ${dayMonth(due.dueOn)}${due.missedCount > 1 ? `, ${due.missedCount} fechas` : ""}`
             : type === "income"
-            ? due.overdue
-              ? `debía llegar el ${dayMonth(due.dueOn)} y no hay cobro registrado${due.missedCount > 1 ? `, ${due.missedCount} fechas sin confirmar` : ""}`
-              : due.daysAway === 0 ? "llega hoy" : due.daysAway === 1 ? "llega mañana" : `llega en ${due.daysAway} días, el ${dayMonth(due.dueOn)}`
-            : due.overdue
-              ? `atrasado: venció el ${dayMonth(due.dueOn)} y no hay nada registrado${due.missedCount > 1 ? `, ${due.missedCount} fechas sin confirmar` : ""}`
-              : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días, el ${dayMonth(due.dueOn)}`),
+            ? due.daysAway === 0 ? "llega hoy" : due.daysAway === 1 ? "llega mañana" : `llega en ${due.daysAway} días, el ${dayMonth(due.dueOn)}`
+            : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días, el ${dayMonth(due.dueOn)}`),
           overdue: due.overdue
         };
       })}
@@ -161,14 +160,14 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
     <div className="domain-view" id={panelId} role="tabpanel" aria-label={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>
       {/* Una fila por fecha, como en Inicio: cinco fichas con su formulario
           completo una tras otra eran la pantalla más larga del Plan (fase 5). */}
-      {upcomingDues(doc, today, 7, 3, type).length > 0 && <div className="dues-compact"><DuesBlock doc={doc} type={type} onNotify={onNotify} compact title={type === "income" ? "Cobros por confirmar" : "Pagos por confirmar"} /></div>}
+      {upcomingDues(doc, today, 7, 3, type).length > 0 && <DuesBlock doc={doc} type={type} onNotify={onNotify} title={type === "income" ? "Cobros por confirmar" : "Pagos por confirmar"} />}
 
       <DomainPanel>
         <PanelHeading title={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>
           <div className="panel-actions">
-            <button id={`new-rule-${type}`} className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>
+            {rules.length > 0 && <button id={`new-rule-${type}`} className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>
               <><IconAdd size={15} /> {type === "income" ? "Nuevo ingreso fijo" : "Nuevo gasto fijo"}</>
-            </button>
+            </button>}
           </div>
         </PanelHeading>
         <DetailSheet open={adding} title={type === "income" ? "Nuevo ingreso fijo" : "Nuevo gasto fijo"} onClose={() => setAdding(false)}><RuleForm doc={doc} type={type} onDone={() => { setAdding(false); onNotify?.(type === "income" ? "Ingreso fijo agregado." : "Gasto fijo agregado."); }} /></DetailSheet>
@@ -196,9 +195,11 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
             </div>
           ) : (
             <PanelEmpty
-              title={type === "income" ? "Aún no hay ingresos fijos" : "Aún no hay gastos fijos"}
-              detail={`Registra tu ${type === "income" ? "sueldo" : "alquiler, recibos o suscripciones"} para que el pronóstico sepa lo que viene.`}
-              actionLabel={type === "income" ? "Agregar mi primer ingreso fijo" : "Agregar mi primer gasto fijo"}
+              dibujo="calendario"
+              title={type === "income" ? "Sin ingresos fijos" : "Sin gastos fijos"}
+              detail={type === "income" ? "Tu sueldo y lo que recibes cada mes, con su fecha." : "Alquiler, recibos y suscripciones, con su fecha."}
+              actionLabel={type === "income" ? "Nuevo ingreso fijo" : "Nuevo gasto fijo"}
+              actionId={`new-rule-${type}`}
               onAction={() => setAdding(true)}
             />
           )}

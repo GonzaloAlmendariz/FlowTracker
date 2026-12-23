@@ -100,9 +100,7 @@
 }
 :root[data-material] .movement-aside {
   border-color: var(--glass-edge);
-  box-shadow: var(--glass-sheen), var(--glass-drop);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--altura-apoyado);
 }
 :root[data-material] .transaction-list.is-table .transaction-row.is-active { background: rgb(255 255 255 / 0.55); box-shadow: inset 0 0 0 0.5px rgb(28 28 26 / 0.08); border-radius: 14px; }
 :root[data-material][data-theme="dark"] .transaction-list.is-table .transaction-row.is-active { background: rgb(255 255 255 / 0.08); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.08); }
@@ -144,15 +142,6 @@
   /* Las dos columnas empiezan a la misma altura: la cabecera con «Gestionar» no empuja su tarjeta. */
   .personal-plan > .house-section > .house-section-head { height: 36px; display: flex; align-items: center; justify-content: space-between; margin-block: 0; padding-block: 0; }
   .personal-plan > .house-section > .house-section-head > :is(button, a) { min-height: 32px; }
-  .category-board {
-    max-width: var(--w-trabajo);
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
-    align-items: start;
-    align-content: start;
-  }
-  .category-board > .house-budget-tools { grid-column: 1 / -1; }
 }
 
 /* ---- Fase 3 · Inicio en escritorio: el mazo y tu cartera a la izquierda ---- */
@@ -203,7 +192,7 @@
     height: auto;
     max-height: 94dvh;
     border-radius: 22px 22px 0 0;
-    box-shadow: 0 -12px 40px -12px color-mix(in srgb, var(--color-ink-primary) 30%, transparent);
+    box-shadow: var(--altura-hoja);
     touch-action: none;
     overflow: hidden;
   }
@@ -288,7 +277,7 @@ html { background-color: var(--color-surface-canvas); }
  * bloques y se quedan. `npm run qa:sin-franjas` lo vigila en todas las rutas. */
 :is(.backup-error, .form-error, .household-coverage, .household-notice, .guidance-disclaimer,
     .pairing-link-copy > p, .personal-sync-error, .inline-category-form, .category-edit-form,
-    .budget-category > .budget-lower-empty, .dues-list li.is-overdue, .household-deposit-list li,
+    .budget-category > .budget-lower-empty, .household-deposit-list li,
     .budget-subcategory-region, .budget-level[data-level="category"], .plan-group) {
   border-left-width: 0; border-right-width: 0; border-inline-start-width: 0; border-inline-end-width: 0;
 }
@@ -298,7 +287,6 @@ html { background-color: var(--color-surface-canvas); }
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
 }
 :is(.form-error, .backup-error, .personal-sync-error) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-status-danger) 26%, transparent); }
-.dues-list li.is-overdue { padding-left: 0; }
 /* Tarjetas con borde: el lado marcado vuelve a ser igual a los otros tres. */
 :is(.carousel-detail, .health-tile, .personal-sync-setup) { border-left: 1px solid var(--color-line-subtle); }
 /* Donde la franja llevaba un color con significado, queda un punto. */
@@ -355,16 +343,6 @@ html { background-color: var(--color-surface-canvas); }
   box-shadow: var(--contenido-anillo);
 }
 
-/* La bandeja de Inicio: una fila por fecha en escritorio (nombre y aviso a la
-   izquierda, monto editable y acciones a la derecha), no una ficha por fecha. */
-:is(.por-resolver, .dues-compact) .dues-list li > span { display: none; }
-:is(.por-resolver, .dues-compact) .dues-list .due-post { flex-wrap: nowrap; align-items: center; }
-:is(.por-resolver, .dues-compact) .dues-list .due-post .due-post-field { flex: 0 0 122px; }
-@media (min-width: 761px) {
-  :is(.por-resolver, .dues-compact) .dues-list li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-  :is(.por-resolver, .dues-compact) .dues-list li > small { grid-column: 1; grid-row: 2; }
-  :is(.por-resolver, .dues-compact) .dues-list li > .due-post { grid-column: 2; grid-row: 1 / span 2; margin: 0; flex-wrap: nowrap; }
-}
 /* Escritorio ancho: lo disponible al lado del gráfico del ciclo. */
 /* Escritorio ancho: a la izquierda lo disponible y, debajo, lo que pide una
    acción hoy; a la derecha el gráfico del ciclo a toda la altura. */
@@ -376,8 +354,6 @@ html { background-color: var(--color-surface-canvas); }
   .home-summary.is-single .por-resolver { grid-column: 1; grid-row: 2; }
   .home-summary.is-single .personal-available:only-child,
   .home-summary.is-single > .home-summary-body:not(:has(.por-resolver)) .personal-available { grid-row: 1 / span 2; align-self: stretch; }
-  .home-summary.is-single .por-resolver .dues-list li { grid-template-columns: minmax(0, 1fr); }
-  .home-summary.is-single .por-resolver .dues-list li > .due-post { grid-column: 1; grid-row: auto; margin-top: var(--space-2); }
 }
 
 /* Análisis tiene ocho pestañas: en el teléfono no caben como segmentado
@@ -566,8 +542,6 @@ html { background-color: var(--color-surface-canvas); }
   .home-summary.is-single > .home-summary-body { align-items: stretch; }
   .home-summary.is-single .personal-projection { grid-row: 1; }
   .home-summary.is-single .por-resolver { grid-column: 1 / -1; grid-row: 2; }
-  .home-summary.is-single .por-resolver .dues-list li { grid-template-columns: minmax(0, 1fr) auto; }
-  .home-summary.is-single .por-resolver .dues-list li > .due-post { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
   .home-summary.is-single .personal-available { justify-content: flex-start; }
   .home-summary.is-single .personal-available > :last-child { margin-top: auto; }
 }

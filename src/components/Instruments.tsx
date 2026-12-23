@@ -14,7 +14,8 @@ import { Select } from "./Select";
 import { EmojiField } from "./EmojiField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
-import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { DomainPanel, PanelHeading, PanelEmpty } from "./ProductPrimitives";
+import { Glifo } from "./Glifo";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T) => r.deletedAt == null && !r.archived;
 
@@ -69,7 +70,7 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
                     return (
                       <li key={instrument.id} className="task-row-item">
                         <button type="button" className="task-row category-row instrument-row" data-medio={instrument.kind} onClick={() => setScreen({ id: instrument.id, confirming: false })}>
-                          <span className="task-row-glyph" aria-hidden="true">{instrument.emoji ?? <IconWallet size={16} />}</span>
+                          <span className="task-row-glyph" aria-hidden="true"><Glifo emoji={instrument.emoji} fallback={<IconWallet size={16} />} /></span>
                           <span className="task-row-name">{instrument.name}{detail && <small>{detail}</small>}</span>
                           {group.pending ? <span className="medio-accion">Elegir cuenta</span> : <IconOpen size={15} aria-hidden="true" className="medio-abre" />}
                         </button>
@@ -80,10 +81,7 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
               </section>
             ))}</div>
           ) : (
-            <div className="panel-empty">
-              <strong>Aún no hay medios de pago</strong>
-              <span>Agrega Yape, Plin, tu tarjeta de débito o efectivo, y di de qué cuenta sale el dinero de cada uno.</span>
-            </div>
+            <PanelEmpty title="Sin medios de pago" detail="Yape, Plin, tarjeta de débito o efectivo, cada uno con su cuenta." />
           )}
         </div>
       </DomainPanel>

@@ -16,6 +16,7 @@ import "../vendor/liquid-glass/kit.css";
 import "./glassTuning";
 import { IconConfirmed, IconDisclosure } from "../visual-kit/icons";
 import type { SelectGroup as Group, SelectOption } from "./Select";
+import { Glifo } from "./Glifo";
 
 export interface SelectVidrioProps {
   value: string;
@@ -43,7 +44,7 @@ export default function SelectVidrio({ value, emit, options, groups, ariaLabel, 
   const chosen = (options ?? groups?.flatMap((g) => g.options) ?? []).find((o) => o.value === value);
   const item = (opt: SelectOption) => (
     <SelectItem key={opt.value} value={enc(opt.value)} className="select-option" style={{ "--glass-i": index++ } as CSSProperties}>
-      {opt.emoji && <span className="select-emoji" aria-hidden="true">{opt.emoji}</span>}
+      {opt.emoji && <span className="select-emoji" aria-hidden="true"><Glifo emoji={opt.emoji} /></span>}
       {opt.label}
       <span className="select-check" aria-hidden="true"><IconConfirmed size={14} /></span>
     </SelectItem>
@@ -52,7 +53,7 @@ export default function SelectVidrio({ value, emit, options, groups, ariaLabel, 
     <Select value={value === "" && !(options ?? groups?.flatMap((g) => g.options) ?? []).some((o) => o.value === "") ? null : enc(value)} onValueChange={(next: unknown) => { if (typeof next === "string") emit(dec(next)); }} placeholder={placeholder ?? "Elegir…"}>
       <SelectTrigger ref={triggerRef} data-glass-host="" className="select-button select-vidrio" aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
         <GlassPopupAnchor popup={popup} />
-        <span className="select-value">{chosen?.emoji && <span className="select-emoji" aria-hidden="true">{chosen.emoji}</span>}<SelectValue /></span>
+        <span className="select-value">{chosen?.emoji && <span className="select-emoji" aria-hidden="true"><Glifo emoji={chosen.emoji} /></span>}<SelectValue /></span>
         <IconDisclosure size={16} aria-hidden="true" />
       </SelectTrigger>
       <SelectContent data-glass-popup="" data-glass-skip="" sideOffset={10} className="select-list select-list-vidrio">

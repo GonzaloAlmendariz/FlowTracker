@@ -15,34 +15,6 @@
   .app-shell[data-domain="settings"] .page-frame-body { margin-right: calc(var(--barra-ancho, 0px) / -2); margin-left: calc(var(--barra-ancho, 0px) / -2); }
 }
 
-/* 1b. Categorías: las tarjetas de una fila miden lo mismo y la última fila se
- *     reparte lo que sobra (Gonzalo, 2026-12-22, sobre la captura de 1024). */
-@media (min-width: 1000px) {
-  .category-board { display: flex; flex-flow: row wrap; align-items: stretch; }
-  .category-board > .category-board-group { --por-fila: 2; flex: 1 1 calc((100% - (var(--por-fila) - 1) * var(--space-3)) / var(--por-fila)); }
-  .category-board > .house-budget-tools { flex: 1 0 100%; }
-}
-
-@media (min-width: 1400px) {
-  /* 2. Cuentas: el nombre quedaba a un metro de su saldo. Con algo por
-   *    cobrar, a la izquierda van el patrimonio y lo que te deben, y a la
-   *    derecha las cuentas, con el mismo alto. */
-  .accounts-view:has(> .receivables-panel) {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    grid-template-rows: auto auto 1fr;
-    gap: var(--space-4);
-    align-content: start;
-    min-height: 0;
-  }
-  .accounts-view:has(> .receivables-panel) > * { grid-column: 1 / -1; margin: 0; min-width: 0; }
-  .accounts-view:has(> .receivables-panel) > .worth-switch { justify-self: start; grid-row: 1; }
-  .accounts-view:has(> .receivables-panel) > .task-block { grid-area: 2 / 1; }
-  .accounts-view:has(> .receivables-panel) > .receivables-panel { grid-area: 3 / 1; }
-  .accounts-view:has(> .receivables-panel) > .accounts-panel { grid-area: 2 / 2 / span 2; }
-
-}
-
 @media (min-width: 1180px) {
   /* 3. Deudas: la lista mide lo que la tarjeta elegida, no la ventana. */
   #credit-panel.is-lista-detalle { align-content: start; }
@@ -73,11 +45,10 @@
     & .personal-projection.personal-projection { grid-area: 2 / 1 / auto / span 2; }
     & > .por-resolver.por-resolver { grid-area: 2 / 3; contain: size; display: flex; flex-direction: column; }
     /* El título entra en la tarjeta: así empieza a la altura del gráfico. */
-    & > .por-resolver.por-resolver { gap: 0; border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--contenido-anillo), var(--shadow-low); overflow: hidden; }
+    & > .por-resolver.por-resolver { gap: 0; border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--altura-apoyado); overflow: hidden; }
     & > .por-resolver > .por-resolver-head { padding: var(--space-4) var(--space-4) var(--space-2); margin: 0; }
     & > .por-resolver > .por-resolver-card.por-resolver-card.por-resolver-card { background: transparent; box-shadow: none; border-radius: 0; }
     & > .por-resolver > .por-resolver-card { flex: 1 1 auto; min-height: 0; grid-auto-rows: max-content; overflow-y: auto; overscroll-behavior: contain; }
-    & > .por-resolver .dues-list li { grid-template-columns: minmax(0, 1fr) auto; }
   }
 
   /* La casa: el gráfico crecía con la columna hasta 600 px de alto. */
@@ -88,8 +59,6 @@
 
   /* Plan: grupos y fijos con el mismo alto. */
   .personal-plan { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-
-  .category-board > .category-board-group { --por-fila: 3; }
 
   /* Análisis: hasta tres lecturas por fila (Readings.tsx reparte los tramos). */
   :root:is([data-material], :not([data-material])) .readings-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }

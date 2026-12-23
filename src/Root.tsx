@@ -38,7 +38,7 @@ export function Root() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const aplicar = () => { document.documentElement.dataset.theme = mq.matches ? "dark" : "light";
       /* Y la franja de la barra de estado, que si no queda de otro color. */
-      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", mq.matches ? "#0C0C0B" : "#E7E5E0"); };
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", mq.matches ? "#0F0F0E" : "#E8E6E0"); };
     aplicar();
     if (!anonimo) return;
     mq.addEventListener("change", aplicar);

@@ -23,6 +23,8 @@ paths:
 - La posición entre las dos personas es acumulada y cierra con: suma de posiciones = cuenta
   común + caja.
 - El tope de una persona es un techo, no una cuota.
+- Lo que a alguien le toca depositar se llama «Depósito previsto» y lleva su fecha. Nunca «Falta».
+- Lo nuevo del Ciclo entra en una de sus cuatro tarjetas o en una hoja, no como una tarjeta más.
 - Con tres o más personas no se ha probado nada.
 
 ## Dos aparatos a la vez

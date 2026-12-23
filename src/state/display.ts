@@ -5,7 +5,7 @@
 // are shown in major units (display only); the store keeps integer-minor truth.
 
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
-import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
+import { categoryColor, colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, LedgerRef, Movement, PaymentMedium, Profile, ProfileDocument, Registry, Split, TransferMovement } from "../data/model";
 import { normalizeTags } from "../data/model";
 import { houseOf } from "../data/ownership";
@@ -166,7 +166,7 @@ const toDisplayCategory = (c: Category): DisplayCategory => ({
   id: c.id,
   name: c.name,
   groupId: c.groupId,
-  color: colorVar(c.colorRole),
+  color: categoryColor(c),
   icon: iconComponentFor(c.iconKey),
   emoji: c.emoji,
   budget: c.budgetMinor != null ? toMajor(c.budgetMinor, CUR) : undefined,
@@ -185,7 +185,7 @@ const sourceToDisplayCategory = (s: IncomeSource): DisplayCategory => ({
 const toDisplayCategoryGroup = (group: CategoryGroup): DisplayCategoryGroup => ({
   id: group.id,
   name: group.name,
-  color: colorVar(group.colorRole),
+  color: categoryColor(group),
   emoji: group.emoji
 });
 
@@ -375,7 +375,7 @@ export const houseDepositTransactions = (doc: ProfileDocument, members: readonly
   return out;
 };
 
-const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
 const monthLabel = (ym: string): string => MONTHS[Number(ym.slice(5, 7)) - 1] ?? ym;
 
 // Selected-month anchored analytical window. Unlike the legacy trend selector,
