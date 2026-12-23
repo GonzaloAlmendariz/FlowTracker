@@ -1169,7 +1169,7 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
   const parts = [
     { ...build("current", currentStatementBalance(doc, cardId, today, lane),
       (billedOn) => compareISO(billedOn, previousClose) > 0 && compareISO(billedOn, lastClose) <= 0,
-      ["Saldo pendiente de estados anteriores", "Lo que ya pagaste de este estado"], lastClose), ...(late ? { overdue: { dueOn: late.dueOn, amountMinor: late.amountMinor } } : {}) },
+      ["Saldo pendiente de estados anteriores", "Pagos de este estado"], lastClose), ...(late ? { overdue: { dueOn: late.dueOn, amountMinor: late.amountMinor } } : {}) },
     build("next", nextStatementAccruing(doc, cardId, today, lane),
       (billedOn) => compareISO(billedOn, today) > 0 && compareISO(billedOn, nextClose) <= 0,
       [restIsFinanced(doc, card, lane, lastClose, today) ? "Saldo que financia el banco" : "Ajuste del estado abierto", "Pagos adelantados a este estado"], compareISO(nextClose, today) > 0 ? nextClose : undefined),
@@ -1319,7 +1319,7 @@ export const cardLedger = (doc: ProfileDocument, cardId: string, today = todayIS
   }
   for (const m of liveMovements(doc)) {
     if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc)) {
-      out.push({ id: m.id, date: m.date, label: isDebtMove(m) ? m.note?.trim() || "Pasó a un acuerdo" : "Pago / adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, currency: ledgerCurrency(doc, m.to) ?? card.currency, type: "payment", statement: "current" });
+      out.push({ id: m.id, date: m.date, label: isDebtMove(m) ? m.note?.trim() || "Pasó a un acuerdo" : "Pago o adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, currency: ledgerCurrency(doc, m.to) ?? card.currency, type: "payment", statement: "current" });
     }
   }
   return out.sort((a, b) => compareISO(b.date, a.date));
@@ -1356,7 +1356,7 @@ export const cardHistory = (doc: ProfileDocument, cardId: string): CardHistoryEn
         installments: m.installments && m.installments.count > 1 ? m.installments.count : undefined
       });
     } else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc)) {
-      out.push({ id: m.id, date: m.date, label: m.note?.trim() || "Pago / adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, currency: ledgerCurrency(doc, m.to) ?? card.currency, type: "payment" });
+      out.push({ id: m.id, date: m.date, label: m.note?.trim() || "Pago o adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, currency: ledgerCurrency(doc, m.to) ?? card.currency, type: "payment" });
     }
   }
   return out.sort((a, b) => compareISO(b.date, a.date));
@@ -2805,7 +2805,7 @@ export const householdContributionCashEvents = (
       const row = funding.members.find((entry) => entry.profileId === memberId);
       const planned = funding.targetMinor > 0;
       const amountMinor = planned ? (row?.missingMinor ?? 0) : Math.max(0, currentShare - (row?.depositedMinor ?? 0));
-      if (amountMinor > 0) events.push({ id: `house:${memberId}:${due}`, date: due, label: `Abono a ${houseName}${planned ? "" : " (estimado)"}`, amountMinor, kind: "houseContribution" });
+      if (amountMinor > 0) events.push({ id: `house:${memberId}:${due}`, date: due, label: `Aporte a ${houseName}${planned ? "" : " (estimado)"}`, amountMinor, kind: "houseContribution" });
     }
     cycle = financialMonthKeyOf(addDays(financialMonthRange(cycle, startDay).endDate, 1), startDay);
   }

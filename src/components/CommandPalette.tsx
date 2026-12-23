@@ -142,7 +142,7 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
     ...(onUndo ? [{ key: "deshacer", label: "Deshacer el último cambio", keywords: "revertir volver atras", icon: IconBack, run: onUndo }] : []),
     ...(onExport ? [{ key: "exportar", label: "Exportar CSV del ciclo", keywords: "descargar reporte excel", icon: IconExport, run: onExport }] : []),
     ...(onShortcuts ? [{ key: "teclas", label: "Atajos de teclado", keywords: "ayuda teclas", icon: IconKit, run: onShortcuts }] : []),
-    { key: "kit", label: "Abrir Kit Visual", keywords: "biblioteca componentes diseno", icon: IconKit, run: onOpenKit }
+    { key: "kit", label: "Abrir kit visual", keywords: "biblioteca componentes diseno", icon: IconKit, run: onOpenKit }
   ].filter((action) => coincide(query, action.label, action.keywords) > 0);
 
   const placesGroup = places.length > 0 && (

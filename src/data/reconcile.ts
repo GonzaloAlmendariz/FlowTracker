@@ -88,7 +88,7 @@ export const parseBankCsv = (text: string): ParsedBankCsv => {
     const credit = pick(h, ["abono", "credito", "pago"]);
     if (date >= 0 && desc >= 0 && (amount >= 0 || charge >= 0)) { headerAt = i; cols = { date, desc, amount, charge, credit }; break; }
   }
-  if (headerAt < 0) return { rows: [], skipped: 0, error: "No encontré una cabecera con fecha, descripción y monto." };
+  if (headerAt < 0) return { rows: [], skipped: 0, error: "El archivo no tiene una cabecera con fecha, descripción y monto." };
   const rows: BankRow[] = [];
   let skipped = 0;
   for (const line of lines.slice(headerAt + 1)) {

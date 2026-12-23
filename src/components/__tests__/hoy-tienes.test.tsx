@@ -47,7 +47,7 @@ describe("Últimos movimientos de Inicio", () => {
     expect(recentMovements(list, "todos", TODAY).map((row) => row.id)).toEqual(["a", "b", "c", "d", "e"]);
   });
 
-  it("el filtro separa ingresos de gastos, y el abono a la casa es salida", () => {
+  it("el filtro separa ingresos de gastos, y el aporte a la casa es salida", () => {
     expect(recentMovements(list, "ingresos", TODAY).map((row) => row.id)).toEqual(["b", "f"]);
     expect(recentMovements(list, "gastos", TODAY).map((row) => row.id)).toEqual(["a", "c", "d", "e"]);
   });

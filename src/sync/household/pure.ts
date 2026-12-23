@@ -38,7 +38,7 @@ const codificar = async (prefijo: string, valor: unknown): Promise<string> =>
 const decodificar = async <T>(prefijo: string, valor: string, queEs: string): Promise<T> => {
   const limpio = valor.trim();
   if (!limpio.startsWith(prefijo)) {
-    throw new Error(`Eso no es ${queEs}. Revisa que hayas copiado el código completo.`);
+    throw new Error(`El texto no es ${queEs}. Revisa que hayas copiado el código completo.`);
   }
   try {
     return JSON.parse(text(await descomprimir(base64UrlToBytes(limpio.slice(prefijo.length))))) as T;
@@ -51,17 +51,17 @@ export const encodeJoinCode = (code: HouseholdJoinCode): Promise<string> => codi
 export const encodeGrantCode = (envelope: HouseholdGrantEnvelope): Promise<string> => codificar(PREFIJO_RESPUESTA, envelope);
 
 export async function decodeJoinCode(value: string): Promise<HouseholdJoinCode> {
-  const code = await decodificar<HouseholdJoinCode>(PREFIJO_PETICION, value, "un código para entrar a la casa");
+  const code = await decodificar<HouseholdJoinCode>(PREFIJO_PETICION, value, "un código de acceso a la casa");
   if (code.protocol !== 1 || !code.request?.offer?.person?.id || !code.request.offer.device?.encryptionPublicKey) {
-    throw new Error("Ese código para entrar está incompleto.");
+    throw new Error("El código de acceso está incompleto.");
   }
   return code;
 }
 
 export async function decodeGrantCode(value: string): Promise<HouseholdGrantEnvelope> {
-  const envelope = await decodificar<HouseholdGrantEnvelope>(PREFIJO_RESPUESTA, value, "una respuesta de la casa");
+  const envelope = await decodificar<HouseholdGrantEnvelope>(PREFIJO_RESPUESTA, value, "un código de respuesta de la casa");
   if (!envelope.grant?.workspaceId || !envelope.grant.sealedKey || !envelope.sealedCapabilities || !envelope.sharedProfileId) {
-    throw new Error("Esa respuesta de la casa está incompleta.");
+    throw new Error("El código de respuesta está incompleto.");
   }
   return envelope;
 }

@@ -34,14 +34,14 @@ import { Glifo } from "./Glifo";
 
 const PART_TITLE: Record<CardDebtPart["key"], string> = {
   current: "Pago de este mes",
-  next: "Pago del próximo",
+  next: "Pago del próximo mes",
   later: "Cuotas por facturar"
 };
 
 function partSubtitle(part: CardDebtPart, today: string, currency: string): string {
   const date = (iso: string) => dayMonthMaybeYear(iso, today);
   if (part.overdue && part.overdue.amountMinor >= part.amountMinor) return `Vencido desde el ${date(part.overdue.dueOn)}`;
-  if (part.overdue) return `${formatMoney(part.overdue.amountMinor, currency)} vencidos desde el ${date(part.overdue.dueOn)}${part.dueOn ? `; el resto se paga el ${date(part.dueOn)}` : ""}`;
+  if (part.overdue) return `${formatMoney(part.overdue.amountMinor, currency)} vencidos desde el ${date(part.overdue.dueOn)}${part.dueOn ? `. El resto se paga el ${date(part.dueOn)}` : ""}`;
   if (part.key === "current") return part.closeOn && part.dueOn ? `Cerró el ${date(part.closeOn)} y se paga el ${date(part.dueOn)}` : "";
   if (part.key === "next") return part.closeOn && part.dueOn ? `Cierra el ${date(part.closeOn)} y se paga el ${date(part.dueOn)}` : "Estado abierto";
   return "Cuotas ya pactadas, en los estados siguientes";
@@ -116,12 +116,12 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
     const opening: Row[] = [
       ...card.currencyLanes.filter((lane) => lane.openingMinor !== 0)
         .map((lane) => ({ id: `apertura-${lane.currency}`, date: card.openingAsOf, label: "Deuda anterior al registro", amountMinor: lane.openingMinor, currency: lane.currency, out: true, opening: true })),
-      ...(card.openingInstallments ?? []).map((plan) => ({ id: `plan-${plan.id}`, date: card.openingAsOf, label: `${plan.label} · ${plan.count} cuotas, anterior al registro`, amountMinor: plan.amountMinor * plan.count, currency: plan.currency, out: true, opening: true }))
+      ...(card.openingInstallments ?? []).map((plan) => ({ id: `plan-${plan.id}`, date: card.openingAsOf, label: `${plan.label}, ${plan.count} cuotas, anterior al registro`, amountMinor: plan.amountMinor * plan.count, currency: plan.currency, out: true, opening: true }))
     ];
     const rows: Row[] = history.map((entry) => ({
       id: entry.id,
       date: entry.date,
-      label: `${entry.type === "refund" && !/^devoluci[oó]n/i.test(entry.label) ? "Devolución · " : ""}${entry.label}${entry.installments ? ` · en ${entry.installments} cuotas` : ""}`,
+      label: `${entry.type === "refund" && !/^devoluci[oó]n/i.test(entry.label) ? "Devolución: " : ""}${entry.label}${entry.installments ? `, en ${entry.installments} cuotas` : ""}`,
       amountMinor: entry.amountMinor,
       currency: entry.currency,
       out: entry.type === "purchase"
@@ -134,7 +134,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
     <DetailSheet open={open} title={card.name} onClose={onClose}
       action={onOpenDebts ? <button type="button" className="button-secondary" onClick={() => { onClose(); onOpenDebts(); }}>Ver en Deudas</button> : undefined}>
       <div className="statement">
-        <p className="statement-meta"><strong>Estado de cuenta</strong> al {dateLong(today)}<br />{[card.issuerName, `Cierra el ${card.closingDay}`, `Paga el ${card.dueDay}`].filter(Boolean).join(" · ")}</p>
+        <p className="statement-meta"><strong>Estado de cuenta</strong> al {dateLong(today)}<br />{[card.issuerName, `Cierre: día ${card.closingDay}`, `Pago: día ${card.dueDay}`].filter(Boolean).join(", ")}</p>
 
         {breakdowns.length === 0 && <p className="card-ledger-empty">Esta tarjeta no tiene deuda.</p>}
         {breakdowns.length > 0 && <div className="statement-figures"><CardDebt card={card} />{unchangedNote && <small className="statement-note">{unchangedNote}</small>}</div>}
@@ -144,7 +144,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
         <section className="statement-section" aria-label="Línea de crédito">
           <header className="statement-section-head"><h3>Línea de crédito</h3><span>{formatMoney(card.limitMinor, card.lineCurrency)}</span></header>
           {usedPercent == null
-            ? <p className="card-ledger-empty">Línea en otra moneda: falta el tipo de cambio para sumar tus deudas.</p>
+            ? <p className="card-ledger-empty">Línea en otra moneda. Registra el tipo de cambio para sumar tus deudas.</p>
             : <>
                 <div className="statement-line-track" role="img" aria-label={`${usedPercent}% de la línea usada`}>
                   <span style={{ width: `${Math.min(100, usedPercent)}%`, background: usedPercent >= 70 ? "var(--tone-bad-fill)" : card.color }} />
@@ -165,8 +165,8 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
         )}
 
         {byCategory.length > 0 && (
-          <section className="statement-section" aria-label="En qué se usó">
-            <header className="statement-section-head"><h3>En qué se usó</h3><span>Estado cerrado y abierto</span></header>
+          <section className="statement-section" aria-label="Movimientos">
+            <header className="statement-section-head"><h3>Movimientos</h3><span>Estado cerrado y abierto</span></header>
             <ul className="statement-categories">
               {byCategory.map((row) => (
                 <li key={row.id}>
@@ -198,8 +198,8 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
                         <time dateTime={line.date}>{line.date ? dayMonthMaybeYear(line.date, today) : ""}</time>
                         <span>
                           {line.label}
-                          {line.installment ? ` · cuota ${line.installment.index} de ${line.installment.count}` : ""}
-                          {key === "later" && line.billedOn ? ` · estado de ${monthLabelShort(line.billedOn.slice(0, 7))}` : ""}
+                          {line.installment ? `, cuota ${line.installment.index} de ${line.installment.count}` : ""}
+                          {key === "later" && line.billedOn ? `, estado de ${monthLabelShort(line.billedOn.slice(0, 7))}` : ""}
                         </span>
                         <strong className={line.amountMinor < 0 ? "ledger-in" : "ledger-out"}>{line.amountMinor < 0 ? "−" : ""}{formatMoney(Math.abs(line.amountMinor), line.currency)}</strong>
                       </div>
@@ -227,7 +227,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
                   <small>
                     {plan.paidCount} de {plan.count} cuotas facturadas · {formatMoney(plan.perInstallmentMinor, plan.currency)} cada una
                     {removedQuotasLabel(plan) ? ` · ${removedQuotasLabel(plan)}` : ""}
-                    {plan.nextPaidOn ? ` · la siguiente se paga el ${dayMonthMaybeYear(plan.nextPaidOn, today)}` : " · completa"}
+                    {plan.nextPaidOn ? `, la siguiente se paga el ${dayMonthMaybeYear(plan.nextPaidOn, today)}` : ", completa"}
                   </small>
                 </li>
               ))}

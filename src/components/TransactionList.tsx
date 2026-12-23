@@ -96,7 +96,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
   };
   if (!transactions.length) {
     return <Vacio className="empty-state" dibujo={emptyKind === "search" ? "buscar" : emptyKind === "fixed" ? "calendario" : "lista"}
-      title={emptyLabel ?? "Sin movimientos"} detail={emptyDetail ?? "Aquí van la fecha, la subcategoría y el medio de pago de cada uno."}
+      title={emptyLabel ?? "Sin movimientos"} detail={emptyDetail ?? "Los movimientos registrados aparecen aquí."}
       actionLabel={emptyActionLabel} onAction={emptyAction} />;
   }
   /* Por día, con su subtotal (Apple Card, Monarch; investigación de
@@ -228,7 +228,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     (transaction.installmentCount ?? 0) >= 2 && <span key="cuotas" className="pay-badge">{transaction.installmentCount} cuotas</span>,
                     transaction.extraordinary && <span key="extra" className="pay-badge extra">Extraordinario</span>,
                     transaction.refund && <span key="refund" className="pay-badge refund">Reembolso</span>,
-                    transaction.reimbursable && <span key="recv" className="pay-badge receivable">{transaction.owedBy ? `Por cobrar · ${transaction.owedBy}` : "Por cobrar"}</span>,
+                    transaction.reimbursable && <span key="recv" className="pay-badge receivable">{transaction.owedBy ? `Por cobrar a ${transaction.owedBy}` : "Por cobrar"}</span>,
                     ...(transaction.tags ?? []).map((tag) => <span key={`tag-${tag}`} className="pay-badge tag">#{tag}</span>),
                     attachedIds?.has(transaction.id) && <span key="voucher" className="pay-badge con-voucher"><IconReceipt aria-hidden="true" />Voucher</span>,
                     commentNew && <span key="cmt-new" className="pay-badge comment-new">Nuevo</span>
@@ -272,8 +272,8 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                    está tocando también el de la casa, y eso no puede ser una
                    sorpresa. */
                 detail={household
-                  ? "Se retira de tu libro y del de la casa a la vez: es un solo hecho."
-                  : "Se recalcularán balance, categorías y reportes."}
+                  ? "Se retira de tu perfil y de la casa."
+                  : "Se recalculan los saldos y las categorías."}
                 confirmLabel="Confirmar eliminación"
                 onCancel={() => cancelDelete(transaction.id)}
                 onConfirm={() => confirmDelete(transaction.id)}
@@ -292,10 +292,10 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
               {viewing.paymentLabel && <div><dt>{viewing.refund ? "Entró a" : "Salió de"}</dt><dd>{viewing.paymentLabel}</dd></div>}
               {viewing.transferTo && <div><dt>Destino</dt><dd>{viewing.transferTo}</dd></div>}
             </dl>
-            {viewing.type !== "transfer" && <p className="tx-detail-note">{viewing.refund ? "Es lo que la casa te devolvió: baja lo que pusiste para ella." : "Es tu registro de un gasto de la casa: se corrige desde el libro de la casa."}</p>}
+            {viewing.type !== "transfer" && <p className="tx-detail-note">{viewing.refund ? "Devolución de la casa. Se descuenta de tus aportes." : "Gasto de la casa. Se corrige desde el perfil de la casa."}</p>}
             {confirmingView
               ? <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${viewing.description}`} title={viewing.type === "transfer" ? "¿Eliminar este movimiento?" : viewing.refund ? "¿Retirar esta devolución de la casa?" : "¿Retirar este gasto de la casa?"}
-                  detail={viewing.type === "transfer" ? "Se recalculan los saldos y las deudas." : "Se retira de tu libro y del de la casa a la vez: es un solo hecho."} confirmLabel={viewing.type === "transfer" ? "Eliminar" : "Retirar"}
+                  detail={viewing.type === "transfer" ? "Se recalculan los saldos y las deudas." : "Se retira de tu perfil y de la casa."} confirmLabel={viewing.type === "transfer" ? "Eliminar" : "Retirar"}
                   onCancel={() => setConfirmingView(false)} onConfirm={() => { if (onDelete?.(viewing.id)) setViewingId(null); }} />
               : <button id={`delete-${viewing.id}`} type="button" className="button-secondary" onClick={() => setConfirmingView(true)}>{viewing.type === "transfer" ? "Eliminar" : viewing.refund ? "Retirar esta devolución" : "Retirar este gasto"}</button>}
           </div>

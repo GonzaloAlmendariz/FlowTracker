@@ -101,7 +101,7 @@ export function DayReturn({ ahora, antes, shared = false, accion, onAccion }: {
       </dl>}
       {(cambios.otros.length > 0 || shared) && (
         <p className="day-return-note">
-          {cambios.otros.length > 0 && `${hayMovimientos ? "Además de los movimientos" : "Los movimientos están igual. Cambia lo demás"}: ${enLista(cambios.otros)}.`}
+          {cambios.otros.length > 0 && `${hayMovimientos ? "Además de los movimientos" : "Sin cambios en los movimientos. Otros cambios"}: ${enLista(cambios.otros)}.`}
           {cambios.otros.length > 0 && shared && " "}
           {shared && "El cambio llega a quienes comparten la casa."}
         </p>

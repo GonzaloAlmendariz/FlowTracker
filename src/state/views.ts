@@ -429,7 +429,7 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       currentLabel: currencyLanes.map((lane) => lane.currentLabel).join(" · "),
       nextLabel: currencyLanes.map((lane) => lane.nextLabel).join(" · "),
       futureLabel: currencyLanes.map((lane) => lane.futureLabel).join(" · "),
-      availableLabel: availableMinor == null ? "Falta tipo de cambio" : formatMoney(availableMinor, lineCurrency),
+      availableLabel: availableMinor == null ? "Sin tipo de cambio" : formatMoney(availableMinor, lineCurrency),
       limitLabel: formatMoney(c.creditLimitMinor, lineCurrency),
       currencyLanes
     };
@@ -682,7 +682,7 @@ export const creditCostViews = (doc: ProfileDocument, today = todayISO()): Credi
         revolvingLabel: formatMoney(reading.revolvingMinor, currency),
         rateStated: reading.annualRatePercent != null,
         rateLabel: reading.annualRatePercent != null
-          ? `${reading.annualRatePercent}% anual (TEA) · ${reading.monthlyRatePercent!.toFixed(2)}% mensual`
+          ? `${reading.annualRatePercent}% anual (TEA), ${reading.monthlyRatePercent!.toFixed(2)}% mensual`
           : undefined,
         rateShortLabel: reading.annualRatePercent != null ? `${reading.annualRatePercent}% anual` : undefined,
         monthlyInterestLabel: reading.monthlyInterestMinor != null ? formatMoney(reading.monthlyInterestMinor, currency) : undefined,

@@ -38,7 +38,7 @@ function ValueForm({ currency, submitLabel, onSubmit, withIdentity, initial }: {
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     const minor = parseMoneyToMinor(value, cur);
-    if (withIdentity && !name.trim()) { setError("Ponle un nombre."); return; }
+    if (withIdentity && !name.trim()) { setError("Escribe un nombre."); return; }
     if (minor == null || minor < 0) { setError("Escribe un valor válido, mayor o igual que cero."); return; }
     const failure = onSubmit({ name, kind, currency: cur, valueMinor: minor, date });
     if (failure) setError(failure);
@@ -58,7 +58,7 @@ function ValueForm({ currency, submitLabel, onSubmit, withIdentity, initial }: {
         </>
       )}
       <div className="cuenta-par">
-        <label className="field"><span>{withIdentity ? "Valor" : "Valor nuevo"}</span>
+        <label className="field"><span>{withIdentity ? "Valor" : "Nuevo valor"}</span>
           <span className="input-affix"><b>{simboloDeMoneda(cur)}</b>
             <input inputMode="decimal" value={value} placeholder="0.00" onChange={(event) => { setValue(event.target.value); setError(undefined); }} aria-describedby={error ? `${id}-error` : undefined} />
           </span>
@@ -78,12 +78,12 @@ function AssetDetail({ asset, today, onNotify, onDone }: { asset: Asset; today: 
       <div className="cuenta-saldo">
         <span>Valor actual</span>
         <strong><Cifra texto={formatMoney(assetValue(asset, today), asset.currency)} /></strong>
-        <small>{KIND_LABEL[asset.kind]}{history[0] ? `, anotado el ${dayMonthLabel(history[0].date)}` : ""}</small>
+        <small>{KIND_LABEL[asset.kind]}{history[0] ? `, registrado el ${dayMonthLabel(history[0].date)}` : ""}</small>
       </div>
       <ValueForm currency={asset.currency} submitLabel="Guardar valor" withIdentity={false} initial={history[0]?.valueMinor}
         onSubmit={({ valueMinor, date }) => {
           if (!store.valueAsset(asset.id, valueMinor, date)) return store.getSnapshot().notice?.message ?? "No se pudo guardar.";
-          onNotify(`Valor de ${asset.name} anotado.`, true);
+          onNotify(`Valor de ${asset.name} actualizado.`, true);
           onDone();
           return undefined;
         }} />
@@ -93,7 +93,7 @@ function AssetDetail({ asset, today, onNotify, onDone }: { asset: Asset; today: 
         </dl>
       )}
       <div className="detail-actions">
-        <button type="button" className="button-secondary is-danger" onClick={() => { if (store.removeAsset(asset.id)) { onNotify(`${asset.name} ya no cuenta en tu patrimonio.`, true); onDone(); } }}><IconDelete size={15} /> Quitar</button>
+        <button type="button" className="button-secondary is-danger" onClick={() => { if (store.removeAsset(asset.id)) { onNotify(`${asset.name} se quitó de tu patrimonio neto.`, true); onDone(); } }}><IconDelete size={15} /> Quitar</button>
       </div>
     </section>
   );
@@ -120,8 +120,8 @@ export function AssetsPanel({ doc, onNotify }: { doc: ProfileDocument; onNotify:
         <div className="panel-body">
           <p className="household-empty">
             {assets.length
-              ? `Suman ${[...totals.entries()].map(([currency, minor]) => formatMoney(minor, currency)).join(" y ")} a tu patrimonio neto. Lo disponible para gastar no cambia.`
-              : "Fondos, acciones, inmuebles o vehículos. Suman a tu patrimonio neto. Lo disponible para gastar no cambia."}
+              ? `Suman ${[...totals.entries()].map(([currency, minor]) => formatMoney(minor, currency)).join(" y ")} a tu patrimonio neto. No cambian tu Disponible.`
+              : "Fondos, acciones, inmuebles o vehículos. Suman a tu patrimonio neto. No cambian tu Disponible."}
           </p>
           {assets.length > 0 && (
             <ul className="task-row-list asset-list">
@@ -133,7 +133,7 @@ export function AssetsPanel({ doc, onNotify }: { doc: ProfileDocument; onNotify:
                   <li key={asset.id} className="task-row-item">
                     <button type="button" className="task-row category-row" onClick={() => setOpenId(asset.id)} aria-haspopup="dialog">
                       <span className="task-row-glyph" aria-hidden="true"><IconBalance size={16} /></span>
-                      <span className="task-row-name">{asset.name}<small>{KIND_LABEL[asset.kind]}{last ? `, anotado el ${dayMonthLabel(last.date)}` : ""}</small></span>
+                      <span className="task-row-name">{asset.name}<small>{KIND_LABEL[asset.kind]}{last ? `, registrado el ${dayMonthLabel(last.date)}` : ""}</small></span>
                       <strong className="task-row-amount">{formatMoney(assetValue(asset, today), asset.currency)}</strong>
                       {change !== 0 && <span className="task-row-meta"><span>{change > 0 ? "+" : "−"}{formatMoney(Math.abs(change), asset.currency)} desde el {dayMonthLabel(previous!.date)}</span></span>}
                     </button>
@@ -149,7 +149,7 @@ export function AssetsPanel({ doc, onNotify }: { doc: ProfileDocument; onNotify:
           onSubmit={(input) => {
             if (!store.addAsset(input)) return store.getSnapshot().notice?.message ?? "No se pudo añadir.";
             setAdding(false);
-            onNotify(`${input.name.trim()} entra a tu patrimonio neto.`, true);
+            onNotify(`${input.name.trim()} se agregó a tu patrimonio neto.`, true);
             return undefined;
           }} />
       </DetailSheet>

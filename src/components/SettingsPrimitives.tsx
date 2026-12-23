@@ -219,16 +219,16 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
       {esTelefono ? (
         <>
           <header className="section-heading">
-            <div><span className="eyebrow">PERFILES LOCALES</span><h2>Espacios financieros</h2></div>
+            <div><h2>Perfiles</h2></div>
             <button type="button" aria-expanded={adding} onClick={() => handleCreateOpenChange(!adding)}><IconAdd aria-hidden="true" /> {adding ? "Cerrar" : "Nuevo perfil"}</button>
           </header>
           {adding && (
             <section className="profile-create-popover is-inline" role="group" aria-labelledby={`${createFormId}-title`}>
       <div className="profile-create-popover-head">
         <span className="profile-create-popover-mark" aria-hidden="true"><IconAdd /></span>
-        <div><span className="eyebrow">NUEVO PERFIL</span><h3 id={`${createFormId}-title`}>Crear perfil</h3></div>
+        <div><h3 id={`${createFormId}-title`}>Crear perfil</h3></div>
       </div>
-      <p>{kind === "shared" ? "Un espacio común para sus cuentas y movimientos." : "Un espacio financiero privado."}</p>
+      <p>{kind === "shared" ? "Cuentas y movimientos compartidos." : "Cuentas y movimientos privados."}</p>
       <form className="profile-create-form" onSubmit={create}>
         <label className={`field ${createError ? "is-error" : ""}`}>
           <span>Nombre del perfil</span>
@@ -258,7 +258,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
                 libro de la otra persona en TU aparato. Su libro vive en
                 el suyo: la casa nace contigo y gana integrantes cuando
                 alguien entra por invitación. */}
-            <small>Marca tu propio perfil. La otra persona entra después, con una invitación.</small>
+            <small>Selecciona tu perfil. La otra persona entra con una invitación.</small>
             <FieldError id={`${createFormId}-members-error`}>{membersError}</FieldError>
           </fieldset>
         )}
@@ -273,7 +273,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
       ) : (
       <Popover.Root open={adding} onOpenChange={handleCreateOpenChange}>
         <header className="section-heading">
-          <div><span className="eyebrow">PERFILES LOCALES</span><h2>Espacios financieros</h2></div>
+          <div><h2>Perfiles</h2></div>
           <Popover.Trigger asChild>
             <button type="button" aria-haspopup="dialog" aria-expanded={adding}><IconAdd aria-hidden="true" /> Nuevo perfil</button>
           </Popover.Trigger>
@@ -282,9 +282,9 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
           <Popover.Content className="profile-create-popover" role="dialog" aria-labelledby={`${createFormId}-title`} align="end" sideOffset={8} collisionPadding={12}>
             <div className="profile-create-popover-head">
               <span className="profile-create-popover-mark" aria-hidden="true"><IconAdd /></span>
-              <div><span className="eyebrow">NUEVO PERFIL</span><h3 id={`${createFormId}-title`}>Crear perfil</h3></div>
+              <div><h3 id={`${createFormId}-title`}>Crear perfil</h3></div>
             </div>
-            <p>{kind === "shared" ? "Un espacio común para sus cuentas y movimientos." : "Un espacio financiero privado."}</p>
+            <p>{kind === "shared" ? "Cuentas y movimientos compartidos." : "Cuentas y movimientos privados."}</p>
             <form className="profile-create-form" onSubmit={create}>
               <label className={`field ${createError ? "is-error" : ""}`}>
                 <span>Nombre del perfil</span>
@@ -314,7 +314,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
                       libro de la otra persona en TU aparato. Su libro vive en
                       el suyo: la casa nace contigo y gana integrantes cuando
                       alguien entra por invitación. */}
-                  <small>Marca tu propio perfil. La otra persona entra después, con una invitación.</small>
+                  <small>Selecciona tu perfil. La otra persona entra con una invitación.</small>
                   <FieldError id={`${createFormId}-members-error`}>{membersError}</FieldError>
                 </fieldset>
               )}
@@ -338,13 +338,13 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
               className="profile-row-avatar"
               type="button"
               onClick={() => setPhotoId(profile.id)}
-              aria-label={profile.avatar ? `Cambiar la foto de ${profile.name}` : `Poner una foto a ${profile.name}`}
+              aria-label={profile.avatar ? `Cambiar la foto de ${profile.name}` : `Agregar foto a ${profile.name}`}
             >
               {profile.avatar
                 ? <img src={profile.avatar} alt="" />
                 : <span aria-hidden="true">{profile.name.trim().charAt(0).toLocaleUpperCase("es-PE") || "P"}</span>}
             </button>
-            <div><strong>{profile.name}</strong><span>{profile.kind === "shared" ? `Compartido · ${(profile.linkedProfileIds ?? []).map((id) => profileNameById.get(id)).filter(Boolean).join(" y ") || "sin integrantes"}` : "Personal · local"}</span></div>
+            <div><strong>{profile.name}</strong><span>{profile.kind === "shared" ? `Compartido con ${(profile.linkedProfileIds ?? []).map((id) => profileNameById.get(id)).filter(Boolean).join(" y ") || "sin integrantes"}` : "Personal"}</span></div>
             {profile.id === activeProfileId
               ? <span className="profile-active">Activo</span>
               : <button className="button-secondary" type="button" onClick={() => {
@@ -385,7 +385,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
             {invitando === profile.id && (
               <div className="profile-invite">
                 <p className="card-ledger-hint">
-                  Quien abra este enlace y entre a su cuenta verá <strong>{profile.name}</strong> junto a sus
+                  Quien abra este enlace con su cuenta verá <strong>{profile.name}</strong> junto a sus
                   propios espacios. Sirve una sola vez y vence en tres días.
                 </p>
                 {/* El enlace se ENSEÑA además de copiarse: en Safari el
@@ -396,11 +396,11 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
                     <input readOnly value={enlace} aria-label={`Enlace de invitación a ${profile.name}`} onFocus={(event) => event.currentTarget.select()} />
                     <button type="button" className="button-primary" onClick={async () => {
                       try { await navigator.clipboard.writeText(enlace); setCopiado(true); }
-                      catch { setCopiado(false); setErrorInvitacion("No se pudo copiar. Selecciona el enlace y cópialo a mano."); }
+                      catch { setCopiado(false); setErrorInvitacion("No se pudo copiar. Selecciona el enlace y cópialo."); }
                     }}>{copiado ? "Copiado" : "Copiar enlace"}</button>
                   </>
                 )}
-                {!enlace && !errorInvitacion && <p className="card-ledger-hint">Creando el enlace…</p>}
+                {!enlace && !errorInvitacion && <p className="card-ledger-hint">Generando enlace</p>}
                 <FieldError id={`${renameFormId}-invite-error`}>{errorInvitacion}</FieldError>
               </div>
             )}
@@ -435,7 +435,7 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
       setImportError(null);
     } catch (error) {
       setPendingBackup(null);
-      setImportError(error instanceof Error ? error.message : "No pudimos leer el respaldo.");
+      setImportError(error instanceof Error ? error.message : "No se pudo leer el respaldo.");
     } finally {
       if (importInput.current) importInput.current.value = "";
     }
@@ -483,7 +483,7 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
           </div>
           {pendingBackup && (
             <div className="backup-confirm" role="group" aria-label="Confirmar restauración del respaldo">
-              <p><strong>Respaldo listo para restaurar</strong><span>{pendingBackup.movementCount === 1 ? "Trae 1 movimiento" : `Trae ${pendingBackup.movementCount} movimientos`} y reemplaza los datos actuales.</span></p>
+              <p><strong>Respaldo listo para restaurar</strong><span>{pendingBackup.movementCount === 1 ? "Incluye 1 movimiento" : `Incluye ${pendingBackup.movementCount} movimientos`} y reemplaza los datos actuales.</span></p>
               {pendingBackup.detail && <div className="backup-confirm-detail">{pendingBackup.detail}</div>}
               <button className="button-secondary" type="button" autoFocus onClick={cancelRestore}>Conservar datos actuales</button>
               <button className="button-primary expense" type="button" onClick={confirmRestore}>Restaurar datos</button>
@@ -491,7 +491,7 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
           )}
           {importError && (
             <div className="backup-error" role="alert">
-              <strong>No pudimos preparar el respaldo.</strong>
+              <strong>No se pudo preparar el respaldo.</strong>
               <span>{importError}</span>
               <button type="button" onClick={() => { setImportError(null); returnFocus(importTrigger.current); }}>Cerrar aviso</button>
             </div>
@@ -520,13 +520,13 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
       {connections}
       <aside className="settings-aside">
         <button id="reset-local-data" ref={resetTrigger} className="danger-row" type="button" onClick={() => setPendingReset(true)} aria-expanded={pendingReset}>
-          <IconDelete aria-hidden="true" /><span><strong>Restablecer datos locales</strong><small>Vuelve al conjunto inicial</small></span>
+          <IconDelete aria-hidden="true" /><span><strong>Restablecer datos locales</strong><small>Restaura los datos iniciales</small></span>
         </button>
         {pendingReset && (
           <InlineDeleteConfirmation
             ariaLabel="Confirmar restablecimiento local"
             title="¿Restablecer este perfil?"
-            detail={`Se sustituirán ${movementCount === 1 ? "su único movimiento" : `sus ${movementCount} movimientos`} y sus preferencias por el conjunto inicial. Exporta un respaldo antes si quieres poder volver. Esta acción no afecta otros perfiles.`}
+            detail={`Se sustituirán ${movementCount === 1 ? "su único movimiento" : `sus ${movementCount} movimientos`} y sus preferencias por los datos iniciales. No se puede deshacer sin un respaldo. Los demás perfiles no cambian.`}
             confirmLabel="Restablecer perfil"
             onCancel={cancelReset}
             onConfirm={confirmReset}

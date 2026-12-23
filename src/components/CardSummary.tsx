@@ -18,7 +18,7 @@ const swatch = (color: string) => ({ "--parte": color }) as CSSProperties;
 const partNote = (part: DebtPart): string => {
   const date = withDate(dateLabel, part.date);
   if (part.key === "vencido") return `desde el ${date}`;
-  if (part.amountMinor <= 0) return part.key === "luego" ? "sin cuotas pendientes" : part.key === "mes" ? "nada por pagar" : "nada todavía";
+  if (part.amountMinor <= 0) return part.key === "luego" ? "sin cuotas pendientes" : part.key === "mes" ? "sin pagos" : "sin deuda";
   return part.key === "luego" ? `después del ${date}` : `se paga el ${date}`;
 };
 

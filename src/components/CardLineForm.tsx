@@ -15,9 +15,9 @@ import { IssuerBadge, issuerMonogram } from "./TaskPrimitives";
 
 type Rule = "36" | "24" | "percent";
 const RULES: Array<{ key: Rule; label: string; hint: string }> = [
-  { key: "36", label: "La deuda entre 36", hint: "Más las cuotas del mes. La más común" },
-  { key: "24", label: "La deuda entre 24", hint: "Más las cuotas del mes. En algunas tarjetas de tienda" },
-  { key: "percent", label: "Un porcentaje", hint: "Sobre la deuda total" }
+  { key: "36", label: "Deuda dividida entre 36", hint: "Más las cuotas del mes. Es la más común" },
+  { key: "24", label: "Deuda dividida entre 24", hint: "Más las cuotas del mes. Se usa en algunas tarjetas de tienda" },
+  { key: "percent", label: "Porcentaje de la deuda", hint: "Sobre la deuda total" }
 ];
 const toNumber = (text: string) => text.trim() === "" ? undefined : Number(text.replace(",", "."));
 
@@ -119,8 +119,8 @@ export function CardLineForm({ doc, card, onSaved }: { doc: ProfileDocument; car
         <div className="credit-form-preview" aria-live="polite">
           {chosen.filter((lane) => !inRow || lane.payoff).map((lane) => (
             <div key={lane.currency}>
-              {!inRow && <p className="hoja-efecto-fila"><span>{lane.fromBank ? "Este mes, el que anotaste del banco" : `Mínimo en ${lane.currency === "USD" ? "dólares" : "soles"}`}</span><strong>{lane.minimum}</strong></p>}
-              {lane.payoff && <p className="hoja-efecto-fila"><span>Pagando solo el mínimo{chosen.length > 1 ? ` en ${lane.currency === "USD" ? "dólares" : "soles"}` : ""}</span><strong>{lane.payoff.amortizes ? payoffDurationLabel(lane.payoff.months) : "No baja"}</strong></p>}
+              {!inRow && <p className="hoja-efecto-fila"><span>{lane.fromBank ? "Según tu estado de cuenta de este mes" : `Mínimo en ${lane.currency === "USD" ? "dólares" : "soles"}`}</span><strong>{lane.minimum}</strong></p>}
+              {lane.payoff && <p className="hoja-efecto-fila"><span>Pagando solo el mínimo{chosen.length > 1 ? ` en ${lane.currency === "USD" ? "dólares" : "soles"}` : ""}</span><strong>{lane.payoff.amortizes ? payoffDurationLabel(lane.payoff.months) : "La deuda no disminuye"}</strong></p>}
             </div>
           ))}
         </div>

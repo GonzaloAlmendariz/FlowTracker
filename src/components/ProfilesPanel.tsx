@@ -86,7 +86,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
   const initial = (text: string) => text.trim().charAt(0).toLocaleUpperCase("es-PE") || "P";
   const detailOf = (profile: ProfileInstrumentItem) => profile.detachedAt != null ? "Casa de la que ya no formas parte"
     : profile.kind === "shared"
-    ? `Casa de ${(profile.linkedProfileIds ?? []).map((id) => nameOf.get(id)).filter(Boolean).join(" y ") || "nadie todavía"}`
+    ? `Casa de ${(profile.linkedProfileIds ?? []).map((id) => nameOf.get(id)).filter(Boolean).join(" y ") || "un solo integrante"}`
     : profile.id === ownerId ? "Tu perfil"
     : housemates.has(profile.id) ? "Integrante de la casa"
     : "Personal";
@@ -144,7 +144,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
     const slotName = slot !== OTRA ? nameOf.get(slot) : undefined;
     const name = (slotName ?? guestName).trim();
     const signer = needsMyName ? myName.trim() : ownerName;
-    if (needsMyName && !signer) { setLinkError("Escribe tu nombre: así sabrá quién la invita."); return; }
+    if (needsMyName && !signer) { setLinkError("Escribe tu nombre. Aparece en la invitación."); return; }
     // Para WhatsApp el correo es opcional, pero si se escribió tiene que servir.
     if ((withEmail || email) && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setLinkError("Escribe un correo válido, por ejemplo nombre@gmail.com."); return; }
     setSending(true); setLinkError(undefined);
@@ -190,9 +190,9 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
       <DetailSheet open={Boolean(open) && screen?.step === "detalle"} title={open?.name ?? ""} onClose={() => setScreen(null)}>
         {open && (
           <section className="cost-detail profile-sheet">
-            <button type="button" className="profile-sheet-avatar" onClick={() => setPhotoId(open.id)} aria-label={open.avatar ? `Cambiar la foto de ${open.name}` : `Poner una foto a ${open.name}`}>
+            <button type="button" className="profile-sheet-avatar" onClick={() => setPhotoId(open.id)} aria-label={open.avatar ? `Cambiar la foto de ${open.name}` : `Agregar foto a ${open.name}`}>
               <span className="profile-faces is-grande">{caras(open)}</span>
-              <small>{open.avatar ? "Cambiar foto" : "Poner foto"}</small>
+              <small>{open.avatar ? "Cambiar foto" : "Agregar foto"}</small>
             </button>
             <p className="detail-note profile-sheet-kind">{open.kind === "shared" && open.detachedAt == null ? "Casa compartida" : detailOf(open)}</p>
             {open.kind === "shared" && open.detachedAt == null && (open.linkedProfileIds ?? []).length > 0 && (
@@ -201,7 +201,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
                   <li key={id}>
                     {cara(id, nameOf.get(id) ?? "Integrante", fotoDe(id))}
                     <strong>{nameOf.get(id) ?? "Integrante"}</strong>
-                    <span>{id === ownerId ? "Tú" : salio(open, id) ? "Sin acceso con su cuenta" : personOf.get(id)?.remote ? "Entró con su cuenta" : "Aún no entra con su cuenta"}</span>
+                    <span>{id === ownerId ? "Tú" : salio(open, id) ? "Sin acceso" : personOf.get(id)?.remote ? "Con acceso" : "Acceso pendiente"}</span>
                   </li>
                 ))}
               </ul>
@@ -222,14 +222,14 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
             )}
             {open.detachedAt != null && (
               forgetting && onForgetHouse
-                ? <InlineDeleteConfirmation ariaLabel={`Confirmar que quitas ${open.name} de este aparato`} title={`¿Quitar ${open.name} de este aparato?`} detail="Dejas de ver aquí lo que se anotó. La casa sigue igual para la otra persona." confirmLabel="Quitar la casa" onCancel={() => setForgetting(false)} onConfirm={() => { if (onForgetHouse(open.id)) { setForgetting(false); setScreen(null); } }} />
-                : <p className="detail-note">Puedes mirar lo que se anotó hasta que saliste, pero no cambiarlo. Para volver, pide que te inviten otra vez. Si prefieres "Seguir por mi cuenta", se crea una casa tuya con todo esto y puedes invitar a quien quieras.</p>
+                ? <InlineDeleteConfirmation ariaLabel={`Confirmar que quitas ${open.name} de este aparato`} title={`¿Quitar ${open.name} de este aparato?`} detail="Se quita solo de este aparato. La otra persona conserva la casa." confirmLabel="Quitar la casa" onCancel={() => setForgetting(false)} onConfirm={() => { if (onForgetHouse(open.id)) { setForgetting(false); setScreen(null); } }} />
+                : <p className="detail-note">Solo lectura hasta la fecha en que saliste. Para volver necesitas otra invitación. "Seguir por mi cuenta" crea una casa tuya con estos datos.</p>
             )}
             {housemates.has(open.id) && (
-              <p className="detail-note">Es de otra persona de tu casa: la casa lo nombra para decir quién pagó o aportó, pero su libro no se abre desde tu aparato. Si en realidad eres tú, toca "Este es mi perfil".</p>
+              <p className="detail-note">Perfil de otro integrante de la casa. Sus datos personales no se abren desde este aparato. Si te corresponde, usa "Este es mi perfil".</p>
             )}
             {open.kind === "shared" && open.detachedAt == null && !onInvite && (
-              <p className="detail-note">Para invitar a alguien a la casa hace falta entrar con tu cuenta (Ajustes › Cuenta).</p>
+              <p className="detail-note">Para invitar, inicia sesión en Ajustes › Cuenta.</p>
             )}
           </section>
         )}
@@ -256,10 +256,10 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
       <DetailSheet open={Boolean(open) && screen?.step === "invitar"} title={open ? `Invitar a ${open.name}` : ""} onClose={() => setScreen(open ? { id: open.id, step: "detalle" } : null)}>
         {open && !sent && (
           <form className="panel-form invite-form" onSubmit={(event) => { event.preventDefault(); void sendInvite(open, true); }}>
-            <p className="detail-note">Le llegará un correo con un botón para unirse a <strong>{open.name}</strong>. Si todavía no tiene cuenta, la crea en ese mismo paso con ese correo.</p>
+            <p className="detail-note">Recibirá un correo para unirse a <strong>{open.name}</strong>. Si no tiene cuenta, la crea en ese paso.</p>
             {slotsOf(open).length > 0 && (
               <div className="field">
-                <span id={`${formId}-slot`}>¿A quién invitas?</span>
+                <span id={`${formId}-slot`}>Invitado</span>
                 <div className="scope-chips" role="radiogroup" aria-labelledby={`${formId}-slot`}>
                   {[...slotsOf(open), { id: OTRA, name: "Otra persona" }].map((option) => (
                     <button key={option.id} type="button" role="radio" aria-checked={slot === option.id} className={`scope-chip ${slot === option.id ? "is-on" : ""}`.trim()} onClick={() => setSlot(option.id)}>{option.name}</button>
@@ -277,34 +277,34 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
               <label className="field">
                 <span>Tu nombre</span>
                 <input value={myName} onChange={(event) => { setMyName(event.target.value); setLinkError(undefined); }} placeholder="Ej. Gonzalo" autoComplete="given-name" aria-describedby={`${formId}-myname-note`} />
-                <small id={`${formId}-myname-note`} className="field-hint">Leerá "{myName.trim() || "Tu nombre"} te invitó a {open.name}". Tu perfil personal pasará a llamarse así.</small>
+                <small id={`${formId}-myname-note`} className="field-hint">Aparece en la invitación y será el nombre de tu perfil personal.</small>
               </label>
             )}
             <label className={`field ${linkError ? "is-error" : ""}`}>
               <span>Correo{slot !== OTRA && nameOf.get(slot) ? ` de ${nameOf.get(slot)}` : ""}</span>
               <input type="email" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="off" value={guestEmail}
                 onChange={(event) => { setGuestEmail(event.target.value); setLinkError(undefined); }} placeholder="nombre@correo.com" aria-invalid={Boolean(linkError)} />
-              <small className="field-hint">Con su correo, la invitación también le aparece dentro de la app, aunque se la mandes por WhatsApp.</small>
+              <small className="field-hint">Con el correo, la invitación también aparece dentro de la app.</small>
               <FieldError id={`${formId}-invite-error`}>{linkError}</FieldError>
             </label>
-            <button type="submit" className="button-primary" disabled={sending}>{sending ? "Enviando…" : "Enviar invitación"}</button>
+            <button type="submit" className="button-primary" disabled={sending}>{sending ? "Enviando" : "Enviar invitación"}</button>
             <button type="button" className="button-secondary invite-linkonly" disabled={sending} onClick={() => void sendInvite(open, false)}>Crear un enlace para WhatsApp</button>
           </form>
         )}
         {open && sent && (
           <section className="cost-detail invite-done">
             {sent.emailedTo
-              ? <p className="invite-status is-ok" role="status"><strong>Invitación enviada a {sent.emailedTo}.</strong> Si no la ve en unos minutos, que revise Promociones o Spam.</p>
+              ? <p className="invite-status is-ok" role="status"><strong>Invitación enviada a {sent.emailedTo}.</strong> Puede llegar a Promociones o Spam.</p>
               : sent.emailError
-                ? <p className="invite-status is-warn" role="alert"><strong>No se pudo enviar el correo.</strong> Mándale este enlace por WhatsApp u otro medio: funciona igual. <small>{sent.emailError}</small></p>
-                : <p className="invite-status" role="status"><strong>Enlace listo.</strong> Mándaselo por WhatsApp u otro medio.</p>}
+                ? <p className="invite-status is-warn" role="alert"><strong>No se pudo enviar el correo.</strong> Envía este enlace por WhatsApp u otro medio. <small>{sent.emailError}</small></p>
+                : <p className="invite-status" role="status"><strong>Enlace creado.</strong> Envíalo por WhatsApp u otro medio.</p>}
             {/* El enlace se ENSEÑA además de copiarse: en Safari el portapapeles
                 falla sin gesto directo. */}
             <label className="field"><span>Enlace de invitación</span><input readOnly value={sent.link} onFocus={(event) => event.currentTarget.select()} aria-label={`Enlace de invitación a ${open.name}`} /></label>
             <div className="detail-actions">
               <button type="button" className={sent.emailedTo ? "button-secondary" : "button-primary"} onClick={async () => {
                 try { await navigator.clipboard.writeText(sent.link); setCopied(true); }
-                catch { setLinkError("No se pudo copiar. Selecciona el enlace y cópialo a mano."); }
+                catch { setLinkError("No se pudo copiar. Selecciona el enlace y cópialo."); }
               }}>{copied ? "Copiado" : "Copiar enlace"}</button>
               {typeof navigator.share === "function" ? (
                 <button type="button" className="button-secondary" onClick={() => navigator.share({ title: `Únete a ${open.name}`, text: `Te invito a ${open.name} en FlowTracker`, url: sent.link }).catch(() => undefined)}>Compartir</button>
@@ -315,7 +315,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
                 <a className="button-secondary" href={`https://wa.me/?text=${encodeURIComponent(`Te invito a ${open.name} en FlowTracker: ${sent.link}`)}`} target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
               )}
             </div>
-            <p className="detail-note">Vence el {fechaCorta(sent.expiresAt)} y sirve una sola vez.{sent.forEmail ? ` Sólo puede aceptarla quien entre con ${sent.forEmail}, y también la verá dentro de la app.` : ""}</p>
+            <p className="detail-note">Vence el {fechaCorta(sent.expiresAt)} y sirve una sola vez.{sent.forEmail ? ` Solo se acepta con la cuenta ${sent.forEmail}. También aparece dentro de la app.` : ""}</p>
             <FieldError id={`${formId}-copy-error`}>{linkError}</FieldError>
             <button type="button" className="button-secondary" onClick={() => openInvite(open)}>Invitar a otra persona</button>
           </section>
@@ -330,7 +330,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
             <FieldError id={`${formId}-create-error`}>{error}</FieldError>
           </label>
           <div className="profile-kinds" role="radiogroup" aria-label="Tipo de perfil">
-            {([["personal", "Personal", "Un libro privado, sólo tuyo.", IconWallet], ["shared", "Compartido", "La otra persona entra con una invitación.", IconHousingCategory]] as const).map(([value, label, detail, Icon]) => (
+            {([["personal", "Personal", "Solo tú tienes acceso.", IconWallet], ["shared", "Compartido", "Los demás entran con una invitación.", IconHousingCategory]] as const).map(([value, label, detail, Icon]) => (
               <button key={value} type="button" role="radio" aria-checked={kind === value} className="profile-kind" onClick={() => setKind(value)}>
                 <Icon aria-hidden="true" /><strong>{label}</strong><small>{detail}</small>
               </button>

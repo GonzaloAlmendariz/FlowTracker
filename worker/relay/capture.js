@@ -92,8 +92,8 @@ const fechaValida = (valor) => {
 const fechaCercana = (iso, ahora) => {
   if (!iso) return iso;
   const ms = Date.parse(`${iso}T00:00:00Z`);
-  if (ms > ahora + 86_400_000) throw fallo(400, "future-date", "Esa fecha está en el futuro. Revisa la fecha que manda el atajo.");
-  if (ms < ahora - 366 * 86_400_000) throw fallo(400, "old-date", "Esa fecha es de hace más de un año. Revisa la fecha que manda el atajo.");
+  if (ms > ahora + 86_400_000) throw fallo(400, "future-date", "La fecha es posterior a hoy. Revisa la fecha que envía el atajo.");
+  if (ms < ahora - 366 * 86_400_000) throw fallo(400, "old-date", "La fecha tiene más de un año. Revisa la fecha que envía el atajo.");
   return iso;
 };
 
@@ -111,7 +111,7 @@ const textoDeConstancia = (valor) => {
 const operacionValida = (valor) => {
   const limpio = texto(valor, "operacion")?.replace(/\s+/g, "").toUpperCase();
   if (limpio === undefined) return undefined;
-  if (!/^[A-Z0-9-]{4,40}$/.test(limpio)) throw fallo(400, "invalid-operation", "El número de operación sólo lleva letras, números y guiones.");
+  if (!/^[A-Z0-9-]{4,40}$/.test(limpio)) throw fallo(400, "invalid-operation", "El número de operación solo lleva letras, números y guiones.");
   return limpio;
 };
 
@@ -119,10 +119,10 @@ const operacionValida = (valor) => {
  *  símbolo la decía. Devuelve el texto (no un número): la conversión exacta a
  *  céntimos es de la app. */
 export function leerMonto(valor) {
-  const devolucion = () => fallo(400, "refund-not-expense", "Eso parece una devolución, no un gasto: no se anotó.");
+  const devolucion = () => fallo(400, "refund-not-expense", "La constancia parece una devolución. No se registró como gasto.");
   if (typeof valor === "number") {
     if (valor < 0) throw devolucion();
-    if (!Number.isFinite(valor) || valor < 0.01 || valor > 100_000_000) throw fallo(400, "invalid-amount", "No entendí el monto: debe ser mayor que cero.");
+    if (!Number.isFinite(valor) || valor < 0.01 || valor > 100_000_000) throw fallo(400, "invalid-amount", "El monto debe ser mayor que cero.");
     /* toFixed y no String: 1e-7 o 0.1 + 0.2 no son montos que la app lea. */
     return { monto: valor.toFixed(2), moneda: null };
   }
@@ -137,7 +137,7 @@ export function leerMonto(valor) {
   const fin = SIMBOLO_FINAL.exec(resto);
   if (fin) { moneda = moneda ?? monedaDe(fin[1]); resto = resto.slice(0, fin.index); }
   resto = resto.trim();
-  if (!/^[\d.,\s']+$/.test(resto) || !/[1-9]/.test(resto)) throw fallo(400, "invalid-amount", "No entendí el monto: debe ser un número mayor que cero.");
+  if (!/^[\d.,\s']+$/.test(resto) || !/[1-9]/.test(resto)) throw fallo(400, "invalid-amount", "El monto debe ser un número mayor que cero.");
   /* La misma forma que acepta la app al anotarlo (parseMoneyToMinor): miles
      agrupados de a tres, a lo más dos decimales y un solo separador decimal.
      Sin esto, «1.2.3» o «0.001» decían «Listo» y la fila nunca se anotaba. */
@@ -148,9 +148,9 @@ export function leerMonto(valor) {
     [/^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d{1,2})?$/, (t) => t.replace(/\./g, "").replace(",", ".")]
   ];
   const forma = formas.find(([patron]) => patron.test(compacto));
-  if (!forma) throw fallo(400, "invalid-amount", "No entendí el monto: escríbelo como 12.50 o 1,234.90.");
+  if (!forma) throw fallo(400, "invalid-amount", "Monto no válido. Escríbelo como 12.50 o 1,234.90.");
   const valorNumerico = Number(forma[1](compacto));
-  if (!(valorNumerico >= 0.01)) throw fallo(400, "invalid-amount", "No entendí el monto: debe ser mayor que cero.");
+  if (!(valorNumerico >= 0.01)) throw fallo(400, "invalid-amount", "El monto debe ser mayor que cero.");
   if (valorNumerico > 100_000_000) throw fallo(400, "invalid-amount", "Ese monto es demasiado grande.");
   return { monto: resto, moneda };
 }
@@ -317,7 +317,7 @@ export function normalizarCaptura(body, ahora = Date.now()) {
      mandó explícito sale de ahí; lo explícito siempre gana. */
   const crudo = textoDeConstancia(body.texto);
   const leido = crudo ? leerConstancia(crudo, ahora) : {};
-  if (crudo && body.monto == null && !leido.monto) throw fallo(400, "amount-not-found", 'No pude leer el monto en la captura. Prueba con otra captura más nítida, o usa "Gasto rápido".');
+  if (crudo && body.monto == null && !leido.monto) throw fallo(400, "amount-not-found", 'No se pudo leer el monto en la captura. Prueba con una más nítida o usa "Gasto rápido".');
   body = { ...leido, ...Object.fromEntries(Object.entries(body).filter(([k, v]) => k !== "texto" && v != null && v !== "")) };
   const { monto, moneda: delSimbolo } = leerMonto(body.monto);
   const explicita = body.moneda == null || body.moneda === "" ? null : monedaDe(body.moneda);
@@ -385,7 +385,7 @@ async function recibir(request, env, store, enRuta, tipo) {
   const ahora = Date.now();
   /* Se cuenta antes de leer el cuerpo: también los envíos mal armados. */
   if (await store.countCaptureAttempt(accountId, ahora, CAPTURE_BURST.windowMs) > CAPTURE_BURST.max) {
-    throw fallo(429, "too-many-captures", "Llegaron demasiados gastos seguidos. Espera unos minutos y vuelve a intentarlo.");
+    throw fallo(429, "too-many-captures", "Se enviaron demasiados gastos seguidos. Espera unos minutos y vuelve a intentarlo.");
   }
   const captura = { ...normalizarCaptura(await readJson(request), ahora), ...(tipo ? { tipo } : {}) };
   const payload = JSON.stringify(captura);
@@ -399,7 +399,7 @@ async function recibir(request, env, store, enRuta, tipo) {
   const previo = (captura.operacion ? await store.captureIdByOperation(accountId, captura.operacion) : null)
     ?? (captura.tarjeta ? await store.recentCaptureId(accountId, payload, ahora - CAPTURE_REPEAT_WINDOW_MS) : null);
   if (previo) {
-    return jsonResponse(request, env, { ok: true, id: previo, repetido: true, mensaje: `Ya lo tenías en FlowTracker: ${describir(captura)}.` });
+    return jsonResponse(request, env, { ok: true, id: previo, repetido: true, mensaje: `Ya estaba en FlowTracker: ${describir(captura)}.` });
   }
   const id = nuevoId();
   const guardado = await store.addCaptureItem(accountId, { id, payload, receivedAt: ahora, operacion: captura.operacion }, CAPTURE_MAX_PENDING);
@@ -407,14 +407,14 @@ async function recibir(request, env, store, enRuta, tipo) {
     /* No entró: o la misma constancia llegó a la vez por otro lado (ya está
        pendiente), o el buzón está lleno. */
     const mismo = captura.operacion ? await store.captureIdByOperation(accountId, captura.operacion) : null;
-    if (mismo) return jsonResponse(request, env, { ok: true, id: mismo, repetido: true, mensaje: `Ya lo tenías en FlowTracker: ${describir(captura)}.` });
-    throw fallo(429, "inbox-full", "Tienes muchos gastos sin revisar. Abre FlowTracker y revísalos en Movimientos, Por anotar.");
+    if (mismo) return jsonResponse(request, env, { ok: true, id: mismo, repetido: true, mensaje: `Ya estaba en FlowTracker: ${describir(captura)}.` });
+    throw fallo(429, "inbox-full", "Hay demasiados gastos sin revisar. Revísalos en FlowTracker, en Movimientos › Por anotar.");
   }
   await store.touchCaptureKey(accountId, ahora);
   /* Lo que llega no es un gasto hasta que la persona lo confirma: el aviso lo
      pide, y con el total encendido dice cuánto va confirmado, sin esto. */
   const total = summary && !tipo ? lineaDelTotal(summary, ahora) : null;
-  return jsonResponse(request, env, { ok: true, id, mensaje: `Listo: ${describir(captura)}. Confírmalo en FlowTracker.${total ? ` ${total}` : ""}` }, 201);
+  return jsonResponse(request, env, { ok: true, id, mensaje: `${describir(captura)}. Confírmalo en FlowTracker.${total ? ` ${total}` : ""}` }, 201);
 }
 
 /* ---- El total del mes (ADR-0012, punto 13) --------------------------------
@@ -585,7 +585,7 @@ export async function handleCaptureAccountRoute(request, env, store, parts, sesi
   if (m === "POST" && parts[1] === "capture-key" && parts[2] === "summary" && parts.length === 3) {
     const sesion = await sesionDe(request, store);
     const resumen = leerResumen((await readJson(request)).resumen);
-    if (!resumen) throw fallo(400, "invalid-summary", "El resumen del mes no se entiende.");
+    if (!resumen) throw fallo(400, "invalid-summary", "El resumen del mes no es válido.");
     await store.updateCaptureSummary(sesion.accountId, resumen);
     return emptyResponse(request, env);
   }
@@ -621,7 +621,7 @@ export async function handleCaptureRoute(request, env, store, parts) {
   } catch (error) {
     const status = Number(error?.status) || 500;
     if (status >= 500) throw error;
-    const mensaje = String(error?.message ?? "No se pudo mandar el gasto.");
+    const mensaje = String(error?.message ?? "No se pudo enviar el gasto.");
     return jsonResponse(request, env, { error: { code: error?.code ?? "request-failed", message: mensaje }, mensaje }, status);
   }
 }
@@ -634,5 +634,5 @@ async function rutaDelAtajo(request, env, store, parts) {
   if (request.method === "POST" && resto.length === 2 && TIPOS_EN_RUTA.has(resto[1])) return await recibir(request, env, store, enRuta, resto[1]);
   if (request.method === "GET" && resto.length === 2 && resto[1] === "categories") return await categoriasDelAtajo(request, env, store, enRuta);
   if (request.method === "GET" && resto.length === 2 && resto[1] === "total") return await cuantoLlevo(request, env, store, enRuta);
-  throw fallo(404, "route-not-found", "Este atajo no está bien armado. Vuelve a agregarlo desde FlowTracker › Ajustes › Anotar desde el iPhone.");
+  throw fallo(404, "route-not-found", "El atajo está mal configurado. Vuelve a agregarlo desde FlowTracker › Ajustes › Anotar desde el iPhone.");
 }

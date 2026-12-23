@@ -6,11 +6,11 @@
 import type { SyncRunResult } from "../collaboration/syncEngine";
 
 const MOTIVOS: Record<string, string> = {
-  "payload-too-large": "El libro es demasiado grande para enviarlo de una vez.",
-  "sequence-gap": "La cadena de cambios de este aparato quedó incompleta.",
-  "device-sequence-fork": "Este aparato envió dos cambios con el mismo número (¿dos pestañas a la vez?).",
-  "broken-device-chain": "La cadena de cambios de este aparato no coincide con la del servidor.",
-  "stale-key": "Este aparato usa una clave del espacio que ya cambió.",
+  "payload-too-large": "El perfil es demasiado grande para enviarlo.",
+  "sequence-gap": "Los cambios de este aparato están incompletos.",
+  "device-sequence-fork": "Este aparato envió dos veces el mismo cambio. Ocurre con dos pestañas abiertas.",
+  "broken-device-chain": "Los cambios de este aparato no coinciden con los del servidor.",
+  "stale-key": "Este aparato usa una clave anterior.",
   "content-hash-mismatch": "Un cambio llegó dañado al servidor."
 };
 
@@ -18,7 +18,7 @@ export function motivoDeRechazo(result: Pick<SyncRunResult, "pushRejected">): st
   if (!result.pushRejected.length) return null;
   const codigos = [...new Set(result.pushRejected.map((r) => r.code))];
   const frases = codigos.map((codigo) => MOTIVOS[codigo] ?? `El servidor rechazó un cambio (${codigo}).`);
-  return `No se pudo subir lo de este aparato: ${frases.join(" ")} Lo registrado sigue aquí.`;
+  return `No se pudieron enviar los cambios de este aparato: ${frases.join(" ")} Los registros se conservan aquí.`;
 }
 
 /** El «al día» dice la verdad: si quedaron cambios de otro aparato esperando
@@ -26,5 +26,5 @@ export function motivoDeRechazo(result: Pick<SyncRunResult, "pushRejected">): st
 export function mensajeAlDia(base: string, enEspera: number): string {
   if (!enEspera) return base;
   const cuantos = enEspera === 1 ? "1 cambio de otro aparato espera" : `${enEspera} cambios de otro aparato esperan`;
-  return `${base} ${cuantos} para entrar (¿su reloj está adelantado?); se reintenta solo.`;
+  return `${base} ${cuantos} para aplicarse. Se reintenta de forma automática.`;
 }

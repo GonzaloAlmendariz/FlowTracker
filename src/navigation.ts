@@ -297,20 +297,20 @@ const LEGACY_REDIRECTS: Record<string, string> = {
 export const SHARED_ROUTE_TITLES: Partial<Record<RouteId, { eyebrow: string; title: string; subtitle: string }>> = {
   cuentas: { eyebrow: "CUENTA COMÚN", title: "Cuenta común", subtitle: "" },
   movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos", subtitle: "Gastos y aportes de la casa en un solo registro." },
-  plan: { eyebrow: "PRESUPUESTO", title: "Presupuesto", subtitle: "Las partidas del ciclo y cómo se reparten." },
-  hogar: { eyebrow: "CICLO", title: "Ciclo", subtitle: "Lo que queda de cada partida, el abono de cada uno y lo que viene." },
+  plan: { eyebrow: "PRESUPUESTO", title: "Presupuesto", subtitle: "Partidas del ciclo y su reparto." },
+  hogar: { eyebrow: "CICLO", title: "Ciclo", subtitle: "Saldo de las partidas, aportes y próximos pagos." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "Gastos, saldos y presupuesto por ciclo." },
   categorias: { eyebrow: "CATEGORÍAS", title: "Categorías", subtitle: "" },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "" }
 };
 
 export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
-  overview: { eyebrow: "INICIO", title: "Tu ciclo mensual", subtitle: "Cuánto va por categoría, qué toca pagar y cuánto debes." },
+  overview: { eyebrow: "INICIO", title: "Tu ciclo mensual", subtitle: "Gasto por categoría, próximos pagos y deuda." },
   movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos", subtitle: "Ingresos, gastos y transferencias en un solo registro." },
   plan: { eyebrow: "PLAN", title: "Plan", subtitle: "Presupuesto, categorías, gastos fijos y ahorro." },
-  tarjetas: { eyebrow: "DEUDAS", title: "Deudas", subtitle: "Tarjetas, cuotas y préstamos, sin duplicar el gasto." },
-  cuentas: { eyebrow: "CUENTAS", title: "Cuentas y medios", subtitle: "Saldos de tus cuentas y cómo pagas." }, // un perfil compartido lo reencuadra en la propia vista
-  hogar: { eyebrow: "CASA", title: "La casa", subtitle: "Qué costó la casa, quién la puso y si está cubierta." },
+  tarjetas: { eyebrow: "DEUDAS", title: "Deudas", subtitle: "Tarjetas, cuotas y préstamos." },
+  cuentas: { eyebrow: "CUENTAS", title: "Cuentas y medios", subtitle: "Saldos de tus cuentas y medios de pago." }, // un perfil compartido lo reencuadra en la propia vista
+  hogar: { eyebrow: "CASA", title: "La casa", subtitle: "Gastos y aportes de la casa." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "Tendencias, composición y proyección." },
   categorias: { eyebrow: "CATEGORÍAS", title: "Categorías", subtitle: "Subcategorías y límites." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "" }

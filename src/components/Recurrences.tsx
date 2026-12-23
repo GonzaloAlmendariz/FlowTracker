@@ -64,14 +64,14 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
     .filter((due) => !onlyDue || due.overdue || due.daysAway <= 0);
   return (
     <UpcomingDues
-      ariaLabel={type === "income" ? "Tus cobros" : "Tus pagos"}
+      ariaLabel={type === "income" ? "Cobros" : "Pagos"}
       title={title}
       active={active}
       onOpen={onOpen}
-      postLabel={type === "income" ? "Llegó" : "Registrar"}
+      postLabel="Registrar"
       footnote={onlyDue || type === "income" ? "" : remindersEnabled()
-        ? "Además del aviso al abrir la app, este aparato te avisa con la app cerrada."
-        : "Esto aparece cuando abres FlowTracker. Para que te avise con la app cerrada, enciende los avisos en Ajustes › Avisos."}
+        ? "Los avisos con la app cerrada están activos en este aparato."
+        : "Los avisos con la app cerrada se activan en Ajustes › Avisos."}
       onPost={(ruleId, amount, partial) => {
         const due = dues.find((candidate) => candidate.ruleId === ruleId);
         if (!due) return "Ese vencimiento ya no está en la lista.";
@@ -124,7 +124,7 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
           whenLabel: `${due.paidMinor ? `Ya pagaste ${formatMoney(due.paidMinor, currency)}, el resto ` : ""}` + (due.overdue
             ? due.missedCount > 1 && !due.paidMinor
               ? `${due.missedCount} fechas atrasadas, desde el ${dayMonth(due.dueOn)}`
-              : `${type === "income" ? "debía llegar" : "venció"} el ${dayMonth(due.dueOn)}${due.missedCount > 1 ? `, ${due.missedCount} fechas` : ""}`
+              : `${type === "income" ? "previsto" : "venció"} el ${dayMonth(due.dueOn)}${due.missedCount > 1 ? `, ${due.missedCount} fechas` : ""}`
             : type === "income"
             ? due.daysAway === 0 ? "llega hoy" : due.daysAway === 1 ? "llega mañana" : `llega en ${due.daysAway} días, el ${dayMonth(due.dueOn)}`
             : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días, el ${dayMonth(due.dueOn)}`),
@@ -175,7 +175,7 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
           <KpiTile
             label={type === "income" ? "Ingresos fijos al mes" : "Gastos fijos al mes"}
             value={factOr(active.length > 0, formatMoney(monthlyTotal, summaryCurrency))}
-            detail={!active.length ? "Todavía no hay nada que sumar"
+            detail={!active.length ? "Sin montos por sumar"
               /* Las casillas «registrados» y «en la proyección» decían un número
                  suelto (Gonzalo, 2026-12-12: separaciones poco naturales). Lo que
                  importa de ellas —si alguno queda fuera del pronóstico— va aquí. */
@@ -183,7 +183,7 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
                 ? outside > 0
                   ? `Equivalente al mes. ${outside} sin fecha o cuenta, fuera del pronóstico`
                   : "Equivalente al mes"
-              : `Equivalente al mes de ${resumen.countedRules} de ${resumen.totalRules}; sólo los de ${summaryCurrency}`}
+              : `Equivalente al mes de ${resumen.countedRules} de ${resumen.totalRules}, solo en ${summaryCurrency}`}
           />
         </div>}
         <div className="panel-body">
@@ -218,14 +218,14 @@ const dayInWords = (iso: string, today: string) => dayMonthMaybeYear(iso, today)
  *  esa fecha está confirmada: se dice, y lo que sigue es la siguiente. */
 const ruleStateText = (rule: RecurringRule, state: RuleState, today: string, money: (minor: number) => string): string => {
   const day = (iso: string) => dayInWords(iso, today);
-  if (state.kind === "sin-dia") return rule.fixedPayment ? "Falta su día de pago" : "Sin día fijo";
+  if (state.kind === "sin-dia") return rule.fixedPayment ? "Sin día de pago" : "Sin día fijo";
   if (!state.date) return "";
-  if (state.leftMinor) return `Faltan ${money(state.leftMinor)} del ${day(state.date)}`;
+  if (state.leftMinor) return `Pendiente de ${money(state.leftMinor)} del ${day(state.date)}`;
   if (state.kind === "atrasado") return `Sin registrar desde el ${day(state.date)}`;
   if (state.kind === "terminado") return `Terminó el ${day(state.date)}`;
   if (state.kind === "pendiente") return state.date === today ? (rule.type === "income" ? "Llega hoy" : "Vence hoy") : `Próxima fecha: ${day(state.date)}`;
-  const done = `El de ${monthOf(state.date)} ${state.kind === "omitido" ? "se omitió" : rule.type === "income" ? "ya llegó" : "ya está pagado"}`;
-  return state.next ? `${done}, sigue el ${day(state.next)}` : done;
+  const done = `${state.kind === "omitido" ? "Omitido" : rule.type === "income" ? "Registrado" : "Pagado"} en ${monthOf(state.date)}`;
+  return state.next ? `${done}. Próxima fecha: ${day(state.next)}` : done;
 };
 
 function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; state: RuleState; doc: ProfileDocument; today: string; onNotify?: (message: string) => void }) {
@@ -325,8 +325,8 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
      tengo forma de editar la moneda ni los dólares de los fijos»). */
   const cards = type === "expense" ? doc.creditCards.filter((card) => card.deletedAt == null && !card.archived) : [];
   const payOptions = [
-    ...accounts.map((account) => ({ value: `account:${account.id}`, label: `${account.name} · ${account.currency}`, emoji: account.emoji })),
-    ...cards.flatMap((card) => cardCurrencies(card).map((currency) => ({ value: `card:${card.id}:${currency}`, label: `${card.name} · ${currency === "USD" ? "dólares" : currency === "PEN" ? "soles" : currency}` })))
+    ...accounts.map((account) => ({ value: `account:${account.id}`, label: `${account.name} (${account.currency})`, emoji: account.emoji })),
+    ...cards.flatMap((card) => cardCurrencies(card).map((currency) => ({ value: `card:${card.id}:${currency}`, label: `${card.name} (${currency === "USD" ? "dólares" : currency === "PEN" ? "soles" : currency})` })))
   ];
   const initialPay = rule
     ? rule.accountId ? `account:${rule.accountId}`
@@ -369,11 +369,11 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
       dueDay: cadence !== "monthly" || !conFecha ? undefined
         : day == null ? (type === "expense" ? undefined : "Escribe el día del mes en que llega.")
         : Number.isInteger(day) && day >= 1 && day <= 31 ? undefined : "Usa un día del 1 al 31.",
-      target: targetId || targets.length === 0 ? undefined : type === "income" ? "Elige de dónde viene." : "Elige una subcategoría.",
-      startDate: startDate ? undefined : "Elige desde cuándo.",
+      target: targetId || targets.length === 0 ? undefined : type === "income" ? "Elige una fuente." : "Elige una subcategoría.",
+      startDate: startDate ? undefined : "Elige la fecha de inicio.",
       endDate: !termina ? undefined
-        : !endDate ? "Elige hasta cuándo."
-        : startDate && endDate < startDate ? "La fecha de fin va después de la de inicio."
+        : !endDate ? "Elige la fecha de fin."
+        : startDate && endDate < startDate ? "La fecha de fin debe ser posterior a la de inicio."
         : undefined
     };
     if (Object.values(next).some(Boolean)) {
@@ -453,7 +453,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
             </button>
           </div>
           {!conFecha && type === "expense" && (
-            <small className="field-hint">Se aparta al inicio del ciclo mensual y se descuenta con lo que se gaste en su categoría.</small>
+            <small className="field-hint">Se aparta al inicio del ciclo y se descuenta con los gastos de su categoría.</small>
           )}
         </div>
       )}
@@ -496,27 +496,27 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
       </label>
       {payOptions.length > 0 ? (
         <label className="field">
-          <span>{type === "income" ? "Entra a" : "Pagado con"}</span>
+          <span>{type === "income" ? "Cuenta de destino" : "Pagado con"}</span>
           <Select
             value={pay}
             onChange={setPay}
             ariaLabel={type === "income" ? "Cuenta donde entra el ingreso fijo" : "Cuenta o tarjeta con que se paga el gasto fijo"}
             options={payOptions}
           />
-          {payKind === "card" && <small className="field-hint">Con tarjeta, el monto va en la moneda que te cobran ({moneda === "USD" ? "dólares" : moneda}) y sale de tu cuenta cuando pagas el estado.</small>}
+          {payKind === "card" && <small className="field-hint">Con tarjeta, el monto se registra en la moneda del cobro ({moneda === "USD" ? "dólares" : moneda}) y se descuenta de tu cuenta al pagar el estado.</small>}
         </label>
       ) : (
         /* Sin cuentas, el selector abría una lista vacía y no decía por qué
            (Gonzalo: «no me dejaba escoger en Sale de»). */
         <div className="field">
-          <span>{type === "income" ? "Entra a" : "Sale de"}</span>
-          <p className="field-hint rule-no-account">Todavía no hay cuentas en este perfil. Puedes guardarlo ahora y elegir la cuenta después.</p>
+          <span>{type === "income" ? "Cuenta de destino" : "Sale de"}</span>
+          <p className="field-hint rule-no-account">Este perfil no tiene cuentas. La cuenta se puede elegir después.</p>
           <button type="button" className="button-secondary" onClick={() => { window.location.hash = "cuentas/resumen"; }}>Crear una cuenta</button>
         </div>
       )}
       <div className={`field ${errors.startDate ? "is-error" : ""}`.trim()}>
         <span>{cadence === "monthly" ? "Desde" : "Primera fecha"}</span>
-        <DateField value={startDate} onChange={(value) => { setStartDate(value); setErrors((current) => ({ ...current, startDate: undefined, endDate: undefined })); }} ariaLabel="Desde qué fecha" />
+        <DateField value={startDate} onChange={(value) => { setStartDate(value); setErrors((current) => ({ ...current, startDate: undefined, endDate: undefined })); }} ariaLabel="Fecha de inicio" />
         <FieldError id={`${formId}-start-error`}>{errors.startDate}</FieldError>
       </div>
       <div className="field">
@@ -529,7 +529,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
       {termina && (
         <div className={`field ${errors.endDate ? "is-error" : ""}`.trim()}>
           <span>Hasta</span>
-          <DateField value={endDate} onChange={(value) => { setEndDate(value); setErrors((current) => ({ ...current, endDate: undefined })); }} ariaLabel="Hasta qué fecha" invalid={Boolean(errors.endDate)} describedBy={errors.endDate ? `${formId}-end-error` : undefined} />
+          <DateField value={endDate} onChange={(value) => { setEndDate(value); setErrors((current) => ({ ...current, endDate: undefined })); }} ariaLabel="Fecha de fin" invalid={Boolean(errors.endDate)} describedBy={errors.endDate ? `${formId}-end-error` : undefined} />
           <FieldError id={`${formId}-end-error`}>{errors.endDate}</FieldError>
         </div>
       )}

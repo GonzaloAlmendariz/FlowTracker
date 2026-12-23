@@ -72,7 +72,7 @@ export function HousePeople({ houseName, members }: { houseName: string; members
           {alone && <span className="member-initials house-people-add">+</span>}
         </span>
         <span className="house-people-text">
-          <strong>{alone ? "Sólo tú, por ahora" : memberNames(ordered)}</strong>
+          <strong>{alone ? "Solo tú, por ahora" : memberNames(ordered)}</strong>
           <small>{detail}</small>
         </span>
         <IconOpen aria-hidden="true" />

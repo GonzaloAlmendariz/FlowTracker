@@ -33,7 +33,7 @@ export function aplicarRestauracion(store: StoreRestaurable, lote: InstantaneaRe
   if (!hidratado) {
     const base = [...pendientes].reverse().find((snap) => snap.role === "desktop");
     if (base) {
-      if (!store.replaceActive(base.document)) throw falla("No se pudo reconstruir el libro desde el respaldo.");
+      if (!store.replaceActive(base.document)) throw falla("No se pudieron recuperar los datos del respaldo.");
       pendientes = pendientes.filter((snap) => snap !== base);
       changed = true;
     }

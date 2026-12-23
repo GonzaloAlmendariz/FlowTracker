@@ -162,7 +162,7 @@ export function CardRefundForm({ doc, cardId, onDone }: { doc: ProfileDocument; 
       {picker}
       <BigAmount id={`${formId}-amount`} label="Monto devuelto" currency={currency} value={partial ? amount : (left / 100).toFixed(2)} error={error} onChange={(value) => { setPartial(true); setAmount(value); setError(undefined); }} />
       <div className="hoja-opciones" role="radiogroup" aria-label="Monto devuelto">
-        <Opcion on={!partial} onPick={() => { setPartial(false); setError(undefined); }} title={left < purchase.amountMinor ? "El resto de la compra" : "Toda la compra"} figure={formatMoney(left, currency)} />
+        <Opcion on={!partial} onPick={() => { setPartial(false); setError(undefined); }} title={left < purchase.amountMinor ? "Saldo de la compra" : "Toda la compra"} figure={formatMoney(left, currency)} />
         <Opcion on={partial} onPick={() => { setPartial(true); setAmount(""); setError(undefined); window.requestAnimationFrame(() => document.getElementById(`${formId}-amount`)?.focus()); }} title="Una parte" />
       </div>
       <div className="field"><span>Fecha de la devolución</span><DateField value={date} onChange={(value) => { setDate(value); setError(undefined); }} ariaLabel="Fecha de la devolución" /></div>
@@ -174,10 +174,10 @@ export function CardRefundForm({ doc, cardId, onDone }: { doc: ProfileDocument; 
       {plan && (
         <div className="hoja-bloque">
           <ul className="hoja-cuotas"><li>
-            <div><strong>Cuotas</strong><span>{plan.removed === 0 ? "Baja la última" : plan.live - plan.removed <= plan.paid ? "Ninguna pendiente" : `${plan.removed} ${plan.removed === 1 ? "cuota" : "cuotas"} menos`}</span></div>
+            <div><strong>Cuotas</strong><span>{plan.removed === 0 ? "Última cuota menor" : plan.live - plan.removed <= plan.paid ? "Ninguna pendiente" : `${plan.removed} ${plan.removed === 1 ? "cuota" : "cuotas"} menos`}</span></div>
             <div className="hoja-cuotas-tira" aria-hidden="true">{Array.from({ length: plan.live }, (_, i) => <i key={i} className={i < plan.paid ? "is-facturada" : i >= plan.live - plan.removed ? "is-quitada" : undefined} />)}</div>
           </li></ul>
-          <p className="compra-nota">Se descuentan las últimas cuotas. Tu banco puede aplicarlo de otra forma: revisa tu próximo estado de cuenta.</p>
+          <p className="compra-nota">Se descuentan las últimas cuotas. El banco puede aplicarlo de otra forma. Revisa tu próximo estado de cuenta.</p>
         </div>
       )}
       <div className="hoja-pie"><button className="button-primary" type="submit">Registrar devolución</button></div>
@@ -255,7 +255,7 @@ export function CardInstallmentsForm({ doc, cardId, movementId, onDone }: {
     const fail = (message: string) => { setError(message); focusFirstInvalid(event.currentTarget); };
     if (count < 1 || count > 120) return fail("Escribe un número de cuotas del 1 al 120.");
     if (count > 1 && !(quotaMinor > 0)) return fail("Escribe el monto de cada cuota.");
-    if (result && "shortMinor" in result) return fail(`Faltan ${formatMoney(result.shortMinor, currency)} para cubrir la compra.`);
+    if (result && "shortMinor" in result) return fail(`Las cuotas suman ${formatMoney(result.shortMinor, currency)} menos que la compra.`);
     const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = purchase;
     const installments = count === 1 ? undefined : { count, startMonth: draft.start, interestMinor: result && "interestMinor" in result && result.interestMinor > 0 ? result.interestMinor : undefined };
     if (!store.editMovement(purchase.id, { ...rest, installments })) return fail(store.getSnapshot().notice?.message ?? "No se pudo guardar.");

@@ -51,10 +51,9 @@ export class ErrorBoundary extends Component<Props, State> {
 
     if (this.props.alcance === "ruta") return (
       <section className="route-crash" role="alert">
-        <h2>Esta sección no se pudo dibujar</h2>
+        <h2>No se pudo mostrar esta sección</h2>
         <p>
-          Tus datos siguen guardados en este aparato y el resto de la app funciona: puedes ir a
-          otra sección desde el menú. Algo de lo que hay aquí no se pudo leer.
+          Tus datos siguen guardados en este aparato. Las demás secciones funcionan.
         </p>
         <p className="crash-detail"><code>{error.message}</code></p>
         <div className="crash-actions">
@@ -63,7 +62,7 @@ export class ErrorBoundary extends Component<Props, State> {
             Descargar respaldo
           </button>
           <button type="button" className="button-secondary" onClick={() => this.setState({ error: undefined })}>
-            Volver a intentar
+            Reintentar
           </button>
         </div>
       </section>
@@ -72,10 +71,9 @@ export class ErrorBoundary extends Component<Props, State> {
     return (
       <div className="crash-screen" role="alert">
         <div className="crash-card">
-          <h1>No se pudo dibujar la pantalla</h1>
+          <h1>No se pudo mostrar la pantalla</h1>
           <p>
-            Tus datos siguen guardados en este aparato. Algo de lo que hay en ellos no se pudo
-            leer, y por eso la pantalla quedó en blanco.
+            Tus datos siguen guardados en este aparato.
           </p>
           <p className="crash-detail"><code>{error.message}</code></p>
           <div className="crash-actions">
@@ -84,11 +82,11 @@ export class ErrorBoundary extends Component<Props, State> {
               Descargar respaldo
             </button>
             <button type="button" className="button-secondary" onClick={() => location.reload()}>
-              Volver a intentar
+              Reintentar
             </button>
           </div>
           <p className="crash-foot">
-            El respaldo trae todos tus movimientos. Guárdalo y restáuralo desde Ajustes, en Respaldo.
+            El respaldo incluye todos tus movimientos. Se restaura en Ajustes, en Respaldo.
           </p>
         </div>
       </div>

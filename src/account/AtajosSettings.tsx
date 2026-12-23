@@ -66,7 +66,7 @@ export function cuandoLlego(ms: number, ahora = Date.now()): string {
  *  iba en una frase con seis nombres entre comas. */
 function Ruta({ titulo, pasos }: { titulo?: string; pasos: string[] }) {
   return (
-    <div className="atajos-ruta" role="list" aria-label={titulo ?? "Qué tocar en el iPhone"}>
+    <div className="atajos-ruta" role="list" aria-label={titulo ?? "Pasos en el iPhone"}>
       {titulo && <small aria-hidden="true">{titulo}</small>}
       {pasos.map((paso, i) => <span role="listitem" key={paso}>{paso}{i < pasos.length - 1 && <IconContinue aria-hidden="true" />}</span>)}
     </div>
@@ -90,7 +90,7 @@ function EjemploDeAviso({ conTotal }: { conTotal: boolean }) {
       <figcaption>Ejemplo del aviso</figcaption>
       <div>
         <span className="atajos-ejemplo-marca" aria-hidden="true"><FtMark /></span>
-        <p><strong>FlowTracker</strong><span>{"Listo: S/\u00a018.50 en Tambo. "}Confírmalo en FlowTracker.{conTotal ? " Este mes llevas S/\u00a0640.00 confirmados." : ""}</span></p>
+        <p><strong>FlowTracker</strong><span>{"S/\u00a018.50 en Tambo. "}Confírmalo en FlowTracker.{conTotal ? " Este mes llevas S/\u00a0640.00 confirmados." : ""}</span></p>
       </div>
     </figure>
   );
@@ -211,7 +211,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
     const personal = registry.profiles.find((p) => p.id === registry.activeProfileId)?.kind !== "shared";
     await cambiarTotalDelMes(document, encender, personal);
     setEstado((actual) => (actual ? { ...actual, total: encender } : actual));
-    setAviso(encender ? "Listo: el aviso dirá cuánto llevas este mes." : "Listo: el aviso ya no dice el total.");
+    setAviso(encender ? "El aviso incluirá el total del mes." : "El aviso ya no incluye el total.");
   });
 
   /* Cambió la contraseña y el enlace es de antes: se pregunta arriba, con las
@@ -224,7 +224,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
     setClaveNueva(null);
     guardarClave(null);
     enlaceRevisado();
-    setAviso("Listo, quedó apagado.");
+    setAviso("Atajos apagados.");
     recargar();
   });
 
@@ -259,13 +259,13 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
   const configurar = (
     <>
       {!clave && (
-        <SettingRow icon={IconCopy} title="Tu enlace" detail={`Solo está en el aparato donde lo activaste. Para usar este, crea uno nuevo${porRevisar ? "." : ' en "Más opciones".'}`}>
+        <SettingRow icon={IconCopy} title="Tu enlace" detail={`Disponible solo en el aparato donde lo activaste. Para usar este, crea uno nuevo${porRevisar ? "." : ' en "Más opciones".'}`}>
           {null}
         </SettingRow>
       )}
-      <SettingRow icon={IconCard} title="Apple Pay" detail="Cada pago se registra solo.">
+      <SettingRow icon={IconCard} title="Apple Pay" detail="Envía cada pago a Por anotar.">
         {agregar(ENLACES_DE_ATAJOS.pagoApplePay, !funcionando)}
-        {ENLACES_DE_ATAJOS.pagoApplePay && <Ruta titulo="Encender la automatización" pasos={[enAtajos.app, "Pago con Apple Pay", enAtajos.alPagar, enAtajos.automatizacion]} />}
+        {ENLACES_DE_ATAJOS.pagoApplePay && <Ruta titulo="Activar la automatización" pasos={[enAtajos.app, "Pago con Apple Pay", enAtajos.alPagar, enAtajos.automatizacion]} />}
       </SettingRow>
       <SettingRow icon={IconAdd} title="Gasto rápido" detail="Para efectivo, Yape o compras en línea: monto y categoría.">
         {agregar(ENLACES_DE_ATAJOS.gastoRapido)}
@@ -304,7 +304,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
         <div className="atajos-grupo atajos-invitacion">
           <EjemploDeAviso conTotal={false} />
           <div>
-            <p><strong>Pagos con Apple Pay, sin anotarlos</strong><span>Cada pago llega a FlowTracker con su monto y comercio. Lo demás, en dos toques.</span></p>
+            <p><strong>Registro de pagos con Apple Pay</strong><span>Cada pago llega con su monto y comercio, y se confirma en FlowTracker.</span></p>
             <button className="button-primary" type="button" disabled={ocupado || !estado} onClick={() => void activar()}>Activar</button>
           </div>
         </div>
@@ -342,12 +342,12 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
             {estado?.active && (
               <>
                 <SettingRow icon={IconBalance} title="Total del mes"
-                  detail="Quien tenga tu enlace también verá ese total.">
+                  detail="También lo ve quien tenga tu enlace.">
                   <Toggle checked={totalActivo} disabled={ocupado} onChange={cambiarTotal} label="Mostrar el total del mes en el aviso del iPhone" />
                 </SettingRow>
                 <EjemploDeAviso conTotal={totalActivo} />
                 {totalActivo && ENLACES_DE_ATAJOS.cuantoLlevo && (
-                  <SettingRow icon={IconReports} title='Atajo "¿Cuánto llevo?"' detail="Te dice el total cuando lo tocas.">
+                  <SettingRow icon={IconReports} title='Atajo "¿Cuánto llevo?"' detail="Muestra el total confirmado del mes.">
                     {agregar(ENLACES_DE_ATAJOS.cuantoLlevo)}
                   </SettingRow>
                 )}
@@ -355,7 +355,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
             )}
 
             {clave && (
-              <SettingRow icon={IconCopy} title="Tu enlace" detail="Solo tuyo. Es lo que piden los atajos al agregarlos.">
+              <SettingRow icon={IconCopy} title="Tu enlace" detail="Enlace personal que piden los atajos al agregarlos.">
                 <button className="button-secondary atajos-copiar" type="button" onClick={() => copiar(enlace, "enlace")}>
                   {copiado === "enlace" ? "Copiado" : "Copiar"}
                 </button>

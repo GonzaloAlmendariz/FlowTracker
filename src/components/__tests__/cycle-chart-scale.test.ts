@@ -3,7 +3,7 @@ import { cycleChartScale } from "../CycleChart";
 
 describe("escala del gráfico del ciclo", () => {
   it("con todo el ciclo en negativo dibuja pocas rayas, no una por sol", () => {
-    // Saldo de -S/ 531.20 que baja a -S/ 1,031.20 con el abono a la casa.
+    // Saldo de -S/ 531.20 que baja a -S/ 1,031.20 con el aporte a la casa.
     const scale = cycleChartScale([-53120, -53120, -103120]);
     expect(scale.ticks.length).toBeGreaterThanOrEqual(3);
     expect(scale.ticks.length).toBeLessThanOrEqual(7);

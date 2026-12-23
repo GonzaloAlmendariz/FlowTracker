@@ -82,7 +82,7 @@ export class FotosSinCopia extends Error {
  *  la de este aparato, y cerrar sesión la borraría sin forma de recuperarla. */
 export class CasaSoloAqui extends Error {
   constructor(readonly casas: string[]) {
-    super(`Lo anotado en ${casas.join(" y ")} sólo está en este aparato, porque ya no formas parte de esa casa. Para conservarlo, abre Ajustes › Perfiles y elige "Seguir por mi cuenta".`);
+    super(`Lo registrado en ${casas.join(" y ")} solo está en este aparato, porque ya no formas parte de esa casa. Para conservarlo, abre Ajustes › Perfiles y elige "Seguir por mi cuenta".`);
     this.name = "CasaSoloAqui";
   }
 }
@@ -90,7 +90,7 @@ export class CasaSoloAqui extends Error {
 /** Salir de una casa con algo sin subir: después ya no hay cómo subirlo. */
 export class SalirSinSubir extends Error {
   constructor() {
-    super("Lo último que anotaste todavía no subió, y si sales ahora la otra persona no lo verá. Revisa tu conexión e inténtalo otra vez.");
+    super("Hay cambios sin subir. Si sales ahora, la otra persona no los verá. Revisa tu conexión e inténtalo otra vez.");
     this.name = "SalirSinSubir";
   }
 }

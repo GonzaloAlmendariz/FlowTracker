@@ -61,7 +61,7 @@ export function PorAnotarView({ doc, categories, estado, transactions, onEdit, o
     <div className="por-anotar" id="movimientos-panel" role="tabpanel" aria-label="Por anotar">
       {estado.items.length > 0
         ? <DesdeAtajos doc={doc} categories={categories} estado={estado} onNotify={onNotify} />
-        : <section className="paper-section por-anotar-vacio"><IconConfirmed size={20} aria-hidden="true" /><h2>Todo anotado</h2><p>Los movimientos que envíes desde el iPhone aparecen aquí.</p></section>}
+        : <section className="paper-section por-anotar-vacio"><IconConfirmed size={20} aria-hidden="true" /><h2>Sin movimientos por anotar</h2><p>Los movimientos que envíes desde el iPhone aparecen aquí.</p></section>}
       {registrados.length > 0 && (
         <section className="paper-section desde-atajos" aria-labelledby="por-anotar-registrados">
           <header className="section-heading"><h2 id="por-anotar-registrados">Registrados</h2><span className="por-anotar-lapso">Últimos {DIAS_REGISTRADOS} días</span></header>

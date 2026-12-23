@@ -74,11 +74,11 @@ export function EspaciosCompartidos() {
     return (
       <Fila key={m.id} marca={iniciales(m.name)} titulo={m.name} detalle={m.email} accion={abrir(clave, "Quitar")}
         pregunta={confirmando === clave ? {
-          texto: `${m.name} conserva en su aparato lo anotado hasta hoy, pero no verá nada nuevo ni podrá escribir. Puedes volver a invitar cuando quieras.`,
-          botones: <>{volver()}{seguir("Sí, quitar", () => void hacer(async () => {
+          texto: `${m.name} conserva en su aparato lo registrado hasta hoy, sin ver lo nuevo ni hacer cambios. Puede volver con otra invitación.`,
+          botones: <>{volver()}{seguir("Quitar", () => void hacer(async () => {
             await account.removeHouseMember(casa.profileId, m.id);
             setConfirmando(null);
-            setAviso(`${m.name} ya no ve ni escribe en ${nombreDe(casa.profileId)}. Para que vuelva, envía otra invitación.`);
+            setAviso(`${m.name} ya no tiene acceso a ${nombreDe(casa.profileId)}. Puede volver con otra invitación.`);
           }))}</>
         } : undefined} />
     );
@@ -90,11 +90,11 @@ export function EspaciosCompartidos() {
       <Fila marca={<House size={20} strokeWidth={1.8} />} titulo={nombreDe(casa.profileId)} detalle="Entraste con una invitación" accion={abrir(`salir:${casa.profileId}`, "Salir de este espacio")}
         pregunta={igual ? {
           alerta: true,
-          texto: "Lo último que anotaste todavía no subió. Si sales ahora, la otra persona no lo verá.",
-          botones: <>{volver("Esperar")}{seguir("Salir igual", () => salirDe(casa.profileId, true))}</>
+          texto: "Hay cambios sin subir. Si sales ahora, la otra persona no los verá.",
+          botones: <>{volver("Esperar")}{seguir("Salir sin subirlos", () => salirDe(casa.profileId, true))}</>
         } : confirmando === `salir:${casa.profileId}` ? {
-          texto: "Dejarás de ver lo que se anote ahí y ya no podrás cambiar nada. Lo que ya está en este aparato se queda para mirarlo.",
-          botones: <>{volver()}{seguir("Sí, salir", () => salirDe(casa.profileId))}</>
+          texto: "Dejarás de ver los registros nuevos y no podrás hacer cambios. Lo que ya está en este aparato se puede consultar.",
+          botones: <>{volver()}{seguir("Salir", () => salirDe(casa.profileId))}</>
         } : undefined} />
     );
   };
@@ -106,7 +106,7 @@ export function EspaciosCompartidos() {
         <section key={casa.profileId} className="paper-section route-surface settings-section" aria-label={`Personas en ${nombreDe(casa.profileId)}`}>
           <SectionHeading title={casa.owned ? `Personas en ${nombreDe(casa.profileId)}` : "Espacio compartido"} />
           <ul className="espacio-lista">
-            {!casa.owned ? ajena(casa) : casa.members.length ? integrantes(casa) : <li className="espacio-vacio">Nadie más entró con invitación.</li>}
+            {!casa.owned ? ajena(casa) : casa.members.length ? integrantes(casa) : <li className="espacio-vacio">Sin otras personas con acceso.</li>}
           </ul>
         </section>
       ))}
@@ -120,11 +120,11 @@ export function EspaciosCompartidos() {
                 <Fila key={inv.id} marca={<MailCheck size={20} strokeWidth={1.8} />} titulo={inv.inviteeName ?? inv.inviteeEmail ?? "Por enlace"}
                   detalle={`${inv.label}. Vence el ${fechaDia(inv.expiresAt)}.`} accion={abrir(clave, "Anular")}
                   pregunta={confirmando === clave ? {
-                    texto: "El enlace dejará de servir.",
-                    botones: <>{volver()}{seguir("Sí, anular", () => void hacer(async () => {
+                    texto: "El enlace dejará de funcionar.",
+                    botones: <>{volver()}{seguir("Anular", () => void hacer(async () => {
                       await account.cancelInvitation(inv.id);
                       setConfirmando(null);
-                      setAviso("Invitación anulada. Ese enlace ya no sirve.");
+                      setAviso("Invitación anulada. El enlace dejó de funcionar.");
                       recargar();
                     }))}</>
                   } : undefined} />

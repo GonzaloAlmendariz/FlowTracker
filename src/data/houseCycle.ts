@@ -371,7 +371,7 @@ export const houseCycle = (
   const abonoDates = new Map<string, string[]>();
   for (const row of memberRows) if (row.dueOn) abonoDates.set(row.dueOn, [...(abonoDates.get(row.dueOn) ?? []), row.profileId]);
   for (const [date, who] of abonoDates) {
-    events.push({ date, kind: "abono", label: "Abono", glyph: "🏦", profileId: who.length === 1 ? who[0] : undefined,
+    events.push({ date, kind: "abono", label: "Depósito", glyph: "🏦", profileId: who.length === 1 ? who[0] : undefined,
       /* Sin nada que poner todavía, el día del abono no está «hecho». */
       done: who.every((id) => { const row = memberRows.find((entry) => entry.profileId === id); return !!row && row.shareMinor > 0 && row.toDepositMinor === 0; }) });
   }

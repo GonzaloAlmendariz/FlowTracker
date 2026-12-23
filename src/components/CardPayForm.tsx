@@ -20,7 +20,7 @@ import { Select } from "./Select";
 import { categoryOptions, feesCategoryId } from "./CardStatementForm";
 
 /* La moneda se dice sólo cuando no es la de la deuda: ahí cambia lo que sale. */
-const accountOptions = (accounts: { id: string; name: string; currency: string }[], lane: string) => accounts.map((a) => ({ value: a.id, label: a.currency === lane ? a.name : `${a.name} · ${a.currency}` }));
+const accountOptions = (accounts: { id: string; name: string; currency: string }[], lane: string) => accounts.map((a) => ({ value: a.id, label: a.currency === lane ? a.name : `${a.name} (${a.currency})` }));
 
 export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: {
   doc: ProfileDocument;
@@ -85,8 +85,8 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
     ...(splitDue ? [{ key: "late" as const, label: "Pagar lo vencido", minor: lateMinor, hint: `Desde el ${withDate(dateLabel, selectedLane?.overdueOn ?? card.dueOfCurrent)}` }] : []),
     { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: splitDue ? `Lo vencido y ${formatMoney(alsoDueMinor, payLane)} que vencen el ${withDate(dateLabel, card.dueOfCurrent)}` : (selectedLane?.currentMinor ?? 0) > 0 ? `${selectedLane?.overdueOn ? "Vencido desde" : "Vence"} el ${withDate(dateLabel, selectedLane?.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
     { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Toda la deuda, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
-    ...(minimum && minimum.leftMinor > 0 && minimum.leftMinor < (selectedLane?.currentMinor ?? 0) ? [{ key: "minimum" as const, label: minimum.source === "banco" ? "Pago mínimo" : "Pago mínimo estimado", minor: minimum.leftMinor, hint: minimum.source === "banco" ? "El que dice tu estado del banco" : "Mira el exacto en tu estado de cuenta" }] : []),
-    { key: "other", label: "Otra cantidad", hint: "Parte de la deuda o un pago adelantado" }
+    ...(minimum && minimum.leftMinor > 0 && minimum.leftMinor < (selectedLane?.currentMinor ?? 0) ? [{ key: "minimum" as const, label: minimum.source === "banco" ? "Pago mínimo" : "Pago mínimo estimado", minor: minimum.leftMinor, hint: minimum.source === "banco" ? "Según tu estado de cuenta" : "El monto exacto figura en tu estado de cuenta" }] : []),
+    { key: "other", label: "Otro monto", hint: "Parte de la deuda o un pago adelantado" }
   ];
   const pay = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -94,7 +94,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
     const nextErrors = {
       from: fromId ? undefined : "Elige la cuenta desde la que pagarás.",
       amount: !minor || minor <= 0 ? "Ingresa un monto mayor que cero." : undefined,
-      left: crossCurrency && !(leftMinor != null && leftMinor > 0) ? `Escribe cuánto salió de tu cuenta en ${fromCurrency === "USD" ? "dólares" : "soles"}.` : undefined
+      left: crossCurrency && !(leftMinor != null && leftMinor > 0) ? `Escribe el monto cargado en tu cuenta en ${fromCurrency === "USD" ? "dólares" : "soles"}.` : undefined
     };
     if (nextErrors.from || nextErrors.amount || nextErrors.left) {
       setPaymentErrors(nextErrors);
@@ -122,7 +122,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
   };
   return (
     <form className="inline-category-form card-payment-form hoja-tarjeta" onSubmit={pay}>
-      {card.currencyLanes.length > 1 && <label className="field"><span>Deuda a pagar</span><Select value={selectedLane?.currency ?? card.currency} onChange={(value) => { setPaymentCurrency(value); onCurrency(value); setFromId(proposedFrom(value)); setAmount(""); setPayChoice("other"); setPaymentErrors({}); }} ariaLabel="Moneda de la deuda a pagar" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: `${lane.currency === "PEN" ? "Soles" : "Dólares"} · ${lane.debtLabel}` }))} /></label>}
+      {card.currencyLanes.length > 1 && <label className="field"><span>Deuda a pagar</span><Select value={selectedLane?.currency ?? card.currency} onChange={(value) => { setPaymentCurrency(value); onCurrency(value); setFromId(proposedFrom(value)); setAmount(""); setPayChoice("other"); setPaymentErrors({}); }} ariaLabel="Moneda de la deuda a pagar" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: `${lane.currency === "PEN" ? "Soles" : "Dólares"}, ${lane.debtLabel}` }))} /></label>}
 
       {/* El monto es lo primero y se escribe ahí mismo; las opciones de abajo
           sólo lo llenan. */}
@@ -152,10 +152,10 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
 
       {overMinor > 0 && (
         <section className="hoja-bloque">
-          <h3 id={`${paymentFormId}-over`}>Monto de más</h3>
+          <h3 id={`${paymentFormId}-over`}>Exceso</h3>
           <div className="hoja-opciones" role="radiogroup" aria-labelledby={`${paymentFormId}-over`}>
             <Opcion on={overAs === ""} onPick={() => setOverAs("")} title="Saldo a favor" hint="Se descuenta de tus próximas compras" />
-            <Opcion on={overAs !== ""} onPick={() => setOverAs(feesCategoryId(doc))} title="Son intereses o comisiones" hint={`Se registra como gasto en ${categoryOptions(doc).find((option) => option.value === feesCategoryId(doc))?.label ?? "gastos"}`} />
+            <Opcion on={overAs !== ""} onPick={() => setOverAs(feesCategoryId(doc))} title="Intereses o comisiones" hint={`Se registra como gasto en ${categoryOptions(doc).find((option) => option.value === feesCategoryId(doc))?.label ?? "gastos"}`} />
           </div>
         </section>
       )}
@@ -164,15 +164,15 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
         <section className="hoja-bloque">
           <h3 id={`${paymentFormId}-excess`}>Uso del exceso de {formatMoney(prepaidPlans.reduce((sum, plan) => sum + plan.cutMinor, 0), payLane)}</h3>
           <div className="hoja-opciones" role="radiogroup" aria-labelledby={`${paymentFormId}-excess`}>
-            <Opcion on={excessTo === "quotas"} onPick={() => setExcessTo("quotas")} title="Quita cuotas del final" hint="Opción por defecto. La cuota del próximo mes no cambia" />
-            <Opcion on={excessTo === "next"} onPick={() => setExcessTo("next")} title="Baja los próximos meses" hint="A pedido en tu banco. El plazo no cambia" />
+            <Opcion on={excessTo === "quotas"} onPick={() => setExcessTo("quotas")} title="Reducir el número de cuotas" hint="Opción habitual. Se descuentan las últimas cuotas" />
+            <Opcion on={excessTo === "next"} onPick={() => setExcessTo("next")} title="Reducir el monto de las cuotas" hint="Se solicita al banco. El plazo no cambia" />
           </div>
           <PlanesTrasElPago doc={doc} plans={prepaidPlans} currency={payLane} remove={excessTo === "quotas"} />
         </section>
       )}
 
       <div className={`hoja-par ${crossCurrency ? "is-apilado" : ""}`.trim()}>
-        <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountOptions(accounts, payLane)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
+        <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Cuenta de origen</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountOptions(accounts, payLane)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
         <div className="field"><span>Fecha del pago</span><DateField value={payDate} onChange={setPayDate} ariaLabel="Fecha del pago" /></div>
       </div>
       {crossCurrency && (

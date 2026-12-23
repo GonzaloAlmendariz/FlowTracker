@@ -64,7 +64,7 @@ describe("el gasto del ciclo", () => {
   it("pasado el día del depósito no se dice que alguien esté vencido", () => {
     const conDia = { ...doc, householdAgreements: [{ id: "a", profileId: "g", contributionDay: 1, updatedAt: 1 }] } as unknown as ProfileDocument;
     const html = renderToStaticMarkup(<HouseCycleHome doc={conDia} view={houseCycle(conDia, "2026-12", ["g", "r"], "2026-12-22", "PEN")} members={members} onOpenBudget={nada} onOpenAportes={nada} onAdd={nada} />);
-    expect(html).toContain("Depósito · 1 dic");
+    expect(html).toContain("Depósito, 1 dic");
     expect(html).not.toMatch(/Vencid/);
   });
 

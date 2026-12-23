@@ -50,9 +50,9 @@ export function useGlobalShortcuts({ onExpense, onIncome, onSearch, onHelp, onGo
 }
 
 const GROUPS: Array<{ title: string; rows: Array<[string[], string]> }> = [
-  { title: "Registrar", rows: [[["N"], "Nuevo gasto"], [["I"], "Nuevo ingreso"], [["⌘", "K"], "Paleta: escribe «taxi 12.50 yape» y Enter"], [["⌘", "Z"], "Deshacer el último cambio"]] },
-  { title: "Moverse", rows: [[["G", "I"], "Inicio"], [["G", "M"], "Movimientos"], [["G", "P"], "Plan"], [["G", "T"], "Tarjetas"], [["G", "C"], "Cuentas y medios"], [["G", "K"], "Categorías"], [["G", "A"], "Ajustes"], [["/"], "Buscar movimientos"]] },
-  { title: "En Movimientos", rows: [[["J"], "Siguiente movimiento"], [["K"], "Anterior"], [["E"], "Editar el abierto"], [["Esc"], "Cerrar el detalle"], [["Mayús", "clic"], "Elegir un tramo al seleccionar"]] }
+  { title: "Registrar", rows: [[["N"], "Nuevo gasto"], [["I"], "Nuevo ingreso"], [["⌘", "K"], "Buscador, con registro directo: \"taxi 12.50 yape\""], [["⌘", "Z"], "Deshacer el último cambio"]] },
+  { title: "Navegación", rows: [[["G", "I"], "Inicio"], [["G", "M"], "Movimientos"], [["G", "P"], "Plan"], [["G", "T"], "Tarjetas"], [["G", "C"], "Cuentas y medios"], [["G", "K"], "Categorías"], [["G", "A"], "Ajustes"], [["/"], "Buscar movimientos"]] },
+  { title: "En Movimientos", rows: [[["J"], "Siguiente movimiento"], [["K"], "Anterior"], [["E"], "Editar el movimiento abierto"], [["Esc"], "Cerrar el detalle"], [["Mayús", "clic"], "Seleccionar varios seguidos"]] }
 ];
 
 export function ShortcutsHelp({ open, onClose }: { open: boolean; onClose: () => void }) {

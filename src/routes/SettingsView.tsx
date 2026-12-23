@@ -90,14 +90,14 @@ function MoneySettings({ document: doc, rate, onRate, currencies, currencyView, 
         </button>
         <button type="button" className="plan-step" aria-label="Subir un céntimo" disabled={draft == null} onClick={() => draft != null && commit(draft + 0.01)}>+</button>
       </div>
-      <p className="fx-dial-date">{rate ? `Del ${dateLong(rate.asOf)}` : "Sin tipo de cambio, los dólares se leen aparte."}</p>
+      <p className="fx-dial-date">{rate ? `Del ${dateLong(rate.asOf)}` : "Sin tipo de cambio, los dólares se muestran aparte."}</p>
       <SettingRow icon={IconBalance} title="Sumar los dólares en soles" detail={combined ? "Inicio, Plan y Análisis usan esta tasa." : "Los dólares se muestran aparte."}>
         <Toggle checked={combined} onChange={(on) => setCurrencyView(on ? "__combined__" : (rate?.base ?? "PEN"))} label="Sumar los dólares a tus cifras en soles" disabled={draft == null} />
       </SettingRow>
       {!combined && currencies.length > 1 && (
-        <SettingRow icon={IconBalance} title="Moneda de tus cifras" detail="La otra moneda se lee aparte.">
+        <SettingRow icon={IconBalance} title="Moneda de tus cifras" detail="La otra moneda se muestra aparte.">
           <div className="setting-period-select">
-            <Select value={currencyView} onChange={setCurrencyView} ariaLabel="Cómo ver tus montos" options={currencies.map((code) => ({ value: code, label: code === "PEN" ? "Soles" : code === "USD" ? "Dólares" : code }))} />
+            <Select value={currencyView} onChange={setCurrencyView} ariaLabel="Moneda de tus cifras" options={currencies.map((code) => ({ value: code, label: code === "PEN" ? "Soles" : code === "USD" ? "Dólares" : code }))} />
           </div>
         </SettingRow>
       )}
@@ -219,8 +219,8 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
       {tab === "avisos" && <div className="settings-main">
         <section className="paper-section route-surface settings-section">
           <SectionHeading title="Pagos por vencer" />
-          <SettingRow icon={IconPeriod} title="Al abrir la app" detail={houseMemberIds ? "Pagos fijos y tu abono a la casa." : "Pagos fijos, tarjetas y tu abono a la casa."}>
-            <Select value={String(dueReminderDays)} onChange={(value) => setDueReminderDays(Number(value))} ariaLabel="Cuándo avisar de un pago fijo" options={DUE_OPTIONS} />
+          <SettingRow icon={IconPeriod} title="Al abrir la app" detail={houseMemberIds ? "Pagos fijos y tu aporte a la casa." : "Pagos fijos, tarjetas y tu aporte a la casa."}>
+            <Select value={String(dueReminderDays)} onChange={(value) => setDueReminderDays(Number(value))} ariaLabel="Anticipación del aviso" options={DUE_OPTIONS} />
           </SettingRow>
           {/* Lo mismo, también con la app CERRADA: notificaciones del sistema
               en este aparato (el permiso es del navegador, no del perfil).
@@ -285,7 +285,7 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
                  QR y los dos códigos de la casa siguen para quien ya los usa. */
               <section className="paper-section route-surface settings-section otros-aparatos">
                 <SectionHeading title="En otro aparato" />
-                {cuentaActiva && <SettingRow icon={IconDevice} title="Entra con tu cuenta" detail={`Abre FlowTracker allí e inicia sesión${estadoCuenta.email ? ` con ${estadoCuenta.email}` : ""}.`}>{null}</SettingRow>}
+                {cuentaActiva && <SettingRow icon={IconDevice} title="Inicio de sesión" detail={`Abre FlowTracker en el otro aparato e inicia sesión${estadoCuenta.email ? ` con ${estadoCuenta.email}` : ""}.`}>{null}</SettingRow>}
                 <ConectarConCodigo cuentaActiva={cuentaActiva}>
                   <PersonalSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} />
                   <HouseholdSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} profiles={profiles} />
@@ -329,9 +329,9 @@ function FreshStartRow({ doc, houseMemberIds, currency }: { doc: ProfileDocument
   const cut = houseMemberIds ? doc.preferences.householdFreshStartOn : undefined;
   const detail = houseMemberIds
     ? cut
-      ? `Desde el ${dateLong(cut)}. Lo anterior queda como historial.`
-      : "Nadie le debe nada a nadie desde el día que elijas."
-    : "Usa los saldos de tu banco. Lo anterior queda como historial.";
+      ? `Desde el ${dateLong(cut)}. El historial se conserva.`
+      : "Los saldos entre integrantes vuelven a cero. El historial se conserva."
+    : "Usa los saldos de tu banco. El historial se conserva.";
   return (
     <>
       <SettingRow icon={IconPeriod} title="Empezar de cero" detail={detail}>
@@ -353,7 +353,7 @@ function TransparenciaRow() {
   const value = useTransparencia();
   if (material === "actual") return null;
   return (
-    <SettingRow icon={IconTheme} title="Transparencia" detail="De la cabecera, las pestañas y la barra.">
+    <SettingRow icon={IconTheme} title="Transparencia" detail="Cabecera, pestañas y barra.">
       <Select value={value} onChange={(next) => setTransparencia(next as Transparencia)} ariaLabel="Transparencia del vidrio"
         options={[{ value: "claro", label: "Claro" }, { value: "tintado", label: "Tintado" }, { value: "solido", label: "Sólido" }]} />
     </SettingRow>

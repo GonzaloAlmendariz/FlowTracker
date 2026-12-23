@@ -105,7 +105,7 @@ export const monthEnds = (today: string, months = 6, startDay = 1) => {
 
 export const changeSentence = (points: TrendPoint[], currency: string, subject: string, upIsGood: boolean): { text: string; tone: "good" | "bad" | "neutral" } => {
   if (points.length === 0) return { text: `${subject}: aún sin registros.`, tone: "neutral" };
-  if (points.length < 2) return { text: `${subject} es de ${formatMoney(points[0].minor, currency)}; desde el próximo ciclo se verá cómo cambia.`, tone: "neutral" };
+  if (points.length < 2) return { text: `${subject} es de ${formatMoney(points[0].minor, currency)}. Es el primer ciclo registrado.`, tone: "neutral" };
   const first = points[0].minor;
   const last = points.at(-1)!.minor;
   const delta = last - first;
@@ -260,7 +260,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
           <div className="summary-hero-figure">
             <span className="task-block-label">Deuda total</span>
             <strong className="summary-hero-value"><RollingMoney text={formatMoney(card.debtMinor, card.currency)} /></strong>
-            <span className="ref-line">{used == null ? "Línea en otra moneda: falta el tipo de cambio" : `${used}% de tu línea de ${formatMoney(card.limitMinor, card.lineCurrency)}`}</span>
+            <span className="ref-line">{used == null ? "Línea en otra moneda, sin tipo de cambio" : `${used}% de tu línea de ${formatMoney(card.limitMinor, card.lineCurrency)}`}</span>
           </div>
           {used != null && <ProgressRing percent={used} size={88} color={used >= 70 ? "var(--tone-bad-fill)" : "var(--color-accent-olive)"} label={`${used}% de la línea usada`} />}
         </section>
@@ -291,8 +291,8 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
     /* Lo que no es ingreso ni gasto se dice aparte: sin eso, «Salió S/ 5,000»
        parece gasto y no coincide con la cifra de abajo. */
     const moved = [
-      transferInMinor > 0 && `${money(transferInMinor)} de lo que entró`,
-      transferOutMinor > 0 && `${money(transferOutMinor)} de lo que salió`
+      transferInMinor > 0 && `${money(transferInMinor)} de las entradas`,
+      transferOutMinor > 0 && `${money(transferOutMinor)} de las salidas`
     ].filter(Boolean).join(" y ");
     const flowMax = Math.max(1, inMinor, outMinor);
     body = (
@@ -307,12 +307,12 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         <DomainPanel className="summary-flow">
           <PanelHeading title={current ? "Este ciclo mensual" : `Ciclo mensual de ${monthLabelLong(monthKey)}`} />
           <div className="panel-body">
-            <p className="detail-conclusion">{inMinor === 0 && outMinor === 0 ? "Sin movimientos en esta cuenta durante el ciclo." : `Entraron ${money(inMinor)} y salieron ${money(outMinor)}.`}</p>
+            <p className="detail-conclusion">{inMinor === 0 && outMinor === 0 ? "Sin movimientos en esta cuenta durante el ciclo." : `Entradas de ${money(inMinor)} y salidas de ${money(outMinor)}.`}</p>
             <div className="flow-bars">
               <div><span>Entró</span><span className="flow-bar"><span className="is-in" style={{ width: `${(inMinor / flowMax) * 100}%` }} /></span><strong>{inMinor ? money(inMinor) : NO_FIGURE}</strong></div>
               <div><span>Salió</span><span className="flow-bar"><span className="is-out" style={{ width: `${(outMinor / flowMax) * 100}%` }} /></span><strong>{outMinor ? money(outMinor) : NO_FIGURE}</strong></div>
             </div>
-            {moved && <p className="chart-note">{moved} es dinero que cambió de lugar: pagos de tarjeta, ahorro u otras cuentas. No cuenta como ingreso ni gasto.</p>}
+            {moved && <p className="chart-note">{moved} corresponde a transferencias, ahorro y pagos de tarjeta. No cuenta como ingreso ni gasto.</p>}
           </div>
         </DomainPanel>
         <DomainPanel className="summary-trend">

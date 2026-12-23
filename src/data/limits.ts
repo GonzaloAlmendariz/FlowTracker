@@ -239,5 +239,5 @@ export const inCurrentCycle = (doc: ProfileDocument, date: string, today = today
 
 /** «Delivery: S/ 165.00 de S/ 200.00, 82 % del límite.» */
 export const limitMessage = (use: LimitUse, money: (minor: Minor) => string): string => limitLevel(use) === "over"
-  ? `${use.name} pasó su límite por ${money(use.usedMinor - use.limitMinor)}.`
-  : `${use.name} va en ${money(use.usedMinor)} de ${money(use.limitMinor)}, ${Math.round((use.usedMinor / use.limitMinor) * 100)} % del límite.`;
+  ? `${use.name} superó su límite por ${money(use.usedMinor - use.limitMinor)}.`
+  : `${use.name}: ${money(use.usedMinor)} de ${money(use.limitMinor)}, ${Math.round((use.usedMinor / use.limitMinor) * 100)} % del límite.`;

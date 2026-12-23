@@ -52,7 +52,7 @@ describe("lo que no es un gasto", () => {
     const p = proponerGasto(conFuente, ingreso);
     expect(p.pago?.key).toBe("acc:bcp");
     expect(p.categoryId).toBeUndefined();
-    expect(movimientoDesdeCaptura(conFuente, ingreso, { pagoKey: "acc:bcp" })).toEqual({ error: "Elige de dónde llegó." });
+    expect(movimientoDesdeCaptura(conFuente, ingreso, { pagoKey: "acc:bcp" })).toEqual({ error: "Elige la fuente." });
     const m = movimientoDesdeCaptura(conFuente, ingreso, { pagoKey: "acc:bcp", sourceId: "extra" });
     expect(m).toMatchObject({ kind: "income", amountMinor: 5000, accountId: "bcp", sourceId: "extra", instrumentId: "yape" });
     expect(validateMovement(m as never, conFuente).errors).toEqual([]);

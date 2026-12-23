@@ -6,7 +6,7 @@ describe("lo que el relay rechazó", () => {
   it("se dice, con un motivo que se entiende", () => {
     const motivo = motivoDeRechazo({ pushRejected: [{ eventId: "e1", code: "payload-too-large" }, { eventId: "e2", code: "sequence-gap" }] });
     expect(motivo).toMatch(/demasiado grande/);
-    expect(motivo).toMatch(/incompleta/);
+    expect(motivo).toMatch(/incompletos/);
   });
 
   it("sin rechazos no hay nada que decir", () => {

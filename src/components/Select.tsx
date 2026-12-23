@@ -75,7 +75,7 @@ export function Select({ value, onChange, options, groups, ariaLabel, placeholde
     <RSelect.Root value={value === "" && hasNone ? NONE : value} onValueChange={emit}>
       <RSelect.Trigger ref={triggerRef} className={quiet ? "select-button is-quiet" : "select-button"} data-glass-host={quiet ? "" : undefined} aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
         <span className="select-value">
-          <RSelect.Value placeholder={<span className="select-placeholder">{placeholder ?? "Elegir…"}</span>} />
+          <RSelect.Value placeholder={<span className="select-placeholder">{placeholder ?? "Elegir"}</span>} />
         </span>
         <RSelect.Icon asChild><IconDisclosure size={16} aria-hidden="true" /></RSelect.Icon>
       </RSelect.Trigger>

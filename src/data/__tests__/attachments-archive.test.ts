@@ -81,7 +81,7 @@ describe("las fotos en archivo", () => {
       { nombre: "flowtracker-fotos.json", contenido: new Blob([JSON.stringify({ schema: "flowtracker.voucher-photos", version: 1, fotos: [fila("a", "image/png"), fila("b", "image/svg+xml")] })]) }]);
     const r = await restaurarFotos(zip);
     expect(r).toEqual({ puestas: 1, omitidas: 1 });
-    expect(textoRestauradas(r)).toBe("1 foto restaurada. 1 no se pudo poner; sigue en el archivo que descargaste.");
+    expect(textoRestauradas(r)).toBe("1 foto restaurada. 1 no se pudo agregar y sigue en el archivo que descargaste.");
   });
 
   it("bajan todas y vuelven a su movimiento, sin repetirse", async () => {
@@ -101,9 +101,9 @@ describe("las fotos en archivo", () => {
   });
 
   it("no acepta un archivo sin la lista ni un tipo que no sea foto o PDF", async () => {
-    await expect(restaurarFotos(await crearZip([{ nombre: "x.jpg", contenido: new Blob(["x"]) }]))).rejects.toThrow("no trae fotos");
+    await expect(restaurarFotos(await crearZip([{ nombre: "x.jpg", contenido: new Blob(["x"]) }]))).rejects.toThrow("no contiene fotos");
     const lista = { schema: "flowtracker.voucher-photos", fotos: [{ archivo: "x.html", id: "a", profileId: "p", movementId: "m", name: "x", type: "text/html", createdAt: 1 }] };
-    await expect(restaurarFotos(await crearZip([{ nombre: "x.html", contenido: new Blob(["<b>"]) }, { nombre: "flowtracker-fotos.json", contenido: new Blob([JSON.stringify(lista)]) }]))).rejects.toThrow("no trae fotos");
+    await expect(restaurarFotos(await crearZip([{ nombre: "x.html", contenido: new Blob(["<b>"]) }, { nombre: "flowtracker-fotos.json", contenido: new Blob([JSON.stringify(lista)]) }]))).rejects.toThrow("no contiene fotos");
     expect(await countAttachments()).toBe(0);
   });
 });

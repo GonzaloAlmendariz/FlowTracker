@@ -60,7 +60,7 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
   const [error, setError] = useState<string>();
   const saved = closeOn ? cardStatementOf(source, closeOn) : undefined;
 
-  if (!closeOn) return <p className="card-ledger-empty">Todavía no cierra ningún estado de cuenta desde que registraste esta tarjeta.</p>;
+  if (!closeOn) return <p className="card-ledger-empty">Sin estados de cuenta cerrados desde que registraste esta tarjeta.</p>;
 
   const change = (field: "totals" | "minimums", currency: string, value: string) => { setDraft((current) => ({ ...current, [field]: { ...current[field], [currency]: value } })); setError(undefined); };
   /* Contra qué se compara: lo que la app calculaba, sin el gasto que creó una
@@ -91,8 +91,8 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
     event.preventDefault();
     const written = lanes.filter((lane) => lane.totalMinor != null);
     const fail = (message: string) => { setError(message); focusFirstInvalid(event.currentTarget); };
-    if (lanes.some((lane) => lane.totalMinor === null || lane.minimumMinor === null)) return fail("Revisa los montos: hay uno que no se entiende.");
-    if (written.length === 0) return fail("Escribe el pago total que dice tu estado de cuenta.");
+    if (lanes.some((lane) => lane.totalMinor === null || lane.minimumMinor === null)) return fail("Revisa los montos. Uno no es válido.");
+    if (written.length === 0) return fail("Escribe el pago total de tu estado de cuenta.");
     if (lanes.some((lane) => lane.minimumMinor != null && lane.totalMinor == null)) return fail("Escribe también el pago total de esa moneda.");
     if (lanes.some(minimumTooHigh)) return fail("El pago mínimo no puede ser mayor que el pago total.");
     const ok = store.saveCardStatement(card.id, {
@@ -103,7 +103,7 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
       differenceCategoryId: categoryId || undefined
     });
     if (!ok) return fail(store.getSnapshot().notice?.message ?? "No se pudo guardar.");
-    onDone(over.length > 0 && categoryId ? `Listo: se registraron ${list(over)} de diferencia.` : `Listo: anotaste el estado de ${card.name}.`);
+    onDone(over.length > 0 && categoryId ? `Diferencia registrada: ${list(over)}.` : `Estado de ${card.name} guardado.`);
   };
 
   const amountRow = (lane: (typeof lanes)[number], field: "totals" | "minimums") => {
@@ -128,7 +128,7 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
       <label className={`bank-row${main ? " is-main" : ""}`}>
         <span className="bank-row-label">{name}
           {reading && <small>{reading}</small>}
-          {!main && minimumTooHigh(lane) && <small className="is-wrong">Es mayor que el pago total</small>}
+          {!main && minimumTooHigh(lane) && <small className="is-wrong">Mayor que el pago total</small>}
         </span>
         <span className="bank-amount"><b aria-hidden="true">{simboloDeMoneda(lane.currency)}</b>{input}</span>
       </label>
@@ -172,7 +172,7 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
             return (
               <div className={`hoja-efecto bank-check-lane${gap > 0 ? " is-over" : gap < 0 ? " is-under" : " is-even"}`} key={lane.currency}>
                 <p className={gap === 0 ? "bank-check-title" : "hoja-efecto-fila"}>{gap === 0
-                  ? <><IconConfirmed size={16} aria-hidden="true" />Cuadra con la app{several ? ` ${inWords(lane.currency)}` : ""}</>
+                  ? <><IconConfirmed size={16} aria-hidden="true" />Coincide con la app{several ? ` ${inWords(lane.currency)}` : ""}</>
                   : <><span>El banco cobra {gap > 0 ? "más" : "menos"}</span><strong>{formatMoney(Math.abs(gap), lane.currency)}</strong></>}</p>
                 {gap !== 0 && <div className="hoja-barra bank-check-bar" aria-hidden="true">
                   <span style={{ flexGrow: Math.min(app, bank) }} /><span className="is-gap" style={{ flexGrow: Math.abs(gap) }} />
@@ -182,16 +182,16 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
           })}
           {over.length > 0 && <div className="field">
             <span>Registrar la diferencia en</span>
-            <Select value={categoryId} onChange={setCategoryId} ariaLabel="Motivo de la diferencia" options={[...categoryOptions(doc), { value: NOTHING, label: "No registrarla todavía" }]} />
+            <Select value={categoryId} onChange={setCategoryId} ariaLabel="Motivo de la diferencia" options={[...categoryOptions(doc), { value: NOTHING, label: "Sin registrar" }]} />
             <p className="bank-check-note">{categoryId
-              ? "Se registra como gasto de la tarjeta con la fecha del cierre. Suele ser intereses, comisiones o seguros."
-              : "La app sigue mostrando su propio cálculo."}</p>
+              ? "Se registra como gasto de la tarjeta con la fecha del cierre. Suele corresponder a intereses, comisiones o seguros."
+              : "La app mantiene su propio cálculo."}</p>
           </div>}
-          {under.length > 0 && <p className="bank-check-note">Puede faltar un pago o una devolución. Tus registros no cambian.</p>}
+          {under.length > 0 && <p className="bank-check-note">Puede haber un pago o una devolución sin registrar. Tus registros no cambian.</p>}
         </section>
       )}
 
-      {saved && <button type="button" className="button-danger bank-remove" onClick={() => { if (store.removeCardStatement(card.id, closeOn)) onDone("Listo: se quitó lo que habías anotado."); }}><IconDelete size={16} aria-hidden="true" />Quitar lo anotado</button>}
+      {saved && <button type="button" className="button-danger bank-remove" onClick={() => { if (store.removeCardStatement(card.id, closeOn)) onDone("Estado del banco quitado."); }}><IconDelete size={16} aria-hidden="true" />Quitar estado del banco</button>}
 
       <div className="hoja-pie">
         <FieldError id={`${formId}-error`}>{error}</FieldError>

@@ -56,7 +56,7 @@ export function HouseDuplicates({ doc, pares, members }: { doc: ProfileDocument;
   const fallo = (respaldo: string) => setError(store.getSnapshot().notice?.message ?? respaldo);
 
   return (
-    <section className="house-card house-repetido" aria-label="Gastos que parecen repetidos">
+    <section className="house-card house-repetido" aria-label="Posibles gastos duplicados">
       <header className="house-repetido-head">
         <span className="house-repetido-icon" aria-hidden="true"><IconWarning /></span>
         <div>

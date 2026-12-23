@@ -414,7 +414,7 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
   active?: boolean;
   /** Se abrió una fila de esta lista: quien tenga dos cierra la otra. */
   onOpen?: () => void;
-  /** El título; sin él, «Por confirmar» o «Lo que viene» según haya atrasos. */
+  /** El título; sin él, «Por confirmar» o «Próximos pagos» según haya atrasos. */
   title?: string;
   /** El límite honesto de este aviso. En el libro de la casa no hay avisos del
    *  sistema; en el personal se pueden encender en Ajustes. */
@@ -477,8 +477,8 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
   };
   return (
     <section className="paper-section confirmar" aria-label={ariaLabel}>
-      {/* Con algo atrasado, «Lo que viene» describía mal lo primero de la lista. */}
-      <SectionHeading title={title ?? (rows.some((row) => row.overdue) ? "Por confirmar" : "Lo que viene")} />
+      {/* Con algo atrasado, «Próximos pagos» describía mal lo primero de la lista. */}
+      <SectionHeading title={title ?? (rows.some((row) => row.overdue) ? "Por confirmar" : "Próximos pagos")} />
       <ul className="confirmar-lista">
         {rows.map((row) => {
           const isOpen = row.id === openId;
@@ -533,7 +533,7 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
                   <p><b>Monto menor al previsto.</b> Pendiente: {row.leftAfter?.(draftOf(row))}</p>
                   <PartialBar paidMinor={Number(draftOf(row).replace(/,/g, ""))} totalMinor={Number(row.amountDraft)} />
                   <button type="button" className="button-secondary" onClick={() => post(row, true)}>Mantener pendiente</button>
-                  <button type="button" className="button-secondary" onClick={() => post(row)}>Dar por pagado</button>
+                  <button type="button" className="button-secondary" onClick={() => post(row)}>Marcar como pagado</button>
                 </div>
               )}
             </li>

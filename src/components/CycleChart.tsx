@@ -262,7 +262,7 @@ export function CycleChart({ view: cycle, doc }: { view: PersonalCycleView; doc?
               de tocar el gráfico. */}
           <div className="cycle-day-head">
             <button type="button" className="cycle-day-step" onClick={() => step(-1)} disabled={pickedOffset <= 0} aria-label="Día anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
-            <strong>{!detail || detail.date === view.today ? "Hoy" : dateLong(detail.date).replace(/ de \d{4}$/, "")}{!detail && <small className="cycle-day-hint">Desliza o toca para ver un día</small>}</strong>
+            <strong>{!detail || detail.date === view.today ? "Hoy" : dateLong(detail.date).replace(/ de \d{4}$/, "")}{!detail && <small className="cycle-day-hint">Selecciona un día</small>}</strong>
             <button type="button" className="cycle-day-step" onClick={() => step(1)} disabled={pickedOffset >= totalDays} aria-label="Día siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
           </div>
           {detail && (

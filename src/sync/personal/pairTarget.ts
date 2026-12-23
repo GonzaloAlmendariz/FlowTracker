@@ -12,7 +12,7 @@ export function perfilParaEmparejar(store: StoreParaEmparejar, nombre: string): 
   const activo = store.getSnapshot().document;
   if (!activo.movements.some((movement) => movement.deletedAt == null)) return activo.profileId;
   const nuevo = store.createProfile(nombre, "personal");
-  if (!nuevo) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo crear un perfil para el libro de la laptop.");
+  if (!nuevo) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo crear el perfil en este teléfono.");
   store.switchProfile(nuevo.id);
   return nuevo.id;
 }

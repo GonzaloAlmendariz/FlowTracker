@@ -48,7 +48,7 @@ export function MobileCapture() {
     void personalSync.init()
       .then(() => personalSync.acceptPairingHash())
       .catch((error) => {
-        setPairingError(error instanceof Error ? error.message : "No se pudo emparejar este teléfono.");
+        setPairingError(error instanceof Error ? error.message : "No se pudo conectar este teléfono.");
       });
   }, []);
 
@@ -90,14 +90,14 @@ export function MobileCapture() {
       return;
     }
     setPendingDelete(null);
-    setToast({ message: "Movimiento eliminado. La eliminación se sincronizará.", token: store.undoToken() });
+    setToast({ message: "Movimiento eliminado.", token: store.undoToken() });
     syncAfterChange();
   };
 
   /* El mismo «Deshacer» que en la app entera: deshace lo que dice el aviso. */
   const undo = (token: number | null) => {
     const undone = store.undoIf(token);
-    setToast({ message: undone ? "Se deshizo." : store.getSnapshot().notice?.message ?? "No hay nada que deshacer." });
+    setToast({ message: undone ? "Cambio deshecho." : store.getSnapshot().notice?.message ?? "No hay nada que deshacer." });
     if (undone) syncAfterChange();
   };
 
@@ -105,10 +105,10 @@ export function MobileCapture() {
     return (
       <main className="mobile-capture-gate">
         <FtMark aria-hidden="true" />
-        <span className="eyebrow">FLOWTRACKER MÓVIL</span>
-        <h1>{sync.phase === "pairing" ? "Emparejando teléfono…" : "Captura personal"}</h1>
-        <p>{sync.configured ? "Descargando cuentas y categorías cifradas desde tu laptop." : "Abre aquí el enlace privado generado en Ajustes · Respaldo de la laptop."}</p>
-        {(pairingError || sync.phase === "error") && <StatusBanner tone="error">{pairingError ?? sync.message ?? "No se pudo completar el emparejamiento."}</StatusBanner>}
+        <span className="eyebrow">FlowTracker móvil</span>
+        <h1>{sync.phase === "pairing" ? "Conectando teléfono" : "Registro personal"}</h1>
+        <p>{sync.configured ? "Descargando cuentas y categorías desde tu computadora." : "Abre el enlace privado generado en Ajustes › Respaldo de la computadora."}</p>
+        {(pairingError || sync.phase === "error") && <StatusBanner tone="error">{pairingError ?? sync.message ?? "No se pudo conectar el teléfono."}</StatusBanner>}
         {sync.configured && <button className="button-primary" type="button" onClick={() => void personalSync.syncNow().catch(() => {})}><IconSync /> Reintentar</button>}
       </main>
     );
@@ -125,19 +125,19 @@ export function MobileCapture() {
         </button>
       </header>
 
-      {sync.phase === "offline" && <StatusBanner tone="info" icon={IconOffline}>Sin conexión. Puedes seguir registrando; se enviará al recuperar Internet.</StatusBanner>}
+      {sync.phase === "offline" && <StatusBanner tone="info" icon={IconOffline}>Sin conexión. Los registros se envían al recuperar Internet.</StatusBanner>}
       {sync.phase === "error" && <StatusBanner tone="error" action={{ label: "Reintentar", onAction: () => void personalSync.syncNow().catch(() => {}) }}>{sync.message ?? "No se pudo sincronizar. Tus cambios siguen guardados."}</StatusBanner>}
 
       <section className="mobile-capture-intro">
-        <span className="eyebrow">CAPTURA PERSONAL</span>
-        <h1>Registra y continúa</h1>
-        <p>Solo movimientos y transferencias. Los cambios importantes se hacen en la laptop.</p>
+        <span className="eyebrow">Registro personal</span>
+        <h1>Nuevo movimiento</h1>
+        <p>Las cuentas, las categorías y el presupuesto se editan en la computadora.</p>
       </section>
 
       <div className="mobile-capture-actions" aria-label="Registrar operación">
         <button type="button" className="capture-action income" onClick={() => openMovement("income")}><IconInflow /><span><strong>Ingreso</strong><small>Dinero que entra</small></span></button>
         <button type="button" className="capture-action expense" onClick={() => openMovement("expense")}><IconOutflow /><span><strong>Gasto</strong><small>Dinero que sale</small></span></button>
-        <button type="button" className="capture-action transfer" disabled={accounts.length < 2} onClick={() => { setEditingTransfer(null); setTransferOpen(true); }}><IconTransfer /><span><strong>Transferencia</strong><small>{accounts.length < 2 ? "Necesitas 2 cuentas" : "Entre tus cuentas"}</small></span></button>
+        <button type="button" className="capture-action transfer" disabled={accounts.length < 2} onClick={() => { setEditingTransfer(null); setTransferOpen(true); }}><IconTransfer /><span><strong>Transferencia</strong><small>{accounts.length < 2 ? "Requiere 2 cuentas" : "Entre tus cuentas"}</small></span></button>
       </div>
 
       <nav className="capture-tabs" aria-label="Operaciones del perfil">
@@ -162,9 +162,9 @@ export function MobileCapture() {
                   <button type="button" onClick={() => setPendingDelete(transaction.id)} aria-label={`Eliminar ${transaction.description}`}><IconDelete /></button>
                 )}
               </div>
-              {pendingDelete === transaction.id && <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${transaction.description}`} title="¿Eliminar movimiento?" detail="Se sincronizará como una eliminación y podrás continuar trabajando offline." confirmLabel="Eliminar" onCancel={() => setPendingDelete(null)} onConfirm={() => remove(transaction.id)} />}
+              {pendingDelete === transaction.id && <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${transaction.description}`} title="¿Eliminar movimiento?" detail="También se elimina de la computadora al sincronizar." confirmLabel="Eliminar" onCancel={() => setPendingDelete(null)} onConfirm={() => remove(transaction.id)} />}
             </article>
-          )) : <div className="capture-empty"><IconAdd /><strong>Aún no hay movimientos</strong><span>Usa Ingreso o Gasto para registrar el primero.</span></div>}
+          )) : <div className="capture-empty"><IconAdd /><strong>Aún no hay movimientos</strong><span>Los ingresos y gastos registrados aparecen aquí.</span></div>}
         </section>
       )}
 
@@ -182,11 +182,11 @@ export function MobileCapture() {
               </div>
               {pendingDelete === transfer.id && <InlineDeleteConfirmation ariaLabel="Confirmar eliminación de transferencia" title="¿Eliminar transferencia?" detail="Los saldos de origen y destino se recalcularán." confirmLabel="Eliminar" onCancel={() => setPendingDelete(null)} onConfirm={() => remove(transfer.id)} />}
             </article>
-          )) : <div className="capture-empty"><IconTransfer /><strong>Aún no hay transferencias</strong><span>Registra movimientos entre cuentas existentes.</span></div>}
+          )) : <div className="capture-empty"><IconTransfer /><strong>Aún no hay transferencias</strong><span>Las transferencias entre tus cuentas aparecen aquí.</span></div>}
         </section>
       )}
 
-      <footer className="mobile-capture-foot"><IconOffline aria-hidden="true" /> Tus datos permanecen cifrados y disponibles sin conexión.</footer>
+      <footer className="mobile-capture-foot"><IconOffline aria-hidden="true" /> Los datos se guardan cifrados y se consultan sin conexión.</footer>
 
       <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={groups} accounts={editAccounts} cards={editCards} instruments={instrumentOptions(doc)} initialType={dialogType} initialMovement={editing} onClose={() => { setDialogOpen(false); setEditing(null); }} onSubmit={submitMovement} />
       <TransferDialog open={transferOpen} accounts={accounts} initial={editingTransfer} onClose={() => { setTransferOpen(false); setEditingTransfer(null); }} onSaved={(message) => { setTransferOpen(false); setEditingTransfer(null); setToast({ message, token: store.undoToken() }); syncAfterChange(); }} />
@@ -241,7 +241,7 @@ function TransferDialog({ open, accounts, initial, onClose, onSaved }: {
     const amountToMinor = crossCurrency ? parseMoneyToMinor(received, toCurrency) : undefined;
     if (!selectedFrom || !selectedTo || selectedFrom === selectedTo) return setError("Elige dos cuentas distintas.");
     if (amountMinor == null || amountMinor <= 0) return setError("Ingresa un monto válido mayor que cero.");
-    if (crossCurrency && (amountToMinor == null || amountToMinor <= 0)) return setError("Ingresa cuánto llegó a la cuenta de destino.");
+    if (crossCurrency && (amountToMinor == null || amountToMinor <= 0)) return setError("Ingresa el monto recibido en la cuenta de destino.");
     const input = { kind: "transfer" as const, amountMinor, amountToMinor: amountToMinor ?? undefined, date, note: note.trim() || undefined, from: { kind: "account" as const, id: selectedFrom }, to: { kind: "account" as const, id: selectedTo } };
     const saved = initial ? store.editMovement(initial.id, input) : store.addMovement(input);
     if (!saved) return setError(store.getSnapshot().notice?.message ?? "No se pudo guardar la transferencia.");
@@ -251,11 +251,11 @@ function TransferDialog({ open, accounts, initial, onClose, onSaved }: {
   return (
     <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined} onMouseDown={(event) => event.target === event.currentTarget && !leaving && onClose()}>
       <section className={`movement-dialog mobile-transfer-dialog${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-labelledby="mobile-transfer-title" aria-hidden={leaving || undefined}>
-        <header className="dialog-header"><div><span className="eyebrow">TRANSFERENCIA PERSONAL</span><h2 id="mobile-transfer-title">{initial ? "Editar transferencia" : "Nueva transferencia"}</h2></div><button className="icon-button" type="button" onClick={onClose} aria-label="Cerrar transferencia">×</button></header>
+        <header className="dialog-header"><div><span className="eyebrow">Perfil personal</span><h2 id="mobile-transfer-title">{initial ? "Editar transferencia" : "Nueva transferencia"}</h2></div><button className="icon-button" type="button" onClick={onClose} aria-label="Cerrar transferencia">×</button></header>
         <form className="dialog-form" onSubmit={submit}>
           <div className="dialog-body">
-            <label className="field"><span>Desde</span><Select value={selectedFrom} onChange={setFrom} ariaLabel="Cuenta de origen" options={options} /></label>
-            <label className="field"><span>Hacia</span><Select value={selectedTo} onChange={setTo} ariaLabel="Cuenta de destino" options={options} /></label>
+            <label className="field"><span>Cuenta de origen</span><Select value={selectedFrom} onChange={setFrom} ariaLabel="Cuenta de origen" options={options} /></label>
+            <label className="field"><span>Cuenta de destino</span><Select value={selectedTo} onChange={setTo} ariaLabel="Cuenta de destino" options={options} /></label>
             <label className="field"><span>Monto · {fromCurrency}</span><input inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(""); }} /></label>
             {crossCurrency && <label className="field"><span>Recibido · {toCurrency}</span><input inputMode="decimal" value={received} onChange={(event) => { setReceived(event.target.value); setError(""); }} /></label>}
             <label className="field"><span>Fecha</span><DateField value={date} onChange={setDate} ariaLabel="Fecha de la transferencia" /></label>

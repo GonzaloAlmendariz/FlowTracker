@@ -389,21 +389,21 @@ export function gastoDesdeCaptura(
 
   if (tipo === "card") {
     const tarjeta = doc.creditCards.find((c) => c.id === id && vivo(c));
-    if (!tarjeta) return { error: "Elige con qué se pagó." };
+    if (!tarjeta) return { error: "Elige el medio de pago." };
     const monedas = cardCurrencies(tarjeta);
     const moneda = captura.moneda ?? tarjeta.currency;
     if (!monedas.includes(moneda)) return { error: `Este gasto está en ${enPalabras(moneda)} y ${tarjeta.name} no tiene consumos en esa moneda. Elige otra tarjeta o cuenta.` };
     const amountMinor = parseMoneyToMinor(captura.monto, moneda);
-    if (amountMinor == null || amountMinor <= 0) return { error: "No se entiende el monto. Descártalo y anótalo a mano." };
+    if (amountMinor == null || amountMinor <= 0) return { error: "Monto no válido. Descártalo y regístralo manualmente." };
     return { ...base, amountMinor, paymentMethod: "credit", cardId: tarjeta.id, cardCurrency: monedas.length > 1 ? moneda : undefined };
   }
 
   if (tipo === "acc") {
     const cuenta = doc.accounts.find((a) => a.id === id && vivo(a));
-    if (!cuenta) return { error: "Elige con qué se pagó." };
+    if (!cuenta) return { error: "Elige el medio de pago." };
     if (captura.moneda && captura.moneda !== cuenta.currency) return { error: `Este gasto está en ${enPalabras(captura.moneda)} y ${cuenta.name} es en ${enPalabras(cuenta.currency)}. Elige otra cuenta o tarjeta.` };
     const amountMinor = parseMoneyToMinor(captura.monto, cuenta.currency);
-    if (amountMinor == null || amountMinor <= 0) return { error: "No se entiende el monto. Descártalo y anótalo a mano." };
+    if (amountMinor == null || amountMinor <= 0) return { error: "Monto no válido. Descártalo y regístralo manualmente." };
     /* El medio sólo si sale de esta misma cuenta: si la persona cambió la
        cuenta en la fila, el Yape propuesto ya no es cierto. */
     const medio = captura.medio
@@ -413,7 +413,7 @@ export function gastoDesdeCaptura(
     return { ...base, amountMinor, paymentMethod: "debit", accountId: cuenta.id, instrumentId };
   }
 
-  return { error: "Elige con qué se pagó." };
+  return { error: "Elige el medio de pago." };
 }
 
 /** Un ingreso o dinero movido entre cuentas propias, con lo que la persona
@@ -427,20 +427,20 @@ export function movimientoDesdeCaptura(
   const cuentaDe = (key = "") => doc.accounts.find((a) => `acc:${a.id}` === key && vivo(a) && a.liquidity !== "caja");
   const traslado = captura.tipo === "traslado";
   const cuenta = cuentaDe(elegido.pagoKey);
-  if (!cuenta) return { error: traslado ? "Elige de qué cuenta salió." : "Elige a qué cuenta llegó." };
+  if (!cuenta) return { error: traslado ? "Elige la cuenta de origen." : "Elige la cuenta de destino." };
   if (captura.moneda && captura.moneda !== cuenta.currency) return { error: `Este movimiento está en ${enPalabras(captura.moneda)} y ${cuenta.name} es en ${enPalabras(cuenta.currency)}. Elige otra cuenta.` };
   const amountMinor = parseMoneyToMinor(captura.monto, cuenta.currency);
-  if (amountMinor == null || amountMinor <= 0) return { error: "No se entiende el monto. Descártalo y anótalo a mano." };
+  if (amountMinor == null || amountMinor <= 0) return { error: "Monto no válido. Descártalo y regístralo manualmente." };
   const { date, time, note } = proponerGasto(doc, captura);
   const base = { amountMinor, date, time, note, reviewedAt: ahora };
   if (traslado) {
     const destino = cuentaDe(elegido.destinoKey);
-    if (!destino) return { error: "Elige a qué cuenta llegó." };
+    if (!destino) return { error: "Elige la cuenta de destino." };
     if (destino.id === cuenta.id) return { error: "Elige dos cuentas distintas." };
     if (destino.currency !== cuenta.currency) return { error: "Esas cuentas tienen monedas distintas. Descártalo y regístralo en Mover dinero." };
     return { ...base, kind: "transfer", from: { kind: "account", id: cuenta.id }, to: { kind: "account", id: destino.id } };
   }
-  if (!elegido.sourceId || !doc.incomeSources.some((s) => s.id === elegido.sourceId && vivo(s))) return { error: "Elige de dónde llegó." };
+  if (!elegido.sourceId || !doc.incomeSources.some((s) => s.id === elegido.sourceId && vivo(s))) return { error: "Elige la fuente." };
   const medio = captura.medio
     ? mejor((doc.paymentInstruments ?? []).filter((m) => vivo(m) && m.accountId === cuenta.id), (m) => coincide(m.name, captura.medio!))
     : undefined;

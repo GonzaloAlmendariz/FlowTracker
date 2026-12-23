@@ -73,20 +73,20 @@ export function validateAccountHolders(
 ): ValidationResult {
   const holders = [...new Set(account.holderProfileIds ?? [])];
   if (profile.kind === "personal") {
-    return holders.length ? fail([`La cuenta “${account.name}” no puede tener titulares de otro perfil.`]) : ok;
+    return holders.length ? fail([`La cuenta "${account.name}" no puede tener titulares de otro perfil.`]) : ok;
   }
-  if (!holders.length) return fail([`Selecciona al menos un titular para “${account.name}”.`]);
+  if (!holders.length) return fail([`Selecciona al menos un titular para "${account.name}".`]);
   const members = new Set(profile.linkedProfileIds ?? []);
   const personalProfiles = new Set(profiles.filter((candidate) => candidate.kind === "personal").map((candidate) => candidate.id));
   if (holders.some((id) => !members.has(id) || !personalProfiles.has(id))) {
-    return fail([`La cuenta “${account.name}” incluye un titular que no pertenece al perfil compartido.`]);
+    return fail([`La cuenta "${account.name}" incluye un titular que no pertenece al perfil compartido.`]);
   }
   return ok;
 }
 
 export function validateProfileAccountHolders(doc: ProfileDocument, registry: Registry): ValidationResult {
   const profile = registry.profiles.find((candidate) => candidate.id === doc.profileId);
-  if (!profile) return fail(["El documento pertenece a un perfil que no existe."]);
+  if (!profile) return fail(["Los datos pertenecen a un perfil que no existe."]);
   const errors = doc.accounts
     .filter((account) => account.deletedAt == null)
     .flatMap((account) => validateAccountHolders(account, profile, registry.profiles).errors);
@@ -130,16 +130,16 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
   const aggregateDoc = (): ProfileDocument => aggregateMemo ??= context.movementId
     ? { ...doc, movements: doc.movements.filter((movement) => movement.id !== context.movementId) }
     : doc;
-  if (!isPositiveMinor(input.amountMinor)) errors.push("El monto debe ser un entero de céntimos mayor que cero.");
-  if (!isValidISODate(input.date)) errors.push("La fecha no es válida (usa AAAA-MM-DD).");
-  if (input.time != null && !/^\d{2}:\d{2}$/.test(input.time)) errors.push("La hora debe tener formato HH:MM.");
+  if (!isPositiveMinor(input.amountMinor)) errors.push("El monto debe ser mayor que cero.");
+  if (!isValidISODate(input.date)) errors.push("La fecha no es válida.");
+  if (input.time != null && !/^\d{2}:\d{2}$/.test(input.time)) errors.push("La hora no es válida.");
 
   if (input.kind === "income") {
     if (!referencedAccount(input.accountId)) errors.push("La cuenta de destino no existe o está archivada.");
     if (!referencedSource(input.sourceId)) errors.push("La fuente de ingreso no existe o está archivada.");
     if (input.categoryId != null && !referencedCategory(input.categoryId)) errors.push("La subcategoría no existe o está archivada.");
-    if (input.withholdingMinor != null && !isValidMinor(input.withholdingMinor)) errors.push("La retención debe ser un entero de céntimos.");
-    if (input.grossAmountMinor != null && !isPositiveMinor(input.grossAmountMinor)) errors.push("El monto bruto debe ser un entero de céntimos mayor que cero.");
+    if (input.withholdingMinor != null && !isValidMinor(input.withholdingMinor)) errors.push("La retención no es válida.");
+    if (input.grossAmountMinor != null && !isPositiveMinor(input.grossAmountMinor)) errors.push("El monto bruto debe ser mayor que cero.");
   } else if (input.kind === "expense") {
     if (input.paymentMethod === "debit") {
       if (!referencedAccount(input.accountId)) errors.push("La cuenta de débito no existe o está archivada.");
@@ -152,38 +152,38 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
         if (!currencies.includes(currency)) errors.push("La moneda elegida no está habilitada en esta tarjeta.");
       }
     } else {
-      errors.push("El método de pago debe ser débito o crédito.");
+      errors.push("El medio de pago debe ser débito o crédito.");
     }
     if (!referencedCategory(input.categoryId)) errors.push("La subcategoría no existe o está archivada.");
     if (input.splits && input.splits.length) {
       const sum = input.splits.reduce((s, x) => s + x.amountMinor, 0);
-      if (sum !== input.amountMinor) errors.push("La suma de los splits debe igualar el monto del movimiento.");
-      for (const s of input.splits) if (!referencedCategory(s.categoryId)) errors.push("Un split apunta a una subcategoría inexistente o archivada.");
+      if (sum !== input.amountMinor) errors.push("El reparto debe sumar el monto del movimiento.");
+      for (const s of input.splits) if (!referencedCategory(s.categoryId)) errors.push("El reparto incluye una subcategoría que no existe o está archivada.");
     }
     if (input.installments) {
       // Installments are a CREDIT instrument: a debit expense leaves the account once,
       // so there is nothing to split across statements. The dialog already hides the
       // field; this keeps an import or a future caller from creating the impossible.
       if (input.paymentMethod !== "credit") errors.push("Solo un gasto con tarjeta de crédito puede pagarse en cuotas.");
-      if (!Number.isInteger(input.installments.count) || input.installments.count < 1) errors.push("Las cuotas deben ser un número entero ≥ 1.");
+      if (!Number.isInteger(input.installments.count) || input.installments.count < 1) errors.push("El número de cuotas debe ser 1 o más.");
       /* Un mes imposible daba «NaN-NaN-NaN» como fecha de cobro —una cuota
          futura para siempre— y un número de cuotas sin tope hacía iterar al
          calendario de la tarjeta sin fin (D15). */
-      else if (input.installments.count > 120) errors.push("Más de 120 cuotas no es un plan de tarjeta.");
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.installments.startMonth ?? "")) errors.push("Las cuotas necesitan un mes de inicio válido (AAAA-MM).");
+      else if (input.installments.count > 120) errors.push("El máximo es de 120 cuotas.");
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.installments.startMonth ?? "")) errors.push("Las cuotas necesitan un mes de inicio válido.");
       if (input.installments.interestMinor != null && input.installments.interestMinor < 0) errors.push("El interés de las cuotas no puede ser negativo.");
     }
     if (input.householdSpread) {
       const { count, startCycle } = input.householdSpread;
       if (!Number.isInteger(count) || count < 2) errors.push("Repartir un gasto de la casa necesita dos ciclos o más.");
-      if (!/^\d{4}-\d{2}$/.test(startCycle ?? "")) errors.push("El ciclo inicial del reparto debe ser un mes AAAA-MM.");
+      if (!/^\d{4}-\d{2}$/.test(startCycle ?? "")) errors.push("El ciclo inicial del reparto no es válido.");
     }
     if (input.refundOf) {
       const original = doc.movements.find((movement): movement is ExpenseMovement => movement.id === input.refundOf && movement.deletedAt == null && movement.kind === "expense");
       if (!original) errors.push("El gasto original del reembolso no existe o fue retirado.");
       else {
         if (original.id === context.movementId) errors.push("Un movimiento no puede reembolsarse a sí mismo.");
-        if (original.refundOf) errors.push("Un reembolso debe apuntar a un gasto original, no a otro reembolso.");
+        if (original.refundOf) errors.push("Un reembolso corresponde a un gasto, no a otro reembolso.");
         if (original.categoryId !== input.categoryId) errors.push("El reembolso debe conservar la subcategoría del gasto original.");
         const originalCurrency = expenseCurrency(doc, original, allowHistorical);
         const refundCurrency = expenseCurrency(doc, input, allowHistorical);
@@ -202,7 +202,7 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
   } else if (input.kind === "transfer") {
     if (!refExists(doc, input.from, allowHistorical)) errors.push("El origen de la transferencia no existe o está archivado.");
     if (!refExists(doc, input.to, allowHistorical)) errors.push("El destino de la transferencia no existe o está archivado.");
-    if (input.from.kind === input.to.kind && input.from.id === input.to.id) errors.push("Una transferencia no puede ir de un ledger a sí mismo.");
+    if (input.from.kind === input.to.kind && input.from.id === input.to.id) errors.push("Elige dos cuentas distintas.");
     /* Ningún saldo descuenta lo que SALE de una tarjeta: aceptarlo creaba plata
        en la cuenta de destino sin deuda que la respaldara (D15). Un avance de
        efectivo todavía no tiene su propio registro; mientras tanto, no se acepta. */
@@ -227,30 +227,30 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
         && (movement.from.profileId == null || movement.from.profileId === doc.profileId));
       if (!takesCard && otherDisbursement) errors.push("Este préstamo ya tiene registrado dónde entró su dinero.");
       if (loan && !takesCard && compareISO(input.date, loan.openingAsOf) >= 0 && input.amountMinor > loan.openingBalanceMinor) {
-        errors.push("Lo que recibiste no puede ser más de lo que debes por el préstamo.");
+        errors.push("El monto recibido no puede superar la deuda del préstamo.");
       }
     }
     const fromCur = ledgerCurrency(doc, input.from);
     const toCur = ledgerCurrency(doc, input.to);
     if (fromCur && toCur && fromCur !== toCur) {
-      if (!isPositiveMinor(input.amountToMinor)) errors.push("Una transferencia entre monedas necesita el monto recibido (amountToMinor).");
+      if (!isPositiveMinor(input.amountToMinor)) errors.push("Una transferencia entre monedas necesita el monto recibido.");
     } else if (input.amountToMinor != null && input.amountToMinor !== input.amountMinor) {
       // En la misma moneda, recibir otra cifra que la enviada rompe la conservación.
-      errors.push("En la misma moneda, el monto recibido tiene que ser el enviado.");
+      errors.push("En la misma moneda, el monto recibido debe ser igual al enviado.");
     }
-    if (input.amountToMinor != null && !isPositiveMinor(input.amountToMinor)) errors.push("El monto recibido debe ser un entero de céntimos mayor que cero.");
+    if (input.amountToMinor != null && !isPositiveMinor(input.amountToMinor)) errors.push("El monto recibido debe ser mayor que cero.");
     const savingsRefs = [input.from, input.to].filter((ref) => ref.kind === "savings");
     const localSavingsIds = savingsRefs
       .filter((ref) => ref.kind === "savings" && (ref.profileId == null || ref.profileId === doc.profileId))
       .map((ref) => ref.id);
     if (localSavingsIds.length > 0) {
-      if (!input.goalId || !localSavingsIds.includes(input.goalId)) errors.push("La transferencia debe identificar el mismo ahorro que su ledger.");
+      if (!input.goalId || !localSavingsIds.includes(input.goalId)) errors.push("La transferencia no coincide con su ahorro.");
       for (const goalId of localSavingsIds) {
         const goal = allowHistorical ? doc.savingsGoals.find((item) => item.id === goalId) : liveGoal(doc, goalId);
         if (goal && goal.funding !== "backed") errors.push("Solo un ahorro fuera de la cuenta puede recibir o devolver transferencias.");
       }
     } else if (input.goalId != null && savingsRefs.length === 0) {
-      errors.push("La transferencia identifica un ahorro, pero no contiene un ledger de ahorro.");
+      errors.push("La transferencia menciona un ahorro sin incluir su cuenta.");
     }
     if (input.to.kind === "savings" && (input.to.profileId == null || input.to.profileId === doc.profileId)) {
       const goal = allowHistorical ? doc.savingsGoals.find((item) => item.id === input.to.id) : liveGoal(doc, input.to.id);
@@ -277,27 +277,27 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
 }
 
 const validateRecurringRule = (rule: RecurringRule, doc: ProfileDocument): string | undefined => {
-  if (!isPositiveMinor(rule.amountMinor)) return "una recurrencia tiene un monto inválido";
-  if (!isValidISODate(rule.startDate) || (rule.endDate != null && !isValidISODate(rule.endDate))) return "una recurrencia tiene una fecha inválida";
-  if (rule.endDate != null && rule.endDate < rule.startDate) return "una recurrencia termina antes de comenzar";
-  if (rule.dueDay != null && (!Number.isInteger(rule.dueDay) || rule.dueDay < 1 || rule.dueDay > 31)) return "una recurrencia tiene un día de vencimiento inválido";
-  if (rule.time != null && !/^\d{2}:\d{2}$/.test(rule.time)) return "una recurrencia tiene una hora inválida";
+  if (!isPositiveMinor(rule.amountMinor)) return "un gasto o ingreso fijo con un monto no válido";
+  if (!isValidISODate(rule.startDate) || (rule.endDate != null && !isValidISODate(rule.endDate))) return "un gasto o ingreso fijo con una fecha no válida";
+  if (rule.endDate != null && rule.endDate < rule.startDate) return "un gasto o ingreso fijo que termina antes de empezar";
+  if (rule.dueDay != null && (!Number.isInteger(rule.dueDay) || rule.dueDay < 1 || rule.dueDay > 31)) return "un gasto o ingreso fijo con un día de pago no válido";
+  if (rule.time != null && !/^\d{2}:\d{2}$/.test(rule.time)) return "un gasto o ingreso fijo con una hora no válida";
 
   if (rule.type === "income") {
-    if (rule.accountId != null && !liveAccount(doc, rule.accountId)) return "una recurrencia apunta a una cuenta de ingreso inexistente o archivada";
-    if (rule.sourceId != null && !liveSource(doc, rule.sourceId)) return "una recurrencia apunta a una fuente inexistente o archivada";
-    if (rule.autoPost === true && (!rule.accountId || !rule.sourceId)) return "una recurrencia automática de ingreso no tiene cuenta y fuente completas";
+    if (rule.accountId != null && !liveAccount(doc, rule.accountId)) return "un ingreso fijo con una cuenta que no existe o está archivada";
+    if (rule.sourceId != null && !liveSource(doc, rule.sourceId)) return "un ingreso fijo con una fuente que no existe o está archivada";
+    if (rule.autoPost === true && (!rule.accountId || !rule.sourceId)) return "un ingreso fijo sin cuenta o sin fuente";
     return undefined;
   }
 
-  if (rule.categoryId != null && !liveCategory(doc, rule.categoryId)) return "una recurrencia apunta a una subcategoría inexistente o archivada";
-  if (rule.paymentMethod === "debit" && !liveAccount(doc, rule.accountId)) return "una recurrencia de débito apunta a una cuenta inexistente o archivada";
+  if (rule.categoryId != null && !liveCategory(doc, rule.categoryId)) return "un gasto fijo con una subcategoría que no existe o está archivada";
+  if (rule.paymentMethod === "debit" && !liveAccount(doc, rule.accountId)) return "un gasto fijo con una cuenta que no existe o está archivada";
   if (rule.paymentMethod === "credit") {
     const card = liveCard(doc, rule.cardId);
-    if (!card) return "una recurrencia de crédito apunta a una tarjeta inexistente o archivada";
-    if (rule.cardCurrency != null && !cardCurrencies(card).includes(rule.cardCurrency)) return "una recurrencia usa una moneda no habilitada en su tarjeta";
+    if (!card) return "un gasto fijo con una tarjeta que no existe o está archivada";
+    if (rule.cardCurrency != null && !cardCurrencies(card).includes(rule.cardCurrency)) return "un gasto fijo con una moneda no habilitada en su tarjeta";
   }
-  if (rule.autoPost === true && (!rule.categoryId || !rule.paymentMethod)) return "una recurrencia automática de gasto no tiene subcategoría y método de pago completos";
+  if (rule.autoPost === true && (!rule.categoryId || !rule.paymentMethod)) return "un gasto fijo sin subcategoría o sin medio de pago";
   return undefined;
 };
 
@@ -325,8 +325,8 @@ export function validateDocumentIntegrity(doc: ProfileDocument): ValidationResul
   for (const goal of doc.savingsGoals) {
     if (goal.deletedAt != null || goal.archived || !goal.backingAccountId) continue;
     const account = liveAccount(doc, goal.backingAccountId);
-    if (!account) errors.push(`El ahorro “${goal.name}” apunta a una cuenta de respaldo inexistente o archivada.`);
-    else if (account.currency !== goal.currency) errors.push(`El ahorro “${goal.name}” y su cuenta de respaldo usan monedas distintas.`);
+    if (!account) errors.push(`La cuenta del ahorro "${goal.name}" no existe o está archivada.`);
+    else if (account.currency !== goal.currency) errors.push(`El ahorro "${goal.name}" y su cuenta usan monedas distintas.`);
   }
 
   for (const movement of doc.movements) {
@@ -336,10 +336,10 @@ export function validateDocumentIntegrity(doc: ProfileDocument): ValidationResul
       allowHistoricalReferences: true,
       enforceCurrentFunds: false
     });
-    if (!result.ok) errors.push(`El movimiento “${movement.note || movement.id}” es inválido: ${result.errors[0]}`);
+    if (!result.ok) errors.push(`El movimiento "${movement.note || movement.id}" no es válido: ${result.errors[0]}`);
     if ((movement.kind === "expense" || movement.kind === "income") && movement.recurringRuleId != null
       && !doc.recurringRules.some((rule) => rule.id === movement.recurringRuleId)) {
-      errors.push(`El movimiento “${movement.note || movement.id}” apunta a una recurrencia inexistente.`);
+      errors.push(`El movimiento "${movement.note || movement.id}" corresponde a un gasto o ingreso fijo que no existe.`);
     }
   }
 
@@ -347,23 +347,23 @@ export function validateDocumentIntegrity(doc: ProfileDocument): ValidationResul
     if (allocation.deletedAt != null) continue;
     const goal = doc.savingsGoals.find((candidate) => candidate.id === allocation.goalId);
     if (!goal) {
-      errors.push(`La reserva “${allocation.id}” apunta a un ahorro inexistente.`);
+      errors.push(`La reserva "${allocation.id}" apunta a un ahorro inexistente.`);
       continue;
     }
-    if (goal.funding !== "earmark") errors.push(`La reserva “${allocation.id}” pertenece a un ahorro que no admite reservas.`);
-    if (!isValidMinor(allocation.amountMinor) || allocation.amountMinor === 0) errors.push(`La reserva “${allocation.id}” tiene un monto inválido.`);
-    if (!isValidISODate(allocation.date)) errors.push(`La reserva “${allocation.id}” tiene una fecha inválida.`);
+    if (goal.funding !== "earmark") errors.push(`La reserva "${allocation.id}" pertenece a un ahorro que no admite reservas.`);
+    if (!isValidMinor(allocation.amountMinor) || allocation.amountMinor === 0) errors.push(`La reserva "${allocation.id}" tiene un monto inválido.`);
+    if (!isValidISODate(allocation.date)) errors.push(`La reserva "${allocation.id}" tiene una fecha inválida.`);
     const accountId = allocation.accountId ?? goal.backingAccountId;
     const account = accountId ? doc.accounts.find((candidate) => candidate.id === accountId) : undefined;
-    if (!account) errors.push(`La reserva “${allocation.id}” no tiene una cuenta de respaldo válida.`);
-    else if (account.currency !== goal.currency) errors.push(`La reserva “${allocation.id}” mezcla monedas entre el ahorro y su cuenta.`);
+    if (!account) errors.push(`La reserva "${allocation.id}" no tiene una cuenta de respaldo válida.`);
+    else if (account.currency !== goal.currency) errors.push(`La reserva "${allocation.id}" mezcla monedas entre el ahorro y su cuenta.`);
     if (allocation.accountId != null && goal.backingAccountId != null && allocation.accountId !== goal.backingAccountId) {
-      errors.push(`La reserva “${allocation.id}” no coincide con la cuenta de respaldo de su ahorro.`);
+      errors.push(`La reserva "${allocation.id}" no coincide con la cuenta de respaldo de su ahorro.`);
     }
   }
 
   for (const goal of doc.savingsGoals.filter((candidate) => candidate.deletedAt == null && !candidate.archived)) {
-    if (goalReserved(doc, goal.id) < 0) errors.push(`El ahorro “${goal.name}” tiene un saldo reservado negativo.`);
+    if (goalReserved(doc, goal.id) < 0) errors.push(`El ahorro "${goal.name}" tiene un saldo reservado negativo.`);
   }
   for (const account of doc.accounts.filter((candidate) => candidate.deletedAt == null && !candidate.archived)) {
     const reserved = doc.savingsAllocations
@@ -373,17 +373,17 @@ export function validateDocumentIntegrity(doc: ProfileDocument): ValidationResul
         return goal && (allocation.accountId ?? goal.backingAccountId) === account.id;
       })
       .reduce((sum, allocation) => sum + allocation.amountMinor, 0);
-    if (reserved > accountBalance(doc, account.id)) warnings.push(`Las reservas superan el saldo real de la cuenta “${account.name}”.`);
+    if (reserved > accountBalance(doc, account.id)) warnings.push(`Las reservas superan el saldo real de la cuenta "${account.name}".`);
   }
   for (const card of doc.creditCards.filter((candidate) => candidate.deletedAt == null && !candidate.archived)) {
     for (const currency of cardCurrencies(card)) {
-      if (cardDebt(doc, card.id, undefined, currency) < 0) warnings.push(`La tarjeta “${card.name}” tiene un pago mayor que su deuda en ${currency}.`);
+      if (cardDebt(doc, card.id, undefined, currency) < 0) warnings.push(`La tarjeta "${card.name}" tiene un pago mayor que su deuda en ${currency}.`);
     }
   }
   for (const rule of doc.recurringRules) {
     if (rule.deletedAt != null) continue;
     const error = validateRecurringRule(rule, doc);
-    if (error) errors.push(`El documento contiene ${error}.`);
+    if (error) errors.push(`Los datos contienen ${error}.`);
   }
 
   return { ok: errors.length === 0, errors, warnings };

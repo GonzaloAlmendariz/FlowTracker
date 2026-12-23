@@ -11,7 +11,7 @@
  * sincronización nació con v3. */
 import { SCHEMA_VERSION, type ProfileDocument } from "../data/model";
 
-export const MENSAJE_ESQUEMA_NUEVO = "Otro aparato usa una versión más nueva de FlowTracker. Actualiza esta app para recibir sus cambios; no se perdió nada.";
+export const MENSAJE_ESQUEMA_NUEVO = "Otro aparato usa una versión más nueva de FlowTracker. Actualiza esta app para recibir sus cambios. Los datos se conservan.";
 
 /** `true` si se puede aplicar; `false` si se salta; lanza si es de un esquema más nuevo. */
 export function revisarEsquema(document: unknown, esValido: (d: unknown) => d is ProfileDocument): document is ProfileDocument {

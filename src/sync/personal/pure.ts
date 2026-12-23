@@ -20,29 +20,29 @@ export function defaultRelayUrl(policy: RelayUrlPolicy): string {
 export function resolveRelayUrl(value: string, policy: RelayUrlPolicy): string {
   const candidate = value.trim() || defaultRelayUrl(policy);
   if (!candidate) {
-    throw new Error("Esta compilación de escritorio no tiene configurado un relay de sincronización.");
+    throw new Error("Esta versión de escritorio no tiene un servidor de sincronización configurado.");
   }
 
   let url: URL;
   try {
     url = new URL(candidate, policy.pageHref);
   } catch {
-    throw new Error("La dirección del relay no es válida.");
+    throw new Error("La dirección del servidor no es válida.");
   }
 
   if (url.protocol !== "https:" && !isLocalHttpOrigin(url)) {
-    throw new Error("La sincronización necesita HTTPS; en desarrollo se permite localhost.");
+    throw new Error("La sincronización necesita una dirección HTTPS.");
   }
 
   if (policy.desktop) {
     if (!policy.configuredSyncOrigin) {
-      throw new Error("Esta compilación de escritorio no tiene configurado un relay de sincronización.");
+      throw new Error("Esta versión de escritorio no tiene un servidor de sincronización configurado.");
     }
     if (url.origin !== policy.configuredSyncOrigin) {
-      throw new Error("La app de escritorio solo puede conectarse a su relay configurado.");
+      throw new Error("La app de escritorio solo se conecta a su servidor configurado.");
     }
   } else if (url.origin !== policy.pageOrigin && !isLocalHttpOrigin(url)) {
-    throw new Error("La versión web requiere que la app y el relay compartan el mismo origen.");
+    throw new Error("En la web, el servidor debe tener la misma dirección que la app.");
   }
 
   return url.origin;
@@ -76,7 +76,7 @@ export async function decodePairingBundle(value: string): Promise<PersonalPairin
     const payload = value.startsWith("z") ? await decompressPairingBytes(bytes) : bytes;
     parsed = JSON.parse(text(payload));
   } catch {
-    throw new Error("El enlace de emparejamiento no es válido.");
+    throw new Error("El enlace de conexión no es válido.");
   }
   const bundle = parsed as Partial<PersonalPairingBundle>;
   if (
@@ -92,7 +92,7 @@ export async function decodePairingBundle(value: string): Promise<PersonalPairin
     || !bundle.signingPublicJwks
     || !bundle.directory
     || !bundle.deviceRoles
-  ) throw new Error("El enlace de emparejamiento está incompleto.");
+  ) throw new Error("El enlace de conexión está incompleto.");
   return bundle as PersonalPairingBundle;
 }
 

@@ -748,7 +748,7 @@ try {
      esos mensajes; el estado de la cuenta se lee aunque falle, porque la
      sesión sembrada por el gate no es válida contra el servidor. */
   /* Ninguna fecha se enseña en ISO.
-     «1 USD = S/ 3.5 · declarado el 2026-09-20» tenía dos fugas en una línea:
+     «1 USD = S/ 3.5 · registrado el 2026-09-20» tenía dos fugas en una línea:
      el número crudo sin sus centavos y la fecha en el formato del modelo. La
      misma fecha salía en ISO en otras dos frases sobre el tipo de cambio.
      Se EXCLUYE la vista previa del reporte: ahí la tabla muestra lo que
@@ -1170,7 +1170,7 @@ try {
   await page.waitForTimeout(400);
   record("cash-is-not-counted-as-a-pending-account-declaration",
     (medios.medios ?? 0) > 0
-    && /No sale de ninguna cuenta/.test(medios.efectivo ?? "")
+    && /Sin cuenta/.test(medios.efectivo ?? "")
     && !/Sin cuenta asociada/.test(medios.efectivo ?? ""),
     medios);
 
@@ -1214,7 +1214,7 @@ try {
     return fila?.querySelector(".tx-split")?.innerText?.trim() ?? null;
   });
   record("an-expense-can-be-split-across-categories-from-the-app",
-    opcionesReparto === 2 && restoAntes === "Cuadra con el total" && Boolean(segunda)
+    opcionesReparto === 2 && restoAntes === "Coincide con el total" && Boolean(segunda)
     && repartido?.splits?.length === 2
     && repartido.splits.reduce((total, split) => total + split.amountMinor, 0) === repartido.amountMinor
     && new Set(repartido.splits.map((split) => split.categoryId)).size === 2
@@ -1982,7 +1982,7 @@ try {
      Avisos › cuándo avisar de un pago fijo. */
   await page.getByRole("radio", { name: "Oscuro" }).click();
   await page.evaluate(() => { location.hash = "settings/avisos"; });
-  await page.getByRole("combobox", { name: "Cuándo avisar de un pago fijo" }).click();
+  await page.getByRole("combobox", { name: "Anticipación del aviso" }).click();
   await page.getByRole("option", { name: "1 semana antes" }).click();
   await page.waitForTimeout(300);
   const interruptores = await page.evaluate(() => [...document.querySelectorAll(".setting-row")].map((fila) => ({
@@ -2010,7 +2010,7 @@ try {
   await page.evaluate(() => { location.hash = "settings/avisos"; });
   await page.waitForTimeout(500);
   const restoredPreferenceDom = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme,
-    aviso: document.querySelector('[aria-label="Cuándo avisar de un pago fijo"]')?.textContent?.trim() }));
+    aviso: document.querySelector('[aria-label="Anticipación del aviso"]')?.textContent?.trim() }));
   record("preference-persistence", restoredPreferenceDom.theme === "dark" && /1 semana antes/.test(restoredPreferenceDom.aviso ?? ""), restoredPreferenceDom);
 
   await page.locator(".ajustes").getByRole("link", { name: /^Respaldo/ }).click();

@@ -25,7 +25,7 @@ export function aplicarALaCasa(store: StoreDeLaCasa, casaId: string, entrante: P
   const guardada = abierta ? store.getSnapshot().document : store.documentOf(casaId);
   /* Sin la casa en este aparato no hay dónde escribir: se lanza para que el
      commit no avance el cursor y el cambio vuelva en la próxima vuelta. */
-  if (!guardada) throw new Error("La casa no está en este aparato; se reintentará.");
+  if (!guardada) throw new Error("La casa no está en este aparato. Se intentará de nuevo.");
   const fundida = mergeDocuments(guardada, remoto);
   if (sinMarca(fundida) === sinMarca(guardada)) return "igual";
   if (abierta) {

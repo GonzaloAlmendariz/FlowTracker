@@ -70,7 +70,7 @@ export type AttachResult = { ok: true } | { ok: false; error: string };
 
 export async function addAttachment(profileId: string, movementId: string, file: File): Promise<AttachResult> {
   if (!esAdjuntable(file.type)) {
-    return { ok: false, error: "Sólo fotos o PDF." };
+    return { ok: false, error: "Solo fotos o PDF." };
   }
   const blob = await shrinkImage(file);
   if (blob.size > MAX_ATTACHMENT_BYTES) return { ok: false, error: "El archivo pesa más de 5 MB." };
@@ -88,7 +88,7 @@ export async function addAttachment(profileId: string, movementId: string, file:
     changed();
     return { ok: true };
   } catch {
-    return { ok: false, error: "Este navegador no deja guardar archivos (¿ventana privada?)." };
+    return { ok: false, error: "Este navegador no permite guardar archivos. Ocurre en las ventanas privadas." };
   }
 }
 

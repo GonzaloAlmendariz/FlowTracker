@@ -25,7 +25,7 @@ const doc = (): ProfileDocument => ({
 describe("el ciclo personal en Inicio", () => {
   it("lo disponible es lo que queda tras la casa, y el reparto cuadra con lo que hay", () => {
     const d = doc();
-    const house = [{ id: "house", date: "2026-09-30", label: "Abono a la casa", amountMinor: 136841, kind: "houseContribution" as const }];
+    const house = [{ id: "house", date: "2026-09-30", label: "Aporte a la casa", amountMinor: 136841, kind: "houseContribution" as const }];
     const view = personalCycleView(d, paydayOutlook(d, "2026-09-26", "PEN", house));
     const opening = view.openingMinor;
     expect(view.availableMinor).toBe(opening - 136841);

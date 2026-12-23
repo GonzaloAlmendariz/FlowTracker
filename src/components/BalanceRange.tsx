@@ -60,7 +60,7 @@ export function BalanceRangeChart({ points, currency, currentMonth }: { points: 
         })}
       </svg>
       <p className="summary-legend">
-        <span><i className="is-range" aria-hidden="true" />Entre el más bajo y el más alto</span>
+        <span><i className="is-range" aria-hidden="true" />Rango del saldo</span>
         <span><i className="is-close" aria-hidden="true" />Cierre del ciclo</span>
         <span><i className="is-minimum" aria-hidden="true" />Mínimo</span>
       </p>

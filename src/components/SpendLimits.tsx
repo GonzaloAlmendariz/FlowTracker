@@ -308,7 +308,7 @@ export function GroupLimitForm({ doc, readDoc = doc, groupId, currency = "PEN", 
     const input = { amountMinor, from: amountMinor ? from : "current", alert: amountMinor > 0 && alert } as const;
     const ok = amountMinor ? store.upsertCategoryGroup({ id: group.id, name: group.name, ...groupLimitPatch(doc, group.id, input, today) }) : store.clearGroupLimit(group.id);
     if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar el límite."); return; }
-    onDone(amountMinor ? `Límite de ${group.name}: ${m(amountMinor)}${from === "next" ? ` desde el ${dayMonthLabel(nextStart)}` : ""}.` : `${group.name} está sin límite.`);
+    onDone(amountMinor ? `Límite de ${group.name}: ${m(amountMinor)}${from === "next" ? ` desde el ${dayMonthLabel(nextStart)}` : ""}.` : `${group.name} no tiene límite.`);
   };
 
   return (
@@ -357,7 +357,7 @@ export function GroupLimitForm({ doc, readDoc = doc, groupId, currency = "PEN", 
 
       <section className="limit-block">
         <div className="limit-row">
-          <span id={`${id}-from`}>Empieza</span>
+          <span id={`${id}-from`}>Vigencia</span>
           <span className="house-seg" role="group" aria-labelledby={`${id}-from`}>
             <button type="button" aria-pressed={from === "current"} onClick={() => setFrom("current")}>Este ciclo</button>
             <button type="button" aria-pressed={from === "next"} onClick={() => setFrom("next")}>{monthName(nextKey).replace(/^./, (letter) => letter.toLocaleUpperCase("es-PE"))}</button>
@@ -410,7 +410,7 @@ export function AfterExpense({ result, currency, monthKey, today = todayISO(), d
   const due = available?.dueOn && `${available.installments > 1 ? `Primera cuota: ${m(available.chargeMinor)}, ` : "Pago: "}${dayMonthLabel(available.dueOn)}`;
   const when = available && (capacity
     ? capacity.leftMinor < 0 ? `Exceso sobre la capacidad de pago de ${stageName(capacity)}` : available.addMinor > 0 ? "Usa parte de tu saldo de hoy" : `Saldo actual: ${m(available.availableMinor)}`
-    : due ?? (available.addMinor < available.chargeMinor ? "Ya estaba descontado" : `Cargo en cuenta: ${date === today ? "hoy" : dayMonthLabel(date)}`));
+    : due ?? (available.addMinor < available.chargeMinor ? "Ya descontado" : `Cargo en cuenta: ${date === today ? "hoy" : dayMonthLabel(date)}`));
   return (
     <section className="after-expense" aria-live="polite" aria-label="Saldo después del gasto">
       <h3>Saldo después del gasto</h3>

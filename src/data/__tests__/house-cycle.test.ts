@@ -109,7 +109,7 @@ describe("el ciclo de la casa", () => {
     const view = houseCycle(casa(compra), "2026-10", members, "2026-09-26");
     expect(view.events.map((e) => [e.date, e.kind, e.label])).toEqual([
       ["2026-09-26", "pago", "Gas"],
-      ["2026-09-30", "abono", "Abono"],
+      ["2026-09-30", "abono", "Depósito"],
       ["2026-10-04", "pago", "Alquiler"]
     ]);
     expect(view.day).toBe(2);

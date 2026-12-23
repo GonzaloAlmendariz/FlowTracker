@@ -30,12 +30,12 @@ export function PersonalSyncQr({ value }: { value: string }) {
         {source
           ? <img src={source} alt="" aria-hidden="true" />
           : failed
-            ? <span role="alert">No pudimos dibujar el QR.</span>
-            : <span role="status">Creando QR…</span>}
+            ? <span role="alert">No se pudo generar el QR.</span>
+            : <span role="status">Generando QR</span>}
       </div>
       <figcaption>
-        <strong>Escanéalo con la cámara del teléfono</strong>
-        <span>No necesitas instalar otra app.</span>
+        <strong>Código para la cámara del teléfono</strong>
+        <span>No requiere otra app.</span>
       </figcaption>
     </figure>
   );

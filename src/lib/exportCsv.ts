@@ -12,7 +12,7 @@ export const nombreDelTipo = (transaction: { refund?: boolean; type: string }): 
 /* `fixed` habría salido en inglés en el CSV mientras la app dice «Fijo» en
    todas partes. */
 export const nombreDelComportamiento = (behavior?: string): string =>
-  behavior === "fixed" ? "Fijo" : behavior === "flexible" ? "Flexible" : "";
+  behavior === "fixed" ? "Fijo" : behavior === "flexible" ? "Variable" : "";
 
 export const movementsCsv = (transactions: readonly DisplayTx[], categories: readonly DisplayCategory[]): string => {
   const header = ["fecha", "descripcion", "tipo", "categoria", "comportamiento", "moneda", "monto"];

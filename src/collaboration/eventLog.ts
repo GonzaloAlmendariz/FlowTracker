@@ -72,7 +72,7 @@ export function ingestVerifiedEvents(
   checkpoint: EventLogCheckpoint = emptyCheckpoint()
 ): EventIngestionResult {
   const workspace = directory.workspaces.find((candidate) => candidate.id === workspaceId);
-  if (!workspace) throw new Error("El workspace de ingestión no existe.");
+  if (!workspace) throw new Error("El espacio no existe.");
 
   const acceptedIds = new Set(checkpoint.acceptedEventIds);
   const deviceHeads: Record<string, DeviceHead> = { ...checkpoint.deviceHeads };
