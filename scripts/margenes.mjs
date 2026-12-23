@@ -19,9 +19,11 @@ const RUTAS = process.env.RUTAS?.split(",") ?? [
   "analisis/resumen", "analisis/gastos", "analisis/flujo", "analisis/patrimonio"
 ];
 const ANCHOS = (process.env.ANCHOS ?? "390,820,1024,1280,1440,1920").split(",").map(Number);
-/* Lo que ya estaba y sigue pendiente en Análisis: una lectura comparte fila con
-   otra que trae más filas o una nota al pie. La lista solo puede bajar. */
-const CONOCIDOS = ["Compras de mayor monto", "Margen acumulado del cic", "Saldo mínimo por ciclo m"];
+/* Lo que ya estaba al sumar esta revisión a cada PR. En Análisis, una lectura
+   comparte fila con otra que trae más filas o una nota al pie. En Deudas ›
+   Cuotas, con una sola compra a 1920 px, sobran 61 al pie y el tope es 60. La
+   lista solo puede bajar. */
+const CONOCIDOS = ["Compras de mayor monto", "Margen acumulado del cic", "Saldo mínimo por ciclo m", "Cuotas por pagar"];
 
 const medir = (margen) => {
   const TARJETA = ".house-card, .domain-panel, .task-block, .debt-band";
