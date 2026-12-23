@@ -66,3 +66,4 @@ export { ProfilesPanel } from "../components/ProfilesPanel";
 export { HouseholdContributionsView, HouseholdSummary, memberNames } from "../components/HouseholdHome";
 export type { HouseMember } from "../components/HouseholdHome";
 export { AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "../components/Readings";
+export { AnalysisSummaryView } from "../components/AnalysisSummary";

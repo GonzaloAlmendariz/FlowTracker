@@ -1,0 +1,459 @@
+/* Análisis › Resumen (Gonzalo, 2026-12-23): «analítica real». Cada tarjeta trae
+   una conclusión calculada de sus registros (`data/analytics.ts`).
+
+   Con un solo ciclo ninguna tarjeta queda vacía: se compara por semanas y por
+   compras. Con varios, las mismas tarjetas pasan a leer ciclos completos y ganan
+   el promedio, el rango y las tendencias. */
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { analysisSummary, type AnalysisSummary, type ChangeRow, type TrendReading, type UnusualSpend } from "../data/analytics";
+import { addDays, daysBetween } from "../data/dates";
+import { dayMonthLabel, monthLabelShort } from "../data/format";
+import { formatMoney } from "../data/money";
+import { displayTransactions, type DisplayTx } from "../state/display";
+import { IconOpen } from "../visual-kit/icons";
+import { accountColors } from "./CashNow";
+import { countNote, signed } from "./CategoryInsight";
+import { Cifra } from "./Cifra";
+import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { CategorySheet, monthName, periodoDe, useWidth, type ReadingContext } from "./Readings";
+
+const FIXED = "fixed";
+const REST = "rest";
+const STACKED = 5;
+const NOW_COLOR = "var(--data-serie, var(--color-data-inicio))";
+const REFERENCE_COLOR = "var(--color-data-food)";
+
+interface View {
+  ctx: ReadingContext;
+  data: AnalysisSummary;
+  m: (minor: number) => string;
+  name: (id: string) => string;
+  color: (id: string) => string;
+  openCategory?: (id: string) => ((() => void) | undefined);
+  openMovement?: (id: string) => ((() => void) | undefined);
+}
+
+const whole = (minor: number) => Math.round(minor / 100).toLocaleString("es-PE");
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+const percentOf = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
+const list = (names: string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} y ${names.at(-1)}`;
+
+function Card({ title, period, figure, figureNote, conclusion, wide = false, children }: { title: string; period?: string; figure?: string; figureNote?: string; conclusion?: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <DomainPanel className={`summary-card ${wide ? "is-wide" : ""}`.trim()}>
+      <PanelHeading title={title} />
+      <div className="panel-body">
+        {period && <p className="reading-periodo">{period}</p>}
+        {figure && <p className="summary-figure"><strong><Cifra texto={figure} /></strong>{figureNote && <span>{figureNote}</span>}</p>}
+        {conclusion && <p className="chart-conclusion">{conclusion}</p>}
+        {children}
+      </div>
+    </DomainPanel>
+  );
+}
+
+const Legend = ({ items }: { items: { label: string; color: string; shape?: "line" | "soft" }[] }) => (
+  <p className="summary-legend">{items.map((item) => <span key={item.label}><i className={item.shape ? `is-${item.shape}` : undefined} style={{ "--tono": item.color } as CSSProperties} aria-hidden="true" />{item.label}</span>)}</p>
+);
+
+/** Marcas redondas para un eje que llega hasta `top`. */
+const ticksFor = (top: number): number[] => {
+  const rough = Math.max(1, top) / 4;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((unit) => unit * power).find((candidate) => candidate >= rough) ?? power * 10;
+  return Array.from({ length: Math.ceil(top / step) + 1 }, (_, index) => index * step);
+};
+const tickLabel = (minor: number) => {
+  const units = minor / 100;
+  return units >= 1000 ? `${(units / 1000).toLocaleString("es-PE", { maximumFractionDigits: 1 })}k` : units.toLocaleString("es-PE", { maximumFractionDigits: 0 });
+};
+
+// ---- proyección --------------------------------------------------------------------
+
+function ProjectionChart({ data }: { data: AnalysisSummary }) {
+  const [ref, width] = useWidth<HTMLDivElement>(320);
+  const { projection, curve, referenceCurve, daysInCycle, daysElapsed, range } = data;
+  const height = width > 460 ? 250 : 200;
+  const [left, right, topPad, bottom] = [40, 12, 20, 24];
+  const open = projection && daysElapsed < daysInCycle;
+  const top = Math.max(1, ...curve, ...(referenceCurve ?? []), projection?.highMinor ?? 0);
+  const ticks = ticksFor(top);
+  const x = (day: number) => left + (day / Math.max(1, daysInCycle - 1)) * (width - left - right);
+  const y = (minor: number) => topPad + (1 - Math.max(0, minor) / ticks.at(-1)!) * (height - topPad - bottom);
+  const path = (values: readonly number[]) => values.map((value, day) => `${day ? "L" : "M"}${x(day).toFixed(1)} ${y(value).toFixed(1)}`).join("");
+  const today = daysElapsed - 1;
+  const spent = curve.at(-1) ?? 0;
+  const last = daysInCycle - 1;
+  // Las fechas de los extremos y la de hoy; las que se pisan con la de hoy ceden.
+  const dates = [0, Math.round(last / 2), last].filter((day) => !open || Math.abs(x(day) - x(today)) > 56);
+  return (
+    <div ref={ref} className="summary-chart">
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img"
+        aria-label={`Gasto acumulado: ${whole(spent)} al ${dayMonthLabel(data.until)}${open ? `, ${whole(projection.projectedMinor)} proyectado al cierre` : ""}`}>
+        {ticks.map((tick) => <g key={tick}><line className="summary-grid-line" x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} /><text x={left - 8} y={y(tick) + 4} textAnchor="end">{tickLabel(tick)}</text></g>)}
+        {open && <path d={`M${x(today)} ${y(spent)}L${x(last)} ${y(projection.highMinor)}L${x(last)} ${y(projection.lowMinor)}Z`} fill={NOW_COLOR} opacity={0.2} />}
+        {referenceCurve && <path d={path(referenceCurve)} fill="none" stroke={REFERENCE_COLOR} strokeWidth={2} strokeLinejoin="round" />}
+        <path d={path(curve)} fill="none" stroke={NOW_COLOR} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+        {open && <path d={`M${x(today)} ${y(spent)}L${x(last)} ${y(projection.projectedMinor)}`} fill="none" stroke={NOW_COLOR} strokeWidth={2.5} strokeDasharray="5 5" />}
+        <circle cx={x(today)} cy={y(spent)} r={5} fill={NOW_COLOR} className="summary-dot" />
+        {dates.map((day) => <text key={day} x={x(day)} y={height - 6} textAnchor={day === 0 ? "start" : day === last ? "end" : "middle"}>{dayMonthLabel(addDays(range.startDate, day))}</text>)}
+        {open && <text className="is-strong" x={Math.min(width - 24, Math.max(left + 20, x(today)))} y={height - 6} textAnchor="middle">{dayMonthLabel(data.until)}</text>}
+        {open && <text className="is-strong" x={width - right} y={y(projection.highMinor) - 7} textAnchor="end">{whole(projection.projectedMinor)}</text>}
+      </svg>
+    </div>
+  );
+}
+
+function ProjectionCard({ ctx, data, m }: View) {
+  const { projection, average, lastYear, daysElapsed, daysInCycle, moment } = data;
+  const closed = moment === "past" || daysElapsed >= daysInCycle;
+  const amount = projection?.projectedMinor ?? data.spentMinor;
+  const income = data.balances.at(-1)?.incomeMinor ?? 0;
+  const against = average && average.amountMinor > 0 ? amount - average.amountMinor : 0;
+  const usual = average?.cycles === 1 ? `en ${monthName(data.reference.at(-1)!)}` : `tu promedio de ${average?.cycles} ciclos`;
+  const conclusion = average
+    ? percentOf(Math.abs(against), average.amountMinor) < 2 ? `Similar al gasto ${average.cycles === 1 ? "de" : "de"} ${average.cycles === 1 ? monthName(data.reference.at(-1)!) : usual}.`
+      : `${m(Math.abs(against))} ${against > 0 ? "más" : "menos"} que ${usual}, ${against > 0 ? "un alza" : "una baja"} de ${percentOf(Math.abs(against), average.amountMinor)}%.`
+    : income > 0 && !ctx.shared ? `Equivale al ${percentOf(amount, income)}% de tus ingresos del ciclo.`
+      : daysElapsed > 0 ? `${m(Math.round(data.spentMinor / daysElapsed))} por día en promedio.` : undefined;
+  const yearly = lastYear ? ` En ${monthName(lastYear.key)}: ${m(lastYear.amountMinor)}.` : "";
+  const parts = projection && !closed ? [
+    { label: "Gastado", minor: projection.spentMinor, color: NOW_COLOR },
+    { label: "Fijos pendientes", minor: projection.fixedPendingMinor, color: "var(--color-data-leisure)" },
+    { label: "Variable estimado", minor: projection.variableRestMinor, color: "var(--color-data-transport)" }
+  ] : [
+    { label: "Fijos", minor: data.fixedMinor, color: "var(--color-data-leisure)" },
+    { label: "Variables", minor: data.spentMinor - data.fixedMinor, color: "var(--color-data-transport)" }
+  ];
+  const whole100 = Math.max(1, parts.reduce((sum, part) => sum + Math.max(0, part.minor), 0));
+  return (
+    <Card title={closed || !projection ? "Gasto del ciclo" : "Proyección de gasto al cierre"}
+      period={closed ? periodoDe(ctx.monthKey, ctx.monthKey) : `Ciclo de ${monthName(ctx.monthKey)}, ${plural(daysInCycle - daysElapsed, "día restante", "días restantes")}`}
+      figure={m(amount)} figureNote={projection && !closed && projection.highMinor > projection.lowMinor ? `rango de ${whole(projection.lowMinor)} a ${whole(projection.highMinor)}` : undefined}
+      conclusion={conclusion ? conclusion + yearly : undefined}>
+      <ProjectionChart data={data} />
+      <Legend items={[
+        { label: monthName(ctx.monthKey).replace(/^./, (c) => c.toUpperCase()), color: NOW_COLOR, shape: "line" },
+        ...(data.referenceCurve ? [{ label: average!.cycles === 1 ? monthName(data.reference.at(-1)!).replace(/^./, (c) => c.toUpperCase()) : `Promedio de ${average!.cycles} ciclos`, color: REFERENCE_COLOR, shape: "line" as const }] : []),
+        ...(projection && !closed ? [{ label: "Rango proyectado", color: NOW_COLOR, shape: "soft" as const }] : [])
+      ]} />
+      <div className="summary-parts">
+        <span className="summary-parts-bar" aria-hidden="true">{parts.map((part) => part.minor > 0 && <i key={part.label} style={{ width: `${(part.minor / whole100) * 100}%`, background: part.color }} />)}</span>
+        <dl>{parts.map((part) => <div key={part.label}><dt><i style={{ background: part.color }} aria-hidden="true" />{part.label}</dt><dd>{m(part.minor)}</dd></div>)}</dl>
+      </div>
+    </Card>
+  );
+}
+
+// ---- ahorro ------------------------------------------------------------------------
+
+function BalanceCard({ data, m }: View) {
+  const now = data.balances.at(-1);
+  if (!now) return null;
+  const before = data.balances.slice(0, -1).filter((row) => row.percent != null);
+  const usual = before.length ? Math.round(before.reduce((sum, row) => sum + row.percent!, 0) / before.length) : null;
+  const rows = [
+    { label: now.projected ? "Ingresos previstos" : "Ingresos", minor: now.incomeMinor, color: "var(--color-data-income)" },
+    { label: now.projected ? "Gasto proyectado" : "Gasto", minor: now.expenseMinor, color: NOW_COLOR },
+    { label: now.savedMinor < 0 ? "Déficit" : "Ahorro", minor: Math.abs(now.savedMinor), color: now.savedMinor < 0 ? "var(--color-data-outflow)" : "var(--color-data-transport)" }
+  ];
+  const most = Math.max(1, ...rows.map((row) => row.minor));
+  const shown = data.balances.filter((row) => row.percent != null).slice(-12);
+  const top = Math.max(10, ...shown.map((row) => Math.max(0, row.percent!)));
+  const lowest = now.percent != null && before.length >= 3 && before.every((row) => row.percent! > now.percent!);
+  const highest = now.percent != null && before.length >= 3 && before.every((row) => row.percent! < now.percent!);
+  const conclusion = now.percent == null ? "Sin ingresos registrados ni previstos en este ciclo."
+    : usual == null ? now.savedMinor < 0 ? "El gasto supera los ingresos del ciclo." : `De cada 100 de ingreso, ${now.percent} son ahorro.`
+      : `${lowest ? `El nivel más bajo de ${before.length + 1} ciclos. ` : highest ? `El nivel más alto de ${before.length + 1} ciclos. ` : ""}${before.length === 1 ? `En ${monthName(before[0].key)}` : "Promedio anterior"}: ${usual}%.`;
+  return (
+    <Card title="Ahorro del ciclo" period={shown.length > 1 ? `Porcentaje del ingreso. ${periodoDe(shown[0].key, now.key)}` : periodoDe(now.key, now.key)}
+      figure={m(now.savedMinor)} figureNote={now.percent == null ? undefined : `${now.projected ? "proyectado, " : ""}${now.percent}% del ingreso`} conclusion={conclusion}>
+      {shown.length > 1 && <>
+        <ol className={`summary-columns ${shown.length > 7 ? "is-dense" : ""}`.trim()}>
+          {shown.map((row) => (
+            <li key={row.key} aria-label={`${monthName(row.key)}: ${row.percent}%`}>
+              <b aria-hidden="true" className={row.percent! < 0 ? "is-over" : undefined}>{row.percent! < 0 ? `−${-row.percent!}` : row.percent}%</b>
+              <i aria-hidden="true" className={row.projected ? "is-open" : undefined} style={{ "--alto": Math.max(0.02, row.percent! / top) } as CSSProperties} />
+              <small aria-hidden="true">{monthLabelShort(row.key)}</small>
+            </li>
+          ))}
+        </ol>
+        {now.projected && <Legend items={[{ label: "Ciclo cerrado", color: "var(--color-data-income)" }, { label: "Proyección", color: "var(--color-data-income)", shape: "soft" }]} />}
+      </>}
+      <ul className={`summary-bars ${shown.length > 1 ? "" : "is-tall"}`.trim()}>
+        {rows.map((row) => <li key={row.label}><span>{row.label}</span><b>{m(row.minor)}</b><i aria-hidden="true"><i style={{ width: `${(row.minor / most) * 100}%`, background: row.color }} /></i></li>)}
+      </ul>
+    </Card>
+  );
+}
+
+// ---- causas ------------------------------------------------------------------------
+
+const fixedNote = (row: ChangeRow): string => {
+  const label = row.fixed?.label ?? "un cobro fijo";
+  switch (row.fixed?.what) {
+    case "rise": return `Alza de ${label}`;
+    case "drop": return `Baja de ${label}`;
+    case "earlier": return `${label}, pagado antes que el ciclo anterior`;
+    case "new": return `${label}, cobro nuevo`;
+    case "missing": return `${label}, sin registrar a esta fecha`;
+    default: return "Sin cambios de monto";
+  }
+};
+
+function ChangeCard({ ctx, data, m, name, color, openCategory }: View) {
+  const { change } = data;
+  if (!change) return <CompositionCard data={data} m={m} name={name} color={color} openCategory={openCategory} ctx={ctx} />;
+  const rises = change.rows.filter((row) => row.deltaMinor > 0 && row.id !== REST).slice(0, 2);
+  const drops = change.rows.filter((row) => row.deltaMinor < 0 && row.id !== REST).slice(0, 2);
+  const total = (rows: ChangeRow[]) => m(Math.abs(rows.reduce((sum, row) => sum + row.deltaMinor, 0)));
+  const names = (rows: ChangeRow[]) => list(rows.map((row) => name(row.id)));
+  const conclusion = [
+    rises.length ? `${names(rises)} ${rises.length > 1 ? "suman" : "aumenta"} ${total(rises)}${rises.length > 1 ? " de alza" : ""}.` : "",
+    drops.length ? `${names(drops)} ${drops.length > 1 ? "bajan" : "baja"} ${total(drops)}.` : ""
+  ].filter(Boolean).join(" ");
+  const most = Math.max(1, ...change.rows.map((row) => Math.abs(row.deltaMinor)));
+  const byCycle = change.basis === "cycle";
+  const previous = byCycle ? monthName(change.previousKey!) : "";
+  const percent = percentOf(Math.abs(change.deltaMinor), change.beforeMinor);
+  return (
+    <Card title="Causas del cambio"
+      period={byCycle ? `${monthName(ctx.monthKey).replace(/^./, (c) => c.toUpperCase())} frente a ${previous}${data.daysElapsed < data.daysInCycle ? `, ambos al día ${data.daysElapsed} del ciclo` : ""}` : "Gasto variable, últimos 7 días frente a los 7 anteriores"}
+      figure={signed(change.deltaMinor, ctx.cur)} figureNote={change.beforeMinor > 0 && change.deltaMinor !== 0 ? `${change.deltaMinor > 0 ? "un alza" : "una baja"} de ${percent}%` : undefined} conclusion={conclusion}>
+      <ul className="summary-change">
+        {change.rows.map((row) => {
+          const open = openCategory?.(row.id);
+          const inside = <>
+            <span className="summary-change-name"><b>{name(row.id)}</b><small>{row.id === FIXED ? fixedNote(row) : countNote(row)}</small></span>
+            <span className="summary-change-bar" aria-hidden="true"><i className={row.deltaMinor < 0 ? "is-down" : undefined} style={{ width: `${(Math.abs(row.deltaMinor) / most) * 50}%`, background: color(row.id) }} /></span>
+            <b className="summary-change-amount">{signed(row.deltaMinor, ctx.cur)}</b>
+          </>;
+          return <li key={row.id}>{open ? <button type="button" onClick={open} aria-haspopup="dialog">{inside}<IconOpen size={14} aria-hidden="true" /></button> : <div>{inside}</div>}</li>;
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+/** Los primeros días todavía no hay dos semanas que comparar: qué compone el gasto. */
+function CompositionCard({ ctx, data, m, name, color, openCategory }: View) {
+  const flexible = data.spentMinor - data.fixedMinor;
+  const rows = [...data.series.map((row) => ({ id: row.id, minor: row.totalMinor })), ...(data.fixedMinor > 0 ? [{ id: FIXED, minor: data.fixedMinor }] : [])].sort((a, b) => b.minor - a.minor).slice(0, 6);
+  if (rows.length === 0) return null;
+  const total = Math.max(1, flexible + data.fixedMinor);
+  return (
+    <Card title="Composición del gasto" period={periodoDe(ctx.monthKey, ctx.monthKey)} figure={m(data.spentMinor)} conclusion={`${name(rows[0].id)} representa el ${percentOf(rows[0].minor, total)}% del gasto.`}>
+      <ul className="summary-bars is-tall">
+        {rows.map((row) => {
+          const open = openCategory?.(row.id);
+          const inside = <><span>{name(row.id)}</span><b>{m(row.minor)}</b><i aria-hidden="true"><i style={{ width: `${(row.minor / rows[0].minor) * 100}%`, background: color(row.id) }} /></i></>;
+          return <li key={row.id}>{open ? <button type="button" onClick={open} aria-haspopup="dialog">{inside}</button> : inside}</li>;
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+// ---- fuera de lo habitual ------------------------------------------------------------
+
+const unusualNote = (row: UnusualSpend, m: View["m"], category: string): string => {
+  if (row.kind === "repeat") return `${row.times} cobros de ${m(row.usualMinor)} el mismo día`;
+  if (row.kind === "rise") return `Alza de ${m(row.amountMinor - row.usualMinor)} frente al cobro del ${dayMonthLabel(row.previousDate!)}`;
+  const times = row.amountMinor / Math.max(1, row.usualMinor);
+  return `${times.toLocaleString("es-PE", { maximumFractionDigits: 1 })} veces tu compra habitual en ${category}, de ${m(row.usualMinor)}`;
+};
+
+function UnusualCard({ ctx, data, m, name, color, openMovement }: View) {
+  const { unusual, largest } = data;
+  const found = unusual.length > 0;
+  const flexible = Math.max(1, data.spentMinor - data.fixedMinor);
+  const rows = found
+    ? unusual.map((row) => ({ id: row.id, title: row.note ?? name(row.categoryId), detail: dayMonthLabel(row.date), minor: row.amountMinor, usual: row.usualMinor, note: unusualNote(row, m, name(row.categoryId)), color: color(row.categoryId) }))
+    : largest.map((row) => ({ id: row.id, title: row.note ?? name(row.categoryId), detail: `${dayMonthLabel(row.date)}, ${name(row.categoryId)}`, minor: row.amountMinor, usual: 0, note: `${percentOf(row.amountMinor, flexible)}% del gasto variable`, color: color(row.categoryId) }));
+  if (rows.length === 0) return null;
+  const most = Math.max(...rows.map((row) => row.minor));
+  return (
+    <Card title={found ? "Gastos fuera de lo habitual" : "Compras de mayor monto"} period={periodoDe(ctx.monthKey, ctx.monthKey)}
+      conclusion={found ? undefined : `Suman ${m(largest.reduce((sum, row) => sum + row.amountMinor, 0))}. Ninguna duplica el monto habitual de su categoría.`}>
+      <ul className="summary-unusual">
+        {rows.map((row) => {
+          const open = openMovement?.(row.id);
+          const inside = <>
+            <span className="summary-unusual-head"><b>{row.title}</b><b>{m(row.minor)}</b></span>
+            <span className="summary-unusual-bars" aria-hidden="true"><i style={{ width: `${(row.minor / most) * 100}%`, background: row.color }} />{row.usual > 0 && <i className="is-usual" style={{ width: `${(row.usual / most) * 100}%` }} />}</span>
+            <small>{row.detail}. {row.note}.</small>
+          </>;
+          return <li key={row.id}>{open ? <button type="button" onClick={open} aria-haspopup="dialog">{inside}</button> : <div>{inside}</div>}</li>;
+        })}
+      </ul>
+      {found && <Legend items={[{ label: "Este gasto", color: rows[0].color }, { label: "Monto habitual", color: "var(--color-ink-subtle)", shape: "soft" }]} />}
+    </Card>
+  );
+}
+
+// ---- evolución y tendencias -----------------------------------------------------------
+
+const bucketLabel = (data: AnalysisSummary, index: number): string => {
+  const bucket = data.buckets[index];
+  return data.trendBasis === "cycle" ? monthLabelShort(bucket.key) : dayMonthLabel(data.trendBasis === "week" ? bucket.startDate : bucket.key);
+};
+
+function EvolutionCard({ data, m, name, color }: View) {
+  const [ref, width] = useWidth<HTMLDivElement>(320);
+  const { buckets, series, trendBasis, fixedByBucket } = data;
+  const byCycle = trendBasis === "cycle";
+  const main = series.slice(0, series.length > STACKED ? STACKED - 1 : STACKED);
+  const others = series.slice(main.length);
+  const layers = [
+    ...(byCycle && fixedByBucket.some((value) => value > 0) ? [{ id: FIXED, values: fixedByBucket }] : []),
+    ...main.map((row) => ({ id: row.id, values: row.values })),
+    ...(others.length ? [{ id: REST, values: buckets.map((_, index) => others.reduce((sum, row) => sum + row.values[index], 0)) }] : [])
+  ];
+  const totals = buckets.map((_, index) => layers.reduce((sum, layer) => sum + layer.values[index], 0));
+  if (buckets.length < 2 || !totals.some((value) => value > 0)) return null;
+  const closed = totals.filter((_, index) => !buckets[index].open);
+  const average = closed.reduce((a, b) => a + b, 0) / Math.max(1, closed.length);
+  const peak = totals.indexOf(Math.max(...totals));
+  const [left, right, topPad, bottom, height] = [40, 8, 22, 26, width > 700 ? 270 : 230];
+  const ticks = ticksFor(Math.max(...totals));
+  const y = (minor: number) => topPad + (1 - minor / ticks.at(-1)!) * (height - topPad - bottom);
+  const slot = (width - left - right) / buckets.length;
+  const bar = Math.min(64, slot * 0.66);
+  const every = Math.ceil((byCycle ? 34 : 52) / slot);
+  const unit = byCycle ? "ciclo" : trendBasis === "week" ? "semana" : "día";
+  const when = byCycle ? monthName(buckets[peak].key).replace(/^./, (c) => c.toUpperCase()) : trendBasis === "week" ? `La semana del ${dayMonthLabel(buckets[peak].startDate)}` : `El ${dayMonthLabel(buckets[peak].key)}`;
+  return (
+    <Card wide title={byCycle ? "Evolución del gasto" : `Gasto variable por ${unit}`} period={byCycle ? periodoDe(buckets[0].key, buckets.at(-1)!.key) : `Del ${dayMonthLabel(buckets[0].startDate)} al ${dayMonthLabel(buckets.at(-1)!.endDate)}`}
+      conclusion={`${when} registra el mayor gasto, ${m(totals[peak])}. Promedio por ${unit}: ${m(Math.round(average))}.`}>
+      <div ref={ref} className="summary-chart">
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={buckets.map((_, index) => `${bucketLabel(data, index)} ${whole(totals[index])}`).join(", ")}>
+          {ticks.map((tick) => <g key={tick}><line className="summary-grid-line" x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} /><text x={left - 8} y={y(tick) + 4} textAnchor="end">{tickLabel(tick)}</text></g>)}
+          {buckets.map((bucket, index) => {
+            const x = left + slot * index + (slot - bar) / 2;
+            let below = 0;
+            return (
+              <g key={bucket.key} opacity={bucket.open ? 0.62 : 1}>
+                {layers.map((layer) => {
+                  const value = layer.values[index];
+                  if (value <= 0) return null;
+                  const start = y(below);
+                  below += value;
+                  return <rect key={layer.id} x={x} y={y(below)} width={bar} height={Math.max(1, start - y(below) - 1.5)} rx={3} fill={color(layer.id)} />;
+                })}
+                {bar >= 30 && totals[index] > 0 && <text className="is-strong" x={x + bar / 2} y={y(totals[index]) - 6} textAnchor="middle">{whole(totals[index])}</text>}
+                {(buckets.length - 1 - index) % every === 0 && <text x={x + bar / 2} y={height - 7} textAnchor="middle">{bucketLabel(data, index)}</text>}
+              </g>
+            );
+          })}
+          <line className="summary-average" x1={left} x2={width - right} y1={y(average)} y2={y(average)} />
+        </svg>
+      </div>
+      <Legend items={[...layers.map((layer) => ({ label: name(layer.id), color: color(layer.id) })), { label: `Promedio por ${unit}`, color: "var(--color-ink-primary)", shape: "line" as const }]} />
+    </Card>
+  );
+}
+
+const trendText = (reading: TrendReading, byCycle: boolean): string => {
+  const last = byCycle ? "Último ciclo" : "Última semana";
+  switch (reading.kind) {
+    case "up": return `${reading.run} alzas seguidas`;
+    case "down": return `${reading.run} bajas seguidas`;
+    case "above": return `${last}: ${reading.percent}% sobre su promedio`;
+    case "below": return `${last}: ${reading.percent}% bajo su promedio`;
+    case "stable": return "Estable";
+    default: return "Sin tendencia definida";
+  }
+};
+
+function TrendLine({ data, values, tone, label }: { data: AnalysisSummary; values: number[]; tone: string; label: string }) {
+  const [ref, width] = useWidth<HTMLDivElement>(280);
+  const height = 112;
+  const top = Math.max(1, ...values) * 1.12;
+  const x = (index: number) => 24 + (index / Math.max(1, values.length - 1)) * (width - 48);
+  const y = (value: number) => 20 + (1 - value / top) * (height - 44);
+  const open = data.buckets.at(-1)?.open;
+  const closed = open ? values.slice(0, -1) : values;
+  const line = closed.map((value, index) => `${index ? "L" : "M"}${x(index).toFixed(1)} ${y(value).toFixed(1)}`).join("");
+  const labelled = [...new Set([0, closed.length - 1, values.length - 1])].filter((index, position, all) => position === 0 || x(index) - x(all[position - 1]) > 34);
+  return (
+    <div ref={ref} className="summary-chart">
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}: ${values.map((value, index) => `${bucketLabel(data, index)} ${whole(value)}`).join(", ")}`}>
+        <path d={`${line}L${x(closed.length - 1)} ${height - 24}L${x(0)} ${height - 24}Z`} fill={tone} opacity={0.14} />
+        <line className="summary-grid-line" x1={8} x2={width - 8} y1={height - 24} y2={height - 24} />
+        <path d={line} fill="none" stroke={tone} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+        {values.map((value, index) => <circle key={index} cx={x(index)} cy={y(value)} r={index === closed.length - 1 || index === values.length - 1 ? 4.5 : 2.5} fill={index < closed.length ? tone : "var(--color-surface-paper)"} stroke={tone} strokeWidth={2} />)}
+        {labelled.map((index) => <g key={index}><text className="is-strong" x={x(index)} y={y(values[index]) - 9} textAnchor="middle">{whole(values[index])}</text><text x={x(index)} y={height - 7} textAnchor="middle">{bucketLabel(data, index)}</text></g>)}
+      </svg>
+    </div>
+  );
+}
+
+function TrendsCard({ data, name, color, openCategory }: View) {
+  const byCycle = data.trendBasis === "cycle";
+  if (data.trendBasis === "day" || data.buckets.length < 2 || data.series.length === 0) return null;
+  const shown = data.series.slice(0, byCycle ? 6 : 3);
+  const moving = shown.filter((row) => row.reading.kind === "up" || row.reading.kind === "down").map((row) => `${name(row.id)} (${trendText(row.reading, byCycle)})`);
+  return (
+    <Card wide title="Tendencias por categoría" period={byCycle ? "Gasto variable por ciclo" : "Gasto variable por semana"} conclusion={moving.length ? `Cambio sostenido en ${list(moving)}.` : "Sin alzas ni bajas sostenidas."}>
+      <ul className="summary-trends">
+        {shown.map((row) => {
+          const open = openCategory?.(row.id);
+          const inside = <><span className="summary-trend-name"><b>{name(row.id)}</b><small>{trendText(row.reading, byCycle)}</small></span><TrendLine data={data} values={row.values} tone={color(row.id)} label={name(row.id)} /></>;
+          return <li key={row.id}>{open ? <button type="button" onClick={open} aria-haspopup="dialog">{inside}</button> : inside}</li>;
+        })}
+      </ul>
+      {data.buckets.at(-1)?.open && <p className="summary-legend"><span><i className="is-dot" aria-hidden="true" />Ciclo cerrado</span><span><i className="is-dot is-hollow" aria-hidden="true" />Ciclo en curso</span></p>}
+    </Card>
+  );
+}
+
+// ---- la vista ----------------------------------------------------------------------------
+
+/** Con qué se calculó, y desde cuándo habrá ciclos que comparar. */
+const basisNote = (data: AnalysisSummary): string => {
+  const { reference, range, recordedSince, daysInCycle } = data;
+  if (reference.length) return `Referencia: ${plural(reference.length, "ciclo cerrado", "ciclos cerrados")} con registros completos${reference.length > 1 ? `, ${periodoDe(reference[0], reference.at(-1))!.replace(/^De/, "de")}` : ` (${monthName(reference[0])})`}.`;
+  if (data.moment === "past" || !recordedSince) return "Sin ciclos anteriores con registros completos.";
+  const onTime = daysBetween(range.startDate, recordedSince) <= 5;
+  const next = addDays(range.endDate, 1 + (onTime ? 0 : daysInCycle));
+  return `Calculado con los registros desde el ${dayMonthLabel(recordedSince)}. La comparación entre ciclos inicia el ${dayMonthLabel(next)}.`;
+};
+
+export function AnalysisSummaryView({ ctx, onEdit, onNotify }: { ctx: ReadingContext; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const data = useMemo(() => analysisSummary(ctx.doc, ctx.monthKey, ctx.cur, ctx.today), [ctx.doc, ctx.monthKey, ctx.cur, ctx.today]);
+  const known = useMemo(() => new Set(ctx.book.categories.filter((category) => category.deletedAt == null).map((category) => category.id)), [ctx.book]);
+  // Del libro guardado: lo que se abre para editar lleva su moneda original.
+  const movements = useMemo(() => new Map(displayTransactions(ctx.book).map((transaction) => [transaction.id, transaction])), [ctx.book]);
+  const names = useMemo(() => new Map(ctx.categories.map((category) => [category.id, category.name])), [ctx.categories]);
+  const colors = useMemo(() => {
+    const ids = [...new Set([...data.series.map((row) => row.id), ...(data.change?.rows ?? []).map((row) => row.id), ...data.unusual.map((row) => row.categoryId), ...data.largest.map((row) => row.categoryId)])].filter((id) => id !== FIXED && id !== REST);
+    const role = new Map(ctx.doc.categories.map((category) => [category.id, category.colorRole]));
+    return accountColors([{ id: FIXED, colorRole: "leisure" }, ...ids.map((id) => ({ id, colorRole: role.get(id) ?? "other" }))]);
+  }, [data, ctx.doc]);
+  const view: View = {
+    ctx, data,
+    m: (minor) => formatMoney(minor, ctx.cur),
+    name: (id) => id === FIXED ? "Gastos fijos" : id === REST ? "Otras categorías" : names.get(id) ?? "Sin categoría",
+    color: (id) => id === REST ? "var(--color-data-other)" : colors.get(id) ?? "var(--color-data-other)",
+    openCategory: (id) => known.has(id) ? () => setOpenId(id) : undefined,
+    openMovement: (id) => { const movement = movements.get(id); return movement && onEdit ? () => onEdit(movement) : undefined; }
+  };
+  if (data.moment === "future" || (data.spentMinor === 0 && data.reference.length === 0 && data.buckets.length === 0)) {
+    return <div className="analysis-summary"><Card wide title="Resumen" conclusion={data.moment === "future" ? "Este ciclo aún no empieza." : "Registra tu primer gasto para ver la proyección, las causas y las tendencias."}>{null}</Card></div>;
+  }
+  return (
+    <div className="analysis-summary">
+      {ctx.estimate && <p className="readings-estimate">{ctx.estimate}</p>}
+      <ProjectionCard {...view} />
+      {!ctx.shared && <BalanceCard {...view} />}
+      <ChangeCard {...view} />
+      <UnusualCard {...view} />
+      <EvolutionCard {...view} />
+      <TrendsCard {...view} />
+      <p className="summary-basis">{basisNote(data)}</p>
+      <CategorySheet ctx={ctx} openId={openId} onClose={() => setOpenId(null)} onEdit={onEdit} onNotify={onNotify} />
+    </div>
+  );
+}
+

@@ -34,6 +34,7 @@ import { AnalysisExactTable, AnalysisFixedCommitments } from "./AnalysisPrimitiv
 import { DetailSheet } from "./TaskPrimitives";
 import { accountColors } from "./CashNow";
 import { CategoryExpenses, CategoryLimitForm } from "./SpendLimits";
+import { CategoryInsightBlocks } from "./CategoryInsight";
 import { IconOpen } from "../visual-kit/icons";
 
 const chart = <K extends string>(name: K) => lazy(() => import("../visual-kit/charts").then((m) => ({ default: (m as unknown as Record<K, React.ComponentType<any>>)[name] })));
@@ -415,10 +416,31 @@ function WeeklyFlowReading({ ctx }: { ctx: ReadingContext }) {
 
 /* Cada categoría abre sus gastos, como en Inicio (2026-12-23): la lectura decía
    cuánto y para saber en qué había que ir a Movimientos y filtrar. */
+/** Una categoría por dentro: sus gastos, qué explica el ciclo y su límite. */
+export function CategorySheet({ ctx, openId, onClose, onEdit, onNotify }: { ctx: ReadingContext; openId: string | null; onClose: () => void; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
+  const [step, setStep] = useState<"expenses" | "limit">("expenses");
+  useEffect(() => { setStep("expenses"); }, [openId]);
+  const name = ctx.categories.find((category) => category.id === openId)?.name ?? "Sin categoría";
+  const current = momento(ctx) === "actual";
+  const day = current ? ctx.today : financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1).endDate;
+  /* Del libro guardado, no del convertido: estos movimientos se abren para
+     editar, y un gasto de US$ 10 leído como S/ 37 se guardaría como US$ 37. */
+  const transactions = useMemo(() => (openId ? displayTransactions(ctx.book) : []), [openId, ctx.book]);
+  return (
+    <DetailSheet full open={openId != null} title={!openId ? "Gastos" : step === "limit" ? `Límite de ${name}` : name} onClose={onClose}
+      action={step === "limit" ? <button type="button" className="button-secondary limit-back" onClick={() => setStep("expenses")}>Ver gastos</button> : undefined}>
+      {openId && (step === "limit"
+        ? <CategoryLimitForm doc={ctx.book} readDoc={ctx.doc} categoryId={openId} currency={ctx.cur} today={ctx.today} onDone={(message) => { setStep("expenses"); onNotify?.(message); }} />
+        : <CategoryExpenses doc={ctx.book} readDoc={ctx.doc} categoryId={openId} currency={ctx.cur} today={day} transactions={transactions}
+            insight={<CategoryInsightBlocks doc={ctx.doc} categoryId={openId} monthKey={ctx.monthKey} currency={ctx.cur} today={ctx.today} />}
+            onEdit={onEdit ? (transaction) => { onClose(); onEdit(transaction); } : undefined} onLimit={current ? () => setStep("limit") : undefined} />)}
+    </DetailSheet>
+  );
+}
+
 function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
   const m = money(ctx);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [step, setStep] = useState<"expenses" | "limit">("expenses");
   /* X2: la misma respuesta que la lectura por categoría —sin lo adelantado para
      la casa y con lo dividido repartido—, en céntimos y no sumando filas. */
   const rows = composicionDelGasto(ctx.doc, ctx.monthKey, ctx.cur, ctx.today)
@@ -436,12 +458,6 @@ function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; on
   const returned = categoryReading(ctx.doc, ctx.monthKey, "expense", ctx.cur, ctx.today).rows.filter((row) => row.amountMinor < 0)
     .map((row) => `${nameOf(row.id)} (${m(-row.amountMinor)})`);
   const known = new Set(ctx.book.categories.filter((c) => c.deletedAt == null).map((c) => c.id));
-  const current = momento(ctx) === "actual";
-  const cycleEnd = financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1).endDate;
-  const day = current ? ctx.today : cycleEnd;
-  /* Del libro guardado, no del convertido: estos movimientos se abren para
-     editar, y un gasto de US$ 10 leído como S/ 37 se guardaría como US$ 37. */
-  const transactions = useMemo(() => (openId ? displayTransactions(ctx.book) : []), [openId, ctx.book]);
   return (
     <>
       <ChartPanel title="Gasto por categoría" note={returned.length ? `Excluye categorías con más devoluciones que gastos: ${returned.join(", ")}.` : undefined} periodo={delCiclo(ctx)}
@@ -460,19 +476,13 @@ function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; on
                 <small>{pct(share(row.amountMinor))}</small>
               </>;
               return <li key={row.id}>{known.has(row.id)
-                ? <button type="button" className="category-share-row" aria-haspopup="dialog" onClick={() => { setStep("expenses"); setOpenId(row.id); }}>{inside}<IconOpen size={14} aria-hidden="true" /></button>
+                ? <button type="button" className="category-share-row" aria-haspopup="dialog" onClick={() => setOpenId(row.id)}>{inside}<IconOpen size={14} aria-hidden="true" /></button>
                 : <div className="category-share-row">{inside}</div>}</li>;
             })}
           </ul>
         </div>}
       </ChartPanel>
-      <DetailSheet full open={openId != null} title={!openId ? "Gastos" : step === "limit" ? `Límite de ${nameOf(openId)}` : nameOf(openId)} onClose={() => setOpenId(null)}
-        action={step === "limit" ? <button type="button" className="button-secondary limit-back" onClick={() => setStep("expenses")}>Ver gastos</button> : undefined}>
-        {openId && (step === "limit"
-          ? <CategoryLimitForm doc={ctx.book} readDoc={ctx.doc} categoryId={openId} currency={ctx.cur} today={ctx.today} onDone={(message) => { setStep("expenses"); onNotify?.(message); }} />
-          : <CategoryExpenses doc={ctx.book} readDoc={ctx.doc} categoryId={openId} currency={ctx.cur} today={day} transactions={transactions}
-              onEdit={onEdit ? (transaction) => { setOpenId(null); onEdit(transaction); } : undefined} onLimit={current ? () => setStep("limit") : undefined} />)}
-      </DetailSheet>
+      <CategorySheet ctx={ctx} openId={openId} onClose={() => setOpenId(null)} onEdit={onEdit} onNotify={onNotify} />
     </>
   );
 }
@@ -1071,7 +1081,7 @@ const FLOW_NAMES: DivergingNames = { up: "Ingresos", down: "Gastos", net: "Difer
    fijo de 320 el SVG se estiraba con el panel: en escritorio las barras
    medían ~78 px —el tope de 24 no significaba nada— y las cifras se veían
    enormes. 320 mientras no hay medida (primer pintado, pruebas). */
-function useWidth<T extends HTMLElement>(fallback: number) {
+export function useWidth<T extends HTMLElement>(fallback: number) {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(fallback);
   useEffect(() => {

@@ -29,7 +29,7 @@ import { NAVEGACION_DE_TELEFONO, TABLETA_VERTICAL, useCoincide } from "./lib/vie
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
-import { ErrorBoundary, ExportSheet, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
+import { ErrorBoundary, ExportSheet, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext, AnalysisSummaryView } from "./visual-kit/components";
 const VidrioLab = lazy(() => import("./routes/VidrioLab").then((m) => ({ default: m.VidrioLab })));
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
@@ -1391,6 +1391,7 @@ export default function App() {
                 pregunta por pestaña. */}
             {route === "analisis" && (
               <div className="analysis-stack" id="analysis-panel" role="tabpanel" aria-label={`Análisis · ${tabsForRoute("analisis").find((tab) => tab.id === subTab)?.label ?? ""}`}>
+                {subTab === "resumen" && <AnalysisSummaryView ctx={readingCtx} onEdit={editMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
                 {subTab === "gastos" && <MovementReadings ctx={readingCtx} scope="gastos" onEdit={editMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
                 {subTab === "ingresos" && <MovementReadings ctx={readingCtx} scope="ingresos" />}
                 {subTab === "flujo" && <MovementReadings ctx={readingCtx} scope="todos" />}

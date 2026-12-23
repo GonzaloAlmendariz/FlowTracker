@@ -5,7 +5,7 @@
  * tocar una categoría, qué compras son; en su límite, cuánto se quiere gastar en eso por ciclo; y al registrar,
  * qué queda si se compra. La app no propone un monto: enseña los de la propia
  * persona. Los colores son los de cada categoría; el rojo es sólo lo pasado. */
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { afterExpense } from "../data/afterExpense";
 import { FIGURES } from "../data/figures";
 import { categoryExpenses, categoryHistory, currentCycleKey, limitPatch, nextCycleKey, topSpending, type SpendingRow } from "../data/limits";
@@ -147,10 +147,12 @@ const useStepStart = <T extends HTMLElement>() => {
 };
 
 /** Los gastos más grandes del ciclo en una categoría; los demás, al pedirlos. */
-export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "PEN", today = todayISO(), transactions = [], onEdit, onLimit }: {
+export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "PEN", today = todayISO(), transactions = [], onEdit, onLimit, insight }: {
   doc: ProfileDocument;
   readDoc?: ProfileDocument;
   categoryId: string;
+  /** Qué explica el gasto del ciclo; va entre lo gastado y la lista. */
+  insight?: ReactNode;
   currency?: string;
   today?: string;
   transactions?: readonly DisplayTx[];
@@ -184,6 +186,7 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
           {onLimit && <button type="button" className="button-secondary" onClick={onLimit}>{limitMinor > 0 || category.budgetNext ? "Editar límite" : "Poner límite"}</button>}
         </div>
       </section>
+      {insight}
       <section className="limit-block">
         <h3>Gastos más grandes</h3>
         {rows.length > 0 && (

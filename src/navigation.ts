@@ -63,7 +63,7 @@ export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
   { id: "cuentas", label: "Cuenta común", tabs: ["resumen"] },
   { id: "categorias" },
   // Transitoria hasta F7: se llega por hash, no desde la barra.
-  { id: "analisis", tabs: ["gastos", "flujo", "presupuesto", "patrimonio", "informe"] },
+  { id: "analisis", tabs: ["resumen", "gastos", "flujo", "presupuesto", "patrimonio", "informe"] },
   { id: "settings" }
 ];
 
@@ -200,6 +200,8 @@ export const NAVIGATION: readonly RouteDefinition[] = [
       /* Análisis vuelve a ser destino (Gonzalo, 2026-12-12): las lecturas
          que colgaban al final de cada pantalla viven aquí, una pregunta por
          pestaña. Los ids viejos quedan como alias. */
+      /* Las conclusiones van primero (Gonzalo, 2026-12-23: «analítica real»). */
+      { id: "resumen", label: "Resumen" },
       { id: "gastos", label: "Gastos", aliases: ["patrones-gasto", "patrones", "actividad-compras", "compras", "actividad", "ritmo-fechas", "ritmo"] },
       { id: "ingresos", label: "Ingresos", aliases: ["ingresos-margen"] },
       { id: "flujo", label: "Flujo", aliases: ["tendencias", "flujo-caja", "reportes"] },
