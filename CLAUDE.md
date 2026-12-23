@@ -144,6 +144,11 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     ningún total ni otra vista las cuenta. El formulario registra gasto, ingreso o transferencia, y
     «Repetir hoy» abre un registro nuevo con lo mismo. En el teléfono, «Seleccionar» cambia la
     navegación por una barra fija con las acciones.
+  - **Análisis › Resumen (2026-12-23)**: conclusiones calculadas, no sólo totales (`src/data/analytics.ts`,
+    puro). Un ciclo sirve de referencia si se registró entero; sin ninguno se compara por semanas, y las
+    tarjetas nunca salen vacías. La proyección suma gastado + fijos pendientes + variable al ritmo propio
+    y de los ciclos cerrados, sin las compras atípicas; la de cada categoría usa la misma cuenta.
+    «Ahorro del ciclo» no es la «Capacidad de ahorro» de Inicio: esa es otra cifra.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
     asks for confirmation, by recording the expense or «Omitir esta fecha» (`skippedDates`), and

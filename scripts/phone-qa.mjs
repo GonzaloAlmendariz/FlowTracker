@@ -63,7 +63,7 @@ const ROUTES = ["#inicio/resumen",
   "#deudas/tarjetas", "#deudas/cuotas", "#deudas/prestamos", "#plan/proximos",
   "#cuentas/resumen", "#cuentas/medios",
   "#casa/resumen", "#casa/plan", "#casa/reparto", "#casa/aportes", "#casa/acuerdos",
-  "#analisis/gastos", "#analisis/ingresos", "#analisis/flujo", "#analisis/presupuesto",
+  "#analisis/resumen", "#analisis/gastos", "#analisis/ingresos", "#analisis/flujo", "#analisis/presupuesto",
   "#analisis/patrimonio", "#analisis/deudas", "#analisis/metas", "#analisis/fechas", "#analisis/informe",
   "#settings/menu", "#settings/cuenta", "#settings/perfiles", "#settings/iphone", "#settings/moneda", "#settings/avisos", "#settings/apariencia", "#settings/datos-respaldo"];
 

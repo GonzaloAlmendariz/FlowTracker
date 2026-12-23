@@ -104,6 +104,11 @@ describe("con varios ciclos", () => {
     const parts = ["food", "delivery", "home"].map((id) => categoryInsight(doc, id, "2026-06", "PEN", "2026-06-15").projectedMinor ?? 0);
     expect(Math.abs(parts.reduce((a, b) => a + b, 0) - summary.projection!.projectedMinor)).toBeLessThanOrEqual(parts.length);
   });
+  it("si el sueldo llega a fin de ciclo usa el ingreso promedio, y lo dice", () => {
+    const unpaid = { ...doc, movements: doc.movements.filter((movement) => !(movement.kind === "income" && movement.date === "2026-06-01")) };
+    expect(analyse(unpaid, "2026-06", "2026-06-15").balances.at(-1)).toMatchObject({ usualIncome: true, incomeMinor: 400_000 });
+    expect(summary.balances.at(-1)?.usualIncome).toBeUndefined();
+  });
   it("un ciclo cerrado no proyecta nada", () => {
     const past = analyse(doc, "2026-04", "2026-06-15");
     expect(past.moment).toBe("past");

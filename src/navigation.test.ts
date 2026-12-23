@@ -79,7 +79,7 @@ describe("navigation contract (identidad 4.1.0)", () => {
     expect(serializeNavigation("overview", "calendario")).toBe("#inicio/resumen");
     expect(serializeNavigation("tarjetas")).toBe("#deudas/tarjetas");
     expect(serializeNavigation("tarjetas", "compromisos")).toBe("#deudas/cuotas");
-    expect(serializeNavigation("analisis", "inexistente")).toBe("#analisis/gastos");
+    expect(serializeNavigation("analisis", "inexistente")).toBe("#analisis/resumen");
     expect(defaultTabForRoute("settings")).toBe("cuenta");
   });
 

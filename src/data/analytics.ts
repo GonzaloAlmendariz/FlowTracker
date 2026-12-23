@@ -119,7 +119,11 @@ export interface UnusualSpend {
 
 export interface LargestSpend { id: string; date: string; categoryId: string; note?: string; amountMinor: Minor }
 
-export interface CycleBalance { key: string; incomeMinor: Minor; expenseMinor: Minor; savedMinor: Minor; percent: number | null; projected: boolean }
+export interface CycleBalance {
+  key: string; incomeMinor: Minor; expenseMinor: Minor; savedMinor: Minor; percent: number | null; projected: boolean;
+  /** El ingreso aún no llega ni está previsto: es el promedio de los ciclos anteriores. */
+  usualIncome?: boolean;
+}
 
 export interface TrendBucket { key: string; startDate: string; endDate: string; open: boolean }
 export interface TrendSeries { id: string; values: Minor[]; totalMinor: Minor; reading: TrendReading }
@@ -163,6 +167,8 @@ export interface AnalysisSummary {
   change?: SpendChange;
   unusual: UnusualSpend[];
   largest: LargestSpend[];
+  /** Lo variable de este ciclo por categoría, de mayor a menor. */
+  composition: { id: string; minor: Minor }[];
   balances: CycleBalance[];
   /** Por ciclo con historial suficiente; por semana mientras tanto, y por día en las primeras. */
   trendBasis: ChangeBasis | "day";
@@ -369,17 +375,19 @@ const unusualOf = (base: Base, limit: number): UnusualSpend[] => {
     repeatedOn.set(`${key}|${entry.date}`, [...(repeatedOn.get(`${key}|${entry.date}`) ?? []), entry]);
   }
   const groups = [...repeatedOn.entries()].filter(([, list]) => new Set(list.map((entry) => entry.id)).size > 1);
+  const repeated = new Set<string>();
   const repeats = groups.flatMap(([key, list]): UnusualSpend[] => {
     const sameCharge = key.slice(0, key.lastIndexOf("|"));
     /* Si pasa en más de un día es costumbre (el pasaje de ida y vuelta), no un error. */
     if (groups.filter(([other]) => other.startsWith(`${sameCharge}|`)).length > 1 || compareISO(list[0].date, base.range.startDate) < 0) return [];
     const times = list.map((entry) => minutesOf(entry.time)).filter((value): value is number => value != null).sort((a, b) => a - b);
     if (times.length === list.length && times.at(-1)! - times[0] > 60) return [];
+    list.forEach((entry) => repeated.add(entry.id));
     return [{ kind: "repeat", id: list[0].id, date: list[0].date, categoryId: list[0].categoryId, note: list[0].note, amountMinor: sum(list), usualMinor: list[0].amountMinor, times: list.length }];
   });
 
   const seen = new Set<string>();
-  return [...amounts, ...rises, ...repeats]
+  return [...amounts.filter((row) => !repeated.has(row.id)), ...rises, ...repeats]
     .sort((a, b) => (b.amountMinor - b.usualMinor) - (a.amountMinor - a.usualMinor) || a.id.localeCompare(b.id))
     .filter((row) => !seen.has(row.id) && seen.add(row.id))
     .slice(0, limit);
@@ -424,7 +432,10 @@ const balancesOf = (doc: ProfileDocument, base: Base, monthKey: string, currency
   if (!projection) return closed;
   const income = categoryReading(doc, monthKey, "income", currency, today);
   const open = base.daysElapsed < base.daysInCycle;
-  return [...closed, make(monthKey, income.totalMinor + (open ? income.pendingMinor : 0), projection.projectedMinor, open)];
+  const known = income.totalMinor + (open ? income.pendingMinor : 0);
+  /* Quien cobra a fin de ciclo no tiene un déficit por no haber cobrado todavía. */
+  const usual = open && known === 0 ? Math.round(mean(closed.filter((row) => row.incomeMinor > 0).slice(-AVERAGE_CYCLES).map((row) => row.incomeMinor))) : 0;
+  return [...closed, { ...make(monthKey, known || usual, projection.projectedMinor, open), ...(usual > 0 ? { usualIncome: true } : {}) }];
 };
 
 export const analysisSummary = (doc: ProfileDocument, monthKey: string, currency = "PEN", today = todayISO()): AnalysisSummary => {
@@ -458,6 +469,8 @@ export const analysisSummary = (doc: ProfileDocument, monthKey: string, currency
     unusual: unusualOf(base, 4),
     largest: current.filter((entry) => entry.purchase).sort((a, b) => b.amountMinor - a.amountMinor || b.date.localeCompare(a.date)).slice(0, 4)
       .map(({ id, date, categoryId, note, amountMinor }) => ({ id, date, categoryId, note, amountMinor })),
+    composition: [...new Set(variable(current).map((entry) => entry.categoryId))].map((id) => ({ id, minor: sum(variable(current).filter((entry) => entry.categoryId === id)) }))
+      .filter((row) => row.minor > 0).sort((a, b) => b.minor - a.minor || a.id.localeCompare(b.id)),
     balances: balancesOf(doc, base, monthKey, currency, today, projection),
     trendBasis: basis, buckets, series,
     fixedByBucket: inBucket.map((list) => Math.max(0, sum(list.filter((entry) => entry.fixed))))
