@@ -1163,7 +1163,7 @@ export function ReturnForm({ houseId, profileId, currency, amountMinor, onDone }
   const accounts = book ? accountOptions(book).filter((option) => option.currency === currency) : [];
   /* «Por devolver» abre con el monto de las cuotas; el botón general, con la última compra. */
   const [returns] = useState(() => store.houseTransfer(profileId)?.returns ?? []);
-  const [returnOf, setReturnOf] = useState(() => (amountMinor > 0 ? returns.find((item) => item.amountMinor === amountMinor) : returns[0])?.linkId ?? "");
+  const [returnOf, setReturnOf] = useState(() => (amountMinor > 0 ? returns.find((item) => item.kind === "cuota" && item.amountMinor === amountMinor) : returns[0])?.linkId ?? "");
   const chosen = returns.find((item) => item.linkId === returnOf);
   const [amount, setAmount] = useState(amountMinor > 0 ? (amountMinor / 100).toFixed(2) : chosen ? (chosen.amountMinor / 100).toFixed(2) : "");
   const [date, setDate] = useState(todayISO());

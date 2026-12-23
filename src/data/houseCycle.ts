@@ -475,7 +475,7 @@ export const householdBackEvents = (
 };
 
 /** Un gasto de la casa que alguien pagó y que la cuenta común le puede devolver. */
-export interface HouseReturnable { linkId: string; label: string; date: string; amountMinor: Minor }
+export interface HouseReturnable { kind: "compra" | "cuota"; linkId: string; label: string; date: string; amountMinor: Minor }
 
 /** Lo que la casa le puede devolver hoy a una persona: las compras que todavía
  *  no se descontaron de un depósito suyo, de la más nueva a la más antigua, y
@@ -487,8 +487,9 @@ export const houseReturnables = (doc: ProfileDocument, profileId: string, member
   const mine = view.members.find((row) => row.profileId === profileId);
   if (!mine) return [];
   const agreed = householdAgreementsOf(doc).find((entry) => entry.profileId === profileId)?.contributionDay;
-  /* Con el depósito de este ciclo ya hecho, lo anterior a su día ya se descontó. */
-  const closed = mine.dueOn && (compareISO(asOf, mine.dueOn) > 0 || mine.depositedMinor > 0) ? mine.dueOn : undefined;
+  /* Con el depósito de este ciclo completo, lo anterior a su día ya se descontó.
+     Un aporte parcial no lo cierra, y uno de más deja la compra sin descontar. */
+  const closed = mine.dueOn && (compareISO(asOf, mine.dueOn) > 0 || (mine.depositedMinor > 0 && mine.toDepositMinor === 0 && mine.overMinor === 0)) ? mine.dueOn : undefined;
   const from = closed ? addDays(closed, 1)
     : agreed ? addDays(householdDueInCycle(financialMonthKeyOf(addDays(view.range.startDate, -1), startDay), agreed, startDay), 1) : view.range.startDate;
   const cashBoxId = householdCashBoxId(doc);
@@ -502,7 +503,7 @@ export const houseReturnables = (doc: ProfileDocument, profileId: string, member
     if (compareISO(m.date, from) < 0 || compareISO(m.date, asOf) > 0) return [];
     const refunds = doc.movements.reduce((sum, other) => isLive(other) && other.kind === "expense" && other.refundOf === m.id ? sum + other.amountMinor : sum, 0);
     const amountMinor = m.amountMinor - refunds - (returned.get(m.linkId!) ?? 0);
-    return amountMinor > 0 ? [{ linkId: m.linkId!, label: m.note?.trim() || categories.get(m.categoryId) || "Gasto", date: m.date, amountMinor }] : [];
+    return amountMinor > 0 ? [{ kind: "compra", linkId: m.linkId!, label: m.note?.trim() || categories.get(m.categoryId) || "Gasto", date: m.date, amountMinor }] : [];
   }).sort((a, b) => compareISO(b.date, a.date));
   /* Las cuotas comparten un solo pendiente: se reparte en su orden. */
   let pending = mine.owedBackPendingMinor;
@@ -513,7 +514,7 @@ export const houseReturnables = (doc: ProfileDocument, profileId: string, member
     if (!item) return [];
     const amountMinor = mine.owedBackItems.length === 1 ? pending : Math.min(pending, item.amountMinor);
     pending -= amountMinor;
-    return [{ linkId: m.linkId, label: `Cuota de ${label}`, date: m.date, amountMinor }];
+    return [{ kind: "cuota", linkId: m.linkId, label: `Cuota de ${label}`, date: m.date, amountMinor }];
   });
   return [...loose, ...cuotas];
 };

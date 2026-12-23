@@ -84,6 +84,28 @@ describe("devolver una compra de la casa", () => {
     expect(houseReturnables(store.documentOf(casa)!, mine, members, "2026-12-31")).toHaveLength(0);
   });
 
+  it("un aporte parcial antes del día no la da por descontada; el depósito completo sí", () => {
+    const { store, casa, comprar, enero, mine, members } = armar();
+    comprar("Mercado", COMPRA, "2026-12-22");
+    vi.setSystemTime(new Date("2026-12-26T17:00:00Z"));
+    const comun = store.houseTransfer(mine)!.account.id;
+    const aportar = (amountMinor: number) => expect(store.addContribution({ amountMinor, date: "2026-12-26", fromAccountId: "acc-bank", toProfileId: casa, toAccountId: comun, note: "Aporte" })).toBe(true);
+    const ofrecidas = () => houseReturnables(store.documentOf(casa)!, mine, members);
+    aportar(10_000);
+    expect(ofrecidas()).toMatchObject([{ kind: "compra", amountMinor: COMPRA }]);
+    aportar(enero().toDepositMinor);
+    expect(ofrecidas()).toHaveLength(0);
+  });
+
+  it("distingue la compra de la cuota aunque tengan el mismo monto", () => {
+    const { store, cama, comprar, enero, mine } = armar();
+    comprar("Cama", 200_000, "2026-10-17", cama);
+    const pendiente = store.houseTransfer(mine)!.returns[0].amountMinor;
+    comprar("Mercado", pendiente, "2026-12-22");
+    expect(enero().owedBackPendingMinor).toBeGreaterThan(0);
+    expect(store.houseTransfer(mine)!.returns).toMatchObject([{ kind: "compra", amountMinor: pendiente }, { kind: "cuota", amountMinor: pendiente }]);
+  });
+
   it("la suma de posiciones sigue siendo cuenta común más caja, y deshacer repone los dos libros", () => {
     const { store, casa, comprar, devolver, mine, members } = armar();
     comprar("Mercado", COMPRA, "2026-12-22");
