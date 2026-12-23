@@ -6,8 +6,9 @@ libro de la casa. React 19, Vite y TypeScript; un Worker de Cloudflare con D1 si
 las cuentas y la sincronización.
 
 Aquí va solo lo que no se ve leyendo el código. Las reglas de cada área están en
-`.claude/rules/` y se cargan al abrir sus archivos. Si una regla contradice al código, dilo
-en vez de elegir en silencio.
+`.claude/rules/` (`textos`, `aspecto`, `datos`, `casa-y-sync`, `identidad`) y se cargan al abrir
+un archivo suyo. Con `sed -i` o un guion no se cargan: lee antes la que toca. Si una regla
+contradice al código, dilo en vez de elegir en silencio.
 
 ## Cuidado con esto
 
@@ -20,7 +21,7 @@ en vez de elegir en silencio.
   se explica y se aprueba antes de publicar: otro PR no lo deshace.
 - **Hay dos caminos de sincronización y es a propósito.** Entre aparatos, con código, los datos
   viajan cifrados y el servidor no los lee (ADR-0006). Con cuenta, el servidor sí puede leerlos,
-  a cambio de recuperar la contraseña por correo (ADR-0010). No cambies ninguno sin su decisión.
+  a cambio de recuperar la contraseña por correo (ADR-0010). Cambiar uno lo decide Gonzalo.
 
 ## Cómo trabajar
 
@@ -62,8 +63,7 @@ pantalla nueva o un rediseño es un primer borrador hasta que lo critique el age
 - Se dice «dinero», nunca «plata». Del dinero se dispone, no se tiene.
 - Si algo nuevo necesita nombre, propón dos o tres antes de construirlo.
 
-Vale también para lo que escribes en el chat. La lista de palabras está en
-`.claude/rules/textos.md`.
+Vale también para el chat. La lista de palabras está en `.claude/rules/textos.md`.
 
 ## Decisiones tomadas
 

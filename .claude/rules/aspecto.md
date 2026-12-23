@@ -37,5 +37,6 @@ Para una sola, con la app servida en `http://127.0.0.1:4173`:
 | Contraste en claro y en oscuro | `npm run qa:contrast -- http://127.0.0.1:4173` |
 | Nada cambió donde no debía | `npm run qa:censo -- --base` antes y `npm run qa:censo` después |
 
-Los otros `qa:*` de pantalla (`house`, `kit`, `a11y`, `phone`, `behavior`, `empty`, `hogar`)
-se quedaron atrás de la app: fallan en `main` y no prueban nada hasta que se pongan al día.
+Los otros `qa:*` de pantalla (`house`, `kit`, `a11y`, `phone`, `behavior`, `empty`, `hogar`,
+`safari`) se quedaron atrás de la app: fallan en `main` y no prueban nada hasta que se pongan al
+día.
