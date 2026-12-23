@@ -43,29 +43,27 @@ const pendientesDe = (doc: ProfileDocument, today: string) => {
   return { gastos, ingresos, vencidas, tarjetas, prestamos, acuerdos, porCobrar, total: gastos + ingresos + tarjetas.length + prestamos.length + acuerdos.length + (porCobrar.length ? 1 : 0) };
 };
 
-/** En Inicio, bajo lo disponible: cuántos pendientes hay y un botón que baja a
- *  la lista. Sin pendientes no está, como el aviso de «Por anotar». */
-export function PendientesAviso({ doc, today = todayISO() }: { doc: ProfileDocument; today?: string }) {
+/** En Inicio, bajo lo disponible: cuántos pendientes hay y un botón que abre
+ *  la lista en su hoja. Sin pendientes no está, como el aviso de «Por anotar». */
+export function PendientesAviso({ doc, today = todayISO(), onOpen }: { doc: ProfileDocument; today?: string; onOpen?: () => void }) {
   const pendientes = useMemo(() => pendientesDe(doc, today), [doc, today]);
   if (pendientes.total === 0) return null;
   const vencido = new Map<string, number>();
   for (const payment of pendientes.vencidas) vencido.set(payment.currency, (vencido.get(payment.currency) ?? 0) + payment.amountMinor);
   const monto = [...vencido].map(([currency, minor]) => formatMoney(minor, currency)).join(" y ");
-  const ir = () => {
-    const titulo = document.getElementById("por-resolver-title");
-    titulo?.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    titulo?.focus({ preventScroll: true });
-  };
   return (
     <section className="por-anotar-aviso" aria-label="Pendientes">
       <p><strong>{pendientes.total} {pendientes.total === 1 ? "pendiente" : "pendientes"} por resolver</strong>{monto && <span>{monto} vencidos</span>}</p>
-      <button type="button" className="button-secondary" onClick={ir}>Revisar</button>
+      <button type="button" className="button-secondary" onClick={onOpen} aria-haspopup="dialog">Revisar</button>
     </section>
   );
 }
 
-export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revisar, atajosEnOtroPerfil }: {
+export function PorResolver({ doc, parte, canRetake = true, onNavigate, onNotify, revisar, atajosEnOtroPerfil }: {
   doc: ProfileDocument;
+  /** En el Inicio corto la lista vive en una hoja («lista») y en la página sólo
+   *  va lo que no se cuenta ahí («resto»): retomar y lo que falta revisar. */
+  parte?: "lista" | "resto";
   /** Inicio › Por revisar: lo registrado con el formulario corto y lo sin
    *  registrar de un punto de partida. Vive aquí, en la misma región, para
    *  que Inicio tenga un solo lugar de pendientes. */
@@ -87,7 +85,9 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
   const [retaking, setRetaking] = useState(false);
   const pausa = useMemo(() => (canRetake ? registrationPause(doc, today) : null), [canRetake, doc, today]);
   const [todosLosFijos, setTodosLosFijos] = useState(false);
-  const pendientes = useMemo(() => pendientesDe(doc, today), [doc, today]);
+  const todos = useMemo(() => pendientesDe(doc, today), [doc, today]);
+  /* En la página no se repite lo que está en su hoja. */
+  const pendientes: typeof todos = parte === "resto" ? { total: 0, gastos: 0, ingresos: 0, vencidas: [], porCobrar: [], tarjetas: [], prestamos: [], acuerdos: [] } : todos;
   const { porCobrar, tarjetas: tarjetasVencidas, prestamos: prestamosVencidos, acuerdos: acuerdosVencidos } = pendientes;
 
   const cobrarPorMoneda = new Map<string, number>();
@@ -95,8 +95,10 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
   const cobrarTexto = [...cobrarPorMoneda.entries()].map(([currency, minor]) => formatMoney(minor, currency)).join(" · ");
   const quienes = [...new Set(porCobrar.map((item) => item.owedBy).filter(Boolean))].slice(0, 3).join(", ");
 
+  const titleId = parte === "lista" ? "por-resolver-lista" : "por-resolver-title";
   const hayRevisar = Boolean(revisar) && (quickCaptureInbox(doc).length > 0 || unrecordedGaps(doc).length > 0);
-  const enOtroPerfil = atajosEnOtroPerfil && atajosEnOtroPerfil.cantidad > 0 ? atajosEnOtroPerfil : undefined;
+  const enOtroPerfil = parte !== "lista" && atajosEnOtroPerfil && atajosEnOtroPerfil.cantidad > 0 ? atajosEnOtroPerfil : undefined;
+  if (parte === "lista" && pendientes.total === 0) return <p className="home-task-note">Sin pendientes.</p>;
   if (!pausa && pendientes.total === 0 && !hayRevisar && !enOtroPerfil) return null;
 
   /* 2026-12-12, Gonzalo en 3.1.0: «se ve tan mal y acumulado». Era una pila
@@ -107,15 +109,15 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
   const total = pendientes.total + (enOtroPerfil ? 1 : 0);
 
   return (
-    <section className="por-resolver" aria-labelledby="por-resolver-title">
+    <section className="por-resolver" aria-labelledby={titleId}>
       {total > 0 && (
         <header className="por-resolver-head">
-          <h2 id="por-resolver-title" tabIndex={-1}>Por resolver</h2>
+          <h2 id={titleId} tabIndex={-1}>Por resolver</h2>
           <span className="por-resolver-count" aria-label={`${total} ${total === 1 ? "pendiente" : "pendientes"}`}>{total}</span>
         </header>
       )}
-      {total === 0 && <h2 id="por-resolver-title" className="sr-only">Por resolver</h2>}
-      {pausa && (
+      {total === 0 && <h2 id={titleId} className="sr-only">Por resolver</h2>}
+      {pausa && parte !== "lista" && (
         <button type="button" className="retake-banner" onClick={() => setRetaking(true)} aria-haspopup="dialog">
           <span className="retake-banner-copy">
             <strong>Poner mis saldos al día</strong>
@@ -166,7 +168,7 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
           )}
         </div>
       )}
-      {revisar && <PorRevisar doc={doc} {...revisar} />}
+      {revisar && parte !== "lista" && <PorRevisar doc={doc} {...revisar} />}
     </section>
   );
 }

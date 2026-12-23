@@ -54,7 +54,11 @@ interface HomeProps {
   shared?: boolean;
   /** Con «Todas», Inicio ya muestra los últimos movimientos arriba (2026-12-13). */
   hideRecent?: boolean;
+  /** Sólo esa parte, dentro de la hoja que abre su fila del «Resumen» de Inicio. */
+  parte?: ParteDelTablero;
 }
+
+export type ParteDelTablero = "gasto" | "pagos" | "deuda";
 
 const BASE = "PEN";
 
@@ -82,7 +86,7 @@ export const cycleReference = (reading: CategoryReading): FigureReference => {
   };
 };
 
-export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, onSeeMovements, scopeKey: controlledScope, hideRecent = false, shared = false }: HomeProps) {
+export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, onSeeMovements, scopeKey: controlledScope, hideRecent = false, shared = false, parte }: HomeProps) {
   const today = todayISO();
   const kind = lens === "ingreso" ? "income" : "expense";
   /* El visor de tarjetas filtra todo lo de abajo (Gonzalo, 2026-09-22): al
@@ -224,7 +228,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
               recibe ingresos. */}
           <ScopeChips options={scopeOptions(doc, kind === "income")} value={scopeKey} onChange={setScopeKey} />
         </div>}
-        <div className="home-task-main">
+        {(!parte || parte === "gasto") && <div className="home-task-main">
           <Block label={title} value={String(factOr(reading.totalMinor !== 0, formatMoney(reading.totalMinor, BASE)))} reference={reading.totalMinor !== 0 || reading.comparable ? cycleReference(reading) : { missing: kind === "income" ? "aún no entra nada en este ciclo" : "aún no hay gasto en este ciclo" }} onOpen={() => setCycleOpen(true)}>
             {/* Cuánto fue tuyo y cuánto de la casa: dos tramos de la misma cifra. */}
             {houseMinor > 0 && ownMinor >= 0 && (
@@ -253,25 +257,25 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
               )}
             </div>
           </DomainPanel>
-        </div>
+        </div>}
 
-        <div className="home-task-side">
-          <DomainPanel className="home-task-payments">
+        {parte !== "gasto" && <div className="home-task-side">
+          {parte !== "deuda" && <DomainPanel className="home-task-payments">
             <PanelHeading title="Próximos pagos">
-              {filasDePago.length > 4 && <button type="button" className="pill-button" onClick={() => setPaymentsOpen(true)}>Ver los {filasDePago.length} <IconOpen size={14} aria-hidden="true" /></button>}
+              {!parte && filasDePago.length > 4 && <button type="button" className="pill-button" onClick={() => setPaymentsOpen(true)}>Ver los {filasDePago.length} <IconOpen size={14} aria-hidden="true" /></button>}
             </PanelHeading>
             <div className="panel-body">
               {filasDePago.length
-                ? <ul className="task-row-list">{filasDePago.slice(0, 4).map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onPayment(p)} />)}</ul>
+                ? <ul className="task-row-list">{(parte ? filasDePago : filasDePago.slice(0, 4)).map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onPayment(p)} />)}</ul>
                 : <p className="home-task-note">{filasDePago.length === 0 && payments.length > 0
                     ? `Sin más pagos hasta el ${dayMonthLabel(cycleEndDate).replace(/\.$/, "")}. Los vencidos están en Por resolver.`
                     : `Sin pagos hasta el ${dayMonthLabel(cycleEndDate).replace(/\.$/, "")}.`}</p>}
             </div>
-          </DomainPanel>
-          {debt.byCurrency.length > 0
+          </DomainPanel>}
+          {parte === "pagos" ? null : debt.byCurrency.length > 0
             ? <DebtBands debts={debt.byCurrency} onOpen={() => onNavigate("tarjetas", "tarjetas")} />
             : !scope || "cardId" in scope ? <DomainPanel className="home-task-nodebt"><div className="panel-body"><p className="home-task-note">{scope ? "Esta tarjeta no tiene deuda." : "No tienes deudas registradas."}</p></div></DomainPanel> : null}
-        </div>
+        </div>}
 
         {!hideRecent && <DomainPanel className="home-task-recent">
           <PanelHeading title="Últimos movimientos">
