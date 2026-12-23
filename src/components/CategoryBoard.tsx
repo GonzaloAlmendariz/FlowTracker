@@ -9,13 +9,12 @@ import { createPortal } from "react-dom";
 import { IconAdd, IconConfirmed } from "../visual-kit/icons";
 import type { ProfileDocument } from "../data/model";
 import { store, useStore } from "../state/useStore";
-import { categoryColor, categoryShades } from "../visual-kit/categoryVisual";
+import { categoryColor } from "../visual-kit/categoryVisual";
 import { DetailSheet } from "./TaskPrimitives";
 import { FieldError } from "./FormFeedback";
 import { suggestedCategories, type SuggestedGroup } from "../data/categorySeeds";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { todayISO } from "../data/dates";
-import { sharePercentLabel } from "../data/format";
 import { formatMoney } from "../data/money";
 import type { DisplayTx } from "../state/display";
 import { categoryReading } from "../data/readings";
@@ -38,8 +37,8 @@ const FIRST = 6;
 /* Con pocas categorías se ven todas de un vistazo: los filtros sólo empujaban la lista. */
 const ENOUGH = 10;
 
-type Filter = "all" | "spent" | "limit" | "unused";
-const FILTERS: readonly (readonly [Filter, string])[] = [["all", "Todas"], ["spent", "Gasto este ciclo"], ["limit", "Con límite"], ["unused", "Sin movimientos"]];
+type Filter = "all" | "limit" | "unused";
+const FILTERS: readonly (readonly [Filter, string])[] = [["all", "Todas"], ["limit", "Con límite"], ["unused", "Sin movimientos"]];
 
 /* En PC, dos grupos seguidos de una o dos categorías comparten renglón: cada uno
  * en su propia fila dejaba media tarjeta vacía. El que queda sin pareja va entero. */
@@ -169,11 +168,10 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
     }
   });
 
-  /* Lo gastado en el ciclo de hoy y el límite de cada categoría, a la vista
-     donde se ordenan (2026-12-23): antes había que buscarlos en Inicio. */
+  /* Aquí se definen grupos, categorías y límites (Gonzalo, 2026-12-23): lo
+     gastado sólo sale contra su límite; el gasto por grupo es de Análisis. */
   const cycle = currentCycleKey(doc);
-  const reading = useMemo(() => categoryReading(readDoc, cycle, "expense", currency, todayISO()), [readDoc, cycle, currency]);
-  const spent = useMemo(() => new Map(reading.rows.map((row) => [row.id, Math.max(0, row.amountMinor)])), [reading]);
+  const spent = useMemo(() => new Map(categoryReading(readDoc, cycle, "expense", currency, todayISO()).rows.map((row) => [row.id, Math.max(0, row.amountMinor)])), [readDoc, cycle, currency]);
   const used = useMemo(() => {
     const ids = new Set<string>();
     for (const movement of doc.movements) {
@@ -184,7 +182,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
     return ids;
   }, [doc.movements]);
   const passes = (category: ProfileDocument["categories"][number], kind: Filter) =>
-    kind === "all" || (kind === "spent" ? (spent.get(category.id) ?? 0) > 0 : kind === "limit" ? categoryLimitOn(category, cycle) > 0 : !used.has(category.id));
+    kind === "all" || (kind === "limit" ? categoryLimitOn(category, cycle) > 0 : !used.has(category.id));
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [opened, setOpened] = useState<readonly string[]>([]);
@@ -220,7 +218,6 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
     return <>
       <span className="ficha" aria-hidden="true"><Glifo emoji={category.emoji} fallback="•" /></span>
       <span className="category-chip-name">{category.name}</span>
-      {limitMinor === 0 && usedMinor > 0 && <span className="category-chip-limit">{formatMoney(usedMinor, currency)}</span>}
       {limitMinor > 0 && <>
         <span className={`category-chip-limit${level === "over" ? " is-over" : ""}`}>{usedMinor > 0 ? `${formatMoney(usedMinor, currency)} de ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}` : `Límite ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}`}</span>
         <Medidor spent={usedMinor} total={limitMinor} color={categoryColor(category)} />
@@ -231,21 +228,10 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
 
   const inGroup = (id: string) => categories.filter((category) => category.groupId === id);
   const visibleIn = (id: string) => (narrowed ? inGroup(id).filter(matches) : inGroup(id));
-  const spentIn = (id: string) => inGroup(id).reduce((sum, category) => sum + (spent.get(category.id) ?? 0), 0);
-  const shares = groups.map((group) => ({ id: group.id, name: group.name, emoji: group.emoji, colorRole: group.colorRole, minor: spentIn(group.id) })).filter((row) => row.minor > 0);
-  const grouped = shares.reduce((sum, row) => sum + row.minor, 0);
-  const shareOf = (minor: number) => (reading.totalMinor > 0 ? sharePercentLabel((minor / reading.totalMinor) * 100) : "");
-  const tones = categoryShades(shares);
   const halves = halfCards(groups.filter((group) => !narrowed || visibleIn(group.id).length > 0).map((group) => ({ id: group.id, size: group.id === HOUSE_GROUP_ID ? 0 : visibleIn(group.id).length })));
 
   return (
     <div className={`category-board${drag ? " is-dragging" : ""}${narrowed ? " is-narrowed" : ""}`}>
-      {!narrowed && grouped > 0 && <section className="house-card category-shares" aria-label="Gastos por grupo">
-        <p><span><b>Gastos por grupo</b><small>Este ciclo</small></span><strong>{formatMoney(reading.totalMinor, currency)}</strong></p>
-        <div className="category-shares-bar" role="img" aria-label={shares.map((row) => `${row.name}, ${shareOf(row.minor)}`).join("; ")}>
-          {shares.map((row) => <i key={row.id} title={`${row.name}, ${shareOf(row.minor)}`} style={{ flexGrow: row.minor, "--tono": tones.get(row.id) } as CSSProperties}><Glifo emoji={row.emoji} /></i>)}
-        </div>
-      </section>}
       {tools}
       {groups.map((group) => {
         const members = inGroup(group.id);
@@ -256,8 +242,6 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
         const open = opened.includes(group.id);
         const rows = cut && !open ? shown.slice(0, FIRST) : shown;
         const hidden = shown.slice(FIRST);
-        const hiddenSpent = hidden.reduce((sum, category) => sum + (spent.get(category.id) ?? 0), 0);
-        const groupSpent = spentIn(group.id);
         const house = group.id === HOUSE_GROUP_ID;
         const marker = drag?.over?.groupId === group.id ? drag.over.index : -1;
         const visibles = rows.filter((category) => category.id !== drag?.id);
@@ -268,7 +252,6 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
               <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog" aria-label={`Editar el grupo ${group.name}`}>
                 <span className="house-glyph" style={{ "--tono": categoryColor(group) } as CSSProperties} aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
                 <span className="category-board-name"><b>{group.name}</b><small>{house ? "Aporte a la casa, fuera del reparto" : members.length === 0 ? "Sin categorías" : `${narrowed && shown.length < members.length ? `${shown.length} de ` : ""}${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
-                {groupSpent > 0 && <span className="category-board-spent"><b>{formatMoney(groupSpent, currency)}</b><small>{shareOf(groupSpent)}</small></span>}
               </button>
               {!house && <button type="button" className="category-board-add" onClick={() => setSheet({ kind: "category", groupId: group.id })} aria-haspopup="dialog" aria-label={`Nueva categoría en ${group.name}`}><IconAdd size={16} aria-hidden="true" /></button>}
             </div>
@@ -295,7 +278,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
             {!house && cut && (
               <button type="button" className="button-secondary category-board-more" aria-expanded={open} aria-label={`${open ? "Ver menos" : `Ver ${hidden.length} más`} en ${group.name}`}
                 onClick={() => setOpened(open ? opened.filter((id) => id !== group.id) : [...opened, group.id])}>
-                {open ? "Ver menos" : `Ver ${hidden.length} más`}{!open && hiddenSpent > 0 && <small>{formatMoney(hiddenSpent, currency)}</small>}
+                {open ? "Ver menos" : `Ver ${hidden.length} más`}
               </button>
             )}
           </section>

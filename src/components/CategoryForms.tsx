@@ -1,17 +1,13 @@
 /* Las hojas de Categorías: la de un grupo y la de una categoría, con su ícono,
  * su color, su historia y lo que pasa al retirarla (sale de CategoryBoard). */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ColorRole, ProfileDocument } from "../data/model";
 import { store } from "../state/useStore";
 import { categoryColor } from "../visual-kit/categoryVisual";
-import { addMonths, financialMonthKeyOf, todayISO } from "../data/dates";
-import { monthLabelShort } from "../data/format";
 import { formatMoney } from "../data/money";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { currentCycleKey } from "../data/limits";
 import { categoryLimitOn } from "../data/selectors";
-import { displayTransactions } from "../state/display";
-import { BarChart } from "./ChartKit";
 import { FieldError } from "./FormFeedback";
 import { ColorField, IconField } from "./IconField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
@@ -138,7 +134,6 @@ export function CategoryForm({ initialName = "", usedMinor, onStep, doc, id, gro
         <Select value={group} onChange={setGroup} ariaLabel="Grupo de la categoría" options={groups.map((candidate) => ({ value: candidate.id, label: candidate.name, emoji: candidate.emoji }))} />
       </div>
       <button className="button-primary" type="submit">Guardar</button>
-      {id && uses > 0 && <CategoryHistory doc={doc} categoryId={id} currency={currency} color={categoryColor(look)} />}
       {/* Fase 7: con movimientos ya no se queda trabada: se fusiona con otra y
           todo lo suyo (gastos, repartos, fijos, reglas, presupuesto) pasa allá. */}
       {id && uses > 0 && (
@@ -156,36 +151,5 @@ export function CategoryForm({ initialName = "", usedMinor, onStep, doc, id, gro
             confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => trigger.current?.focus()); }} onConfirm={() => { if (store.removeCategory(id)) onDone(); }} />
         : <button ref={trigger} type="button" className="button-secondary" onClick={() => setConfirming(true)}>Retirar la categoría</button>)}
     </form>
-  );
-}
-
-/* Lo gastado por ciclo, desde el primero con gasto y hasta doce. Cuenta la parte
- * que le toca de un gasto repartido y resta las devoluciones. */
-function CategoryHistory({ doc, categoryId, currency, color }: { doc: ProfileDocument; categoryId: string; currency: string; color: string }) {
-  const values = useMemo(() => {
-    const startDay = doc.preferences.startDayOfMonth ?? 1;
-    const current = financialMonthKeyOf(todayISO(), startDay);
-    const byMonth = new Map(Array.from({ length: 12 }, (_, i) => [addMonths(`${current}-01`, i - 11).slice(0, 7), 0] as [string, number]));
-    for (const t of displayTransactions(doc)) {
-      if (t.type !== "expense" || t.currency !== currency) continue;
-      const part = t.splits?.length
-        ? t.splits.filter((x) => x.categoryId === categoryId).reduce((sum, x) => sum + x.amountMinor, 0)
-        : t.categoryId === categoryId ? Math.round(t.amount * 100) : 0;
-      const key = financialMonthKeyOf(t.date, startDay);
-      if (part && byMonth.has(key)) byMonth.set(key, byMonth.get(key)! + (t.refund ? -part : part));
-    }
-    const all = [...byMonth].map(([key, minor]) => ({ key, minor }));
-    const first = all.findIndex((v) => v.minor > 0);
-    return first < 0 ? [] : all.slice(first);
-  }, [doc, categoryId, currency]);
-  const active = values.filter((v) => v.minor > 0);
-  // Con un solo ciclo repetiría la cifra de arriba.
-  if (active.length < 2) return null;
-  const average = Math.round(active.reduce((sum, v) => sum + v.minor, 0) / active.length);
-  return (
-    <section className="category-history" aria-label="Gasto por ciclo">
-      <p className="category-history-head"><b>Gasto por ciclo</b><small>Promedio {formatMoney(average, currency)}</small></p>
-      <BarChart values={values.map((v) => v.minor / 100)} labels={values.map((v) => monthLabelShort(v.key))} highlight={values.length - 1} color={color} label="Gasto por ciclo" unit={currency === "USD" ? "US$" : "S/"} />
-    </section>
   );
 }

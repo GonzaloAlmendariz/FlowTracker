@@ -311,7 +311,7 @@ export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; sub
   cuentas: { eyebrow: "CUENTAS", title: "Cuentas y medios", subtitle: "Saldos de tus cuentas y cómo pagas." }, // un perfil compartido lo reencuadra en la propia vista
   hogar: { eyebrow: "CASA", title: "La casa", subtitle: "Qué costó la casa, quién la puso y si está cubierta." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "Tendencias, composición y proyección." },
-  categorias: { eyebrow: "CATEGORÍAS", title: "Categorías", subtitle: "Grupos, gasto del ciclo y límites." },
+  categorias: { eyebrow: "CATEGORÍAS", title: "Categorías", subtitle: "Grupos, categorías y límites." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "" }
 };
 
