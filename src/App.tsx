@@ -1014,6 +1014,10 @@ export default function App() {
      que va antes de los `return` tempranos de #captura y #lab: debajo, pasar
      de #lab/data a la app sumaba un hook entre dos renders y React tiraba la
      pantalla entera («Rendered more hooks than during the previous render»). */
+  /* Categorías lee en la moneda del perfil, la misma de sus límites: `spendDoc`
+     va siempre en soles y dejaría sin gasto a un perfil en dólares. */
+  const categoryDoc = useMemo(() => activeProfileCurrency === "PEN" ? spendDoc
+    : doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? convertDocumentTo(doc, activeProfileCurrency) ?? doc : doc, [doc, spendDoc, activeProfileCurrency]);
   const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0);
   /* El buzón de Atajos (ADR-0012): lo que dejó un atajo del iPhone, en
      Inicio. También es un hook: va antes de los `return` tempranos. */
@@ -1351,7 +1355,7 @@ export default function App() {
             {/* Categorías: su propia sección (Gonzalo, 2026-09-26). */}
             {route === "categorias" && (
               <div className="plan-stack" id="categories-panel" role="region" aria-label="Categorías">
-                <CategoryBoard doc={doc} readDoc={spendDoc} currency={activeProfileCurrency} transactions={transactions} onEdit={editMovement} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
+                <CategoryBoard doc={doc} readDoc={categoryDoc} currency={activeProfileCurrency} transactions={transactions} onEdit={editMovement} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
                 {!isSharedProfile && <IncomeView tab="categorias" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
                 <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
               </div>

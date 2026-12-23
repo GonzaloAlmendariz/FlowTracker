@@ -439,7 +439,9 @@ function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; on
   const current = momento(ctx) === "actual";
   const cycleEnd = financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1).endDate;
   const day = current ? ctx.today : cycleEnd;
-  const transactions = useMemo(() => (openId ? displayTransactions(ctx.doc) : []), [openId, ctx.doc]);
+  /* Del libro guardado, no del convertido: estos movimientos se abren para
+     editar, y un gasto de US$ 10 leído como S/ 37 se guardaría como US$ 37. */
+  const transactions = useMemo(() => (openId ? displayTransactions(ctx.book) : []), [openId, ctx.book]);
   return (
     <>
       <ChartPanel title="Gasto por categoría" note={returned.length ? `Excluye categorías con más devoluciones que gastos: ${returned.join(", ")}.` : undefined} periodo={delCiclo(ctx)}
