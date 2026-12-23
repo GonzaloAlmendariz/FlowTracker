@@ -160,7 +160,8 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
   const [confirming, setConfirming] = useState<string>();
   const totals = useMemo(() => movementTotals(visible, counts), [visible, counts]);
   const currency = (kind === "income" ? totals.earned : totals.spent)[0]?.currency;
-  const shares = useMemo(() => (currency ? movementShares(visible, kind, currency, counts, shared) : []), [visible, kind, currency, counts, shared]);
+  // Los ingresos de la casa son depósitos de sus integrantes: no tienen fuente que comparar.
+  const shares = useMemo(() => (currency && !(shared && kind === "income") ? movementShares(visible, kind, currency, counts, shared) : []), [visible, kind, currency, counts, shared]);
   if (!tx) {
     if (currency && shares.length && onPickCategory) return (
       <aside className="movement-aside" aria-label={kind === "income" ? "Ingresos por fuente" : "Gastos por categoría"}>

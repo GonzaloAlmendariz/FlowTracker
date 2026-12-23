@@ -5,6 +5,7 @@ import { ProfilesPanel } from "../ProfilesPanel";
 import { HouseDuplicates } from "../HouseDuplicates";
 import { HouseCycleHome } from "../HouseCycle";
 import { houseCycle } from "../../data/houseCycle";
+import { houseDepositTransactions } from "../../state/display";
 import { type ExpenseMovement, type ProfileDocument } from "../../data/model";
 
 // La hoja se dibuja en `document.body`, que aquí no existe.
@@ -55,7 +56,21 @@ describe("el gasto del ciclo", () => {
   it("un gasto sin partida se cuenta una sola vez", () => {
     const view = houseCycle(doc, "2026-12", ["g", "r"], "2026-12-22", "PEN");
     const html = renderToStaticMarkup(<HouseCycleHome doc={doc} view={view} members={members} onOpenBudget={nada} onOpenAportes={nada} onAdd={nada} />).replace(/\u00a0/g, " ");
-    expect(html).toContain("Gasto de la casa: S/ 45.00 de S/ 445.00 en diciembre");
+    // «de» es el presupuesto, el mismo total de la pantalla Presupuesto: un gasto sin partida no lo agranda.
+    expect(html).toContain("Gasto de la casa: S/ 45.00 de S/ 400.00 en diciembre");
     expect(html).not.toContain("S/ 90.00");
+  });
+
+  it("pasado el día del depósito no se dice que alguien esté vencido", () => {
+    const conDia = { ...doc, householdAgreements: [{ id: "a", profileId: "g", contributionDay: 1, updatedAt: 1 }] } as unknown as ProfileDocument;
+    const html = renderToStaticMarkup(<HouseCycleHome doc={conDia} view={houseCycle(conDia, "2026-12", ["g", "r"], "2026-12-22", "PEN")} members={members} onOpenBudget={nada} onOpenAportes={nada} onAdd={nada} />);
+    expect(html).toContain("Depósito · 1 dic");
+    expect(html).not.toMatch(/Vencid/);
+  });
+
+  it("los depósitos de cada quien entran en Movimientos; los adelantos, que caen en la caja, no", () => {
+    const pierna = (id: string, to: string, extra = {}) => ({ id, kind: "transfer", amountMinor: 80_000, date: "2026-12-01", from: { kind: "account", id: "r", profileId: "r" }, to: { kind: "account", id: to }, createdAt: 1, updatedAt: 1, ...extra });
+    const libro = { ...doc, accounts: [...doc.accounts, { ...doc.accounts[0], id: "caja", liquidity: "caja" }], movements: [pierna("d1", "comun", { tags: ["mudanza"] }), pierna("d2", "caja"), pierna("d3", "comun", { deletedAt: 2 }), gas] } as unknown as ProfileDocument;
+    expect(houseDepositTransactions(libro, members)).toMatchObject([{ id: "d1", type: "income", amount: 800, description: "Depósito de Rocco", paidBy: "r", tags: ["mudanza"] }]);
   });
 });

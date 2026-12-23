@@ -91,15 +91,15 @@ const go = async (target, hash) => {
 };
 const sinDuro = (text) => (text ?? "").replace(/ /g, " ");
 /* Lo que le toca a cada uno, dicho en los tres lugares que lo dicen:
- *   Ciclo       «Gonzalo: puso S/ X de S/ PARTE; falta S/ Z»   (si hay abono que mostrar)
+ *   Ciclo       «Gonzalo: aporte de S/ X de un total de S/ PARTE; falta S/ Z»   (si hay abono que mostrar)
  *   Presupuesto «Gonzalo: S/ PARTE, Rocco: S/ PARTE»           (Total del ciclo)
- *   Aportes     «Gonzalo: puso … y depositó …, de una parte de S/ PARTE» + «Falta S/ Z» */
+ *   Aportes     «Gonzalo: depósito de … y gastos de …, de un total de S/ PARTE» + «Falta S/ Z» */
 const leerCiclo = (target) => target.evaluate(() => [...document.querySelectorAll(".house-abono .house-abono-row")].map((row) => ({
   bar: row.querySelector("[role='img']")?.getAttribute("aria-label") ?? "",
   cifra: row.querySelector(":scope > strong")?.textContent?.trim() ?? ""
 }))).then((rows) => rows.map((row) => {
   const bar = sinDuro(row.bar);
-  const m = bar.match(/^(\S+): puso S\/ ([\d,.]+) de S\/ ([\d,.]+); falta S\/ ([\d,.]+)/);
+  const m = bar.match(/^(\S+): aporte de S\/ ([\d,.]+) de un total de S\/ ([\d,.]+); falta S\/ ([\d,.]+)/);
   return { quien: m?.[1], parte: m?.[3], falta: m?.[4], cifra: sinDuro(row.cifra), bar };
 }));
 const leerPresupuesto = (target) => target.evaluate(() => ({
@@ -118,7 +118,7 @@ const leerAportes = (target) => target.evaluate(() => [...document.querySelector
   const bar = sinDuro(row.bar);
   const leyenda = sinDuro(row.leyenda).replace(/\n/g, " · ");
   return {
-    quien: bar.match(/^(\S+):/)?.[1], parte: bar.match(/le tocaba S\/ ([\d,.]+)/)?.[1],
+    quien: bar.match(/^(\S+):/)?.[1], parte: bar.match(/un total de S\/ ([\d,.]+)/)?.[1],
     depositado: leyenda.match(/Depósito S\/ ([\d,.]+)/)?.[1] ?? "0.00",
     falta: leyenda.match(/Falta S\/ ([\d,.]+)/)?.[1] ?? "0.00", leyenda
   };
@@ -166,7 +166,7 @@ const roccoCiclo = enCiclo.find((row) => row.quien === "Rocco");
 const roccoAportes = enAportes.find((row) => row.quien === "Rocco");
 record("cycle-never-claims-a-paid-deposit-is-missing",
   roccoCiclo?.parte === "500.00" && roccoCiclo?.falta === "0.00" && /Completo/.test(roccoCiclo?.cifra ?? "")
-  && /: Abono a la cuenta común \(hecho\)/.test(sinDuro(linea))
+  && /: Aporte a la cuenta común \(hecho\)/.test(sinDuro(linea))
   && roccoAportes?.depositado === "500.00" && roccoAportes?.falta === "0.00",
   { roccoCiclo, roccoAportes, linea: sinDuro(linea) });
 
