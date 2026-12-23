@@ -413,7 +413,11 @@ export function DetailSheet({ open, title, onClose, action, full = false, childr
               <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
               {action ? <span className="detail-action">{action}</span> : <span aria-hidden="true" />}
             </header>
-            <div className="detail-body" onScroll={phone && !tall && mediumOffset.current > 0 ? (event) => { if ((event.currentTarget as HTMLElement).scrollTop > 4) snapTo("tall"); } : undefined}>{children}</div>
+            <div className="detail-body" onScroll={phone && !tall ? (event) => {
+              /* La media altura se mide después de pintar: se pregunta al desplazar, no
+                 al pintar, o la hoja no sube y lo último de la lista no se alcanza. */
+              if (mediumOffset.current > 0 && (event.currentTarget as HTMLElement).scrollTop > 4) snapTo("tall");
+            } : undefined}>{children}</div>
           </motion.div>
         </div>
       )}
