@@ -9,7 +9,7 @@ import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { accountViews } from "../state/views";
 import type { InstrumentKind, PaymentInstrument, ProfileDocument } from "../data/model";
-import { IconAdd, IconDelete } from "../visual-kit/icons";
+import { IconAdd, IconDelete, IconOpen, IconWallet } from "../visual-kit/icons";
 import { Select } from "./Select";
 import { EmojiField } from "./EmojiField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -36,6 +36,15 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
   const accounts = accountViews(doc);
   const [adding, setAdding] = useState(false);
   const [screen, setScreen] = useState<{ id: string; confirming: boolean } | null>(null);
+  /* Agrupados por la cuenta de la que sale el dinero, que es lo que se declara
+     aquí: primero los que todavía no lo dicen. El efectivo no sale de ninguna
+     cuenta y no es algo por declarar. */
+  const accountOf = (instrument: (typeof instruments)[number]) => accounts.find((account) => account.id === instrument.accountId);
+  const groups = [
+    { key: "sin-cuenta", title: "Sin cuenta asociada", note: "Elige de cuál salen", pending: true, items: instruments.filter((item) => !accountOf(item) && item.kind !== "cash") },
+    ...accounts.map((account) => ({ key: account.id, title: account.name, note: account.bankName && account.bankName !== account.name ? account.bankName : undefined, pending: false, items: instruments.filter((item) => accountOf(item)?.id === account.id) })),
+    { key: "efectivo", title: "Billetes y monedas", note: "No sale de ninguna cuenta", pending: false, items: instruments.filter((item) => !accountOf(item) && item.kind === "cash") }
+  ].filter((group) => group.items.length > 0);
   const open = instruments.find((instrument) => instrument.id === screen?.id);
 
   return (
@@ -50,28 +59,26 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
         </PanelHeading>
         <div className="panel-body">
           {instruments.length ? (
-            <ul className="task-row-list instrument-list">
-              {instruments.map((instrument) => {
-                const account = accounts.find((candidate) => candidate.id === instrument.accountId);
-                return (
-                  <li key={instrument.id} className="task-row-item">
-                    <button type="button" className="task-row category-row instrument-row" onClick={() => setScreen({ id: instrument.id, confirming: false })}>
-                      <span className="task-row-glyph" aria-hidden="true">{instrument.emoji ?? "•"}</span>
-                      <span className="task-row-name">{instrument.name}<small>{[KIND_LABEL[instrument.kind], instrument.issuerName].filter(Boolean).join(" · ")}</small></span>
-                      {/* «Sin cuenta asociada» en el efectivo se leería como algo por
-                          declarar, y no lo es: la plata en la mano no sale de ninguna cuenta. */}
-                      <span className="task-row-meta">
-                        {account
-                          ? <span>Sale de {account.name}</span>
-                          : instrument.kind === "cash"
-                            ? <span>No sale de ninguna cuenta</span>
-                            : <span className="tone-bad">Sin cuenta asociada: tócalo para decir de cuál sale</span>}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="medios-grupos">{groups.map((group) => (
+              <section key={group.key} className="cuenta-grupo" aria-label={group.title}>
+                <header className="cuenta-grupo-cabeza"><h3>{group.title}</h3>{group.note && <span className={group.pending ? "tone-bad" : undefined}>{group.note}</span>}</header>
+                <ul className="task-row-list instrument-list">
+                  {group.items.map((instrument) => {
+                    const kind = KIND_LABEL[instrument.kind];
+                    const detail = [kind === instrument.name ? undefined : kind, instrument.issuerName === instrument.name ? undefined : instrument.issuerName].filter(Boolean).join(", ");
+                    return (
+                      <li key={instrument.id} className="task-row-item">
+                        <button type="button" className="task-row category-row instrument-row" data-medio={instrument.kind} onClick={() => setScreen({ id: instrument.id, confirming: false })}>
+                          <span className="task-row-glyph" aria-hidden="true">{instrument.emoji ?? <IconWallet size={16} />}</span>
+                          <span className="task-row-name">{instrument.name}{detail && <small>{detail}</small>}</span>
+                          {group.pending ? <span className="medio-accion">Elegir cuenta</span> : <IconOpen size={15} aria-hidden="true" className="medio-abre" />}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}</div>
           ) : (
             <div className="panel-empty">
               <strong>Aún no hay medios de pago</strong>

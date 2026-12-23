@@ -195,7 +195,9 @@ export function PaymentRow({ payment, onOpen, badge }: { payment: UpcomingPaymen
  * misma anatomía que una categoría: nombre, monto en el riel derecho, barra y
  * pie. Así Deudas se recorre con el mismo ojo que Plan, y la fila entera abre
  * su pantalla. */
-export function ProgressRow({ glyph, name, detail, amount, percent, barLabel, meta, onOpen }: {
+export function ProgressRow({ glyph, name, detail, amount, percent, barLabel, meta, onOpen, selected }: {
+  /** En una lista con su detalle al lado: la fila elegida. */
+  selected?: boolean;
   glyph: ReactNode;
   name: string;
   detail?: string;
@@ -208,7 +210,7 @@ export function ProgressRow({ glyph, name, detail, amount, percent, barLabel, me
 }) {
   return (
     <li className="task-row-item">
-      <button type="button" className="task-row category-row progress-row" onClick={onOpen}>
+      <button type="button" className={`task-row category-row progress-row ${selected ? "is-selected" : ""}`.trim()} aria-current={selected ? "true" : undefined} onClick={onOpen}>
         <span className="task-row-glyph" aria-hidden="true">{glyph}</span>
         <span className="task-row-name">{name}{detail && <small>{detail}</small>}</span>
         <strong className="task-row-amount">{amount}</strong>

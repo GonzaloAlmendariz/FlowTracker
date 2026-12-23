@@ -1144,10 +1144,10 @@ try {
      efectivo no aparece como algo por declarar. */
   const medios = await page.evaluate(() => {
     const filas = [...document.querySelectorAll(".instrument-row")].map((n) => ({
-      kind: n.querySelector(".task-row-name small")?.textContent?.trim() ?? "",
-      texto: n.innerText.replace(/\n/g, " · ").trim()
+      kind: n.dataset.medio ?? "",
+      texto: `${n.closest(".cuenta-grupo")?.getAttribute("aria-label") ?? ""} · ${n.innerText.replace(/\n/g, " · ").trim()}`
     }));
-    const efectivo = filas.find((f) => /^Efectivo/.test(f.kind));
+    const efectivo = filas.find((f) => f.kind === "cash");
     return {
       efectivo: efectivo?.texto ?? null,
       medios: filas.length,
@@ -1666,7 +1666,7 @@ try {
   await page.getByRole("button", { name: /Personalizar/ }).first().click();
   await page.getByLabel("Nombre de la compra en cuotas").fill("Lavadora");
   await page.getByLabel("Monto de cada cuota").fill("612.35");
-  await page.getByLabel("Cuántas cuotas faltan").fill("3");
+  await page.getByLabel("Número de cuotas pendientes").fill("3");
   const sueltoAntes = await sueltoPEN().inputValue();
   await page.getByRole("button", { name: "Añadir cuotas" }).click();
   await page.waitForTimeout(300);
@@ -1679,7 +1679,7 @@ try {
      dejaría un negativo— y se avisa en vez de callar. */
   await page.getByLabel("Nombre de la compra en cuotas").fill("Algo enorme");
   await page.getByLabel("Monto de cada cuota").fill("9999.00");
-  await page.getByLabel("Cuántas cuotas faltan").fill("2");
+  await page.getByLabel("Número de cuotas pendientes").fill("2");
   await page.getByRole("button", { name: "Añadir cuotas" }).click();
   await page.waitForTimeout(300);
   const sinCubrir = await page.evaluate(() => ({

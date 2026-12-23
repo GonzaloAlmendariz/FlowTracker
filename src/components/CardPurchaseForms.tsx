@@ -281,7 +281,7 @@ export function CardInstallmentsForm({ doc, cardId, movementId, onDone }: {
           <dl className="compra-suma">
             <div><dt>Compra</dt><dd>{formatMoney(purchase.amountMinor, currency)}</dd></div>
             {shortMinor > 0
-              ? <div data-tono="falta"><dt>Falta</dt><dd>{formatMoney(shortMinor, currency)}</dd></div>
+              ? <div data-tono="falta"><dt>Pendiente</dt><dd>{formatMoney(shortMinor, currency)}</dd></div>
               : <div data-tono={interestMinor > 0 ? "interes" : undefined}><dt>Intereses</dt><dd>{interestMinor > 0 ? formatMoney(interestMinor, currency) : "Sin intereses"}</dd></div>}
           </dl>
           <div className="hoja-efecto-fila"><span>{shortMinor > 0 ? "Suma de las cuotas" : "Total"}</span><strong>{formatMoney(shortMinor > 0 ? purchase.amountMinor - shortMinor : purchase.amountMinor + interestMinor, currency)}</strong></div>

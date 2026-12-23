@@ -8,42 +8,41 @@ import { todayISO } from "../data/dates";
 import { dateLong, withDate } from "../data/format";
 import { dateLabel } from "../state/display";
 import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
+import { formatMoney } from "../data/money";
+import { DEBT_PART_COLOR, debtParts, type DebtPart } from "../state/debtParts";
 import { ProgressTrack } from "./ProgressTrack";
 import { MontoQueCambia } from "./RollingMoney";
 
 const swatch = (color: string) => ({ "--parte": color }) as CSSProperties;
 
+const partNote = (part: DebtPart): string => {
+  const date = withDate(dateLabel, part.date);
+  if (part.key === "vencido") return `desde el ${date}`;
+  if (part.amountMinor <= 0) return part.key === "luego" ? "sin cuotas pendientes" : part.key === "mes" ? "nada por pagar" : "nada todavía";
+  return part.key === "luego" ? `después del ${date}` : `se paga el ${date}`;
+};
+
 function Lane({ card, lane, several }: { card: CardView; lane: CardCurrencyView; several: boolean }) {
-  const overdue = lane.currentMinor > 0 && lane.overdueOn != null;
-  const parts = [
-    { key: "ahora", minor: lane.currentMinor, color: "var(--deuda-ahora)" },
-    { key: "proximo", minor: lane.nextMinor, color: "var(--deuda-proximo)" },
-    { key: "luego", minor: lane.futureMinor, color: "var(--deuda-luego)" }
-  ].filter((part) => part.minor > 0);
+  const parts = debtParts(card, lane);
+  const filled = parts.filter((part) => part.amountMinor > 0);
   return (
     <section className="credit-currency-lane deuda-carril" aria-labelledby={`${card.id}-${lane.currency}-title`}>
       <header className="credit-currency-head">
         <strong id={`${card.id}-${lane.currency}-title`}>{!several ? "Deuda total" : lane.currency === "PEN" ? "Deuda en soles" : "Deuda en dólares"}</strong>
         <MontoQueCambia text={lane.debtLabel} cifra />
       </header>
-      {parts.length > 0 && <div className="deuda-barra" aria-hidden="true">{parts.map((part) => <i key={part.key} style={{ flexGrow: part.minor, background: part.color }} />)}</div>}
-      {/* Las tres casillas SUMAN la deuda de arriba, y cada una dice cuándo se
-          paga: «este mes» y «el próximo» pueden distar un mes entero. */}
-      <div className="credit-figures">
-        <div style={swatch("var(--deuda-ahora)")}>
-          <span>Pago de este mes</span><MontoQueCambia as="strong" text={lane.currentLabel} />
-          {lane.currentMinor > 0 ? <small className={overdue ? "tone-bad-text" : undefined}>{lane.overdueOn && overdue ? `vencido desde el ${withDate(dateLabel, lane.overdueOn)}` : `se paga el ${withDate(dateLabel, card.dueOfCurrent)}`}</small> : <small>nada por pagar</small>}
-        </div>
-        <div style={swatch("var(--deuda-proximo)")}>
-          <span>Pago del próximo</span><strong>{lane.nextLabel}</strong>
-          <small>{lane.nextMinor > 0 ? `se paga el ${withDate(dateLabel, card.dueOfNext)}` : "nada todavía"}</small>
-        </div>
-        {/* «Más adelante» y no «cuotas»: aquí cae todo lo que se factura
-            después del próximo cierre, y no siempre son cuotas. */}
-        <div style={swatch("var(--deuda-luego)")}>
-          <span>Más adelante</span><strong>{lane.futureLabel}</strong>
-          <small>{lane.futureMinor > 0 ? `después del ${withDate(dateLabel, card.dueOfNext)}` : "sin cuotas pendientes"}</small>
-        </div>
+      {filled.length > 0 && <div className="deuda-barra" aria-hidden="true">{filled.map((part) => <i key={part.key} style={{ flexGrow: part.amountMinor, background: DEBT_PART_COLOR[part.key] }} />)}</div>}
+      {/* Las casillas SUMAN la deuda de arriba, y cada una dice cuándo se
+          paga: «este mes» y «el próximo» pueden distar un mes entero. «Más
+          adelante» y no «cuotas»: no siempre son cuotas. */}
+      <div className="credit-figures" data-partes={parts.length}>
+        {parts.map((part) => (
+          <div key={part.key} data-parte={part.key} style={swatch(DEBT_PART_COLOR[part.key])}>
+            <span>{part.label}</span>
+            <MontoQueCambia as="strong" text={formatMoney(part.amountMinor, lane.currency)} />
+            <small className={part.key === "vencido" ? "tone-bad-text" : undefined}>{partNote(part)}</small>
+          </div>
+        ))}
       </div>
     </section>
   );

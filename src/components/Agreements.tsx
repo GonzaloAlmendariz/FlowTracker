@@ -10,13 +10,13 @@ import { agreementReading, agreementSources, cardCurrencies, cardDebt, type Agre
 import { dateLabel } from "../state/display";
 import { store } from "../state/useStore";
 import { IconDelete } from "../visual-kit/icons";
-import { colorVar } from "../visual-kit/categoryVisual";
 import { AttachmentField } from "./AttachmentField";
 import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Opcion } from "./HojaTarjeta";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { SwitchRow } from "./ProductPrimitives";
+import { Cifra } from "./Cifra";
 import { ProgressTrack } from "./ProgressTrack";
 import { Select } from "./Select";
 
@@ -233,7 +233,7 @@ function Schedule({ dues, currency, single }: { dues: AgreementDueState[]; curre
           return (
             <li key={label} className={state === "Vencido" ? "is-overdue" : state === "Pagado" ? "is-paid" : undefined}>
               <span><strong>{label}</strong><small>{dayMonthMaybeYear(due.date, today)}</small></span>
-              <span><b>{formatMoney(due.amountMinor, currency)}</b><small>{state}{due.pendingMinor > 0 && due.pendingMinor < due.amountMinor ? ` · falta ${formatMoney(due.pendingMinor, currency)}` : ""}</small></span>
+              <span><b>{formatMoney(due.amountMinor, currency)}</b><small>{state}{due.pendingMinor > 0 && due.pendingMinor < due.amountMinor ? `, pendiente ${formatMoney(due.pendingMinor, currency)}` : ""}</small></span>
             </li>
           );
         })}
@@ -259,19 +259,34 @@ export function AgreementDetail({ doc, loan, reading, confirming, onStep, onVoid
   const received = loan.agreement.certificateOn;
   return (
     <section className="loan-detail acuerdo-detalle">
-      {!broken && <ProgressTrack label={`Avance de ${loan.name}`} percent={percent} color={colorVar(loan.colorRole)} valueText={`${percent}% pagado`} />}
+      <div className="prestamo-saldo">
+        <span>{broken ? "Saldo según el banco" : "Saldo"}</span>
+        <strong><Cifra texto={money(reading.balanceMinor)} /></strong>
+        {!broken && <ProgressTrack label={`Avance de ${loan.name}`} percent={percent} color="var(--color-data-income)" valueText={`${percent}% pagado`} />}
+        <small>{broken ? <span className="loan-warning">Acuerdo incumplido el {withDate(dateLabel, stage.on)}</span> : <b>{percent}% pagado</b>}</small>
+      </div>
+      {!broken && !completed && (
+        <dl className="prestamo-cifras">
+          {reading.overdue && <div className="is-overdue"><dt>Vencido</dt><dd>{money(reading.overdue.amountMinor)}</dd><dd className="is-nota">desde el {withDate(dateLabel, reading.overdue.dueOn)}</dd></div>}
+          {reading.nextDueDate && <div><dt>Próximo pago</dt><dd>{money(reading.nextDueMinor ?? 0)}</dd><dd className="is-nota">el {withDate(dateLabel, reading.nextDueDate)}</dd></div>}
+          <div><dt>{stage.form === "cuotas" ? "Total del acuerdo" : "Monto acordado"}</dt><dd>{money(state.agreedMinor)}</dd><dd className="is-nota">firmado el {withDate(dateLabel, stage.on)}</dd></div>
+        </dl>
+      )}
+      {!confirming && (
+        <div className="credit-card-foot has-statement">
+          {!completed && <button className="button-secondary" type="button" onClick={() => onStep("acuerdo")}>Registrar nuevo acuerdo</button>}
+          {!completed && <button className="button-primary" type="button" onClick={() => onStep("pagar")}>Registrar pago</button>}
+          {completed && !received && <button className="button-primary" type="button" onClick={() => store.setAgreementCertificate(loan.id, todayISO())}>Constancia recibida</button>}
+          {completed && received && <button className="button-secondary" type="button" onClick={() => store.setAgreementCertificate(loan.id, undefined)}>Marcar constancia pendiente</button>}
+        </div>
+      )}
       <dl className="cost-figures">
-        <div><dt>{broken ? "Saldo según el banco" : "Saldo"}</dt><dd>{money(reading.balanceMinor)}</dd></div>
-        {broken && <div><dt>Acuerdo incumplido</dt><dd className="loan-warning">{withDate(dateLabel, stage.on)}</dd></div>}
-        {!broken && reading.overdue && <div><dt>Vencido desde el {withDate(dateLabel, reading.overdue.dueOn)}</dt><dd className="loan-warning">{money(reading.overdue.amountMinor)}</dd></div>}
-        {!broken && reading.nextDueDate && <div><dt>Próximo pago · {withDate(dateLabel, reading.nextDueDate)}</dt><dd>{money(reading.nextDueMinor ?? 0)}</dd></div>}
-        {!broken && <div><dt>{stage.form === "cuotas" ? "Total del acuerdo" : "Monto acordado"}</dt><dd>{money(state.agreedMinor)}</dd></div>}
         <div><dt>Pagado</dt><dd>{money(broken ? reading.paidMinor : state.paidMinor)}</dd></div>
         {interestMinor !== 0 && <div><dt>{interestMinor > 0 ? "Intereses y cargos" : "Descuento del banco"}</dt><dd>{money(Math.abs(interestMinor))}</dd></div>}
         {state.discountMinor > 0 && <div><dt>{completed ? "Descuento del banco" : "Descuento al completar el pago"}</dt><dd>{money(state.discountMinor)}</dd></div>}
         {stage.ratePercent != null && <div><dt>TEA</dt><dd>{stage.ratePercent}%</dd></div>}
         {sources.map((source) => <div key={source.id}><dt>Deuda de {doc.creditCards.find((card) => card.id === source.to.id)?.name ?? "una tarjeta"}</dt><dd>{money(source.amountMinor)}</dd></div>)}
-        {!broken && <div><dt>Fecha del acuerdo</dt><dd>{withDate(dateLabel, stage.on)}</dd></div>}
+        {completed && <div><dt>Fecha del acuerdo</dt><dd>{withDate(dateLabel, stage.on)}</dd></div>}
         {loan.lenderName && <div><dt>Acreedor</dt><dd>{loan.lenderName}</dd></div>}
         {completed && <div><dt>Constancia de no adeudo</dt><dd>{received ? `Recibida el ${withDate(dateLabel, received)}` : "Pendiente"}</dd></div>}
       </dl>
@@ -287,10 +302,6 @@ export function AgreementDetail({ doc, loan, reading, confirming, onStep, onVoid
           confirmLabel="Retirar acuerdo" onCancel={() => onStep("detalle")} onConfirm={() => { if (store.removeLoan(loan.id)) onRemoved(); }} />
       ) : (
         <div className="detail-actions">
-          {!completed && <button className="button-primary" type="button" onClick={() => onStep("pagar")}>Registrar pago</button>}
-          {completed && !received && <button className="button-primary" type="button" onClick={() => store.setAgreementCertificate(loan.id, todayISO())}>Constancia recibida</button>}
-          {completed && received && <button className="button-secondary" type="button" onClick={() => store.setAgreementCertificate(loan.id, undefined)}>Marcar constancia pendiente</button>}
-          {!completed && <button className="button-secondary" type="button" onClick={() => onStep("acuerdo")}>Registrar nuevo acuerdo</button>}
           {!completed && !broken && <button className="button-secondary" type="button" onClick={() => onStep("incumplido")}>Acuerdo incumplido</button>}
           {completed && <button className="button-secondary is-danger" type="button" onClick={() => onStep("retirar")}><IconDelete size={15} /> Retirar acuerdo</button>}
           {!completed && reading.paidMinor === 0 && <button className="button-secondary is-danger" type="button" onClick={() => onStep("anular")}><IconDelete size={15} /> Anular acuerdo</button>}
