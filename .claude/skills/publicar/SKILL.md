@@ -33,6 +33,9 @@ npm test && npm run build
 `public/sw.js` lleva la versión en el nombre de su caché. Si no cambia, los teléfonos siguen con la
 app anterior. Una prueba comprueba que coincida con `package.json`.
 
+Un PR que solo trae documentos, guiones o pruebas no sube la versión: al unirlo se publica otra vez la
+misma y en los teléfonos no cambia nada.
+
 ## 3. Unir
 
 Espera a que las pruebas del PR terminen en verde. Une con squash y el título
