@@ -99,6 +99,7 @@ const GLYPHS: Record<string, readonly [icon: PhosphorName, role: ColorRole | "fa
   "💲": ["currency-dollar", "other"],
   "🪪": ["identification-card", "other"],
   "💰": ["coins", "other"],
+  "🧹": ["broom", "services"],
   "🔁": ["arrows-left-right", "housing"],
   "📅": ["calendar-blank", "leisure"]
 };

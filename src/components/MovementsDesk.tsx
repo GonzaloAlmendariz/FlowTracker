@@ -4,7 +4,7 @@
  * lista: así se revisa un ciclo fila por fila (J y K) sin abrir y cerrar
  * diálogos. En el teléfono nada de esto existe: la lista sigue como estaba. */
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { formatMoney, NO_FIGURE } from "../data/money";
 import { dayMonthLabel, sharePercentLabel } from "../data/format";
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
@@ -198,7 +198,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
   return (
     <aside className="movement-aside" aria-label={`Detalle de ${tx.description}`}>
       <header className="movement-aside-head">
-        <span className="movement-aside-icon" aria-hidden="true">{transfer ? <IconTransfer size={18} /> : <Glifo emoji={category?.emoji ?? tx.householdEmoji} />}</span>
+        <span className="movement-aside-icon" style={category ? { "--tono": category.color } as CSSProperties : undefined} aria-hidden="true">{transfer ? <IconTransfer size={18} /> : <Glifo emoji={category?.emoji ?? tx.householdEmoji} />}</span>
         <div>
           <h3>{tx.description}</h3>
           <strong className={`signed-amount ${transfer ? "is-transfer" : positive ? "income" : "expense"}`}>{transfer ? "" : positive ? "+" : "−"}{formatMoney(Math.round(tx.amount * 100), tx.currency).replace("-", "")}</strong>
