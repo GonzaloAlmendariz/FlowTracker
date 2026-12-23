@@ -9,6 +9,7 @@
 .available-lines { display: grid; margin: 0; }
 .available-lines > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; }
 .available-lines dt { display: flex; align-items: center; gap: var(--space-2); min-width: 0; color: var(--color-ink-primary); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
+.available-lines dt small { display: block; color: var(--color-ink-muted); font-size: var(--text-foot); }
 .available-lines dt > i { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-round); }
 .available-lines dd { flex: none; margin: 0; font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .available-lines.is-uncovered { padding-top: var(--space-2); border-top: 1px solid var(--color-line-subtle); }

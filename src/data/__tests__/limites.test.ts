@@ -56,6 +56,19 @@ describe("lo disponible con tarjeta", () => {
     }
   });
 
+  it("lo que sale va por fecha, con la fecha de cada pago", () => {
+    const view = vista(libro([conTarjeta(18_000, { date: "2026-11-10" })]), "2026-12-01");
+    const pago = view.path.find((row) => row.kind === "card")!;
+    const conPagos = (path: typeof view.path) => availableLines({ ...view, path }).filter((line) => line.sign < 0).map((line) => [line.kind, line.when]);
+    const abono = { ...pago, id: "casa", kind: "house" as const, label: "Abono", date: "2026-12-10" };
+    const fijo = (id: string, date: string) => ({ ...pago, id, kind: "fixed" as const, label: id, date });
+    // El abono del 10 va antes que la tarjeta del 15; los fijos, por el primero.
+    expect(conPagos([fijo("luz", "2026-12-20"), pago, fijo("agua", "2026-12-12"), abono])).toEqual([["house", "10 dic."], ["fixed", "12 dic. al 20 dic."], ["card", "15 dic."]]);
+    expect(conPagos([{ ...fijo("luz", "2026-12-01"), overdue: true }, fijo("agua", "2026-12-12")])).toEqual([["fixed", "Vencido y 12 dic."]]);
+    // Con más de tres pagos de tarjeta van en una sola fila.
+    expect(conPagos(["a", "b", "c", "d"].map((id, index) => ({ ...pago, id, date: `2026-12-0${index + 2}` })))).toEqual([["card", "2 dic. al 5 dic."]]);
+  });
+
   it("lo que vence antes del sueldo se descuenta una vez", () => {
     // Comprado antes del cierre del 20 nov.; se paga el 15 dic.
     expect(vista(libro([conTarjeta(18_000, { date: "2026-11-10" })]), "2026-12-01").availableMinor).toBe(182_000);

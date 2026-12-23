@@ -36,7 +36,7 @@ const COLOR: Record<CycleMarkKind | "free", string> = {
   fixed: "var(--color-data-leisure)",
   free: "var(--color-data-income)"
 };
-const SLICE_LABEL = { house: "Casa", card: "Tarjetas", fixed: "Fijos", free: "Disponible" } as const;
+const LINE_COLOR: Record<string, string | undefined> = { house: COLOR.house, card: COLOR.card, fixed: COLOR.fixed, free: COLOR.free, reserved: "var(--color-line-strong)" };
 const KIND_NAME: Record<CycleMarkKind, string> = { income: "Sueldo", house: "Casa", card: "Tarjetas", fixed: "Fijos" };
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
@@ -63,23 +63,43 @@ export interface HomeHouseActions {
   takeOut: (amountMinor: number, accountId: string, note: string) => boolean;
 }
 
+/** Hasta cuántos pagos de tarjeta van cada uno en su fila; con más, van juntos. */
+const CARD_ROWS = 3;
+
+export interface AvailableLine { id: string; kind: "cuentas" | "ingresos" | "card" | "house" | "fixed" | "reserved"; label: string; amountMinor: number; sign: 1 | -1; when?: string }
+
 /** De lo que hay en las cuentas a lo disponible, línea por línea. La suma
- *  cierra siempre: lo que no alcanza a cubrir el dinero de hoy va aparte. */
-export const availableLines = (view: PersonalCycleView): { id: string; label: string; amountMinor: number; sign: 1 | -1 }[] => {
-  const out = (kinds: PathRow["kind"][]) => view.path.filter((row) => row.sign < 0 && kinds.includes(row.kind)).reduce((sum, row) => sum + row.amountMinor, 0);
-  const cards = out(["card"]) + view.laterCardsMinor;
-  const house = out(["house"]);
-  const fixed = out(["fixed"]);
+ *  cierra siempre: lo que no alcanza a cubrir el dinero de hoy va aparte.
+ *  Lo que sale va por fecha (Gonzalo, 2026-12-23: el abono a la casa vence
+ *  antes que la tarjeta y salía después). */
+export const availableLines = (view: PersonalCycleView): AvailableLine[] => {
+  const later = view.laterCards.map((row): Pick<PathRow, "id" | "date" | "kind" | "label" | "amountMinor" | "overdue"> => ({ ...row, kind: "card" }));
+  const outgoing = [...view.path.filter((row) => row.sign < 0), ...later];
+  const line = (id: string, kind: AvailableLine["kind"], label: string, rows: typeof outgoing) => {
+    const dates = rows.map((row) => row.date).sort();
+    const late = rows.filter((row) => row.overdue).length;
+    const upcoming = rows.filter((row) => !row.overdue).map((row) => row.date).sort();
+    const range = upcoming.length === 0 ? "" : upcoming[0] === upcoming.at(-1) ? dayMonthLabel(upcoming[0]) : `${dayMonthLabel(upcoming[0])} al ${dayMonthLabel(upcoming.at(-1)!)}`;
+    return {
+      id, kind, label, amountMinor: rows.reduce((sum, row) => sum + row.amountMinor, 0), sign: -1 as const, first: dates[0] ?? "",
+      when: late === 0 ? range : range ? `Vencido y ${range}` : "Vencido"
+    };
+  };
+  const cards = outgoing.filter((row) => row.kind === "card");
+  const byDate = [
+    ...(cards.length > CARD_ROWS ? [line("card", "card", "Compras con tarjeta por pagar", cards)] : cards.map((row) => line(row.id, "card", row.label.replace(/ \(vencido\)$/, ""), [row]))),
+    line("house", "house", "Abono a la casa", outgoing.filter((row) => row.kind === "house")),
+    line("fixed", "fixed", "Gastos fijos por pagar", outgoing.filter((row) => row.kind === "fixed"))
+  ].filter((row) => row.amountMinor > 0).sort((a, b) => a.first.localeCompare(b.first)).map(({ first: _first, ...row }) => row);
+  const out = byDate.reduce((sum, row) => sum + row.amountMinor, 0);
   const reserved = view.laterCardsMinor > 0 ? 0 : view.reservedMinor;
-  const incomes = view.availableMinor - (view.openingMinor - cards - house - fixed - reserved) - view.uncoveredCardsMinor;
+  const incomes = view.availableMinor - (view.openingMinor - out - reserved) - view.uncoveredCardsMinor;
   return [
-    { id: "cuentas", label: FIGURES.enCuentas.label, amountMinor: view.openingMinor, sign: 1 as const },
-    { id: "ingresos", label: "Cubierto con ingresos por llegar", amountMinor: incomes, sign: 1 as const },
-    { id: "card", label: "Compras con tarjeta por pagar", amountMinor: cards, sign: -1 as const },
-    { id: "house", label: "Abono a la casa", amountMinor: house, sign: -1 as const },
-    { id: "fixed", label: "Gastos fijos por pagar", amountMinor: fixed, sign: -1 as const },
-    { id: "reserved", label: "Reservado para pagos posteriores", amountMinor: reserved, sign: -1 as const }
-  ].filter((line) => line.id === "cuentas" || line.amountMinor > 0);
+    { id: "cuentas", kind: "cuentas" as const, label: FIGURES.enCuentas.label, amountMinor: view.openingMinor, sign: 1 as const },
+    { id: "ingresos", kind: "ingresos" as const, label: "Cubierto con ingresos por llegar", amountMinor: incomes, sign: 1 as const },
+    ...byDate,
+    { id: "reserved", kind: "reserved" as const, label: "Reservado para pagos posteriores", amountMinor: reserved, sign: -1 as const }
+  ].filter((row) => row.id === "cuentas" || row.amountMinor > 0);
 };
 
 /** `children` va entre lo disponible y el gráfico: «Mayores gastos». */
@@ -89,7 +109,10 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, childr
   const [declaring, setDeclaring] = useState<CuotaPart | null>(null);
   const [takingOut, setTakingOut] = useState<PathRow | null>(null);
   const m = (minor: number) => formatMoney(minor, view.currency);
-  const total = view.slices.reduce((sum, slice) => sum + slice.amountMinor, 0);
+  const lines = availableLines(view);
+  /* La barra reparte lo mismo que dicen las filas, y en su mismo orden. */
+  const bars = [...lines.filter((line) => line.sign < 0), { id: "free", kind: "free" as const, label: FIGURES.disponible.label, amountMinor: view.availableMinor }].filter((bar) => bar.amountMinor > 0);
+  const total = bars.reduce((sum, bar) => sum + bar.amountMinor, 0);
   const comprometido = view.slices.filter((slice) => slice.kind !== "free").reduce((sum, slice) => sum + slice.amountMinor, 0);
   const faltan = view.shortfallMinor ?? 0;
   const path = <MoneyPath view={view} onlyOneCurrency={Boolean(doc?.accounts.some((account) => account.deletedAt == null && !account.archived && account.currency !== view.currency))} house={house}
@@ -121,12 +144,12 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, childr
         {view.path.length > 0 && faltan > 0 && path}
         {total > 0 && faltan === 0 && (
           <>
-            <span className="personal-stack" role="img" aria-label={`De ${m(view.openingMinor)}: ${view.slices.map((slice) => `${SLICE_LABEL[slice.kind]} ${m(slice.amountMinor)}`).join(", ")}`}>
-              {view.slices.map((slice) => <i key={slice.kind} style={{ width: `${pct(slice.amountMinor, total)}%`, background: COLOR[slice.kind] }} />)}
+            <span className="personal-stack" role="img" aria-label={`De ${m(view.openingMinor)}: ${bars.map((bar) => `${bar.label} ${m(bar.amountMinor)}`).join(", ")}`}>
+              {bars.map((bar) => <i key={bar.id} style={{ width: `${pct(bar.amountMinor, total)}%`, background: LINE_COLOR[bar.kind] }} />)}
             </span>
             <dl className="available-lines">
-              {availableLines(view).map((line) => (
-                <div key={line.id} data-kind={line.id}><dt>{line.id in COLOR && <i style={{ background: COLOR[line.id as keyof typeof COLOR] }} aria-hidden="true" />}{line.label}</dt><dd>{line.sign < 0 ? "−" : line.id === "cuentas" ? "" : "+"}{m(line.amountMinor)}</dd></div>
+              {lines.map((line) => (
+                <div key={line.id} data-kind={line.kind}><dt>{LINE_COLOR[line.kind] && <i style={{ background: LINE_COLOR[line.kind] }} aria-hidden="true" />}<span>{line.label}{line.when && <small>{line.when}</small>}</span></dt><dd>{line.sign < 0 ? "−" : line.id === "cuentas" ? "" : "+"}{m(line.amountMinor)}</dd></div>
               ))}
             </dl>
           </>
