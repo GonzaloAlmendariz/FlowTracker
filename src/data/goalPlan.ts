@@ -26,9 +26,12 @@ export interface GoalPlan {
 /** Más allá de esto, la estimación no dice nada útil. */
 const MAX_MONTHS = 600;
 
-const monthsUntil = (target: string, today: string) => {
-  const [ty, tm] = today.split("-").map(Number);
-  const [gy, gm] = target.split("-").map(Number);
+/** Los ciclos hasta la fecha, contados entre ciclos y no entre meses del
+ *  calendario: con el ciclo del 25, pasar de diciembre a enero a mitad de ciclo
+ *  subía el aporte y volvía a dejar pendiente uno ya cumplido. */
+export const cyclesUntil = (target: string, today: string, startDay: number) => {
+  const [ty, tm] = financialMonthKeyOf(today, startDay).split("-").map(Number);
+  const [gy, gm] = financialMonthKeyOf(target, startDay).split("-").map(Number);
   return Math.max(1, (gy - ty) * 12 + gm - tm);
 };
 
@@ -43,7 +46,7 @@ export const goalPlan = (doc: ProfileDocument, goalId: string, today = todayISO(
   const remainingMinor = Math.max(0, progress.targetMinor - progress.reservedMinor);
   const atOpening = Math.max(0, progress.targetMinor - (progress.reservedMinor - contributedMinor));
   const live = goal.targetDate != null && compareISO(goal.targetDate, today) >= 0;
-  const dueMinor = live && progress.targetMinor > 0 && atOpening > 0 ? Math.round(atOpening / monthsUntil(goal.targetDate!, today)) : null;
+  const dueMinor = live && progress.targetMinor > 0 && atOpening > 0 ? Math.round(atOpening / cyclesUntil(goal.targetDate!, today, startDay)) : null;
   const { averageMinor } = recentGoalFunding(doc, goalId, today);
   const months = averageMinor > 0 && remainingMinor > 0 ? Math.ceil(remainingMinor / averageMinor) : null;
   return {

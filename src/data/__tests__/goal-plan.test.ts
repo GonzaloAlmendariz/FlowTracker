@@ -26,6 +26,11 @@ describe("el aporte de este ciclo", () => {
   it("sacar lo aportado lo vuelve a dejar pendiente", () => {
     expect(goalPlan(libro([["2026-12-05", 20_000], ["2026-12-10", -20_000]]), "viaje", HOY)).toMatchObject({ dueMinor: 20_000, pendingMinor: 20_000 });
   });
+  it("no cambia al pasar de mes a mitad de un ciclo", () => {
+    const doc = libro([["2026-12-26", 24_000]]);
+    doc.preferences = { ...doc.preferences, startDayOfMonth: 25 };
+    for (const dia of ["2026-12-26", "2027-01-01", "2027-01-24"]) expect(goalPlan(doc, "viaje", dia)).toMatchObject({ dueMinor: 24_000, pendingMinor: 0 });
+  });
   it("sin fecha, vencido o completo desde antes, no toca ninguno", () => {
     expect(goalPlan(libro([], { targetDate: undefined }), "viaje", HOY)!.dueMinor).toBeNull();
     expect(goalPlan(libro([], { targetDate: "2026-11-15" }), "viaje", HOY)!.dueMinor).toBeNull();

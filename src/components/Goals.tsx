@@ -7,7 +7,7 @@
 import { useId, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import type { ColorRole, ProfileDocument } from "../data/model";
 import type { SavingsRoom } from "../data/savingsRoom";
-import { goalAccountSplits, goalEntries, goalPlan, type AccountSplit, type GoalPlan } from "../data/goalPlan";
+import { cyclesUntil, goalAccountSplits, goalEntries, goalPlan, type AccountSplit, type GoalPlan } from "../data/goalPlan";
 import { averageMonthlyExpense } from "../data/selectors";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { compareISO, todayISO } from "../data/dates";
@@ -323,7 +323,7 @@ function GoalCreateForm({ doc, accounts, inicial, onDone }: { doc: ProfileDocume
   const targetMinor = byMonths ? (monthsCount > 0 ? Math.round(monthsCount * averageMinor) : 0) : parseMoneyToMinor(target || "0", "PEN") ?? 0;
   const today = todayISO();
   const cycles = targetDate && compareISO(targetDate, today) >= 0
-    ? Math.max(1, (Number(targetDate.slice(0, 4)) - Number(today.slice(0, 4))) * 12 + Number(targetDate.slice(5, 7)) - Number(today.slice(5, 7))) : 0;
+    ? cyclesUntil(targetDate, today, doc.preferences.startDayOfMonth ?? 1) : 0;
 
   const pick = (next: Destino) => {
     /* El nombre sigue al destino mientras nadie haya escrito otro. */
