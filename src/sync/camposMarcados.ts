@@ -31,10 +31,12 @@ const grupos = new Map<string, string>([
   ...SALDO.map((campo) => [campo, "openingBalanceMinor"] as const),
   ...LIMITE.map((campo) => [campo, "budgetMinor"] as const)
 ]);
-/* En una tarjeta la deuda con la que se registró, sus días y su línea son tres
+/* En una tarjeta la deuda con la que se registró (con su fecha y su moneda), sus días y su línea son tres
    cosas distintas. En un préstamo lo vencido es parte del saldo inicial. */
 const gruposDeTarjeta = new Map<string, string>([
-  ...["openingDebtMinor", "openingDebtMinorByCurrency", "openingOverdue"].map((campo) => [campo, "openingDebtMinor"] as const),
+  /* La fecha y la moneda no van con el grupo del saldo: ese lo marca también cada
+     punto de partida, para los aparatos sin actualizar. */
+  ...["openingDebtMinor", "openingDebtMinorByCurrency", "openingOverdue", "openingAsOf", "currency"].map((campo) => [campo, "openingDebtMinor"] as const),
   ...["closingDay", "dueDay", "pastCycles"].map((campo) => [campo, "closingDay"] as const),
   ...["creditLimitMinor", "creditLineCurrency", "creditLimitsMinor"].map((campo) => [campo, "creditLimitMinor"] as const)
 ]);

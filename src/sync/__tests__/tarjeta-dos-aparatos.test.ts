@@ -85,6 +85,26 @@ describe("la misma tarjeta en dos aparatos", () => {
     expect(cardDebt(libro(a), visa)).toBe(60_000);
   });
 
+  it("el estado de un mes queda una vez aunque un aparato corrigiera el día de cierre", () => {
+    const { a, b, visa, unir, estado } = dos();
+    const categoria = libro(a).categories.find((c) => c.deletedAt == null && !c.archived)!.id;
+    estado(a, "2026-12-20", 60_000, categoria);
+    b.setCardCycle(visa, { closingDay: 21, dueDay: 6 });
+    estado(b, "2026-12-21", 70_000, categoria);
+    expect(unir().statements!.map((item) => item.closeOn)).toEqual(["2026-12-21"]);
+    expect(cardDebt(libro(a), visa)).toBe(70_000);
+  });
+
+  it("la deuda inicial corregida conserva su fecha aunque el otro agregue un ajuste después", () => {
+    const { a, b, unir, tarjeta, ajustar } = dos();
+    despues();
+    expect(a.upsertCard({ ...tarjeta(a), openingDebtMinor: 70_000, openingAsOf: "2026-07-01" })).toBeTruthy();
+    ajustar(b, 90_000);
+    const card = unir();
+    expect(card).toMatchObject({ openingDebtMinor: 70_000, openingAsOf: "2026-07-01" });
+    expect(card.checkpoints).toHaveLength(1);
+  });
+
   it("un aparato sin actualizar conserva su regla: vale entero lo último que escribió", () => {
     const { a, visa, tarjeta, ajustar } = dos();
     ajustar(a, 90_000);

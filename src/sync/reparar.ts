@@ -18,6 +18,7 @@
  *   2. Ante la duda no se borra nada que alguien esté viendo.
  *   3. Si no hay nada que arreglar devuelve EL MISMO documento. */
 import type { Account, ExpenseMovement, HouseholdAgreement, HouseholdPlanLine, Movement, ProfileDocument, TransferMovement, Versioned } from "../data/model";
+import { monthKeyOf } from "../data/dates";
 import { conCambios, marcaDeCampo } from "./camposMarcados";
 
 const vivo = (registro: { deletedAt?: number }) => registro.deletedAt == null;
@@ -103,14 +104,15 @@ function unaFilaPorClave<K extends "householdAgreements" | "householdPlan">(
   return { ...doc, [coleccion]: filas.map((fila) => cambios.get(fila.id) ?? fila) };
 }
 
-/** El mismo estado de cuenta anotado en dos aparatos queda una vez: vale el
+/** El estado de un mes anotado en dos aparatos queda una vez, aunque uno haya
+ *  corregido el día de cierre (`cardStatementOf` también busca por mes): vale el
  *  último, y el gasto que creó la diferencia del otro se retira con él. */
 function unEstadoPorCierre(doc: ProfileDocument): ProfileDocument {
   const sobrantes = new Set<string>();
   const creditCards = doc.creditCards.map((card) => {
-    const ultimos = new Map([...(card.statements ?? [])].sort((a, b) => a.at - b.at || porId(a, b)).map((estado) => [estado.closeOn, estado]));
+    const ultimos = new Map([...(card.statements ?? [])].sort((a, b) => a.at - b.at || porId(a, b)).map((estado) => [monthKeyOf(estado.closeOn), estado]));
     if (ultimos.size === (card.statements?.length ?? 0)) return card;
-    const quedan = card.statements!.filter((estado) => ultimos.get(estado.closeOn) === estado);
+    const quedan = card.statements!.filter((estado) => ultimos.get(monthKeyOf(estado.closeOn)) === estado);
     for (const estado of card.statements!) if (!quedan.includes(estado)) for (const id of estado.differenceIds ?? []) sobrantes.add(id);
     return conCambios(card, { statements: quedan }, card.updatedAt + 1);
   });
