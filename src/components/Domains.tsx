@@ -500,7 +500,7 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
       {receivable && <p className="detail-note">{receivableCount} {receivableCount === 1 ? "gasto marcado" : "gastos marcados"} «por cobrar». No se suma al patrimonio: el dinero ya salió.</p>}
       {estimate && <p className="detail-note">{estimate}</p>}
       {combined && <p className="detail-note">Estimado con tu tipo de cambio del {dateLong(doc.preferences.manualFxRate?.asOf ?? "")}.</p>}
-      {!isShared && <p className="detail-note">Tus cuentas, ahorros y bienes menos lo que debes en tarjetas y préstamos.</p>}
+      {!isShared && <p className="detail-note">Tus cuentas, ahorros y bienes menos la deuda en tarjetas y préstamos.</p>}
     </section>
   );
 }
@@ -875,7 +875,7 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
      mes es «el más cargado». */
   const flat = laneMonths.every((entry) => Math.abs(entry.amountMinor - (laneMonths[0]?.amountMinor ?? 0)) < 100);
   const conclusion = !last || !peak ? ""
-    : laneMonths.length === 1 ? `Sólo queda una cuota: ${last.amountLabel} en ${last.monthLabel}.`
+    : laneMonths.length === 1 ? `Una cuota pendiente: ${last.amountLabel} en ${last.monthLabel}.`
     : flat ? `Pagas ${laneMonths[0]!.amountLabel} al mes en cuotas hasta ${last.monthLabel}.`
     : `El mes más cargado es ${peak.monthLabel}, con ${peak.amountLabel}; la última cuota cae en ${last.monthLabel}.`;
 
@@ -1099,7 +1099,7 @@ function InstallmentPlanDetail({ doc, plan, household, onDone }: { doc: ProfileD
   return (
     <section className="plan-row plan-detail">
       <div className="prestamo-saldo">
-        <span>Falta pagar</span>
+        <span>Saldo pendiente</span>
         <strong><Cifra texto={plan.remainingLabel} /></strong>
         <ProgressTrack label={`Avance de ${plan.label}`} percent={plan.percent} color="var(--color-data-income)" valueText={`${plan.progressLabel} pagadas`} />
         <small><b>{plan.progressLabel} pagadas</b>{plan.removedLabel ? `, ${plan.removedLabel}` : ""}</small>
@@ -1524,7 +1524,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
           )}
           <label className="field"><span>Qué compraste</span><input value={planLabel} placeholder="Lavadora" aria-label="Nombre de la compra en cuotas" onChange={(event) => { setPlanLabel(event.target.value); setPlanError(undefined); }} /></label>
           <label className="field"><span>Cada cuota · {planCurrency}</span><span className="input-affix"><b>{simboloDeMoneda(planCurrency)}</b><input inputMode="decimal" value={planCuota} placeholder="612.35" aria-label="Monto de cada cuota" onChange={(event) => { setPlanCuota(event.target.value); setPlanError(undefined); }} /></span></label>
-          <label className="field"><span>Cuotas que faltan</span><input inputMode="numeric" value={planCount} aria-label="Cuántas cuotas faltan" onChange={(event) => { setPlanCount(event.target.value); setPlanError(undefined); }} /></label>
+          <label className="field"><span>Cuotas pendientes</span><input inputMode="numeric" value={planCount} aria-label="Número de cuotas pendientes" onChange={(event) => { setPlanCount(event.target.value); setPlanError(undefined); }} /></label>
           {card.currencyLanes.length > 1 && <label className="field"><span>Moneda</span><Select value={planCurrency} onChange={setPlanCurrency} ariaLabel="Moneda de la compra en cuotas" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: lane.currency }))} /></label>}
           <div className="field">
             {/* Se pregunta cuándo PAGA, que es lo que la persona sabe; el mes
@@ -1538,7 +1538,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
               const cuantas = Number.parseInt(planCount, 10);
               if (!planLabel.trim()) { setPlanError("Dile un nombre a esa compra."); return; }
               if (cuota == null || cuota <= 0) { setPlanError("Ingresa el monto de cada cuota."); return; }
-              if (!Number.isFinite(cuantas) || cuantas < 1) { setPlanError("Ingresa cuántas cuotas faltan."); return; }
+              if (!Number.isFinite(cuantas) || cuantas < 1) { setPlanError("Ingresa el número de cuotas pendientes."); return; }
               setPlanes((current) => [...current, {
                 id: `oi-${Date.now().toString(36)}`, label: planLabel.trim(), currency: planCurrency,
                 amountMinor: cuota, count: cuantas, startMonth: statementMonthForDue(planPrimerPago, card.closingDay)
@@ -1554,7 +1554,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
               const sueltoActual = parseMoneyToMinor(openingDrafts[planCurrency] || "0", planCurrency) ?? 0;
               if (sueltoActual >= total) {
                 setOpeningDrafts((current) => ({ ...current, [planCurrency]: ((sueltoActual - total) / 100).toFixed(2) }));
-                setPlanAviso(`Se descontaron ${formatMoney(total, planCurrency)} de la deuda suelta: ahora queda ${formatMoney(sueltoActual - total, planCurrency)}.`);
+                setPlanAviso(`Se descontaron ${formatMoney(total, planCurrency)} de la deuda sin cuotas. Saldo: ${formatMoney(sueltoActual - total, planCurrency)}.`);
               } else {
                 setPlanAviso(`La deuda suelta no cubre esas cuotas, así que se dejó como estaba. Revisa que el total de abajo coincida con tu estado de cuenta.`);
               }

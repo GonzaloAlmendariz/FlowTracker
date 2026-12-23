@@ -41,7 +41,7 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
      cuenta y no es algo por declarar. */
   const accountOf = (instrument: (typeof instruments)[number]) => accounts.find((account) => account.id === instrument.accountId);
   const groups = [
-    { key: "sin-cuenta", title: "Sin cuenta asociada", note: "Falta elegir de cuál salen", pending: true, items: instruments.filter((item) => !accountOf(item) && item.kind !== "cash") },
+    { key: "sin-cuenta", title: "Sin cuenta asociada", note: "Elige de cuál salen", pending: true, items: instruments.filter((item) => !accountOf(item) && item.kind !== "cash") },
     ...accounts.map((account) => ({ key: account.id, title: account.name, note: account.bankName && account.bankName !== account.name ? account.bankName : undefined, pending: false, items: instruments.filter((item) => accountOf(item)?.id === account.id) })),
     { key: "efectivo", title: "Billetes y monedas", note: "No sale de ninguna cuenta", pending: false, items: instruments.filter((item) => !accountOf(item) && item.kind === "cash") }
   ].filter((group) => group.items.length > 0);

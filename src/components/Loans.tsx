@@ -208,7 +208,7 @@ function LoanHead({ loan }: { loan: LoanOf }) {
 function agreementMeta(doc: ProfileDocument, loan: LoanOf, reading: LoanReadingOf, today: string) {
   const state = agreementReading(doc, loan.id, today);
   if (!state) return [];
-  if (state.completed) return ["pagado", ...(loan.agreement?.certificateOn ? [] : ["falta la constancia"])];
+  if (state.completed) return ["pagado", ...(loan.agreement?.certificateOn ? [] : ["constancia pendiente"])];
   const late = reading.overdue;
   return [
     ...(state.stage.form === "roto" ? [<span className="loan-warning">acuerdo incumplido</span>]
@@ -347,7 +347,7 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
       </div>
       {typedMinor > 0 && reading.balanceMinor > 0 && (
         <section className="hoja-efecto" aria-label="Saldo con el pago" aria-live="polite">
-          <div className="hoja-efecto-fila"><span>{typedMinor > reading.balanceMinor ? "Pagas de más" : "Saldo después"}</span><strong>{formatMoney(Math.abs(reading.balanceMinor - typedMinor), loan.currency)}</strong></div>
+          <div className="hoja-efecto-fila"><span>{typedMinor > reading.balanceMinor ? "Exceso" : "Saldo después"}</span><strong>{formatMoney(Math.abs(reading.balanceMinor - typedMinor), loan.currency)}</strong></div>
           <div className="hoja-barra" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (typedMinor / reading.balanceMinor) * 100)}%` }} /></div>
         </section>
       )}
@@ -478,7 +478,7 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
       </div>
       <label className={`field ${errors.balance ? "is-error" : ""}`}>
         <span>{costBy === "total"
-          ? (loan ? "Lo que falta devolver a la fecha de abajo" : "Total a devolver")
+          ? (loan ? "Saldo por devolver a la fecha de abajo" : "Total a devolver")
           : (loan ? "Saldo pendiente a la fecha de abajo" : "Saldo pendiente hoy")}</span>
         <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
           <input inputMode="decimal" value={balance} onChange={(e) => { setBalance(e.target.value); setErrors((c) => ({ ...c, balance: undefined })); }} placeholder="0.00" aria-label="Saldo pendiente del préstamo" aria-invalid={Boolean(errors.balance)} aria-describedby={errors.balance ? `${formId}-balance-error` : undefined} />

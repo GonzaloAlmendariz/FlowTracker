@@ -43,7 +43,7 @@ export function BankStatementSection({ doc, card, today, onNote }: { doc: Profil
             : paidMinor >= totalMinor ? "Pagado completo"
             : minimumMinor == null ? "Sin pago mínimo anotado"
             : leftMinor === 0 ? "Mínimo cubierto"
-            : `Falta ${formatMoney(leftMinor!, currency)} para el mínimo`;
+            : `Pendiente del mínimo: ${formatMoney(leftMinor!, currency)}`;
           const covered = totalMinor === 0 || paidMinor >= totalMinor || leftMinor === 0;
           return (
             <div className="bank-lane" key={currency}>
@@ -108,7 +108,7 @@ export function PartialPaymentNotice({ doc, card, today, onNote }: { doc: Profil
     <section className="partial-payment" aria-labelledby={titleId}>
       <IconWarning size={18} aria-hidden="true" />
       <div className="partial-payment-text">
-        <strong id={titleId}>Falta pagar {formatMoney(late.amountMinor, late.currency)}</strong>
+        <strong id={titleId}>Pago pendiente: {formatMoney(late.amountMinor, late.currency)}</strong>
         <p>{late.minimumLeftMinor != null
           ? `${origin} Con ${formatMoney(late.minimumLeftMinor, late.currency)} más cubres el pago mínimo.`
           : `${origin} Si pagaste el mínimo, anota el estado del banco.`}</p>

@@ -62,7 +62,7 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
   const first = [...dues].sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.date.localeCompare(b.date))[0];
   const spoken = dues.length
     ? [...dues].sort((a, b) => a.date.localeCompare(b.date)).map((due) => `${dayMonthLabel(due.date)}: ${cards.find((card) => card.id === due.cardId)?.name ?? due.label} ${formatMoney(due.amountMinor, due.currency)}${due.overdue ? " (vencido)" : ""}`).join(". ")
-    : "Nada por pagar en lo que queda del ciclo";
+    : "Sin pagos pendientes en este ciclo";
 
   /* La fila ELIGE la tarjeta. En escritorio ancho se ve al lado; en el
      teléfono y la tableta, además, la vista baja hasta ella. */

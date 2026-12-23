@@ -233,7 +233,7 @@ function Schedule({ dues, currency, single }: { dues: AgreementDueState[]; curre
           return (
             <li key={label} className={state === "Vencido" ? "is-overdue" : state === "Pagado" ? "is-paid" : undefined}>
               <span><strong>{label}</strong><small>{dayMonthMaybeYear(due.date, today)}</small></span>
-              <span><b>{formatMoney(due.amountMinor, currency)}</b><small>{state}{due.pendingMinor > 0 && due.pendingMinor < due.amountMinor ? ` · falta ${formatMoney(due.pendingMinor, currency)}` : ""}</small></span>
+              <span><b>{formatMoney(due.amountMinor, currency)}</b><small>{state}{due.pendingMinor > 0 && due.pendingMinor < due.amountMinor ? `, pendiente ${formatMoney(due.pendingMinor, currency)}` : ""}</small></span>
             </li>
           );
         })}

@@ -84,7 +84,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
   const payOptions: Array<{ key: "late" | "month" | "all" | "minimum" | "other"; label: string; minor?: number; hint: string; disabled?: boolean }> = [
     ...(splitDue ? [{ key: "late" as const, label: "Pagar lo vencido", minor: lateMinor, hint: `Desde el ${withDate(dateLabel, selectedLane?.overdueOn ?? card.dueOfCurrent)}` }] : []),
     { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: splitDue ? `Lo vencido y ${formatMoney(alsoDueMinor, payLane)} que vencen el ${withDate(dateLabel, card.dueOfCurrent)}` : (selectedLane?.currentMinor ?? 0) > 0 ? `${selectedLane?.overdueOn ? "Vencido desde" : "Vence"} el ${withDate(dateLabel, selectedLane?.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
-    { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Deja la tarjeta en cero, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
+    { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Toda la deuda, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
     ...(minimum && minimum.leftMinor > 0 && minimum.leftMinor < (selectedLane?.currentMinor ?? 0) ? [{ key: "minimum" as const, label: minimum.source === "banco" ? "Pago mínimo" : "Pago mínimo estimado", minor: minimum.leftMinor, hint: minimum.source === "banco" ? "El que dice tu estado del banco" : "Mira el exacto en tu estado de cuenta" }] : []),
     { key: "other", label: "Otra cantidad", hint: "Parte de la deuda o un pago adelantado" }
   ];
@@ -144,7 +144,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
 
       {typedMinor > 0 && debtMinor > 0 && (
         <section className="hoja-efecto" aria-label="Deuda con el pago" aria-live="polite">
-          <div className="hoja-efecto-fila"><span>{overMinor > 0 ? "Pagas de más" : "Deuda después"}</span><strong>{formatMoney(overMinor > 0 ? overMinor : debtMinor - typedMinor, payLane)}</strong></div>
+          <div className="hoja-efecto-fila"><span>{overMinor > 0 ? "Exceso" : "Deuda después"}</span><strong>{formatMoney(overMinor > 0 ? overMinor : debtMinor - typedMinor, payLane)}</strong></div>
           <div className="hoja-barra" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (typedMinor / debtMinor) * 100)}%` }} /></div>
           <CardPayCost overdueMinor={lateMinor} notYetDueMinor={alsoDueMinor} dueLabel={withDate(dateLabel, card.dueOfCurrent)} lane={payLane} statementMinor={statementMinor} payMinor={typedMinor} reading={costReading} minimum={minimum} />
         </section>
@@ -162,7 +162,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
 
       {prepaidPlans.length > 0 && (
         <section className="hoja-bloque">
-          <h3 id={`${paymentFormId}-excess`}>¿Qué hace el banco con los {formatMoney(prepaidPlans.reduce((sum, plan) => sum + plan.cutMinor, 0), payLane)} que sobran?</h3>
+          <h3 id={`${paymentFormId}-excess`}>Uso del exceso de {formatMoney(prepaidPlans.reduce((sum, plan) => sum + plan.cutMinor, 0), payLane)}</h3>
           <div className="hoja-opciones" role="radiogroup" aria-labelledby={`${paymentFormId}-excess`}>
             <Opcion on={excessTo === "quotas"} onPick={() => setExcessTo("quotas")} title="Quita cuotas del final" hint="Opción por defecto. La cuota del próximo mes no cambia" />
             <Opcion on={excessTo === "next"} onPick={() => setExcessTo("next")} title="Baja los próximos meses" hint="A pedido en tu banco. El plazo no cambia" />
@@ -197,8 +197,8 @@ function PlanesTrasElPago({ doc, plans, currency, remove }: { doc: ProfileDocume
         const live = plan.count - plan.prepaidCount - plan.refundedCount;
         const removed = remove ? cut.removedCount : 0;
         const left = Math.max(0, live - plan.paidCount - removed);
-        const reading = !remove ? `Quedan ${left} ${left === 1 ? "cuota" : "cuotas"}`
-          : removed > 0 ? `${removed} ${removed === 1 ? "cuota menos" : "cuotas menos"}, ${left === 0 ? "queda pagada" : left === 1 ? "queda 1" : `quedan ${left}`}`
+        const reading = !remove ? `${left} ${left === 1 ? "cuota pendiente" : "cuotas pendientes"}`
+          : removed > 0 ? `${removed} ${removed === 1 ? "cuota menos" : "cuotas menos"}, ${left === 0 ? "compra pagada" : `${left} ${left === 1 ? "pendiente" : "pendientes"}`}`
           : `La última baja ${formatMoney(cut.cutMinor, currency)}`;
         return (
           <li key={cut.movementId}>
