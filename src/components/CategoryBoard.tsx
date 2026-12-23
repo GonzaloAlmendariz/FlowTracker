@@ -18,7 +18,7 @@ import { todayISO } from "../data/dates";
 import { formatMoney } from "../data/money";
 import type { DisplayTx } from "../state/display";
 import { categoryReading } from "../data/readings";
-import { categoryLimitOn, normalizeForMatch } from "../data/selectors";
+import { groupLimitOn, normalizeForMatch } from "../data/selectors";
 import { currentCycleKey, limitLevel } from "../data/limits";
 import { CategoryExpenses, CategoryLimitForm } from "./SpendLimits";
 import { CategoryForm, GroupForm } from "./CategoryForms";
@@ -61,7 +61,7 @@ export const columnsFor = (count: number, most: number): number => {
 type Sheet =
   | { kind: "add" }
   | { kind: "suggested" }
-  | { kind: "group"; id?: string }
+  | { kind: "group"; id?: string; step?: "expenses" | "limit" }
   | { kind: "category"; id?: string; groupId: string; name?: string; step?: "expenses" | "limit" };
 
 /* Arrastrar para ordenar y para mover entre grupos (microinteracciones P1,
@@ -182,7 +182,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
     return ids;
   }, [doc.movements]);
   const passes = (category: ProfileDocument["categories"][number], kind: Filter) =>
-    kind === "all" || (kind === "limit" ? categoryLimitOn(category, cycle) > 0 : !used.has(category.id));
+    kind === "all" || (kind === "limit" ? Boolean(category.groupId) && groupLimitOn(doc, category.groupId!, cycle) > 0 : !used.has(category.id));
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [opened, setOpened] = useState<readonly string[]>([]);
@@ -211,23 +211,19 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
       })}
     </div>}
   </div>;
-  const chipBody = (category: ProfileDocument["categories"][number]) => {
-    const limitMinor = categoryLimitOn(category, cycle);
-    const usedMinor = spent.get(category.id) ?? 0;
-    const level = limitMinor > 0 ? limitLevel({ usedMinor, limitMinor }) : undefined;
-    return <>
-      <span className="ficha" aria-hidden="true"><Glifo emoji={category.emoji} fallback="•" /></span>
-      <span className="category-chip-name">{category.name}</span>
-      {limitMinor > 0 && <>
-        <span className={`category-chip-limit${level === "over" ? " is-over" : ""}`}>{usedMinor > 0 ? `${formatMoney(usedMinor, currency)} de ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}` : `Límite ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}`}</span>
-        <Medidor spent={usedMinor} total={limitMinor} color={categoryColor(category)} />
-        {level === "over" ? <EstadoTag estado="excedido" /> : level === "near" ? <EstadoTag estado="por-exceder" /> : null}
-      </>}
-    </>;
-  };
+  const chipBody = (category: ProfileDocument["categories"][number]) => <>
+    <span className="ficha" aria-hidden="true"><Glifo emoji={category.emoji} fallback="•" /></span>
+    <span className="category-chip-name">{category.name}</span>
+  </>;
 
   const inGroup = (id: string) => categories.filter((category) => category.groupId === id);
   const visibleIn = (id: string) => (narrowed ? inGroup(id).filter(matches) : inGroup(id));
+  /* El límite es del grupo, el mismo monto de Plan (Gonzalo, 2026-12-23: «los
+     límites son sobre las categorías, no sobre las subcategorías»). */
+  const limitOf = (id: string) => {
+    const limitMinor = groupLimitOn(doc, id, cycle);
+    return { limitMinor, usedMinor: inGroup(id).reduce((sum, category) => sum + (spent.get(category.id) ?? 0), 0) };
+  };
   const halves = halfCards(groups.filter((group) => !narrowed || visibleIn(group.id).length > 0).map((group) => ({ id: group.id, size: group.id === HOUSE_GROUP_ID ? 0 : visibleIn(group.id).length })));
 
   return (
@@ -244,6 +240,8 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
         const hidden = shown.slice(FIRST);
         const house = group.id === HOUSE_GROUP_ID;
         const marker = drag?.over?.groupId === group.id ? drag.over.index : -1;
+        const { limitMinor, usedMinor } = house ? { limitMinor: 0, usedMinor: 0 } : limitOf(group.id);
+        const level = limitMinor > 0 ? limitLevel({ limitMinor, usedMinor }) : "ok";
         const visibles = rows.filter((category) => category.id !== drag?.id);
         return (
           <section key={group.id} className={`house-card category-board-group ${house ? "is-house" : halves.has(group.id) ? "is-half" : ""} ${marker >= 0 ? "is-drop" : ""}`.replace(/\s+/g, " ").trim()} data-drop-group={house ? undefined : group.id}
@@ -253,6 +251,11 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
                 <span className="house-glyph" style={{ "--tono": categoryColor(group) } as CSSProperties} aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
                 <span className="category-board-name"><b>{group.name}</b><small>{house ? "Aporte a la casa, fuera del reparto" : members.length === 0 ? "Sin categorías" : `${narrowed && shown.length < members.length ? `${shown.length} de ` : ""}${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
               </button>
+              {limitMinor > 0 && <div className="category-board-limit">
+                <span className={level === "over" ? "is-over" : undefined}>{usedMinor > 0 ? <><b>{formatMoney(usedMinor, currency)}</b> de {formatMoney(limitMinor, currency).replace(/^\D+/, "")}</> : <>Límite <b>{formatMoney(limitMinor, currency)}</b></>}</span>
+                {level === "over" ? <EstadoTag estado="excedido" /> : level === "near" ? <EstadoTag estado="por-exceder" /> : null}
+                <Medidor spent={usedMinor} total={limitMinor} color={categoryColor(group)} />
+              </div>}
               {!house && <button type="button" className="category-board-add" onClick={() => setSheet({ kind: "category", groupId: group.id })} aria-haspopup="dialog" aria-label={`Nueva categoría en ${group.name}`}><IconAdd size={16} aria-hidden="true" /></button>}
             </div>
             {!house && (members.length > 0 || drag) && (
@@ -308,20 +311,22 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
         document.body
       )}
 
-      <DetailSheet open={Boolean(sheet)} full={sheet?.kind === "suggested" || (sheet?.kind === "category" && sheet.step != null)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}
-        action={sheet?.kind === "category" && sheet.step ? <button type="button" className="button-secondary limit-back" onClick={() => setSheet({ ...sheet, step: undefined })}>Ver categoría</button> : undefined}>
+      <DetailSheet open={Boolean(sheet)} full={sheet?.kind === "suggested" || ((sheet?.kind === "category" || sheet?.kind === "group") && sheet.step != null)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}
+        action={(sheet?.kind === "category" || sheet?.kind === "group") && sheet.step ? <button type="button" className="button-secondary limit-back" onClick={() => setSheet({ ...sheet, step: undefined })}>{sheet.kind === "group" ? "Ver grupo" : "Ver categoría"}</button> : undefined}>
         {sheet?.kind === "add" && <div className="category-add-list">
           {firstGroup && <button type="button" onClick={() => setSheet({ kind: "category", groupId: firstGroup.id })}><span className="ficha" aria-hidden="true"><Glifo emoji="🏷️" /></span><b>Nueva categoría</b></button>}
           <button type="button" onClick={() => setSheet({ kind: "group" })}><span className="ficha" aria-hidden="true"><Glifo emoji="🗂️" /></span><b>Nuevo grupo</b></button>
           {suggested.length > 0 && <button type="button" onClick={() => setSheet({ kind: "suggested" })}><span className="ficha" aria-hidden="true"><Glifo emoji="✨" /></span><b>Categorías sugeridas</b><small>{suggested.reduce((sum, group) => sum + group.categories.length, 0)}</small></button>}
         </div>}
         {sheet?.kind === "suggested" && <SuggestedForm groups={suggested} onDone={() => setSheet(null)} onNotify={onNotify} />}
-        {sheet?.kind === "group" && <GroupForm key={sheet.id ?? "nuevo"} doc={doc} id={sheet.id} onDone={() => setSheet(null)} />}
-        {sheet?.kind === "category" && sheet.id && sheet.step === "expenses" && <CategoryExpenses doc={doc} readDoc={readDoc} categoryId={sheet.id} currency={currency} transactions={transactions}
+        {sheet?.kind === "group" && sheet.id && sheet.step === "expenses" && <CategoryExpenses doc={doc} readDoc={readDoc} groupId={sheet.id} currency={currency} transactions={transactions}
           onEdit={onEdit ? (transaction) => { setSheet(null); onEdit(transaction); } : undefined} onLimit={() => setSheet({ ...sheet, step: "limit" })} />}
-        {sheet?.kind === "category" && sheet.id && sheet.step === "limit" && <CategoryLimitForm doc={doc} readDoc={readDoc} categoryId={sheet.id} currency={currency}
+        {sheet?.kind === "group" && sheet.id && sheet.step === "limit" && <CategoryLimitForm doc={doc} readDoc={readDoc} groupId={sheet.id} currency={currency}
           onDone={(message) => { setSheet({ ...sheet, step: undefined }); onNotify?.(message, true); }} />}
-        {sheet?.kind === "category" && !sheet.step && <CategoryForm key={sheet.id ?? "nueva"} initialName={sheet.name} usedMinor={sheet.id ? spent.get(sheet.id) ?? 0 : 0} onStep={(step) => setSheet({ ...sheet, step })} doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} onNotify={onNotify} currency={currency} />}
+        {sheet?.kind === "group" && !sheet.step && <GroupForm key={sheet.id ?? "nuevo"} doc={doc} id={sheet.id} currency={currency} limit={sheet.id && sheet.id !== HOUSE_GROUP_ID ? limitOf(sheet.id) : undefined} onStep={(step) => setSheet({ ...sheet, step })} onDone={() => setSheet(null)} />}
+        {sheet?.kind === "category" && sheet.id && sheet.step === "expenses" && <CategoryExpenses doc={doc} readDoc={readDoc} categoryId={sheet.id} showLimit={false} currency={currency} transactions={transactions}
+          onEdit={onEdit ? (transaction) => { setSheet(null); onEdit(transaction); } : undefined} />}
+        {sheet?.kind === "category" && !sheet.step && <CategoryForm key={sheet.id ?? "nueva"} initialName={sheet.name} usedMinor={sheet.id ? spent.get(sheet.id) ?? 0 : 0} onExpenses={() => setSheet({ ...sheet, step: "expenses" })} doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} onNotify={onNotify} currency={currency} />}
       </DetailSheet>
     </div>
   );
@@ -331,9 +336,11 @@ const sheetTitle = (doc: ProfileDocument, sheet: Sheet | null) => {
   if (!sheet) return "";
   if (sheet.kind === "add") return "Agregar";
   if (sheet.kind === "suggested") return "Categorías sugeridas";
-  if (sheet.kind === "group") return sheet.id ? doc.categoryGroups.find((group) => group.id === sheet.id)?.name ?? "Grupo" : "Nuevo grupo";
-  const name = sheet.id ? doc.categories.find((category) => category.id === sheet.id)?.name ?? "Categoría" : "Nueva categoría";
-  return sheet.step === "limit" ? `Límite de ${name}` : name;
+  if (sheet.kind === "group") {
+    const name = sheet.id ? doc.categoryGroups.find((group) => group.id === sheet.id)?.name ?? "Grupo" : "Nuevo grupo";
+    return sheet.step === "limit" ? `Límite de ${name}` : name;
+  }
+  return sheet.id ? doc.categories.find((category) => category.id === sheet.id)?.name ?? "Categoría" : "Nueva categoría";
 };
 
 /* Las de fábrica que este libro no tiene (Gonzalo, 2026-12-22). Nada viene

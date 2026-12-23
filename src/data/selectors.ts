@@ -4891,6 +4891,14 @@ export const monthlyExpenseActivity = (
 export const categoryLimitOn = (category: Pick<Category, "budgetMinor" | "budgetNext">, monthKey: string): Minor =>
   (category.budgetNext && monthKey >= category.budgetNext.fromCycle ? category.budgetNext.amountMinor : category.budgetMinor) ?? 0;
 
+/** El límite de un grupo en ese ciclo: el suyo o, si no tiene, lo que suman los
+ *  de sus categorías. Es la misma cuenta que `groupAmount` en Plan. */
+export const groupLimitOn = (doc: Pick<ProfileDocument, "categories" | "categoryGroups">, groupId: string, monthKey: string): Minor => {
+  const group = doc.categoryGroups.find((candidate) => candidate.id === groupId);
+  const own = group ? categoryLimitOn(group, monthKey) : 0;
+  return own > 0 ? own : doc.categories.reduce((sum, category) => sum + (isLive(category) && !category.archived && category.groupId === groupId ? categoryLimitOn(category, monthKey) : 0), 0);
+};
+
 export interface BudgetLine {
   id: string;
   usedMinor: Minor;
@@ -4907,8 +4915,8 @@ export const budgetPulse = (doc: ProfileDocument, monthKey: string, currency = "
 export const budgetPulseByGroup = (doc: ProfileDocument, monthKey: string, currency = "PEN"): BudgetLine[] => {
   const used = new Map(byGroup(doc, monthKey).filter((slice) => slice.currency === currency).map((s) => [s.groupId, s.amountMinor]));
   return doc.categoryGroups
-    .filter((g) => isLive(g) && (g.budgetMinor ?? 0) > 0)
-    .map((g) => budgetLine(g.id, used.get(g.id) ?? 0, g.budgetMinor ?? 0));
+    .filter((g) => isLive(g) && categoryLimitOn(g, monthKey) > 0)
+    .map((g) => budgetLine(g.id, used.get(g.id) ?? 0, categoryLimitOn(g, monthKey)));
 };
 const budgetLine = (id: string, usedMinor: Minor, budgetMinor: Minor): BudgetLine => ({
   id,

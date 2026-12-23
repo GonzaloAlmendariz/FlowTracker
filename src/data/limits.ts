@@ -9,7 +9,7 @@ import { addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, isWit
 import type { Minor } from "./money";
 import type { Category, ProfileDocument } from "./model";
 import { categoryReading, pieces } from "./readings";
-import { categoryLimitOn, isLive, movementCurrency } from "./selectors";
+import { categoryLimitOn, groupLimitOn, isLive, movementCurrency } from "./selectors";
 
 /** Desde qué parte del límite se avisa. */
 export const LIMIT_ALERT_SHARE = 0.8;
@@ -88,15 +88,24 @@ export const topSpending = (doc: ProfileDocument, currency = "PEN", today = toda
 
 export interface CategoryExpense { id: string; date: string; note?: string; amountMinor: Minor; fixed: boolean; refund: boolean }
 
+/** Una categoría o varias: las de un grupo se leen juntas. */
+export type CategoryIds = string | readonly string[];
+const holds = (ids: CategoryIds) => { const set = new Set(typeof ids === "string" ? [ids] : ids); return (id: string) => set.has(id); };
+
+/** Las categorías vivas de un grupo. */
+export const groupMembers = (doc: Pick<ProfileDocument, "categories">, groupId: string): string[] =>
+  doc.categories.filter((category) => isLive(category) && category.groupId === groupId).map((category) => category.id);
+
 /** Los gastos del ciclo de hoy que suman lo que lleva una categoría, del más
  *  grande al más chico. De una compra repartida entra sólo su parte; una
  *  devolución resta. */
-export const categoryExpenses = (doc: ProfileDocument, categoryId: string, currency = "PEN", today = todayISO()): CategoryExpense[] => {
+export const categoryExpenses = (doc: ProfileDocument, categoryId: CategoryIds, currency = "PEN", today = todayISO()): CategoryExpense[] => {
   const cycle = financialMonthRange(currentCycleKey(doc, today), startDayOf(doc));
+  const mine = holds(categoryId);
   return doc.movements
     .filter((m) => isLive(m) && m.kind === "expense" && isWithinRange(m.date, cycle) && movementCurrency(doc, m) === currency)
     .flatMap((m) => {
-      const own = pieces(m, "expense").filter((piece) => piece.id === categoryId);
+      const own = pieces(m, "expense").filter((piece) => mine(piece.id));
       if (own.length === 0 || m.kind !== "expense") return [];
       return [{ id: m.id, date: m.date, note: m.note, amountMinor: own.reduce((sum, piece) => sum + piece.amount, 0), fixed: own[0].fixed, refund: Boolean(m.refundOf) }];
     })
@@ -115,18 +124,21 @@ export interface CategoryHistory {
 }
 
 /** Cuánto se fue en una categoría en los últimos ciclos. */
-export const categoryHistory = (doc: ProfileDocument, categoryId: string, currency = "PEN", today = todayISO(), months = 4): CategoryHistory => {
+export const categoryHistory = (doc: ProfileDocument, categoryId: CategoryIds, currency = "PEN", today = todayISO(), months = 4): CategoryHistory => {
   const current = currentCycleKey(doc, today);
   const first = doc.movements.filter(isLive).map((movement) => movement.date).sort()[0] ?? today;
   const firstKey = financialMonthKeyOf(first, startDayOf(doc));
   const keys = Array.from({ length: months }, (_, index) => shiftCycle(current, index - months + 1)).filter((key) => key >= firstKey || key === current);
+  const mine = holds(categoryId);
   let flexible = 0;
   let count = 0;
   const cycles = keys.map((key) => {
-    const row = categoryReading(doc, key, "expense", currency, today).rows.find((candidate) => candidate.id === categoryId);
-    flexible += Math.max(0, row?.flexibleMinor ?? 0);
-    count += row?.count ?? 0;
-    return { key, amountMinor: Math.max(0, row?.amountMinor ?? 0), count: row?.count ?? 0 };
+    const rows = categoryReading(doc, key, "expense", currency, today).rows.filter((candidate) => mine(candidate.id));
+    const sum = (pick: (row: typeof rows[number]) => number) => rows.reduce((total, row) => total + pick(row), 0);
+    const bought = sum((row) => row.count);
+    flexible += Math.max(0, sum((row) => row.flexibleMinor));
+    count += bought;
+    return { key, amountMinor: Math.max(0, sum((row) => row.amountMinor)), count: bought };
   });
   const range = financialMonthRange(current, startDayOf(doc));
   const previous = cycles.at(-2);
@@ -170,7 +182,7 @@ export const limitsCrossed = (before: readonly LimitUse[], after: readonly Limit
 /** El cambio que guarda un límite. Para el ciclo que viene, el que corre sigue
  *  con el suyo hasta que termine. */
 export const limitPatch = (
-  category: Category,
+  category: Pick<Category, "budgetMinor" | "budgetNext">,
   input: { amountMinor: Minor; from: "current" | "next"; alert: boolean },
   doc: ProfileDocument,
   today = todayISO()
@@ -181,6 +193,11 @@ export const limitPatch = (
       budgetNext: { fromCycle: nextCycleKey(doc, today), amountMinor: input.amountMinor },
       budgetAlert: input.alert || undefined
     };
+
+/** Lo que guarda el límite de un grupo. El que venía de sumar sus categorías
+ *  queda escrito como suyo si el nuevo empieza el ciclo que viene. */
+export const groupLimitPatch = (doc: ProfileDocument, groupId: string, input: { amountMinor: Minor; from: "current" | "next"; alert: boolean }, today = todayISO()) =>
+  limitPatch({ budgetMinor: groupLimitOn(doc, groupId, currentCycleKey(doc, today)) }, input, doc, today);
 
 /** ¿Una compra con esta fecha cuenta en el ciclo de hoy? */
 export const inCurrentCycle = (doc: ProfileDocument, date: string, today = todayISO()): boolean =>

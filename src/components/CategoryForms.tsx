@@ -6,8 +6,6 @@ import { store } from "../state/useStore";
 import { categoryColor } from "../visual-kit/categoryVisual";
 import { formatMoney } from "../data/money";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
-import { currentCycleKey } from "../data/limits";
-import { categoryLimitOn } from "../data/selectors";
 import { FieldError } from "./FormFeedback";
 import { ColorField, IconField } from "./IconField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
@@ -17,7 +15,7 @@ import { limitNote } from "./SpendLimits";
 
 const live = (item: { deletedAt?: number; archived?: boolean }) => item.deletedAt == null && !item.archived;
 
-export function GroupForm({ doc, id, onDone }: { doc: ProfileDocument; id?: string; onDone: () => void }) {
+export function GroupForm({ doc, id, currency, limit, onStep, onDone }: { doc: ProfileDocument; id?: string; currency: string; limit?: { limitMinor: number; usedMinor: number }; onStep: (step: "expenses" | "limit") => void; onDone: () => void }) {
   const group = id ? doc.categoryGroups.find((candidate) => candidate.id === id) : undefined;
   const [name, setName] = useState(group?.name ?? "");
   const [emoji, setEmoji] = useState(group?.emoji ?? "");
@@ -32,6 +30,7 @@ export function GroupForm({ doc, id, onDone }: { doc: ProfileDocument; id?: stri
   const input = useRef<HTMLInputElement>(null);
   // El foco vuelve al campo cuando el error YA se dibujó (aria-invalid puesto).
   useEffect(() => { if (error) input.current?.focus(); }, [error]);
+  const note = limitNote(limit ?? { limitMinor: 0, usedMinor: 0 }, currency);
   const empty = !doc.categories.some((category) => category.deletedAt == null && category.groupId === id);
   const save = (event: React.FormEvent) => {
     event.preventDefault();
@@ -42,9 +41,22 @@ export function GroupForm({ doc, id, onDone }: { doc: ProfileDocument; id?: stri
   };
   return (
     <form ref={form} className="panel-form house-detail" onSubmit={save} noValidate>
+      {group && limit && (
+        <section className="category-now" aria-label="Límite de este ciclo">
+          <div className="category-now-figure">
+            <span><strong>{formatMoney(limit.usedMinor, currency)}</strong> este ciclo</span>
+            <span className={note.over ? "is-over" : undefined}>{note.text}</span>
+          </div>
+          {limit.limitMinor > 0 && <Medidor spent={limit.usedMinor} total={limit.limitMinor} color={categoryColor(look)} />}
+          <div className="category-now-actions">
+            {limit.usedMinor > 0 && <button type="button" className="button-secondary" onClick={() => onStep("expenses")}>Ver gastos</button>}
+            <button type="button" className="button-secondary" onClick={() => onStep("limit")}>{limit.limitMinor > 0 || group.budgetNext ? "Editar límite" : "Poner límite"}</button>
+          </div>
+        </section>
+      )}
       <IconField value={emoji} onChange={setEmoji} label="Ícono del grupo" color={categoryColor(look)} name={name}>
       <label className={`field ${error ? "is-error" : ""}`}><span>Nombre del grupo</span>
-        <input ref={input} autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Disfrutar"
+        <input ref={input} autoFocus={!id} value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Disfrutar"
           aria-invalid={Boolean(error)} aria-describedby={error ? "group-name-error" : undefined} />
         <FieldError id="group-name-error">{error}</FieldError>
       </label>
@@ -69,7 +81,7 @@ export function GroupForm({ doc, id, onDone }: { doc: ProfileDocument; id?: stri
   );
 }
 
-export function CategoryForm({ initialName = "", usedMinor, onStep, doc, id, groupId, onDone, onNotify, currency }: { initialName?: string; usedMinor: number; onStep: (step: "expenses" | "limit") => void; doc: ProfileDocument; id?: string; groupId: string; onDone: () => void; onNotify?: (message: string, undo?: boolean) => void; currency: string }) {
+export function CategoryForm({ initialName = "", usedMinor, onExpenses, doc, id, groupId, onDone, onNotify, currency }: { initialName?: string; usedMinor: number; onExpenses: () => void; doc: ProfileDocument; id?: string; groupId: string; onDone: () => void; onNotify?: (message: string, undo?: boolean) => void; currency: string }) {
   const category = id ? doc.categories.find((candidate) => candidate.id === id) : undefined;
   const [name, setName] = useState(category?.name ?? initialName);
   const [emoji, setEmoji] = useState(category?.emoji ?? "");
@@ -98,8 +110,6 @@ export function CategoryForm({ initialName = "", usedMinor, onStep, doc, id, gro
   };
   // Cuántas veces se usó: antes de renombrarla o retirarla, se sabe qué toca.
   const uses = id ? doc.movements.filter((movement) => movement.deletedAt == null && "categoryId" in movement && movement.categoryId === id).length : 0;
-  const limitMinor = category ? categoryLimitOn(category, currentCycleKey(doc)) : 0;
-  const note = limitNote({ limitMinor, usedMinor }, currency);
   const save = (event: React.FormEvent) => {
     event.preventDefault();
     if (!name.trim()) { setError("Escribe un nombre para la categoría."); return; }
@@ -109,17 +119,10 @@ export function CategoryForm({ initialName = "", usedMinor, onStep, doc, id, gro
   };
   return (
     <form ref={form} className="panel-form house-detail" onSubmit={save} noValidate>
-      {category && id && (
-        <section className="category-now" aria-label="Gasto y límite de este ciclo">
-          <div className="category-now-figure">
-            <span><strong>{formatMoney(usedMinor, currency)}</strong> este ciclo</span>
-            <span className={note.over ? "is-over" : undefined}>{note.text}</span>
-          </div>
-          {limitMinor > 0 && <Medidor spent={usedMinor} total={limitMinor} color={categoryColor(look)} />}
-          <div className="category-now-actions">
-            {usedMinor > 0 && <button type="button" className="button-secondary" onClick={() => onStep("expenses")}>Ver gastos</button>}
-            <button type="button" className="button-secondary" onClick={() => onStep("limit")}>{limitMinor > 0 || category.budgetNext ? "Editar límite" : "Poner límite"}</button>
-          </div>
+      {category && usedMinor > 0 && (
+        <section className="category-now is-row" aria-label="Gasto de este ciclo">
+          <span className="category-now-figure"><span><strong>{formatMoney(usedMinor, currency)}</strong> este ciclo</span></span>
+          <button type="button" className="button-secondary" onClick={onExpenses}>Ver gastos</button>
         </section>
       )}
       <IconField value={emoji} onChange={setEmoji} label="Ícono de la categoría" color={categoryColor(look)} name={name}>

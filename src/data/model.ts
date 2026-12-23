@@ -573,7 +573,12 @@ export interface CategoryGroup extends Versioned {
   name: string;
   colorRole: ColorRole;
   emoji?: string;
+  /** El límite del grupo, el mismo monto que se asigna en Plan. Se lee con `groupLimitOn`. */
   budgetMinor?: Minor;
+  /** Un límite que empieza en un ciclo futuro, como en `Category`. */
+  budgetNext?: { fromCycle: string; amountMinor: Minor };
+  /** Avisar cuando lo gastado llega al 80 % del límite. */
+  budgetAlert?: boolean;
   sortOrder?: number;
   archived?: boolean;
 }

@@ -2988,7 +2988,8 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const t = now();
     if (group.id && doc.categoryGroups.some((g) => g.id === group.id)) {
-      return this.commit({ ...doc, categoryGroups: doc.categoryGroups.map((g) => (g.id === group.id ? { ...g, ...group, name: group.name.trim(), updatedAt: t } : g)) });
+      const next = "budgetMinor" in group && !("budgetNext" in group) ? { budgetNext: undefined } : {};
+      return this.commit({ ...doc, categoryGroups: doc.categoryGroups.map((g) => (g.id === group.id ? { ...g, ...next, ...group, name: group.name.trim(), updatedAt: t } : g)) });
     }
     const created: CategoryGroup = {
       id: group.id ?? uid("grp"),
@@ -3000,6 +3001,19 @@ export class FlowStore {
       updatedAt: t
     };
     return this.commit({ ...doc, categoryGroups: [...doc.categoryGroups, created] });
+  }
+
+  /** Quita el límite de un grupo y los de sus categorías: si éstos quedaran, su
+   *  suma volvería a ser el límite. Un solo cambio, un solo Deshacer. */
+  clearGroupLimit(id: string): boolean {
+    const doc = this.snapshot.document;
+    if (!doc.categoryGroups.some((g) => g.id === id && g.deletedAt == null)) return this.reject("Ese grupo ya no está.");
+    const none = { budgetMinor: undefined, budgetNext: undefined, budgetAlert: undefined, updatedAt: now() };
+    return this.commit({
+      ...doc,
+      categoryGroups: doc.categoryGroups.map((g) => (g.id === id ? { ...g, ...none } : g)),
+      categories: doc.categories.map((c) => (c.groupId === id && c.deletedAt == null && (c.budgetMinor != null || c.budgetNext != null) ? { ...c, ...none } : c))
+    });
   }
 
   /** Sube o baja un grupo un puesto. Un solo cambio, un solo Deshacer. */

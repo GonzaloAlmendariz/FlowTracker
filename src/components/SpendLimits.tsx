@@ -9,14 +9,14 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type R
 import type { afterExpense } from "../data/afterExpense";
 import { categoryProjections } from "../data/analytics";
 import { FIGURES } from "../data/figures";
-import { categoryExpenses, categoryHistory, currentCycleKey, limitPatch, nextCycleKey, topSpending, type SpendingRow } from "../data/limits";
+import { categoryExpenses, categoryHistory, currentCycleKey, groupLimitPatch, groupMembers, limitPatch, nextCycleKey, topSpending, type SpendingRow } from "../data/limits";
 import { proponerGasto, type CapturaDelAtajo } from "../data/captures";
 import { dayMonthLabel, monthLabelShort, monthName } from "../data/format";
 import { stageName } from "./PaymentCapacity";
 import { daysBetween, financialMonthRange, todayISO } from "../data/dates";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import type { ProfileDocument } from "../data/model";
-import { categoryLimitOn } from "../data/selectors";
+import { categoryLimitOn, groupLimitOn } from "../data/selectors";
 import { pagosRecordados } from "../account/buzon";
 import type { DisplayTx } from "../state/display";
 import { store } from "../state/useStore";
@@ -156,10 +156,14 @@ const useStepStart = <T extends HTMLElement>() => {
 };
 
 /** Los gastos más grandes del ciclo en una categoría; los demás, al pedirlos. */
-export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "PEN", today = todayISO(), transactions = [], onEdit, onLimit, insight }: {
+export function CategoryExpenses({ doc, readDoc = doc, categoryId, groupId, showLimit = true, currency = "PEN", today = todayISO(), transactions = [], onEdit, onLimit, insight }: {
   doc: ProfileDocument;
   readDoc?: ProfileDocument;
-  categoryId: string;
+  categoryId?: string;
+  /** Todas las categorías de un grupo, en vez de una. */
+  groupId?: string;
+  /** Falso donde el límite es del grupo y no de la categoría. */
+  showLimit?: boolean;
   /** Qué explica el gasto del ciclo; va entre lo gastado y la lista. */
   insight?: ReactNode;
   currency?: string;
@@ -172,15 +176,17 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
   const start = useStepStart<HTMLDivElement>();
   const listId = useId();
   const [all, setAll] = useState(false);
-  const category = doc.categories.find((candidate) => candidate.id === categoryId);
-  const rows = useMemo(() => categoryExpenses(readDoc, categoryId, currency, today), [readDoc, categoryId, currency, today]);
+  const category = groupId ? doc.categoryGroups.find((candidate) => candidate.id === groupId) : doc.categories.find((candidate) => candidate.id === categoryId);
+  const ids = useMemo(() => (groupId ? groupMembers(doc, groupId) : categoryId ? [categoryId] : []), [doc, groupId, categoryId]);
+  const rows = useMemo(() => categoryExpenses(readDoc, ids, currency, today), [readDoc, ids, currency, today]);
   const shown = useMemo(() => new Map(transactions.map((transaction) => [transaction.id, transaction])), [transactions]);
   if (!category) return null;
   const m = (minor: number) => formatMoney(minor, currency);
   const usedMinor = rows.reduce((sum, row) => sum + row.amountMinor, 0);
-  const limitMinor = categoryLimitOn(category, currentCycleKey(doc, today));
+  const limitMinor = !showLimit ? 0 : groupId ? groupLimitOn(doc, groupId, currentCycleKey(doc, today)) : categoryLimitOn(category, currentCycleKey(doc, today));
   const cycle = financialMonthRange(currentCycleKey(doc, today), doc.preferences.startDayOfMonth ?? 1);
-  const projectedMinor = Math.max(usedMinor, categoryProjections(readDoc, currentCycleKey(doc, today), currency, today).get(categoryId) ?? 0);
+  const projections = categoryProjections(readDoc, currentCycleKey(doc, today), currency, today);
+  const projectedMinor = Math.max(usedMinor, ids.reduce((sum, id) => sum + (projections.get(id) ?? 0), 0));
   const note = limitNote({ limitMinor, usedMinor, projectedMinor }, currency);
   const elapsedShare = Math.min(1, (daysBetween(cycle.startDate, today) + 1) / (daysBetween(cycle.startDate, cycle.endDate) + 1));
 
@@ -192,10 +198,10 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
           <span>Desde el {dayMonthLabel(cycle.startDate)}</span>
         </div>
         {limitMinor > 0 && <><LimitBar usedMinor={usedMinor} limitMinor={limitMinor} projectedMinor={projectedMinor} elapsedShare={elapsedShare} /><LimitLegend open={elapsedShare < 1} /></>}
-        <div className="limit-row">
+        {showLimit && <div className="limit-row">
           <span className={note.over ? "is-over" : undefined}>{limitMinor > 0 && !note.over ? `Saldo: ${m(limitMinor - usedMinor)}` : note.text}</span>
           {onLimit && <button type="button" className="button-secondary" onClick={onLimit}>{limitMinor > 0 || category.budgetNext ? "Editar límite" : "Poner límite"}</button>}
-        </div>
+        </div>}
       </section>
       {insight}
       <section className="limit-block">
@@ -232,13 +238,13 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
 }
 
 /** Lo que espera en el buzón del iPhone y caería en esta categoría. */
-const pendingFromPhone = (doc: ProfileDocument, captures: readonly CapturaDelAtajo[], categoryId: string, currency: string) => {
+const pendingFromPhone = (doc: ProfileDocument, captures: readonly CapturaDelAtajo[], ids: readonly string[], currency: string) => {
   if (captures.length === 0) return { count: 0, amountMinor: 0 };
   const remembered = pagosRecordados();
   let count = 0;
   let amountMinor = 0;
   for (const capture of captures) {
-    if (capture.tipo || (capture.moneda ?? currency) !== currency || proponerGasto(doc, capture, remembered).categoryId !== categoryId) continue;
+    if (capture.tipo || (capture.moneda ?? currency) !== currency || !ids.includes(proponerGasto(doc, capture, remembered).categoryId ?? "")) continue;
     const minor = parseMoneyToMinor(capture.monto, currency);
     if (minor == null || minor <= 0) continue;
     count += 1;
@@ -247,10 +253,12 @@ const pendingFromPhone = (doc: ProfileDocument, captures: readonly CapturaDelAta
   return { count, amountMinor };
 };
 
-export function CategoryLimitForm({ doc, readDoc = doc, categoryId, currency = "PEN", today = todayISO(), captures = [], onDone }: {
+export function CategoryLimitForm({ doc, readDoc = doc, categoryId, groupId, currency = "PEN", today = todayISO(), captures = [], onDone }: {
   doc: ProfileDocument;
   readDoc?: ProfileDocument;
-  categoryId: string;
+  categoryId?: string;
+  /** El límite de todo un grupo, en vez del de una categoría. */
+  groupId?: string;
   currency?: string;
   today?: string;
   captures?: readonly CapturaDelAtajo[];
@@ -258,18 +266,20 @@ export function CategoryLimitForm({ doc, readDoc = doc, categoryId, currency = "
 }) {
   const id = useId();
   const start = useStepStart<HTMLFormElement>();
-  const category = doc.categories.find((candidate) => candidate.id === categoryId);
+  const group = groupId ? doc.categoryGroups.find((candidate) => candidate.id === groupId) : undefined;
+  const category = group ?? doc.categories.find((candidate) => candidate.id === categoryId);
+  const ids = useMemo(() => (groupId ? groupMembers(doc, groupId) : categoryId ? [categoryId] : []), [doc, groupId, categoryId]);
   const currentKey = currentCycleKey(doc, today);
   const nextKey = nextCycleKey(doc, today);
   const waiting = category?.budgetNext && category.budgetNext.fromCycle > currentKey ? category.budgetNext : undefined;
-  const nowLimit = category ? categoryLimitOn(category, currentKey) : 0;
+  const nowLimit = group ? groupLimitOn(doc, group.id, currentKey) : category ? categoryLimitOn(category, currentKey) : 0;
   const saved = waiting ? waiting.amountMinor : nowLimit;
   const [raw, setRaw] = useState(saved > 0 ? (saved / 100).toFixed(2) : "");
   const [from, setFrom] = useState<"current" | "next">(waiting ? "next" : "current");
-  const [alert, setAlert] = useState(category?.budgetAlert ?? nowLimit === 0);
+  const [alert, setAlert] = useState(category?.budgetAlert ?? (nowLimit === 0 || (group != null && doc.categories.some((candidate) => ids.includes(candidate.id) && candidate.budgetAlert))));
   const [error, setError] = useState<string>();
-  const history = useMemo(() => categoryHistory(readDoc, categoryId, currency, today), [readDoc, categoryId, currency, today]);
-  const phone = useMemo(() => pendingFromPhone(doc, captures, categoryId, currency), [doc, captures, categoryId, currency]);
+  const history = useMemo(() => categoryHistory(readDoc, ids, currency, today), [readDoc, ids, currency, today]);
+  const phone = useMemo(() => pendingFromPhone(doc, captures, ids, currency), [doc, captures, ids, currency]);
   if (!category) return null;
 
   const m = (minor: number) => formatMoney(minor, currency);
@@ -286,7 +296,10 @@ export function CategoryLimitForm({ doc, readDoc = doc, categoryId, currency = "
     : from === "next" ? `${m(limit)} desde el ${dayMonthLabel(nextStart)}`
     : left < 0 ? `Límite superado por ${m(-left)}` : `Saldo: ${m(left)}`;
   const save = (amountMinor: number) => {
-    const ok = store.upsertCategory({ id: category.id, name: category.name, ...limitPatch(category, { amountMinor, from: amountMinor ? from : "current", alert: amountMinor > 0 && alert }, doc, today) });
+    const input = { amountMinor, from: amountMinor ? from : "current", alert: amountMinor > 0 && alert } as const;
+    const ok = group
+      ? amountMinor ? store.upsertCategoryGroup({ id: group.id, name: group.name, ...groupLimitPatch(doc, group.id, input, today) }) : store.clearGroupLimit(group.id)
+      : store.upsertCategory({ id: category.id, name: category.name, ...limitPatch(category, input, doc, today) });
     if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar el límite."); return; }
     onDone(amountMinor ? `Límite de ${category.name}: ${m(amountMinor)}${from === "next" ? ` desde el ${dayMonthLabel(nextStart)}` : ""}.` : `${category.name} está sin límite.`);
   };

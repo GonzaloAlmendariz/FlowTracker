@@ -6,11 +6,11 @@ import { limitNote } from "../../components/SpendLimits";
 import { marcarRegistro } from "../../sync/camposMarcados";
 import { buildReminders } from "../../lib/reminders";
 import { afterExpense } from "../afterExpense";
-import { cyclePlan, groupPlan } from "../groupPlan";
-import { categoryExpenses, categoryHistory, limitPatch, limitsCrossed, limitUses, topSpending } from "../limits";
+import { cyclePlan, groupAmount, groupPlan } from "../groupPlan";
+import { categoryExpenses, categoryHistory, groupLimitPatch, groupMembers, limitPatch, limitsCrossed, limitUses, topSpending } from "../limits";
 import { paydayOutlook } from "../outlook";
 import { personalCycleView } from "../personalCycle";
-import { categoryLimitOn } from "../selectors";
+import { categoryLimitOn, groupLimitOn } from "../selectors";
 import type { Category, ExpenseMovement, ProfileDocument, RecurringRule } from "../model";
 import { account, card, emptyDoc, expense } from "./helpers";
 
@@ -207,5 +207,31 @@ describe("después de este gasto", () => {
   it("un gasto de la casa o de otro ciclo no toca el límite", () => {
     expect(afterExpense(context, { ...gasto, forHousehold: true }).limit).toBeUndefined();
     expect(afterExpense(context, { ...gasto, date: "2026-11-30" }).limit).toBeUndefined();
+  });
+});
+
+describe("el límite de un grupo", () => {
+  const grupo = (over: object = {}) => [{ id: "comida", name: "Comida", colorRole: "food" as const, updatedAt: 0, ...over }];
+  const categorias = [category({ id: "delivery", name: "Delivery", groupId: "comida", budgetMinor: 20_000 }), category({ id: "mercado", name: "Mercado", groupId: "comida", budgetMinor: 30_000 })];
+
+  it("es el suyo; sin él, lo que suman sus categorías, igual que en Plan", () => {
+    expect(groupLimitOn(libro([], { categoryGroups: grupo({ budgetMinor: 60_000 }), categories: categorias }), "comida", "2026-12")).toBe(60_000);
+    const sinMonto = libro([], { categoryGroups: grupo(), categories: categorias });
+    expect(groupLimitOn(sinMonto, "comida", "2026-12")).toBe(50_000);
+    expect(groupAmount(groupPlan(sinMonto, "2026-12").find((group) => group.id === "comida")!)).toBe(50_000);
+  });
+
+  it("si el nuevo empieza el ciclo que viene, el de hoy no cambia", () => {
+    const doc = libro([], { categoryGroups: grupo(), categories: categorias });
+    const patch = groupLimitPatch(doc, "comida", { amountMinor: 80_000, from: "next", alert: true }, TODAY);
+    const next = { ...doc, categoryGroups: grupo(patch) };
+    expect(groupLimitOn(next, "comida", "2026-12")).toBe(50_000);
+    expect(groupLimitOn(next, "comida", "2027-01")).toBe(80_000);
+  });
+
+  it("junta los gastos de todas sus categorías", () => {
+    const doc = libro([compra(5_000), compra(7_000, { categoryId: "mercado" }), compra(9_000, { categoryId: "libros" })], { categoryGroups: grupo(), categories: [...categorias, category({ id: "libros", name: "Libros" })] });
+    expect(categoryExpenses(doc, groupMembers(doc, "comida"), "PEN", TODAY).map((row) => row.amountMinor)).toEqual([7_000, 5_000]);
+    expect(categoryHistory(doc, groupMembers(doc, "comida"), "PEN", TODAY).usedMinor).toBe(12_000);
   });
 });
