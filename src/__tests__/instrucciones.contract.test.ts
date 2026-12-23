@@ -1,6 +1,6 @@
 /* Las instrucciones para Claude y Codex envejecen sin que nadie lo note. El
  * CLAUDE.md de diciembre de 2026 citaba archivos borrados, ramas que ya no
- * existían y la versión de septiembre, y pasó de 62 a 227 renglones porque cada
+ * existían y la versión de septiembre, y pasó de 62 a 245 renglones porque cada
  * PR le sumaba el suyo. Aquí se nota en el PR que lo provoca: una ruta o un
  * comando que ya no existe, o un CLAUDE.md que vuelve a crecer. */
 import { existsSync, globSync, readFileSync } from "node:fs";
