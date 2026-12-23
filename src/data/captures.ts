@@ -11,9 +11,9 @@
  * alguien lo mira.
  */
 
-import type { ExpenseMovement, Movement, ProfileDocument } from "./model";
+import type { Movement, ProfileDocument } from "./model";
 import { parseMoneyToMinor } from "./money";
-import { cardCurrencies, categoryRuleFor, confirmedRecurrenceDates, normalizeForMatch, totals, upcomingDues } from "./selectors";
+import { cardCurrencies, categoryRuleFor, confirmedRecurrenceDates, isHouseAdvanceLeg, normalizeForMatch, totals, upcomingDues } from "./selectors";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 import { addDays, financialMonthKeyOf, financialMonthRange, todayISO } from "./dates";
 import type { ExpenseInput, IncomeInput, TransferInput } from "./validate";
@@ -488,12 +488,15 @@ export function posibleRepetido(
       && (captura.tipo === "ingreso" ? m.kind === "income" && m.accountId === cuenta.id
         : m.kind === "transfer" && (m.from.id === cuenta.id || m.to.id === cuenta.id)));
   }
+  /* Una compra de la casa pagada con tu cuenta o con Yape está en tu perfil como
+     salida hacia la caja de la casa, no como gasto: también cuenta. */
+  const esGasto = (m: Movement) => m.deletedAt == null && (m.kind === "expense" || (m.kind === "transfer" && isHouseAdvanceLeg(doc, m)));
   /* La misma operación ya anotada es el mismo gasto, sin importar el día
      ni el monto que leyó el reconocimiento de texto. */
   if (captura.operacion) {
     /* La operación entera: «op. 0351234» no es «op. 03512345». */
     const marca = new RegExp(`(?:^|\\s)op\\. ${captura.operacion.toLowerCase().replace(/[^a-z0-9-]/g, "")}(?![a-z0-9-])`);
-    const igual = doc.movements.find((m): m is ExpenseMovement => m.kind === "expense" && m.deletedAt == null && marca.test(normalizeForMatch(m.note ?? "")));
+    const igual = doc.movements.find((m) => esGasto(m) && marca.test(normalizeForMatch(m.note ?? "")));
     if (igual) return igual;
   }
   const propuesta = proponerGasto(doc, captura);
@@ -506,10 +509,11 @@ export function posibleRepetido(
   if (minor == null) return undefined;
   const dia = Date.parse(`${propuesta.date}T00:00:00Z`);
   const comercio = captura.comercio ? normalizeForMatch(nombreDeComercio(captura.comercio) ?? "") : "";
-  return doc.movements.find((m): m is ExpenseMovement => {
-    if (m.kind !== "expense" || m.deletedAt != null || m.amountMinor !== minor) return false;
+  return doc.movements.find((m) => {
+    if (!esGasto(m) || m.amountMinor !== minor) return false;
     if (Math.abs(Date.parse(`${m.date}T00:00:00Z`) - dia) > 86_400_000) return false;
-    const mismoPago = (tipo === "card" && m.cardId === id) || (tipo === "acc" && m.accountId === id);
+    const cuentaId = m.kind === "transfer" ? m.from.id : m.accountId;
+    const mismoPago = (tipo === "card" && m.kind === "expense" && m.cardId === id) || (tipo === "acc" && cuentaId === id);
     const mismoComercio = comercio.length > 2 && normalizeForMatch(m.note ?? "").includes(comercio);
     return mismoPago || mismoComercio;
   });

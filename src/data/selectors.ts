@@ -2099,6 +2099,29 @@ export const householdMonth = (
 };
 
 
+/** De varias cuentas de la casa, la que más aportes recibió. Sin aportes, la que
+ *  más movimientos tiene. Sin nada registrado, la que se abrió primero. */
+const accountInHouseUse = (doc: ProfileDocument, members: string[], accounts: Account[]): string | undefined => {
+  if (accounts.length < 2) return accounts[0]?.id;
+  const contributions = new Map<string, number>();
+  const moves = new Map<string, number>();
+  const count = (tally: Map<string, number>, id: string) => tally.set(id, (tally.get(id) ?? 0) + 1);
+  for (const m of doc.movements) {
+    if (!isLive(m)) continue;
+    if (m.kind !== "transfer") { if (m.accountId) count(moves, m.accountId); continue; }
+    if (!m.from.profileId) count(moves, m.from.id);
+    if (m.to.profileId) continue;
+    count(moves, m.to.id);
+    if (m.from.profileId && members.includes(m.from.profileId)) count(contributions, m.to.id);
+  }
+  for (const tally of [contributions, moves]) {
+    const [first] = accounts.filter((account) => tally.has(account.id)).sort((a, b) => tally.get(b.id)! - tally.get(a.id)!);
+    if (first) return first.id;
+  }
+  const holders = (account: Account) => members.filter((member) => account.holderProfileIds?.includes(member)).length;
+  return [...accounts].sort((a, b) => compareISO(a.openingAsOf, b.openingAsOf) || holders(b) - holders(a))[0].id;
+};
+
 // Which account the house settles from: the one whose declared holders cover every
 // member. That is what a joint account IS, so it is read from the data rather than
 // configured a second time. Undefined when no account is held by all of them.
@@ -2113,7 +2136,10 @@ export const householdCommonAccountId = (doc: ProfileDocument, members: string[]
   const candidates = doc.accounts.filter(isLive).filter((account) => account.liquidity !== "caja").sort((a, b) => (a.id < b.id ? -1 : 1));
   const shared = (account: typeof candidates[number]) => members.filter((member) => (account.holderProfileIds ?? []).includes(member)).length;
   const full = candidates.find((account) => shared(account) === members.length);
-  if (full) return full.id;
+  /* La que ya recibe los aportes sigue siendo la común aunque se abra otra. Una
+     cuenta abierta antes de que entrara la otra persona no la tiene de titular,
+     y crear «Ahorro de la casa» la reemplazaba. */
+  if (full) return accountInHouseUse(doc, members, candidates.filter((account) => !account.archived && shared(account) > 0)) ?? full.id;
   /* Someone who joined the house AFTER its only account was opened is not among
      its holders yet — Gonzalo opened «Cuenta mancomunada» while he was the only
      member. When the house has exactly one account, that one is the common one:
@@ -2801,12 +2827,15 @@ export const householdContributionCashEvents = (
   let cycle = currentCycle;
   while (compareISO(financialMonthRange(cycle, startDay).startDate, toDate) <= 0) {
     const due = householdDueInCycle(cycle, day, startDay);
-    if (compareISO(due, fromDate) > 0 && compareISO(due, toDate) <= 0) {
+    /* El de este ciclo sin depositar se sigue debiendo después de su día: entra
+       hoy, como un fijo atrasado. Antes desaparecía y lo disponible subía solo. */
+    const late = compareISO(due, fromDate) < 0;
+    if (compareISO(due, toDate) <= 0) {
       const funding = householdFunding(sharedDoc, cycle, members, currency);
       const row = funding.members.find((entry) => entry.profileId === memberId);
       const planned = funding.targetMinor > 0;
       const amountMinor = planned ? (row?.missingMinor ?? 0) : Math.max(0, currentShare - (row?.depositedMinor ?? 0));
-      if (amountMinor > 0) events.push({ id: `house:${memberId}:${due}`, date: due, label: `Aporte a ${houseName}${planned ? "" : " (estimado)"}`, amountMinor, kind: "houseContribution" });
+      if (amountMinor > 0) events.push({ id: `house:${memberId}:${due}`, date: late ? fromDate : due, ...(late ? { overdue: true, dueOn: due } : {}), label: `Aporte a ${houseName}${planned ? "" : " (estimado)"}`, amountMinor, kind: "houseContribution" });
     }
     cycle = financialMonthKeyOf(addDays(financialMonthRange(cycle, startDay).endDate, 1), startDay);
   }

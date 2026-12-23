@@ -30,6 +30,7 @@ export function repararDocumento(doc: ProfileDocument): ProfileDocument {
   let salida = unaSolaCaja(doc);
   salida = unaFilaPorClave(salida, "householdAgreements", (fila: HouseholdAgreement) => fila.profileId);
   salida = unaFilaPorClave(salida, "householdPlan", (linea: HouseholdPlanLine) => (linea.ruleId ? `${linea.cycle}·${linea.ruleId}` : undefined));
+  salida = unEstadoPorCierre(salida);
   salida = actosEnteros(salida);
   return referenciasVivas(salida);
 }
@@ -100,6 +101,27 @@ function unaFilaPorClave<K extends "householdAgreements" | "householdPlan">(
   }
   if (!cambios.size) return doc;
   return { ...doc, [coleccion]: filas.map((fila) => cambios.get(fila.id) ?? fila) };
+}
+
+/** El mismo estado de cuenta anotado en dos aparatos queda una vez: vale el
+ *  último, y el gasto que creó la diferencia del otro se retira con él. */
+function unEstadoPorCierre(doc: ProfileDocument): ProfileDocument {
+  const sobrantes = new Set<string>();
+  const creditCards = doc.creditCards.map((card) => {
+    const ultimos = new Map([...(card.statements ?? [])].sort((a, b) => a.at - b.at || porId(a, b)).map((estado) => [estado.closeOn, estado]));
+    if (ultimos.size === (card.statements?.length ?? 0)) return card;
+    const quedan = card.statements!.filter((estado) => ultimos.get(estado.closeOn) === estado);
+    for (const estado of card.statements!) if (!quedan.includes(estado)) for (const id of estado.differenceIds ?? []) sobrantes.add(id);
+    return conCambios(card, { statements: quedan }, card.updatedAt + 1);
+  });
+  if (creditCards.every((card, i) => card === doc.creditCards[i])) return doc;
+  const devueltos = new Set(doc.movements.flatMap((m) => (vivo(m) && m.kind === "expense" && m.refundOf ? [m.refundOf] : [])));
+  return {
+    ...doc,
+    creditCards,
+    movements: !sobrantes.size ? doc.movements : doc.movements.map((m) =>
+      sobrantes.has(m.id) && vivo(m) && !devueltos.has(m.id) ? conCambios(m, { deletedAt: m.updatedAt + 1 }, m.updatedAt + 1) : m)
+  };
 }
 
 /** Un gasto adelantado son dos piernas en la casa: el gasto contra la caja y la
