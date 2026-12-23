@@ -20,7 +20,7 @@ paths:
 | --- | --- |
 | ¿Ya se pagó o llegó este fijo? | `confirmedRecurrenceDates`; las fechas omitidas están en `skippedDates` |
 | ¿Qué sale de la cuenta hasta tal día? | `outlookEvents`, que suma la casa, los dólares y los fijos con tarjeta |
-| ¿Qué límite tiene la categoría este ciclo? | `categoryLimitOn(category, monthKey)`, nunca `budgetMinor` suelto |
+| ¿Qué límite hay este ciclo? | `groupLimitOn(doc, groupId, monthKey)`: el límite es del grupo, el mismo monto de Plan. Lo guardado en una categoría solo suma ahí |
 | ¿Con qué se pagó? | `instrumentOf` |
 | ¿En qué moneda se lee? | `moneyLens` |
 | ¿Cuál es el acuerdo de la casa? | `householdAgreementsOf`; `householdSplitRule` es solo para leer libros viejos |

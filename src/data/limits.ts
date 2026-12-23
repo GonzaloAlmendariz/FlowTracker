@@ -1,11 +1,13 @@
-/* Mayores gastos y límites por categoría (Gonzalo, 2026-12-22: «identificar
+/* Mayores gastos y límites (Gonzalo, 2026-12-22: «identificar
  * qué jala tanto dinero» y «tengo que saber mi límite»).
  *
- * El límite es el `budgetMinor` de siempre, el mismo que se reparte en Plan:
- * aquí sólo se lee desde otra parte. Cuenta por la fecha de la COMPRA y con
+ * El límite es del GRUPO (Gonzalo, 2026-12-23: «los límites son sobre las
+ * categorías, no sobre las subcategorías») y es el mismo monto que se asigna en
+ * Plan: aquí sólo se lee desde otra parte. Cuenta por la fecha de la COMPRA y con
  * cualquier medio; pagar después la tarjeta no vuelve a contar. */
 import { categoryProjections } from "./analytics";
 import { addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./dates";
+import { HOUSE_GROUP_ID } from "./groupPlan";
 import type { Minor } from "./money";
 import type { Category, ProfileDocument } from "./model";
 import { categoryReading, pieces } from "./readings";
@@ -28,17 +30,21 @@ export interface SpendingRow {
   amountMinor: Minor;
   previousMinor: Minor;
   count: number;
-  /** Cero es sin límite. */
+  /** El límite del grupo al que pertenece. Ausente si no tiene. */
+  limit?: GroupLimit;
+}
+
+export interface GroupLimit {
+  groupId: string;
+  name: string;
   limitMinor: Minor;
-  /** Lo que cuenta contra el límite: con lo fijo de la categoría, igual que en Plan. */
+  /** Lo que cuenta contra el límite: con lo fijo, igual que en Plan. */
   usedMinor: Minor;
   /** Lo esperado al cierre del ciclo, con la misma cuenta que Análisis. */
   projectedMinor: Minor;
 }
 
 export interface TopSpending {
-  /** Qué parte del ciclo ya pasó, de 0 a 1: ahí va la marca de hoy. */
-  elapsedShare: number;
   rows: SpendingRow[];
   /** Lo de las categorías que no entran en `rows`. */
   restMinor: Minor;
@@ -47,16 +53,35 @@ export interface TopSpending {
   /** Hay un ciclo anterior contra el que comparar. */
   comparable: boolean;
   previousUntil: string;
-  /** La categoría sin límite que más subió frente al ciclo pasado. */
+  /** La categoría de un grupo sin límite que más subió frente al ciclo pasado. */
   rise?: SpendingRow;
 }
+
+/** Los grupos que pueden llevar límite: vivos y sin el aporte a la casa. */
+const limitGroups = (doc: ProfileDocument) => doc.categoryGroups.filter((group) => isLive(group) && !group.archived && group.id !== HOUSE_GROUP_ID);
+
+/** Los grupos con límite en el ciclo de `today`, con lo que llevan y lo esperado. */
+export const groupLimits = (doc: ProfileDocument, currency = "PEN", today = todayISO()): Map<string, GroupLimit> => {
+  const key = currentCycleKey(doc, today);
+  const spent = new Map(categoryReading(doc, key, "expense", currency, today).rows.map((row) => [row.id, row.amountMinor]));
+  const projections = categoryProjections(doc, key, currency, today);
+  return new Map(limitGroups(doc).flatMap((group) => {
+    const limitMinor = groupLimitOn(doc, group.id, key);
+    if (limitMinor <= 0) return [];
+    const ids = groupMembers(doc, group.id);
+    const sum = (of: Map<string, number>) => ids.reduce((total, id) => total + (of.get(id) ?? 0), 0);
+    const usedMinor = Math.max(0, sum(spent));
+    return [[group.id, { groupId: group.id, name: group.name, limitMinor, usedMinor, projectedMinor: Math.max(usedMinor, sum(projections)) }] as const];
+  }));
+};
 
 /** Las categorías que más se llevaron en el ciclo de hoy, sin gastos fijos. */
 export const topSpending = (doc: ProfileDocument, currency = "PEN", today = todayISO(), visible = 5): TopSpending => {
   const key = currentCycleKey(doc, today);
   const reading = categoryReading(doc, key, "expense", currency, today);
   const categories = new Map(doc.categories.map((category) => [category.id, category]));
-  const projections = categoryProjections(doc, key, currency, today);
+  const limits = groupLimits(doc, currency, today);
+  const grouped = (id: string) => categories.get(id)?.groupId;
   const all = reading.rows
     .filter((row) => row.flexibleMinor > 0)
     .map((row): SpendingRow => {
@@ -64,18 +89,18 @@ export const topSpending = (doc: ProfileDocument, currency = "PEN", today = toda
       return {
         id: row.id, name: category?.name ?? "Sin categoría", emoji: category?.emoji, colorRole: category?.colorRole ?? "other",
         amountMinor: row.flexibleMinor, previousMinor: Math.max(0, row.previousFlexibleMinor), count: row.count,
-        limitMinor: row.budgetMinor ?? 0, usedMinor: row.amountMinor, projectedMinor: Math.max(row.amountMinor, projections.get(row.id) ?? 0)
+        ...(category?.groupId && limits.has(category.groupId) ? { limit: limits.get(category.groupId) } : {})
       };
     })
     .sort((a, b) => b.amountMinor - a.amountMinor || a.name.localeCompare(b.name, "es"));
   const rows = all.slice(0, visible);
   const totalMinor = all.reduce((sum, row) => sum + row.amountMinor, 0);
+  const known = new Set(limitGroups(doc).map((group) => group.id));
   const rise = reading.comparable
-    ? all.filter((row) => row.limitMinor === 0 && categories.has(row.id) && row.amountMinor > row.previousMinor)
+    ? all.filter((row) => !row.limit && known.has(grouped(row.id) ?? "") && row.amountMinor > row.previousMinor)
       .sort((a, b) => (b.amountMinor - b.previousMinor) - (a.amountMinor - a.previousMinor))[0]
     : undefined;
   return {
-    elapsedShare: reading.daysElapsed / Math.max(1, reading.daysInCycle),
     rows,
     restMinor: totalMinor - rows.reduce((sum, row) => sum + row.amountMinor, 0),
     totalMinor,
@@ -153,17 +178,20 @@ export const categoryHistory = (doc: ProfileDocument, categoryId: CategoryIds, c
 
 export interface LimitUse { id: string; name: string; emoji?: string; colorRole: string; limitMinor: Minor; usedMinor: Minor; alert: boolean }
 
-/** Las categorías con límite en el ciclo de hoy y cuánto llevan. */
+/** Los grupos con límite en el ciclo de hoy y cuánto llevan. Un aviso puesto en
+ *  una categoría, de cuando el límite era suyo, vale para su grupo. */
 export const limitUses = (doc: ProfileDocument, currency = "PEN", today = todayISO()): LimitUse[] => {
-  const key = currentCycleKey(doc, today);
-  const rows = new Map(categoryReading(doc, key, "expense", currency, today).rows.map((row) => [row.id, row.amountMinor]));
-  return doc.categories.filter((category) => isLive(category) && !category.archived).flatMap((category) => {
-    const limitMinor = categoryLimitOn(category, key);
-    return limitMinor > 0
-      ? [{ id: category.id, name: category.name, emoji: category.emoji, colorRole: category.colorRole, limitMinor, usedMinor: Math.max(0, rows.get(category.id) ?? 0), alert: category.budgetAlert === true }]
-      : [];
+  const limits = groupLimits(doc, currency, today);
+  return limitGroups(doc).flatMap((group) => {
+    const limit = limits.get(group.id);
+    return limit ? [{ id: group.id, name: group.name, emoji: group.emoji, colorRole: group.colorRole, limitMinor: limit.limitMinor, usedMinor: limit.usedMinor, alert: groupAlert(doc, group.id) }] : [];
   });
 };
+
+/** ¿Avisa este grupo al 80 %? */
+export const groupAlert = (doc: ProfileDocument, groupId: string): boolean =>
+  doc.categoryGroups.find((group) => group.id === groupId)?.budgetAlert
+  ?? doc.categories.some((category) => isLive(category) && category.groupId === groupId && category.budgetAlert === true);
 
 /** En qué parte del límite va: nada, cerca (80 %) o pasado. */
 export const limitLevel = (use: Pick<LimitUse, "limitMinor" | "usedMinor">): "ok" | "near" | "over" =>

@@ -30,8 +30,7 @@ import {
   monthsBetweenKeys,
   nextDueDate,
   nextStatementAccruing,
-  upcomingDues,
-  categoryLimitOn
+  upcomingDues
 } from "./selectors";
 
 // ---- por categoría --------------------------------------------------------------
@@ -62,6 +61,7 @@ export interface CategoryReadingRow {
   amountMinor: Minor;
   /** Lo del ciclo anterior hasta el mismo día del ciclo. */
   previousToDateMinor: Minor;
+  /** El monto planeado, sólo en el presupuesto de la casa: el límite es del grupo. */
   budgetMinor: Minor | null;
   /** Lo que se espera al cierre: lo fijo no se extrapola, lo flexible sí,
    *  y lo previsto pendiente se suma entero. Sólo gasto. */
@@ -213,34 +213,25 @@ export const categoryReading = (
     if (pending > 0) row(id).pending += pending;
   }
 
-  const budgets = new Map(doc.categories.filter(isLive).map((c) => [c.id, categoryLimitOn(c, monthKey)]));
-  // Una categoría con presupuesto aparece aunque todavía no tenga gasto: «S/ 0
-  // de S/ 380» también es una respuesta.
-  if (kind === "expense") for (const [id, budget] of budgets) if (budget > 0) row(id);
   const remainingDays = Math.max(0, windows.daysInCycle - windows.daysElapsed);
   const out: CategorySpendRow[] = [...rows.entries()].map(([id, r]) => {
-    const budget = kind === "expense" ? (budgets.get(id) ?? 0) : 0;
     const flexible = r.amount - r.fixed;
     const projected = kind === "expense"
       ? r.amount + r.pending + (windows.daysElapsed > 0 ? Math.round((flexible / windows.daysElapsed) * remainingDays) : 0)
       : null;
-    const pace: CategoryPace = budget <= 0 ? "sin-presupuesto"
-      : r.amount > budget ? "pasado"
-      : (projected ?? 0) > budget ? "se-pasara"
-      : "bien";
     return {
       id,
       amountMinor: r.amount,
       previousToDateMinor: r.previous,
-      budgetMinor: budget > 0 ? budget : null,
+      budgetMinor: null,
       projectedMinor: projected,
       pendingMinor: r.pending,
       flexibleMinor: flexible,
       previousFlexibleMinor: r.previous - r.previousFixed,
       count: r.count,
-      pace
+      pace: "sin-presupuesto" as const
     };
-  }).filter((r) => r.amountMinor !== 0 || r.previousToDateMinor !== 0 || r.pendingMinor !== 0 || r.budgetMinor !== null)
+  }).filter((r) => r.amountMinor !== 0 || r.previousToDateMinor !== 0 || r.pendingMinor !== 0)
     .sort((a, b) => b.amountMinor - a.amountMinor || b.pendingMinor - a.pendingMinor || a.id.localeCompare(b.id));
 
   return {

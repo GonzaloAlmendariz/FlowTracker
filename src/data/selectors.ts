@@ -4915,8 +4915,8 @@ export const budgetPulse = (doc: ProfileDocument, monthKey: string, currency = "
 export const budgetPulseByGroup = (doc: ProfileDocument, monthKey: string, currency = "PEN"): BudgetLine[] => {
   const used = new Map(byGroup(doc, monthKey).filter((slice) => slice.currency === currency).map((s) => [s.groupId, s.amountMinor]));
   return doc.categoryGroups
-    .filter((g) => isLive(g) && categoryLimitOn(g, monthKey) > 0)
-    .map((g) => budgetLine(g.id, used.get(g.id) ?? 0, categoryLimitOn(g, monthKey)));
+    .filter((g) => isLive(g) && groupLimitOn(doc, g.id, monthKey) > 0)
+    .map((g) => budgetLine(g.id, used.get(g.id) ?? 0, groupLimitOn(doc, g.id, monthKey)));
 };
 const budgetLine = (id: string, usedMinor: Minor, budgetMinor: Minor): BudgetLine => ({
   id,

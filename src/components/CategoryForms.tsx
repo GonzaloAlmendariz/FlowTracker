@@ -146,7 +146,7 @@ export function CategoryForm({ initialName = "", usedMinor, onExpenses, doc, id,
               options={others.map((candidate) => ({ value: candidate.id, label: candidate.name, emoji: candidate.emoji }))} />
           </div>
           {target && <button type="button" className="button-secondary" onClick={merge}>Pasar {uses === 1 ? "su movimiento" : `sus ${uses} movimientos`} a {target.name} y retirarla</button>}
-          <p className="detail-note">Incluye sus pagos fijos, reglas automáticas y límite. Se puede deshacer.</p>
+          <p className="detail-note">Incluye sus pagos fijos y reglas automáticas. Se puede deshacer.</p>
         </div>
       )}
       {id && uses === 0 && (confirming

@@ -12,7 +12,7 @@ import { dayMonthMaybeYear } from "../data/format";
 import type { ProfileDocument, RecurringRule } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { financialMonthRange, todayISO } from "../data/dates";
-import { cyclePlan, groupAmount, UNGROUPED_ID, type CyclePlan, type CyclePlanGroup, type PlanCategory } from "../data/groupPlan";
+import { cyclePlan, groupAmount, UNGROUPED_ID, type CyclePlan, type CyclePlanGroup } from "../data/groupPlan";
 import { recurringRuleCurrency, rulesByState, type RuleState } from "../data/selectors";
 import type { UpcomingCycleRow } from "../data/upcomingCycles";
 import { categoryColor } from "../visual-kit/categoryVisual";
@@ -32,7 +32,6 @@ const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
 
 
-type Editing = { kind: "group"; id: string } | { kind: "category"; id: string; groupId: string };
 
 /** Lo que falta (o ya se pagó) de cada fijo, en palabras: una lista de nombres
  *  con «Día 5» no decía si el alquiler de este mes ya salió. */
@@ -74,7 +73,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
   const { groups } = plan;
   const current = plan.moment === "current";
   const [open, setOpen] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Editing | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [editingRule, setEditingRule] = useState<RecurringRule | null>(null);
   const [addingRule, setAddingRule] = useState(false);
   /* Sin un saldo anotado, «S/ 0.00 para repartir» es un cero que nadie dijo. */
@@ -90,15 +89,11 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
 
   const save = (minor: number): string | undefined => {
     const budgetMinor = minor > 0 ? minor : undefined;
-    const group = editing?.kind === "group" ? book.categoryGroups.find((candidate) => candidate.id === editing.id) : undefined;
-    const category = editing?.kind === "category" ? book.categories.find((candidate) => candidate.id === editing.id) : undefined;
-    const ok = group ? store.upsertCategoryGroup({ id: group.id, name: group.name, budgetMinor })
-      : category ? store.upsertCategory({ id: category.id, name: category.name, budgetMinor }) : false;
+    const group = book.categoryGroups.find((candidate) => candidate.id === editing);
+    const ok = !group ? false : budgetMinor ? store.upsertCategoryGroup({ id: group.id, name: group.name, budgetMinor }) : store.clearGroupLimit(group.id);
     return ok ? undefined : store.getSnapshot().notice?.message ?? "No se pudo guardar el monto.";
   };
-  const editGroup = editing ? groups.find((group) => group.id === (editing.kind === "group" ? editing.id : editing.groupId)) : undefined;
-  const editCategory = editing?.kind === "category" ? editGroup?.categories.find((category) => category.id === editing.id) : undefined;
-  const editTarget = editing?.kind === "group" ? editGroup : editCategory;
+  const editGroup = groups.find((group) => group.id === editing);
 
   return (
     <div className="domain-view personal-plan" id="plan-panel" role="tabpanel" aria-label="Plan, este ciclo">
@@ -229,13 +224,12 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
       </DetailSheet>
       <DetailSheet open={Boolean(selected) && !editing} title={selected?.name ?? ""} onClose={() => setOpen(null)}>
         {selected && <GroupDetail group={selected} currency={currency} daysLeft={current ? view?.daysLeft : undefined}
-          onEditGroup={selected.id === UNGROUPED_ID ? undefined : () => setEditing({ kind: "group", id: selected.id })}
-          onEditCategory={(id) => setEditing({ kind: "category", id, groupId: selected.id })} />}
+          onEditGroup={selected.id === UNGROUPED_ID ? undefined : () => setEditing(selected.id)} />}
       </DetailSheet>
-      <DetailSheet open={Boolean(editing && editTarget)} title={editTarget ? `Monto de ${editTarget.name}` : ""} onClose={() => setEditing(null)}>
-        {editing && editTarget && (
-          <AmountForm initial={editing.kind === "group" ? editGroup!.amountMinor || groupAmount(editGroup!) : (editTarget as PlanCategory).budgetMinor ?? 0} currency={currency}
-            room={current && editing.kind === "group" ? { totalMinor: plan.freeMinor + editGroup!.committedMinor, takenMinor: Math.max(0, editGroup!.spentMinor) + editGroup!.pendingFixedMinor } : undefined}
+      <DetailSheet open={Boolean(editGroup)} title={editGroup ? `Monto de ${editGroup.name}` : ""} onClose={() => setEditing(null)}>
+        {editGroup && (
+          <AmountForm initial={groupAmount(editGroup)} currency={currency}
+            room={current ? { totalMinor: plan.freeMinor + editGroup.committedMinor, takenMinor: Math.max(0, editGroup.spentMinor) + editGroup.pendingFixedMinor } : undefined}
             onSave={(minor) => { const failure = save(minor); if (!failure) setEditing(null); return failure; }} />
         )}
       </DetailSheet>
@@ -257,14 +251,13 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
   );
 }
 
-/** El detalle de un grupo: cuánto le queda, su monto, el ciclo pasado y sus
- *  categorías con su monto opcional. */
-function GroupDetail({ group, currency, daysLeft, onEditGroup, onEditCategory }: { group: CyclePlanGroup; currency: string; daysLeft?: number; onEditGroup?: () => void; onEditCategory: (id: string) => void }) {
+/** El detalle de un grupo: cuánto le queda, su monto, el ciclo pasado y lo
+ *  gastado en cada categoría. El monto es sólo del grupo. */
+function GroupDetail({ group, currency, daysLeft, onEditGroup }: { group: CyclePlanGroup; currency: string; daysLeft?: number; onEditGroup?: () => void }) {
   const m = (minor: number) => formatMoney(minor, currency);
   const amount = groupAmount(group);
   const left = group.leftMinor;
   const color = categoryColor(group);
-  const inside = group.categoriesAssignedMinor;
   return (
     <section className="house-detail plan-group-detail">
       <div className="plan-group-ring-row">
@@ -285,24 +278,15 @@ function GroupDetail({ group, currency, daysLeft, onEditGroup, onEditCategory }:
           {amount > 0 && left > 0 && daysLeft != null && <div><dt>Por día</dt><dd>{m(Math.floor(left / Math.max(1, daysLeft)))}</dd></div>}
         </dl>
       </div>
-      <header className="house-section-head"><h2>Categorías del grupo</h2><span className="house-eyebrow">Monto opcional</span></header>
+      <header className="house-section-head"><h2>Categorías del grupo</h2><span className="house-eyebrow">Gastado</span></header>
       <ul className="house-card house-list">
         {group.categories.map((category) => (
           <li key={category.id} className="plan-cat-row">
-            <span className="plan-cat-name"><Glifo emoji={category.emoji} antes />{category.name}<small>{category.spentMinor > 0 ? `gastado ${m(category.spentMinor)}` : `ciclo pasado ${m(category.previousMinor)}`}</small></span>
-            <button type="button" className={`plan-edit ${category.budgetMinor ? "" : "is-empty"}`.trim()} onClick={() => onEditCategory(category.id)} aria-haspopup="dialog"
-              aria-label={`${category.name}: ${category.budgetMinor ? m(category.budgetMinor) : "sin monto"}. Escribir el monto`}>
-              {category.budgetMinor ? Math.round(category.budgetMinor / 100).toLocaleString("es-PE") : "—"}
-            </button>
+            <span className="plan-cat-name"><Glifo emoji={category.emoji} antes />{category.name}<small>Ciclo pasado: {m(category.previousMinor)}</small></span>
+            <b className="plan-cat-spent">{m(category.spentMinor)}</b>
           </li>
         ))}
       </ul>
-      {group.amountMinor > 0 && inside > 0 && (
-        <p className={`plan-reparto-sentence ${inside > group.amountMinor ? "is-over" : ""}`.trim()}>
-          {inside > group.amountMinor ? `Las categorías suman ${m(inside)}: ${m(inside - group.amountMinor)} más que el grupo.`
-            : `${m(inside)} repartidos en categorías y ${m(group.amountMinor - inside)} libres dentro del grupo.`}
-        </p>
-      )}
     </section>
   );
 }

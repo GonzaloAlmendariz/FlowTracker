@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { laneRows } from "../../components/CycleChart";
 import { analysisSummary, categoryProjections } from "../analytics";
-import { topSpending } from "../limits";
+import { groupLimits } from "../limits";
 import type { ProfileDocument, RecurringRule } from "../model";
 import { categoryReading, pendingFixedExpenses } from "../readings";
 import { account, emptyDoc, expense } from "./helpers";
@@ -51,10 +51,9 @@ describe("la proyección de una categoría", () => {
     expect(projections.get("food")).toBe(20_000);
     expect(projections.has("home")).toBe(false);
   });
-  it("Mayores gastos trae la proyección y la parte del ciclo que ya pasó", () => {
-    const top = topSpending(doc, "PEN", TODAY);
-    expect(top.elapsedShare).toBeCloseTo(1 / 3);
-    expect(top.rows.find((row) => row.id === "food")?.projectedMinor).toBe(60_000);
+  it("el límite de un grupo suma la proyección de sus categorías", () => {
+    const conGrupo = { ...doc, categoryGroups: [{ id: "g", name: "Comida", colorRole: "food" as const, budgetMinor: 50_000, updatedAt: 0 }], categories: [{ id: "food", name: "Comida", groupId: "g", colorRole: "food" as const, iconKey: "food" as const, updatedAt: 0 }] };
+    expect(groupLimits(conGrupo, "PEN", TODAY).get("g")?.projectedMinor).toBe(60_000);
   });
 });
 

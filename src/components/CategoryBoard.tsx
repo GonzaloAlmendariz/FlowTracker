@@ -20,7 +20,7 @@ import type { DisplayTx } from "../state/display";
 import { categoryReading } from "../data/readings";
 import { groupLimitOn, normalizeForMatch } from "../data/selectors";
 import { currentCycleKey, limitLevel } from "../data/limits";
-import { CategoryExpenses, CategoryLimitForm } from "./SpendLimits";
+import { CategoryExpenses, GroupLimitForm } from "./SpendLimits";
 import { CategoryForm, GroupForm } from "./CategoryForms";
 import { EstadoTag } from "./EstadoTag";
 import { FlowSearch } from "./FlowSearch";
@@ -321,10 +321,10 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
         {sheet?.kind === "suggested" && <SuggestedForm groups={suggested} onDone={() => setSheet(null)} onNotify={onNotify} />}
         {sheet?.kind === "group" && sheet.id && sheet.step === "expenses" && <CategoryExpenses doc={doc} readDoc={readDoc} groupId={sheet.id} currency={currency} transactions={transactions}
           onEdit={onEdit ? (transaction) => { setSheet(null); onEdit(transaction); } : undefined} onLimit={() => setSheet({ ...sheet, step: "limit" })} />}
-        {sheet?.kind === "group" && sheet.id && sheet.step === "limit" && <CategoryLimitForm doc={doc} readDoc={readDoc} groupId={sheet.id} currency={currency}
+        {sheet?.kind === "group" && sheet.id && sheet.step === "limit" && <GroupLimitForm doc={doc} readDoc={readDoc} groupId={sheet.id} currency={currency}
           onDone={(message) => { setSheet({ ...sheet, step: undefined }); onNotify?.(message, true); }} />}
         {sheet?.kind === "group" && !sheet.step && <GroupForm key={sheet.id ?? "nuevo"} doc={doc} id={sheet.id} currency={currency} limit={sheet.id && sheet.id !== HOUSE_GROUP_ID ? limitOf(sheet.id) : undefined} onStep={(step) => setSheet({ ...sheet, step })} onDone={() => setSheet(null)} />}
-        {sheet?.kind === "category" && sheet.id && sheet.step === "expenses" && <CategoryExpenses doc={doc} readDoc={readDoc} categoryId={sheet.id} showLimit={false} currency={currency} transactions={transactions}
+        {sheet?.kind === "category" && sheet.id && sheet.step === "expenses" && <CategoryExpenses doc={doc} readDoc={readDoc} categoryId={sheet.id} currency={currency} transactions={transactions}
           onEdit={onEdit ? (transaction) => { setSheet(null); onEdit(transaction); } : undefined} />}
         {sheet?.kind === "category" && !sheet.step && <CategoryForm key={sheet.id ?? "nueva"} initialName={sheet.name} usedMinor={sheet.id ? spent.get(sheet.id) ?? 0 : 0} onExpenses={() => setSheet({ ...sheet, step: "expenses" })} doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} onNotify={onNotify} currency={currency} />}
       </DetailSheet>

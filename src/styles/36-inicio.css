@@ -15,8 +15,10 @@
 .capacity-sheet > .cycle-day-head { text-align: center; }
 
 /* ---- Mayores gastos: un límite largo baja de renglón, no se sale --------- */
-.top-spending-text:has(> small) { flex-wrap: wrap; row-gap: 0; }
-.top-spending-text > small:last-child { margin-inline-start: auto; }
+/* El nombre del grupo se corta antes que bajar de renglón: la cifra va aparte. */
+.top-spending-text > .top-spending-limit { display: flex; flex: 0 1 auto; gap: var(--space-1); min-width: 0; margin-inline-start: auto; }
+.top-spending-limit > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.top-spending-limit > span:last-child { flex: none; }
 
 /* ---- Resumen: una fila por sección --------------------------------------- */
 .home-digest-rows { display: grid; column-gap: var(--space-6); margin: 0; list-style: none; }
