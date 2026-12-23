@@ -233,6 +233,31 @@ export const groupLimitPatch = (doc: ProfileDocument, groupId: string, input: { 
   budgetAlert: input.alert
 });
 
+/** El monto que un grupo ya lleva programado para un ciclo futuro, suyo o de la
+ *  suma de sus categorías. */
+export const scheduledLimit = (doc: ProfileDocument, groupId: string, today = todayISO()): { fromCycle: string; amountMinor: Minor } | undefined => {
+  const current = currentCycleKey(doc, today);
+  const group = doc.categoryGroups.find((candidate) => candidate.id === groupId);
+  if (group?.budgetNext && group.budgetNext.fromCycle > current) return group.budgetNext;
+  if (!group || categoryLimitOn(group, current) > 0) return undefined;
+  const fromCycle = groupMembers(doc, groupId).flatMap((id) => doc.categories.find((category) => category.id === id)?.budgetNext?.fromCycle ?? []).filter((key) => key > current).sort()[0];
+  return fromCycle ? { fromCycle, amountMinor: groupLimitOn(doc, groupId, fromCycle) } : undefined;
+};
+
+/** Un monto que empieza en un ciclo futuro: el de hoy no cambia. Cero lo quita
+ *  desde entonces, y lo que sus categorías guardaban pasa al grupo: si quedara,
+ *  su suma volvería a ser el límite. */
+export const scheduleGroupLimit = (doc: ProfileDocument, groupId: string, next: { fromCycle: string; amountMinor: Minor }, today: string, updatedAt: number): ProfileDocument => {
+  const budgetMinor = groupLimitOn(doc, groupId, currentCycleKey(doc, today)) || undefined;
+  const absorb = !budgetMinor || next.amountMinor === 0;
+  return {
+    ...doc,
+    categoryGroups: doc.categoryGroups.map((group) => (group.id === groupId ? { ...group, budgetMinor, budgetNext: next, updatedAt } : group)),
+    categories: !absorb ? doc.categories : doc.categories.map((category) => (category.groupId === groupId && category.deletedAt == null && (category.budgetMinor != null || category.budgetNext != null)
+      ? { ...category, budgetMinor: undefined, budgetNext: undefined, updatedAt } : category))
+  };
+};
+
 /** ¿Una compra con esta fecha cuenta en el ciclo de hoy? */
 export const inCurrentCycle = (doc: ProfileDocument, date: string, today = todayISO()): boolean =>
   isWithinRange(date, financialMonthRange(currentCycleKey(doc, today), startDayOf(doc)));

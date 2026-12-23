@@ -300,7 +300,7 @@ export default function App() {
     return upcomingCycles(doc, {
       salaryRules: salaryRulesOf(doc, "PEN", todayISO()),
       from, today: todayISO(),
-      shares: sharedProfileForCategories ? store.householdShareByCycle(from, 6, "PEN") : [],
+      shares: sharedProfileForCategories ? store.householdShareByCycle(personalCycle.range.monthKey, 6, "PEN") : [],
       groups: groupPlan(spendDoc, financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), "PEN")
     });
   }, [doc, spendDoc, personalOutlook, personalCycle, sharedProfileForCategories]);

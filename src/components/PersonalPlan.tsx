@@ -13,6 +13,7 @@ import type { ProfileDocument, RecurringRule } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { financialMonthRange, todayISO } from "../data/dates";
 import { cyclePlan, groupAmount, UNGROUPED_ID, type CyclePlan, type CyclePlanGroup } from "../data/groupPlan";
+import { scheduledLimit } from "../data/limits";
 import { recurringRuleCurrency, rulesByState, type RuleState } from "../data/selectors";
 import { incomeOfRow, type UpcomingCycleRow } from "../data/upcomingCycles";
 import { categoryColor } from "../visual-kit/categoryVisual";
@@ -87,12 +88,8 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
   const barTotal = current ? Math.max(plan.baseMinor, plan.committedMinor) : plan.committedMinor;
   const shown = groups.filter((group) => group.committedMinor > 0);
 
-  const save = (minor: number): string | undefined => {
-    const budgetMinor = minor > 0 ? minor : undefined;
-    const group = book.categoryGroups.find((candidate) => candidate.id === editing);
-    const ok = !group ? false : budgetMinor ? store.upsertCategoryGroup({ id: group.id, name: group.name, budgetMinor }) : store.clearGroupLimit(group.id);
-    return ok ? undefined : store.getSnapshot().notice?.message ?? "No se pudo guardar el monto.";
-  };
+  const save = (minor: number): string | undefined => editing && store.setPlanAmount(editing, minor, monthKey, today)
+    ? undefined : store.getSnapshot().notice?.message ?? "No se pudo guardar el monto.";
   const editGroup = groups.find((group) => group.id === editing);
 
   return (
@@ -230,6 +227,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
         {editGroup && (
           <AmountForm initial={groupAmount(editGroup)} currency={currency}
             room={current ? { totalMinor: plan.freeMinor + editGroup.committedMinor, takenMinor: Math.max(0, editGroup.spentMinor) + editGroup.pendingFixedMinor } : undefined}
+            note={amountNote(book, editGroup.id, plan.moment, monthKey, today, m)}
             onSave={(minor) => { const failure = save(minor); if (!failure) setEditing(null); return failure; }} />
         )}
       </DetailSheet>
@@ -291,10 +289,19 @@ function GroupDetail({ group, currency, daysLeft, onEditGroup }: { group: CycleP
   );
 }
 
-function AmountForm({ initial, currency, room, onSave }: {
+/** Desde cuándo vale el monto, sólo si no es lo mismo en todos los ciclos. */
+const amountNote = (doc: ProfileDocument, groupId: string, moment: CyclePlan["moment"], monthKey: string, today: string, m: (minor: number) => string): string | undefined => {
+  const startOf = (cycle: string) => dayMonthMaybeYear(financialMonthRange(cycle, doc.preferences.startDayOfMonth ?? 1).startDate, today);
+  if (moment === "future") return `Vigente desde el ${startOf(monthKey)}. Los ciclos anteriores conservan su monto.`;
+  const scheduled = moment === "current" ? scheduledLimit(doc, groupId, today) : undefined;
+  return scheduled && `Reemplaza el monto programado desde el ${startOf(scheduled.fromCycle)}: ${m(scheduled.amountMinor)}`;
+};
+
+function AmountForm({ initial, currency, room, note, onSave }: {
   initial: number; currency: string;
   /** Lo que este grupo podría ocupar y lo que ya ocupa sin que nadie lo asigne. */
   room?: { totalMinor: number; takenMinor: number };
+  note?: string;
   /** Devuelve por qué no se pudo guardar, o nada. */
   onSave: (minor: number) => string | undefined;
 }) {
@@ -313,6 +320,7 @@ function AmountForm({ initial, currency, room, onSave }: {
         <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={value} placeholder="0.00" onChange={(event) => { setValue(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? "plan-amount-error" : undefined} /></span>
         <FieldError id="plan-amount-error">{error}</FieldError>
         {room && <small className="field-hint">{after < 0 ? `Supera el monto disponible por ${formatMoney(-after, currency)}` : `Por asignar: ${formatMoney(after, currency)}`}</small>}
+        {note && <small className="field-hint">{note}</small>}
       </label>
       <button className="button-primary" type="submit">Guardar</button>
     </form>

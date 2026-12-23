@@ -41,7 +41,7 @@ describe("upcoming household dues", () => {
   });
 
   it("goes quiet once the payment is there, even a day early", () => {
-    const paid = doc([expense({ amountMinor: sol(70), date: "2026-09-19", accountId: "a1" })]);
+    const paid = doc([expense({ amountMinor: sol(70), date: "2026-09-19", accountId: "a1", categoryId: "housing" })]);
 
     expect(upcomingDues(paid, "2026-09-17", 7).map((due) => due.label)).toEqual(["Alquiler", "Internet"]);
   });
@@ -96,7 +96,7 @@ describe("un gasto fijo sin confirmar se sigue avisando como atrasado", () => {
   });
 
   it("confirmar la antigua deja ver la siguiente", () => {
-    const pagada = conAgua({ startDate: "2026-08-01" }, [expense({ amountMinor: sol(70), date: "2026-08-20", accountId: "a1" })]);
+    const pagada = conAgua({ startDate: "2026-08-01" }, [expense({ amountMinor: sol(70), date: "2026-08-20", accountId: "a1", categoryId: "housing" })]);
     expect(upcomingDues(pagada, "2026-09-23", 7)[0]).toMatchObject({ dueOn: "2026-09-20", missedCount: 1 });
   });
 

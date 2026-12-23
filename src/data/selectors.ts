@@ -3444,7 +3444,8 @@ const EARLY_CONFIRMATION_DAYS = 10;
  *  1. Un movimiento ATADO a la regla (`recurringRuleId`), sea cual sea su monto.
  *  2. El mismo concepto y el mismo monto: misma categoría si es gasto, misma
  *     fuente si es ingreso. Es lo que pasa cuando se anota a mano.
- *  3. El mismo monto cerca de la fecha, para lo anotado sin categoría ni vínculo.
+ *  3. El mismo monto cerca de la fecha, si nada dice que es otro gasto; o un
+ *     sueldo de la misma fuente con otro monto.
  * Y una marca que no es prueba de pago sino decisión: la fecha omitida a mano
  * (`skippedDates`).
  *
@@ -3638,8 +3639,14 @@ export const skippedBy = (rule: Pick<RecurringRule, "cadence" | "skippedDates">)
   return (dueOn: string): boolean => skipped.has(dueOn) || months.has(dueOn.slice(0, 7));
 };
 
+const PALABRAS_COMUNES = new Set(["del", "los", "las", "por", "para", "con", "pago", "recibo", "cuota"]);
+/** Las palabras de un nombre que sirven para reconocerlo. */
+const palabrasPropias = (texto: string | undefined): string[] =>
+  normalizeForMatch(texto ?? "").split(/[^\p{L}\p{N}]+/u).filter((palabra) => palabra.length > 2 && !PALABRAS_COMUNES.has(palabra));
+
 /** Qué tan bien prueba un movimiento la fecha de una regla: 3 atado a ella,
- *  2 mismo concepto y monto, 1 mismo monto cerca de la fecha, 0 nada. */
+ *  2 mismo concepto y monto, 1 mismo monto cerca de la fecha o un sueldo de la
+ *  misma fuente con otro monto, 0 nada. */
 const confirmationRank = (doc: ProfileDocument, rule: RecurringRule, graceDays: number) => {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   /* Un fijo que «varía» (la luz, el agua) casi nunca llega por el monto
@@ -3654,9 +3661,28 @@ const confirmationRank = (doc: ProfileDocument, rule: RecurringRule, graceDays: 
      Un bono de la misma fuente, muy distinto, no pasa (Gonzalo, 2026-12-12:
      «¿qué pasa si un día me pagan antes?»). */
   const ingresoParecido = (minor: Minor): boolean => rule.amountMinor > 0 && Math.abs(minor - rule.amountMinor) <= rule.amountMinor * 0.2;
+  /* Una gratificación, una CTS o un bono no prueban el sueldo, salvo que estén
+     atados a él. */
+  const extraordinario = (m: ExpenseMovement | IncomeMovement): boolean => m.kind === "income" && m.extraordinary === true;
   const sameConcept = (m: ExpenseMovement | IncomeMovement): boolean => m.kind === "expense"
     ? montoParecido(m.amountMinor) && Boolean(rule.categoryId) && m.categoryId === rule.categoryId
-    : (montoParecido(m.amountMinor) || ingresoParecido(m.amountMinor)) && Boolean(rule.sourceId) && m.sourceId === rule.sourceId;
+    : !extraordinario(m) && (montoParecido(m.amountMinor) || ingresoParecido(m.amountMinor)) && Boolean(rule.sourceId) && m.sourceId === rule.sourceId;
+  /* Lo registrado como «Sueldo» de la misma fuente es ese sueldo aunque llegue
+     con otro monto: si no, se sumaba y además se seguía esperando el previsto.
+     Con la mitad o menos puede ser una parte, y se espera el resto. */
+  const sueldoConOtroMonto = (m: ExpenseMovement | IncomeMovement, dueOn: string): boolean => m.kind === "income"
+    && m.incomeKind === "sueldo" && !extraordinario(m) && Boolean(rule.sourceId) && m.sourceId === rule.sourceId
+    && m.amountMinor * 2 > rule.amountMinor && compareISO(m.date, addDays(dueOn, -EARLY_CONFIRMATION_DAYS)) >= 0;
+  /* Un monto igual no basta si el gasto es claramente otro: un taxi de S/ 80 daba
+     por pagado el recibo de luz de S/ 80. Manda la categoría; si falta en uno de
+     los dos, el nombre. Sin ninguna seña en contra, el monto sigue valiendo. */
+  const nombreDelFijo = new Set(palabrasPropias(rule.label));
+  const esOtroGasto = (m: ExpenseMovement | IncomeMovement): boolean => {
+    if (m.kind !== "expense") return false;
+    const nombre = palabrasPropias(m.note);
+    if (nombre.some((palabra) => nombreDelFijo.has(palabra))) return false;
+    return rule.categoryId && m.categoryId ? m.categoryId !== rule.categoryId : nombre.length > 0;
+  };
   const windows = new Map<string, { near: { startDate: string; endDate: string }; window: { startDate: string; endDate: string } }>();
   const windowsOf = (dueOn: string) => {
     const known = windows.get(dueOn);
@@ -3679,7 +3705,8 @@ const confirmationRank = (doc: ProfileDocument, rule: RecurringRule, graceDays: 
     const { near, window } = windowsOf(dueOn);
     if (isWithinRange(m.date, window) && m.recurringRuleId === rule.id) return 3;
     if (isWithinRange(m.date, window) && sameConcept(m)) return 2;
-    if (isWithinRange(m.date, near) && m.amountMinor === rule.amountMinor) return 1;
+    if (isWithinRange(m.date, window) && sueldoConOtroMonto(m, dueOn)) return 1;
+    if (isWithinRange(m.date, near) && m.amountMinor === rule.amountMinor && !extraordinario(m) && !esOtroGasto(m)) return 1;
     /* Atado y pagado hasta quince días tarde: le toca a la fecha que venció, no
        a la que viene, si esa fecha no tiene mejor prueba. El del 5 pagado el
        19, con el ciclo desde el 15, contaba como el del mes siguiente. */
