@@ -65,7 +65,7 @@ const ROUTES = ["#inicio/resumen",
   "#casa/resumen", "#casa/plan", "#casa/reparto", "#casa/aportes", "#casa/acuerdos",
   "#analisis/gastos", "#analisis/ingresos", "#analisis/flujo", "#analisis/presupuesto",
   "#analisis/patrimonio", "#analisis/deudas", "#analisis/metas", "#analisis/fechas", "#analisis/informe",
-  "#settings/cuenta", "#settings/apariencia", "#settings/perfiles", "#settings/datos-respaldo"];
+  "#settings/menu", "#settings/cuenta", "#settings/perfiles", "#settings/iphone", "#settings/moneda", "#settings/avisos", "#settings/apariencia", "#settings/datos-respaldo"];
 
 const browser = await chromium.launch({ headless: true });
 const runtimeErrors = [];
@@ -305,7 +305,7 @@ for (const width of PHONES) {
 
   // Toda ruta que el riel de escritorio ofrece se alcanza en el teléfono: en la
   // barra o en el panel del avatar, con su nombre a la vista.
-  const rutasDelRiel = await page.evaluate(() => [...document.querySelectorAll(".sidebar-primary-nav a, .sidebar-settings-nav a")]
+  const rutasDelRiel = await page.evaluate(() => [...document.querySelectorAll(".sidebar-primary-nav a")]
     .map((a) => a.getAttribute("href")?.split("/")[0]).filter(Boolean));
   await page.getByRole("button", { name: /^Abrir menú/ }).click();
   const panel = page.getByRole("navigation", { name: "Más secciones" });

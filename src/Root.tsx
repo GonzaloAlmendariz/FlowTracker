@@ -116,7 +116,7 @@ export function Root() {
   /* Y las que esperan en el servidor a este correo: quien abrió el enlace en
      Safari y entró por la app instalada nunca le trajo el código. Se mira tras
      la primera sincronización y al volver a la app, sin tapar otra ventana
-     abierta. Si falla, no se dice nada: siguen en Ajustes › Cuenta. */
+     abierta. Si falla, no se dice nada: siguen en Ajustes › Perfiles. */
   const alDia = estado.lastSyncedAt != null;
   useEffect(() => {
     if (anonimo || !alDia) return;

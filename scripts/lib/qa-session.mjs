@@ -22,6 +22,15 @@ export const sembrarSesion = (context) => context.addInitScript(() => {
   } catch { /* sin localStorage no hay nada que sembrar; la puerta lo dirá */ }
 });
 
+/* Ajustes › Respaldo pliega «Conectar con un código» para quien entró con su
+ * cuenta y todavía no conectó nada así. Los e2e de los códigos lo abren igual
+ * que una persona: tocándolo. */
+export const abrirConexionPorCodigo = async (page) => {
+  const pliegue = page.locator(".pliegue-ajuste");
+  await pliegue.waitFor();
+  if (await pliegue.getAttribute("open") === null) await pliegue.locator("summary").first().click();
+};
+
 /* La fecha del gate (2026-10-03).
  *
  * Las semillas se escriben relativas a HOY: la demo pone «Café camino al

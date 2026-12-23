@@ -23,7 +23,7 @@ export function reminderItems(dues: readonly UpcomingDue[], houseEvents: readonl
   return ([...cards, ...fixed, ...house] as ReminderItem[]).sort((a, b) => Number(Boolean(b.overdue)) - Number(Boolean(a.overdue)) || a.dueOn.localeCompare(b.dueOn));
 }
 
-/** «Mañana vence Luz: S/ 120.00.» · «Tienes 3 pagos fijos cerca: …». */
+/** «Mañana vence Luz: S/ 120.00.» · «3 pagos fijos cerca: Luz, Agua y 1 más.». */
 export function reminderMessage(items: readonly ReminderItem[], today: string, money: (minor: number) => string, dateLabel: (iso: string) => string): string | null {
   if (!items.length) return null;
   const phrase = (item: ReminderItem) => item.kind
@@ -37,9 +37,10 @@ export function reminderMessage(items: readonly ReminderItem[], today: string, m
     const w = when(daysBetween(today, item.dueOn), dateLabel(item.dueOn));
     return `${w.charAt(0).toUpperCase()}${w.slice(1)} vence ${item.label}: ${money(item.amountMinor)}.`;
   }
-  const parts = items.slice(0, 3).map(phrase);
-  const rest = items.length - parts.length;
-  const list = parts.length === 2 ? parts.join(" y ") : `${parts.slice(0, -1).join(", ")} y ${parts.at(-1)}`;
+  /* Con varios, sólo cuántos y cuáles: la frase con montos y fechas ocupaba
+     seis renglones encima de la pantalla. El detalle está a un toque ("Ver"). */
   const fijos = items.every((item) => !item.kind);
-  return `Tienes ${items.length} ${fijos ? "pagos fijos cerca" : "pagos por atender"}: ${list}${rest > 0 ? ` y ${rest} más` : ""}.`;
+  const names = items.slice(0, 2).map((item) => item.label);
+  const rest = items.length - names.length;
+  return `${items.length} ${fijos ? "pagos fijos cerca" : "pagos por atender"}: ${rest > 0 ? `${names.join(", ")} y ${rest} más` : names.join(" y ")}.`;
 }

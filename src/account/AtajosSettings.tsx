@@ -1,4 +1,4 @@
-/* Ajustes › Cuenta › Anotar gastos desde el iPhone (ADR-0012).
+/* Ajustes › Anotar desde el iPhone (ADR-0012).
  *
  * Escrito para quien no maneja herramientas técnicas (Gonzalo, 2026-12-20:
  * «la app la usa alguien que no tiene idea de cómo manejar algunas
@@ -286,7 +286,7 @@ export function AtajosSettings({ inicial }: { inicial?: { estado?: EstadoBuzon; 
   return (
     <div className="account-houses atajos-settings">
       <header className="atajos-cabecera">
-        <h3>Anotar desde el iPhone</h3>
+        <h3>Apple Pay y Atajos</h3>
         {situacion && <span className={`atajos-estado ${situacion.tono}`.trim()} role="status">{situacion.texto}</span>}
       </header>
 
