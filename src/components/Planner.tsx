@@ -1,7 +1,7 @@
 import { DetailSheet } from "./TaskPrimitives";
 import { useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
-import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
+import { categoryColor, iconComponentFor } from "../visual-kit/categoryVisual";
 import { factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { monthLabelLong } from "../data/format";
 import { byCategory, categoryUsageCounts } from "../data/selectors";
@@ -13,6 +13,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { ProgressTrack } from "./ProgressTrack";
+import { Glifo } from "./Glifo";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(record: T) => record.deletedAt == null && !record.archived;
 const bySort = (a: { sortOrder?: number }, b: { sortOrder?: number }) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
@@ -148,7 +149,7 @@ function ExpenseCategoryGroup({ group, groups, categories, usos }: { group: Cate
   };
   return (
     <div className="planner-group">
-      <header className="planner-group-head"><span className="planner-group-emoji" aria-hidden="true">{group.emoji ?? "•"}</span><strong>{group.name}</strong><span className="planner-group-budget">{categories.length} {categories.length === 1 ? "subcategoría" : "subcategorías"}</span><button className="row-action" onClick={openEditor} aria-label={`Editar categoría ${group.name}`} aria-haspopup="dialog"><IconTune /></button></header>
+      <header className="planner-group-head"><span className="planner-group-emoji" aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span><strong>{group.name}</strong><span className="planner-group-budget">{categories.length} {categories.length === 1 ? "subcategoría" : "subcategorías"}</span><button className="row-action" onClick={openEditor} aria-label={`Editar categoría ${group.name}`} aria-haspopup="dialog"><IconTune /></button></header>
       <DetailSheet open={editing} title={`Editar ${group.name}`} onClose={() => setEditing(false)}><form className="category-edit-form taxonomy-edit-form" onSubmit={save}><label className={`field ${error ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{error}</FieldError></label><EmojiField value={emoji} onChange={setEmoji} /><div className="category-edit-actions"><button className="button-secondary" type="button" onClick={() => setEditing(false)}>Cancelar</button><button className="button-primary" type="submit">Guardar</button><button className="button-secondary" type="button" onClick={() => { store.setCategoryGroupArchived(group.id, true); setEditing(false); }}>Archivar</button><button id={`remove-group-${group.id}`} className="button-danger" type="button" onClick={() => setPendingRemoval(!pendingRemoval)} aria-expanded={pendingRemoval}><IconDelete /> Retirar</button></div></form>{pendingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de la categoría ${group.name}`} title="¿Retirar esta categoría?" detail="Solo puede retirarse cuando sus subcategorías hayan sido reasignadas." confirmLabel="Retirar categoría" onCancel={cancelRemoval} onConfirm={confirmRemoval} />}</DetailSheet>
       <div className="category-plan-list">{categories.map((category) => <ExpenseSubcategoryRow key={category.id} category={category} groups={groups} usos={usos.get(category.id) ?? 0} />)}</div>
     </div>
@@ -198,7 +199,7 @@ function ExpenseSubcategoryRow({ category, groups, usos }: { category: Category;
   };
   return (
     <div className="category-plan-group">
-      <article className="category-plan-row taxonomy-row"><span className="transaction-icon" style={{ color: colorVar(category.colorRole) }}>{category.emoji ? <span aria-hidden="true">{category.emoji}</span> : <Icon />}</span><div><strong>{category.name}</strong><span>{usos === 0 ? "Sin movimientos todavía" : `${usos} ${usos === 1 ? "movimiento" : "movimientos"}`}</span></div><button className="row-action" onClick={openEditor} aria-label={`Editar subcategoría ${category.name}`} aria-haspopup="dialog"><IconTune /></button></article>
+      <article className="category-plan-row taxonomy-row"><span className="transaction-icon" style={{ color: categoryColor(category) }}>{category.emoji ? <span aria-hidden="true"><Glifo emoji={category.emoji} /></span> : <Icon />}</span><div><strong>{category.name}</strong><span>{usos === 0 ? "Sin movimientos todavía" : `${usos} ${usos === 1 ? "movimiento" : "movimientos"}`}</span></div><button className="row-action" onClick={openEditor} aria-label={`Editar subcategoría ${category.name}`} aria-haspopup="dialog"><IconTune /></button></article>
       <DetailSheet open={editing} title={`Editar ${category.name}`} onClose={() => setEditing(false)}><form className="category-edit-form taxonomy-subcategory-form" onSubmit={save}><label className={`field ${error ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{error}</FieldError></label><EmojiField value={emoji} onChange={setEmoji} /><label className={`field ${groupError ? "is-error" : ""}`}><span>Categoría</span><Select value={groupId} onChange={(value) => { setGroupId(value); setGroupError(undefined); }} ariaLabel="Categoría padre" options={parentOptions(groups)} invalid={Boolean(groupError)} describedBy={groupError ? `${formId}-parent-error` : undefined} /><FieldError id={`${formId}-parent-error`}>{groupError}</FieldError></label><div className="category-edit-actions"><button className="button-secondary" type="button" onClick={() => setEditing(false)}>Cancelar</button><button className="button-primary" type="submit">Guardar</button><button className="button-secondary" type="button" onClick={() => { store.setCategoryArchived(category.id, true); setEditing(false); }}>Archivar</button>{category.id.startsWith("cat-") && <button id={`remove-category-${category.id}`} className="button-danger" type="button" onClick={() => setPendingRemoval(!pendingRemoval)} aria-expanded={pendingRemoval}><IconDelete /> Retirar</button>}</div></form>{pendingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de la subcategoría ${category.name}`} title="¿Retirar esta subcategoría?" detail="Solo se puede retirar si no tiene movimientos asociados." confirmLabel="Retirar subcategoría" onCancel={cancelRemoval} onConfirm={confirmRemoval} />}</DetailSheet>
     </div>
   );
@@ -316,7 +317,7 @@ export function ExpenseBudgetPlanner({ doc, monthKey }: { doc: ProfileDocument; 
   const usedTotal = [...usage.values()].reduce((sum, value) => sum + value, 0);
   const categoryAssigned = groups.reduce((sum, group) => sum + (group.budgetMinor ?? 0), 0);
   const periodLabel = monthLabelLong(monthKey);
-  const allocations = groups.map((group) => ({ id: group.id, label: group.name, amountMinor: group.budgetMinor ?? 0, color: colorVar(group.colorRole) }));
+  const allocations = groups.map((group) => ({ id: group.id, label: group.name, amountMinor: group.budgetMinor ?? 0, color: categoryColor(group) }));
 
   if (general == null) {
     return (
@@ -355,13 +356,13 @@ export function ExpenseBudgetPlanner({ doc, monthKey }: { doc: ProfileDocument; 
               const used = children.reduce((sum, category) => sum + (usage.get(category.id) ?? 0), 0);
               const childAssigned = children.reduce((sum, category) => sum + (category.budgetMinor ?? 0), 0);
               const groupOrdinal = `2.${groupIndex + 1}`;
-              return <section className="budget-category" key={group.id} style={{ "--budget-accent": colorVar(group.colorRole) } as CSSProperties}><BudgetRow label={group.name} level="category" ordinal={groupOrdinal} assignedMinor={group.budgetMinor ?? 0} usedMinor={used} childAssignedMinor={childAssigned} parentMinor={general} color={colorVar(group.colorRole)} onSave={(value) => store.upsertCategoryGroup({ id: group.id, name: group.name, budgetMinor: value })} />{/* El nivel 03 ya no se esconde tras un monto en el macrogrupo. Los
+              return <section className="budget-category" key={group.id} style={{ "--budget-accent": categoryColor(group) } as CSSProperties}><BudgetRow label={group.name} level="category" ordinal={groupOrdinal} assignedMinor={group.budgetMinor ?? 0} usedMinor={used} childAssignedMinor={childAssigned} parentMinor={general} color={categoryColor(group)} onSave={(value) => store.upsertCategoryGroup({ id: group.id, name: group.name, budgetMinor: value })} />{/* El nivel 03 ya no se esconde tras un monto en el macrogrupo. Los
                   macrogrupos nacen SIN monto, así que un perfil recién creado
                   nunca veía los presupuestos que sus propias semillas traen en
                   las subcategorías: la cascada se presentaba vacía y parecía que
                   no había nada que configurar. Sin subcategorías sigue diciendo
                   que no las hay, que es un hecho distinto. */}
-                {children.length > 0 ? <div className="budget-subcategory-region"><header className="budget-subcategory-head"><div><span className="card-ledger-title">Nivel 03 · Subcategorías</span><h3>Subcategorías de {group.name}</h3></div><span>{children.length} {children.length === 1 ? "subcategoría" : "subcategorías"}</span></header><div className="budget-subcategories" aria-label={`Subcategorías de ${group.name}`}>{children.map((category, categoryIndex) => <BudgetRow key={category.id} label={category.name} level="subcategory" ordinal={`3.${categoryIndex + 1}`} assignedMinor={category.budgetMinor ?? 0} usedMinor={usage.get(category.id) ?? 0} parentMinor={group.budgetMinor} color={colorVar(category.colorRole)} onSave={(value) => store.upsertCategory({ id: category.id, name: category.name, budgetMinor: value })} />)}</div></div> : <p className="budget-lower-empty">{group.name} todavía no tiene subcategorías.</p>}</section>;
+                {children.length > 0 ? <div className="budget-subcategory-region"><header className="budget-subcategory-head"><div><span className="card-ledger-title">Nivel 03 · Subcategorías</span><h3>Subcategorías de {group.name}</h3></div><span>{children.length} {children.length === 1 ? "subcategoría" : "subcategorías"}</span></header><div className="budget-subcategories" aria-label={`Subcategorías de ${group.name}`}>{children.map((category, categoryIndex) => <BudgetRow key={category.id} label={category.name} level="subcategory" ordinal={`3.${categoryIndex + 1}`} assignedMinor={category.budgetMinor ?? 0} usedMinor={usage.get(category.id) ?? 0} parentMinor={group.budgetMinor} color={categoryColor(category)} onSave={(value) => store.upsertCategory({ id: category.id, name: category.name, budgetMinor: value })} />)}</div></div> : <p className="budget-lower-empty">{group.name} todavía no tiene subcategorías.</p>}</section>;
             })}
             </div>
           </section>

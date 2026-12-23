@@ -22,6 +22,7 @@ import type { DisplayCategory } from "../state/display";
 import { store } from "../state/useStore";
 import { Select } from "./Select";
 import { IconConfirmed } from "../visual-kit/icons";
+import { Glifo } from "./Glifo";
 
 const VISIBLES = 5;
 const TOPE = 25;
@@ -85,7 +86,7 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
             return (
               <li key={m.id}>
                 <button type="button" className="revisar-main" onClick={() => onEdit?.(m.id)} aria-label={`Completar ${title}, ${formatMoney(m.amountMinor, currency)}`}>
-                  <span className="revisar-emoji" aria-hidden="true">{category?.emoji ?? "•"}</span>
+                  <span className="revisar-emoji" aria-hidden="true"><Glifo emoji={category?.emoji} fallback="•" /></span>
                   <span className="revisar-copy"><strong>{title}</strong><small>{when}{where ? ` · ${where}` : ""}</small></span>
                   <b>{formatMoney(m.amountMinor, currency)}</b>
                 </button>

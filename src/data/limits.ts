@@ -139,7 +139,7 @@ export const categoryHistory = (doc: ProfileDocument, categoryId: string, curren
   };
 };
 
-export interface LimitUse { id: string; name: string; colorRole: string; limitMinor: Minor; usedMinor: Minor; alert: boolean }
+export interface LimitUse { id: string; name: string; emoji?: string; colorRole: string; limitMinor: Minor; usedMinor: Minor; alert: boolean }
 
 /** Las categorías con límite en el ciclo de hoy y cuánto llevan. */
 export const limitUses = (doc: ProfileDocument, currency = "PEN", today = todayISO()): LimitUse[] => {
@@ -148,7 +148,7 @@ export const limitUses = (doc: ProfileDocument, currency = "PEN", today = todayI
   return doc.categories.filter((category) => isLive(category) && !category.archived).flatMap((category) => {
     const limitMinor = categoryLimitOn(category, key);
     return limitMinor > 0
-      ? [{ id: category.id, name: category.name, colorRole: category.colorRole, limitMinor, usedMinor: Math.max(0, rows.get(category.id) ?? 0), alert: category.budgetAlert === true }]
+      ? [{ id: category.id, name: category.name, emoji: category.emoji, colorRole: category.colorRole, limitMinor, usedMinor: Math.max(0, rows.get(category.id) ?? 0), alert: category.budgetAlert === true }]
       : [];
   });
 };

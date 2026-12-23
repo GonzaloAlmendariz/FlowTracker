@@ -165,9 +165,9 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
       <DomainPanel>
         <PanelHeading title={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>
           <div className="panel-actions">
-            <button id={`new-rule-${type}`} className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>
+            {rules.length > 0 && <button id={`new-rule-${type}`} className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>
               <><IconAdd size={15} /> {type === "income" ? "Nuevo ingreso fijo" : "Nuevo gasto fijo"}</>
-            </button>
+            </button>}
           </div>
         </PanelHeading>
         <DetailSheet open={adding} title={type === "income" ? "Nuevo ingreso fijo" : "Nuevo gasto fijo"} onClose={() => setAdding(false)}><RuleForm doc={doc} type={type} onDone={() => { setAdding(false); onNotify?.(type === "income" ? "Ingreso fijo agregado." : "Gasto fijo agregado."); }} /></DetailSheet>
@@ -195,9 +195,11 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
             </div>
           ) : (
             <PanelEmpty
-              title={type === "income" ? "Aún no hay ingresos fijos" : "Aún no hay gastos fijos"}
-              detail={`Registra tu ${type === "income" ? "sueldo" : "alquiler, recibos o suscripciones"} para que el pronóstico sepa lo que viene.`}
-              actionLabel={type === "income" ? "Agregar mi primer ingreso fijo" : "Agregar mi primer gasto fijo"}
+              dibujo="calendario"
+              title={type === "income" ? "Sin ingresos fijos" : "Sin gastos fijos"}
+              detail={type === "income" ? "Tu sueldo y lo que recibes cada mes, con su fecha." : "Alquiler, recibos y suscripciones, con su fecha."}
+              actionLabel={type === "income" ? "Nuevo ingreso fijo" : "Nuevo gasto fijo"}
+              actionId={`new-rule-${type}`}
               onAction={() => setAdding(true)}
             />
           )}

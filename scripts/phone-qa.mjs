@@ -757,11 +757,12 @@ for (const tema of ["light", "dark"]) {
       const nombre = r(fila.querySelector(".cards-row-name"));
       const cifra = r(fila.querySelector(".cards-row-figure"));
       const caja = r(fila.closest(".cards-rows"));
-      return { holgura: Math.round(cifra.left - nombre.right), dentro: cifra.right <= caja.right + 0.5 };
+      /* Desde el 2026-12-23 la cifra va debajo del nombre, a lo ancho: también vale. */
+      return { holgura: Math.round(cifra.left - nombre.right), debajo: cifra.top >= nombre.bottom, dentro: cifra.right <= caja.right + 0.5 };
     });
   });
   record("phone-card-rows-keep-name-and-figure-apart",
-    Array.isArray(filasTarjeta) && filasTarjeta.every((f) => f.holgura >= 8 && f.dentro),
+    Array.isArray(filasTarjeta) && filasTarjeta.every((f) => (f.holgura >= 8 || f.debajo) && f.dentro),
     filasTarjeta);
   await context.close();
 }

@@ -19,6 +19,7 @@ import {
   IconOverview, IconBalance, IconDebt, IconPlan, IconTransactions, IconInflow, IconOutflow,
   IconReports, IconSettings, IconSearch, IconKit, IconHousingCategory, IconExport, IconBack, IconFilter
 } from "../visual-kit/icons";
+import { Glifo } from "./Glifo";
 
 export type CommandRoute = RouteId;
 
@@ -161,7 +162,7 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
     <Command.Group key="mov" heading="Movimientos" className="cmdk-group">
       {found.slice(0, MOVIMIENTOS_A_LA_VISTA).map((tx) => (
         <Command.Item key={tx.id} value={`mov ${tx.id}`} className="cmdk-item cmdk-mov" onSelect={() => run(() => onOpenMovement!(tx))}>
-          <Emoji>{emojiOf(tx)}</Emoji><span>{tx.description}</span><small>{dayMonthLabel(tx.date)}</small>
+          <Emoji><Glifo emoji={emojiOf(tx)} fallback="•" /></Emoji><span>{tx.description}</span><small>{dayMonthLabel(tx.date)}</small>
           <b>{tx.type === "income" ? "+" : ""}{formatMoney(Math.round(tx.amount * 100), tx.currency)}</b>
         </Command.Item>
       ))}

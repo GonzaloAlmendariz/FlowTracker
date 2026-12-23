@@ -101,8 +101,8 @@
 .category-board-chips { --marca: 0 calc(-1 * var(--space-1)) 0 -1px var(--color-ink-primary); --marca-fin: 0 var(--space-1) 0 -1px var(--color-ink-primary); }
 .category-board-chips > .category-drop-mark:not(:only-child) { display: none; }
 .category-board-chips > .category-drop-mark:only-child { grid-column: 1 / -1; width: auto; min-height: 0; height: 3px; }
-:root:not(#x) .category-board-chips > .category-drop-mark + .house-chip { box-shadow: var(--marca); }
-:root:not(#x) .category-board-chips > .house-chip:has(+ .category-drop-mark:last-child) { box-shadow: var(--marca-fin); }
+:root:not(#x) .category-board-chips > .category-drop-mark + .category-fila { box-shadow: var(--marca); }
+:root:not(#x) .category-board-chips > .category-fila:has(+ .category-drop-mark:last-child) { box-shadow: var(--marca-fin); }
 @media (min-width: 761px) {
   .category-board-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); --marca: calc(-1 * var(--space-1)) 0 0 -1px var(--color-ink-primary); --marca-fin: var(--space-1) 0 0 -1px var(--color-ink-primary); }
 }

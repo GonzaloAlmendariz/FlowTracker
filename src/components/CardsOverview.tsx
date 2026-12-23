@@ -20,17 +20,20 @@ import { FIGURES } from "../data/figures";
 import { Cifra } from "./Cifra";
 import { DueLine } from "./DueLine";
 import { IconAdd } from "../visual-kit/icons";
+import { EstadoTag } from "./EstadoTag";
+import { Medidor } from "./Medidor";
 
 interface Due { cardId: string; label: string; color: string; ink: string; date: string; currency: string; amountMinor: number; overdue: boolean }
 
 export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSelect, onAdd, onPay }: { doc: ProfileDocument; cards: CardView[]; today?: string; selectedId?: string; onSelect: (cardId: string) => void; onAdd: () => void; /** Abre la hoja de pagar esa tarjeta. */ onPay?: (cardId: string) => void }) {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const cycle = financialMonthRange(financialMonthKeyOf(today, startDay), startDay);
-  const badge = (card: CardView) => card.shortLabel ?? issuerMonogram(card.issuerName, card.name);
-  /* En la franja dos tarjetas del mismo banco decían las dos «IB»: ahí manda
-     el nombre de la TARJETA («SIP», «VC»), salvo que tenga abreviatura. */
-  const stripLabel = (card: CardView) => {
+  const issuer = (card: CardView) => issuerMonogram(card.issuerName, card.name);
+  /* La misma miniatura en la línea y en la lista. Dos tarjetas del mismo banco
+     dirían las dos «IB»: ahí manda el nombre de la TARJETA («SIP», «VC»). */
+  const badge = (card: CardView) => {
     if (card.shortLabel) return card.shortLabel;
+    if (!cards.some((other) => other.id !== card.id && issuer(other) === issuer(card))) return issuer(card);
     const words = card.name.split(/\s+/).filter((word) => word && !/^tarjeta$/i.test(word));
     const caps = words.find((word) => word.length <= 4 && word === word.toLocaleUpperCase("es-PE") && /[A-ZÁÉÍÓÚÑ]/.test(word));
     return caps ?? words.slice(0, 2).map((word) => word[0].toLocaleUpperCase("es-PE")).join("");
@@ -39,7 +42,7 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
   // Cada vencimiento con monto del ciclo, de cualquier moneda, y los vencidos sin pagar.
   const dues: Due[] = cardDuesInCycle(cards, cycle, today).map((due) => {
     const card = cards.find((candidate) => candidate.id === due.cardId)!;
-    return { ...due, label: stripLabel(card), color: card.color, ink: cardTone(card.colorRole).on };
+    return { ...due, label: badge(card), color: card.color, ink: cardTone(card.colorRole).on };
   });
   const totals = [...dueTotalsByCurrency(dues)];
   const penEntry = totals.find(([currency]) => currency === "PEN")?.[1];
@@ -130,12 +133,12 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
                   {shown.length
                     ? <strong>{list(shown)}</strong>
                     : <strong className="is-zero">{formatMoney(0, card.currency)}</strong>}
-                  <small className={isLate ? "is-overdue" : due.length && daysBetween(today, when) <= 7 ? "is-soon" : undefined}>{shown.length ? isLate ? `vencido desde el ${dayMonthLabel(when)}` : `se paga el ${dayMonthLabel(when)}` : "sin saldo"}</small>
+                  <small>{shown.length > 0 && (isLate ? <EstadoTag estado="vencido" /> : due.length > 0 && daysBetween(today, when) <= 7 ? <EstadoTag estado="por-vencer" /> : null)}<span>{shown.length ? isLate ? `desde el ${dayMonthLabel(when)}` : `se paga el ${dayMonthLabel(when)}` : "sin saldo"}</span></small>
                   {after && <small>{after}</small>}
                 </span>
                 {used != null && (
                   <span className="cards-row-line">
-                    <span className="house-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, used)}%`, background: card.color }} /></span>
+                    <Medidor spent={used} total={100} color={card.color} />
                     <small>{Math.round(used)}% de la línea</small>
                   </span>
                 )}

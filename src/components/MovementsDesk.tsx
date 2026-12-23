@@ -4,7 +4,7 @@
  * lista: así se revisa un ciclo fila por fila (J y K) sin abrir y cerrar
  * diálogos. En el teléfono nada de esto existe: la lista sigue como estaba. */
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { formatMoney, NO_FIGURE } from "../data/money";
 import { dayMonthLabel, sharePercentLabel } from "../data/format";
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
@@ -13,6 +13,7 @@ import { categoriaDeLaFila, HOUSE_SPEND_COLOR, type DisplayCategory, type Displa
 import { IconClose, IconDelete, IconEdit, IconRecurring, IconTransfer } from "../visual-kit/icons";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { VoucherDelMovimiento } from "./VoucherDelMovimiento";
+import { Glifo } from "./Glifo";
 
 export type SortKey = "date" | "description" | "category" | "account" | "amount";
 
@@ -183,7 +184,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
     ["Fecha", `${dayMonthLabel(tx.date)}${tx.time ? ` · ${tx.time}` : ""}`],
     [tx.type === "income" ? "Fuente" : "Categoría", transfer ? undefined : household ? tx.householdLabel : tx.splits && tx.splits.length >= 2
       ? tx.splits.map((part) => `${categories.find((c) => c.id === part.categoryId)?.name ?? "Sin categoría"} ${formatMoney(part.amountMinor, tx.currency)}`).join(" · ")
-      : category ? `${category.emoji ? `${category.emoji} ` : ""}${category.name}` : tx.categoryName],
+      : category?.name ?? tx.categoryName],
     [transfer ? "Origen" : tx.paymentMethod === "credit" ? "Tarjeta" : tx.type === "income" || tx.refund ? "Entró a" : "Salió de", tx.paymentLabel],
     ["Destino", tx.transferTo],
     ["Recibido", tx.transferEdit?.amountToMinor != null ? formatMoney(tx.transferEdit.amountToMinor, tx.transferEdit.currencyTo) : undefined],
@@ -197,7 +198,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
   return (
     <aside className="movement-aside" aria-label={`Detalle de ${tx.description}`}>
       <header className="movement-aside-head">
-        <span className="movement-aside-icon" aria-hidden="true">{transfer ? <IconTransfer size={18} /> : category?.emoji ?? tx.householdEmoji ?? ""}</span>
+        <span className="movement-aside-icon" style={category ? { "--tono": category.color } as CSSProperties : undefined} aria-hidden="true">{transfer ? <IconTransfer size={18} /> : <Glifo emoji={category?.emoji ?? tx.householdEmoji} />}</span>
         <div>
           <h3>{tx.description}</h3>
           <strong className={`signed-amount ${transfer ? "is-transfer" : positive ? "income" : "expense"}`}>{transfer ? "" : positive ? "+" : "−"}{formatMoney(Math.round(tx.amount * 100), tx.currency).replace("-", "")}</strong>

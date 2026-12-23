@@ -35,8 +35,10 @@ import { DateField } from "./DateField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { cycleChartScale } from "./CycleChart";
 import { houseAvailable, houseCategories, type HouseAvailable } from "../data/houseInsight";
-import { colorVar } from "../visual-kit/categoryVisual";
+import { categoryColor } from "../visual-kit/categoryVisual";
 import { IconOpen } from "../visual-kit/icons";
+import { Glifo } from "./Glifo";
+import { Vacio } from "./Vacio";
 
 const money = (minor: number, currency: string) => formatMoney(minor, currency);
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
@@ -114,7 +116,7 @@ export function CycleTimeline({ startDate, endDate, today, days, events, label }
             <span key={first.key} className={`cycle-timeline-event ${done ? "is-done" : ""}`.trim()} data-tone={tone} style={{ left: `${at}%`, ...style }}>
               <b>{nearToday ? "\u00a0" : firstDay === lastDay ? firstDay : `${firstDay}–${lastDay}`}</b>
               <i>{done && <CheckIcon />}</i>
-              <em>{glyphs.join("")}</em>
+              <em>{glyphs.map((glyph) => <Glifo key={glyph} emoji={glyph} />)}</em>
             </span>
           );
         })}
@@ -151,10 +153,10 @@ function PersonDot({ member, small = false, dice }: { member?: HouseMember; smal
 /* En qué y quién, en una sola pieza: el dibujo de la categoría con su color y,
    en la esquina, la inicial de quien pagó. Antes la misma lista mezclaba caras
    y dibujos según el gasto. */
-function HouseGlyph({ category, member, fallback, dice }: { category?: { emoji?: string; colorRole?: string }; member?: HouseMember; fallback: ReactNode; dice?: string }) {
+function HouseGlyph({ category, member, fallback, dice }: { category?: { id?: string; emoji?: string; colorRole?: string }; member?: HouseMember; fallback: ReactNode; dice?: string }) {
   return (
-    <span className="house-glyph has-person" style={category?.colorRole ? ({ "--partida": colorVar(category.colorRole as never) } as CSSProperties) : undefined}>
-      <span aria-hidden="true">{category?.emoji ?? fallback}</span>
+    <span className="house-glyph has-person" style={category?.colorRole ? ({ "--partida": categoryColor(category) } as CSSProperties) : undefined}>
+      <span aria-hidden="true"><Glifo emoji={category?.emoji} fallback={fallback} /></span>
       {member && <PersonDot member={member} small dice={dice} />}
     </span>
   );
@@ -181,8 +183,8 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
   const m = (minor: number) => money(minor, view.currency);
   const partidas = view.partidas.filter((partida) => partida.included);
   const selected = view.partidas.find((partida) => partida.key === open);
-  const categoryColor = new Map(doc.categories.map((category) => [category.id, category.colorRole]));
-  const partidaColor = (partida: Partida) => partida.categoryId && categoryColor.get(partida.categoryId) ? colorVar(categoryColor.get(partida.categoryId) as never) : undefined;
+  const categoryOf = new Map(doc.categories.map((category) => [category.id, category]));
+  const partidaColor = (partida: Partida) => partida.categoryId && categoryOf.has(partida.categoryId) ? categoryColor(categoryOf.get(partida.categoryId)!) : undefined;
   const timelineEvents: TimelineEvent[] = view.events.map((event, index) => ({
     key: `${event.kind}-${event.date}-${index}`,
     date: event.date,
@@ -244,7 +246,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
   );
   const vacia = partidas.length === 0 && view.plan.unplanned.length === 0;
   const conAportes = view.targetMinor > 0 || view.members.some((row) => row.dueOn);
-  const upcomingColor = (id?: string) => (id && categoryColor.get(id) ? colorVar(categoryColor.get(id) as never) : undefined);
+  const upcomingColor = (id?: string) => (id && categoryOf.has(id) ? categoryColor(categoryOf.get(id)!) : undefined);
 
   /* Cuatro tarjetas que cambian al tocarlas, en vez de diez apiladas (Gonzalo,
      2026-12-23: «no tantos bloques uno debajo de otro, como en el personal»). */
@@ -402,7 +404,7 @@ function PartidaRow({ partida, members, currency, onOpen, color }: { partida: Pa
     <button type="button" className="house-row" onClick={onOpen} aria-haspopup="dialog" data-kind={partida.kind}
       /* El color de su categoría (Gonzalo, 2026-09-26: «sin color»): el glifo y la barra lo llevan. */
       style={color ? ({ "--partida": color } as CSSProperties) : undefined}>
-      <span className="house-glyph" aria-hidden="true">{partida.glyph ?? <KindIcon kind={partida.kind} />}</span>
+      <span className="house-glyph" aria-hidden="true"><Glifo emoji={partida.glyph} fallback={<KindIcon kind={partida.kind} />} /></span>
       <span className="house-row-name">{partida.label}</span>
       <span className="house-row-figure">
         {partida.kind === "bolsa" ? (
@@ -473,7 +475,7 @@ function PartidaDetail({ doc, partida, view, members, onAdd, onEdit, color }: { 
   return (
     <section className="house-detail partida-detail" style={color ? ({ "--partida": color } as CSSProperties) : undefined}>
       <header className="partida-detail-head">
-        <span className="house-glyph" aria-hidden="true">{partida.glyph ?? <KindIcon kind={partida.kind} />}</span>
+        <span className="house-glyph" aria-hidden="true"><Glifo emoji={partida.glyph} fallback={<KindIcon kind={partida.kind} />} /></span>
         <span className="house-chip"><KindIcon kind={partida.kind} />{cuota ? `Cuota ${cuota.index} de ${cuota.count}` : KIND_LABEL[partida.kind]}{partida.estimated ? " · estimado" : ""}</span>
         {status && <span className={`house-chip ${partida.paid ? "is-done" : dueIn != null && dueIn <= 3 ? "is-soon" : ""}`.trim()}>{status}</span>}
       </header>
@@ -539,7 +541,7 @@ function PartidaDetail({ doc, partida, view, members, onAdd, onEdit, color }: { 
             <span className="partida-timeline-today" style={{ left: `${line.todayPct}%` }}><b>Hoy</b></span>
             {mark && line.markPct != null && (
               <span className={`partida-timeline-due ${partida.paid ? "is-done" : ""}`.trim()} style={{ left: `${line.markPct}%` }}>
-                <i>{partida.glyph ?? "•"}</i><b>{dayMonthLabel(mark)}</b>
+                <i><Glifo emoji={partida.glyph} fallback="•" /></i><b>{dayMonthLabel(mark)}</b>
               </span>
             )}
             {line.showStart && <span className="partida-timeline-edge is-start">{dayMonthLabel(view.range.startDate)}</span>}
@@ -550,7 +552,7 @@ function PartidaDetail({ doc, partida, view, members, onAdd, onEdit, color }: { 
       {/* Una sola categoría ya la dice el dibujo de la cabecera. */}
       {covered.length > 1 && (
         <ul className="house-chips" aria-label="Categorías que cuenta">
-          {covered.map((c) => <li key={c.id} className="house-chip">{c.emoji ? `${c.emoji} ` : ""}{c.name}</li>)}
+          {covered.map((c) => <li key={c.id} className="house-chip"><Glifo emoji={c.emoji} antes />{c.name}</li>)}
         </ul>
       )}
       {transactions.length > 0
@@ -619,10 +621,10 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
     ? `${view.members.map((row) => Math.round((row.shareMinor / view.targetMinor) * 100)).join(" · ")} %`
     : "50 · 50 %";
 
-  const categoryColor = new Map(doc.categories.map((category) => [category.id, category.colorRole]));
+  const categoryOf = new Map(doc.categories.map((category) => [category.id, category]));
   const colorOf = (partida: Partida) => {
-    const role = partida.categoryId ? categoryColor.get(partida.categoryId) : undefined;
-    return role ? ({ "--partida": colorVar(role as never) } as CSSProperties) : undefined;
+    const category = partida.categoryId ? categoryOf.get(partida.categoryId) : undefined;
+    return category ? ({ "--partida": categoryColor(category) } as CSSProperties) : undefined;
   };
   const filasDe = (kind: Partida["kind"]) => view.partidas.filter((partida) => partida.kind === kind).length;
   const larga = filasDe("cuota") > 0 ? [...groups].sort((a, b) => filasDe(b) - filasDe(a))[0] : undefined;
@@ -667,7 +669,7 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
                     {rows.map((partida) => (
                       <li key={partida.key} className="house-budget-row" data-included={partida.included}>
                         <button type="button" className="house-row" onClick={() => setEditing(partida.key)} aria-haspopup="dialog" data-kind={partida.kind} style={colorOf(partida)}>
-                          <span className="house-glyph" aria-hidden="true">{partida.glyph ?? <KindIcon kind={partida.kind} />}</span>
+                          <span className="house-glyph" aria-hidden="true"><Glifo emoji={partida.glyph} fallback={<KindIcon kind={partida.kind} />} /></span>
                           <span className="house-row-name">{partida.label}
                             <small>{[partida.kind === "fecha" ? (partida.dueOn ? `Día ${Number(partida.dueOn.slice(8, 10))}` : "Sin día") : partida.kind === "cuota" && partida.spread ? `${partida.spread.index} de ${partida.spread.count}` : null, splitLabel(partida.line.split, members)].filter(Boolean).join(" · ") || null}</small>
                           </span>
@@ -858,8 +860,8 @@ function HouseCuotas({ doc, cuotas, members, currency, openable, onOpen }: { doc
     return compra?.kind === "expense" ? doc.categories.find((category) => category.id === compra.categoryId) : undefined;
   };
   const colorDe = (movementId: string) => {
-    const role = categoriaDe(movementId)?.colorRole;
-    return role ? ({ "--partida": colorVar(role as never) } as CSSProperties) : undefined;
+    const category = categoriaDe(movementId);
+    return category ? ({ "--partida": categoryColor(category) } as CSSProperties) : undefined;
   };
   return (
     <>
@@ -1304,11 +1306,8 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
 
   if (!common) return (
     <div className="domain-view house-account" id="accounts-panel" aria-label="La cuenta de la casa">
-      <section className="house-card house-account-empty">
-        <span className="house-glyph" aria-hidden="true">🏦</span>
-        <strong>Sin cuenta común</strong>
-        <span>Para los aportes y los pagos de la casa</span>
-        <button id="new-account" type="button" className="button-primary" onClick={onAddAccount} aria-haspopup="dialog">Nueva cuenta</button>
+      <section className="house-card">
+        <Vacio title="Sin cuenta común" detail="Para los aportes y los pagos de la casa" actionId="new-account" actionLabel="Nueva cuenta" onAction={onAddAccount} popup />
       </section>
     </div>
   );
@@ -1692,7 +1691,7 @@ function UpcomingRow({ row, today, members, currency, color, onOpenPartida, onOp
   const member = memberOf(members, row.profileId);
   const body = (
     <>
-      {row.kind === "pago" ? <span className="house-glyph" aria-hidden="true">{row.glyph ?? <KindIcon kind="fecha" />}</span> : <PersonDot member={member} />}
+      {row.kind === "pago" ? <span className="house-glyph" aria-hidden="true"><Glifo emoji={row.glyph} fallback={<KindIcon kind="fecha" />} /></span> : <PersonDot member={member} />}
       <span className="house-row-name">{upcomingLabel(row, members)}</span>
       <span className="house-row-figure"><strong className={row.kind === "deposito" ? "is-in" : row.estimated ? "is-estimate" : undefined}>{signedMoney(row.amountMinor, currency)}</strong></span>
       <span className="house-row-meta"><span className="house-chip">{row.overdueSince ? `Pendiente · ${dayMonthLabel(row.overdueSince)}` : row.date === today ? "Hoy" : dayMonthLabel(row.date)}{row.estimated && !row.overdueSince ? " · Estimado" : ""}</span></span>
@@ -1886,7 +1885,7 @@ function HouseCategories({ doc, view }: { doc: ProfileDocument; view: HouseCycle
   const rows = [
     ...shown.map((row) => {
       const category = doc.categories.find((entry) => entry.id === row.categoryId);
-      return { key: row.categoryId, emoji: category?.emoji, name: category?.name ?? "Sin categoría", color: category ? colorVar(category.colorRole as never) : "var(--color-data-other)", now: row.nowMinor, before: row.beforeMinor };
+      return { key: row.categoryId, emoji: category?.emoji, name: category?.name ?? "Sin categoría", color: category ? categoryColor(category) : "var(--color-data-other)", now: row.nowMinor, before: row.beforeMinor };
     }),
     ...(others.length ? [{ key: "resto", emoji: undefined, name: "Otras categorías", color: "var(--color-data-other)", now: others.reduce((sum, row) => sum + row.nowMinor, 0), before: reading.previousKey ? others.reduce((sum, row) => sum + (row.beforeMinor ?? 0), 0) : undefined }] : [])
   ];
@@ -1896,7 +1895,7 @@ function HouseCategories({ doc, view }: { doc: ProfileDocument; view: HouseCycle
       <ul>
         {rows.map((row) => (
           <li key={row.key} style={{ "--partida": row.color } as CSSProperties}>
-            <span className="house-glyph" aria-hidden="true">{row.emoji ?? <OtherIcon />}</span>
+            <span className="house-glyph" aria-hidden="true"><Glifo emoji={row.emoji} fallback={<OtherIcon />} /></span>
             <span className="house-row-name">{row.name}</span>
             <strong>{m(row.now)}</strong>
             <span className="house-categories-bar" role="img" aria-label={`${pct(row.now, reading.totalMinor).toFixed(0)} % del gasto${row.before === undefined ? "" : `; ciclo anterior ${m(row.before)}`}`}>

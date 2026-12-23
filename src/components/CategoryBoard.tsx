@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { IconAdd } from "../visual-kit/icons";
 import type { ProfileDocument } from "../data/model";
 import { store, useStore } from "../state/useStore";
-import { colorVar } from "../visual-kit/categoryVisual";
+import { categoryColor } from "../visual-kit/categoryVisual";
 import { DetailSheet } from "./TaskPrimitives";
 import { EmojiField } from "./EmojiField";
 import { Select } from "./Select";
@@ -25,6 +25,8 @@ import { categoryReading } from "../data/readings";
 import { categoryLimitOn } from "../data/selectors";
 import { currentCycleKey } from "../data/limits";
 import { CategoryExpenses, CategoryLimitForm, limitNote } from "./SpendLimits";
+import { Glifo } from "./Glifo";
+import { Medidor } from "./Medidor";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
 
@@ -61,7 +63,9 @@ function useArrastre(onDrop: (id: string, groupId: string, index: number) => voi
       for (let i = 0; i < chips.length; i++) {
         const r = chips[i]!.getBoundingClientRect();
         const sameRow = y >= r.top - 6 && y <= r.bottom + 6;
-        if ((sameRow && x < r.left + r.width / 2) || y < r.top - 6) { index = i; break; }
+        /* En filas de ancho entero manda la altura; lado a lado, el costado. */
+        const before = r.width > group.clientWidth * .6 ? y < r.top + r.height / 2 : (sameRow && x < r.left + r.width / 2) || y < r.top - 6;
+        if (before) { index = i; break; }
       }
       return { groupId: group.dataset.dropGroup!, index };
     };
@@ -148,10 +152,12 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
     const usedMinor = spent.get(category.id) ?? 0;
     const over = usedMinor > limitMinor;
     return <>
-      <span className="category-chip-name">{category.emoji ? `${category.emoji} ` : ""}{category.name}</span>
+      <span className="ficha" aria-hidden="true"><Glifo emoji={category.emoji} fallback="•" /></span>
+      <span className="category-chip-name">{category.name}</span>
+      {limitMinor === 0 && usedMinor > 0 && <span className="category-chip-limit">{formatMoney(usedMinor, currency)}</span>}
       {limitMinor > 0 && <>
         <span className={`category-chip-limit${over ? " is-over" : ""}`}>{usedMinor > 0 ? `${formatMoney(usedMinor, currency)} de ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}` : `Límite ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}`}</span>
-        <i className={`category-chip-bar${over ? " is-over" : ""}`} aria-hidden="true"><em style={{ width: `${Math.min(100, (usedMinor / limitMinor) * 100)}%` }} /></i>
+        <Medidor spent={usedMinor} total={limitMinor} color={categoryColor(category)} />
       </>}
     </>;
   };
@@ -169,7 +175,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
           <section key={group.id} className={`house-card category-board-group ${house ? "is-house" : ""} ${marker >= 0 ? "is-drop" : ""}`.replace(/\s+/g, " ").trim()} data-drop-group={house ? undefined : group.id}>
             <div className="category-board-top">
               <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog" aria-label={`Editar el grupo ${group.name}`}>
-                <span className="house-glyph" style={{ background: `color-mix(in srgb, ${colorVar(group.colorRole as never)} 22%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
+                <span className="house-glyph" style={{ "--tono": categoryColor(group) } as CSSProperties} aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
                 <span className="category-board-name"><b>{group.name}</b><small>{house ? "Aporte a la casa, fuera del reparto" : members.length === 0 ? "Sin categorías" : `${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
                 {groupSpent > 0 && <span className="category-board-spent"><b>{formatMoney(groupSpent, currency)}</b><small>este ciclo</small></span>}
               </button>
@@ -182,7 +188,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
                   return (
                     <Fragment key={category.id}>
                       {marker >= 0 && index === marker && <span className="category-drop-mark" aria-hidden="true" />}
-                      <button type="button" data-cat={category.id} className={`house-chip is-pick${drag?.id === category.id ? " is-lifted-source" : ""}`}
+                      <button type="button" data-cat={category.id} className={`category-fila${drag?.id === category.id ? " is-lifted-source" : ""}`} style={{ "--tono": categoryColor(category) } as CSSProperties}
                         onPointerDown={(event) => start(event, category.id)}
                         onClick={() => { if (!wasDrag()) setSheet({ kind: "category", id: category.id, groupId: group.id }); }}
                         onContextMenu={(event) => event.preventDefault()}
@@ -206,7 +212,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
           </header>
           <div className="category-board-chips">
             {orphans.map((category) => (
-              <button key={category.id} type="button" data-cat={category.id} className={`house-chip is-pick${drag?.id === category.id ? " is-lifted-source" : ""}`} style={{ "--partida": colorVar(category.colorRole as never) } as CSSProperties}
+              <button key={category.id} type="button" data-cat={category.id} className={`category-fila${drag?.id === category.id ? " is-lifted-source" : ""}`} style={{ "--tono": categoryColor(category) } as CSSProperties}
                 onPointerDown={(event) => start(event, category.id)}
                 onClick={() => { if (!wasDrag()) setSheet({ kind: "category", id: category.id, groupId: "" }); }}
                 data-name={category.name} aria-haspopup="dialog">{chipBody(category)}</button>
@@ -258,10 +264,10 @@ function SuggestedForm({ groups, onDone, onNotify }: { groups: SuggestedGroup[];
     <div className="panel-form house-detail category-suggested">
       {groups.map((group) => (
         <section key={group.id} aria-label={group.name}>
-          <h3>{group.emoji} {group.name}</h3>
+          <h3><Glifo emoji={group.emoji} antes />{group.name}</h3>
           <div className="category-board-chips">
             {group.categories.map((category) => (
-              <button key={category.id} type="button" className="house-chip is-pick" aria-pressed={chosen.includes(category.id)} onClick={() => toggle(category.id)}>{category.emoji} {category.name}</button>
+              <button key={category.id} type="button" className="house-chip is-pick" aria-pressed={chosen.includes(category.id)} onClick={() => toggle(category.id)}><Glifo emoji={category.emoji} antes />{category.name}</button>
             ))}
           </div>
         </section>
@@ -354,7 +360,7 @@ function CategoryForm({ usedMinor, onStep, doc, id, groupId, onDone, onNotify, c
             <span><strong>{formatMoney(usedMinor, currency)}</strong> este ciclo</span>
             <span className={note.over ? "is-over" : undefined}>{note.text}</span>
           </div>
-          {limitMinor > 0 && <i className={`category-chip-bar${note.over ? " is-over" : ""}`} aria-hidden="true"><em style={{ width: `${Math.min(100, (usedMinor / limitMinor) * 100)}%` }} /></i>}
+          {limitMinor > 0 && <Medidor spent={usedMinor} total={limitMinor} color={categoryColor(category)} />}
           <div className="category-now-actions">
             {usedMinor > 0 && <button type="button" className="button-secondary" onClick={() => onStep("expenses")}>Ver gastos</button>}
             <button type="button" className="button-secondary" onClick={() => onStep("limit")}>{limitMinor > 0 || category.budgetNext ? "Editar límite" : "Poner límite"}</button>
@@ -369,7 +375,7 @@ function CategoryForm({ usedMinor, onStep, doc, id, groupId, onDone, onNotify, c
       </label>
       <EmojiField value={emoji} onChange={setEmoji} label="Emoji de la categoría" />
       <div className="field"><span>Grupo</span>
-        <Select value={group} onChange={setGroup} ariaLabel="Grupo de la categoría" options={groups.map((candidate) => ({ value: candidate.id, label: `${candidate.emoji ? `${candidate.emoji} ` : ""}${candidate.name}` }))} />
+        <Select value={group} onChange={setGroup} ariaLabel="Grupo de la categoría" options={groups.map((candidate) => ({ value: candidate.id, label: candidate.name, emoji: candidate.emoji }))} />
       </div>
       <button className="button-primary" type="submit">Guardar</button>
       {/* Fase 7: con movimientos ya no se queda trabada: se fusiona con otra y

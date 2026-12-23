@@ -26,10 +26,11 @@ import { dateLong, dayMonthMaybeYear, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { cardDebtBreakdown, cardDebtTrend, cardHistory, installmentOutlook, type CardDebtBreakdown, type CardDebtPart } from "../data/selectors";
 import { removedQuotasLabel, type CardView } from "../state/views";
-import { colorVar } from "../visual-kit/categoryVisual";
+import { categoryColor } from "../visual-kit/categoryVisual";
 import { changeSentence, TrendArea } from "./HomeSummary";
 import { CardDebt } from "./CardSummary";
 import { DetailSheet } from "./TaskPrimitives";
+import { Glifo } from "./Glifo";
 
 const PART_TITLE: Record<CardDebtPart["key"], string> = {
   current: "Pago de este mes",
@@ -94,7 +95,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
     }
     return [...sums.entries()].filter(([, minor]) => minor > 0).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, minor]) => {
       const c = category.get(id);
-      return { id, name: c?.name ?? "Sin categoría", emoji: c?.emoji, color: c ? colorVar(c.colorRole) : "var(--color-data-other)", minor };
+      return { id, name: c?.name ?? "Sin categoría", emoji: c?.emoji, color: c ? categoryColor(c) : "var(--color-data-other)", minor };
     });
   }, [doc.categories, primary]);
   const categoryScale = Math.max(1, ...byCategory.map((row) => row.minor));
@@ -169,7 +170,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
             <ul className="statement-categories">
               {byCategory.map((row) => (
                 <li key={row.id}>
-                  <span className="statement-category-name">{row.emoji ? `${row.emoji} ` : ""}{row.name}</span>
+                  <span className="statement-category-name"><Glifo emoji={row.emoji} antes />{row.name}</span>
                   <span className="statement-category-bar"><span style={{ width: `${(row.minor / categoryScale) * 100}%`, background: row.color }} /></span>
                   <strong>{formatMoney(row.minor, primary!.currency)}</strong>
                 </li>

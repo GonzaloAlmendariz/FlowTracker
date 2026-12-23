@@ -161,10 +161,15 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     (gastado, proyección, límite y hoy), `BalanceRange.tsx` y la proyección de Análisis, con el mismo `useScrub.ts` y un
     renglón de lectura encima. La proyección sube en la fecha de cada fijo (`SpendProjection.path`); una categoría con una o
     dos compras no se proyecta. Los `--cat-*` los fija `color-categorias.test.ts`: no cambiarlos a ojo.
-  - **Botones y controles (2026-12-23)**: `src/styles/37-botones.css` (última hoja) fija letra, alturas y
+  - **Botones y controles (2026-12-23)**: `src/styles/37-botones.css` fija letra, alturas y
     respuesta al presionar; todo control nuevo se suma a su sección 2. «Pagos por confirmar» (`UpcomingDues`, en
     Plan › Fijos e Inicio › Por resolver) abre un pago a la vez, y el visto registra el monto que la fila muestra; un fijo
     que varía nunca se registra sin abrirlo. `ToqueIPhone` pone el interruptor de Safari sobre el nuestro para que vibre.
+  - **Elementos visuales (2026-12-23)**: cada categoría tiene un solo color en toda la app
+    (`categoryColor`, y `categoryShades` cuando dos comparten barra), y su dibujo de dos tonos sale del
+    emoji guardado (`Glifo`, `src/visual-kit/categoryGlyphs.ts`; un emoji que no es de fábrica se muestra tal
+    cual). Piezas únicas: `Medidor` (lo lleno es lo gastado), `EstadoTag`, `Vacio` y `CardFace`, con estilos en
+    `src/styles/37-elementos-visuales.css`. Ninguna lista ni gráfico por categoría va sin su ícono.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
     asks for confirmation, by recording the expense or «Omitir esta fecha» (`skippedDates`), and

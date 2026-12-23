@@ -1,0 +1,158 @@
+/* Elementos visuales (Gonzalo, 2026-12-23): dibujos de dos tonos, su ficha, la
+ * barra única, la etiqueta de estado, la pantalla sin datos, la cara de la
+ * tarjeta y las filas de Categorías. Va al final a propósito: unifica piezas que
+ * cada vista había medido por su cuenta. */
+
+/* ---- Color ---------------------------------------------------------------- */
+/* Familia, regalos y mascotas usan --cat-people (12-vistas.css); este es su
+   respaldo con el material «actual», que no define los --cat-*. */
+:root { --tono-familia: #ca4eba; --medidor-alto: var(--space-2); }
+:root[data-theme="dark"] { --tono-familia: #ffa7f9; }
+
+/* ---- Dibujo ---------------------------------------------------------------- */
+/* 1.2em: Phosphor deja aire alrededor y un emoji llena su caja. */
+.glifo { display: inline-block; flex: none; width: 1.2em; height: 1.2em; vertical-align: -.24em; overflow: visible; }
+.glifo.is-antes { margin-inline-end: .4em; color: var(--color-ink-muted); }
+.glifo-relleno { opacity: .24; }
+
+/* La ficha: el dibujo sobre un cuadro redondo con un velo de su color. Cada
+   vista nombra la suya y pone el color en una de estas variables. */
+:root:root:root:root :is(.ficha, .house-glyph:not(.is-outside), .task-row-glyph:not(:has(> .issuer-badge, > .member-initials)), .transaction-row .transaction-icon, .category-icon, .top-spending-glyph, .home-digest-glyph, .llego-icono:not(.is-vacio), .revisar-emoji, .compra-icono, .movement-aside-icon:not(:empty)) {
+  --ficha-tono: var(--tono, var(--partida, var(--llego-cat, var(--compra, var(--meta, var(--row-hue, var(--color-ink-muted)))))));
+  display: grid; place-items: center; box-sizing: border-box;
+  width: var(--ficha-lado, 40px); height: var(--ficha-lado, 40px);
+  border: 0; border-radius: calc(var(--ficha-lado, 40px) * .33);
+  background: color-mix(in srgb, var(--ficha-tono) 15%, var(--color-surface-paper));
+  color: color-mix(in srgb, var(--ficha-tono) 64%, var(--color-ink-primary));
+  box-shadow: none; font-size: calc(var(--ficha-lado, 40px) * .46); line-height: 1;
+}
+/* Un color claro («Otros», la piedra) dejaba el dibujo casi invisible: la tinta
+   tiene un tope de luminosidad, así que cualquier paleta se lee. */
+@supports (color: oklch(from white l c h)) {
+  :root:root:root:root :is(.ficha, .house-glyph:not(.is-outside), .task-row-glyph, .transaction-row .transaction-icon, .category-icon, .top-spending-glyph, .home-digest-glyph, .llego-icono:not(.is-vacio), .revisar-emoji, .compra-icono, .movement-aside-icon:not(:empty)) { color: oklch(from color-mix(in srgb, var(--ficha-tono, currentColor) 72%, var(--color-ink-primary)) min(l, .52) c h); }
+  :root:root:root:root[data-theme="dark"] :is(.ficha, .house-glyph:not(.is-outside), .task-row-glyph, .transaction-row .transaction-icon, .category-icon, .top-spending-glyph, .home-digest-glyph, .llego-icono:not(.is-vacio), .revisar-emoji, .compra-icono, .movement-aside-icon:not(:empty)) { color: oklch(from color-mix(in srgb, var(--ficha-tono, currentColor) 72%, var(--color-ink-primary)) max(l, .74) c h); }
+}
+/* El dibujo hereda el color de la ficha; el lucide de respaldo, también. */
+:root:root:root:root :is(.ficha, .house-glyph, .task-row-glyph, .transaction-icon, .category-icon, .compra-icono, .llego-icono) > :is(svg, span > svg) { stroke-width: 1.75; }
+:root:root:root:root :is(.ficha, .house-glyph, .task-row-glyph, .transaction-icon, .category-icon, .top-spending-glyph, .home-digest-glyph, .llego-icono, .revisar-emoji, .compra-icono, .movement-aside-icon) .glifo { display: block; width: 1.25em; height: 1.25em; margin: 0; stroke-width: 0; }
+.ficha { --ficha-lado: 32px; }
+.revisar-emoji { --ficha-lado: 36px; }
+.partida-detail-head .house-glyph { --ficha-lado: 48px; }
+
+/* Sin ficha: donde el emoji iba suelto, el dibujo va del color de su texto. */
+:is(.source-emoji, .planner-group-emoji, .select-emoji, .cmdk-emoji, .registro-opcion-emoji, .category-group-icon) .glifo { vertical-align: middle; }
+.category-group-icon { color: color-mix(in srgb, var(--category-accent, var(--color-ink-muted)) 72%, var(--color-ink-primary)); }
+.meter-row-name .glifo { color: color-mix(in srgb, var(--tono) 72%, var(--color-ink-primary)); margin-inline-end: .4em; }
+/* Nombre y dibujo en la misma línea; el detalle, debajo del nombre. */
+:root:root .plan-cat-name:has(> .glifo) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; }
+.plan-cat-name > .glifo ~ small { grid-column: 2; }
+/* Dentro de un tramo de color manda el contraste con ese tramo. */
+.plan-reparto-bar .glifo { color: var(--color-surface-paper); width: 14px; height: 14px; vertical-align: middle; }
+.plan-reparto-bar .glifo-relleno { opacity: .4; }
+.cycle-timeline-event em { display: inline-flex; gap: 2px; }
+
+/* ---- Barra ------------------------------------------------------------------- */
+.medidor {
+  position: relative; display: flex; width: 100%; height: var(--medidor-alto); border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--color-ink-primary) 9%, transparent);
+}
+.medidor > i { display: block; flex: none; min-width: 0; height: 100%; background: var(--medidor, var(--color-data-income)); transition: width 420ms cubic-bezier(.2, .8, .2, 1); }
+.medidor > i:first-child { border-start-start-radius: inherit; border-end-start-radius: inherit; }
+.medidor > i:last-of-type { border-start-end-radius: inherit; border-end-end-radius: inherit; }
+.medidor > .is-pending { background: color-mix(in srgb, var(--medidor, var(--color-data-income)) 38%, transparent); }
+.medidor > .is-excess { background: repeating-linear-gradient(135deg, var(--color-data-outflow) 0 3px, color-mix(in srgb, var(--color-data-outflow) 45%, var(--color-surface-paper)) 3px 6px); }
+/* La marca del límite sobresale: sin ella el rojo parecía otra categoría. */
+.medidor > b { position: absolute; inset-block: -3px; width: 2px; margin-inline-start: -1px; border-radius: 1px; background: var(--color-ink-primary); }
+/* La clase de cada vista sólo la ubica. */
+:root:root:root .medidor.medidor:is(.category-bar, .plan-group-bar, .goal-card-bar) { height: var(--medidor-alto); overflow: visible; background: color-mix(in srgb, var(--color-ink-primary) 9%, transparent); border-radius: var(--radius-round); }
+.meter-rows .meter-row-bar { grid-column: 1 / -1; }
+/* Las barras de avance que aún son de otra pieza miden y redondean igual. */
+:root:root:root :is(.budget-track, .house-bar:not(.is-thick), .source-bar, .concentration-bar, .statement-line-track, .statement-category-bar) { height: var(--medidor-alto); border-radius: var(--radius-round); }
+:root:root:root .budget-track > span { border-radius: inherit; }
+.category-pending-swatch { background: color-mix(in srgb, var(--color-ink-muted) 45%, transparent); }
+/* Dos tramos del mismo color no se funden en uno. */
+.personal-stack { gap: 2px; }
+
+/* ---- Etiqueta de estado -------------------------------------------------------- */
+.estado-tag {
+  display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 3px 8px 3px 6px; border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--estado) 14%, var(--color-surface-paper)); color: color-mix(in srgb, var(--estado) 42%, var(--color-ink-primary));
+  font: var(--weight-strong, 600) var(--text-foot)/1.25 var(--font-body); letter-spacing: 0; text-transform: none; white-space: nowrap;
+}
+.estado-tag svg { flex: none; width: 13px; height: 13px; stroke-width: 2.25; }
+.estado-tag.is-good { --estado: var(--color-status-success); }
+.estado-tag.is-warn { --estado: var(--color-status-warning); }
+.estado-tag.is-bad { --estado: var(--color-status-danger); }
+:root:root:root .goal-status { padding: 0; background: none; }
+:root:root:root .cards-row-figure small:has(.estado-tag) { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 6px; }
+:root:root:root .task-row-meta:has(.estado-tag) { align-items: center; }
+
+/* ---- Pantalla sin datos ---------------------------------------------------------- */
+:root:root:root .vacio.vacio {
+  display: grid; place-content: center; justify-items: center; gap: var(--space-2); min-height: 0; height: auto; padding: var(--space-6) var(--space-4);
+  border: 0; background: none; box-shadow: none; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.45 var(--font-body); text-align: center;
+}
+.vacio-dibujo { width: 120px; height: 72px; margin-bottom: var(--space-1); fill: none; stroke: color-mix(in srgb, var(--color-ink-primary) 34%, transparent); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 4 5; }
+.vacio > strong { color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-section)/1.3 var(--font-display); }
+.vacio > span { max-width: 38ch; text-wrap: balance; }
+.vacio > button { margin-top: var(--space-2); display: inline-flex; align-items: center; gap: var(--space-2); }
+
+/* ---- Tarjeta ---------------------------------------------------------------------- */
+/* La miniatura: la misma en todas las listas, con la proporción de una tarjeta. */
+:root:root:root .issuer-badge.issuer-badge.issuer-badge {
+  width: 46px; height: 30px; flex: none; border-radius: 7px; font: 700 var(--text-micro)/1 var(--font-display); letter-spacing: .01em;
+  background: linear-gradient(135deg, color-mix(in srgb, white 16%, var(--badge-bg)), color-mix(in srgb, black 8%, var(--badge-bg))); box-shadow: none;
+}
+:root:root:root .payment-row.has-badge { grid-template-columns: var(--kit-data-rail) 46px minmax(0, 1fr) auto; }
+:root:root:root .task-row:has(> .task-row-glyph > .issuer-badge) { grid-template-columns: 46px minmax(0, 1fr) auto; }
+:root:root:root:root .task-row-glyph:has(> .issuer-badge) { width: 46px; background: none; }
+.card-cara {
+  --cara-tinta: white;
+  position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; gap: var(--space-3); width: 100%; max-width: 420px; aspect-ratio: 1.72; margin-inline: auto;
+  padding: var(--space-5); border-radius: 20px; color: var(--cara-tinta);
+  background: linear-gradient(135deg, color-mix(in srgb, white 12%, var(--badge-bg)), color-mix(in srgb, black 16%, var(--badge-bg)));
+}
+/* La tinta sale de la luminosidad del color pintado, como en la miniatura. */
+@supports (color: oklch(from white l c h)) { .card-cara { --cara-tinta: oklch(from var(--badge-bg) calc(.2 + clamp(0, (.64 - l) * 1000, 1) * .79) 0 0); } }
+.card-cara .card-cara-trazo { position: absolute; z-index: -1; inset-inline-end: -12%; inset-block-end: -34%; width: 68%; height: auto; aspect-ratio: 1; opacity: .13; color: var(--cara-tinta); }
+.card-cara-alto { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 28px; font: var(--weight-strong, 600) var(--text-note)/1.3 var(--font-body); }
+:root:root:root .card-cara .card-menu-button { margin: -8px -10px -8px 0; background: none; border: 0; box-shadow: none; color: var(--cara-tinta); }
+.card-cara h3 { align-self: center; margin: 0; color: inherit; font: var(--weight-strong, 600) var(--text-title)/1.2 var(--font-display); overflow-wrap: anywhere; }
+.card-cara dl { display: flex; align-items: last baseline; gap: var(--space-4); margin: 0; }
+.card-cara-deuda { margin-inline-end: auto; }
+.card-cara dt { font: var(--weight-regular, 400) var(--text-foot)/1.3 var(--font-body); }
+.card-cara dd { margin: 0; font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.card-cara-deuda dd { font-size: var(--text-section); }
+.card-cara-pie { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--space-2); margin: 0; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.4 var(--font-body); }
+
+/* Fila de tarjeta: la miniatura en su columna y el estado con lugar propio. */
+:root:root:root .cards-row { grid-template-columns: 46px minmax(0, 1fr) auto; }
+@media (max-width: 640px) {
+  :root:root:root .cards-row { grid-template-columns: 46px minmax(0, 1fr); }
+  :root:root:root .cards-row-name b { white-space: normal; }
+  :root:root:root .cards-row-figure { grid-column: 2 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--space-2); }
+}
+/* ---- Categorías en filas -------------------------------------------------------------- */
+/* Cuántas por renglón y la marca al arrastrar van en 37-margenes.css. */
+.category-fila {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 4px var(--space-3); width: 100%; min-height: 44px; margin: 0; padding: 6px var(--space-2);
+  border: 0; border-radius: var(--radius-control); background: none; box-shadow: none; color: var(--color-ink-primary); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); text-align: start; cursor: pointer;
+  touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; transition: background-color 140ms ease, scale 140ms ease;
+}
+.category-fila > .ficha { grid-row: 1 / span 2; }
+.category-fila:not(:has(.medidor)) > .ficha { grid-row: 1; }
+.category-fila > .category-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.category-fila > .category-chip-limit { margin: 0; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.category-fila > .medidor { grid-column: 2 / -1; --medidor-alto: 6px; }
+.category-fila:active { background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); scale: .99; }
+.category-fila:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .category-fila:hover { background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); } }
+
+/* ---- Movimiento ------------------------------------------------------------------------ */
+/* Tres, y sólo cuando el dato cambia: la barra avanza desde donde estaba (la
+   transición de arriba), el visto del aviso se traza y «Completada» aparece. Con
+   el movimiento apagado, 01-base.css las deja en su estado final. */
+.toast.success:not(.is-leaving) .toast-mark svg path { stroke-dasharray: 26; animation: visto-trazo 360ms 120ms cubic-bezier(.3, .7, .2, 1) backwards; }
+@keyframes visto-trazo { from { stroke-dashoffset: 26; } to { stroke-dashoffset: 0; } }
+.estado-tag.is-nuevo { animation: estado-entra 280ms 260ms cubic-bezier(.2, .8, .2, 1) backwards; }
+@keyframes estado-entra { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
