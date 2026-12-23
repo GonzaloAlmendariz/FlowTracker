@@ -1,0 +1,33 @@
+/* Un límite en una sola barra: lo gastado, lo que se proyecta al cierre, el
+ * límite y la fecha de hoy. Lo que pasa del límite va rayado, así el exceso se
+ * reconoce también sin color (propuesta aprobada por Gonzalo, 2026-12-23). */
+import type { CSSProperties } from "react";
+
+const clamp = (value: number) => Math.max(0, Math.min(100, value));
+
+export function LimitBar({ usedMinor, limitMinor, projectedMinor = 0, elapsedShare }: { usedMinor: number; limitMinor: number; projectedMinor?: number; elapsedShare: number }) {
+  /* Un quinto de aire tras el límite, para que el exceso se vea; si lo gastado
+     va más lejos, la barra entera se ajusta a lo gastado. */
+  const whole = Math.max(limitMinor * 1.2, usedMinor, 1);
+  const at = (minor: number) => clamp((minor / whole) * 100);
+  const limit = at(limitMinor);
+  const style = (left: number, right: number): CSSProperties => ({ left: `${left}%`, width: `${Math.max(0, right - left)}%` });
+  return (
+    <span className="limit-meter" aria-hidden="true">
+      <i className="is-limit" style={style(0, limit)} />
+      {projectedMinor > usedMinor && <i className="is-projected" style={style(0, at(projectedMinor))} />}
+      <i className="is-used" style={style(0, at(Math.min(usedMinor, limitMinor)))} />
+      {usedMinor > limitMinor && <i className="is-excess" style={style(limit, at(usedMinor))} />}
+      <b style={{ left: `${at(limitMinor * elapsedShare)}%` }} />
+    </span>
+  );
+}
+
+export const LimitLegend = () => (
+  <p className="summary-legend limit-key">
+    <span><i className="is-used" aria-hidden="true" />Gastado</span>
+    <span><i className="is-projected" aria-hidden="true" />Proyección al cierre</span>
+    <span><i className="is-limit" aria-hidden="true" />Límite</span>
+    <span><i className="is-today" aria-hidden="true" />Fecha de hoy</span>
+  </p>
+);

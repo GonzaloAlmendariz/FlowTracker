@@ -412,6 +412,7 @@ describe("time-series & pace selectors", () => {
       month: "2026-05",
       openingMinor: 100_000,
       minimumMinor: 70_000,
+      maximumMinor: 150_000,
       closingMinor: 70_000,
       maxDrawdownMinor: 80_000,
       negativeDays: 0,

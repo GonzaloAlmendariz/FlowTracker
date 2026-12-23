@@ -124,12 +124,23 @@ const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undef
  * varía, la llegada unos días antes, y cada pago confirma una sola fecha).
  * Antes usaba `movementsMeetingRule` —monto exacto, ciclo exacto— y la luz de
  * S/ 90 contra S/ 100 salía pagada en Inicio y pendiente aquí. */
-const pendingOfRule = (doc: ProfileDocument, rule: RecurringRule, cycle: { startDate: string; endDate: string }): Minor => {
+const pendingDatesOfRule = (doc: ProfileDocument, rule: RecurringRule, cycle: { startDate: string; endDate: string }): { date: string; amountMinor: Minor }[] => {
   const dates = recurringOccurrenceDates(rule, cycle.endDate).filter((d) => isWithinRange(d, cycle));
-  if (!dates.length) return 0;
+  if (!dates.length) return [];
   const confirmadas = confirmedRecurrenceDates(doc, rule, dates);
   const falta = dueAmountOf(doc, rule);
-  return dates.filter((d) => !confirmadas.has(d)).reduce((sum, d) => sum + falta(d), 0);
+  return dates.filter((d) => !confirmadas.has(d)).map((date) => ({ date, amountMinor: falta(date) }));
+};
+
+export interface PendingFixed { date: string; label: string; categoryId: string; amountMinor: Minor }
+
+/** Los gastos fijos que faltan en el ciclo, cada uno en su fecha. Suman lo mismo
+ *  que `pendingMinor` de `categoryReading`. */
+export const pendingFixedExpenses = (doc: ProfileDocument, monthKey: string, currency = "PEN"): PendingFixed[] => {
+  const cycle = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
+  return (doc.recurringRules ?? []).filter(isLive).flatMap((rule) => rule.type !== "expense" || rule.amountMinor <= 0 || !rule.categoryId || ruleCurrency(doc, rule) !== currency ? []
+    : pendingDatesOfRule(doc, rule, cycle).filter((due) => due.amountMinor > 0).map((due) => ({ ...due, label: rule.label, categoryId: rule.categoryId! })))
+    .sort((a, b) => compareISO(a.date, b.date));
 };
 
 export const categoryReading = (
@@ -198,7 +209,7 @@ export const categoryReading = (
     const id = kind === "expense" ? rule.categoryId : rule.sourceId;
     if (!id || ruleCurrency(doc, rule) !== currency) continue;
     if (scope && ("cardId" in scope ? rule.cardId !== scope.cardId : rule.accountId !== scope.accountId || rule.paymentMethod === "credit")) continue;
-    const pending = pendingOfRule(doc, rule, cycle);
+    const pending = pendingDatesOfRule(doc, rule, cycle).reduce((sum, due) => sum + due.amountMinor, 0);
     if (pending > 0) row(id).pending += pending;
   }
 

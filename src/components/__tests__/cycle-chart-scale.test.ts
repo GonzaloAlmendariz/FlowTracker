@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cycleChartScale } from "../PersonalCycle";
+import { cycleChartScale } from "../CycleChart";
 
 describe("escala del gráfico del ciclo", () => {
   it("con todo el ciclo en negativo dibuja pocas rayas, no una por sol", () => {

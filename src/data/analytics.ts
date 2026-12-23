@@ -12,7 +12,7 @@
 import { addDays, addMonths, compareISO, daysBetween, financialMonthRange, monthKeyOf, todayISO } from "./dates";
 import type { ExpenseMovement, ProfileDocument } from "./model";
 import { splitMinor, type Minor } from "./money";
-import { categoryReading, pieces } from "./readings";
+import { categoryReading, pendingFixedExpenses, pieces } from "./readings";
 import { isLive, movementCurrency, normalizeForMatch, PAUSE_DAYS } from "./selectors";
 
 /** Cuántos ciclos cerrados hacen falta para leer una tendencia por ciclo. */
@@ -141,7 +141,12 @@ export interface SpendProjection {
   projectedMinor: Minor;
   lowMinor: Minor;
   highMinor: Minor;
+  /** El acumulado previsto por día, de hoy al cierre: sube de golpe el día de cada
+   *  gasto fijo y de forma pareja con lo variable. Vacío con el ciclo cerrado. */
+  path: ProjectionDay[];
 }
+
+export interface ProjectionDay { date: string; projectedMinor: Minor; lowMinor: Minor; highMinor: Minor; fixed: { label: string; amountMinor: Minor }[] }
 
 export interface AnalysisSummary {
   moment: "past" | "current" | "future";
@@ -156,6 +161,8 @@ export interface AnalysisSummary {
   recordedSince?: string;
   spentMinor: Minor;
   fixedMinor: Minor;
+  /** Lo comprado en el ciclo, sin restar devoluciones ni contar lo fijo. */
+  purchasesMinor: Minor;
   /** Ausente con muy pocos días y sin referencia: sería un número inventado. */
   projection?: SpendProjection;
   /** Lo que se gasta en promedio por ciclo, y con cuántos ciclos. */
@@ -262,7 +269,7 @@ const restEstimates = (base: Base, keep: (entry: SpendEntry) => boolean = () => 
 const projectionOf = (doc: ProfileDocument, base: Base, monthKey: string, currency: string, today: string): SpendProjection | undefined => {
   const spentMinor = sum(between(base.entries, base.range.startDate, base.until));
   const left = base.daysInCycle - base.daysElapsed;
-  if (left <= 0) return { spentMinor, fixedPendingMinor: 0, variableRestMinor: 0, projectedMinor: spentMinor, lowMinor: spentMinor, highMinor: spentMinor };
+  if (left <= 0) return { spentMinor, fixedPendingMinor: 0, variableRestMinor: 0, projectedMinor: spentMinor, lowMinor: spentMinor, highMinor: spentMinor, path: [] };
   const { values, daily } = restEstimates(base);
   if (!base.reference.length && daily.length < PROJECTION_DAYS) return undefined;
   const fixedPendingMinor = categoryReading(doc, monthKey, "expense", currency, today).pendingMinor;
@@ -273,11 +280,23 @@ const projectionOf = (doc: ProfileDocument, base: Base, monthKey: string, curren
   const [low, high] = values.length >= 3 ? [Math.min(...values), Math.max(...values)] : [rest - spreadOut, rest + spreadOut];
   const known = spentMinor + fixedPendingMinor;
   const variableRestMinor = Math.round(rest);
+  const [lowRest, highRest] = [Math.round(Math.max(0, low)), Math.round(Math.max(0, high))];
+  /* Lo atrasado entra el primer día que viene, como en «Tu ciclo». */
+  const pending = pendingFixedExpenses(doc, monthKey, currency);
+  let fixedSoFar = 0;
+  const path = Array.from({ length: left + 1 }, (_, day): ProjectionDay => {
+    const date = addDays(base.until, day);
+    const fixed = day === 0 ? [] : pending.filter((due) => due.date === date || (day === 1 && compareISO(due.date, date) < 0));
+    fixedSoFar += sum(fixed);
+    const at = (total: number) => spentMinor + fixedSoFar + Math.round((total * day) / left);
+    return { date, projectedMinor: at(variableRestMinor), lowMinor: at(lowRest), highMinor: at(highRest), fixed: fixed.map(({ label, amountMinor }) => ({ label, amountMinor })) };
+  });
   return {
     spentMinor, fixedPendingMinor, variableRestMinor,
     projectedMinor: known + variableRestMinor,
-    lowMinor: known + Math.round(Math.max(0, low)),
-    highMinor: known + Math.round(Math.max(0, high))
+    lowMinor: known + lowRest,
+    highMinor: known + highRest,
+    path
   };
 };
 
@@ -460,6 +479,7 @@ export const analysisSummary = (doc: ProfileDocument, monthKey: string, currency
     ...(base.streakStart ? { recordedSince: base.streakStart } : {}),
     spentMinor: sum(current),
     fixedMinor: sum(current.filter((entry) => entry.fixed)),
+    purchasesMinor: sum(current.filter((entry) => entry.purchase)),
     ...(projection ? { projection } : {}),
     ...(recent.length ? { average: { amountMinor: Math.round(mean(recent.map(totalOf))), cycles: recent.length } } : {}),
     ...(reference.includes(lastYearKey) ? { lastYear: { key: lastYearKey, amountMinor: totalOf(lastYearKey) } } : {}),
@@ -516,4 +536,23 @@ export const categoryInsight = (doc: ProfileDocument, categoryId: string, monthK
     weekdays,
     places: [...places.values()].sort((a, b) => b.totalMinor - a.totalMinor || a.label.localeCompare(b.label, "es"))
   };
+};
+
+/** Compras de una categoría a partir de las cuales su ritmo se proyecta: con una
+ *  o dos, repetirlas todos los días que faltan sería inventar un gasto. */
+const PACE_PURCHASES = 3;
+
+/** Lo esperado al cierre en cada categoría con gasto o con fijos pendientes. */
+export const categoryProjections = (doc: ProfileDocument, monthKey: string, currency = "PEN", today = todayISO()): Map<string, Minor> => {
+  const base = baseOf(doc, monthKey, currency, today);
+  const current = between(base.entries, base.range.startDate, base.until);
+  const pending = pendingFixedExpenses(doc, monthKey, currency);
+  const ids = new Set([...current, ...pending].map((entry) => entry.categoryId));
+  return new Map([...ids].map((id) => {
+    const own = current.filter((entry) => entry.categoryId === id);
+    const known = sum(own) + sum(pending.filter((due) => due.categoryId === id));
+    const { values, daily } = restEstimates(base, (entry) => entry.categoryId === id);
+    const paced = own.filter((entry) => entry.purchase).length >= PACE_PURCHASES && (base.reference.length > 0 || daily.length >= PROJECTION_DAYS);
+    return [id, known + (paced ? Math.max(0, Math.round(mean(values))) : 0)];
+  }));
 };
