@@ -40,7 +40,7 @@ export function BalanceRangeChart({ points, currency, currentMonth }: { points: 
     <div ref={ref} className="balance-range">
       <p className="chart-readout" aria-hidden="true">
         <span>{monthLabelShort(point.month).replace(/^./, (letter) => letter.toUpperCase())}: inicial {units(point.openingMinor)}, máximo {units(point.maximumMinor)}, {last(point)} {units(point.closingMinor)}</span>
-        <b>Mínimo {m(point.minimumMinor)}</b>
+        <b>Mínimo {units(point.minimumMinor)}</b>
       </p>
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="is-pickable" role="img" tabIndex={0} {...scrub.props}
         aria-label={points.map((candidate) => `${monthLabelLong(candidate.month)}: de ${m(candidate.minimumMinor)} a ${m(candidate.maximumMinor)}, ${last(candidate)} ${m(candidate.closingMinor)}`).join(". ")}>
