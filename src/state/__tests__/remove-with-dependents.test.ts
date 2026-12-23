@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter } from "../../data/repository";
 import { validateDocumentIntegrity } from "../../data/validate";
+import { todayISO } from "../../data/dates";
+import { mergeDocuments } from "../../sync/merge";
 
 const preparado = () => {
   const s = new FlowStore(new MemoryAdapter());
@@ -56,5 +58,22 @@ describe("no se retira lo que otro todavía usa", () => {
     const s = new FlowStore(new MemoryAdapter());
     s.upsertCategory({ id: "suelta", name: "Suelta" });
     expect(s.removeCategory("suelta")).toBe(true);
+  });
+});
+
+describe("una tarjeta sin deuda", () => {
+  it("se borra aunque tenga consumos y pagos, que se conservan, y no vuelve al sincronizar", () => {
+    const s = new FlowStore(new MemoryAdapter());
+    s.upsertAccount({ id: "sueldo", name: "Sueldo", currency: "PEN", openingBalanceMinor: 100_000 } as never);
+    s.upsertCard({ id: "visa", name: "Visa", currency: "PEN", closingDay: 15, dueDay: 3 });
+    expect(s.addMovement({ kind: "expense", amountMinor: 20_000, date: todayISO(), paymentMethod: "credit", cardId: "visa", categoryId: "food", behavior: "flexible" })).toBeTruthy();
+    expect(s.removeCard("visa")).toBe(false);
+    expect(s.addMovement({ kind: "transfer", amountMinor: 20_000, date: todayISO(), from: { kind: "account", id: "sueldo" }, to: { kind: "card", id: "visa" } })).toBeTruthy();
+    const antes = s.getSnapshot().document;
+    expect(s.removeCard("visa")).toBe(true);
+    const despues = s.getSnapshot().document;
+    expect(despues.movements).toEqual(antes.movements);
+    sigueValido(s);
+    expect(mergeDocuments(despues, antes).creditCards.find((card) => card.id === "visa")?.deletedAt).toBeDefined();
   });
 });

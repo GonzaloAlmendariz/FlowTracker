@@ -1335,6 +1335,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
   const [planError, setPlanError] = useState<string>();
   const [planAviso, setPlanAviso] = useState<string>();
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
+  const [removalError, setRemovalError] = useState<string>();
   /* Qué estado de cuenta cobra esa deuda, dicho antes de guardar. Es la misma
      regla que usa el cálculo (`statementCloseOf`), no una explicación aparte
      que pueda quedar desfasada. */
@@ -1388,7 +1389,13 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
   };
   const confirmCardRemoval = () => {
     const removed = store.removeCard(card.id);
-    if (removed) setConfirmingRemoval(false);
+    setConfirmingRemoval(false);
+    /* El aviso general sale en la página, detrás de esta hoja: en el teléfono no
+       se veía y el botón parecía no hacer nada. El motivo se dice aquí. */
+    if (!removed) {
+      setRemovalError(store.getSnapshot().notice?.message ?? "No se pudo borrar la tarjeta.");
+      store.clearNotice();
+    }
     window.requestAnimationFrame(() => document.getElementById(removed ? "new-card" : `delete-card-${card.id}`)?.focus());
   };
   return (
@@ -1534,7 +1541,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
       <CardLine card={card} />
       <CardTrend doc={doc} card={card} />
       <CardDebtSheet doc={doc} card={card} open={showStatement} onClose={() => setShowStatement(false)} onNoteStatement={() => setNotingStatement(true)} />
-      <DetailSheet open={menuOpen} title={card.name} onClose={() => { setMenuOpen(false); setConfirmingRemoval(false); }}>
+      <DetailSheet open={menuOpen} title={card.name} onClose={() => { setMenuOpen(false); setConfirmingRemoval(false); setRemovalError(undefined); }}>
         <nav className="action-list" aria-label={`Acciones de ${card.name}`}>
           {/* Los consumos y pagos no van aquí: están en «Estado de cuenta», que
               tiene su botón en la ficha. Cada grupo es una intención. */}
@@ -1566,7 +1573,8 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
               setMenuOpen(false); setCustomizing(true);
             }}><IconTheme aria-hidden="true" /><span><strong>Personalizar</strong><small>Color, deuda inicial y cuotas anteriores</small></span></button>
             {missingCurrency && <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setAddingCurrency(true); }}><IconAdd aria-hidden="true" /><span><strong>Habilitar {missingCurrency}</strong><small>Consumos en otra moneda, con su propia deuda</small></span></button>}
-            <button id={`delete-card-${card.id}`} type="button" className="drawer-row is-danger" onClick={() => setConfirmingRemoval(true)}><IconDelete aria-hidden="true" /><span><strong>Borrar tarjeta</strong><small>Solo con deuda cero. El historial se conserva</small></span></button>
+            <button id={`delete-card-${card.id}`} type="button" className="drawer-row is-danger" aria-describedby={removalError ? `delete-card-${card.id}-error` : undefined} onClick={() => { setRemovalError(undefined); setConfirmingRemoval(true); }}><IconDelete aria-hidden="true" /><span><strong>Borrar tarjeta</strong><small>Solo con deuda cero. El historial se conserva</small></span></button>
+            <FieldError id={`delete-card-${card.id}-error`}>{removalError}</FieldError>
           </section>
         </nav>
       {confirmingRemoval && (

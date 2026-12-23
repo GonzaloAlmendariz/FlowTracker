@@ -13,6 +13,8 @@
 /* ---- 1. Hojas de tarjeta ------------------------------------------------ */
 .detail-body form.hoja-tarjeta { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-5); }
 
+.hoja-grupo > .field-message { margin-top: var(--space-2); }
+
 /* El monto: grande, centrado y escribible en su sitio. */
 .hoja-monto { display: grid; justify-items: center; gap: var(--space-1); padding-block: var(--space-2); }
 .hoja-monto > label { font: var(--weight-medium, 500) var(--text-note)/1.3 var(--font-body); color: var(--color-ink-muted); }
