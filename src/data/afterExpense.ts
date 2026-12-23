@@ -1,5 +1,5 @@
 /* «Después de este gasto» (Gonzalo, 2026-12-22): antes de guardar una compra,
- * cuánto queda del límite de su categoría y cuánto de lo disponible.
+ * cuánto queda del límite de su grupo y cuánto de lo disponible.
  *
  * Con tarjeta se descuenta de la capacidad de pago del sueldo que la paga, y de
  * lo disponible sólo lo que ese sueldo no cubra. En cuotas, cada una sale del
@@ -34,7 +34,7 @@ export interface AfterExpenseContext {
   doc: ProfileDocument;
   view: PersonalCycleView | null;
   limits: readonly LimitUse[];
-  /** Los grupos con monto en el plan: valen si la categoría no tiene límite propio. */
+  /** Los grupos con monto en el plan: valen si el límite no vino en `limits`. */
   groups?: ReadonlyMap<string, { amountMinor: Minor; spentMinor: Minor; name: string; emoji?: string; colorRole?: string }>;
   today: string;
   /** El ciclo leído sobre otro libro: lo disponible se compara con el libro como
@@ -92,7 +92,7 @@ export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpen
   const out: AfterExpenseResult = {};
 
   if (!expense.forHousehold && inCurrentCycle(doc, expense.date, today)) {
-    const own = context.limits.find((use) => use.id === expense.categoryId);
+    const own = expense.categoryId ? context.limits.find((use) => use.id === expense.groupId) : undefined;
     const group = expense.categoryId && expense.groupId ? context.groups?.get(expense.groupId) : undefined;
     const use = own ?? (group && group.amountMinor > 0
       ? { name: group.name, emoji: group.emoji, colorRole: group.colorRole, limitMinor: group.amountMinor, usedMinor: Math.max(0, group.spentMinor) } : undefined);

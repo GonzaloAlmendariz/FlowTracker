@@ -343,7 +343,7 @@ const rowConclusion = (row: CategoryReading["rows"][number], reading: CategoryRe
       ? `${name}: ${amount} de ${formatMoney(row.budgetMinor, reading.currency)}. Saldo: ${formatMoney(left, reading.currency)}.`
       : `${name}: ${amount}, ${formatMoney(-left, reading.currency)} por encima del presupuesto.`;
   }
-  return reading.kind === "income" ? `${name}: entraron ${amount} en este ciclo.` : `${name}: ${amount} en este ciclo, sin presupuesto.`;
+  return reading.kind === "income" ? `${name}: entraron ${amount} en este ciclo.` : `${name}: ${amount} en este ciclo.`;
 };
 
 const paymentsConclusion = (payments: UpcomingPayment[], until: string): string => {

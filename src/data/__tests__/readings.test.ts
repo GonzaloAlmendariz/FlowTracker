@@ -63,19 +63,13 @@ describe("categoryReading — cuánto va por categoría y contra qué", () => {
     expect(reading.comparable).toBe(true);
   });
 
-  it("el ritmo: bien, se pasará al ritmo actual, o ya se pasó — con presupuesto", () => {
+  it("proyecta el cierre y no juzga a la categoría: el límite es de su grupo", () => {
     const doc = { ...base(), movements: [
-      // Comida: S/ 200 en 10 días de 30 → S/ 600 al cierre, presupuesto S/ 400.
-      expense({ amountMinor: sol(200), date: "2026-09-05", accountId: "a1", categoryId: "food" }),
-      // Salidas: S/ 120 con presupuesto S/ 100.
-      expense({ amountMinor: sol(120), date: "2026-09-06", accountId: "a1", categoryId: "fun" })
+      // Comida: S/ 200 en 10 días de 30, S/ 600 al cierre.
+      expense({ amountMinor: sol(200), date: "2026-09-05", accountId: "a1", categoryId: "food" })
     ] };
     const rows = categoryReading(doc, "2026-09", "expense", "PEN", "2026-09-10").rows;
-    expect(rows.find((r) => r.id === "food")).toMatchObject({ pace: "se-pasara", projectedMinor: sol(600) });
-    expect(rows.find((r) => r.id === "fun")).toMatchObject({ pace: "pasado" });
-    // Sin presupuesto no hay juicio.
-    expect(categoryReading({ ...doc, movements: [expense({ amountMinor: sol(5), date: "2026-09-05", accountId: "a1", categoryId: "housing" })] }, "2026-09", "expense", "PEN", "2026-09-10")
-      .rows.find((r) => r.id === "housing")?.pace).toBe("sin-presupuesto");
+    expect(rows.find((r) => r.id === "food")).toMatchObject({ pace: "sin-presupuesto", budgetMinor: null, projectedMinor: sol(600) });
   });
 
   it("lo fijo no se extrapola: el alquiler del día 2 no se proyecta a quince alquileres", () => {
@@ -93,11 +87,6 @@ describe("categoryReading — cuánto va por categoría y contra qué", () => {
     // Registrado el alquiler, deja de estar pendiente.
     const paid = { ...doc, movements: [expense({ amountMinor: sol(1_500), date: "2026-09-20", accountId: "a1", categoryId: "housing" })] };
     expect(categoryReading(paid, "2026-09", "expense", "PEN", "2026-09-21").rows.find((r) => r.id === "housing")?.pendingMinor).toBe(0);
-  });
-
-  it("una categoría con presupuesto aparece aunque no tenga gasto", () => {
-    const rows = categoryReading(base(), "2026-09", "expense", "PEN", "2026-09-10").rows;
-    expect(rows.find((r) => r.id === "fun")).toMatchObject({ amountMinor: 0, budgetMinor: sol(100), pace: "bien" });
   });
 
   it("la suma de las filas es el gasto del ciclo de `totals`: devoluciones, repartos y adelantos incluidos", () => {

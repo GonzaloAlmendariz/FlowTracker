@@ -5,7 +5,6 @@ import { categoryInsight, type ChangeRow } from "../data/analytics";
 import { monthName } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
-import { categoryLimitOn } from "../data/selectors";
 
 const DAY_NAMES = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
 const PLACES = 4;
@@ -19,10 +18,7 @@ export const countNote = (row: Pick<ChangeRow, "countNow" | "countBefore">) =>
 export function CategoryInsightBlocks({ doc, categoryId, monthKey, currency, today }: { doc: ProfileDocument; categoryId: string; monthKey: string; currency: string; today: string }) {
   const insight = useMemo(() => categoryInsight(doc, categoryId, monthKey, currency, today), [doc, categoryId, monthKey, currency, today]);
   const m = (minor: number) => formatMoney(minor, currency);
-  const category = doc.categories.find((candidate) => candidate.id === categoryId);
-  const limit = category ? categoryLimitOn(category, monthKey) : 0;
   const { change, projectedMinor, weekdays, places } = insight;
-  const over = projectedMinor != null && limit > 0 ? projectedMinor - limit : 0;
   const total = weekdays.reduce((sum, count) => sum + count, 0);
   const most = Math.max(...weekdays);
   const average = (minor: number, count: number) => (count > 0 ? m(Math.round(minor / count)) : m(0));
@@ -32,7 +28,7 @@ export function CategoryInsightBlocks({ doc, categoryId, monthKey, currency, tod
         <section className="limit-block">
           <h3>Análisis del ciclo</h3>
           <dl className="insight-facts">
-            {projectedMinor != null && <div><dt>Proyección al cierre{limit > 0 && <small className={over > 0 ? "is-over" : undefined}>{over > 0 ? `Exceso sobre el límite: ${m(over)}` : "Dentro del límite"}</small>}</dt><dd>{m(projectedMinor)}</dd></div>}
+            {projectedMinor != null && <div><dt>Proyección al cierre</dt><dd>{m(projectedMinor)}</dd></div>}
             {change && <div><dt>{change.basis === "cycle" ? `Cambio frente a ${monthName(change.previousKey!)}` : "Últimos 7 días frente a los 7 anteriores"}</dt><dd>{signed(change.row.deltaMinor, currency)}</dd></div>}
             {change && change.row.countNow > 0 && change.row.countBefore > 0 && <>
               <div><dt>Por cantidad de compras<small>{countNote(change.row)}</small></dt><dd>{signed(change.row.quantityMinor, currency)}</dd></div>

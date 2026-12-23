@@ -559,7 +559,7 @@ export interface Category extends Versioned {
   iconKey: IconKey;
   emoji?: string;
   /** Denominated in the PROFILE'S BASE CURRENCY: a budget has no currency of its own.
-   *  Se lee con `categoryLimitOn`, nunca suelto: puede haber uno que empieza después. */
+   *  Ya no se pone aquí: el límite es del grupo, y éste sólo suma en `groupLimitOn`. */
   budgetMinor?: Minor;
   /** Un límite que empieza en un ciclo futuro (AAAA-MM); hasta entonces vale `budgetMinor`. Cero lo quita. */
   budgetNext?: { fromCycle: string; amountMinor: Minor };
@@ -573,7 +573,12 @@ export interface CategoryGroup extends Versioned {
   name: string;
   colorRole: ColorRole;
   emoji?: string;
+  /** El límite del grupo, el mismo monto que se asigna en Plan. Se lee con `groupLimitOn`. */
   budgetMinor?: Minor;
+  /** Un límite que empieza en un ciclo futuro, como en `Category`. */
+  budgetNext?: { fromCycle: string; amountMinor: Minor };
+  /** Avisar cuando lo gastado llega al 80 % del límite. */
+  budgetAlert?: boolean;
   sortOrder?: number;
   archived?: boolean;
 }
