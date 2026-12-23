@@ -307,9 +307,9 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
       if (abono || !m.forHousehold) {
         const movementCur = ledgerCurrency(doc, m.from) ?? CUR;
         out.push({
-          id: m.id, description: m.note ?? "Abono a la casa", amount: toMajor(m.amountMinor, movementCur), currency: movementCur,
+          id: m.id, description: m.note ?? "Aporte a la casa", amount: toMajor(m.amountMinor, movementCur), currency: movementCur,
           type: "household", categoryId: "", date: m.date, note: m.note, accountId: m.from.id,
-          paymentLabel: accName.get(m.from.id), householdLabel: "Abono", householdEmoji: "🏦"
+          paymentLabel: accName.get(m.from.id), householdLabel: "Aporte", householdEmoji: "🏦"
         });
         continue;
       }
@@ -574,16 +574,16 @@ const buildCategorySplits = (form: MovementForm, amountMinor: Minor, currency: s
   const sinMonto = rows.filter((row) => !row.amount.trim());
   // Abierto y sin llenar (una fila con la categoría del gasto, ningún monto): no hay reparto.
   if (rows.length < 2 && sinMonto.length === rows.length) return undefined;
-  if (rows.length < 2) return { error: "Al reparto le falta la otra subcategoría: elígela, o quita el reparto." };
+  if (rows.length < 2) return { error: "El reparto necesita al menos dos subcategorías." };
   if (rows.some((row) => !row.categoryId)) return { error: "Elige la subcategoría de cada parte del reparto." };
-  if (sinMonto.length > 1) return { error: "Escribe cuánto va a cada subcategoría del reparto." };
+  if (sinMonto.length > 1) return { error: "Escribe el monto de cada subcategoría del reparto." };
   const splits: CategorySplit[] = [];
   const escrito = rows.reduce((sum, row) => sum + (row.amount.trim() ? parseMoneyToMinor(row.amount, currency) ?? 0 : 0), 0);
   let declared = 0;
   for (const row of rows) {
     const minor = row.amount.trim() ? parseMoneyToMinor(row.amount, currency) : amountMinor - escrito;
     if (minor == null || (minor <= 0 && row.amount.trim())) return { error: "Revisa los montos del reparto entre subcategorías." };
-    if (minor <= 0) return { error: "Las otras partes ya suman el total: a una subcategoría del reparto no le queda monto." };
+    if (minor <= 0) return { error: "Las demás partes ya suman el total. Una subcategoría del reparto queda en 0." };
     splits.push({ categoryId: row.categoryId, amountMinor: minor });
     declared += minor;
   }
@@ -591,7 +591,7 @@ const buildCategorySplits = (form: MovementForm, amountMinor: Minor, currency: s
     return { error: "Una subcategoría no puede aparecer dos veces en el reparto." };
   }
   if (declared !== amountMinor) {
-    return { error: "El reparto entre subcategorías tiene que sumar el total del gasto." };
+    return { error: "El reparto entre subcategorías debe sumar el total del gasto." };
   }
   return splits;
 };
@@ -610,7 +610,7 @@ const buildSplit = (form: MovementForm, amountMinor: Minor, currency: string): S
     declared += minor;
   }
   if (declared !== amountMinor) {
-    return { error: "Los montos del reparto tienen que sumar el total del gasto." };
+    return { error: "Los montos del reparto deben sumar el total del gasto." };
   }
   return { mode: "custom", shares };
 };
@@ -630,7 +630,7 @@ export const installmentPlanOf = (
   // purchase amount and nothing extra is owed.
   const raw = form.installmentInterest?.trim();
   const interestMinor = raw ? parseMoneyToMinor(raw, currency) : 0;
-  if (interestMinor == null || interestMinor < 0) return { error: "Ingresa un interés válido, o déjalo vacío si son cuotas sin intereses." };
+  if (interestMinor == null || interestMinor < 0) return { error: "Ingresa un interés válido. Vacío equivale a sin intereses." };
   return {
     count: form.installmentCount,
     // The plan starts billing in the statement that first charges this purchase.
@@ -720,11 +720,11 @@ export const cycleFigureNaming = (
   if (plannedMinor > 0) {
     const exceso = actualMinor - plannedMinor;
     if (fundMinor != null && fundMinor < exceso) {
-      return { title: "Presupuesto del ciclo mensual", note: `el ciclo se pasó en ${formatMoney(exceso)} y la reserva llega a ${formatMoney(Math.max(0, fundMinor))}` };
+      return { title: "Presupuesto del ciclo mensual", note: `exceso de ${formatMoney(exceso)}, con una reserva de ${formatMoney(Math.max(0, fundMinor))}` };
     }
-    return { title: "Presupuesto del ciclo mensual", note: `el ciclo se pasó en ${formatMoney(exceso)}, que sale de la reserva` };
+    return { title: "Presupuesto del ciclo mensual", note: `exceso de ${formatMoney(exceso)}, cubierto con la reserva` };
   }
-  if (actualMinor > 0) return { title: "Gasto del ciclo mensual", note: "todavía sin plan: se reparte lo que costó" };
+  if (actualMinor > 0) return { title: "Gasto del ciclo mensual", note: "sin presupuesto, se reparte el gasto registrado" };
   return { title: "Gasto del ciclo mensual" };
 };
 
@@ -798,7 +798,7 @@ export const restoDelReparto = (rows: readonly { categoryId: string; amount: str
   if (rows.length === 0) return "";
   const total = parseMoneyToMinor(amount, currency) ?? 0;
   const resto = total - rows.reduce((sum, row) => sum + (row.amount.trim() ? parseMoneyToMinor(row.amount, currency) ?? 0 : 0), 0);
-  if (resto === 0) return "Cuadra con el total";
+  if (resto === 0) return "Coincide con el total";
   if (resto < 0) return `Excedido en ${formatMoney(-resto, currency)}`;
   const vacias = rows.filter((row) => row.categoryId && !row.amount.trim());
   const nombre = vacias.length === 1 && rows.length > 1 ? nameOf(vacias[0]!.categoryId) : undefined;

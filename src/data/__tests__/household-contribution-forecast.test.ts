@@ -30,7 +30,7 @@ describe("el abono acordado a la casa en la proyección de tu caja", () => {
   it("aparece el día acordado, por lo que te falta poner en ese ciclo", () => {
     const events = householdContributionCashEvents(casa([gastoCasa], 30), "yo", members, "2026-09-24", 30, "PEN", "la casa");
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ date: "2026-09-30", kind: "houseContribution", label: "Abono a la casa" });
+    expect(events[0]).toMatchObject({ date: "2026-09-30", kind: "houseContribution", label: "Aporte a la casa" });
     expect(events[0].amountMinor).toBeGreaterThan(0);
   });
 

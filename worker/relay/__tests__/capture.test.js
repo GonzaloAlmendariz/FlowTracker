@@ -158,7 +158,7 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
 
       const r = await dejar(store, clave, { monto: "S/ 12.50", comercio: "Tambo", tarjeta: "BCP Visa" });
       expect(r.status).toBe(201);
-      expect((await r.json()).mensaje).toBe("Listo: S/ 12.50 en Tambo. Confírmalo en FlowTracker.");
+      expect((await r.json()).mensaje).toBe("S/ 12.50 en Tambo. Confírmalo en FlowTracker.");
 
       const items = await pendientes(store, sesion);
       expect(items).toHaveLength(1);
@@ -196,7 +196,7 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       const clave = await crearClave(store, sesion);
       const futura = await dejar(store, clave, { monto: "5", fecha: "2099-01-01" });
       expect(futura.status).toBe(400);
-      expect((await futura.json()).mensaje).toMatch(/futuro/);
+      expect((await futura.json()).mensaje).toMatch(/posterior a hoy/);
       const vieja = await dejar(store, clave, { monto: "5", fecha: "2001-01-01" });
       expect((await vieja.json()).mensaje).toMatch(/más de un año/);
     });
@@ -298,8 +298,8 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       const mandar = (ruta, monto) => handleSyncRequest(desdeElAtajo(`/capture/${clave}/${ruta}`, { method: "POST", body: JSON.stringify({ monto, medio: "Yape" }) }), env, store);
       const ingreso = await mandar("ingreso", 50);
       expect(ingreso.status).toBe(201);
-      expect((await ingreso.json()).mensaje).toBe("Listo: ingreso de S/ 50.00. Confírmalo en FlowTracker.");
-      expect((await (await mandar("traslado", 80)).json()).mensaje).toBe("Listo: S/ 80.00 entre tus cuentas. Confírmalo en FlowTracker.");
+      expect((await ingreso.json()).mensaje).toBe("ingreso de S/ 50.00. Confírmalo en FlowTracker.");
+      expect((await (await mandar("traslado", 80)).json()).mensaje).toBe("S/ 80.00 entre tus cuentas. Confírmalo en FlowTracker.");
       expect((await mandar("otra", 10)).status).toBe(404);
       const items = await pendientes(store, sesion);
       expect(items.map((i) => i.tipo).sort()).toEqual(["ingreso", "traslado"]);
@@ -401,7 +401,7 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       const total = () => handleSyncRequest(desdeElAtajo("/capture/total", { headers: conToken(clave) }), env, store);
 
       // Apagado: el aviso no dice nada del mes, y «¿Cuánto llevo?» dice que está apagado.
-      expect((await (await dejar(store, clave, { monto: "12.50" })).json()).mensaje).toBe("Listo: S/ 12.50. Confírmalo en FlowTracker.");
+      expect((await (await dejar(store, clave, { monto: "12.50" })).json()).mensaje).toBe("S/ 12.50. Confírmalo en FlowTracker.");
       expect((await (await total()).json()).mensaje).toMatch(/está apagado/);
       const estado = async () => (await (await handleSyncRequest(pedir("/accounts/capture-key", { headers: conToken(sesion) }), env, store)).json()).total;
       expect(await estado()).toBe(false);
@@ -419,7 +419,7 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       expect((await encender(true, resumen)).status).toBe(204);
       expect(await estado()).toBe(true);
       expect((await (await total()).json()).mensaje).toBe("Este mes llevas S/ 1,000.00 confirmados.");
-      expect((await (await dejar(store, clave, { monto: "7", categoria: "Taxi" })).json()).mensaje).toBe("Listo: S/ 7 en Taxi. Confírmalo en FlowTracker. Este mes llevas S/ 1,000.00 confirmados.");
+      expect((await (await dejar(store, clave, { monto: "7", categoria: "Taxi" })).json()).mensaje).toBe("S/ 7 en Taxi. Confírmalo en FlowTracker. Este mes llevas S/ 1,000.00 confirmados.");
 
       // Con el total encendido, lo que sube la app sí se guarda.
       await subir({ ...resumen, gastado: { PEN: 200_000 } });
@@ -440,7 +440,7 @@ for (const [nombre, nuevoStore] of [["memoria", () => new MemoryRelayStore()], [
       const r = await handleSyncRequest(desdeElAtajo("/capture/total", { headers: conToken(clave) }), env, store);
       expect((await r.json()).mensaje).toMatch(/Abre FlowTracker una vez/);
       // El gasto entra igual, sin total en el aviso.
-      expect((await (await dejar(store, clave, { monto: "3" })).json()).mensaje).toBe("Listo: S/ 3. Confírmalo en FlowTracker.");
+      expect((await (await dejar(store, clave, { monto: "3" })).json()).mensaje).toBe("S/ 3. Confírmalo en FlowTracker.");
 
       const vieja = "fta_" + "A".repeat(43);
       const sinClave = await handleSyncRequest(desdeElAtajo(`/capture/${vieja}/total`), env, store);

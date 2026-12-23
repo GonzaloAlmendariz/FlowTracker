@@ -844,7 +844,7 @@ export default function App() {
   const bulkRecategorize = useCallback((ids: string[], categoryId: string) => {
     const result = store.recategorizeMovements(ids, categoryId);
     setToast(result
-      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento cambió" : "movimientos cambiaron"} de subcategoría${result.skipped ? `; ${result.skipped} no se ${result.skipped === 1 ? "tocó" : "tocaron"} (repartidos, de la casa o ingresos)` : ""}.`, action: deshacerAccion() }
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento cambió" : "movimientos cambiaron"} de subcategoría${result.skipped ? `. ${result.skipped} no se ${result.skipped === 1 ? "modificó" : "modificaron"}: repartidos, de la casa o ingresos` : ""}.`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudo cambiar la subcategoría.", tone: "error" });
     return Boolean(result);
   }, [deshacerAccion]);
@@ -860,15 +860,15 @@ export default function App() {
   const bulkMerge = useCallback((ids: string[], note: string) => {
     const result = store.mergeMovements(ids, note);
     setToast(result
-      ? { message: `Se juntaron ${result.merged} gastos en uno.`, action: deshacerAccion() }
-      : { message: store.getSnapshot().notice?.message ?? "No se pudieron juntar.", tone: "error" });
+      ? { message: `${result.merged} gastos fusionados en uno.`, action: deshacerAccion() }
+      : { message: store.getSnapshot().notice?.message ?? "No se pudieron fusionar.", tone: "error" });
     return Boolean(result);
   }, [deshacerAccion]);
 
   const bulkDelete = useCallback((ids: string[]) => {
     const result = store.removeMovements(ids);
     setToast(result
-      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `; ${result.skipped} de la casa o con reembolsos se retiran uno por uno` : ""}.`, action: deshacerAccion() }
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `. ${result.skipped} de la casa o con reembolsos se retiran uno por uno` : ""}.`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudieron retirar.", tone: "error" });
     return Boolean(result);
   }, [deshacerAccion]);
@@ -876,7 +876,7 @@ export default function App() {
   const deleteMovement = useCallback((id: string) => {
     const removed = store.removeMovement(id);
     setToast(removed
-      ? { message: "Movimiento eliminado. El balance y los reportes fueron recalculados.", action: deshacerAccion() }
+      ? { message: "Movimiento eliminado.", action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudo retirar el movimiento.", tone: "error" });
     return removed;
   }, [deshacerAccion]);
@@ -1004,7 +1004,7 @@ export default function App() {
   });
   const canRepeat = (tx: DisplayTx) => (tx.type === "income" || tx.type === "expense") && !tx.refund && !tx.householdLabel;
   const repeatLast = lastExpense ? {
-    label: `${lastExpense.description} · ${formatMoney(Math.round(lastExpense.amount * 100), lastExpense.currency)}`,
+    label: `${lastExpense.description}, ${formatMoney(Math.round(lastExpense.amount * 100), lastExpense.currency)}`,
     draft: draftOf(lastExpense)
   } : undefined;
   const quickContext = useMemo(() => ({
@@ -1244,7 +1244,7 @@ export default function App() {
   const houseCycleClosed = selectedPeriod.endDate < todayISO();
   const drawerStats = isSharedProfile ? [
     { value: formatMoney(liquidBalancesByCurrency(doc, todayISO())[drawerBase] ?? 0, drawerBase), label: "En la cuenta común" },
-    { value: houseFunding && !houseCycleClosed && houseFunding.missingMinor > 0 ? formatMoney(houseFunding.missingMinor, drawerBase) : "Nada", label: "Falta aportar" }
+    { value: houseFunding && !houseCycleClosed && houseFunding.missingMinor > 0 ? formatMoney(houseFunding.missingMinor, drawerBase) : "Nada", label: "Aporte pendiente" }
   ] : [
     { value: formatMoney(drawerCash, drawerBase), label: "En cuentas" },
     { value: formatMoney(drawerDebt, drawerBase), label: "Debes" }
@@ -1329,9 +1329,9 @@ export default function App() {
             action={{ label: "Cerrar", onAction: () => store.clearNotice() }}
           >{snapshot.notice.message}</StatusBanner>
         )}
-        {activeProfile?.detachedAt != null && <StatusBanner tone="info" action={{ label: "Ver opciones", onAction: () => navigate("settings", "perfiles") }}>Ya no formas parte de {activeProfileName}. Puedes mirar lo anotado hasta que saliste, pero no cambiarlo.</StatusBanner>}
+        {activeProfile?.detachedAt != null && <StatusBanner tone="info" action={{ label: "Ver opciones", onAction: () => navigate("settings", "perfiles") }}>Ya no formas parte de {activeProfileName}. Lo registrado hasta tu salida queda en modo de solo lectura.</StatusBanner>}
         {queryState === "offline" && <StatusBanner tone="info" icon={IconOffline}>Sin conexión. Estás viendo los datos guardados en este navegador.</StatusBanner>}
-        {queryState === "error" && <StatusBanner tone="error" action={{ label: "Reintentar", onAction: recoverFromFixtureError }}>No pudimos actualizar una fuente. Tus datos guardados siguen disponibles.</StatusBanner>}
+        {queryState === "error" && <StatusBanner tone="error" action={{ label: "Reintentar", onAction: recoverFromFixtureError }}>No se pudo actualizar una parte de los datos. Lo guardado sigue disponible.</StatusBanner>}
         <PageIntro {...routeTitle} back={route === "settings" && esTelefono && subTab !== "menu" ? { label: "Ajustes", onBack: () => navigate("settings", "menu") } : undefined} monthScoped={isMonthScoped(route, subTab) && !primerDia} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={doc.preferences.startDayOfMonth ?? 1} />
         {/* En la casa, #plan abre con la pestaña por defecto de la ruta
              («presupuesto»), que la casa no ofrece: el contenido era el del
@@ -1396,7 +1396,7 @@ export default function App() {
             {/* Análisis (2026-12-12): las lecturas de cada pantalla, juntas y una
                 pregunta por pestaña. */}
             {route === "analisis" && (
-              <div className="analysis-stack" id="analysis-panel" role="tabpanel" aria-label={`Análisis · ${tabsForRoute("analisis").find((tab) => tab.id === subTab)?.label ?? ""}`}>
+              <div className="analysis-stack" id="analysis-panel" role="tabpanel" aria-label={`Análisis, ${tabsForRoute("analisis").find((tab) => tab.id === subTab)?.label ?? ""}`}>
                 {subTab === "resumen" && <AnalysisSummaryView ctx={readingCtx} onEdit={editMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
                 {subTab === "gastos" && <MovementReadings ctx={readingCtx} scope="gastos" onEdit={editMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
                 {subTab === "ingresos" && <MovementReadings ctx={readingCtx} scope="ingresos" />}
@@ -1474,7 +1474,7 @@ export default function App() {
           setDialogOpen(false);
           setEditing(null);
           const origin = input.fromAccountId ? contributionAccounts?.[input.fromProfileId]?.find((option) => option.id === input.fromAccountId)?.name : undefined;
-          setToast({ message: `Tu aporte quedó registrado en la cuenta común${origin ? `; salió de ${origin}` : ""}.` });
+          setToast({ message: `Aporte registrado en la cuenta común${origin ? ` desde ${origin}` : ""}.` });
           return null;
         } : undefined} />
       <HouseAdvanceSheet movementId={houseAdvanceId} currency={activeProfileCurrency} onClose={() => setHouseAdvanceId(null)}

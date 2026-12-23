@@ -30,9 +30,9 @@ export function backupNudge({ now, movements, lastBackupAt, lastSyncedAt, dismis
   if (lastSyncedAt && now - lastSyncedAt < SYNC_FRESH_DAYS * DAY) return null;
   if (lastBackupAt && now - lastBackupAt < BACKUP_STALE_DAYS * DAY) return null;
   if (dismissedAt && now - dismissedAt < NUDGE_SNOOZE_DAYS * DAY) return null;
-  if (!lastBackupAt) return "Tus datos sólo están en este aparato y todavía no guardas un respaldo.";
+  if (!lastBackupAt) return "Tus datos solo están en este aparato y todavía no guardas un respaldo.";
   const days = Math.floor((now - lastBackupAt) / DAY);
-  return `Tu último respaldo es de hace ${days} días y tus datos sólo están en este aparato.`;
+  return `Tu último respaldo es de hace ${days} días y tus datos solo están en este aparato.`;
 }
 
 const read = (key: string) => {

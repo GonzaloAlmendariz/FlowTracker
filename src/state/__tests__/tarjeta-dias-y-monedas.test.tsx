@@ -91,8 +91,8 @@ describe("pagar dólares con soles", () => {
   it("la hoja pregunta cuánto salió sólo si la cuenta está en otra moneda", () => {
     const libro = (cuentas: ReturnType<typeof account>[]) => emptyDoc({ accounts: cuentas, creditCards: [card("visa", { currency: "USD", currencies: ["USD"] })], movements: [expense({ amountMinor: 10_000, date: "2026-07-01", paymentMethod: "credit", cardId: "visa", cardCurrency: "USD" })] });
     const hoja = (d: ReturnType<typeof libro>) => renderToStaticMarkup(<CardPayForm doc={d} card={cardViews(d)[0]!} initialCurrency="USD" onCurrency={() => {}} onPaid={() => {}} />);
-    expect(hoja(libro([account("soles", "PEN", 100_000)]))).toContain("Salió de tu cuenta");
-    expect(hoja(libro([account("soles", "PEN", 100_000), account("dolares", "USD", 100_000)]))).not.toContain("Salió de tu cuenta");
+    expect(hoja(libro([account("soles", "PEN", 100_000)]))).toContain("Monto cargado en tu cuenta");
+    expect(hoja(libro([account("soles", "PEN", 100_000), account("dolares", "USD", 100_000)]))).not.toContain("Monto cargado en tu cuenta");
   });
 });
 
@@ -117,5 +117,5 @@ it("el tipo de cambio se lee en soles por dólar en los dos sentidos", () => {
   expect(lee("PEN", "USD", 12_000, 45_720)).toContain(">3.810<");
   expect(lee("USD", "PEN", 45_720, 12_000)).toContain(">3.810<");
   expect(lee("PEN", "USD", 12_000, 0)).toContain(">—<");
-  expect(lee("USD", "PEN", 45_720, 12_000)).toContain("El tuyo en Ajustes es 3.700");
+  expect(lee("USD", "PEN", 45_720, 12_000)).toContain("Registrado en Ajustes: 3.700");
 });

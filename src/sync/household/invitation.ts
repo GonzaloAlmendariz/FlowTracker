@@ -96,7 +96,7 @@ export async function grantHouseholdAccess(input: {
   try {
     recipientAgreementPublicJwk = JSON.parse(input.request.offer.device.encryptionPublicKey) as JsonWebKey;
   } catch {
-    throw new Error("La invitación no trae una clave de cifrado legible.");
+    throw new Error("La invitación no es válida. Pide otra.");
   }
 
   const sealedKey = await sealWorkspaceKeyForDevice(

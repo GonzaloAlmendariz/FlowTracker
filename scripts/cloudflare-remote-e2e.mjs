@@ -250,8 +250,8 @@ try {
 
   await desktop.page.evaluate(() => { window.location.hash = "#settings/datos-respaldo"; });
   await abrirConexionPorCodigo(desktop.page);
-  await desktop.page.getByRole("button", { name: "Preparar mi teléfono" }).click();
-  const pairing = desktop.page.getByLabel("Enlace privado de emparejamiento");
+  await desktop.page.getByRole("button", { name: "Conectar teléfono" }).click();
+  const pairing = desktop.page.getByLabel("Enlace privado de conexión");
   await pairing.waitFor({ state: "attached" });
   const pairingUrl = await pairing.inputValue();
   if (!pairingUrl.startsWith(`${origin}/#captura/pair/`)) throw new Error("El enlace remoto no usa el origen público.");
@@ -277,7 +277,7 @@ try {
   phonePage.on("pageerror", (error) => phoneErrors.push(error.stack ?? error.message));
   await phonePage.goto(pairingUrl, { waitUntil: "networkidle" });
   try {
-    await phonePage.getByRole("heading", { name: "Registra y continúa" }).waitFor();
+    await phonePage.getByRole("heading", { name: "Nuevo movimiento" }).waitFor();
   } catch (error) {
     const syncDiagnostic = await phonePage.evaluate(async () => {
       const database = await new Promise((resolve, reject) => {
@@ -391,11 +391,11 @@ try {
   await abrirConexionPorCodigo(desktop.page);
   await desktop.page.getByRole("button", { name: "Desconectar teléfono" }).click();
   await desktop.page.getByRole("button", { name: "Desconectar", exact: true }).click();
-  await desktop.page.getByRole("button", { name: "Preparar mi teléfono" }).waitFor();
+  await desktop.page.getByRole("button", { name: "Conectar teléfono" }).waitFor();
   cleanup = undefined;
 
   await phonePage.getByRole("button", { name: "Sincronizar cambios ahora" }).click();
-  await phonePage.getByText("El workspace remoto no existe.").waitFor();
+  await phonePage.getByText("El espacio no existe en el servidor.").waitFor();
   const phoneRetainedExpense = await phonePage.getByText(fictitiousExpense, { exact: true }).count();
   if (!phoneRetainedExpense) throw new Error("El teléfono perdió el gasto ficticio después de la revocación.");
 

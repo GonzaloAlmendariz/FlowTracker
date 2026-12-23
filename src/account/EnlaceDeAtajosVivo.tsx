@@ -25,7 +25,7 @@ export function EnlaceDeAtajosVivo({ onRevisar, inicial = false }: { onRevisar: 
         <span className="enlace-aviso-icono"><IconWarning aria-hidden="true" /></span>
         <span><strong>Tus atajos siguen activos</strong> {queCambio(porRevisar.motivo)}, pero su enlace funciona aparte.</span>
         <span className="device-notice-actions">
-          <button type="button" className="button-secondary" onClick={enlaceRevisado}>Dejarlo así</button>
+          <button type="button" className="button-secondary" onClick={enlaceRevisado}>Mantener</button>
           <button type="button" className="button-primary" onClick={onRevisar}>Revisar</button>
         </span>
       </div>

@@ -80,7 +80,7 @@ export const availableLines = (view: PersonalCycleView): AvailableLine[] => {
   const cards = outgoing.filter((row) => row.kind === "card");
   const byDate = [
     ...(cards.length > CARD_ROWS ? [line("card", "card", "Compras con tarjeta por pagar", cards)] : cards.map((row) => line(row.id, "card", row.label.replace(/ \(vencido\)$/, ""), [row]))),
-    line("house", "house", "Abono a la casa", outgoing.filter((row) => row.kind === "house")),
+    line("house", "house", "Aporte a la casa", outgoing.filter((row) => row.kind === "house")),
     line("fixed", "fixed", "Gastos fijos por pagar", outgoing.filter((row) => row.kind === "fixed"))
   ].filter((row) => row.amountMinor > 0).sort((a, b) => a.first.localeCompare(b.first)).map(({ first: _first, ...row }) => row);
   const out = byDate.reduce((sum, row) => sum + row.amountMinor, 0);
@@ -178,7 +178,7 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, childr
         </DetailSheet>
       )}
       {house && (
-        <DetailSheet open={takingOut != null} title="Sacar de la cuenta común" onClose={() => setTakingOut(null)}>
+        <DetailSheet open={takingOut != null} title="Retiro de la cuenta común" onClose={() => setTakingOut(null)}>
           {takingOut && <TakeOutForm row={takingOut} house={house} cardId={view.path.find((row) => row.kind === "card" && row.parts?.some((part) => part.house))?.cardId} currency={view.currency} onDone={() => setTakingOut(null)} />}
         </DetailSheet>
       )}
@@ -220,21 +220,21 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut 
             <b className="money-path-amount">{row.sign > 0 ? "+" : "−"}{m(row.amountMinor)}</b>
             {row.kind === "back" && row.awaitsDeposit && (
               <span className="money-path-note">
-                <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Entra a la cuenta común con el abono de ese día y se puede retirar desde entonces.</span>
+                <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Entra a la cuenta común con el aporte de ese día y se puede retirar desde esa fecha.</span>
               </span>
             )}
             {row.kind === "back" && !row.awaitsDeposit && (
               <span className="money-path-note">
                 <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Ya está en la cuenta común. Al pasarla a tu cuenta, tu saldo proyectado no cambia.</span>
-                {house && <button type="button" className="button-secondary" onClick={() => onTakeOut(row)} aria-haspopup="dialog">Sacar {m(row.amountMinor)} de la cuenta común</button>}
+                {house && <button type="button" className="button-secondary" onClick={() => onTakeOut(row)} aria-haspopup="dialog">Retirar {m(row.amountMinor)} de la cuenta común</button>}
               </span>
             )}
             {row.parts?.map((part) => (
               <span key={part.planId} className="money-path-note">
                 <span>{part.house
-                  ? <>Incluye la cuota de <b>{part.label}</b>, {m(part.amountMinor)}. Es de la casa: tu parte sale de aquí y la otra te la devuelve la casa.</>
+                  ? <>Incluye la cuota de <b>{part.label}</b>, {m(part.amountMinor)}. Es de la casa, que te devuelve la parte de los demás.</>
                   : <>Incluye la cuota de <b>{part.label}</b>, {m(part.amountMinor)}.</>}</span>
-                {!part.house && house && <button type="button" className="button-secondary" onClick={() => onDeclare(part)} aria-haspopup="dialog">¿{part.label} es de la casa?</button>}
+                {!part.house && house && <button type="button" className="button-secondary" onClick={() => onDeclare(part)} aria-haspopup="dialog">Pasar {part.label} a la casa</button>}
               </span>
             ))}
           </li>
@@ -269,16 +269,16 @@ function TakeOutForm({ row, house, cardId, currency, onDone }: { row: PathRow; h
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, currency);
     if (!minor || minor <= 0) { setError("Escribe un monto mayor que cero."); return; }
-    if (!accountId) { setError("Elige a qué cuenta entra."); return; }
+    if (!accountId) { setError("Elige la cuenta de destino."); return; }
     const what = row.label.replace(/^.* te devuelve /, "");
     if (house.takeOut(minor, accountId, `${house.name} te devuelve: ${what}`)) {
       publishAviso({ message: `Transferencia de ${formatMoney(minor, currency)} de la cuenta común a ${accountName}.` });
       onDone();
-    } else setError("No se pudo anotar. Revisa que la casa tenga su cuenta común.");
+    } else setError("No se pudo registrar. La casa necesita una cuenta común.");
   };
   return (
     <form className="house-detail take-out-form" onSubmit={submit}>
-      <p className="detail-note">Es la parte que pusieron en la cuenta común para tu tarjeta. Pasa de la cuenta común a la tuya, en los dos perfiles a la vez. No es un ingreso ni un gasto de {house.name}.</p>
+      <p className="detail-note">Corresponde a la parte de los demás en tu tarjeta. Se registra en los dos perfiles y no es un ingreso ni un gasto de {house.name}.</p>
       <label className={`field ${error ? "is-error" : ""}`}>
         <span>Monto</span>
         <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
@@ -287,13 +287,13 @@ function TakeOutForm({ row, house, cardId, currency, onDone }: { row: PathRow; h
       </label>
       {house.accounts.length > 1 && (
         <div className="field">
-          <span>Entra a</span>
-          <Select value={accountId} onChange={setAccountId} ariaLabel="Cuenta a la que entra" options={house.accounts.map((account) => ({ value: account.id, label: account.name }))} />
+          <span>Cuenta de destino</span>
+          <Select value={accountId} onChange={setAccountId} ariaLabel="Cuenta de destino" options={house.accounts.map((account) => ({ value: account.id, label: account.name }))} />
         </div>
       )}
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="detail-actions">
-        <button type="submit" className="button-primary">Sacar {formatMoney(parseMoneyToMinor(amount, currency) ?? 0, currency)} a {accountName}</button>
+        <button type="submit" className="button-primary">Retirar {formatMoney(parseMoneyToMinor(amount, currency) ?? 0, currency)} a {accountName}</button>
       </div>
     </form>
   );
@@ -432,8 +432,8 @@ function CuotaCompare({ amountMinor, context, currency }: { amountMinor: number;
           ? "Sin intereses, el total es el mismo con cualquier número de cuotas."
           : card.teaPercent != null
             ? `Con la TEA de ${card.name} (${card.teaPercent} %), sin seguros ni comisiones.`
-            : `${card.name} no tiene TEA anotada: anótala en Tarjetas para ver el costo con intereses.`}
-        {showFree ? ` «Del saldo» es la parte que toma la cuota de los ${m(context.freeMonthlyMinor as number)} de saldo en el ciclo de tu sueldo.` : ""}
+            : `${card.name} no tiene TEA registrada. Regístrala en Tarjetas para calcular los intereses.`}
+        {showFree ? ` "Del saldo" es la proporción de la cuota sobre los ${m(context.freeMonthlyMinor as number)} de saldo del ciclo.` : ""}
       </small>
     </div>
   );

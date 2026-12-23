@@ -116,7 +116,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
         </section>
       )}
 
-      <p className="month-report-foot">Informe informativo de FlowTracker. No es asesoría financiera.</p>
+      <p className="month-report-foot">Generado por FlowTracker con tus registros. No es asesoría financiera.</p>
     </article>
   );
 }

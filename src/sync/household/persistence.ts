@@ -39,7 +39,7 @@ export async function updateHouseholdReplica(
 ): Promise<HouseholdReplicaRecord> {
   return db.transaction("rw", db.replicas, async () => {
     const current = await db.replicas.get(workspaceId);
-    if (!current) throw new Error("La réplica de la casa no está inicializada.");
+    if (!current) throw new Error("La copia de la casa no está lista en este aparato.");
     const next = update(current);
     await db.replicas.put(next);
     return next;

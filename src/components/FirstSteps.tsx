@@ -48,9 +48,9 @@ export function FirstSteps({ doc, stage, today }: { doc: ProfileDocument; stage:
     <section className="house-card cash-now first-steps is-spent" aria-label="Gastado hoy">
       <span className="house-eyebrow">Gastado hoy</span>
       <div className="personal-available-figure"><strong><RollingMoney text={formatMoney(spentToday(doc, currency, today), currency)} /></strong></div>
-      <span className="cash-now-note">Sin saldo anotado</span>
+      <span className="cash-now-note">Sin saldo registrado</span>
       <div className="first-steps-actions">
-        <button type="button" className="button-secondary" onClick={() => setAnswering(true)}>Anotar saldo</button>
+        <button type="button" className="button-secondary" onClick={() => setAnswering(true)}>Registrar saldo</button>
       </div>
     </section>
   );
@@ -80,7 +80,7 @@ export function FirstBalancesForm({ doc, onLater, onSaved }: { doc: ProfileDocum
     if (typed.every((entry) => !entry.raw)) { fail(accounts[0].id, "Escribe un monto. Puede ser 0"); return; }
     const parsed = typed.map(({ row, raw }) => ({ id: row.id, balanceMinor: raw ? parseMoneyToMinor(raw, row.currency) : 0 }));
     const bad = parsed.find((entry) => entry.balanceMinor == null || entry.balanceMinor < 0);
-    if (bad) { fail(bad.id, "No se entiende el monto. Escríbelo así: 350 o 350.50"); return; }
+    if (bad) { fail(bad.id, "Monto no válido. Ejemplo: 350 o 350.50"); return; }
     const chosen = wallets.filter((wallet) => linked[wallet.id]).map((wallet) => wallet.id);
     const saved = store.declareFirstBalances({
       balances: parsed as { id: string; balanceMinor: number }[],
@@ -151,7 +151,7 @@ export function FirstActions({ doc, steps, onAdd, onNavigate, onNotify }: {
   const started = steps.expense || steps.salary || steps.fixed;
   const rows = [
     { title: "Registrar un gasto", detail: "Efectivo, Yape o cuenta", icon: IconOutflow, tone: "outflow", done: steps.expense, open: () => onAdd("expense") },
-    { title: "Anotar tu sueldo", detail: "Monto y día de pago", icon: IconInflow, tone: "income", done: steps.salary, open: () => openRule("income") },
+    { title: "Registrar el sueldo", detail: "Monto y día de pago", icon: IconInflow, tone: "income", done: steps.salary, open: () => openRule("income") },
     { title: "Agregar un gasto fijo", detail: "Alquiler, luz, internet", icon: IconRecurring, tone: "housing", done: steps.fixed, open: () => openRule("expense") },
     { title: "Agregar una tarjeta", detail: "Línea, cierre y pago", icon: IconCard, tone: "transport", done: false, open: () => onNavigate("tarjetas", "tarjetas") }
   ];
@@ -178,7 +178,7 @@ export function FirstActions({ doc, steps, onAdd, onNavigate, onNotify }: {
       </ul>
       {opened && <DetailSheet open={adding != null} title={adding === "income" ? "Tu sueldo" : "Nuevo gasto fijo"} onClose={() => setAdding(null)}>
         {adding && <RuleForm key={adding} doc={doc} type={adding} initialLabel={adding === "income" ? "Sueldo" : undefined}
-          onDone={() => { onNotify?.(adding === "income" ? "Sueldo anotado." : "Gasto fijo agregado."); setAdding(null); }} />}
+          onDone={() => { onNotify?.(adding === "income" ? "Sueldo registrado." : "Gasto fijo agregado."); setAdding(null); }} />}
       </DetailSheet>}
     </section>
   );

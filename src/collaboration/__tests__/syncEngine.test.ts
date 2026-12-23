@@ -170,7 +170,7 @@ describe("collaboration sync engine", () => {
       signingKey: async () => null,
       workspaceKey: async () => null
     }, () => now);
-    await expect(engine.run()).rejects.toThrow(/omite o inventa/);
+    await expect(engine.run()).rejects.toThrow(/omitió o repitió/);
     expect(persistence.commits).toEqual([]);
   });
 

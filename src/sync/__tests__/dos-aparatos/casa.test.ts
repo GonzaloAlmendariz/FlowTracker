@@ -354,9 +354,9 @@ describe("salir, quitar y volver", () => {
   it("cerrar sesión no borra en silencio la única copia de una casa que ya no compartes", async () => {
     const { banco, a, casa } = await montar();
     await banco.en(a, () => a.account.leaveHouse(casa));
-    await expect(banco.en(a, () => a.account.logout())).rejects.toThrow("sólo está en este aparato");
+    await expect(banco.en(a, () => a.account.logout())).rejects.toThrow("solo está en este aparato");
     // Aceptar perder los cambios sin subir no es aceptar perder la casa.
-    await expect(banco.en(a, () => a.account.logout({ force: true }))).rejects.toThrow("sólo está en este aparato");
+    await expect(banco.en(a, () => a.account.logout({ force: true }))).rejects.toThrow("solo está en este aparato");
     expect(a.store.documentOf(casa)).toBeTruthy();
     await banco.en(a, () => { a.store.forgetHouse(casa); });
     await banco.en(a, () => a.account.logout());
@@ -381,9 +381,9 @@ describe("lo que encontró la segunda revisión", () => {
   it("cerrar sesión justo después de que te quiten también avisa: se entera al sincronizar", async () => {
     const t = await montar();
     await quitarla(t);
-    await expect(t.banco.en(t.a, () => t.a.account.logout())).rejects.toThrow("sólo está en este aparato");
+    await expect(t.banco.en(t.a, () => t.a.account.logout())).rejects.toThrow("solo está en este aparato");
     // Aceptar perder lo que no subió no es aceptar perder la casa.
-    await expect(t.banco.en(t.a, () => t.a.account.logout({ force: true }))).rejects.toThrow("sólo está en este aparato");
+    await expect(t.banco.en(t.a, () => t.a.account.logout({ force: true }))).rejects.toThrow("solo está en este aparato");
     expect(t.a.store.documentOf(t.casa)).toBeTruthy();
   });
 
@@ -402,7 +402,7 @@ describe("lo que encontró la segunda revisión", () => {
     await abrir(a, a.yo);
     a.sinSenal = true;
     await banco.en(a, () => { adelanta(a, casa, 3_000, "gas"); });
-    await expect(banco.en(a, () => a.account.leaveHouse(casa))).rejects.toThrow("todavía no subió");
+    await expect(banco.en(a, () => a.account.leaveHouse(casa))).rejects.toThrow("Hay cambios sin subir");
     expect(a.store.getSnapshot().registry.profiles.find((p) => p.id === casa)?.detachedAt).toBeUndefined();
   });
 
@@ -545,7 +545,7 @@ describe("quitar a alguien tiene vuelta atrás", () => {
     await banco.en(g, () => g.account.removeHouseMember(casa, g.account.getSnapshot().houses![0].members[0].id));
     await subirCopiaSuelta(banco, a, casa);
     const { token } = await banco.en(a, () => a.account.invite({ profileId: casa, label: "Casita" }));
-    await expect(banco.en(g, () => g.account.acceptInvitation(token))).rejects.toThrow("identificador");
+    await expect(banco.en(g, () => g.account.acceptInvitation(token))).rejects.toThrow("coincide con un espacio tuyo");
     await banco.sincronizar(g);
     expect(g.store.getSnapshot().registry.profiles.find((p) => p.id === casa)).not.toHaveProperty("sharedFrom");
     expect(documento(g).accounts.length).toBeGreaterThan(0);
@@ -565,7 +565,7 @@ describe("quitar a alguien tiene vuelta atrás", () => {
       });
     });
     const { token } = await banco.en(intruso, () => intruso.account.invite({ profileId: a.yo, label: "Casita" }));
-    await expect(banco.en(a, () => a.account.acceptInvitation(token))).rejects.toThrow("identificador");
+    await expect(banco.en(a, () => a.account.acceptInvitation(token))).rejects.toThrow("coincide con un espacio tuyo");
     void casa;
   });
 

@@ -43,7 +43,7 @@ export function leerArchivoDeEmergencia(archivo: unknown): EmergencyRead {
   if (!esObjeto(archivo) || archivo.schema !== EMERGENCY_BACKUP_SCHEMA || !esObjeto(archivo.datos)) return { ok: false, error: "Ese archivo no es un respaldo de FlowTracker." };
   const datos = archivo.datos;
   const registry = leer(datos[REGISTRY_KEY]) as Registry | null;
-  if (!esObjeto(registry) || !Array.isArray(registry.profiles)) return { ok: false, error: "El archivo no trae la lista de perfiles." };
+  if (!esObjeto(registry) || !Array.isArray(registry.profiles)) return { ok: false, error: "El archivo no contiene la lista de perfiles." };
   const profiles: Record<string, ProfileDocument> = {};
   const sinLeer: string[] = [];
   let apartados = 0;

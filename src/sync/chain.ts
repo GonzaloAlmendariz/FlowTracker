@@ -18,7 +18,7 @@ export interface ChainRecord {
 
 /* Se reconoce por nombre: una transacción de Dexie puede re-envolver lo lanzado. */
 const CADENA_MOVIDA = "CadenaMovida";
-const cadenaMovida = () => Object.assign(new Error("La cadena del aparato se movió."), { name: CADENA_MOVIDA });
+const cadenaMovida = () => Object.assign(new Error("Los cambios de este aparato se actualizaron desde otra pestaña."), { name: CADENA_MOVIDA });
 const esCadenaMovida = (error: unknown) => (error as { name?: string; inner?: { name?: string } } | null)?.name === CADENA_MOVIDA
   || (error as { inner?: { name?: string } } | null)?.inner?.name === CADENA_MOVIDA;
 
@@ -79,7 +79,7 @@ export async function encolarEncadenado<R extends ChainRecord, T>(p: {
       return preparado;
     } catch (error) {
       if (!esCadenaMovida(error)) throw error;
-      if (intento >= intentos) throw new Error("Otra pestaña está sincronizando este libro; vuelve a intentar.");
+      if (intento >= intentos) throw new Error("Otra pestaña está sincronizando este perfil. Inténtalo de nuevo.");
     }
   }
 }

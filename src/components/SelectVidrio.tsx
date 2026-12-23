@@ -50,7 +50,7 @@ export default function SelectVidrio({ value, emit, options, groups, ariaLabel, 
     </SelectItem>
   );
   return (
-    <Select value={value === "" && !(options ?? groups?.flatMap((g) => g.options) ?? []).some((o) => o.value === "") ? null : enc(value)} onValueChange={(next: unknown) => { if (typeof next === "string") emit(dec(next)); }} placeholder={placeholder ?? "Elegir…"}>
+    <Select value={value === "" && !(options ?? groups?.flatMap((g) => g.options) ?? []).some((o) => o.value === "") ? null : enc(value)} onValueChange={(next: unknown) => { if (typeof next === "string") emit(dec(next)); }} placeholder={placeholder ?? "Elegir"}>
       <SelectTrigger ref={triggerRef} data-glass-host="" className="select-button select-vidrio" aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
         <GlassPopupAnchor popup={popup} />
         <span className="select-value">{chosen?.emoji && <span className="select-emoji" aria-hidden="true"><Glifo emoji={chosen.emoji} /></span>}<SelectValue /></span>

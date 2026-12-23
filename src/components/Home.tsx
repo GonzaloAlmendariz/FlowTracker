@@ -222,7 +222,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   );
 
   return (
-    <div className={`domain-view home-task ${controlledScope != null ? "is-embedded" : ""}`.trim()} id={controlledScope != null ? undefined : "home-panel"} role={controlledScope != null ? undefined : "tabpanel"} aria-label={controlledScope != null ? undefined : `Inicio · ${lens === "ingreso" ? "Ingreso" : "Gasto"}`}>
+    <div className={`domain-view home-task ${controlledScope != null ? "is-embedded" : ""}`.trim()} id={controlledScope != null ? undefined : "home-panel"} role={controlledScope != null ? undefined : "tabpanel"} aria-label={controlledScope != null ? undefined : `Inicio, ${lens === "ingreso" ? "Ingreso" : "Gasto"}`}>
       <div className="home-task-grid">
         {controlledScope == null && <div className="home-task-viewer">
           {/* En Gasto e Ingreso el filtro es una fila de fichas; el visor vive en
@@ -231,7 +231,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
           <ScopeChips options={scopeOptions(doc, kind === "income")} value={scopeKey} onChange={setScopeKey} />
         </div>}
         {(!parte || parte === "gasto") && <div className="home-task-main">
-          <Block label={title} value={String(factOr(reading.totalMinor !== 0, formatMoney(reading.totalMinor, BASE)))} reference={reading.totalMinor !== 0 || reading.comparable ? cycleReference(reading) : { missing: kind === "income" ? "aún no entra nada en este ciclo" : "aún no hay gasto en este ciclo" }} onOpen={() => setCycleOpen(true)}>
+          <Block label={title} value={String(factOr(reading.totalMinor !== 0, formatMoney(reading.totalMinor, BASE)))} reference={reading.totalMinor !== 0 || reading.comparable ? cycleReference(reading) : { missing: kind === "income" ? "sin ingresos en este ciclo" : "sin gastos en este ciclo" }} onOpen={() => setCycleOpen(true)}>
             {/* Cuánto fue tuyo y cuánto de la casa: dos tramos de la misma cifra. */}
             {houseMinor > 0 && ownMinor >= 0 && (
               <span className="cycle-share" aria-hidden="true">
@@ -282,7 +282,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
           </PanelHeading>
           <div className="panel-body">
             <TransactionList transactions={recent} categories={categories} emptyAction={() => onAdd("expense")} emptyActionLabel="Registrar un gasto" dayTotalsFrom={scoped}
-              emptyLabel="Aún no hay movimientos en este ciclo" emptyDetail="Lo que registres aparece aquí, y se puede corregir tocándolo." onEdit={onEdit} onDelete={onDelete} showDate />
+              emptyLabel="Aún no hay movimientos en este ciclo" emptyDetail="Los movimientos se corrigen al tocarlos." onEdit={onEdit} onDelete={onDelete} showDate />
           </div>
         </DomainPanel>}
 
@@ -331,8 +331,8 @@ const cycleConclusion = (reading: CategoryReading): string => {
   if (reading.totalMinor === 0) return reading.kind === "income" ? "Sin ingresos en este ciclo." : "Sin gastos en este ciclo.";
   const share = top && reading.totalMinor > 0 ? Math.round((top.amountMinor / reading.totalMinor) * 100) : 0;
   return reading.kind === "income"
-    ? `Entraron ${total} en este ciclo${top ? `; el ${share}% vino de una sola fuente` : ""}.`
-    : `Gastaste ${total} en este ciclo${top ? `; la subcategoría mayor representa el ${share}%` : ""}.`;
+    ? `Ingresos de ${total} en este ciclo${top ? `, el ${share}% de una sola fuente` : ""}.`
+    : `Gastos de ${total} en este ciclo${top ? `, el ${share}% en una sola subcategoría` : ""}.`;
 };
 
 const rowConclusion = (row: CategoryReading["rows"][number], reading: CategoryReading, name: string): string => {
@@ -343,7 +343,7 @@ const rowConclusion = (row: CategoryReading["rows"][number], reading: CategoryRe
       ? `${name}: ${amount} de ${formatMoney(row.budgetMinor, reading.currency)}. Saldo: ${formatMoney(left, reading.currency)}.`
       : `${name}: ${amount}, ${formatMoney(-left, reading.currency)} por encima del presupuesto.`;
   }
-  return reading.kind === "income" ? `${name}: entraron ${amount} en este ciclo.` : `${name}: ${amount} en este ciclo.`;
+  return reading.kind === "income" ? `${name}: ingresos de ${amount} en este ciclo.` : `${name}: ${amount} en este ciclo.`;
 };
 
 const paymentsConclusion = (payments: UpcomingPayment[], until: string): string => {
@@ -354,6 +354,6 @@ const paymentsConclusion = (payments: UpcomingPayment[], until: string): string 
   const byCurrency = new Map<string, number>();
   for (const p of payments) byCurrency.set(p.currency, (byCurrency.get(p.currency) ?? 0) + p.amountMinor);
   const totals = [...byCurrency.entries()].map(([c, m]) => formatMoney(m, c)).join(" y ");
-  return `${pagos.length} ${pagos.length === 1 ? "pago" : "pagos"} hasta el ${until} por ${totals}${late ? `; ${late} ya ${late === 1 ? "venció" : "vencieron"}` : ""}.`;
+  return `${pagos.length} ${pagos.length === 1 ? "pago" : "pagos"} hasta el ${until} por ${totals}${late ? `, ${late} ${late === 1 ? "vencido" : "vencidos"}` : ""}.`;
 };
 

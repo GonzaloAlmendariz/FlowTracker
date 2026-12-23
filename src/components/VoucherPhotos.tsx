@@ -18,7 +18,7 @@ export const cuantasFotos = (n: number) => (n === 1 ? "1 foto" : `${n} fotos`);
 export const textoRestauradas = ({ puestas, omitidas }: { puestas: number; omitidas: number }) => {
   const listas = puestas === 1 ? "1 foto restaurada." : `${puestas} fotos restauradas.`;
   if (!omitidas) return listas;
-  return `${listas} ${omitidas === 1 ? "1 no se pudo poner; sigue" : `${omitidas} no se pudieron poner; siguen`} en el archivo que descargaste.`;
+  return `${listas} ${omitidas === 1 ? "1 no se pudo agregar y sigue" : `${omitidas} no se pudieron agregar y siguen`} en el archivo que descargaste.`;
 };
 
 /** Baja todas las fotos de este aparato en un archivo. Lo usan esta sección y

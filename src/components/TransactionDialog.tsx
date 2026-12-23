@@ -509,8 +509,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     document.addEventListener("pointercancel", soltar);
   };
   const paymentSourceGroups: SelectGroup[] = [
-    { label: "Cuentas · débito", options: accounts.map((o) => ({ value: `acc:${o.id}`, label: conMoneda(o.name, o.currency), emoji: o.emoji })) },
-    ...(cards.length ? [{ label: "Tarjetas · crédito", options: cards.map((o) => ({ value: `card:${encodeURIComponent(o.id)}:${o.currency}`, label: conMoneda(o.name, o.currency), emoji: o.emoji })) }] : [])
+    { label: "Cuentas (débito)", options: accounts.map((o) => ({ value: `acc:${o.id}`, label: conMoneda(o.name, o.currency), emoji: o.emoji })) },
+    ...(cards.length ? [{ label: "Tarjetas (crédito)", options: cards.map((o) => ({ value: `card:${encodeURIComponent(o.id)}:${o.currency}`, label: conMoneda(o.name, o.currency), emoji: o.emoji })) }] : [])
   ];
 
   const applyRule = (text: string, forType: "income" | "expense" = type, elegida = categoryChosen) => {
@@ -581,7 +581,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
 
   const crearYSeleccionar = () => {
     const nombre = nombreNuevo.trim();
-    if (!nombre) { setErrorNuevo("Ponle un nombre."); return; }
+    if (!nombre) { setErrorNuevo("Escribe un nombre."); return; }
     const yaExiste = availableCategories.some((c) => c.name.localeCompare(nombre, "es", { sensitivity: "base" }) === 0);
     if (yaExiste) { setErrorNuevo("Ya existe una con ese nombre."); return; }
     const id = type === "income"
@@ -855,7 +855,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       if (montoMalo) contributionErrors.amount = montoMalo;
       if (!date) contributionErrors.date = "Elige una fecha.";
       if (!contributor || aportanteValido(houseMembers, contributor) !== contributor) contributionErrors.category = "Elige quién aporta.";
-      if (contributionAccounts && !selectedContributionAccountId) contributionErrors.funding = "Tu perfil personal no tiene una cuenta en esta moneda de la que pueda salir el aporte.";
+      if (contributionAccounts && !selectedContributionAccountId) contributionErrors.funding = "Tu perfil personal no tiene una cuenta en esta moneda.";
       setErrors(contributionErrors);
       if (Object.keys(contributionErrors).length) { focusFirstInvalid(formRef.current); return; }
       const failure = onSubmitContribution!({ fromProfileId: contributor, amountMinor: minor!, date, note: description.trim() || undefined, fromAccountId: selectedContributionAccountId || undefined });
@@ -874,15 +874,15 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     if (type === "income" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de destino.";
     if (type === "expense" && paymentMethod === "debit" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de débito.";
     if (type === "expense" && paymentMethod === "credit" && !selectedCardId) nextErrors.funding = "Elige la tarjeta de crédito.";
-    if (paymentMissing) nextErrors.funding = type === "income" ? "Elige a qué cuenta entró." : "Elige con qué pagaste.";
+    if (paymentMissing) nextErrors.funding = type === "income" ? "Elige la cuenta de destino." : "Elige el medio de pago.";
     /* Los «por cobrar» de antes no guardaban a quién: corregirles otra cosa no
        lo exige ahora. Marcarlo hoy, sí. */
     const cobroSinNombre = Boolean(initialMovement?.reimbursable && !initialMovement.owedBy);
-    if (type === "expense" && reimbursable && !forHousehold && !owedBy.trim() && !cobroSinNombre) nextErrors.owedBy = "Escribe a quién se lo cobras.";
+    if (type === "expense" && reimbursable && !forHousehold && !owedBy.trim() && !cobroSinNombre) nextErrors.owedBy = "Escribe el nombre del deudor.";
     if (type === "expense" && paymentMethod === "credit" && installmentCount >= 2 && installmentInterest.trim()) {
       // Empty stays valid on purpose — that is how "sin intereses" is expressed.
       const parsedInterest = parseMoneyToMinor(installmentInterest, selectedCurrency);
-      if (parsedInterest == null || parsedInterest < 0) nextErrors.installments = "Ingresa un interés válido, o déjalo vacío si son cuotas sin intereses.";
+      if (parsedInterest == null || parsedInterest < 0) nextErrors.installments = "Ingresa un interés válido. Vacío equivale a sin intereses.";
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
@@ -1058,8 +1058,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
 
           {submissionError && (
             <div ref={submissionErrorRef} className="form-error submission-error" role="alert" tabIndex={-1}>
-              <strong>No pudimos guardar el movimiento.</strong>
-              <p>{submissionError} Tus datos siguen en el formulario para que puedas volver a intentarlo.</p>
+              <strong>No se pudo guardar el movimiento.</strong>
+              <p>{submissionError} Los datos siguen en el formulario.</p>
             </div>
           )}
           {/* Cada falta se dice al lado de su campo; el resumen queda para el lector de pantalla. */}
@@ -1303,7 +1303,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
           </div>
           {type === "income" && !asContribution && (
             <div className="field">
-              <span>Tipo de ingreso {isExtraordinaryKind(incomeKind) && <small className="extra-flag">extraordinario · se lee aparte de lo habitual</small>}</span>
+              <span>Tipo de ingreso {isExtraordinaryKind(incomeKind) && <small className="extra-flag">extraordinario</small>}</span>
               <Select value={incomeKind} onChange={(v) => { setIncomeKind(v as IncomeKind); setIncomeKindChosen(true); }} ariaLabel="Tipo de ingreso" options={INCOME_KIND_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
             </div>
           )}
@@ -1409,7 +1409,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
           {conAjustes && <div className="registro-lista">
           {type === "expense" && household && !short && (
             <fieldset className="behavior-field household-field">
-              <legend className="sr-only" id={`${titleId}-household-label`}>¿Es un gasto de {household.name}?</legend>
+              <legend className="sr-only" id={`${titleId}-household-label`}>Gasto de {household.name}</legend>
               {interruptor("Gasto de la casa", forHousehold, () => { if (showTaxonomy) setAllCategories(true); setForHousehold((current) => !current); clearError("householdInstallments"); })}
               {forHousehold && (
                 <>
@@ -1419,7 +1419,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                       opaque about each person's instruments, and rotating a key does not
                       retract what somebody already downloaded. */}
                   <small id={`${titleId}-medium-note`} className="field-note">{shareMedium ? "Se ve el nombre de la tarjeta o cuenta." : "No se ve la tarjeta ni la cuenta."}</small>
-                  <div className="behavior-options" role="radiogroup" aria-label="Cómo se reparte">
+                  <div className="behavior-options" role="radiogroup" aria-label="Reparto">
                     {(["even", "custom"] as const).map((mode, index) => (
                       <button
                         ref={(node) => { splitModeRefs.current[index] = node; }}
@@ -1538,7 +1538,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                  avisa cuando no hay una. */
               /* No comprarlo es una respuesta, no un descarte: cierra sin preguntar. */
               : showsAfter ? <button type="button" className="button-secondary" onClick={onClose}>No comprar</button>
-              : !loadSession() && <span>Sólo en este navegador</span>}
+              : !loadSession() && <span>Solo en este navegador</span>}
             {initialMovement && onRepeat && !confirmingDelete && <button type="button" className="button-secondary dialog-repeat" onClick={onRepeat}><IconRecurring size={16} aria-hidden="true" /> Repetir hoy</button>}
             {/* Una sola salida (HIG de hojas, investigación 2): la ✕ de arriba y
                 Escape ya cierran; «Cancelar» abajo era la segunda puerta. */}

@@ -104,14 +104,14 @@ try {
   await laptopPage.getByLabel("Código de activación avanzada").fill(provisioningSecret);
   await laptopPage.getByRole("button", { name: "Preparar con código" }).click();
   // El código de recuperación se enseña antes que nada, una sola vez.
-  await laptopPage.getByRole("button", { name: "Ya lo guardé fuera de la laptop" }).click();
-  const pairing = laptopPage.getByLabel("Enlace privado de emparejamiento");
+  await laptopPage.getByRole("button", { name: "Código guardado" }).click();
+  const pairing = laptopPage.getByLabel("Enlace privado de conexión");
   await pairing.waitFor({ state: "attached" });
   const pairingUrl = await pairing.inputValue();
   if (!pairingUrl.startsWith(`${origin}/#captura/pair/`)) throw new Error("pairing-link-not-private-fragment");
 
   await phonePage.goto(pairingUrl, { waitUntil: "networkidle" });
-  await phonePage.getByRole("heading", { name: "Registra y continúa" }).waitFor();
+  await phonePage.getByRole("heading", { name: "Nuevo movimiento" }).waitFor();
   await phonePage.getByText("Al día", { exact: true }).waitFor();
 
   await phone.setOffline(true);

@@ -55,7 +55,7 @@ describe("el código para entrar a la casa", () => {
       sealedCapabilities: await sealWithWorkspaceKey(key, { workspaceId: "ws-casa" }, "relay-capabilities", "ws-casa", 1) });
 
     expect(looksLikeGrantCode(respuesta)).toBe(true);
-    await expect(decodeJoinCode(respuesta)).rejects.toThrow(/código para entrar/i);
+    await expect(decodeJoinCode(respuesta)).rejects.toThrow(/código de acceso/i);
     await expect(decodeGrantCode(await encodeJoinCode({ protocol: 1, request: rocco.request }))).rejects.toThrow(/respuesta de la casa/i);
   });
 
@@ -85,7 +85,7 @@ describe("los tokens del relay viajan cifrados bajo la clave del espacio", () =>
     const sealed = await sealWithWorkspaceKey(key, { readToken: "r" }, "relay-capabilities", "ws-casa", 1);
 
     await expect(openWithWorkspaceKey(otra, sealed, "relay-capabilities", "ws-casa")).rejects.toThrow();
-    await expect(openWithWorkspaceKey(key, sealed, "otra-cosa", "ws-casa")).rejects.toThrow(/no es el que se esperaba/i);
+    await expect(openWithWorkspaceKey(key, sealed, "otra-cosa", "ws-casa")).rejects.toThrow(/no corresponde a este código/i);
     await expect(openWithWorkspaceKey(key, sealed, "relay-capabilities", "ws-otra")).rejects.toThrow();
   });
 });

@@ -18,7 +18,7 @@ export async function readBackupFile(file: File): Promise<ProfileDocument> {
   /* Los archivos con todos los perfiles tienen su propio botón: se dice cuál,
      en vez de un reparo técnico sobre el formato. */
   const esquema = (parsed as { schema?: unknown } | null)?.schema;
-  if (esquema === FULL_BACKUP_SCHEMA || esquema === EMERGENCY_BACKUP_SCHEMA) throw new Error('Ese archivo trae todos los perfiles. Usa "Restaurar todos los perfiles".');
+  if (esquema === FULL_BACKUP_SCHEMA || esquema === EMERGENCY_BACKUP_SCHEMA) throw new Error('El archivo contiene todos los perfiles. Usa "Restaurar todos los perfiles".');
   /* El esquema (zod) se carga al restaurar, no con la app: es la frontera de lo
      que entra desde un archivo, y un archivo se elige pocas veces. */
   const { parseBackup } = await import("../data/schema");

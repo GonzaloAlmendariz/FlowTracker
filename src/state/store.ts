@@ -98,7 +98,7 @@ export interface StoreSnapshot {
 
 const now = () => Date.now();
 
-const CASA_CERRADA = "Ya no formas parte de esta casa: puedes mirar lo anotado, pero no cambiarlo. Pide que te inviten otra vez.";
+const CASA_CERRADA = "Ya no formas parte de esta casa: solo puedes ver lo registrado. Para volver necesitas otra invitación.";
 /* ~48 KB de `data:` URL: una foto cuadrada de 128 px en JPEG cabe de sobra, y
    el registro completo sigue siendo pequeño con varios espacios. */
 const AVATAR_MAX_CHARS = 160_000; // por debajo del FOTO_MAX del servidor (200 000)
@@ -282,7 +282,7 @@ export class FlowStore {
     return {
       kind: "quota",
       message: write.quota
-        ? "No hay espacio de almacenamiento; los cambios no se guardaron."
+        ? "No hay espacio de almacenamiento. Los cambios no se guardaron."
         : "No se pudo guardar en este navegador."
     };
   }
@@ -532,7 +532,7 @@ export class FlowStore {
       if (!plan.some((line) => line.id === target.lineId && line.deletedAt == null)) return this.reject("Esa partida ya no existe.");
       return this.commit({ ...doc, householdPlan: plan.map((line) => (line.id === target.lineId ? { ...line, split, updatedAt: t } : line)) });
     }
-    return this.reject("No sé qué partida repartir.");
+    return this.reject("Falta la partida por repartir.");
   }
 
   /* «Ya terminé de pagar la lavadora pero aquí sigue» (Gonzalo, 2026-12-12).
@@ -541,7 +541,7 @@ export class FlowStore {
      abono. El gasto y su monto no cambian: lo adelantado sigue adelantado. */
   finishHouseCuotas(movementId: string, cycle: string): boolean {
     const doc = this.snapshot.document;
-    if (this.activeProfileKind() !== "shared") return this.reject("Las cuotas de la casa se cierran en la casa.", "blocked");
+    if (this.activeProfileKind() !== "shared") return this.reject("Las cuotas de la casa se cierran en el perfil de la casa.", "blocked");
     const movement = doc.movements.find((m) => m.id === movementId && m.deletedAt == null);
     if (!movement || movement.kind !== "expense" || !movement.householdSpread) return this.reject("Esas cuotas ya no existen.");
     const startCycle = addMonths(`${cycle}-01`, -movement.householdSpread.count).slice(0, 7);
@@ -553,7 +553,7 @@ export class FlowStore {
      (Gonzalo, 2026-12-23). Vale desde `from`: los ciclos anteriores no cambian. */
   setQuotaInDeposit(movementId: string, from: string, on: boolean): boolean {
     const doc = this.snapshot.document;
-    if (this.activeProfileKind() !== "shared") return this.reject("Las cuotas de la casa se cambian en la casa.", "blocked");
+    if (this.activeProfileKind() !== "shared") return this.reject("Las cuotas de la casa se cambian en el perfil de la casa.", "blocked");
     const movement = doc.movements.find((m) => m.id === movementId && m.deletedAt == null);
     if (!movement || movement.kind !== "expense" || !movement.householdSpread) return this.reject("Esas cuotas ya no existen.");
     const before = (movement.quotaInDeposit ?? []).filter((change) => change.from < from);
@@ -648,7 +648,7 @@ export class FlowStore {
   /** Deshace sólo si la acción de esa marca sigue siendo la última. */
   undoIf(token: number | null): boolean {
     if (token == null || this.undoTokens.at(-1) !== token) {
-      return this.reject("Eso ya no es lo último que hiciste: deshazlo desde donde se ve, o usa ⌘Z para lo más reciente.", "blocked");
+      return this.reject("Hay un cambio más reciente. ⌘Z deshace el último.", "blocked");
     }
     return this.undo();
   }
@@ -701,7 +701,7 @@ export class FlowStore {
   addMovement(input: MovementInput, opciones: { id?: string } = {}): boolean {
     const res = validateMovement(input, this.snapshot.document);
     if (!res.ok) return this.reject(res.errors[0]);
-    if (opciones.id && this.snapshot.document.movements.some((m) => m.id === opciones.id)) return this.reject("Ese gasto ya está anotado.");
+    if (opciones.id && this.snapshot.document.movements.some((m) => m.id === opciones.id)) return this.reject("Ese gasto ya está registrado.");
     const t = now();
     const doc = this.snapshot.document;
     const movement = { ...input, id: opciones.id ?? uid("mov"), createdAt: t, updatedAt: t } as Movement;
@@ -774,19 +774,19 @@ export class FlowStore {
     const ids = new Set<string>();
     for (const profile of profiles) {
       if (typeof profile?.id !== "string" || !profile.id || typeof profile.name !== "string" || (profile.kind !== "personal" && profile.kind !== "shared") || ids.has(profile.id)) {
-        return this.reject("El respaldo trae un perfil incompleto o repetido.");
+        return this.reject("El respaldo contiene un perfil incompleto o repetido.");
       }
       ids.add(profile.id);
     }
-    if (!ids.has(backup.registry.activeProfileId)) return this.reject("El respaldo no dice qué perfil abrir.");
+    if (!ids.has(backup.registry.activeProfileId)) return this.reject("El respaldo no indica el perfil activo.");
     const documents: ProfileDocument[] = [];
     for (const profile of profiles) {
       const document = backup.profiles?.[profile.id];
-      if (!document) return this.reject(`El respaldo no trae los datos de “${profile.name}”.`);
+      if (!document) return this.reject(`El respaldo no contiene los datos de "${profile.name}".`);
       const prepared = prepareDocument(backfillDocument(document, now()), profile.id, backup.registry);
-      if (prepared.error) return this.reject(`“${profile.name}”: ${prepared.error}`);
+      if (prepared.error) return this.reject(`"${profile.name}": ${prepared.error}`);
       const check = validateDocumentIntegrity(prepared.document);
-      if (!check.ok) return this.reject(`“${profile.name}”: ${check.errors[0]}`);
+      if (!check.ok) return this.reject(`"${profile.name}": ${check.errors[0]}`);
       documents.push(prepared.document);
     }
 
@@ -852,7 +852,7 @@ export class FlowStore {
     const targetProfile = this.snapshot.registry.profiles.find((candidate) => candidate.id === input.toProfileId);
     const toAccountId = input.toAccountId
       ?? householdCommonAccountId(target, [...new Set(targetProfile?.linkedProfileIds ?? [])]);
-    if (!toAccountId) return this.reject("La casa todavía no tiene una cuenta común con todos sus miembros como titulares.");
+    if (!toAccountId) return this.reject("La casa necesita una cuenta común con todos sus integrantes como titulares.");
 
     const linkId = uid("lnk");
     const t = now();
@@ -917,15 +917,15 @@ export class FlowStore {
     // same cases first, because a personal profile carries no members. It stays for the
     // message, which is the true one from a personal book, and it is recorded here as
     // unproven rather than left looking load-bearing.
-    if (profile?.kind !== "shared") return this.reject("Esto solo aplica al libro de una casa.");
+    if (profile?.kind !== "shared") return this.reject("Solo se aplica a un perfil de casa.");
     const members = [...new Set(profile.linkedProfileIds ?? [])];
-    if (!members.includes(input.fromProfileId)) return this.reject("Esa persona no es miembro de la casa.");
+    if (!members.includes(input.fromProfileId)) return this.reject("Esa persona no es integrante de la casa.");
 
     const income = active.movements.find((movement) => movement.id === input.movementId && movement.deletedAt == null);
-    if (!income || income.kind !== "income") return this.reject("Ese ingreso ya no está en el libro de la casa.");
+    if (!income || income.kind !== "income") return this.reject("Ese ingreso ya no está en la casa.");
 
     const toAccountId = income.accountId ?? householdCommonAccountId(active, members);
-    if (!toAccountId) return this.reject("La casa todavía no tiene una cuenta común con todos sus miembros como titulares.");
+    if (!toAccountId) return this.reject("La casa necesita una cuenta común con todos sus integrantes como titulares.");
 
     const linkId = income.linkId ?? uid("lnk");
     const t = now();
@@ -964,12 +964,12 @@ export class FlowStore {
   recordHouseholdContribution(input: { fromProfileId: string; amountMinor: number; date: string; note?: string; fromAccountId?: string }): boolean {
     const active = this.snapshot.document;
     const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === active.profileId);
-    if (profile?.kind !== "shared") return this.reject("Esto solo aplica al libro de una casa.");
+    if (profile?.kind !== "shared") return this.reject("Solo se aplica a un perfil de casa.");
     const members = [...new Set(profile.linkedProfileIds ?? [])];
-    if (!members.includes(input.fromProfileId)) return this.reject("Esa persona no es miembro de la casa.");
+    if (!members.includes(input.fromProfileId)) return this.reject("Esa persona no es integrante de la casa.");
     if (!(input.amountMinor > 0)) return this.reject("Escribe un monto mayor que cero.");
     const toAccountId = householdCommonAccountId(active, members);
-    if (!toAccountId) return this.reject("La casa todavía no tiene una cuenta común con todos sus miembros como titulares.");
+    if (!toAccountId) return this.reject("La casa necesita una cuenta común con todos sus integrantes como titulares.");
     if (input.fromAccountId) {
       // Sin su libro aquí, `addContribution` escribiría sólo la casa y callaría la cuenta pedida.
       if (!this.repo.loadProfile(input.fromProfileId)) return this.reject("El perfil personal de esa persona no está en este equipo.");
@@ -1031,10 +1031,10 @@ export class FlowStore {
     const otherId = this.linkedProfileIdFor(active, linkId);
     const other = otherId ? this.repo.loadProfile(otherId) : null;
     const activeIsShared = this.snapshot.registry.profiles.find((p) => p.id === active.profileId)?.kind === "shared";
-    if (!activeIsShared && !other) return this.reject("No se encontró el libro de la casa en este equipo.");
+    if (!activeIsShared && !other) return this.reject("La casa no está en este aparato.");
     const legs = [...active.movements, ...(other?.movements ?? [])].filter((m) => m.linkId === linkId && m.deletedAt == null);
     if (legs.some((m) => m.kind === "expense" && (m.installments || m.householdSpread || (m.splits?.length ?? 0) > 0))) {
-      return this.reject("Este gasto de la casa va en cuotas o repartido: bórralo y vuelve a registrarlo.");
+      return this.reject("Este gasto de la casa está en cuotas o repartido. Bórralo y regístralo de nuevo.");
     }
     const t = now();
     const note = input.note?.trim() || undefined;
@@ -1065,15 +1065,15 @@ export class FlowStore {
   editHouseholdContribution(input: { movementId: string; fromAccountId: string; amountMinor: number; date: string; note?: string; houseCycle?: string }): boolean {
     const active = this.snapshot.document;
     const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === active.profileId);
-    if (profile?.kind !== "shared") return this.reject("Esto solo aplica al libro de una casa.");
+    if (profile?.kind !== "shared") return this.reject("Solo se aplica a un perfil de casa.");
     const leg = active.movements.find((m) => m.id === input.movementId && m.deletedAt == null);
-    if (!leg || leg.kind !== "transfer" || !leg.from.profileId || leg.from.id !== leg.from.profileId) return this.reject("Ese abono ya no está en el libro de la casa.");
+    if (!leg || leg.kind !== "transfer" || !leg.from.profileId || leg.from.id !== leg.from.profileId) return this.reject("Ese aporte ya no está en la casa.");
     if (!(input.amountMinor > 0)) return this.reject("Escribe un monto mayor que cero.");
     const memberId = leg.from.profileId;
     const privateBase = memberId === active.profileId ? null : this.repo.loadProfile(memberId);
     if (!privateBase) return this.reject("El perfil personal de quien aportó no está en este equipo.");
     const existing = leg.linkId ? privateBase.movements.find((m) => m.linkId === leg.linkId && m.deletedAt == null) : undefined;
-    if (existing && existing.kind !== "transfer") return this.reject("Ese abono no se puede editar desde aquí.");
+    if (existing && existing.kind !== "transfer") return this.reject("Ese aporte no se puede editar desde aquí.");
 
     const linkId = leg.linkId ?? uid("lnk");
     const note = input.note?.trim() || undefined;
@@ -1141,7 +1141,7 @@ export class FlowStore {
        que el sueldo ya entró. */
     let movement: MovementInput;
     if (rule.type === "income") {
-      if (!rule.accountId || !rule.sourceId) return this.reject("Ese ingreso fijo no dice a qué cuenta llega o de qué fuente viene, así que no puede registrarse solo.");
+      if (!rule.accountId || !rule.sourceId) return this.reject("Ese ingreso fijo no tiene cuenta o fuente. Complétalo para registrarlo.");
       movement = {
         kind: "income",
         amountMinor,
@@ -1154,7 +1154,7 @@ export class FlowStore {
         recurringRuleId: rule.id
       };
     } else {
-      if (!rule.categoryId || !rule.paymentMethod) return this.reject("Esa regla no dice subcategoría o medio de pago, así que no puede registrarse sola.");
+      if (!rule.categoryId || !rule.paymentMethod) return this.reject("Ese gasto fijo no tiene subcategoría o medio de pago. Complétalo para registrarlo.");
       movement = {
         kind: "expense",
         amountMinor,
@@ -1291,15 +1291,15 @@ export class FlowStore {
     replaces?: { movementId: string; createdAt: number };
   }): boolean {
     const active = this.snapshot.document;
-    if (input.sharedProfileId === input.payerProfileId) return this.reject("Un adelanto debe dirigirse a la casa.");
+    if (input.sharedProfileId === input.payerProfileId) return this.reject("Un gasto de la casa debe registrarse en la casa.");
     const sharedProfile = this.snapshot.registry.profiles.find((candidate) => candidate.id === input.sharedProfileId);
-    if (sharedProfile?.kind !== "shared") return this.reject("El perfil que recibe el adelanto no es un perfil compartido.");
-    if (!(sharedProfile.linkedProfileIds ?? []).includes(input.payerProfileId)) return this.reject("Quien adelanta no es miembro de este hogar.");
+    if (sharedProfile?.kind !== "shared") return this.reject("El perfil que recibe el gasto no es un perfil compartido.");
+    if (!(sharedProfile.linkedProfileIds ?? []).includes(input.payerProfileId)) return this.reject("Quien paga no es integrante de esta casa.");
 
     const sharedBase = active.profileId === input.sharedProfileId ? active : this.repo.loadProfile(input.sharedProfileId);
-    if (!sharedBase) return this.reject("No se encontró el libro de la casa.");
+    if (!sharedBase) return this.reject("No se encontró la casa.");
     const prepared = this.ensureHouseholdCashBox(sharedBase, sharedProfile);
-    if (!prepared) return this.reject("El perfil compartido todavía no tiene miembros.");
+    if (!prepared) return this.reject("El perfil compartido no tiene integrantes.");
     const { cashBoxId } = prepared;
     const cashBox = prepared.document.accounts.find((account) => account.id === cashBoxId);
 
@@ -1314,7 +1314,7 @@ export class FlowStore {
         : instrument.cardCurrency ?? privateBase.creditCards.find((card) => card.id === instrument.cardId)?.currency;
       // `validateMovement` cannot catch this: for a foreign leg `ledgerCurrency` returns
       // undefined and its cross-currency guard is skipped entirely.
-      if (source && source !== cashBox.currency) return this.reject("Por ahora un adelanto tiene que estar en la misma moneda que la casa.");
+      if (source && source !== cashBox.currency) return this.reject("El gasto debe estar en la moneda de la casa.");
     }
 
     const linkId = uid("lnk");
@@ -1444,27 +1444,27 @@ export class FlowStore {
     split?: Split;
   }): boolean {
     const active = this.snapshot.document;
-    if (input.sharedProfileId === input.payerProfileId) return this.reject("Un gasto de la casa debe dirigirse a la casa.");
+    if (input.sharedProfileId === input.payerProfileId) return this.reject("Un gasto de la casa debe registrarse en la casa.");
     const sharedProfile = this.snapshot.registry.profiles.find((candidate) => candidate.id === input.sharedProfileId);
     if (sharedProfile?.kind !== "shared") return this.reject("El perfil que recibe el gasto no es un perfil compartido.");
-    if (!(sharedProfile.linkedProfileIds ?? []).includes(input.payerProfileId)) return this.reject("Quien paga no es miembro de esta casa.");
+    if (!(sharedProfile.linkedProfileIds ?? []).includes(input.payerProfileId)) return this.reject("Quien paga no es integrante de esta casa.");
 
     const privateBase = active.profileId === input.payerProfileId ? active : this.repo.loadProfile(input.payerProfileId);
-    if (!privateBase) return this.reject("Para declararlo hace falta el libro de quien tiene la tarjeta.");
+    if (!privateBase) return this.reject("El perfil del titular de la tarjeta no está en este aparato.");
     const card = privateBase.creditCards.find((candidate) => candidate.id === input.cardId && candidate.deletedAt == null);
     if (!card) return this.reject("No se encontró esa tarjeta.");
     const plan = (card.openingInstallments ?? []).find((candidate) => candidate.id === input.planId);
     if (!plan) return this.reject("No se encontró ese plan de cuotas.");
-    if (plan.forHousehold) return this.reject("Esas cuotas ya están declaradas como gasto de la casa.");
-    if (plan.count < 1) return this.reject("Un plan sin cuotas pendientes no tiene nada que declarar.");
+    if (plan.forHousehold) return this.reject("Esas cuotas ya son un gasto de la casa.");
+    if (plan.count < 1) return this.reject("La compra no tiene cuotas pendientes.");
 
     const sharedBase = active.profileId === input.sharedProfileId ? active : this.repo.loadProfile(input.sharedProfileId);
-    if (!sharedBase) return this.reject("No se encontró el libro de la casa.");
+    if (!sharedBase) return this.reject("No se encontró la casa.");
     const prepared = this.ensureHouseholdCashBox(sharedBase, sharedProfile);
-    if (!prepared) return this.reject("El perfil compartido todavía no tiene miembros.");
+    if (!prepared) return this.reject("El perfil compartido no tiene integrantes.");
     const { cashBoxId } = prepared;
     const cashBox = prepared.document.accounts.find((account) => account.id === cashBoxId);
-    if (cashBox && cashBox.currency !== plan.currency) return this.reject("Por ahora unas cuotas tienen que estar en la misma moneda que la casa.");
+    if (cashBox && cashBox.currency !== plan.currency) return this.reject("Las cuotas deben estar en la moneda de la casa.");
 
     const houseCategory = prepared.document.categories.find((c) => c.id === input.sharedCategoryId && c.deletedAt == null);
     if (!houseCategory) return this.reject("Elige una subcategoría de la casa.");
@@ -1533,20 +1533,20 @@ export class FlowStore {
     targetLabel?: string;
   }): boolean {
     const active = this.snapshot.document;
-    if (input.sharedProfileId === input.memberProfileId) return this.reject("Una liquidación va de la casa hacia una persona.");
+    if (input.sharedProfileId === input.memberProfileId) return this.reject("Una devolución va de la casa a una persona.");
     const sharedProfile = this.snapshot.registry.profiles.find((candidate) => candidate.id === input.sharedProfileId);
-    if (sharedProfile?.kind !== "shared") return this.reject("El perfil que liquida no es un perfil compartido.");
-    if (!(sharedProfile.linkedProfileIds ?? []).includes(input.memberProfileId)) return this.reject("A quien se le liquida no es miembro de este hogar.");
+    if (sharedProfile?.kind !== "shared") return this.reject("El perfil que devuelve no es un perfil compartido.");
+    if (!(sharedProfile.linkedProfileIds ?? []).includes(input.memberProfileId)) return this.reject("Quien recibe la devolución no es integrante de esta casa.");
 
     const sharedBase = active.profileId === input.sharedProfileId ? active : this.repo.loadProfile(input.sharedProfileId);
-    if (!sharedBase) return this.reject("No se encontró el libro de la casa.");
+    if (!sharedBase) return this.reject("No se encontró la casa.");
     // Same as `addContribution`: only this side has the house's book open, so it
     // resolves the joint account instead of making every screen carry it.
     const fromAccountId = input.fromAccountId
       ?? householdCommonAccountId(sharedBase, [...new Set(sharedProfile.linkedProfileIds ?? [])]);
-    if (!fromAccountId) return this.reject("La casa todavía no tiene una cuenta común con todos sus miembros como titulares.");
+    if (!fromAccountId) return this.reject("La casa necesita una cuenta común con todos sus integrantes como titulares.");
     if (sharedBase.accounts.find((account) => account.id === fromAccountId)?.liquidity === "caja") {
-      return this.reject("La caja de la casa no devuelve nada: siempre está en cero. Sale de la cuenta común.");
+      return this.reject("La devolución se registra desde la cuenta común.");
     }
     const privateBase = active.profileId === input.memberProfileId ? active : this.repo.loadProfile(input.memberProfileId);
 
@@ -1654,13 +1654,13 @@ export class FlowStore {
      * entero y registrarlo de nuevo sí es un camino completo, y desde `4e802ff`
      * funciona en los dos libros. */
     if (existing.linkId && input.amountMinor !== existing.amountMinor) {
-      return this.reject("Un gasto de la casa se registra en dos libros a la vez: bórralo y regístralo con el monto correcto.", "blocked");
+      return this.reject("Este gasto está en tu perfil y en la casa. Bórralo y regístralo con el monto correcto.", "blocked");
     }
     const prospectiveDocument = { ...doc, movements: devolucionesConSuGasto(doc.movements.map((candidate) => (candidate.id === id ? movement : candidate)), new Set([id]), now()) };
     const dependentRefunds = prospectiveDocument.movements.filter((candidate) => candidate.deletedAt == null && candidate.kind === "expense" && candidate.refundOf === id);
     for (const refund of dependentRefunds) {
       const dependentResult = validateMovement(refund, prospectiveDocument, { movementId: refund.id });
-      if (!dependentResult.ok) return this.reject(`No puedes editar este gasto porque invalidaría un reembolso asociado: ${dependentResult.errors[0]}`, "blocked");
+      if (!dependentResult.ok) return this.reject(`Este gasto tiene un reembolso y no se puede cambiar así: ${dependentResult.errors[0]}`, "blocked");
     }
     return this.commit(prospectiveDocument);
   }
@@ -1675,7 +1675,7 @@ export class FlowStore {
     const existing = this.snapshot.document.movements.find((m) => m.id === id && m.deletedAt == null);
     if (!existing || existing.kind === "transfer") return false;
     if (existing.kind === "expense" && existing.splits?.length) {
-      return this.reject("Este gasto está repartido entre varias subcategorías: ábrelo para cambiarlas.", "blocked");
+      return this.reject("Este gasto está repartido entre varias subcategorías. Se cambian al editarlo.", "blocked");
     }
     const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...datos } = existing;
     const rest = sinNombreViejo(datos, existing.kind === "expense"
@@ -1695,7 +1695,7 @@ export class FlowStore {
   addAsset(input: { name: string; kind: AssetKind; currency: string; valueMinor: Minor; date: string }): boolean {
     const doc = this.snapshot.document;
     const name = input.name.trim();
-    if (!name) return this.reject("Ponle un nombre.");
+    if (!name) return this.reject("Escribe un nombre.");
     if (!Number.isInteger(input.valueMinor) || input.valueMinor < 0) return this.reject("Escribe un valor válido, mayor o igual que cero.");
     if (!isValidISODate(input.date)) return this.reject("Esa fecha no es válida.");
     const t = now();
@@ -1757,7 +1757,7 @@ export class FlowStore {
     const house = registry.profiles.find((profile) => profile.id === doc.profileId);
     if (house?.kind !== "shared") return "Los comentarios son para los gastos de la casa.";
     const author = deviceOwnerId(registry);
-    if (!author) return "Elige cuál es tu perfil en Ajustes › Perfiles para poder comentar.";
+    if (!author) return "Para comentar, elige tu perfil en Ajustes › Perfiles.";
     return { doc, author };
   }
 
@@ -1782,9 +1782,9 @@ export class FlowStore {
     const comments = doc.movementComments ?? [];
     const current = comments.find((comment) => comment.id === id && comment.deletedAt == null);
     if (!current) return this.reject("Ese comentario ya no existe.");
-    if (current.authorProfileId !== author) return this.reject("Sólo quien escribió un comentario puede cambiarlo.");
+    if (current.authorProfileId !== author) return this.reject("Solo quien escribió un comentario puede cambiarlo.");
     const clean = text.trim();
-    if (!clean) return this.reject("Un comentario no puede quedar vacío. Si ya no hace falta, bórralo.");
+    if (!clean) return this.reject("El comentario está vacío.");
     if (clean.length > MOVEMENT_COMMENT_MAX) return this.reject(`Un comentario tiene hasta ${MOVEMENT_COMMENT_MAX} caracteres.`);
     if (clean === current.text) return true;
     const t = now();
@@ -1798,7 +1798,7 @@ export class FlowStore {
     const comments = doc.movementComments ?? [];
     const current = comments.find((comment) => comment.id === id && comment.deletedAt == null);
     if (!current) return this.reject("Ese comentario ya no existe.");
-    if (current.authorProfileId !== author) return this.reject("Sólo quien escribió un comentario puede borrarlo.");
+    if (current.authorProfileId !== author) return this.reject("Solo quien escribió un comentario puede borrarlo.");
     return this.commit({ ...doc, movementComments: tombstone(comments, id) });
   }
 
@@ -1838,7 +1838,7 @@ export class FlowStore {
     });
     const movements = devolucionesConSuGasto(recategorizados, cambiados, stamp);
     if (changed === 0) {
-      this.reject(skipped ? "Ninguno de los elegidos puede cambiar de subcategoría así: ábrelos uno por uno." : "Ya estaban en esa subcategoría.");
+      this.reject(skipped ? "La subcategoría de estos movimientos se cambia uno por uno." : "Ya estaban en esa subcategoría.");
       return null;
     }
     const next = { ...doc, movements };
@@ -1904,7 +1904,7 @@ export class FlowStore {
       return { ...m, deletedAt: stamp, updatedAt: stamp };
     });
     if (changed === 0) {
-      this.reject("Los elegidos son gastos de la casa o tienen reembolsos: se retiran uno por uno.", "blocked");
+      this.reject("Los gastos de la casa o con reembolsos se retiran uno por uno.", "blocked");
       return null;
     }
     return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
@@ -1924,21 +1924,21 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const wanted = new Set(ids);
     const picked = doc.movements.filter((m) => wanted.has(m.id) && m.deletedAt == null);
-    if (picked.length < 2) { this.reject("Elige al menos dos gastos para juntar."); return null; }
+    if (picked.length < 2) { this.reject("Elige al menos dos gastos."); return null; }
     const refunded = new Set(doc.movements.filter((m) => m.deletedAt == null && m.kind === "expense" && m.refundOf).map((m) => (m as { refundOf?: string }).refundOf!));
     const expenses: ExpenseMovement[] = [];
     for (const m of picked) {
-      if (m.kind !== "expense") { this.reject("Solo se juntan gastos."); return null; }
-      if (m.paymentMethod !== "debit" || !m.accountId) { this.reject("Solo se juntan gastos que salieron de una cuenta; los de tarjeta se quedan como están."); return null; }
+      if (m.kind !== "expense") { this.reject("Solo se fusionan gastos."); return null; }
+      if (m.paymentMethod !== "debit" || !m.accountId) { this.reject("Solo se fusionan gastos pagados desde una cuenta, no con tarjeta."); return null; }
       if (m.linkId || m.advanceFor || m.forHousehold || m.paidBy || m.installments || m.recurringRuleId || m.householdSpread
         || (m.splits?.length ?? 0) > 0 || m.refundOf || m.reimbursable || refunded.has(m.id)) {
-        this.reject(`«${m.note?.trim() || "Un gasto"}» no se puede juntar: es de la casa, en cuotas, un gasto fijo, repartido o por cobrar.`);
+        this.reject(`"${m.note?.trim() || "Un gasto"}" no se puede fusionar. Es de la casa, en cuotas, fijo, repartido o por cobrar.`);
         return null;
       }
       expenses.push(m);
     }
     const accountId = expenses[0]!.accountId!;
-    if (expenses.some((m) => m.accountId !== accountId)) { this.reject("Los elegidos salieron de cuentas distintas: solo se juntan los de una misma cuenta."); return null; }
+    if (expenses.some((m) => m.accountId !== accountId)) { this.reject("Solo se fusionan gastos de una misma cuenta."); return null; }
 
     const byDate = [...expenses].sort((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`));
     const last = byDate[byDate.length - 1]!;
@@ -1995,11 +1995,11 @@ export class FlowStore {
   distributeUnrecorded(gapId: string, rows: { categoryId: string; amountMinor: Minor; note?: string }[]): boolean {
     const doc = this.snapshot.document;
     const gap = unrecordedGaps(doc).find((item) => item.id === gapId);
-    if (!gap) return this.reject("Ya no queda nada sin registrar en ese punto de partida.");
+    if (!gap) return this.reject("Ese punto de partida no tiene diferencias sin registrar.");
     const valid = rows.filter((row) => row.amountMinor > 0);
     if (!valid.length) return this.reject("Escribe un monto mayor que cero.");
     const total = valid.reduce((sum, row) => sum + row.amountMinor, 0);
-    if (total > gap.amountMinor) return this.reject(`Sólo quedan ${(gap.amountMinor / 100).toFixed(2)} sin registrar en ${gap.name}.`);
+    if (total > gap.amountMinor) return this.reject(`El monto sin registrar de ${gap.name} es ${(gap.amountMinor / 100).toFixed(2)}.`);
     const t = now();
     let movements = doc.movements;
     for (const row of valid) {
@@ -2042,7 +2042,7 @@ export class FlowStore {
     const m = doc.movements.find((candidate) => candidate.id === movementId && candidate.deletedAt == null);
     if (!m || m.kind !== "expense") return this.reject("Ese gasto ya no está.");
     if (isHouseAdvanceLeg(doc, m) || m.advanceFor || m.forHousehold) return this.reject("Ese gasto ya es de la casa.");
-    if (m.splits?.length || m.refundOf || m.reimbursable) return this.reject("Este gasto está repartido o por cobrar: ábrelo y regístralo de nuevo como gasto de la casa.", "blocked");
+    if (m.splits?.length || m.refundOf || m.reimbursable) return this.reject("Este gasto está repartido o por cobrar. Regístralo de nuevo como gasto de la casa.", "blocked");
     const ok = this.addHouseholdAdvance({
       sharedProfileId: input.sharedProfileId,
       payerProfileId: this.snapshot.registry.activeProfileId,
@@ -2201,7 +2201,7 @@ export class FlowStore {
     const usada = dependientesVivos(doc, { account: id });
     if (usada) return this.reject(usada, "blocked");
     if (accountInUse(doc, id)) {
-      return this.commit({ ...doc, accounts: doc.accounts.map((a) => (a.id === id ? { ...a, archived: true, updatedAt: now() } : a)) }, { notice: { kind: "blocked", message: "La cuenta tiene movimientos: se archivó en vez de borrarse." } });
+      return this.commit({ ...doc, accounts: doc.accounts.map((a) => (a.id === id ? { ...a, archived: true, updatedAt: now() } : a)) }, { notice: { kind: "blocked", message: "La cuenta tiene movimientos y se archivó." } });
     }
     return this.commit({ ...doc, accounts: tombstone(doc.accounts, id) });
   }
@@ -2225,20 +2225,20 @@ export class FlowStore {
        acumulada entre miembros (que no se muestra en ninguna pantalla) deja de
        cerrar contra la cuenta común antes del punto de partida. Tarjetas no:
        la casa no tiene. */
-    if (this.activeProfileKind() === "shared" && (input.cards?.length ?? 0) > 0) return this.reject("La casa no tiene tarjetas: sólo su cuenta retoma desde un saldo.", "blocked");
+    if (this.activeProfileKind() === "shared" && (input.cards?.length ?? 0) > 0) return this.reject("La casa no tiene tarjetas. Solo se actualiza el saldo de su cuenta.", "blocked");
     const date = input.date ?? todayISO();
     if (!isValidISODate(date)) return this.reject("La fecha no es válida.");
-    if (date > todayISO()) return this.reject("El punto de partida no puede ser futuro: es lo que hay hoy o lo que hubo.");
+    if (date > todayISO()) return this.reject("El punto de partida no puede ser una fecha futura.");
     const accounts = input.accounts ?? [];
     const cards = input.cards ?? [];
     const skipDues = new Map((input.skipDues ?? []).map((entry) => [entry.ruleId, entry.dates.filter(isValidISODate)]));
-    if (!accounts.length && !cards.length && ![...skipDues.values()].some((dates) => dates.length)) return this.reject("No hay nada que retomar: cambia un saldo o una deuda.");
+    if (!accounts.length && !cards.length && ![...skipDues.values()].some((dates) => dates.length)) return this.reject("No hay cambios en los saldos ni en las deudas.");
     const t = now();
     for (const entry of accounts) {
       const account = doc.accounts.find((a) => a.id === entry.id && a.deletedAt == null);
       if (!account) return this.reject("Esa cuenta ya no existe.");
       if (!Number.isInteger(entry.balanceMinor)) return this.reject(`Revisa el saldo de ${account.name}.`);
-      if (date < account.openingAsOf) return this.reject(`${account.name} empieza el ${account.openingAsOf}: el punto de partida tiene que ser posterior.`);
+      if (date < account.openingAsOf) return this.reject(`${account.name} empieza el ${account.openingAsOf}: el punto de partida debe ser posterior.`);
     }
     for (const entry of cards) {
       const card = doc.creditCards.find((c) => c.id === entry.id && c.deletedAt == null);
@@ -2248,7 +2248,7 @@ export class FlowStore {
       for (const [currency, statement] of Object.entries(entry.statementMinorByCurrency ?? {})) {
         if (statement > (entry.debtMinorByCurrency[currency] ?? 0)) return this.reject(`En ${card.name}, el pago de este mes no puede ser mayor que la deuda total.`);
       }
-      if (date < card.openingAsOf) return this.reject(`${card.name} empieza el ${card.openingAsOf}: el punto de partida tiene que ser posterior.`);
+      if (date < card.openingAsOf) return this.reject(`${card.name} empieza el ${card.openingAsOf}: el punto de partida debe ser posterior.`);
     }
     const byAccount = new Map(accounts.map((entry) => [entry.id, entry]));
     const byCard = new Map(cards.map((entry) => [entry.id, entry]));
@@ -2280,7 +2280,7 @@ export class FlowStore {
   declareFirstBalances(input: { balances: { id: string; balanceMinor: Minor }[]; wallets?: { instrumentIds: string[]; accountId: string } }): boolean {
     const doc = this.snapshot.document;
     if (this.activeProfileKind() === "shared") return this.reject("Los primeros pasos son de tu perfil personal.", "blocked");
-    if (!input.balances.length) return this.reject("Escribe de cuánto dispones.");
+    if (!input.balances.length) return this.reject("Escribe tu dinero disponible.");
     const today = todayISO();
     const t = now();
     const alive = (id: string) => doc.accounts.find((account) => account.id === id && account.deletedAt == null && !account.archived);
@@ -2331,11 +2331,11 @@ export class FlowStore {
     if (!isValidISODate(input.date)) return this.reject("La fecha no es válida.");
     let accounts = doc.accounts;
     if (input.commonBalanceMinor != null) {
-      if (input.date > todayISO()) return this.reject("El saldo real sólo se puede anotar para un día que ya pasó.");
+      if (input.date > todayISO()) return this.reject("El saldo real corresponde a una fecha anterior a hoy.");
       if (!Number.isInteger(input.commonBalanceMinor)) return this.reject("Revisa el saldo de la cuenta común.");
       const account = doc.accounts.find((a) => a.id === input.commonAccountId && a.deletedAt == null);
-      if (!account) return this.reject("No encuentro la cuenta común.");
-      if (input.date < account.openingAsOf) return this.reject(`${account.name} empieza el ${account.openingAsOf}: el corte tiene que ser posterior.`);
+      if (!account) return this.reject("No se encontró la cuenta común.");
+      if (input.date < account.openingAsOf) return this.reject(`${account.name} empieza el ${account.openingAsOf}: el corte debe ser posterior.`);
       /* El punto de partida es el saldo AL ABRIR el día del corte: se ancla la
          víspera, para que lo que se registre desde el corte se sume encima. */
       const eve = addDays(input.date, -1);
@@ -2389,7 +2389,7 @@ export class FlowStore {
     // them would trap the data instead of protecting it.
     const isNewCard = !card.id || !doc.creditCards.some((candidate) => candidate.id === card.id);
     if (isNewCard && this.activeProfileKind() === "shared") {
-      return this.reject("Una casa no tiene tarjetas propias: cada quien lleva las suyas en su libro, y aquí se registra cuál de ellas pagó.");
+      return this.reject("Una casa no tiene tarjetas propias. Se registran en el perfil personal de cada integrante.");
     }
     if (card.id && doc.creditCards.some((c) => c.id === card.id)) {
       return this.commit({ ...doc, creditCards: doc.creditCards.map((c) => (c.id === card.id ? { ...c, ...card, name: card.name.trim(), updatedAt: t } : c)) });
@@ -2440,7 +2440,7 @@ export class FlowStore {
     let next: CreditCard;
     if (cp) {
       const over = overdue && Object.entries(overdue.minorByCurrency).find(([currency, minor]) => minor > (cp.debtMinorByCurrency[currency] ?? 0));
-      if (over) return this.reject(`Lo vencido supera la deuda que anotaste el ${dayMonthLabel(cp.date)}. Corrígela primero en «Ajustar deuda a hoy».`);
+      if (over) return this.reject(`El monto vencido supera la deuda registrada el ${dayMonthLabel(cp.date)}. Corrígela primero en "Ajustar deuda a hoy".`);
       next = { ...card, checkpoints: card.checkpoints!.map((item) => item.id === cp.id ? { ...item, overdue } : item) };
     } else {
       const debts = Object.fromEntries(cardCurrencies(card).map((currency) => [currency, Math.max(cardOpeningDebtForCurrency(card, currency), overdue?.minorByCurrency[currency] ?? 0)]));
@@ -2461,7 +2461,7 @@ export class FlowStore {
     if (!card) return this.reject("Esa tarjeta ya no existe.");
     const validDay = (day: number) => Number.isInteger(day) && day >= 1 && day <= 31;
     if (!validDay(input.closingDay) || !validDay(input.dueDay)) return this.reject("Usa un día del 1 al 31.");
-    if (input.fromMonth != null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.fromMonth)) return this.reject("Elige desde qué estado valen los días nuevos.");
+    if (input.fromMonth != null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.fromMonth)) return this.reject("Elige el primer estado con los días nuevos.");
     const t = now();
     let pastCycles: PastCardCycle[] | undefined;
     if (input.fromMonth) {
@@ -2498,7 +2498,7 @@ export class FlowStore {
     if (totals.length === 0) return this.reject("Escribe el pago total que dice tu estado de cuenta.");
     if ([...totals, ...Object.entries(input.minimumMinorByCurrency ?? {})].some(([, minor]) => !Number.isInteger(minor) || minor < 0)) return this.reject("Revisa los montos del estado de cuenta.");
     if (Object.entries(input.minimumMinorByCurrency ?? {}).some(([currency, minor]) => minor > (input.totalMinorByCurrency[currency] ?? 0))) return this.reject("El pago mínimo no puede ser mayor que el pago total.");
-    if (input.dueOn != null && (!isValidISODate(input.dueOn) || input.dueOn <= input.closeOn)) return this.reject("El último día de pago va después del cierre.");
+    if (input.dueOn != null && (!isValidISODate(input.dueOn) || input.dueOn <= input.closeOn)) return this.reject("El último día de pago debe ser posterior al cierre.");
     const t = now();
     const without = this.withoutStatement(doc, card, input.closeOn, t);
     const added: Movement[] = [];
@@ -2532,7 +2532,7 @@ export class FlowStore {
   removeCardStatement(cardId: string, closeOn: string): boolean {
     const doc = this.snapshot.document;
     const card = doc.creditCards.find((candidate) => candidate.id === cardId && candidate.deletedAt == null);
-    if (!card || !cardStatementOf(card, closeOn)) return this.reject("Ese estado de cuenta ya no está anotado.");
+    if (!card || !cardStatementOf(card, closeOn)) return this.reject("Ese estado de cuenta ya no está registrado.");
     return this.commit(this.withoutStatement(doc, card, closeOn, now()));
   }
 
@@ -2632,7 +2632,7 @@ export class FlowStore {
   removeInstrument(id: string): boolean {
     const doc = this.snapshot.document;
     const used = doc.movements.some((m) => m.deletedAt == null && m.kind !== "transfer" && m.instrumentId === id);
-    if (used) return this.reject("Este medio ya tiene movimientos. Renómbralo o archívalo en vez de retirarlo.");
+    if (used) return this.reject("Este medio tiene movimientos. Se puede renombrar o archivar.");
     return this.commit({ ...doc, paymentInstruments: tombstone(doc.paymentInstruments ?? [], id) });
   }
 
@@ -2725,12 +2725,12 @@ export class FlowStore {
     const { stage } = input;
     if (!isValidISODate(stage.on) || compareISO(stage.on, todayISO()) > 0) return this.reject("La fecha del acuerdo no puede ser futura.");
     if (stage.dues.length === 0 || stage.dues.some((due) => !(due.amountMinor > 0) || !isValidISODate(due.date) || compareISO(due.date, stage.on) < 0)) {
-      return this.reject("Revisa los montos y las fechas de pago: van desde la fecha del acuerdo.");
+      return this.reject("Revisa los montos y las fechas de pago. Deben ser posteriores a la fecha del acuerdo.");
     }
     const existing = input.loanId ? (doc.loans ?? []).find((loan) => loan.id === input.loanId && loan.deletedAt == null) : undefined;
     if (input.loanId && !existing?.agreement) return this.reject("Ese acuerdo ya no está.");
     const last = existing?.agreement?.stages.map((item) => item.on).sort(compareISO).at(-1);
-    if (last && compareISO(stage.on, last) < 0) return this.reject(`La fecha no puede ser anterior al ${dayMonthLabel(last)}, cuando empezó lo que reemplaza.`);
+    if (last && compareISO(stage.on, last) < 0) return this.reject(`La fecha no puede ser anterior al ${dayMonthLabel(last)}, fecha de la deuda que reemplaza.`);
     const saved: AgreementStage = { ...stage, id: uid("etapa"), at: t };
     const regular = stage.dues.find((due) => !due.initial) ?? stage.dues[0]!;
     const terms = { installmentMinor: regular.amountMinor, dueDay: Number(regular.date.slice(8)) };
@@ -2793,7 +2793,7 @@ export class FlowStore {
 
   setAgreementCertificate(id: string, receivedOn: string | undefined): boolean {
     const doc = this.snapshot.document;
-    if (receivedOn && !agreementReading(doc, id)?.completed) return this.reject("Primero registra los pagos que faltan.");
+    if (receivedOn && !agreementReading(doc, id)?.completed) return this.reject("Registra primero los pagos pendientes.");
     return this.commit({ ...doc, loans: (doc.loans ?? []).map((loan) => loan.id === id && loan.agreement
       ? { ...loan, agreement: { ...loan.agreement, certificateOn: receivedOn }, updatedAt: now() } : loan) });
   }
@@ -2811,7 +2811,7 @@ export class FlowStore {
     const usada = dependientesVivos(doc, { card: id });
     if (usada) return this.reject(usada, "blocked");
     const card = doc.creditCards.find((candidate) => candidate.id === id);
-    if (card && cardCurrencies(card).some((currency) => cardDebt(doc, id, undefined, currency) !== 0)) return this.reject("La tarjeta tiene deuda distinta de cero; salda la deuda en cada moneda antes de borrarla.", "blocked");
+    if (card && cardCurrencies(card).some((currency) => cardDebt(doc, id, undefined, currency) !== 0)) return this.reject("La tarjeta tiene deuda. Requiere deuda cero en cada moneda.", "blocked");
     return this.commit({ ...doc, creditCards: tombstone(doc.creditCards, id) });
   }
 
@@ -2859,11 +2859,11 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const goal = doc.savingsGoals.find((g) => g.id === goalId && g.deletedAt == null);
     if (!goal) return false;
-    if (!Number.isInteger(amountMinor) || amountMinor === 0) return this.reject("El monto apartado debe ser un entero de céntimos distinto de cero.");
+    if (!Number.isInteger(amountMinor) || amountMinor === 0) return this.reject("El monto apartado debe ser distinto de cero.");
     if (goal.funding !== "earmark") return this.reject("Los ahorros fuera de la cuenta reciben aportes mediante una transferencia.");
     if (!goal.backingAccountId) return this.reject("El ahorro necesita una cuenta.", "blocked");
     const backingAccount = doc.accounts.find((account) => account.id === goal.backingAccountId && account.deletedAt == null && !account.archived);
-    if (!backingAccount) return this.reject("La cuenta de respaldo no existe o está archivada.", "blocked");
+    if (!backingAccount) return this.reject("La cuenta del ahorro no existe o está archivada.", "blocked");
     if (backingAccount.currency !== goal.currency) return this.reject("El ahorro y su cuenta deben usar la misma moneda.", "blocked");
     if (amountMinor < 0 && Math.abs(amountMinor) > goalReserved(doc, goalId)) return this.reject("El monto supera lo apartado.", "blocked");
     if (amountMinor > 0 && amountMinor > availableReal(doc, goal.backingAccountId)) {
@@ -2878,7 +2878,7 @@ export class FlowStore {
     const goal = doc.savingsGoals.find((candidate) => candidate.id === id && candidate.deletedAt == null);
     if (!goal) return false;
     const reservedMinor = goalReserved(doc, id);
-    if (reservedMinor < 0) return this.reject("El ahorro tiene un saldo inconsistente; no se puede retirar automáticamente.", "blocked");
+    if (reservedMinor < 0) return this.reject("El saldo del ahorro no coincide con sus movimientos y no se puede retirar.", "blocked");
 
     let savingsAllocations = doc.savingsAllocations;
     let movements = doc.movements;
@@ -2896,10 +2896,10 @@ export class FlowStore {
     } else if (reservedMinor > 0) {
       const returns = goalReturnPlan(doc, id, reservedMinor, goal.backingAccountId);
       if (!returns.length) {
-        if (!options.forceUntraceable) return this.reject("No se puede identificar una cuenta real a la cual devolver el aporte.", "blocked");
+        if (!options.forceUntraceable) return this.reject("No se puede identificar la cuenta de destino del aporte.", "blocked");
         return this.commit(
           { ...doc, savingsGoals: tombstone(doc.savingsGoals, id) },
-          { notice: { kind: "info", message: `Se retiró ${goal.name}; su saldo antiguo no tenía una cuenta de origen trazable y no se inventó una devolución.` } }
+          { notice: { kind: "info", message: `${goal.name} se retiró. Su saldo anterior no tenía cuenta de origen y no se devolvió.` } }
         );
       }
       const t = now();
@@ -2978,7 +2978,7 @@ export class FlowStore {
 
   removeCategory(id: string): boolean {
     const doc = this.snapshot.document;
-    if (categoryInUse(doc, id)) return this.reject("La subcategoría tiene movimientos; reasígnalos o archívala.", "blocked");
+    if (categoryInUse(doc, id)) return this.reject("La subcategoría tiene movimientos. Reasígnalos o archívala.", "blocked");
     const usada = dependientesVivos(doc, { category: id });
     if (usada) return this.reject(usada, "blocked");
     return this.commit({ ...doc, categories: tombstone(doc.categories, id) });
@@ -3041,7 +3041,7 @@ export class FlowStore {
   removeCategoryGroup(id: string): boolean {
     const doc = this.snapshot.document;
     if (doc.categories.some((category) => category.deletedAt == null && category.groupId === id)) {
-      return this.reject("La categoría tiene subcategorías; muévelas a otra antes de retirarla.", "blocked");
+      return this.reject("La categoría tiene subcategorías. Muévelas a otra antes de retirarla.", "blocked");
     }
     return this.commit({ ...doc, categoryGroups: tombstone(doc.categoryGroups, id) });
   }
@@ -3060,11 +3060,11 @@ export class FlowStore {
   removeIncomeSource(id: string): boolean {
     const doc = this.snapshot.document;
     if (doc.incomeSources.some((source) => source.deletedAt == null && source.parentId === id)) {
-      return this.reject("La categoría contiene subcategorías; reasígnalas antes de retirarla.", "blocked");
+      return this.reject("La categoría tiene subcategorías. Muévelas a otra antes de retirarla.", "blocked");
     }
     if (doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "income" && movement.sourceId === id)
       || doc.recurringRules.some((rule) => rule.deletedAt == null && rule.sourceId === id)) {
-      return this.reject("La categoría de ingreso está en uso; reasigna sus movimientos o recurrencias antes de retirarla.", "blocked");
+      return this.reject("La fuente está en uso. Reasigna sus movimientos e ingresos fijos antes de retirarla.", "blocked");
     }
     return this.commit({ ...doc, incomeSources: tombstone(doc.incomeSources, id) });
   }
@@ -3195,7 +3195,7 @@ export class FlowStore {
   setDeviceOwner(id: string): boolean {
     const registry = this.snapshot.registry;
     const profile = registry.profiles.find((candidate) => candidate.id === id);
-    if (!profile || profile.kind !== "personal" || profile.remote) return this.reject("Sólo un perfil personal de este aparato puede ser el tuyo.");
+    if (!profile || profile.kind !== "personal" || profile.remote) return this.reject("Solo un perfil personal de este aparato puede ser el tuyo.");
     return this.commit(this.snapshot.document, { registry: { ...registry, ownerProfileId: id }, pushUndo: false });
   }
 
@@ -3203,8 +3203,8 @@ export class FlowStore {
     const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === id);
     if (!profile) return this.reject("Ese espacio ya no existe.");
     if (avatar != null) {
-      if (!avatar.startsWith("data:image/")) return this.reject("Eso no es una imagen.");
-      if (avatar.length > AVATAR_MAX_CHARS) return this.reject("La foto es demasiado grande incluso después de reducirla.");
+      if (!avatar.startsWith("data:image/")) return this.reject("El archivo no es una imagen.");
+      if (avatar.length > AVATAR_MAX_CHARS) return this.reject("La foto es demasiado grande.");
     }
     const t = now();
     const registry: Registry = {
@@ -3248,7 +3248,7 @@ export class FlowStore {
       return this.commit(prepared.document, { pushUndo: false, remote: true, ...(registry ? { registry } : {}) });
     }
     const previo = this.repo.loadProfile(profileId);
-    if (!this.repo.saveProfile(prepared.document).ok) return this.reject("No se pudo guardar lo que bajó de tu cuenta.");
+    if (!this.repo.saveProfile(prepared.document).ok) return this.reject("No se pudieron guardar los datos de tu cuenta.");
     if (previo) this.absorberEnFotos(previo, prepared.document);
     if (registry) {
       const write = this.repo.saveRegistry(registry);
@@ -3400,7 +3400,7 @@ export class FlowStore {
     const libro = this.documentOf(id);
     const personal = mio ? this.documentOf(mio) : null;
     if (casa?.kind !== "shared" || casa.detachedAt == null || !mio || !libro || !personal) {
-      this.reject("Esta casa sigue siendo compartida: no hace falta quedarte con una copia.", "blocked");
+      this.reject("Esta casa sigue compartida. No necesita una copia.", "blocked");
       return null;
     }
     const t = now();
@@ -3474,7 +3474,7 @@ export class FlowStore {
   // desktop-owned collection byte-for-byte. Full-document merge remains stricter above.
   mergeRemoteMovements(remote: ProfileDocument): boolean {
     const local = this.snapshot.document;
-    if (remote.meta.schemaVersion !== local.meta.schemaVersion) return this.reject("La captura usa una versión de datos incompatible.", "blocked");
+    if (remote.meta.schemaVersion !== local.meta.schemaVersion) return this.reject("El registro del teléfono usa una versión de datos incompatible.", "blocked");
     const movementRemote: ProfileDocument = { ...local, movements: remote.movements, meta: remote.meta };
     const merged = mergeDocuments(local, movementRemote);
     /* Y7: antes un solo movimiento inválido rechazaba el lote entero, el cursor
@@ -3501,7 +3501,7 @@ export class FlowStore {
       const recurrenciaRota = movement.kind === "expense" && movement.recurringRuleId != null
         && !candidato.recurringRules.some((rule) => rule.id === movement.recurringRuleId);
       if (result.ok && !recurrenciaRota) continue;
-      rechazados.push(result.ok ? "apunta a una recurrencia inexistente" : result.errors[0]);
+      rechazados.push(result.ok ? "corresponde a un gasto o ingreso fijo que no existe" : result.errors[0]);
       if (previo) aceptados.set(movement.id, previo);
       else aceptados.delete(movement.id);
     }
@@ -3510,7 +3510,7 @@ export class FlowStore {
       return final ? [final] : [];
     });
     const notice = rechazados.length
-      ? { kind: "blocked" as const, message: `${rechazados.length === 1 ? "1 cambio del teléfono no se pudo aplicar" : `${rechazados.length} cambios del teléfono no se pudieron aplicar`} y quedó fuera: ${rechazados[0]}. Lo demás sí entró.` }
+      ? { kind: "blocked" as const, message: `${rechazados.length === 1 ? "1 cambio del teléfono no se pudo aplicar" : `${rechazados.length} cambios del teléfono no se pudieron aplicar`}: ${rechazados[0]}. Los demás se aplicaron.` }
       : undefined;
     return this.commit({ ...local, movements }, { pushUndo: false, remote: true, ...(notice ? { notice } : {}) });
   }
@@ -3550,7 +3550,7 @@ export class FlowStore {
     /* U5: la demo reemplaza el perfil ACTIVO; en la casa, la sync la mandaría
        al teléfono de la pareja. Un libro compartido no se toca. */
     const activo = this.snapshot.registry.profiles.find((profile) => profile.id === this.snapshot.document.profileId);
-    if (activo?.kind === "shared") return this.reject("La demo no se carga en un libro compartido: reemplazaría la casa de todos.", "blocked");
+    if (activo?.kind === "shared") return this.reject("La demostración no se carga en un perfil compartido.", "blocked");
     return this.commit(demoDocument(this.snapshot.document.profileId, now(), todayISO()), { pushUndo: false, clearUndo: true });
   }
 

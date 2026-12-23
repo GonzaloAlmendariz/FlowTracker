@@ -242,11 +242,11 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const pregunta = tipo === "ingreso"
     ? { rotulo: "Fuente", valor: eleccion.sourceId ?? "", opciones: fuentes, parte: (v: string): Partial<Eleccion> => ({ sourceId: v }) }
     : tipo === "traslado"
-      ? { rotulo: "Llegó a", valor: eleccion.destinoKey ?? "", opciones: pagoOptions.filter((o) => o.value !== pagoKey), parte: (v: string): Partial<Eleccion> => ({ destinoKey: v }) }
+      ? { rotulo: "Cuenta de destino", valor: eleccion.destinoKey ?? "", opciones: pagoOptions.filter((o) => o.value !== pagoKey), parte: (v: string): Partial<Eleccion> => ({ destinoKey: v }) }
       : { rotulo: "Subcategoría", valor: categoryId, opciones: categoryOptions, parte: (v: string): Partial<Eleccion> => ({ categoryId: v }) };
-  const rotuloCuenta = tipo === "ingreso" ? "Llegó a" : tipo === "traslado" ? "Salió de" : "Pagado con";
-  const faltaQue = tipo === "ingreso" ? "Falta la fuente" : tipo === "traslado" ? "Falta a qué cuenta llegó" : "Falta la subcategoría";
-  const faltaCuenta = tipo === "ingreso" ? "Falta a qué cuenta llegó" : tipo === "traslado" ? "Falta de qué cuenta salió" : "Falta con qué se pagó";
+  const rotuloCuenta = tipo === "ingreso" ? "Cuenta de destino" : tipo === "traslado" ? "Cuenta de origen" : "Pagado con";
+  const faltaQue = tipo === "ingreso" ? "Falta la fuente" : tipo === "traslado" ? "Falta la cuenta de destino" : "Falta la subcategoría";
+  const faltaCuenta = tipo === "ingreso" ? "Falta la cuenta de destino" : tipo === "traslado" ? "Falta la cuenta de origen" : "Falta el medio de pago";
   const pago = pagoKey.startsWith("acc:")
     ? doc.accounts.find((a) => `acc:${a.id}` === pagoKey)
     : doc.creditCards.find((c) => `card:${c.id}` === pagoKey);
@@ -257,7 +257,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const comercio = nombreDeComercio(captura.comercio);
   const titulo = comercio ?? category?.name ?? (tipo === "ingreso" ? "Ingreso" : tipo === "traslado" ? "Entre mis cuentas" : captura.medio ? `Gasto con ${captura.medio}` : "Gasto rápido");
   const nombreDeLaPregunta = tipo ? `${pregunta.rotulo}: ${titulo}` : `Subcategoría de ${titulo}`;
-  const nombreDeLaCuenta = tipo ? `${rotuloCuenta}: ${titulo}` : `Con qué se pagó ${titulo}`;
+  const nombreDeLaCuenta = tipo ? `${rotuloCuenta}: ${titulo}` : `Medio de pago de ${titulo}`;
   const esHoy = propuesta.date === today;
   const dia = dayMonthMaybeYear(propuesta.date, today);
   /* «Siempre así» sólo tiene sentido con un comercio y si la regla de hoy no
@@ -275,14 +275,14 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
     : !category ? origenDe(captura)
     : tipo === "ingreso" ? "Ingreso"
     : !comercio ? origenDe(captura)
-    : `${category.name}${fijo ? ", tu fijo" : sugerida ? ", sugerida" : ""}`;
+    : `${category.name}${fijo ? ", gasto fijo" : sugerida ? ", sugerida" : ""}`;
   const cuotas = eleccion.cuotas ?? 1;
   const conQue = [pago ? `${pago.name}${cuotas > 1 ? ` en ${cuotas} cuotas` : ""}` : faltaCuenta, esHoy ? propuesta.time ?? "hoy" : dia.replace(" ", "\u00a0")].join(", ");
   /* «del 19 dic.» ya termina en punto: no se le pone otro. */
   /* Lo que lleva casi dos meses sin anotarse se borra solo: se avisa antes. */
   const borrado = seBorraPronto(captura);
   const repetidoTexto = repetido
-    ? `Ya hay un ${tipo ? "movimiento" : "gasto"} igual${repetido.note ? `, "${repetido.note}",` : ""} ${repetido.date === today ? "de hoy" : `del ${dayMonthMaybeYear(repetido.date, today)}`}`.replace(/\.?$/, ". Si es el mismo, descártalo.")
+    ? `Existe un ${tipo ? "movimiento" : "gasto"} igual${repetido.note ? `, "${repetido.note}",` : ""} ${repetido.date === today ? "de hoy" : `del ${dayMonthMaybeYear(repetido.date, today)}`}`.replace(/\.?$/, ". Si es el mismo, descártalo.")
     : null;
 
   /** Deja escrito el monto corregido. `false` si no se entiende. */
@@ -388,12 +388,12 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
           {!abierta && !confirmando && (
             <div className="llego-botones">
               <button type="button" className="button-secondary" disabled={ocupado} onClick={() => setConfirmando(true)}>Descartar</button>
-              {!falta && <button type="button" className="button-secondary" disabled={ocupado || saliendo} onClick={() => void anotar()}>Es otro, anotar</button>}
+              {!falta && <button type="button" className="button-secondary" disabled={ocupado || saliendo} onClick={() => void anotar()}>Anotar como distinto</button>}
             </div>
           )}
         </div>
       )}
-      {borrado && <p className="llego-nota">{`Si no lo anotas, se borra solo ${borrado === today ? "hoy" : `el ${dayMonthMaybeYear(borrado, today)}`}`.replace(/\.?$/, ".")}</p>}
+      {borrado && <p className="llego-nota">{`Se borra sin anotar ${borrado === today ? "hoy" : `el ${dayMonthMaybeYear(borrado, today)}`}`.replace(/\.?$/, ".")}</p>}
 
       {!abierta && falta && respuestas.length > 0 && (
         <div className="llego-respuestas" role="group" aria-label={falta === "que" ? nombreDeLaPregunta : nombreDeLaCuenta}>
@@ -424,7 +424,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
             {conTarjeta && (
               <div className="llego-campo">
                 <span>Cuotas</span>
-                <Select quiet value={String(cuotas)} ariaLabel={`En cuántas cuotas se pagó ${titulo}`} options={OPCIONES_DE_CUOTAS}
+                <Select quiet value={String(cuotas)} ariaLabel={`Número de cuotas de ${titulo}`} options={OPCIONES_DE_CUOTAS}
                   onChange={(value) => { onCambio({ cuotas: Number(value) > 1 ? Number(value) : undefined }); setError(null); }} />
               </div>
             )}
@@ -432,9 +432,9 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
                 en la casa: nunca una casilla del navegador. */}
             {propuesta.fijo && (
               <div className="llego-campo">
-                <span>Es mi fijo "{propuesta.fijo.label}", {propuesta.fijo.dueOn === today ? "vence hoy" : `${propuesta.fijo.dueOn < today ? "venció" : "vence"} el ${dayMonthMaybeYear(propuesta.fijo.dueOn, today)}`}</span>
+                <span>Contar como el gasto fijo "{propuesta.fijo.label}", {propuesta.fijo.dueOn === today ? "vence hoy" : `${propuesta.fijo.dueOn < today ? "venció" : "vence"} el ${dayMonthMaybeYear(propuesta.fijo.dueOn, today)}`}</span>
                 <Toggle checked={eleccion.fijo !== false} disabled={ocupado} onChange={(valor) => onCambio({ fijo: valor })}
-                  label={`Contar como el fijo ${propuesta.fijo.label}`} />
+                  label={`Contar como el gasto fijo ${propuesta.fijo.label}`} />
               </div>
             )}
             {puedeRecordar && (
@@ -449,9 +449,9 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
           {!confirmando && <p className="llego-nota">
             {[
               `${origenDe(captura)}, ${esHoy ? "hoy" : dia}${propuesta.time ? ` ${propuesta.time}` : ""}`.replace(/\.?$/, "."),
-              eleccion.monto ? `Monto corregido: llegó como ${captura.monto}.` : null,
+              eleccion.monto ? `Monto corregido. El original era ${captura.monto}.` : null,
               sugerida ? "Subcategoría sugerida por el tipo de comercio." : null,
-              conTarjeta && cuotas > 1 && minor != null ? `${cuotas} cuotas de ${minor % cuotas === 0 ? "" : "unos "}${formatMoney(Math.ceil(minor / cuotas), moneda)}. Si tienen intereses, agrégalos después en el gasto.` : null
+              conTarjeta && cuotas > 1 && minor != null ? `${cuotas} cuotas de ${minor % cuotas === 0 ? "" : "unos "}${formatMoney(Math.ceil(minor / cuotas), moneda)}. Los intereses se agregan después, al editar el gasto.` : null
             ].filter(Boolean).join(" ")}
           </p>}
           {!confirmando && (
@@ -470,7 +470,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
           <p className="llego-nota">No se registra y no se puede recuperar.</p>
           <div className="llego-botones">
             <button type="button" className="button-secondary" autoFocus disabled={ocupado} onClick={() => setConfirmando(false)}>Cancelar</button>
-            <button type="button" className="button-secondary" disabled={ocupado} onClick={() => void descartar()}>Sí, descartar</button>
+            <button type="button" className="button-secondary" disabled={ocupado} onClick={() => void descartar()}>Descartar</button>
           </div>
         </div>
       )}

@@ -298,7 +298,7 @@ describe("store integrity guards", () => {
     expect(s.removeGoal(goalId, { forceUntraceable: true })).toBe(true);
     expect(s.getSnapshot().document.savingsGoals.find((goal) => goal.id === goalId)?.deletedAt).toBeDefined();
     expect(s.getSnapshot().document.movements[0].deletedAt).toBeUndefined();
-    expect(s.getSnapshot().notice?.message).toContain("no tenía una cuenta de origen trazable");
+    expect(s.getSnapshot().notice?.message).toContain("no tenía cuenta de origen");
   });
 
   it("blocks card overpayment before it can create negative debt", () => {
@@ -824,7 +824,7 @@ describe("household advance", () => {
       paymentMethod: "debit", accountId: box.id, categoryId: casaCategory("Mercado"), behavior: "flexible"
     })).toBe(false);
 
-    expect(store.getSnapshot().notice?.message).toMatch(/dos libros/);
+    expect(store.getSnapshot().notice?.message).toMatch(/en tu perfil y en la casa/);
     expect(accountBalance(store.getSnapshot().document, box.id)).toBe(0);
   });
 
@@ -2349,7 +2349,7 @@ describe("unas cuotas de apertura se declaran de la casa", () => {
     });
     expect(declarar()).toBe(true);
     expect(declarar()).toBe(false);
-    expect(store.getSnapshot().notice?.message).toMatch(/ya están declaradas/);
+    expect(store.getSnapshot().notice?.message).toMatch(/ya son un gasto de la casa/);
   });
 });
 

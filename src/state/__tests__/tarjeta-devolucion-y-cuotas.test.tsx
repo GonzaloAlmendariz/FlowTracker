@@ -95,7 +95,7 @@ describe("la devolución a la tarjeta", () => {
     const s = preparado();
     s.removeMovement(buscar(s, "Zapatos").id);
     const html = renderToStaticMarkup(<CardRefundForm doc={doc(s)} cardId="visa" onDone={() => {}} />);
-    for (const text of ["Tu banco puede aplicarlo de otra forma", "Registrar devolución"]) expect(html).toContain(text);
+    for (const text of ["El banco puede aplicarlo de otra forma", "Registrar devolución"]) expect(html).toContain(text);
   });
   it("con varias compras no elige ninguna por su cuenta", () => {
     const s = preparado();

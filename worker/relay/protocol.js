@@ -23,12 +23,12 @@ const requestError = (status, code, message) => Object.assign(new Error(message)
 
 async function authorize(request, store, workspaceId, kind) {
   const token = bearerToken(request);
-  if (!token) throw requestError(401, "missing-capability", "Falta la capability de sincronización.");
+  if (!token) throw requestError(401, "missing-capability", "Falta el permiso de sincronización.");
   const workspace = await store.workspace(workspaceId);
-  if (!workspace) throw requestError(404, "workspace-not-found", "El workspace remoto no existe.");
+  if (!workspace) throw requestError(404, "workspace-not-found", "El espacio no existe en el servidor.");
   const expected = workspace[`${kind}TokenHash`];
   const supplied = await capabilityHash(token);
-  if (!secureEqual(expected, supplied)) throw requestError(401, "invalid-capability", "La capability no es válida.");
+  if (!secureEqual(expected, supplied)) throw requestError(401, "invalid-capability", "El permiso de sincronización no es válido.");
   return workspace;
 }
 
@@ -50,13 +50,13 @@ const positiveInt = (value, fallback, max) => {
 async function provision(request, env, store) {
   const supplied = request.headers.get("x-flowtracker-provisioning") ?? "";
   if (!env.SYNC_PROVISIONING_SECRET || !secureEqual(supplied, env.SYNC_PROVISIONING_SECRET)) {
-    throw requestError(401, "invalid-provisioning-secret", "No se puede provisionar el workspace.");
+    throw requestError(401, "invalid-provisioning-secret", "No se puede crear el espacio.");
   }
   const body = await readJson(request);
   if (!opaqueIdIsValid(body.workspaceId) || !hashIsValid(body.readTokenHash)
     || !hashIsValid(body.writeTokenHash) || !hashIsValid(body.adminTokenHash)
     || !Number.isSafeInteger(body.currentKeyVersion ?? 1) || (body.currentKeyVersion ?? 1) < 1) {
-    throw requestError(400, "invalid-workspace", "Contrato de workspace inválido.");
+    throw requestError(400, "invalid-workspace", "Los datos del espacio no son válidos.");
   }
   const created = await store.createWorkspace({
     workspaceId: body.workspaceId,
@@ -66,7 +66,7 @@ async function provision(request, env, store) {
     currentKeyVersion: body.currentKeyVersion ?? 1,
     createdAt: Date.now()
   });
-  if (!created) throw requestError(409, "workspace-exists", "El workspace remoto ya existe.");
+  if (!created) throw requestError(409, "workspace-exists", "El espacio ya existe en el servidor.");
   return jsonResponse(request, env, { workspaceId: body.workspaceId, capabilityEpoch: 1, currentKeyVersion: body.currentKeyVersion ?? 1 }, 201);
 }
 
@@ -120,7 +120,7 @@ async function rotate(request, env, store, workspaceId) {
     currentKeyVersion: body.currentKeyVersion,
     updatedAt: Date.now()
   });
-  if (!capabilityEpoch) throw requestError(409, "rotation-conflict", "El epoch o la versión de clave cambió.");
+  if (!capabilityEpoch) throw requestError(409, "rotation-conflict", "La clave del espacio cambió.");
   return jsonResponse(request, env, { capabilityEpoch, currentKeyVersion: body.currentKeyVersion });
 }
 
@@ -136,9 +136,9 @@ async function depositVault(request, env, store, workspaceId) {
   await authorize(request, store, workspaceId, "admin");
   const body = await readJson(request);
   if (!hashIsValid(body.lookupId) || typeof body.vault !== "string" || !body.vault) {
-    throw requestError(400, "invalid-vault", "El sobre de recuperación no tiene la forma esperada.");
+    throw requestError(400, "invalid-vault", "El respaldo del código no es válido.");
   }
-  if (body.vault.length > MAX_VAULT_CHARS) throw requestError(413, "vault-too-large", "El sobre de recuperación es demasiado grande.");
+  if (body.vault.length > MAX_VAULT_CHARS) throw requestError(413, "vault-too-large", "El respaldo del código es demasiado grande.");
   await store.putRecoveryVault(workspaceId, body.lookupId, body.vault, Date.now());
   return emptyResponse(request, env);
 }
@@ -146,7 +146,7 @@ async function depositVault(request, env, store, workspaceId) {
 async function recoverVault(request, env, store, lookupId) {
   // Mal formado o inexistente responden igual: no se confirma nada a quien tantea.
   const encontrado = hashIsValid(lookupId) ? await store.recoveryVault(lookupId) : null;
-  if (!encontrado) throw requestError(404, "vault-not-found", "No hay un sobre de recuperación para ese código.");
+  if (!encontrado) throw requestError(404, "vault-not-found", "No hay un respaldo para ese código.");
   return jsonResponse(request, env, encontrado);
 }
 

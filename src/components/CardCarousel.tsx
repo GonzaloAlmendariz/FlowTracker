@@ -120,7 +120,7 @@ export function CardCarousel({ doc, onAdd, shared = false, allItem, onActiveChan
         <div className="carousel-empty">
           <FtMark className="carousel-empty-mark" />
           <div>
-            <span className="eyebrow light">TUS TARJETAS</span>
+            <span className="eyebrow light">Tarjetas</span>
             <h2>Aún no hay tarjetas ni cuentas</h2>
             <p>Registra una cuenta o tarjeta para ver aquí su saldo, deuda y próximos pagos.</p>
           </div>
@@ -260,7 +260,7 @@ export function CardCarousel({ doc, onAdd, shared = false, allItem, onActiveChan
           frente. Gonzalo, 2026-12-11: «me encanta su animación, pero se ve muy
           vacío al lado». Fuera del vidrio y en el teléfono no se muestra. */}
       {bare && items.length > 1 && (
-        <ul className="carousel-index" aria-label="Todo lo del mazo">
+        <ul className="carousel-index" aria-label="Todas las tarjetas y cuentas">
           {items.map((it, i) => (
             <li key={it.key}>
               <button type="button" aria-current={i === selectedIndex ? "true" : undefined} onClick={() => setActive(i)}
@@ -294,12 +294,12 @@ export function CardCarousel({ doc, onAdd, shared = false, allItem, onActiveChan
 
         <div className="carousel-health">
           <article className="health-tile" style={{ ["--tile-hue" as keyof CSSProperties]: "var(--color-data-outflow)" } as CSSProperties}>
-            <span className="health-tile-label">SUBCATEGORÍA CON MÁS GASTO</span>
+            <span className="health-tile-label">Subcategoría con más gasto</span>
             <strong className="health-tile-value">{topCat?.name ?? "—"}</strong>
-            <small className="health-tile-detail">{topCat ? `${currency.format(topCat.amount)} · ${totalSpend ? Math.round((topCat.amount / totalSpend) * 100) : 0}% del gasto` : "Sin gasto aún"}</small>
+            <small className="health-tile-detail">{topCat ? `${currency.format(topCat.amount)}, ${totalSpend ? Math.round((topCat.amount / totalSpend) * 100) : 0}% del gasto` : "Sin gasto aún"}</small>
           </article>
           <article className="health-tile" style={{ ["--tile-hue" as keyof CSSProperties]: "var(--color-data-food)" } as CSSProperties}>
-            <span className="health-tile-label">AHORRADO (CUENTAS DE AHORRO)</span>
+            <span className="health-tile-label">Cuentas de ahorro</span>
             <strong className="health-tile-value">S/ <AnimatedNumber value={savingsMinor / 100} format={(n) => new Intl.NumberFormat("es-PE").format(Math.round(n))} /></strong>
             <small className="health-tile-detail">{shared ? "Suma de las cuentas de ahorro de la casa en soles" : "Suma de tus cuentas de ahorro en soles"}</small>
           </article>

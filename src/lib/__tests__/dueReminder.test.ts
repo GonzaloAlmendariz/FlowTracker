@@ -19,12 +19,12 @@ describe("aviso de pagos fijos al abrir la app", () => {
   it("«No avisar» no avisa ni de lo atrasado", () => {
     expect(reminderItems([due("Luz", "2026-09-20", -5, true)], [], "2026-09-25", -1)).toEqual([]);
   });
-  it("lo atrasado va primero, y el abono a la casa entra por su fecha", () => {
+  it("lo atrasado va primero, y el aporte a la casa entra por su fecha", () => {
     const items = reminderItems([due("Internet", "2026-09-26", 1), due("Luz", "2026-09-20", -5, true)],
-      [{ date: "2026-09-25", label: "Abono a la casa", amountMinor: -50000 }], "2026-09-25", 3);
-    expect(items.map((item) => item.label)).toEqual(["Luz", "Abono a la casa", "Internet"]);
+      [{ date: "2026-09-25", label: "Aporte a la casa", amountMinor: -50000 }], "2026-09-25", 3);
+    expect(items.map((item) => item.label)).toEqual(["Luz", "Aporte a la casa", "Internet"]);
     expect(reminderMessage(items, "2026-09-25", money, date))
-      .toBe("3 pagos fijos cerca: Luz, Abono a la casa y 1 más.");
+      .toBe("3 pagos fijos cerca: Luz, Aporte a la casa y 1 más.");
   });
   it("sin nada cerca, no hay aviso", () => {
     expect(reminderMessage([], "2026-09-25", money, date)).toBeNull();

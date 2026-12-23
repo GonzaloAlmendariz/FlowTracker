@@ -121,7 +121,7 @@ export function ConnectedDevices({ inicial, version, onOtrasCerradas }: { inicia
             <p className="account-note">¿No lo reconoces? Cierra su sesión y cambia tu contraseña.</p>
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="button-danger" type="button" disabled={ocupado} onClick={() => void hacer(() => account.closeDevice(ficha.id), `Se cerró la sesión en ${nombreEnFrase}.`, "No se pudo cerrar esa sesión.")}>
-              {ocupado ? "Cerrando…" : "Cerrar su sesión"}
+              {ocupado ? "Cerrando" : "Cerrar su sesión"}
             </button>
           </div>
         )}
@@ -140,7 +140,7 @@ export function ConnectedDevices({ inicial, version, onOtrasCerradas }: { inicia
           </ul>
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="button-danger" type="button" disabled={ocupado} onClick={() => void hacer(async () => { await account.revokeOtherSessions(); onOtrasCerradas?.(); }, "Se cerraron las otras sesiones.", "No se pudieron cerrar las otras sesiones.")}>
-            {ocupado ? "Cerrando…" : `Cerrar ${otros.length === 1 ? "1 sesión" : `${otros.length} sesiones`}`}
+            {ocupado ? "Cerrando" : `Cerrar ${otros.length === 1 ? "1 sesión" : `${otros.length} sesiones`}`}
           </button>
         </div>
       </DetailSheet>

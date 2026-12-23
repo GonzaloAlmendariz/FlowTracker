@@ -192,7 +192,7 @@ try {
 
   await desktop.page.evaluate(() => { window.location.hash = "#settings/datos-respaldo"; });
   await abrirConexionPorCodigo(desktop.page);
-  await desktop.page.getByRole("button", { name: "Preparar mi teléfono" }).waitFor();
+  await desktop.page.getByRole("button", { name: "Conectar teléfono" }).waitFor();
   await waitForRouteSettled(desktop.page);
   if (await desktop.page.getByText("Código temporal de activación").count()) {
     throw new Error("La app instalada todavía expone la configuración de infraestructura.");
@@ -201,8 +201,8 @@ try {
   await desktop.page.setViewportSize({ width: 1280, height: 800 });
   await desktop.page.screenshot({ path: path.join(screenshotDirectory, "desktop-sync-onboarding-empty-1280x800.png"), fullPage: true });
   await desktop.page.setViewportSize({ width: 1440, height: 932 });
-  await desktop.page.getByRole("button", { name: "Preparar mi teléfono" }).click();
-  const pairing = desktop.page.getByLabel("Enlace privado de emparejamiento");
+  await desktop.page.getByRole("button", { name: "Conectar teléfono" }).click();
+  const pairing = desktop.page.getByLabel("Enlace privado de conexión");
   await pairing.waitFor({ state: "attached" });
   const pairingUrl = await pairing.inputValue();
   if (!pairingUrl.startsWith(`${origin}/#captura/pair/`) || pairingUrl.startsWith("flowtracker:")) {
@@ -226,7 +226,7 @@ try {
   phonePage.on("pageerror", (error) => phoneErrors.push(error.stack ?? error.message));
   await phonePage.goto(pairingUrl, { waitUntil: "networkidle" });
   try {
-    await phonePage.getByRole("heading", { name: "Registra y continúa" }).waitFor();
+    await phonePage.getByRole("heading", { name: "Nuevo movimiento" }).waitFor();
   } catch (error) {
     const syncDiagnostic = await phonePage.evaluate(async () => {
       const database = await new Promise((resolve, reject) => {
@@ -295,7 +295,7 @@ try {
   await desktop.page.getByText(fictitiousExpense, { exact: true }).waitFor();
   await desktop.page.evaluate(() => { window.location.hash = "#settings/datos-respaldo"; });
   await abrirConexionPorCodigo(desktop.page);
-  await desktop.page.getByText("Tu teléfono ya está conectado").waitFor();
+  await desktop.page.getByText("Teléfono conectado").waitFor();
   await waitForRouteSettled(desktop.page);
   await desktop.page.screenshot({ path: path.join(screenshotDirectory, "desktop-sync-active.png"), fullPage: true });
   if (reopenedErrors.length) throw new Error(`desktop-reopen-errors:${JSON.stringify(reopenedErrors)}`);
@@ -327,14 +327,14 @@ try {
 
   await desktop.page.getByRole("button", { name: "Desconectar teléfono" }).click();
   await desktop.page.getByRole("button", { name: "Desconectar", exact: true }).click();
-  await desktop.page.getByRole("button", { name: "Preparar mi teléfono" }).waitFor();
+  await desktop.page.getByRole("button", { name: "Conectar teléfono" }).waitFor();
   await desktop.page.waitForFunction(() => document.activeElement?.id === "personal-sync-start");
   await desktop.page.screenshot({ path: path.join(screenshotDirectory, "desktop-sync-reset-complete.png"), fullPage: true });
   await desktop.page.evaluate(() => { window.location.hash = "#gastos/movimientos"; });
   await desktop.page.getByText(fictitiousExpense, { exact: true }).waitFor();
 
   await phonePage.getByRole("button", { name: "Sincronizar cambios ahora" }).click();
-  await phonePage.getByText("El workspace remoto no existe.").waitFor();
+  await phonePage.getByText("El espacio no existe en el servidor.").waitFor();
   const phoneRetainedExpense = await phonePage.evaluate((note) => {
     return Object.keys(localStorage)
       .filter((key) => key.startsWith("flowtracker.v3.profile."))
@@ -352,8 +352,8 @@ try {
 
   await desktop.page.evaluate(() => { window.location.hash = "#settings/datos-respaldo"; });
   await abrirConexionPorCodigo(desktop.page);
-  await desktop.page.getByRole("button", { name: "Preparar mi teléfono" }).click();
-  const replacementPairing = desktop.page.getByLabel("Enlace privado de emparejamiento");
+  await desktop.page.getByRole("button", { name: "Conectar teléfono" }).click();
+  const replacementPairing = desktop.page.getByLabel("Enlace privado de conexión");
   await replacementPairing.waitFor({ state: "attached" });
   const replacementPairingUrl = await replacementPairing.inputValue();
   if (!replacementPairingUrl.startsWith(`${origin}/#captura/pair/`) || replacementPairingUrl === pairingUrl) {
@@ -361,7 +361,7 @@ try {
   }
   await desktop.page.getByRole("button", { name: "Desconectar teléfono" }).click();
   await desktop.page.getByRole("button", { name: "Desconectar", exact: true }).click();
-  await desktop.page.getByRole("button", { name: "Preparar mi teléfono" }).waitFor();
+  await desktop.page.getByRole("button", { name: "Conectar teléfono" }).waitFor();
 
   await desktop.app.close();
   desktop = undefined;

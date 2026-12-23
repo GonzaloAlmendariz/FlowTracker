@@ -185,7 +185,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
         {missedCount > 0 && (
           <SwitchRow className="retake-check" checked={skipMissed} onChange={setSkipMissed}
             label={`Omitir ${missedCount === 1 ? "1 fijo" : `${missedCount} fijos`} sin confirmar`}
-            detail={`${missed.slice(0, 3).map((due) => due.label).join(", ")}${missed.length > 3 ? "…" : ""}. No se registran como gasto.`} />
+            detail={`${missed.slice(0, 3).map((due) => due.label).join(", ")}${missed.length > 3 ? ` y ${missed.length - 3} más` : ""}. No se registran como gasto.`} />
         )}
 
         <FieldError id={`${formId}-error`}>{error}</FieldError>
@@ -199,7 +199,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
             {cardCheckpoints.map((cp) => (
               <li key={`${cp.id}:${cp.currency}`} className="task-row-item">
                 <div className="task-row checkpoint-row">
-                  <span className="task-row-name">Deuda desde el {dateLong(cp.date)}<small>{cp.gapMinor === 0 ? "Cuadraba con lo registrado" : `Sin registrar antes: ${signed(cp.gapMinor, cp.currency)} · no cuenta como gasto`}</small></span>
+                  <span className="task-row-name">Deuda desde el {dateLong(cp.date)}<small>{cp.gapMinor === 0 ? "Sin diferencia con lo registrado" : `Sin registrar antes: ${signed(cp.gapMinor, cp.currency)}. Sin efecto en los gastos`}</small></span>
                   <strong className="task-row-amount">{formatMoney(cp.debtMinor, cp.currency)}</strong>
                   <button type="button" className="button-secondary" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el punto de partida del ${dateLong(cp.date)}`}>Quitar</button>
                 </div>

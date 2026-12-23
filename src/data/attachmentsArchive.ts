@@ -45,7 +45,7 @@ export async function restaurarFotos(archivo: Blob): Promise<{ puestas: number; 
   const lista = entradas.get(LISTA);
   let crudo: { schema?: unknown; fotos?: unknown } | null = null;
   try { crudo = lista ? JSON.parse(await lista.text()) : null; } catch { /* se rechaza abajo */ }
-  if (crudo?.schema !== ESQUEMA || !Array.isArray(crudo.fotos)) throw new Error("Ese archivo no trae fotos de FlowTracker.");
+  if (crudo?.schema !== ESQUEMA || !Array.isArray(crudo.fotos)) throw new Error("El archivo no contiene fotos de FlowTracker.");
   const filas: Attachment[] = [];
   for (const f of crudo.fotos as Partial<Fila>[]) {
     const contenido = esTexto(f?.archivo) ? entradas.get(f.archivo) : undefined;
@@ -56,7 +56,7 @@ export async function restaurarFotos(archivo: Blob): Promise<{ puestas: number; 
     if (!type) continue;
     filas.push({ id: f.id, profileId: f.profileId, movementId: f.movementId, name: esTexto(f.name) ? f.name : "voucher", type, size: contenido.size, blob: contenido.slice(0, contenido.size, type), createdAt: typeof f.createdAt === "number" ? f.createdAt : Date.now() });
   }
-  if (!filas.length) throw new Error("Ese archivo no trae fotos de FlowTracker.");
+  if (!filas.length) throw new Error("El archivo no contiene fotos de FlowTracker.");
   await putAttachments(filas);
   return { puestas: filas.length, omitidas: crudo.fotos.length - filas.length };
 }

@@ -264,7 +264,7 @@ record("cycle-total-matches-its-shares",
 /* Y esa entrada sin dueño no se queda así: Aportes la lista en «Ingresos sin asignar»
  * y, declarada de Rocco, cuenta como su aporte —500 + 500 depositados contra
  * una parte de 872.50: al día—. */
-const porDeclarar = paginaIgual.locator('.house-section[aria-label="Por declarar"] .house-row');
+const porDeclarar = paginaIgual.locator('.house-section[aria-label="Por asignar"] .house-row');
 const habiaPregunta = await porDeclarar.count();
 if (habiaPregunta > 0) {
   await porDeclarar.first().click();

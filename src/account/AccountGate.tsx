@@ -312,7 +312,7 @@ export function AccountGate() {
             {aviso && <p className="acceso-aviso" role="status">{modo === "olvidada" ? <MailCheck size={18} strokeWidth={1.8} aria-hidden="true" /> : <Check size={18} strokeWidth={2} aria-hidden="true" />}<span>{aviso}</span></p>}
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="button-primary gate-submit acceso-enviar" type="submit" disabled={ocupado}>
-              {ocupado ? "Un momento…"
+              {ocupado ? "Un momento"
                 : reponiendo ? "Guardar y entrar"
                 : modo === "verificar" ? "Confirmar y entrar"
                 : modo === "crear" ? "Crear cuenta"

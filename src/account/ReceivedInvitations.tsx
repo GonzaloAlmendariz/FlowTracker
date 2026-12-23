@@ -39,7 +39,7 @@ export function ReceivedList({ recibidas, ocupada, error, onJoin }: { recibidas:
             <span className="invitaciones-casa" aria-hidden="true"><House size={20} strokeWidth={1.8} /></span>
             <p><strong>{inv.label}</strong>
               <small>De {inv.inviterName ?? "alguien"}{inv.inviterEmail && inv.inviterEmail !== inv.inviterName ? ` (${inv.inviterEmail})` : ""}. Vence el {new Date(inv.expiresAt).toLocaleDateString("es-PE", { day: "numeric", month: "long" })}.</small></p>
-            <button className="button-secondary" type="button" disabled={ocupada != null} onClick={() => onJoin(inv)}>{ocupada === inv.id ? "Uniéndote…" : `Unirme a ${inv.label}`}</button>
+            <button className="button-secondary" type="button" disabled={ocupada != null} onClick={() => onJoin(inv)}>{ocupada === inv.id ? "Uniéndote" : `Unirme a ${inv.label}`}</button>
           </li>
         ))}
       </ul>

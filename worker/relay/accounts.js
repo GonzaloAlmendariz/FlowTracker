@@ -66,7 +66,7 @@ export function passwordProblem(value, email = "") {
   const texto = value.normalize("NFC").toLocaleLowerCase("es-PE").trim();
   const base = texto.replace(/[\d\W_]+$/u, "").replace(/^[\d\W_]+/u, "");
   const usuario = String(email).split("@")[0].toLocaleLowerCase("es-PE");
-  const facil = "Esa contraseña es fácil de adivinar. Prueba con tres o cuatro palabras que no vayan juntas.";
+  const facil = "Esa contraseña es fácil de adivinar. Usa tres o cuatro palabras sin relación entre sí.";
   if (/^\d+$/.test(texto) && texto.length < 12) return facil;
   if (esFila(texto) || new Set(texto).size < 4 || /^(?:1234567890?|0123456789|0987654321)+\d*$/.test(texto)) return facil;
   if (COMUNES.has(texto) || (texto.length < 16 && COMUNES.has(base))) return facil;

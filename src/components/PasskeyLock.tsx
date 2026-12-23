@@ -76,7 +76,7 @@ export function LockSetting() {
       <SettingRow icon={IconConfirmed} title="Abrir con Face ID"
         detail={supported === false
           ? "No disponible en este navegador"
-          : "Al abrir la app y tras 5 minutos fuera. No cifra los datos."}>
+          : "Se pide al abrir la app y tras 5 minutos de inactividad. No cifra los datos."}>
         {supported !== false && <button type="button" className="button-secondary" onClick={() => void toggle()}>{on ? "Quitar" : "Activar"}</button>}
       </SettingRow>
       {error && <p className="form-error" role="alert">{error}</p>}

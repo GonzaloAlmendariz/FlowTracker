@@ -31,7 +31,7 @@ describe("cycleFigureNaming", () => {
   it("pasarse del plan no cambia la cifra, y el exceso se nombra", () => {
     expect(cycleFigureNaming(162000, 183400, soles)).toEqual({
       title: "Presupuesto del ciclo mensual",
-      note: "el ciclo se pasó en S/ 214.00, que sale de la reserva"
+      note: "exceso de S/ 214.00, cubierto con la reserva"
     });
   });
 
@@ -40,21 +40,21 @@ describe("cycleFigureNaming", () => {
   it("si la reserva no llega, la nota dice hasta dónde llega", () => {
     expect(cycleFigureNaming(12000, 183400, soles, 40000)).toEqual({
       title: "Presupuesto del ciclo mensual",
-      note: "el ciclo se pasó en S/ 1714.00 y la reserva llega a S/ 400.00"
+      note: "exceso de S/ 1714.00, con una reserva de S/ 400.00"
     });
   });
 
   it("con la reserva de sobra, el exceso sale de ahí", () => {
     expect(cycleFigureNaming(162000, 183400, soles, 500000)).toEqual({
       title: "Presupuesto del ciclo mensual",
-      note: "el ciclo se pasó en S/ 214.00, que sale de la reserva"
+      note: "exceso de S/ 214.00, cubierto con la reserva"
     });
   });
 
   it("sin plan no hay presupuesto que nombrar", () => {
     expect(cycleFigureNaming(0, 183400, soles)).toEqual({
       title: "Gasto del ciclo mensual",
-      note: "todavía sin plan: se reparte lo que costó"
+      note: "sin presupuesto, se reparte el gasto registrado"
     });
   });
 

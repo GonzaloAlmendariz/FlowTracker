@@ -44,7 +44,7 @@ describe("Por anotar", () => {
   it("un ingreso pide su fuente y a qué cuenta llegó, no una categoría de gasto", () => {
     const html = abiertas([captura({ tipo: "ingreso", medio: "Yape" })]);
     expect(html).toContain("Falta la fuente");
-    expect(html).toContain("<span>Llegó a</span>");
+    expect(html).toContain("<span>Cuenta de destino</span>");
     expect(html).not.toContain("Categoría");
     expect(html).not.toContain("Pagado con");
   });
@@ -52,8 +52,8 @@ describe("Por anotar", () => {
   it("dinero entre mis cuentas pide de dónde salió y a dónde llegó", () => {
     const html = abiertas([captura({ tipo: "traslado", medio: "Yape" })]);
     expect(html).toContain("Entre mis cuentas");
-    expect(html).toContain("<span>Salió de</span>");
-    expect(html).toContain("<span>Llegó a</span>");
+    expect(html).toContain("<span>Cuenta de origen</span>");
+    expect(html).toContain("<span>Cuenta de destino</span>");
     expect(html).not.toContain("Visa BCP");
   });
 
@@ -92,7 +92,7 @@ describe("Por anotar", () => {
   it("con tarjeta de crédito pregunta en cuántas cuotas, y con una cuenta no", () => {
     const conTarjeta = abiertas([captura({ comercio: "Saga Falabella", tarjeta: "Visa BCP" })]);
     expect(conTarjeta).toContain("<span>Cuotas</span>");
-    expect(conTarjeta).toContain('aria-label="En cuántas cuotas se pagó Saga Falabella"');
+    expect(conTarjeta).toContain('aria-label="Número de cuotas de Saga Falabella"');
     expect(conTarjeta).not.toMatch(/type="checkbox"|text-button/);
     const conYape = abiertas([captura({ medio: "Yape" })]);
     expect(conYape).not.toContain("<span>Cuotas</span>");
@@ -101,10 +101,10 @@ describe("Por anotar", () => {
   it("limpia el nombre que manda Wallet y reconoce un fijo de Plan", () => {
     const conFijo = emptyDoc({ ...doc, recurringRules: [{ id: "nf", label: "Netflix", type: "expense", amountMinor: 4_490, cadence: "monthly", dueDay: 18, startDate: "2026-01-01", categoryId: "taxi", updatedAt: T0 } as never] });
     // Corta, lo dice en una línea; abierta, con su interruptor.
-    expect(pintar([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo)).toContain("<small>Taxi, tu fijo</small>");
+    expect(pintar([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo)).toContain("<small>Taxi, gasto fijo</small>");
     const html = abiertas([captura({ comercio: "NETFLIX.COM", monto: "44.90", tarjeta: "Visa BCP" })], conFijo);
     expect(html).toContain("<strong>Netflix<");
-    expect(html).toContain("Es mi fijo &quot;Netflix&quot;, venció el 18 dic.");
+    expect(html).toContain("Contar como el gasto fijo &quot;Netflix&quot;, venció el 18 dic.");
     // El interruptor de la app, encendido; nunca una casilla del navegador.
     expect(html).toMatch(/class="toggle on"[^>]*role="switch" aria-checked="true"/);
     expect(html).not.toContain('type="checkbox"');
@@ -127,7 +127,7 @@ describe("Por anotar", () => {
 
   it("avisa cuando un gasto lleva casi dos meses sin anotarse", () => {
     const viejo = captura({ comercio: "Oxxo", receivedAt: new Date(2026, 9, 25, 9, 0).getTime() });
-    expect(pintar([viejo])).toContain("Si no lo anotas, se borra solo el 24 dic.</p>");
+    expect(pintar([viejo])).toContain("Se borra sin anotar el 24 dic.</p>");
     expect(pintar([captura({ comercio: "Oxxo" })])).not.toContain("se borra solo");
   });
 
@@ -139,9 +139,9 @@ describe("Por anotar", () => {
   it("avisa si el libro ya tiene un gasto igual, y entonces no ofrece anotar todos", () => {
     const conGasto = { ...doc, movements: [expense({ amountMinor: 1250, date: "2026-12-20", accountId: "bcp", note: "Tambo Larco", categoryId: "comida" })] };
     const html = pintar([captura({ comercio: "Tambo Larco" }), captura({ id: "c2", monto: "7", comercio: "Tambo Larco" })], conGasto);
-    expect(html).toContain("Ya hay un gasto igual");
+    expect(html).toContain("Existe un gasto igual");
     // El aviso trae sus dos salidas; la fila repetida no lleva el «Anotar» de siempre.
-    expect(html).toContain("Es otro, anotar</button>");
+    expect(html).toContain("Anotar como distinto</button>");
     expect(html).not.toContain("Anotar todos");
     // Una sola vez el punto, aunque la fecha ya termine en punto.
     expect(html).not.toMatch(/\.\. Si es el mismo/);
@@ -216,7 +216,7 @@ describe("Movimientos › Por anotar y su aviso en Inicio", () => {
         { ...expense({ amountMinor: 900, date: "2026-12-20", accountId: "bcp", note: "Borrado", categoryId: "comida" }), id: "atajo-a4", createdAt: ahora, deletedAt: ahora }
       ] };
     const html = vista([], libro);
-    expect(html).toContain("Todo anotado");
+    expect(html).toContain("Sin movimientos por anotar");
     // Cuenta desde que se anotó, no desde la fecha del gasto.
     expect(html).toContain("Taxi al centro");
     expect(html).toContain("De BCP Ahorros a Efectivo");
@@ -286,7 +286,7 @@ describe("Ajustes › Anotar desde el iPhone", () => {
     // El ejemplo muestra lo que cambia: con el total apagado no lo dice.
     expect(apagado).not.toContain("Este mes llevas");
     expect(apagado).toContain('role="switch" aria-checked="false"');
-    expect(apagado).toContain("Quien tenga tu enlace también verá ese total");
+    expect(apagado).toContain("También lo ve quien tenga tu enlace");
     // Fuera del camino principal.
     expect(apagado.indexOf("Total del mes")).toBeGreaterThan(apagado.indexOf("Más opciones"));
     const encendido = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: null, total: true }, clave: "fta_prueba" });
@@ -297,7 +297,7 @@ describe("Ajustes › Anotar desde el iPhone", () => {
   it("en otro aparato no muestra el enlace y explica cómo conseguir uno", () => {
     const html = pintarAjustes({ estado: { active: true, createdAt: llegada, lastUsedAt: llegada } });
     expect(html).not.toContain("fta_");
-    expect(html).toContain("Solo está en el aparato donde lo activaste.");
+    expect(html).toContain("Disponible solo en el aparato donde lo activaste.");
     expect(html).toContain('role="status">Funcionando</span>');
     expect(html).toContain("<dt>Último gasto</dt>");
   });
@@ -350,7 +350,7 @@ describe("tras cambiar la contraseña o cerrar las otras sesiones", () => {
     const html = renderToStaticMarkup(<AtajosSettings inicial={activo} />);
     expect(html).toContain("Tu enlace sigue activo</strong>");
     expect(html).toContain("Cambiaste tu contraseña, pero este enlace funciona aparte.");
-    expect(html).toContain("Dejarlo como está</button>");
+    expect(html).toContain("Mantener el enlace</button>");
     for (const boton of ["Crear un enlace nuevo</strong>", "Apagar los atajos</strong>"]) expect(veces(html, boton)).toBe(1);
     expect(html).not.toMatch(/type="checkbox"|text-button|button-danger/);
     enlaceRevisado();
@@ -379,7 +379,7 @@ describe("tras cambiar la contraseña o cerrar las otras sesiones", () => {
   it("Inicio también lo dice, con el motivo", () => conRevision("sesiones", () => {
     const html = renderToStaticMarkup(<EnlaceDeAtajosVivo inicial onRevisar={() => {}} />);
     expect(html).toContain("<strong>Tus atajos siguen activos</strong> Cerraste las otras sesiones,");
-    expect(html).toContain("Dejarlo así</button>");
+    expect(html).toContain("Mantener</button>");
     expect(html).toContain("Revisar</button>");
   }));
 

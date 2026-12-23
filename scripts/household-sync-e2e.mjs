@@ -177,7 +177,7 @@ const abrir = async (page) => {
   await abrirConexionPorCodigo(page);
   await page.locator(".household-sync").waitFor({ state: "visible", timeout: 15000 });
   // Con sesión de cuenta, los códigos quedan detrás de un enlace (2026-09-25).
-  const sinCuenta = page.getByRole("button", { name: "Conectar sin cuenta, con dos códigos" });
+  const sinCuenta = page.getByRole("button", { name: "Conectar sin cuenta" });
   if (await sinCuenta.count()) await sinCuenta.click();
 };
 
@@ -185,10 +185,10 @@ try {
   // 1 · Gonzalo crea el espacio de la casa.
   await abrir(gonzalo);
   await gonzalo.getByLabel("Tu nombre").fill("Gonzalo");
-  await gonzalo.getByLabel("Cuál de tus perfiles eres tú").selectOption({ label: "Gonzalo" });
+  await gonzalo.getByLabel("Tu perfil personal").selectOption({ label: "Gonzalo" });
   await gonzalo.getByLabel("Dirección del servidor").fill(origin);
   await gonzalo.getByLabel("Código de activación avanzada").fill(provisioningSecret);
-  await gonzalo.getByRole("button", { name: "Crear el espacio" }).click();
+  await gonzalo.getByRole("button", { name: "Crear espacio" }).click();
   const recuperacion = gonzalo.locator(".recovery-code code");
   await recuperacion.waitFor({ state: "visible", timeout: 20000 });
   const codigoRecuperacion = (await recuperacion.innerText()).trim();
@@ -199,15 +199,15 @@ try {
   record("household-e2e-recovery-code-promises-no-restore",
     /todavía no existe/.test(pantallaDelCodigo) && !/nadie tiene este código/.test(pantallaDelCodigo),
     { extracto: pantallaDelCodigo.replace(/\n+/g, " | ").slice(0, 300) });
-  await gonzalo.getByRole("button", { name: "Ya lo guardé fuera del equipo" }).click();
+  await gonzalo.getByRole("button", { name: "Código guardado" }).click();
 
   // 2 · Rocco genera su código desde su teléfono.
   await abrir(rocco);
   const invita = rocco.getByRole("button", { name: "Tengo una invitación" });
   if (await invita.count()) await invita.click();
   await rocco.getByLabel("Tu nombre").fill("Rocco");
-  await rocco.getByLabel("Cuál de tus perfiles eres tú").selectOption({ label: "Rocco" });
-  await rocco.getByRole("button", { name: "Generar mi código para entrar" }).click();
+  await rocco.getByLabel("Tu perfil personal").selectOption({ label: "Rocco" });
+  await rocco.getByRole("button", { name: "Generar código de acceso" }).click();
   const suCodigo = rocco.locator(".household-sync-code .recovery-code code");
   await suCodigo.waitFor({ state: "visible", timeout: 15000 });
   const codigoPeticion = (await suCodigo.innerText()).trim();
@@ -216,7 +216,7 @@ try {
 
   // 3 · Gonzalo lo admite y le devuelve la respuesta.
   await gonzalo.locator(".household-sync-invite textarea").fill(codigoPeticion);
-  await gonzalo.getByRole("button", { name: "Sumar a la casa" }).click();
+  await gonzalo.getByRole("button", { name: "Agregar a la casa" }).click();
   const respuesta = gonzalo.locator(".household-sync-invite .recovery-code code");
   await respuesta.waitFor({ state: "visible", timeout: 15000 });
   const codigoRespuesta = (await respuesta.innerText()).trim();

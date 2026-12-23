@@ -100,7 +100,7 @@ export function HourHeatMap({ buckets, currency = "PEN" }: { buckets: number[]; 
       <div className="chart-empty">
         <div className="empty-orbit" aria-hidden="true" />
         <p>Aún sin horas registradas.</p>
-        <span>Agrega la hora a tus gastos para ver el patrón del día.</span>
+        <span>Se calcula con la hora de tus gastos.</span>
       </div>
     );
   }

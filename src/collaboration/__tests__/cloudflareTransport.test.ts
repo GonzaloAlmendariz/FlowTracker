@@ -75,7 +75,7 @@ describe("Cloudflare D1 transport", () => {
 
   it("returns stable relay errors without exposing response bodies", async () => {
     const creds = capabilities();
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: { code: "invalid-capability", message: "La capability no es válida." } }), {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: { code: "invalid-capability", message: "El permiso de sincronización no es válido." } }), {
       status: 401,
       headers: { "Content-Type": "application/json" }
     }));
@@ -83,7 +83,7 @@ describe("Cloudflare D1 transport", () => {
     await expect(transport.pull(0)).rejects.toEqual(expect.objectContaining<Partial<RelayHttpError>>({
       status: 401,
       code: "invalid-capability",
-      message: "La capability no es válida."
+      message: "El permiso de sincronización no es válido."
     }));
   });
 });

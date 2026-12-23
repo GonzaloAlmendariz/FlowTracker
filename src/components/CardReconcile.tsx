@@ -90,7 +90,7 @@ export function CardReconcile({ doc, cardId, cardName, currency: initialCurrency
         }} />
         <button type="button" className={parsed ? "button-secondary" : "button-primary"} onClick={() => input.current?.click()}>{parsed ? "Cambiar archivo" : "Elegir archivo"}</button>
       </div>
-      {parsed?.error && <p className="pay-cost" role="alert">{parsed.error} Revisa que sea el CSV de movimientos y no el PDF del estado de cuenta.</p>}
+      {parsed?.error && <p className="pay-cost" role="alert">{parsed.error} Usa el CSV de movimientos. El PDF del estado de cuenta no se puede leer.</p>}
       {result && (
         <div className="card-reconcile-result">
           <section className="conciliar-resumen" role="status">

@@ -66,10 +66,10 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
   return (
     <section className="paper-section por-revisar" aria-labelledby="por-revisar-title">
       <header className="section-heading">
-        <div><span className="eyebrow">PARA ORDENAR</span><h2 id="por-revisar-title">Por revisar{items.length ? <> <span className="por-resolver-count" aria-label={`${items.length} por revisar`}>{items.length}</span></> : null}</h2></div>
+        <div><h2 id="por-revisar-title">Por revisar{items.length ? <> <span className="por-resolver-count" aria-label={`${items.length} por revisar`}>{items.length}</span></> : null}</h2></div>
         {shown.length > 1 && (
           <button type="button" onClick={() => review(shown.map((m) => m.id), `${shown.length} gastos revisados.`)}>
-            {items.length > shown.length ? `Listos estos ${shown.length}` : "Todo listo"}
+            {items.length > shown.length ? `Confirmar ${shown.length}` : "Confirmar todos"}
           </button>
         )}
       </header>
@@ -127,7 +127,7 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
           {open ? "Ver menos" : `Ver ${Math.min(items.length, TOPE) - VISIBLES} más`}
         </button>
       )}
-      {open && items.length > TOPE && <p className="field-note">Quedan {items.length - TOPE} después de estos.</p>}
+      {open && items.length > TOPE && <p className="field-note">{items.length - TOPE} pendientes más.</p>}
 
       {gaps.map((gap) => (
         <GapRow key={gap.id} gap={gap} today={today} options={categoryOptions} onDone={(message, undoable) => onNotify?.(message, undoable)} />
@@ -161,7 +161,7 @@ function GapRow({ gap, today, options, onDone }: {
     <div className="revisar-gap">
       <p>
         <strong>{resto} sin registrar</strong>
-        <small>{gap.kind === "card" ? `Subió la deuda de ${gap.name}` : `Salió de ${gap.name}`} antes del {dayMonthMaybeYear(gap.date, today)}, cuando retomaste. Repártelo en gastos o déjalo así.</small>
+        <small>{gap.kind === "card" ? `Alza de la deuda de ${gap.name}` : `Salidas de ${gap.name}`} antes del {dayMonthMaybeYear(gap.date, today)}, fecha en que retomaste el registro.</small>
       </p>
       {editing ? (
         <div className="revisar-gap-form">
@@ -173,7 +173,7 @@ function GapRow({ gap, today, options, onDone }: {
           </label>
           <div className="field">
             <span>Subcategoría</span>
-            <Select value={categoryId} placeholder="Elegir…" ariaLabel="Subcategoría del gasto repartido" options={options} onChange={(value) => { setCategoryId(value); setError(null); }} />
+            <Select value={categoryId} placeholder="Elegir" ariaLabel="Subcategoría del gasto repartido" options={options} onChange={(value) => { setCategoryId(value); setError(null); }} />
           </div>
           <label className="field field-wide">
             <span>Nota <small>opcional</small></span>
@@ -189,9 +189,9 @@ function GapRow({ gap, today, options, onDone }: {
         <div className="revisar-actions">
           <button type="button" className="button-secondary" onClick={() => setEditing(true)}>Repartir</button>
           <button type="button" className="button-secondary" onClick={() => {
-            if (store.settleUnrecorded(gap.checkpointId)) onDone(`Lo sin registrar de ${gap.name} queda así.`, true);
+            if (store.settleUnrecorded(gap.checkpointId)) onDone(`Diferencia de ${gap.name} sin repartir.`, true);
             else setError(store.getSnapshot().notice?.message ?? "No se pudo guardar.");
-          }}>Dejarlo así</button>
+          }}>No repartir</button>
         </div>
       )}
     </div>

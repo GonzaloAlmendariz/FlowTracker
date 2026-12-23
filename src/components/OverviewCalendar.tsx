@@ -57,7 +57,7 @@ export const spendingByDay = (doc: ProfileDocument, range: { startDate: string; 
   return days;
 };
 
-/** Una fecha de otro libro o una expectativa: el abono a la casa, un gasto fijo
+/** Una fecha de otro libro o una expectativa: el aporte a la casa, un gasto fijo
  *  o un cobro que todavía no llega. */
 export interface CalendarEvent { date: string; label: string; kind: "casa" | "fijo" | "cobro"; amountMinor?: number; currency?: string }
 const EVENT_WORD: Record<CalendarEvent["kind"], string> = { casa: "Casa", fijo: "Fijo", cobro: "Cobro" };
@@ -127,7 +127,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
     totals.forEach((amounts, date) => dueAmounts.set(`${date}|${card.name}`, amounts.join(" y ")));
   });
 
-  /* Lo que el calendario callaba (Gonzalo, 2026-09-26): el abono a la casa y
+  /* Lo que el calendario callaba (Gonzalo, 2026-09-26): el aporte a la casa y
      los gastos fijos con día —Claude el 4—. Con palabras, como «Paga» y
      «Cierra»: él pidió palabras y no puntos con leyenda (2026-09-22). */
   const planned = new Map<string, CalendarEvent[]>();
@@ -152,7 +152,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   /* Lo que sigue al día elegido: el sitio que sobraba bajo el detalle dice qué viene. */
   const upcoming = [
     ...[...due].flatMap(([date, names]) => names.map((name) => ({ date, label: `Pago de ${name}`, amount: dueAmounts.get(`${date}|${name}`) }))),
-    ...[...planned].flatMap(([date, entries]) => entries.map((event) => ({ date, label: event.kind === "casa" ? "Abono a la casa" : event.label, amount: event.amountMinor ? formatMoney(event.amountMinor, event.currency ?? "PEN") : undefined }))),
+    ...[...planned].flatMap(([date, entries]) => entries.map((event) => ({ date, label: event.kind === "casa" ? "Aporte a la casa" : event.label, amount: event.amountMinor ? formatMoney(event.amountMinor, event.currency ?? "PEN") : undefined }))),
     ...[...closing].flatMap(([date, names]) => names.map((name) => ({ date, label: `Cierre de ${name}`, amount: undefined })))
   ].filter((entry) => compareISO(entry.date, inspectedDay) > 0 && compareISO(entry.date, today) >= 0).sort((a, b) => compareISO(a.date, b.date)).slice(0, 5);
 
@@ -188,7 +188,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
     if (incomeByDay.get(iso)) parts.push(`ingreso ${m(incomeByDay.get(iso)!)}`);
     if (due.get(iso)) parts.push(`pago de ${due.get(iso)!.join(", ")}`);
     if (closing.get(iso)) parts.push(`cierre de facturación de ${closing.get(iso)!.join(", ")}`);
-    if (planned.get(iso)) parts.push(planned.get(iso)!.map((event) => event.kind === "casa" ? "abono a la casa" : event.kind === "cobro" ? `cobro previsto ${event.label}` : `gasto fijo ${event.label}`).join(", "));
+    if (planned.get(iso)) parts.push(planned.get(iso)!.map((event) => event.kind === "casa" ? "aporte a la casa" : event.kind === "cobro" ? `cobro previsto ${event.label}` : `gasto fijo ${event.label}`).join(", "));
     if (iso === today) parts.push("hoy");
     return parts.join(", ");
   };
@@ -300,7 +300,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
           {inspectedPlanned.map((event) => (
             <li key={`plan-${event.kind}-${event.label}`}>
               <span className={`ov-cal-ledger-icon is-${event.kind}`}><IconCalendarGlyph kind={event.kind} /></span>
-              <span className="ov-cal-ledger-copy"><strong>{event.kind === "casa" ? "Abono a la casa" : event.label}</strong><small>{event.kind === "casa" ? "Tu parte del ciclo" : event.kind === "cobro" ? "Cobro previsto" : "Gasto fijo"}</small></span>
+              <span className="ov-cal-ledger-copy"><strong>{event.kind === "casa" ? "Aporte a la casa" : event.label}</strong><small>{event.kind === "casa" ? "Tu parte del ciclo" : event.kind === "cobro" ? "Cobro previsto" : "Gasto fijo"}</small></span>
               <span className="ov-cal-ledger-status">{event.amountMinor ? formatMoney(event.amountMinor, event.currency ?? "PEN") : "Programado"}</span>
             </li>
           ))}
@@ -338,7 +338,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
             dayMonthLabel(inspectedDay),
             inspectedSpend ? `${inspectedSpend > 0 ? "gasto" : "devolución"} ${m(Math.abs(inspectedSpend))}` : "",
             inspectedIncome ? `ingreso ${m(inspectedIncome)}` : "",
-            inspectedPlanned.length ? inspectedPlanned.map((event) => event.kind === "casa" ? "abono a la casa" : event.label).join(", ") : "",
+            inspectedPlanned.length ? inspectedPlanned.map((event) => event.kind === "casa" ? "aporte a la casa" : event.label).join(", ") : "",
             inspectedDue.length ? `pago ${inspectedDue.join(", ")}` : "",
             inspectedClosing.length ? `cierre ${inspectedClosing.join(", ")}` : "",
             inspectedEmpty ? "sin movimientos" : ""
@@ -348,7 +348,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
       <ul className="sr-only">
         {[...due.entries()].map(([iso, names]) => <li key={`d${iso}`}>{dayOfMonth(iso)}: pago de {names.join(", ")}</li>)}
         {[...closing.entries()].map(([iso, names]) => <li key={`c${iso}`}>{dayOfMonth(iso)}: cierre de facturación de {names.join(", ")}</li>)}
-        {strongDays.map(([iso, v]) => <li key={`s${iso}`}>{dayOfMonth(iso)}: gasto fuerte {m(v)}</li>)}
+        {strongDays.map(([iso, v]) => <li key={`s${iso}`}>{dayOfMonth(iso)}: gasto alto {m(v)}</li>)}
       </ul>
     </div>
   );

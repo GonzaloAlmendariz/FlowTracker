@@ -100,10 +100,10 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
       {unanswered ? (
         <section className="house-card plan-reparto-head plan-first">
           <div className="plan-first-copy">
-            <h2>Falta tu saldo</h2>
+            <h2>Sin saldo registrado</h2>
             <span>Para repartir entre tus categorías</span>
           </div>
-          <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setDeclaring(true)}>Anotar saldo</button>
+          <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setDeclaring(true)}>Registrar saldo</button>
         </section>
       ) : <section className="house-card plan-reparto-head">
         <div className="plan-reparto-top">
@@ -115,7 +115,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
         </div>
         {barTotal > 0 && (
           <span className="plan-reparto-bar" role="img"
-            aria-label={`${shown.map((group) => `${group.name} ${m(group.committedMinor)}`).join(", ")}${!current ? "" : plan.freeMinor < 0 ? `; ${m(-plan.freeMinor)} asignado en exceso` : `; por asignar ${m(plan.freeMinor)}`}`}>
+            aria-label={`${shown.map((group) => `${group.name} ${m(group.committedMinor)}`).join(", ")}${!current ? "" : plan.freeMinor < 0 ? `, ${m(-plan.freeMinor)} asignado en exceso` : `, por asignar ${m(plan.freeMinor)}`}`}>
             {shown.map((group) => (
               /* El emoji une el tramo con su fila de abajo; sin él, los colores pedían una leyenda. */
               <i key={group.id} style={{ width: `${pct(group.committedMinor, barTotal)}%`, background: categoryColor(group) }}>{group.emoji && group.id !== UNGROUPED_ID && pct(group.committedMinor, barTotal) >= 9 && <span><Glifo emoji={group.emoji} /></span>}</i>
@@ -140,14 +140,14 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
         {current && view && view.shortfallMinor > 0 && <p className="plan-reparto-sentence is-over">Pagos sin cubrir hasta el {dayMonthMaybeYear(view.untilDate, today)}: {m(view.shortfallMinor)}</p>}
       </section>}
       <DetailSheet open={declaring} title="Dinero disponible hoy" onClose={() => setDeclaring(false)}>
-        {declaring && <FirstBalancesForm doc={book} onLater={() => setDeclaring(false)} onSaved={() => { onNotify?.("Saldo anotado."); setDeclaring(false); }} />}
+        {declaring && <FirstBalancesForm doc={book} onLater={() => setDeclaring(false)} onSaved={() => { onNotify?.("Saldo registrado."); setDeclaring(false); }} />}
       </DetailSheet>
 
       <section className="house-section plan-column" aria-label="Categorías">
         <header className="house-section-head"><h2>Categorías</h2></header>
         {groups.length === 0 && (
           <div className="house-card">
-            <Vacio dibujo="barras" title="Sin categorías" detail="Una categoría junta subcategorías, como Casa o Comida, para repartir tu dinero entre ellas." actionLabel="Nueva categoría" onAction={onManageGroups} />
+            <Vacio dibujo="barras" title="Sin categorías" detail="Las categorías agrupan subcategorías, como Casa o Comida." actionLabel="Nueva categoría" onAction={onManageGroups} />
           </div>
         )}
         {groups.length > 0 && <ul className="house-card house-list plan-groups">
@@ -184,7 +184,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
         <section className="house-section" aria-label="Gastos fijos">
           <header className="house-section-head"><h2>Gastos fijos</h2><button type="button" className="pill-button" onClick={onManageFixed}>Ver fijos</button></header>
           <div className="house-card">
-            <Vacio dibujo="calendario" title="Sin gastos fijos" detail="El alquiler, los recibos o una suscripción: su monto se separa hasta la fecha de pago." actionLabel="Agregar gasto fijo" onAction={() => setAddingRule(true)} popup />
+            <Vacio dibujo="calendario" title="Sin gastos fijos" detail="Alquiler, recibos y suscripciones. Su monto se separa hasta la fecha de pago." actionLabel="Agregar gasto fijo" onAction={() => setAddingRule(true)} popup />
           </div>
         </section>
       )}
@@ -240,9 +240,9 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
           <div className="house-actions">
             <button type="button" className="button-secondary" onClick={() => setResetting(false)}>Cancelar</button>
             <button type="button" className="button-primary" onClick={() => {
-              if (!store.resetPlanAmounts()) { setResetError(store.getSnapshot().notice?.message ?? "No se pudo poner todo en 0."); return; }
+              if (!store.resetPlanAmounts()) { setResetError(store.getSnapshot().notice?.message ?? "No se pudieron restablecer los montos."); return; }
               setResetting(false);
-              onNotify?.("Tus montos están en 0.");
+              onNotify?.("Montos en 0.");
             }}>Poner todo en 0</button>
           </div>
         </section>
@@ -347,7 +347,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   if (rows.length === 0) return (
     <div className="domain-view personal-plan" id="plan-panel" role="tabpanel" aria-label="Plan, próximos">
       <section className="house-card">
-        <Vacio dibujo="barras" title="Sueldo sin registrar" detail="Con su monto y su día se calcula el saldo de cada mes después de los gastos fijos." actionLabel={doc ? "Agregar sueldo" : undefined} onAction={() => setAddingSalary(true)} popup />
+        <Vacio dibujo="barras" title="Sueldo sin registrar" detail="Permite calcular el saldo de cada mes después de los gastos fijos." actionLabel={doc ? "Agregar sueldo" : undefined} onAction={() => setAddingSalary(true)} popup />
       </section>
       <DetailSheet open={addingSalary} title="Tu sueldo" onClose={() => setAddingSalary(false)}>
         {doc && addingSalary && <RuleForm doc={doc} type="income" initialLabel="Sueldo" onDone={() => { onNotify?.("Sueldo agregado."); setAddingSalary(false); }} />}

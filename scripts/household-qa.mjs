@@ -480,7 +480,7 @@ record("a-house-expense-in-installments-keeps-its-plan",
  *      tarjeta y anotarla otra vez la contaría dos veces. */
 const cuotasDeApertura = await (async () => {
   /* Desde el revamp F5, Cuotas es una lista en Deudas y cada compra abre su
-     propia pantalla: ahí vive «Llevar a gasto compartido». */
+     propia pantalla: ahí vive «Pasar a gasto compartido». */
   await paginaPersonal.evaluate(() => { window.location.hash = "#deudas/cuotas"; });
   await paginaPersonal.waitForTimeout(900);
   const fila = paginaPersonal.locator("button.task-row").filter({ hasText: "Refrigeradora" }).first();
@@ -493,18 +493,18 @@ const cuotasDeApertura = await (async () => {
     fila: await leerHoja(),
     movimientosSuyos: await paginaPersonal.evaluate(() => JSON.parse(localStorage.getItem("flowtracker.v3.profile.yo")).movements.length)
   };
-  const boton = paginaPersonal.getByRole("dialog").getByRole("button", { name: "Llevar a gasto compartido" });
+  const boton = paginaPersonal.getByRole("dialog").getByRole("button", { name: "Pasar a gasto compartido" });
   if (await boton.count() === 0) return { antes, sinBoton: true };
   await boton.click();
   await paginaPersonal.waitForTimeout(400);
-  await paginaPersonal.getByRole("button", { name: "Sí, llevarlo a gasto compartido" }).click();
+  await paginaPersonal.getByRole("button", { name: "Pasar a gasto compartido" }).click();
   await paginaPersonal.waitForTimeout(900);
   // Se vuelve a abrir la compra: ahora dice para quién es, y ya no ofrece llevarla.
   await fila.click();
   await paginaPersonal.getByRole("dialog").waitFor();
   await paginaPersonal.waitForTimeout(400);
   const despues = await leerHoja();
-  const sigueElBoton = await paginaPersonal.getByRole("dialog").getByRole("button", { name: "Llevar a gasto compartido" }).count() > 0;
+  const sigueElBoton = await paginaPersonal.getByRole("dialog").getByRole("button", { name: "Pasar a gasto compartido" }).count() > 0;
   await paginaPersonal.keyboard.press("Escape");
   await paginaPersonal.waitForTimeout(400);
   return {
@@ -524,7 +524,7 @@ const cuotasDeApertura = await (async () => {
   };
 })();
 record("opening-installments-can-be-declared-the-house-s",
-  /Llevar a gasto compartido/.test(cuotasDeApertura.antes?.fila ?? "")
+  /Pasar a gasto compartido/.test(cuotasDeApertura.antes?.fila ?? "")
   && /Para la casa/.test(cuotasDeApertura.fila ?? "")
   && cuotasDeApertura.sigueElBoton === false
   && cuotasDeApertura.marcado != null

@@ -38,10 +38,10 @@ export function CardPayCost({ lane, statementMinor, payMinor, reading, minimum, 
       <p className="hoja-efecto-fila"><span>Pendiente del estado</span><strong>{formatMoney(cost.unpaidMinor, lane)}</strong></p>
       {cost.interestMinor != null
         ? <p className="hoja-efecto-fila is-cost"><span>Interés estimado del próximo mes</span><strong>{formatMoney(cost.interestMinor, lane)}</strong></p>
-        : <p className="pay-outcome-note">El saldo pendiente genera intereses. Anota la tasa anual en Configurar línea para calcularlos.</p>}
+        : <p className="pay-outcome-note">El saldo pendiente genera intereses. Registra la tasa anual en Configurar línea para calcularlos.</p>}
       {onlyMinimum && reading?.payoff?.amortizes && reading.payoff.months > 1 &&
         <p className="pay-outcome-note">Plazo pagando el mínimo: {payoffDurationLabel(reading.payoff.months)}.</p>}
-      {short && <p className="pay-outcome-alert"><IconWarning size={16} aria-hidden="true" /><span>No llega al pago mínimo{minimum.source === "banco" ? "" : " estimado"} de {formatMoney(minimum.leftMinor, lane)}.</span></p>}
+      {short && <p className="pay-outcome-alert"><IconWarning size={16} aria-hidden="true" /><span>Menor que el pago mínimo{minimum.source === "banco" ? "" : " estimado"} de {formatMoney(minimum.leftMinor, lane)}.</span></p>}
     </div>
   );
 }

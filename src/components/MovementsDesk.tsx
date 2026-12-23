@@ -142,7 +142,7 @@ function MovementBreakdown({ rows, currency, kind, categories, picked, onPick }:
           return (
             <li key={row.id}>
               {look.known === false ? <span className="movement-breakdown-row">{inside}</span>
-                : <button type="button" className="movement-breakdown-row" aria-pressed={picked === row.id} aria-label={`${picked === row.id ? "Quitar el filtro" : "Ver sólo"} ${look.name}: ${formatMoney(row.minor, currency)}, ${share(row.minor)}`} onClick={() => onPick(row.id)}>{inside}</button>}
+                : <button type="button" className="movement-breakdown-row" aria-pressed={picked === row.id} aria-label={`${picked === row.id ? "Quitar el filtro" : "Ver solo"} ${look.name}: ${formatMoney(row.minor, currency)}, ${share(row.minor)}`} onClick={() => onPick(row.id)}>{inside}</button>}
             </li>
           );
         })}
@@ -185,12 +185,12 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
     if (currency && shares.length && onPickCategory) return (
       <aside className="movement-aside" aria-label={kind === "income" ? "Ingresos por fuente" : "Gastos por subcategoría"}>
         <MovementBreakdown rows={shares} currency={currency} kind={kind} categories={categories} picked={pickedCategory} onPick={onPickCategory} />
-        <p className="movement-aside-hint"><kbd>J</kbd> <kbd>K</kbd> Anterior y siguiente · <kbd>E</kbd> Editar</p>
+        <p className="movement-aside-hint"><kbd>J</kbd> <kbd>K</kbd> Anterior y siguiente <kbd>E</kbd> Editar</p>
       </aside>
     );
     return (
       <aside className="movement-aside is-empty" aria-label="Detalle del movimiento">
-        <p className="movement-aside-hint"><strong>Elige un movimiento</strong>Tócalo para ver su detalle aquí. Con <kbd>J</kbd> y <kbd>K</kbd> pasas al siguiente y al anterior; <kbd>E</kbd> lo edita.</p>
+        <p className="movement-aside-hint"><strong>Sin selección</strong><kbd>J</kbd> <kbd>K</kbd> Siguiente y anterior <kbd>E</kbd> Editar</p>
       </aside>
     );
   }
@@ -230,7 +230,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
       {confirming === tx.id ? (
         <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${tx.description}`}
           title={household ? "¿Retirar este gasto de la casa?" : "¿Retirar este movimiento?"}
-          detail={household ? "Se retira de tu libro y del de la casa a la vez: es un solo hecho." : "Se recalcularán balance, categorías y reportes."}
+          detail={household ? "Se retira de tu perfil y de la casa." : "Se recalculan los saldos y las categorías."}
           confirmLabel="Confirmar eliminación" onCancel={() => setConfirming(undefined)}
           onConfirm={() => { setConfirming(undefined); onDelete(tx.id); }} />
       ) : (

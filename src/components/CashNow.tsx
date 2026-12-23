@@ -141,7 +141,7 @@ export function RecentMovesPanel({ transactions, categories, onEdit, onDelete, o
         </div>
         <TransactionList transactions={rows} categories={categories} onEdit={onEdit} onDelete={onDelete} showDate byDay={false}
           emptyLabel={filter === "ingresos" ? "Aún no hay ingresos registrados" : filter === "gastos" ? "Aún no hay gastos registrados" : "Aún no hay movimientos"}
-          emptyDetail="Lo que registres aparece aquí, y se puede corregir tocándolo."
+          emptyDetail="Los registros aparecen aquí y se corrigen al tocarlos."
           emptyAction={filter === "todos" ? onAdd : undefined} emptyActionLabel="Registrar un gasto" />
       </div>
     </DomainPanel>

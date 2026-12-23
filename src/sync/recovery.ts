@@ -59,8 +59,8 @@ export async function sealRecoveryVault(code: string, rawWorkspaceKey: Uint8Arra
 
 export async function openRecoveryVault(text: string, code: string): Promise<{ rawWorkspaceKey: Uint8Array<ArrayBuffer>; bundle: RecoveryBundle }> {
   let vault: Vault;
-  try { vault = JSON.parse(text) as Vault; } catch { throw new Error("El respaldo guardado no se entiende."); }
-  if (vault?.magic !== VAULT_MAGIC || !vault.envelope) throw new Error("El respaldo guardado no se entiende.");
+  try { vault = JSON.parse(text) as Vault; } catch { throw new Error("El respaldo guardado no es válido."); }
+  if (vault?.magic !== VAULT_MAGIC || !vault.envelope) throw new Error("El respaldo guardado no es válido.");
   const rawWorkspaceKey = await openRecoveryEnvelope(vault.envelope, limpio(code));
   try {
     const key = await importWorkspaceKey(rawWorkspaceKey);

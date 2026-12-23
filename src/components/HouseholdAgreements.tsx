@@ -51,11 +51,11 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
         <PanelHeading title="Ciclo mensual de la casa" />
         <div className="panel-body household-cycle-row">
           <label className="field">
-            <span>Abre el día</span>
+            <span>Día de inicio</span>
             <Select
               value={String(startDay)}
               onChange={(value) => store.setPreference("startDayOfMonth", Number(value))}
-              ariaLabel="Día en que abre el ciclo mensual de la casa"
+              ariaLabel="Día de inicio del ciclo mensual de la casa"
               options={Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: `Día ${String(index + 1).padStart(2, "0")}` }))}
             />
           </label>
@@ -66,7 +66,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
       <DomainPanel className="household-agreements">
         <PanelHeading title="Aporte de cada integrante" />
         <div className="panel-body">
-          <p className="household-rule">Porcentaje del presupuesto del ciclo por integrante; sin porcentaje, partes iguales. Con tope, el aporte no supera ese monto y la diferencia pasa a los demás.</p>
+          <p className="household-rule">Porcentaje del presupuesto por integrante. Sin porcentaje, partes iguales. Con tope, la diferencia pasa a los demás.</p>
           <ul className="task-row-list household-agreement-list">
             {members.map((member) => (
               <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} others={members} currency={currency} />
@@ -147,7 +147,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
       part: sharePercent === null
         ? mode === "pct" ? "Usa un porcentaje del 0 al 100." : targetMinor <= 0 ? "Registra primero el presupuesto del ciclo." : `Escribe un monto hasta ${formatMoney(targetMinor, currency)}.`
         : undefined,
-      cap: capBad || cycleBad ? "Escribe un monto válido, o déjalo vacío si no hay tope." : undefined,
+      cap: capBad || cycleBad ? "Escribe un monto válido. Vacío equivale a sin tope." : undefined,
       day: dayNumber != null && !(Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 31) ? "Usa un día del 1 al 31." : undefined
     };
     if (Object.values(next).some(Boolean)) {
@@ -160,7 +160,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
        se borra en el mismo acto. Eran dos, y si la segunda no entraba la casa
        se quedaba sumando 115 %. */
     if (!store.setHouseholdAgreement(member.id, { sharePercent: sharePercent ?? undefined, capMinor: capMinor ?? undefined, capByCycle: Object.keys(nextByCycle).length > 0 ? nextByCycle : undefined, contributionDay: dayNumber }, { restTo: other?.id })) {
-      setErrors({ part: store.getSnapshot().notice?.message ?? "No se pudo guardar. Inténtalo otra vez." });
+      setErrors({ part: store.getSnapshot().notice?.message ?? "No se pudo guardar. Inténtalo de nuevo." });
       return;
     }
     if (sharePercent != null) { setPart(String(sharePercent)); setMode("pct"); }
@@ -192,7 +192,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
       </button>
       <DetailSheet open={editing} title={`Acuerdo de ${member.name}`} onClose={() => setEditing(false)}>
         <form className="household-agreement-form" onSubmit={save}>
-          <span className="house-seg household-part-mode" role="group" aria-label="Escribir su parte como">
+          <span className="house-seg household-part-mode" role="group" aria-label="Unidad de la parte">
             <button type="button" aria-pressed={mode === "pct"} onClick={() => { setMode("pct"); setPart(""); }}>En %</button>
             <button type="button" aria-pressed={mode === "monto"} onClick={() => { setMode("monto"); setPart(""); }} disabled={targetMinor <= 0}>En monto</button>
           </span>
@@ -223,8 +223,8 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
             {!preview && <small className="field-hint" id={`${formId}-part-hint`}>{(targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50 · 50 %` : "Vacío: 50 · 50 %")}</small>}
             <FieldError id={`${formId}-part-error`}>{errors.part}</FieldError>
           </label>
-          <span className="house-seg household-part-mode" role="group" aria-label="Hasta cuándo vale el tope">
-            <button type="button" aria-pressed={capScope === "siempre"} onClick={() => setCapScope("siempre")}>Tope de siempre</button>
+          <span className="house-seg household-part-mode" role="group" aria-label="Vigencia del tope">
+            <button type="button" aria-pressed={capScope === "siempre"} onClick={() => setCapScope("siempre")}>Todos los ciclos</button>
             <button type="button" aria-pressed={capScope === "ciclo"} onClick={() => setCapScope("ciclo")}>Solo este ciclo</button>
           </span>
           <label className={`field ${errors.cap ? "is-error" : ""}`}>
@@ -232,7 +232,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
             <input
               inputMode="decimal"
               value={capScope === "ciclo" ? cycleCap : cap}
-              placeholder={capScope === "ciclo" ? (cap.trim() ? `Igual que siempre: ${cap}` : "Igual que siempre") : "Sin tope"}
+              placeholder={capScope === "ciclo" ? (cap.trim() ? `Tope habitual: ${cap}` : "Tope habitual") : "Sin tope"}
               onChange={(event) => { (capScope === "ciclo" ? setCycleCap : setCap)(event.target.value); setErrors((current) => ({ ...current, cap: undefined })); }}
               aria-invalid={Boolean(errors.cap)}
               aria-describedby={errors.cap ? `${formId}-cap-error` : undefined}
@@ -277,7 +277,7 @@ export function HouseFreshStartSheet({ doc, memberIds, currency: fallbackCurrenc
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const minor = balance.trim() ? parseMoneyToMinor(balance, currency) : undefined;
-    if (balance.trim() && minor == null) { setError("Escribe un monto válido, o déjalo vacío."); return; }
+    if (balance.trim() && minor == null) { setError("Escribe un monto válido."); return; }
     const ok = store.setHouseholdFreshStart({ date, commonAccountId: common?.id, commonBalanceMinor: past && common && minor != null ? minor : undefined });
     if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
     setError(undefined); setBalance(""); onClose();
@@ -290,7 +290,7 @@ export function HouseFreshStartSheet({ doc, memberIds, currency: fallbackCurrenc
           <label className="field">
             <span>Desde el</span>
             <DateField value={date} onChange={(iso) => { setDate(iso); setError(undefined); }} ariaLabel="Día del corte" />
-            <small className="field-hint">{date === cycleStart ? "Es el día en que abrió este ciclo." : `Este ciclo abrió el ${dayMonthLabel(cycleStart)}.`}</small>
+            <small className="field-hint">{date === cycleStart ? "Fecha de inicio de este ciclo." : `Este ciclo inició el ${dayMonthLabel(cycleStart)}.`}</small>
           </label>
           {common && past && (
             <label className={`field ${error ? "is-error" : ""}`}>
