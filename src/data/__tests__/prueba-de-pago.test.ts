@@ -36,6 +36,13 @@ describe("el sueldo que llega con otro monto", () => {
     expect(ingresos([grati("2026-12-15", 460_000), cobro("2026-12-25", 560_000)])).toBe(560_000);
   });
 
+  it("una gratificación confirma su propio ingreso fijo anual, no el sueldo", () => {
+    const anual: RecurringRule = { ...sueldo, id: "grati", label: "Gratificación", cadence: "yearly", dueDay: 15, startDate: "2026-12-15" };
+    const doc = libro([sueldo, anual], [grati("2026-12-15", 460_000)]);
+    expect([...confirmedRecurrenceDates(doc, anual, ["2026-12-15"])]).toEqual(["2026-12-15"]);
+    expect(confirmedRecurrenceDates(doc, sueldo, ["2026-12-25"]).size).toBe(0);
+  });
+
   it("el de un mes no confirma el del siguiente", () => {
     const fin = { ...sueldo, dueDay: 30 };
     const doc = libro([fin], [cobro("2026-12-05", 560_000)], 1);

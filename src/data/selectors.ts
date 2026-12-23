@@ -3662,8 +3662,8 @@ const confirmationRank = (doc: ProfileDocument, rule: RecurringRule, graceDays: 
      «¿qué pasa si un día me pagan antes?»). */
   const ingresoParecido = (minor: Minor): boolean => rule.amountMinor > 0 && Math.abs(minor - rule.amountMinor) <= rule.amountMinor * 0.2;
   /* Una gratificación, una CTS o un bono no prueban el sueldo, salvo que estén
-     atados a él. */
-  const extraordinario = (m: ExpenseMovement | IncomeMovement): boolean => m.kind === "income" && m.extraordinary === true;
+     atados a él. Un ingreso fijo anual sí puede ser justamente esa gratificación. */
+  const extraordinario = (m: ExpenseMovement | IncomeMovement): boolean => m.kind === "income" && rule.cadence !== "yearly" && m.extraordinary === true;
   const sameConcept = (m: ExpenseMovement | IncomeMovement): boolean => m.kind === "expense"
     ? montoParecido(m.amountMinor) && Boolean(rule.categoryId) && m.categoryId === rule.categoryId
     : !extraordinario(m) && (montoParecido(m.amountMinor) || ingresoParecido(m.amountMinor)) && Boolean(rule.sourceId) && m.sourceId === rule.sourceId;
