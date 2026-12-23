@@ -28,6 +28,7 @@ export const KIT_ICON_ROLES = [
   { key: "search", label: "Buscar", family: "Acciones", icon: IconLibrary.IconSearch },
   { key: "no-results", label: "Sin resultados", family: "Estado", icon: IconLibrary.IconNoResults },
   { key: "filter", label: "Filtrar", family: "Acciones", icon: IconLibrary.IconFilter },
+  { key: "select-many", label: "Seleccionar varios", family: "Acciones", icon: IconLibrary.IconSelectMany },
   { key: "tune", label: "Configurar", family: "Acciones", icon: IconLibrary.IconTune },
   /* Ajustes › Apariencia (Gonzalo, 2026-09-25: «sol y luna»): el tema usaba el
      ícono de Inicio y las animaciones un engranaje, que no decían nada. */

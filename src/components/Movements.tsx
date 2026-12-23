@@ -18,7 +18,7 @@ import { countsInCategory, type DisplayCategory, type DisplayCategoryGroup, type
 import { DomainPanel } from "./ProductPrimitives";
 import { FlowSearch } from "./FlowSearch";
 import { TransactionList } from "./TransactionList";
-import { IconConfirmed, IconDelete, IconFilter } from "../visual-kit/icons";
+import { IconDelete, IconFilter, IconSelectMany } from "../visual-kit/icons";
 import { NAVIGATION } from "../navigation";
 import { DetailSheet } from "./TaskPrimitives";
 import { dayMonthLabel } from "../data/format";
@@ -343,7 +343,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   );
   const selectButton = canBulk && shown.length > 0 && (
     <button type="button" className={`chip ${selecting ? "is-on" : ""}`.trim()} aria-pressed={selecting} title={phone && !selecting ? "Seleccionar" : undefined} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
-      {selecting ? "Listo" : phone ? <><IconConfirmed size={18} aria-hidden="true" /><span className="sr-only">Seleccionar</span></> : "Seleccionar"}
+      {selecting ? "Listo" : phone ? <><IconSelectMany size={18} aria-hidden="true" /><span className="sr-only">Seleccionar</span></> : "Seleccionar"}
     </button>
   );
   /* En el teléfono la lista empieza antes: dónde buscar sólo se pregunta al

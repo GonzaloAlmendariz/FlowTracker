@@ -91,7 +91,7 @@ describe("las opciones de sí o no usan el interruptor (guía de diseño, secci�
   it("ninguna pantalla dibuja una casilla", () => {
     const conCasilla = readdirSync(raiz, { recursive: true, encoding: "utf8" })
       .filter((ruta) => ruta.endsWith(".tsx") && !/__tests__|Gallery\.tsx|VidrioLab\.tsx/.test(ruta))
-      .filter((ruta) => /<input[^>]*type="checkbox"/.test(readFileSync(resolve(raiz, ruta), "utf8")));
+      .filter((ruta) => /<input(?![^>]*\bswitch\b)[^>]*type="checkbox"/.test(readFileSync(resolve(raiz, ruta), "utf8")));
     expect(conCasilla).toEqual([]);
   });
 });

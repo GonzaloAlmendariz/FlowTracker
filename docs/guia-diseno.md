@@ -172,6 +172,22 @@ excepción que Gonzalo decidió mantener el 12 de diciembre de 2026. El material
 "motor" del laboratorio sigue usando su motor de vidrio en los botones; es
 opcional y no se tocó.
 
+**Tamaños, forma y respuesta** (opción que eligió Gonzalo el 23 de diciembre de
+2026; `37-botones.css`). La letra de un botón es `--text-note`: 13 px en
+escritorio y 15 en el teléfono, igual para el principal y los secundarios. En
+escritorio hay dos alturas, 40 px y 32 px para los controles compactos; en el
+teléfono todo mide 44, y 52 con letra de 17 sólo la acción que cierra una hoja o
+una tarjeta. La cápsula es una acción; la ficha de esquinas de
+`--radius-control`, un dato que se elige (las categorías). Una tarjeta lleva un
+solo botón principal. Crear algo que se hace una vez al año va en un botón
+redondo "+" junto al título, con su nombre en `aria-label`.
+
+Todo lo que se toca contesta al presionarlo, porque la app quita el destello de
+Safari: la cápsula se hunde a 0.97 y cambia de tono, la fila sólo cambia de tono.
+Un control nuevo se suma a la lista de `37-botones.css`, sección 2. Una lista de
+acciones repetidas abre una fila a la vez y resume las demás en una línea, como
+"Pagos por confirmar" (`UpcomingDues`).
+
 **Revisiones que corren sin abrir la app.**
 
 | Comando | Qué revisa | En cada PR |
@@ -181,7 +197,7 @@ opcional y no se tocó.
 
 `diseno.contract.test.ts` es la primera revisión de esta guía (sección 1):
 cuenta por hoja de `src/styles/` los tamaños de letra en px y los colores hex
-escritos fuera de una variable. Hoy son 140 y 64. La cuenta de cada hoja solo
+escritos fuera de una variable. Hoy son 114 y 60. La cuenta de cada hoja solo
 puede bajar y una hoja nueva empieza en cero. Cuando un cambio la baja, la
 línea base se actualiza en el mismo commit:
 

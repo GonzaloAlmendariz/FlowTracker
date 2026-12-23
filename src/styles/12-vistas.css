@@ -370,7 +370,7 @@
 :root[data-material][data-material] .plan-month-row strong.is-low { color: var(--color-ink-primary); text-decoration: underline 1.5px var(--data-3); text-underline-offset: 4px; }
 
 /* Toda cifra alineada: tablas, tarjetas, calendario y gráficos. */
-:root[data-material][data-material] :is(.account-figures, .credit-figures, .ov-cal-num, .ov-cal-values, svg text, .wallet-amount, .plan-month-num, .plan-group-figure, .dues-list span, .por-resolver-links b) { font-variant-numeric: tabular-nums; }
+:root[data-material][data-material] :is(.account-figures, .credit-figures, .ov-cal-num, .ov-cal-values, svg text, .wallet-amount, .plan-month-num, .plan-group-figure, .por-resolver-links b) { font-variant-numeric: tabular-nums; }
 
 /* Título de panel: 22 en los dos tamaños. El 28 del teléfono es el título
    grande de la vista, no el de cada tarjeta (partía «Movimientos del ciclo
@@ -497,17 +497,6 @@
   .panel-actions.panel-actions:has(> .pill-button:only-child) { width: auto; display: flex; margin-left: auto; }
   .panel-actions:has(> .pill-button:only-child) > .pill-button { padding-inline: 14px; }
 }
-
-/* Inicio › Por confirmar: cada fecha era una tarjeta con sombra DENTRO de
-   otra tarjeta. Pasan a ser filas con una línea entre ellas. */
-:root[data-material][data-material] .por-resolver .dues-list li {
-  background: transparent;
-  box-shadow: none;
-  border-radius: 0;
-  padding-inline: 0;
-  border-bottom: 1px solid var(--color-line-subtle);
-}
-:root[data-material][data-material] .por-resolver .dues-list li:last-child { border-bottom: 0; }
 
 /* Movimientos en escritorio: el inspector vacío arrancaba 16 px más abajo
    que la lista, y los dos paneles no compartían el borde superior. */

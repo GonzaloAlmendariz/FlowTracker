@@ -37,8 +37,7 @@
 :root:root:root .home-digest-sheet :is(.cash-now, .cash-now-recent, .savings-room, .por-resolver-card, .home-task-payments) { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 :root:root:root .home-digest-sheet :is(.cash-now-recent, .savings-room, .home-task-payments) > .panel-body { padding: 0; }
 :root:root:root .home-digest-sheet :is(.cash-now-recent, .savings-room, .home-task-payments) > .panel-head:not(#x), :root:root:root .home-digest-sheet .por-resolver-head { display: none; }
-:root:root:root .home-digest-sheet .dues-list li > strong { overflow: visible; white-space: normal; }
-/* Lo que sigue en la página («Poner mis saldos al día», el buzón) va a lo ancho. */
+/* Lo que sigue en la página («Actualizar saldos», el buzón) va a lo ancho. */
 :root:root:root .home-summary-body:has(> .home-digest) > :is(.home-digest, .por-resolver) { grid-area: auto / 1 / auto / -1; }
 /* La hoja es de una columna aunque la pantalla sea ancha. */
 :root:root:root .home-digest-sheet .home-task-grid.home-task-grid { display: block; }
@@ -63,13 +62,6 @@
 .por-resolver-group.is-single .por-resolver-rows small { color: var(--tone-bad-ink, var(--color-data-outflow)); }
 .por-resolver-all { justify-self: start; margin: 0 0 var(--space-3); }
 :root:is([data-material], :not([data-material])) .por-resolver-card.por-resolver-card > .por-resolver-all.por-resolver-all { border-top: 0; }
-/* Con ancho, el monto y sus dos botones van en un solo renglón. */
-@media (min-width: 761px) {
-  :root:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > .due-post { grid-template-columns: 132px 92px 76px; justify-items: stretch; }
-  :root:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > .due-post .due-post-field { grid-column: auto; }
-  :root:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > .due-post .button-secondary { min-height: var(--space-8); }
-}
-
 /* ---- Capacidad de ahorro: filas, no tarjetas grises dentro de otra ------- */
 .savings-room .savings-room-card:not(.savings-room-empty) { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .savings-room .savings-room-goals { gap: 0; }

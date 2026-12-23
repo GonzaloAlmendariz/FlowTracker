@@ -29,6 +29,7 @@ export {
   House as IconHousingCategory,
   LayoutDashboard as IconOverview,
   ListFilter as IconFilter,
+  ListChecks as IconSelectMany,
   LibraryBig as IconKit,
   MoreHorizontal as IconOtherCategory,
   Minus as IconDeltaFlat,

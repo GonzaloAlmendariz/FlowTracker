@@ -1063,23 +1063,6 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .margin-parts strong { font: 600 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; }
 /* What is about to fall due. Overdue is marked by weight and a rule, not by alarm. */
 .household-dues { display: grid; gap: var(--space-4); }
-.dues-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
-.dues-list li { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-line-subtle); }
-.dues-list li.is-overdue { padding-left: var(--space-3); border-left: var(--stroke-signature) solid var(--color-accent-olive); }
-.dues-list strong { font: 600 var(--text-note) var(--font-display); }
-.dues-list span { font: 600 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; }
-.dues-list small { grid-column: 1 / -1; color: var(--color-ink-muted); font: 500 var(--text-micro) var(--font-display); }
-/* La propuesta: monto editable y un botón. Nada se postea solo (decisión del
-   2026-09-19, punto 5), así que la fila ofrece la acción en vez de ejecutarla. */
-/* `align-items: stretch` y no una altura fija: el botón toma la suya de su propia
-   regla, y fijar un número aquí los desalinearía en cuanto esa cambie. Dos
-   controles que se pulsan juntos comparten la altura de la fila. */
-.dues-list .due-post { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); margin-top: var(--space-1); }
-/* El `S/` ocupa `--space-8` de sangría izquierda, así que un campo estrecho deja
-   al número sin sitio. 64+48 da 112 px: el prefijo, cinco cifras y los céntimos. */
-.dues-list .due-post .due-post-field { flex: 0 1 calc(var(--space-10) + var(--space-9)); }
-.dues-list .due-post input { width: 100%; min-width: 0; }
-.dues-list .due-post-error { flex: 1 0 100%; margin: 0; color: var(--color-status-danger); }
 .household-notice { margin: 0; padding: var(--space-3); border-left: var(--stroke-signature) solid var(--color-line-strong); border-radius: var(--radius-control); background: var(--color-surface-mist); color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); line-height: 1.5; }
 /* El código se copia a mano y se apunta en papel: monoespaciado, grande y con
    sitio para partirse, porque quien lo transcribe no puede equivocarse. */
