@@ -69,7 +69,7 @@ export const cycleReference = (reading: CategoryReading): FigureReference => {
   if (before === 0) {
     return now === 0
       ? { direction: "flat", tone: "neutral", text: `igual que ${when}` }
-      : { direction: "up", tone: gasto ? "bad" : "good", text: `${gasto ? "no habías gastado nada" : "no había entrado nada"} ${when}` };
+      : { direction: "up", tone: gasto ? "bad" : "good", text: `${gasto ? "sin gastos" : "sin ingresos"} ${when}` };
   }
   const delta = now - before;
   const pct = Math.round((Math.abs(delta) / before) * 100);
@@ -306,7 +306,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
         action={<button type="button" className="pill-button" onClick={() => { setOpenGroup(null); onNavigate("plan", "presupuesto"); }}>Plan</button>}>
         {openGroupRow && <p className="detail-conclusion">{openGroupRow.assignedMinor > 0
           ? openGroupRow.spentMinor <= openGroupRow.assignedMinor
-            ? `${formatMoney(openGroupRow.spentMinor, BASE)} de ${formatMoney(openGroupRow.assignedMinor, BASE)}; quedan ${formatMoney(openGroupRow.assignedMinor - openGroupRow.spentMinor, BASE)}.`
+            ? `${formatMoney(openGroupRow.spentMinor, BASE)} de ${formatMoney(openGroupRow.assignedMinor, BASE)}. Saldo: ${formatMoney(openGroupRow.assignedMinor - openGroupRow.spentMinor, BASE)}.`
             : `${formatMoney(openGroupRow.spentMinor, BASE)}, ${formatMoney(openGroupRow.spentMinor - openGroupRow.assignedMinor, BASE)} por encima de lo asignado.`
           : `${formatMoney(openGroupRow.spentMinor, BASE)} en este ciclo${openGroupRow.id === HOUSE_GROUP_ID ? "" : ", sin monto asignado en Plan"}.`}</p>}
         {openGroupRow && (openGroupRow.rows.length ? categoryList(openGroupRow.rows) : <p className="home-task-note">Aún no hay gasto en este grupo.</p>)}
@@ -337,7 +337,7 @@ const rowConclusion = (row: CategoryReading["rows"][number], reading: CategoryRe
   if (row.budgetMinor) {
     const left = row.budgetMinor - row.amountMinor;
     return left >= 0
-      ? `${name}: ${amount} de ${formatMoney(row.budgetMinor, reading.currency)}; quedan ${formatMoney(left, reading.currency)}.`
+      ? `${name}: ${amount} de ${formatMoney(row.budgetMinor, reading.currency)}. Saldo: ${formatMoney(left, reading.currency)}.`
       : `${name}: ${amount}, ${formatMoney(-left, reading.currency)} por encima del presupuesto.`;
   }
   return reading.kind === "income" ? `${name}: entraron ${amount} en este ciclo.` : `${name}: ${amount} en este ciclo, sin presupuesto.`;

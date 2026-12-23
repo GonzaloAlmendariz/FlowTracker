@@ -115,7 +115,7 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, childr
             llena). Se dice con cifras, y la barra queda para cuando reparte. */}
         {faltan > 0 && view.path.length === 0 && (
           <p className="personal-short">
-            Antes del {dayMonthLabel(view.untilDate)} vencen <strong>{m(comprometido)}</strong> y con el dinero del que dispones no alcanza: <strong>faltan {m(faltan)}</strong>.
+            Antes del {dayMonthLabel(view.untilDate)} vencen <strong>{m(comprometido)}</strong>, más que el saldo en tus cuentas. Faltante: <strong>{m(faltan)}</strong>.
           </p>
         )}
         {view.path.length > 0 && faltan > 0 && path}
@@ -205,12 +205,12 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut 
             <b className="money-path-amount">{row.sign > 0 ? "+" : "−"}{m(row.amountMinor)}</b>
             {row.kind === "back" && row.awaitsDeposit && (
               <span className="money-path-note">
-                <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Entra a la cuenta común con el abono de ese día; desde entonces la puedes sacar.</span>
+                <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Entra a la cuenta común con el abono de ese día y se puede retirar desde entonces.</span>
               </span>
             )}
             {row.kind === "back" && !row.awaitsDeposit && (
               <span className="money-path-note">
-                <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Ya está en la cuenta común: cuando la saques pasa a tu cuenta, esta línea se va y lo que te falta no cambia.</span>
+                <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Ya está en la cuenta común. Al pasarla a tu cuenta, tu saldo proyectado no cambia.</span>
                 {house && <button type="button" className="button-secondary" onClick={() => onTakeOut(row)} aria-haspopup="dialog">Sacar {m(row.amountMinor)} de la cuenta común</button>}
               </span>
             )}
@@ -257,7 +257,7 @@ function TakeOutForm({ row, house, cardId, currency, onDone }: { row: PathRow; h
     if (!accountId) { setError("Elige a qué cuenta entra."); return; }
     const what = row.label.replace(/^.* te devuelve /, "");
     if (house.takeOut(minor, accountId, `${house.name} te devuelve: ${what}`)) {
-      publishAviso({ message: `Listo: ${formatMoney(minor, currency)} pasaron de la cuenta común a ${accountName}. Ya están en tu saldo.` });
+      publishAviso({ message: `Transferencia de ${formatMoney(minor, currency)} de la cuenta común a ${accountName}.` });
       onDone();
     } else setError("No se pudo anotar. Revisa que la casa tenga su cuenta común.");
   };
@@ -634,8 +634,8 @@ function SimulateSpend({ view, doc, groups, cuotas }: { view: PersonalCycleView;
                   <i style={{ width: `${pct(group.spentMinor, scale)}%`, background: color }} />
                   {amount > 0 && <i className="is-this" style={{ width: `${pct(amount, scale)}%`, background: groupLeft >= 0 ? color : "var(--color-data-outflow)" }} />}
                 </span>
-                <strong>{amount === 0 ? `${group.name}: quedan ${m(group.amountMinor - group.spentMinor)}` : groupLeft >= 0 ? `Dentro del monto de ${group.name}` : `Supera el monto de ${group.name}`}</strong>
-                <span>{amount === 0 ? `de ${m(group.amountMinor)} asignados` : groupLeft >= 0 ? `Quedan ${m(groupLeft)} de ${m(group.amountMinor)}` : `Por ${m(-groupLeft)} de ${m(group.amountMinor)}`}</span>
+                <strong>{amount === 0 ? `Saldo de ${group.name}: ${m(group.amountMinor - group.spentMinor)}` : groupLeft >= 0 ? `Dentro del monto de ${group.name}` : `Supera el monto de ${group.name}`}</strong>
+                <span>{amount === 0 ? `de ${m(group.amountMinor)} asignados` : groupLeft >= 0 ? `Saldo: ${m(groupLeft)} de ${m(group.amountMinor)}` : `Exceso: ${m(-groupLeft)} sobre ${m(group.amountMinor)}`}</span>
               </div>
             );
           })()}
@@ -677,7 +677,7 @@ function CuotaCompare({ amountMinor, context, currency }: { amountMinor: number;
       )}
       <table className="cuota-table">
         <caption className="sr-only">{`${m(amountMinor)} en cuotas ${withInterest ? `con ${card.name}` : "sin intereses"}`}</caption>
-        <thead><tr><th scope="col">Cuotas</th><th scope="col">Al mes</th>{withInterest && <th scope="col">Intereses</th>}{showFree && <th scope="col">De tu libre</th>}</tr></thead>
+        <thead><tr><th scope="col">Cuotas</th><th scope="col">Al mes</th>{withInterest && <th scope="col">Intereses</th>}{showFree && <th scope="col">Del saldo</th>}</tr></thead>
         <tbody>
           {options.map((option) => (
             <tr key={option.count}>
@@ -691,11 +691,11 @@ function CuotaCompare({ amountMinor, context, currency }: { amountMinor: number;
       </table>
       <small className="field-hint">
         {!withInterest
-          ? "Cuotas sin intereses: pagas lo mismo, repartido. Lo que cambia es cuánto de cada mes queda comprometido."
+          ? "Sin intereses, el total es el mismo con cualquier número de cuotas."
           : card.teaPercent != null
             ? `Con la TEA de ${card.name} (${card.teaPercent} %), sin seguros ni comisiones.`
             : `${card.name} no tiene TEA anotada: anótala en Tarjetas para ver el costo con intereses.`}
-        {showFree ? ` «De tu libre» compara la cuota con los ${m(context.freeMonthlyMinor as number)} que te quedan libres en el ciclo de tu sueldo.` : ""}
+        {showFree ? ` «Del saldo» es la parte que toma la cuota de los ${m(context.freeMonthlyMinor as number)} de saldo en el ciclo de tu sueldo.` : ""}
       </small>
     </div>
   );

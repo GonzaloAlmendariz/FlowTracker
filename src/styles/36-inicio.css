@@ -109,3 +109,7 @@
     > .cash-now, > .cash-now-recent, > .por-resolver.por-resolver.por-resolver { grid-area: auto / span 2; }
   }
 }
+
+/* La opción elegida al simular conserva su fondo con el puntero encima: el gris
+ * del paso del ratón dejaba el nombre en blanco sobre gris claro. */
+:root:root:root[data-material] .personal-simulate button.house-chip.is-pick:is(.is-on, [aria-checked="true"]):hover:hover { background: color-mix(in srgb, var(--color-ink-primary) 88%, var(--color-surface-paper)); color: var(--color-surface-paper); }

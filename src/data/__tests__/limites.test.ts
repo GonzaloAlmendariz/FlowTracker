@@ -108,8 +108,8 @@ describe("mayores gastos", () => {
   });
   const nota = (limitMinor: number, usedMinor: number) => { const note = limitNote({ limitMinor, usedMinor }, "PEN"); return { ...note, text: note.text.replace(/\u00a0/g, " ") }; };
   it("la nota dice lo que queda o por cuánto se pasó", () => {
-    expect(nota(20_000, 16_500).text).toBe("Quedan S/ 35.00 de 200.00");
-    expect(nota(20_000, 28_600)).toEqual({ text: "Límite pasado por S/ 86.00", over: true });
+    expect(nota(20_000, 16_500).text).toBe("Saldo: S/ 35.00 de 200.00");
+    expect(nota(20_000, 28_600)).toEqual({ text: "Límite superado por S/ 86.00", over: true });
     expect(nota(0, 1).text).toBe("Sin límite");
   });
   it("los gastos de una categoría suman lo que dice la fila, del más grande al más chico", () => {

@@ -64,7 +64,7 @@ export function SavingsRoomPanel({ room, onOpenGoals }: { room: SavingsRoom; onO
                   <li key={goal.goalId} className="savings-room-card">
                     <div className="savings-goal-head">
                       <strong>{goal.emoji ? `${goal.emoji} ` : ""}{goal.name}</strong>
-                      <span>Faltan {m(goal.remainingMinor)}</span>
+                      <span>Pendiente: {m(goal.remainingMinor)}</span>
                     </div>
                     <div className="savings-goal-facts">
                       <span>{goal.monthsAtRoom != null ? `Con todo el margen: ${monthsText(goal.monthsAtRoom)}` : "Sin margen este ciclo"}</span>
