@@ -9,6 +9,7 @@
  * uno calcula sólo lo suyo, así que una pantalla no paga los treinta
  * selectores de la vieja Análisis. */
 import { BalanceRangeChart } from "./BalanceRange";
+import { FinancialCalendar, spendingByDay } from "./OverviewCalendar";
 import { type CSSProperties, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
@@ -21,7 +22,7 @@ import {
   fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, type KnownCashEvent,
   monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding,
   monthlyIncomeFixedVariable, monthlyIncomeStructure, observedCompletedCycles, repeatedExpenses, weeklyCategorySpend, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
-  spendingPressureMatrix, weeklyCashFlowProfile
+  weeklyCashFlowProfile
 } from "../data/selectors";
 import { householdAsSpending } from "../data/houseSpending";
 import { displayCategoriesForReading, displayTransactions, displayTrendWindow, mediumKeyLabel, type DisplayCategory, type DisplayTx, type TrendHorizon } from "../state/display";
@@ -60,7 +61,6 @@ const MarginHistoryChart = chart("MarginHistoryChart");
 const MarginRateChart = chart("MarginRateChart");
 const NetWorthHistoryChart = chart("NetWorthHistoryChart");
 const SpendingDeviationChart = chart("SpendingDeviationChart");
-const SpendingPressureHeatmap = chart("SpendingPressureHeatmap");
 const StackedBarDuo = chart("StackedBarDuo");
 const UpcomingOutflowChart = chart("UpcomingOutflowChart");
 
@@ -538,17 +538,16 @@ function DeviationReading({ ctx }: { ctx: ReadingContext }) {
   );
 }
 
-function PressureReading({ ctx }: { ctx: ReadingContext }) {
+/* El mapa de calor por semana del ciclo pedía sumar cinco casillas para llegar a
+   un día: el calendario muestra los días tal como fueron (2026-12-23). */
+function CalendarReading({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
-  const cells = spendingPressureMatrix(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today);
-  const cerrados = observedCompletedCycles(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today).map((c) => c.month);
-  const byWeek = [0, 1, 2, 3, 4].map((w) => cells.filter((c) => c.weekIndex === w).reduce((s, c) => s + c.amountMinor, 0));
-  const peak = byWeek.indexOf(Math.max(...byWeek));
-  const observed = cells[0]?.observedMonths ?? 0;
+  const days = [...spendingByDay(ctx.doc, financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1), ctx.cur)].filter(([, amount]) => amount > 0);
+  const top = days.reduce<(typeof days)[number] | undefined>((best, day) => (!best || day[1] > best[1] ? day : best), undefined);
   return (
-    <ChartPanel title="Gasto por semana del ciclo" periodo={periodoCerrados(cerrados)} conclusion={observed && byWeek[peak] > 0 ? `La semana ${peak + 1} del ciclo concentra más gasto, en ${observed} ${observed === 1 ? "ciclo observado" : "ciclos observados"}.` : "Hace falta un ciclo completo con gastos."}
-      note="S1 a S5 son las semanas de tu ciclo.">
-      <SpendingPressureHeatmap observedMonths={observed} cells={cells.map((c) => ({ ...c, value: c.amountMinor / 100, amountLabel: m(c.amountMinor) }))} />
+    <ChartPanel className="reading-wide" title="Calendario de gastos" periodo={delCiclo(ctx)}
+      conclusion={top ? `${days.length} ${days.length === 1 ? "día" : "días"} con gastos. El mayor, ${m(Math.round(top[1] * 100))} el ${dayMonthLabel(top[0]).replace(/\.$/, "")}.` : "Sin gastos en este ciclo."}>
+      <FinancialCalendar expanded doc={ctx.doc} monthKey={ctx.monthKey} money={ctx.cur} />
     </ChartPanel>
   );
 }
@@ -766,7 +765,7 @@ function ExpenseReadings({ ctx, onEdit, onNotify }: { ctx: ReadingContext; onEdi
         <DeviationReading ctx={ctx} />
       </Group>}
       {view === "fechas" && <Group ctx={ctx} titled={false} title="Calendario del gasto">
-        <PressureReading ctx={ctx} />
+        <CalendarReading ctx={ctx} />
         <SpendingDaysReading ctx={ctx} />
         <HourReading ctx={ctx} />
       </Group>}

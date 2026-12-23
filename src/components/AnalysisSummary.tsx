@@ -4,7 +4,7 @@
    Con un solo ciclo ninguna tarjeta queda vacía: se compara por semanas y por
    compras. Con varios, las mismas tarjetas pasan a leer ciclos completos y ganan
    el promedio, el rango y las tendencias. */
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { analysisSummary, type AnalysisSummary, type ChangeRow, type TrendReading, type UnusualSpend } from "../data/analytics";
 import { addDays, daysBetween } from "../data/dates";
 import { dateLong, dayMonthLabel, monthLabelShort } from "../data/format";
@@ -14,6 +14,7 @@ import { IconOpen } from "../visual-kit/icons";
 import { categoryShades } from "../visual-kit/categoryVisual";
 import { countNote, signed } from "./CategoryInsight";
 import { Cifra } from "./Cifra";
+import { Glifo } from "./Glifo";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { useScrub } from "./useScrub";
 import { CategorySheet, monthName, periodoDe, useWidth, type ReadingContext } from "./Readings";
@@ -21,7 +22,6 @@ import { Vacio } from "./Vacio";
 
 const FIXED = "fixed";
 const REST = "rest";
-const STACKED = 5;
 const NOW_COLOR = "var(--data-serie, var(--color-data-inicio))";
 const REFERENCE_COLOR = "var(--color-chart-reference)";
 
@@ -31,6 +31,7 @@ interface View {
   m: (minor: number) => string;
   name: (id: string) => string;
   color: (id: string) => string;
+  emoji: (id: string) => string;
   openCategory?: (id: string) => ((() => void) | undefined);
   openMovement?: (id: string) => ((() => void) | undefined);
 }
@@ -54,7 +55,7 @@ function Card({ title, period, figure, figureNote, conclusion, wide = false, chi
   );
 }
 
-const Legend = ({ items }: { items: { label: string; color: string; shape?: "line" | "soft" }[] }) => (
+const Legend = ({ items }: { items: { label: string; color: string; shape?: "line" | "soft" | "dashed" }[] }) => (
   <p className="summary-legend">{items.map((item) => <span key={item.label}><i className={item.shape ? `is-${item.shape}` : undefined} style={{ "--tono": item.color } as CSSProperties} aria-hidden="true" />{item.label}</span>)}</p>
 );
 
@@ -270,9 +271,9 @@ const fixedNote = (row: ChangeRow): string => {
   }
 };
 
-function ChangeCard({ ctx, data, m, name, color, openCategory }: View) {
+function ChangeCard({ ctx, data, m, name, color, emoji, openCategory }: View) {
   const { change } = data;
-  if (!change) return <CompositionCard data={data} m={m} name={name} color={color} openCategory={openCategory} ctx={ctx} />;
+  if (!change) return <CompositionCard data={data} m={m} name={name} color={color} emoji={emoji} openCategory={openCategory} ctx={ctx} />;
   const rises = change.rows.filter((row) => row.deltaMinor > 0 && row.id !== REST).slice(0, 2);
   const drops = change.rows.filter((row) => row.deltaMinor < 0 && row.id !== REST).slice(0, 2);
   const total = (rows: ChangeRow[]) => m(Math.abs(rows.reduce((sum, row) => sum + row.deltaMinor, 0)));
@@ -374,57 +375,103 @@ const bucketLabel = (data: AnalysisSummary, index: number): string => {
   return data.trendBasis === "cycle" ? monthLabelShort(bucket.key) : dayMonthLabel(data.trendBasis === "week" ? bucket.startDate : bucket.key);
 };
 
-function EvolutionCard({ data, m, name, color }: View) {
+const TOTAL = "total";
+/* El morado de los fijos en «Tu ciclo» y en Plan: aquí van sobre lo variable, que es el azul del ciclo. */
+const FIXED_COLOR = "var(--color-data-leisure)";
+
+/* Un solo dato por vez (propuesta aprobada, 2026-12-23): «Total» separa sólo lo
+   fijo de lo variable, y cada categoría se ve sola, con su propia escala. Con
+   seis colores apilados, en un teléfono las partes chicas eran una raya. */
+function EvolutionCard({ data, m, name, color: colorOf, emoji }: View) {
+  const color = (id: string) => id === FIXED ? FIXED_COLOR : colorOf(id);
   const [ref, width] = useWidth<HTMLDivElement>(320);
-  const { buckets, series, trendBasis, fixedByBucket } = data;
+  const [chosen, setChosen] = useState(TOTAL);
+  const chips = useRef<HTMLDivElement>(null);
+  const { buckets, series, trendBasis, fixedByBucket, projection } = data;
   const byCycle = trendBasis === "cycle";
-  const main = series.slice(0, series.length > STACKED ? STACKED - 1 : STACKED);
-  const others = series.slice(main.length);
-  const layers = [
-    ...(byCycle && fixedByBucket.some((value) => value > 0) ? [{ id: FIXED, values: fixedByBucket }] : []),
-    ...main.map((row) => ({ id: row.id, values: row.values })),
-    ...(others.length ? [{ id: REST, values: buckets.map((_, index) => others.reduce((sum, row) => sum + row.values[index], 0)) }] : [])
-  ];
-  const totals = buckets.map((_, index) => layers.reduce((sum, layer) => sum + layer.values[index], 0));
+  const withFixed = byCycle && fixedByBucket.some((value) => value > 0);
+  const variableByBucket = buckets.map((_, index) => series.reduce((sum, row) => sum + row.values[index], 0));
+  const totals = variableByBucket.map((value, index) => value + (withFixed ? fixedByBucket[index] : 0));
   if (buckets.length < 2 || !totals.some((value) => value > 0)) return null;
-  const closed = totals.filter((_, index) => !buckets[index].open);
-  const average = closed.reduce((a, b) => a + b, 0) / Math.max(1, closed.length);
-  const peak = totals.indexOf(Math.max(...totals));
-  const [left, right, topPad, bottom, height] = [40, 8, 22, 26, width > 700 ? 270 : 230];
-  const ticks = ticksFor(Math.max(...totals));
+  const options = [TOTAL, ...(withFixed ? [FIXED] : []), ...series.map((row) => row.id)];
+  // Al cambiar de ciclo, la categoría escogida puede no tener gasto.
+  const id = options.includes(chosen) ? chosen : TOTAL;
+  const one = series.find((row) => row.id === id);
+  const values = id === TOTAL ? totals : id === FIXED ? fixedByBucket : one!.values;
+  const open = byCycle && Boolean(buckets.at(-1)?.open);
+  const expected = !open || !projection ? undefined
+    : id === TOTAL ? projection.projectedMinor
+    : id === FIXED ? values.at(-1)! + projection.fixedPendingMinor
+    : one!.projectedMinor;
+  const last = values.length - 1;
+  const projected = expected !== undefined && expected > values[last] ? expected : undefined;
+  const heights = values.map((value, index) => index === last && projected ? projected : value);
+
+  const closed = values.filter((_, index) => !buckets[index].open);
+  const average = Math.round(closed.reduce((a, b) => a + b, 0) / Math.max(1, closed.length));
+  const closedTotal = totals.reduce((sum, value, index) => buckets[index].open ? sum : sum + value, 0);
+  const share = id === TOTAL || closedTotal <= 0 ? null : percentOf(closed.reduce((a, b) => a + b, 0), closedTotal);
+  const peak = values.indexOf(Math.max(...closed, 0));
+  const unit = byCycle ? "ciclo" : trendBasis === "week" ? "semana" : "día";
+  const when = peak < 0 ? "" : byCycle ? `en ${monthName(buckets[peak].key)}` : trendBasis === "week" ? `en la semana del ${dayMonthLabel(buckets[peak].startDate)}` : `el ${dayMonthLabel(buckets[peak].key)}`;
+  const subject = id === TOTAL ? withFixed ? "Gasto total" : "Gasto variable" : name(id);
+  const conclusion = closed.length === 0 || average === 0 ? `${subject}: sin gasto en los ciclos cerrados.`
+    : `${subject}: promedio de ${m(average)} por ${unit}${share === null ? "" : `, el ${share}% del gasto`}. El mayor, ${m(values[peak])} ${when}.`;
+
+  const ticks = ticksFor(Math.max(...heights, 1));
+  const [left, right, topPad, bottom, height] = [40, 4, 24, 28, width > 700 ? 300 : 260];
   const y = (minor: number) => topPad + (1 - minor / ticks.at(-1)!) * (height - topPad - bottom);
   const slot = (width - left - right) / buckets.length;
-  const bar = Math.min(64, slot * 0.66);
+  const bar = Math.min(84, slot * 0.74);
   const every = Math.ceil((byCycle ? 34 : 52) / slot);
-  const unit = byCycle ? "ciclo" : trendBasis === "week" ? "semana" : "día";
-  const when = byCycle ? monthName(buckets[peak].key).replace(/^./, (c) => c.toUpperCase()) : trendBasis === "week" ? `La semana del ${dayMonthLabel(buckets[peak].startDate)}` : `El ${dayMonthLabel(buckets[peak].key)}`;
+  /* Con columnas angostas la cifra se abrevia («2.4k») y, si ni así cabe, se
+     escribe sólo la del mayor y la del ciclo en curso. */
+  const short = (minor: number) => slot >= 46 || minor < 100000 ? whole(minor) : `${(minor / 100000).toLocaleString("es-PE", { maximumFractionDigits: 1 })}k`;
+  const figures = slot >= 30 ? null : new Set([values.indexOf(Math.max(...values)), last]);
+  const pick = (option: string) => {
+    setChosen(option);
+    const track = chips.current;
+    const button = track?.querySelector<HTMLElement>(`[data-option="${CSS.escape(option)}"]`);
+    if (track && button) track.scrollTo({ left: button.offsetLeft - track.offsetLeft - (track.clientWidth - button.offsetWidth) / 2, behavior: "smooth" });
+  };
+  const tone = id === TOTAL ? NOW_COLOR : color(id);
+  const legend = [
+    ...(id === TOTAL && withFixed ? [{ label: name(FIXED), color: color(FIXED) }, { label: "Gastos variables", color: NOW_COLOR }] : []),
+    ...(projected ? [{ label: "Proyección al cierre", color: "var(--color-ink-muted)", shape: "dashed" as const }] : [])
+  ];
   return (
-    <Card wide title={byCycle ? "Evolución del gasto" : `Gasto variable por ${unit}`} period={byCycle ? periodoDe(buckets[0].key, buckets.at(-1)!.key) : `Del ${dayMonthLabel(buckets[0].startDate)} al ${dayMonthLabel(buckets.at(-1)!.endDate)}`}
-      conclusion={`${when} registra el mayor gasto, ${m(totals[peak])}. Promedio por ${unit}: ${m(Math.round(average))}.`}>
-      <div ref={ref} className="summary-chart">
-        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={buckets.map((_, index) => `${bucketLabel(data, index)} ${whole(totals[index])}`).join(", ")}>
+    <Card wide title={byCycle ? "Evolución del gasto" : `Gasto variable por ${unit}`} period={byCycle ? periodoDe(buckets[0].key, buckets.at(-1)!.key) : `Del ${dayMonthLabel(buckets[0].startDate)} al ${dayMonthLabel(buckets.at(-1)!.endDate)}`} conclusion={conclusion}>
+      {options.length > 2 && (
+        <div ref={chips} className="evolution-picks" role="group" aria-label="Gasto que se muestra">
+          {options.map((option) => (
+            <button key={option} type="button" data-option={option} aria-pressed={option === id} onClick={() => pick(option)}>
+              {option !== TOTAL && <><i style={{ background: color(option) }} aria-hidden="true" /><span aria-hidden="true"><Glifo emoji={option === FIXED ? "🧾" : emoji(option)} /></span></>}
+              {option === TOTAL ? "Total" : name(option)}
+            </button>
+          ))}
+        </div>
+      )}
+      <div ref={ref} className="summary-chart evolution-chart">
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${subject}: ${buckets.map((_, index) => `${bucketLabel(data, index)} ${whole(values[index])}`).join(", ")}${projected ? `; proyección al cierre ${whole(projected)}` : ""}`}>
           {ticks.map((tick) => <g key={tick}><line className="summary-grid-line" x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} /><text x={left - 8} y={y(tick) + 4} textAnchor="end">{tickLabel(tick)}</text></g>)}
           {buckets.map((bucket, index) => {
             const x = left + slot * index + (slot - bar) / 2;
-            let below = 0;
+            const value = values[index];
+            const fixed = id === TOTAL && withFixed ? fixedByBucket[index] : 0;
+            const shown = heights[index];
             return (
               <g key={bucket.key}>
-                {layers.map((layer) => {
-                  const value = layer.values[index];
-                  if (value <= 0) return null;
-                  const start = y(below);
-                  below += value;
-                  return <rect key={layer.id} x={x} y={y(below)} width={bar} height={Math.max(1, start - y(below) - 1.5)} rx={3} fill={color(layer.id)} opacity={bucket.open ? 0.62 : 1} />;
-                })}
-                {(buckets.length - 1 - index) % every === 0 && <text x={x + bar / 2} y={height - 7} textAnchor="middle">{bucketLabel(data, index)}</text>}
+                {fixed > 0 && <rect x={x} y={y(fixed)} width={bar} height={Math.max(1, y(0) - y(fixed))} rx={5} fill={color(FIXED)} />}
+                {value > fixed && <rect x={x} y={y(value)} width={bar} height={Math.max(1, y(fixed) - y(value) - (fixed > 0 ? 2 : 0))} rx={5} fill={tone} />}
+                {index === last && projected && <rect className="evolution-projected" x={x + 1} y={y(projected)} width={bar - 2} height={Math.max(2, y(value) - y(projected) - 2)} rx={5} />}
+                {shown > 0 && (!figures || figures.has(index)) && <text className="is-strong is-halo" x={x + bar / 2} y={y(shown) - 7} textAnchor="middle">{short(shown)}</text>}
+                {(last - index) % every === 0 && <text x={x + bar / 2} y={height - 7} textAnchor="middle">{bucketLabel(data, index)}</text>}
               </g>
             );
           })}
-          <line className="summary-average" x1={left} x2={width - right} y1={y(average)} y2={y(average)} />
-          {bar >= 30 && buckets.map((bucket, index) => totals[index] > 0 && <text key={bucket.key} className="is-strong is-halo" x={left + slot * (index + 0.5)} y={y(totals[index]) - 6} textAnchor="middle">{whole(totals[index])}</text>)}
         </svg>
       </div>
-      <Legend items={[...layers.map((layer) => ({ label: name(layer.id), color: color(layer.id) })), { label: `Promedio por ${unit}`, color: "var(--color-ink-primary)", shape: "line" as const }]} />
+      {legend.length > 0 && <Legend items={legend} />}
     </Card>
   );
 }
@@ -502,6 +549,7 @@ export function AnalysisSummaryView({ ctx, onEdit, onNotify }: { ctx: ReadingCon
   // Del libro guardado: lo que se abre para editar lleva su moneda original.
   const movements = useMemo(() => new Map(displayTransactions(ctx.book).map((transaction) => [transaction.id, transaction])), [ctx.book]);
   const names = useMemo(() => new Map(ctx.categories.map((category) => [category.id, category.name])), [ctx.categories]);
+  const emojis = useMemo(() => new Map(ctx.categories.flatMap((category) => category.emoji ? [[category.id, category.emoji] as const] : [])), [ctx.categories]);
   const colors = useMemo(() => {
     const ids = [...new Set([...data.series.map((row) => row.id), ...(data.change?.rows ?? []).map((row) => row.id), ...data.unusual.map((row) => row.categoryId), ...data.largest.map((row) => row.categoryId)])].filter((id) => id !== FIXED && id !== REST);
     const stored = new Map(ctx.doc.categories.map((category) => [category.id, category]));
@@ -512,6 +560,7 @@ export function AnalysisSummaryView({ ctx, onEdit, onNotify }: { ctx: ReadingCon
     m: (minor) => formatMoney(minor, ctx.cur),
     name: (id) => id === FIXED ? "Gastos fijos" : id === REST ? "Otras categorías" : names.get(id) ?? "Sin categoría",
     color: (id) => id === FIXED ? "var(--color-data-inicio)" : id === REST ? "var(--color-data-other)" : colors.get(id) ?? "var(--color-data-other)",
+    emoji: (id) => emojis.get(id) ?? "🏷️",
     openCategory: (id) => known.has(id) ? () => setOpenId(id) : undefined,
     openMovement: (id) => { const movement = movements.get(id); return movement && onEdit ? () => onEdit(movement) : undefined; }
   };

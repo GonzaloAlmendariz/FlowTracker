@@ -20,8 +20,8 @@
     "sombra": 0
   },
   "10-rediseno-2026-09-26.css": {
-    "letra": 38,
-    "hex": 1,
+    "letra": 35,
+    "hex": 0,
     "sombra": 0
   },
   "11-vidrio.css": {
@@ -35,7 +35,7 @@
     "sombra": 0
   },
   "13-plan-2027.css": {
-    "letra": 27,
+    "letra": 25,
     "hex": 8,
     "sombra": 0
   },
@@ -66,7 +66,7 @@
   },
   "21-color-datos.css": {
     "letra": 0,
-    "hex": 3,
+    "hex": 2,
     "sombra": 0
   },
   "22-recorrido.css": {

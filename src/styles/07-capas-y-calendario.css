@@ -64,8 +64,6 @@
   background: transparent;
   box-shadow: none;
 }
-.ov-cal-day.has-spend::before { inset: 2px; width: auto; border-radius: var(--radius-control); background: var(--color-data-outflow); opacity: calc(var(--day-intensity) * .2); }
-.ov-cal-day.strong::before { width: auto; opacity: .26; }
 /* Sólo con puntero fino: en el teléfono el toque dejaba el día «encendido»
    hasta tocar otra cosa (el `is-hover` lo pone un mouseenter que el toque
    también dispara). */
