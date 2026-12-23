@@ -149,7 +149,7 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     puro). Un ciclo sirve de referencia si se registró entero; sin ninguno se compara por semanas, y las
     tarjetas nunca salen vacías. La proyección suma gastado + fijos pendientes + variable al ritmo propio
     y de los ciclos cerrados, sin las compras atípicas; la de cada categoría usa la misma cuenta.
-    «Ahorro del ciclo» no es la «Capacidad de ahorro» de Inicio: esa es otra cifra.
+    El ahorro de Análisis no es la «Capacidad de ahorro» de Inicio: esa es otra cifra.
   - **La casa mira adelante y separa aporte de cuotas (2026-12-23)**: `houseUpcoming` (depósitos, pagos con fecha y
     devoluciones de los próximos 30 días), `src/data/houseInsight.ts` (disponible de la cuenta común y gasto por
     categoría). Lo puesto por cada quien se lee en tres partes que suman: `aporteMinor`, `cuotasPutMinor`, `gastosMinor`.
@@ -164,6 +164,9 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     Deudas › Cuotas dibuja una fila por compra (`InstallmentCalendar.tsx`, con `InstallmentOutlook.schedule`); Evolución del
     gasto muestra un solo dato por vez; el calendario pinta tres tonos cuyos cortes salen de los días (`heatLevels.ts`).
     Los `--cat-*` los fija `color-categorias.test.ts`: no cambiarlos a ojo.
+    Análisis › Resumen lleva la cascada «De los ingresos al ahorro» (`savingsRoute.ts`), que siempre suma; Préstamos, la «Simulación
+    de pagos» (`loanPlan.ts`, la misma cuenta que `loanReading`); y Casa › Ciclo, «Aportes y gastos» (`houseFlow.ts`: el espacio entre
+    las dos líneas es siempre el saldo de la cuenta común).
   - **Botones y controles (2026-12-23)**: `src/styles/37-botones.css` fija letra, alturas y
     respuesta al presionar; todo control nuevo se suma a su sección 2. «Pagos por confirmar» (`UpcomingDues`, en
     Plan › Fijos e Inicio › Por resolver) abre un pago a la vez, y el visto registra el monto que la fila muestra; un fijo

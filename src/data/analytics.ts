@@ -180,6 +180,8 @@ export interface AnalysisSummary {
   largest: LargestSpend[];
   /** Lo variable de este ciclo por categoría, de mayor a menor. */
   composition: { id: string; minor: Minor }[];
+  /** Todo el gasto del ciclo por categoría, fijo y variable. Suma `spentMinor`. */
+  byCategory: { id: string; minor: Minor }[];
   balances: CycleBalance[];
   /** Por ciclo con historial suficiente; por semana mientras tanto, y por día en las primeras. */
   trendBasis: ChangeBasis | "day";
@@ -499,6 +501,7 @@ export const analysisSummary = (doc: ProfileDocument, monthKey: string, currency
       .map(({ id, date, categoryId, note, amountMinor }) => ({ id, date, categoryId, note, amountMinor })),
     composition: [...new Set(variable(current).map((entry) => entry.categoryId))].map((id) => ({ id, minor: sum(variable(current).filter((entry) => entry.categoryId === id)) }))
       .filter((row) => row.minor > 0).sort((a, b) => b.minor - a.minor || a.id.localeCompare(b.id)),
+    byCategory: [...new Set(current.map((entry) => entry.categoryId))].map((id) => ({ id, minor: sum(current.filter((entry) => entry.categoryId === id)) })),
     balances: balancesOf(doc, base, monthKey, currency, today, projection),
     trendBasis: basis, buckets, series,
     fixedByBucket: inBucket.map((list) => Math.max(0, sum(list.filter((entry) => entry.fixed))))
