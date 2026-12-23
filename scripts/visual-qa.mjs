@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { chromium } from "@playwright/test";
+import { chromium } from "./lib/navegador.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { sembrarSesion } from "./lib/qa-session.mjs";

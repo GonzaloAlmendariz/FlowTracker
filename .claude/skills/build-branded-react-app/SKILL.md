@@ -1,6 +1,7 @@
 ---
 name: build-branded-react-app
 description: Build, redesign, or extend a React application under an approved identity.json, applying its tokens, navigation, layouts, surfaces, component recipes, motion, voice, and accessibility contracts. Use when the requested output is production React UI or a React identity studio governed by an existing identity. Do not use to create the identity itself, compile general platform artifacts, orchestrate a multi-phase program, or perform a read-only audit.
+disable-model-invocation: true
 ---
 
 # Build Branded React App

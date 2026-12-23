@@ -8,7 +8,7 @@
  *
  *     node scripts/comentarios-qa.mjs http://127.0.0.1:5173 [carpeta-de-capturas]
  */
-import { chromium } from "@playwright/test";
+import { chromium } from "./lib/navegador.mjs";
 import { mkdirSync } from "node:fs";
 import { fijarFecha, sembrarSesion } from "./lib/qa-session.mjs";
 

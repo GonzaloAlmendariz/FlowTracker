@@ -2,8 +2,8 @@
  * (Gonzalo, 2026-12-20: "la app la usa alguien que no tiene idea de cómo manejar
  * algunas herramientas"). Las que ya se cambiaron no vuelven a la pantalla, y
  * una casa nueva no nace con nombres de otra. */
-import { readFileSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { seedDocument, seedHouseholdDocument } from "../data/model";
 
@@ -12,10 +12,39 @@ const pantallas = ["components", "account", "routes"].flatMap((carpeta) => readd
 const CAMBIADAS = ["Retomar desde hoy", "Última sincronización"];
 /* «Dinero», no «plata», y del dinero se dispone, no se tiene (Gonzalo, 2026-12-22). */
 const DINERO = /(?<![\p{L}-])plata(?!\p{L})|cuánto (?:tienes|tengo)|tienes en tus cuentas|(?:tienes|tiene|tenías) \$\{/iu;
+const sinComentar = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 export const quedan = (codigo: string) => {
-  const sinComentarios = codigo.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const sinComentarios = sinComentar(codigo);
   return [...CAMBIADAS.filter((palabra) => sinComentarios.includes(palabra)), ...(DINERO.exec(sinComentarios) ?? [])];
 };
+
+/* Un monto no «queda», no «falta», no «alcanza» ni «cabe», y nadie «se pasa»: es
+ * saldo, pendiente, exceso (Gonzalo, 2026-12-23; .claude/rules/textos.md). Lo que
+ * ya estaba vive en palabras-simples.lineaBase.json y la cuenta sólo baja:
+ * ACTUALIZAR_LINEA_BASE=1 npx vitest run palabras-simples */
+const COLOQUIAL = /(?<!\p{L})(?:quedan? (?:por (?:pagar|gastar|devolver)|\$\{|S\/)|que quedó|lo que queda|faltan? (?:\$\{|S\/|aportar|pagar|cobrar)|(?:no )?alcanza[.`"<]|caben? en tu (?:tarjeta|sueldo|presupuesto)|te pasas(?:te)?)/giu;
+export const coloquiales = (codigo: string) => (sinComentar(codigo).match(COLOQUIAL) ?? []).length;
+const rutaLineaBase = resolve(__dirname, "palabras-simples.lineaBase.json");
+const cuentas = Object.fromEntries(pantallas.map((ruta) => [basename(ruta), coloquiales(readFileSync(ruta, "utf8"))] as const).filter(([, n]) => n > 0).sort());
+if (process.env.ACTUALIZAR_LINEA_BASE === "1") writeFileSync(rutaLineaBase, `${JSON.stringify(cuentas, null, 2)}\n`);
+const lineaBase: Record<string, number> = JSON.parse(readFileSync(rutaLineaBase, "utf8"));
+
+describe("tono de banco en los montos", () => {
+  it("cuenta las coloquiales y deja pasar las que hablan de otra cosa", () => {
+    expect(coloquiales("`Quedan ${m(1)} por gastar`")).toBe(1);
+    expect(coloquiales("<span>Falta S/ 20.00</span><b>+ Falta aportar</b>")).toBe(2);
+    expect(coloquiales("`la cuenta común dispone de ${m(2)}: no alcanza.`")).toBe(1);
+    expect(coloquiales(`<p>Falta la categoría. El dinero se queda en tu cuenta.</p> /* te pasas */`)).toBe(0);
+  });
+  it("ninguna pantalla suma palabras coloquiales", () => {
+    const suben = Object.entries(cuentas).filter(([archivo, n]) => n > (lineaBase[archivo] ?? 0));
+    expect(suben, "Usa saldo, pendiente o exceso (.claude/rules/textos.md)").toEqual([]);
+  });
+  it("la línea base está al día cuando la cuenta baja", () => {
+    const bajan = Object.entries(lineaBase).filter(([archivo, n]) => (cuentas[archivo] ?? 0) < n);
+    expect(bajan, "Actualízala: ACTUALIZAR_LINEA_BASE=1 npx vitest run palabras-simples").toEqual([]);
+  });
+});
 
 describe("palabras simples en pantalla", () => {
   it("ve la que hay que ver y no mira los comentarios", () => {

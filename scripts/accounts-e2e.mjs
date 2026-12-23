@@ -17,7 +17,7 @@ const correoUrl = () => `http://127.0.0.1:${correoPuerto}`;
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium } from "./lib/navegador.mjs";
 import { handleSyncRequest, isSyncPath } from "../worker/relay/protocol.js";
 import { MemoryRelayStore } from "../worker/relay/memory-store.js";
 

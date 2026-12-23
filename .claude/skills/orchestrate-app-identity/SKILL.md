@@ -1,6 +1,7 @@
 ---
 name: orchestrate-app-identity
 description: Orchestrate a multi-phase app-identity program across research, identity creation, deterministic compilation, React implementation, and independent audit. Use when a request spans at least two App Identity OS phases, needs coordinated lanes or human approval gates, or asks for an end-to-end identity-to-product workflow. Do not use for a single creation, compilation, React implementation, or audit phase.
+disable-model-invocation: true
 ---
 
 # Orchestrate App Identity
@@ -21,6 +22,8 @@ Route each phase exclusively:
 - Invoke `compile-app-identity` to generate deterministic derivatives from an approved manifest.
 - Invoke `build-branded-react-app` to implement or revise a React application governed by the manifest.
 - Invoke `audit-app-identity` after implementation, or whenever an independent read-only verdict is required.
+
+These skills are manual-only in this repository. If you cannot invoke one, open `.claude/skills/<name>/SKILL.md` and follow it.
 
 Never ask a downstream phase to silently repair an upstream contract. Reopen the controlling phase and record the decision.
 

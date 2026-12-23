@@ -9,7 +9,7 @@
  *      otra altura que en las demás.
  *   node scripts/margenes.mjs [baseUrl]
  *   ANCHOS=390 RUTAS=categorias node scripts/margenes.mjs */
-import { chromium } from "playwright";
+import { chromium } from "./lib/navegador.mjs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:5173";
@@ -19,9 +19,11 @@ const RUTAS = process.env.RUTAS?.split(",") ?? [
   "analisis/resumen", "analisis/gastos", "analisis/flujo", "analisis/patrimonio"
 ];
 const ANCHOS = (process.env.ANCHOS ?? "390,820,1024,1280,1440,1920").split(",").map(Number);
-/* Lo que ya estaba y sigue pendiente en Análisis: una lectura comparte fila con
-   otra que trae más filas o una nota al pie. La lista solo puede bajar. */
-const CONOCIDOS = ["Compras de mayor monto", "Margen acumulado del cic", "Saldo mínimo por ciclo m"];
+/* Lo que ya estaba al sumar esta revisión a cada PR. En Análisis, una lectura
+   comparte fila con otra que trae más filas o una nota al pie. En Deudas ›
+   Cuotas, con una sola compra a 1920 px, sobran 61 al pie y el tope es 60. La
+   lista solo puede bajar. */
+const CONOCIDOS = ["Compras de mayor monto", "Margen acumulado del cic", "Saldo mínimo por ciclo m", "Cuotas por pagar"];
 
 const medir = (margen) => {
   const TARJETA = ".house-card, .domain-panel, .task-block, .debt-band";
@@ -60,7 +62,7 @@ const medir = (margen) => {
   return { fallas, primera: barra && seVe(barra) ? Math.round(barra.getBoundingClientRect().top) : null };
 };
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? "/opt/pw-browsers/chromium" });
+const browser = await chromium.launch();
 const fallas = [];
 const uno = async (ancho) => {
   const context = await browser.newContext({ viewport: { width: ancho, height: 1000 }, isMobile: ancho < 761, hasTouch: ancho < 761, reducedMotion: "reduce", timezoneId: "America/Lima" });

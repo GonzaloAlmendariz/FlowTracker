@@ -24,6 +24,7 @@ wrangler.jsonc
 .identity-build/qa-*/
 qa-censo/
 qa-vidrio/
+qa-capturas/
 .qa-tmp/
 
 # ── Guiones y sondas de una sesión, no del producto ──────────
