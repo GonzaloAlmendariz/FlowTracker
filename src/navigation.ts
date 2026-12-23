@@ -144,12 +144,12 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     id: "plan",
     label: "Plan",
     tabs: [
-      /* Perfil personal (2026-09-26): Este ciclo · Próximos · Metas. Categorías
+      /* Perfil personal (2026-09-26): Este ciclo · Próximos · Ahorro (antes Metas). Categorías
          vive en Ajustes y Fijos se abre desde Este ciclo; sus hashes siguen. */
       { id: "presupuesto", label: "Este ciclo", aliases: ["planes"] },
       { id: "proximos", label: "Próximos" },
       { id: "fijos", label: "Fijos", aliases: ["recurrentes", "recurrencias"] },
-      { id: "metas", label: "Metas", aliases: ["ahorros"] },
+      { id: "metas", label: "Ahorro", aliases: ["ahorro", "ahorros"] },
       /* Sólo la casa (revamp F10): el plan del ciclo —partidas, abono y cierre—
          vivía como pestaña de Casa y la barra ya tenía «Plan»: dos plans. */
       { id: "ciclo", label: "Plan del ciclo" }
@@ -208,7 +208,7 @@ export const NAVIGATION: readonly RouteDefinition[] = [
       { id: "presupuesto", label: "Presupuesto", aliases: ["plan"] },
       { id: "patrimonio", label: "Patrimonio", aliases: ["indicadores", "lectura"] },
       { id: "deudas", label: "Deudas", aliases: ["credito-metas", "credito"] },
-      { id: "metas", label: "Metas" },
+      { id: "metas", label: "Ahorro" },
       { id: "fechas", label: "Fechas", aliases: ["calendario"] },
       /* Fase 5: una página que se imprime o guarda como PDF. */
       { id: "informe", label: "Informe", aliases: ["informe-del-mes"] }
@@ -262,6 +262,7 @@ const LEGACY_REDIRECTS: Record<string, string> = {
   "plan/categorias-y-planes": "categorias",
   "settings/categorias": "categorias",
   "metas": "plan/metas",
+  "ahorro": "plan/metas",
   "ahorros": "plan/metas",
   "tarjetas": "deudas/tarjetas",
   "tarjetas/resumen": "deudas/tarjetas",
@@ -306,7 +307,7 @@ export const SHARED_ROUTE_TITLES: Partial<Record<RouteId, { eyebrow: string; tit
 export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
   overview: { eyebrow: "INICIO", title: "Tu ciclo mensual", subtitle: "Cuánto va por categoría, qué toca pagar y cuánto debes." },
   movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos", subtitle: "Ingresos, gastos y transferencias en un solo registro." },
-  plan: { eyebrow: "PLAN", title: "Plan", subtitle: "Presupuesto, categorías, gastos fijos y tus metas." },
+  plan: { eyebrow: "PLAN", title: "Plan", subtitle: "Presupuesto, categorías, gastos fijos y ahorro." },
   tarjetas: { eyebrow: "DEUDAS", title: "Deudas", subtitle: "Tarjetas, cuotas y préstamos, sin duplicar el gasto." },
   cuentas: { eyebrow: "CUENTAS", title: "Cuentas y medios", subtitle: "Saldos de tus cuentas y cómo pagas." }, // un perfil compartido lo reencuadra en la propia vista
   hogar: { eyebrow: "CASA", title: "La casa", subtitle: "Qué costó la casa, quién la puso y si está cubierta." },

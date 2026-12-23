@@ -48,7 +48,7 @@ const KEYWORDS: Record<string, string> = {
   settings: "preferencias configuracion opciones",
   "plan/proximos": "calendario pagos vencimientos fechas",
   "plan/fijos": "recurrentes alquiler suscripciones sueldo mensual",
-  "plan/metas": "ahorro ahorros objetivo",
+  "plan/metas": "metas meta ahorros objetivo fondo apartado",
   "cuentas/medios": "yape plin llave billetera",
   "settings/cuenta": "contrasena clave correo cerrar sesion salir sincronizar aparatos dispositivos face id huella cerrojo bloqueo borrar cuenta",
   "settings/perfiles": "foto nombre casa invitar invitacion pareja compartir renombrar",

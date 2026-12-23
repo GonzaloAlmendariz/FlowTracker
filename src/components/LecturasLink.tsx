@@ -12,7 +12,7 @@ const FRASE: Record<string, string> = {
   presupuesto: "Presupuesto y gasto por grupo",
   patrimonio: "Patrimonio y saldos por ciclo",
   deudas: "Deuda total por ciclo",
-  metas: "Avance de las metas",
+  metas: "Dinero apartado y aportes por mes",
   fechas: "Pagos y cobros por fecha"
 };
 

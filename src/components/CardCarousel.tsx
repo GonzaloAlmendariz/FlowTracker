@@ -299,7 +299,7 @@ export function CardCarousel({ doc, onAdd, shared = false, allItem, onActiveChan
             <small className="health-tile-detail">{topCat ? `${currency.format(topCat.amount)} · ${totalSpend ? Math.round((topCat.amount / totalSpend) * 100) : 0}% del gasto` : "Sin gasto aún"}</small>
           </article>
           <article className="health-tile" style={{ ["--tile-hue" as keyof CSSProperties]: "var(--color-data-food)" } as CSSProperties}>
-            <span className="health-tile-label">AHORRADO (CUENTAS META)</span>
+            <span className="health-tile-label">AHORRADO (CUENTAS DE AHORRO)</span>
             <strong className="health-tile-value">S/ <AnimatedNumber value={savingsMinor / 100} format={(n) => new Intl.NumberFormat("es-PE").format(Math.round(n))} /></strong>
             <small className="health-tile-detail">{shared ? "Suma de las cuentas de ahorro de la casa en soles" : "Suma de tus cuentas de ahorro en soles"}</small>
           </article>

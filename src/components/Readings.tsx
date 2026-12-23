@@ -998,31 +998,33 @@ export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
   const lastFunding = history.at(-1);
   const startReserved = history[0]?.reservedMinor ?? 0;
   const paces = goalFundingPace(ctx.doc, ctx.today, ctx.cur, 3);
-  const onTime = paces.filter((p) => !p.overdue);
-  const expired = paces.length - onTime.length;
+  // Un ahorro completo ya no necesita aporte: decía «S/ 600 de S/ 0».
+  const onTime = paces.filter((p) => !p.overdue && p.requiredMonthlyMinor > 0);
+  const expired = paces.filter((p) => p.overdue).length;
+  const completos = expired === 0 && paces.length > 0;
   const behind = onTime.filter((p) => p.recentAverageMinor < p.requiredMonthlyMinor).length;
   const goalColors = accountColors(ctx.doc.savingsGoals.filter((g) => g.deletedAt == null));
   if (!ctx.doc.savingsGoals.some((g) => g.deletedAt == null)) return null;
   return (
     <div className="readings">
-      <Group ctx={ctx} title="Seguimiento de metas">
-        <ChartPanel title="Monto reservado en metas" conclusion={reserved === 0 ? (momento(ctx) === "pasado" ? `Al cierre de ${monthName(ctx.monthKey)} no había nada reservado en tus metas.` : "Todavía no hay dinero reservado en tus metas.") : `${momento(ctx) === "pasado" ? `Al cierre de ${monthName(ctx.monthKey)} había` : "Hoy hay"} ${m(reserved)} reservados${history.length > 1
-          ? startReserved === 0 ? `, todo apartado desde ${monthName(history[1].month)}` : reserved !== startReserved ? `; al cierre de ${monthName(history[0].month)} eran ${m(startReserved)}` : ""
-          : " en tus metas"}${lastFunding?.contributedMinor && history.length > 2 ? `. En ${monthName(lastFunding.month)} apartaste ${m(lastFunding.contributedMinor)}` : ""}.`} note="Incluye los apartados y retiros registrados.">
+      <Group ctx={ctx} title="Seguimiento del ahorro">
+        <ChartPanel title="Dinero apartado" conclusion={reserved === 0 ? (momento(ctx) === "pasado" ? `Al cierre de ${monthName(ctx.monthKey)} no había dinero apartado.` : "Todavía no hay dinero apartado.") : `${momento(ctx) === "pasado" ? `Al cierre de ${monthName(ctx.monthKey)} había` : "Hoy hay"} ${m(reserved)} apartados${history.length > 1
+          ? startReserved === 0 ? `, desde ${monthName(history[1].month)}` : reserved !== startReserved ? `; al cierre de ${monthName(history[0].month)} eran ${m(startReserved)}` : ""
+          : " en Ahorro"}${lastFunding?.contributedMinor && history.length > 2 ? `. En ${monthName(lastFunding.month)} apartaste ${m(lastFunding.contributedMinor)}` : ""}.`} note="Incluye los apartados y retiros registrados.">
           <GoalFundingHistoryChart unit={ctx.unit} contributions={history.map((p) => p.contributedMinor / 100)} releases={history.map((p) => p.releasedMinor / 100)}
             reserved={history.map((p) => p.reservedMinor / 100)} labels={history.map((p) => monthLabelShort(p.month))} />
         </ChartPanel>
-        <ChartPanel title="Aporte mensual frente al necesario" conclusion={onTime.length ? (behind ? `${behind} de ${onTime.length} ${onTime.length === 1 ? "meta recibe" : "metas reciben"} menos del aporte necesario.` : "Tus metas con fecha reciben el aporte necesario.") : "Agrega una fecha y un monto a una meta para ver el aporte necesario."}
+        <ChartPanel title="Aporte mensual frente al necesario" conclusion={onTime.length ? (behind ? `${behind} de ${onTime.length} ${onTime.length === 1 ? "ahorro recibe" : "ahorros reciben"} menos del aporte necesario.` : "Tus ahorros con fecha reciben el aporte necesario.") : completos ? "Tus ahorros con fecha están completos." : "Agrega una fecha y un monto a un ahorro para ver el aporte necesario."}
           note="Promedio de 3 ciclos frente al monto pendiente dividido entre los ciclos restantes.">
           {onTime.length === 0
-            ? <div className="chart-empty">{expired > 0 ? "Las metas con fecha ya vencieron: no hay ciclos restantes para calcular el aporte." : "Agrega una fecha y un monto objetivo para comparar el aporte."}</div>
-            : <MeterRows label="Aporte promedio y necesario por meta" rows={onTime.map((p) => {
+            ? <div className="chart-empty">{expired > 0 ? "Los ahorros con fecha ya vencieron: no hay ciclos restantes para calcular el aporte." : completos ? "Sin aportes pendientes." : "Agrega una fecha y un monto objetivo para comparar el aporte."}</div>
+            : <MeterRows label="Aporte promedio y necesario por ahorro" rows={onTime.map((p) => {
                 const goal = ctx.doc.savingsGoals.find((g) => g.id === p.goalId);
                 const short = p.requiredMonthlyMinor - p.recentAverageMinor;
                 return {
-                  id: p.goalId, name: goal?.name ?? "Meta", emoji: goal?.emoji, color: goalColors.get(p.goalId) ?? "var(--color-data-income)",
+                  id: p.goalId, name: goal?.name ?? "Ahorro", emoji: goal?.emoji, color: goalColors.get(p.goalId) ?? "var(--color-data-income)",
                   value: m(p.recentAverageMinor), of: `de ${m(p.requiredMonthlyMinor)}`, percent: p.requiredMonthlyMinor > 0 ? Math.min(100, (p.recentAverageMinor / p.requiredMonthlyMinor) * 100) : 100,
-                  over: short > 0, note: short > 0 ? `Faltan ${m(short)} al mes` : "Al día"
+                  over: short > 0, note: short > 0 ? `Pendiente: ${m(short)} al mes` : "Al día"
                 };
               })} />}
         </ChartPanel>
@@ -1267,7 +1269,7 @@ export function NetWorthReading({ ctx, months = 6 }: { ctx: ReadingContext; mont
       })();
   return (
     <ChartPanel className="reading-wide net-worth-reading" title="Evolución del patrimonio" conclusion={conclusion}
-      note="Dispones: el dinero de todas tus cuentas, lo reservado en metas y tus inversiones y bienes. Debes: tarjetas y préstamos. Sólo cuentan los ciclos desde tu primer registro.">
+      note="Dispones: el dinero de todas tus cuentas, lo apartado en Ahorro y tus inversiones y bienes. Debes: tarjetas y préstamos. Sólo cuentan los ciclos desde tu primer registro.">
       {series.length > 0 && <DivergingBars series={series} currency={ctx.cur} names={{ up: "Dispones", down: "Debes", net: "Patrimonio" }} pickerLabel="Elegir ciclo" />}
     </ChartPanel>
   );

@@ -12,10 +12,12 @@ const pantallas = ["components", "account", "routes"].flatMap((carpeta) => readd
 const CAMBIADAS = ["Retomar desde hoy", "Última sincronización"];
 /* «Dinero», no «plata», y del dinero se dispone, no se tiene (Gonzalo, 2026-12-22). */
 const DINERO = /(?<![\p{L}-])plata(?!\p{L})|cuánto (?:tienes|tengo)|tienes en tus cuentas|(?:tienes|tiene|tenías) \$\{/iu;
+/* «Sigo sin entender el término Meta en sí»: se llama Ahorro (Gonzalo, 2026-12-23). */
+const META = /(?<!\p{L})(?:[Uu]na|[Ll]as?|[Ee]sta|[Tt]us?|[Ss]in|[Nn]ueva|[Cc]ada|en|de) metas?(?!\p{L})|[">]Metas?["<]/u;
 const sinComentar = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 export const quedan = (codigo: string) => {
   const sinComentarios = sinComentar(codigo);
-  return [...CAMBIADAS.filter((palabra) => sinComentarios.includes(palabra)), ...(DINERO.exec(sinComentarios) ?? [])];
+  return [...CAMBIADAS.filter((palabra) => sinComentarios.includes(palabra)), ...(DINERO.exec(sinComentarios) ?? []), ...(META.exec(sinComentarios) ?? [])];
 };
 
 /* Un monto no «queda», no «falta», no «alcanza» ni «cabe», y nadie «se pasa»: es
@@ -51,6 +53,7 @@ describe("palabras simples en pantalla", () => {
     expect(quedan(`<dt>Última sincronización</dt>`)).toEqual(["Última sincronización"]);
     expect(quedan(`<b>Tu plata de hoy</b>`)).toEqual(["plata"]);
     expect(quedan("`Tienes ${monto}`")).toEqual(["Tienes ${"]);
+    expect(quedan("`Aporte de tus metas`")).toEqual(["tus metas"]);
     expect(quedan(`/* Retomar desde hoy */ <b>Hola</b>`)).toEqual([]);
   });
   it("ninguna pantalla usa las que se cambiaron", () => {

@@ -31,7 +31,7 @@ const diaDe = (hoy, atras, d) => {
   return `${primero.getUTCFullYear()}-${dos(primero.getUTCMonth() + 1)}-${dos(Math.min(d, ultimo))}`;
 };
 
-export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22" } = {}) {
+export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", metas = 1 } = {}) {
   const sello = (iso) => Date.parse(`${iso}T12:00:00Z`);
   const ahora = sello(hoy);
   const al = (atras, d) => diaDe(hoy, atras, d);
@@ -133,6 +133,20 @@ export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22" } 
     preferences: { motion: true, compact: false, startDayOfMonth, updatedAt: ahora }, meta: { updatedAt: ahora, schemaVersion: 3 }, ...resto
   });
 
+  /* Con `metas: 4`: una sin aportes hace meses, una al día, una completa y una sin fecha. */
+  const fondos = [
+    fila("viaje", { name: "Viaje a Cusco", currency: "PEN", targetAmountMinor: 650000, targetMode: "fixed", targetDate: diaDe(hoy, -7, 15), funding: "earmark", backingAccountId: "ahorro", colorRole: "leisure", iconKey: "goal", emoji: "🏔️" }),
+    fila("emergencia", { name: "Emergencias", currency: "PEN", targetAmountMinor: 200000, targetMode: "fixed", targetDate: diaDe(hoy, -10, 30), funding: "earmark", backingAccountId: "sueldo", colorRole: "transport", iconKey: "goal", emoji: "🛟" }),
+    fila("laptop", { name: "Laptop para el trabajo", currency: "PEN", targetAmountMinor: 60000, targetMode: "fixed", targetDate: diaDe(hoy, -1, 15), funding: "earmark", backingAccountId: "ahorro", colorRole: "education", iconKey: "goal", emoji: "💻" }),
+    fila("curso", { name: "Curso de inglés", currency: "PEN", targetAmountMinor: 90000, targetMode: "fixed", funding: "earmark", backingAccountId: "ahorro", colorRole: "food", iconKey: "goal", emoji: "🎓" })
+  ];
+  const aportes = [
+    fila("viaje-1", { goalId: "viaje", amountMinor: 180000, date: inicio }),
+    ...Array.from({ length: Math.min(ciclos, 6) }, (_, atras) => fila(`emergencia-${atras}`, { goalId: "emergencia", amountMinor: 16000, date: al(atras, 5) })),
+    fila("laptop-1", { goalId: "laptop", amountMinor: 60000, date: al(0, 2) }),
+    fila("curso-1", { goalId: "curso", amountMinor: 15000, date: al(0, 10) })
+  ];
+
   const personal = libro(YO, 1, {
     movements: mios,
     accounts: [
@@ -146,8 +160,8 @@ export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22" } 
       fila("i-debito", { name: "Tarjeta de débito", kind: "card", accountId: "sueldo", issuerName: "BCP", colorRole: "transport", iconKey: "card", emoji: "💳" }),
       fila("i-yape", { name: "Yape", kind: "wallet", accountId: "sueldo", issuerName: "BCP", colorRole: "health", iconKey: "wallet", emoji: "📲" })
     ],
-    savingsGoals: [fila("viaje", { name: "Viaje a Cusco", currency: "PEN", targetAmountMinor: 650000, targetMode: "fixed", targetDate: diaDe(hoy, -7, 15), funding: "earmark", backingAccountId: "ahorro", colorRole: "leisure", iconKey: "goal", emoji: "🏔️" })],
-    savingsAllocations: [fila("viaje-1", { goalId: "viaje", amountMinor: 180000, date: inicio })],
+    savingsGoals: fondos.slice(0, metas),
+    savingsAllocations: aportes.filter((aporte) => fondos.slice(0, metas).some((fondo) => fondo.id === aporte.goalId)),
     incomeSources: [fila("s-sueldo", { name: "Sueldo", colorRole: "income", iconKey: "income", emoji: "💼" }), fila("s-otros", { name: "Consultoría", colorRole: "education", iconKey: "income", emoji: "🧾" })],
     categoryGroups: [grupo("g-diario", "Día a día", "food", "🍽️", 0, 120000), grupo("g-cuidado", "Cuidado personal", "health", "❤️", 1, 60000), grupo("g-disfrutar", "Disfrutar", "leisure", "🎉", 2, 50000), grupo("g-trabajo", "Trabajo", "education", "💼", 3)],
     categories: [

@@ -80,7 +80,7 @@ export function digestRows({ doc, spendDoc, monthKey, today, currency, transacti
     amounts: sumByCurrency(payments)
   });
 
-  if (savings) rows.push({ id: "ahorro", name: "Ahorro", note: savings.goals.length ? count(savings.goals.length, "meta", "metas") : "Sin metas", glyph: "🎯", tone: "var(--cat-income)", amounts: [formatMoney(savings.roomMinor, savings.currency)] });
+  if (savings) rows.push({ id: "ahorro", name: "Capacidad de ahorro", note: savings.goals.length ? count(savings.goals.length, "ahorro", "ahorros") : "Sin ahorros", glyph: "🎯", tone: "var(--cat-income)", amounts: [formatMoney(savings.roomMinor, savings.currency)] });
 
   const debt = debtReading(doc, today);
   if (debt.byCurrency.length > 0) {

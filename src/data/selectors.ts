@@ -4645,7 +4645,7 @@ export const monthlyCardFlow = (
   return { month, chargesMinor, paymentsMinor, debtMinor, loanDebtMinor, totalDebtMinor: debtMinor + loanDebtMinor };
 });
 
-const goalFundingForPeriod = (
+export const goalFundingForPeriod = (
   doc: ProfileDocument,
   goalId: string,
   range: { startDate: string; endDate: string }
@@ -4709,41 +4709,48 @@ const monthsSinceFirstFunding = (doc: ProfileDocument, goalId: string, today: st
   ].filter((date) => compareISO(date, today) <= 0).sort(compareISO);
   return dates[0] ? monthsBetweenKeys(financialMonthKeyOf(dates[0], startDay), financialMonthKeyOf(today, startDay)) + 1 : Number.POSITIVE_INFINITY;
 };
+/** El aporte neto por ciclo de una meta, promediado en los últimos `sampleMonths`
+ *  o en los que lleva recibiendo. */
+export const recentGoalFunding = (doc: ProfileDocument, goalId: string, today: string, sampleMonths = 3): { averageMinor: Minor; sampleMonths: number } => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const anchorMonth = financialMonthKeyOf(today, startDay);
+  const sample = Math.max(1, Math.min(sampleMonths, monthsSinceFirstFunding(doc, goalId, today)));
+  let netFundingMinor = 0;
+  for (let index = sample - 1; index >= 0; index--) {
+    const period = financialMonthRange(monthKeyOf(addMonths(`${anchorMonth}-01`, -index)), startDay);
+    const endDate = compareISO(period.endDate, today) < 0 ? period.endDate : today;
+    const funding = goalFundingForPeriod(doc, goalId, { startDate: period.startDate, endDate });
+    netFundingMinor += funding.contributedMinor - funding.releasedMinor;
+  }
+  return { averageMinor: Math.round(netFundingMinor / sample), sampleMonths: sample };
+};
+
 export const goalFundingPace = (
   doc: ProfileDocument,
   today = todayISO(),
   currency = "PEN",
   sampleMonths = 3
 ): GoalFundingPacePoint[] => {
-  const anchorMonth = financialMonthKeyOf(today, doc.preferences.startDayOfMonth ?? 1);
   return doc.savingsGoals
     .filter((goal) => isLive(goal) && goal.currency === currency && Boolean(goal.targetDate))
     .flatMap((goal) => {
       const progress = goalProgress(doc, goal.id);
       if (!progress || !goal.targetDate || progress.targetMinor <= 0) return [];
-      const sample = Math.max(1, Math.min(sampleMonths, monthsSinceFirstFunding(doc, goal.id, today)));
-      let netFundingMinor = 0;
-      for (let index = sample - 1; index >= 0; index--) {
-        const month = monthKeyOf(addMonths(`${anchorMonth}-01`, -index));
-        const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
-        const endDate = compareISO(period.endDate, today) < 0 ? period.endDate : today;
-        const funding = goalFundingForPeriod(doc, goal.id, { startDate: period.startDate, endDate });
-        netFundingMinor += funding.contributedMinor - funding.releasedMinor;
-      }
+      const recent = recentGoalFunding(doc, goal.id, today, sampleMonths);
       const remainingMinor = Math.max(0, progress.targetMinor - progress.reservedMinor);
       const [todayYear, todayMonth] = today.split("-").map(Number);
       const [targetYear, targetMonth] = goal.targetDate.split("-").map(Number);
       const monthsRemaining = Math.max(1, (targetYear - todayYear) * 12 + targetMonth - todayMonth);
       return [{
         goalId: goal.id,
-        recentAverageMinor: Math.round(netFundingMinor / sample),
+        recentAverageMinor: recent.averageMinor,
         requiredMonthlyMinor: remainingMinor > 0 ? Math.round(remainingMinor / monthsRemaining) : 0,
         reservedMinor: progress.reservedMinor,
         targetMinor: progress.targetMinor,
         remainingMinor,
         targetDate: goal.targetDate,
         overdue: compareISO(goal.targetDate, today) < 0 && remainingMinor > 0,
-        sampleMonths: sample
+        sampleMonths: recent.sampleMonths
       }];
     });
 };
