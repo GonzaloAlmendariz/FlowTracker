@@ -1400,8 +1400,13 @@ export interface InstallmentMonth {
   planCount: number;
 }
 
+/** Una cuota de una compra, por el mes en que se paga. */
+export interface InstallmentQuota { movementId: string; month: string; currency: string; amountMinor: Minor }
+
 export interface InstallmentOutlook {
   plans: InstallmentPlan[];
+  /** Cuota por cuota: la suma de cada mes es la de `byPaymentMonth`. */
+  schedule: InstallmentQuota[];
   byMonth: InstallmentMonth[]; // por el mes en que se FACTURA
   /** Lo mismo por el mes en que se PAGA: es lo que una pantalla fecha. */
   byPaymentMonth: InstallmentMonth[];
@@ -1423,6 +1428,7 @@ export const installmentOutlook = (
   const plans: InstallmentPlan[] = [];
   const monthTotals = new Map<string, InstallmentMonth>();
   const paymentTotals = new Map<string, InstallmentMonth>();
+  const schedule: InstallmentQuota[] = [];
   const committedMinorByCurrency: CurrencyTotals = {};
   const interestMinorByCurrency: CurrencyTotals = {};
   const horizonEnd = shiftMonthKey(fromMonth, months - 1);
@@ -1484,7 +1490,9 @@ export const installmentOutlook = (
       for (const charge of pending) {
         const month = monthKeyOf(charge.billedOn);
         if (compareISO(month, fromMonth) < 0 || compareISO(month, horizonEnd) > 0) continue;
-        for (const [totals, on] of [[monthTotals, month], [paymentTotals, monthKeyOf(cardDueForClose(card, charge.billedOn))]] as const) {
+        const paidOn = monthKeyOf(cardDueForClose(card, charge.billedOn));
+        schedule.push({ movementId, month: paidOn, currency: charge.currency, amountMinor: charge.amountMinor });
+        for (const [totals, on] of [[monthTotals, month], [paymentTotals, paidOn]] as const) {
           const key = `${on}|${charge.currency}`;
           const entry = totals.get(key) ?? { month: on, currency: charge.currency, amountMinor: 0, planCount: 0 };
           entry.amountMinor += charge.amountMinor;
@@ -1497,6 +1505,7 @@ export const installmentOutlook = (
 
   return {
     plans: plans.sort((a, b) => b.remainingMinor - a.remainingMinor || compareISO(b.purchaseDate, a.purchaseDate)),
+    schedule,
     byMonth: [...monthTotals.values()].sort(byMonthThenCurrency),
     byPaymentMonth: [...paymentTotals.values()].sort(byMonthThenCurrency),
     committedMinorByCurrency,

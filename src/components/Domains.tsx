@@ -8,7 +8,8 @@ import { NetWorthReading, type ReadingContext } from "./Readings";
 import { cardTone } from "./CardCarousel";
 import { CardsOverview } from "./CardsOverview";
 import { CardDebt, CardLine, CardTrend } from "./CardSummary";
-import { DebtCalendar, MonthBars } from "./DebtCalendar";
+import { DebtCalendar } from "./DebtCalendar";
+import { InstallmentCalendar } from "./InstallmentCalendar";
 import { Cifra } from "./Cifra";
 import { accountColors } from "./CashNow";
 import { HouseAccount, HouseCajaDetail } from "./HouseCycle";
@@ -21,7 +22,7 @@ import { FIGURES, moneyLens } from "../data/figures";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthParts, netWorthView, overcommitViews, type AccountActivityView, type InstallmentPlanView } from "../state/views";
 import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, averageMonthlyExpense, combinedTotal, lastAccountActivity, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, cardCloseOf, cardDueForClose, type Receivable } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { dateLabel, householdOf } from "../state/display";
+import { dateLabel, displayCategories, householdOf } from "../state/display";
 import { compareISO, daysBetween, financialMonthKeyOf, statementMonthForDue, todayISO } from "../data/dates";
 import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument, Split } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconDisclosure, IconInflow, IconOutflow, IconTransactions, IconTune, IconMore, IconDebt, IconConfirmed, IconEdit, IconPeriod, IconRecurring, IconTheme, IconWarning } from "../visual-kit/icons";
@@ -46,7 +47,7 @@ import { CardStatementForm } from "./CardStatementForm";
 import { PartialPaymentNotice } from "./BankStatement";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
-import { dateLong, dayMonthLabel, monthLabelShort, monthName, withDate } from "../data/format";
+import { dateLong, dayMonthLabel, monthName, withDate } from "../data/format";
 
 const accountSelectOptions = (accounts: { id: string; name: string; currency?: string }[]) => accounts.map((a) => ({ value: a.id, label: a.currency ? `${a.name} · ${a.currency}` : a.name }));
 const goalDateLabel = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
@@ -847,6 +848,7 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
   } : undefined;
   const costs = creditCostViews(doc);
   const cards = cardViews(doc);
+  const categories = useMemo(() => displayCategories(doc), [doc]);
   const [currency, setCurrency] = useState<string | null>(null);
   const [schedule, setSchedule] = useState(false);
   const [openPlan, setOpenPlan] = useState<string | null>(null);
@@ -875,7 +877,10 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
   /* Los céntimos del redondeo caen en la última cuota: por ellos solos ningún
      mes es «el más cargado». */
   const flat = laneMonths.every((entry) => Math.abs(entry.amountMinor - (laneMonths[0]?.amountMinor ?? 0)) < 100);
+  /* El calendario muestra doce meses: lo que se paga después también se debe. */
+  const laterMinor = (committed?.minor ?? 0) - laneMonths.reduce((sum, entry) => sum + entry.amountMinor, 0);
   const conclusion = !last || !peak ? ""
+    : laterMinor > 0 ? `${flat ? `Pagas ${laneMonths[0]!.amountLabel} al mes en cuotas.` : `El mes más cargado es ${peak.monthLabel}, con ${peak.amountLabel}.`} Después de ${last.monthLabel}: ${formatMoney(laterMinor, lane)}.`
     : laneMonths.length === 1 ? `Una cuota pendiente: ${last.amountLabel} en ${last.monthLabel}.`
     : flat ? `Pagas ${laneMonths[0]!.amountLabel} al mes en cuotas hasta ${last.monthLabel}.`
     : `El mes más cargado es ${peak.monthLabel}, con ${peak.amountLabel}; la última cuota cae en ${last.monthLabel}.`;
@@ -916,11 +921,11 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
               </div>
             </header>
             <p className="chart-conclusion">{conclusion}{interest && interest.minor > 0 ? ` Incluye ${interest.label} de interés.` : " Sin intereses."}</p>
-            <MonthBars months={laneMonths.map((entry, index) => ({
-              key: entry.month, label: monthLabelShort(entry.month), totalMinor: entry.amountMinor,
-              reading: `${entry.amountLabel}, ${entry.planCount} ${entry.planCount === 1 ? "cuota" : "cuotas"}`,
-              parts: [{ key: entry.month, minor: entry.amountMinor, color: index === 0 ? "var(--deuda-ahora)" : "var(--deuda-proximo)" }]
-            }))} />
+            <InstallmentCalendar schedule={view.schedule.filter((quota) => quota.currency === lane)} currency={lane} onOpen={setOpenPlan}
+              plans={lanePlans.map((entry) => {
+                const category = categories.find((candidate) => candidate.id === entry.categoryId);
+                return { id: entry.movementId, label: entry.label, emoji: category?.emoji ?? (entry.householdLabel ? "🏡" : "💳"), color: category?.color ?? (entry.householdLabel ? "var(--color-data-housing)" : "var(--data-serie)"), remainingMinor: entry.remainingMinor };
+              })} />
           </DomainPanel>
         )}
 

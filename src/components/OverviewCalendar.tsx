@@ -8,6 +8,7 @@ import { EASE_OUT, MOTION_DURATION, useMotionReduced } from "./Motion";
 import { cardViews } from "../state/views";
 import { activeCurrencies, cardCloseOfMonth, cardDueForClose, cardPaymentsAhead } from "../data/selectors";
 import { plannedInRange } from "../data/plannedDates";
+import { heatCuts, heatLevel } from "../data/heatLevels";
 import { formatMoney, NO_FIGURE } from "../data/money";
 import { currency, displayCategories, displayTransactions } from "../state/display";
 import { addDays, addMonths, compareISO, datesInRange, dayOfMonth, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "../data/dates";
@@ -46,12 +47,21 @@ const gridForRange = (startDate: string, endDate: string): string[] => {
   return datesInRange(gridStart, addDays(gridStart, weeks * 7 - 1));
 };
 
+/** Lo gastado cada día, en una moneda. */
+export const spendingByDay = (doc: ProfileDocument, range: { startDate: string; endDate: string }, money = "PEN"): Map<string, number> => {
+  const days = new Map<string, number>();
+  for (const transaction of displayTransactions(doc)) {
+    if (transaction.type === "expense" && transaction.currency === money && isWithinRange(transaction.date, range)) days.set(transaction.date, (days.get(transaction.date) ?? 0) + transaction.amount);
+  }
+  return days;
+};
+
 /** Una fecha de otro libro o una expectativa: el abono a la casa, un gasto fijo
  *  o un cobro que todavía no llega. */
 export interface CalendarEvent { date: string; label: string; kind: "casa" | "fijo" | "cobro"; amountMinor?: number; currency?: string }
 const EVENT_WORD: Record<CalendarEvent["kind"], string> = { casa: "Casa", fijo: "Fijo", cobro: "Cobro" };
 
-export function FinancialCalendar({ doc, monthKey, expanded = false, events = [] }: { doc: ProfileDocument; monthKey: string; expanded?: boolean; events?: CalendarEvent[] }) {
+export function FinancialCalendar({ doc, monthKey, expanded = false, events = [], money = "PEN" }: { doc: ProfileDocument; monthKey: string; expanded?: boolean; events?: CalendarEvent[]; money?: string }) {
   const today = todayISO();
   const period = financialMonthToDate(monthKey, doc.preferences.startDayOfMonth ?? 1, today);
   const defaultFocusDay = isWithinRange(today, period) ? today : period.startDate;
@@ -65,17 +75,19 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
     setSelectedDay(defaultFocusDay);
     setFocusDay(defaultFocusDay);
   }, [defaultFocusDay]);
-  const txs = displayTransactions(doc).filter((transaction) => transaction.currency === "PEN" && isWithinRange(transaction.date, period));
-  const categoryById = new Map(displayCategories(doc).map((category) => [category.id, category.name]));
-  const spendByDay = new Map<string, number>();
+  const txs = displayTransactions(doc).filter((transaction) => transaction.currency === money && isWithinRange(transaction.date, period));
+  const categories = displayCategories(doc);
+  const categoryById = new Map(categories.map((category) => [category.id, category.name]));
+  const emojiById = new Map(categories.map((category) => [category.id, category.emoji]));
+  const spendByDay = spendingByDay(doc, period, money);
   const incomeByDay = new Map<string, number>();
   txs.forEach((t) => {
-    if (t.type === "expense") spendByDay.set(t.date, (spendByDay.get(t.date) ?? 0) + t.amount);
-    else if (t.type === "income") incomeByDay.set(t.date, (incomeByDay.get(t.date) ?? 0) + t.amount);
+    if (t.type === "income") incomeByDay.set(t.date, (incomeByDay.get(t.date) ?? 0) + t.amount);
   });
   const spends = [...spendByDay.values()];
   const avg = spends.length ? spends.reduce((a, b) => a + b, 0) / spends.length : 0;
-  const maxSpend = Math.max(...spends, 1);
+  const cuts = heatCuts(spends);
+  const m = (major: number) => money === "PEN" ? currency.format(major) : formatMoney(Math.round(major * 100), money);
   // "desfase": a day that spends more than a full day's budget allowance
   // (monthly budget ÷ days in the financial period). Falls back to 1.8× its daily average.
   const monthlyBudget = (doc.preferences.monthlyExpenseBudgetMinor ?? 0) / 100;
@@ -125,8 +137,8 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   const grid = gridForRange(period.startDate, period.endDate);
   const inMonthDays = periodDates;
   const strongDays = [...spendByDay.entries()].filter(([, v]) => v >= strong && v > 0);
-  const heat = (v: number) => 0.12 + 0.62 * Math.min(1, v / maxSpend);
   const inspectedDay = hover ?? selectedDay;
+  const payments = [...due.keys()].some((date) => compareISO(date, today) > 0) || [...planned].some(([date, entries]) => compareISO(date, today) > 0 && entries.some((event) => event.kind !== "cobro"));
   const inspectedTransactions = txs.filter((transaction) => transaction.date === inspectedDay);
   const inspectedSpend = spendByDay.get(inspectedDay) ?? 0;
   const inspectedIncome = incomeByDay.get(inspectedDay) ?? 0;
@@ -169,8 +181,8 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
 
   const dayAria = (iso: string): string => {
     const parts: string[] = [dayOfMonth(iso).toString()];
-    if (spendByDay.get(iso)) parts.push(`gasto ${currency.format(spendByDay.get(iso)!)}${spendByDay.get(iso)! >= strong ? " (fuerte)" : ""}`);
-    if (incomeByDay.get(iso)) parts.push(`ingreso ${currency.format(incomeByDay.get(iso)!)}`);
+    if (spendByDay.get(iso)) parts.push(`gasto ${m(spendByDay.get(iso)!)}${spendByDay.get(iso)! >= strong ? " (fuerte)" : ""}`);
+    if (incomeByDay.get(iso)) parts.push(`ingreso ${m(incomeByDay.get(iso)!)}`);
     if (due.get(iso)) parts.push(`pago de ${due.get(iso)!.join(", ")}`);
     if (closing.get(iso)) parts.push(`cierre de facturación de ${closing.get(iso)!.join(", ")}`);
     if (planned.get(iso)) parts.push(planned.get(iso)!.map((event) => event.kind === "casa" ? "abono a la casa" : event.kind === "cobro" ? `cobro previsto ${event.label}` : `gasto fijo ${event.label}`).join(", "));
@@ -228,8 +240,8 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
               tabIndex={focusDay === iso ? 0 : -1}
               aria-label={dayAria(iso)}
               aria-selected={selectedDay === iso}
-              className={`ov-cal-day ${iso === today ? "today" : ""} ${isFuture ? "future" : ""} ${spend > 0 ? "has-spend" : ""} ${isStrong ? "strong" : ""} ${hover === iso ? "is-hover" : ""} ${selectedDay === iso ? "selected" : ""}`}
-              style={spend ? ({ "--day-intensity": heat(spend) } as CSSProperties) : undefined}
+              data-tono={spend > 0 ? heatLevel(spend, cuts) : undefined}
+              className={`ov-cal-day ${isFuture && (hasDue || (planned.get(iso) ?? []).some((event) => event.kind !== "cobro")) ? "has-payment" : ""} ${iso === today ? "today" : ""} ${isFuture ? "future" : ""} ${spend > 0 ? "has-spend" : ""} ${isStrong ? "strong" : ""} ${hover === iso ? "is-hover" : ""} ${selectedDay === iso ? "selected" : ""}`}
               onFocus={() => { setFocusDay(iso); setSelectedDay(iso); }}
               onClick={() => setSelectedDay(iso)}
               onKeyDown={(event) => onDayKeyDown(event, iso)}
@@ -242,6 +254,12 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
           );
         })}
       </motion.div>
+      {cuts && <p className="summary-legend ov-cal-legend">
+        <span><i data-tono="1" aria-hidden="true" />Hasta {compactNumber.format(cuts[0])}</span>
+        <span><i data-tono="2" aria-hidden="true" />Hasta {compactNumber.format(cuts[1])}</span>
+        <span><i data-tono="3" aria-hidden="true" />Más de {compactNumber.format(cuts[1])}</span>
+        {payments && <span><i className="is-payment" aria-hidden="true" />Pago previsto</span>}
+      </p>}
       <aside className="ov-cal-inspector" aria-label={`Detalle del ${fullDateFmt.format(localNoon(inspectedDay))}`}>
         <header className="ov-cal-inspector-head">
           <h3>{sentenceCase(fullDateFmt.format(localNoon(inspectedDay)))}</h3>
@@ -251,9 +269,9 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
         {/* Sin movimientos no hay totales que mostrar (2026-12-23): tres rayas
             y dos avisos de «sin movimientos» decían lo mismo cinco veces. */}
         {inspectedTransactions.length > 0 && <dl className="ov-cal-day-totals">
-          {inspectedIncome !== 0 && <div><dt>Ingresos</dt><dd className="is-income">{currency.format(inspectedIncome)}</dd></div>}
-          {inspectedSpend !== 0 && <div><dt>Gastos</dt><dd className="is-expense">{currency.format(inspectedSpend)}</dd></div>}
-          {inspectedIncome !== 0 && inspectedSpend !== 0 && <div data-flow={inspectedBalance > 0 ? "positive" : inspectedBalance < 0 ? "negative" : "neutral"}><dt>Neto del día</dt><dd>{currency.format(inspectedBalance)}</dd></div>}
+          {inspectedIncome !== 0 && <div><dt>Ingresos</dt><dd className="is-income">{m(inspectedIncome)}</dd></div>}
+          {inspectedSpend !== 0 && <div><dt>Gastos</dt><dd className="is-expense">{m(inspectedSpend)}</dd></div>}
+          {inspectedIncome !== 0 && inspectedSpend !== 0 && <div data-flow={inspectedBalance > 0 ? "positive" : inspectedBalance < 0 ? "negative" : "neutral"}><dt>Neto del día</dt><dd>{m(inspectedBalance)}</dd></div>}
         </dl>}
 
         <ul className="ov-cal-ledger" aria-label="Movimientos y pagos del día">
@@ -261,9 +279,9 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
             const MovementIcon = transaction.type === "income" ? IconInflow : IconOutflow;
             return (
               <li key={transaction.id}>
-                <span className="ov-cal-ledger-icon" data-kind={transaction.type}><MovementIcon size={15} aria-hidden="true" /></span>
+                <span className={`ov-cal-ledger-icon ${emojiById.get(transaction.categoryId) ? "is-emoji" : ""}`.trim()} data-kind={transaction.type}>{emojiById.get(transaction.categoryId) ? <span aria-hidden="true">{emojiById.get(transaction.categoryId)}</span> : <MovementIcon size={15} aria-hidden="true" />}</span>
                 <span className="ov-cal-ledger-copy"><strong>{transaction.description}</strong><small>{categoryById.get(transaction.categoryId) ?? (transaction.type === "income" ? "Ingreso" : "Gasto")}</small></span>
-                <strong className={`ov-cal-ledger-amount ${transaction.type === "income" ? "is-income" : "is-expense"}`}>{transaction.type === "income" ? "+" : "−"}{currency.format(transaction.amount)}</strong>
+                <strong className={`ov-cal-ledger-amount ${transaction.type === "income" ? "is-income" : "is-expense"}`}>{transaction.type === "income" ? "+" : "−"}{m(transaction.amount)}</strong>
               </li>
             );
           })}
@@ -293,7 +311,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
         </ul>
 
         {inspectedSpend > 0 && inspectedSpend >= strong && (
-          <p className="ov-cal-note">{dailyAllowance > 0 ? `Supera el promedio diario del presupuesto (${currency.format(dailyAllowance)}).` : "Supera el gasto promedio de tus otros días."}</p>
+          <p className="ov-cal-note">{dailyAllowance > 0 ? `Supera el promedio diario del presupuesto (${m(dailyAllowance)}).` : "Supera el gasto promedio de tus otros días."}</p>
         )}
         {upcoming.length > 0 && (
           <section className="ov-cal-upcoming" aria-label="Próximas fechas">
@@ -313,8 +331,8 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
         <p className="ov-cal-summary sr-only" aria-live="polite">
           {[
             dayMonthLabel(inspectedDay),
-            inspectedSpend ? `gasto ${currency.format(inspectedSpend)}` : "",
-            inspectedIncome ? `ingreso ${currency.format(inspectedIncome)}` : "",
+            inspectedSpend ? `gasto ${m(inspectedSpend)}` : "",
+            inspectedIncome ? `ingreso ${m(inspectedIncome)}` : "",
             inspectedPlanned.length ? inspectedPlanned.map((event) => event.kind === "casa" ? "abono a la casa" : event.label).join(", ") : "",
             inspectedDue.length ? `pago ${inspectedDue.join(", ")}` : "",
             inspectedClosing.length ? `cierre ${inspectedClosing.join(", ")}` : "",
@@ -325,7 +343,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
       <ul className="sr-only">
         {[...due.entries()].map(([iso, names]) => <li key={`d${iso}`}>{dayOfMonth(iso)}: pago de {names.join(", ")}</li>)}
         {[...closing.entries()].map(([iso, names]) => <li key={`c${iso}`}>{dayOfMonth(iso)}: cierre de facturación de {names.join(", ")}</li>)}
-        {strongDays.map(([iso, v]) => <li key={`s${iso}`}>{dayOfMonth(iso)}: gasto fuerte {currency.format(v)}</li>)}
+        {strongDays.map(([iso, v]) => <li key={`s${iso}`}>{dayOfMonth(iso)}: gasto fuerte {m(v)}</li>)}
       </ul>
     </div>
   );
