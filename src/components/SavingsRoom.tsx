@@ -39,7 +39,7 @@ export function SavingsRoomPanel({ room, onOpenGoals }: { room: SavingsRoom; onO
         <section className="savings-room-card">
           <p className="savings-room-figure">
             <strong>{m(room.roomMinor)}</strong>
-            <span>{room.roomMinor > 0 ? `al ciclo · ${Math.round(room.roomShare * 100)} % de tu sueldo de ${m(room.salaryMinor)}` : "al ciclo, después del gasto diario"}</span>
+            <span>{room.roomMinor > 0 ? `${Math.round(room.roomShare * 100)} % de tu sueldo de ${m(room.salaryMinor)}` : "al ciclo, después del gasto diario"}</span>
           </p>
           <span className="savings-room-bar" role="img" aria-label={slices.map((slice) => `${slice.label}: ${m(slice.amount)}`).join(", ")}>
             {slices.map((slice) => slice.amount > 0 && <i key={slice.key} style={{ width: pct(slice.amount), background: slice.tone }} />)}
@@ -64,12 +64,12 @@ export function SavingsRoomPanel({ room, onOpenGoals }: { room: SavingsRoom; onO
                   <li key={goal.goalId} className="savings-room-card">
                     <div className="savings-goal-head">
                       <strong>{goal.emoji ? `${goal.emoji} ` : ""}{goal.name}</strong>
-                      <span>faltan {m(goal.remainingMinor)}</span>
+                      <span>Faltan {m(goal.remainingMinor)}</span>
                     </div>
                     <div className="savings-goal-facts">
-                      <span className="house-chip">{goal.monthsAtRoom != null ? `Con todo el margen: ${monthsText(goal.monthsAtRoom)}` : "Sin margen este ciclo"}</span>
+                      <span>{goal.monthsAtRoom != null ? `Con todo el margen: ${monthsText(goal.monthsAtRoom)}` : "Sin margen este ciclo"}</span>
                       {goal.requiredMonthlyMinor != null && goal.targetDate && (
-                        <span className={`house-chip ${fits ? "is-done" : "is-over"}`}>{`Para ${monthYear(goal.targetDate)}: ${m(goal.requiredMonthlyMinor)}/mes`}</span>
+                        <span className={fits ? undefined : "is-over"}>{`Para ${monthYear(goal.targetDate)}: ${m(goal.requiredMonthlyMinor)} al mes`}</span>
                       )}
                     </div>
                   </li>
@@ -79,7 +79,7 @@ export function SavingsRoomPanel({ room, onOpenGoals }: { room: SavingsRoom; onO
             {dated.length >= 2 && (
               <div className={`savings-room-fit ${need <= room.roomMinor ? "is-ok" : "is-over"}`}>
                 <span>{`Aporte para ${dated.length} metas`}</span>
-                <strong>{`${m(need)}/mes`}</strong>
+                <strong>{`${m(need)} al mes`}</strong>
                 <small>{need <= room.roomMinor ? `Margen restante: ${m(room.roomMinor - need)}` : `Faltante: ${m(need - room.roomMinor)} al mes`}</small>
               </div>
             )}

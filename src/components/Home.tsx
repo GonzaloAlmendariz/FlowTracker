@@ -194,7 +194,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
               <span className="house-glyph" style={{ background: `color-mix(in srgb, ${color} 20%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
               <span className="plan-group-name"><b>{group.name}</b><small>{names || "Sin gastos aún"}</small></span>
               <span className="plan-group-figure">
-                <strong className={over ? "is-over" : undefined}>{formatMoney(group.spentMinor, BASE)}</strong>
+                <strong className={over ? "is-over" : undefined}>{group.spentMinor < 0 ? "−" : ""}{formatMoney(Math.abs(group.spentMinor), BASE)}</strong>
                 <small>{group.assignedMinor > 0 ? `de ${Math.round(group.assignedMinor / 100).toLocaleString("es-PE")}` : group.id === HOUSE_GROUP_ID ? "tu parte" : "sin asignar"}</small>
               </span>
               <span className="house-bar plan-group-bar" aria-hidden="true"><i style={{ width: `${group.assignedMinor > 0 ? pct(group.spentMinor, group.assignedMinor) : pct(group.spentMinor, groupScale)}%`, background: over ? "var(--color-data-outflow)" : color }} /></span>

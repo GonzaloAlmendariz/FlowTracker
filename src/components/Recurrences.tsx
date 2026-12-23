@@ -51,7 +51,7 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
   onlyDue?: boolean;
   onNotify?: (message: string) => void;
   title?: string;
-  /** Cuántas filas mostrar; el resto se anuncia y vive en Plan › Fijos. */
+  /** Cuántas filas mostrar; quien pone el tope ofrece ver el resto. */
   limit?: number;
   /** Una fila por fecha con rótulos cortos («Registrar», «Omitir»). */
   compact?: boolean;
@@ -67,7 +67,7 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
       title={title}
       compactSkip={compact}
       postLabel={type === "income" ? "Llegó" : compact ? "Registrar" : "Registrar este gasto"}
-      footnote={limit != null && dues.length > limit ? `Y ${dues.length - limit} más en Plan › Fijos.` : onlyDue || type === "income" ? "" : remindersEnabled()
+      footnote={onlyDue || type === "income" ? "" : remindersEnabled()
         ? "Además del aviso al abrir la app, este aparato te avisa con la app cerrada."
         : "Esto aparece cuando abres FlowTracker. Para que te avise con la app cerrada, enciende los avisos en Ajustes › Apariencia › Avisos."}
       onPost={(ruleId, amount, partial) => {

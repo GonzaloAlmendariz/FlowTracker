@@ -83,7 +83,7 @@ export const availableLines = (view: PersonalCycleView): { id: string; label: st
 };
 
 /** `children` va entre lo disponible y el gráfico: «Mayores gastos». */
-export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, house, children }: { view: PersonalCycleView; groups?: SimulateGroup[]; onRepartir?: () => void; cuotas?: CuotaContext; doc?: ProfileDocument; house?: HomeHouseActions; children?: ReactNode }) {
+export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, children }: { view: PersonalCycleView; groups?: SimulateGroup[]; cuotas?: CuotaContext; doc?: ProfileDocument; house?: HomeHouseActions; children?: ReactNode }) {
   const [showingPath, setShowingPath] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [declaring, setDeclaring] = useState<CuotaPart | null>(null);
@@ -102,7 +102,10 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
             no respondía la pregunta de Gonzalo (2026-12-12): «no tengo forma
             de saber cuánto realmente me falta». La cifra grande es entonces
             lo que falta, y el recorrido de abajo dice de dónde sale. */}
-        <span className="house-eyebrow">{faltan > 0 ? `Hasta el ${dayMonthLabel(view.untilDate)} te faltan` : `Disponible hasta el ${dayMonthLabel(view.untilDate)}`}</span>
+        {/* El mismo título, línea y tamaño que «Capacidad de pago»: valen lo
+            mismo y se leen juntas (Gonzalo, 2026-12-22). */}
+        <h2>{FIGURES.disponible.label}</h2>
+        <span className="payment-capacity-source">{faltan > 0 ? "Faltante hasta" : "Hasta"} el {dayMonthLabel(view.untilDate)}</span>
         <div className={`personal-available-figure ${faltan > 0 ? "is-short" : ""}`.trim()}>
           <strong><RollingMoney text={m(faltan > 0 ? faltan : view.availableMinor)} /></strong>
         </div>
@@ -135,7 +138,6 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
         )}
         <div className="house-actions">
           <button type="button" className="button-secondary" onClick={() => setSimulating(true)} aria-haspopup="dialog">Simular un gasto</button>
-          {onRepartir && <button type="button" className="button-secondary" onClick={onRepartir}>Repartir</button>}
           {faltan === 0 && (view.path.length > 0 || view.laterCards.length > 0) && <button type="button" className="button-secondary" onClick={() => setShowingPath(true)} aria-haspopup="dialog">Ver pagos</button>}
         </div>
       </div>
@@ -324,21 +326,25 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
      100 %, los rótulos crecían a ~20 px en escritorio y bajaban a 9 px en el
      teléfono. Ahora una unidad del dibujo es un píxel en cualquier ancho. */
   const [boxWidth, setBoxWidth] = useState(320);
+  /* Al lado de «Mayores gastos» la hoja 36 le pide otro alto, para llenar la fila. */
+  const [askedHeight, setAskedHeight] = useState(0);
   const measure = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
-    const read = () => { const next = Math.round(node.clientWidth); if (next > 0) setBoxWidth(next); };
+    const read = () => { const next = Math.round(node.clientWidth); if (next > 0) setBoxWidth(next); setAskedHeight(Number.parseInt(getComputedStyle(node).getPropertyValue("--ciclo-alto"), 10) || 0); };
     read();
     if (typeof ResizeObserver === "undefined") return;
     new ResizeObserver(read).observe(node);
   }, []);
-  const W = Math.max(260, boxWidth - 6), H = W > 520 ? 220 : 170, L = 32, TOP = 8;
+  const W = Math.max(260, boxWidth - 6), H = askedHeight || (W > 520 ? 260 : 170), L = 32, TOP = 8;
   const first = view.range.startDate;
   const last = view.range.endDate;
   const span = Math.max(1, (Date.parse(`${last}T12:00:00`) - Date.parse(`${first}T12:00:00`)) / 86_400_000);
   const at = (date: string) => (Date.parse(`${date}T12:00:00`) - Date.parse(`${first}T12:00:00`)) / 86_400_000;
   const x = (date: string) => L + Math.max(0, Math.min(1, at(date) / span)) * (W - L);
   const past = view.history.slice(1);
-  const future = view.points.filter((point) => point.date >= view.today && point.date <= last);
+  /* La proyección entera del ciclo, sueldo incluido: con `points`, que se corta
+     la víspera, la línea seguía plana después de un «+6,800». */
+  const future = view.forecast.filter((point) => point.date >= view.today && point.date <= last);
   const series = [...past, ...future];
   if (series.length === 0) return null;
   const values = series.map((point) => point.balanceMinor);
@@ -428,7 +434,6 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
   const detail = picked && doc ? cycleDayDetail(doc, view, picked) : null;
   const pickedX = picked ? x(picked) : 0;
   /* La ficha del día va arriba de la raya, donde el dedo no la tapa. */
-  // Su saldo es el mismo del detalle: pasado el sueldo, la línea ya no llega.
   const pickedBalance = m(detail?.balanceMinor ?? 0);
   const tag = picked ? `${dayMonthLabel(picked)}  ${pickedBalance}` : "";
   const tagWidth = tag.length * 5.8 + 16;
@@ -439,7 +444,7 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
      renglón junto al borde derecho, busca el siguiente libre. */
   const endY = y(lastPoint.balanceMinor);
   const endOptions = [endY - 7, endY + 16, endY + 30, endY - 22].filter((candidate) => candidate > -2 && candidate < H - 4);
-  const endLabelY = endOptions.find((candidate) => !placed.some((label) => label.from + LABEL_WIDTH > W - LABEL_WIDTH && Math.abs(label.ly - candidate) < 12)) ?? endY - 7;
+  const endLabelY = endOptions.find((candidate) => !placed.some((label) => label.from + LABEL_WIDTH > W - LABEL_WIDTH && Math.abs(label.ly - candidate) < 14)) ?? endY - 7;
   const fromValue = view.openingMinor;
   const toValue = future.at(-1)?.balanceMinor ?? fromValue;
   const kinds = (Object.keys(GLYPH) as CycleMarkKind[]).filter((kind) => view.marks.some((mark) => mark.kind === kind));
@@ -525,15 +530,15 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
       </span>
       {doc && (
         <div className="cycle-day" aria-live={dragging ? "off" : "polite"}>
-          {!detail ? (
-            <small className="cycle-day-hint">Desliza o toca el gráfico para ver cada día.</small>
-          ) : (
-            <>
+          {/* Las flechas están desde el principio: antes sólo aparecían después
+              de tocar el gráfico. */}
               <div className="cycle-day-head">
                 <button type="button" className="cycle-day-step" onClick={() => step(-1)} disabled={pickedOffset <= 0} aria-label="Día anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
-                <strong>{detail.date === view.today ? "Hoy" : dateLong(detail.date).replace(/ de \d{4}$/, "")}</strong>
+                <strong>{!detail || detail.date === view.today ? "Hoy" : dateLong(detail.date).replace(/ de \d{4}$/, "")}{!detail && <small className="cycle-day-hint">Desliza o toca para ver un día</small>}</strong>
                 <button type="button" className="cycle-day-step" onClick={() => step(1)} disabled={pickedOffset >= totalDays} aria-label="Día siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
               </div>
+          {detail && (
+            <>
               {detail.rows.length === 0
                 ? <p className="cycle-day-empty">{detail.future ? "Sin pagos programados." : "Sin movimientos este día."}</p>
                 : (

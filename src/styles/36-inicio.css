@@ -1,0 +1,102 @@
+/* 36 · Inicio, segunda pasada (2026-12-23).
+ *
+ * «Disponible» y «Capacidad de pago» comparten título, línea y tamaño de cifra;
+ * los pendientes se avisan arriba en una línea; y en escritorio el orden sale
+ * del DOM con `order`, no de filas numeradas a mano: en 2 560 px dos tarjetas
+ * caían en la misma celda y «Disponible» quedaba tapada. Sólo tokens. */
+
+/* ---- Disponible, igual que Capacidad de pago ---------------------------- */
+.personal-available > h2 { margin: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); font: var(--weight-strong, 600) var(--text-section)/1.25 var(--font-body); }
+.personal-available > .payment-capacity-source { margin-top: var(--space-1); }
+.personal-available > .personal-available-figure { margin-top: calc(-1 * var(--space-1)); }
+
+/* ---- Tarjetas de cada sueldo: una fila por tarjeta ----------------------- */
+.payment-capacity-cards { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }
+.payment-capacity-card { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); font-variant-numeric: tabular-nums; }
+.payment-capacity-card > b { min-width: 0; color: var(--color-ink-primary); font-weight: var(--weight-regular, 400); }
+.payment-capacity-card > span { white-space: nowrap; }
+.payment-capacity-card > :last-child { color: var(--color-ink-primary); text-align: end; }
+.payment-capacity-card.is-head > span { color: var(--color-ink-muted); font-size: var(--text-foot); }
+
+/* ---- El día del gráfico -------------------------------------------------- */
+.cycle-day-head strong > .cycle-day-hint { display: block; margin-top: 2px; font-weight: var(--weight-regular, 400); }
+.capacity-sheet > .cycle-day-head { text-align: center; }
+
+/* ---- Mayores gastos: un límite largo baja de renglón, no se sale --------- */
+.top-spending-text:has(> small) { flex-wrap: wrap; row-gap: 0; }
+.top-spending-text > small:last-child { margin-inline-start: auto; }
+
+/* ---- Por resolver -------------------------------------------------------- */
+.home-summary.is-single { align-content: start; }
+#por-resolver-title { scroll-margin-top: calc(var(--space-9) * 2.5); }
+#por-resolver-title:focus { outline: none; }
+.por-resolver-group.is-single { padding-block: var(--space-1); }
+:root:is([data-material], :not([data-material])) .por-resolver-group.is-single .por-resolver-rows { margin-top: 0; }
+.por-resolver-group.is-single .por-resolver-rows small { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+.por-resolver-all { justify-self: start; margin: 0 0 var(--space-3); }
+:root:is([data-material], :not([data-material])) .por-resolver-card.por-resolver-card > .por-resolver-all.por-resolver-all { border-top: 0; }
+/* Con ancho, el monto y sus dos botones van en un solo renglón. */
+@media (min-width: 761px) {
+  :root:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > .due-post { grid-template-columns: 132px 92px 76px; justify-items: stretch; }
+  :root:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > .due-post .due-post-field { grid-column: auto; }
+  :root:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > .due-post .button-secondary { min-height: var(--space-8); }
+}
+
+/* ---- Capacidad de ahorro: filas, no tarjetas grises dentro de otra ------- */
+.savings-room .savings-room-card:not(.savings-room-empty) { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.savings-room .savings-room-goals { gap: 0; }
+.savings-room .savings-room-goals > .savings-room-card.savings-room-card { gap: var(--space-1); padding-block: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.savings-room .savings-goal-facts { justify-content: space-between; gap: 0 var(--space-3); color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.4 var(--font-body); font-variant-numeric: tabular-nums; }
+.savings-room .savings-goal-facts > .is-over { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+.savings-room .savings-room-fit { padding: var(--space-3) 0 0; border-top: 1px solid var(--color-line-subtle); border-radius: 0; background: none; }
+
+@media (max-width: 1179px) { .savings-room .savings-room-goals { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 1180px) { .savings-room .savings-room-goals > .savings-room-card.savings-room-card:first-child { padding-top: 0; border-top: 0; } }
+
+/* ---- Tableta y escritorio: los sueldos, uno al lado del otro -------------- */
+@media (min-width: 761px) {
+  .payment-capacity > ul:has(> li:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); border-top: 1px solid var(--color-line-subtle); }
+  .payment-capacity > ul:has(> li:nth-child(2)) > li:nth-child(-n + 2) { border-top: 0; }
+  .payment-capacity > ul > li:nth-child(n + 3):last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .personal-available > .house-actions.house-actions, .payment-capacity > .house-actions { margin-top: auto; }
+  .personal-available > .house-actions.house-actions { padding-top: var(--space-2); }
+  .personal-projection { display: flex; flex-direction: column; }
+  .personal-projection > .cycle-day { margin-top: auto; padding-top: var(--space-2); }
+  .personal-projection > .personal-chart-caption { margin-block: var(--space-1) var(--space-2); }
+  .cycle-day > .cycle-day-head { width: min(100%, 400px); margin-inline: auto; }
+}
+
+/* ---- Escritorio: seis columnas, en este orden ----------------------------
+ * Un tercio para lo disponible y un tercio para cada sueldo; después, mitades. */
+@media (min-width: 1180px) {
+  .personal-available.personal-available:has(+ .payment-capacity) > .available-lines { flex: 0 0 auto; grid-auto-rows: auto; }
+  .personal-available.personal-available:has(+ .payment-capacity) > .available-lines :is(dt, dd) { font-size: var(--text-note); }
+  .personal-available.personal-available:has(+ .payment-capacity) > .available-lines > div { padding-block: var(--space-1); border-top: 0; }
+  :root:root:root .home-summary.is-single > .home-summary-body.home-summary-body:has(.payment-capacity) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    > *, > .personal-cycle > * { grid-area: auto / 1 / auto / -1; align-self: stretch; margin: 0; min-width: 0; }
+    > .personal-cycle > :is(.personal-available, .payment-capacity), > :is(.cash-now, .cash-now-recent) { grid-area: auto / span 3; }
+    > .personal-cycle > .personal-available:has(+ .payment-capacity > ul > li:nth-child(2)) { grid-column: span 2; }
+    > .personal-cycle > .payment-capacity:has(> ul > li:nth-child(2)) { grid-column: span 4; }
+    > .personal-cycle > :is(.personal-available, .payment-capacity) { order: -3; }
+    > .personal-cycle > .por-anotar-aviso { order: -2; }
+    > .personal-cycle > :is(.top-spending, .personal-projection) { order: -1; }
+    /* Con cuatro filas o más, «Mayores gastos» mide lo que el gráfico. */
+    &:has(.top-spending-rows > li:nth-child(4)) > .personal-cycle > :is(.top-spending, .personal-projection) { --ciclo-alto: 310; grid-area: auto / span 3; }
+    &:has(.top-spending-rows > li:nth-child(4)) .top-spending-rows { grid-template-columns: minmax(0, 1fr); }
+    &:has(.top-spending-rows > li:nth-child(4)) .top-spending-rows > li + li { border-top: 1px solid var(--color-line-subtle); }
+  }
+}
+/* Monitor ancho: el gráfico con los mayores gastos, y las cuentas, los
+ * movimientos y lo pendiente en tres tarjetas del mismo alto. */
+@media (min-width: 2200px) {
+  :root:root:root .home-summary.is-single > .home-summary-body.home-summary-body:has(.payment-capacity):has(> .cash-now) {
+    > .personal-cycle.personal-cycle.personal-cycle > .personal-projection.personal-projection { order: -2; grid-area: auto / span 4; }
+    > .personal-cycle > .por-anotar-aviso { order: -3; }
+    > .personal-cycle.personal-cycle.personal-cycle > .top-spending.top-spending { order: -1; grid-area: auto / span 2; }
+    .top-spending.top-spending > .panel-body { align-content: start; }
+    .top-spending-rows.top-spending-rows { grid-template-columns: minmax(0, 1fr); }
+    .top-spending-rows.top-spending-rows > li + li { border-top: 1px solid var(--color-line-subtle); }
+    &:has(> .por-resolver) > :is(.cash-now, .cash-now-recent, .por-resolver) { grid-area: auto / span 2; }
+  }
+}

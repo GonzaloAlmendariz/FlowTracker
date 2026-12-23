@@ -21,7 +21,7 @@ export const stageName = (stage: Pick<CapacityStage, "monthKey" | "sharesMonth" 
 
 const paidWith = (stage: CapacityStage): string => (stage.current ? "Con tu saldo de hoy" : `Con el sueldo del ${dayMonthLabel(stage.startDate)}`);
 
-const purchaseWindow = (card: CapacityCard): string => `Compras ${card.from ? `desde el ${dayMonthLabel(card.from)}` : `hasta el ${dayMonthLabel(card.closeOn)}`}`;
+const purchaseWindow = (card: CapacityCard): string => (card.from ? `desde ${dayMonthLabel(card.from)}` : `hasta ${dayMonthLabel(card.closeOn)}`);
 
 const CONCEPTS: { id: CapacityConcept; label: string; tone: string }[] = [
   { id: "opening", label: "Saldo anterior", tone: "var(--color-data-income)" },
@@ -51,7 +51,18 @@ export function PaymentCapacityPanel({ capacity, doc }: { capacity: PaymentCapac
               <span className="personal-available-figure"><strong><RollingMoney text={m(stage.amountMinor)} /></strong></span>
               <IconOpen aria-hidden="true" />
               {stage.marginMinor < 0 && <small className="is-over"><span>Faltante</span><span>{m(-stage.marginMinor)}</span></small>}
-              {stage.cards.map((card) => <small key={`${card.cardId}:${card.dueOn}`} className="payment-capacity-card"><span><b>{card.name}</b>{purchaseWindow(card)}</span><span>Pago: {dayMonthLabel(card.dueOn)}</span></small>)}
+              {/* Una fila por tarjeta, como en un estado de cuenta. El lector de
+                  pantalla oye la frase entera, no tres celdas sueltas. */}
+              <span className="payment-capacity-cards">
+                <span className="payment-capacity-card is-head" aria-hidden="true"><span>Tarjeta</span><span>Compras</span><span>Pago</span></span>
+                {stage.cards.map((card) => (
+                  <span key={`${card.cardId}:${card.dueOn}`} className="payment-capacity-card">
+                    <b>{card.name}</b>
+                    <span><span className="sr-only">, compras </span>{purchaseWindow(card)}</span>
+                    <span><span className="sr-only">, pago </span>{dayMonthLabel(card.dueOn)}</span>
+                  </span>
+                ))}
+              </span>
             </button>
           </li>
         ))}
@@ -60,7 +71,7 @@ export function PaymentCapacityPanel({ capacity, doc }: { capacity: PaymentCapac
         <button type="button" className="button-secondary" onClick={() => setByDate(true)} aria-haspopup="dialog">Ver por fecha de compra</button>
       </div>
       <DetailSheet full open={open != null} title={open ? open.current ? "Pagos hasta tu sueldo" : `Pagos de ${stageName(open)}` : "Pagos"} onClose={() => setOpenStart(null)}>
-        {open && <CapacityDetail key={open.startDate} stage={open} doc={doc} currency={capacity.currency} />}
+        {open && <CapacityDetail stage={open} stages={capacity.stages} onStage={setOpenStart} doc={doc} currency={capacity.currency} />}
       </DetailSheet>
       <DetailSheet full open={byDate} title={FIGURES.capacidadDePago.label} onClose={() => setByDate(false)}>
         {byDate && <CapacityByDate capacity={capacity} doc={doc} />}
@@ -79,7 +90,7 @@ function rowNote(row: CapacityRow, order: "concept" | "date"): string {
 }
 
 /** Lo que entra y lo que se paga con un sueldo, hasta el monto que queda. */
-function CapacityDetail({ stage, doc, currency }: { stage: CapacityStage; doc: ProfileDocument; currency: string }) {
+function CapacityDetail({ stage, stages, onStage, doc, currency }: { stage: CapacityStage; stages: readonly CapacityStage[]; onStage: (startDate: string) => void; doc: ProfileDocument; currency: string }) {
   const [order, setOrder] = useState<"concept" | "date">("concept");
   const rows = useMemo(() => capacityBreakdown(doc, stage, currency), [doc, stage, currency]);
   const m = (minor: number) => formatMoney(minor, currency);
@@ -94,8 +105,18 @@ function CapacityDetail({ stage, doc, currency }: { stage: CapacityStage; doc: P
   ].filter((part) => part.minor > 0);
   const scale = parts.reduce((total, part) => total + part.minor, 0);
   const short = stage.marginMinor < 0;
+  const index = stages.findIndex((candidate) => candidate.startDate === stage.startDate);
+  const label = (at: number) => (stages[at]?.current ? "saldo de hoy" : stages[at] ? stageName(stages[at]) : "");
   return (
     <div className="limit-sheet capacity-sheet">
+      {/* De un mes al otro sin cerrar la hoja. */}
+      {stages.length > 1 && (
+        <div className="cycle-day-head">
+          <button type="button" className="cycle-day-step" disabled={index <= 0} onClick={() => onStage(stages[index - 1].startDate)} aria-label={index > 0 ? `Sueldo anterior: ${label(index - 1)}` : "Sueldo anterior"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+          <strong aria-live="polite">{paidWith(stage)}</strong>
+          <button type="button" className="cycle-day-step" disabled={index >= stages.length - 1} onClick={() => onStage(stages[index + 1].startDate)} aria-label={index < stages.length - 1 ? `Sueldo siguiente: ${label(index + 1)}` : "Sueldo siguiente"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+        </div>
+      )}
       <section className="limit-block capacity-head">
         <span>{short ? "Faltante" : FIGURES.capacidadDePago.label}</span>
         <strong className={short ? "is-over" : undefined}>{m(Math.abs(stage.marginMinor))}</strong>

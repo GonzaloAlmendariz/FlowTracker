@@ -45,6 +45,7 @@ import { FirstActions, FirstSteps, useFirstStepsStage } from "./FirstSteps";
 import { startingSteps } from "../data/firstSteps";
 import type { DisplayTx } from "../state/display";
 import type { CapturaDelAtajo } from "../data/captures";
+import { PendientesAviso } from "./PorResolver";
 import { TopSpendingPanel } from "./SpendLimits";
 
 const BASE = "PEN";
@@ -321,6 +322,8 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   } else {
     // Sólo en un libro personal: la casa tiene su propio presupuesto.
     const spending = outlookEvents && !blank ? <TopSpendingPanel doc={doc} readDoc={spendDoc} currency={BASE} today={today} captures={captures} transactions={transactions} onEdit={onEdit} onNotify={onNotify} /> : null;
+    /* La lista de pendientes va abajo; aquí, en una línea, cuántos son. */
+    const avisos = <>{porAnotar}{outlookEvents && !starting && resolver && <PendientesAviso doc={doc} today={today} />}</>;
     body = (
       <>
         {/* Inicio sin subpestañas (Gonzalo, 2026-12-12, investigación de
@@ -331,12 +334,12 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
             2026-12-22, maqueta aprobada); después las cuentas de hoy y lo
             último que se movió. */}
         {projectable && cycleView
-          ? <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
+          ? <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups}
             cuotas={{
               cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
               freeMonthlyMinor: outlook?.salaryCycle?.freeMinor
-            }}>{porAnotar}{spending}</PersonalCycleTop>
-          : <>{porAnotar}{spending}</>}
+            }}>{avisos}{spending}</PersonalCycleTop>
+          : <>{avisos}{spending}</>}
         {firstSteps
           ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
           : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />}
@@ -344,8 +347,8 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         {!blank && transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
           onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />}
         {starting && !blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
-        {!starting && savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}
         {resolver}
+        {!starting && savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}
       </>
     );
   }
