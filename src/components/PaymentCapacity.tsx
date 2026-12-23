@@ -10,10 +10,12 @@ import { FIGURES } from "../data/figures";
 import { dayMonthLabel, monthName } from "../data/format";
 import { formatMoney } from "../data/money";
 import type { ProfileDocument } from "../data/model";
+import { cardViews } from "../state/views";
 import { IconOpen } from "../visual-kit/icons";
 import { DateField } from "./DateField";
 import { RollingMoney } from "./RollingMoney";
-import { DetailSheet } from "./TaskPrimitives";
+import { cardTone } from "./CardCarousel";
+import { DetailSheet, IssuerBadge, issuerMonogram } from "./TaskPrimitives";
 
 /** «marzo», o «marzo (desde el 15 mar.)» si dos sueldos pagan ese mes. */
 export const stageName = (stage: Pick<CapacityStage, "monthKey" | "sharesMonth" | "startDate">): string =>
@@ -34,37 +36,52 @@ const CONCEPTS: { id: CapacityConcept; label: string; tone: string }[] = [
 ];
 const signed = (minor: number, currency: string) => `${minor < 0 ? "−" : ""}${formatMoney(Math.abs(minor), currency)}`;
 const sumOf = (rows: readonly CapacityRow[]) => rows.reduce((total, row) => total + row.amountMinor, 0);
+const outgoingOf = (rows: readonly CapacityRow[]) => rows.filter((row) => row.concept !== "opening" && row.concept !== "income");
+
+/** Un sueldo como una placa de color: el monto, qué parte de lo que entra ya
+ *  tiene pago, y las tarjetas que lo comparten. Toda la placa abre su detalle. */
+function StagePlate({ stage, tone, doc, currency, onOpen }: { stage: CapacityStage; tone: number; doc: ProfileDocument; currency: string; onOpen: () => void }) {
+  const paidMinor = useMemo(() => -sumOf(outgoingOf(capacityBreakdown(doc, stage, currency))), [doc, stage, currency]);
+  const views = useMemo(() => new Map(cardViews(doc).map((card) => [card.id, card])), [doc]);
+  const m = (minor: number) => formatMoney(minor, currency);
+  const short = stage.marginMinor < 0;
+  const scale = stage.amountMinor + paidMinor;
+  return (
+    <button type="button" className={`capacity-plate ${short ? "is-short" : `is-tone-${tone % 3}`}`} onClick={onOpen} aria-haspopup="dialog">
+      <span className="capacity-plate-face">
+        <span className="payment-capacity-source">{paidWith(stage)}</span>
+        <IconOpen aria-hidden="true" />
+        <span className="personal-available-figure"><strong><RollingMoney text={m(stage.amountMinor)} /></strong></span>
+        {scale > 0 && <span className="capacity-plate-bar" aria-hidden="true"><i style={{ width: `${(stage.amountMinor / scale) * 100}%` }} /></span>}
+        <span className="capacity-plate-line"><span>Pagos previstos</span><b>{m(paidMinor)}</b></span>
+        {short && <span className="capacity-plate-line"><span>Faltante</span><b>{m(-stage.marginMinor)}</b></span>}
+      </span>
+      <span className="capacity-plate-cards">
+        {stage.cards.map((card) => {
+          const view = views.get(card.cardId);
+          return (
+            <span key={`${card.cardId}:${card.dueOn}`} className="capacity-plate-card">
+              {view && <IssuerBadge text={view.shortLabel ?? issuerMonogram(view.issuerName, view.name)} color={view.color} on={cardTone(view.colorRole).on} />}
+              <span><b>{card.name}</b><small>Compras {purchaseWindow(card)}</small></span>
+              <span><small>Pago</small><b>{dayMonthLabel(card.dueOn)}</b></span>
+            </span>
+          );
+        })}
+      </span>
+    </button>
+  );
+}
 
 export function PaymentCapacityPanel({ capacity, doc }: { capacity: PaymentCapacity; doc: ProfileDocument }) {
   const [openStart, setOpenStart] = useState<string | null>(null);
   const [byDate, setByDate] = useState(false);
   const open = capacity.stages.find((stage) => stage.startDate === openStart);
-  const m = (minor: number) => formatMoney(minor, capacity.currency);
   return (
     <section className="house-card payment-capacity" aria-label={FIGURES.capacidadDePago.label}>
       <h2>{FIGURES.capacidadDePago.label}</h2>
       <ul>
-        {capacity.stages.map((stage) => (
-          <li key={stage.startDate}>
-            <button type="button" className="payment-capacity-row" onClick={() => setOpenStart(stage.startDate)} aria-haspopup="dialog">
-              <span className="payment-capacity-source">{paidWith(stage)}</span>
-              <span className="personal-available-figure"><strong><RollingMoney text={m(stage.amountMinor)} /></strong></span>
-              <IconOpen aria-hidden="true" />
-              {stage.marginMinor < 0 && <small className="is-over"><span>Faltante</span><span>{m(-stage.marginMinor)}</span></small>}
-              {/* Una fila por tarjeta, como en un estado de cuenta. El lector de
-                  pantalla oye la frase entera, no tres celdas sueltas. */}
-              <span className="payment-capacity-cards">
-                <span className="payment-capacity-card is-head" aria-hidden="true"><span>Tarjeta</span><span>Compras</span><span>Pago</span></span>
-                {stage.cards.map((card) => (
-                  <span key={`${card.cardId}:${card.dueOn}`} className="payment-capacity-card">
-                    <b>{card.name}</b>
-                    <span><span className="sr-only">, compras </span>{purchaseWindow(card)}</span>
-                    <span><span className="sr-only">, pago </span>{dayMonthLabel(card.dueOn)}</span>
-                  </span>
-                ))}
-              </span>
-            </button>
-          </li>
+        {capacity.stages.map((stage, index) => (
+          <li key={stage.startDate}><StagePlate stage={stage} tone={index} doc={doc} currency={capacity.currency} onOpen={() => setOpenStart(stage.startDate)} /></li>
         ))}
       </ul>
       <div className="house-actions">
@@ -95,8 +112,7 @@ function CapacityDetail({ stage, stages, onStage, doc, currency }: { stage: Capa
   const rows = useMemo(() => capacityBreakdown(doc, stage, currency), [doc, stage, currency]);
   const m = (minor: number) => formatMoney(minor, currency);
   const incoming = rows.filter((row) => row.concept === "opening" || row.concept === "income");
-  const outgoing = rows.filter((row) => row.concept !== "opening" && row.concept !== "income");
-  const paidMinor = -sumOf(outgoing);
+  const paidMinor = -sumOf(outgoingOf(rows));
   const byConcept = CONCEPTS.map((concept) => ({ ...concept, key: concept.id as string, rows: rows.filter((row) => row.concept === concept.id) })).filter((group) => group.rows.length > 0);
   const byDate = [...new Set(rows.map((row) => row.date))].sort().map((date) => ({ key: date, label: dayMonthLabel(date), tone: undefined, rows: rows.filter((row) => row.date === date).sort((a, b) => Number(b.amountMinor > 0) - Number(a.amountMinor > 0)) }));
   const parts = [

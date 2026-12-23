@@ -10,14 +10,6 @@
 .personal-available > .payment-capacity-source { margin-top: var(--space-1); }
 .personal-available > .personal-available-figure { margin-top: calc(-1 * var(--space-1)); }
 
-/* ---- Tarjetas de cada sueldo: una fila por tarjeta ----------------------- */
-.payment-capacity-cards { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }
-.payment-capacity-card { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); font-variant-numeric: tabular-nums; }
-.payment-capacity-card > b { min-width: 0; color: var(--color-ink-primary); font-weight: var(--weight-regular, 400); }
-.payment-capacity-card > span { white-space: nowrap; }
-.payment-capacity-card > :last-child { color: var(--color-ink-primary); text-align: end; }
-.payment-capacity-card.is-head > span { color: var(--color-ink-muted); font-size: var(--text-foot); }
-
 /* ---- El día del gráfico -------------------------------------------------- */
 .cycle-day-head strong > .cycle-day-hint { display: block; margin-top: 2px; font-weight: var(--weight-regular, 400); }
 .capacity-sheet > .cycle-day-head { text-align: center; }
@@ -60,8 +52,7 @@
 
 /* ---- Tableta y escritorio: los sueldos, uno al lado del otro -------------- */
 @media (min-width: 761px) {
-  .payment-capacity > ul:has(> li:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); border-top: 1px solid var(--color-line-subtle); }
-  .payment-capacity > ul:has(> li:nth-child(2)) > li:nth-child(-n + 2) { border-top: 0; }
+  .payment-capacity > ul:has(> li:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .payment-capacity > ul > li:nth-child(n + 3):last-child:nth-child(odd) { grid-column: 1 / -1; }
   .personal-available > .house-actions.house-actions, .payment-capacity > .house-actions { margin-top: auto; }
   .personal-available > .house-actions.house-actions { padding-top: var(--space-2); }
@@ -74,9 +65,6 @@
 /* ---- Escritorio: seis columnas, en este orden ----------------------------
  * Un tercio para lo disponible y un tercio para cada sueldo; después, mitades. */
 @media (min-width: 1180px) {
-  .personal-available.personal-available:has(+ .payment-capacity) > .available-lines { flex: 0 0 auto; grid-auto-rows: auto; }
-  .personal-available.personal-available:has(+ .payment-capacity) > .available-lines :is(dt, dd) { font-size: var(--text-note); }
-  .personal-available.personal-available:has(+ .payment-capacity) > .available-lines > div { padding-block: var(--space-1); border-top: 0; }
   :root:root:root .home-summary.is-single > .home-summary-body.home-summary-body:has(.personal-available) {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     > *, > .personal-cycle > * { grid-area: auto / 1 / auto / -1; align-self: stretch; margin: 0; min-width: 0; }

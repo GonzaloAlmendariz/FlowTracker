@@ -46,8 +46,8 @@ describe("Inicio, segunda pasada", () => {
   it("cada tarjeta dice sus compras y su pago en una fila", () => {
     const doc = libro();
     const html = texto(renderToStaticMarkup(createElement(PaymentCapacityPanel, { capacity: vista(doc).capacity!, doc })));
-    expect(html).toContain("Tarjeta Norte, compras hasta 4 ene., pago 1 feb.");
-    expect(html).toContain("Tarjeta Norte, compras desde 5 ene., pago 1 mar.");
+    expect(html).toContain("Tarjeta NorteCompras hasta 4 ene.Pago1 feb.");
+    expect(html).toContain("Tarjeta NorteCompras desde 5 ene.Pago1 mar.");
   });
 
   it("el aviso cuenta lo mismo que la lista y no está sin pendientes", () => {
