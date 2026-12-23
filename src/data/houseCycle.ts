@@ -245,6 +245,13 @@ export const houseCycle = (
   const restartCycle = restart ? financialMonthKeyOf(restart.date, startDay) : undefined;
   const restartFrom = restartCycle ? financialMonthRange(restartCycle, startDay).startDate : undefined;
 
+  /* Lo que cada quien pone del plan general, ya con porcentajes y topes: así se
+     parte una cuota sin reparto propio cuando va en los depósitos. */
+  const generalWeights = members.map((id, index) => Math.max(0,
+    (funding.members.find((row) => row.profileId === id)?.dueMinor ?? 0)
+    - plan.lines.filter((line) => line.included && line.split && line.plannedMinor !== 0)
+      .reduce((total, line) => total + (shareOut(line.plannedMinor, splitWeights(line.split!, members))[index] ?? 0), 0)));
+
   const memberRows: AbonoMember[] = members.map((profileId) => {
     const agreed = agreements.find((entry) => entry.profileId === profileId)?.contributionDay;
     const dueOn = agreed ? householdDueInCycle(cycle, agreed, startDay) : undefined;
@@ -313,15 +320,17 @@ export const houseCycle = (
     const extraReturnedMinor = returnedMinor;
     const toDepositMinor = Math.max(0, shareMinor - advancedMinor + extraReturnedMinor - depositedMinor);
     /* Una cuota con reparto propio tiene la parte de cada quien; sin él la adelanta
-       entera quien la pagó, y los demás la cubren con su aporte. */
+       entera quien la pagó, y los demás la cubren con su aporte. Si va en los
+       depósitos, cada quien pone la suya según el acuerdo general. */
     const rest = { directo: Math.max(0, advancedMinor), deposito: depositedMinor };
     const cuotas = partidas.flatMap((partida): AporteCuota[] => {
       if (partida.kind !== "cuota" || !partida.included || !partida.spread) return [];
       const bought = movements.get(partida.line.movementId ?? "");
       const inDeposit = bought?.kind === "expense" && quotaInDepositOn(bought, cycle);
       const direct = partida.line.payerProfileId === profileId && !inDeposit;
-      const amountMinor = partida.line.split
-        ? shareOut(partida.plannedMinor, splitWeights(partida.line.split, members))[members.indexOf(profileId)] ?? 0
+      const weights = partida.line.split ? splitWeights(partida.line.split, members) : inDeposit ? generalWeights : undefined;
+      const amountMinor = weights
+        ? shareOut(partida.plannedMinor, weights)[members.indexOf(profileId)] ?? 0
         : direct ? partida.plannedMinor : 0;
       if (amountMinor <= 0) return [];
       const via = direct ? "directo" : "deposito";

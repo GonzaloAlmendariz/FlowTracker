@@ -127,6 +127,14 @@ describe("tu parte de la cuota, dentro de tu depósito desde enero", () => {
     expect(ahora.toDepositMinor - ahora.owedBackMinor).toBe(antes.toDepositMinor - antes.owedBackMinor);
     expect(ahora.cuotas).toMatchObject([{ via: "deposito", amountMinor: 20_000 }]);
   });
+  it("sin reparto propio, cada quien pone su parte del acuerdo y la devolución espera también a quien pagó", () => {
+    const doc = conDeposito();
+    delete (doc.movements.at(-1) as { split?: unknown }).split;
+    doc.householdAgreements = doc.householdAgreements!.map((entry) => ({ ...entry, contributionDay: entry.profileId === "g" ? 30 : 27 }));
+    const rows = houseCycle(doc, "2027-01", ["g", "r"], HOY).members;
+    expect(rows.map((row) => row.cuotas.map((cuota) => [cuota.via, cuota.amountMinor]))).toEqual([[["deposito", 20_000]], [["deposito", 20_000]]]);
+    expect(corto(doc).filter(([, kind]) => kind === "devolucion")).toEqual([["2026-12-30", "devolucion", "g", -40_000]]);
+  });
   it("la cuenta común termina igual: entra más y sale más", () => {
     const cierre = (doc: ProfileDocument) => houseUpcoming(doc, ["g", "r"], HOY).closingMinor;
     expect(cierre(conDeposito())).toBe(cierre(conCama()));
