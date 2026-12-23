@@ -3287,6 +3287,25 @@ const START_SLACK_DAYS = 5;
 export const recordDates = memoByDoc((doc: ProfileDocument, until: string): string[] =>
   [...new Set(liveMovements(doc).filter((m) => compareISO(m.date, until) <= 0).map((m) => m.date))].sort());
 
+/** Al poner el saldo del banco salió que faltaba anotar buena parte del ciclo: la
+ *  diferencia supera la cuarta parte de lo gastado. Alcanza a todos los ciclos que
+ *  van desde el punto de partida anterior. Los primeros días de un ciclo hablan
+ *  del que terminó. (Gonzalo, 2026-12-23: «para ese entonces aún no llenaba la app».) */
+export const hasMissingRecords = memoByDoc((doc: ProfileDocument, monthKey: string): boolean => {
+  const range = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
+  const gaps: CurrencyTotals = {};
+  for (const account of doc.accounts.filter(isLive)) {
+    accountCheckpointViews(doc, account.id).forEach((view, index, views) => {
+      const since = views[index - 1]?.date ?? account.openingAsOf;
+      if (compareISO(view.date, addDays(range.startDate, START_SLACK_DAYS)) <= 0 || (since && compareISO(since, range.endDate) > 0)) return;
+      gaps[account.currency] = (gaps[account.currency] ?? 0) + view.gapMinor;
+    });
+  }
+  const spent = totals(doc, monthKey).expenseAccrualMinor;
+  // Entre cuentas propias las diferencias se compensan: solo cuenta el neto.
+  return Object.entries(gaps).some(([currency, gap]) => Math.abs(gap ?? 0) * 4 > Math.max(0, spent[currency] ?? 0) && gap !== 0);
+});
+
 /** Un ciclo se registró entero: empezó a tiempo y no tuvo una pausa larga. Es la
  *  única vara para comparar o promediar ciclos: medio ciclo registrado, o uno
  *  vacío, da un «más que el anterior» o un promedio que no existió. En la casa no
@@ -3295,6 +3314,7 @@ export const isCompleteCycle = memoByDoc((doc: ProfileDocument, monthKey: string
   const range = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
   const freshStart = doc.preferences.householdFreshStartOn;
   if (freshStart && compareISO(freshStart, range.startDate) > 0) return false;
+  if (hasMissingRecords(doc, monthKey)) return false;
   const dates = recordDates(doc, range.endDate);
   if (!dates.length || compareISO(dates[0], addDays(range.startDate, START_SLACK_DAYS)) > 0) return false;
   const inside = dates.filter((date) => compareISO(date, range.startDate) >= 0);

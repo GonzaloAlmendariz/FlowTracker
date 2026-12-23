@@ -20,7 +20,7 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { SavingsRoute } from "./SavingsRoute";
 import { ticksFor, tickLabel } from "./chartTicks";
 import { useScrub } from "./useScrub";
-import { CategorySheet, monthName, periodoDe, useWidth, type ReadingContext } from "./Readings";
+import { CategorySheet, delCiclo, monthName, periodoDe, useWidth, type ReadingContext } from "./Readings";
 import { Vacio } from "./Vacio";
 
 const FIXED = "fixed";
@@ -164,7 +164,7 @@ function ProjectionCard({ ctx, data, m }: View) {
   const whole100 = Math.max(1, parts.reduce((sum, part) => sum + Math.max(0, part.minor), 0));
   return (
     <Card title={closed || !projection ? "Gasto del ciclo" : "Proyección de gasto al cierre"}
-      period={closed ? periodoDe(ctx.monthKey, ctx.monthKey) : `Ciclo de ${monthName(ctx.monthKey)}, ${plural(daysInCycle - daysElapsed, "día restante", "días restantes")}`}
+      period={closed ? delCiclo(ctx) : `Ciclo de ${monthName(ctx.monthKey)}, ${plural(daysInCycle - daysElapsed, "día restante", "días restantes")}`}
       figure={m(amount)} figureNote={projection && !closed && projection.highMinor > projection.lowMinor ? `rango de ${whole(projection.lowMinor)} a ${whole(projection.highMinor)}` : undefined}
       conclusion={conclusion ? conclusion + yearly : undefined}>
       <ProjectionChart data={data} m={m} />
@@ -183,12 +183,12 @@ function ProjectionCard({ ctx, data, m }: View) {
 
 // ---- ahorro ------------------------------------------------------------------------
 
-function BalanceCard({ data, m, name, color, emoji, openCategory }: View) {
+function BalanceCard({ ctx, data, m, name, color, emoji, openCategory }: View) {
   const now = data.balances.at(-1);
   if (!now) return null;
   const before = data.balances.slice(0, -1).filter((row) => row.percent != null);
   const usual = before.length ? Math.round(before.reduce((sum, row) => sum + row.percent!, 0) / before.length) : null;
-  if (now.percent == null) return <SpendMixCard now={now} data={data} m={m} />;
+  if (now.percent == null) return <SpendMixCard ctx={ctx} now={now} data={data} m={m} />;
   const fixed = data.fixedMinor + (data.projection?.fixedPendingMinor ?? 0);
   const deficit = now.savedMinor < 0;
   const steps = savingsRoute(now.incomeMinor, now.expenseMinor, data.byCategory);
@@ -199,7 +199,7 @@ function BalanceCard({ data, m, name, color, emoji, openCategory }: View) {
     : usual == null ? now.savedMinor < 0 ? "El gasto supera los ingresos del ciclo." : `Los gastos fijos equivalen al ${percentOf(fixed, now.incomeMinor)}% del ingreso, y los variables al ${percentOf(now.expenseMinor - fixed, now.incomeMinor)}%.`
       : `${lowest ? `El nivel más bajo de ${before.length + 1} ciclos. ` : highest ? `El nivel más alto de ${before.length + 1} ciclos. ` : ""}${before.length === 1 ? `En ${monthName(before[0].key)}` : "Promedio anterior"}: ${usual}%.`;
   return (
-    <Card title="De los ingresos al ahorro" period={periodoDe(now.key, now.key)}
+    <Card title="De los ingresos al ahorro" period={delCiclo(ctx)}
       figure={m(now.savedMinor)} figureNote={now.percent == null ? undefined : `${now.projected ? "proyectado, " : ""}${now.percent}% del ingreso`} conclusion={conclusion}>
       <SavingsRoute steps={steps} money={m} amount={whole}
         label={`De los ingresos al ahorro: ${received.toLowerCase()} ${m(now.incomeMinor)}, ${deficit ? "déficit" : "ahorro"} ${m(Math.abs(now.savedMinor))}`}
@@ -212,7 +212,7 @@ function BalanceCard({ data, m, name, color, emoji, openCategory }: View) {
 }
 
 /** Sin ingresos no hay ahorro que medir: se muestra qué parte del gasto es fija. */
-function SpendMixCard({ now, data, m }: Pick<View, "data" | "m"> & { now: AnalysisSummary["balances"][number] }) {
+function SpendMixCard({ ctx, now, data, m }: Pick<View, "ctx" | "data" | "m"> & { now: AnalysisSummary["balances"][number] }) {
   const { projection } = data;
   const fixed = data.fixedMinor + (projection?.fixedPendingMinor ?? 0);
   const rows = [
@@ -223,7 +223,7 @@ function SpendMixCard({ now, data, m }: Pick<View, "data" | "m"> & { now: Analys
   ].filter((_, index) => now.projected || index % 2 === 0);
   const most = Math.max(1, ...rows.map((row) => row.minor));
   return (
-    <Card title="Gastos fijos y variables" period={periodoDe(now.key, now.key)} figure={`${percentOf(fixed, now.expenseMinor)}%`} figureNote="del gasto es fijo" conclusion="Registra tus ingresos para calcular el ahorro del ciclo.">
+    <Card title="Gastos fijos y variables" period={delCiclo(ctx)} figure={`${percentOf(fixed, now.expenseMinor)}%`} figureNote="del gasto es fijo" conclusion="Registra tus ingresos para calcular el ahorro del ciclo.">
       <ul className="summary-bars is-tall">
         {rows.map((row) => <li key={row.label}><span>{row.label}</span><b>{m(row.minor)}</b><i aria-hidden="true"><i style={{ width: `${(row.minor / most) * 100}%`, background: row.color }} /></i></li>)}
       </ul>
@@ -284,7 +284,7 @@ function CompositionCard({ ctx, data, m, name, color, openCategory }: View) {
   const rows = [...data.composition, ...(data.fixedMinor > 0 ? [{ id: FIXED, minor: data.fixedMinor }] : [])].sort((a, b) => b.minor - a.minor).slice(0, 6);
   if (rows.length === 0) return null;
   return (
-    <Card title="Composición del gasto" period={periodoDe(ctx.monthKey, ctx.monthKey)} figure={m(data.spentMinor)} conclusion={`Mayor componente: ${name(rows[0].id)}, ${percentOf(rows[0].minor, data.spentMinor)}% del gasto.`}>
+    <Card title="Composición del gasto" period={delCiclo(ctx)} figure={m(data.spentMinor)} conclusion={`Mayor componente: ${name(rows[0].id)}, ${percentOf(rows[0].minor, data.spentMinor)}% del gasto.`}>
       <ul className="summary-bars is-tall">
         {rows.map((row) => {
           const open = openCategory?.(row.id);
@@ -332,7 +332,7 @@ function UnusualCard({ ctx, data, m, name, color, openMovement }: View) {
     </ul>
   );
   return (
-    <Card title={found.length ? "Gastos fuera de lo habitual" : "Compras de mayor monto"} period={periodoDe(ctx.monthKey, ctx.monthKey)}
+    <Card title={found.length ? "Gastos fuera de lo habitual" : "Compras de mayor monto"} period={delCiclo(ctx)}
       conclusion={found.length ? undefined : `Suman ${m(big.reduce((sum, row) => sum + row.minor, 0))}, el ${percentOf(big.reduce((sum, row) => sum + row.minor, 0), flexible)}% de las compras del ciclo.`}>
       {found.length > 0 && rowsOf(found)}
       {found.length > 0 && <Legend items={[{ label: "Este gasto", color: found[0].color }, { label: "Monto habitual", color: "var(--color-ink-subtle)", shape: "soft" }]} />}

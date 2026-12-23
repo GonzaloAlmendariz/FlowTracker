@@ -19,7 +19,7 @@ import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } fro
 import { addDays, addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, monthKeyOf, todayISO } from "../data/dates";
 import {
   budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour,
-  fixedCommitments, goalFundingPace, isCompleteCycle, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, type KnownCashEvent,
+  fixedCommitments, goalFundingPace, hasMissingRecords, isCompleteCycle, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, type KnownCashEvent,
   monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding,
   monthlyIncomeFixedVariable, monthlyIncomeStructure, observedCompletedCycles, readableCycles, repeatedExpenses, weeklyCategorySpend, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
   weeklyCashFlowProfile
@@ -320,7 +320,7 @@ const periodoCerrados = (months: string[]) => {
 const parcial = (ctx: ReadingContext, n = 12) => readableCycles(ctx.doc, ctx.monthKey, n, ctx.today).partial;
 /** «En diciembre, hasta hoy» o, si ya cerró, «En octubre, con registros incompletos». */
 const enParcial = (ctx: ReadingContext) => `En ${cycleName(ctx.monthKey)}, ${momento(ctx) === "actual" ? "hasta hoy" : "con registros incompletos"}`;
-const delCiclo = (ctx: ReadingContext) => periodoDe(ctx.monthKey, ctx.monthKey);
+export const delCiclo = (ctx: ReadingContext) => `${periodoDe(ctx.monthKey, ctx.monthKey)}${hasMissingRecords(ctx.doc, ctx.monthKey) ? ", con registros incompletos" : ""}`;
 /** El ciclo elegido, frente a hoy: uno cerrado no se cuenta en presente. */
 const momento = (ctx: ReadingContext): "pasado" | "actual" | "futuro" => {
   const range = financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1);

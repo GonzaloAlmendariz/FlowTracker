@@ -50,6 +50,17 @@ describe("un ciclo sólo se compara o promedia si se registró entero", () => {
     expect(isCompleteCycle({ ...doc, recurringRules: [fijo({ skippedDates: ["2026-10-05"] })] }, "2026-10")).toBe(true);
   });
 
+  it("si el saldo del banco mostró que faltaba anotar mucho, ese ciclo no es referencia y el siguiente sí", () => {
+    const con = (balanceMinor: number, date = "2026-10-12") => libro([...registrado("a", "2026-10", "2026-11"), gasto("2026-10-08", 90_000), gasto("2026-11-08", 90_000)],
+      { accounts: [{ ...account("a", "PEN", 500_000), checkpoints: [{ id: "c", date, at: 1, balanceMinor }] }] });
+    const lee = (doc: ProfileDocument) => ["2026-10", "2026-11"].map((month) => isCompleteCycle(doc, month));
+    expect(lee(con(200_000))).toEqual([false, true]);
+    // Unos soles de diferencia no lo invalidan.
+    expect(lee(con(408_000))).toEqual([true, true]);
+    // Corregido al empezar noviembre, lo que faltaba es de octubre.
+    expect(lee(con(200_000, "2026-11-03"))).toEqual([false, true]);
+  });
+
   it("en la casa no cuenta lo anterior a su corte", () => {
     const doc = libro(registrado("a", "2026-10", "2026-11"));
     expect(isCompleteCycle(doc, "2026-10")).toBe(true);
@@ -99,7 +110,7 @@ describe("la proyección de gasto y la casa", () => {
 
 describe("saldos, deudas y rótulos", () => {
   it("corregir el saldo con el del banco no es una caída", () => {
-    const cuenta = { ...account("a", "PEN", 300_000), checkpoints: [{ id: "c", date: "2026-12-12", at: 1, balanceMinor: 50_000, updatedAt: 0 }] };
+    const cuenta = { ...account("a", "PEN", 300_000), checkpoints: [{ id: "c", date: "2026-12-12", at: 1, balanceMinor: 50_000 }] };
     const [mes] = monthlyCashLowPoints(emptyDoc({ accounts: [cuenta], movements: [gasto("2026-12-05", 20_000), { ...gasto("2026-12-15", 10_000), createdAt: 2 }] }), "2026-12", 1, "PEN", HOY);
     expect(mes).toMatchObject({ maximumMinor: 300_000, maxDrawdownMinor: 20_000 });
   });
