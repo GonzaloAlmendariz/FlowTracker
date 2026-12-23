@@ -55,6 +55,47 @@ describe("los próximos días de la casa cruzan el cierre", () => {
   });
 });
 
+/* La luz del 20 sin registrar salía en la previsión el 24 y desaparecía el 25. */
+describe("un pago sin registrar cruza el cierre", () => {
+  const sinLuz = (...extra: unknown[]) => { const doc = casa(); doc.movements = [...doc.movements.filter((movement) => movement.id !== "p2"), ...extra as never[]]; return doc; };
+  const luz = (doc: ProfileDocument, hoy: string) => houseUpcoming(doc, ["g", "r"], hoy).rows.filter((row) => row.label === "Luz").map((row) => [row.date, row.amountMinor, row.overdueSince]);
+  const suelto = (id: string, date: string) => { const { recurringRuleId: _, ...rest } = pago(id, "luz", 8_000, date); return { ...rest, note: "Luz" }; };
+
+  it("sigue pendiente al día siguiente y «Disponible» no sube", () => {
+    const doc = sinLuz();
+    expect(luz(doc, "2026-12-24")).toEqual([["2026-12-24", -8_000, "2026-12-20"], ["2027-01-20", -8_000, undefined]]);
+    expect(luz(doc, "2026-12-25")).toEqual([["2026-12-25", -8_000, "2026-12-20"], ["2027-01-20", -8_000, undefined]]);
+    const libre = (hoy: string) => houseAvailable(houseUpcoming(doc, ["g", "r"], hoy)).availableMinor;
+    expect(libre("2026-12-25")).toBe(libre("2026-12-24"));
+    expect(houseUpcoming(doc, ["g", "r"], "2026-12-25").rows.find((row) => row.overdueSince)).toMatchObject({ partidaKey: "luz", cycle: "2026-12" });
+  });
+  it.each([["atado al fijo", pago("tarde", "luz", 8_400, "2026-12-26")], ["anotado a mano", suelto("tarde", "2026-12-26")]])("pagado tarde (%s), salda lo vencido y el de enero sigue por salir", (_, tarde) => {
+    expect(luz(sinLuz(tarde), "2026-12-27")).toEqual([["2027-01-20", -8_000, undefined]]);
+  });
+  it("con los dos pagados no sale ninguno; con el de enero vencido, sólo ése", () => {
+    const vencidas = (doc: ProfileDocument, hoy: string) => luz(doc, hoy).filter((row) => row[2]);
+    const tarde = pago("tarde", "luz", 8_400, "2026-12-26");
+    expect(vencidas(sinLuz(tarde, pago("enero", "luz", 8_000, "2027-01-20")), "2027-01-21")).toEqual([]);
+    expect(vencidas(sinLuz(tarde), "2027-01-22")).toEqual([["2027-01-22", -8_000, "2027-01-20"]]);
+  });
+  it("el pago del ciclo nuevo no salda el anterior", () => {
+    expect(luz(sinLuz(pago("enero", "luz", 8_000, "2027-01-19")), "2027-01-21").filter((row) => row[2])).toEqual([["2027-01-21", -8_000, "2026-12-20"]]);
+  });
+  it("lo omitido, lo apagado, lo anterior al corte y lo de un ciclo sin registros no vuelven", () => {
+    const vencidas = (doc: ProfileDocument) => luz(doc, "2026-12-25").filter((row) => row[2]);
+    const omitida = sinLuz();
+    omitida.recurringRules = omitida.recurringRules.map((rule) => (rule.id === "luz" ? { ...rule, skippedDates: ["2026-12-20"] } : rule));
+    expect(vencidas(omitida)).toEqual([]);
+    const corte = sinLuz();
+    corte.preferences = { ...corte.preferences, householdFreshStartOn: "2026-12-22" };
+    expect(vencidas(corte)).toEqual([]);
+    const apagada = sinLuz();
+    apagada.householdPlan = [{ id: "l", cycle: "2026-12", ruleId: "luz", label: "Luz", plannedMinor: 8_000, included: false, updatedAt: T }] as never;
+    expect(vencidas(apagada)).toEqual([]);
+    expect(vencidas(casa({ movements: [] }))).toEqual([]);
+  });
+});
+
 describe("aportar menos de lo previsto no se anuncia como falta", () => {
   const falta = (doc: ProfileDocument, hoy: string) => houseCycle(doc, "2026-12", ["g", "r"], hoy).members.map((row) => [row.profileId, row.toDepositMinor, row.pendingMinor]);
   it("pasado el día, con un depósito hecho, no queda nada pendiente", () => {
