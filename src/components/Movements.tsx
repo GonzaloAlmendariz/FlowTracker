@@ -15,10 +15,10 @@ import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
 import { countsInCategory, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx } from "../state/display";
-import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { DomainPanel } from "./ProductPrimitives";
 import { FlowSearch } from "./FlowSearch";
 import { TransactionList } from "./TransactionList";
-import { IconAdd, IconConfirmed, IconDelete, IconFilter } from "../visual-kit/icons";
+import { IconConfirmed, IconDelete, IconFilter } from "../visual-kit/icons";
 import { NAVIGATION } from "../navigation";
 import { DetailSheet } from "./TaskPrimitives";
 import { dayMonthLabel } from "../data/format";
@@ -49,7 +49,7 @@ const parseAmount = (value: string): number | null => {
   return minor != null && minor >= 0 ? minor / 100 : null;
 };
 
-export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onAdd, onEdit, onDelete, onRepeat, canRepeat, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, filterRequest, shared = false, people }: {
+export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onEdit, onDelete, onRepeat, canRepeat, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, filterRequest, shared = false, people }: {
   tab: string;
   /** En la casa: quién es quién, para decir quién pagó cada gasto. */
   people?: ReadonlyMap<string, string>;
@@ -60,7 +60,6 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   categories: DisplayCategory[];
   /** Los grupos: se filtra por un grupo entero o por una de sus categorías. */
   categoryGroups?: DisplayCategoryGroup[];
-  onAdd: (type: "income" | "expense") => void;
   onEdit: (tx: DisplayTx) => void;
   onDelete: (id: string) => boolean;
   /** Abrir un registro nuevo, de hoy, con lo mismo. */
@@ -349,6 +348,11 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   );
   /* En el teléfono la lista empieza antes: dónde buscar sólo se pregunta al
      buscar o filtrar (y está en Filtros), y elegir varios va junto a las sumas. */
+  const showsTally = !selecting && (visible.length > 0 || filtering);
+  const tally = (
+    <MovementTally count={visible.length} of={filtering ? ofType.length : undefined}
+      spent={tab !== "ingresos" ? totals.spent : undefined} earned={tab !== "gastos" ? totals.earned : undefined} houseMinor={houseMinor} />
+  );
   const showsScope = !phone || filtering || history;
   /* Las acciones sobre los elegidos. En el teléfono la barra ocupa el sitio de
      la navegación: arriba de la lista se perdía al bajar, justo cuando ya había
@@ -400,28 +404,26 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   return (
     <div className={`domain-view movements-view ${selecting ? "is-selecting" : ""} ${desk ? "is-desk" : ""} ${aside ? "has-aside" : ""}`.replace(/\s+/g, " ").trim()} id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${NAVIGATION.find((item) => item.id === "movimientos")?.tabs?.find((t) => t.id === tab)?.label ?? "Todos"}`}>
       <DomainPanel className="movements-panel">
-        <PanelHeading title={history
+        {/* La página ya dice «Movimientos» y el mes, y añadir está en la barra
+            lateral o en el «+»: el título solo se anuncia (2026-12-23). */}
+        <h2 className="sr-only">{history
           ? (tab === "ingresos" ? "Ingresos · todo el historial" : tab === "gastos" ? (shared ? "Gastos de la casa · todo el historial" : "Gastos · todo el historial") : "Movimientos · todo el historial")
-          : tab === "ingresos" ? "Ingresos del ciclo mensual" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo mensual") : "Movimientos del ciclo mensual"}>
-          <div className="panel-actions">
-            <button className="pill-button primary" onClick={() => onAdd(addType)}><IconAdd size={15} aria-hidden="true" /> {addType === "income" ? "Añadir ingreso" : "Añadir gasto"}</button>
-          </div>
-        </PanelHeading>
+          : tab === "ingresos" ? "Ingresos del ciclo mensual" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo mensual") : "Movimientos del ciclo mensual"}</h2>
         <div className="panel-body">
           <div className="movement-search">
           <FlowSearch id="transaction-search" value={query} onChange={setQuery} label={history ? "Buscar en todo el historial" : "Buscar en los movimientos del ciclo"}
             resultText={summary} summaryId="movements-search-summary" quietSummary placeholder={phone ? "Nombre, monto o fecha" : "Buscar por nombre, categoría, monto o fecha"} />
-          {phone && filtersButton}
+          {filtersButton}
+          {!phone && selectButton}
           </div>
-          {showsScope && <div className="movement-scope">
+          {(showsScope || (!phone && showsTally)) && <div className="movement-scope">
             {scopeSwitch}
             {!phone && sources.length > 1 && (
               <div className="movement-source">
                 <Select quiet value={source || "all"} onChange={(value) => setSource(value === "all" ? "" : value)} ariaLabel="Filtrar por cuenta o tarjeta" options={sourceOptions} />
               </div>
             )}
-            {!phone && filtersButton}
-            {!phone && selectButton}
+            {!phone && showsTally && tally}
           </div>}
           {/* Los filtros viven en su propia hoja (Gonzalo, 2026-09-26: «invasivo»):
               en la lista sólo queda lo activo, como fichas que se quitan. */}
@@ -435,11 +437,10 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
               {activeFilters.length > 1 && <button type="button" className="button-secondary" onClick={clearFine}>Quitar todos</button>}
             </div>
           )}
-          {!selecting && (visible.length > 0 || filtering) && (
+          {phone && showsTally && (
             <div className="movement-summary">
-              <MovementTally count={visible.length} of={filtering ? ofType.length : undefined}
-                spent={tab !== "ingresos" ? totals.spent : undefined} earned={tab !== "gastos" ? totals.earned : undefined} houseMinor={houseMinor} />
-              {phone && selectButton}
+              {tally}
+              {selectButton}
             </div>
           )}
           {selecting && (phone ? createPortal(bulkBar, document.body) : bulkBar)}
@@ -455,9 +456,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             transactions={shown}
             highlight={words}
             categories={categories}
-            /* Sin acción en el vacío: el botón de añadir ya está en la cabecera
-               del panel, y dos botones con el mismo nombre en una pantalla son
-               uno de más. */
+            /* Sin acción en el vacío: añadir está siempre a la vista en la barra
+               lateral, o en el «+» del teléfono. */
             emptyKind={filtering ? "search" : addType === "income" ? "income" : "movements"}
             emptyLabel={filtering ? "No encontramos movimientos" : history ? "Aún no hay movimientos" : "Aún no hay movimientos en este ciclo"}
             emptyDetail={filtering ? (elsewhere > 0 ? "En este ciclo no hay ninguno, pero sí en otros." : "Prueba con otra palabra, una fecha (20 dic) o un monto (45.90).") : "Lo que registres aparece aquí, y se corrige tocándolo."}

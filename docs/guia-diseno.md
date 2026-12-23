@@ -106,6 +106,10 @@ manda la identidad y la guía se corrige.
 - Cada vista resuelve su vacío dentro de su marco: dice qué falta y qué hacer.
 - Una pantalla nueva copia la forma de la mejor pantalla de su app antes de
   mostrarse. El mínimo que funciona casi nunca basta.
+- FlowTracker, márgenes "Ordenado" (Gonzalo, 2026-12-23): 16 px dentro de cada tarjeta en el
+  teléfono y 20 desde 761 (`--margen-tarjeta`), 16 entre tarjetas, 8 dentro de un dato, 12 entre
+  datos y 24 entre temas. Una tarjeta con más de 60 px vacíos al pie pide otra distribución, no
+  relleno. Lo revisa `npm run qa:margenes`; las reglas están en `src/styles/37-margenes.css`.
 
 ## 7. Movimiento y foco
 
@@ -192,7 +196,7 @@ navegador ni botones con aspecto de enlace.
 
 **Revisiones con la app abierta** (`npm run dev`): `qa:kit`, `qa:house`,
 `qa:vidrio`, `qa:sin-franjas`, `qa:contrast`, `qa:a11y`, `qa:centrado`, `qa:filas` (las tarjetas de una
-misma fila miden lo mismo, de 820 a 2560 px),
+misma fila miden lo mismo, de 820 a 2560 px), `qa:margenes` (un solo margen y sin vacíos, de 390 a 1920 px),
 `qa:phone` y `qa:censo`, que compara capturas de 23 rutas en escritorio,
 teléfono y modo oscuro contra una base.
 

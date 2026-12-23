@@ -144,15 +144,6 @@
   /* Las dos columnas empiezan a la misma altura: la cabecera con «Gestionar» no empuja su tarjeta. */
   .personal-plan > .house-section > .house-section-head { height: 36px; display: flex; align-items: center; justify-content: space-between; margin-block: 0; padding-block: 0; }
   .personal-plan > .house-section > .house-section-head > :is(button, a) { min-height: 32px; }
-  .category-board {
-    max-width: var(--w-trabajo);
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
-    align-items: start;
-    align-content: start;
-  }
-  .category-board > .house-budget-tools { grid-column: 1 / -1; }
 }
 
 /* ---- Fase 3 · Inicio en escritorio: el mazo y tu cartera a la izquierda ---- */

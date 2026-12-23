@@ -15,7 +15,7 @@ import { HouseAccount, HouseCajaDetail } from "./HouseCycle";
 import type { HouseMember } from "./HouseholdHome";
 import { houseCycle } from "../data/houseCycle";
 import type { RouteId } from "../navigation";
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { store } from "../state/useStore";
 import { FIGURES, moneyLens } from "../data/figures";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthParts, netWorthView, overcommitViews, type AccountActivityView, type InstallmentPlanView } from "../state/views";
@@ -99,7 +99,9 @@ function EntityColorPicker({ id, entity, name, value, onChange }: { id: string; 
 }
 // ---- Cuentas -------------------------------------------------------------------
 
-export function AccountsView({ doc, profile, profiles = [], household, tab = "resumen", houseMembers, onNavigate }: { doc: ProfileDocument; profile?: Profile; profiles?: readonly Profile[]; household?: { id: string; name: string }; tab?: string;
+export function AccountsView({ doc, profile, profiles = [], household, tab = "resumen", houseMembers, onNavigate, assets }: { doc: ProfileDocument; profile?: Profile; profiles?: readonly Profile[]; household?: { id: string; name: string }; tab?: string;
+  /** Inversiones y bienes, que comparte fila con «Por cobrar». */
+  assets?: ReactNode;
   /** En la casa: sus integrantes, para decir quién movió cada peso de la cuenta común. */
   houseMembers?: HouseMember[]; onNavigate?: (route: RouteId, tab?: string) => void }) {
   const active = tab || "resumen";
@@ -295,6 +297,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       </>}
 
       {!isShared && openReceivables.length > 0 && <ReceivablesPanel doc={doc} items={openReceivables} />}
+      {!isShared && assets}
 
       <RetakeSheet doc={doc} open={retaking} onClose={() => setRetaking(false)} />
 

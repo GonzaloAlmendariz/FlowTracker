@@ -26,7 +26,7 @@ try {
 
   // Localized input + original-currency presentation + CSV traceability.
   await page.goto(`${baseUrl}/#ingresos/movimientos`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Añadir ingreso" }).click();
+  await page.getByRole("button", { name: "Añadir movimiento" }).click();
   const incomeDialog = page.getByRole("dialog");
   await incomeDialog.getByPlaceholder("Ej. mercado semanal").fill("Ingreso USD QA");
   await incomeDialog.getByRole("combobox", { name: "Cuenta de destino" }).click();
