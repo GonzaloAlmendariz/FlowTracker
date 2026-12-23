@@ -91,7 +91,7 @@ const go = async (target, hash) => {
 };
 const sinDuro = (text) => (text ?? "").replace(/ /g, " ");
 /* Lo que le toca a cada uno, dicho en los tres lugares que lo dicen:
- *   Ciclo       «Gonzalo: aporte de S/ X; acuerdo de S/ PARTE; depósito previsto de S/ Z»   (si hay abono que mostrar)
+ *   Ciclo       «Gonzalo: aporte de S/ X, acuerdo de S/ PARTE, depósito previsto de S/ Z»   (si hay abono que mostrar)
  *   Presupuesto «Gonzalo: S/ PARTE, Rocco: S/ PARTE»           (Total del ciclo)
  *   Aportes     la misma barra que Ciclo, y su desglose por filas. */
 const leerCiclo = (target) => target.evaluate(() => [...document.querySelectorAll(".house-abono .house-plate")].map((row) => ({
@@ -99,7 +99,7 @@ const leerCiclo = (target) => target.evaluate(() => [...document.querySelectorAl
   cifra: row.querySelector(".house-abono-lines")?.textContent?.trim() ?? ""
 }))).then((rows) => rows.map((row) => {
   const bar = sinDuro(row.bar);
-  const m = bar.match(/^(\S+): aporte de S\/ ([\d,.]+); acuerdo de S\/ ([\d,.]+); depósito previsto de S\/ ([\d,.]+)/);
+  const m = bar.match(/^(\S+): aporte de S\/ ([\d,]*\d\.\d{2}), acuerdo de S\/ ([\d,]*\d\.\d{2}), depósito previsto de S\/ ([\d,]*\d\.\d{2})/);
   return { quien: m?.[1], parte: m?.[3], falta: m?.[4], cifra: sinDuro(row.cifra), bar };
 }));
 const leerPresupuesto = (target) => target.evaluate(() => ({
@@ -118,9 +118,9 @@ const leerAportes = (target) => target.evaluate(() => [...document.querySelector
   const bar = sinDuro(row.bar);
   const leyenda = sinDuro(row.leyenda).replace(/\n/g, " · ");
   return {
-    quien: bar.match(/^(\S+):/)?.[1], parte: bar.match(/acuerdo de S\/ ([\d,.]+)/)?.[1],
-    depositado: leyenda.match(/Aporte a la casa[^\d]*S\/ ([\d,.]+)/)?.[1] ?? "0.00",
-    falta: bar.match(/depósito previsto de S\/ ([\d,.]+)/)?.[1] ?? "0.00", leyenda
+    quien: bar.match(/^(\S+):/)?.[1], parte: bar.match(/acuerdo de S\/ ([\d,]*\d\.\d{2})/)?.[1],
+    depositado: leyenda.match(/Aporte a la casa[^\d]*S\/ ([\d,]*\d\.\d{2})/)?.[1] ?? "0.00",
+    falta: bar.match(/depósito previsto de S\/ ([\d,]*\d\.\d{2})/)?.[1] ?? "0.00", leyenda
   };
 }));
 
