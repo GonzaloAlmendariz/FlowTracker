@@ -14,7 +14,7 @@ import type { Minor } from "./money";
 import type { CreditCard, ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
 import { paymentCapacity, type PaymentCapacity } from "./paymentCapacity";
-import { accountBalance, accountDelta, billableCharges, cardDueForClose, cardPaymentsAhead, isDebtMove, isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
+import { accountBalance, accountDelta, billableCharges, cardDueForClose, cardPaymentsAhead, isDebtMove, isLive, knownCashForecast, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
 
 export type CycleMarkKind = "income" | "house" | "card" | "fixed";
 
@@ -28,6 +28,19 @@ export interface CycleMark {
 }
 
 export interface CycleSpendSlice { kind: "house" | "card" | "fixed" | "free"; amountMinor: Minor }
+
+/** Un tramo de días para dibujar la línea del saldo. */
+export interface CycleWindow {
+  range: { startDate: string; endDate: string };
+  marks: CycleMark[];
+  history: { date: string; balanceMinor: Minor }[];
+  forecast: { date: string; balanceMinor: Minor }[];
+}
+
+/** «Próximos 30 días»: unos días atrás, para ver de dónde viene el saldo, y un
+ *  mes adelante, donde cada pago mensual cae una vez. */
+export const UPCOMING_DAYS = 30;
+const UPCOMING_LOOKBACK_DAYS = 3;
 
 export interface PersonalCycleView {
   range: FinancialMonthRange;
@@ -54,6 +67,9 @@ export interface PersonalCycleView {
   /** La proyección entera del ciclo, sueldo incluido: el saldo de un día
    *  tocado después del sueldo sale de aquí, no de `points`, que se corta. */
   forecast: { date: string; balanceMinor: Minor }[];
+  /** Los próximos días, crucen o no el cierre del ciclo: el 23, con el cierre
+   *  el 24, la línea ya no mostraba nada por venir (Gonzalo, 2026-12-23). */
+  upcoming: CycleWindow;
   /** Tus gastos frecuentes de los últimos 60 días, por nombre. */
   frequent: { label: string; amountMinor: Minor; count: number }[];
   /** El recorrido de tu plata hasta `untilDate`: lo que entra y lo que sale,
@@ -172,6 +188,62 @@ export const cardPaymentsAfter = (doc: ProfileDocument, today: string, untilDate
     .sort((a, b) => compareISO(a.date, b.date) || a.label.localeCompare(b.label, "es"));
 };
 
+/** Las marcas de la línea en un tramo: lo que viene, con fecha, y lo ocurrido. */
+const marksIn = (doc: ProfileDocument, events: readonly KnownCashEvent[], range: CycleWindow["range"], today: string, currency: string): CycleMark[] => {
+  const marks: CycleMark[] = [];
+  for (const event of events) {
+    if (!isWithinRange(event.date, range)) continue;
+    marks.push({ key: event.id, date: event.date, kind: kindOf(event), label: event.label, amountMinor: event.amountMinor, done: false });
+  }
+  for (const m of doc.movements) {
+    if (!isLive(m) || !isWithinRange(m.date, range) || compareISO(m.date, today) > 0) continue;
+    if (movementCurrency(doc, m) !== currency) continue;
+    /* Todo ingreso que ya llegó se marca, no sólo el fijo: las clases de
+       inglés fueron el 22 % del ciclo y la línea no las mostraba (estudio,
+       2026-10-03). Lo que no llegó no se dibuja: nada se proyecta. */
+    if (m.kind === "income") {
+      marks.push({ key: m.id, date: m.date, kind: "income", label: m.note ?? doc.incomeSources.find((source) => source.id === m.sourceId)?.name ?? "Ingreso", amountMinor: m.amountMinor, done: true });
+    } else if (m.kind === "expense" && m.behavior === "fixed" && m.paymentMethod === "debit" && !m.advanceFor) {
+      marks.push({ key: m.id, date: m.date, kind: "fixed", label: m.note?.trim() || doc.categories.find((c) => c.id === m.categoryId)?.name || "Gasto fijo", amountMinor: m.amountMinor, done: true });
+    } else if (m.kind === "transfer" && !isDebtMove(m) && m.to.kind === "card" && (m.to.profileId == null || m.to.profileId === doc.profileId)) {
+      marks.push({ key: m.id, date: m.date, kind: "card", label: m.note ?? "Pago de tarjeta", amountMinor: m.amountMinor, done: true });
+    }
+  }
+  marks.sort((a, b) => compareISO(a.date, b.date));
+  return marks;
+};
+
+/** El saldo real de cada día ya pasado del tramo, hasta ayer. */
+const historyIn = (doc: ProfileDocument, range: CycleWindow["range"], today: string, currency: string): CycleWindow["history"] => {
+  /* El primer punto es el cierre del día ANTERIOR al tramo, puesto en su
+     primer día: así el sueldo del 25 se ve como el escalón que sube. */
+  const history: { date: string; balanceMinor: Minor }[] = [
+    { date: range.startDate, balanceMinor: liquidBalancesByCurrency(doc, addDays(range.startDate, -1))[currency] ?? 0 }
+  ];
+  /* Antes de que la primera cuenta declare su saldo no se sabe cuánto había: la
+     línea empieza ese día, en vez de dibujar un cero y un salto el día uno. */
+  const known = doc.accounts.filter((account) => account.deletedAt == null && account.currency === currency)
+    .map((account) => account.openingAsOf).sort(compareISO)[0] ?? range.startDate;
+  for (let date = compareISO(known, range.startDate) > 0 ? known : range.startDate; compareISO(date, today) < 0; date = addDays(date, 1)) {
+    history.push({ date, balanceMinor: liquidBalancesByCurrency(doc, date)[currency] ?? 0 });
+  }
+  return history;
+};
+
+/** La misma proyección de `paydayOutlook`, con sus mismas salidas, sin parar en
+ *  el cierre del ciclo ni en la víspera del segundo sueldo. */
+const upcomingWindow = (doc: ProfileDocument, outlook: PaydayOutlook): CycleWindow => {
+  const { today, currency } = outlook;
+  const range = { startDate: addDays(today, -UPCOMING_LOOKBACK_DAYS), endDate: addDays(today, UPCOMING_DAYS) };
+  const forecast = knownCashForecast(doc, today, UPCOMING_DAYS, currency, outlook.extraEvents);
+  return {
+    range,
+    marks: marksIn(doc, forecast.events, range, today, currency),
+    history: historyIn(doc, range, today, currency),
+    forecast: forecast.points.map((point) => ({ date: point.date, balanceMinor: point.balanceMinor }))
+  };
+};
+
 export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook): PersonalCycleView => {
   const { today, currency } = outlook;
   const startDay = doc.preferences.startDayOfMonth ?? 1;
@@ -204,26 +276,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   ].filter((slice) => slice.amountMinor > 0);
 
   // Las marcas de la línea: lo que viene (con fecha conocida) y lo que ya pasó.
-  const marks: CycleMark[] = [];
-  for (const event of [...(outlook.beforePayday?.events ?? []), ...(outlook.salaryCycle?.events ?? [])]) {
-    if (!isWithinRange(event.date, range)) continue;
-    marks.push({ key: event.id, date: event.date, kind: kindOf(event), label: event.label, amountMinor: event.amountMinor, done: false });
-  }
-  for (const m of doc.movements) {
-    if (!isLive(m) || !isWithinRange(m.date, range) || compareISO(m.date, today) > 0) continue;
-    if (movementCurrency(doc, m) !== currency) continue;
-    /* Todo ingreso que ya llegó se marca, no sólo el fijo: las clases de
-       inglés fueron el 22 % del ciclo y la línea no las mostraba (estudio,
-       2026-10-03). Lo que no llegó no se dibuja: nada se proyecta. */
-    if (m.kind === "income") {
-      marks.push({ key: m.id, date: m.date, kind: "income", label: m.note ?? doc.incomeSources.find((source) => source.id === m.sourceId)?.name ?? "Ingreso", amountMinor: m.amountMinor, done: true });
-    } else if (m.kind === "expense" && m.behavior === "fixed" && m.paymentMethod === "debit" && !m.advanceFor) {
-      marks.push({ key: m.id, date: m.date, kind: "fixed", label: m.note?.trim() || doc.categories.find((c) => c.id === m.categoryId)?.name || "Gasto fijo", amountMinor: m.amountMinor, done: true });
-    } else if (m.kind === "transfer" && !isDebtMove(m) && m.to.kind === "card" && (m.to.profileId == null || m.to.profileId === doc.profileId)) {
-      marks.push({ key: m.id, date: m.date, kind: "card", label: m.note ?? "Pago de tarjeta", amountMinor: m.amountMinor, done: true });
-    }
-  }
-  marks.sort((a, b) => compareISO(a.date, b.date));
+  const marks = marksIn(doc, [...(outlook.beforePayday?.events ?? []), ...(outlook.salaryCycle?.events ?? [])], range, today, currency);
 
   // Gastos frecuentes: por nombre, los que más se repiten en 60 días (`repeatedExpenses`).
   const frequent = repeatedExpenses(doc, addDays(today, -60), today)
@@ -231,18 +284,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
     .map((entry) => ({ label: entry.label, amountMinor: entry.medianMinor, count: entry.count }));
 
   const points = outlook.points.filter((point) => compareISO(point.date, untilDate) <= 0);
-  /* El primer punto es el cierre del día ANTERIOR al ciclo, puesto en su
-     primer día: así el sueldo del 25 se ve como el escalón que sube. */
-  const history: { date: string; balanceMinor: Minor }[] = [
-    { date: range.startDate, balanceMinor: liquidBalancesByCurrency(doc, addDays(range.startDate, -1))[currency] ?? 0 }
-  ];
-  /* Antes de que la primera cuenta declare su saldo no se sabe cuánto había: la
-     línea empieza ese día, en vez de dibujar un cero y un salto el día uno. */
-  const known = doc.accounts.filter((account) => account.deletedAt == null && account.currency === currency)
-    .map((account) => account.openingAsOf).sort(compareISO)[0] ?? range.startDate;
-  for (let date = compareISO(known, range.startDate) > 0 ? known : range.startDate; compareISO(date, today) < 0; date = addDays(date, 1)) {
-    history.push({ date, balanceMinor: liquidBalancesByCurrency(doc, date)[currency] ?? 0 });
-  }
+  const history = historyIn(doc, range, today, currency);
   /* El recorrido: hoy, y cada fecha hasta el día antes del sueldo. Un pago de
      tarjeta trae sus cuotas a la vista, porque una de ellas (la cama) no es
      tuya del todo: la mitad la pone Rocco y te la devuelve la casa. */
@@ -273,6 +315,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   return {
     range, today, days, availableMinor, availablePerDayMinor: stage && stage.days > 0 ? Math.floor(availableMinor / stage.days) : availableMinor, daysLeft, untilDate,
     openingMinor: outlook.openingMinor, shortfallMinor: stage ? Math.max(0, -lowestMinor) : 0, capacity, reservedMinor, laterCards, laterCardsMinor, uncoveredCardsMinor, marginMinor, slices, marks, points, history, frequent, path, pendingFixed, currency,
+    upcoming: upcomingWindow(doc, outlook),
     forecast: outlook.points.filter((point) => compareISO(point.date, range.endDate) <= 0)
   };
 };
@@ -300,7 +343,7 @@ export interface CycleDayDetail {
   rows: CycleDayRow[];
 }
 
-export const cycleDayDetail = (doc: ProfileDocument, view: PersonalCycleView, date: string): CycleDayDetail => {
+export const cycleDayDetail = (doc: ProfileDocument, view: CycleWindow & Pick<PersonalCycleView, "today" | "currency" | "openingMinor">, date: string): CycleDayDetail => {
   const { today, currency } = view;
   const future = compareISO(date, today) > 0;
   const past = view.history.slice(1).find((point) => point.date === date);
