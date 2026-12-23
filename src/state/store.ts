@@ -8,7 +8,7 @@
 import { seededBefore20261222, withSuggestedCategories } from "../data/categorySeeds";
 import { refreshHouseholdLabels } from "../data/householdLabels";
 import { deviceOwnerId, houseOf } from "../data/ownership";
-import { ciclosDelAbono, cicloSugeridoDelAbono, houseCycle, householdBackEvents, memberCuotasMinor } from "../data/houseCycle";
+import { ciclosDelAbono, cicloSugeridoDelAbono, houseCycle, householdBackEvents, houseReturnables, memberCuotasMinor, type HouseReturnable } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
   demoDocument,
@@ -52,7 +52,7 @@ import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migra
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { devolucionesConSuGasto } from "./storeRules";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, isValidISODate, monthKeyOf, peruDateOf, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import type { Minor } from "../data/money";
@@ -151,6 +151,14 @@ function sinEstrenar(profile: Profile, document: ProfileDocument): boolean {
   const igualA = (d: ProfileDocument) => sinMeta(document) === sinMeta(d);
   return JSON.stringify(profile) === JSON.stringify(sembrado.profile)
     && (igualA(sembrado.document) || igualA({ ...sembrado.document, ...seededBefore20261222(profile.createdAt) }));
+}
+
+/** La cuenta común vista desde el libro de una persona, para pasar dinero entre los dos. */
+export interface HouseTransfer {
+  houseId: string;
+  houseName: string;
+  account: { id: string; name: string; currency: string };
+  returns: (HouseReturnable & { accountId?: string })[];
 }
 
 export class FlowStore {
@@ -419,6 +427,29 @@ export class FlowStore {
        bolsillo (Gonzalo, 2026-12-12). */
     const back = householdBackEvents(sharedDoc, active.id, members, fromDate, horizonDays, currency, { id: shared.id, name: shared.name.trim() || "La casa" });
     return [...back, ...abonos];
+  }
+
+  /** La cuenta común de la casa de una persona y lo que le puede devolver hoy,
+   *  con la cuenta desde la que paga la tarjeta que usó. */
+  houseTransfer(memberId: string): HouseTransfer | undefined {
+    const active = this.snapshot.document;
+    const shared = houseOf(this.snapshot.registry, memberId);
+    if (!shared) return undefined;
+    const house = active.profileId === shared.id ? active : this.repo.loadProfile(shared.id);
+    const book = active.profileId === memberId ? active : this.repo.loadProfile(memberId);
+    if (!house || !book) return undefined;
+    const members = [...new Set(shared.linkedProfileIds ?? [])];
+    const account = house.accounts.find((entry) => entry.id === householdCommonAccountId(house, members));
+    if (!account) return undefined;
+    const returns = houseReturnables(house, memberId, members, undefined, account.currency).map((item) => {
+      const paid = book.movements.find((m) => m.deletedAt == null && m.linkId === item.linkId);
+      const cardId = paid?.kind === "expense" ? paid.cardId
+        : book.creditCards.find((card) => card.deletedAt == null && card.openingInstallments?.some((plan) => plan.forHousehold?.linkId === item.linkId))?.id;
+      const accountId = cardId ? suggestedPaymentAccount(book, cardId, account.currency) : paid?.kind === "transfer" ? paid.from.id : undefined;
+      return { ...item, ...(accountId ? { accountId } : {}) };
+    });
+    const name = shared.name.trim() || "la casa";
+    return { houseId: shared.id, houseName: name, account: { id: account.id, name: `${account.name} de ${name}`, currency: account.currency }, returns };
   }
 
   /** Tu parte de la casa en los próximos ciclos de la casa, con lo que sea
@@ -1533,6 +1564,8 @@ export class FlowStore {
     /** Cómo se llama la tarjeta en el libro de la casa. Si no se pasa y el libro
      *  del miembro está en este equipo, se toma de ahí. */
     targetLabel?: string;
+    /** El `linkId` del gasto que se devuelve. */
+    returnOf?: string;
   }): boolean {
     const active = this.snapshot.document;
     if (input.sharedProfileId === input.memberProfileId) return this.reject("Una devolución va de la casa a una persona.");
@@ -1572,6 +1605,7 @@ export class FlowStore {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
       from: { kind: "account", id: fromAccountId },
       to: { kind: "account", id: input.memberProfileId, profileId: input.memberProfileId },
+      ...(input.returnOf ? { returnOf: input.returnOf } : {}),
       ...(targetLabel ? { paidWith: { ownerProfileId: input.memberProfileId, label: targetLabel, kind: "card" as const } } : {})
     };
     const sharedCheck = validateMovement(sharedLeg, sharedBase);
@@ -1582,7 +1616,8 @@ export class FlowStore {
       privateLeg = {
         kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
         from: { kind: "account", id: fromAccountId, profileId: input.sharedProfileId },
-        to: input.target
+        to: input.target,
+        ...(input.returnOf ? { returnOf: input.returnOf } : {})
       };
       const privateCheck = validateMovement(privateLeg, privateBase);
       if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);

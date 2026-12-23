@@ -14,6 +14,7 @@ import { TimeField } from "./TimeField";
 import { SALIDA_MS, sinMovimiento } from "../lib/salida";
 import { AfterExpense } from "./SpendLimits";
 import type { afterExpense, PlannedExpense } from "../data/afterExpense";
+import type { HouseTransfer } from "../state/store";
 import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { categoriasALaVista, conMoneda, medioAlGuardar, paymentChoices, sugerirNombres, type GastoRepetido, type NombreUsado, type PaymentChoice } from "../state/paymentChoices";
 import { Glifo } from "./Glifo";
@@ -93,6 +94,8 @@ interface TransactionDialogProps {
   onRepeat?: () => void;
   /** Pasar dinero entre dos cuentas propias. Sin esto no se ofrece «Transferencia». */
   onSubmitTransfer?: (form: TransferForm) => string | null;
+  /** La cuenta común de tu casa: origen o destino de una transferencia. */
+  houseTransfer?: HouseTransfer;
   /** Returns a user-facing error when the movement was not durably saved. */
   onSubmit: (form: MovementForm) => string | null;
   /** En el libro de la CASA lo que entra no es un ingreso: es el aporte de
@@ -108,7 +111,10 @@ interface TransactionDialogProps {
   onSubmitContribution?: (input: { fromProfileId: string; amountMinor: number; date: string; note?: string; fromAccountId?: string }) => string | null;
 }
 
-export interface TransferForm { amountMinor: number; amountToMinor?: number; fromId: string; toId: string; date: string; time?: string; note?: string }
+/** Opción de la lista de gastos por devolver que no apunta a ninguno. */
+const SIN_GASTO = "sin-gasto";
+
+export interface TransferForm { amountMinor: number; amountToMinor?: number; fromId: string; toId: string; date: string; time?: string; note?: string; /** El gasto de la casa que se devuelve. */ returnOf?: string }
 
 type FieldErrorKey = "transferTo" | "amountTo" | "description" | "amount" | "date" | "category" | "funding" | "installments" | "householdInstallments" | "owedBy";
 type FormErrors = Partial<Record<FieldErrorKey, string>>;
@@ -167,7 +173,7 @@ export function TransactionDialog(props: TransactionDialogProps) {
   return <TransactionDialogBody {...props} />;
 }
 
-function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, cycleKey, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
+function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, cycleKey, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { setConfirmingDelete(false); setConfirmandoDescartar(false); }, [open, initialMovement]);
@@ -202,6 +208,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
   const [amountTo, setAmountTo] = useState("");
+  const [returnOf, setReturnOf] = useState("");
   const [behavior, setBehavior] = useState<"fixed" | "flexible">("flexible");
   const [paymentMethod, setPaymentMethod] = useState<"debit" | "credit">("debit");
   /* Fase 5 · registro rápido: un movimiento NUEVO abre con el monto primero,
@@ -268,9 +275,15 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   const selectedCard = cards.find((card) => card.id === cardId && card.currency === cardCurrency) ?? cards[0];
   const selectedCardId = selectedCard?.id ?? "";
   const selectedCardCurrency = selectedCard?.currency ?? "PEN";
-  const fromAccount = accounts.find((account) => account.id === fromId);
-  const toAccount = accounts.find((account) => account.id === toId);
-  const crossCurrency = Boolean(fromAccount && toAccount && fromAccount.currency !== toAccount.currency);
+  const houseAccount = editsTransfer || initialMovement ? undefined : houseTransfer?.account;
+  const cuentasParaMover: Pick<LedgerOption, "id" | "currency">[] = houseAccount ? [...accounts, houseAccount] : accounts;
+  const fromAccount = cuentasParaMover.find((account) => account.id === fromId);
+  const toAccount = cuentasParaMover.find((account) => account.id === toId);
+  const desdeLaCasa = Boolean(houseAccount && fromId === houseAccount.id);
+  const conLaCasa = Boolean(houseAccount && (desdeLaCasa || toId === houseAccount.id));
+  const porDevolver = desdeLaCasa ? houseTransfer!.returns : [];
+  const devuelto = porDevolver.find((item) => item.linkId === returnOf);
+  const crossCurrency = Boolean(!conLaCasa && fromAccount && toAccount && fromAccount.currency !== toAccount.currency);
   const selectedCurrency = transferOn ? fromAccount?.currency ?? "PEN" : type === "expense" && paymentMethod === "credit"
     ? selectedCardCurrency
     : accounts.find((account) => account.id === selectedAccountId)?.currency ?? "PEN";
@@ -333,7 +346,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
      con sus valores iniciales, y ahí se guarda la huella. */
   const huella = JSON.stringify([type, description.trim(), parseMoneyToMinor(amount, selectedCurrency) ?? amount.trim(), categoryId, behavior, paymentMethod,
     paymentMethod === "credit" ? [cardId, cardCurrency, installmentCount, installmentInterest.trim()] : accountId, instrumentId, incomeKindChosen ? incomeKind : "", date, time,
-    tags.trim(), reimbursable, owedBy.trim(), categorySplits.map((row) => [row.categoryId, row.amount.trim()]), transferOn ? [fromId, toId, amountTo.trim()] : ""]);
+    tags.trim(), reimbursable, owedBy.trim(), categorySplits.map((row) => [row.categoryId, row.amount.trim()]), transferOn ? [fromId, toId, amountTo.trim(), returnOf] : ""]);
   const [apertura, setApertura] = useState(0);
   const huellaInicial = useRef("");
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -358,6 +371,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     setTransferOn(Boolean(traslado));
     setFromId(traslado?.fromId ?? "");
     setToId(traslado?.toId ?? "");
+    setReturnOf("");
     setAmountTo(traslado?.amountToMinor != null ? montoEditable(traslado.amountToMinor / 100) : "");
     setBehavior(initialMovement?.behavior ?? "flexible");
     setPaymentMethod(initialMovement?.paymentMethod ?? "debit");
@@ -839,13 +853,15 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       if (!fromAccount) faltas.funding = "Elige la cuenta de origen.";
       if (!toAccount) faltas.transferTo = "Elige la cuenta de destino.";
       else if (toId === fromId) faltas.transferTo = "Elige una cuenta distinta a la de origen.";
+      else if (conLaCasa && fromAccount && toAccount.currency !== fromAccount.currency) faltas.transferTo = "La cuenta de la casa y la tuya deben tener la misma moneda.";
+      if (!montoMalo && devuelto && minor! > devuelto.amountMinor) faltas.amount = `Supera el monto por devolver, ${formatMoney(devuelto.amountMinor, selectedCurrency)}.`;
       if (crossCurrency) { const recibidoMalo = errorDeMonto(amountTo, toAccount!.currency); if (recibidoMalo) faltas.amountTo = recibidoMalo; }
       if (!date) faltas.date = "Elige una fecha.";
       setErrors(faltas);
       if (Object.keys(faltas).length) { focusFirstInvalid(formRef.current); return; }
-      const failure = onSubmitTransfer!({ amountMinor: minor!, amountToMinor: received ?? undefined, fromId, toId, date, time: time || undefined, note: description.trim() || undefined });
+      const failure = onSubmitTransfer!({ amountMinor: minor!, amountToMinor: received ?? undefined, fromId, toId, date, time: time || undefined, note: description.trim() || undefined, returnOf: devuelto?.linkId });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
-      setDescription(""); setAmount(""); setAmountTo(""); setErrors({}); setSubmissionError(null);
+      setDescription(""); setAmount(""); setAmountTo(""); setReturnOf(""); setErrors({}); setSubmissionError(null);
       return;
     }
     if (asContribution) {
@@ -975,8 +991,28 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             </div>
           
   );
+  /* Elegir el gasto pone su monto y la cuenta desde la que se paga la tarjeta
+     con que se hizo: devolverlo es elegir la cuenta de la casa y guardar. */
+  const elegirDevolucion = (linkId: string) => {
+    const item = houseTransfer?.returns.find((entry) => entry.linkId === linkId);
+    const propuesto = devuelto ? montoEditable(devuelto.amountMinor / 100) : "";
+    setReturnOf(item?.linkId ?? "");
+    if (!amount.trim() || amount === propuesto) setAmount(item ? montoEditable(item.amountMinor / 100) : "");
+    if (item?.accountId && (!toId || toId === houseAccount?.id)) setToId(item.accountId);
+    clearError("amount"); clearError("transferTo");
+  };
   const elegirCuenta = (cual: "from" | "to", id: string) => {
     if (cual === "from") setFromId(id); else setToId(id);
+    if (houseAccount) {
+      const otra = cual === "from" ? toId : fromId;
+      if (otra === id) { if (cual === "from") setToId(""); else setFromId(""); }
+      else if (cual === "from" && !toId && id !== houseAccount.id && accounts.filter((account) => !account.archived).length === 2) setToId(accounts.find((account) => !account.archived && account.id !== id)!.id);
+      const sale = cual === "from" ? id : otra === id ? "" : fromId;
+      if (sale !== houseAccount.id) { if (returnOf) elegirDevolucion(""); }
+      else if (fromId !== houseAccount.id && houseTransfer!.returns[0]) elegirDevolucion(houseTransfer!.returns[0].linkId);
+      clearError("funding"); clearError("transferTo");
+      return;
+    }
     /* Con dos cuentas, elegir una ya dice la otra; y la misma en los dos lados se cruza. */
     const [otra, setOtra] = cual === "from" ? [toId, setToId] as const : [fromId, setFromId] as const;
     const vivas = accounts.filter((account) => !account.archived);
@@ -984,7 +1020,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     else if (otra === id) setOtra("");
     clearError("funding"); clearError("transferTo");
   };
-  const opcionesDeCuenta = accounts.map((account) => ({ value: account.id, label: conMoneda(account.name, account.currency), emoji: account.emoji }));
+  const opcionesDeCuenta = [
+    ...accounts.map((account) => ({ value: account.id, label: conMoneda(account.name, account.currency), emoji: account.emoji })),
+    ...(houseAccount ? [{ value: houseAccount.id, label: conMoneda(houseAccount.name, houseAccount.currency), emoji: "🏠" }] : [])
+  ];
   const transferencia = (
     <>
       <div className={`field ${errors.funding ? "is-error" : ""}`.trim()}>
@@ -992,6 +1031,13 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
         <Select value={fromId} onChange={(id) => elegirCuenta("from", id)} ariaLabel="Cuenta de origen" placeholder="Elegir" options={opcionesDeCuenta} invalid={Boolean(errors.funding)} describedBy={errors.funding ? `${titleId}-from-error` : undefined} />
         <FieldError id={`${titleId}-from-error`}>{errors.funding}</FieldError>
       </div>
+      {porDevolver.length > 0 && (
+        <div className="field">
+          <span>Gasto por devolver</span>
+          <Select value={returnOf || SIN_GASTO} onChange={(id) => elegirDevolucion(id === SIN_GASTO ? "" : id)} ariaLabel="Gasto por devolver"
+            options={[...porDevolver.map((item) => ({ value: item.linkId, label: `${item.label}, ${formatMoney(item.amountMinor, houseAccount!.currency)}` })), { value: SIN_GASTO, label: "Otro concepto" }]} />
+        </div>
+      )}
       <div className={`field ${errors.transferTo ? "is-error" : ""}`.trim()}>
         <span>Cuenta de destino</span>
         <Select value={toId} onChange={(id) => elegirCuenta("to", id)} ariaLabel="Cuenta de destino" placeholder="Elegir" options={opcionesDeCuenta} invalid={Boolean(errors.transferTo)} describedBy={errors.transferTo ? `${titleId}-to-error` : undefined} />
@@ -1028,7 +1074,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       interestMinor: parseMoneyToMinor(installmentInterest, selectedCurrency) ?? 0
     })
     : null;
-  const conTransferencia = Boolean(onSubmitTransfer) && accounts.filter((account) => !account.archived).length >= 2 && !initialMovement && !houseMembers;
+  const conTransferencia = Boolean(onSubmitTransfer) && accounts.filter((account) => !account.archived).length >= (houseAccount ? 1 : 2) && !initialMovement && !houseMembers;
   const nombreDelTipo = transferOn ? "transferencia" : type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto";
   const showsAfter = Boolean(after && (after.limit || after.capacity || after.available));
 

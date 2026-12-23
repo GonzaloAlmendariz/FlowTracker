@@ -1154,28 +1154,48 @@ function AportePersona({ doc, view, row, members, onRegister }: { doc: ProfileDo
 
 /* Lo que la casa te devolvió, anotado aquí mismo. El botón cambiaba de perfil y
    dejaba a la persona en Cuentas, sin formulario: cruzar de un libro al otro es
-   trabajo de la app, no suyo (Gonzalo, 2026-12-12). Escribe las dos piernas. */
-function ReturnForm({ houseId, profileId, currency, amountMinor, onDone }: { houseId: string; profileId: string; currency: string; amountMinor: number; onDone: (message: string) => void }) {
+   trabajo de la app, no suyo (Gonzalo, 2026-12-12). Escribe las dos piernas.
+   Va a una CUENTA, nunca a una tarjeta: «la casa nunca paga tarjetas; cada quien
+   paga la suya» (Gonzalo, 2026-09-26). */
+export function ReturnForm({ houseId, profileId, currency, amountMinor, onDone }: { houseId: string; profileId: string; currency: string; amountMinor: number; onDone: (message: string) => void }) {
   const formId = useId();
   const book = store.documentOf(profileId);
   const accounts = book ? accountOptions(book).filter((option) => option.currency === currency) : [];
-  const [amount, setAmount] = useState(amountMinor > 0 ? (amountMinor / 100).toFixed(2) : "");
+  /* «Por devolver» abre con el monto de las cuotas; el botón general, con la última compra. */
+  const [returns] = useState(() => store.houseTransfer(profileId)?.returns ?? []);
+  const [returnOf, setReturnOf] = useState(() => (amountMinor > 0 ? returns.find((item) => item.kind === "cuota" && item.amountMinor === amountMinor) : returns[0])?.linkId ?? "");
+  const chosen = returns.find((item) => item.linkId === returnOf);
+  const [amount, setAmount] = useState(amountMinor > 0 ? (amountMinor / 100).toFixed(2) : chosen ? (chosen.amountMinor / 100).toFixed(2) : "");
   const [date, setDate] = useState(todayISO());
-  const [to, setTo] = useState(accounts[0]?.id ?? "");
+  const [to, setTo] = useState(accounts.find((option) => option.id === chosen?.accountId)?.id ?? accounts[0]?.id ?? "");
   const [error, setError] = useState<string>();
+  const choose = (linkId: string) => {
+    const item = returns.find((entry) => entry.linkId === linkId);
+    setReturnOf(item?.linkId ?? ""); setError(undefined);
+    setAmount(item ? (item.amountMinor / 100).toFixed(2) : "");
+    if (accounts.some((option) => option.id === item?.accountId)) setTo(item!.accountId!);
+  };
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, currency);
     if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
+    if (chosen && minor > chosen.amountMinor) { setError(`Supera el monto por devolver, ${money(chosen.amountMinor, currency)}.`); focusFirstInvalid(event.currentTarget); return; }
     if (!to) { setError("Tu perfil personal no tiene una cuenta en esta moneda."); return; }
     const name = store.getSnapshot().registry.profiles.find((profile) => profile.id === houseId)?.name ?? "la casa";
-    if (!store.addHouseholdSettlement({ sharedProfileId: houseId, memberProfileId: profileId, amountMinor: minor, date, note: `Devolución de ${name}`, target: { kind: "account", id: to } })) {
+    if (!store.addHouseholdSettlement({ sharedProfileId: houseId, memberProfileId: profileId, amountMinor: minor, date, note: `Devolución de ${chosen?.label ?? name}`, target: { kind: "account", id: to }, returnOf: chosen?.linkId })) {
       setError(store.getSnapshot().notice?.message ?? "No se pudo registrar la devolución."); return;
     }
     onDone(`Devolución de ${money(minor, currency)} registrada en ${accounts.find((option) => option.id === to)?.name ?? "tu cuenta"}.`);
   };
   return (
     <form className="panel-form house-detail" onSubmit={submit}>
+      {returns.length > 0 && (
+        <div className="field">
+          <span>Gasto por devolver</span>
+          <Select value={returnOf || "sin-gasto"} onChange={(value) => choose(value === "sin-gasto" ? "" : value)} ariaLabel="Gasto por devolver"
+            options={[...returns.map((item) => ({ value: item.linkId, label: `${item.label}, ${money(item.amountMinor, currency)}` })), { value: "sin-gasto", label: "Otro concepto" }]} />
+        </div>
+      )}
       <label className={`field ${error ? "is-error" : ""}`}>
         <span>Monto</span>
         <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={amount} placeholder="0.00" onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} /></span>
