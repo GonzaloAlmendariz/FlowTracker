@@ -10,6 +10,7 @@ export {
   BookOpen as IconEducationCategory,
   BusFront as IconTransportCategory,
   CalendarDays as IconPeriod,
+  Clock as IconPending,
   CalendarClock as IconRecurring,
   CreditCard as IconCard,
   Ellipsis as IconMore,
