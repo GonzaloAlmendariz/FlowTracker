@@ -513,3 +513,11 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
   .house-plate .house-abono-lines > span > span { flex-direction: column; }
   .house-plate .house-abono-lines b { grid-column: 2; }
 }
+
+/* Movimientos de la casa: cuánto se gastó en el ciclo, antes que la lista (Gonzalo, 2026-12-23). */
+:root:root:not(#x) .movement-tally > .is-house-total > b { font-size: var(--text-metric); line-height: 1.15; }
+:root:root:not(#x) .movement-tally > .is-house-total > span { color: var(--color-ink-primary); font-weight: 600; }
+@media (max-width: 760px) {
+  :root:root:not(#x) .movement-summary > .movement-tally:has(> .is-house-total) { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  :root:root:not(#x) .movement-summary > .movement-tally > .is-house-total + div { display: flex; align-items: baseline; gap: var(--space-2); padding-left: 0; border-left: 0; }
+}

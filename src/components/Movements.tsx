@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { amountsLabel, highlightWords, movementMatcher, movementTotals } from "../state/movementSearch";
 import { compareISO } from "../data/dates";
+import type { HouseSpendTotal } from "../data/houseInsight";
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
@@ -49,7 +50,7 @@ const parseAmount = (value: string): number | null => {
   return minor != null && minor >= 0 ? minor / 100 : null;
 };
 
-export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onEdit, onDelete, onRepeat, canRepeat, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, filterRequest, shared = false, people }: {
+export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onEdit, onDelete, onRepeat, canRepeat, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, filterRequest, shared = false, houseTotal, people }: {
   tab: string;
   /** En la casa: quién es quién, para decir quién pagó cada gasto. */
   people?: ReadonlyMap<string, string>;
@@ -77,6 +78,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   /** Abrir ya filtrado: `id` cambia con cada pedido. */
   filterRequest?: MovementsFilter & { id: number };
   shared?: boolean;
+  /** El gasto del ciclo de la casa: vale con la lista completa, no al filtrar. */
+  houseTotal?: HouseSpendTotal;
 }) {
   const filterId = useId();
   const [query, setQuery] = useState("");
@@ -322,9 +325,10 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
      taxis?» se responde justo ahí. Cada moneda dice la suya; antes un gasto en
      dólares estaba en la lista y no en la suma. */
   const totals = movementTotals(visible, inFilter);
+  const wholeHouse = !history && !filtering && tab !== "ingresos" && houseTotal && houseTotal.totalMinor > 0 ? houseTotal : undefined;
   const summary = [
     filtering ? `${visible.length} de ${ofType.length}` : `${visible.length} ${visible.length === 1 ? "movimiento" : "movimientos"}`,
-    tab !== "ingresos" && totals.spent.length ? `gastos ${amountsLabel(totals.spent)}` : "",
+    wholeHouse ? `gasto total de la casa ${amountsLabel([{ currency: wholeHouse.currency, minor: wholeHouse.totalMinor }, ...totals.spent.filter((amount) => amount.currency !== wholeHouse.currency)])}` : tab !== "ingresos" && totals.spent.length ? `gastos ${amountsLabel(totals.spent)}` : "",
     tab !== "gastos" && totals.earned.length ? `ingresos ${amountsLabel(totals.earned)}` : ""
   ].filter(Boolean).join(" · ");
   const houseMinor = shared || tab === "ingresos" || categoryFilter ? 0 : movementTotals(visible.filter((tx) => tx.currency === "PEN" && (tx.type === "household" || tx.householdLabel))).spent[0]?.minor ?? 0;
@@ -351,7 +355,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const showsTally = !selecting && (visible.length > 0 || filtering);
   const tally = (
     <MovementTally count={visible.length} of={filtering ? ofType.length : undefined}
-      spent={tab !== "ingresos" ? totals.spent : undefined} earned={tab !== "gastos" ? totals.earned : undefined} houseMinor={houseMinor} />
+      spent={tab !== "ingresos" ? totals.spent : undefined} earned={tab !== "gastos" ? totals.earned : undefined} houseMinor={houseMinor} houseTotal={wholeHouse} />
   );
   const showsScope = !phone || filtering || history;
   /* Las acciones sobre los elegidos. En el teléfono la barra ocupa el sitio de
@@ -478,7 +482,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
         </div>
       </DomainPanel>
       {/* Sin nada en la lista no hay qué elegir: la lista ocupa todo el ancho. */}
-      {aside && <MovementAside tx={active} visible={visible} counts={inFilter} kind={tab === "ingresos" ? "income" : "expense"} shared={shared} onPickCategory={(id) => setCategoryFilter((current) => (current === id ? "" : id))} pickedCategory={categoryFilter} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onRepeat={active && canRepeat?.(active) ? onRepeat : undefined} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
+      {aside && <MovementAside tx={active} visible={visible} counts={inFilter} kind={tab === "ingresos" ? "income" : "expense"} shared={shared} houseTotal={wholeHouse} onPickCategory={(id) => setCategoryFilter((current) => (current === id ? "" : id))} pickedCategory={categoryFilter} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onRepeat={active && canRepeat?.(active) ? onRepeat : undefined} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
       <DetailSheet open={mergeOpen && mergePicked.length >= 2} title="Juntar en uno" onClose={() => setMergeOpen(false)}>
         {mergePicked.length >= 2 && (
           <form className="panel-form" onSubmit={(event) => { event.preventDefault(); if (onBulkMerge?.(mergePicked.map((tx) => tx.id), mergeNote)) stopSelecting(); }}>

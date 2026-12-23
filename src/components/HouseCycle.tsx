@@ -1499,7 +1499,7 @@ function MonthCard({ doc, view, partidas, cycleName, lists }: { doc: ProfileDocu
   return (
     <section className="house-card house-mes" aria-label={`Gasto de la casa: ${m(spent)}${need > 0 ? ` de ${m(need)}` : ""} en ${cycleName}`}>
       <header className="house-section-head">
-        <h2>Gasto de {cycleName}</h2>
+        <h2>Gasto total de {cycleName}</h2>
         {inside && <span className="house-chip">Día {view.day} de {view.days}</span>}
       </header>
       <p className="house-mes-figure"><strong>{m(spent)}</strong>{byKind.length > 0 && <span>de {m(need)}{spent > need ? `, ${m(spent - need)} de exceso` : ""}</span>}</p>

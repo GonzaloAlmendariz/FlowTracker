@@ -25,6 +25,24 @@ export const houseAvailable = (upcoming: HouseUpcoming): HouseAvailable => {
   return { balanceMinor: upcoming.openingMinor, paymentsMinor, returnsMinor, availableMinor: upcoming.openingMinor - paymentsMinor - returnsMinor, nextDepositOn };
 };
 
+export interface HouseSpendTotal {
+  /** El mismo «Gasto total» de Ciclo: lo registrado más las cuotas del ciclo. */
+  totalMinor: Minor;
+  cuotasMinor: Minor;
+  currency: string;
+  /** Las compras en cuotas: en la lista pesan enteras y en el total, su cuota. */
+  spreadIds: ReadonlySet<string>;
+}
+
+/** Cuánto gastó la casa en el ciclo. Movimientos sumaba su lista y daba otra
+ *  cifra que Ciclo: sin las cuotas, y con la compra entera el mes de la compra. */
+export const houseSpendTotal = (doc: ProfileDocument, view: Pick<HouseCycle, "partidas" | "spentMinor" | "currency">): HouseSpendTotal => ({
+  totalMinor: view.spentMinor,
+  cuotasMinor: view.partidas.filter((partida) => partida.kind === "cuota").reduce((sum, partida) => sum + partida.spentMinor, 0),
+  currency: view.currency,
+  spreadIds: new Set(doc.movements.filter((m) => m.kind === "expense" && (m.householdSpread?.count ?? 0) >= 2).map((m) => m.id))
+});
+
 export interface HouseCategoryRow { categoryId: string; nowMinor: Minor; beforeMinor?: Minor }
 
 export interface HouseCategories {
