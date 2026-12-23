@@ -139,6 +139,11 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     cualquier medio (`src/data/limits.ts`). Inicio › Mayores gastos abre primero los 5 gastos más grandes de la
     categoría (`categoryExpenses`) y desde ahí su límite; Nuevo
     gasto muestra «Saldo después del gasto» (`src/data/afterExpense.ts`).
+  - **Movimientos y registro (2026-12-23)**: Movimientos › Todos también lista las transferencias
+    (`displayTransactions(doc, { transfers: true })`, `type: "transfer"`); es opcional a propósito, así
+    ningún total ni otra vista las cuenta. El formulario registra gasto, ingreso o transferencia, y
+    «Repetir hoy» abre un registro nuevo con lo mismo. En el teléfono, «Seleccionar» cambia la
+    navegación por una barra fija con las acciones.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
     asks for confirmation, by recording the expense or «Omitir esta fecha» (`skippedDates`), and
