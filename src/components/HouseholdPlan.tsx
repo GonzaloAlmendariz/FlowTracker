@@ -131,7 +131,7 @@ export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding,
       {/* Lo que pasó sin estar previsto, con nombre y fecha: sale de lo que ya
           está en la cuenta común, sin que nadie le deba nada a nadie. */}
       <DomainPanel className="household-plan-categories">
-        <PanelHeading title="Por categoría" />
+        <PanelHeading title="Por subcategoría" />
         <div className="panel-body">
           {byCategory.length ? (
             <>
@@ -144,7 +144,7 @@ export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding,
                     comparable={false} previousLabel="" hideComparison onOpen={() => setCategoryOpen(row.id)} />
                 ))}
               </ul>
-              <p className="detail-note">La barra compara lo gastado con lo planeado en las partidas de esa categoría.</p>
+              <p className="detail-note">La barra compara lo gastado con lo planeado en las partidas de esa subcategoría.</p>
             </>
           ) : <p className="detail-note">Sin gastos ni partidas en este ciclo mensual.</p>}
         </div>
@@ -178,7 +178,7 @@ export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding,
         {categoryOpen && (
           <TransactionList
             transactions={displayTransactions(doc).filter((t) => t.type === "expense" && t.categoryId === categoryOpen && isWithinRange(t.date, plan.range))}
-            categories={displayCategories(doc)} emptyLabel="Sin gastos en este ciclo mensual" emptyDetail="Lo que la casa registre en esta categoría aparece aquí." showDate />
+            categories={displayCategories(doc)} emptyLabel="Sin gastos en este ciclo mensual" emptyDetail="Lo que la casa registre en esta subcategoría aparece aquí." showDate />
         )}
       </DetailSheet>
 

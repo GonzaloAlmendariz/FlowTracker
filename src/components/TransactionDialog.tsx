@@ -602,7 +602,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
         autoFocus
         value={nombreNuevo}
         placeholder={type === "income" ? "Ej. Freelance" : "Ej. Mascota"}
-        aria-label={type === "income" ? "Nombre de la fuente nueva" : "Nombre de la categoría nueva"}
+        aria-label={type === "income" ? "Nombre de la fuente nueva" : "Nombre de la subcategoría nueva"}
         onChange={(event) => { setNombreNuevo(event.target.value); setErrorNuevo(undefined); }}
         onKeyDown={(event) => {
           // Enter crea; no envía el formulario, que guardaría el movimiento a medias.
@@ -617,7 +617,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   ) : null;
   /* Crear es una ficha más de la cuadrícula, la última. */
   const fichaNueva = puedeCrear && !creando && (
-    <button type="button" className="category-new" aria-label={type === "income" ? "Nueva fuente" : "Nueva categoría"} onClick={() => { setCreando(true); setErrorNuevo(undefined); }}>
+    <button type="button" className="category-new" aria-label={type === "income" ? "Nueva fuente" : "Nueva subcategoría"} onClick={() => { setCreando(true); setErrorNuevo(undefined); }}>
       <span className="category-icon" aria-hidden="true"><IconAdd /></span>
       <span>Nueva</span>
     </button>
@@ -870,7 +870,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     const montoMalo = errorDeMonto(amount, selectedCurrency);
     if (montoMalo) nextErrors.amount = montoMalo;
     if (!date) nextErrors.date = "Elige una fecha.";
-    if (!selectedCategory) nextErrors.category = type === "income" ? "Elige una fuente de ingreso." : "Elige una categoría.";
+    if (!selectedCategory) nextErrors.category = type === "income" ? "Elige una fuente de ingreso." : "Elige una subcategoría.";
     if (type === "income" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de destino.";
     if (type === "expense" && paymentMethod === "debit" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de débito.";
     if (type === "expense" && paymentMethod === "credit" && !selectedCardId) nextErrors.funding = "Elige la tarjeta de crédito.";
@@ -1102,7 +1102,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             )}
             {type === "expense" && !showTaxonomy && (
               <div className={`field quick-categories ${errors.category ? "is-error" : ""}`.trim()}>
-                <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Categoría de ${household?.name ?? "la casa"}` : "Categoría"}</span>
+                <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Subcategoría de ${household?.name ?? "la casa"}` : "Subcategoría"}</span>
                 <div className="category-grid quick-category-grid" role="group" aria-labelledby={`${titleId}-quick-label`}>
                   {quickCategories.map((category, index) => {
                     const on = selectedCategory === category.id;
@@ -1123,7 +1123,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                 <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
               </div>
             )}
-            {ruleHint && <p className="field-hint rule-hint" aria-live="polite">{type === "income" ? "Fuente" : "Categoría"} según tu regla "{ruleHint}".</p>}
+            {ruleHint && <p className="field-hint rule-hint" aria-live="polite">{type === "income" ? "Fuente" : "Subcategoría"} según tu regla "{ruleHint}".</p>}
           {asContribution ? null : type === "income" ? (
             <fieldset className={`category-field ${errors.category ? "is-error" : ""}`} aria-invalid={Boolean(errors.category)} aria-describedby={errors.category ? `${titleId}-category-error` : undefined}>
               <legend id={`${titleId}-category-label`}>Fuente</legend>
@@ -1148,7 +1148,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               {/* Con un solo grupo no hay nada que elegir. */}
               {selectableCategoryGroups.length > 1 && <section className="taxonomy-level taxonomy-groups" aria-labelledby={`${titleId}-category-group-label`}>
                 <header className="taxonomy-level-head">
-                  <span id={`${titleId}-category-group-label`}>Grupo</span>
+                  <span id={`${titleId}-category-group-label`}>Categoría</span>
                 </header>
                 <div className="category-group-grid" role="radiogroup" aria-labelledby={`${titleId}-category-group-label`}>
                   {selectableCategoryGroups.map((group, index) => {
@@ -1167,11 +1167,11 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                         style={{ "--category-accent": group.color } as React.CSSProperties}
                         onClick={() => chooseCategoryGroup(index)}
                         onKeyDown={(event) => handleCategoryGroupKeyDown(event, index)}
-                        aria-label={`${group.name}, ${count} ${count === 1 ? "categoría" : "categorías"}`}
+                        aria-label={`${group.name}, ${count} ${count === 1 ? "subcategoría" : "subcategorías"}`}
                         aria-checked={selected}
                       >
                         <span className="category-group-icon" aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
-                        <span className="category-group-copy"><strong>{group.name}</strong><small>{count} {count === 1 ? "categoría" : "categorías"}</small></span>
+                        <span className="category-group-copy"><strong>{group.name}</strong><small>{count} {count === 1 ? "subcategoría" : "subcategorías"}</small></span>
                       </button>
                     );
                   })}
@@ -1188,7 +1188,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                 aria-live="polite"
               >
                 <header className="taxonomy-level-head">
-                  <span id={`${titleId}-subcategory-label`}>Categoría</span>
+                  <span id={`${titleId}-subcategory-label`}>Subcategoría</span>
                   <small>{activeCategoryGroup?.name}</small>
                 </header>
                 <div className={`category-grid subcategory-grid ${fichas === 5 ? "van-cinco" : ""}`.trim()} style={{ "--columnas": columnasDeFichas } as React.CSSProperties} role="radiogroup" aria-labelledby={`${titleId}-subcategory-label`} tabIndex={errors.category ? -1 : undefined}>
@@ -1357,7 +1357,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               sumen el total—, que si no sólo se descubre al guardar. */}
           {type === "expense" && !forHousehold && (
             <div className="field category-split-field is-extra">
-              <span>Varias categorías <small>opcional</small></span>
+              <span>Varias subcategorías <small>opcional</small></span>
               {categorySplits.length === 0 ? (
                 <button type="button" className="button-secondary" onClick={() => setCategorySplits([
                   filaDeReparto(selectedCategory, ""),
@@ -1370,7 +1370,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                       <Select
                         value={row.categoryId}
                         onChange={(value) => setCategorySplits((rows) => rows.map((current, i) => i === index ? { ...current, categoryId: value } : current))}
-                        ariaLabel={`Categoría del reparto ${index + 1}`}
+                        ariaLabel={`Subcategoría del reparto ${index + 1}`}
                         options={expenseCategories.map((category) => ({ value: category.id, label: category.name }))}
                       />
                       <span className="input-affix">
@@ -1388,7 +1388,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                     </div>
                   ))}
                   <div className="category-split-actions">
-                    <button type="button" className="button-secondary" onClick={() => setCategorySplits((rows) => [...rows, filaDeReparto("", "")])}>Añadir categoría</button>
+                    <button type="button" className="button-secondary" onClick={() => setCategorySplits((rows) => [...rows, filaDeReparto("", "")])}>Añadir subcategoría</button>
                     <button type="button" className="button-secondary" onClick={() => setCategorySplits([])}>No dividir</button>
                     <span className="category-split-rest">{splitRestLabel}</span>
                   </div>

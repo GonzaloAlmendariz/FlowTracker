@@ -83,7 +83,7 @@ export function PlanBudget({ doc, monthKey }: { doc: ProfileDocument; monthKey: 
         );
       })}
       {ungrouped.length > 0 && (
-        <DomainPanel className="plan-group"><PanelHeading title="Sin grupo" /><div className="panel-body">{list(ungrouped)}</div></DomainPanel>
+        <DomainPanel className="plan-group"><PanelHeading title="Sin categoría" /><div className="panel-body">{list(ungrouped)}</div></DomainPanel>
       )}
       <BudgetEditor doc={doc} monthKey={monthKey} editing={editing} onClose={() => setEditing(null)} display={display} />
     </div>

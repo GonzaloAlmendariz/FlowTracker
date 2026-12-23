@@ -45,7 +45,7 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
 
   const save = () => {
     if (!match.trim()) { setError("Escribe el texto que aparece en la descripción."); return; }
-    if (!categoryId) { setError(type === "expense" ? "Elige la categoría." : "Elige la fuente."); return; }
+    if (!categoryId) { setError(type === "expense" ? "Elige la subcategoría." : "Elige la fuente."); return; }
     if (!store.upsertCategoryRule({ id: editingId, match, type, categoryId })) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar la regla."); return; }
     cerrar();
     onNotify("Regla guardada: se aplica a lo que registres desde ahora.", true);
@@ -70,7 +70,7 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
           </div>
         </PanelHeading>
         <div className="panel-body">
-          <p className="household-empty">Asignan la categoría según la descripción</p>
+          <p className="household-empty">Asignan la subcategoría según la descripción</p>
           {adding && (
             <div id={`${formId}-form`} className="category-rule-form">
               <div className="scope-chips" role="radiogroup" aria-label="Para qué movimientos">
@@ -82,8 +82,8 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
                 <input value={match} maxLength={40} placeholder="Ej. tambo" onChange={(event) => { setMatch(event.target.value); setError(undefined); }} aria-describedby={error ? `${formId}-error` : undefined} />
               </label>
               <label className="field">
-                <span>{type === "expense" ? "Es de la categoría" : "Viene de la fuente"}</span>
-                <Select value={categoryId} onChange={(value) => { setCategoryId(value); setError(undefined); }} ariaLabel={type === "expense" ? "Categoría de la regla" : "Fuente de la regla"} placeholder="Elegir…" options={options} />
+                <span>{type === "expense" ? "Es de la subcategoría" : "Viene de la fuente"}</span>
+                <Select value={categoryId} onChange={(value) => { setCategoryId(value); setError(undefined); }} ariaLabel={type === "expense" ? "Subcategoría de la regla" : "Fuente de la regla"} placeholder="Elegir…" options={options} />
               </label>
               <div className="category-rule-actions">
                 <button type="button" className="button-secondary" onClick={cerrar}>Cancelar</button>

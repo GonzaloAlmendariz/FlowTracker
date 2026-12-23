@@ -44,7 +44,7 @@ const KEYWORDS: Record<string, string> = {
   cuentas: "saldo banco patrimonio yape plin efectivo",
   hogar: "casa compartido pareja reparto aporte",
   analisis: "reportes tendencias graficos indicadores",
-  categorias: "grupos ordenar etiquetas reglas limites emoji",
+  categorias: "grupos subcategorias ordenar etiquetas reglas limites emoji",
   settings: "preferencias configuracion opciones",
   "plan/proximos": "calendario pagos vencimientos fechas",
   "plan/fijos": "recurrentes alquiler suscripciones sueldo mensual",

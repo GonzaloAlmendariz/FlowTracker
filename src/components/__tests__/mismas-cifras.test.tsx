@@ -94,11 +94,11 @@ describe("el gasto del ciclo es uno solo en toda la app", () => {
 });
 
 describe("Inicio por grupo", () => {
-  it("el gasto de un grupo retirado va a «Sin grupo»: la lista suma la cifra de arriba", async () => {
+  it("el gasto de un grupo retirado va a «Sin categoría»: la lista suma la cifra de arriba", async () => {
     const grouped = emptyDoc({ ...doc, movements: [expense({ amountMinor: 4_000, accountId: "sueldo", categoryId: "food", date: "2026-12-02" })],
       categories: [category("food", "Alimentación", { groupId: "g" })], categoryGroups: [{ id: "g", name: "Esenciales", colorRole: "food", archived: true, updatedAt: 1 } as unknown as (typeof doc.categoryGroups)[number]] });
     const html = await render(h(Home, { lens: "gasto", scopeKey: "all", hideRecent: true, doc: grouped, monthKey: MES, transactions: displayTransactions(grouped), categories: displayCategories(grouped), onNavigate: noop, onEdit: noop, onDelete: () => true, onAdd: noop }));
-    expect(html).toContain("Sin grupo Alimentación");
+    expect(html).toContain("Sin categoría Alimentación");
   });
 });
 

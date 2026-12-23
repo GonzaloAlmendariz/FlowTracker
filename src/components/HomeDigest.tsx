@@ -56,7 +56,7 @@ export function digestRows({ doc, spendDoc, monthKey, today, currency, transacti
     ? Math.round(((reading.totalMinor - reading.previousToDateMinor) / reading.previousToDateMinor) * 100) : null;
   rows.push({
     id: "gasto", name: "Gasto del ciclo", glyph: "🧾", tone: "var(--cat-food)",
-    note: change == null ? "Por grupo" : change === 0 ? "Igual que el anterior" : `${Math.abs(change)} % ${change > 0 ? "más" : "menos"}`,
+    note: change == null ? "Por categoría" : change === 0 ? "Igual que el anterior" : `${Math.abs(change)} % ${change > 0 ? "más" : "menos"}`,
     amounts: [formatMoney(reading.totalMinor, currency)]
   });
 

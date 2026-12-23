@@ -302,7 +302,7 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
   if (sinNadaQueComparar) return <Frame label={`${aLabel} vs ${bLabel}. Sin datos.`}><EmptyChart message={emptyMessage} /></Frame>;
   if (observedCount(a, b) <= FEW_POINTS) return <CompactSeries labels={data.map((row) => row.x)} series={[{ label: aLabel, color: aColor, values: a }, { label: bLabel, color: bColor, values: b }]} unit={unit} caption={`${aLabel} vs ${bLabel}`} />;
   return (
-    <Frame label={`${aLabel} vs ${bLabel} por grupo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={`${aClass} is-bar`} bClass={`${bClass} is-bar`} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
+    <Frame label={`${aLabel} vs ${bLabel} por categoría.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={`${aClass} is-bar`} bClass={`${bClass} is-bar`} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
       {/* Rótulos largos (categorías, metas) inclinados: con el eje a 12 px
           «Esenciales» y «Estilo de vida» chocaban, y una palabra larga no se
           puede partir. Los meses, cortos, van rectos. */}
@@ -312,7 +312,7 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
           { name: aLabel, values: a, kind: "bar", color: aColor, hidden: !aVisible },
           { name: bLabel, values: b, kind: "bar", color: bColor, hidden: !bVisible }
         ]} />
-      <SrTable caption={`${aLabel} vs ${bLabel}`} cols={["Grupo", aLabel, bLabel]} rows={data.map((row) => [row.x, celdaDeSerie(row[aLabel], unit), celdaDeSerie(row[bLabel], unit)])} />
+      <SrTable caption={`${aLabel} vs ${bLabel}`} cols={["Categoría", aLabel, bLabel]} rows={data.map((row) => [row.x, celdaDeSerie(row[aLabel], unit), celdaDeSerie(row[bLabel], unit)])} />
     </Frame>
   );
 }
@@ -617,8 +617,8 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
    una fila por categoría con su nombre entero, su monto, su parte y una
    barra que se lee de un vistazo. Lo acumulado sigue en la frase de arriba
    y en la tabla para lectores de pantalla. */
-export function CategoryConcentrationChart({ shares, cumulative, labels, amountLabels, colors, caption = "Concentración por categoría", itemLabel = "Categoría", description = "Participación del gasto por categoría, de mayor a menor." }: { shares: number[]; cumulative: number[]; labels: string[]; amountLabels?: string[]; colors?: Array<string | undefined>; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
-  if (!shares.length) return <Frame label="Concentración por categoría. Sin datos."><EmptyChart message="Registra gastos con categoría para construir la concentración." /></Frame>;
+export function CategoryConcentrationChart({ shares, cumulative, labels, amountLabels, colors, caption = "Concentración por subcategoría", itemLabel = "Subcategoría", description = "Participación del gasto por subcategoría, de mayor a menor." }: { shares: number[]; cumulative: number[]; labels: string[]; amountLabels?: string[]; colors?: Array<string | undefined>; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
+  if (!shares.length) return <Frame label="Concentración por subcategoría. Sin datos."><EmptyChart message="Registra gastos con subcategoría para construir la concentración." /></Frame>;
   const top = Math.max(1, ...shares);
   const isOther = (label: string) => /^Otr[oa]s/.test(label);
   const colorAt = (index: number) => isOther(labels[index] ?? "") ? "var(--color-data-other)" : colors?.[index] ?? "var(--color-data-outflow)";
@@ -815,7 +815,7 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
           ))}
         </ol>
       </div>
-      <SrTable caption={label} cols={["Categoría", "Monto", "%"]} rows={segments.map((s) => [s.label, `${unit} ${fmtValue(s.value)}`, sharePercentLabel((s.value / total) * 100)])} />
+      <SrTable caption={label} cols={["Subcategoría", "Monto", "%"]} rows={segments.map((s) => [s.label, `${unit} ${fmtValue(s.value)}`, sharePercentLabel((s.value / total) * 100)])} />
     </Frame>
   );
 }
@@ -840,7 +840,7 @@ export function TopPurchasesChart({ items, threshold, unit = "S/", texts }: { it
   const top = Math.max(...items.map((item) => item.amount), 1);
   const mark = threshold != null && threshold > 0 && threshold < items[0].amount ? (threshold / top) * 100 : null;
   return (
-    <Frame label={texts?.frame ?? "Las compras de mayor monto del ciclo, con su categoría y su fecha."}>
+    <Frame label={texts?.frame ?? "Las compras de mayor monto del ciclo, con su subcategoría y su fecha."}>
       <ol className="concentration-list top-purchases" aria-hidden="true">
         {items.map((item, index) => (
           <li key={item.id}>
@@ -856,7 +856,7 @@ export function TopPurchasesChart({ items, threshold, unit = "S/", texts }: { it
         ))}
       </ol>
       {mark != null && <p className="concentration-legend"><b aria-hidden="true" /> 9 de cada 10 compras del ciclo cuestan {unit} {fmtValue(threshold!)} o menos</p>}
-      <SrTable caption={texts?.caption ?? "Compras de mayor monto"} cols={texts?.cols ?? ["Compra", "Categoría", "Fecha", "Monto"]} rows={items.map((item) => [item.label, item.category, item.dateLabel, `${unit} ${fmtValue(item.amount)}`])} />
+      <SrTable caption={texts?.caption ?? "Compras de mayor monto"} cols={texts?.cols ?? ["Compra", "Subcategoría", "Fecha", "Monto"]} rows={items.map((item) => [item.label, item.category, item.dateLabel, `${unit} ${fmtValue(item.amount)}`])} />
     </Frame>
   );
 }

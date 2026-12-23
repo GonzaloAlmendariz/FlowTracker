@@ -615,7 +615,7 @@ export class FlowStore {
    *  o archívala» ofreciendo una salida que no estaba en ninguna pantalla. */
   setCategoryArchived(id: string, archived: boolean): boolean {
     const doc = this.snapshot.document;
-    if (!doc.categories.some((c) => c.id === id && c.deletedAt == null)) return this.reject("Esa categoría ya no existe.");
+    if (!doc.categories.some((c) => c.id === id && c.deletedAt == null)) return this.reject("Esa subcategoría ya no existe.");
     // Un fijo o una regla automática con una categoría archivada dejan el documento inválido.
     const usada = archived ? dependientesVivos(doc, { category: id }) : undefined;
     if (usada) return this.reject(usada, "blocked");
@@ -1154,7 +1154,7 @@ export class FlowStore {
         recurringRuleId: rule.id
       };
     } else {
-      if (!rule.categoryId || !rule.paymentMethod) return this.reject("Esa regla no dice categoría o medio de pago, así que no puede registrarse sola.");
+      if (!rule.categoryId || !rule.paymentMethod) return this.reject("Esa regla no dice subcategoría o medio de pago, así que no puede registrarse sola.");
       movement = {
         kind: "expense",
         amountMinor,
@@ -1467,7 +1467,7 @@ export class FlowStore {
     if (cashBox && cashBox.currency !== plan.currency) return this.reject("Por ahora unas cuotas tienen que estar en la misma moneda que la casa.");
 
     const houseCategory = prepared.document.categories.find((c) => c.id === input.sharedCategoryId && c.deletedAt == null);
-    if (!houseCategory) return this.reject("Elige una categoría de la casa.");
+    if (!houseCategory) return this.reject("Elige una subcategoría de la casa.");
 
     const linkId = uid("lnk");
     const t = now();
@@ -1675,7 +1675,7 @@ export class FlowStore {
     const existing = this.snapshot.document.movements.find((m) => m.id === id && m.deletedAt == null);
     if (!existing || existing.kind === "transfer") return false;
     if (existing.kind === "expense" && existing.splits?.length) {
-      return this.reject("Este gasto está repartido entre varias categorías: ábrelo para cambiarlas.", "blocked");
+      return this.reject("Este gasto está repartido entre varias subcategorías: ábrelo para cambiarlas.", "blocked");
     }
     const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...datos } = existing;
     const rest = sinNombreViejo(datos, existing.kind === "expense"
@@ -1729,7 +1729,7 @@ export class FlowStore {
     const exists = input.type === "expense"
       ? doc.categories.some((c) => c.id === input.categoryId && c.deletedAt == null && !c.archived)
       : doc.incomeSources.some((source) => source.id === input.categoryId && source.deletedAt == null && !source.archived);
-    if (!exists) return this.reject(input.type === "expense" ? "Esa categoría ya no existe." : "Esa fuente ya no existe.");
+    if (!exists) return this.reject(input.type === "expense" ? "Esa subcategoría ya no existe." : "Esa fuente ya no existe.");
     const rules = doc.categoryRules ?? [];
     const t = now();
     const twin = rules.find((rule) => rule.deletedAt == null && rule.id !== input.id && rule.type === input.type && normalizeForMatch(rule.match) === normalizeForMatch(match));
@@ -1838,7 +1838,7 @@ export class FlowStore {
     });
     const movements = devolucionesConSuGasto(recategorizados, cambiados, stamp);
     if (changed === 0) {
-      this.reject(skipped ? "Ninguno de los elegidos puede cambiar de categoría así: ábrelos uno por uno." : "Ya estaban en esa categoría.");
+      this.reject(skipped ? "Ninguno de los elegidos puede cambiar de subcategoría así: ábrelos uno por uno." : "Ya estaban en esa subcategoría.");
       return null;
     }
     const next = { ...doc, movements };
@@ -2951,7 +2951,7 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const household = this.snapshot.registry.profiles.some((profile) => profile.id === doc.profileId && profile.kind === "shared");
     const next = withSuggestedCategories(doc, ids, household, now(), uid);
-    if (next === doc) return this.reject("Esas categorías ya están en tu lista.");
+    if (next === doc) return this.reject("Esas subcategorías ya están en tu lista.");
     return this.commit(next);
   }
 
@@ -2961,24 +2961,24 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const t = now();
     const position = new Map(orderedIds.map((id, index) => [id, index]));
-    if (![...position.keys()].every((id) => doc.categories.some((c) => c.id === id && c.deletedAt == null))) return this.reject("Esa categoría ya no está.");
-    if (!doc.categoryGroups.some((g) => g.id === groupId && g.deletedAt == null)) return this.reject("Ese grupo ya no está.");
+    if (![...position.keys()].every((id) => doc.categories.some((c) => c.id === id && c.deletedAt == null))) return this.reject("Esa subcategoría ya no está.");
+    if (!doc.categoryGroups.some((g) => g.id === groupId && g.deletedAt == null)) return this.reject("Esa categoría ya no está.");
     return this.commit({ ...doc, categories: doc.categories.map((c) => position.has(c.id) ? { ...c, groupId, sortOrder: position.get(c.id), updatedAt: t } : c) });
   }
 
   /** Pasa todo lo de una categoría a otra y retira la primera (fase 7). Un solo Deshacer. */
   mergeCategory(fromId: string, intoId: string): { moved: number } | null {
     const doc = this.snapshot.document;
-    if (fromId === intoId) { this.reject("Elige otra categoría."); return null; }
+    if (fromId === intoId) { this.reject("Elige otra subcategoría."); return null; }
     const into = doc.categories.find((c) => c.id === intoId && c.deletedAt == null && !c.archived);
-    if (!into || !doc.categories.some((c) => c.id === fromId && c.deletedAt == null)) { this.reject("Esa categoría ya no está."); return null; }
+    if (!into || !doc.categories.some((c) => c.id === fromId && c.deletedAt == null)) { this.reject("Esa subcategoría ya no está."); return null; }
     const { doc: next, moved } = mergeCategoryDoc(doc, fromId, intoId, now());
     return this.commit(next) ? { moved } : null;
   }
 
   removeCategory(id: string): boolean {
     const doc = this.snapshot.document;
-    if (categoryInUse(doc, id)) return this.reject("La categoría tiene movimientos; reasígnalos o archívala.", "blocked");
+    if (categoryInUse(doc, id)) return this.reject("La subcategoría tiene movimientos; reasígnalos o archívala.", "blocked");
     const usada = dependientesVivos(doc, { category: id });
     if (usada) return this.reject(usada, "blocked");
     return this.commit({ ...doc, categories: tombstone(doc.categories, id) });
@@ -3007,7 +3007,7 @@ export class FlowStore {
    *  suma volvería a ser el límite. Un solo cambio, un solo Deshacer. */
   clearGroupLimit(id: string): boolean {
     const doc = this.snapshot.document;
-    if (!doc.categoryGroups.some((g) => g.id === id && g.deletedAt == null)) return this.reject("Ese grupo ya no está.");
+    if (!doc.categoryGroups.some((g) => g.id === id && g.deletedAt == null)) return this.reject("Esa categoría ya no está.");
     const none = { budgetMinor: undefined, budgetNext: undefined, budgetAlert: undefined, updatedAt: now() };
     return this.commit({
       ...doc,
@@ -3041,7 +3041,7 @@ export class FlowStore {
   removeCategoryGroup(id: string): boolean {
     const doc = this.snapshot.document;
     if (doc.categories.some((category) => category.deletedAt == null && category.groupId === id)) {
-      return this.reject("El grupo tiene categorías; muévelas a otro grupo antes de retirarlo.", "blocked");
+      return this.reject("La categoría tiene subcategorías; muévelas a otra antes de retirarla.", "blocked");
     }
     return this.commit({ ...doc, categoryGroups: tombstone(doc.categoryGroups, id) });
   }

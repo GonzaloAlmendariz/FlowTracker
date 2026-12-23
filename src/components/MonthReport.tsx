@@ -78,14 +78,14 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
         {report.worth && <div><dt>{FIGURES.patrimonioNeto.label}</dt><dd>{report.worth.label}</dd><small>al {dayMonthLabel(report.range.endDate < ctx.today ? report.range.endDate : ctx.today)}</small></div>}
       </dl>
 
-      <section className="month-report-section" aria-label="Gasto por categoría">
-        <h3>Gasto por categoría</h3>
+      <section className="month-report-section" aria-label="Gasto por subcategoría">
+        <h3>Gasto por subcategoría</h3>
         <p className="month-report-note">Fijos {m(report.fixed)}, variables {m(report.expense - report.fixed)}</p>
         {report.categories.length === 0
           ? <p className="month-report-empty">Sin gastos en este ciclo.</p>
           : (
             <table className="month-report-table">
-              <thead><tr><th scope="col">Categoría</th><th scope="col">Este ciclo</th><th scope="col">Parte</th><th scope="col">{report.running ? `Al ${dayMonthLabel(report.previousEnd)}` : "Ciclo anterior"}</th><th scope="col">Cambio</th></tr></thead>
+              <thead><tr><th scope="col">Subcategoría</th><th scope="col">Este ciclo</th><th scope="col">Parte</th><th scope="col">{report.running ? `Al ${dayMonthLabel(report.previousEnd)}` : "Ciclo anterior"}</th><th scope="col">Cambio</th></tr></thead>
               <tbody>
                 {report.categories.map((row) => (
                   <tr key={row.id}>
@@ -106,7 +106,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
         <section className="month-report-section" aria-label="Gastos de mayor monto">
           <h3>Gastos de mayor monto</h3>
           <table className="month-report-table is-list">
-            <thead><tr><th scope="col">Fecha</th><th scope="col">Descripción</th><th scope="col">Categoría</th><th scope="col">Monto</th></tr></thead>
+            <thead><tr><th scope="col">Fecha</th><th scope="col">Descripción</th><th scope="col">Subcategoría</th><th scope="col">Monto</th></tr></thead>
             <tbody>
               {report.largest.map((t) => (
                 <tr key={t.id}><td>{dayMonthLabel(t.date)}</td><th scope="row">{t.description}</th><td>{t.splits?.length ? "Repartido" : t.categoryName ?? ctx.categories.find((c) => c.id === t.categoryId)?.name ?? "—"}</td><td>{m(toMinor(t.amount))}</td></tr>

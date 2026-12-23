@@ -294,7 +294,7 @@ export function CardCarousel({ doc, onAdd, shared = false, allItem, onActiveChan
 
         <div className="carousel-health">
           <article className="health-tile" style={{ ["--tile-hue" as keyof CSSProperties]: "var(--color-data-outflow)" } as CSSProperties}>
-            <span className="health-tile-label">CATEGORÍA CON MÁS GASTO</span>
+            <span className="health-tile-label">SUBCATEGORÍA CON MÁS GASTO</span>
             <strong className="health-tile-value">{topCat?.name ?? "—"}</strong>
             <small className="health-tile-detail">{topCat ? `${currency.format(topCat.amount)} · ${totalSpend ? Math.round((topCat.amount / totalSpend) * 100) : 0}% del gasto` : "Sin gasto aún"}</small>
           </article>

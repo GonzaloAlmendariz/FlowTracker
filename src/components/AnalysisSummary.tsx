@@ -491,7 +491,7 @@ function TrendsCard({ data, name, color, openCategory }: View) {
   const shown = data.series.slice(0, byCycle ? 6 : 3);
   const moving = shown.filter((row) => row.reading.kind === "up" || row.reading.kind === "down").map((row) => `${name(row.id)} (${trendText(row.reading, byCycle)})`);
   return (
-    <Card wide title="Tendencias por categoría" period={byCycle ? "Gasto variable por ciclo" : "Gasto variable por semana"} conclusion={moving.length ? `Cambio sostenido en ${list(moving)}.` : "Sin alzas ni bajas sostenidas."}>
+    <Card wide title="Tendencias por subcategoría" period={byCycle ? "Gasto variable por ciclo" : "Gasto variable por semana"} conclusion={moving.length ? `Cambio sostenido en ${list(moving)}.` : "Sin alzas ni bajas sostenidas."}>
       <ul className="summary-trends">
         {shown.map((row) => {
           const open = openCategory?.(row.id);
@@ -532,7 +532,7 @@ export function AnalysisSummaryView({ ctx, onEdit, onNotify }: { ctx: ReadingCon
   const view: View = {
     ctx, data,
     m: (minor) => formatMoney(minor, ctx.cur),
-    name: (id) => id === FIXED ? "Gastos fijos" : id === REST ? "Otras categorías" : names.get(id) ?? "Sin categoría",
+    name: (id) => id === FIXED ? "Gastos fijos" : id === REST ? "Otras subcategorías" : names.get(id) ?? "Sin categoría",
     color: (id) => id === FIXED ? "var(--color-data-inicio)" : id === REST ? "var(--color-data-other)" : colors.get(id) ?? "var(--color-data-other)",
     emoji: (id) => emojis.get(id) ?? "🏷️",
     openCategory: (id) => known.has(id) ? () => setOpenId(id) : undefined,

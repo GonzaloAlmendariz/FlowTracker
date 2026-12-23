@@ -99,7 +99,7 @@ export function capturePolicyErrors(draft: CaptureDraft, directory: Collaboratio
   }
 
   if (draft.kind === "expense") {
-    if (!draft.categoryId) errors.push("El gasto necesita una categoría.");
+    if (!draft.categoryId) errors.push("El gasto necesita una subcategoría.");
     if (draft.funding.kind === "workspace-account") {
       errors.push(...accountRefErrors(workspace.id, draft.funding.account));
     } else if (!activeMembershipAt(workspace, draft.funding.personId, draft.submittedAt)) {

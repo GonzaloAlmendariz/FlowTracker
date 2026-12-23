@@ -6,10 +6,10 @@ import type { RouteId } from "../navigation";
 import { IconOpen } from "../visual-kit/icons";
 
 const FRASE: Record<string, string> = {
-  gastos: "Gastos por categoría, semana y medio de pago",
+  gastos: "Gastos por subcategoría, semana y medio de pago",
   ingresos: "Ingresos fijos, variables y por fuente",
   flujo: "Ingresos y gastos por mes",
-  presupuesto: "Presupuesto y gasto por grupo",
+  presupuesto: "Presupuesto y gasto por categoría",
   patrimonio: "Patrimonio y saldos por ciclo",
   deudas: "Deuda total por ciclo",
   metas: "Dinero apartado y aportes por mes",

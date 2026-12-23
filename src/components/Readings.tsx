@@ -452,7 +452,7 @@ function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; on
   const known = new Set(ctx.book.categories.filter((c) => c.deletedAt == null).map((c) => c.id));
   return (
     <>
-      <ChartPanel title="Gasto por categoría" note={returned.length ? `Excluye categorías con más devoluciones que gastos: ${returned.join(", ")}.` : undefined} periodo={delCiclo(ctx)}
+      <ChartPanel title="Gasto por subcategoría" note={returned.length ? `Excluye subcategorías con más devoluciones que gastos: ${returned.join(", ")}.` : undefined} periodo={delCiclo(ctx)}
         conclusion={top ? `${nameOf(top.id)} representa el ${pct(share(top.amountMinor))} del gasto del ciclo.` : "Sin gastos en este ciclo."}>
         {rows.length === 0 ? <div className="chart-empty">Sin gastos en este ciclo.</div> : <div className="category-share">
           <p className="category-share-total"><span>Total</span> <strong>{m(total)}</strong></p>
@@ -495,10 +495,10 @@ function ConcentrationReading({ ctx }: { ctx: ReadingContext }) {
     : elegidoVacio ? (v.ciclos === 2 ? "del ciclo anterior" : `de los ${v.ciclos - 1} ciclos anteriores`)
     : `de estos ${v.ciclos} ciclos`;
   return (
-    <ChartPanel title="Concentración del gasto" periodo={v.periodo} conclusion={!k ? (v.ciclos === 1 ? "Sin gastos en este ciclo." : `Sin gastos en ${v.ciclos} ciclos.`) : aviso + (k === rows.length ? `Todo tu gasto ${delTramo} está en ${k === 1 ? "una categoría" : `${k} categorías`}.` : `${k === 1 ? "Tu primera categoría suma" : `Tus ${k} primeras categorías suman`} el ${pct(rows[k - 1].cumulativePercent)} del gasto ${delTramo}.`)}
+    <ChartPanel title="Concentración del gasto" periodo={v.periodo} conclusion={!k ? (v.ciclos === 1 ? "Sin gastos en este ciclo." : `Sin gastos en ${v.ciclos} ciclos.`) : aviso + (k === rows.length ? `Todo tu gasto ${delTramo} está en ${k === 1 ? "una subcategoría" : `${k} subcategorías`}.` : `${k === 1 ? "Tu primera subcategoría suma" : `Tus ${k} primeras subcategorías suman`} el ${pct(rows[k - 1].cumulativePercent)} del gasto ${delTramo}.`)}
       note="De mayor a menor. «Otros» agrupa el resto.">
       <CategoryConcentrationChart shares={rows.map((r) => r.sharePercent)} cumulative={rows.map((r) => r.cumulativePercent)}
-        labels={rows.map((r) => r.categoryId === "__other__" ? "Otros" : names.get(r.categoryId) ?? "Categoría")} amountLabels={rows.map((r) => m(r.amountMinor))}
+        labels={rows.map((r) => r.categoryId === "__other__" ? "Otros" : names.get(r.categoryId) ?? "Subcategoría")} amountLabels={rows.map((r) => m(r.amountMinor))}
         colors={rows.map((r) => colors.get(r.categoryId))} />
     </ChartPanel>
   );
@@ -625,10 +625,10 @@ function RepeatedReading({ ctx }: { ctx: ReadingContext }) {
         : "Sin gastos repetidos en este ciclo."}
         note="Gastos variables con el mismo nombre, dos veces o más en el ciclo.">
         <TopPurchasesChart unit={ctx.unit} items={items}
-          texts={{ frame: "Los gastos que más se repiten en el ciclo, con cuántas veces y su total.", caption: "Gastos más frecuentes", cols: ["Gasto", "Veces", "Monto típico y categoría", "Total"], empty: "Sin gastos repetidos en este ciclo." }} />
+          texts={{ frame: "Los gastos que más se repiten en el ciclo, con cuántas veces y su total.", caption: "Gastos más frecuentes", cols: ["Gasto", "Veces", "Monto típico y subcategoría", "Total"], empty: "Sin gastos repetidos en este ciclo." }} />
       </ChartPanel>
       {pair.length === 2 && pair[0].count > 0 && (
-        <ChartPanel title={`${groupName ?? "El grupo de lo más repetido"} por semana`} periodo={delCiclo(ctx)}
+        <ChartPanel title={`${groupName ?? "La categoría de lo más repetido"} por semana`} periodo={delCiclo(ctx)}
           conclusion={`En el ciclo: ${pair.map((p) => `${p.category.name} ${p.count} ${p.count === 1 ? "vez" : "veces"} (${m(p.total)})`).join(" y ")}.`}
           note="Cada semana cuenta 7 días desde el inicio del ciclo.">
           <BarDuo unit={ctx.unit} a={weeks.map((week) => (week.byCategory[pair[0].category.id]?.totalMinor ?? 0) / 100)} b={weeks.map((week) => (week.byCategory[pair[1].category.id]?.totalMinor ?? 0) / 100)}
@@ -955,9 +955,9 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
     <div className="readings">
       <Group ctx={ctx} title="Seguimiento del presupuesto">
         {groups.length > 0 && (
-          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "superó su presupuesto" : "superaron su presupuesto"}.` : "Todos los grupos están dentro de su presupuesto."}>
-            <MeterRows label="Gasto y presupuesto por grupo" rows={groups.map((g) => ({
-              id: g.id, name: groupName.get(g.id) ?? "Grupo", emoji: groupOf.get(g.id)?.emoji, color: categoryColor(groupOf.get(g.id) ?? {}),
+          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Una categoría").join(", ")} ${over.length === 1 ? "superó su presupuesto" : "superaron su presupuesto"}.` : "Todas las categorías están dentro de su presupuesto."}>
+            <MeterRows label="Gasto y presupuesto por categoría" rows={groups.map((g) => ({
+              id: g.id, name: groupName.get(g.id) ?? "Categoría", emoji: groupOf.get(g.id)?.emoji, color: categoryColor(groupOf.get(g.id) ?? {}),
               value: m(g.usedMinor), of: `de ${m(g.budgetMinor)}`, percent: g.budgetMinor > 0 ? (g.usedMinor / g.budgetMinor) * 100 : 0, over: g.over,
               note: g.over ? `Exceso: ${m(g.usedMinor - g.budgetMinor)}` : `Saldo: ${m(g.budgetMinor - g.usedMinor)}`
             }))} />
@@ -966,7 +966,7 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
         <AnalysisFixedCommitments
           rows={fixed.map((f) => ({
             id: f.categoryId,
-            label: catName.get(f.categoryId) ?? "Categoría",
+            label: catName.get(f.categoryId) ?? "Subcategoría",
             monthlyLabel: formatMoney(f.monthlyMinor, ctx.cur),
             annualLabel: formatMoney(f.monthlyMinor * 12, ctx.cur),
             share: fixedTotal > 0 ? Math.max(0, Math.round((f.monthlyMinor / fixedTotal) * 100)) : 0,

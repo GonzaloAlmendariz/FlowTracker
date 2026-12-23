@@ -116,7 +116,7 @@ export function CategoryRow({ row, name, glyph, color, currency, scaleMinor, com
         <strong className="task-row-amount">{amount}</strong>
         <Medidor className="category-bar" spent={row.amountMinor} pending={row.pendingMinor} total={scale} color={color} label={row.budgetMinor
           ? `${Math.round(pct(row.amountMinor, row.budgetMinor))}% del presupuesto${row.pendingMinor > 0 ? `, más ${formatMoney(row.pendingMinor, currency)} de fijos ${kind === "income" ? "por llegar" : "por pagar"}` : ""}`
-          : `${Math.round(filled)}% de la categoría mayor`} />
+          : `${Math.round(filled)}% de la mayor`} />
         <span className="task-row-meta">
           {row.budgetMinor && <span>de {formatMoney(row.budgetMinor, currency)}</span>}
           {pace && <EstadoTag estado={pace} />}

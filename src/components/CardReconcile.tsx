@@ -137,7 +137,7 @@ function BankOnlyRow({ doc, row, cardId, cardName, currency, plan, absorbed, amo
       <b>{amount}</b>
       {isPurchase && (
         <span className="conciliar-acciones">
-          <Select value={categoryId} placeholder="Categoría" ariaLabel={`Categoría de ${name}`} options={categoryOptions(doc)} onChange={(value) => { setChosen(value); setError(undefined); }} />
+          <Select value={categoryId} placeholder="Subcategoría" ariaLabel={`Subcategoría de ${name}`} options={categoryOptions(doc)} onChange={(value) => { setChosen(value); setError(undefined); }} />
           <button type="button" className="button-secondary" onClick={register} disabled={!categoryId} aria-label={`Registrar ${name}, ${amount}`}>Registrar</button>
         </span>
       )}

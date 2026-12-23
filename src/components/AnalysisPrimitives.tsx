@@ -705,7 +705,7 @@ export function AnalysisBudgetInstrument({
   rows,
   chart,
   className = "",
-  emptyTitle = "Sin presupuestos por grupo",
+  emptyTitle = "Sin presupuestos por categoría",
   emptyDetail = "Define un presupuesto en Gastos → Presupuesto."
 }: {
   rows: AnalysisBudgetRow[];
@@ -872,10 +872,10 @@ export function AnalysisPatternsInstrument({
           )}
           {concentrationChart && (
             <DomainPanel className="analysis-pattern-concentration">
-              <PanelHeading eyebrow="CONCENTRACIÓN · 6 MESES" title="Concentración por categoría" />
+              <PanelHeading eyebrow="CONCENTRACIÓN · 6 MESES" title="Concentración por subcategoría" />
               <div className="panel-body">
                 {concentrationChart}
-                <p className="chart-note">La línea suma la participación de izquierda a derecha. “Otros” agrupa la cola; no es una categoría guardada.</p>
+                <p className="chart-note">La línea suma la participación de izquierda a derecha. “Otros” agrupa la cola; no es una subcategoría guardada.</p>
               </div>
             </DomainPanel>
           )}
@@ -955,7 +955,7 @@ export function AnalysisReportPreview({
           <table className="report-table">
             <caption className="sr-only">{ariaLabel}</caption>
             <thead>
-              <tr><th>Fecha</th><th>Descripción</th><th>Tipo</th><th>Categoría</th><th>Importe</th></tr>
+              <tr><th>Fecha</th><th>Descripción</th><th>Tipo</th><th>Subcategoría</th><th>Importe</th></tr>
             </thead>
             <tbody>
               {rows.map((row) => (

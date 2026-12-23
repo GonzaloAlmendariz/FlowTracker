@@ -352,7 +352,7 @@ function PostDue({ due, currency, onDone }: { due: HouseholdDueRow; currency: st
           </label>
           <button type="submit" className="button-primary">Registrar este gasto</button>
         </form>
-      ) : <p className="detail-note">Para registrarlo desde aquí, el gasto fijo necesita su categoría y su medio de pago (en Acuerdos).</p>}
+      ) : <p className="detail-note">Para registrarlo desde aquí, el gasto fijo necesita su subcategoría y su medio de pago (en Acuerdos).</p>}
       {/* Cerrar la fecha sin gasto: «este mes no tocaba» o se pagó por fuera.
           Sin esto el aviso de atraso no tiene salida que no sea inventar un gasto. */}
       <p className="detail-note">

@@ -137,7 +137,7 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
   if (input.kind === "income") {
     if (!referencedAccount(input.accountId)) errors.push("La cuenta de destino no existe o está archivada.");
     if (!referencedSource(input.sourceId)) errors.push("La fuente de ingreso no existe o está archivada.");
-    if (input.categoryId != null && !referencedCategory(input.categoryId)) errors.push("La categoría no existe o está archivada.");
+    if (input.categoryId != null && !referencedCategory(input.categoryId)) errors.push("La subcategoría no existe o está archivada.");
     if (input.withholdingMinor != null && !isValidMinor(input.withholdingMinor)) errors.push("La retención debe ser un entero de céntimos.");
     if (input.grossAmountMinor != null && !isPositiveMinor(input.grossAmountMinor)) errors.push("El monto bruto debe ser un entero de céntimos mayor que cero.");
   } else if (input.kind === "expense") {
@@ -154,11 +154,11 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
     } else {
       errors.push("El método de pago debe ser débito o crédito.");
     }
-    if (!referencedCategory(input.categoryId)) errors.push("La categoría no existe o está archivada.");
+    if (!referencedCategory(input.categoryId)) errors.push("La subcategoría no existe o está archivada.");
     if (input.splits && input.splits.length) {
       const sum = input.splits.reduce((s, x) => s + x.amountMinor, 0);
       if (sum !== input.amountMinor) errors.push("La suma de los splits debe igualar el monto del movimiento.");
-      for (const s of input.splits) if (!referencedCategory(s.categoryId)) errors.push("Un split apunta a una categoría inexistente o archivada.");
+      for (const s of input.splits) if (!referencedCategory(s.categoryId)) errors.push("Un split apunta a una subcategoría inexistente o archivada.");
     }
     if (input.installments) {
       // Installments are a CREDIT instrument: a debit expense leaves the account once,
@@ -184,7 +184,7 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
       else {
         if (original.id === context.movementId) errors.push("Un movimiento no puede reembolsarse a sí mismo.");
         if (original.refundOf) errors.push("Un reembolso debe apuntar a un gasto original, no a otro reembolso.");
-        if (original.categoryId !== input.categoryId) errors.push("El reembolso debe conservar la categoría del gasto original.");
+        if (original.categoryId !== input.categoryId) errors.push("El reembolso debe conservar la subcategoría del gasto original.");
         const originalCurrency = expenseCurrency(doc, original, allowHistorical);
         const refundCurrency = expenseCurrency(doc, input, allowHistorical);
         if (originalCurrency && refundCurrency && originalCurrency !== refundCurrency) {
@@ -290,14 +290,14 @@ const validateRecurringRule = (rule: RecurringRule, doc: ProfileDocument): strin
     return undefined;
   }
 
-  if (rule.categoryId != null && !liveCategory(doc, rule.categoryId)) return "una recurrencia apunta a una categoría inexistente o archivada";
+  if (rule.categoryId != null && !liveCategory(doc, rule.categoryId)) return "una recurrencia apunta a una subcategoría inexistente o archivada";
   if (rule.paymentMethod === "debit" && !liveAccount(doc, rule.accountId)) return "una recurrencia de débito apunta a una cuenta inexistente o archivada";
   if (rule.paymentMethod === "credit") {
     const card = liveCard(doc, rule.cardId);
     if (!card) return "una recurrencia de crédito apunta a una tarjeta inexistente o archivada";
     if (rule.cardCurrency != null && !cardCurrencies(card).includes(rule.cardCurrency)) return "una recurrencia usa una moneda no habilitada en su tarjeta";
   }
-  if (rule.autoPost === true && (!rule.categoryId || !rule.paymentMethod)) return "una recurrencia automática de gasto no tiene categoría y método de pago completos";
+  if (rule.autoPost === true && (!rule.categoryId || !rule.paymentMethod)) return "una recurrencia automática de gasto no tiene subcategoría y método de pago completos";
   return undefined;
 };
 

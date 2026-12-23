@@ -844,8 +844,8 @@ export default function App() {
   const bulkRecategorize = useCallback((ids: string[], categoryId: string) => {
     const result = store.recategorizeMovements(ids, categoryId);
     setToast(result
-      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento cambió" : "movimientos cambiaron"} de categoría${result.skipped ? `; ${result.skipped} no se ${result.skipped === 1 ? "tocó" : "tocaron"} (repartidos, de la casa o ingresos)` : ""}.`, action: deshacerAccion() }
-      : { message: store.getSnapshot().notice?.message ?? "No se pudo cambiar la categoría.", tone: "error" });
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento cambió" : "movimientos cambiaron"} de subcategoría${result.skipped ? `; ${result.skipped} no se ${result.skipped === 1 ? "tocó" : "tocaron"} (repartidos, de la casa o ingresos)` : ""}.`, action: deshacerAccion() }
+      : { message: store.getSnapshot().notice?.message ?? "No se pudo cambiar la subcategoría.", tone: "error" });
     return Boolean(result);
   }, [deshacerAccion]);
 
@@ -1255,7 +1255,7 @@ export default function App() {
          salía desnuda y Categorías pasaba de largo (Gonzalo, 2026-09-26). */
       { title: "La casa", items: [
         drawerRoute("cuentas", "Saldo y movimientos", "resumen", "Cuenta común", IconBalance),
-        drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "grupo", "grupos")} y ${plural(liveCount(doc.categories), "categoría", "categorías")}`, undefined, "Categorías", IconFilter)
+        drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "categoría", "categorías")} y ${plural(liveCount(doc.categories), "subcategoría", "subcategorías")}`, undefined, "Categorías", IconFilter)
       ] },
       { title: "Tus datos", items: [exportItem, backupItem] }
     ]
@@ -1267,7 +1267,7 @@ export default function App() {
       ] },
       { title: "Ordenar", items: [
         drawerRoute("analisis", "Tendencias y proyección", undefined, "Análisis", IconReports),
-        drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "grupo", "grupos")} y ${plural(liveCount(doc.categories), "categoría", "categorías")}`, undefined, "Categorías", IconFilter),
+        drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "categoría", "categorías")} y ${plural(liveCount(doc.categories), "subcategoría", "subcategorías")}`, undefined, "Categorías", IconFilter),
         drawerRoute("plan", `${plural(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense").length, "gasto", "gastos")} y ${plural(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "income").length, "ingreso", "ingresos")}`, "fijos", "Gastos e ingresos fijos", IconRecurring)
       ] },
       { title: "Tus datos", items: [exportItem, backupItem] }
@@ -1447,7 +1447,7 @@ export default function App() {
              la categoría recién creada; `upsertCategory` sólo dice si pudo. */
           const id = `cat-${Date.now().toString(36)}`;
           if (!store.upsertCategory({ id, name, groupId })) {
-            setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo crear la categoría.", tone: "error" });
+            setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo crear la subcategoría.", tone: "error" });
             return null;
           }
           return id;

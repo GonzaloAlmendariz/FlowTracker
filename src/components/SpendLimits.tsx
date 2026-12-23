@@ -134,7 +134,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
             </li>
           )}
         </ul>
-        {top.rows.length > SHOWN_ROWS && <button type="button" className="button-secondary top-spending-all" aria-expanded={all} onClick={() => setAll((value) => !value)}>{all ? "Ver menos" : `Ver las ${top.rows.length} categorías`}</button>}
+        {top.rows.length > SHOWN_ROWS && <button type="button" className="button-secondary top-spending-all" aria-expanded={all} onClick={() => setAll((value) => !value)}>{all ? "Ver menos" : `Ver las ${top.rows.length} subcategorías`}</button>}
       </div>
       <DetailSheet full open={open != null} title={!open ? "Gastos" : step === "limit" ? `Límite de ${openGroup?.name ?? open.name}` : open.name} onClose={() => setOpenId(null)}
         action={step === "limit" ? <button type="button" className="button-secondary limit-back" onClick={() => setStep("expenses")}>Ver gastos</button> : undefined}>

@@ -115,7 +115,7 @@ describe("Por anotar", () => {
     const html = pintar([captura({ comercio: "PLAZA VEA SAN ISIDRO", tarjeta: "Visa BCP" })], conMercado);
     expect(html).toContain("<strong>Plaza Vea<");
     expect(html).toContain("<small>Supermercado, sugerida</small>");
-    expect(abiertas([captura({ comercio: "PLAZA VEA SAN ISIDRO", tarjeta: "Visa BCP" })], conMercado)).toContain("Categoría sugerida por el tipo de comercio");
+    expect(abiertas([captura({ comercio: "PLAZA VEA SAN ISIDRO", tarjeta: "Visa BCP" })], conMercado)).toContain("Subcategoría sugerida por el tipo de comercio");
   });
 
   it("usa sólo piezas de la app: interruptores y botones del kit, sin casillas ni botones con forma de enlace", () => {
@@ -161,8 +161,8 @@ describe("Por anotar", () => {
 
   it("sin categoría, ofrece las más probables a un toque y lleva el icono neutro de la app", () => {
     const html = pintar([captura({ medio: "Yape", comercio: "Rosa Quispe M." })], { ...doc, categoryRules: [] });
-    expect(html).toContain("<small>Falta la categoría</small>");
-    expect(html).toMatch(/role="group" aria-label="Categoría de [^"]+"><button type="button" class="chip">.*Comida.*Taxi.*>Otra<\/button>/);
+    expect(html).toContain("<small>Falta la subcategoría</small>");
+    expect(html).toMatch(/role="group" aria-label="Subcategoría de [^"]+"><button type="button" class="chip">.*Comida.*Taxi.*>Otra<\/button>/);
     expect(html).not.toContain("Anotar</button>");
     expect(html).not.toContain('aria-hidden="true">•</span>');
     expect(html).toMatch(/<span class="llego-icono is-vacio" aria-hidden="true"><svg/);
