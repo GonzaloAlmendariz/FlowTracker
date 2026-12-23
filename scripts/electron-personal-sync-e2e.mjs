@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium, _electron as electron } from "playwright";
-import { sembrarSesion } from "./lib/qa-session.mjs";
+import { sembrarSesion, abrirConexionPorCodigo } from "./lib/qa-session.mjs";
 
 const root = process.cwd();
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
@@ -190,6 +190,7 @@ try {
   ) throw new Error(`electron-runtime-policy:${JSON.stringify({ ...runtimePolicy, observedElectronOrigin })}`);
 
   await desktop.page.evaluate(() => { window.location.hash = "#settings/datos-respaldo"; });
+  await abrirConexionPorCodigo(desktop.page);
   await desktop.page.getByRole("button", { name: "Preparar mi teléfono" }).waitFor();
   await waitForRouteSettled(desktop.page);
   if (await desktop.page.getByText("Código temporal de activación").count()) {
@@ -292,6 +293,7 @@ try {
   await desktop.page.evaluate(() => { window.location.hash = "#gastos/movimientos"; });
   await desktop.page.getByText(fictitiousExpense, { exact: true }).waitFor();
   await desktop.page.evaluate(() => { window.location.hash = "#settings/datos-respaldo"; });
+  await abrirConexionPorCodigo(desktop.page);
   await desktop.page.getByText("Tu teléfono ya está conectado").waitFor();
   await waitForRouteSettled(desktop.page);
   await desktop.page.screenshot({ path: path.join(screenshotDirectory, "desktop-sync-active.png"), fullPage: true });
@@ -348,6 +350,7 @@ try {
   if (!phoneRetainedExpense) throw new Error("El teléfono perdió su documento local después de la revocación.");
 
   await desktop.page.evaluate(() => { window.location.hash = "#settings/datos-respaldo"; });
+  await abrirConexionPorCodigo(desktop.page);
   await desktop.page.getByRole("button", { name: "Preparar mi teléfono" }).click();
   const replacementPairing = desktop.page.getByLabel("Enlace privado de emparejamiento");
   await replacementPairing.waitFor({ state: "attached" });

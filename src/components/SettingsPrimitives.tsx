@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { useEsTelefono } from "../lib/viewport";
-import { IconAdd, IconDelete, IconExport, IconOpen, IconRestore, IconTune } from "../visual-kit/icons";
+import { IconAdd, IconDelete, IconDocument, IconExport, IconWallet, IconOpen, IconReports, IconRestore, IconTune } from "../visual-kit/icons";
 import type { ProfileChoice } from "../state/profileChoices";
 import { ProfileRow } from "./ProfileSwitcher";
 import { AvatarPicker } from "./AvatarPicker";
@@ -9,7 +9,7 @@ import { FtMark } from "./Brand";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { useSalida } from "../lib/salida";
-import { SectionHeading, SwitchRow } from "./ProductPrimitives";
+import { SectionHeading, SettingRow, SwitchRow } from "./ProductPrimitives";
 
 export interface ProfileInstrumentItem {
   id: string;
@@ -59,6 +59,8 @@ export interface BackupInspection<T> {
 
 export interface DataResilienceWorkspaceProps<T> {
   onExport: () => void;
+  /** El CSV del ciclo, para abrir en Excel. */
+  onExportCsv?: () => void;
   /** Todos los perfiles y cómo se enlazan, en un archivo. */
   onExportEverything: () => void;
   /** Cuántos perfiles hay de verdad. El texto decía «los tres perfiles»
@@ -417,7 +419,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
 }
 
 /** Complete local data-resilience workspace: export, inspected restore and safe reset. */
-export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount, children, connections }: DataResilienceWorkspaceProps<T>) {
+export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount, children, connections }: DataResilienceWorkspaceProps<T>) {
   const importInput = useRef<HTMLInputElement>(null);
   const fullInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
@@ -467,12 +469,17 @@ export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRes
     <div className="data-resilience-workspace">
       <div className="settings-main">
         <section className="paper-section route-surface backup-section">
-          <SectionHeading eyebrow="EN TU APARATO" title="Respaldo en archivo" />
-          <p className="backup-copy">{`Un archivo con ${movementCount === 1 ? "el único movimiento" : `los ${movementCount} movimientos`} de este perfil. Se queda donde tú lo guardes.`}</p>
-          <div className="backup-actions">
-            <button className="button-secondary" type="button" onClick={onExport}><IconExport aria-hidden="true" /> Exportar respaldo</button>
-            <input ref={importInput} className="sr-only" type="file" accept="application/json,.json" onChange={(event) => inspectBackup(event.target.files?.[0])} aria-label="Seleccionar respaldo JSON" />
-            <button id="backup-import-trigger" ref={importTrigger} className="button-secondary" type="button" onClick={() => importInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar respaldo</button>
+          <SectionHeading title="Respaldo en archivo" />
+          {/* El respaldo del perfil se lleva SÓLO el perfil abierto, y eso basta
+              para volver de un accidente. El de todos lleva además cómo se
+              enlazan: sin él, la casa llega a otro navegador sin integrantes. */}
+          <div className="archivo-fila">
+            <SettingRow icon={IconDocument} title="Este perfil" detail={movementCount === 1 ? "1 movimiento" : `${movementCount} movimientos`}>{null}</SettingRow>
+            <div className="archivo-acciones">
+              <button className="button-secondary" type="button" aria-label="Exportar respaldo" onClick={onExport}><IconExport aria-hidden="true" /> Exportar</button>
+              <input ref={importInput} className="sr-only" type="file" accept="application/json,.json" onChange={(event) => inspectBackup(event.target.files?.[0])} aria-label="Seleccionar respaldo JSON" />
+              <button id="backup-import-trigger" ref={importTrigger} className="button-secondary" type="button" aria-label="Restaurar respaldo" onClick={() => importInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar</button>
+            </div>
           </div>
           {pendingBackup && (
             <div className="backup-confirm" role="group" aria-label="Confirmar restauración del respaldo">
@@ -489,24 +496,24 @@ export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRes
               <button type="button" onClick={() => { setImportError(null); returnFocus(importTrigger.current); }}>Cerrar aviso</button>
             </div>
           )}
-          {/* El respaldo de arriba se lleva SÓLO el perfil abierto, y eso basta
-              para volver de un accidente. Mudarse a otro navegador es otra
-              cosa: sin los demás perfiles ni cómo se enlazan, la casa llega sin
-              sus integrantes y hay que rehacerlos a mano. El acto ya existía en
-              el store, probado, y no tenía botón. */}
-          <div className="backup-full">
-            <h3>Mudar todo a otro navegador</h3>
-            <p>{profileCount === 1
-              ? "Un archivo con tu perfil y su configuración, para abrir FlowTracker en otra dirección sin rehacer nada."
-              : `Un archivo con tus ${profileCount} perfiles y cómo se enlazan, para abrir FlowTracker en otra dirección sin rehacer nada.`}</p>
-            <div className="backup-actions">
-              <button className="button-secondary" type="button" onClick={onExportEverything}><IconExport aria-hidden="true" /> Exportar todos los perfiles</button>
+          <div className="archivo-fila">
+            <SettingRow icon={IconWallet} title="Todos los perfiles" detail={profileCount === 1 ? "1 perfil y su configuración" : `${profileCount} perfiles y su configuración`}>{null}</SettingRow>
+            <div className="archivo-acciones">
+              <button className="button-secondary" type="button" aria-label="Exportar todos los perfiles" onClick={onExportEverything}><IconExport aria-hidden="true" /> Exportar</button>
               <input ref={fullInput} className="sr-only" type="file" accept="application/json,.json"
                 onChange={(event) => { const file = event.target.files?.[0]; if (file) onRestoreEverything(file); event.target.value = ""; }}
                 aria-label="Seleccionar respaldo completo JSON" />
-              <button className="button-secondary" type="button" onClick={() => fullInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar todos los perfiles</button>
+              <button className="button-secondary" type="button" aria-label="Restaurar todos los perfiles" onClick={() => fullInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar</button>
             </div>
           </div>
+          {onExportCsv && (
+            <div className="archivo-fila">
+              <SettingRow icon={IconReports} title="Movimientos del ciclo" detail="CSV para Excel">{null}</SettingRow>
+              <div className="archivo-acciones">
+                <button className="button-secondary" type="button" aria-label="Exportar CSV del ciclo" onClick={onExportCsv}><IconExport aria-hidden="true" /> Exportar</button>
+              </div>
+            </div>
+          )}
           {children}
         </section>
       </div>

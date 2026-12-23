@@ -83,7 +83,7 @@ export const availableLines = (view: PersonalCycleView): { id: string; label: st
 };
 
 /** `children` va entre lo disponible y el gráfico: «Mayores gastos». */
-export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, house, children }: { view: PersonalCycleView; groups?: SimulateGroup[]; onRepartir?: () => void; cuotas?: CuotaContext; doc?: ProfileDocument; house?: HomeHouseActions; children?: ReactNode }) {
+export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, children }: { view: PersonalCycleView; groups?: SimulateGroup[]; cuotas?: CuotaContext; doc?: ProfileDocument; house?: HomeHouseActions; children?: ReactNode }) {
   const [showingPath, setShowingPath] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [declaring, setDeclaring] = useState<CuotaPart | null>(null);
@@ -102,7 +102,10 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
             no respondía la pregunta de Gonzalo (2026-12-12): «no tengo forma
             de saber cuánto realmente me falta». La cifra grande es entonces
             lo que falta, y el recorrido de abajo dice de dónde sale. */}
-        <span className="house-eyebrow">{faltan > 0 ? `Hasta el ${dayMonthLabel(view.untilDate)} te faltan` : `Disponible hasta el ${dayMonthLabel(view.untilDate)}`}</span>
+        {/* El mismo título, línea y tamaño que «Capacidad de pago»: valen lo
+            mismo y se leen juntas (Gonzalo, 2026-12-22). */}
+        <h2>{FIGURES.disponible.label}</h2>
+        <span className="payment-capacity-source">{faltan > 0 ? "Faltante hasta" : "Hasta"} el {dayMonthLabel(view.untilDate)}</span>
         <div className={`personal-available-figure ${faltan > 0 ? "is-short" : ""}`.trim()}>
           <strong><RollingMoney text={m(faltan > 0 ? faltan : view.availableMinor)} /></strong>
         </div>
@@ -112,7 +115,7 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
             llena). Se dice con cifras, y la barra queda para cuando reparte. */}
         {faltan > 0 && view.path.length === 0 && (
           <p className="personal-short">
-            Antes del {dayMonthLabel(view.untilDate)} vencen <strong>{m(comprometido)}</strong> y con el dinero del que dispones no alcanza: <strong>faltan {m(faltan)}</strong>.
+            Antes del {dayMonthLabel(view.untilDate)} vencen <strong>{m(comprometido)}</strong>, más que el saldo en tus cuentas. Faltante: <strong>{m(faltan)}</strong>.
           </p>
         )}
         {view.path.length > 0 && faltan > 0 && path}
@@ -135,7 +138,6 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas, doc, h
         )}
         <div className="house-actions">
           <button type="button" className="button-secondary" onClick={() => setSimulating(true)} aria-haspopup="dialog">Simular un gasto</button>
-          {onRepartir && <button type="button" className="button-secondary" onClick={onRepartir}>Repartir</button>}
           {faltan === 0 && (view.path.length > 0 || view.laterCards.length > 0) && <button type="button" className="button-secondary" onClick={() => setShowingPath(true)} aria-haspopup="dialog">Ver pagos</button>}
         </div>
       </div>
@@ -203,12 +205,12 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut 
             <b className="money-path-amount">{row.sign > 0 ? "+" : "−"}{m(row.amountMinor)}</b>
             {row.kind === "back" && row.awaitsDeposit && (
               <span className="money-path-note">
-                <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Entra a la cuenta común con el abono de ese día; desde entonces la puedes sacar.</span>
+                <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Entra a la cuenta común con el abono de ese día y se puede retirar desde entonces.</span>
               </span>
             )}
             {row.kind === "back" && !row.awaitsDeposit && (
               <span className="money-path-note">
-                <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Ya está en la cuenta común: cuando la saques pasa a tu cuenta, esta línea se va y lo que te falta no cambia.</span>
+                <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Ya está en la cuenta común. Al pasarla a tu cuenta, tu saldo proyectado no cambia.</span>
                 {house && <button type="button" className="button-secondary" onClick={() => onTakeOut(row)} aria-haspopup="dialog">Sacar {m(row.amountMinor)} de la cuenta común</button>}
               </span>
             )}
@@ -255,7 +257,7 @@ function TakeOutForm({ row, house, cardId, currency, onDone }: { row: PathRow; h
     if (!accountId) { setError("Elige a qué cuenta entra."); return; }
     const what = row.label.replace(/^.* te devuelve /, "");
     if (house.takeOut(minor, accountId, `${house.name} te devuelve: ${what}`)) {
-      publishAviso({ message: `Listo: ${formatMoney(minor, currency)} pasaron de la cuenta común a ${accountName}. Ya están en tu saldo.` });
+      publishAviso({ message: `Transferencia de ${formatMoney(minor, currency)} de la cuenta común a ${accountName}.` });
       onDone();
     } else setError("No se pudo anotar. Revisa que la casa tenga su cuenta común.");
   };
@@ -324,21 +326,25 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
      100 %, los rótulos crecían a ~20 px en escritorio y bajaban a 9 px en el
      teléfono. Ahora una unidad del dibujo es un píxel en cualquier ancho. */
   const [boxWidth, setBoxWidth] = useState(320);
+  /* Al lado de «Mayores gastos» la hoja 36 le pide otro alto, para llenar la fila. */
+  const [askedHeight, setAskedHeight] = useState(0);
   const measure = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
-    const read = () => { const next = Math.round(node.clientWidth); if (next > 0) setBoxWidth(next); };
+    const read = () => { const next = Math.round(node.clientWidth); if (next > 0) setBoxWidth(next); setAskedHeight(Number.parseInt(getComputedStyle(node).getPropertyValue("--ciclo-alto"), 10) || 0); };
     read();
     if (typeof ResizeObserver === "undefined") return;
     new ResizeObserver(read).observe(node);
   }, []);
-  const W = Math.max(260, boxWidth - 6), H = W > 520 ? 220 : 170, L = 32, TOP = 8;
+  const W = Math.max(260, boxWidth - 6), H = askedHeight || (W > 520 ? 260 : 170), L = 32, TOP = 8;
   const first = view.range.startDate;
   const last = view.range.endDate;
   const span = Math.max(1, (Date.parse(`${last}T12:00:00`) - Date.parse(`${first}T12:00:00`)) / 86_400_000);
   const at = (date: string) => (Date.parse(`${date}T12:00:00`) - Date.parse(`${first}T12:00:00`)) / 86_400_000;
   const x = (date: string) => L + Math.max(0, Math.min(1, at(date) / span)) * (W - L);
   const past = view.history.slice(1);
-  const future = view.points.filter((point) => point.date >= view.today && point.date <= last);
+  /* La proyección entera del ciclo, sueldo incluido: con `points`, que se corta
+     la víspera, la línea seguía plana después de un «+6,800». */
+  const future = view.forecast.filter((point) => point.date >= view.today && point.date <= last);
   const series = [...past, ...future];
   if (series.length === 0) return null;
   const values = series.map((point) => point.balanceMinor);
@@ -428,7 +434,6 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
   const detail = picked && doc ? cycleDayDetail(doc, view, picked) : null;
   const pickedX = picked ? x(picked) : 0;
   /* La ficha del día va arriba de la raya, donde el dedo no la tapa. */
-  // Su saldo es el mismo del detalle: pasado el sueldo, la línea ya no llega.
   const pickedBalance = m(detail?.balanceMinor ?? 0);
   const tag = picked ? `${dayMonthLabel(picked)}  ${pickedBalance}` : "";
   const tagWidth = tag.length * 5.8 + 16;
@@ -439,7 +444,7 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
      renglón junto al borde derecho, busca el siguiente libre. */
   const endY = y(lastPoint.balanceMinor);
   const endOptions = [endY - 7, endY + 16, endY + 30, endY - 22].filter((candidate) => candidate > -2 && candidate < H - 4);
-  const endLabelY = endOptions.find((candidate) => !placed.some((label) => label.from + LABEL_WIDTH > W - LABEL_WIDTH && Math.abs(label.ly - candidate) < 12)) ?? endY - 7;
+  const endLabelY = endOptions.find((candidate) => !placed.some((label) => label.from + LABEL_WIDTH > W - LABEL_WIDTH && Math.abs(label.ly - candidate) < 14)) ?? endY - 7;
   const fromValue = view.openingMinor;
   const toValue = future.at(-1)?.balanceMinor ?? fromValue;
   const kinds = (Object.keys(GLYPH) as CycleMarkKind[]).filter((kind) => view.marks.some((mark) => mark.kind === kind));
@@ -525,15 +530,15 @@ function CycleChart({ view, doc }: { view: PersonalCycleView; doc?: ProfileDocum
       </span>
       {doc && (
         <div className="cycle-day" aria-live={dragging ? "off" : "polite"}>
-          {!detail ? (
-            <small className="cycle-day-hint">Desliza o toca el gráfico para ver cada día.</small>
-          ) : (
-            <>
+          {/* Las flechas están desde el principio: antes sólo aparecían después
+              de tocar el gráfico. */}
               <div className="cycle-day-head">
                 <button type="button" className="cycle-day-step" onClick={() => step(-1)} disabled={pickedOffset <= 0} aria-label="Día anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
-                <strong>{detail.date === view.today ? "Hoy" : dateLong(detail.date).replace(/ de \d{4}$/, "")}</strong>
+                <strong>{!detail || detail.date === view.today ? "Hoy" : dateLong(detail.date).replace(/ de \d{4}$/, "")}{!detail && <small className="cycle-day-hint">Desliza o toca para ver un día</small>}</strong>
                 <button type="button" className="cycle-day-step" onClick={() => step(1)} disabled={pickedOffset >= totalDays} aria-label="Día siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
               </div>
+          {detail && (
+            <>
               {detail.rows.length === 0
                 ? <p className="cycle-day-empty">{detail.future ? "Sin pagos programados." : "Sin movimientos este día."}</p>
                 : (
@@ -629,8 +634,8 @@ function SimulateSpend({ view, doc, groups, cuotas }: { view: PersonalCycleView;
                   <i style={{ width: `${pct(group.spentMinor, scale)}%`, background: color }} />
                   {amount > 0 && <i className="is-this" style={{ width: `${pct(amount, scale)}%`, background: groupLeft >= 0 ? color : "var(--color-data-outflow)" }} />}
                 </span>
-                <strong>{amount === 0 ? `${group.name}: quedan ${m(group.amountMinor - group.spentMinor)}` : groupLeft >= 0 ? `Dentro del monto de ${group.name}` : `Supera el monto de ${group.name}`}</strong>
-                <span>{amount === 0 ? `de ${m(group.amountMinor)} asignados` : groupLeft >= 0 ? `Quedan ${m(groupLeft)} de ${m(group.amountMinor)}` : `Por ${m(-groupLeft)} de ${m(group.amountMinor)}`}</span>
+                <strong>{amount === 0 ? `Saldo de ${group.name}: ${m(group.amountMinor - group.spentMinor)}` : groupLeft >= 0 ? `Dentro del monto de ${group.name}` : `Supera el monto de ${group.name}`}</strong>
+                <span>{amount === 0 ? `de ${m(group.amountMinor)} asignados` : groupLeft >= 0 ? `Saldo: ${m(groupLeft)} de ${m(group.amountMinor)}` : `Exceso: ${m(-groupLeft)} sobre ${m(group.amountMinor)}`}</span>
               </div>
             );
           })()}
@@ -672,7 +677,7 @@ function CuotaCompare({ amountMinor, context, currency }: { amountMinor: number;
       )}
       <table className="cuota-table">
         <caption className="sr-only">{`${m(amountMinor)} en cuotas ${withInterest ? `con ${card.name}` : "sin intereses"}`}</caption>
-        <thead><tr><th scope="col">Cuotas</th><th scope="col">Al mes</th>{withInterest && <th scope="col">Intereses</th>}{showFree && <th scope="col">De tu libre</th>}</tr></thead>
+        <thead><tr><th scope="col">Cuotas</th><th scope="col">Al mes</th>{withInterest && <th scope="col">Intereses</th>}{showFree && <th scope="col">Del saldo</th>}</tr></thead>
         <tbody>
           {options.map((option) => (
             <tr key={option.count}>
@@ -686,11 +691,11 @@ function CuotaCompare({ amountMinor, context, currency }: { amountMinor: number;
       </table>
       <small className="field-hint">
         {!withInterest
-          ? "Cuotas sin intereses: pagas lo mismo, repartido. Lo que cambia es cuánto de cada mes queda comprometido."
+          ? "Sin intereses, el total es el mismo con cualquier número de cuotas."
           : card.teaPercent != null
             ? `Con la TEA de ${card.name} (${card.teaPercent} %), sin seguros ni comisiones.`
             : `${card.name} no tiene TEA anotada: anótala en Tarjetas para ver el costo con intereses.`}
-        {showFree ? ` «De tu libre» compara la cuota con los ${m(context.freeMonthlyMinor as number)} que te quedan libres en el ciclo de tu sueldo.` : ""}
+        {showFree ? ` «Del saldo» es la parte que toma la cuota de los ${m(context.freeMonthlyMinor as number)} de saldo en el ciclo de tu sueldo.` : ""}
       </small>
     </div>
   );

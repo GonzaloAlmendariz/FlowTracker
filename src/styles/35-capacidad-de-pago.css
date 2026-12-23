@@ -3,25 +3,11 @@
  * El monto lleva el mismo tamaño que «Disponible»: valen lo mismo. Sólo tokens. */
 .payment-capacity { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .payment-capacity > h2 { margin: 0; font: var(--weight-strong, 600) var(--text-section)/1.25 var(--font-body); }
-.payment-capacity > ul { display: grid; flex: 1 1 auto; align-content: start; margin: 0; padding: 0; list-style: none; }
-.payment-capacity > ul > li { border-top: 1px solid var(--color-line-subtle); }
-.payment-capacity-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-3);
-  width: 100%; padding: var(--space-3) 0; border: 0; border-radius: var(--radius-control); background: none;
-  color: var(--color-ink-primary); font: inherit; text-align: start; cursor: pointer; transition: background-color var(--motion-fast);
-}
-@media (hover: hover) and (pointer: fine) {
-  .payment-capacity-row:hover { background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); }
-}
-.payment-capacity-row:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
+.payment-capacity > ul { display: grid; flex: 1 1 auto; align-content: start; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .payment-capacity-source { grid-column: 1 / -1; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); }
-.payment-capacity-row > svg { color: var(--color-ink-muted); }
-.payment-capacity-row > small { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); font-variant-numeric: tabular-nums; }
-.payment-capacity-row > small > :last-child { flex: none; white-space: nowrap; }
-.payment-capacity-row > .payment-capacity-card { align-items: start; padding-top: var(--space-1); }
-.payment-capacity-card b { display: block; color: var(--color-ink-primary); font-weight: var(--weight-regular, 400); }
-:is(.payment-capacity-row, .capacity-sheet) .is-over { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+.capacity-sheet .is-over { color: var(--tone-bad-ink, var(--color-data-outflow)); }
 .payment-capacity > .house-actions > button { flex: 1 1 auto; }
+.payment-capacity > .house-actions { margin-top: var(--space-1); }
 
 .capacity-dates { display: grid; gap: var(--space-3); }
 .capacity-dates p { margin: 0; }
@@ -49,31 +35,38 @@
 .capacity-total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin: var(--space-3) 0 0; padding-top: var(--space-3); border-top: 2px solid var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); }
 .capacity-total > b { font-size: var(--text-section); }
 
+/* ---- La placa de cada sueldo (Gonzalo, 2026-12-23: «muy poco llamativo») ----
+ *
+ * Una sola pieza: arriba el monto sobre el color de ese sueldo; abajo, sobre el
+ * mismo color muy claro, las tarjetas que lo comparten. La franja llena es lo
+ * que se puede comprar; el resto ya tiene pago. */
+.capacity-plate { --plate: var(--data-in); --plate-solid: var(--plate); display: grid; grid-template-rows: auto 1fr; width: 100%; height: 100%; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-control); background: color-mix(in srgb, var(--plate) 12%, var(--color-surface-paper)); color: var(--color-ink-primary); font: inherit; text-align: start; cursor: pointer; }
+.capacity-plate.is-tone-1 { --plate: var(--data-serie); }
+.capacity-plate.is-tone-2 { --plate: var(--cat-education); --plate-solid: color-mix(in srgb, var(--plate) 86%, black); }
+.capacity-plate.is-short { --plate: var(--data-alert); }
+:root[data-theme="dark"] .capacity-plate.capacity-plate { --plate-solid: color-mix(in srgb, var(--plate) 46%, black); }
+.capacity-plate:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
+.capacity-plate-face { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-4); background: var(--plate-solid); color: var(--on-light); transition: background-color var(--motion-fast); }
+@media (hover: hover) and (pointer: fine) {
+  .capacity-plate:hover > .capacity-plate-face { background: color-mix(in srgb, var(--plate-solid) 90%, black); }
+}
+.capacity-plate-face > .payment-capacity-source { grid-column: auto; color: inherit; }
+.capacity-plate-face > :not(.payment-capacity-source, svg) { grid-column: 1 / -1; }
+:root:root:root .capacity-plate-face .personal-available-figure :is(strong, strong *) { color: inherit; }
+.capacity-plate-bar { height: var(--space-2); margin-top: var(--space-2); overflow: hidden; border-radius: var(--radius-round); background: color-mix(in srgb, var(--on-light) 28%, transparent); }
+.capacity-plate-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--on-light); }
+.capacity-plate-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
+.capacity-plate-line > b { font-family: var(--font-data); font-weight: var(--weight-strong, 600); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.capacity-plate-cards { display: grid; align-content: start; padding: var(--space-1) var(--space-4); }
+.capacity-plate-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); padding-block: var(--space-3); font: var(--weight-regular, 400) var(--text-body)/1.3 var(--font-body); }
+.capacity-plate-card + .capacity-plate-card { border-top: 1px solid color-mix(in srgb, var(--plate) 22%, transparent); }
+.capacity-plate-card > span:not(.issuer-badge) { display: grid; min-width: 0; }
+.capacity-plate-card > span:last-child { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.capacity-plate-card b { font-weight: var(--weight-strong, 600); }
+.capacity-plate-card small { color: var(--color-ink-muted); font-size: var(--text-note); }
+
+@media (max-width: 380px) { .capacity-plate-cards { padding-inline: var(--space-3); } .capacity-plate-card { column-gap: var(--space-2); } }
+
 /* ---- Simular un gasto --------------------------------------------------- */
 .personal-simulate-source { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-3); }
 @media (max-width: 420px) { .personal-simulate-source { grid-auto-flow: row; } }
-
-/* Escritorio: lo disponible y la capacidad de pago, lado a lado y con el mismo
- * alto; el gráfico pasa a su propia fila. */
-@media (min-width: 1180px) {
-  .home-summary.is-single > .home-summary-body.home-summary-body:has(.payment-capacity) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    & .personal-available.personal-available.personal-available { grid-area: 1 / 1; align-self: stretch; }
-    & .payment-capacity { grid-area: 1 / 2; align-self: stretch; margin: 0; }
-    & .top-spending.top-spending.top-spending { grid-area: 2 / 1 / auto / -1; }
-    & .personal-projection.personal-projection.personal-projection { grid-area: 3 / 1 / auto / -1; }
-    & > .cash-now.cash-now, & > .cash-now-recent.cash-now-recent.cash-now-recent { grid-row: 4; }
-    & > .por-resolver.por-resolver.por-resolver { grid-area: 5 / 1 / auto / -1; }
-    & > .first-actions.is-started.is-started { grid-row: 6; }
-  }
-  .personal-available > .available-lines.available-lines:has(> :only-child) { grid-auto-rows: auto; align-content: start; }
-}
-@media (min-width: 2200px) {
-  .home-summary.is-single > .home-summary-body.home-summary-body:has(.payment-capacity):has(> .por-resolver) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    & > .cash-now.cash-now.cash-now { grid-area: 1 / 3; align-self: stretch; }
-    & .personal-projection.personal-projection.personal-projection.personal-projection { grid-area: 3 / 1 / auto / span 2; }
-    & > .por-resolver.por-resolver.por-resolver.por-resolver { grid-area: 3 / 3; }
-    & > .cash-now-recent.cash-now-recent.cash-now-recent.cash-now-recent { grid-area: 4 / 1 / auto / -1; }
-  }
-}

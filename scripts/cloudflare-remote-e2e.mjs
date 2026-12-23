@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium, _electron as electron } from "playwright";
-import { sembrarSesion } from "./lib/qa-session.mjs";
+import { sembrarSesion, abrirConexionPorCodigo } from "./lib/qa-session.mjs";
 
 const root = process.cwd();
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
@@ -248,6 +248,7 @@ try {
   ) throw new Error(`Política Electron remota inválida: ${JSON.stringify({ ...runtimePolicy, observedElectronOrigin })}`);
 
   await desktop.page.evaluate(() => { window.location.hash = "#settings/datos-respaldo"; });
+  await abrirConexionPorCodigo(desktop.page);
   await desktop.page.getByRole("button", { name: "Preparar mi teléfono" }).click();
   const pairing = desktop.page.getByLabel("Enlace privado de emparejamiento");
   await pairing.waitFor({ state: "attached" });
@@ -386,6 +387,7 @@ try {
   }
 
   await desktop.page.evaluate(() => { window.location.hash = "#settings/datos-respaldo"; });
+  await abrirConexionPorCodigo(desktop.page);
   await desktop.page.getByRole("button", { name: "Desconectar teléfono" }).click();
   await desktop.page.getByRole("button", { name: "Desconectar", exact: true }).click();
   await desktop.page.getByRole("button", { name: "Preparar mi teléfono" }).waitFor();

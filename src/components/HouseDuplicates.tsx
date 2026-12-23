@@ -76,7 +76,7 @@ export function HouseDuplicates({ doc, pares, members }: { doc: ProfileDocument;
       <DetailSheet open={abierto} title="Gasto a conservar" onClose={cerrar}>
         <section className="cost-detail house-repetido-sheet">
           <p className="detail-note">El otro se elimina de la casa y de los aportes</p>
-          <div className="house-repetido-par" role="radiogroup" aria-label="Gasto que se queda">
+          <div className="house-repetido-par" role="radiogroup" aria-label="Gasto a conservar">
             {gastos.map((m) => (
               <button key={m.id} type="button" role="radio" aria-checked={m === queda} className="house-recibo" style={tono(m)} onClick={() => setElegido(m.id)}>
                 <Recibo doc={doc} gasto={m} member={memberDe(m)} elegido={m === queda} />

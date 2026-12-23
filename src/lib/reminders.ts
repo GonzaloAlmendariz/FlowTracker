@@ -35,7 +35,7 @@ export const buildReminders = (
   today: string,
   currency = "PEN",
   extraEvents: KnownCashEvent[] = [],
-  /** La anticipación que la persona eligió en Ajustes › Apariencia › Avisos
+  /** La anticipación que la persona eligió en Ajustes › Avisos
    *  para lo fijo y el abono a la casa (`dueReminderDays`): 0 el mismo día,
    *  1/3/7 antes, −1 no avisar. La misma que usa el aviso al abrir la app. */
   leadDays = 3
@@ -110,8 +110,8 @@ export const buildReminders = (
     out.push({
       id: `shortfall:${before.lowestDate}:${before.shortfallMinor}`,
       date: today,
-      title: "Lo comprometido no alcanza antes del sueldo",
-      body: `El ${dayMonthLabel(before.lowestDate)} faltarían ${m(before.shortfallMinor)}.`
+      title: "Pagos mayores que tu saldo antes del sueldo",
+      body: `Faltante al ${dayMonthLabel(before.lowestDate)}: ${m(before.shortfallMinor)}.`
     });
   }
 

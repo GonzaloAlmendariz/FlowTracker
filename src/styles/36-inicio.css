@@ -1,0 +1,134 @@
+/* 36 · Inicio, segunda pasada (2026-12-23).
+ *
+ * «Disponible» y «Capacidad de pago» comparten título, línea y tamaño de cifra;
+ * los pendientes se avisan arriba en una línea; y en escritorio el orden sale
+ * del DOM con `order`, no de filas numeradas a mano: en 2 560 px dos tarjetas
+ * caían en la misma celda y «Disponible» quedaba tapada. Sólo tokens. */
+
+/* ---- Disponible, igual que Capacidad de pago ---------------------------- */
+.personal-available > h2 { margin: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); font: var(--weight-strong, 600) var(--text-section)/1.25 var(--font-body); }
+.personal-available > .payment-capacity-source { margin-top: var(--space-1); }
+.personal-available > .personal-available-figure { margin-top: calc(-1 * var(--space-1)); }
+
+/* ---- El día del gráfico -------------------------------------------------- */
+.cycle-day-head strong > .cycle-day-hint { display: block; margin-top: 2px; font-weight: var(--weight-regular, 400); }
+.capacity-sheet > .cycle-day-head { text-align: center; }
+
+/* ---- Mayores gastos: un límite largo baja de renglón, no se sale --------- */
+.top-spending-text:has(> small) { flex-wrap: wrap; row-gap: 0; }
+.top-spending-text > small:last-child { margin-inline-start: auto; }
+
+/* ---- Resumen: una fila por sección --------------------------------------- */
+.home-digest-rows { display: grid; column-gap: var(--space-6); margin: 0; list-style: none; }
+.home-digest-rows > li + li { border-top: 1px solid var(--color-line-subtle); }
+.home-digest-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); width: 100%; min-height: calc(var(--space-9) + var(--space-2)); padding: var(--space-2) 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--color-ink-primary); font: var(--weight-regular, 400) var(--text-body)/1.3 var(--font-body); text-align: start; cursor: pointer; transition: background-color var(--motion-fast); }
+@media (hover: hover) and (pointer: fine) { .home-digest-row:hover { background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); } }
+.home-digest-row:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
+.home-digest-row b { font-weight: var(--weight-strong, 600); }
+.home-digest-row > svg { color: var(--color-ink-muted); }
+.home-digest-glyph { display: grid; place-items: center; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-control); background: color-mix(in srgb, var(--tono) 18%, var(--color-surface-paper)); }
+.home-digest-name, .home-digest-amount { display: grid; min-width: 0; }
+.home-digest-name > small { overflow: hidden; color: var(--color-ink-muted); font-size: var(--text-note); text-overflow: ellipsis; white-space: nowrap; }
+.home-digest-amount { justify-items: end; white-space: nowrap; font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+@media (min-width: 761px) { .home-digest-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } .home-digest-rows > li:nth-child(2) { border-top: 0; } }
+@media (min-width: 1180px) { .home-digest-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); } .home-digest-rows > li:nth-child(3) { border-top: 0; } }
+@media (max-width: 480px) { .home-digest-row { column-gap: var(--space-2); } }
+/* Dentro de la hoja la sección va sin su caja ni su título: ya los pone la hoja. */
+:root:root:root .home-digest-sheet :is(.cash-now, .cash-now-recent, .savings-room, .por-resolver-card, .home-task-payments) { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+:root:root:root .home-digest-sheet :is(.cash-now-recent, .savings-room, .home-task-payments) > .panel-body { padding: 0; }
+:root:root:root .home-digest-sheet :is(.cash-now-recent, .savings-room, .home-task-payments) > .panel-head:not(#x), :root:root:root .home-digest-sheet .por-resolver-head { display: none; }
+:root:root:root .home-digest-sheet .dues-list li > strong { overflow: visible; white-space: normal; }
+/* Lo que sigue en la página («Poner mis saldos al día», el buzón) va a lo ancho. */
+:root:root:root .home-summary-body:has(> .home-digest) > :is(.home-digest, .por-resolver) { grid-area: auto / 1 / auto / -1; }
+/* La hoja es de una columna aunque la pantalla sea ancha. */
+:root:root:root .home-digest-sheet .home-task-grid.home-task-grid { display: block; }
+:root:root:root .home-digest-sheet .home-task-grid > :is(.home-task-main, .home-task-side) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+:root:root:root .home-digest-sheet .home-task-grid > * > * { grid-area: auto; min-width: 0; }
+:root:root:root .home-digest-sheet .savings-room-body { grid-template-columns: minmax(0, 1fr); }
+:root:root:root .home-digest-sheet .savings-room-body > * { grid-area: auto; }
+:root:root:root .home-digest-sheet .savings-room-goals > .savings-room-card.savings-room-card:first-child { padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.top-spending-all { align-self: end; justify-self: stretch; width: 100%; height: auto; margin-top: var(--space-3); }
+
+/* ---- Avisos: juntos, uno bajo otro --------------------------------------- */
+.inicio-avisos { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.inicio-avisos:empty { display: none; }
+@media (min-width: 1180px) { .home-summary.is-single > .home-summary-body .inicio-avisos { grid-column: 1 / -1; grid-row: 2; } }
+
+/* ---- Por resolver -------------------------------------------------------- */
+.home-summary.is-single { align-content: start; }
+#por-resolver-title { scroll-margin-top: calc(var(--space-9) * 2.5); }
+#por-resolver-title:focus { outline: none; }
+.por-resolver-group.is-single { padding-block: var(--space-1); }
+:root:is([data-material], :not([data-material])) .por-resolver-group.is-single .por-resolver-rows { margin-top: 0; }
+.por-resolver-group.is-single .por-resolver-rows small { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+.por-resolver-all { justify-self: start; margin: 0 0 var(--space-3); }
+:root:is([data-material], :not([data-material])) .por-resolver-card.por-resolver-card > .por-resolver-all.por-resolver-all { border-top: 0; }
+/* Con ancho, el monto y sus dos botones van en un solo renglón. */
+@media (min-width: 761px) {
+  :root:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > .due-post { grid-template-columns: 132px 92px 76px; justify-items: stretch; }
+  :root:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > .due-post .due-post-field { grid-column: auto; }
+  :root:root:is([data-material], :not([data-material])) .por-resolver-card .dues-list li > .due-post .button-secondary { min-height: var(--space-8); }
+}
+
+/* ---- Capacidad de ahorro: filas, no tarjetas grises dentro de otra ------- */
+.savings-room .savings-room-card:not(.savings-room-empty) { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.savings-room .savings-room-goals { gap: 0; }
+.savings-room .savings-room-goals > .savings-room-card.savings-room-card { gap: var(--space-1); padding-block: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.savings-room .savings-goal-facts { justify-content: space-between; gap: 0 var(--space-3); color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.4 var(--font-body); font-variant-numeric: tabular-nums; }
+.savings-room .savings-goal-facts > .is-over { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+.savings-room .savings-room-fit { padding: var(--space-3) 0 0; border-top: 1px solid var(--color-line-subtle); border-radius: 0; background: none; }
+
+@media (max-width: 1179px) { .savings-room .savings-room-goals { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 1180px) { .savings-room .savings-room-goals > .savings-room-card.savings-room-card:first-child { padding-top: 0; border-top: 0; } }
+
+/* ---- Tableta y escritorio: los sueldos, uno al lado del otro -------------- */
+@media (min-width: 761px) {
+  .payment-capacity > ul:has(> li:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .payment-capacity > ul > li:nth-child(n + 3):last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .personal-available > .house-actions.house-actions, .payment-capacity > .house-actions { margin-top: auto; }
+  .personal-available > .house-actions.house-actions { padding-top: var(--space-2); }
+  .personal-projection { display: flex; flex-direction: column; }
+  .personal-projection > .cycle-day { margin-top: auto; padding-top: var(--space-2); }
+  .personal-projection > .personal-chart-caption { margin-block: var(--space-1) var(--space-2); }
+  .cycle-day > .cycle-day-head { width: min(100%, 400px); margin-inline: auto; }
+}
+
+/* ---- Escritorio: seis columnas, en este orden ----------------------------
+ * Un tercio para lo disponible y un tercio para cada sueldo; después, mitades. */
+@media (min-width: 1180px) {
+  :root:root:root .home-summary.is-single > .home-summary-body.home-summary-body:has(.personal-available) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    > *, > .personal-cycle > * { grid-area: auto / 1 / auto / -1; align-self: stretch; margin: 0; min-width: 0; }
+    > .personal-cycle > :is(.personal-available, .payment-capacity), > :is(.cash-now, .cash-now-recent) { grid-area: auto / span 3; }
+    > .personal-cycle > .personal-available:has(+ .payment-capacity > ul > li:nth-child(2)) { grid-column: span 2; }
+    > .personal-cycle > .payment-capacity:has(> ul > li:nth-child(2)) { grid-column: span 4; }
+    > .personal-cycle > :is(.personal-available, .payment-capacity) { order: -3; }
+    > .personal-cycle > .inicio-avisos { order: -2; }
+    > .personal-cycle > :is(.top-spending, .personal-projection) { order: -1; }
+    /* Sin sueldo o sin tarjetas no hay capacidad: el gráfico ocupa su lugar. */
+    &:not(:has(.payment-capacity)) > .personal-cycle.personal-cycle.personal-cycle > .personal-projection.personal-projection { order: -3; grid-area: auto / span 3; }
+    /* Con tres filas o más, «Mayores gastos» mide lo que el gráfico. */
+    &:has(.payment-capacity):has(.top-spending-rows > li:nth-child(3)) > .personal-cycle > :is(.top-spending, .personal-projection) { --ciclo-alto: 310; grid-area: auto / span 3; }
+    &:has(.payment-capacity):has(.top-spending-rows > li:nth-child(3)) .top-spending-rows { grid-template-columns: minmax(0, 1fr); }
+    &:has(.payment-capacity):has(.top-spending-rows > li:nth-child(3)) .top-spending-rows > li + li { border-top: 1px solid var(--color-line-subtle); }
+  }
+}
+/* Monitor ancho: el gráfico con los mayores gastos, y las cuentas, los
+ * movimientos y lo pendiente en tres tarjetas del mismo alto. */
+@media (min-width: 2200px) {
+  :root:root:root .home-summary.is-single > .home-summary-body.home-summary-body:has(.payment-capacity):has(> .cash-now) {
+    > .personal-cycle.personal-cycle.personal-cycle > .personal-projection.personal-projection { order: -2; grid-area: auto / span 4; }
+    > .personal-cycle > .inicio-avisos { order: -3; }
+    > .personal-cycle.personal-cycle.personal-cycle > .top-spending.top-spending { order: -1; grid-area: auto / span 2; }
+    .top-spending.top-spending > .panel-body { align-content: start; }
+    .top-spending-rows.top-spending-rows { grid-template-columns: minmax(0, 1fr); }
+    .top-spending-rows.top-spending-rows > li + li { border-top: 1px solid var(--color-line-subtle); }
+  }
+  :root:root:root .home-summary.is-single > .home-summary-body.home-summary-body:has(.personal-available):has(> .cash-now):has(> .por-resolver) {
+    > .cash-now, > .cash-now-recent, > .por-resolver.por-resolver.por-resolver { grid-area: auto / span 2; }
+  }
+}
+
+/* La opción elegida al simular conserva su fondo con el puntero encima: el gris
+ * del paso del ratón dejaba el nombre en blanco sobre gris claro. */
+:root:root:root[data-material] .personal-simulate button.house-chip.is-pick:is(.is-on, [aria-checked="true"]):hover:hover { background: color-mix(in srgb, var(--color-ink-primary) 88%, var(--color-surface-paper)); color: var(--color-surface-paper); }

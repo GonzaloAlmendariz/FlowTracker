@@ -15,11 +15,14 @@ export interface ProfileChoice {
   avatar?: string;
   /** Una persona: ella misma. Una casa: quienes viven en ella, tú primero. */
   people: ProfilePerson[];
-  /** "Personal", "Con Rocco", "Solo tú"… */
+  /** "Personal", "Con Rocco", "Solo tú"… Nunca lo mismo que el nombre. */
   detail: string;
 }
 
 const enumerar = (nombres: string[]) => nombres.length <= 1 ? nombres[0] ?? "" : `${nombres.slice(0, -1).join(", ")} y ${nombres.at(-1)}`;
+
+/** Un perfil que todavía se llama «Personal» no repite la palabra debajo. */
+const detallePersonal = (name: string) => name.toLocaleLowerCase("es-PE") === "personal" ? "Solo tú" : "Personal";
 
 export function profileChoices(registry: Registry): ProfileChoice[] {
   const yo = deviceOwnerId(registry);
@@ -30,7 +33,7 @@ export function profileChoices(registry: Registry): ProfileChoice[] {
     ({ id: profile.id, name: nombre(profile), avatar: profile.avatar, tone: Math.max(0, (casa?.linkedProfileIds ?? []).indexOf(profile.id)) });
   return openableProfiles(registry).map((profile) => {
     if (profile.kind !== "shared") {
-      return { id: profile.id, name: nombre(profile), kind: profile.kind, avatar: profile.avatar, people: [persona(profile, houseOf(registry, profile.id))], detail: "Personal" };
+      return { id: profile.id, name: nombre(profile), kind: profile.kind, avatar: profile.avatar, people: [persona(profile, houseOf(registry, profile.id))], detail: detallePersonal(nombre(profile)) };
     }
     const people = (profile.linkedProfileIds ?? [])
       .flatMap((id) => registry.profiles.filter((candidate) => candidate.id === id))
@@ -49,5 +52,5 @@ export function activeChoice(registry: Registry, choices: readonly ProfileChoice
   const profile = registry.profiles.find((candidate) => candidate.id === registry.activeProfileId);
   const name = profile?.name.trim() || "Personal";
   const id = registry.activeProfileId;
-  return { id, name, kind: profile?.kind ?? "personal", avatar: profile?.avatar, people: [{ id, name, avatar: profile?.avatar, tone: housemateIds(registry).has(id) ? 1 : 0 }], detail: "Personal" };
+  return { id, name, kind: profile?.kind ?? "personal", avatar: profile?.avatar, people: [{ id, name, avatar: profile?.avatar, tone: housemateIds(registry).has(id) ? 1 : 0 }], detail: detallePersonal(name) };
 }

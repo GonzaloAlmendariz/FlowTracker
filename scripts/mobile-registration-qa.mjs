@@ -123,8 +123,7 @@ try {
   const darkPage = await darkContext.newPage();
   await loadDemo(darkPage);
   await darkPage.goto(`${baseUrl}/#settings/apariencia`, { waitUntil: "networkidle" });
-  const themeToggle = darkPage.getByRole("switch", { name: "Activar tema oscuro" });
-  if (await themeToggle.getAttribute("aria-checked") !== "true") await themeToggle.click();
+  await darkPage.getByRole("radio", { name: "Oscuro" }).click();
   await darkPage.waitForFunction(() => document.documentElement.dataset.theme === "dark");
   await darkPage.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
   dialog = await openExpense(darkPage);

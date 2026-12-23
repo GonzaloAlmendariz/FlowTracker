@@ -66,7 +66,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
       <DomainPanel className="household-agreements">
         <PanelHeading title="Aporte de cada integrante" />
         <div className="panel-body">
-          <p className="household-rule">Cada uno pone su porcentaje del plan del ciclo; sin porcentaje, partes iguales. Con tope, aporta lo menor entre su parte y ese tope, y el resto lo cubren los demás. El día es cuando se espera el abono.</p>
+          <p className="household-rule">Porcentaje del presupuesto del ciclo por integrante; sin porcentaje, partes iguales. Con tope, el aporte no supera ese monto y la diferencia pasa a los demás.</p>
           <ul className="task-row-list household-agreement-list">
             {members.map((member) => (
               <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} others={members} currency={currency} />
@@ -83,7 +83,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
 /** Un porcentaje legible: entero si lo es, con un decimal si no. */
 const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })} %`;
 
-export function MemberAgreement({ doc, member, memberIds, others, currency, cycle: shownCycle }: { doc: ProfileDocument; member: { id: string; name: string }; memberIds: string[]; others?: { id: string; name: string }[]; currency: string; cycle?: string }) {
+export function MemberAgreement({ doc, member, memberIds, others, currency, cycle: shownCycle, title }: { doc: ProfileDocument; member: { id: string; name: string }; memberIds: string[]; others?: { id: string; name: string }[]; currency: string; cycle?: string; /** Cómo se llama la fila; sin él, la persona. */ title?: string }) {
   const rule = householdAgreementsOf(doc);
   const mine = rule.find((entry) => entry.profileId === member.id);
   /* Lo que pone en el ciclo en curso, ya con su porcentaje y los topes: la
@@ -145,7 +145,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
     const sharePercent = partPercent();
     const next = {
       part: sharePercent === null
-        ? mode === "pct" ? "Usa un porcentaje del 0 al 100." : targetMinor <= 0 ? "Arma primero el plan del ciclo, para saber de cuánto es." : `Escribe un monto hasta ${formatMoney(targetMinor, currency)}.`
+        ? mode === "pct" ? "Usa un porcentaje del 0 al 100." : targetMinor <= 0 ? "Registra primero el presupuesto del ciclo." : `Escribe un monto hasta ${formatMoney(targetMinor, currency)}.`
         : undefined,
       cap: capBad || cycleBad ? "Escribe un monto válido, o déjalo vacío si no hay tope." : undefined,
       day: dayNumber != null && !(Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 31) ? "Usa un día del 1 al 31." : undefined
@@ -167,23 +167,27 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
     setErrors({}); setEditing(false);
   };
 
+  /* En una casa de dos, el acuerdo de uno es el resto del otro: se dice igual
+     en las dos filas. «Acuerdo 60 %» arriba y «41.3 %» abajo no cuadraban. */
+  const otherPct = mine?.sharePercent == null && other ? rule.find((entry) => entry.profileId === other.id)?.sharePercent : undefined;
+  const agreedPct = mine?.sharePercent ?? (otherPct != null ? Math.max(0, 100 - otherPct) : undefined);
   const parte = targetMinor > 0 && realPct != null
     ? pctLabel(realPct)
-    : mine?.sharePercent != null ? `${pctLabel(mine.sharePercent)} del ciclo` : "Partes iguales";
+    : agreedPct != null ? `${pctLabel(agreedPct)} del ciclo` : "Partes iguales";
   const extras = [
-    mine?.sharePercent != null && targetMinor > 0 && realPct != null ? `Acuerdo ${pctLabel(mine.sharePercent)}` : undefined,
+    agreedPct != null && targetMinor > 0 && realPct != null ? `${title ? "" : "Acuerdo "}${pctLabel(agreedPct)}` : undefined,
     cycleCapMinor != null ? `Tope ${formatMoney(cycleCapMinor, currency)}, solo este ciclo`
       : mine?.capMinor != null ? `Tope ${formatMoney(mine.capMinor, currency)}` : undefined,
     mine?.contributionDay ? `Día ${mine.contributionDay}` : undefined
   ].filter(Boolean);
   // El monto ya va a la derecha: con un acuerdo dicho, el % real sobra.
-  const resumen = mine?.sharePercent != null && targetMinor > 0 && extras.length > 0 ? extras.join(" · ") : [parte, ...extras].join(" · ");
+  const resumen = agreedPct != null && targetMinor > 0 && extras.length > 0 ? extras.join(" · ") : [parte, ...extras].join(" · ");
 
   return (
     <li className="task-row-item household-agreement">
       <button type="button" className="task-row category-row" onClick={() => setEditing(true)} aria-haspopup="dialog">
         <span className="task-row-glyph" aria-hidden="true"><span className="member-initials" data-tone={Math.max(0, memberIds.indexOf(member.id)) % 4}>{member.name.slice(0, 1).toUpperCase()}</span></span>
-        <span className="task-row-name">{member.name}<small>{resumen}</small></span>
+        <span className="task-row-name">{title ?? member.name}<small>{resumen}</small></span>
         <span className="household-agreement-end">{targetMinor > 0 && <b>{formatMoney(dueMinor, currency)}</b>}<i aria-hidden="true">›</i></span>
       </button>
       <DetailSheet open={editing} title={`Acuerdo de ${member.name}`} onClose={() => setEditing(false)}>
@@ -282,7 +286,7 @@ export function HouseFreshStartSheet({ doc, memberIds, currency: fallbackCurrenc
   return (
       <DetailSheet open={open} title="Empezar de cero" onClose={onClose}>
         <form className="panel-form" onSubmit={submit}>
-          <p className="household-rule">Desde el día que elijas, nadie le debe nada a nadie. Los movimientos anteriores no se borran: quedan como historial.</p>
+          <p className="household-rule">Los saldos entre integrantes empiezan en cero desde esa fecha. Los movimientos anteriores se conservan en el historial.</p>
           <label className="field">
             <span>Desde el</span>
             <DateField value={date} onChange={(iso) => { setDate(iso); setError(undefined); }} ariaLabel="Día del corte" />
@@ -296,7 +300,7 @@ export function HouseFreshStartSheet({ doc, memberIds, currency: fallbackCurrenc
                   onChange={(event) => { setBalance(event.target.value); setError(undefined); }}
                   aria-invalid={Boolean(error)} aria-describedby={`${formId}-hint${error ? ` ${formId}-error` : ""}`} />
               </span>
-              <small className="field-hint" id={`${formId}-hint`}>{derived != null ? `La app calcula ${formatMoney(derived, currency)}. Vacío: se queda con eso. Lo que haya es reserva de la casa, de nadie en particular.` : "Lo que haya es reserva de la casa, de nadie en particular."}</small>
+              <small className="field-hint" id={`${formId}-hint`}>{derived != null ? `Saldo calculado: ${formatMoney(derived, currency)}. Se usa si no escribes otro monto. Es reserva común de la casa.` : "Es reserva común de la casa."}</small>
             </label>
           )}
           <FieldError id={`${formId}-error`}>{error}</FieldError>

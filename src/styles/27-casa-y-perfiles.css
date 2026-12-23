@@ -136,7 +136,6 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
 .house-aportes-actions { grid-column: 1 / -1; }
 .house-account-name { color: var(--color-ink-muted); font: 600 var(--text-note) var(--font-body); }
 :root:root .house-aporte { gap: var(--space-5); }
-:root:root .house-aporte .house-legend { justify-content: flex-start; text-align: start; }
 :root:root .house-aporte-row :is(.house-bar, .house-legend) { margin-inline-start: 48px; }
 @media (max-width: 480px) {
   :root:root .house-tiles { gap: var(--space-3); }
@@ -221,7 +220,6 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
 :root:root .house-account-flow-row { grid-template-columns: 64px minmax(0, 1fr) auto; }
 :root:root .house-account-flow-row b { font-weight: 600; }
 :root:root .house-account-net b { font: 600 var(--text-body) var(--font-data); }
-:root:root .house-account-hero .house-legend { justify-content: flex-start; }
 :root:root .house-account-hero > .house-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--space-2); }
 :root:root .house-account-hero > .house-actions > button { min-width: 0; padding-inline: var(--space-1); white-space: nowrap; }
 
@@ -390,4 +388,50 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
   .house-mes-kinds[data-count="4"] { column-gap: var(--space-2); }
   .house-mes-kinds small { white-space: nowrap; }
   :root:root .house-aportes[data-listas="3"] .house-row { column-gap: var(--space-2); }
+}
+
+/* ------------------------- 2026-12-23 · menos pasos -------------------------- */
+/* Un bloque que se toca entero lleva la misma flecha en toda la casa. */
+.house-go { width: 16px; height: 16px; flex: none; color: var(--color-ink-subtle); }
+:root:root .house-abono-head > .house-go { margin-inline-start: calc(-1 * var(--space-1)); }
+:root:root .house-abono-head > .house-chip { margin-inline-start: auto; }
+:root:root .house-total { position: relative; }
+.house-total-head > .house-go { position: absolute; inset-block-start: var(--space-5); inset-inline-end: var(--space-5); }
+:root:root button.house-aporte-row { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.house-aporte-who > .house-go { align-self: center; }
+@media (min-width: 1180px) { :root:root .house-aportes-actions:not(:has(> :nth-child(2))) { justify-content: center; } :root:root .house-aportes-actions:not(:has(> :nth-child(2))) > button { flex: none; } }
+
+/* Por devolver: la cifra y su acción en la misma fila; en el teléfono, debajo. */
+:root:root .house-row.has-action:has(> button) { grid-template-columns: 36px minmax(0, 1fr) auto auto; }
+:root:root .house-row.has-action > .house-cap { min-height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-round); font-size: var(--text-foot); }
+
+/* Dato a la izquierda, monto a la derecha. */
+.house-datos { margin: 0; padding: 0 var(--space-4); border-radius: 14px; background: var(--color-surface-paper); box-shadow: inset 0 0 0 1px var(--color-line-subtle); }
+.house-datos > div { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.house-datos > div + div { border-top: 1px solid var(--color-line-subtle); }
+.house-datos dt { display: grid; gap: 1px; font: 500 var(--text-note) var(--font-body); }
+.house-datos dt small { color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.house-datos dd { margin: 0; font: 600 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+@media (max-width: 480px), (min-width: 1180px) {
+  :root:root .house-row.has-action:has(> button) { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  :root:root .house-row.has-action > .house-cap { grid-column: 1 / -1; min-height: 44px; margin-top: var(--space-2); }
+}
+@media (min-width: 1180px) {
+  /* Lo que queda de cada partida antes que la línea de fechas, que ya está en la lista de fijos. */
+  .house-cycle > .house-card-timeline { order: 4; }
+}
+/* 320 px: el nombre entero antes que el aire; el porcentaje y el monto no se enciman. */
+@media (max-width: 359px) {
+  :root:root .house-tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .house-abono-name { flex-direction: column; gap: 0; }
+  :root:root .house-tile { padding-inline: var(--space-3); }
+  :root:root .house-tile > strong { font-size: var(--text-section); }
+  :root:root :is(.house-budget-row, .house-cycle) .house-row-name { font-size: var(--text-note); }
+  :root:root .house-budget-row { gap: var(--space-2); }
+  :root:root .house-budget-row > .house-row { column-gap: var(--space-2); }
+  :root:root .house-budget-row .house-glyph { display: none; }
+  :root:root .house-budget-row > .house-row { grid-template-columns: minmax(0, 1fr) auto; }
+  :root:root .house-budget-row :is(.house-row-name, .house-row-meta) { grid-column: 1; }
+  :root:root .house-budget-row .house-row-figure { grid-column: 2; }
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject }
 import { GlassSlot, glassHost } from "./GlassSlot";
 import { useMaterial } from "../lib/material";
 import type { IconOverview } from "../visual-kit/icons";
-import { IconAdd, IconCollapseRail, IconExpandRail, IconExport, IconSearch } from "../visual-kit/icons";
+import { IconAdd, IconCollapseRail, IconExpandRail, IconSearch } from "../visual-kit/icons";
 import { FtMark } from "./Brand";
 import { SectionTabs, type SectionTabDefinition } from "./SectionTabs";
 import { ProfileFace, ProfileRow, RailProfileMenu } from "./ProfileSwitcher";
@@ -30,14 +30,14 @@ export interface DesktopRailProps<TId extends string = string> {
   onTabChange: (tabId: string) => void;
   onToggle: () => void;
   onAdd: () => void;
+  /** Abre el buscador de toda la app: movimientos, secciones y ajustes. */
   onSearch: () => void;
-  /** Exportar vivía sólo en el cajón del teléfono: en escritorio no había
-   *  forma de llegar al CSV del ciclo. */
-  onExport?: () => void;
   onSwitchProfile: (id: string) => void;
   onManageProfiles: () => void;
   preview?: boolean;
 }
+
+const TECLA_BUSCAR = typeof navigator !== "undefined" && /Mac|iPad|iPhone/.test(navigator.platform ?? "") ? "⌘K" : "Ctrl K";
 
 /** Canonical desktop rail: identity, routes, contextual tabs and global actions. */
 export function DesktopRail<TId extends string>({
@@ -53,14 +53,11 @@ export function DesktopRail<TId extends string>({
   onToggle,
   onAdd,
   onSearch,
-  onExport,
   onSwitchProfile,
   onManageProfiles,
   preview = false
 }: DesktopRailProps<TId>) {
   const material = useMaterial();
-  const settingsItem = items.find((item) => String(item.id) === "settings");
-  const primaryItems = settingsItem ? items.filter((item) => item !== settingsItem) : items;
   /* Visual grouping only — the routes, their order and their hashes are unchanged.
      Labels render as siblings of .nav-item so top-level links stay direct children
      of <nav> for the navigation probes. */
@@ -69,10 +66,10 @@ export function DesktopRail<TId extends string>({
      esconderse, porque en escritorio sobra el sitio. */
   const RAIL_GROUPS: Record<string, string> = { cuentas: "Más" };
 
-  const renderRailItem = (item: DesktopRailItem<TId>, showContext = true) => {
+  const renderRailItem = (item: DesktopRailItem<TId>) => {
     const Icon = item.icon;
     const current = item.id === activeId;
-    const expanded = showContext && current && Boolean(item.tabs?.length);
+    const expanded = current && Boolean(item.tabs?.length);
     return (
       <div className={`nav-item ${expanded ? "expanded" : ""}`} key={item.id}>
         <a
@@ -80,7 +77,6 @@ export function DesktopRail<TId extends string>({
           className={`${current ? "current" : ""} ${expanded ? "parent" : ""}`}
           aria-label={item.label}
           title={collapsed ? item.label : undefined}
-          data-rail-tooltip={showContext ? undefined : item.label}
           aria-current={current ? "page" : undefined}
           onClick={() => onNavigate(item.id)}
         >
@@ -111,8 +107,13 @@ export function DesktopRail<TId extends string>({
           {collapsed ? <IconExpandRail size={17} aria-hidden="true" /> : <IconCollapseRail size={17} aria-hidden="true" />}
         </button>
       </div>
+      {/* Buscar iba al pie como una lupa sin nombre, junto a otros dos íconos
+          (2026-12-22). Ahora dice qué es y encuentra también los ajustes. */}
+      <button type="button" className="riel-buscar" aria-label="Buscar" aria-keyshortcuts="Meta+K Control+K" title={collapsed ? "Buscar" : undefined} onClick={onSearch}>
+        <IconSearch aria-hidden="true" /><span>Buscar</span><kbd aria-hidden="true">{TECLA_BUSCAR}</kbd>
+      </button>
       <nav className="sidebar-primary-nav" aria-label="Navegación principal">
-        {primaryItems.map((item) => {
+        {items.map((item) => {
           const group = RAIL_GROUPS[String(item.id)];
           return group
             ? [<p className="nav-group-label" key={`${item.id}-group`} aria-hidden="true">{group}</p>, renderRailItem(item)]
@@ -121,15 +122,6 @@ export function DesktopRail<TId extends string>({
       </nav>
       <div className="sidebar-foot">
         <button {...glassHost(preview ? "actual" : material)} className="add-command sidebar-add" type="button" aria-label="Añadir movimiento" title={collapsed ? "Añadir movimiento" : undefined} onClick={onAdd}>{!preview && <GlassSlot accion />}<IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
-        <div className="sidebar-profile">
-          <button className="icon-button sidebar-utility-action" type="button" aria-label="Buscar movimientos" data-rail-tooltip="Buscar movimientos" onClick={onSearch}><IconSearch size={17} aria-hidden="true" /></button>
-          {onExport && <button className="icon-button sidebar-utility-action" type="button" aria-label="Exportar CSV del ciclo" data-rail-tooltip="Exportar CSV del ciclo" onClick={onExport}><IconExport size={17} aria-hidden="true" /></button>}
-          {settingsItem && (
-            <nav className="sidebar-settings-nav" aria-label="Preferencias">
-              {renderRailItem(settingsItem, false)}
-            </nav>
-          )}
-        </div>
         <RailProfileMenu profiles={profiles} active={profile} collapsed={collapsed} onSwitch={onSwitchProfile} onManage={onManageProfiles} preview={preview} />
       </div>
     </aside>
@@ -448,7 +440,7 @@ export function DesktopAccessibilityToolbar({ destinations, profile, onHome, onO
       <button className="compact-brand" type="button" onClick={onHome} aria-label="Ir a Inicio"><FtMark /><span>FLOWTRACKER</span></button>
       {destinations}
       <div className="top-actions command-actions">
-        <button className="icon-button" type="button" aria-label="Abrir paleta de comandos (⌘K)" onClick={onOpenCommand}><IconSearch size={18} aria-hidden="true" /></button>
+        <button className="icon-button topbar-buscar" type="button" aria-label="Buscar" onClick={onOpenCommand}><IconSearch size={18} aria-hidden="true" /></button>
         <button className="command-add add-command" type="button" aria-label="Añadir movimiento" onClick={onAdd}><IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
         <button className="profile-avatar-button" type="button" onClick={onOpenMenu} aria-haspopup="dialog" aria-label={`Abrir menú. Perfil abierto: ${profile.name}`}><ProfileFace key={profile.id} className="cara-cambia" profile={profile} label={`Perfil local ${profile.name}`} /></button>
       </div>
