@@ -18,9 +18,9 @@ const SIN_MARGEN_PROPIO: Record<string, string> = {
 const css = readAppStyles(resolve(__dirname, "../styles.css")).replace(/\/\*[\s\S]*?\*\//g, "");
 const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }));
 
-/** Las superficies que el vidrio vuelve tarjeta: la regla con `--glass-drop`. */
+/** Las superficies que el vidrio vuelve tarjeta: la regla con `--altura-apoyado`. */
 const tarjetasDeVidrio = (): string[] => {
-  const rule = rules.find((r) => r.selector.startsWith(":root[data-material] :is(") && /--glass-drop/.test(r.body));
+  const rule = rules.find((r) => r.selector.startsWith(":root[data-material] :is(") && /--altura-apoyado/.test(r.body));
   if (!rule) throw new Error("No encontré la regla de tarjetas del vidrio (11-vidrio.css)");
   return [...rule.selector.matchAll(/\.([a-z][\w-]*)/g)].map(([, name]) => name);
 };

@@ -9,7 +9,7 @@
          la usa de verdad: añadida a la pantalla de inicio y abierta como app. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; worker-src 'self' blob:; manifest-src 'self'" />
-    <meta name="theme-color" content="#E7E5E0" />
+    <meta name="theme-color" content="#E8E6E0" />
     <script src="/apertura.js"></script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,9 +25,9 @@
          guardado, se dibuja en menos de un segundo, y React la reemplaza al montar. Van aquí porque tienen que
          existir antes que la hoja de estilos. -->
     <style>
-      :root { --apertura-lienzo: #ECEBE7; --apertura-tinta: #1C1C1A; }
-      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --apertura-lienzo: #0E0E0D; --apertura-tinta: #F2F1EE; } }
-      :root[data-theme="dark"] { --apertura-lienzo: #0E0E0D; --apertura-tinta: #F2F1EE; }
+      :root { --apertura-lienzo: #E8E6E0; --apertura-tinta: #1C1C1A; }
+      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --apertura-lienzo: #0F0F0E; --apertura-tinta: #F2F1EE; } }
+      :root[data-theme="dark"] { --apertura-lienzo: #0F0F0E; --apertura-tinta: #F2F1EE; }
       .apertura { position: fixed; inset: 0; display: grid; place-items: center; background: var(--apertura-lienzo); color: var(--apertura-tinta); }
       .apertura > * { width: 72px; height: 72px; }
       /* Flow: el trazo corre como lo que entra y sale. Tracker: el punto que

@@ -509,7 +509,7 @@ export default function App() {
     /* Con el vidrio el lienzo es piedra y grafito, no crema: la franja sigue
        al material (investigación 2: quedaba una banda crema sobre la piedra). */
     const conVidrio = material !== "actual";
-    if (meta) meta.setAttribute("content", theme === "dark" ? (conVidrio ? "#0C0C0B" : "#14161A") : (conVidrio ? "#E7E5E0" : "#F3EBD7"));
+    if (meta) meta.setAttribute("content", theme === "dark" ? (conVidrio ? "#0F0F0E" : "#14161A") : (conVidrio ? "#E8E6E0" : "#F3EBD7"));
   }, [theme, material]);
 
   /* Con muchas pestañas (Análisis) la franja del teléfono se desplaza de lado:

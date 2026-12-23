@@ -304,7 +304,7 @@
     border: 1px solid color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
     border-radius: var(--radius-round);
     background: color-mix(in srgb, var(--color-surface-paper) 96%, transparent);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 6%, transparent), 0 10px 30px -8px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+    box-shadow: var(--altura-flotante);
     -webkit-backdrop-filter: blur(20px) saturate(1.5);
     backdrop-filter: blur(20px) saturate(1.5);
   }
@@ -351,7 +351,7 @@
     border-bottom: 1px solid color-mix(in srgb, var(--color-ink-primary) 6%, transparent);
     border-radius: var(--radius-panel);
     background: var(--color-surface-paper);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 5%, transparent), 0 8px 24px -12px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+    box-shadow: var(--altura-flotante);
   }
   .nav-drawer-avatar { width: var(--space-10); height: var(--space-10); }
   .nav-drawer-who { min-width: 0; display: grid; gap: 2px; }
@@ -744,7 +744,7 @@
 @media (max-width: 760px) {
   :root:not([data-theme="dark"]) :is(.main-content .domain-panel, .main-content .task-block, .main-content .debt-band, .house-people-card) {
     border-color: color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 5%, transparent), 0 10px 28px -14px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+    box-shadow: var(--altura-apoyado);
   }
 }
 .house-people-card { box-shadow: var(--shadow-low); }
@@ -760,14 +760,10 @@
 @media (max-width: 760px) {
   .floating-add {
     border-color: color-mix(in srgb, var(--btn-hue) 70%, var(--color-ink-primary));
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, white 34%, transparent),
-      inset 0 -2px 6px color-mix(in srgb, var(--color-ink-primary) 10%, transparent),
-      0 2px 4px color-mix(in srgb, var(--btn-hue) 28%, transparent),
-      0 14px 28px -10px color-mix(in srgb, var(--btn-hue) 60%, var(--color-ink-primary) 10%);
+    box-shadow: var(--altura-flotante);
   }
   .floating-add svg { width: 24px; height: 24px; stroke-width: 2.2; }
-  .floating-add:active { scale: .92; transform: none; box-shadow: inset 0 1px 0 color-mix(in srgb, white 24%, transparent), 0 1px 3px color-mix(in srgb, var(--btn-hue) 35%, transparent); }
+  .floating-add:active { scale: .92; transform: none; box-shadow: var(--altura-levantado); }
 }
 
 /* ---- Pasada fina T5 (2026-09-25): hojas en el teléfono --------------------------------
@@ -778,7 +774,7 @@
    para arrastrar hacia atrás. */
 @media (max-width: 760px) {
   .detail-scrim { display: block; background: color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
-  .detail-sheet { box-shadow: -10px 0 30px -12px color-mix(in srgb, var(--color-ink-primary) 28%, transparent); touch-action: pan-y; }
+  .detail-sheet { box-shadow: var(--altura-encima); touch-action: pan-y; }
   .detail-head {
     position: sticky; top: 0; z-index: 1;
     border-bottom-color: color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
@@ -808,7 +804,7 @@
    sombra del «+» vuelve a ser negra. */
 @media (max-width: 760px) {
   :root[data-theme="dark"] .floating-add {
-    box-shadow: inset 0 1px 0 color-mix(in srgb, white 22%, transparent), 0 2px 4px rgb(0 0 0 / .35), 0 12px 26px -10px rgb(0 0 0 / .6);
+    box-shadow: var(--altura-flotante);
   }
 }
 
@@ -859,7 +855,7 @@
   border-radius: var(--radius-card);
   background: var(--color-surface-paper);
   color: var(--color-ink-primary);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 5%, transparent);
+  box-shadow: var(--shadow-low);
   font-weight: 620;
   text-align: center;
   white-space: normal;

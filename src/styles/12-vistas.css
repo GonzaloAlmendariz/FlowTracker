@@ -63,7 +63,7 @@
   border: 0;
   border-radius: var(--radius-round);
   background: var(--glass-well);
-  box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08);
+  box-shadow: var(--altura-hundido);
 }
 :root[data-material][data-material] .movement-switch button {
   min-height: 40px;
@@ -92,7 +92,7 @@
   padding: 3px;
   border-radius: var(--radius-round);
   background: var(--glass-well);
-  box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08);
+  box-shadow: var(--altura-hundido);
 }
 :root[data-material][data-material] .behavior-field button {
   min-width: 96px;
@@ -112,7 +112,7 @@
 }
 /* La palomita sobraba: la gota ya dice cuál está elegida. */
 :root[data-material] .behavior-field button svg { display: none; }
-:root[data-material][data-theme="dark"] :is(.movement-switch, .behavior-options) { box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35); }
+:root[data-material][data-theme="dark"] :is(.movement-switch, .behavior-options) { box-shadow: var(--altura-hundido); }
 
 /* Un solo alto por fila: el monto medía 50 px y la fecha, a su lado, 40. */
 :root[data-material][data-material] .movement-dialog :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), .select-button, .input-affix) { min-height: 46px; }
@@ -159,19 +159,19 @@
   --color-surface-paper: var(--contenido);
   --color-surface-raised: var(--contenido-alto);
   /* Capa de control, nivel «Tintado» (el de fábrica). */
-  --glass-chrome: rgb(250 250 248 / 0.72);
-  --glass-thick: rgb(250 250 248 / 0.86);
+  --glass-chrome: rgb(253 253 251 / 0.78);
+  --glass-thick: rgb(253 253 251 / 0.90);
   --glass-blur: blur(20px) saturate(1.4);
   --glass-blur-thick: blur(28px) saturate(1.4);
-  --borde-scroll: rgb(240 239 236 / 0.92);
+  --borde-scroll: var(--color-surface-canvas);
 }
 :root[data-material][data-theme="dark"] {
   --contenido: #1C1C1B;
   --contenido-alto: #242423;
   --contenido-anillo: 0 0 0 0.5px rgb(255 255 255 / 0.09);
-  --glass-chrome: rgb(36 36 34 / 0.72);
-  --glass-thick: rgb(30 30 28 / 0.88);
-  --borde-scroll: rgb(18 18 17 / 0.92);
+  --glass-chrome: rgb(41 41 40 / 0.88);
+  --glass-thick: rgb(42 42 41 / 0.94);
+  --borde-scroll: var(--color-surface-canvas);
 }
 :root[data-material][data-material] :is(
   .domain-panel, .summary-stats, .house-card, .kpi-tile, .task-block, .debt-band, .goal-summary-item,
@@ -188,13 +188,7 @@
   .overview-card, .plan-group, .personal-sync-setup, .lab-data-tools
 ):not(:is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface, .plan-group) *) {
   border-color: transparent;
-  box-shadow: var(--contenido-anillo), 0 1px 2px rgb(28 28 26 / 0.04), 0 8px 24px -14px rgb(28 28 26 / 0.16);
-}
-:root[data-material][data-material][data-theme="dark"] :is(
-  .domain-panel, .summary-stats, .house-card, .paper-section, .settings-section, .route-surface,
-  .overview-card, .plan-group, .personal-sync-setup, .lab-data-tools
-):not(:is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface, .plan-group) *) {
-  box-shadow: var(--contenido-anillo), 0 1px 2px rgb(0 0 0 / 0.3);
+  box-shadow: var(--altura-apoyado);
 }
 
 /* Borde de desplazamiento: cuando la lista pasa por debajo de la cabecera y
@@ -390,11 +384,11 @@
   padding: 6px;
   border-radius: 24px;
   background: var(--contenido-alto, #FFFFFF);
-  box-shadow: 0 0 0 .5px rgb(28 28 26 / .10), 0 12px 32px rgb(28 28 26 / .14);
+  box-shadow: var(--altura-encima);
 }
 :root[data-material="motor"][data-material][data-theme="dark"] .select-list-vidrio .select-viewport {
   background: var(--contenido-alto, #262624);
-  box-shadow: 0 0 0 .5px rgb(255 255 255 / .10), 0 12px 32px rgb(0 0 0 / .45);
+  box-shadow: var(--altura-encima);
 }
 /* La lista de Radix (vidrio, y el selector de Inicio con motor) también es
    opaca: un menú que deja ver la tarjeta de atrás se lee como dos capas. */
@@ -402,10 +396,10 @@
   background: var(--contenido-alto, #FFFFFF);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  box-shadow: 0 0 0 .5px rgb(28 28 26 / .10), 0 12px 32px rgb(28 28 26 / .14);
+  box-shadow: var(--altura-encima);
 }
 :root[data-material][data-material][data-theme="dark"] .select-list:not(.select-list-vidrio) {
-  box-shadow: 0 0 0 .5px rgb(255 255 255 / .10), 0 12px 32px rgb(0 0 0 / .45);
+  box-shadow: var(--altura-encima);
 }
 
 /* §12 El lente en oscuro. El motor toma el color de la marca SIN su alfa:
@@ -428,8 +422,8 @@
    capas (contacto + ambiente), y el radio se cierra a 20 px: un panel de
    26 px a 1440 parecía una almohada. */
 :root[data-material] {
-  --color-surface-canvas: #E7E5E0;
-  --contenido: #FCFCFB;
+  --color-surface-canvas: #E8E6E0;
+  --contenido: #FEFEFD;
   --contenido-alto: #FFFFFF;
   --contenido-anillo: 0 0 0 1px rgb(28 28 26 / 0.07);
   --radius-panel: 20px;
@@ -437,26 +431,21 @@
   --shell-nav-width: 224px;
 }
 :root[data-material][data-theme="dark"] {
-  --color-surface-canvas: #0C0C0B;
-  --contenido: #1A1A19;
-  --contenido-alto: #232322;
+  /* Cada nivel más claro que el de abajo (37-alturas.css). */
+  --color-surface-canvas: #0F0F0E;
+  --contenido: #222221;
+  --contenido-alto: #2A2A29;
+  --contenido-pieza: #353534;
+  --tinta-sutil-alta: #A8A69F;
+  --color-surface-paper: var(--contenido);
   --contenido-anillo: 0 0 0 1px rgb(255 255 255 / 0.07);
-  /* Las manchas del lienzo oscuro se leían como suciedad detrás de los
-     paneles: queda un solo degradado, casi negro, con luz arriba. */
-  --vidrio-lienzo: radial-gradient(80% 60% at 50% -10%, rgb(60 60 56 / 0.35), transparent 70%), linear-gradient(180deg, #111110, #0C0C0B);
 }
 :root[data-material][data-material] :is(
   .domain-panel, .summary-stats, .house-card, .paper-section, .settings-section, .route-surface,
   .overview-card, .plan-group, .personal-sync-setup, .lab-data-tools
 ):not(:is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface, .plan-group) *) {
   border-radius: var(--radius-panel);
-  box-shadow: var(--contenido-anillo), 0 1px 1px rgb(28 28 26 / 0.04), 0 2px 4px -1px rgb(28 28 26 / 0.04), 0 12px 32px -16px rgb(28 28 26 / 0.18);
-}
-:root[data-material][data-material][data-theme="dark"] :is(
-  .domain-panel, .summary-stats, .house-card, .paper-section, .settings-section, .route-surface,
-  .overview-card, .plan-group, .personal-sync-setup, .lab-data-tools
-):not(:is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface, .plan-group) *) {
-  box-shadow: var(--contenido-anillo), inset 0 1px 0 rgb(255 255 255 / 0.04), 0 12px 32px -16px rgb(0 0 0 / 0.7);
+  box-shadow: var(--altura-apoyado);
 }
 
 /* Riel: «Cuentas y med…» salía cortado en todas las rutas. 224 px de riel
@@ -563,7 +552,7 @@
   gap: 0; padding: 3px; border-radius: 999px;
   background: var(--glass-chrome);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  box-shadow: 0 0 0 0.5px var(--color-line-strong), inset 0 0.5px 0 rgb(255 255 255 / 0.6), 0 6px 18px -10px rgb(28 28 26 / 0.25);
+  box-shadow: var(--altura-flotante);
 }
 :root[data-material][data-material] .month-selector > :is(.month-step, .month-label) {
   background: transparent; box-shadow: none; border: 0; min-height: 30px;
