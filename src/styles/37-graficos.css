@@ -104,7 +104,8 @@
 .evolution-picks button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--kit-touch-target); padding-inline: var(--space-3); border: 0; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--color-ink-primary); font: var(--weight-medium, 500) var(--text-note)/1.2 var(--font-body); white-space: nowrap; cursor: pointer; }
 .evolution-picks button[aria-pressed="true"] { background: var(--color-ink-primary); color: var(--paper-solid, var(--color-surface-paper)); }
 .evolution-picks button:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
-.evolution-picks i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.evolution-picks .evolution-glyph { display: grid; flex: none; color: var(--tono); }
+.evolution-picks [aria-pressed="true"] > .evolution-glyph { --tono: currentColor; color: inherit; }
 .evolution-projected { fill: none; stroke: var(--color-ink-muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .summary-legend i.is-dashed { box-sizing: border-box; border: 1.5px dashed var(--tono); background: none; }
 /* En el teléfono, un renglón que se desliza: seis de fichas empujaban el dibujo. */

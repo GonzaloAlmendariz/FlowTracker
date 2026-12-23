@@ -419,7 +419,7 @@ function EvolutionCard({ data, m, name, color: colorOf, emoji }: View) {
         <div ref={chips} className="evolution-picks" role="group" aria-label="Gasto que se muestra">
           {options.map((option) => (
             <button key={option} type="button" data-option={option} aria-pressed={option === id} onClick={() => pick(option)}>
-              {option !== TOTAL && <><i style={{ background: color(option) }} aria-hidden="true" /><span aria-hidden="true"><Glifo emoji={option === FIXED ? "🧾" : emoji(option)} /></span></>}
+              {option !== TOTAL && <span className="evolution-glyph" style={{ "--tono": color(option) } as CSSProperties} aria-hidden="true"><Glifo emoji={option === FIXED ? "🧾" : emoji(option)} /></span>}
               {option === TOTAL ? "Total" : name(option)}
             </button>
           ))}
