@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { InstallmentCalendar, quotaMonths, shownColumns } from "../../components/InstallmentCalendar";
-import { FinancialCalendar } from "../../components/OverviewCalendar";
+import { FinancialCalendar, spendingByDay } from "../../components/OverviewCalendar";
 import { PlanUpcoming } from "../../components/PersonalPlan";
 import { analysisSummary } from "../analytics";
 import { heatCuts, heatLevel } from "../heatLevels";
@@ -60,6 +60,21 @@ describe("los tonos del calendario de gastos", () => {
     const html = renderToStaticMarkup(<FinancialCalendar monthKey="2026-06" doc={emptyDoc({ accounts: [account("bank")], movements: [expense({ date: "2026-06-02", amountMinor: 3_000, accountId: "bank" }), expense({ date: "2026-06-04", amountMinor: 90_000, accountId: "bank" })] })} />);
     expect(html).toMatch(/data-tono="1"[^>]*class="ov-cal-day/);
     expect(html).toContain("Hasta 30");
+  });
+});
+
+describe("las devoluciones en el calendario", () => {
+  const doc = emptyDoc({ accounts: [account("bank")], movements: [
+    expense({ id: "p", date: "2026-06-02", amountMinor: 10_000, accountId: "bank" }), expense({ id: "r", date: "2026-06-02", amountMinor: 10_000, accountId: "bank", refundOf: "p" }),
+    expense({ id: "q", date: "2026-06-05", amountMinor: 4_000, accountId: "bank" }), expense({ id: "s", date: "2026-06-07", amountMinor: 1_500, accountId: "bank", refundOf: "q" })
+  ] });
+  it("restan del gasto del día, y no lo suman", () => {
+    expect([...spendingByDay(doc, { startDate: "2026-06-01", endDate: "2026-06-30" })].sort()).toEqual([["2026-06-02", 0], ["2026-06-05", 40], ["2026-06-07", -15]]);
+  });
+  it("un día sólo con devolución no lleva tono de gasto", () => {
+    const html = renderToStaticMarkup(<FinancialCalendar monthKey="2026-06" doc={doc} />);
+    expect(html.match(/data-tono="\d"[^>]*class="ov-cal-day/g)).toHaveLength(1);
+    expect(html).toMatch(/7, devolución S\/\s?15\.00/);
   });
 });
 
