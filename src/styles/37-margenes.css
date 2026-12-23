@@ -13,6 +13,7 @@
 :root:not(#x) .page-frame-body .panel-body:not(.pad-0) { padding-inline: var(--margen-tarjeta); padding-bottom: var(--margen-tarjeta); }
 :root:not(#x) .page-frame-body :is(.device-notice, .lecturas-link) { padding: var(--space-3) var(--margen-tarjeta); }
 :root:not(#x) .page-frame-body :is(.por-anotar-aviso, .por-resolver > .por-resolver-head) { padding-inline: var(--margen-tarjeta); }
+:root:not(#x) .page-frame-body .paper-section.confirmar:not(.por-resolver-card *) { padding: var(--margen-tarjeta); }
 :root:not(#x) .page-frame-body .deuda-lista { padding: var(--margen-tarjeta); }
 :root:not(#x) .page-frame-body .deuda-lista > header { padding-inline: 0; }
 :root:not(#x) .page-frame-body .deuda-lista .task-row-list { margin-inline: 0; }
@@ -48,6 +49,8 @@
   :root:not(#x) .movement-search > .chip:not(.is-on):hover { background: color-mix(in srgb, var(--color-ink-primary) 10%, var(--color-surface-sunken)); }
 }
 @media (max-width: 760px) {
+  /* Con el globo de comentarios bajo el monto, 56 px no alcanzan para los dos. */
+  :root:not(#x) .movements-view .transaction-list:not(.is-table) .transaction-row:has(> .tx-comments) { min-height: 68px; }
   /* La línea separa días, no movimientos. */
   :root:not(#x) .movements-view .is-by-day .transaction-group,
   :root:not(#x) .movements-view .is-by-day .transaction-row { border-bottom: 0; }
@@ -93,7 +96,7 @@
 /* ---- 5. Categorías: un grupo por fila ------------------------------------- */
 :root:not(#x) .category-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); max-width: none; }
 .category-board-chips { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-:root:not(#x) .category-board-chips .house-chip.is-pick { justify-content: space-between; width: 100%; margin: 0; padding-inline: var(--space-3); border-radius: var(--radius-control); }
+:root:not(#x) .category-board-chips .house-chip.is-pick { justify-content: flex-start; width: 100%; margin: 0; padding-inline: var(--space-3); border-radius: var(--radius-control); }
 .category-board-chips .category-chip-name { min-width: 0; white-space: nowrap; }
 .category-board-chips .category-chip-limit { flex: none; }
 /* Al arrastrar, el sitio se marca en el borde de la ficha vecina: una marca
@@ -109,6 +112,7 @@
 @media (min-width: 1180px) {
   :root:not(#x) .category-board > .category-board-group:has(> .category-board-top):not(.is-house) { display: grid; grid-template-columns: 256px minmax(0, 1fr); gap: var(--space-4); align-items: start; }
   :root:not(#x) .category-board-group:not(.is-house) .category-board-head { column-gap: var(--space-2); }
-  /* Tres por fila si cada ficha mide 232 px o más; con menos, el nombre se cortaba. */
-  .category-board-chips { grid-template-columns: repeat(auto-fill, minmax(max(232px, (100% - 2 * var(--space-2)) / 3), 1fr)); }
+  /* Hasta tres por fila si cada una mide 340 px: dibujo, nombre y «gastado de
+     límite» van en un renglón, y con menos el nombre se cortaba. */
+  .category-board-chips { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(340px, (100% - 2 * var(--space-2)) / 3)), 1fr)); }
 }

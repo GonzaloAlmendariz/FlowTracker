@@ -49,7 +49,7 @@
 .house-mes-kinds span { display: flex; align-items: center; gap: 6px; color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
 .house-mes-kinds span::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 3px; background: var(--seg); }
 .house-mes-kinds b { font: 600 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
-.house-mes-kinds small { color: var(--color-ink-subtle); font: 500 var(--text-foot) var(--font-body); font-variant-numeric: tabular-nums; }
+.house-mes-kinds small { color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); font-variant-numeric: tabular-nums; }
 
 .house-mes-kinds[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .house-mes-kinds:is([data-count="2"], [data-count="3"]) { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
@@ -134,6 +134,8 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
 :root:root .house-aportes .house-tile { justify-content: space-between; padding: var(--space-4) var(--space-5); border: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); }
 :root:root .house-tile strong { font: 600 var(--text-metric)/1.1 var(--font-data); letter-spacing: -0.02em; }
 .house-aportes-actions { grid-column: 1 / -1; }
+/* «Registrar devolución» a 15 px no entraba en media fila del teléfono. */
+@media (max-width: 480px) { :root:root .house-aportes-actions > button { flex: 1 1 auto; padding-inline: var(--space-2); white-space: nowrap; } }
 .house-account-name { color: var(--color-ink-muted); font: 600 var(--text-note) var(--font-body); }
 :root:root .house-aporte { gap: var(--space-5); }
 :root:root .house-aporte-row :is(.house-bar, .house-legend) { margin-inline-start: 48px; }
@@ -211,6 +213,10 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
 :root:root .house-account-net b { font: 600 var(--text-body) var(--font-data); }
 :root:root .house-account-hero > .house-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--space-2); }
 :root:root .house-account-hero > .house-actions > button { min-width: 0; padding-inline: var(--space-1); white-space: nowrap; }
+@media (max-width: 480px) {
+  :root:root .house-account-hero > .house-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :root:root .house-account-hero > .house-actions > button:nth-child(odd):last-child { grid-column: 1 / -1; }
+}
 
 /* La hoja de una partida: cifra, barra y tres datos. */
 :root:root .partida-detail-figure strong { font: 600 var(--text-hero)/1.05 var(--font-data); letter-spacing: -0.025em; }

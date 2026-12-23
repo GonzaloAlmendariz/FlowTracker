@@ -189,7 +189,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                   que es lo que la fila ya dice en palabras. */}
               <span className="transaction-icon" style={{ color: household ? HOUSE_SPEND_COLOR : category?.color }}>
                 {transfer ? <IconTransfer aria-hidden="true" /> : category?.emoji ? <span aria-hidden="true"><Glifo emoji={category.emoji} /></span>
-                  : transaction.householdEmoji ? <span aria-hidden="true">{transaction.householdEmoji}</span>
+                  : transaction.householdEmoji ? <Glifo emoji={transaction.householdEmoji} />
                   : Icon ? <Icon aria-hidden="true" />
                   : household ? <IconHousingCategory aria-hidden="true" />
                   : null}
