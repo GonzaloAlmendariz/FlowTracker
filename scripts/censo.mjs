@@ -33,7 +33,7 @@ export const RUTAS = [
   "plan/presupuesto", "plan/proximos", "plan/fijos", "plan/metas",
   "deudas/tarjetas", "deudas/cuotas", "deudas/prestamos",
   "cuentas/resumen", "cuentas/medios", "categorias", "analisis/gastos", "analisis/flujo", "analisis/patrimonio", "analisis/informe",
-  "settings/cuenta", "settings/moneda", "settings/apariencia", "settings/perfiles", "settings/datos-respaldo"
+  "settings/menu", "settings/cuenta", "settings/perfiles", "settings/iphone", "settings/moneda", "settings/avisos", "settings/apariencia", "settings/datos-respaldo"
 ];
 const VARIANTES = {
   desk: { viewport: { width: 1440, height: 2000 } },

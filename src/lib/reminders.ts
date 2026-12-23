@@ -35,7 +35,7 @@ export const buildReminders = (
   today: string,
   currency = "PEN",
   extraEvents: KnownCashEvent[] = [],
-  /** La anticipación que la persona eligió en Ajustes › Apariencia › Avisos
+  /** La anticipación que la persona eligió en Ajustes › Avisos
    *  para lo fijo y el abono a la casa (`dueReminderDays`): 0 el mismo día,
    *  1/3/7 antes, −1 no avisar. La misma que usa el aviso al abrir la app. */
   leadDays = 3

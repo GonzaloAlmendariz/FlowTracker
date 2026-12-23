@@ -14,7 +14,7 @@ En iOS 26 el disparador de pagos se llama **Wallet**; antes se llamaba
 
 ## Para quien usa la app (todo desde el iPhone)
 
-En FlowTracker: **Ajustes › Cuenta › Anotar desde el iPhone**.
+En FlowTracker: **Ajustes › Anotar desde el iPhone**.
 
 1. Toca **Activar**.
 2. En **Apple Pay**, toca **Agregar**. Se copia tu enlace y se abre Atajos.
@@ -242,7 +242,7 @@ curl -X POST "TU_ENLACE_PERSONAL" \
 | El atajo de Apple Pay no corre | Revisa que la automatización esté en **Ejecutar inmediatamente** y que la tarjeta esté marcada. Wallet a veces no avisa; ese gasto se anota a mano. |
 | No aparece nada en Por anotar | Entra a tu cuenta en FlowTracker y ábrelo con conexión. La vista sólo se ve en tu perfil personal, no en el de la casa. |
 | La fila no trae la tarjeta | El nombre de Wallet no se parece al de FlowTracker. Elígela una vez y la próxima vendrá sola. |
-| «Llegaron demasiados gastos seguidos» | Llegaron más de 30 en diez minutos. Espera un rato. Si no fuiste tú, en Ajustes › Cuenta › Más opciones crea un enlace nuevo. |
+| «Llegaron demasiados gastos seguidos» | Llegaron más de 30 en diez minutos. Espera un rato. Si no fuiste tú, en Ajustes › Anotar desde el iPhone › Más opciones crea un enlace nuevo. |
 | «Eso parece una devolución» | Wallet mandó un reembolso (monto con signo menos). No se anota como gasto. |
 | «Esa fecha está en el futuro» | En la automatización, el campo `fecha` usa otra variable. Quítalo: sin fecha vale el momento en que llegó. |
 | La constancia llegó sin nombre o sin fecha | El texto de la captura no se leyó bien. Complétalo en la fila. Si pasa siempre con un banco, anótalo en `worker/relay/__tests__/constancias.test.js` (con datos inventados) para arreglar el lector. |
@@ -251,7 +251,7 @@ curl -X POST "TU_ENLACE_PERSONAL" \
 | La única opción de la lista dice que el atajo ya no está conectado | Se creó un enlace nuevo o se apagó. En Ajustes, copia tu enlace y vuelve a agregar el atajo. |
 | Ajustes dice «No se pudo revisar si está activo» | No hay conexión con FlowTracker en este momento. Toca «Intentar de nuevo» cuando tengas señal. |
 | «Ya se anotó o se descartó desde otro aparato» | Lo anotaste en otro teléfono o en la laptop. No hay que hacer nada. |
-| ¿Cuánto llevo? dice «El total del mes está apagado» | Enciéndelo en Ajustes › Cuenta › Más opciones › Total del mes. Se apaga solo al crear un enlace nuevo. |
+| ¿Cuánto llevo? dice «El total del mes está apagado» | Enciéndelo en Ajustes › Anotar desde el iPhone › Más opciones › Total del mes. Se apaga solo al crear un enlace nuevo. |
 | ¿Cuánto llevo? dice «Abre FlowTracker una vez» | El total se encendió pero la app todavía no subió lo que va de este mes. Abre FlowTracker en tu perfil personal y espera unos segundos en Inicio. |
 | El total no cuadra con Inicio | Cuenta lo confirmado que la app tenía la última vez que la abriste; lo que espera en Por anotar no suma. Abre la app para ponerlo al día. |
 

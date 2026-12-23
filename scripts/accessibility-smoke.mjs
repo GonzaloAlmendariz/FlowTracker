@@ -582,7 +582,7 @@ const contributionErrorId = await contributionAmountError.getAttribute("aria-des
 record("contribution-field-validation", await contributionAmountError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(contributionErrorId) && await page.locator(`[id="${contributionErrorId}"]`).filter({ hasText: "monto para reservar" }).count() === 1, { contributionErrorId });
 
 await page.goto(`${baseUrl}/#settings/perfiles`, { waitUntil: "networkidle" });
-const settingsCurrentTab = page.getByRole("tab", { name: "Perfiles", selected: true });
+const settingsCurrentTab = page.locator('.ajustes a[aria-current="page"]');
 const primaryCurrentEvidence = await settingsCurrentTab.evaluate((node) => {
   const primaryAction = document.querySelector(".sidebar-add");
   const probe = document.createElement("span");
@@ -640,12 +640,12 @@ await page.getByRole("button", { name: "Guardar", exact: true }).click();
 await recordInvalidFocus("profile-rename-validation", profileRenameInput, "Escribe el nuevo nombre");
 await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).last().click();
 await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).last().click();
-record("settings-profile-grouping", await page.getByRole("tabpanel", { name: "Perfiles de Ajustes" }).count() === 1
-  && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Perfiles" }).count() === 1
-  && await page.getByRole("tab", { name: "Perfiles", selected: true }).count() === 1
+record("settings-profile-grouping", await page.locator("#settings-panel").getAttribute("aria-label") === "Perfiles"
+  && await page.locator('.ajustes a[aria-current="page"]', { hasText: "Perfiles" }).count() === 1
+  && await page.locator('.ajustes a[aria-current="page"]').count() === 1
   && await page.locator(".identity-card").count() === 0,
   "Profiles are isolated in their named settings subtab and internal identity metadata is absent from product settings.");
-await page.getByRole("tab", { name: "Respaldo" }).first().click();
+await page.locator(".ajustes").getByRole("link", { name: /^Respaldo/ }).click();
 record("settings-internal-identity-absent", await page.locator(".identity-card").count() === 0,
   "Internal identity metadata remains outside every product Settings subtab.");
 const [backupDownload] = await Promise.all([
@@ -1052,9 +1052,10 @@ await reducedPage.goto(`${baseUrl}/#settings/apariencia`, { waitUntil: "networki
 await reducedPage.waitForTimeout(400);
 const filaMovimiento = await reducedPage.evaluate(() => ({
   filas: [...document.querySelectorAll(".setting-row strong")].map((n) => n.textContent.trim()),
+  temas: document.querySelectorAll('[role="radiogroup"][aria-label="Tema"] [role="radio"]').length,
   animaciones: [...document.querySelectorAll(".setting-row")].some((n) => /Animaciones/.test(n.innerText))
 }));
-record("the-motion-row-does-not-claim-motion-the-system-forbids", !filaMovimiento.animaciones && filaMovimiento.filas.includes("Tema oscuro"), filaMovimiento);
+record("the-motion-row-does-not-claim-motion-the-system-forbids", !filaMovimiento.animaciones && filaMovimiento.temas === 3, filaMovimiento);
 await reduced.close();
 
 await browser.close();

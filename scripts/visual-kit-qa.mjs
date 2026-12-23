@@ -136,9 +136,8 @@ record("overview-instruments-centralized", publicBoundary.includes("OverviewBudg
   && !/className="paper-section budget-pulse"|className="paper-section recent-section"/.test(app)
   && !/className="paper-section budget-pulse"|className="paper-section recent-section"/.test(gallery), "Inicio's budget pulse and recent activity are exact Visual Kit instruments shared by their specimen and real consumer.");
 record("command-k-opens-visual-kit", commandPalette.includes("onOpenKit: () => void")
-  && /onOpenKit(?:, \w+)* \}: Props/.test(commandPalette)
-  && commandPalette.includes("Abrir Kit Visual biblioteca componentes diseño revisar")
-  && commandPalette.includes("<span>Abrir Kit Visual</span>")
+  && /onOpenKit(?:,[^}]*)? \}: Props/.test(commandPalette)
+  && /label: "Abrir Kit Visual"[^\n]*run: onOpenKit/.test(commandPalette)
   && app.includes('onOpenKit={() => { window.location.hash = "lab"; }}')
   && gallery.includes("onOpenKit={() => setPaletteDemoOpen(false)}")
   && app.includes('if (labHash.startsWith("#lab"))')
