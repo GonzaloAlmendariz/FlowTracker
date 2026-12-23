@@ -500,16 +500,6 @@ html { background-color: var(--color-surface-canvas); }
 
 /* Fase 7: fusionar categorías, separado de Guardar por una línea fina. */
 .category-merge { order: 100; display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 0.5px solid var(--color-line-subtle); }
-.category-history { order: 90; padding-top: var(--space-3); border-top: 0.5px solid var(--color-line-subtle); display: grid; gap: var(--space-2); }
-.category-history-head { margin: 0; display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; font-size: 13px; }
-.category-history-head small { color: var(--color-ink-subtle); }
-.category-history ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
-.category-history li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 96px; align-items: center; gap: var(--space-2); font-size: 12px; font-variant-numeric: tabular-nums; }
-.category-history li span { color: var(--color-ink-subtle); }
-.category-history li i { height: 6px; border-radius: 3px; background: var(--color-surface-sunken); overflow: hidden; }
-.category-history li em { display: block; height: 100%; border-radius: 3px; background: var(--data-2, #6A6862); }
-.category-history li.is-current em { background: var(--data-1, #2B2B28); }
-.category-history li b { text-align: right; font-weight: 510; }
 
 /* Teléfono: la barra lateral no existe, así que «barra plegada» (guardada desde
    el escritorio en el mismo aparato) no puede correr el contenido. Gonzalo,

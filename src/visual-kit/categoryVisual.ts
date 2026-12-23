@@ -70,13 +70,37 @@ type Painted = { id?: string; emoji?: string; colorRole?: string };
 const HOUSE = new Set(["para-la-casa", "pg-casa"]);
 const PET_CARE = new Set(["vet", "h-veterinario"]);
 const FAMILY = "var(--cat-people, var(--tono-familia))";
+/* Los roles con que nacen Familia y Mascotas. Otro rol lo escogió la persona en
+ * «Color» y se respeta. */
+const FAMILY_STORED = new Set<string>(["other", "education", "custom"]);
 
 export const categoryColor = ({ id, emoji, colorRole }: Painted): string => {
   if (id && HOUSE.has(id)) return "var(--cat-casa, var(--color-data-housing))";
   const drawn = glyphOf(emoji)?.role;
-  if (drawn === "familia" || (id && PET_CARE.has(id))) return FAMILY;
   const stored = (colorRole ?? "other") as ColorRole;
-  return colorVar(stored === "other" && drawn ? drawn : stored);
+  if ((drawn === "familia" || (id && PET_CARE.has(id))) && FAMILY_STORED.has(stored)) return FAMILY;
+  return colorVar(stored === "other" && drawn && drawn !== "familia" ? drawn : stored);
+};
+
+/* Los colores que se pueden elegir. Se nombran por lo que representan y no por
+ * su tinte: Comida es marrón en claro y ámbar en oscuro. */
+const COLOR_CHOICES: readonly (readonly [ColorRole, string])[] = [
+  ["food", "Comida"], ["services", "Servicios"], ["custom", "Compras"], ["transport", "Transporte"], ["housing", "Vivienda"],
+  ["education", "Educación"], ["leisure", "Ocio"], ["health", "Salud"], ["other", "Otros"]
+];
+export interface ColorChoice { role: ColorRole; name: string; color: string }
+
+/** Las opciones para ESTE dibujo, sin repetir: dos roles que se pintarían igual
+ *  serían dos círculos idénticos donde uno no hace nada. */
+export const colorChoices = (item: Painted): ColorChoice[] => {
+  const out: ColorChoice[] = [];
+  const stored = item.colorRole as ColorRole | undefined;
+  const roles = stored && !COLOR_CHOICES.some(([role]) => role === stored) ? [...COLOR_CHOICES, [stored, "Color actual"] as const] : COLOR_CHOICES;
+  for (const [role, name] of roles) {
+    const color = categoryColor({ ...item, colorRole: role });
+    if (!out.some((choice) => choice.color === color)) out.push({ role, name: color === FAMILY ? "Familia" : name, color });
+  }
+  return out;
 };
 
 /* Dos categorías del mismo grupo comparten color. Donde van pegadas en una

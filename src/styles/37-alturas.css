@@ -80,15 +80,14 @@
  * que no se desplazan no quedan de otro color. */
 :root[data-material] { --hoja: #F6F5F1; }
 :root[data-material][data-theme="dark"] { --hoja: var(--contenido-alto); }
-:root[data-material][data-material] :is(.detail-sheet, .movement-dialog, .avatar-dialog, .nav-drawer, .cmdk-content, .dialog, .sheet, [role="dialog"]:not(.cmdk-overlay), [role="menu"], .popover, .emoji-pop, .profile-create-popover) {
+:root[data-material][data-material] :is(.detail-sheet, .movement-dialog, .avatar-dialog, .nav-drawer, .cmdk-content, .dialog, .sheet, [role="dialog"]:not(.cmdk-overlay), [role="menu"], .popover, .profile-create-popover) {
   --color-surface-canvas: var(--hoja);
   --borde-scroll: var(--hoja);
   background-color: var(--hoja);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-:root[data-material][data-material] :is(.detail-head, .emoji-trigger) { -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-material][data-material] .emoji-trigger { border-color: transparent; background: var(--glass-control); }
+:root[data-material][data-material] .detail-head { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* La ficha del perfil está apoyada en el cajón, no flota sobre él. */
 :root[data-material][data-material] .nav-drawer-head { box-shadow: var(--altura-apoyado); }
@@ -97,7 +96,7 @@
 :root[data-material][data-material] .cmdk-list { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* En oscuro, lo que va dentro de una hoja sube con ella. */
-:root[data-material][data-material][data-theme="dark"] :is(.detail-sheet, .movement-dialog, .avatar-dialog, .nav-drawer, .cmdk-content, .dialog, .sheet, [role="dialog"]:not(.cmdk-overlay), .select-list, .perfil-menu, [role="menu"], .popover, .emoji-pop, .profile-create-popover) {
+:root[data-material][data-material][data-theme="dark"] :is(.detail-sheet, .movement-dialog, .avatar-dialog, .nav-drawer, .cmdk-content, .dialog, .sheet, [role="dialog"]:not(.cmdk-overlay), .select-list, .perfil-menu, [role="menu"], .popover, .profile-create-popover) {
   --color-surface-paper: var(--contenido-pieza);
   --color-surface-raised: var(--contenido-pieza);
   --color-ink-subtle: var(--tinta-sutil-alta);

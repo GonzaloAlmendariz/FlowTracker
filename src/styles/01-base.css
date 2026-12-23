@@ -41,7 +41,6 @@
   --kit-icon-md: 18px;
   --kit-icon-lg: var(--space-5);
   --kit-period-pill-height: 34px;
-  --kit-emoji-tab-columns: 7;
   /* Type steps live only on the --text-* ladder (Harmony v3 §V3.3 MUST 4); these
      Kit aliases now name ladder steps instead of carrying their own sizes. */
   --kit-kpi-label-size: var(--text-foot);
@@ -2511,34 +2510,6 @@ html[data-text-zoom="high"] .budget-facts,
 html[data-text-zoom="high"] .budget-next-levels { grid-template-columns: minmax(0, 1fr); }
 html[data-text-zoom="high"] .budget-subcategory-region { margin-inline-start: 0; }
 
-.emoji-field { position: relative; display: grid; gap: var(--space-2); }
-.emoji-field-row { display: flex; gap: var(--space-2); align-items: stretch; }
-.emoji-field-row input { flex: 1; min-width: 0; text-align: center; font-size: var(--text-section); }
-.emoji-trigger { display: inline-flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-display); cursor: pointer; white-space: nowrap; }
-@media (hover: hover) and (pointer: fine) {
-  .emoji-trigger:hover { border-color: var(--color-line-strong); }
-}
-.emoji-trigger span { font-size: var(--text-section); }
-/* categorised picker popover (~300 glyphs by type) */
-.emoji-pop { z-index: var(--kit-layer-picker); width: min(var(--kit-min-viewport), 92vw); border: 1px solid var(--color-line-strong); border-radius: var(--radius-card); background: var(--color-surface-paper); box-shadow: var(--shadow-floating); overflow: hidden; }
-.emoji-pop-tabs { display: grid; grid-template-columns: repeat(var(--kit-emoji-tab-columns), minmax(0, 1fr)); gap: 2px; padding: var(--space-2); overflow: hidden; border-bottom: 1px solid var(--color-line-subtle); }
-.emoji-tab { justify-self: center; width: var(--space-7); height: var(--space-7); display: grid; place-items: center; border: 0; border-radius: var(--radius-control); background: transparent; font-size: var(--text-section); cursor: pointer; }
-@media (hover: hover) and (pointer: fine) {
-  .emoji-tab:hover { background: var(--color-surface-olive-tint); }
-}
-.emoji-tab.is-on { background: var(--color-surface-mist); box-shadow: inset 0 -2px 0 var(--color-accent-olive); }
-.emoji-pop-body { padding: var(--space-2) var(--space-3) var(--space-3); max-height: calc(var(--kit-popover-body-max) - var(--space-4)); overflow-y: auto; }
-.emoji-pop-head { margin: var(--space-1) 0 var(--space-2); display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); font: 600 var(--text-micro) var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--color-ink-muted); }
-.emoji-pop-head small { font: 500 var(--text-micro) var(--font-display); letter-spacing: 0; text-transform: none; white-space: nowrap; }
-@media (max-height: 700px) and (min-width: 761px) {
-  .emoji-pop { translate: 0 -16px; }
-}
-.emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--kit-period-pill-height), 1fr)); gap: var(--space-1); }
-.emoji-cell { aspect-ratio: 1; display: grid; place-items: center; border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; font-size: var(--text-section); cursor: pointer; transition: background var(--motion-fast); }
-@media (hover: hover) and (pointer: fine) {
-  .emoji-cell:hover { background: var(--color-surface-olive-tint); }
-}
-.emoji-cell.selected { border-color: var(--color-accent-olive); background: var(--color-surface-olive-tint); }
 
 /* Phase E — guidance panel */
 .analysis-kpi-workspace { display: grid; gap: var(--space-5); }

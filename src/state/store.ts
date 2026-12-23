@@ -54,6 +54,7 @@ import { devolucionesConSuGasto } from "./storeRules";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
 import { availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, isValidISODate, monthKeyOf, peruDateOf, todayISO } from "../data/dates";
+import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import type { Minor } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import { contenidoCompartido, mergeDocuments } from "../sync/merge";
@@ -2933,7 +2934,8 @@ export class FlowStore {
       id: category.id ?? uid("cat"),
       name: category.name.trim(),
       groupId: category.groupId,
-      colorRole: category.colorRole ?? "custom",
+      // Todas nacían del mismo verde; ahora toman el color de su grupo.
+      colorRole: category.colorRole ?? doc.categoryGroups.find((g) => g.id === category.groupId && g.deletedAt == null)?.colorRole ?? "custom",
       iconKey: category.iconKey ?? "custom",
       emoji: category.emoji,
       budgetMinor: category.budgetMinor,
@@ -2998,6 +3000,22 @@ export class FlowStore {
       updatedAt: t
     };
     return this.commit({ ...doc, categoryGroups: [...doc.categoryGroups, created] });
+  }
+
+  /** Sube o baja un grupo un puesto. Un solo cambio, un solo Deshacer. */
+  moveCategoryGroup(id: string, step: -1 | 1): boolean {
+    const doc = this.snapshot.document;
+    const order = doc.categoryGroups.filter((g) => g.deletedAt == null && !g.archived && g.id !== HOUSE_GROUP_ID).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((g) => g.id);
+    const from = order.indexOf(id);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= order.length) return false;
+    order.splice(from, 1);
+    order.splice(to, 0, id);
+    const t = now();
+    return this.commit({ ...doc, categoryGroups: doc.categoryGroups.map((g) => {
+      const place = order.indexOf(g.id);
+      return place < 0 || place === g.sortOrder ? g : { ...g, sortOrder: place, updatedAt: t };
+    }) });
   }
 
   /** «Empezar de cero» en Plan: todos los montos a nada, un solo Deshacer. */
