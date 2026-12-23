@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { TransactionList } from "./TransactionList";
 import { ExpenseBudgetPlanner, ExpenseCategories, FlowTaxonomyWorkspace } from "./Planner";
+import { columnsFor } from "./CategoryBoard";
 import { IconField } from "./IconField";
 import { Select } from "./Select";
 import { KpiTile } from "./KpiTile";
@@ -116,7 +117,7 @@ function SourceEditor({ doc }: { doc: ProfileDocument }) {
   const editing = sheet?.id ? sources.find((source) => source.id === sheet.id) : undefined;
   return (
     <div className="source-taxonomy category-board is-single">
-      <section className="house-card category-board-group">
+      <section className="house-card category-board-group" style={{ "--cols": columnsFor(ordered.length, 4), "--cols-tableta": columnsFor(ordered.length, 3) } as CSSProperties}>
         <div className="category-board-top">
           <div className="category-board-head is-static">
             <span className="house-glyph" style={{ "--tono": "var(--color-data-income)" } as CSSProperties} aria-hidden="true"><Glifo emoji="💼" /></span>

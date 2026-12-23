@@ -2,6 +2,7 @@
  * pintaba así. Lo que se elige tiene que ser lo que sale en la lista. */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { columnsFor, halfCards } from "../../components/CategoryBoard";
 import { Glifo } from "../../components/Glifo";
 import { MemoryAdapter } from "../../data/repository";
 import { FlowStore } from "../../state/store";
@@ -65,5 +66,17 @@ describe("grupos y categorías nuevas", () => {
     expect(order()).toEqual(["g2", "g1"]);
     store.undo();
     expect(order()).toEqual(["g1", "g2"]);
+  });
+});
+
+describe("tarjetas de grupo en PC", () => {
+  it("dos grupos cortos seguidos comparten renglón; el que queda solo va entero", () => {
+    const sizes = (...list: number[]) => [...halfCards(list.map((size, i) => ({ id: String(i), size })))];
+    expect(sizes(3, 2, 1, 1)).toEqual(["1", "2"]);
+    expect(sizes(1, 3, 1)).toEqual([]);
+    expect(sizes(2, 0, 2)).toEqual([]);
+  });
+  it("las columnas dejan a lo sumo un sitio vacío donde se puede", () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map((count) => columnsFor(count, 4))).toEqual([1, 2, 3, 4, 3, 3, 4, 4, 3]);
   });
 });

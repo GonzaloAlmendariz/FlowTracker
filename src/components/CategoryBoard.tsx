@@ -9,19 +9,21 @@ import { createPortal } from "react-dom";
 import { IconAdd, IconConfirmed } from "../visual-kit/icons";
 import type { ProfileDocument } from "../data/model";
 import { store, useStore } from "../state/useStore";
-import { categoryColor } from "../visual-kit/categoryVisual";
+import { categoryColor, categoryShades } from "../visual-kit/categoryVisual";
 import { DetailSheet } from "./TaskPrimitives";
 import { FieldError } from "./FormFeedback";
 import { suggestedCategories, type SuggestedGroup } from "../data/categorySeeds";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { todayISO } from "../data/dates";
+import { sharePercentLabel } from "../data/format";
 import { formatMoney } from "../data/money";
 import type { DisplayTx } from "../state/display";
 import { categoryReading } from "../data/readings";
 import { categoryLimitOn, normalizeForMatch } from "../data/selectors";
-import { currentCycleKey } from "../data/limits";
+import { currentCycleKey, limitLevel } from "../data/limits";
 import { CategoryExpenses, CategoryLimitForm } from "./SpendLimits";
 import { CategoryForm, GroupForm } from "./CategoryForms";
+import { EstadoTag } from "./EstadoTag";
 import { FlowSearch } from "./FlowSearch";
 import { Vacio } from "./Vacio";
 import { Glifo } from "./Glifo";
@@ -33,13 +35,32 @@ const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => 
  * de fábrica, la página del teléfono pasaba de cuatro mil píxeles. */
 const FIRST = 6;
 
-/* Con pocas categorías se ven todas de un vistazo: el buscador y los filtros sólo empujaban la lista. */
+/* Con pocas categorías se ven todas de un vistazo: los filtros sólo empujaban la lista. */
 const ENOUGH = 10;
 
 type Filter = "all" | "spent" | "limit" | "unused";
 const FILTERS: readonly (readonly [Filter, string])[] = [["all", "Todas"], ["spent", "Gasto este ciclo"], ["limit", "Con límite"], ["unused", "Sin movimientos"]];
 
+/* En PC, dos grupos seguidos de una o dos categorías comparten renglón: cada uno
+ * en su propia fila dejaba media tarjeta vacía. El que queda sin pareja va entero. */
+export function halfCards(cards: readonly { id: string; size: number }[]): Set<string> {
+  const small = (card?: { size: number }) => card != null && card.size > 0 && card.size <= 2;
+  const out = new Set<string>();
+  for (let i = 0; i < cards.length - 1; i++) {
+    if (small(cards[i]) && small(cards[i + 1])) { out.add(cards[i].id).add(cards[i + 1].id); i++; }
+  }
+  return out;
+}
+
+/** Cuántas columnas llenan el último renglón, o casi, sin pasar de `most`. */
+export const columnsFor = (count: number, most: number): number => {
+  if (count <= most) return Math.max(1, count);
+  const gap = (columns: number) => (columns - (count % columns)) % columns;
+  return [most, most - 1].reduce((best, columns) => (gap(columns) < gap(best) ? columns : best));
+};
+
 type Sheet =
+  | { kind: "add" }
   | { kind: "suggested" }
   | { kind: "group"; id?: string }
   | { kind: "category"; id?: string; groupId: string; name?: string; step?: "expenses" | "limit" };
@@ -151,7 +172,8 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
   /* Lo gastado en el ciclo de hoy y el límite de cada categoría, a la vista
      donde se ordenan (2026-12-23): antes había que buscarlos en Inicio. */
   const cycle = currentCycleKey(doc);
-  const spent = useMemo(() => new Map(categoryReading(readDoc, cycle, "expense", currency, todayISO()).rows.map((row) => [row.id, Math.max(0, row.amountMinor)])), [readDoc, cycle, currency]);
+  const reading = useMemo(() => categoryReading(readDoc, cycle, "expense", currency, todayISO()), [readDoc, cycle, currency]);
+  const spent = useMemo(() => new Map(reading.rows.map((row) => [row.id, Math.max(0, row.amountMinor)])), [reading]);
   const used = useMemo(() => {
     const ids = new Set<string>();
     for (const movement of doc.movements) {
@@ -172,18 +194,19 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
   const matches = (category: ProfileDocument["categories"][number]) => passes(category, filter)
     && (!asked || normalizeForMatch(category.name).includes(asked) || Boolean(category.groupId && groupName.get(category.groupId)?.includes(asked)));
   const ownable = categories.filter((category) => category.groupId !== HOUSE_GROUP_ID);
-  const searchable = ownable.length > ENOUGH || narrowed;
+  const filterable = ownable.length > ENOUGH || narrowed;
   const total = ownable.filter(matches).length;
   const firstGroup = groups.find((group) => group.id !== HOUSE_GROUP_ID);
   const tools = <div className="category-board-tools">
-    {searchable && <FlowSearch id="category-search" value={query} onChange={setQuery} label="Buscar una categoría o un grupo" placeholder="Buscar categoría" quietSummary
+    {ownable.length > 0 && <FlowSearch id="category-search" value={query} onChange={setQuery} label="Buscar una categoría o un grupo" placeholder="Buscar categoría" quietSummary
       resultText={narrowed ? `${total} ${total === 1 ? "categoría" : "categorías"}` : ""} />}
+    <button type="button" className="category-board-plus" onClick={() => setSheet({ kind: "add" })} aria-haspopup="dialog" aria-label="Agregar una categoría o un grupo"><IconAdd size={18} aria-hidden="true" /></button>
     <div className="category-board-actions">
       {firstGroup && <button type="button" className="button-secondary" onClick={() => setSheet({ kind: "category", groupId: firstGroup.id })} aria-haspopup="dialog" aria-label="Nueva categoría"><IconAdd size={15} aria-hidden="true" /> Categoría</button>}
       <button type="button" className="button-secondary" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog" aria-label="Nuevo grupo"><IconAdd size={15} aria-hidden="true" /> Grupo</button>
       {suggested.length > 0 && <button type="button" className="button-secondary" onClick={() => setSheet({ kind: "suggested" })} aria-haspopup="dialog" aria-label="Categorías sugeridas">Sugeridas</button>}
     </div>
-    {searchable && <div className="category-board-filters" role="group" aria-label="Filtrar categorías">
+    {filterable && <div className="category-board-filters" role="group" aria-label="Filtrar categorías">
       {FILTERS.map(([kind, label]) => {
         const count = ownable.filter((category) => passes(category, kind)).length;
         return <button key={kind} type="button" className="house-chip is-pick" aria-pressed={filter === kind} disabled={count === 0 && filter !== kind} onClick={(event) => { setFilter(kind); event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "center" }); }}>{label} <b>{count}</b></button>;
@@ -193,24 +216,40 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
   const chipBody = (category: ProfileDocument["categories"][number]) => {
     const limitMinor = categoryLimitOn(category, cycle);
     const usedMinor = spent.get(category.id) ?? 0;
-    const over = usedMinor > limitMinor;
+    const level = limitMinor > 0 ? limitLevel({ usedMinor, limitMinor }) : undefined;
     return <>
       <span className="ficha" aria-hidden="true"><Glifo emoji={category.emoji} fallback="•" /></span>
       <span className="category-chip-name">{category.name}</span>
       {limitMinor === 0 && usedMinor > 0 && <span className="category-chip-limit">{formatMoney(usedMinor, currency)}</span>}
       {limitMinor > 0 && <>
-        <span className={`category-chip-limit${over ? " is-over" : ""}`}>{usedMinor > 0 ? `${formatMoney(usedMinor, currency)} de ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}` : `Límite ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}`}</span>
+        <span className={`category-chip-limit${level === "over" ? " is-over" : ""}`}>{usedMinor > 0 ? `${formatMoney(usedMinor, currency)} de ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}` : `Límite ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}`}</span>
         <Medidor spent={usedMinor} total={limitMinor} color={categoryColor(category)} />
+        {level === "over" ? <EstadoTag estado="excedido" /> : level === "near" ? <EstadoTag estado="por-exceder" /> : null}
       </>}
     </>;
   };
 
+  const inGroup = (id: string) => categories.filter((category) => category.groupId === id);
+  const visibleIn = (id: string) => (narrowed ? inGroup(id).filter(matches) : inGroup(id));
+  const spentIn = (id: string) => inGroup(id).reduce((sum, category) => sum + (spent.get(category.id) ?? 0), 0);
+  const shares = groups.map((group) => ({ id: group.id, name: group.name, emoji: group.emoji, colorRole: group.colorRole, minor: spentIn(group.id) })).filter((row) => row.minor > 0);
+  const grouped = shares.reduce((sum, row) => sum + row.minor, 0);
+  const shareOf = (minor: number) => (reading.totalMinor > 0 ? sharePercentLabel((minor / reading.totalMinor) * 100) : "");
+  const tones = categoryShades(shares);
+  const halves = halfCards(groups.filter((group) => !narrowed || visibleIn(group.id).length > 0).map((group) => ({ id: group.id, size: group.id === HOUSE_GROUP_ID ? 0 : visibleIn(group.id).length })));
+
   return (
     <div className={`category-board${drag ? " is-dragging" : ""}${narrowed ? " is-narrowed" : ""}`}>
+      {!narrowed && grouped > 0 && <section className="house-card category-shares" aria-label="Gastos por grupo">
+        <p><span><b>Gastos por grupo</b><small>Este ciclo</small></span><strong>{formatMoney(reading.totalMinor, currency)}</strong></p>
+        <div className="category-shares-bar" role="img" aria-label={shares.map((row) => `${row.name}, ${shareOf(row.minor)}`).join("; ")}>
+          {shares.map((row) => <i key={row.id} title={`${row.name}, ${shareOf(row.minor)}`} style={{ flexGrow: row.minor, "--tono": tones.get(row.id) } as CSSProperties}><Glifo emoji={row.emoji} /></i>)}
+        </div>
+      </section>}
       {tools}
       {groups.map((group) => {
-        const members = categories.filter((category) => category.groupId === group.id);
-        const shown = narrowed ? members.filter(matches) : members;
+        const members = inGroup(group.id);
+        const shown = visibleIn(group.id);
         if (narrowed && shown.length === 0) return null;
         // Esconder una sola detrás de un botón ocupa lo mismo que mostrarla.
         const cut = !narrowed && shown.length > FIRST + 1;
@@ -218,17 +257,18 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
         const rows = cut && !open ? shown.slice(0, FIRST) : shown;
         const hidden = shown.slice(FIRST);
         const hiddenSpent = hidden.reduce((sum, category) => sum + (spent.get(category.id) ?? 0), 0);
-        const groupSpent = members.reduce((sum, category) => sum + (spent.get(category.id) ?? 0), 0);
+        const groupSpent = spentIn(group.id);
         const house = group.id === HOUSE_GROUP_ID;
         const marker = drag?.over?.groupId === group.id ? drag.over.index : -1;
         const visibles = rows.filter((category) => category.id !== drag?.id);
         return (
-          <section key={group.id} className={`house-card category-board-group ${house ? "is-house" : ""} ${marker >= 0 ? "is-drop" : ""}`.replace(/\s+/g, " ").trim()} data-drop-group={house ? undefined : group.id}>
+          <section key={group.id} className={`house-card category-board-group ${house ? "is-house" : halves.has(group.id) ? "is-half" : ""} ${marker >= 0 ? "is-drop" : ""}`.replace(/\s+/g, " ").trim()} data-drop-group={house ? undefined : group.id}
+            style={{ "--cols": columnsFor(rows.length, 4), "--cols-tableta": columnsFor(rows.length, 3) } as CSSProperties}>
             <div className="category-board-top">
               <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog" aria-label={`Editar el grupo ${group.name}`}>
                 <span className="house-glyph" style={{ "--tono": categoryColor(group) } as CSSProperties} aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
-                <span className="category-board-name"><b>{group.name}</b><small>{house ? "Aporte a la casa, fuera del reparto" : members.length === 0 ? "Sin categorías" : `${narrowed ? `${shown.length} de ` : ""}${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
-                {groupSpent > 0 && <span className="category-board-spent"><b>{formatMoney(groupSpent, currency)}</b><small>este ciclo</small></span>}
+                <span className="category-board-name"><b>{group.name}</b><small>{house ? "Aporte a la casa, fuera del reparto" : members.length === 0 ? "Sin categorías" : `${narrowed && shown.length < members.length ? `${shown.length} de ` : ""}${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
+                {groupSpent > 0 && <span className="category-board-spent"><b>{formatMoney(groupSpent, currency)}</b><small>{shareOf(groupSpent)}</small></span>}
               </button>
               {!house && <button type="button" className="category-board-add" onClick={() => setSheet({ kind: "category", groupId: group.id })} aria-haspopup="dialog" aria-label={`Nueva categoría en ${group.name}`}><IconAdd size={16} aria-hidden="true" /></button>}
             </div>
@@ -264,7 +304,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
       {narrowed && total === 0 && <section className="house-card"><Vacio dibujo="buscar" title="Sin resultados" detail={asked ? `Ninguna categoría coincide con "${query.trim()}".` : "Ninguna categoría cumple este filtro."}
         actionLabel={asked && firstGroup ? `Crear "${query.trim()}"` : undefined} onAction={() => firstGroup && setSheet({ kind: "category", groupId: firstGroup.id, name: query.trim() })} secondary popup /></section>}
       {orphans.some(matches) && (
-        <section className="house-card category-board-group">
+        <section className="house-card category-board-group" style={{ "--cols": 3, "--cols-tableta": 2 } as CSSProperties}>
           <header className="house-section-head">
             <h2>{groups.length ? "Sin grupo" : `${orphans.length} ${orphans.length === 1 ? "categoría" : "categorías"}`}</h2>
             {!groups.length && <button type="button" className="button-secondary house-cap" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog">Nuevo grupo</button>}
@@ -281,12 +321,17 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
       )}
       {drag && createPortal(
         <span className="house-chip is-pick category-drag-ghost" aria-hidden="true"
-          style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w, height: drag.h }}>{drag.label}</span>,
+          style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w, height: drag.h }}><Glifo emoji={doc.categories.find((category) => category.id === drag.id)?.emoji} fallback="•" />{drag.label}</span>,
         document.body
       )}
 
       <DetailSheet open={Boolean(sheet)} full={sheet?.kind === "suggested" || (sheet?.kind === "category" && sheet.step != null)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}
         action={sheet?.kind === "category" && sheet.step ? <button type="button" className="button-secondary limit-back" onClick={() => setSheet({ ...sheet, step: undefined })}>Ver categoría</button> : undefined}>
+        {sheet?.kind === "add" && <div className="category-add-list">
+          {firstGroup && <button type="button" onClick={() => setSheet({ kind: "category", groupId: firstGroup.id })}><span className="ficha" aria-hidden="true"><Glifo emoji="🏷️" /></span><b>Nueva categoría</b></button>}
+          <button type="button" onClick={() => setSheet({ kind: "group" })}><span className="ficha" aria-hidden="true"><Glifo emoji="🗂️" /></span><b>Nuevo grupo</b></button>
+          {suggested.length > 0 && <button type="button" onClick={() => setSheet({ kind: "suggested" })}><span className="ficha" aria-hidden="true"><Glifo emoji="✨" /></span><b>Categorías sugeridas</b><small>{suggested.reduce((sum, group) => sum + group.categories.length, 0)}</small></button>}
+        </div>}
         {sheet?.kind === "suggested" && <SuggestedForm groups={suggested} onDone={() => setSheet(null)} onNotify={onNotify} />}
         {sheet?.kind === "group" && <GroupForm key={sheet.id ?? "nuevo"} doc={doc} id={sheet.id} onDone={() => setSheet(null)} />}
         {sheet?.kind === "category" && sheet.id && sheet.step === "expenses" && <CategoryExpenses doc={doc} readDoc={readDoc} categoryId={sheet.id} currency={currency} transactions={transactions}
@@ -301,6 +346,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
 
 const sheetTitle = (doc: ProfileDocument, sheet: Sheet | null) => {
   if (!sheet) return "";
+  if (sheet.kind === "add") return "Agregar";
   if (sheet.kind === "suggested") return "Categorías sugeridas";
   if (sheet.kind === "group") return sheet.id ? doc.categoryGroups.find((group) => group.id === sheet.id)?.name ?? "Grupo" : "Nuevo grupo";
   const name = sheet.id ? doc.categories.find((category) => category.id === sheet.id)?.name ?? "Categoría" : "Nueva categoría";
