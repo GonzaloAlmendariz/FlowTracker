@@ -1,0 +1,144 @@
+/* Botones y controles (2026-12-23, opción A que eligió Gonzalo). Una sola letra y
+ * dos alturas para las cápsulas, respuesta visible al presionar en todo lo que se
+ * toca, y «Pagos por confirmar» con un solo pago abierto. Criterio completo en
+ * docs/guia-diseno.md, «Botones del kit». Va al final de styles.css. */
+
+:root {
+  --control-alto: 40px;
+  --control-alto-corto: 32px;
+  --control-tono-presionado: color-mix(in srgb, var(--color-ink-primary) 15%, transparent);
+  --fila-tono-presionado: color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
+}
+
+/* ---- 1. Tamaños: una letra por aparato, dos alturas en escritorio --------- */
+:root:root:root :is(.button-primary, .button-secondary, .button-danger, .pill-button) {
+  min-height: var(--control-alto);
+  border-radius: var(--radius-round);
+  font-size: var(--text-note);
+}
+:root:root:root .sidebar .sidebar-add { border-radius: var(--radius-round); font-size: var(--text-note); }
+:root:root:root :is(.chip, .reading-panel .reading-ver-todo) { min-height: var(--control-alto-corto); }
+:root:root:root .round-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--control-alto);
+  height: var(--control-alto);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--glass-control, var(--color-surface-sunken));
+  box-shadow: none;
+  color: var(--color-ink-primary);
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:root:root .round-button:hover { background: var(--glass-control-hover, var(--color-surface-deep)); }
+}
+/* Las categorías son datos que se eligen, no acciones: ficha y no cápsula. */
+:root:root:root .category-board-chips > button { border-radius: var(--radius-control); }
+@media (max-width: 760px) {
+  :root { --control-alto: var(--kit-touch-target); --control-alto-corto: var(--kit-touch-target); }
+  /* La acción que cierra una tarjeta o una hoja pesa más que las demás. */
+  :root:root:root :is(.cards-due-pay, .registro.registro .dialog-actions > .button-primary) { min-height: calc(var(--kit-touch-target) + var(--space-2)); font-size: var(--text-body); }
+}
+
+/* ---- 2. Al presionar ------------------------------------------------------ *
+ * `01-base.css` quita el destello gris de Safari, así que un control sin `:active`
+ * no contesta nada en el teléfono. La cápsula se hunde y cambia de tono; la fila
+ * sólo cambia de tono, porque encogerla mueve el texto que se está leyendo. */
+:root:root:root :is(
+  .button-primary, .button-secondary, .button-danger, .pill-button, .round-button, .month-label, .month-step,
+  .scope-chip, .chip, .house-chip, .card-menu-button, .cycle-day-step, .sidebar-add
+):active:not(:disabled) { transform: scale(.97); transition-duration: var(--motion-press); }
+:root:root:root :is(
+  .button-secondary, .pill-button, .round-button, .month-label, .month-step, .scope-chip, .chip, .house-chip,
+  .card-menu-button, .cycle-day-step
+):not(.primary, .is-on, .is-active, .active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):active:not(:disabled) {
+  background: var(--control-tono-presionado);
+}
+:root:root:root :is(.button-primary, .pill-button.primary, .button-danger, .sidebar-add):active:not(:disabled) { opacity: .86; }
+:root:root:root :is(.home-digest-row, .rule-row-open, .plan-group-row, .cards-row, .account-row, .ajustes-fila, .confirmar-fila):active { background-color: var(--fila-tono-presionado); }
+@media (hover: hover) and (pointer: fine) {
+  :root:root:root :is(.rule-row-open, .ajustes-fila, .confirmar-fila):hover:not(:active, [aria-current]) { background-color: color-mix(in srgb, var(--color-ink-primary) 3%, transparent); }
+  :root:root:root :is(.scope-chip, .cycle-day-step):not(.is-on, .is-active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):hover:not(:active, :disabled) { background: var(--glass-control-hover, var(--color-surface-deep)); }
+  /* Un control plano no se levanta al pasar. */
+  :root:root:root .chip:hover:not(:active) { transform: none; box-shadow: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root:root :is(button, a):active:not(:disabled) { transform: none; }
+}
+
+/* El interruptor propio de Safari, invisible sobre el nuestro: así vibra. */
+:is(.toggle, .switch-row, .registro-fila) { position: relative; }
+:root:root:root .toque-iphone { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+:root:root:root .toggle > .toque-iphone { inset: calc((var(--switch-height) - var(--kit-touch-target)) / 2) 0; height: var(--kit-touch-target); }
+
+/* ---- 3. Pagos por confirmar: uno abierto, los demás en una línea ---------- */
+.confirmar { display: grid; gap: var(--space-2); container: confirmar / inline-size; }
+.confirmar-lista { margin: 0; padding: 0; list-style: none; }
+.confirmar-lista > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-width: 0; padding-block: var(--space-2); }
+.confirmar-lista > li + li { border-top: 1px solid var(--color-line-subtle); }
+:root:root:root .confirmar-fila {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--kit-touch-target);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink-primary);
+  text-align: start;
+  cursor: pointer;
+}
+.confirmar-nombre { flex: 1 1 0; min-width: 0; display: grid; gap: 2px; }
+.confirmar-nombre > strong { font: 600 var(--text-body)/1.3 var(--font-body); overflow-wrap: anywhere; }
+.confirmar-nombre > small { font: 500 var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.confirmar-lista > .is-overdue .confirmar-nombre > small { color: var(--tone-bad-ink, var(--color-data-outflow-ink)); }
+.confirmar-fila > b { flex: none; font: 600 var(--text-body)/1.3 var(--font-body); font-variant-numeric: tabular-nums; }
+.confirmar-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.confirmar-acciones > button { white-space: nowrap; }
+.confirmar-monto { flex: 0 0 calc(var(--space-10) * 2); margin: 0; }
+:root:root:root .confirmar-monto :is(.input-affix, input) { height: var(--control-alto); min-height: 0; padding-block: 0; }
+.confirmar-monto input { width: 100%; min-width: 0; }
+.confirmar-acciones > .due-post-error { flex: 1 0 100%; margin: 0; color: var(--color-status-danger); font: 500 var(--text-foot)/1.4 var(--font-body); text-align: end; }
+.confirmar-lista > li > .due-partial { flex: 1 0 100%; }
+.confirmar > .household-empty { margin: var(--space-2) 0 0; font-size: var(--text-foot); color: var(--color-ink-muted); }
+/* Por el ancho de la lista y no de la pantalla: en la hoja «Por resolver» de una
+ * computadora la lista es tan angosta como en el teléfono. */
+@container confirmar (max-width: 560px) {
+  .confirmar-lista > .is-open { padding-bottom: var(--space-4); }
+  .confirmar-acciones { flex: 1 0 100%; margin-top: var(--space-2); }
+  /* El nombre a lo ancho y el monto en la segunda línea: al costado partía
+     «departamento» en dos. */
+  :root:root:root .confirmar-fila { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px var(--space-3); }
+  .confirmar-fila > .day-tile { grid-row: 1 / 3; }
+  .confirmar-nombre { display: contents; }
+  .confirmar-nombre > strong { grid-area: 1 / 2 / 2 / 4; }
+  .confirmar-nombre > small { grid-area: 2 / 2; }
+  .confirmar-fila > b { grid-area: 2 / 3; align-self: start; font-size: var(--text-note); }
+  .confirmar-monto { flex: 1 1 calc(var(--space-10) * 1.5); }
+  /* «Omitir las 3» baja a su propio renglón, después de lo que se usa siempre. */
+  .confirmar-omitir-todas { order: 1; flex: 1 0 100%; }
+}
+
+/* ---- 4. Cuentas y billeteras: crear, junto al título ---------------------- */
+@media (min-width: 761px) {
+  .accounts-panel > .panel-head > .panel-actions { margin-inline-start: auto; }
+  .accounts-panel > .panel-head > .round-button { order: 2; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  /* Con cuatro acciones bajan de renglón (27-compartidos.css) y el «+» se queda arriba. */
+  .accounts-panel > .panel-head:has(.panel-actions > :nth-child(4)) > .round-button { order: 0; margin-inline-start: auto; }
+}
+@media (max-width: 760px) {
+  :root:root:root .accounts-panel > .panel-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+  :root:root:root .accounts-panel > .panel-head > .panel-actions:not(:has(> :only-child)) { grid-column: 1 / -1; width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .accounts-panel > .panel-head > .panel-actions > .pill-button { justify-content: center; padding-inline: var(--space-2); white-space: nowrap; }
+  .accounts-panel > .panel-head > .panel-actions > .pill-button:nth-child(odd):last-child:not(:only-child) { grid-column: 1 / -1; }
+}

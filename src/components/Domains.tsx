@@ -243,6 +243,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
 
       <DomainPanel className="accounts-panel">
         <PanelHeading title="Cuentas y billeteras">
+          {accounts.length >= 2 && <button id="new-account" type="button" className="round-button" onClick={openAccountForm} aria-haspopup="dialog" aria-label="Nueva cuenta" title="Nueva cuenta"><IconAdd size={18} /></button>}
           <div className="panel-actions">
             {/* Mover dinero es lo que se hace a diario; crear una cuenta, una vez
                 al año. Volver después de una pausa (2026-12-12): todas las
@@ -250,8 +251,8 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
             {accounts.length >= 2 && <button type="button" className="pill-button primary" onClick={() => setMoving(true)} aria-haspopup="dialog"><IconContinue size={15} /> Mover dinero</button>}
             {household && accounts.length >= 1 && <button type="button" className="pill-button" onClick={() => setContributing(true)} aria-haspopup="dialog">{`Aportar a ${household.name}`}</button>}
             {household && profile && accounts.length >= 1 && <button type="button" className="pill-button" onClick={() => setRefunding(true)} aria-haspopup="dialog">La casa me devolvió</button>}
-            {!isShared && accounts.length > 0 && <button type="button" className="pill-button" onClick={() => setRetaking(true)} aria-haspopup="dialog">Poner mis saldos al día</button>}
-            <button id="new-account" className={`pill-button ${accounts.length >= 2 ? "" : "primary"}`.trim()} onClick={openAccountForm} aria-haspopup="dialog"><IconAdd size={15} /> Nueva cuenta</button>
+            {!isShared && accounts.length > 0 && <button type="button" className="pill-button" onClick={() => setRetaking(true)} aria-haspopup="dialog">Actualizar saldos</button>}
+            {accounts.length < 2 && <button id="new-account" type="button" className="pill-button primary" onClick={openAccountForm} aria-haspopup="dialog"><IconAdd size={15} /> Nueva cuenta</button>}
           </div>
         </PanelHeading>
         <div className="panel-body">

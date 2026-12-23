@@ -7,6 +7,7 @@ import { INCOME_KIND_OPTIONS, aportanteValido, tipoDeIngresoInicial, filaDeRepar
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
+import { ToqueIPhone } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
@@ -1010,6 +1011,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     <button type="button" role="switch" className="registro-fila" aria-checked={on} aria-describedby={describedBy} onClick={cambiar}>
       <span>{texto}</span>
       <span className={`toggle ${on ? "on" : ""}`.trim()} aria-hidden="true"><span /></span>
+      <ToqueIPhone />
     </button>
   );
   /* Antes de guardar: el límite de la categoría y lo disponible, con este

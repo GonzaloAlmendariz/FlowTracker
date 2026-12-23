@@ -1,8 +1,9 @@
 import { DayTile, PartialBar } from "./FixedPieces";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import { ProgressTrack } from "./ProgressTrack";
 import { SectionHeading } from "./ProductPrimitives";
+import { IconConfirmed, IconEdit } from "../visual-kit/icons";
 import { TransactionList } from "./TransactionList";
 
 export interface OverviewBudgetRow {
@@ -385,6 +386,8 @@ export interface DueRow {
   /** Con el monto escrito, lo que quedaría por pagar («S/ 750.00»); nada si lo
    *  cubre o si el fijo no viene siempre igual. */
   leftAfter?: (amount: string) => string | undefined;
+  /** El monto es una estimación (luz, agua): se escribe antes de registrarlo. */
+  estimate?: boolean;
   /** La fecha que se confirma, para dibujar su hoja de calendario. */
   day?: string;
 }
@@ -394,13 +397,21 @@ export interface DueRow {
 // advise, scold or dramatise. The limit is stated out loud rather than implied — an
 // alert that only exists while the app is open has to admit it.
 //
+/** Dos toques más juntos que esto son uno solo. */
+const DOUBLE_TAP_MS = 600;
+
 // Named for what it shows and not for who owns it: a recurring rule is not a
 // household idea. The same list answers "what does the house owe this week" and
 // "what do I owe this week", and the label is the only difference.
-export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPost, onSkip, onSkipAll, postLabel = "Registrar este gasto", footnote = "Esto aparece cuando abres FlowTracker; la app no te avisa por su cuenta si está cerrada." }: {
+//
+// Un pago a la vez (Gonzalo, 2026-12-23): sólo la fila abierta lleva el monto, y su
+// botón es el único principal de la tarjeta. Las demás se registran con el visto por
+// el monto que muestran, o se abren tocando su nombre. Antes cada fila repetía campo,
+// «Registrar» y «Omitir»: once botones iguales con cinco pagos.
+export function UpcomingDues({ rows, ariaLabel, title, startOpen = true, onPost, onSkip, onSkipAll, postLabel = "Registrar", footnote }: {
   rows: readonly DueRow[];
-  /** «Omitir» a secas, para la bandeja de Inicio (el nombre accesible sigue completo). */
-  compactSkip?: boolean;
+  /** La primera fila nace abierta. Con dos listas en una tarjeta, sólo la de arriba. */
+  startOpen?: boolean;
   /** El título; sin él, «Por confirmar» o «Lo que viene» según haya atrasos. */
   title?: string;
   /** El límite honesto de este aviso. En el libro de la casa no hay avisos del
@@ -429,95 +440,104 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
   const [errors, setErrors] = useState<Record<string, string>>({});
   /* Registrar menos de lo previsto pregunta antes: ¿es una parte o ya está? */
   const [asking, setAsking] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const listId = useId();
+  const postedAt = useRef(0);
   if (rows.length === 0) return null;
+  /* La elegida puede haberse registrado ya: entonces se abre la primera que queda. */
+  const openId = rows.some((row) => row.id === chosen) ? chosen : startOpen ? rows[0].id : null;
   const drop = (id: string) => (current: Record<string, string>) => { const next = { ...current }; delete next[id]; return next; };
-  const isAsking = (row: DueRow) => asking === row.id && Boolean(row.leftAfter?.(drafts[row.id] ?? row.amountDraft));
+  const draftOf = (row: DueRow) => drafts[row.id] ?? row.amountDraft;
+  const isAsking = (row: DueRow) => asking === row.id && Boolean(row.leftAfter?.(draftOf(row)));
+  const fail = (row: DueRow, failure: string) => {
+    setErrors((current) => ({ ...current, [row.id]: failure }));
+    setChosen(row.id);
+  };
   const post = (row: DueRow, partial?: boolean) => {
-    if (!onPost) return;
-    const failure = onPost(row.id, drafts[row.id] ?? row.amountDraft, partial);
+    /* Al registrar, la fila siguiente sube y queda bajo el mismo dedo: un doble
+       toque registraría dos pagos distintos. */
+    if (!onPost || Date.now() - postedAt.current < DOUBLE_TAP_MS) return;
+    const failure = onPost(row.id, draftOf(row), partial);
     setAsking(null);
-    if (failure) { setErrors((current) => ({ ...current, [row.id]: failure })); return; }
+    if (failure) { fail(row, failure); return; }
+    postedAt.current = Date.now();
     setErrors(drop(row.id));
     setDrafts(drop(row.id));
+    /* Un fijo mensual reaparece con su fecha siguiente: se abre el primero de la
+       lista, no ese mismo otra vez. */
+    setChosen(null);
   };
-  /* Omitir es un botón plano como los demás, no texto suelto (Gonzalo,
-     2026-12-20: «me pones botones con formato de enlace que ya sabes que
-     tampoco usamos»). Nombre propio por fila para que un lector de pantalla no
-     oiga cinco «Omitir esta fecha» iguales. */
   const skip = (row: DueRow, act: (ruleId: string) => string | undefined) => {
     const failure = act(row.id);
-    if (failure) setErrors((current) => ({ ...current, [row.id]: failure }));
+    if (failure) fail(row, failure);
+    else setChosen(null);
   };
-  const skipButton = (row: DueRow) => onSkip && <>
-    <button type="button" className="button-secondary" aria-label={`Omitir esta fecha de ${row.label}`} onClick={() => skip(row, onSkip)}>{compactSkip ? "Omitir" : "Omitir esta fecha"}</button>
-    {onSkipAll && row.skipAll != null && row.skipAll > 1 && (
-      <button type="button" className="button-secondary" aria-label={`Omitir las ${row.skipAll} fechas atrasadas de ${row.label}`} onClick={() => skip(row, onSkipAll)}>Omitir las {row.skipAll}</button>
-    )}
-  </>;
   return (
-    <section className="paper-section household-dues" aria-label={ariaLabel}>
+    <section className="paper-section confirmar" aria-label={ariaLabel}>
       {/* Con algo atrasado, «Lo que viene» describía mal lo primero de la lista. */}
-      <SectionHeading eyebrow="FECHAS" title={title ?? (rows.some((row) => row.overdue) ? "Por confirmar" : "Lo que viene")} />
-      <ul className="dues-list">
-        {rows.map((row) => (
-          <li key={row.id} className={[row.overdue ? "is-overdue" : "", row.day ? "has-day" : ""].join(" ").trim()}>
-            {row.day && <DayTile date={row.day} tone={row.overdue ? "late" : "due"} />}
-            <strong>{row.label}</strong>
-            <span>{row.amountLabel}</span>
-            <small>{row.whenLabel}</small>
-            {onPost && row.postable && (
-              <div className="due-post">
-                {/* The amount is editable because a rule states what REPEATS, not what
-                    was charged. Posting the expected figure when the bill came in
-                    higher would put a number nobody saw into the ledger. */}
-                {/* `field` + `input-affix` anidado, que es el patrón de la casa: todo
-                    el estilado de campos cuelga de `.field`, y sin esa clase el
-                    navegador dibuja su propio control con borde `inset` y fondo gris. */}
-                <label className="field due-post-field">
-                  <span className="sr-only">Monto de {row.label}</span>
-                  <span className="input-affix">
-                    <b>{row.currencySymbol ?? "S/"}</b>
-                    <input
-                      inputMode="decimal"
-                      value={drafts[row.id] ?? row.amountDraft}
-                      onChange={(event) => { setDrafts((current) => ({ ...current, [row.id]: event.target.value })); setErrors(drop(row.id)); setAsking(null); }}
-                      placeholder="0.00"
-                      aria-invalid={Boolean(errors[row.id])}
-                    />
-                  </span>
-                </label>
-                {/* `button-secondary` y no `.chip`: un chip es un relleno rápido, y esto
-                    escribe plata en el libro. El tamaño del control dice qué pesa. */}
-                {!isAsking(row) && <>
-                  <button type="button" className="button-secondary" onClick={() => { if (row.leftAfter?.(drafts[row.id] ?? row.amountDraft)) setAsking(row.id); else post(row); }}>{postLabel}</button>
-                  {skipButton(row)}
-                </>}
-                {errors[row.id] && <small className="due-post-error" role="alert">{errors[row.id]}</small>}
-              </div>
-            )}
-            {/* Fuera de la fila de botones: en Inicio esa columna es angosta y la pregunta se encimaba con la fecha. */}
-            {isAsking(row) && (
-              <div className="due-partial" role="group" aria-label={`Pago parcial de ${row.label}`}>
-                <p><b>Monto menor al previsto.</b> Pendiente: {row.leftAfter?.(drafts[row.id] ?? row.amountDraft)}</p>
-                <PartialBar paidMinor={Number((drafts[row.id] ?? row.amountDraft).replace(/,/g, ""))} totalMinor={Number(row.amountDraft)} />
-                <button type="button" className="button-secondary" onClick={() => post(row, true)}>Mantener pendiente</button>
-                <button type="button" className="button-secondary" onClick={() => post(row)}>Dar por pagado</button>
-              </div>
-            )}
-            {onSkip && !(onPost && row.postable) && (
-              <div className="due-post">
-                {skipButton(row)}
-                {errors[row.id] && <small className="due-post-error" role="alert">{errors[row.id]}</small>}
-              </div>
-            )}
-          </li>
-        ))}
+      <SectionHeading title={title ?? (rows.some((row) => row.overdue) ? "Por confirmar" : "Lo que viene")} />
+      <ul className="confirmar-lista">
+        {rows.map((row) => {
+          const open = row.id === openId;
+          const canPost = Boolean(onPost) && row.postable;
+          /* El monto ya editado se ve también con la fila cerrada: el visto
+             registra lo que la fila muestra, nunca otra cifra. */
+          const edited = row.id in drafts && drafts[row.id] !== row.amountDraft;
+          return (
+            <li key={row.id} className={[open ? "is-open" : "", row.overdue ? "is-overdue" : ""].join(" ").trim()}>
+              <button type="button" className="confirmar-fila" aria-expanded={open} aria-controls={open ? `${listId}-${row.id}` : undefined} onClick={() => { setChosen(row.id); setAsking(null); }}>
+                <DayTile date={row.day} tone={row.overdue ? "late" : "due"} />
+                <span className="confirmar-nombre"><strong>{row.label}</strong><small>{row.whenLabel}</small></span>
+                {!(open && canPost) && <b>{row.estimate ? "~" : ""}{row.amountLabel}</b>}
+              </button>
+              {/* Un fijo que no viene siempre igual, o un monto a medio escribir, no se
+                  registra a ciegas: ese botón abre la fila para ver la cifra. */}
+              {!open && canPost && (row.estimate || edited
+                ? <button type="button" className="round-button" aria-label={`Escribir el monto de ${row.label}`} title="Escribir el monto" onClick={() => setChosen(row.id)}><IconEdit size={17} /></button>
+                : <button type="button" className="round-button" aria-label={`${postLabel}: ${row.label}, ${row.amountLabel}`} title={postLabel} onClick={() => post(row)}><IconConfirmed size={18} /></button>)}
+              {open && (
+                <div className="confirmar-acciones" id={`${listId}-${row.id}`}>
+                  {/* The amount is editable because a rule states what REPEATS, not what
+                      was charged. Posting the expected figure when the bill came in
+                      higher would put a number nobody saw into the ledger. */}
+                  {canPost && (
+                    <label className="field confirmar-monto">
+                      <span className="sr-only">Monto de {row.label}</span>
+                      <span className="input-affix">
+                        <b>{row.currencySymbol ?? "S/"}</b>
+                        <input
+                          inputMode="decimal"
+                          value={draftOf(row)}
+                          onChange={(event) => { setDrafts((current) => ({ ...current, [row.id]: event.target.value })); setErrors(drop(row.id)); setAsking(null); }}
+                          placeholder="0.00"
+                          aria-invalid={Boolean(errors[row.id])}
+                        />
+                      </span>
+                    </label>
+                  )}
+                  {!isAsking(row) && <>
+                    {onSkip && onSkipAll && row.skipAll != null && row.skipAll > 1 && (
+                      <button type="button" className="button-secondary confirmar-omitir-todas" aria-label={`Omitir las ${row.skipAll} fechas atrasadas de ${row.label}`} onClick={() => skip(row, onSkipAll)}>Omitir las {row.skipAll}</button>
+                    )}
+                    {onSkip && <button type="button" className="button-secondary" aria-label={`Omitir esta fecha de ${row.label}`} onClick={() => skip(row, onSkip)}>Omitir</button>}
+                    {canPost && <button type="button" className="button-primary" onClick={() => { if (row.leftAfter?.(draftOf(row))) setAsking(row.id); else post(row); }}>{postLabel}</button>}
+                  </>}
+                  {errors[row.id] && <small className="due-post-error" role="alert">{errors[row.id]}</small>}
+                </div>
+              )}
+              {isAsking(row) && open && (
+                <div className="due-partial" role="group" aria-label={`Pago parcial de ${row.label}`}>
+                  <p><b>Monto menor al previsto.</b> Pendiente: {row.leftAfter?.(draftOf(row))}</p>
+                  <PartialBar paidMinor={Number(draftOf(row).replace(/,/g, ""))} totalMinor={Number(row.amountDraft)} />
+                  <button type="button" className="button-secondary" onClick={() => post(row, true)}>Mantener pendiente</button>
+                  <button type="button" className="button-secondary" onClick={() => post(row)}>Dar por pagado</button>
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
-      {footnote && (
-        <p className="household-empty">
-          {footnote}
-        </p>
-      )}
+      {footnote && <p className="household-empty">{footnote}</p>}
     </section>
   );
 }

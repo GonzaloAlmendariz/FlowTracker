@@ -150,6 +150,10 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     tarjetas nunca salen vacías. La proyección suma gastado + fijos pendientes + variable al ritmo propio
     y de los ciclos cerrados, sin las compras atípicas; la de cada categoría usa la misma cuenta.
     «Ahorro del ciclo» no es la «Capacidad de ahorro» de Inicio: esa es otra cifra.
+  - **Botones y controles (2026-12-23)**: `src/styles/37-botones.css` (última hoja) fija letra, alturas y
+    respuesta al presionar; todo control nuevo se suma a su sección 2. «Pagos por confirmar» (`UpcomingDues`, en
+    Plan › Fijos e Inicio › Por resolver) abre un pago a la vez, y el visto registra el monto que la fila muestra; un fijo
+    que varía nunca se registra sin abrirlo. `ToqueIPhone` pone el interruptor de Safari sobre el nuestro para que vibre.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
     asks for confirmation, by recording the expense or «Omitir esta fecha» (`skippedDates`), and

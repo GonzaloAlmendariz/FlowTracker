@@ -120,7 +120,7 @@ export function PorResolver({ doc, parte, canRetake = true, onNavigate, onNotify
       {pausa && parte !== "lista" && (
         <button type="button" className="retake-banner" onClick={() => setRetaking(true)} aria-haspopup="dialog">
           <span className="retake-banner-copy">
-            <strong>Poner mis saldos al día</strong>
+            <strong>Actualizar saldos</strong>
             <small>Desde el {dayMonthMaybeYear(pausa.lastDate, today)} no hay nada registrado. Escribe tus saldos de hoy y sigue desde ahí.</small>
           </span>
           <span className="retake-banner-go">Empezar</span>
@@ -133,7 +133,7 @@ export function PorResolver({ doc, parte, canRetake = true, onNavigate, onNotify
           {pendientes.gastos > TOPE_FIJOS && (
             <button type="button" className="button-secondary por-resolver-all" aria-expanded={todosLosFijos} onClick={() => setTodosLosFijos((v) => !v)}>{todosLosFijos ? "Ver menos" : `Ver los ${pendientes.gastos} fijos`}</button>
           )}
-          {pendientes.ingresos > 0 && <DuesBlock doc={doc} type="income" daysAhead={0} onlyDue title="Ingresos por confirmar" onNotify={onNotify} />}
+          {pendientes.ingresos > 0 && <DuesBlock doc={doc} type="income" daysAhead={0} onlyDue startOpen={pendientes.gastos === 0} title="Ingresos por confirmar" onNotify={onNotify} />}
           <Vencidos id="pr-vencidas" payments={tarjetasVencidas} title={tarjetasVencidas.length === 1 ? "Tarjeta sin pagar" : `${tarjetasVencidas.length} tarjetas sin pagar`}
             reason="Estado de cuenta vencido, sin pago registrado." onOpen={() => onNavigate("tarjetas", "tarjetas")} />
           <Vencidos id="pr-prestamos" payments={prestamosVencidos} title={prestamosVencidos.length === 1 ? "Préstamo con cuotas vencidas" : `${prestamosVencidos.length} préstamos con cuotas vencidas`}

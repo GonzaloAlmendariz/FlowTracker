@@ -1,14 +1,6 @@
 /* Plan (2026-12-21): lo que piden el reparto, los fijos con fin y las fechas
  * atrasadas. Sólo tokens; las piezas son las de siempre. */
 
-/* «Registrar» y «Omitir» caben junto al monto también en el teléfono; «Omitir
-   las 3» baja a otra línea en vez de salirse de la tarjeta. */
-.dues-compact .dues-list .due-post { flex-wrap: wrap; }
-.dues-compact .dues-list .due-post .button-secondary { white-space: nowrap; padding-inline: var(--space-3); }
-@media (max-width: 760px) {
-  .dues-compact .dues-list .due-post .due-post-field { flex: 1 1 calc(var(--space-8) * 2); min-width: 0; }
-}
-
 /* Los fijos que ya terminaron van al final, con su rótulo. */
 .rule-group-title { margin: var(--space-2) 0 0; font: 600 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
 
