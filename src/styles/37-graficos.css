@@ -1,0 +1,62 @@
+/* 37 · Gráficos (propuesta aprobada por Gonzalo, 2026-12-23).
+ *
+ * Lo común a los gráficos que se recorren: el renglón de lectura encima del
+ * dibujo, el punto escogido y las cifras con borde del color de la tarjeta.
+ * Sólo tokens: esta hoja empieza en cero en la revisión de diseño. */
+
+/* `contain`: su texto no ensancha la tarjeta; se corta en el segundo renglón. */
+.chart-readout { contain: inline-size; display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin: 0 0 var(--space-2); color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); font-variant-numeric: tabular-nums; }
+.chart-readout > span { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+/* Dos renglones siempre reservados: al recorrer, el dibujo no sube ni baja. */
+@media (max-width: 760px) { .chart-readout { align-items: flex-start; min-height: calc(2 * 1.35 * var(--text-foot)); } }
+.chart-readout > b { flex: none; color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); }
+.chart-pick { fill: var(--color-ink-primary); stroke: var(--paper-solid, var(--color-surface-paper)); stroke-width: 2; }
+:is(.summary-chart, .balance-range) > svg.is-pickable { display: block; max-width: 100%; cursor: pointer; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+:is(.summary-chart, .balance-range) > svg.is-pickable:focus-visible { outline: 2px solid var(--color-focus, var(--color-ink-primary)); outline-offset: 4px; border-radius: var(--radius-control); }
+.cycle-chart-halo { paint-order: stroke; stroke: var(--paper-solid, var(--color-surface-paper)); stroke-width: 4px; stroke-linejoin: round; }
+
+/* ---- Tu ciclo ---------------------------------------------------------- */
+.personal-projection > .chart-readout { width: 100%; }
+.cycle-chart-line { fill: none; stroke: var(--data-serie); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.cycle-chart-line.is-ahead { stroke-dasharray: 2 5; }
+.cycle-chart-future { fill: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); }
+.cycle-chart-leader { stroke-width: 1; stroke-dasharray: 2 3; opacity: .7; }
+.cycle-chart-amount, .cycle-chart-strong { fill: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; }
+.cycle-chart-amount.is-on { text-decoration: underline; text-underline-offset: 3px; }
+.cycle-chart-lowest > circle { fill: none; stroke: var(--color-ink-primary); stroke-width: 1.5; }
+.cycle-chart-lowest > text { fill: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--paper-solid, var(--color-surface-paper)); stroke-width: 4px; stroke-linejoin: round; }
+
+/* ---- Límites ----------------------------------------------------------- */
+.limit-meter { position: relative; grid-column: 2; display: block; width: 100%; height: 10px; margin-block: var(--space-1); }
+.limit-meter > i { position: absolute; inset-block: 0; border-radius: var(--radius-round); }
+.limit-meter > .is-limit { background: color-mix(in srgb, var(--color-ink-primary) 13%, transparent); }
+.limit-meter > .is-projected { background: color-mix(in srgb, var(--tono) 36%, transparent); }
+.limit-meter > .is-used { background: var(--tono); }
+.limit-meter > .is-excess, .limit-key .is-excess { border-radius: 2px; background: repeating-linear-gradient(45deg, var(--color-data-outflow) 0 3px, transparent 3px 6px); }
+.limit-meter > b { position: absolute; inset-block: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--color-ink-primary); box-shadow: 0 0 0 1px var(--paper-solid, var(--color-surface-paper)); }
+.limit-key { margin-top: var(--space-1); }
+.limit-key i { --tono: var(--color-ink-muted); }
+.limit-key i.is-projected { background: color-mix(in srgb, var(--tono) 36%, transparent); }
+.limit-key i.is-limit { background: color-mix(in srgb, var(--color-ink-primary) 13%, transparent); }
+.limit-key i.is-today { width: 2px; height: var(--space-3); background: var(--color-ink-primary); }
+
+/* ---- Proyección -------------------------------------------------------- */
+.summary-reference { stroke: var(--color-chart-reference); stroke-width: 2; stroke-linejoin: round; }
+.summary-chart text > .is-plain { fill: var(--color-ink-muted); font-weight: var(--weight-regular, 400); }
+
+/* ---- Rango del saldo --------------------------------------------------- */
+.balance-range { width: 100%; min-width: 0; }
+.balance-range text { fill: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; }
+.balance-range text.is-strong { fill: var(--color-ink-primary); font-weight: var(--weight-strong, 600); }
+.balance-range-bar { fill: var(--data-serie); opacity: .32; }
+.balance-range-bar.is-on { opacity: .6; }
+.balance-range circle { fill: var(--data-serie); }
+.balance-range circle.is-lowest { fill: var(--color-data-outflow); }
+.balance-range-close { stroke: var(--color-ink-primary); stroke-width: 2.5; stroke-linecap: round; }
+.balance-range .summary-legend { margin-top: var(--space-2); }
+.summary-legend i.is-range { width: 7px; height: var(--space-4); border-radius: var(--radius-round); background: color-mix(in srgb, var(--data-serie) 34%, transparent); }
+.summary-legend i.is-close { width: 14px; height: 3px; background: var(--color-ink-primary); }
+.summary-legend i.is-minimum { border-radius: var(--radius-round); background: var(--data-serie); }
+
+/* «Previsto» no es de la casa: su aro va en tinta, no en el azul de vivienda. */
+.personal-projection .house-legend i.is-ring { border-color: var(--color-ink-muted); }

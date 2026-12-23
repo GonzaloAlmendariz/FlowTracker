@@ -33,7 +33,7 @@ import { MemberAvatar, type HouseMember } from "./HouseholdHome";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
-import { cycleChartScale } from "./PersonalCycle";
+import { cycleChartScale } from "./CycleChart";
 import { houseAvailable, houseCategories, type HouseAvailable } from "../data/houseInsight";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { IconOpen } from "../visual-kit/icons";

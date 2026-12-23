@@ -8,6 +8,7 @@
  * (brief del 22-sep: «pocos gráficos, cada uno con una conclusión»). Cada
  * uno calcula sólo lo suyo, así que una pantalla no paga los treinta
  * selectores de la vieja Análisis. */
+import { BalanceRangeChart } from "./BalanceRange";
 import { type CSSProperties, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
@@ -877,13 +878,9 @@ export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
   const seen = worth.filter((p) => p.observed);
   const coverage = fromFirst(coverageTrend, (p) => p.coverageMonths != null);
   const nowCoverage = coverage.at(-1)?.coverageMonths;
-  const low = fromFirst(lowPoints, (p) => p.observed);
-  const lowSeen = low.filter((p) => p.observed);
+  const lowSeen = lowPoints.filter((p) => p.observed);
   const lowest = lowSeen.reduce<(typeof lowSeen)[number] | undefined>((top, p) => (!top || p.minimumMinor < top.minimumMinor ? p : top), undefined);
-  const lastLow = lowSeen.at(-1);
   const deepest = lowSeen.reduce<(typeof lowSeen)[number] | undefined>((top, p) => (!top || p.maxDrawdownMinor > top.maxDrawdownMinor ? p : top), undefined);
-  const labels = low.map((p) => monthLabelShort(p.month));
-  const obs = (p: (typeof low)[number], v: number) => (p.observed ? v : null);
   const worthDelta = seen.length > 1 ? seen.at(-1)!.netWorthMinor - seen[0].netWorthMinor : 0;
   return (
     <div className="readings">
@@ -898,20 +895,8 @@ export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
           note="Saldo en cuentas dividido entre el gasto mensual reciente.">
           <CoverageHistoryChart values={coverage.map((p) => p.coverageMonths)} labels={coverage.map((p) => monthLabelShort(p.month))} />
         </ChartPanel>
-        <ChartPanel title="Saldo mínimo por ciclo mensual" periodo={periodoDeFilas(low)} conclusion={lowest ? `Tu punto más bajo fue ${m(lowest.minimumMinor)}, en ${cycleName(lowest.month)}.` : "Aún no hay ciclos con cuentas."}>
-          <AreaChart unit={ctx.unit} values={low.map((p) => obs(p, p.minimumMinor / 100))} labels={labels} label="Saldo mínimo" color="var(--color-data-inicio)" curve="step" />
-        </ChartPanel>
-        <ChartPanel title="Saldo inicial frente al mínimo" periodo={periodoDeFilas(low)} conclusion={lastLow ? `En ${cycleName(lastLow.month)} empezaste con ${m(lastLow.openingMinor)} y ${lastLow.minimumMinor < lastLow.openingMinor ? `bajaste hasta ${m(lastLow.minimumMinor)}` : "no bajó de ese monto"}.` : "Aún no hay ciclos con cuentas."}>
-          <BarDuo unit={ctx.unit} a={low.map((p) => obs(p, p.openingMinor / 100))} b={low.map((p) => obs(p, p.minimumMinor / 100))} labels={labels} aLabel="Al empezar" bLabel="Lo más bajo"
-            aColor="var(--color-data-income)" bColor="var(--color-data-inicio)" aClass="lg-weekly-income" bClass="lg-plan" />
-        </ChartPanel>
-        <ChartPanel title="Caída máxima del saldo" periodo={periodoDeFilas(low)} conclusion={deepest && deepest.maxDrawdownMinor > 0 ? `La caída más grande dentro de un ciclo fue de ${m(deepest.maxDrawdownMinor)}, en ${cycleName(deepest.month)}.` : "Sin caídas registradas."}
-          note="La mayor bajada desde un saldo alto hasta uno posterior, dentro del mismo ciclo.">
-          <BarChart unit={ctx.unit} values={low.map((p) => obs(p, p.maxDrawdownMinor / 100))} labels={labels} label="Caída máxima" color="var(--color-data-outflow)" />
-        </ChartPanel>
-        <ChartPanel title="Días bajo el saldo inicial" periodo={periodoDeFilas(low)} conclusion={lastLow && lastLow.daysBelowOpening === 0 && !lastLow.negativeDays ? `En ${cycleName(lastLow.month)}, tu saldo nunca estuvo por debajo del inicial.` : lastLow ? `En ${cycleName(lastLow.month)} pasaste ${lastLow.daysBelowOpening} ${lastLow.daysBelowOpening === 1 ? "día" : "días"} por debajo de tu saldo inicial${lastLow.negativeDays ? `, ${lastLow.negativeDays} en negativo` : ""}.` : "Aún no hay ciclos con cuentas."}>
-          <BarDuo a={low.map((p) => obs(p, p.daysBelowOpening))} b={low.map((p) => obs(p, p.negativeDays))} labels={labels} aLabel="Bajo el inicial" bLabel="En negativo" unit=""
-            aColor="var(--color-data-leisure)" bColor="var(--color-data-outflow)" aClass="lg-fixed" bClass="lg-weekly-expense" />
+        <ChartPanel className="reading-wide" title="Rango del saldo por ciclo" periodo={periodoDeFilas(lowSeen)} conclusion={lowest ? `Saldo más bajo: ${m(lowest.minimumMinor)}, en ${cycleName(lowest.month)}.${deepest && deepest.maxDrawdownMinor > 0 ? ` Mayor caída dentro de un ciclo: ${m(deepest.maxDrawdownMinor)}, en ${cycleName(deepest.month)}.` : ""}` : "Aún no hay ciclos con cuentas."}>
+          <BalanceRangeChart points={lowSeen} currency={ctx.cur} currentMonth={momento(ctx) === "pasado" ? undefined : ctx.monthKey} />
         </ChartPanel>
       </Group>
     </div>

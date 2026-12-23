@@ -4036,6 +4036,7 @@ export interface MonthlyCashLowPoint {
   month: string;
   openingMinor: Minor;
   minimumMinor: Minor;
+  maximumMinor: Minor;
   closingMinor: Minor;
   maxDrawdownMinor: Minor;
   negativeDays: number;
@@ -4783,6 +4784,7 @@ export const monthlyCashLowPoints = (
   const openingMinor = observed ? (liquidBalancesByCurrency(doc, partida)[currency] ?? 0) : 0;
   let minimumMinor = openingMinor;
   let minimumDate = period.startDate;
+  let maximumMinor = openingMinor;
   let peakMinor = openingMinor;
   let maxDrawdownMinor = 0;
   let negativeDays = 0;
@@ -4796,6 +4798,7 @@ export const monthlyCashLowPoints = (
     anterior = balanceMinor;
     closingMinor = balanceMinor;
     peakMinor = Math.max(peakMinor, balanceMinor);
+    maximumMinor = Math.max(maximumMinor, balanceMinor);
     maxDrawdownMinor = Math.max(maxDrawdownMinor, peakMinor - balanceMinor);
     if (balanceMinor < minimumMinor) {
       minimumMinor = balanceMinor;
@@ -4804,7 +4807,7 @@ export const monthlyCashLowPoints = (
     if (balanceMinor < 0) negativeDays += 1;
     if (balanceMinor < openingMinor) daysBelowOpening += 1;
   }
-  return { month, openingMinor, minimumMinor, closingMinor, maxDrawdownMinor, negativeDays, daysBelowOpening, minimumDate, observed };
+  return { month, openingMinor, minimumMinor, maximumMinor, closingMinor, maxDrawdownMinor, negativeDays, daysBelowOpening, minimumDate, observed };
   });
 };
 

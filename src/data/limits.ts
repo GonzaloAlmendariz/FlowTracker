@@ -4,6 +4,7 @@
  * El límite es el `budgetMinor` de siempre, el mismo que se reparte en Plan:
  * aquí sólo se lee desde otra parte. Cuenta por la fecha de la COMPRA y con
  * cualquier medio; pagar después la tarjeta no vuelve a contar. */
+import { categoryProjections } from "./analytics";
 import { addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./dates";
 import type { Minor } from "./money";
 import type { Category, ProfileDocument } from "./model";
@@ -31,9 +32,13 @@ export interface SpendingRow {
   limitMinor: Minor;
   /** Lo que cuenta contra el límite: con lo fijo de la categoría, igual que en Plan. */
   usedMinor: Minor;
+  /** Lo esperado al cierre del ciclo, con la misma cuenta que Análisis. */
+  projectedMinor: Minor;
 }
 
 export interface TopSpending {
+  /** Qué parte del ciclo ya pasó, de 0 a 1: ahí va la marca de hoy. */
+  elapsedShare: number;
   rows: SpendingRow[];
   /** Lo de las categorías que no entran en `rows`. */
   restMinor: Minor;
@@ -51,6 +56,7 @@ export const topSpending = (doc: ProfileDocument, currency = "PEN", today = toda
   const key = currentCycleKey(doc, today);
   const reading = categoryReading(doc, key, "expense", currency, today);
   const categories = new Map(doc.categories.map((category) => [category.id, category]));
+  const projections = categoryProjections(doc, key, currency, today);
   const all = reading.rows
     .filter((row) => row.flexibleMinor > 0)
     .map((row): SpendingRow => {
@@ -58,7 +64,7 @@ export const topSpending = (doc: ProfileDocument, currency = "PEN", today = toda
       return {
         id: row.id, name: category?.name ?? "Sin categoría", emoji: category?.emoji, colorRole: category?.colorRole ?? "other",
         amountMinor: row.flexibleMinor, previousMinor: Math.max(0, row.previousFlexibleMinor), count: row.count,
-        limitMinor: row.budgetMinor ?? 0, usedMinor: row.amountMinor
+        limitMinor: row.budgetMinor ?? 0, usedMinor: row.amountMinor, projectedMinor: Math.max(row.amountMinor, projections.get(row.id) ?? 0)
       };
     })
     .sort((a, b) => b.amountMinor - a.amountMinor || a.name.localeCompare(b.name, "es"));
@@ -69,6 +75,7 @@ export const topSpending = (doc: ProfileDocument, currency = "PEN", today = toda
       .sort((a, b) => (b.amountMinor - b.previousMinor) - (a.amountMinor - a.previousMinor))[0]
     : undefined;
   return {
+    elapsedShare: reading.daysElapsed / Math.max(1, reading.daysInCycle),
     rows,
     restMinor: totalMinor - rows.reduce((sum, row) => sum + row.amountMinor, 0),
     totalMinor,
