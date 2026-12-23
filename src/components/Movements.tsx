@@ -328,7 +328,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const wholeHouse = !history && !filtering && tab !== "ingresos" && houseTotal && houseTotal.totalMinor > 0 ? houseTotal : undefined;
   const summary = [
     filtering ? `${visible.length} de ${ofType.length}` : `${visible.length} ${visible.length === 1 ? "movimiento" : "movimientos"}`,
-    wholeHouse ? `gasto total de la casa ${amountsLabel([{ currency: wholeHouse.currency, minor: wholeHouse.totalMinor }])}` : tab !== "ingresos" && totals.spent.length ? `gastos ${amountsLabel(totals.spent)}` : "",
+    wholeHouse ? `gasto total de la casa ${amountsLabel([{ currency: wholeHouse.currency, minor: wholeHouse.totalMinor }, ...totals.spent.filter((amount) => amount.currency !== wholeHouse.currency)])}` : tab !== "ingresos" && totals.spent.length ? `gastos ${amountsLabel(totals.spent)}` : "",
     tab !== "gastos" && totals.earned.length ? `ingresos ${amountsLabel(totals.earned)}` : ""
   ].filter(Boolean).join(" · ");
   const houseMinor = shared || tab === "ingresos" || categoryFilter ? 0 : movementTotals(visible.filter((tx) => tx.currency === "PEN" && (tx.type === "household" || tx.householdLabel))).spent[0]?.minor ?? 0;
