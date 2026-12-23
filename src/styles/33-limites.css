@@ -86,7 +86,7 @@ button.top-spending-row:focus-visible { outline: 2px solid var(--color-ink-prima
   .top-spending-rows > li:nth-child(3) { border-top: 0; }
 }
 
-/* ---- Límite de una categoría ------------------------------------------- */
+/* ---- Límite de un grupo ------------------------------------------- */
 .limit-sheet { display: grid; gap: var(--space-3); }
 .limit-block { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-card); background: var(--contenido-alto, var(--color-surface-paper)); box-shadow: var(--contenido-anillo, 0 0 0 1px var(--color-line-subtle)); }
 .limit-block > h3, .after-expense > h3 { margin: 0; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); }
@@ -105,7 +105,7 @@ button.top-spending-row:focus-visible { outline: 2px solid var(--color-ink-prima
 .category-spent { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); }
 .category-spent strong { margin-inline-end: var(--space-1); color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-title)/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
 .category-spent > span { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); }
-.limit-block > .top-spending-bar { grid-column: auto; margin: 0; }
+.limit-block > :is(.top-spending-bar, .limit-meter) { grid-column: auto; margin: 0; }
 .limit-row > .is-over { font-size: var(--text-note); }
 .limit-row > button { flex: none; white-space: nowrap; }
 .category-expenses { display: grid; margin: 0 calc(-1 * var(--space-1)) calc(-1 * var(--space-2)); padding: 0; list-style: none; }

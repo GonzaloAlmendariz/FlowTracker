@@ -58,7 +58,7 @@ export const groupPlan = (doc: ProfileDocument, monthKey: string, currency = "PE
     categoriesAssignedMinor: members.reduce((total, category) => total + (category.budgetMinor ?? 0), 0),
     categories: members
   });
-  const out = groups.map((group) => build(group.id, group.name, group.emoji, group.colorRole, group.budgetMinor ?? 0,
+  const out = groups.map((group) => build(group.id, group.name, group.emoji, group.colorRole, categoryLimitOn(group, monthKey),
     categories.filter((category) => category.groupId === group.id).map(toPlan)));
   const orphans = categories.filter((category) => !category.groupId || !known.has(category.groupId)).map(toPlan);
   if (orphans.length) out.push(build(UNGROUPED_ID, "Sin grupo", "•", "other", 0, orphans));

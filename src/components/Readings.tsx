@@ -36,7 +36,7 @@ import { AnalysisExactTable, AnalysisFixedCommitments } from "./AnalysisPrimitiv
 import { DetailSheet } from "./TaskPrimitives";
 import { accountColors } from "./CashNow";
 import { categoryColor, categoryShades } from "../visual-kit/categoryVisual";
-import { CategoryExpenses, CategoryLimitForm } from "./SpendLimits";
+import { CategoryExpenses, GroupLimitForm } from "./SpendLimits";
 import { CategoryInsightBlocks } from "./CategoryInsight";
 import { IconOpen } from "../visual-kit/icons";
 import { Glifo } from "./Glifo";
@@ -408,21 +408,23 @@ function WeeklyFlowReading({ ctx }: { ctx: ReadingContext }) {
 
 /* Cada categoría abre sus gastos, como en Inicio (2026-12-23): la lectura decía
    cuánto y para saber en qué había que ir a Movimientos y filtrar. */
-/** Una categoría por dentro: sus gastos, qué explica el ciclo y su límite. */
+/** Una categoría por dentro: sus gastos, qué explica el ciclo y el límite de su grupo. */
 export function CategorySheet({ ctx, openId, onClose, onEdit, onNotify }: { ctx: ReadingContext; openId: string | null; onClose: () => void; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
   const [step, setStep] = useState<"expenses" | "limit">("expenses");
   useEffect(() => { setStep("expenses"); }, [openId]);
   const name = ctx.categories.find((category) => category.id === openId)?.name ?? "Sin categoría";
+  const groupId = ctx.book.categories.find((category) => category.id === openId)?.groupId;
+  const group = ctx.book.categoryGroups.find((candidate) => candidate.id === groupId);
   const current = momento(ctx) === "actual";
   const day = current ? ctx.today : financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1).endDate;
   /* Del libro guardado, no del convertido: estos movimientos se abren para
      editar, y un gasto de US$ 10 leído como S/ 37 se guardaría como US$ 37. */
   const transactions = useMemo(() => (openId ? displayTransactions(ctx.book) : []), [openId, ctx.book]);
   return (
-    <DetailSheet full open={openId != null} title={!openId ? "Gastos" : step === "limit" ? `Límite de ${name}` : name} onClose={onClose}
+    <DetailSheet full open={openId != null} title={!openId ? "Gastos" : step === "limit" ? `Límite de ${group?.name ?? name}` : name} onClose={onClose}
       action={step === "limit" ? <button type="button" className="button-secondary limit-back" onClick={() => setStep("expenses")}>Ver gastos</button> : undefined}>
-      {openId && (step === "limit"
-        ? <CategoryLimitForm doc={ctx.book} readDoc={ctx.doc} categoryId={openId} currency={ctx.cur} today={ctx.today} onDone={(message) => { setStep("expenses"); onNotify?.(message); }} />
+      {openId && (step === "limit" && group
+        ? <GroupLimitForm doc={ctx.book} readDoc={ctx.doc} groupId={group.id} currency={ctx.cur} today={ctx.today} onDone={(message) => { setStep("expenses"); onNotify?.(message); }} />
         : <CategoryExpenses doc={ctx.book} readDoc={ctx.doc} categoryId={openId} currency={ctx.cur} today={day} transactions={transactions}
             insight={<CategoryInsightBlocks doc={ctx.doc} categoryId={openId} monthKey={ctx.monthKey} currency={ctx.cur} today={ctx.today} />}
             onEdit={onEdit ? (transaction) => { onClose(); onEdit(transaction); } : undefined} onLimit={current ? () => setStep("limit") : undefined} />)}
@@ -942,9 +944,6 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
   const groups = budgetPulseByGroup(ctx.doc, ctx.monthKey, ctx.base);
   const groupName = new Map(ctx.doc.categoryGroups.map((g) => [g.id, g.name]));
   const groupOf = new Map(ctx.doc.categoryGroups.map((g) => [g.id, g]));
-  /* Un grupo puede ir bien con una categoría pasada: se dicen las dos cosas. */
-  const overCategories = categoryReading(ctx.doc, ctx.monthKey, "expense", ctx.base, ctx.today).rows
-    .filter((row) => row.budgetMinor && row.amountMinor > row.budgetMinor).map((row) => ctx.categories.find((c) => c.id === row.id)?.name ?? "Una categoría");
   const over = groups.filter((g) => g.over);
   const fixed = fixedCommitments(ctx.doc, ctx.monthKey, ctx.cur);
   const fixedTotal = fixed.reduce((s, f) => s + f.monthlyMinor, 0);
@@ -956,7 +955,7 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
     <div className="readings">
       <Group ctx={ctx} title="Seguimiento del presupuesto">
         {groups.length > 0 && (
-          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "superó su presupuesto" : "superaron su presupuesto"}.` : overCategories.length ? `Todos los grupos están dentro de su presupuesto. Límite superado en ${overCategories.join(", ")}.` : "Todos los grupos están dentro de su presupuesto."}>
+          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "superó su presupuesto" : "superaron su presupuesto"}.` : "Todos los grupos están dentro de su presupuesto."}>
             <MeterRows label="Gasto y presupuesto por grupo" rows={groups.map((g) => ({
               id: g.id, name: groupName.get(g.id) ?? "Grupo", emoji: groupOf.get(g.id)?.emoji, color: categoryColor(groupOf.get(g.id) ?? {}),
               value: m(g.usedMinor), of: `de ${m(g.budgetMinor)}`, percent: g.budgetMinor > 0 ? (g.usedMinor / g.budgetMinor) * 100 : 0, over: g.over,

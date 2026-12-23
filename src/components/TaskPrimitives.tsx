@@ -118,7 +118,7 @@ export function CategoryRow({ row, name, glyph, color, currency, scaleMinor, com
           ? `${Math.round(pct(row.amountMinor, row.budgetMinor))}% del presupuesto${row.pendingMinor > 0 ? `, más ${formatMoney(row.pendingMinor, currency)} de fijos ${kind === "income" ? "por llegar" : "por pagar"}` : ""}`
           : `${Math.round(filled)}% de la categoría mayor`} />
         <span className="task-row-meta">
-          <span>{row.budgetMinor ? `de ${formatMoney(row.budgetMinor, currency)}` : "sin presupuesto"}</span>
+          {row.budgetMinor && <span>de {formatMoney(row.budgetMinor, currency)}</span>}
           {pace && <EstadoTag estado={pace} />}
           {row.pendingMinor > 0 && <span className="category-pending-note"><span className="category-pending-swatch" aria-hidden="true" />{formatMoney(row.pendingMinor, currency)} {kind === "income" ? "fijo por llegar" : "fijo por pagar"}</span>}
           {!hideComparison && <span>{previous}</span>}
