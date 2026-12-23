@@ -166,7 +166,7 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
       <DomainPanel>
         <PanelHeading title={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>
           <div className="panel-actions">
-            {active.length > 0 && <button id={`new-rule-${type}`} className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>
+            {rules.length > 0 && <button id={`new-rule-${type}`} className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>
               <><IconAdd size={15} /> {type === "income" ? "Nuevo ingreso fijo" : "Nuevo gasto fijo"}</>
             </button>}
           </div>
