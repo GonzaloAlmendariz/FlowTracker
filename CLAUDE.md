@@ -160,7 +160,10 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
   - **Gráficos (2026-12-23)**: `CycleChart.tsx` («Tu ciclo»: montos en un carril aparte, `laneRows`), `LimitBar.tsx`
     (gastado, proyección, límite y hoy), `BalanceRange.tsx` y la proyección de Análisis, con el mismo `useScrub.ts` y un
     renglón de lectura encima. La proyección sube en la fecha de cada fijo (`SpendProjection.path`); una categoría con una o
-    dos compras no se proyecta. Los `--cat-*` los fija `color-categorias.test.ts`: no cambiarlos a ojo.
+    dos compras no se proyecta. Plan › Próximos es una sola lista con el saldo primero;
+    Deudas › Cuotas dibuja una fila por compra (`InstallmentCalendar.tsx`, con `InstallmentOutlook.schedule`); Evolución del
+    gasto muestra un solo dato por vez; el calendario pinta tres tonos cuyos cortes salen de los días (`heatLevels.ts`).
+    Los `--cat-*` los fija `color-categorias.test.ts`: no cambiarlos a ojo.
   - **Botones y controles (2026-12-23)**: `src/styles/37-botones.css` fija letra, alturas y
     respuesta al presionar; todo control nuevo se suma a su sección 2. «Pagos por confirmar» (`UpcomingDues`, en
     Plan › Fijos e Inicio › Por resolver) abre un pago a la vez, y el visto registra el monto que la fila muestra; un fijo
