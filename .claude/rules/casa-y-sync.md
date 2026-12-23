@@ -1,0 +1,48 @@
+---
+paths:
+  - "src/sync/**"
+  - "src/account/**"
+  - "src/data/house*.ts"
+  - "src/data/ownership.ts"
+  - "src/components/House*.tsx"
+  - "worker/**"
+---
+
+# La casa, la cuenta y la sincronización
+
+## La casa (ADR-0009)
+
+- El libro de la casa nombra personas con `profileId`. Nunca nombra una cuenta, una tarjeta ni
+  un Yape de alguien: eso vive en el libro personal de quien pagó.
+- Un gasto de la casa que alguien adelanta y un aporte tocan dos libros. Se registren desde donde
+  se registren, `commitAct` escribe los dos juntos. Desde la casa, cada persona registra solo
+  su propio aporte.
+- En la casa, el adelanto pasa por la caja (`liquidity: "caja"`), que siempre queda en cero. En
+  el libro personal, con débito o Yape es una transferencia; con tarjeta es un gasto con
+  `advanceFor`.
+- La posición entre las dos personas es acumulada y cierra con: suma de posiciones = cuenta
+  común + caja.
+- El tope de una persona es un techo, no una cuota.
+- Lo que a alguien le toca depositar se llama «Depósito previsto» y lleva su fecha. Nunca «Falta».
+- Lo nuevo del Ciclo entra en una de sus cuatro tarjetas o en una hoja, no como una tarjeta más.
+- En «Aportes y gastos» (`src/data/houseFlow.ts`), el espacio entre las dos líneas es siempre el
+  saldo de la cuenta común de ese día.
+- Con tres o más personas no se ha probado nada.
+
+## Dos aparatos a la vez
+
+- Los libros se funden campo por campo (`src/sync/camposMarcados.ts`), se repara lo que junto no
+  cuadra (`reparar.ts`) y el libro personal sigue a la casa (`household/alinear.ts`).
+- Un cambio en cualquiera de esos pasos se prueba con dos copias de la app:
+  `npx vitest run src/sync/__tests__/dos-aparatos`.
+- El código de emparejar aparatos rechaza un perfil compartido a propósito.
+
+## Cuenta y servidor
+
+- Hay dos caminos con reglas de privacidad distintas. Las tablas `account_*` guardan documentos
+  que el servidor puede leer (ADR-0010); las del relay guardan sobres cifrados (ADR-0006). No los
+  mezcles ni «mejores» uno copiando al otro.
+- Una migración es un archivo nuevo con el número siguiente en `worker/migrations/`. Se aplica
+  sola al publicar y no se deshace. Tiene que servir también con la versión anterior de la app:
+  un teléfono sigue con ella hasta que la persona cierra y vuelve a abrir.
+- `wrangler.jsonc` y `.dev.vars` no van a Git.

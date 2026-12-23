@@ -1,6 +1,7 @@
 ---
 name: compile-app-identity
 description: Validate an approved or frozen identity.json and compile it into reproducible tokens, assets, documentation, platform bundles, and provenance records. Use when canonical identity decisions already exist and the task is export, generation, synchronization, or packaging. Do not use to invent identity direction, implement application screens, coordinate an end-to-end program, or audit visual quality.
+disable-model-invocation: true
 ---
 
 # Compile App Identity
