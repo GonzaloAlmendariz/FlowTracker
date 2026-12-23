@@ -1,6 +1,6 @@
 /* El nombre sigue la versión de la app (`package.json`): subirla desaloja el
    shell viejo. Una prueba (`sw-version.test.ts`) cuida que no se desalineen. */
-const CACHE = "flowtracker-shell-3.17.0-v1";
+const CACHE = "flowtracker-shell-3.18.0-v1";
 const SHELL = [
   "/",
   "/index.html",

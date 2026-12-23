@@ -172,7 +172,6 @@
   .budget-facts dt,
   .budget-allocation-total span,
   .budget-distribution-head dt,
-  .emoji-pop-head,
   .guidance-label,
   .analysis-debt-list dt,
   .profile-active,
@@ -597,7 +596,7 @@
 /* ---- 7. Lo que se superpone: hojas, diálogos, menús, avisos -------------- */
 :root[data-material] :is(
   .detail-sheet, .movement-dialog, .avatar-dialog, .nav-drawer, .cmdk-content, .dialog, .sheet,
-  [role="dialog"]:not(.cmdk-overlay), [role="menu"], [role="listbox"], .popover, .select-popover, .emoji-pop, .profile-create-popover
+  [role="dialog"]:not(.cmdk-overlay), [role="menu"], [role="listbox"], .popover, .select-popover, .profile-create-popover
 ) {
   border-color: var(--glass-edge);
   background-color: var(--glass-thick);

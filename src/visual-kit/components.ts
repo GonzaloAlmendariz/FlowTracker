@@ -9,7 +9,7 @@ export { KpiTile, Sparkline, ProgressRing, HourHeatMap } from "../components/Kpi
 export { Select } from "../components/Select";
 export { DateField } from "../components/DateField";
 export { TimeField } from "../components/TimeField";
-export { EmojiField } from "../components/EmojiField";
+export { IconField } from "../components/IconField";
 export { TransactionList } from "../components/TransactionList";
 export { Reveal, Stagger, staggerItem, AnimatedNumber, motion, MotionConfig, EASE_OUT, EASE_PRODUCTIVE, MOTION_DURATION, useMotionReduced } from "../components/Motion";
 export { MonthSelector } from "../components/MonthSelector";

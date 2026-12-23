@@ -64,7 +64,7 @@ export function CategoryRulesPanel({ doc, onNotify }: { doc: ProfileDocument; on
       <DomainPanel>
         <PanelHeading title="Reglas automáticas">
           <div className="panel-actions">
-            <button type="button" className={`pill-button ${adding ? "" : "primary"}`.trim()} aria-expanded={adding} aria-controls={`${formId}-form`} onClick={() => { if (adding) cerrar(); else setAdding(true); }}>
+            <button type="button" className="pill-button" aria-expanded={adding} aria-controls={`${formId}-form`} onClick={() => { if (adding) cerrar(); else setAdding(true); }}>
               <IconAdd size={15} aria-hidden="true" /> Nueva regla
             </button>
           </div>

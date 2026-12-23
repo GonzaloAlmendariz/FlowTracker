@@ -115,7 +115,7 @@ export const VISUAL_KIT_CATALOG: readonly VisualKitEntry[] = [
   { id: "select", label: "Select", family: "Acciones y campos", kind: "compuesto", source: "Select.tsx", specimen: "composite-inputs", appUse: "movimientos, cuentas y metas" },
   { id: "date", label: "Fecha y calendario", family: "Acciones y campos", kind: "compuesto", source: "DateField.tsx", specimen: "composite-inputs", appUse: "movimientos y metas" },
   { id: "time", label: "Hora", family: "Acciones y campos", kind: "compuesto", source: "TimeField.tsx", specimen: "composite-inputs", appUse: "movimientos" },
-  { id: "emoji", label: "Emoji categórico", family: "Acciones y campos", kind: "compuesto", source: "EmojiField.tsx", specimen: "composite-inputs", appUse: "categorías y grupos" },
+  { id: "emoji", label: "Selector de íconos", family: "Acciones y campos", kind: "compuesto", source: "IconField.tsx", specimen: "composite-inputs", appUse: "categorías y grupos" },
   { id: "search", label: "Búsqueda de gastos", family: "Acciones y campos", kind: "instrumento", source: "FlowSearch.tsx", specimen: "composite-inputs", appUse: "Gastos y ⌘K" },
   { id: "selection", label: "Switch y checkbox", family: "Acciones y campos", kind: "primitivo", source: "ProductPrimitives.tsx + styles.css", specimen: "selection", appUse: "Ajustes y formularios" },
   { id: "shell", label: "Shell desktop", family: "Navegación y capas", kind: "sistema", source: "ShellPrimitives.tsx · DesktopRail + DesktopAccessibilityToolbar", specimen: "navigation", appUse: "todas las rutas" },

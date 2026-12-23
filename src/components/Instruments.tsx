@@ -11,7 +11,7 @@ import { accountViews } from "../state/views";
 import type { InstrumentKind, PaymentInstrument, ProfileDocument } from "../data/model";
 import { IconAdd, IconDelete, IconOpen, IconWallet } from "../visual-kit/icons";
 import { Select } from "./Select";
-import { EmojiField } from "./EmojiField";
+import { IconField } from "./IconField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelHeading, PanelEmpty } from "./ProductPrimitives";
@@ -182,7 +182,7 @@ function InstrumentForm({ accounts, instrument, onDone }: {
         <span>Operado por <small>opcional</small></span>
         <input value={issuer} onChange={(event) => setIssuer(event.target.value)} placeholder="Ej. BCP, Interbank" aria-label="Banco o entidad que opera el medio" />
       </label>
-      <EmojiField label="Emoji" value={emoji} onChange={setEmoji} />
+      <IconField label="Ícono del medio" value={emoji} onChange={setEmoji} />
       <button className="button-primary" type="submit">{instrument ? "Guardar medio" : "Crear medio"}</button>
     </form>
   );

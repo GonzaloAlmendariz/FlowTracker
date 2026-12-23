@@ -29,7 +29,7 @@ import { colorVar } from "../visual-kit/categoryVisual";
 import { KpiTile } from "./KpiTile";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
-import { EmojiField } from "./EmojiField";
+import { IconField } from "./IconField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { ProgressTrack } from "./ProgressTrack";
@@ -667,7 +667,7 @@ function AccountEditForm({ account, onDone }: { account: ReturnType<typeof accou
     <form className="inline-category-form panel-form account-edit-form" onSubmit={save}>
       <label className={`field ${error ? "is-error" : ""}`}><span>Nombre</span><input value={name} onChange={(e) => { setName(e.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} /><FieldError id={`${formId}-error`}>{error}</FieldError></label>
       <label className="field"><span>Banco <small>opcional</small></span><input value={bank} onChange={(e) => setBank(e.target.value)} placeholder="Ej. BCP" /></label>
-      <EmojiField value={emoji} onChange={setEmoji} label="Emoji de la cuenta" />
+      <IconField value={emoji} onChange={setEmoji} label="Ícono de la cuenta" />
       <EntityColorPicker id={`account-color-${account.id}`} entity="cuenta" name={account.name} value={account.colorRole} onChange={(colorRole) => store.upsertAccount({ id: account.id, name: account.name, currency: account.currency, colorRole })} />
       <button className="button-primary" type="submit">Guardar</button>
     </form>
