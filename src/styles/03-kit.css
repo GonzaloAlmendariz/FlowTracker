@@ -382,7 +382,7 @@
   .lab-cell .field,
   .lab-cell .select,
   .lab-cell .datefield,
-  .lab-cell .emoji-field,
+  .lab-cell .icon-field,
   .lab-cell .timefield { width: 100%; }
   .lab-cell .add-command,
   .lab-cell .button-primary,

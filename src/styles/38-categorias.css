@@ -1,0 +1,108 @@
+/* Categorías (Gonzalo, 2026-12-23): el selector de íconos, el color, la barra
+ * de herramientas y las hojas. La lista de filas sigue en 37-elementos-
+ * visuales.css y su rejilla, en 37-margenes.css. */
+
+/* ---- Selector de íconos --------------------------------------------------- */
+/* Vive dentro del formulario: no flota, no tapa el botón y se desplaza con la hoja. */
+.icon-field { display: grid; gap: var(--space-3); min-width: 0; }
+.icon-field-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: end; }
+.icon-field-row:has(> .field) { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+.icon-field-current {
+  display: flex; align-items: center; gap: var(--space-3); min-width: 0; margin: 0; padding: var(--space-2); border: 0; border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); color: var(--color-ink-primary); font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); text-align: start; cursor: pointer;
+  transition: background-color 140ms ease, scale 140ms ease;
+}
+.icon-field-current .ficha { --ficha-lado: 44px; }
+.icon-field-text { display: grid; flex: 1 1 auto; min-width: 0; }
+.icon-field-text b { font-weight: var(--weight-strong, 600); }
+.icon-field-text small, .icon-field-hint { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.icon-field-hint { padding-inline-end: var(--space-2); }
+/* Junto al nombre, el dibujo va arriba y su acción debajo, como la foto de un contacto. */
+.icon-field-row:has(> .field) > .icon-field-current { flex-direction: column; justify-content: center; gap: var(--space-1); width: 76px; padding: var(--space-1) 0; background: none; }
+.icon-field-row:has(> .field) .ficha { --ficha-lado: 52px; }
+.icon-field-row:has(> .field) .icon-field-hint { padding: 0; }
+.icon-field-current:active { scale: .98; background: color-mix(in srgb, var(--color-ink-primary) 9%, transparent); }
+.icon-field-current:focus-visible, .icon-cell:focus-visible, .color-dot:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
+
+.icon-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-card); background: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); scroll-margin: var(--space-4); }
+.icon-panel > .flow-searchbar:not(#x) { margin: 0; }
+/* Dentro de una hoja, el campo blanco de los formularios se dibujaba encima de la cápsula. */
+:root:root:root .icon-panel .flow-searchbar.flow-searchbar input:not(#x) { border: 0; background: none; box-shadow: none; }
+.icon-panel h4 { margin: 0 0 var(--space-1); color: var(--color-ink-muted); font: var(--weight-strong, 600) var(--text-foot)/1.3 var(--font-body); }
+.icon-panel-groups, .category-board-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+:root:not(#x) :is(.icon-panel-groups, .category-board-filters) > .house-chip.is-pick { flex: none; margin: 0; white-space: nowrap; }
+/* Con el puntero encima, la elegida se quedaba en letra blanca sobre gris. */
+:root:root:root:not(#x) :is(.icon-panel-groups, .category-board-filters) > .house-chip.house-chip.is-pick[aria-pressed="true"] { background: var(--color-ink-primary); color: var(--color-surface-paper); }
+.icon-panel-empty { margin: 0; padding: var(--space-5) 0; color: var(--color-ink-muted); font-size: var(--text-note); text-align: center; }
+.icon-panel-clear { display: inline-flex; align-items: center; gap: var(--space-2); justify-self: start; }
+
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: var(--space-1); }
+.icon-grid.is-scroll { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.icon-cell {
+  display: grid; place-items: center; min-width: 0; height: 44px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-control); background: none; cursor: pointer; line-height: 1;
+  color: color-mix(in srgb, var(--tono, var(--color-ink-muted)) 72%, var(--color-ink-primary)); font-size: var(--text-title); transition: background-color 140ms ease, scale 140ms ease;
+}
+.icon-cell .glifo { display: block; }
+.icon-cell:active { scale: .92; }
+.icon-cell[aria-pressed="true"] { background: color-mix(in srgb, var(--tono, var(--color-ink-primary)) 18%, var(--color-surface-paper)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tono, var(--color-ink-primary)) 72%, var(--color-ink-primary)); }
+
+/* ---- Color ---------------------------------------------------------------- */
+.color-field-row { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.color-dot { position: relative; display: grid; place-items: center; width: 40px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-round); background: none; cursor: pointer; }
+.color-dot::before { content: ""; width: 26px; height: 26px; border-radius: inherit; background: var(--tono); transition: scale 140ms ease; }
+.color-dot:active::before { scale: .9; }
+.color-dot[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--color-ink-primary); }
+
+/* ---- Barra de herramientas -------------------------------------------------- */
+.category-board-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; }
+.category-board-tools > .flow-searchbar:not(#x) { min-width: 0; margin: 0; }
+.category-board-actions { display: flex; gap: var(--space-2); }
+.category-board-actions > button { display: inline-flex; flex: 1 1 0; align-items: center; justify-content: center; gap: var(--space-2); white-space: nowrap; }
+/* El «+» trae aire a sus lados y corría el rótulo corto a la derecha. */
+.category-board-actions > button > svg { margin-inline-start: -2px; }
+.category-board-filters > .house-chip b { font-variant-numeric: tabular-nums; }
+.category-board-filters > .house-chip:disabled { opacity: .5; cursor: default; }
+.category-board-more { justify-self: center; align-self: center; display: inline-flex; align-items: center; gap: var(--space-2); }
+.category-board-more small { color: var(--color-ink-muted); font: inherit; font-variant-numeric: tabular-nums; }
+
+/* Con una búsqueda o un filtro, sólo quedan sus resultados. */
+#categories-panel:has(> .category-board.is-narrowed) > :not(.category-board.is-narrowed) { display: none; }
+
+/* ---- Hojas ------------------------------------------------------------------ */
+/* Con el selector abierto sólo quedan el ícono, el nombre, el color y Guardar. */
+.house-detail:has(> .icon-field > .icon-panel) > :is(.category-now, .category-group-field, .category-history, .category-merge, .group-order) { display: none; }
+.category-suggested section > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.category-suggested .house-chip.is-pick > span { flex: 1 1 auto; min-width: 0; text-align: start; }
+.category-suggested > footer > .button-primary:disabled { opacity: .45; }
+.category-history { order: 90; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--color-line-subtle); }
+.category-history-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); margin: 0; font-size: var(--text-note); }
+.category-history-head small { color: var(--color-ink-muted); font-size: var(--text-foot); font-variant-numeric: tabular-nums; }
+.category-merge { order: 100; padding-top: var(--space-4); border-top: 1px solid var(--color-line-subtle); }
+.group-order { order: 90; display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--color-line-subtle); }
+.group-retire { order: 100; display: grid; gap: var(--space-2); }
+.group-retire > button:disabled { opacity: .5; }
+.group-order > span { display: grid; flex: 1 1 auto; font-size: var(--text-note); }
+.group-order small { color: var(--color-ink-muted); font-size: var(--text-foot); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  /* Los grupos y filtros corren de lado: en tres renglones empujaban la rejilla fuera de la vista. */
+  .icon-panel-groups, .category-board-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .icon-panel-groups { margin-inline: calc(-1 * var(--space-3)); padding-inline: var(--space-3); }
+  .category-board-filters { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); scroll-padding-inline: var(--space-4); }
+  :is(.icon-panel-groups, .category-board-filters)::-webkit-scrollbar { display: none; }
+  .color-field-row { justify-content: space-between; gap: 0; }
+}
+@media (min-width: 761px) {
+  .category-board-tools:has(> .flow-searchbar) { grid-template-columns: minmax(240px, 1fr) auto; align-items: center; }
+  .category-board-tools:not(:has(> .flow-searchbar)) { justify-items: end; }
+  .category-board-filters { grid-column: 1 / -1; }
+}
+@media (min-width: 1180px) {
+  .category-board-tools:has(> .flow-searchbar) { grid-template-columns: minmax(240px, 360px) minmax(0, 1fr) auto; }
+  .category-board-filters { grid-area: 1 / 2; }
+  .category-board-tools:has(> .flow-searchbar) > .category-board-actions { grid-area: 1 / 3; }
+  .category-board-group > .category-board-more { grid-column: 2; justify-self: start; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .icon-field-current:hover, .icon-cell:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); }
+}

@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { TransactionList } from "./TransactionList";
 import { ExpenseBudgetPlanner, ExpenseCategories, FlowTaxonomyWorkspace } from "./Planner";
-import { EmojiField } from "./EmojiField";
+import { IconField } from "./IconField";
 import { Select } from "./Select";
 import { KpiTile } from "./KpiTile";
 import { incomeSourceUsageCounts, totals } from "../data/selectors";
@@ -168,7 +168,7 @@ function SourceForm({ source, sources, usos, onDone }: { source?: IncomeSource; 
     <form className="panel-form house-detail source-editor-form" onSubmit={save} noValidate>
       {source && <p className="category-usage">{usos === 0 ? "Sin movimientos" : `${usos} ${usos === 1 ? "movimiento" : "movimientos"}`}</p>}
       <label className={`field ${nameError ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setNameError(undefined); }} placeholder="Ej. Alquiler" aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{nameError}</FieldError></label>
-      <EmojiField value={emoji} onChange={setEmoji} label="Emoji de la fuente" />
+      <IconField value={emoji} onChange={setEmoji} label="Ícono de la fuente" />
       <div className="field"><span>Dentro de <small>opcional</small></span><Select value={parentId} onChange={setParentId} ariaLabel="Categoría de ingreso padre" options={[{ value: "", label: "Categoría principal" }, ...sources.filter((candidate) => !candidate.parentId && candidate.id !== source?.id).map((candidate) => ({ value: candidate.id, label: candidate.name }))]} /></div>
       <button className="button-primary" type="submit">{source ? "Guardar" : "Crear fuente"}</button>
       {source && (confirming

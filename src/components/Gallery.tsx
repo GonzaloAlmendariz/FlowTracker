@@ -12,7 +12,7 @@ import {
 import {
   KpiTile, Sparkline, ProgressRing, HourHeatMap,
   AreaChart, BalanceTrajectoryChart, BarChart, BarDuo, CategoryConcentrationChart, CommitmentBurdenChart, CoverageHistoryChart, DebtUtilizationChart, GoalFundingHistoryChart, IncomeTimingChart, KnownCashForecastChart, LineDuo, MarginHistoryChart, MarginRateChart, NetWorthHistoryChart, SpendingDeviationChart, SpendingPressureHeatmap, StackedBarDuo, UpcomingOutflowChart, DonutKit,
-  Select, DateField, TimeField, EmojiField, TransactionList, FtMark,
+  Select, DateField, TimeField, IconField, TransactionList, FtMark,
   Stagger, staggerItem, AnimatedNumber, motion as fx,
   MonthSelector, TrendRangeControl, FlowSearch, FieldError,
   AnalysisTabs, ANALYSIS_TABS, InlineDeleteConfirmation, ProgressTrack,
@@ -359,7 +359,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           <Cell label="Select"><Select value={sel} onChange={setSel} ariaLabel="Tipo de espacio" options={[{ value: "personal", label: "Personal" }, { value: "business", label: "Negocio" }]} /></Cell>
           <Cell label="Fecha"><DateField value={date} onChange={setDate} ariaLabel="Fecha del movimiento" /></Cell>
           <Cell label="Hora"><TimeField value={time} onChange={setTime} ariaLabel="Hora del movimiento" /></Cell>
-          <Cell label="Emoji"><EmojiField value={emoji} onChange={setEmoji} label="Emoji de categoría" /></Cell>
+          <Cell label="Ícono"><IconField value={emoji} onChange={setEmoji} label="Ícono de categoría" /></Cell>
           <Cell label="Búsqueda de gastos · instrumento real" wide>
             <div className="lab-full">
               <FlowSearch

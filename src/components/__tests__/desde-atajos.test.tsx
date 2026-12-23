@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
    servidor: aquí basta con que no esté. */
 vi.mock("../TaskPrimitives", async (original) => ({ ...(await original<typeof import("../TaskPrimitives")>()), DetailSheet: () => null }));
 import { renderToStaticMarkup } from "react-dom/server";
+import { Glifo } from "../Glifo";
 import { DesdeAtajos } from "../DesdeAtajos";
 import { PorAnotarAviso, PorAnotarView } from "../PorAnotar";
 import { displayTransactions } from "../../state/display";
@@ -78,8 +79,8 @@ describe("Por anotar", () => {
     expect(html).not.toMatch(/ · |«|»/);
     expect(html).toContain("Tambo Larco");
     expect(html).toMatch(/12[.,]50/);
-    // La regla puso Comida: su emoji encabeza la fila.
-    expect(html).toContain("🍔");
+    // La regla puso Comida: su dibujo encabeza la fila.
+    expect(html).toContain(renderToStaticMarkup(<Glifo emoji="🍔" />));
     expect(html).toContain("Anotar</button>");
     // Descartar no compite en la lista: aparece al abrir la fila.
     expect(html).not.toContain("Descartar</button>");

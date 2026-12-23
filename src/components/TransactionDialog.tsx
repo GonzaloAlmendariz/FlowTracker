@@ -436,7 +436,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       // Mientras la hoja sale (200 ms) ya no escucha: está cerrada.
       if (closeRef.current?.closest(".is-leaving")) return;
       const target = event.target instanceof Element ? event.target : null;
-      const isFieldOverlay = Boolean(target?.closest(".datefield-pop, .select-list, .emoji-pop"));
+      const isFieldOverlay = Boolean(target?.closest(".datefield-pop, .select-list"));
       // Portaled field controls own the first Escape. Closing the parent in the same
       // key event would discard the user's in-progress movement and break focus return.
       if (event.key === "Escape" && !event.defaultPrevented && !isFieldOverlay) pedirCierreRef.current();
