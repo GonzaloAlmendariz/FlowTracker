@@ -19,7 +19,7 @@ import { figureLabel } from "../data/figures";
 import { addDays, daysBetween, financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import { gastosRepetidos } from "../data/gastoRepetido";
 import { HouseDuplicates } from "./HouseDuplicates";
-import { HOUSE_UPCOMING_DAYS, ciclosDelAbono, houseUpcoming, type HouseUpcoming, type HouseUpcomingRow, type CuotaCycle, type CycleEvent, type HouseCycle, type Partida } from "../data/houseCycle";
+import { HOUSE_UPCOMING_DAYS, ciclosDelAbono, houseCycle, houseUpcoming, type HouseUpcoming, type HouseUpcomingRow, type CuotaCycle, type CycleEvent, type HouseCycle, type Partida } from "../data/houseCycle";
 import { accountOptions, displayCategories, displayTransactions, type DisplayTx } from "../state/display";
 import { store } from "../state/useStore";
 import { accountBalance, householdAgreementsOf, householdCommonAccountId, quotaInDepositOn } from "../data/selectors";
@@ -177,14 +177,16 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
   /** Con la partida, el registro abre con su nombre, su categoría y su monto. */
   onAdd: (partida?: Partida) => void; onEdit?: (transaction: DisplayTx) => void;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpenKey] = useState<string | null>(null);
+  /* Un pago pendiente puede ser de un ciclo ya cerrado: su hoja se lee en el suyo. */
+  const [openCycle, setOpenCycle] = useState<string | undefined>();
+  const setOpen = (key: string | null, cycle?: string) => { setOpenKey(key); setOpenCycle(cycle); };
   const [outside, setOutside] = useState<string | null>(null);
   const [person, setPerson] = useState<string | null>(null);
   const [ahead, setAhead] = useState(false);
   const personRow = view.members.find((row) => row.profileId === person);
   const m = (minor: number) => money(minor, view.currency);
   const partidas = view.partidas.filter((partida) => partida.included);
-  const selected = view.partidas.find((partida) => partida.key === open);
   const categoryOf = new Map(doc.categories.map((category) => [category.id, category]));
   const partidaColor = (partida: Partida) => partida.categoryId && categoryOf.has(partida.categoryId) ? categoryColor(categoryOf.get(partida.categoryId)!) : undefined;
   const timelineEvents: TimelineEvent[] = view.events.map((event, index) => ({
@@ -202,6 +204,8 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
   const [chosen, setChosen] = useState<HouseSpan | null>(null);
   const memberIds = members.map((member) => member.id);
   const inside = view.today >= view.range.startDate && view.today <= view.range.endDate;
+  const openView = open && openCycle && openCycle !== view.cycle ? houseCycle(doc, openCycle, memberIds, view.today, view.currency) : view;
+  const selected = openView.partidas.find((partida) => partida.key === open);
   const commonId = householdCommonAccountId(doc, memberIds);
   const upcoming = inside && commonId ? houseUpcoming(doc, memberIds, view.today, view.currency) : undefined;
   const span: HouseSpan = !upcoming || upcoming.rows.length === 0 ? "ciclo" : chosen ?? (daysBetween(view.today, view.range.endDate) < view.days / 2 ? "proximos" : "ciclo");
@@ -288,7 +292,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
         {upcoming && (
           <ul className="house-list house-upcoming">
             {upcoming.rows.map((row) => <UpcomingRow key={row.id} row={row} today={upcoming.fromDate} members={members} currency={view.currency} color={upcomingColor(row.categoryId)}
-              onOpenPartida={(key) => { setAhead(false); setOpen(key); }} onOpenPerson={(id) => { setAhead(false); setPerson(id); }} />)}
+              onOpenPartida={(key, cycle) => { setAhead(false); setOpen(key, cycle); }} onOpenPerson={(id) => { setAhead(false); setPerson(id); }} />)}
           </ul>
         )}
       </DetailSheet>
@@ -298,7 +302,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
       </DetailSheet>
 
       <DetailSheet open={Boolean(selected)} title={selected?.label ?? ""} onClose={() => setOpen(null)}>
-        {selected && <PartidaDetail doc={doc} partida={selected} view={view} members={members} onAdd={() => { setOpen(null); onAdd(selected); }} onEdit={onEdit && ((tx) => { setOpen(null); onEdit(tx); })} color={partidaColor(selected)} />}
+        {selected && <PartidaDetail doc={doc} partida={selected} view={openView} members={members} onAdd={() => { setOpen(null); onAdd(selected); }} onEdit={onEdit && ((tx) => { setOpen(null); onEdit(tx); })} color={partidaColor(selected)} />}
       </DetailSheet>
 
       <DetailSheet open={Boolean(outside)} title="Gasto variable" onClose={() => setOutside(null)}>
@@ -1554,7 +1558,7 @@ const signedMoney = (minor: number, currency: string) => `${minor >= 0 ? "+" : "
 /** Un pago o un depósito que viene: la misma fila en el gráfico y en la hoja. */
 function UpcomingRow({ row, today, members, currency, color, onOpenPartida, onOpenPerson }: {
   row: HouseUpcomingRow; today: string; members: HouseMember[]; currency: string; color?: string;
-  onOpenPartida: (key: string) => void; onOpenPerson: (id: string) => void;
+  onOpenPartida: (key: string, cycle?: string) => void; onOpenPerson: (id: string) => void;
 }) {
   const member = memberOf(members, row.profileId);
   const body = (
@@ -1566,7 +1570,7 @@ function UpcomingRow({ row, today, members, currency, color, onOpenPartida, onOp
     </>
   );
   const style = row.kind === "pago" ? (color ? ({ "--partida": color } as CSSProperties) : undefined) : personStyle(member?.tone);
-  const open = row.partidaKey ? () => onOpenPartida(row.partidaKey!) : row.profileId ? () => onOpenPerson(row.profileId!) : undefined;
+  const open = row.partidaKey ? () => onOpenPartida(row.partidaKey!, row.cycle) : row.profileId ? () => onOpenPerson(row.profileId!) : undefined;
   return (
     <li>
       {open
@@ -1583,7 +1587,7 @@ const LOOKBACK_DAYS = 3;
  *  con cada depósito y baja con cada pago. */
 function HouseBalanceChart({ doc, accountId, upcoming, members, selector, hasBudget, currency, colorOf, onOpenPartida, onOpenPerson }: {
   doc: ProfileDocument; accountId: string; upcoming: HouseUpcoming; members: HouseMember[]; selector?: ReactNode; hasBudget: boolean; currency: string;
-  colorOf: (categoryId?: string) => string | undefined; onOpenPartida: (key: string) => void; onOpenPerson: (id: string) => void;
+  colorOf: (categoryId?: string) => string | undefined; onOpenPartida: (key: string, cycle?: string) => void; onOpenPerson: (id: string) => void;
 }) {
   const uid = useId().replace(/:/g, "");
   const [width, setWidth] = useState(320);

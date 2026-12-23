@@ -37,6 +37,10 @@ import {
   accountBalance,
   checkpointAt,
   movementCurrency,
+  confirmedRecurrenceDates,
+  isUndatedRule,
+  skippedBy,
+  DUES_LOOKBACK_DAYS,
   type HouseholdCyclePlan,
   type HouseholdPlanReading,
   type KnownCashEvent
@@ -476,16 +480,65 @@ export interface HouseUpcomingRow {
   glyph?: string;
   categoryId?: string;
   profileId?: string;
-  /** La partida que se abre al tocarla, si es de este ciclo. */
+  /** La partida que se abre al tocarla, y el ciclo en que venció. */
   partidaKey?: string;
+  cycle?: string;
 }
 
 export interface HouseUpcoming { fromDate: string; toDate: string; openingMinor: Minor; closingMinor: Minor; rows: HouseUpcomingRow[] }
+
+/** Los pagos con fecha de ciclos ya cerrados que siguen sin registrarse, y los de
+ *  ciclos siguientes cuyo único pago saldó uno de esos.
+ *
+ *  El plan reconoce un pago por el ciclo en que se hizo. Con el ciclo desde el
+ *  25, la luz del 20 pagada el 26 deja diciembre sin pagar y enero pagado: hasta
+ *  quince días tarde, y más cerca de lo vencido que de lo que viene, salda lo
+ *  vencido. Es la misma vara de `confirmedRecurrenceDates`, que además sabe lo
+ *  que se omitió a mano. Un ciclo en que la cuenta común no tuvo ningún
+ *  movimiento no se llevaba aquí: no se da por impago. */
+const pagosEntreCiclos = (doc: ProfileDocument, views: HouseCycle[], current: string, asOf: string, commonId?: string): { overdue: { view: HouseCycle; partida: Partida }[]; stillDue: Set<string> } => {
+  const dates = new Map(doc.movements.filter(isLive).map((m) => [m.id, m.date]));
+  const openedOn = doc.accounts.find((account) => account.id === commonId)?.openingAsOf;
+  const floor = [addDays(asOf, -DUES_LOOKBACK_DAYS), doc.preferences.householdFreshStartOn, openedOn].filter((date): date is string => Boolean(date)).sort(compareISO).at(-1)!;
+  const overdue: { view: HouseCycle; partida: Partida }[] = [];
+  const stillDue = new Set<string>();
+  const past = views.filter((view) => view.cycle < current && doc.movements.some((m) => isLive(m) && isWithinRange(m.date, view.range)
+    && (m.kind === "transfer" ? m.from.id === commonId || m.to.id === commonId : m.accountId === commonId)));
+  for (const rule of doc.recurringRules ?? []) {
+    if (!isLive(rule) || rule.type !== "expense" || isUndatedRule(rule)) continue;
+    const slots = views.flatMap((view) => {
+      const partida = view.partidas.find((entry) => entry.kind === "fecha" && entry.included && entry.line.ruleId === rule.id);
+      return partida?.dueOn ? [{ view, partida, dueOn: partida.dueOn, paidBy: partida.paid ? [...partida.movementIds] : [] }] : [];
+    });
+    if (slots.length === 0) continue;
+    const skipped = skippedBy(rule);
+    const confirmed = confirmedRecurrenceDates(doc, rule, slots.map((slot) => slot.dueOn));
+    slots.forEach((slot, index) => {
+      if (slot.paidBy.length > 0 || !past.includes(slot.view) || compareISO(slot.dueOn, floor) < 0 || skipped(slot.dueOn)) return;
+      if (compareISO(slot.dueOn, rule.startDate) < 0 || (rule.endDate && compareISO(slot.dueOn, rule.endDate) > 0)) return;
+      const next = slots[index + 1];
+      const late = next?.paidBy.find((id) => {
+        const lateBy = daysBetween(slot.dueOn, dates.get(id)!);
+        return lateBy <= 15 && lateBy < Math.abs(daysBetween(dates.get(id)!, next.dueOn));
+      });
+      if (late) {
+        next.paidBy = next.paidBy.filter((id) => id !== late);
+        if (next.paidBy.length === 0 && next.view.cycle >= current && !skipped(next.dueOn)) stillDue.add(`${next.view.cycle}:${next.partida.key}`);
+        return;
+      }
+      if (!confirmed.has(slot.dueOn)) overdue.push({ view: slot.view, partida: slot.partida });
+    });
+  }
+  return { overdue, stillDue };
+};
 
 /** Lo que entra y sale de la cuenta común en los próximos días, cruzando el
  *  cierre: el depósito de cada quien, los pagos con fecha y lo que la casa
  *  devuelve por las cuotas. Un día antes del cierre el ciclo ya no enseñaba
  *  nada por delante (Gonzalo, 2026-12-23).
+ *
+ *  Un pago de un ciclo cerrado que nadie registró sigue contando hoy: al cambiar
+ *  de ciclo desaparecía y «Disponible» subía por ese monto.
  *
  *  Los gastos de Presupuesto (comida) no llevan fecha y no se reparten por día.
  *  `opening + Σ filas = closing` siempre. */
@@ -494,11 +547,27 @@ export const houseUpcoming = (doc: ProfileDocument, members: string[], asOf = to
   const toDate = addDays(asOf, horizonDays);
   const rows: HouseUpcomingRow[] = [];
   const current = financialMonthKeyOf(asOf, startDay);
-  let openingMinor = 0;
-  for (let cycle = current; ;) {
+  const views: HouseCycle[] = [];
+  for (let cycle = financialMonthKeyOf(addDays(asOf, -DUES_LOOKBACK_DAYS), startDay); ;) {
     const view = houseCycle(doc, cycle, members, asOf, currency);
     if (compareISO(view.range.startDate, toDate) > 0) break;
-    if (cycle === current) openingMinor = view.commonBalanceMinor;
+    views.push(view);
+    cycle = financialMonthKeyOf(addDays(view.range.endDate, 1), startDay);
+  }
+  const openingMinor = views.find((view) => view.cycle === current)?.commonBalanceMinor ?? 0;
+  const { overdue, stillDue } = pagosEntreCiclos(doc, views, current, asOf, householdCommonAccountId(doc, members));
+  const pay = ({ cycle }: HouseCycle, partida: Partida, amountMinor: Minor, opens: boolean) => {
+    const late = compareISO(partida.dueOn!, asOf) < 0;
+    rows.push({ id: `pago:${cycle}:${partida.key}`, date: late ? asOf : partida.dueOn!, kind: "pago", label: partida.label, amountMinor: -amountMinor, estimated: partida.estimated, overdueSince: late ? partida.dueOn : undefined, glyph: partida.glyph, categoryId: partida.categoryId, ...(opens ? { partidaKey: partida.key, cycle } : {}) });
+  };
+  // Con `paid`, su pago saldó el de un ciclo anterior: se debe entera, y su hoja la daría por pagada.
+  for (const { view, partida } of overdue) {
+    const amountMinor = partida.paid ? partida.plannedMinor : partida.remainingMinor;
+    if (amountMinor > 0) pay(view, partida, amountMinor, !partida.paid);
+  }
+  for (const view of views) {
+    const { cycle } = view;
+    if (cycle < current) continue;
     for (const row of view.members) {
       // Sin día acordado no hay fecha que anunciar.
       if (!row.dueOn || row.pendingMinor <= 0 || compareISO(row.dueOn, toDate) > 0) continue;
@@ -506,11 +575,12 @@ export const houseUpcoming = (doc: ProfileDocument, members: string[], asOf = to
       rows.push({ id: `deposito:${cycle}:${row.profileId}`, date: late ? asOf : row.dueOn, kind: "deposito", label: "Depósito", amountMinor: row.pendingMinor, estimated: false, overdueSince: late ? row.dueOn : undefined, profileId: row.profileId });
     }
     for (const partida of view.partidas) {
-      if (partida.kind !== "fecha" || !partida.included || partida.paid || !partida.dueOn || partida.remainingMinor <= 0 || compareISO(partida.dueOn, toDate) > 0) continue;
-      const late = compareISO(partida.dueOn, asOf) < 0;
-      rows.push({ id: `pago:${cycle}:${partida.key}`, date: late ? asOf : partida.dueOn, kind: "pago", label: partida.label, amountMinor: -partida.remainingMinor, estimated: partida.estimated, overdueSince: late ? partida.dueOn : undefined, glyph: partida.glyph, categoryId: partida.categoryId, partidaKey: cycle === current ? partida.key : undefined });
+      if (partida.kind !== "fecha" || !partida.included || !partida.dueOn || compareISO(partida.dueOn, toDate) > 0) continue;
+      // Su pago saldó el del ciclo anterior: el de éste sigue por salir.
+      const owed = stillDue.has(`${cycle}:${partida.key}`);
+      const amountMinor = owed ? partida.plannedMinor : partida.paid ? 0 : partida.remainingMinor;
+      if (amountMinor > 0) pay(view, partida, amountMinor, !owed && cycle === current);
     }
-    cycle = financialMonthKeyOf(addDays(view.range.endDate, 1), startDay);
   }
   // La misma lectura que usa el perfil personal, vista desde la cuenta común.
   for (const profileId of members) {
