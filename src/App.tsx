@@ -951,14 +951,18 @@ export default function App() {
     return restored;
   }, [deshacerAccion]);
 
+  /* Plan › Próximos lee el gasto como Análisis: con los dólares en soles, si hay
+     tipo de cambio. En soles sueltos, la suscripción en dólares no aparecía. */
+  const spendTransactions = useMemo(() => (spendDoc === doc ? visibleTransactions : queryState === "empty" ? [] : displayTransactions(spendDoc).filter((item) => isWithinRange(item.date, selectedPeriod))),
+    [spendDoc, doc, visibleTransactions, queryState, selectedPeriod]);
   const totals = useMemo<Totals>(() => {
-    const baseTransactions = visibleTransactions.filter((item) => item.currency === "PEN");
+    const baseTransactions = spendTransactions.filter((item) => item.currency === "PEN");
     const income = baseTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
     // Lo que pusiste para la casa cuenta como gasto tuyo, lo pagues como lo pagues.
     const expense = baseTransactions.filter((item) => item.type === "expense" || item.type === "household").reduce((sum, item) => sum + expenseEffect(item), 0);
     const fixed = baseTransactions.filter((item) => item.type === "expense" && item.behavior === "fixed").reduce((sum, item) => sum + expenseEffect(item), 0);
     return { income, expense, fixed, flexible: expense - fixed, balance: income - expense };
-  }, [visibleTransactions]);
+  }, [spendTransactions]);
 
   const navigate = (id: RouteId, requestedTab?: string) => {
     const nextHash = serializeNavigation(id, requestedTab ?? tabMemory.current[id] ?? defaultTabForRoute(id));
@@ -1061,7 +1065,7 @@ export default function App() {
      va siempre en soles y dejaría sin gasto a un perfil en dólares. */
   const categoryDoc = useMemo(() => activeProfileCurrency === "PEN" ? spendDoc
     : doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? convertDocumentTo(doc, activeProfileCurrency) ?? doc : doc, [doc, spendDoc, activeProfileCurrency]);
-  const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0);
+  const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0, householdCashEvents);
   /* El buzón de Atajos (ADR-0012): lo que dejó un atajo del iPhone, en
      Inicio. También es un hook: va antes de los `return` tempranos. */
   const buzonDeAtajos = useBuzonDeAtajos(doc, activeProfile?.kind !== "shared");
@@ -1394,7 +1398,7 @@ export default function App() {
               ) : subTab === "metas" ? <><SavingsView doc={doc} room={personalOutlook ? savingsRoom(doc, personalOutlook) : null} />{liveCount(doc.savingsGoals) > 0 && <LecturasLink to="metas" onNavigate={navigate} />}</>
                 : subTab === "proximos" ? <><PlanUpcoming rows={cycleRows} currency="PEN" startDay={startDayOfMonth} doc={doc} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                   {/* El Calendario de Inicio vive aquí desde el 2026-12-12: «qué viene» es una sola pregunta. */}
-                  <Overview tab="calendario" calendarEvents={isSharedProfile ? undefined : householdCashEvents.map((event) => ({ date: event.date, label: event.label, kind: event.kind === "income" ? "cobro" as const : "casa" as const, amountMinor: event.amountMinor }))} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />
+                  <Overview tab="calendario" calendarEvents={isSharedProfile ? undefined : householdCashEvents.map((event) => ({ date: event.date, label: event.label, kind: event.kind === "income" ? "cobro" as const : "casa" as const, amountMinor: event.amountMinor }))} doc={spendDoc} monthKey={monthKey} transactions={spendTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />
                   <LecturasLink to="fechas" onNavigate={navigate} /></>
                 : <><PlanCycle doc={spendDoc} book={doc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} onManageGroups={() => navigate("categorias")} onNotify={(message) => setToast({ message, action: deshacerAccion() })} /><LecturasLink to="presupuesto" onNavigate={navigate} /></>
             )}
@@ -1413,7 +1417,7 @@ export default function App() {
                 {subTab === "presupuesto" && <BudgetReadings ctx={readingCtx} />}
                 {subTab === "patrimonio" && <AccountReadings ctx={readingCtx} />}
                 {subTab === "deudas" && <><DebtReadings ctx={readingCtx} /><DebtPlanner ctx={readingCtx} /></>}
-                {subTab === "metas" && <GoalReadings ctx={readingCtx} />}
+                {subTab === "metas" && <GoalReadings ctx={readingCtx} onCreate={() => navigate("plan", "metas")} />}
                 {subTab === "informe" && <MonthReport ctx={readingCtx} />}
                 {subTab === "fechas" && <CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? (isSharedProfile ? householdCashEvents : personalOutlookEvents) : []} />}
               </div>

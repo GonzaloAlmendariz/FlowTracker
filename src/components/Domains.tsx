@@ -490,7 +490,7 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
   receivable?: { currency: string; minor: number; label: string };
   receivableCount: number;
 }) {
-  const ctx: ReadingContext = { book: doc, doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: Boolean(estimate), estimate, categories: [] };
+  const ctx: ReadingContext = { book: doc, doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: Boolean(estimate), estimate, categories: [], houseDues: [] };
   return (
     <section className="cost-detail">
       {!isShared && <NetWorthReading ctx={ctx} />}

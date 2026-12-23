@@ -12,7 +12,7 @@ import { paydayOutlook } from "../outlook";
 import { personalCycleView } from "../personalCycle";
 import { categoryLimitOn, groupLimitOn } from "../selectors";
 import type { Category, ExpenseMovement, ProfileDocument, RecurringRule } from "../model";
-import { account, card, emptyDoc, expense } from "./helpers";
+import { account, card, emptyDoc, expense, registrado } from "./helpers";
 
 const TODAY = "2026-12-18";
 const category = (over: Partial<Category> & { id: string; name: string }): Category => ({ colorRole: "food", iconKey: "custom", updatedAt: 0, ...over } as Category);
@@ -111,6 +111,7 @@ describe("mayores gastos", () => {
   it("compara con el mismo día del ciclo pasado y nombra la que más subió en un grupo sin límite", () => {
     const enGrupos = (limite?: number) => ({
       ...doc,
+      movements: [...doc.movements, ...registrado("acc", "2026-10", "2026-11")],
       categoryGroups: [{ id: "comida", name: "Comida", colorRole: "food" as const, updatedAt: 0 }, { id: "ocio", name: "Ocio", colorRole: "leisure" as const, budgetMinor: limite, updatedAt: 0 }],
       categories: doc.categories.map((c) => c.id === "libros" ? { ...c, groupId: "ocio" } : c)
     });

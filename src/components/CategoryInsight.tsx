@@ -10,7 +10,7 @@ const DAY_NAMES = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
 const PLACES = 4;
 
 export const purchases = (count: number) => `${count} ${count === 1 ? "compra" : "compras"}`;
-export const signed = (minor: number, currency: string) => `${minor > 0 ? "+" : minor < 0 ? "-" : ""}${formatMoney(Math.abs(minor), currency)}`;
+export const signed = (minor: number, currency: string) => `${minor > 0 ? "+" : minor < 0 ? "−" : ""}${formatMoney(Math.abs(minor), currency)}`;
 /** «4 compras, antes 1». */
 export const countNote = (row: Pick<ChangeRow, "countNow" | "countBefore">) =>
   row.countNow === row.countBefore ? `${purchases(row.countNow)}, sin cambio` : `${purchases(row.countNow)}, antes ${row.countBefore}`;

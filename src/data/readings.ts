@@ -12,7 +12,7 @@
  * `totals`, y eso lo sujeta `invariants.test.ts`. */
 
 import { memoByDoc } from "./memo";
-import { addDays, compareISO, daysBetween, financialMonthRange, isWithinRange, sameDayWindows, todayISO } from "./dates";
+import { addDays, addMonths, compareISO, daysBetween, financialMonthRange, isWithinRange, sameDayWindows, todayISO } from "./dates";
 import type { CreditCard, Movement, ProfileDocument, RecurringRule } from "./model";
 import { formatMoney, splitMinor, type Minor } from "./money";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
@@ -21,7 +21,9 @@ import {
   currentStatementBalance,
   overdueStatement,
   futureInstallmentBalance,
+  isCompleteCycle,
   isLive,
+  isUndatedRule,
   isOwnSpend,
   loanReading,
   movementCurrency,
@@ -87,8 +89,8 @@ export interface CategoryReading {
   totalMinor: Minor;
   previousToDateMinor: Minor;
   pendingMinor: Minor;
-  /** Hubo movimientos antes de este ciclo. Sin eso, «vs. ciclo pasado S/ 0»
-   *  diría «no gastaste nada» cuando la verdad es «no había ciclo pasado». */
+  /** El ciclo pasado se registró entero. Sin eso, «vs. ciclo pasado S/ 0» diría
+   *  «no gastaste nada» cuando la verdad es que no se anotó. */
   comparable: boolean;
   daysElapsed: number;
   daysInCycle: number;
@@ -117,6 +119,13 @@ const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undef
   doc.accounts.find((a) => a.id === rule.accountId)?.currency
   ?? (rule.cardId ? (rule.cardCurrency ?? doc.creditCards.find((c) => c.id === rule.cardId)?.currency) : undefined);
 
+/* En la casa, un fijo sin día es un presupuesto (la comida), no un cobro. Con
+   alguna compra suya en el ciclo ya lo mide el ritmo de esas compras: sumarlo
+   entero como «pendiente» contaba dos veces la comida (Gonzalo, 2026-12-23). */
+const startedHouseBudget = (doc: ProfileDocument, rule: RecurringRule, cycle: { startDate: string; endDate: string }): boolean =>
+  rule.type === "expense" && isUndatedRule(rule) && Boolean(doc.householdAgreements?.length || doc.householdPlan?.length)
+  && live(doc).some((m) => m.kind === "expense" && m.recurringRuleId == null && m.refundOf == null && m.categoryId === rule.categoryId && isWithinRange(m.date, cycle));
+
 /* Lo que una regla anuncia en el ciclo y todavía no se registró.
  *
  * X2: con la MISMA vara que los avisos y la proyección, `confirmedRecurrenceDates`
@@ -126,7 +135,7 @@ const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undef
  * S/ 90 contra S/ 100 salía pagada en Inicio y pendiente aquí. */
 const pendingDatesOfRule = (doc: ProfileDocument, rule: RecurringRule, cycle: { startDate: string; endDate: string }): { date: string; amountMinor: Minor }[] => {
   const dates = recurringOccurrenceDates(rule, cycle.endDate).filter((d) => isWithinRange(d, cycle));
-  if (!dates.length) return [];
+  if (!dates.length || startedHouseBudget(doc, rule, cycle)) return [];
   const confirmadas = confirmedRecurrenceDates(doc, rule, dates);
   const falta = dueAmountOf(doc, rule);
   return dates.filter((d) => !confirmadas.has(d)).map((date) => ({ date, amountMinor: falta(date) }));
@@ -241,7 +250,7 @@ export const categoryReading = (
     totalMinor: out.reduce((s, r) => s + r.amountMinor, 0),
     previousToDateMinor: out.reduce((s, r) => s + r.previousToDateMinor, 0),
     pendingMinor: out.reduce((s, r) => s + r.pendingMinor, 0),
-    comparable: live(doc).some((m) => compareISO(m.date, cycle.startDate) < 0 && movementInScope(m, scope)),
+    comparable: isCompleteCycle(doc, addMonths(`${monthKey}-01`, -1).slice(0, 7)) && live(doc).some((m) => compareISO(m.date, cycle.startDate) < 0 && movementInScope(m, scope)),
     daysElapsed: windows.daysElapsed,
     daysInCycle: windows.daysInCycle,
     previousWindow: { startDate: windows.previous.startDate, endDate: windows.previous.endDate }
@@ -411,12 +420,15 @@ const computeDebtReading = (doc: ProfileDocument, today = todayISO(), cardId?: s
     return created;
   };
   const cards: CreditCard[] = doc.creditCards.filter(isLive).filter((card) => !cardId || card.id === cardId);
+  /* Sólo las que deben algo: una tarjeta en cero no es una deuda. */
+  const owing = { cards: new Set<string>(), loans: 0 };
   for (const card of cards) {
     for (const currency of cardCurrencies(card)) {
       const current = currentStatementBalance(doc, card.id, today, currency);
       const next = nextStatementAccruing(doc, card.id, today, currency);
       const later = futureInstallmentBalance(doc, card.id, today, currency);
       if (current + next + later === 0) continue;
+      if (current + next + later > 0) owing.cards.add(card.id);
       const s = slot(currency);
       s.thisMonthMinor += current;
       s.nextMonthMinor += next;
@@ -430,14 +442,15 @@ const computeDebtReading = (doc: ProfileDocument, today = todayISO(), cardId?: s
   for (const loan of loans) {
     const reading = loanReading(doc, loan.id, today);
     if (!reading || reading.balanceMinor <= 0) continue;
+    owing.loans += 1;
     const s = slot(reading.currency);
     s.loansMinor += reading.balanceMinor;
     s.totalMinor += reading.balanceMinor;
   }
   return {
     byCurrency: [...byCurrency.values()].sort((a, b) => b.totalMinor - a.totalMinor),
-    cards: cards.length,
-    loans: loans.length
+    cards: owing.cards.size,
+    loans: owing.loans
   };
 };
 
