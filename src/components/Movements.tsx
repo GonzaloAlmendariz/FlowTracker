@@ -7,6 +7,7 @@
  * Categorías y recurrentes se fueron a Plan. */
 
 import { useEffect, useId, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { amountsLabel, highlightWords, movementMatcher, movementTotals } from "../state/movementSearch";
 import { compareISO } from "../data/dates";
@@ -17,7 +18,7 @@ import { countsInCategory, type DisplayCategory, type DisplayCategoryGroup, type
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { FlowSearch } from "./FlowSearch";
 import { TransactionList } from "./TransactionList";
-import { IconAdd, IconDelete, IconFilter } from "../visual-kit/icons";
+import { IconAdd, IconConfirmed, IconDelete, IconFilter } from "../visual-kit/icons";
 import { NAVIGATION } from "../navigation";
 import { DetailSheet } from "./TaskPrimitives";
 import { dayMonthLabel } from "../data/format";
@@ -48,7 +49,7 @@ const parseAmount = (value: string): number | null => {
   return minor != null && minor >= 0 ? minor / 100 : null;
 };
 
-export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, filterRequest, shared = false, people }: {
+export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onAdd, onEdit, onDelete, onRepeat, canRepeat, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, filterRequest, shared = false, people }: {
   tab: string;
   /** En la casa: quién es quién, para decir quién pagó cada gasto. */
   people?: ReadonlyMap<string, string>;
@@ -62,6 +63,9 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   onAdd: (type: "income" | "expense") => void;
   onEdit: (tx: DisplayTx) => void;
   onDelete: (id: string) => boolean;
+  /** Abrir un registro nuevo, de hoy, con lo mismo. */
+  onRepeat?: (tx: DisplayTx) => void;
+  canRepeat?: (tx: DisplayTx) => boolean;
   /** Edición de varios: devuelven si se hizo algo; el aviso (con «Deshacer») lo da quien llama. */
   onBulkRecategorize?: (ids: string[], categoryId: string) => boolean;
   onBulkDelete?: (ids: string[]) => boolean;
@@ -104,6 +108,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const [activeId, setActiveId] = useState<string>();
   const [anchorId, setAnchorId] = useState<string>();
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [taggingOpen, setTaggingOpen] = useState(false);
   const [mergeNote, setMergeNote] = useState("");
   const q = query.trim();
   const min = parseAmount(minAmount);
@@ -113,14 +118,16 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const pool = history ? allTransactions : transactions;
 
   const ofTab = useMemo(() => (tx: DisplayTx) =>
-    tab === "gastos" ? tx.type !== "income" : tab === "ingresos" ? tx.type === "income" : true, [tab]);
+    tab === "gastos" ? tx.type !== "income" && tx.type !== "transfer" : tab === "ingresos" ? tx.type === "income"
+      /* Una transferencia no se clasifica ni se junta: al elegir varios no está. */
+      : !(selecting && tx.type === "transfer"), [tab, selecting]);
   const ofType = useMemo(() => pool.filter(ofTab), [pool, ofTab]);
 
   /* Los filtros se ofrecen desde lo que HAY en el ciclo, no desde todas las
      cuentas del libro: un chip que no filtra nada es un control muerto. */
   const sources = useMemo(() => {
     const seen = new Map<string, number>();
-    for (const tx of ofType) if (tx.paymentLabel) seen.set(tx.paymentLabel, (seen.get(tx.paymentLabel) ?? 0) + 1);
+    for (const tx of ofType) for (const label of [tx.paymentLabel, tx.transferTo]) if (label) seen.set(label, (seen.get(label) ?? 0) + 1);
     return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([label]) => label);
   }, [ofType]);
   useEffect(() => { if (source && !sources.includes(source)) setSource(""); }, [source, sources]);
@@ -145,7 +152,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     const [low, high] = min != null && max != null && min > max ? [max, min] : [min, max];
     const [since, until] = fromDate && toDate && compareISO(fromDate, toDate) > 0 ? [toDate, fromDate] : [fromDate, toDate];
     return (tx: DisplayTx) => {
-      if (source && tx.paymentLabel !== source) return false;
+      if (source && tx.paymentLabel !== source && tx.transferTo !== source) return false;
       if (categoryFilter === HOUSE_SPEND_CATEGORY_ID && !shared) {
         if (!countsInCategory(tx, HOUSE_SPEND_CATEGORY_ID, "expense")) return false;
       } else if (inFilter && !(tx.splits?.length ? tx.splits.some((part) => inFilter(part.categoryId)) : inFilter(tx.categoryId))) return false;
@@ -262,7 +269,10 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [wide, shown, activeId, active, onEdit]);
-  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); setConfirmBulkDelete(false); setMergeOpen(false); };
+  /* Sin sitio para el detalle al costado, la fila abre lo mismo que en el
+     teléfono: la edición, o su hoja si ahí no se corrige. */
+  const openRow = (id: string) => { (document.getElementById(`edit-${id}`) ?? document.getElementById(`view-${id}`))?.click(); };
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); setConfirmBulkDelete(false); setMergeOpen(false); setTaggingOpen(false); };
   /* Lo que se va a juntar, en el orden en que pasó: la ventana dice cuánto,
      de cuándo a cuándo, y propone la nota contada si todos se llaman igual. */
   const mergePicked = useMemo(() => shown.filter((tx) => selected.has(tx.id)).sort((a, b) => compareISO(a.date, b.date)), [shown, selected]);
@@ -274,8 +284,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const expenseCategoryOptions = useMemo(() => categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name })), [categories]);
   /* Lo elegido también dice cuánto suma: es lo que se quiere saber antes de juntarlo o borrarlo. */
   const picked = movementTotals(shown.filter((tx) => selected.has(tx.id)));
-  const pickedLabel = [`${selected.size} ${selected.size === 1 ? "elegido" : "elegidos"}`,
-    picked.spent.length ? `gastos ${amountsLabel(picked.spent)}` : "", picked.earned.length ? `ingresos ${amountsLabel(picked.earned)}` : ""].filter(Boolean).join(" · ");
+  const pickedSums = [picked.spent.length ? `gastos ${amountsLabel(picked.spent)}` : "", picked.earned.length ? `ingresos ${amountsLabel(picked.earned)}` : ""].filter(Boolean).join(" · ");
+  const pickedLabel = [`${selected.size} ${selected.size === 1 ? "elegido" : "elegidos"}`, pickedSums].filter(Boolean).join(" · ");
   const canBulk = Boolean(onBulkRecategorize || onBulkDelete);
   /* Lo activo, dicho en palabras y quitable de a uno. */
   const categoryLabel = (() => {
@@ -292,6 +302,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     fromDate && { key: "from", label: `Del ${dayMonthLabel(fromDate)}`, clear: () => setFromDate("") },
     toDate && { key: "to", label: `Al ${dayMonthLabel(toDate)}`, clear: () => setToDate("") }
   ].filter((item): item is { key: string; label: string; clear: () => void } => Boolean(item));
+  const clearAll = () => { setQuery(""); clearFine(); setSource(""); };
   const clearFine = () => { setCategoryFilter(""); setMinAmount(""); setMaxAmount(""); setFromDate(""); setToDate(""); setTagFilter(""); if (phone) setSource(""); };
 
   useEffect(() => {
@@ -325,11 +336,70 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
       <IconFilter size={16} aria-hidden="true" /> <span className={phone ? "sr-only" : undefined}>Filtros</span>{fineFilters ? <b>{fineFilters}</b> : null}
     </button>
   );
+  const scopeSwitch = allTransactions && (
+    <div className="movement-chips" role="radiogroup" aria-label="Dónde buscar">
+      <button type="button" role="radio" aria-checked={!history} className={`chip ${!history ? "is-on" : ""}`.trim()} onClick={() => setScope("ciclo")}>Este ciclo</button>
+      <button type="button" role="radio" aria-checked={history} className={`chip ${history ? "is-on" : ""}`.trim()} onClick={() => setScope("todo")}>Todo el historial</button>
+    </div>
+  );
+  const selectButton = canBulk && shown.length > 0 && (
+    <button type="button" className={`chip ${selecting ? "is-on" : ""}`.trim()} aria-pressed={selecting} title={phone && !selecting ? "Seleccionar" : undefined} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+      {selecting ? "Listo" : phone ? <><IconConfirmed size={18} aria-hidden="true" /><span className="sr-only">Seleccionar</span></> : "Seleccionar"}
+    </button>
+  );
+  /* En el teléfono la lista empieza antes: dónde buscar sólo se pregunta al
+     buscar o filtrar (y está en Filtros), y elegir varios va junto a las sumas. */
+  const showsScope = !phone || filtering || history;
+  /* Las acciones sobre los elegidos. En el teléfono la barra ocupa el sitio de
+     la navegación: arriba de la lista se perdía al bajar, justo cuando ya había
+     algo elegido. Etiquetar pide escribir, así que ahí abre su propio renglón. */
+  const allPicked = selected.size === shown.length;
+  const tagForm = onBulkTag && (
+    <form className="bulk-bar-tag" onSubmit={(event) => { event.preventDefault(); if (selected.size && bulkTag.trim() && onBulkTag([...selected], bulkTag)) { setBulkTag(""); stopSelecting(); } }}>
+      <input value={bulkTag} maxLength={24} placeholder="Etiqueta" aria-label="Etiqueta para los elegidos" autoFocus={phone} onChange={(event) => setBulkTag(event.target.value)} />
+      <button type="submit" className="button-secondary" disabled={!selected.size || !bulkTag.trim()}>Etiquetar</button>
+    </form>
+  );
+  const phoneTagging = phone && taggingOpen && selected.size > 0;
+  const bulkBar = (
+    <div className={`bulk-bar ${phone ? "is-docked" : ""}`.trim()} role="group" aria-label="Acciones sobre los elegidos">
+      {phone
+        ? <strong aria-live="polite">{selected.size === 0 ? "Ninguno elegido" : `${selected.size} ${selected.size === 1 ? "elegido" : "elegidos"}`}{pickedSums && <small>{pickedSums}</small>}</strong>
+        : <strong aria-live="polite">{selected.size === 0 ? "Ninguno elegido" : pickedLabel}</strong>}
+      <button type="button" className="button-secondary" onClick={() => setSelected(allPicked ? new Set() : new Set(shown.map((tx) => tx.id)))}>
+        {allPicked ? "Ninguno" : phone ? "Todos" : `Elegir los ${shown.length}`}
+      </button>
+      {phone && <button type="button" className="button-secondary" onClick={stopSelecting}>Listo</button>}
+      {phoneTagging && tagForm}
+      {!phoneTagging && !(phone && confirmBulkDelete) && <>
+        {onBulkRecategorize && tab !== "ingresos" && (
+          <div className="bulk-bar-field">
+            <Select value="" onChange={(categoryId) => { if (selected.size && onBulkRecategorize([...selected], categoryId)) stopSelecting(); }}
+              ariaLabel="Cambiar la categoría de los elegidos" placeholder={phone ? "Categoría" : "Cambiar categoría a…"} options={expenseCategoryOptions} />
+          </div>
+        )}
+        {phone
+          ? onBulkTag && <button type="button" className="button-secondary" disabled={!selected.size} onClick={() => setTaggingOpen(true)}>Etiquetar</button>
+          : tagForm}
+        {onBulkMerge && tab !== "ingresos" && (
+          <button type="button" className="button-secondary" disabled={selected.size < 2} onClick={openMerge}>Juntar en uno</button>
+        )}
+      </>}
+      {onBulkDelete && !phoneTagging && (confirmBulkDelete
+        ? (
+          <span className="bulk-bar-confirm">
+            <button type="button" className="button-secondary" autoFocus onClick={() => setConfirmBulkDelete(false)}>Conservar</button>
+            <button type="button" className="button-danger" onClick={() => { if (onBulkDelete([...selected])) stopSelecting(); else setConfirmBulkDelete(false); }}>Eliminar {selected.size}</button>
+          </span>
+        )
+        : <button type="button" className="button-danger" disabled={selected.size === 0} onClick={() => setConfirmBulkDelete(true)}><IconDelete size={16} aria-hidden="true" /> Eliminar</button>)}
+    </div>
+  );
   const addType = tab === "ingresos" ? "income" : "expense";
 
   return (
-    <div className={`domain-view movements-view ${desk ? "is-desk" : ""} ${aside ? "has-aside" : ""}`.trim()} id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${NAVIGATION.find((item) => item.id === "movimientos")?.tabs?.find((t) => t.id === tab)?.label ?? "Todos"}`}>
-      <DomainPanel>
+    <div className={`domain-view movements-view ${selecting ? "is-selecting" : ""} ${desk ? "is-desk" : ""} ${aside ? "has-aside" : ""}`.replace(/\s+/g, " ").trim()} id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${NAVIGATION.find((item) => item.id === "movimientos")?.tabs?.find((t) => t.id === tab)?.label ?? "Todos"}`}>
+      <DomainPanel className="movements-panel">
         <PanelHeading title={history
           ? (tab === "ingresos" ? "Ingresos · todo el historial" : tab === "gastos" ? (shared ? "Gastos de la casa · todo el historial" : "Gastos · todo el historial") : "Movimientos · todo el historial")
           : tab === "ingresos" ? "Ingresos del ciclo mensual" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo mensual") : "Movimientos del ciclo mensual"}>
@@ -343,25 +413,16 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             resultText={summary} summaryId="movements-search-summary" quietSummary placeholder={phone ? "Nombre, monto o fecha" : "Buscar por nombre, categoría, monto o fecha"} />
           {phone && filtersButton}
           </div>
-          <div className="movement-scope">
-            {allTransactions && (
-              <div className="movement-chips" role="radiogroup" aria-label="Dónde buscar">
-                <button type="button" role="radio" aria-checked={!history} className={`chip ${!history ? "is-on" : ""}`.trim()} onClick={() => setScope("ciclo")}>Este ciclo</button>
-                <button type="button" role="radio" aria-checked={history} className={`chip ${history ? "is-on" : ""}`.trim()} onClick={() => setScope("todo")}>Todo el historial</button>
-              </div>
-            )}
+          {showsScope && <div className="movement-scope">
+            {scopeSwitch}
             {!phone && sources.length > 1 && (
               <div className="movement-source">
                 <Select quiet value={source || "all"} onChange={(value) => setSource(value === "all" ? "" : value)} ariaLabel="Filtrar por cuenta o tarjeta" options={sourceOptions} />
               </div>
             )}
             {!phone && filtersButton}
-            {/* Aquí y no en la cabecera del panel: en el teléfono la cabecera
-                esconde sus acciones (añadir vive en el botón flotante). */}
-            {canBulk && shown.length > 0 && (
-              <button type="button" className={`chip ${selecting ? "is-on" : ""}`.trim()} aria-pressed={selecting} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>{selecting ? "Listo" : "Seleccionar"}</button>
-            )}
-          </div>
+            {!phone && selectButton}
+          </div>}
           {/* Los filtros viven en su propia hoja (Gonzalo, 2026-09-26: «invasivo»):
               en la lista sólo queda lo activo, como fichas que se quitan. */}
           {activeFilters.length > 0 && (
@@ -374,44 +435,19 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
               {activeFilters.length > 1 && <button type="button" className="button-secondary" onClick={clearFine}>Quitar todos</button>}
             </div>
           )}
-          {!selecting && (visible.length > 0 || filtering) && <MovementTally count={visible.length} of={filtering ? ofType.length : undefined}
-            spent={tab !== "ingresos" ? totals.spent : undefined} earned={tab !== "gastos" ? totals.earned : undefined} houseMinor={houseMinor} />}
-          {selecting && (
-            <div className="bulk-bar" role="group" aria-label="Acciones sobre los elegidos">
-              <strong aria-live="polite">{selected.size === 0 ? "Toca los que quieras elegir" : pickedLabel}</strong>
-              <button type="button" className="button-secondary" onClick={() => setSelected(selected.size === shown.length ? new Set() : new Set(shown.map((tx) => tx.id)))}>
-                {selected.size === shown.length ? "Ninguno" : `Elegir los ${shown.length}`}
-              </button>
-              {onBulkRecategorize && tab !== "ingresos" && (
-                <div className="bulk-bar-field">
-                  <Select value="" onChange={(categoryId) => { if (selected.size && onBulkRecategorize([...selected], categoryId)) stopSelecting(); }}
-                    ariaLabel="Cambiar la categoría de los elegidos" placeholder="Cambiar categoría a…" options={expenseCategoryOptions} />
-                </div>
-              )}
-              {onBulkTag && (
-                <form className="bulk-bar-tag" onSubmit={(event) => { event.preventDefault(); if (selected.size && bulkTag.trim() && onBulkTag([...selected], bulkTag)) { setBulkTag(""); stopSelecting(); } }}>
-                  <input value={bulkTag} maxLength={24} placeholder="Etiqueta" aria-label="Etiqueta para los elegidos" onChange={(event) => setBulkTag(event.target.value)} />
-                  <button type="submit" className="button-secondary" disabled={!selected.size || !bulkTag.trim()}>Etiquetar</button>
-                </form>
-              )}
-              {onBulkMerge && tab !== "ingresos" && (
-                <button type="button" className="button-secondary" disabled={selected.size < 2} onClick={openMerge}>Juntar en uno</button>
-              )}
-              {onBulkDelete && (confirmBulkDelete
-                ? (
-                  <span className="bulk-bar-confirm">
-                    <button type="button" className="button-secondary" autoFocus onClick={() => setConfirmBulkDelete(false)}>Conservar</button>
-                    <button type="button" className="button-danger" onClick={() => { if (onBulkDelete([...selected])) stopSelecting(); else setConfirmBulkDelete(false); }}>Eliminar {selected.size}</button>
-                  </span>
-                )
-                : <button type="button" className="button-danger" disabled={selected.size === 0} onClick={() => setConfirmBulkDelete(true)}><IconDelete size={16} aria-hidden="true" /> Eliminar</button>)}
+          {!selecting && (visible.length > 0 || filtering) && (
+            <div className="movement-summary">
+              <MovementTally count={visible.length} of={filtering ? ofType.length : undefined}
+                spent={tab !== "ingresos" ? totals.spent : undefined} earned={tab !== "gastos" ? totals.earned : undefined} houseMinor={houseMinor} />
+              {phone && selectButton}
             </div>
           )}
+          {selecting && (phone ? createPortal(bulkBar, document.body) : bulkBar)}
           {desk && shown.length > 0 && <MovementsTableHead sort={sort} onSort={(key) => setSort((current) => ({ key, dir: current.key === key ? (current.dir === 1 ? -1 : 1) : key === "date" || key === "amount" ? -1 : 1 }))} selecting={selecting} />}
           <TransactionList
             table={desk}
             activeId={activeId}
-            onActivate={wide ? (id) => setActiveId((current) => (current === id ? undefined : id)) : undefined}
+            onActivate={wide ? (id) => setActiveId((current) => (current === id ? undefined : id)) : desk ? openRow : undefined}
             people={people}
             attachedIds={attachedIds}
             selectedIds={selecting ? selected : undefined}
@@ -430,8 +466,11 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             showDate
             dayTotalsFrom={visible}
           />
-          {seeElsewhere && (
-            <div className="movement-elsewhere"><button type="button" className="button-secondary" onClick={() => setScope("todo")}>{seeElsewhere}</button></div>
+          {(seeElsewhere || (filtering && visible.length === 0)) && (
+            <div className="movement-elsewhere">
+              {seeElsewhere && <button type="button" className="button-secondary" onClick={() => setScope("todo")}>{seeElsewhere}</button>}
+              {visible.length === 0 && <button type="button" className="button-secondary" onClick={clearAll}>{q && !source && !fineFilters ? "Borrar búsqueda" : "Quitar filtros"}</button>}
+            </div>
           )}
           {shown.length < visible.length && (
             <p className="household-empty">Se muestran {shown.length} de {visible.length}{desk && sort.key !== "date" ? "" : sort.dir === 1 && desk ? ", desde el más antiguo" : ", desde el más reciente"}. Afina la búsqueda o los filtros para ver el resto.</p>
@@ -439,7 +478,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
         </div>
       </DomainPanel>
       {/* Sin nada en la lista no hay qué elegir: la lista ocupa todo el ancho. */}
-      {aside && <MovementAside tx={active} visible={visible} counts={inFilter} kind={tab === "ingresos" ? "income" : "expense"} shared={shared} onPickCategory={(id) => setCategoryFilter((current) => (current === id ? "" : id))} pickedCategory={categoryFilter} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
+      {aside && <MovementAside tx={active} visible={visible} counts={inFilter} kind={tab === "ingresos" ? "income" : "expense"} shared={shared} onPickCategory={(id) => setCategoryFilter((current) => (current === id ? "" : id))} pickedCategory={categoryFilter} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onRepeat={active && canRepeat?.(active) ? onRepeat : undefined} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
       <DetailSheet open={mergeOpen && mergePicked.length >= 2} title="Juntar en uno" onClose={() => setMergeOpen(false)}>
         {mergePicked.length >= 2 && (
           <form className="panel-form" onSubmit={(event) => { event.preventDefault(); if (onBulkMerge?.(mergePicked.map((tx) => tx.id), mergeNote)) stopSelecting(); }}>
@@ -464,6 +503,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
       </DetailSheet>
       <DetailSheet open={filtersOpen} title="Filtros" onClose={() => setFiltersOpen(false)}>
         <div id={`${filterId}-filters`} className="panel-form movement-filter-sheet" role="group" aria-label="Filtros de movimientos">
+              {phone && allTransactions && <div className="field movement-filter-scope"><span>Periodo</span>{scopeSwitch}</div>}
               {phone && sources.length > 1 && (
                 <label className="field">
                   <span>Cuenta o tarjeta</span>

@@ -1,0 +1,93 @@
+/* 36 · Movimientos y registro (2026-12-22): la lista empieza antes, las
+   transferencias se ven y el formulario pide la descripción de entrada. */
+
+/* ---- La lista ----------------------------------------------------------- */
+:root .movements-view .transaction-list .signed-amount.is-transfer { color: var(--color-ink-muted); }
+.transaction-row .transaction-icon:has(> svg) { color: var(--color-ink-muted); }
+.movement-summary { min-width: 0; }
+.movement-elsewhere { flex-wrap: wrap; gap: var(--space-2); }
+/* Una búsqueda vacía se resuelve con el botón de abajo: que esté a la vista. */
+:root:is([data-material], :not([data-material])) .movements-view .empty-state[data-empty-kind="search"] { min-height: 0; padding-block: var(--space-6) var(--space-2); }
+/* «1 de 11» en un renglón: las tres cifras quedan a la misma altura. */
+.movement-tally > .is-count { grid-template-columns: min-content 1fr; column-gap: var(--space-1); align-items: baseline; }
+.movement-tally > .is-count > span { grid-column: 1 / -1; }
+.movement-tally > .is-count:not(:has(small)) { grid-template-columns: auto; }
+
+:root[data-theme="dark"] .transaction-row.is-selected { background: color-mix(in srgb, var(--color-accent-olive) 24%, transparent); }
+:root[data-theme="dark"] .tx-pick > svg { background: var(--color-ink-primary); color: var(--color-surface-canvas); }
+
+@media (max-width: 760px) {
+  /* La página ya dice «Movimientos» y el mes: el título del panel lo repetía. */
+  :root:is([data-material], :not([data-material])) .movements-view > .movements-panel > .panel-head {
+    position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%);
+  }
+  :root:root:root .movements-view > .movements-panel > .panel-body { padding-top: var(--space-4); }
+  .movement-search.movement-search { margin-top: 0; }
+  .movement-summary { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-line-subtle); }
+  .movement-summary > .movement-tally.movement-tally { flex: 1 1 auto; margin: 0; padding: 0; border: 0; }
+  .movement-summary > .movement-tally.movement-tally:not(.is-filtered) { grid-template-columns: auto auto; justify-content: start; }
+  .movement-summary > .movement-tally.is-filtered { justify-content: start; }
+  .movement-summary > .movement-tally:not(#x) b { font-size: var(--text-body); }
+  :root:root:root .movement-summary > .chip {
+    display: grid; place-items: center; flex: none; min-width: var(--kit-touch-target); min-height: var(--kit-touch-target); padding: 0; border: 0; border-radius: var(--radius-round);
+    background: var(--color-surface-sunken); box-shadow: none; color: var(--color-ink-primary); font: 600 var(--text-note)/1 var(--font-body);
+  }
+  /* Al elegir varios, la barra queda fija donde estaba la navegación. */
+  :root:root:root .bulk-bar.is-docked {
+    position: fixed; z-index: var(--kit-layer-kit-toolbar); top: auto; right: var(--space-3); left: var(--space-3);
+    bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + var(--visual-bottom, 0px));
+    margin: 0; padding: var(--space-3); grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2);
+    border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); background: linear-gradient(var(--color-surface-paper), var(--color-surface-paper)), var(--color-surface-canvas); box-shadow: var(--shadow-overlay, 0 8px 28px color-mix(in srgb, var(--color-ink-primary) 22%, transparent));
+  }
+  :root:root:root .bulk-bar.is-docked > * { grid-column: span 2; }
+  :root:root:root .bulk-bar.is-docked > strong { display: grid; align-content: center; gap: 2px; padding-left: var(--space-1); }
+  :root:root:root .bulk-bar.is-docked > strong > small { display: block; overflow: hidden; color: var(--color-ink-muted); font: 500 var(--text-foot)/1.2 var(--font-body); text-overflow: ellipsis; white-space: nowrap; }
+  :root:root:root .bulk-bar.is-docked > strong ~ .button-secondary:nth-child(-n + 3) { grid-column: span 1; padding-inline: var(--space-1); }
+  :root:root:root .bulk-bar.is-docked > :is(.bulk-bar-tag, .bulk-bar-confirm) { grid-column: 1 / -1; }
+  :root:root:root .bulk-bar.is-docked .bulk-bar-field { min-width: 0; }
+  :root:has(.bulk-bar.is-docked) :is(.bottom-nav.touch-nav, .floating-add) { visibility: hidden; }
+  :root:root:root .bulk-bar.is-docked > strong > small::first-letter { text-transform: uppercase; }
+  .movements-view.is-selecting .transaction-list { padding-bottom: calc(var(--space-10) * 2); }
+}
+.movement-filter-sheet > .movement-filter-scope { grid-column: 1 / -1; }
+.movement-filter-scope.movement-filter-scope { grid-template-columns: minmax(0, 1fr); }
+:root:root:root .movement-filter-scope > .movement-chips.movement-chips { display: grid; grid-template-columns: 1fr 1fr; justify-self: stretch; width: auto; max-width: none; margin: 0; overflow: hidden; mask-image: none; -webkit-mask-image: none; }
+:root:root:root .movement-filter-scope > .movement-chips > .chip { justify-content: center; }
+.movement-filter-sheet.movement-filter-sheet > label:has(.select-button) { grid-column: 1 / -1; }
+
+@media (min-width: 761px) {
+  :root:root:root .movements-view > .movements-panel > .panel-body { padding-top: 0; }
+}
+@media (min-width: 1180px) {
+  .movement-aside-actions.movement-aside-actions { flex-wrap: wrap; }
+  .movement-aside-actions > .button-primary { flex: 1 1 100%; }
+}
+/* Con el detalle al costado los botones de la fila sobran, y tapaban el monto. */
+@media (min-width: 1400px) and (hover: hover) and (pointer: fine) {
+  :root:root:root .movements-view.is-desk .transaction-list.is-table .transaction-row.is-openable:not(.selectable) > .transaction-actions:not(:focus-within) { opacity: 0; pointer-events: none; }
+  :root:root:root .movements-view.is-desk .transaction-list.is-table .transaction-row.is-openable:not(.selectable):not(:has(:focus-visible)) > .signed-amount { opacity: 1; }
+}
+
+/* ---- El registro --------------------------------------------------------- */
+:root:root:root .registro.registro > .dialog-header h2:focus { outline: none; }
+:root:root:root .registro.registro .movement-switch.con-tres { grid-auto-columns: auto; grid-template-columns: 1fr 1fr 1.35fr; }
+.registro .registro-sugeridos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+:root:root:root .registro.registro .registro-monto:has(+ .field > .sr-only) { margin-bottom: calc(var(--space-2) * -1); }
+:root:root:root .registro.registro .registro-fila.es-cuotas { padding-right: 6px; }
+:root:root:root .registro.registro .registro-fila.es-cuotas .select-button { width: auto; min-height: 42px; padding-inline: var(--space-4) var(--space-3); border-radius: var(--radius-round); }
+:root:root:root .registro.registro .dialog-repeat { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--kit-touch-target); }
+@media (max-width: 760px) {
+  :root:root:root .registro.registro .movement-switch.con-tres button { padding-inline: var(--space-1); }
+  :root:root:root .registro.registro .movement-switch.con-tres svg { display: none; }
+  .registro .registro-sugeridos { gap: 6px; }
+  :root:root:root .registro.registro .registro-sugeridos .registro-opcion { padding-inline: var(--space-2); }
+  :root:root:root .registro.registro .dialog-actions:has(> .dialog-repeat) > :is(.dialog-delete, .dialog-repeat) { grid-column: auto; order: 1; width: 100%; font: 600 var(--text-note)/1.2 var(--font-body); }
+  /* Guardar arriba, a todo el ancho; eliminar y repetir, debajo y parejos. */
+  :root:root:root .registro.registro .dialog-actions:not(.registro-descartar):has(> .dialog-repeat) { display: grid; grid-template-columns: 1fr 1fr; }
+  :root:root:root .registro.registro .dialog-actions:has(> .dialog-repeat) > .button-primary { grid-column: 1 / -1; order: -1; }
+}
+
+/* ---- Por anotar ---------------------------------------------------------- */
+/* La flecha no ocupa ancho al partir el renglón: sola caía debajo del nombre. */
+.llego-abrir .llego-copia strong { padding-right: var(--space-5); }
+.llego-abrir .llego-copia strong > svg { margin-right: calc(-1 * var(--space-5)); }

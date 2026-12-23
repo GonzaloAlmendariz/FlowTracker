@@ -12,6 +12,7 @@ import { addDays } from "../data/dates";
 import type { Movement, ProfileDocument } from "../data/model";
 import { repeatedExpenses } from "../data/selectors";
 import type { LedgerOption } from "./display";
+import { normalizeSearch } from "./movementSearch";
 
 export type PaymentChoiceKind = "account" | "medio" | "card";
 
@@ -33,7 +34,7 @@ export interface PaymentChoice {
 
 export interface InstrumentOption { value: string; label: string; emoji?: string; accountId?: string }
 
-const conMoneda = (name: string, currency: string | undefined) =>
+export const conMoneda = (name: string, currency: string | undefined) =>
   currency && currency !== "PEN" ? `${name} · ${currency}` : name;
 
 const mismoNombre = (a: string, b: string) => a.trim().localeCompare(b.trim(), "es", { sensitivity: "base" }) === 0;
@@ -125,6 +126,44 @@ export function gastosQueRepites(doc: ProfileDocument, today: string, limit = 3)
     .map((entry) => ({ label: entry.label, amountMinor: entry.medianMinor, categoryId: entry.categoryId, emoji: vigentes.get(entry.categoryId)!.emoji }));
 }
 export interface GastoRepetido { label: string; amountMinor: number; categoryId: string; emoji?: string }
+
+/** Un nombre que ya se usó y con qué categoría (o fuente) quedó la última vez. */
+export interface NombreUsado { label: string; categoryId: string; type: "income" | "expense" }
+
+/** Los nombres ya escritos, del más reciente al más antiguo y sin repetir. Lo de
+ *  la casa, lo dividido y las devoluciones no entran: su categoría no se copia. */
+export function nombresUsados(movements: readonly Movement[]): NombreUsado[] {
+  const seen = new Set<string>();
+  const out: NombreUsado[] = [];
+  for (const m of [...movements].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0)))) {
+    if (m.deletedAt != null || m.kind === "transfer") continue;
+    if (m.kind === "expense" && (m.advanceFor || m.refundOf || m.splits?.length)) continue;
+    const label = m.note?.trim();
+    const categoryId = m.kind === "income" ? m.sourceId : m.categoryId;
+    if (!label || !categoryId) continue;
+    const key = `${m.kind}:${normalizeSearch(label)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ label, categoryId, type: m.kind });
+  }
+  return out;
+}
+
+/** Los que empiezan por lo escrito y, después, los que lo llevan en otra palabra. */
+export function sugerirNombres(names: readonly NombreUsado[], text: string, type: "income" | "expense", limit = 3): NombreUsado[] {
+  const wanted = normalizeSearch(text);
+  if (wanted.length < 2) return [];
+  const starts: NombreUsado[] = [];
+  const inside: NombreUsado[] = [];
+  for (const name of names) {
+    if (name.type !== type) continue;
+    const label = normalizeSearch(name.label);
+    if (label === wanted) return [];
+    if (label.startsWith(wanted)) starts.push(name);
+    else if (label.includes(` ${wanted}`)) inside.push(name);
+  }
+  return [...starts, ...inside].slice(0, limit);
+}
 
 export function categoriasALaVista<T extends { id: string; groupId?: string }>(categories: readonly T[], frequent: readonly string[], limit = 7): T[] {
   const elegidas = frequent.map((id) => categories.find((category) => category.id === id)).filter((category): category is T => Boolean(category)).slice(0, limit);
