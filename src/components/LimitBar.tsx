@@ -18,16 +18,17 @@ export function LimitBar({ usedMinor, limitMinor, projectedMinor = 0, elapsedSha
       {projectedMinor > usedMinor && <i className="is-projected" style={style(0, at(projectedMinor))} />}
       <i className="is-used" style={style(0, at(Math.min(usedMinor, limitMinor)))} />
       {usedMinor > limitMinor && <i className="is-excess" style={style(limit, at(usedMinor))} />}
-      <b style={{ left: `${at(limitMinor * elapsedShare)}%` }} />
+      {elapsedShare < 1 && <b style={{ left: `${at(limitMinor * elapsedShare)}%` }} />}
     </span>
   );
 }
 
-export const LimitLegend = () => (
+/** Con el ciclo terminado (`open` falso) no hay proyección ni fecha de hoy que explicar. */
+export const LimitLegend = ({ open = true }: { open?: boolean }) => (
   <p className="summary-legend limit-key">
     <span><i className="is-used" aria-hidden="true" />Gastado</span>
-    <span><i className="is-projected" aria-hidden="true" />Proyección al cierre</span>
+    {open && <span><i className="is-projected" aria-hidden="true" />Proyección al cierre</span>}
     <span><i className="is-limit" aria-hidden="true" />Límite</span>
-    <span><i className="is-today" aria-hidden="true" />Fecha de hoy</span>
+    {open && <span><i className="is-today" aria-hidden="true" />Fecha de hoy</span>}
   </p>
 );

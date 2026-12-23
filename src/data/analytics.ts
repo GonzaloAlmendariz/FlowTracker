@@ -546,7 +546,8 @@ const PACE_PURCHASES = 3;
 export const categoryProjections = (doc: ProfileDocument, monthKey: string, currency = "PEN", today = todayISO()): Map<string, Minor> => {
   const base = baseOf(doc, monthKey, currency, today);
   const current = between(base.entries, base.range.startDate, base.until);
-  const pending = pendingFixedExpenses(doc, monthKey, currency);
+  // Terminado el ciclo ya no se espera nada: un fijo sin confirmar no es un gasto previsto.
+  const pending = base.daysElapsed >= base.daysInCycle ? [] : pendingFixedExpenses(doc, monthKey, currency);
   const ids = new Set([...current, ...pending].map((entry) => entry.categoryId));
   return new Map([...ids].map((id) => {
     const own = current.filter((entry) => entry.categoryId === id);

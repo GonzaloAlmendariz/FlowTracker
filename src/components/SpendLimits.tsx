@@ -129,7 +129,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
             </li>
           )}
         </ul>
-        {shown.some((row) => row.limitMinor > 0) && <LimitLegend />}
+        {shown.some((row) => row.limitMinor > 0) && <LimitLegend open={top.elapsedShare < 1} />}
         {top.rows.length > SHOWN_ROWS && <button type="button" className="button-secondary top-spending-all" aria-expanded={all} onClick={() => setAll((value) => !value)}>{all ? "Ver menos" : `Ver las ${top.rows.length} categorías`}</button>}
       </div>
       <DetailSheet full open={open != null} title={!open ? "Gastos" : step === "limit" ? `Límite de ${open.name}` : open.name} onClose={() => setOpenId(null)}
@@ -191,7 +191,7 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
           <span><strong><RollingMoney text={m(usedMinor)} /></strong>{limitMinor > 0 && <> de {m(limitMinor)}</>}</span>
           <span>Desde el {dayMonthLabel(cycle.startDate)}</span>
         </div>
-        {limitMinor > 0 && <><LimitBar usedMinor={usedMinor} limitMinor={limitMinor} projectedMinor={projectedMinor} elapsedShare={elapsedShare} /><LimitLegend /></>}
+        {limitMinor > 0 && <><LimitBar usedMinor={usedMinor} limitMinor={limitMinor} projectedMinor={projectedMinor} elapsedShare={elapsedShare} /><LimitLegend open={elapsedShare < 1} /></>}
         <div className="limit-row">
           <span className={note.over ? "is-over" : undefined}>{limitMinor > 0 && !note.over ? `Saldo: ${m(limitMinor - usedMinor)}` : note.text}</span>
           {onLimit && <button type="button" className="button-secondary" onClick={onLimit}>{limitMinor > 0 || category.budgetNext ? "Editar límite" : "Poner límite"}</button>}

@@ -46,6 +46,11 @@ describe("la proyección de una categoría", () => {
     // 20 000 en 10 días: 2 000 por día, y faltan 20.
     expect(projections.get("food")).toBe(60_000);
   });
+  it("con el ciclo terminado es lo registrado, aunque quede un fijo sin confirmar", () => {
+    const projections = categoryProjections(doc, "2026-06", "PEN", "2026-06-30");
+    expect(projections.get("food")).toBe(20_000);
+    expect(projections.has("home")).toBe(false);
+  });
   it("Mayores gastos trae la proyección y la parte del ciclo que ya pasó", () => {
     const top = topSpending(doc, "PEN", TODAY);
     expect(top.elapsedShare).toBeCloseTo(1 / 3);
