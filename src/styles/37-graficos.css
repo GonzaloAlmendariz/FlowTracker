@@ -104,7 +104,8 @@
 .evolution-picks button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--kit-touch-target); padding-inline: var(--space-3); border: 0; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--color-ink-primary); font: var(--weight-medium, 500) var(--text-note)/1.2 var(--font-body); white-space: nowrap; cursor: pointer; }
 .evolution-picks button[aria-pressed="true"] { background: var(--color-ink-primary); color: var(--paper-solid, var(--color-surface-paper)); }
 .evolution-picks button:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
-.evolution-picks i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.evolution-picks .evolution-glyph { display: grid; flex: none; color: var(--tono); }
+.evolution-picks [aria-pressed="true"] > .evolution-glyph { --tono: currentColor; color: inherit; }
 .evolution-projected { fill: none; stroke: var(--color-ink-muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .summary-legend i.is-dashed { box-sizing: border-box; border: 1.5px dashed var(--tono); background: none; }
 /* En el teléfono, un renglón que se desliza: seis de fichas empujaban el dibujo. */
@@ -137,3 +138,66 @@
 .ov-cal-ledger-icon.is-emoji { background: color-mix(in srgb, var(--tono) 14%, transparent); color: var(--tono); font-size: var(--text-note); }
 .quota-glyph { color: var(--tono); }
 .reading-panel .ov-calendar .ov-cal-inspector { min-height: 0; }
+
+/* ---- De los ingresos al ahorro -------------------------------------------- */
+.savings-route { display: grid; flex: 1; grid-auto-rows: 1fr; margin: 0; padding: 0; list-style: none; }
+.savings-route > li > :is(div, button) { display: grid; grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr) 3.5rem; align-items: center; gap: var(--space-2); width: 100%; height: 100%; min-height: var(--space-9); padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--color-ink-primary); font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); text-align: start; }
+.savings-route button { cursor: pointer; }
+.savings-route button:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
+.savings-route-name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; color: var(--tono); }
+.savings-route-name > span:last-child { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; color: var(--color-ink-primary); }
+.savings-route-name > .glifo { flex: none; }
+.savings-route-track { position: relative; align-self: stretch; }
+.savings-route-track > i { position: absolute; inset-block: var(--space-1); min-width: 3px; border-radius: 5px; background: var(--tono); }
+.savings-route-track > i.is-expected { box-sizing: border-box; border: 1.5px dashed var(--tono); background: none; }
+/* El hilo que baja de un tramo al siguiente. */
+.savings-route-track > u { position: absolute; inset-block: calc(100% - var(--space-1)) calc(-1 * var(--space-1)); width: 1px; background: var(--color-chart-reference); }
+.savings-route b { font: var(--weight-strong, 600) var(--text-note)/1.3 var(--font-data); font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.savings-route > :is([data-kind="income"], [data-kind="saved"]) .savings-route-name { font-weight: var(--weight-strong, 600); }
+@media (max-width: 760px) {
+  .savings-route > li > :is(div, button) { grid-template-columns: minmax(0, 8.25rem) minmax(0, 1fr) 3.25rem; min-height: var(--kit-touch-target); }
+  .savings-route-track > i { inset-block: var(--space-2); }
+  .savings-route-track > u { inset-block: calc(100% - var(--space-2)) calc(-1 * var(--space-2)); }
+}
+
+/* ---- Pago del préstamo ----------------------------------------------------- */
+.loan-plan > .panel-body { display: grid; gap: var(--space-5); min-width: 0; }
+.loan-plan :is(.loan-plan-controls, .loan-plan-chart) { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
+@media (min-width: 900px) {
+  #credit-panel.is-lista-detalle > .loan-plan { grid-column: 1 / -1; }
+  .loan-plan > .panel-body { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-7); }
+  .loan-plan .loan-plan-controls { align-content: center; gap: var(--space-4); }
+}
+.loan-plan-extra { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
+.loan-plan-extra output { color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-data); font-variant-numeric: tabular-nums; }
+.loan-plan .loan-plan-slider { appearance: none; width: 100%; height: var(--kit-touch-target); margin: calc(-1 * var(--space-2)) 0; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer; touch-action: pan-y; }
+.loan-plan-slider::-webkit-slider-runnable-track { height: var(--space-2); border-radius: var(--radius-round); background: linear-gradient(to right, var(--data-serie) var(--parte), color-mix(in srgb, var(--color-ink-primary) 13%, transparent) var(--parte)); }
+.loan-plan-slider::-moz-range-track { height: var(--space-2); border-radius: var(--radius-round); background: linear-gradient(to right, var(--data-serie) var(--parte), color-mix(in srgb, var(--color-ink-primary) 13%, transparent) var(--parte)); }
+.loan-plan-slider::-webkit-slider-thumb { appearance: none; width: var(--space-6); height: var(--space-6); margin-top: calc(-1 * var(--space-2)); border: 3px solid var(--paper-solid, var(--color-surface-paper)); border-radius: var(--radius-round); background: var(--data-serie); box-shadow: var(--altura-apoyado); }
+.loan-plan-slider::-moz-range-thumb { box-sizing: border-box; width: var(--space-6); height: var(--space-6); border: 3px solid var(--paper-solid, var(--color-surface-paper)); border-radius: var(--radius-round); background: var(--data-serie); box-shadow: var(--altura-apoyado); }
+.loan-plan-slider:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; border-radius: var(--radius-control); }
+.loan-plan-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.75rem, 1fr)); align-items: end; gap: var(--space-3); margin: 0; }
+.loan-plan-figures > div { display: grid; gap: 2px; min-width: 0; }
+.loan-plan-figures dt { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); }
+.loan-plan-figures dd { margin: 0; color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-data); font-variant-numeric: tabular-nums; }
+.loan-plan-area { fill: var(--data-serie); opacity: .14; }
+.loan-plan-line { fill: none; stroke: var(--data-serie); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.loan-plan-end { fill: var(--data-serie); }
+.loan-plan .detail-note { margin: 0; }
+
+/* ---- Aportes y gastos de la casa ------------------------------------------- */
+.house-flow { --gasto: var(--color-data-housing); --aporte: var(--color-data-income); }
+.house-flow-line { fill: none; stroke: var(--gasto); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.house-flow-line.is-put { stroke: var(--aporte); }
+.house-flow-line.is-ahead { stroke-dasharray: 2 5; }
+.house-flow-gap:not([data-short]) { fill: var(--aporte); }
+.house-flow-gap { opacity: .24; }
+.house-flow-gap[data-short] { opacity: .8; }
+.house-flow-gap.is-ahead { opacity: .12; }
+.house-flow-gap.is-ahead[data-short] { opacity: .45; }
+.house-flow-stripe { fill: var(--color-data-outflow); }
+.house-flow .house-legend i.is-stroke { width: 14px; height: 3px; border-radius: 2px; background: var(--gasto); }
+.house-flow .house-legend i.is-stroke[data-line="put"] { background: var(--aporte); }
+.house-flow .house-legend i.is-stroke.is-ahead { background: repeating-linear-gradient(90deg, var(--color-ink-muted) 0 3px, transparent 3px 6px); }
+.house-flow .house-legend i.is-gap { background: color-mix(in srgb, var(--aporte) 26%, transparent); }
+.house-flow .house-legend i.is-short { background: repeating-linear-gradient(45deg, var(--color-data-outflow) 0 2px, transparent 2px 4px); }

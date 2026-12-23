@@ -7,6 +7,7 @@
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { analysisSummary, type AnalysisSummary, type ChangeRow, type TrendReading, type UnusualSpend } from "../data/analytics";
 import { addDays, daysBetween } from "../data/dates";
+import { savingsRoute } from "../data/savingsRoute";
 import { dateLong, dayMonthLabel, monthLabelShort } from "../data/format";
 import { formatMoney } from "../data/money";
 import { displayTransactions, type DisplayTx } from "../state/display";
@@ -16,6 +17,8 @@ import { countNote, signed } from "./CategoryInsight";
 import { Cifra } from "./Cifra";
 import { Glifo } from "./Glifo";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { SavingsRoute } from "./SavingsRoute";
+import { ticksFor, tickLabel } from "./chartTicks";
 import { useScrub } from "./useScrub";
 import { CategorySheet, monthName, periodoDe, useWidth, type ReadingContext } from "./Readings";
 import { Vacio } from "./Vacio";
@@ -58,18 +61,6 @@ function Card({ title, period, figure, figureNote, conclusion, wide = false, chi
 const Legend = ({ items }: { items: { label: string; color: string; shape?: "line" | "soft" | "dashed" }[] }) => (
   <p className="summary-legend">{items.map((item) => <span key={item.label}><i className={item.shape ? `is-${item.shape}` : undefined} style={{ "--tono": item.color } as CSSProperties} aria-hidden="true" />{item.label}</span>)}</p>
 );
-
-/** Marcas redondas para un eje que llega hasta `top`. */
-const ticksFor = (top: number): number[] => {
-  const rough = Math.max(1, top) / 4;
-  const power = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 2.5, 5, 10].map((unit) => unit * power).find((candidate) => candidate >= rough) ?? power * 10;
-  return Array.from({ length: Math.ceil(top / step) + 1 }, (_, index) => index * step);
-};
-const tickLabel = (minor: number) => {
-  const units = minor / 100;
-  return units >= 1000 ? `${(units / 1000).toLocaleString("es-PE", { maximumFractionDigits: 1 })}k` : units.toLocaleString("es-PE", { maximumFractionDigits: 0 });
-};
 
 // ---- proyección --------------------------------------------------------------------
 
@@ -192,47 +183,30 @@ function ProjectionCard({ ctx, data, m }: View) {
 
 // ---- ahorro ------------------------------------------------------------------------
 
-function BalanceCard({ data, m }: View) {
+function BalanceCard({ data, m, name, color, emoji, openCategory }: View) {
   const now = data.balances.at(-1);
   if (!now) return null;
   const before = data.balances.slice(0, -1).filter((row) => row.percent != null);
   const usual = before.length ? Math.round(before.reduce((sum, row) => sum + row.percent!, 0) / before.length) : null;
   if (now.percent == null) return <SpendMixCard now={now} data={data} m={m} />;
-  const several = data.balances.filter((row) => row.percent != null).length > 1;
   const fixed = data.fixedMinor + (data.projection?.fixedPendingMinor ?? 0);
-  const saved = { label: now.savedMinor < 0 ? "Déficit" : "Ahorro", minor: Math.abs(now.savedMinor), from: Math.max(0, Math.min(now.incomeMinor, now.expenseMinor)), color: now.savedMinor < 0 ? "var(--color-data-outflow)" : "var(--color-data-transport)" };
-  const received = { label: now.usualIncome ? "Ingreso promedio" : now.projected ? "Ingresos previstos" : "Ingresos", minor: now.incomeMinor, from: 0, color: "var(--color-data-income)" };
-  /* Con un solo ciclo no hay columnas que comparar: cada barra empieza donde
-     termina la anterior, y se ve cómo el ingreso se reparte hasta el ahorro. */
-  const rows = several
-    ? [received, { label: now.projected ? "Gasto proyectado" : "Gasto", minor: now.expenseMinor, from: 0, color: NOW_COLOR }, { ...saved, from: 0 }]
-    : [received, { label: "Gastos fijos", minor: fixed, from: 0, color: "var(--color-data-leisure)" }, { label: now.projected ? "Gastos variables proyectados" : "Gastos variables", minor: Math.max(0, now.expenseMinor - fixed), from: fixed, color: NOW_COLOR }, saved];
-  const most = Math.max(1, ...rows.map((row) => row.from + row.minor));
-  const shown = data.balances.filter((row) => row.percent != null).slice(-12);
-  const top = Math.max(10, ...shown.map((row) => Math.max(0, row.percent!)));
+  const deficit = now.savedMinor < 0;
+  const steps = savingsRoute(now.incomeMinor, now.expenseMinor, data.byCategory);
+  const received = now.usualIncome ? "Ingreso promedio" : "Ingresos";
   const lowest = !now.usualIncome && before.length >= 3 && before.every((row) => row.percent! > now.percent!);
   const highest = !now.usualIncome && before.length >= 3 && before.every((row) => row.percent! < now.percent!);
   const conclusion = now.usualIncome ? "Calculado con tu ingreso promedio, porque aún no registras ingresos en este ciclo."
     : usual == null ? now.savedMinor < 0 ? "El gasto supera los ingresos del ciclo." : `Los gastos fijos equivalen al ${percentOf(fixed, now.incomeMinor)}% del ingreso, y los variables al ${percentOf(now.expenseMinor - fixed, now.incomeMinor)}%.`
       : `${lowest ? `El nivel más bajo de ${before.length + 1} ciclos. ` : highest ? `El nivel más alto de ${before.length + 1} ciclos. ` : ""}${before.length === 1 ? `En ${monthName(before[0].key)}` : "Promedio anterior"}: ${usual}%.`;
   return (
-    <Card title="Ahorro del ciclo" period={shown.length > 1 ? `Porcentaje del ingreso. ${periodoDe(shown[0].key, now.key)}` : periodoDe(now.key, now.key)}
+    <Card title="De los ingresos al ahorro" period={periodoDe(now.key, now.key)}
       figure={m(now.savedMinor)} figureNote={now.percent == null ? undefined : `${now.projected ? "proyectado, " : ""}${now.percent}% del ingreso`} conclusion={conclusion}>
-      {shown.length > 1 && <>
-        <ol className={`summary-columns ${shown.length > 7 ? "is-dense" : ""}`.trim()}>
-          {shown.map((row) => (
-            <li key={row.key} aria-label={`${monthName(row.key)}: ${row.percent}%`}>
-              <b aria-hidden="true" className={row.percent! < 0 ? "is-over" : undefined}>{row.percent! < 0 ? `−${-row.percent!}` : row.percent}%</b>
-              <i aria-hidden="true" className={row.projected ? "is-open" : undefined} style={{ "--alto": Math.max(0.02, row.percent! / top) } as CSSProperties} />
-              <small aria-hidden="true">{monthLabelShort(row.key)}</small>
-            </li>
-          ))}
-        </ol>
-        {now.projected && <Legend items={[{ label: "Ciclo cerrado", color: "var(--color-data-income)" }, { label: "Proyección", color: "var(--color-data-income)", shape: "soft" }]} />}
-      </>}
-      <ul className={`summary-bars ${shown.length > 1 ? "" : "is-tall"}`.trim()}>
-        {rows.map((row) => <li key={row.label}><span>{row.label}</span><b>{m(row.minor)}</b><i aria-hidden="true"><i style={{ marginLeft: `${(row.from / most) * 100}%`, width: `${(row.minor / most) * 100}%`, background: row.color }} /></i></li>)}
-      </ul>
+      <SavingsRoute steps={steps} money={m} amount={whole}
+        label={`De los ingresos al ahorro: ${received.toLowerCase()} ${m(now.incomeMinor)}, ${deficit ? "déficit" : "ahorro"} ${m(Math.abs(now.savedMinor))}`}
+        name={(step) => step.kind === "income" ? received : step.kind === "saved" ? deficit ? "Déficit" : "Ahorro" : step.kind === "expected" ? "Gasto previsto" : step.kind === "rest" ? "Otras" : name(step.id)}
+        emoji={(step) => ({ income: "💼", saved: "💰", expected: "📅", rest: "🗂", category: emoji(step.id) })[step.kind]}
+        color={(step) => ({ income: "var(--color-data-income)", saved: deficit ? "var(--color-data-outflow)" : NOW_COLOR, expected: "var(--color-ink-muted)", rest: color(REST), category: color(step.id) })[step.kind]}
+        onOpen={(step) => step.kind === "category" ? openCategory?.(step.id) : undefined} />
     </Card>
   );
 }
@@ -445,7 +419,7 @@ function EvolutionCard({ data, m, name, color: colorOf, emoji }: View) {
         <div ref={chips} className="evolution-picks" role="group" aria-label="Gasto que se muestra">
           {options.map((option) => (
             <button key={option} type="button" data-option={option} aria-pressed={option === id} onClick={() => pick(option)}>
-              {option !== TOTAL && <><i style={{ background: color(option) }} aria-hidden="true" /><span aria-hidden="true"><Glifo emoji={option === FIXED ? "🧾" : emoji(option)} /></span></>}
+              {option !== TOTAL && <span className="evolution-glyph" style={{ "--tono": color(option) } as CSSProperties} aria-hidden="true"><Glifo emoji={option === FIXED ? "🧾" : emoji(option)} /></span>}
               {option === TOTAL ? "Total" : name(option)}
             </button>
           ))}
@@ -551,7 +525,7 @@ export function AnalysisSummaryView({ ctx, onEdit, onNotify }: { ctx: ReadingCon
   const names = useMemo(() => new Map(ctx.categories.map((category) => [category.id, category.name])), [ctx.categories]);
   const emojis = useMemo(() => new Map(ctx.categories.flatMap((category) => category.emoji ? [[category.id, category.emoji] as const] : [])), [ctx.categories]);
   const colors = useMemo(() => {
-    const ids = [...new Set([...data.series.map((row) => row.id), ...(data.change?.rows ?? []).map((row) => row.id), ...data.unusual.map((row) => row.categoryId), ...data.largest.map((row) => row.categoryId)])].filter((id) => id !== FIXED && id !== REST);
+    const ids = [...new Set([...data.series.map((row) => row.id), ...(data.change?.rows ?? []).map((row) => row.id), ...data.unusual.map((row) => row.categoryId), ...data.largest.map((row) => row.categoryId), ...data.byCategory.map((row) => row.id)])].filter((id) => id !== FIXED && id !== REST);
     const stored = new Map(ctx.doc.categories.map((category) => [category.id, category]));
     return categoryShades(ids.map((id) => ({ emoji: stored.get(id)?.emoji, colorRole: stored.get(id)?.colorRole, id })));
   }, [data, ctx.doc]);

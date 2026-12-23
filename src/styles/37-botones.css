@@ -59,7 +59,7 @@
   background: var(--control-tono-presionado);
 }
 :root:root:root :is(.button-primary, .pill-button.primary, .button-danger, .sidebar-add):active:not(:disabled) { opacity: .86; }
-:root:root:root :is(.home-digest-row, .rule-row-open, .plan-group-row, .cards-row, .account-row, .ajustes-fila, .confirmar-fila, .plan-month-row, .quota-rows button):active { background-color: var(--fila-tono-presionado); }
+:root:root:root :is(.home-digest-row, .rule-row-open, .plan-group-row, .cards-row, .account-row, .ajustes-fila, .confirmar-fila, .plan-month-row, .quota-rows button, .savings-route button):active { background-color: var(--fila-tono-presionado); }
 @media (hover: hover) and (pointer: fine) {
   :root:root:root :is(.rule-row-open, .ajustes-fila, .confirmar-fila):hover:not(:active, [aria-current]) { background-color: color-mix(in srgb, var(--color-ink-primary) 3%, transparent); }
   :root:root:root :is(.scope-chip, .cycle-day-step):not(.is-on, .is-active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):hover:not(:active, :disabled) { background: var(--glass-control-hover, var(--color-surface-deep)); }

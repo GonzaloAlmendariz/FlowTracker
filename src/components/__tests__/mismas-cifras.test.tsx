@@ -160,8 +160,8 @@ describe("las frases de Análisis", () => {
     expect(await readings("2026-11", "todos")).toContain("gastaste S/ 1,684.50 más de lo que ingresó");
   });
   it("un ciclo cerrado se cuenta en pasado y uno futuro no se inventa", async () => {
-    expect(await readings("2026-11", "todos")).toContain("cerró con");
-    expect(await readings("2026-11", "todos")).not.toContain("hoy el saldo");
+    expect(await readings("2026-11", "todos")).toContain("El margen del ciclo fue de");
+    expect(await readings("2026-11", "todos")).not.toContain("El margen del ciclo es de");
     expect(await readings("2027-01", "todos")).toContain("Este ciclo aún no empieza.");
   });
   it("lo gastado en una categoría retirada o en la casa lleva su nombre", async () => {

@@ -25,6 +25,8 @@ paths:
 - El tope de una persona es un techo, no una cuota.
 - Lo que a alguien le toca depositar se llama «Depósito previsto» y lleva su fecha. Nunca «Falta».
 - Lo nuevo del Ciclo entra en una de sus cuatro tarjetas o en una hoja, no como una tarjeta más.
+- En «Aportes y gastos» (`src/data/houseFlow.ts`), el espacio entre las dos líneas es siempre el
+  saldo de la cuenta común de ese día.
 - Con tres o más personas no se ha probado nada.
 
 ## Dos aparatos a la vez

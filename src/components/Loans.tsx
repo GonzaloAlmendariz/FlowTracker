@@ -27,6 +27,7 @@ import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { monthLabelShort, withDate } from "../data/format";
 import { Glifo } from "./Glifo";
 import { EstadoTag } from "./EstadoTag";
+import { LoanPlanChart } from "./LoanPlanChart";
 
 /* La opción de «no entró a ninguna cuenta»: un préstamo antiguo cuyo dinero ya
    está en tus saldos, o uno que pagó algo directamente (un auto, una casa). */
@@ -183,6 +184,11 @@ export function LoansView({ doc, onNotify }: { doc: ProfileDocument; onNotify?: 
             )}
           </div>
         </DomainPanel>
+      )}
+
+      {shown && !shown.loan.agreement && shown.reading.nextDueDate && (
+        <LoanPlanChart key={`plan-${shown.loan.id}`} name={shown.loan.name} currency={shown.loan.currency} balanceMinor={shown.reading.balanceMinor} installmentMinor={shown.reading.installmentMinor}
+          annualRatePercent={shown.reading.annualRatePercent} nextDueDate={shown.reading.nextDueDate} />
       )}
 
       <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm doc={doc} onDone={() => setAdding(false)} /></DetailSheet>

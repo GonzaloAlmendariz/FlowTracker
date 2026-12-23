@@ -87,8 +87,6 @@
 :root:root .cycle-timeline-done { background: color-mix(in srgb, var(--color-ink-primary) 62%, var(--color-surface-paper)); }
 :root:root .house-spend-chart { display: flex; flex-direction: column; gap: var(--space-3); }
 .house-spend-chart .house-legend { margin-top: auto; }
-.house-spend-chart .house-spend-target-label { font-size: var(--text-micro); }
-.personal-chart-box .house-spend-due { fill: var(--color-ink-muted); paint-order: stroke; stroke: var(--paper-solid, var(--color-surface-paper)); stroke-width: 4px; stroke-linejoin: round; }
 .house-spend-chart .house-spend-line { stroke-width: 2.25; }
 
 /* --------------------------- ¿Es el mismo gasto? ---------------------------- */

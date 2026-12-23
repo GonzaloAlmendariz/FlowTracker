@@ -32,7 +32,7 @@ de un banco: nombres cortos y exactos.
 | Listo: gasto guardado | Gasto guardado |
 
 - Una cifra lleva el nombre de `FIGURES` (`src/data/figures.ts`). Dos cifras distintas no
-  comparten nombre: «Ahorro del ciclo» (Análisis) no es «Capacidad de ahorro» (Inicio).
+  comparten nombre: «De los ingresos al ahorro» (Análisis) no es «Capacidad de ahorro» (Inicio).
 - Un nombre nuevo se propone con dos o tres opciones antes de construir.
 - Una ayuda va solo si el control tiene una consecuencia que no se ve.
 - `src/__tests__/palabras-simples.test.ts` cuida las palabras de esta lista que se pueden

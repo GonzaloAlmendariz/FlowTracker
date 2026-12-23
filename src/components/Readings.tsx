@@ -44,7 +44,6 @@ import { Medidor } from "./Medidor";
 
 const chart = <K extends string>(name: K) => lazy(() => import("../visual-kit/charts").then((m) => ({ default: (m as unknown as Record<K, React.ComponentType<any>>)[name] })));
 const AreaChart = chart("AreaChart");
-const BalanceTrajectoryChart = chart("BalanceTrajectoryChart");
 const BarChart = chart("BarChart");
 const TopPurchasesChart = chart("TopPurchasesChart");
 const BarDuo = chart("BarDuo");
@@ -325,39 +324,28 @@ function CashRouteReading({ ctx }: { ctx: ReadingContext }) {
   const window = displayTrendWindow(ctx.doc, ctx.monthKey, horizon, undefined, ctx.cur);
   const points = window.points;
   const cash = cashTrajectory(ctx.doc, ctx.monthKey, ctx.cur);
-  const openMinor = cash.openingBalanceMinor;
-  const closeMinor = cash.points.at(-1)?.liquidBalanceMinor ?? openMinor;
-  const spentMinor = cash.points.at(-1)?.cumulativeExpenseMinor ?? 0;
   const income = points.reduce((s, p) => s + p.income, 0);
   const expense = points.reduce((s, p) => s + p.expense, 0);
   const margin = income - expense;
   const periodo = horizon === "month" ? delCiclo(ctx) : periodoDe(monthKeyOf(addMonths(`${ctx.monthKey}-01`, horizon === "semester" ? -5 : -11)), ctx.monthKey);
   const span = horizon === "semester" ? "el semestre" : "el año";
-  const conclusion = horizon === "month"
-    ? momento(ctx) === "futuro" ? "Este ciclo aún no empieza."
-      : !openMinor && !closeMinor && !income && !expense ? "Aún no hay saldo ni movimientos en este ciclo."
-      : momento(ctx) === "pasado" ? `El ciclo empezó con ${m(openMinor)} en cuentas, cerró con ${m(closeMinor)} y el gasto fue ${m(spentMinor)}.`
-      : `El ciclo empezó con ${m(openMinor)} en cuentas; hoy el saldo es ${m(closeMinor)} y el gasto acumulado, ${m(spentMinor)}.`
-    : `En ${span} ingresaron ${m(Math.round(income * 100))} y se gastaron ${m(Math.round(expense * 100))}: un margen de ${margin < 0 ? "−" : ""}${m(Math.round(Math.abs(margin) * 100))}.`;
+  const conclusion = `En ${span} ingresaron ${m(Math.round(income * 100))} y se gastaron ${m(Math.round(expense * 100))}: un margen de ${margin < 0 ? "−" : ""}${m(Math.round(Math.abs(margin) * 100))}.`;
   const cumulative = points.reduce<number[]>((series, p) => { series.push((series.at(-1) ?? 0) + p.income - p.expense); return series; }, []);
   const grain = window.grain === "day" ? "día" : "ciclo";
+  const controls = {
+    action: <TrendRangeControl value={horizon} onChange={setHorizon} />,
+    note: <button type="button" className="button-secondary chart-note-action" onClick={() => setTable(true)}>Ver {grain} a {grain}</button>
+  };
+  /* El ciclo en curso se lee en el margen: junto al saldo, el gasto era una línea
+     plana (Gonzalo, 2026-12-23). */
   return (
     <>
-      <ChartPanel className="reading-wide" title={horizon === "month" ? "Saldo y gasto del ciclo mensual" : "Ingresos y gastos"} periodo={periodo} conclusion={conclusion}
-        action={<TrendRangeControl value={horizon} onChange={setHorizon} />}
-        note={<>{/* El botón en su propio renglón: con sus 44 px de toque metido en
-          la frase, estiraba la línea y abría un hueco en medio de la nota. */}
-          <button type="button" className="button-secondary chart-note-action" onClick={() => setTable(true)}>Ver {grain} a {grain}</button>{horizon === "month" ? "El saldo es el de tus cuentas; el gasto cuenta las compras con tarjeta desde el día de compra." : ""}</>}>
-        {horizon === "month"
-          ? <BalanceTrajectoryChart unit={ctx.unit}
-              balance={[openMinor / 100, ...cash.points.map((p) => p.liquidBalanceMinor / 100)]}
-              expense={[0, ...cash.points.map((p) => p.cumulativeExpenseMinor / 100)]}
-              labels={["Inicio", ...cash.points.map((p) => String(Number(p.date.slice(8, 10))))]}
-              description={conclusion} />
-          : <LineDuo unit={ctx.unit} a={points.map((p) => p.income)} b={points.map((p) => p.expense)} labels={points.map((p) => p.month)} aLabel="Ingresos" bLabel="Gastos" />}
-      </ChartPanel>
-      <ChartPanel title={horizon === "month" ? "Margen acumulado del ciclo mensual" : "Margen acumulado"} periodo={periodo}
-        conclusion={income || expense ? `El margen ${horizon === "month" ? "del ciclo" : `de ${span}`} es de ${margin >= 0 ? "" : "−"}${m(Math.round(Math.abs(margin) * 100))}.` : "Sin movimientos en el periodo."}>
+      {horizon !== "month" && <ChartPanel className="reading-wide" title="Ingresos y gastos" periodo={periodo} conclusion={conclusion} {...controls}>
+        <LineDuo unit={ctx.unit} a={points.map((p) => p.income)} b={points.map((p) => p.expense)} labels={points.map((p) => p.month)} aLabel="Ingresos" bLabel="Gastos" />
+      </ChartPanel>}
+      <ChartPanel {...(horizon === "month" ? { className: "reading-wide", ...controls } : {})} title={horizon === "month" ? "Margen acumulado del ciclo mensual" : "Margen acumulado"} periodo={periodo}
+        conclusion={horizon === "month" && momento(ctx) === "futuro" ? "Este ciclo aún no empieza."
+          : income || expense ? `El margen ${horizon === "month" ? "del ciclo" : `de ${span}`} ${horizon === "month" && momento(ctx) === "pasado" ? "fue" : "es"} de ${margin >= 0 ? "" : "−"}${m(Math.round(Math.abs(margin) * 100))}.` : "Sin movimientos en el periodo."}>
         <AreaChart unit={ctx.unit} values={cumulative} labels={points.map((p) => p.month)} label={horizon === "month" ? "Saldo acumulado por día" : "Margen acumulado"}
           color={margin < 0 ? "var(--color-data-outflow)" : "var(--color-data-inicio)"} curve={horizon === "month" ? "step" : "smooth"} />
       </ChartPanel>

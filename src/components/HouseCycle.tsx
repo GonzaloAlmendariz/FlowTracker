@@ -34,6 +34,8 @@ import { Select } from "./Select";
 import { DateField } from "./DateField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { cycleChartScale } from "./CycleChart";
+import { HouseFlowChart } from "./HouseFlowChart";
+import { houseFlow } from "../data/houseFlow";
 import { houseAvailable, houseCategories, type HouseAvailable } from "../data/houseInsight";
 import { categoryColor } from "../visual-kit/categoryVisual";
 import { IconOpen } from "../visual-kit/icons";
@@ -273,7 +275,11 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
         <HouseBalanceChart doc={doc} accountId={commonId} upcoming={upcoming} members={members} selector={selector} hasBudget={partidas.some((partida) => partida.kind === "bolsa")} currency={view.currency}
           colorOf={upcomingColor} onOpenPartida={setOpen} onOpenPerson={setPerson} />
       ) : partidas.length > 0 ? (
-        <HouseSpendChart doc={doc} view={view} partidas={partidas} colorOf={partidaColor} selector={selector}>{calendario}</HouseSpendChart>
+        <HouseFlowChart flow={houseFlow(doc, view, commonId, upcoming?.rows)} targetMinor={partidas.reduce((sum, partida) => sum + partida.plannedMinor, 0)} money={m} selector={selector}
+          eventLabel={(event) => {
+            const name = memberOf(members, event.profileId)?.name;
+            return event.kind === "gasto" || !name ? event.label : event.kind === "deposito" ? `Depósito de ${name}` : `Devolución a ${name}`;
+          }}>{calendario}</HouseFlowChart>
       ) : (!vacia || selector) && (
         <section className="house-card house-spend-chart" aria-label="Calendario">
           <header className="house-section-head"><h2>Calendario</h2></header>
@@ -1526,144 +1532,6 @@ function MonthCard({ doc, view, partidas, cycleName, lists }: { doc: ProfileDocu
           )}
         </>
       )}
-    </section>
-  );
-}
-
-/* El gasto de la casa, día a día (Gonzalo, 2026-09-26: la pestaña Ciclo «es
- * extremadamente aburrida, sin color ni gráficos»). Lo gastado se acumula
- * como escalera llena hasta hoy; desde hoy, rayada, suben los pagos con fecha
- * que faltan, cada uno con el color de su categoría. La línea punteada de
- * arriba es lo que la casa necesita en el ciclo: la escalera debería quedar
- * por debajo. */
-function HouseSpendChart({ doc, view, partidas, colorOf, selector, children }: { selector?: ReactNode; children?: ReactNode; doc: ProfileDocument; view: HouseCycle; partidas: Partida[]; colorOf: (partida: Partida) => string | undefined }) {
-  const uid = useId().replace(/:/g, "");
-  /* A 1:1 con la pantalla: estirado desde 320, en la PC los rótulos salían a
-     17 px y el gráfico medía media ventana. */
-  const [width, setWidth] = useState(320);
-  const measure = useCallback((node: HTMLDivElement | null) => {
-    if (!node) return;
-    const read = () => setWidth(Math.max(280, Math.round(node.clientWidth)));
-    read();
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(read).observe(node);
-  }, []);
-  const m = (minor: number) => money(minor, view.currency);
-  const start = view.range.startDate;
-  const end = view.range.endDate;
-  const days = Math.max(1, view.days - 1);
-  const dayIndex = (date: string) => Math.round((Date.parse(`${date}T12:00:00`) - Date.parse(`${start}T12:00:00`)) / 86400000);
-  /* La cuota del ciclo cuenta desde que abre: la compra es de otra fecha. Sin
-     ella el gráfico decía S/ 2,070.63 y la cabecera S/ 2,526.63. */
-  const spentByDay = new Map<number, number>([[0, partidas.filter((partida) => partida.kind === "cuota").reduce((sum, partida) => sum + partida.spentMinor, 0)]]);
-  for (const movement of doc.movements) {
-    if (movement.deletedAt != null || movement.kind !== "expense" || movement.date < start || movement.date > end || movement.date > view.today) continue;
-    if (movement.householdSpread && movement.householdSpread.count > 1) continue; // en cuotas: cuenta en sus ciclos
-    const index = dayIndex(movement.date);
-    spentByDay.set(index, (spentByDay.get(index) ?? 0) + (movement.refundOf ? -movement.amountMinor : movement.amountMinor));
-  }
-  const todayIndex = Math.min(days, Math.max(0, dayIndex(view.today)));
-  const upcoming = partidas.filter((partida) => partida.kind !== "bolsa" && !partida.paid && partida.dueOn && partida.dueOn >= view.today && partida.dueOn <= end)
-    .map((partida) => ({ index: dayIndex(partida.dueOn!), amount: partida.remainingMinor > 0 ? partida.remainingMinor : partida.plannedMinor, label: partida.label, glyph: partida.glyph, color: colorOf(partida) ?? "var(--color-data-housing)" }))
-    .sort((a, b) => a.index - b.index);
-  const target = partidas.reduce((sum, partida) => sum + partida.plannedMinor, 0);
-  // Escalera: acumulado real hasta hoy, luego los pagos que faltan.
-  const past: { i: number; v: number }[] = [{ i: 0, v: 0 }];
-  let acc = 0;
-  for (let i = 0; i <= todayIndex; i += 1) { acc += spentByDay.get(i) ?? 0; past.push({ i, v: acc }); }
-  /* Lo que queda de las bolsas (comida, la gata) se va gastando de a pocos:
-     sube en rampa hasta el fin del ciclo, y los pagos con fecha, en escalón. */
-  const bolsaLeft = partidas.filter((partida) => partida.kind === "bolsa").reduce((sum, partida) => sum + Math.max(0, partida.remainingMinor), 0);
-  const ramp = (i: number) => (days > todayIndex ? bolsaLeft * ((i - todayIndex) / (days - todayIndex)) : 0);
-  const ahead: { i: number; v: number }[] = [{ i: todayIndex, v: acc }];
-  const dueBefore: number[] = [];
-  let fixedSoFar = 0;
-  for (const due of upcoming) {
-    ahead.push({ i: due.index, v: acc + fixedSoFar + ramp(due.index) });
-    dueBefore.push(acc + fixedSoFar + ramp(due.index));
-    fixedSoFar += due.amount;
-    ahead.push({ i: due.index, v: acc + fixedSoFar + ramp(due.index) });
-  }
-  const proj = acc + fixedSoFar + bolsaLeft;
-  ahead.push({ i: days, v: proj });
-
-  const W = width - 6, H = width > 420 ? 220 : 160, L = 34;
-  const top = Math.max(target, proj, 1) * 1.08;
-  const step = (() => { const raw = top / 4; const pow = 10 ** Math.floor(Math.log10(Math.max(raw, 1))); return [1, 2, 2.5, 5, 10].map((f) => f * pow).find((s) => s >= raw) ?? raw; })();
-  const ticks: number[] = []; for (let v = 0; v <= top; v += step) ticks.push(v);
-  const x = (i: number) => L + (i / days) * (W - L);
-  /* El techo es el mayor entre la última marca y lo que hay que dibujar: con sólo la marca, «Necesita» se salía sobre el título. */
-  const y = (v: number) => H - (v / Math.max(ticks.at(-1)!, top)) * H;
-  const path = (points: { i: number; v: number }[]) => points.map((p, n) => `${n ? "L" : "M"}${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
-  const stairs = (points: { i: number; v: number }[]) => points.reduce<{ i: number; v: number }[]>((out, p) => { const last = out.at(-1); if (last && last.v !== p.v) out.push({ i: p.i, v: last.v }); out.push(p); return out; }, []);
-  const pastPath = path(stairs(past));
-  const aheadPath = path(ahead);
-  /* En miles sólo desde S/ 1,000: S/ 89 se lee «89», no «0.1k». */
-  const k = (v: number) => (v === 0 ? "0" : v >= 100000 ? `${Number((v / 100000).toFixed(1))}k` : String(Math.round(v / 100)));
-  /* Dos pagos el mismo día (agua y luz el 20) eran dos círculos y dos
-     rótulos encimados: van en una marca con la suma, sin emoji —en un
-     rótulo de 9 px el emoji se ve roto. */
-  const marcas = upcoming.reduce<{ index: number; amount: number; top: number; base: number; color: string }[]>((out, due, n) => {
-    const tope = (dueBefore[n] ?? acc) + due.amount;
-    const misma = out.find((marca) => marca.index === due.index);
-    if (misma) { misma.amount += due.amount; misma.top = Math.max(misma.top, tope); }
-    else out.push({ index: due.index, amount: due.amount, top: tope, base: dueBefore[n] ?? acc, color: due.color });
-    return out;
-  }, []);
-  /* Con muchos pagos seguidos los rótulos se pisan: ya están en la lista de al lado. */
-  const rotulos = marcas.length <= 3 && marcas.every((marca, n) => n === 0 || x(marca.index) - x(marcas[n - 1].index) > 30);
-  const dates = [0, 7, 14, 21, days].filter((i, n, all) => i <= days && all.indexOf(i) === n);
-  const label = (i: number) => dayMonthLabel(new Date(Date.parse(`${start}T12:00:00`) + i * 86400000).toISOString().slice(0, 10));
-
-  return (
-    <section className="house-card house-spend-chart" aria-label="Gasto de la casa, día a día">
-      <div className="house-section-head"><h2>Gasto acumulado</h2>{proj > acc && <span className="house-figure"><small>Proyección</small> {m(proj)}</span>}</div>
-      {selector}
-      <div ref={measure} className="personal-chart-box">
-      <svg viewBox={`-2 -16 ${W + 6} ${H + 34}`} className="personal-chart" role="img"
-        aria-label={`Gastado ${m(acc)} al ${dayMonthLabel(view.today)} de ${m(target)} del ciclo.${upcoming.length ? ` Faltan: ${upcoming.map((due) => `${due.label} ${m(due.amount)} el ${label(due.index)}`).join(", ")}.` : ""}`}>
-        <defs>
-          <linearGradient id={`hs-${uid}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="var(--color-data-housing)" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="var(--color-data-housing)" stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
-        {ticks.map((v) => (
-          <g key={v}>
-            <line x1={L} x2={W} y1={y(v)} y2={y(v)} className={v === 0 ? "personal-chart-base" : "personal-chart-grid"} />
-            <text x={L - 6} y={y(v) + 3} textAnchor="end" className="personal-chart-axis">{k(v)}</text>
-          </g>
-        ))}
-        <line x1={L} x2={W} y1={y(target)} y2={y(target)} className="house-spend-target" />
-        <text x={L + 4} y={y(target) - 5} className="house-spend-target-label">Presupuesto {k(target)}</text>
-        <path d={`${pastPath} L${x(todayIndex).toFixed(1)},${y(0)} L${x(0)},${y(0)} Z`} fill={`url(#hs-${uid})`} />
-        <path d={pastPath} className="house-spend-line" />
-        <path d={aheadPath} className="house-spend-line is-ahead" />
-        <line x1={x(todayIndex)} x2={x(todayIndex)} y1={-2} y2={H} className="personal-chart-today" />
-        <g transform={`translate(${Math.min(Math.max(x(todayIndex), L + 16), W - 16)} -9)`}>
-          <rect x={-15} y={-8} width={30} height={16} rx={8} className="personal-chart-today-pill" />
-          <text y={4} textAnchor="middle" className="personal-chart-today-label">Hoy</text>
-        </g>
-        {marcas.map((marca) => (
-          <g key={marca.index}>
-            <circle cx={x(marca.index)} cy={y(marca.top)} r={5} fill="var(--color-surface-paper)" stroke={marca.color} strokeWidth={2.4} />
-            {rotulos && <text x={x(marca.index)} y={Math.max(y(marca.top), y(marca.base)) + 18} textAnchor="middle" className="personal-chart-drop house-spend-due">{k(marca.amount)}</text>}
-          </g>
-        ))}
-        <circle cx={x(todayIndex)} cy={y(acc)} r={4.5} fill="var(--color-data-housing)" stroke="var(--color-surface-paper)" strokeWidth={2} />
-        {dates.map((i) => (
-          <g key={i}>
-            <line x1={x(i)} x2={x(i)} y1={H} y2={H + 4} className="personal-chart-tick" />
-            <text x={x(i)} y={H + 15} textAnchor={i === 0 ? "start" : i === days ? "end" : "middle"} className="personal-chart-axis">{label(i)}</text>
-          </g>
-        ))}
-      </svg>
-      </div>
-      <span className="house-legend">
-        <span><i style={{ background: "var(--color-data-housing)" }} />Gastado</span>
-        {upcoming.length > 0 && <span><i className="is-ring" />Pagos pendientes</span>}
-        <span><i className="is-dash" />Presupuesto</span>
-      </span>
-      {children}
     </section>
   );
 }

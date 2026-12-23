@@ -376,7 +376,6 @@
 .house-spend-line { fill: none; stroke: var(--color-data-housing); stroke-width: 2.4; stroke-linejoin: round; }
 .house-spend-line.is-ahead { stroke-dasharray: 5 4; opacity: .8; }
 .house-spend-target { stroke: var(--color-ink-muted); stroke-width: 1.2; stroke-dasharray: 3 3; }
-.house-spend-target-label { font: 700 9px var(--font-body); fill: var(--color-ink-muted); letter-spacing: .02em; }
 .house-spend-chart .house-legend { justify-content: center; }
 .house-legend i.is-ring { background: transparent; border: 2px solid var(--color-data-housing); border-radius: 50%; }
 .house-legend i.is-dash { background: repeating-linear-gradient(90deg, var(--color-ink-muted) 0 3px, transparent 3px 5px); height: 2px; border-radius: 0; }
