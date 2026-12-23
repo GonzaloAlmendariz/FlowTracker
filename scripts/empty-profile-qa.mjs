@@ -25,7 +25,7 @@
  * pendiente y anotado en vez de fingir que ya está.
  */
 
-import { chromium } from "@playwright/test";
+import { chromium } from "./lib/navegador.mjs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";

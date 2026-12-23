@@ -5,7 +5,7 @@
  * arrastre y suelta, y arma una hoja por ruta y variante en qa-vidrio/anim.
  *   node scripts/vidrio-animaciones.mjs [baseUrl]
  *   RUTAS=categorias CENSO_SOLO=desk node scripts/vidrio-animaciones.mjs */
-import { chromium } from "playwright";
+import { chromium } from "./lib/navegador.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { sembrarSesion } from "./lib/qa-session.mjs";
@@ -34,7 +34,7 @@ const FRAMES = [
   ["sale 700", async (p) => { await p.mouse.move(5, 5); await p.waitForTimeout(700); }]
 ];
 const solo = process.env.CENSO_SOLO?.split(",");
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const resumen = [];
 for (const [variante, options] of Object.entries(VARIANTES)) {
   if (solo && !solo.includes(variante)) continue;

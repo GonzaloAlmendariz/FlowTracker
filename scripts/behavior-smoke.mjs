@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { chromium } from "@playwright/test";
+import { chromium } from "./lib/navegador.mjs";
 import { formularioEntero } from "./lib/formulario-entero.mjs";
 import fs from "node:fs";
 import { fijarFecha, sembrarSesion } from "./lib/qa-session.mjs";

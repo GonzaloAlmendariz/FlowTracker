@@ -4,7 +4,7 @@
  * (hermanas o de columnas vecinas) empiezan o terminan a distinta altura.
  *   node scripts/filas-parejas.mjs [baseUrl]
  *   ANCHOS=1024 RUTAS=categorias node scripts/filas-parejas.mjs */
-import { chromium } from "playwright";
+import { chromium } from "./lib/navegador.mjs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:5173";
@@ -38,7 +38,7 @@ const medir = () => {
   return fallas;
 };
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? "/opt/pw-browsers/chromium" });
+const browser = await chromium.launch();
 const fallas = [];
 const uno = async (ancho) => {
   const context = await browser.newContext({ viewport: { width: ancho, height: 1000 }, reducedMotion: "reduce", timezoneId: "America/Lima" });

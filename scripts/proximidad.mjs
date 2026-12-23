@@ -26,7 +26,7 @@
  *     node scripts/proximidad.mjs http://127.0.0.1:4202 credito/resumen [...]
  *     node scripts/proximidad.mjs http://127.0.0.1:4202 --doc /tmp/suyo.json credito/resumen
  */
-import { chromium } from "@playwright/test";
+import { chromium } from "./lib/navegador.mjs";
 import { readFileSync } from "node:fs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
 

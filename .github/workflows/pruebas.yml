@@ -2,8 +2,8 @@
 #
 # Fusionar a main publica (deploy.yml), así que esto es lo que avisa antes:
 # las pruebas, incluida la revisión de diseño (src/__tests__/diseno.contract.test.ts,
-# ver docs/guia-diseno.md), y el build con su chequeo de tipos. No publica nada
-# ni usa secretos.
+# ver docs/guia-diseno.md), el build con su chequeo de tipos y, con la app abierta,
+# las revisiones de pantalla. No publica nada ni usa secretos.
 name: Pruebas
 
 on:
@@ -33,3 +33,30 @@ jobs:
         run: npm test
       - name: Build (con chequeo de tipos)
         run: npm run build
+
+  # Lo que las pruebas no ven: alto de las tarjetas, centrado, contraste y franjas,
+  # y que la app abra en el motor de Safari (scripts/pantallas.mjs).
+  pantallas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Chromium y el motor de Safari
+        run: npx playwright install --with-deps chromium webkit
+      - run: npm run build
+      - name: Revisiones de pantalla
+        run: npm run qa:pantallas
+      - name: Guardar las capturas de Safari
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: capturas-safari
+          path: qa-capturas/safari
+          retention-days: 7

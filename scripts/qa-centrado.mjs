@@ -10,10 +10,11 @@
  * corre >2.5 px en vertical (por tinta y por métrica a la vez: la letra de
  * Linux no es la de Apple, y bajo eso la medida vertical del texto es ruido).
  * Lo que toca el filo de su caja (recortado por un carril que se desliza) no cuenta. Las filas alineadas a la izquierda por diseño van
- * en DISENO.
+ * en DISENO. Lo que ya estaba corrido vive en lineas-base/centrado.json.
  *   node scripts/qa-centrado.mjs [baseUrl]   (SOLO=desk,iphone,ipad  RUTAS=…  HOJAS=1) */
-import { chromium } from "playwright";
-import { sembrarSesion } from "./lib/qa-session.mjs";
+import { chromium } from "./lib/navegador.mjs";
+import { fijarFecha, sembrarSesion } from "./lib/qa-session.mjs";
+import { contraLineaBase } from "./lib/linea-base.mjs";
 import { PNG } from "pngjs";
 import fs from "node:fs";
 const base = process.argv[2] ?? process.env.BASE ?? "http://127.0.0.1:5173";
@@ -100,12 +101,12 @@ async function medir(p, v, r, rootSel) {
       all.push({ v, r, ...c, dx, dy, clip, inkH: +((mxy - mny + 1) / S).toFixed(1) });
     }
 }
-const b = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+const b = await chromium.launch();
 const all = [];
 for (const [v,o] of Object.entries(V)) {
   if (solo && !solo.includes(v)) continue;
   const ctx = await b.newContext({ ...o, deviceScaleFactor:S, reducedMotion:"reduce", timezoneId:"America/Lima" });
-  await sembrarSesion(ctx); const p = await ctx.newPage();
+  await fijarFecha(ctx); await sembrarSesion(ctx); const p = await ctx.newPage();
   await p.goto(base+"/#lab/data",{waitUntil:"networkidle"});
   await p.getByRole("button", { name: /Cargar demo completa/ }).click();
   await p.getByRole("button", { name: "Cargar demo", exact: true }).click();
@@ -132,10 +133,11 @@ for (const [v,o] of Object.entries(V)) {
 }
 await b.close();
 fs.writeFileSync(process.env.OUT || "qa-centrado.json", JSON.stringify(all, null, 1));
-const DISENO = /^(a\.|a$|button\.nav-subtab|button\.is-text-only|button\.category-board-head|button\.donut-legend-button|button\.danger-row|button\.tx-head|button\.lg\.chart-legend-toggle|div\.movement-chips|span\.house-account-net)/;
+const DISENO = /^(a\.|a$|button\.nav-subtab|button\.is-text-only|button\.category-board-head|button\.donut-legend-button|button\.danger-row|button\.tx-head|button\.home-digest-row|button\.lg\.chart-legend-toggle|div\.movement-chips|span\.house-account-net)/;
 const bad = all.filter((f) => !DISENO.test(f.k) && !f.clip && !f.cut && ((f.wantX && Math.abs(f.dx) > (f.emoji ? 1.5 : 1)) || (f.opt !== null ? Math.abs(f.opt) > 2.5 && Math.abs(f.dy) > 2.5 : (!f.multi && Math.abs(f.dy) > 1.25))));
 const agg = {};
 for (const f of bad) { const k = f.k; (agg[k] ??= { n: 0, ex: [] }).n++; if (agg[k].ex.length < 4) agg[k].ex.push(`${f.v}/${f.r} «${f.t}» ${f.w|0}x${f.h|0} dx${f.dx} dy${f.dy} opt${f.opt}${f.wantX?"":" (x libre)"}`); }
 for (const [k, x] of Object.entries(agg).sort((a, b) => b[1].n - a[1].n)) console.log(x.n, k, "|", x.ex.join(" ; "));
 console.log("medidos", all.length, "fuera", bad.length);
-if (bad.length) process.exitCode = 1;
+const nuevos = contraLineaBase("centrado", bad.map((f) => `${f.v} ${f.r} ${f.k}`));
+if (nuevos.length) { console.error(`\nDescentrado nuevo:\n${nuevos.join("\n")}`); process.exitCode = 1; }

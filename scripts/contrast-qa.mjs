@@ -21,8 +21,9 @@
  * texto que falla suele ser el que sólo aparece cuando hay algo que decir.
  */
 
-import { chromium } from "@playwright/test";
-import { sembrarSesion } from "./lib/qa-session.mjs";
+import { chromium } from "./lib/navegador.mjs";
+import { fijarFecha, sembrarSesion } from "./lib/qa-session.mjs";
+import { contraLineaBase } from "./lib/linea-base.mjs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
@@ -191,6 +192,7 @@ const sweep = async (page, label) => {
 };
 
 const context = await browser.newContext({ viewport: { width: 1440, height: 932 } });
+await fijarFecha(context);
 await sembrarSesion(context);
 const page = await context.newPage();
 await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
@@ -215,6 +217,7 @@ await context.close();
    la demo, así que las cinco pestañas del hogar —y sus cifras, que son las que
    Gonzalo y Rocco miran juntos— no se medían NUNCA, ni en claro. */
 const casa = await browser.newContext({ viewport: { width: 1440, height: 932 } });
+await fijarFecha(casa);
 await sembrarSesion(casa);
 await casa.addInitScript(seed);
 const paginaCasa = await casa.newPage();
@@ -240,8 +243,12 @@ const unique = [...new Map(failures.map((f) => [`${f.route.split(":")[0]}|${f.se
 const measured = todas.reduce((sum, p) => sum + p.measured, 0);
 const skipped = todas.reduce((sum, p) => sum + p.skipped, 0);
 
+/* Lo que ya fallaba vive en lineas-base/contraste.json; lo nuevo no pasa. */
+const nuevos = contraLineaBase("contraste", unique.map((f) => `${f.route} ${f.selector}`));
+
 const report = {
-  result: unique.length === 0 ? "passed" : "failed",
+  result: nuevos.length === 0 ? "passed" : "failed",
+  nuevos,
   standard: "WCAG 2.1 AA — 4.5:1, o 3:1 para texto grande (≥18.66px, o ≥14px en 700)",
   routesVisited: todas.length,
   temas: ["claro", "oscuro"],

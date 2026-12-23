@@ -10,7 +10,7 @@
  *
  *     node scripts/household-qa.mjs http://127.0.0.1:4174
  */
-import { chromium } from "@playwright/test";
+import { chromium } from "./lib/navegador.mjs";
 import { formularioEntero } from "./lib/formulario-entero.mjs";
 import { fijarFecha, sembrarSesion } from "./lib/qa-session.mjs";
 
