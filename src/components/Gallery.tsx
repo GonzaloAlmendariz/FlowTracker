@@ -825,7 +825,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           </Cell>
           <Cell label="Reveal + stagger" wide>
             <Stagger className="anim-stagger">
-              {["Ingreso", "Gasto fijo", "Ahorro", "Meta"].map((t) => (
+              {["Ingreso", "Gasto fijo", "Ahorro", "Deuda"].map((t) => (
                 <fx.div key={t} variants={staggerItem} className="anim-chip">{t}</fx.div>
               ))}
             </Stagger>

@@ -998,8 +998,10 @@ export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
   const lastFunding = history.at(-1);
   const startReserved = history[0]?.reservedMinor ?? 0;
   const paces = goalFundingPace(ctx.doc, ctx.today, ctx.cur, 3);
-  const onTime = paces.filter((p) => !p.overdue);
-  const expired = paces.length - onTime.length;
+  // Un ahorro completo ya no necesita aporte: decía «S/ 600 de S/ 0».
+  const onTime = paces.filter((p) => !p.overdue && p.requiredMonthlyMinor > 0);
+  const expired = paces.filter((p) => p.overdue).length;
+  const completos = expired === 0 && paces.length > 0;
   const behind = onTime.filter((p) => p.recentAverageMinor < p.requiredMonthlyMinor).length;
   const goalColors = accountColors(ctx.doc.savingsGoals.filter((g) => g.deletedAt == null));
   if (!ctx.doc.savingsGoals.some((g) => g.deletedAt == null)) return null;
@@ -1012,10 +1014,10 @@ export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
           <GoalFundingHistoryChart unit={ctx.unit} contributions={history.map((p) => p.contributedMinor / 100)} releases={history.map((p) => p.releasedMinor / 100)}
             reserved={history.map((p) => p.reservedMinor / 100)} labels={history.map((p) => monthLabelShort(p.month))} />
         </ChartPanel>
-        <ChartPanel title="Aporte mensual frente al necesario" conclusion={onTime.length ? (behind ? `${behind} de ${onTime.length} ${onTime.length === 1 ? "ahorro recibe" : "ahorros reciben"} menos del aporte necesario.` : "Tus ahorros con fecha reciben el aporte necesario.") : "Agrega una fecha y un monto a un ahorro para ver el aporte necesario."}
+        <ChartPanel title="Aporte mensual frente al necesario" conclusion={onTime.length ? (behind ? `${behind} de ${onTime.length} ${onTime.length === 1 ? "ahorro recibe" : "ahorros reciben"} menos del aporte necesario.` : "Tus ahorros con fecha reciben el aporte necesario.") : completos ? "Tus ahorros con fecha están completos." : "Agrega una fecha y un monto a un ahorro para ver el aporte necesario."}
           note="Promedio de 3 ciclos frente al monto pendiente dividido entre los ciclos restantes.">
           {onTime.length === 0
-            ? <div className="chart-empty">{expired > 0 ? "Los ahorros con fecha ya vencieron: no hay ciclos restantes para calcular el aporte." : "Agrega una fecha y un monto objetivo para comparar el aporte."}</div>
+            ? <div className="chart-empty">{expired > 0 ? "Los ahorros con fecha ya vencieron: no hay ciclos restantes para calcular el aporte." : completos ? "Sin aportes pendientes." : "Agrega una fecha y un monto objetivo para comparar el aporte."}</div>
             : <MeterRows label="Aporte promedio y necesario por ahorro" rows={onTime.map((p) => {
                 const goal = ctx.doc.savingsGoals.find((g) => g.id === p.goalId);
                 const short = p.requiredMonthlyMinor - p.recentAverageMinor;

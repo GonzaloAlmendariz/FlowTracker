@@ -167,7 +167,7 @@ button.category-share-row:focus-visible { outline: 2px solid var(--color-ink-pri
 .meter-rows small.is-over { color: var(--tone-bad-ink, var(--color-data-outflow)); }
 
 /* ---- Riel plegado: las pestañas de la sección, a la vista ---------------- */
-/* Con el riel en íconos no había forma de pasar de «Este ciclo» a «Metas». */
+/* Con el riel en íconos no había forma de pasar de «Este ciclo» a «Ahorro». */
 @media (min-width: 761px) {
   :root[data-theme] .app-shell.rail-collapsed:not([data-domain="settings"]) .main-content > .compact-subtabs.compact-subtabs {
     position: relative; isolation: isolate; display: flex; gap: var(--space-1); width: max-content; max-width: 100%; margin: 0 0 var(--space-4); padding: var(--space-1); overflow-x: auto; scrollbar-width: none;
