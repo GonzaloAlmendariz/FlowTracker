@@ -12,6 +12,11 @@
  * botones de 44 px invisibles junto al selector de mes el 2026-09-20: un
  * control que responde al dedo TIENE que pintar algo.
  *
+ * Hoy falla en `main` y por eso no corre en `pantallas.mjs`. Una parte es de la
+ * app: las pestañas del teléfono miden 34 px y aquí se piden 44. La otra es de
+ * este guion: mide el dibujo de los interruptores y no la zona que se toca, y da
+ * por vacíos los botones que cubren una fila entera.
+ *
  *     node scripts/safari-qa.mjs http://127.0.0.1:4174
  */
 import { webkit } from "@playwright/test";
