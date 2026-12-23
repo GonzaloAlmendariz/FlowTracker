@@ -19,7 +19,7 @@ import { formatMoney } from "../data/money";
 import type { DisplayTx } from "../state/display";
 import { categoryReading } from "../data/readings";
 import { groupLimitOn, normalizeForMatch } from "../data/selectors";
-import { currentCycleKey, limitLevel } from "../data/limits";
+import { currentCycleKey, groupUsedMinor, limitLevel } from "../data/limits";
 import { CategoryExpenses, GroupLimitForm } from "./SpendLimits";
 import { CategoryForm, GroupForm } from "./CategoryForms";
 import { EstadoTag } from "./EstadoTag";
@@ -171,7 +171,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
   /* Aquí se definen grupos, categorías y límites (Gonzalo, 2026-12-23): lo
      gastado sólo sale contra su límite; el gasto por grupo es de Análisis. */
   const cycle = currentCycleKey(doc);
-  const spent = useMemo(() => new Map(categoryReading(readDoc, cycle, "expense", currency, todayISO()).rows.map((row) => [row.id, Math.max(0, row.amountMinor)])), [readDoc, cycle, currency]);
+  const spent = useMemo(() => new Map(categoryReading(readDoc, cycle, "expense", currency, todayISO()).rows.map((row) => [row.id, row.amountMinor])), [readDoc, cycle, currency]);
   const used = useMemo(() => {
     const ids = new Set<string>();
     for (const movement of doc.movements) {
@@ -222,7 +222,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
      límites son sobre las categorías, no sobre las subcategorías»). */
   const limitOf = (id: string) => {
     const limitMinor = groupLimitOn(doc, id, cycle);
-    return { limitMinor, usedMinor: inGroup(id).reduce((sum, category) => sum + (spent.get(category.id) ?? 0), 0) };
+    return { limitMinor, usedMinor: groupUsedMinor(doc, id, spent) };
   };
   const halves = halfCards(groups.filter((group) => !narrowed || visibleIn(group.id).length > 0).map((group) => ({ id: group.id, size: group.id === HOUSE_GROUP_ID ? 0 : visibleIn(group.id).length })));
 
@@ -326,7 +326,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
         {sheet?.kind === "group" && !sheet.step && <GroupForm key={sheet.id ?? "nuevo"} doc={doc} id={sheet.id} currency={currency} limit={sheet.id && sheet.id !== HOUSE_GROUP_ID ? limitOf(sheet.id) : undefined} onStep={(step) => setSheet({ ...sheet, step })} onDone={() => setSheet(null)} />}
         {sheet?.kind === "category" && sheet.id && sheet.step === "expenses" && <CategoryExpenses doc={doc} readDoc={readDoc} categoryId={sheet.id} currency={currency} transactions={transactions}
           onEdit={onEdit ? (transaction) => { setSheet(null); onEdit(transaction); } : undefined} />}
-        {sheet?.kind === "category" && !sheet.step && <CategoryForm key={sheet.id ?? "nueva"} initialName={sheet.name} usedMinor={sheet.id ? spent.get(sheet.id) ?? 0 : 0} onExpenses={() => setSheet({ ...sheet, step: "expenses" })} doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} onNotify={onNotify} currency={currency} />}
+        {sheet?.kind === "category" && !sheet.step && <CategoryForm key={sheet.id ?? "nueva"} initialName={sheet.name} usedMinor={sheet.id ? Math.max(0, spent.get(sheet.id) ?? 0) : 0} onExpenses={() => setSheet({ ...sheet, step: "expenses" })} doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} onNotify={onNotify} currency={currency} />}
       </DetailSheet>
     </div>
   );

@@ -7,7 +7,7 @@ import { marcarRegistro } from "../../sync/camposMarcados";
 import { buildReminders } from "../../lib/reminders";
 import { afterExpense } from "../afterExpense";
 import { cyclePlan, groupAmount, groupPlan } from "../groupPlan";
-import { categoryExpenses, categoryHistory, groupLimitPatch, groupMembers, limitPatch, limitsCrossed, limitUses, topSpending } from "../limits";
+import { categoryExpenses, categoryHistory, groupAlert, groupLimitPatch, groupMembers, groupUsedMinor, limitPatch, limitsCrossed, limitUses, topSpending } from "../limits";
 import { paydayOutlook } from "../outlook";
 import { personalCycleView } from "../personalCycle";
 import { categoryLimitOn, groupLimitOn } from "../selectors";
@@ -179,6 +179,22 @@ describe("el límite guardado en una categoría vale para su grupo", () => {
     expect(limitsCrossed(uses(29_000), uses(30_100))).toHaveLength(1);
     const ids = (spent: number) => buildReminders(doc(spent), TODAY).map((reminder) => reminder.id).filter((id) => id.startsWith("limite:"));
     expect([ids(20_000), ids(24_000), ids(31_000)]).toEqual([[], ["limite:comida:2026-12:near"], ["limite:comida:2026-12:over"]]);
+  });
+});
+
+describe("el aviso y las devoluciones de un grupo", () => {
+  const conAviso = libro([], { categoryGroups: [{ id: "comida", name: "Comida", colorRole: "food", updatedAt: 0 }], categories: [category({ id: "delivery", name: "Delivery", groupId: "comida", budgetMinor: 30_000, budgetAlert: true }), category({ id: "mercado", name: "Mercado", groupId: "comida" })] });
+  it("apagado en el grupo, no vuelve por el de una categoría", () => {
+    expect(groupAlert(conAviso, "comida")).toBe(true);
+    for (const from of ["current", "next"] as const) {
+      const patch = groupLimitPatch(conAviso, "comida", { amountMinor: 30_000, from, alert: false }, TODAY);
+      expect(groupAlert({ ...conAviso, categoryGroups: [{ ...conAviso.categoryGroups[0], ...patch }] }, "comida")).toBe(false);
+    }
+  });
+  it("lo devuelto en una categoría resta del gasto de su grupo", () => {
+    const doc = { ...conAviso, movements: [compra(10_000), compra(5_000, { date: "2026-11-10", categoryId: "mercado", id: "vieja" }), compra(5_000, { categoryId: "mercado", refundOf: "vieja" })] };
+    expect(groupUsedMinor(doc, "comida", new Map([["delivery", 10_000], ["mercado", -5_000]]))).toBe(5_000);
+    expect(limitUses(doc, "PEN", TODAY)[0].usedMinor).toBe(5_000);
   });
 });
 

@@ -60,6 +60,11 @@ export interface TopSpending {
 /** Los grupos que pueden llevar límite: vivos y sin el aporte a la casa. */
 const limitGroups = (doc: ProfileDocument) => doc.categoryGroups.filter((group) => isLive(group) && !group.archived && group.id !== HOUSE_GROUP_ID);
 
+/** Lo que lleva un grupo, de lo gastado por categoría. Se suma con signo: lo
+ *  devuelto en una categoría resta de las otras. */
+export const groupUsedMinor = (doc: Pick<ProfileDocument, "categories">, groupId: string, spent: ReadonlyMap<string, Minor>): Minor =>
+  Math.max(0, groupMembers(doc, groupId).reduce((total, id) => total + (spent.get(id) ?? 0), 0));
+
 /** Los grupos con límite en el ciclo de `today`, con lo que llevan y lo esperado. */
 export const groupLimits = (doc: ProfileDocument, currency = "PEN", today = todayISO()): Map<string, GroupLimit> => {
   const key = currentCycleKey(doc, today);
@@ -68,10 +73,8 @@ export const groupLimits = (doc: ProfileDocument, currency = "PEN", today = toda
   return new Map(limitGroups(doc).flatMap((group) => {
     const limitMinor = groupLimitOn(doc, group.id, key);
     if (limitMinor <= 0) return [];
-    const ids = groupMembers(doc, group.id);
-    const sum = (of: Map<string, number>) => ids.reduce((total, id) => total + (of.get(id) ?? 0), 0);
-    const usedMinor = Math.max(0, sum(spent));
-    return [[group.id, { groupId: group.id, name: group.name, limitMinor, usedMinor, projectedMinor: Math.max(usedMinor, sum(projections)) }] as const];
+    const usedMinor = groupUsedMinor(doc, group.id, spent);
+    return [[group.id, { groupId: group.id, name: group.name, limitMinor, usedMinor, projectedMinor: Math.max(usedMinor, groupUsedMinor(doc, group.id, projections)) }] as const];
   }));
 };
 
@@ -224,8 +227,11 @@ export const limitPatch = (
 
 /** Lo que guarda el límite de un grupo. El que venía de sumar sus categorías
  *  queda escrito como suyo si el nuevo empieza el ciclo que viene. */
-export const groupLimitPatch = (doc: ProfileDocument, groupId: string, input: { amountMinor: Minor; from: "current" | "next"; alert: boolean }, today = todayISO()) =>
-  limitPatch({ budgetMinor: groupLimitOn(doc, groupId, currentCycleKey(doc, today)) }, input, doc, today);
+export const groupLimitPatch = (doc: ProfileDocument, groupId: string, input: { amountMinor: Minor; from: "current" | "next"; alert: boolean }, today = todayISO()) => ({
+  ...limitPatch({ budgetMinor: groupLimitOn(doc, groupId, currentCycleKey(doc, today)) }, input, doc, today),
+  // El «no» queda escrito: sin él volvería a valer el aviso de una categoría.
+  budgetAlert: input.alert
+});
 
 /** ¿Una compra con esta fecha cuenta en el ciclo de hoy? */
 export const inCurrentCycle = (doc: ProfileDocument, date: string, today = todayISO()): boolean =>
