@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
-import { IconAdd, IconClose, IconDelete, IconDisclosure, IconInflow, IconMore, IconOutflow } from "../visual-kit/icons";
+import { IconAdd, IconClose, IconDelete, IconDisclosure, IconInflow, IconMore, IconOutflow, IconRecurring, IconTransfer } from "../visual-kit/icons";
 import { addDays, todayISO } from "../data/dates";
 import { INCOME_KIND_OPTIONS, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
@@ -14,7 +14,7 @@ import { SALIDA_MS, sinMovimiento } from "../lib/salida";
 import { AfterExpense } from "./SpendLimits";
 import type { afterExpense, PlannedExpense } from "../data/afterExpense";
 import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { categoriasALaVista, medioAlGuardar, paymentChoices, type GastoRepetido, type PaymentChoice } from "../state/paymentChoices";
+import { categoriasALaVista, conMoneda, medioAlGuardar, paymentChoices, sugerirNombres, type GastoRepetido, type NombreUsado, type PaymentChoice } from "../state/paymentChoices";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -69,6 +69,8 @@ interface TransactionDialogProps {
   frequentCategoryIds?: string[];
   /** Los gastos que más repites, para anotarlos otra vez de un toque. */
   repeated?: GastoRepetido[];
+  /** Los nombres que ya usaste: al escribir la descripción se ofrecen con su categoría. */
+  usedNames?: NombreUsado[];
   /** Con qué pagas más (y a qué cuenta te entra más), para ordenar la fila de la forma de pago. */
   frequentPaymentKeys?: { expense: string[]; income: string[] };
   initialType: "income" | "expense";
@@ -85,6 +87,10 @@ interface TransactionDialogProps {
   /** Al editar: retirar el movimiento desde aquí. En el teléfono la fila ya no
    *  lleva sus botones —tocarla abre esta edición—, así que borrar vive aquí. */
   onDelete?: () => boolean;
+  /** Al editar: abrir uno nuevo, de hoy, con lo mismo. */
+  onRepeat?: () => void;
+  /** Pasar dinero entre dos cuentas propias. Sin esto no se ofrece «Transferencia». */
+  onSubmitTransfer?: (form: TransferForm) => string | null;
   /** Returns a user-facing error when the movement was not durably saved. */
   onSubmit: (form: MovementForm) => string | null;
   /** En el libro de la CASA lo que entra no es un ingreso: es el aporte de
@@ -100,7 +106,9 @@ interface TransactionDialogProps {
   onSubmitContribution?: (input: { fromProfileId: string; amountMinor: number; date: string; note?: string; fromAccountId?: string }) => string | null;
 }
 
-type FieldErrorKey = "description" | "amount" | "date" | "category" | "funding" | "installments" | "householdInstallments" | "owedBy";
+export interface TransferForm { amountMinor: number; amountToMinor?: number; fromId: string; toId: string; date: string; time?: string; note?: string }
+
+type FieldErrorKey = "transferTo" | "amountTo" | "description" | "amount" | "date" | "category" | "funding" | "installments" | "householdInstallments" | "owedBy";
 type FormErrors = Partial<Record<FieldErrorKey, string>>;
 type CategoryTransition = "none" | "pointer" | "keyboard";
 
@@ -112,7 +120,7 @@ const horaDeAhora = (): string => {
 };
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const FORMAS_A_LA_VISTA = 5;
-const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
+const OPCIONES_DE_CUOTAS = [{ value: "1", label: "Sin cuotas" }, ...[2, 3, 6, 9, 12, 18, 24, 36].map((count) => ({ value: String(count), label: `${count} cuotas` }))];
 
 export interface MovementDraft {
   type: "income" | "expense";
@@ -157,7 +165,7 @@ export function TransactionDialog(props: TransactionDialogProps) {
   return <TransactionDialogBody {...props} />;
 }
 
-function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, cycleKey, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, frequentCategoryIds = [], repeated = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
+function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, cycleKey, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { setConfirmingDelete(false); setConfirmandoDescartar(false); }, [open, initialMovement]);
@@ -169,6 +177,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   const [nombreNuevo, setNombreNuevo] = useState("");
   const [errorNuevo, setErrorNuevo] = useState<string | undefined>(undefined);
   const descriptionRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const submissionErrorRef = useRef<HTMLDivElement>(null);
@@ -184,6 +193,13 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   const selectedContributionAccountId = contributorAccounts.some((account) => account.id === contributionAccountId)
     ? contributionAccountId
     : contributorAccounts[0]?.id ?? "";
+  /* Transferencia: el tercer tipo. Comparte monto, descripción y fecha con los
+     otros dos; lo suyo es de dónde sale y adónde llega. */
+  const editsTransfer = initialMovement?.type === "transfer";
+  const [transferOn, setTransferOn] = useState(false);
+  const [fromId, setFromId] = useState("");
+  const [toId, setToId] = useState("");
+  const [amountTo, setAmountTo] = useState("");
   const [behavior, setBehavior] = useState<"fixed" | "flexible">("flexible");
   const [paymentMethod, setPaymentMethod] = useState<"debit" | "credit">("debit");
   /* Fase 5 · registro rápido: un movimiento NUEVO abre con el monto primero,
@@ -250,7 +266,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   const selectedCard = cards.find((card) => card.id === cardId && card.currency === cardCurrency) ?? cards[0];
   const selectedCardId = selectedCard?.id ?? "";
   const selectedCardCurrency = selectedCard?.currency ?? "PEN";
-  const selectedCurrency = type === "expense" && paymentMethod === "credit"
+  const fromAccount = accounts.find((account) => account.id === fromId);
+  const toAccount = accounts.find((account) => account.id === toId);
+  const crossCurrency = Boolean(fromAccount && toAccount && fromAccount.currency !== toAccount.currency);
+  const selectedCurrency = transferOn ? fromAccount?.currency ?? "PEN" : type === "expense" && paymentMethod === "credit"
     ? selectedCardCurrency
     : accounts.find((account) => account.id === selectedAccountId)?.currency ?? "PEN";
   const currencySymbol = simboloDeMoneda(selectedCurrency);
@@ -312,7 +331,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
      con sus valores iniciales, y ahí se guarda la huella. */
   const huella = JSON.stringify([type, description.trim(), parseMoneyToMinor(amount, selectedCurrency) ?? amount.trim(), categoryId, behavior, paymentMethod,
     paymentMethod === "credit" ? [cardId, cardCurrency, installmentCount, installmentInterest.trim()] : accountId, instrumentId, incomeKindChosen ? incomeKind : "", date, time,
-    tags.trim(), reimbursable, owedBy.trim(), categorySplits.map((row) => [row.categoryId, row.amount.trim()])]);
+    tags.trim(), reimbursable, owedBy.trim(), categorySplits.map((row) => [row.categoryId, row.amount.trim()]), transferOn ? [fromId, toId, amountTo.trim()] : ""]);
   const [apertura, setApertura] = useState(0);
   const huellaInicial = useRef("");
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -331,8 +350,13 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     // is widened now and the fallback has to be honest rather than a cast: if one ever
     // did, it opens as the expense it economically is.
     const startType: "income" | "expense" =
-      initialMovement?.type === "household" ? "expense" : initialMovement?.type ?? initialType;
+      initialMovement?.type === "household" || initialMovement?.type === "transfer" ? "expense" : initialMovement?.type ?? initialType;
     setType(startType);
+    const traslado = initialMovement?.transferEdit;
+    setTransferOn(Boolean(traslado));
+    setFromId(traslado?.fromId ?? "");
+    setToId(traslado?.toId ?? "");
+    setAmountTo(traslado?.amountToMinor != null ? montoEditable(traslado.amountToMinor / 100) : "");
     setBehavior(initialMovement?.behavior ?? "flexible");
     setPaymentMethod(initialMovement?.paymentMethod ?? "debit");
     setPaymentChosen(Boolean(initialMovement));
@@ -402,7 +426,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     setSubmissionError(null);
     setApertura((n) => n + 1);
     const previous = document.activeElement as HTMLElement | null;
-    const frame = requestAnimationFrame(() => (initialMovement || asContribution ? descriptionRef : amountRef).current?.focus());
+    /* Corregir con el dedo: el foco va al título, no a un campo. El teclado
+       tapaba media hoja antes de poder leer el movimiento. */
+    const conDedo = Boolean(window.matchMedia?.("(pointer: coarse)").matches);
+    const frame = requestAnimationFrame(() => (initialMovement ? (conDedo ? titleRef : descriptionRef) : amountRef).current?.focus());
     const handleKey = (event: KeyboardEvent) => {
       // Mientras la hoja sale (200 ms) ya no escucha: está cerrada.
       if (closeRef.current?.closest(".is-leaving")) return;
@@ -480,8 +507,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     document.addEventListener("pointercancel", soltar);
   };
   const paymentSourceGroups: SelectGroup[] = [
-    { label: "Cuentas · débito", options: accounts.map((o) => ({ value: `acc:${o.id}`, label: `${o.name} · ${o.currency}`, emoji: o.emoji })) },
-    ...(cards.length ? [{ label: "Tarjetas · crédito", options: cards.map((o) => ({ value: `card:${encodeURIComponent(o.id)}:${o.currency}`, label: `${o.name} · ${o.currency}`, emoji: o.emoji })) }] : [])
+    { label: "Cuentas · débito", options: accounts.map((o) => ({ value: `acc:${o.id}`, label: conMoneda(o.name, o.currency), emoji: o.emoji })) },
+    ...(cards.length ? [{ label: "Tarjetas · crédito", options: cards.map((o) => ({ value: `card:${encodeURIComponent(o.id)}:${o.currency}`, label: conMoneda(o.name, o.currency), emoji: o.emoji })) }] : [])
   ];
 
   const applyRule = (text: string, forType: "income" | "expense" = type, elegida = categoryChosen) => {
@@ -502,7 +529,15 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     setRuleHint(hit.match);
   };
 
-  const switchType = (next: "income" | "expense") => {
+  const switchType = (next: "income" | "expense" | "transfer") => {
+    if (next === "transfer") {
+      if (transferOn) return;
+      setTransferOn(true);
+      setErrors({});
+      setSubmissionError(null);
+      return;
+    }
+    if (transferOn) { setTransferOn(false); setErrors({}); setSubmissionError(null); }
     if (next === type) return; // tocar el que ya está no borra lo elegido
     setType(next);
     /* Al corregir, volver al tipo que tenía devuelve su categoría; pasar un
@@ -628,7 +663,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
      que un libro recién abierto también registre a un toque. */
   /* Con «Es de la casa» encendido las de siempre son las de la casa: son
      pocas y ninguna es tuya, así que van las primeras en su orden. */
-  const quickCategories = !initialMovement && type === "expense"
+  const quickCategories = type === "expense"
     ? (houseCategoriesOn
       ? expenseCategories.slice(0, 7)
       : categoriasALaVista(expenseCategories, frequentCategoryIds))
@@ -642,11 +677,11 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   /* El formulario corto: un gasto nuevo, sin «Más detalles». Lo demás —fecha,
      cuenta, descripción, cuotas, reparto— toma lo de siempre y se completa
      después en Inicio › Por revisar. */
-  const short = !initialMovement && !asContribution && type === "expense" && !showMore;
+  const short = !initialMovement && !asContribution && !transferOn && type === "expense" && !showMore;
   const showTaxonomy = type === "expense" && (allCategories || quickCategories.length < 3);
   /* Todo movimiento nuevo sin «Más detalles» lleva la fecha en una fila: Hoy,
      Ayer u Otro día, que abre el calendario ahí mismo. */
-  const fechaCorta = !initialMovement && !showMore;
+  const fechaCorta = !initialMovement && (transferOn || !showMore);
   const hoy = todayISO();
   const ayer = addDays(hoy, -1);
   const eligeDia = otroDia || (date !== hoy && date !== ayer);
@@ -726,7 +761,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     clearError("category");
     /* Desde «Otra», elegir con el dedo vuelve a las de siempre con ella puesta:
        el registro corto sigue corto. Con el teclado se queda, para recorrerlas. */
-    if (short && allCategories && !focus && quickCategories.length >= 3) {
+    if (allCategories && !focus && quickCategories.length >= 3) {
       setAllCategories(false);
       window.requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>(".quick-category-grid [aria-pressed='true']")?.focus());
       return;
@@ -755,14 +790,15 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   };
 
   const handleMovementTypeKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const total = conTransferencia ? 3 : 2;
     let nextIndex: number | undefined;
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") nextIndex = (index + 1) % 2;
-    if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIndex = (index + 1) % 2;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") nextIndex = (index + 1) % total;
+    if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIndex = (index + total - 1) % total;
     if (event.key === "Home") nextIndex = 0;
-    if (event.key === "End") nextIndex = 1;
+    if (event.key === "End") nextIndex = total - 1;
     if (nextIndex === undefined) return;
     event.preventDefault();
-    switchType(nextIndex === 0 ? "income" : "expense");
+    switchType((["income", "expense", "transfer"] as const)[nextIndex]!);
     movementTypeRefs.current[nextIndex]?.focus();
   };
 
@@ -792,6 +828,24 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     event.preventDefault();
     // Una hoja que sale ya se descartó: un Enter tardío no la guarda.
     if (leaving) return;
+    if (transferOn) {
+      const faltas: FormErrors = {};
+      const minor = parseMoneyToMinor(amount, selectedCurrency);
+      const received = crossCurrency ? parseMoneyToMinor(amountTo, toAccount!.currency) : undefined;
+      const montoMalo = errorDeMonto(amount, selectedCurrency);
+      if (montoMalo) faltas.amount = montoMalo;
+      if (!fromAccount) faltas.funding = "Elige la cuenta de origen.";
+      if (!toAccount) faltas.transferTo = "Elige la cuenta de destino.";
+      else if (toId === fromId) faltas.transferTo = "Elige una cuenta distinta a la de origen.";
+      if (crossCurrency) { const recibidoMalo = errorDeMonto(amountTo, toAccount!.currency); if (recibidoMalo) faltas.amountTo = recibidoMalo; }
+      if (!date) faltas.date = "Elige una fecha.";
+      setErrors(faltas);
+      if (Object.keys(faltas).length) { focusFirstInvalid(formRef.current); return; }
+      const failure = onSubmitTransfer!({ amountMinor: minor!, amountToMinor: received ?? undefined, fromId, toId, date, time: time || undefined, note: description.trim() || undefined });
+      if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
+      setDescription(""); setAmount(""); setAmountTo(""); setErrors({}); setSubmissionError(null);
+      return;
+    }
     if (asContribution) {
       const contributionErrors: FormErrors = {};
       const minor = parseMoneyToMinor(amount, selectedCurrency);
@@ -836,7 +890,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: medioElegido || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && !forHousehold && categorySplits.length ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !forHousehold });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: medioElegido || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && !forHousehold && categorySplits.length ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !forHousehold && !description.trim() });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -852,10 +906,30 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
 
   const descripcion = (
     <label className={`field ${errors.description ? "is-error" : ""}`.trim()}>
-      <span>{asContribution ? "Nota" : "Descripción"} <small>opcional</small></span>
-      <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); applyRule(event.target.value); }} placeholder={asContribution ? "Ej. abono del 30" : "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
+      <span className={initialMovement ? undefined : "sr-only"}>{asContribution ? "Nota" : "Descripción"} <small>opcional</small></span>
+      <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); applyRule(event.target.value); }} placeholder={initialMovement ? "Ej. mercado semanal" : asContribution ? "Nota (opcional)" : "Descripción (opcional)"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
       <FieldError id={`${titleId}-description-error`}>{errors.description}</FieldError>
     </label>
+  );
+  /* Escribir «ube» ofrece «Uber al trabajo» con su categoría: un toque deja las
+     dos cosas puestas. El monto y la forma de pago se siguen poniendo a mano. */
+  const sugeridos = initialMovement || transferOn || asContribution || forHousehold ? [] : sugerirNombres(usedNames, description, type)
+    .map((name) => ({ ...name, category: categories.find((category) => category.id === name.categoryId && Boolean(category.isIncome) === (type === "income")) }))
+    .filter((name) => name.category);
+  const nombresSugeridos = sugeridos.length > 0 && (
+    <div className="registro-sugeridos" role="group" aria-label="Descripciones anteriores">
+      {sugeridos.map((name) => (
+        <button key={name.label} type="button" className="registro-opcion" onClick={() => {
+          setDescription(name.label);
+          if (type === "income") { setCategoryChosen(true); setRuleHint(null); setCategoryId(name.categoryId); clearError("category"); }
+          else pickQuickCategory(name.categoryId);
+        }}>
+          {name.category!.emoji && <span className="registro-opcion-emoji" aria-hidden="true">{name.category!.emoji}</span>}
+          <span>{name.label}</span>
+          <small>{name.category!.name}</small>
+        </button>
+      ))}
+    </div>
   );
   /* La ficha de una categoría o una fuente: el emoji sobre un disco de su
      color y el nombre debajo. La misma en las de siempre, en el grupo abierto
@@ -864,6 +938,72 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     const Icon = category.icon;
     return <span className="category-icon" aria-hidden="true" style={{ "--tono": category.color } as React.CSSProperties}>{category.emoji ? category.emoji : <Icon />}</span>;
   };
+  /* Con tarjeta, en cuántas cuotas: un campo en el formulario entero y una fila
+     más de la tarjeta de abajo en el corto. */
+  const conCuotas = type === "expense" && paymentMethod === "credit" && !paymentMissing;
+  const campoDeCuotas = conCuotas && (
+            <div className={`field ${installmentCount >= 2 ? "es-media" : ""} ${errors.householdInstallments ? "is-error" : ""}`}>
+              <span>Cuotas</span>
+              <Select
+                value={String(installmentCount)}
+                onChange={(value) => { setInstallmentCount(Number(value)); clearError("installments"); clearError("householdInstallments"); }}
+                ariaLabel="Número de cuotas"
+                options={OPCIONES_DE_CUOTAS}
+              />
+              <FieldError id={`${titleId}-household-installments-error`}>{errors.householdInstallments}</FieldError>
+            </div>
+          
+  );
+  const campoDeInteres = conCuotas && installmentCount >= 2 && (
+            <div className={`field es-media ${errors.installments ? "is-error" : ""}`}>
+              <span>Interés total <small>opcional</small></span>
+              <span className="input-affix">
+                <b>{simboloDeMoneda(selectedCurrency)}</b>
+                <input
+                  inputMode="decimal"
+                  value={installmentInterest}
+                  onChange={(event) => { setInstallmentInterest(event.target.value); clearError("installments"); }}
+                  placeholder="0.00"
+                  aria-label="Interés total del financiamiento en cuotas"
+                  aria-invalid={Boolean(errors.installments)}
+                  aria-describedby={errors.installments ? `${titleId}-installments-error` : undefined}
+                />
+              </span>
+              <FieldError id={`${titleId}-installments-error`}>{errors.installments}</FieldError>
+            </div>
+          
+  );
+  const elegirCuenta = (cual: "from" | "to", id: string) => {
+    if (cual === "from") setFromId(id); else setToId(id);
+    /* Con dos cuentas, elegir una ya dice la otra; y la misma en los dos lados se cruza. */
+    const [otra, setOtra] = cual === "from" ? [toId, setToId] as const : [fromId, setFromId] as const;
+    const vivas = accounts.filter((account) => !account.archived);
+    if (vivas.length === 2) setOtra(vivas.find((account) => account.id !== id)?.id ?? otra);
+    else if (otra === id) setOtra("");
+    clearError("funding"); clearError("transferTo");
+  };
+  const opcionesDeCuenta = accounts.map((account) => ({ value: account.id, label: conMoneda(account.name, account.currency), emoji: account.emoji }));
+  const transferencia = (
+    <>
+      <div className={`field ${errors.funding ? "is-error" : ""}`.trim()}>
+        <span>Cuenta de origen</span>
+        <Select value={fromId} onChange={(id) => elegirCuenta("from", id)} ariaLabel="Cuenta de origen" placeholder="Elegir" options={opcionesDeCuenta} invalid={Boolean(errors.funding)} describedBy={errors.funding ? `${titleId}-from-error` : undefined} />
+        <FieldError id={`${titleId}-from-error`}>{errors.funding}</FieldError>
+      </div>
+      <div className={`field ${errors.transferTo ? "is-error" : ""}`.trim()}>
+        <span>Cuenta de destino</span>
+        <Select value={toId} onChange={(id) => elegirCuenta("to", id)} ariaLabel="Cuenta de destino" placeholder="Elegir" options={opcionesDeCuenta} invalid={Boolean(errors.transferTo)} describedBy={errors.transferTo ? `${titleId}-to-error` : undefined} />
+        <FieldError id={`${titleId}-to-error`}>{errors.transferTo}</FieldError>
+      </div>
+      {crossCurrency && (
+        <label className={`field ${errors.amountTo ? "is-error" : ""}`.trim()}>
+          <span>Monto recibido</span>
+          <span className="input-affix"><b>{simboloDeMoneda(toAccount!.currency)}</b><input inputMode="decimal" value={amountTo} onChange={(event) => { setAmountTo(event.target.value); clearError("amountTo"); }} placeholder="0.00" aria-invalid={Boolean(errors.amountTo)} aria-describedby={errors.amountTo ? `${titleId}-amount-to-error` : undefined} /></span>
+          <FieldError id={`${titleId}-amount-to-error`}>{errors.amountTo}</FieldError>
+        </label>
+      )}
+    </>
+  );
   /* Una pregunta de sí o no: la fila entera se aprieta y el interruptor de la
      app dice cómo quedó. */
   const interruptor = (texto: string, on: boolean, cambiar: () => void, describedBy?: string) => (
@@ -876,7 +1016,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
      gasto encima (Gonzalo, 2026-12-22). Un gasto que se corrige ya está
      contado en los dos, así que ahí no va. */
   const typedMinor = parseMoneyToMinor(amount, selectedCurrency);
-  const after = type === "expense" && !initialMovement && previewExpense && typedMinor != null && typedMinor > 0 && (forHousehold || selectedCategory)
+  const after = !transferOn && type === "expense" && !initialMovement && previewExpense && typedMinor != null && typedMinor > 0 && (forHousehold || selectedCategory)
     ? previewExpense({
       amountMinor: typedMinor, currency: selectedCurrency, date, forHousehold, behavior, note: description.trim() || undefined,
       categoryId: selectedCategory || undefined, groupId: activeCategoryGroupId,
@@ -885,6 +1025,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       interestMinor: parseMoneyToMinor(installmentInterest, selectedCurrency) ?? 0
     })
     : null;
+  const conTransferencia = Boolean(onSubmitTransfer) && accounts.filter((account) => !account.archived).length >= 2 && !initialMovement && !houseMembers;
+  const nombreDelTipo = transferOn ? "transferencia" : type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto";
   const showsAfter = Boolean(after && (after.limit || after.capacity || after.available));
 
   return (
@@ -896,7 +1038,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       <section className={`movement-dialog registro${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-hidden={leaving || undefined}>
         <span className="dialog-grabber" aria-hidden="true" onPointerDown={empezarArrastre}><i /></span>
         <header className="dialog-header" onPointerDown={empezarArrastre}>
-          <h2 id={titleId}>{initialMovement ? `Editar ${type === "income" ? "ingreso" : "gasto"}` : type === "income" ? (asContribution ? "Nuevo aporte" : "Nuevo ingreso") : "Nuevo gasto"}</h2>
+          <h2 id={titleId} ref={titleRef} tabIndex={-1}>{`${initialMovement ? "Editar" : transferOn ? "Nueva" : "Nuevo"} ${nombreDelTipo}`}</h2>
           <button ref={closeRef} className="icon-button" onClick={pedirCierre} aria-label="Cerrar formulario"><IconClose size={19} /></button>
         </header>
         <form ref={formRef} className="dialog-form" onSubmit={submit} noValidate>
@@ -905,10 +1047,11 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               quedaba sólo para gastos, y si se abría como ingreso, tocar Gasto
               hacía desaparecer el selector (Gonzalo, 2026-12-12: «asegúrate que
               el más sea para gasto o para ingreso»). */}
-          <div className="movement-switch" role="radiogroup" aria-label="Tipo de movimiento">
-            <button ref={(node) => { movementTypeRefs.current[0] = node; }} type="button" role="radio" tabIndex={type === "income" ? 0 : -1} className={type === "income" ? "selected" : ""} onClick={() => switchType("income")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 0)} aria-checked={type === "income"}><IconInflow /> {houseMembers?.length && onSubmitContribution && !initialMovement ? "Aporte" : "Ingreso"}</button>
-            <button ref={(node) => { movementTypeRefs.current[1] = node; }} type="button" role="radio" tabIndex={type === "expense" ? 0 : -1} className={type === "expense" ? "selected expense" : ""} onClick={() => switchType("expense")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 1)} aria-checked={type === "expense"}><IconOutflow /> Gasto</button>
-          </div>
+          {!editsTransfer && <div className={`movement-switch ${conTransferencia ? "con-tres" : ""}`.trim()} role="radiogroup" aria-label="Tipo de movimiento">
+            <button ref={(node) => { movementTypeRefs.current[0] = node; }} type="button" role="radio" tabIndex={!transferOn && type === "income" ? 0 : -1} className={!transferOn && type === "income" ? "selected" : ""} onClick={() => switchType("income")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 0)} aria-checked={!transferOn && type === "income"}><IconInflow /> {houseMembers?.length && onSubmitContribution && !initialMovement ? "Aporte" : "Ingreso"}</button>
+            <button ref={(node) => { movementTypeRefs.current[1] = node; }} type="button" role="radio" tabIndex={!transferOn && type === "expense" ? 0 : -1} className={!transferOn && type === "expense" ? "selected expense" : ""} onClick={() => switchType("expense")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 1)} aria-checked={!transferOn && type === "expense"}><IconOutflow /> Gasto</button>
+            {conTransferencia && <button ref={(node) => { movementTypeRefs.current[2] = node; }} type="button" role="radio" tabIndex={transferOn ? 0 : -1} className={transferOn ? "selected" : ""} onClick={() => switchType("transfer")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 2)} aria-checked={transferOn}><IconTransfer /> Transferencia</button>}
+          </div>}
 
           {submissionError && (
             <div ref={submissionErrorRef} className="form-error submission-error" role="alert" tabIndex={-1}>
@@ -929,7 +1072,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               <span className="input-affix"><b>{currencySymbol}</b><input ref={amountRef} value={amount} onChange={(event) => { setAmount(event.target.value); clearError("amount"); }} inputMode="decimal" placeholder="0.00" style={{ "--ancho": `${Math.max(4, amount.length)}ch` } as React.CSSProperties} aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>
               <FieldError id={`${titleId}-amount-error`}>{errors.amount}</FieldError>
             </label>
-          {initialMovement && descripcion}
+          {descripcion}
+          {nombresSugeridos}
+          {transferOn && transferencia}
+          {!transferOn && <>
             {/* Sólo con el formulario en blanco: al escribir un monto ya no hace falta.
                 La forma de pago se sigue eligiendo cada vez. */}
             {short && !forHousehold && !amount.trim() && !description.trim() && repeated.length > 0 && (
@@ -951,8 +1097,6 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                 </div>
               </div>
             )}
-            {/* Lo que puso «Lo que más repites» se ve: el corto no muestra la descripción. */}
-            {short && description.trim() && <p className="registro-nombre">{description.trim()}</p>}
             {type === "expense" && !showTaxonomy && (
               <div className={`field quick-categories ${errors.category ? "is-error" : ""}`.trim()}>
                 <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Categoría de ${household?.name ?? "la casa"}` : "Categoría"}</span>
@@ -1140,43 +1284,16 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               <button type="button" className="button-secondary" onClick={() => paidByMember.onRecordFromPersonal({ type: "expense", description: description.trim() || undefined, amount: amount.trim() || undefined, categoryId: selectedCategory || undefined, date, behavior, tags: tags.trim() || undefined, time: timeProposed ? undefined : time || undefined })}>Registrar en tu perfil</button>
             </div>
           )}
-          {type === "expense" && paymentMethod === "credit" && !paymentMissing && !short && (
-            <div className={`field ${installmentCount >= 2 ? "es-media" : ""} ${errors.householdInstallments ? "is-error" : ""}`}>
-              <span>Cuotas</span>
-              <Select
-                value={String(installmentCount)}
-                onChange={(value) => { setInstallmentCount(Number(value)); clearError("installments"); clearError("householdInstallments"); }}
-                ariaLabel="Número de cuotas"
-                options={[{ value: "1", label: "Sin cuotas (un solo cargo)" }, ...INSTALLMENT_CHOICES.map((count) => ({ value: String(count), label: `${count} cuotas` }))]}
-              />
-              <FieldError id={`${titleId}-household-installments-error`}>{errors.householdInstallments}</FieldError>
-            </div>
-          )}
-          {type === "expense" && paymentMethod === "credit" && installmentCount >= 2 && !short && (
-            <div className={`field es-media ${errors.installments ? "is-error" : ""}`}>
-              <span>Interés total <small>opcional</small></span>
-              <span className="input-affix">
-                <b>{simboloDeMoneda(selectedCurrency)}</b>
-                <input
-                  inputMode="decimal"
-                  value={installmentInterest}
-                  onChange={(event) => { setInstallmentInterest(event.target.value); clearError("installments"); }}
-                  placeholder="0.00"
-                  aria-label="Interés total del financiamiento en cuotas"
-                  aria-invalid={Boolean(errors.installments)}
-                  aria-describedby={errors.installments ? `${titleId}-installments-error` : undefined}
-                />
-              </span>
-              <FieldError id={`${titleId}-installments-error`}>{errors.installments}</FieldError>
-            </div>
-          )}
+          {!short && campoDeCuotas}
+          {!short && campoDeInteres}
           {after && showsAfter && <AfterExpense result={after} currency="PEN" monthKey={cycleKey ?? date.slice(0, 7)} date={date} />}
-          {!initialMovement && !short && descripcion}
-          {!fechaCorta && <div className={`field es-media ${errors.date ? "is-error" : ""}`.trim()}>
+          </>}
+          {!fechaCorta && <div className={`field ${transferOn ? "" : "es-media"} ${errors.date ? "is-error" : ""}`.trim()}>
             <span>Fecha</span>
             <DateField value={date} onChange={cambiarFecha} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
             <FieldError id={`${titleId}-date-error`}>{errors.date}</FieldError>
           </div>}
+          {!transferOn && <>
           <div className="field es-media is-extra">
             <span>Hora <small>opcional</small></span>
             <TimeField value={time} onChange={(value) => { setTime(value); setTimeProposed(false); }} ariaLabel="Hora del movimiento" />
@@ -1357,6 +1474,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             </label>
           )}
           </div>}
+          </>}
           {fechaCorta && (
             <div className="registro-lista">
               <div className="registro-fila es-fecha">
@@ -1376,11 +1494,16 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               )}
               {/* La casa es UN interruptor: el reparto «como siempre» y el medio
                   visible son los valores de fábrica; cambiarlos es «Más detalles». */}
+              {short && conCuotas && <div className="registro-fila es-cuotas">
+                <span>Cuotas</span>
+                <Select quiet value={String(installmentCount)} onChange={(value) => { setInstallmentCount(Number(value)); clearError("installments"); }} ariaLabel="Número de cuotas" options={OPCIONES_DE_CUOTAS} />
+              </div>}
+              {short && campoDeInteres}
               {short && household && interruptor("Gasto de la casa", forHousehold, () => { setForHousehold((current) => !current); setCategoryId(""); setAllCategories(false); clearError("category"); clearError("householdInstallments"); })}
-              {!asContribution && (
+              {!asContribution && !transferOn && (
                 <button type="button" className="registro-fila es-mas" onClick={() => setShowMore(true)} aria-expanded={false}>
                   <span>Más detalles</span>
-                  <small>{type === "income" ? "Hora, medio, etiquetas" : "Descripción, cuotas"}</small>
+                  <small>{type === "income" ? "Hora, medio, etiquetas" : "Hora, etiquetas, voucher"}</small>
                   <IconDisclosure size={16} aria-hidden="true" />
                 </button>
               )}
@@ -1394,7 +1517,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             <footer className="dialog-actions registro-descartar">
               <InlineDeleteConfirmation
                 ariaLabel="Confirmar descartar lo escrito"
-                title={initialMovement ? "¿Descartar los cambios?" : type === "income" ? "¿Descartar el ingreso?" : "¿Descartar el gasto?"}
+                title={initialMovement ? "¿Descartar los cambios?" : transferOn ? "¿Descartar la transferencia?" : type === "income" ? "¿Descartar el ingreso?" : "¿Descartar el gasto?"}
                 detail={initialMovement ? "No se guardarán." : "No se guardará."}
                 confirmLabel="Descartar"
                 onCancel={() => setConfirmandoDescartar(false)}
@@ -1413,9 +1536,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               /* No comprarlo es una respuesta, no un descarte: cierra sin preguntar. */
               : showsAfter ? <button type="button" className="button-secondary" onClick={onClose}>No comprar</button>
               : !loadSession() && <span>Sólo en este navegador</span>}
+            {initialMovement && onRepeat && !confirmingDelete && <button type="button" className="button-secondary dialog-repeat" onClick={onRepeat}><IconRecurring size={16} aria-hidden="true" /> Repetir hoy</button>}
             {/* Una sola salida (HIG de hojas, investigación 2): la ✕ de arriba y
                 Escape ya cierran; «Cancelar» abajo era la segunda puerta. */}
-            <button type="submit" className={`button-primary ${type === "expense" ? "expense" : ""}`}>{initialMovement ? "Guardar cambios" : `Guardar ${type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto"}`}</button>
+            <button type="submit" className={`button-primary ${type === "expense" ? "expense" : ""}`}>{initialMovement ? "Guardar cambios" : `Guardar ${nombreDelTipo}`}</button>
           </footer>
           )}
         </form>

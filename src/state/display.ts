@@ -6,10 +6,10 @@
 
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, Movement, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
+import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, LedgerRef, Movement, PaymentMedium, Profile, ProfileDocument, Registry, Split, TransferMovement } from "../data/model";
 import { normalizeTags } from "../data/model";
 import { houseOf } from "../data/ownership";
-import { cardCloseOf, cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, totals as totalsSelector } from "../data/selectors";
+import { cardCloseOf, cardCurrencies, dailyTrend, instrumentOf, isDebtMove, ledgerCurrency, movementCurrency, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthKeyOf, financialMonthToDate, todayISO } from "../data/dates";
 import { errorDeMonto, formatMoney, parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
 import type { MovementInput } from "../data/validate";
@@ -97,7 +97,12 @@ export interface DisplayTx {
    *  A third value rather than a flag on `expense`, on purpose: every existing
    *  `type === "expense"` filter — including the two that total his month — excludes
    *  it by itself, with nobody having to remember. */
-  type: "income" | "expense" | "household";
+  type: "income" | "expense" | "household" | "transfer";
+  /** Sólo en `transfer`, que únicamente pide Movimientos › Todos
+   *  (`displayTransactions(doc, { transfers: true })`): adónde fue el dinero y,
+   *  si es entre dos cuentas tuyas, lo que hace falta para corregirla. */
+  transferTo?: string;
+  transferEdit?: { fromId: string; toId: string; amountToMinor?: Minor; currencyTo: string };
   behavior?: "fixed" | "flexible";
   categoryId: string; // expense category id, or income source id
   /** Su nombre aunque esté archivada: las listas sólo conocen las vigentes (U2). */
@@ -246,12 +251,18 @@ const newestFirst = (movements: readonly Movement[]): Movement[] => movements
   .sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : (b.m.createdAt || 0) - (a.m.createdAt || 0)))
   .map(({ m }) => m);
 
-export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
+/** Cómo se llama un movimiento de dinero que no es gasto ni ingreso. */
+const transferName = (m: TransferMovement, toName: string): string =>
+  m.note?.trim() || (m.to.kind === "card" || m.to.kind === "loan" ? `Pago de ${toName}` : m.goalId ? "Ahorro" : "Transferencia");
+
+export const displayTransactions = (doc: ProfileDocument, { transfers = false }: { transfers?: boolean } = {}): DisplayTx[] => {
   const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
   const srcName = new Map(doc.incomeSources.map((s) => [s.id, s.name]));
   const accName = new Map(doc.accounts.map((a) => [a.id, a.name]));
   const cardName = new Map(doc.creditCards.map((c) => [c.id, c.name]));
   const recurringRule = new Map(doc.recurringRules.filter((rule) => rule.deletedAt == null).map((rule) => [rule.id, rule]));
+  const nameOf = (ref: LedgerRef): string => (ref.kind === "account" ? accName.get(ref.id) : ref.kind === "card" ? cardName.get(ref.id)
+    : ref.kind === "loan" ? (doc.loans ?? []).find((loan) => loan.id === ref.id)?.name : doc.savingsGoals.find((goal) => goal.id === ref.id)?.name) ?? "Otra cuenta";
   const out: DisplayTx[] = [];
   for (const m of newestFirst(doc.movements)) {
     if (m.kind === "transfer") {
@@ -278,6 +289,17 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
           id: m.id, description: m.note ?? "La casa te devolvió", amount: toMajor(m.amountToMinor ?? m.amountMinor, movementCur), currency: movementCur,
           type: "household", refund: true, categoryId: "", date: m.date, note: m.note, accountId: m.to.id,
           paymentLabel: accName.get(m.to.id), householdLabel: "Devolución", householdEmoji: "🏦"
+        });
+        continue;
+      }
+      if (transfers && !m.forHousehold && !abono && m.from.profileId == null && m.to.profileId == null && !isDebtMove(m)) {
+        const movementCur = ledgerCurrency(doc, m.from) ?? CUR;
+        const toName = nameOf(m.to);
+        const vivas = m.from.kind === "account" && m.to.kind === "account" && !m.goalId && !m.linkId;
+        out.push({
+          id: m.id, description: transferName(m, toName), amount: toMajor(m.amountMinor, movementCur), currency: movementCur,
+          type: "transfer", categoryId: "", date: m.date, note: m.note, time: m.time, paymentLabel: nameOf(m.from), transferTo: toName,
+          transferEdit: vivas ? { fromId: m.from.id, toId: m.to.id, amountToMinor: m.amountToMinor, currencyTo: ledgerCurrency(doc, m.to) ?? CUR } : undefined
         });
         continue;
       }
@@ -451,9 +473,9 @@ export const instrumentOptions = (doc: ProfileDocument): { value: string; label:
 /* U1: al EDITAR, la cuenta o tarjeta del movimiento entra aunque esté
    archivada o retirada, marcada. Sin ella el diálogo no la encontraba, caía a
    la primera de la lista y guardar sin tocar nada movía el gasto de cuenta. */
-export const accountOptions = (doc: ProfileDocument, editando: { accountId?: string } = {}): LedgerOption[] =>
+export const accountOptions = (doc: ProfileDocument, editando: { accountId?: string; transferEdit?: { fromId: string; toId: string } } = {}): LedgerOption[] =>
   doc.accounts
-    .filter((a) => liveVisible(a) || a.id === editando.accountId)
+    .filter((a) => liveVisible(a) || a.id === editando.accountId || a.id === editando.transferEdit?.fromId || a.id === editando.transferEdit?.toId)
     .map((a) => {
       const name = a.bankName ? `${a.name} · ${a.bankName}` : a.name;
       return liveVisible(a)
