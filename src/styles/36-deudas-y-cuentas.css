@@ -137,3 +137,10 @@
 .tarjeta-mas > summary::-webkit-details-marker { display: none; }
 .tarjeta-mas > summary > svg { color: var(--color-ink-muted); transition: transform var(--motion-fast) var(--ease-out); }
 .tarjeta-mas[open] > summary > svg { transform: rotate(180deg); }
+
+/* El selector de moneda ocupa todo el ancho, en partes iguales, como las
+   pestañas de arriba (Gonzalo, 2026-12-23). En pantalla ancha se queda a su medida. */
+@media (max-width: 900px) {
+  :root[data-material][data-material] .scope-chips.selector-moneda:not(#x) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-self: stretch; justify-self: stretch; inline-size: 100%; max-inline-size: none; }
+  :root[data-material][data-material] .selector-moneda > .scope-chip:not(#x) { inline-size: 100%; justify-content: center; }
+}

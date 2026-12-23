@@ -8,7 +8,7 @@ import { installmentOutlook, netWorthByCurrency } from "../../data/selectors";
 import { cardViews, commitmentsView, netWorthParts } from "../views";
 import { debtParts, notYetDueMinor } from "../debtParts";
 import { CardPayForm } from "../../components/CardPayForm";
-import { cardCountsSince } from "../../components/CardReconcile";
+import { isInOpeningDebt, reconcileCard } from "../../components/CardReconcile";
 import { LoansView } from "../../components/Loans";
 import { InstrumentsView } from "../../components/Instruments";
 
@@ -79,8 +79,23 @@ describe("el patrimonio dice de qué se compone", () => {
 });
 
 describe("conciliar", () => {
+  const fila = (amountMinor: number, date: string) => ({ date, description: "LAPTOP", amountMinor });
   it("lo anterior a la deuda inicial ya está contado", () => {
-    expect(cardCountsSince(doc(preparado().s), "visa")).toBe("2026-01-01");
+    const { s } = preparado();
+    expect(isInOpeningDebt(doc(s), "visa", "2025-12-31", "PEN")).toBe(true);
+    /* El mismo día, sólo si la tarjeta empezó con deuda. */
+    expect(isInOpeningDebt(doc(s), "visa", "2026-01-01", "PEN")).toBe(false);
+    s.upsertCard({ id: "amex", name: "Amex", currency: "PEN", currencies: ["PEN"], creditLimitMinor: 900_000, closingDay: 15, dueDay: 5, openingAsOf: "2026-01-01", openingDebtMinor: 5_000 });
+    expect(isInOpeningDebt(doc(s), "amex", "2026-01-01", "PEN")).toBe(true);
+  });
+  it("una compra en cuotas coincide por su precio entero y no se ofrece de nuevo", () => {
+    const { s, compra } = preparado();
+    compra(60_000, "2026-10-18", { installments: { count: 3, startMonth: "2026-11" } });
+    const entera = reconcileCard(doc(s), "visa", "PEN", [fila(60_000, "2026-10-18")]);
+    expect([entera.matchedCount, entera.onlyInBank]).toEqual([1, []]);
+    expect(entera.onlyInApp).toEqual([]);
+    const cuota = reconcileCard(doc(s), "visa", "PEN", [fila(20_000, "2026-12-15"), fila(7_700, "2026-12-15")]);
+    expect(cuota.onlyInBank.map((item) => Boolean(item.plan))).toEqual([true, false]);
   });
 });
 

@@ -224,7 +224,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           debajo con los montos originales, nombrados «solo PEN» / «solo USD»
           para que no parezcan otra respuesta a la misma pregunta. */}
       {!isShared && worthLens.combined && netWorth.length > 1 && (
-        <div className="scope-chips worth-switch" role="radiogroup" aria-label="Moneda del patrimonio">
+        <div className="scope-chips selector-moneda worth-switch" role="radiogroup" aria-label="Moneda del patrimonio">
           {[COMBINED_WORTH, ...netWorth.map((n) => n.currency)].map((code) => (
             <button key={code} type="button" role="radio" aria-checked={worthView === code} className={`scope-chip ${worthView === code ? "is-on" : ""}`.trim()} onClick={() => setWorthView(code)}>
               {code === COMBINED_WORTH ? `Todo en ${worthLens.currency}` : `Solo ${code}`}
@@ -890,7 +890,7 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
   return (
     <div className="domain-view commitments-view" id="credit-panel" role="tabpanel" aria-label="Cuotas">
       {currencies.length > 1 && (
-        <div className="scope-chips" role="radiogroup" aria-label="Moneda de las cuotas">
+        <div className="scope-chips selector-moneda" role="radiogroup" aria-label="Moneda de las cuotas">
           {currencies.map((code) => (
             <button key={code} type="button" role="radio" aria-checked={lane === code} className={`scope-chip ${lane === code ? "is-on" : ""}`.trim()} onClick={() => setCurrency(code)}>
               {code === "USD" ? "Dólares" : "Soles"}

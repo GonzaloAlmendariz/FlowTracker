@@ -9,18 +9,51 @@ import { gastoDesdeCaptura, proponerGasto, type CapturaDelAtajo } from "../data/
 import { nombreDeComercio } from "../data/comercios";
 import { formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
-import { cardLedger } from "../data/selectors";
+import { cardLedger, cardOpeningDebtForCurrency, type CardEntry } from "../data/selectors";
 import { parseBankCsv, reconcile, type BankRow, type ParsedBankCsv } from "../data/reconcile";
 import { store } from "../state/useStore";
 import { IconConfirmed, IconDocument } from "../visual-kit/icons";
 import { categoryOptions } from "./CardStatementForm";
 import { Select } from "./Select";
 
-/** El día desde el que la app cuenta los consumos de la tarjeta: lo de antes ya
- *  está dentro de su deuda inicial o de su último punto de partida. */
-export const cardCountsSince = (doc: ProfileDocument, cardId: string): string => {
+/** Si una compra de ese día ya está dentro de la deuda inicial de la tarjeta o
+ *  de su último punto de partida: registrarla la contaría dos veces. El mismo
+ *  día cuenta como incluido sólo si ese punto traía un saldo; una tarjeta que
+ *  empezó en cero no tenía nada adentro. */
+export const isInOpeningDebt = (doc: ProfileDocument, cardId: string, date: string, currency: string): boolean => {
   const card = doc.creditCards.find((candidate) => candidate.id === cardId);
-  return [card?.openingAsOf ?? "", ...(card?.checkpoints ?? []).map((checkpoint) => checkpoint.date)].sort().at(-1) ?? "";
+  if (!card) return false;
+  const checkpoint = (card.checkpoints ?? []).map((point) => point.date).sort().at(-1);
+  if (checkpoint && date <= checkpoint) return true;
+  return date < card.openingAsOf || (date === card.openingAsOf && cardOpeningDebtForCurrency(card, currency) > 0);
+};
+
+/** Una fila del banco que falta en la app; con `plan`, coincide con la cuota de
+ *  una compra ya registrada en cuotas y no se ofrece registrarla. */
+export interface MissingRow { row: BankRow; plan?: string }
+
+/** Compara el archivo con la tarjeta. Una compra en cuotas puede venir en el
+ *  banco por su precio entero o cuota por cuota: las dos formas son la misma
+ *  compra, y registrarla de nuevo duplicaría la deuda. */
+export const reconcileCard = (doc: ProfileDocument, cardId: string, currency: string, rows: BankRow[]) => {
+  const entries = cardLedger(doc, cardId).filter((entry) => entry.currency === currency);
+  const quotas = entries.filter((entry) => entry.installments);
+  const line = (entry: CardEntry) => ({ id: entry.id, date: entry.date, description: entry.installments ? `${entry.label}, cuota 1 de ${entry.installments}` : entry.label, amountMinor: entry.type === "payment" ? -entry.amountMinor : entry.amountMinor });
+  /* Una compra en cuotas aparece una vez (su primera cuota), no N filas iguales. */
+  const lines = entries.filter((entry) => !entry.installments || (entry.installmentIndex ?? 1) <= 1).map(line);
+  const first = reconcile(rows, lines);
+  const taken = new Set(first.matched.map((pair) => pair.ledger.id));
+  const planOf = new Map(quotas.map((entry) => [entry.id, doc.movements.find((m) => entry.id === `${m.id}:${entry.installmentIndex}`)]));
+  const whole = reconcile(first.onlyInBank, lines.filter((item) => !taken.has(item.id)).flatMap((item) => {
+    const movement = planOf.get(item.id);
+    return movement ? [{ ...item, amountMinor: movement.amountMinor }] : [];
+  }));
+  const found = new Set(whole.matched.map((pair) => pair.ledger.id));
+  return {
+    matchedCount: first.matched.length + whole.matched.length,
+    onlyInBank: whole.onlyInBank.map((row): MissingRow => ({ row, plan: quotas.find((entry) => entry.amountMinor === row.amountMinor && entry.date <= row.date)?.label })),
+    onlyInApp: first.onlyInApp.filter((item) => !found.has(item.id))
+  };
 };
 
 const asCapture = (row: BankRow, cardName: string, currency: string): CapturaDelAtajo => ({
@@ -34,20 +67,14 @@ export function CardReconcile({ doc, cardId, cardName, currency: initialCurrency
   const [currency, setCurrency] = useState(initialCurrency);
   const [parsed, setParsed] = useState<ParsedBankCsv | null>(null);
   const [fileName, setFileName] = useState("");
-  const ledger = useMemo(() => cardLedger(doc, cardId)
-    .filter((entry) => entry.currency === currency)
-    /* Una compra en cuotas aparece una vez (su primera cuota), no N filas iguales. */
-    .filter((entry) => !entry.installments || (entry.installmentIndex ?? 1) <= 1)
-    .map((entry) => ({ id: `${entry.id}-${entry.installmentIndex ?? 0}`, date: entry.date, description: entry.installments ? `${entry.label}, cuota 1 de ${entry.installments}` : entry.label, amountMinor: entry.type === "payment" ? -entry.amountMinor : entry.amountMinor })), [doc, cardId, currency]);
-  const result = useMemo(() => parsed && !parsed.error ? reconcile(parsed.rows, ledger) : null, [parsed, ledger]);
-  const since = useMemo(() => cardCountsSince(doc, cardId), [doc, cardId]);
+  const result = useMemo(() => parsed && !parsed.error ? reconcileCard(doc, cardId, currency, parsed.rows) : null, [parsed, doc, cardId, currency]);
   const total = parsed?.rows.length ?? 0;
   const amount = (minor: number) => `${minor < 0 ? "−" : ""}${formatMoney(Math.abs(minor), currency)}`;
 
   return (
     <div className="card-reconcile">
       {currencies.length > 1 && (
-        <div className="scope-chips" role="radiogroup" aria-label="Moneda a conciliar">
+        <div className="scope-chips selector-moneda" role="radiogroup" aria-label="Moneda a conciliar">
           {currencies.map((code) => <button key={code} type="button" role="radio" aria-checked={currency === code} className={`scope-chip ${currency === code ? "is-on" : ""}`.trim()} onClick={() => setCurrency(code)}>{code === "USD" ? "Dólares" : "Soles"}</button>)}
         </div>
       )}
@@ -67,15 +94,15 @@ export function CardReconcile({ doc, cardId, cardName, currency: initialCurrency
       {result && (
         <div className="card-reconcile-result">
           <section className="conciliar-resumen" role="status">
-            <div className="hoja-efecto-fila"><span>Coinciden</span><strong>{result.matched.length} de {total}</strong></div>
-            <div className="hoja-barra conciliar-barra" aria-hidden="true"><i style={{ inlineSize: `${total > 0 ? (result.matched.length / total) * 100 : 0}%` }} /></div>
+            <div className="hoja-efecto-fila"><span>Coinciden</span><strong>{result.matchedCount} de {total}</strong></div>
+            <div className="hoja-barra conciliar-barra" aria-hidden="true"><i style={{ inlineSize: `${total > 0 ? (result.matchedCount / total) * 100 : 0}%` }} /></div>
             {result.onlyInBank.length === 0 && result.onlyInApp.length === 0 && <p className="pay-outcome is-clear"><IconConfirmed size={16} aria-hidden="true" /><span>Tus registros coinciden con el banco.</span></p>}
             {parsed!.skipped > 0 && <small>{parsed!.skipped} {parsed!.skipped === 1 ? "línea no se pudo leer" : "líneas no se pudieron leer"}</small>}
           </section>
           {result.onlyInBank.length > 0 && (
             <section className="conciliar-grupo" aria-label="Solo en el banco">
               <h3>Solo en el banco <b>{result.onlyInBank.length}</b></h3>
-              <ul>{result.onlyInBank.map((row, i) => <BankOnlyRow key={`${row.date}-${row.amountMinor}-${row.description}-${i}`} doc={doc} row={row} cardId={cardId} cardName={cardName} currency={currency} absorbed={row.date <= since} amount={amount(row.amountMinor)} />)}</ul>
+              <ul>{result.onlyInBank.map(({ row, plan }, i) => <BankOnlyRow key={`${row.date}-${row.amountMinor}-${row.description}-${i}`} doc={doc} row={row} cardId={cardId} cardName={cardName} currency={currency} plan={plan} absorbed={isInOpeningDebt(doc, cardId, row.date, currency)} amount={amount(row.amountMinor)} />)}</ul>
             </section>
           )}
           {result.onlyInApp.length > 0 && (
@@ -91,9 +118,9 @@ export function CardReconcile({ doc, cardId, cardName, currency: initialCurrency
   );
 }
 
-function BankOnlyRow({ doc, row, cardId, cardName, currency, absorbed, amount }: { doc: ProfileDocument; row: BankRow; cardId: string; cardName: string; currency: string; absorbed: boolean; amount: string }) {
+function BankOnlyRow({ doc, row, cardId, cardName, currency, plan, absorbed, amount }: { doc: ProfileDocument; row: BankRow; cardId: string; cardName: string; currency: string; plan?: string; absorbed: boolean; amount: string }) {
   const capture = useMemo(() => asCapture(row, cardName, currency), [row, cardName, currency]);
-  const isPurchase = row.amountMinor > 0 && !absorbed;
+  const isPurchase = row.amountMinor > 0 && !absorbed && !plan;
   const proposed = useMemo(() => isPurchase ? proponerGasto(doc, capture).categoryId : undefined, [doc, capture, isPurchase]);
   const [chosen, setChosen] = useState<string>();
   const [error, setError] = useState<string>();
@@ -106,7 +133,7 @@ function BankOnlyRow({ doc, row, cardId, cardName, currency, absorbed, amount }:
   };
   return (
     <li className={isPurchase ? "is-registrable" : undefined}>
-      <span className="conciliar-texto"><strong>{name}</strong><small>{dayMonthLabel(row.date)}{row.amountMinor < 0 ? ", pago o devolución" : absorbed ? ", incluido en la deuda inicial" : ""}</small></span>
+      <span className="conciliar-texto"><strong>{name}</strong><small>{dayMonthLabel(row.date)}{row.amountMinor < 0 ? ", pago o devolución" : absorbed ? ", incluido en la deuda inicial" : plan ? `, cuota de ${plan}` : ""}</small></span>
       <b>{amount}</b>
       {isPurchase && (
         <span className="conciliar-acciones">
