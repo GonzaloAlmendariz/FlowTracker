@@ -25,7 +25,7 @@ describe("Inicio, segunda pasada", () => {
   it("«Disponible» lleva título y fecha como «Capacidad de pago»", () => {
     const doc = libro();
     const html = renderToStaticMarkup(createElement(PersonalCycleTop, { view: vista(doc), doc }));
-    expect(html).toContain("<h2>Disponible</h2>");
+    expect(html).toContain("<h2>Disponible hoy</h2>");
     expect(html).toContain("<h2>Capacidad de pago</h2>");
     expect(texto(html)).toContain("Hasta el 27 dic.");
   });
@@ -48,6 +48,34 @@ describe("Inicio, segunda pasada", () => {
     const html = texto(renderToStaticMarkup(createElement(PaymentCapacityPanel, { capacity: vista(doc).capacity!, doc })));
     expect(html).toContain("Tarjeta NorteCompras hasta 4 ene.Pago1 feb.");
     expect(html).toContain("Tarjeta NorteCompras desde 5 ene.Pago1 mar.");
+  });
+
+  it("la placa dice que el sueldo no ha llegado y su suma cierra", () => {
+    const capacity = vista(libro([sueldo, regla({ id: "internet", dueDay: 5, startDate: "2027-01-05" })])).capacity!;
+    const doc = libro([sueldo, regla({ id: "internet", dueDay: 5, startDate: "2027-01-05" })]);
+    const html = renderToStaticMarkup(createElement(PaymentCapacityPanel, { capacity, doc }));
+    expect(html.match(/capacity-plate is-tone-\d is-coming/g)).toHaveLength(capacity.stages.length);
+    expect(texto(html)).toContain("Sueldo por recibir28 ene.Máximo en compras con tarjetaS/ 6,300.00Saldo anteriorS/ 3,400.00Sueldo previsto+S/ 3,000.00Pagos previstos−S/ 100.00");
+    // Con una sola tarjeta no hay nada que compartir.
+    expect(texto(html)).not.toContain("Monto único");
+  });
+
+  it("dos tarjetas comparten un solo monto", () => {
+    const doc: ProfileDocument = { ...libro(), creditCards: [card("norte", { name: "Tarjeta Norte", closingDay: 4, dueDay: 1 }), card("sur", { name: "Tarjeta Sur", closingDay: 4, dueDay: 1 })] };
+    expect(texto(renderToStaticMarkup(createElement(PaymentCapacityPanel, { capacity: vista(doc).capacity!, doc })))).toContain("Monto único para las 2 tarjetas");
+  });
+
+  it("con el sueldo recibido la placa ya no dice que está por recibir", () => {
+    const doc = libro();
+    const capacity = vista(doc).capacity!;
+    const html = renderToStaticMarkup(createElement(PaymentCapacityPanel, { capacity: { ...capacity, stages: [{ ...capacity.stages[0], current: true }] }, doc }));
+    expect(texto(html)).toContain("Con tu saldo de hoyMáximo");
+    expect(html).not.toContain("is-coming");
+  });
+
+  it("si los pagos superan lo que entra, la placa muestra el faltante", () => {
+    const doc = libro([sueldo, regla({ id: "alquiler", amountMinor: 400_000, dueDay: 5, startDate: "2027-01-05" })]);
+    expect(texto(renderToStaticMarkup(createElement(PaymentCapacityPanel, { capacity: vista(doc).capacity!, doc })))).toContain("FaltanteS/ ");
   });
 
   it("el aviso cuenta lo mismo que la lista y no está sin pendientes", () => {

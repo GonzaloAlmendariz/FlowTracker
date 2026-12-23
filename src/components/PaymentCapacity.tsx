@@ -11,7 +11,7 @@ import { dayMonthLabel, monthName } from "../data/format";
 import { formatMoney } from "../data/money";
 import type { ProfileDocument } from "../data/model";
 import { cardViews } from "../state/views";
-import { IconOpen } from "../visual-kit/icons";
+import { IconOpen, IconPending } from "../visual-kit/icons";
 import { DateField } from "./DateField";
 import { RollingMoney } from "./RollingMoney";
 import { cardTone } from "./CardCarousel";
@@ -21,7 +21,7 @@ import { DetailSheet, IssuerBadge, issuerMonogram } from "./TaskPrimitives";
 export const stageName = (stage: Pick<CapacityStage, "monthKey" | "sharesMonth" | "startDate">): string =>
   `${monthName(stage.monthKey)}${stage.sharesMonth ? ` (desde el ${dayMonthLabel(stage.startDate)})` : ""}`;
 
-const paidWith = (stage: CapacityStage): string => (stage.current ? "Con tu saldo de hoy" : `Con el sueldo del ${dayMonthLabel(stage.startDate)}`);
+const paidWith = (stage: CapacityStage): string => (stage.current ? "Con tu saldo de hoy" : `Sueldo por recibir, ${dayMonthLabel(stage.startDate)}`);
 
 const purchaseWindow = (card: CapacityCard): string => (card.from ? `desde ${dayMonthLabel(card.from)}` : `hasta ${dayMonthLabel(card.closeOn)}`);
 
@@ -38,25 +38,35 @@ const signed = (minor: number, currency: string) => `${minor < 0 ? "−" : ""}${
 const sumOf = (rows: readonly CapacityRow[]) => rows.reduce((total, row) => total + row.amountMinor, 0);
 const outgoingOf = (rows: readonly CapacityRow[]) => rows.filter((row) => row.concept !== "opening" && row.concept !== "income");
 
-/** Un sueldo como una placa de color: el monto, qué parte de lo que entra ya
- *  tiene pago, y las tarjetas que lo comparten. Toda la placa abre su detalle. */
+/** Un sueldo como una placa. La banda dice si ese dinero ya está o aún no llega
+ *  (Gonzalo, 2026-12-23: el monto solo parecía dinero que ya tenía); debajo va
+ *  la suma que lo explica y las tarjetas que lo comparten. */
 function StagePlate({ stage, tone, doc, currency, onOpen }: { stage: CapacityStage; tone: number; doc: ProfileDocument; currency: string; onOpen: () => void }) {
-  const paidMinor = useMemo(() => -sumOf(outgoingOf(capacityBreakdown(doc, stage, currency))), [doc, stage, currency]);
+  const rows = useMemo(() => capacityBreakdown(doc, stage, currency), [doc, stage, currency]);
   const views = useMemo(() => new Map(cardViews(doc).map((card) => [card.id, card])), [doc]);
   const m = (minor: number) => formatMoney(minor, currency);
   const short = stage.marginMinor < 0;
-  const scale = stage.amountMinor + paidMinor;
+  const income = rows.filter((row) => row.concept === "income");
+  const reservedMinor = -sumOf(rows.filter((row) => row.concept === "reserved"));
+  const paidMinor = -sumOf(outgoingOf(rows)) - reservedMinor;
   return (
-    <button type="button" className={`capacity-plate ${short ? "is-short" : `is-tone-${tone % 3}`}`} onClick={onOpen} aria-haspopup="dialog">
-      <span className="capacity-plate-face">
-        <span className="payment-capacity-source">{paidWith(stage)}</span>
+    <button type="button" className={`capacity-plate ${short ? "is-short" : `is-tone-${tone % 3}`} ${stage.current ? "" : "is-coming"}`.trim()} onClick={onOpen} aria-haspopup="dialog">
+      <span className="capacity-plate-band">
+        {!stage.current && <IconPending aria-hidden="true" />}
+        <span>{stage.current ? "Con tu saldo de hoy" : "Sueldo por recibir"}</span>
+        {!stage.current && <b>{dayMonthLabel(stage.startDate)}</b>}
         <IconOpen aria-hidden="true" />
-        <span className="personal-available-figure"><strong><RollingMoney text={m(stage.amountMinor)} /></strong></span>
-        {scale > 0 && <span className="capacity-plate-bar" aria-hidden="true"><i style={{ width: `${(stage.amountMinor / scale) * 100}%` }} /></span>}
-        <span className="capacity-plate-line"><span>Pagos previstos</span><b>{m(paidMinor)}</b></span>
-        {short && <span className="capacity-plate-line"><span>Faltante</span><b>{m(-stage.marginMinor)}</b></span>}
+      </span>
+      <span className="capacity-plate-sum">
+        <small>{short ? "Faltante" : "Máximo en compras con tarjeta"}</small>
+        <strong className="capacity-plate-figure"><RollingMoney text={m(Math.abs(stage.marginMinor))} /></strong>
+        <span className="capacity-plate-line"><span>{stage.current ? "Saldo en cuentas" : "Saldo anterior"}</span><b>{signed(stage.openingMinor, currency)}</b></span>
+        {income.length > 0 && <span className="capacity-plate-line"><span>{!stage.current && income.length === 1 ? "Sueldo previsto" : "Ingresos previstos"}</span><b>+{m(sumOf(income))}</b></span>}
+        <span className="capacity-plate-line"><span>Pagos previstos</span><b>{signed(-paidMinor, currency)}</b></span>
+        {reservedMinor > 0 && <span className="capacity-plate-line"><span>Reservado para pagos posteriores</span><b>{signed(-reservedMinor, currency)}</b></span>}
       </span>
       <span className="capacity-plate-cards">
+        {stage.cards.length > 1 && <b className="capacity-plate-shared">Monto único para las {stage.cards.length} tarjetas</b>}
         {stage.cards.map((card) => {
           const view = views.get(card.cardId);
           return (
