@@ -45,7 +45,8 @@ export function HouseFlowChart({ flow, targetMinor, money, eventLabel, selector,
   /* Entre un día y el siguiente vale lo del primero: el escalón sube en su fecha. */
   const gap = days.slice(0, -1).map((day, index) => ({ index, short: spent[index] > put[index], ahead: day.ahead || index === todayIndex, top: Math.min(y(put[index]), y(spent[index])), size: Math.abs(y(put[index]) - y(spent[index])) })).filter((piece) => piece.size > 0.5);
   const day = days[active];
-  const closed = last === todayIndex;
+  const closed = !flow.open;
+  const ahead = last > todayIndex;
   const notes = day.events.map((event) => `${eventLabel(event)} ${event.kind === "deposito" || event.amountMinor < 0 ? "+" : "−"}${whole(Math.abs(event.amountMinor))}`);
   const reading = funded && !day.ahead ? `Saldo ${money(put[active] - spent[active])}` : `${day.ahead ? "Gasto previsto" : "Gasto"} ${money(spent[active])}`;
   const names = [
@@ -79,9 +80,9 @@ export function HouseFlowChart({ flow, targetMinor, money, eventLabel, selector,
           {funded && gap.map((piece) => <rect key={piece.index} x={x(piece.index)} y={piece.top} width={x(piece.index + 1) - x(piece.index)} shapeRendering="crispEdges" height={piece.size} className={`house-flow-gap ${piece.ahead ? "is-ahead" : ""}`.trim()} fill={piece.short ? `url(#hf-${uid})` : undefined} data-short={piece.short || undefined} />)}
           {!funded && targetMinor > 0 && <line x1={LEFT} x2={width - right} y1={y(targetMinor)} y2={y(targetMinor)} className="house-spend-target" />}
           {funded && <path d={step(put, 0, todayIndex)} className="house-flow-line is-put" />}
-          {funded && !closed && <path d={step(put, todayIndex, last)} className="house-flow-line is-put is-ahead" />}
+          {funded && ahead && <path d={step(put, todayIndex, last)} className="house-flow-line is-put is-ahead" />}
           <path d={step(spent, 0, todayIndex)} className="house-flow-line" />
-          {!closed && <path d={step(spent, todayIndex, last)} className="house-flow-line is-ahead" />}
+          {ahead && <path d={step(spent, todayIndex, last)} className="house-flow-line is-ahead" />}
           <line x1={x(active)} x2={x(active)} y1={TOP} y2={base} className="personal-chart-picked-line" />
           {funded && <circle cx={x(active)} cy={y(put[active])} r={5} className="chart-pick" />}
           <circle cx={x(active)} cy={y(spent[active])} r={5} className="chart-pick" />
@@ -95,7 +96,7 @@ export function HouseFlowChart({ flow, targetMinor, money, eventLabel, selector,
         <span><i className="is-stroke" />Gastos</span>
         {funded && <span><i className="is-gap" />Saldo de la cuenta</span>}
         {funded && gap.some((piece) => piece.short) && <span><i className="is-short" />Gasto sobre los aportes</span>}
-        {!closed && <span><i className="is-stroke is-ahead" />Previsto</span>}
+        {ahead && <span><i className="is-stroke is-ahead" />Previsto</span>}
         {!funded && <span><i className="is-dash" />Presupuesto</span>}
       </span>
       {children}

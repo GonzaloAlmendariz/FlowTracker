@@ -25,6 +25,8 @@ export interface HouseFlow {
   days: HouseFlowDay[];
   /** El día de hoy, o el último de un ciclo cerrado. */
   todayIndex: number;
+  /** El ciclo sigue en curso, también en su último día. */
+  open: boolean;
   spentMinor: Minor;
   projectedMinor: Minor;
   /** El saldo con el que abrió el ciclo. */
@@ -76,6 +78,7 @@ export const houseFlow = (doc: ProfileDocument, view: HouseCycle, accountId?: st
   /* Lo que falta: cada pago en su fecha, y el presupuesto de a pocos hasta el cierre. */
   const due = open ? partidas.filter((partida) => partida.kind !== "bolsa" && !partida.paid && partida.dueOn && compareISO(partida.dueOn, endDate) <= 0) : [];
   const bagsMinor = open ? partidas.filter((partida) => partida.kind === "bolsa").reduce((sum, partida) => sum + Math.max(0, partida.remainingMinor), 0) : 0;
+  const pendingOf = (partida: (typeof due)[number]) => partida.remainingMinor > 0 ? partida.remainingMinor : partida.plannedMinor;
   const nextDay = (date: string) => Math.min(last, Math.max(todayIndex + 1, at(date)));
   let fixedMinor = 0;
   let fundedMinor = days.at(-1)!.fundedMinor;
@@ -83,7 +86,7 @@ export const houseFlow = (doc: ProfileDocument, view: HouseCycle, accountId?: st
     const list: HouseFlowEvent[] = [];
     for (const partida of due) {
       if (nextDay(partida.dueOn!) !== index) continue;
-      const amountMinor = partida.remainingMinor > 0 ? partida.remainingMinor : partida.plannedMinor;
+      const amountMinor = pendingOf(partida);
       fixedMinor += amountMinor;
       list.push({ kind: "gasto", label: partida.label, amountMinor, glyph: partida.glyph, categoryId: partida.categoryId });
     }
@@ -98,5 +101,7 @@ export const houseFlow = (doc: ProfileDocument, view: HouseCycle, accountId?: st
       ...(fundedMinor !== undefined ? { fundedMinor } : {}), events: list
     });
   }
-  return { days, todayIndex, spentMinor, projectedMinor: days.at(-1)!.spentMinor, openingMinor: accountId ? accountBalance(doc, accountId, addDays(startDate, -1)) : 0 };
+  // De los pendientes y no del último punto: el último día ya no hay días por delante.
+  const projectedMinor = spentMinor + bagsMinor + due.reduce((sum, partida) => sum + pendingOf(partida), 0);
+  return { days, todayIndex, open, spentMinor, projectedMinor, openingMinor: accountId ? accountBalance(doc, accountId, addDays(startDate, -1)) : 0 };
 };

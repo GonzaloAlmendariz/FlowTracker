@@ -106,6 +106,14 @@ describe("aportes y gastos de la casa", () => {
     // Los S/ 40 sin pago fijo ya salieron del presupuesto de comida.
     expect(flow.projectedMinor).toBe(flow.spentMinor + 8_000 + 36_000);
   });
+  it("el último día del ciclo, lo pendiente sigue en el gasto previsto", () => {
+    const before = flowOf(doc, "2026-12-23");
+    const lastDay = flowOf(doc, "2026-12-24");
+    expect(before.projectedMinor).toBe(before.days.at(-1)!.spentMinor);
+    expect(lastDay.open).toBe(true);
+    expect(lastDay.projectedMinor).toBe(before.projectedMinor);
+    expect(lastDay.projectedMinor).toBeGreaterThan(lastDay.spentMinor);
+  });
   it("un ciclo cerrado no prevé nada, y sin cuenta común sólo se lee el gasto", () => {
     const closed = flowOf(doc, "2027-01-10");
     expect(closed.days.every((day) => !day.ahead)).toBe(true);
