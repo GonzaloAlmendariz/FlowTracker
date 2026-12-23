@@ -100,7 +100,7 @@ function PurchasePicker({ doc, card, purchases, value, onChange }: { doc: Profil
   return (
     <div className="compra-elegir" ref={lista}>
       <p className="compra-pregunta">Elige la compra</p>
-      {purchases.length > VISIBLE && <FlowSearch id={searchId} label="Buscar una compra" value={query} onChange={setQuery} placeholder="Nombre, categoría o monto" resultText={wanted ? `${found.length} ${found.length === 1 ? "compra" : "compras"}` : ""} />}
+      {purchases.length > VISIBLE && <FlowSearch id={searchId} label="Buscar una compra" value={query} onChange={setQuery} placeholder="Nombre, subcategoría o monto" resultText={wanted ? `${found.length} ${found.length === 1 ? "compra" : "compras"}` : ""} />}
       {months.map((month) => (
         <section key={month} className="compra-mes" aria-label={monthTitle(month)}>
           <h3>{monthTitle(month)}</h3>

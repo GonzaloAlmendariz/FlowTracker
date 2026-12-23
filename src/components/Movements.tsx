@@ -215,7 +215,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
       { label: "Todo", options: [{ value: "all", label: "Todas las categorías" }] },
       ...expenses,
       ...(offersHouse && !categories.some((c) => c.id === HOUSE_SPEND_CATEGORY_ID) ? [{ label: "Casa", options: [{ value: HOUSE_SPEND_CATEGORY_ID, label: "Para la casa", emoji: "🏠" }] }] : []),
-      ...(loose.length ? [{ label: "Sin grupo", options: loose.map(option) }] : []),
+      ...(loose.length ? [{ label: "Sin categoría", options: loose.map(option) }] : []),
       ...(sources.length ? [{ label: "Ingresos", options: sources.map(option) }] : [])
     ];
   }, [categories, categoryGroups, tab, offersHouse]);
@@ -292,7 +292,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   /* Lo activo, dicho en palabras y quitable de a uno. */
   const categoryLabel = (() => {
     if (!categoryFilter) return "";
-    if (categoryFilter.startsWith("g:")) return `Todo ${categoryGroups.find((group) => group.id === categoryFilter.slice(2))?.name ?? "el grupo"}`;
+    if (categoryFilter.startsWith("g:")) return `Todo ${categoryGroups.find((group) => group.id === categoryFilter.slice(2))?.name ?? "la categoría"}`;
     return categories.find((category) => category.id === categoryFilter)?.name ?? (categoryFilter === HOUSE_SPEND_CATEGORY_ID ? "Para la casa" : "Categoría");
   })();
   const activeFilters = [
@@ -383,7 +383,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
         {onBulkRecategorize && tab !== "ingresos" && (
           <div className="bulk-bar-field">
             <Select value="" onChange={(categoryId) => { if (selected.size && onBulkRecategorize([...selected], categoryId)) stopSelecting(); }}
-              ariaLabel="Cambiar la categoría de los elegidos" placeholder={phone ? "Categoría" : "Cambiar categoría a…"} options={expenseCategoryOptions} />
+              ariaLabel="Cambiar la subcategoría de los elegidos" placeholder={phone ? "Subcategoría" : "Cambiar subcategoría a…"} options={expenseCategoryOptions} />
           </div>
         )}
         {phone
@@ -416,7 +416,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
         <div className="panel-body">
           <div className="movement-search">
           <FlowSearch id="transaction-search" value={query} onChange={setQuery} label={history ? "Buscar en todo el historial" : "Buscar en los movimientos del ciclo"}
-            resultText={summary} summaryId="movements-search-summary" quietSummary placeholder={phone ? "Nombre, monto o fecha" : "Buscar por nombre, categoría, monto o fecha"} />
+            resultText={summary} summaryId="movements-search-summary" quietSummary placeholder={phone ? "Nombre, monto o fecha" : "Buscar por nombre, subcategoría, monto o fecha"} />
           {filtersButton}
           {!phone && selectButton}
           </div>

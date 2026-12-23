@@ -175,7 +175,7 @@ try {
     && homeArchitecture.carousels === 0
     && homeArchitecture.summaryStats === 0
     && homeArchitecture.scopeSelect === 1
-    && ["Por grupo", "Próximos pagos", "Últimos movimientos"].every((title) => homeArchitecture.titles.includes(title))
+    && ["Por categoría", "Próximos pagos", "Últimos movimientos"].every((title) => homeArchitecture.titles.includes(title))
     && !homeArchitecture.titles.includes("Evolución del patrimonio"), homeArchitecture);
   await page.locator(".riel-buscar").click();
   await page.getByRole("option", { name: "Buscar movimientos" }).click();
@@ -352,8 +352,8 @@ try {
   const dialogo = page.getByRole("dialog");
   await dialogo.getByPlaceholder("Ej. mercado semanal").fill("Comida de la gata");
   await dialogo.getByLabel("Monto en soles").fill("42.50");
-  await dialogo.getByRole("button", { name: "Nueva categoría", exact: true }).click();
-  await dialogo.getByLabel("Nombre de la categoría nueva").fill("Mascota");
+  await dialogo.getByRole("button", { name: "Nueva subcategoría", exact: true }).click();
+  await dialogo.getByLabel("Nombre de la subcategoría nueva").fill("Mascota");
   await dialogo.getByRole("button", { name: "Crear", exact: true }).click();
   await page.waitForTimeout(300);
   const reciencreada = await page.evaluate(() => {
@@ -1077,7 +1077,7 @@ try {
   });
   record("a-split-row-names-every-category-it-divides-into",
     reparto.hayFila && reparto.partes >= 2 && reparto.suma === reparto.total
-      && /^(Repartido en )?\d+ categorías$/.test(reparto.rotulo ?? "")
+      && /^(Repartido en )?\d+ subcategorías$/.test(reparto.rotulo ?? "")
       && /Alimentación/.test(reparto.linea ?? "") && /S\/\s*49[.,]00/.test(reparto.linea ?? ""),
     reparto);
 
@@ -1190,15 +1190,15 @@ try {
   await repartoDialog.locator(".subcategory-grid [role='radio']").first().click();
   await repartoDialog.getByRole("button", { name: "Dividir monto" }).click();
   await page.waitForTimeout(250);
-  const opcionesReparto = await repartoDialog.getByRole("combobox", { name: /Categoría del reparto/ }).count();
+  const opcionesReparto = await repartoDialog.getByRole("combobox", { name: /Subcategoría del reparto/ }).count();
   await repartoDialog.getByLabel("Monto del reparto 1").fill("210");
   await repartoDialog.getByLabel("Monto del reparto 2").fill("90");
   const restoAntes = await page.evaluate(() => document.querySelector(".category-split-rest")?.textContent?.trim() ?? null);
   // La segunda fila nace sin categoría: hay que elegirla, y son dos distintas.
-  await repartoDialog.getByRole("combobox", { name: "Categoría del reparto 2" }).click();
+  await repartoDialog.getByRole("combobox", { name: "Subcategoría del reparto 2" }).click();
   await page.waitForTimeout(200);
   const segunda = await page.evaluate(() => {
-    const primera = document.querySelector('[aria-label="Categoría del reparto 1"]')?.textContent?.trim();
+    const primera = document.querySelector('[aria-label="Subcategoría del reparto 1"]')?.textContent?.trim();
     const opcion = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim() && o.textContent.trim() !== primera);
     opcion?.click();
     return opcion?.textContent?.trim() ?? null;
@@ -1892,7 +1892,7 @@ try {
      de su grupo, y su monto se escribe en Plan › Este ciclo, abriendo el
      grupo y tocando la cifra de la categoría. */
   await page.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
-  await page.locator(".category-board-group").filter({ hasText: "Estilo de vida" }).getByRole("button", { name: /^Nueva categoría en / }).click();
+  await page.locator(".category-board-group").filter({ hasText: "Estilo de vida" }).getByRole("button", { name: /^Nueva subcategoría en / }).click();
   const categoryForm = page.getByRole("dialog", { name: "Nueva categoría" });
   await categoryForm.getByPlaceholder("Ej. Comer fuera").fill("Mascotas");
   await categoryForm.getByRole("button", { name: "Guardar" }).click();

@@ -53,10 +53,10 @@ const stateText = ({ kind, date, next, leftMinor }: RuleState, today: string): s
 const headline = (plan: CyclePlan, m: (minor: number) => string): { figure: string; text: string; tone: "" | "is-over" | "is-done" } => {
   if (plan.moment === "past") return { figure: m(plan.spentMinor), text: plan.assignedMinor > 0 ? `gastado en este ciclo, de ${m(plan.assignedMinor)} asignados hoy` : "gastado en este ciclo", tone: "" };
   if (plan.moment === "future") return plan.assignedMinor > 0
-    ? { figure: m(plan.assignedMinor), text: "asignado a tus grupos en cada ciclo", tone: "" }
-    : { figure: "Sin asignar", text: "tus grupos aún no tienen monto", tone: "" };
+    ? { figure: m(plan.assignedMinor), text: "asignado a tus categorías en cada ciclo", tone: "" }
+    : { figure: "Sin asignar", text: "tus categorías aún no tienen monto", tone: "" };
   if (plan.freeMinor < 0) return { figure: m(-plan.freeMinor), text: `asignado en exceso, de ${m(plan.baseMinor)}`, tone: "is-over" };
-  if (plan.assignedMinor === 0) return { figure: m(plan.freeMinor), text: "para repartir entre tus grupos", tone: "" };
+  if (plan.assignedMinor === 0) return { figure: m(plan.freeMinor), text: "para repartir entre tus categorías", tone: "" };
   if (plan.freeMinor === 0) return { figure: m(0), text: `por asignar, de ${m(plan.baseMinor)}`, tone: "is-done" };
   return { figure: m(plan.freeMinor), text: `por asignar, de ${m(plan.baseMinor)}`, tone: "" };
 };
@@ -101,7 +101,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
         <section className="house-card plan-reparto-head plan-first">
           <div className="plan-first-copy">
             <h2>Falta tu saldo</h2>
-            <span>Para repartir entre tus grupos</span>
+            <span>Para repartir entre tus categorías</span>
           </div>
           <button type="button" className="button-primary" aria-haspopup="dialog" onClick={() => setDeclaring(true)}>Anotar saldo</button>
         </section>
@@ -143,11 +143,11 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
         {declaring && <FirstBalancesForm doc={book} onLater={() => setDeclaring(false)} onSaved={() => { onNotify?.("Saldo anotado."); setDeclaring(false); }} />}
       </DetailSheet>
 
-      <section className="house-section plan-column" aria-label="Grupos">
-        <header className="house-section-head"><h2>Grupos</h2></header>
+      <section className="house-section plan-column" aria-label="Categorías">
+        <header className="house-section-head"><h2>Categorías</h2></header>
         {groups.length === 0 && (
           <div className="house-card">
-            <Vacio dibujo="barras" title="Sin grupos" detail="Un grupo junta categorías, como Casa o Comida, para repartir tu dinero entre ellas." actionLabel="Nuevo grupo" onAction={onManageGroups} />
+            <Vacio dibujo="barras" title="Sin categorías" detail="Una categoría junta subcategorías, como Casa o Comida, para repartir tu dinero entre ellas." actionLabel="Nueva categoría" onAction={onManageGroups} />
           </div>
         )}
         {groups.length > 0 && <ul className="house-card house-list plan-groups">
@@ -235,7 +235,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
       </DetailSheet>
       <DetailSheet open={resetting} title="Empezar de cero" onClose={() => setResetting(false)}>
         <section className="house-detail">
-          <p className="house-quiet">Los grupos y sus categorías vuelven a 0. Lo gastado no cambia.</p>
+          <p className="house-quiet">Las categorías y sus subcategorías vuelven a 0. Lo gastado no cambia.</p>
           <FieldError id="plan-reset-error">{resetError}</FieldError>
           <div className="house-actions">
             <button type="button" className="button-secondary" onClick={() => setResetting(false)}>Cancelar</button>
@@ -271,14 +271,14 @@ function GroupDetail({ group, currency, daysLeft, onEditGroup }: { group: CycleP
           <div className="house-ring-center"><strong>{amount > 0 ? m(Math.abs(left)) : "—"}</strong><small>{amount === 0 ? "sin asignar" : left < 0 ? "exceso" : "saldo"}</small></div>
         </div>
         <dl className="plan-group-side">
-          <div><dt>Asignado al grupo</dt><dd>{onEditGroup ? <button type="button" className="plan-edit" onClick={onEditGroup} aria-haspopup="dialog">{amount > 0 ? m(amount) : "Asignar"}</button> : m(amount)}</dd></div>
+          <div><dt>Asignado a la categoría</dt><dd>{onEditGroup ? <button type="button" className="plan-edit" onClick={onEditGroup} aria-haspopup="dialog">{amount > 0 ? m(amount) : "Asignar"}</button> : m(amount)}</dd></div>
           <div><dt>Gastado</dt><dd>{m(group.spentMinor)}</dd></div>
           {group.pendingFixedMinor > 0 && <div><dt>Por pagar</dt><dd>{m(group.pendingFixedMinor)}</dd></div>}
           <div><dt>Ciclo pasado</dt><dd>{m(group.previousMinor)}</dd></div>
           {amount > 0 && left > 0 && daysLeft != null && <div><dt>Por día</dt><dd>{m(Math.floor(left / Math.max(1, daysLeft)))}</dd></div>}
         </dl>
       </div>
-      <header className="house-section-head"><h2>Categorías del grupo</h2><span className="house-eyebrow">Gastado</span></header>
+      <header className="house-section-head"><h2>Subcategorías</h2><span className="house-eyebrow">Gastado</span></header>
       <ul className="house-card house-list">
         {group.categories.map((category) => (
           <li key={category.id} className="plan-cat-row">
@@ -433,15 +433,15 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
                 {selected.cuotasMinor > 0 && <li><span>🏡 Tus cuotas de la casa</span><strong>−{m(selected.cuotasMinor)}</strong></li>}
                 {(selected.fixedItems ?? []).map((item) => <li key={item.id}><span>🧾 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
                 {(selected.cardItems ?? []).map((item) => <li key={item.id}><span>💳 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
-                <li className="is-total"><span>Saldo para tus grupos</span><strong className={q < 0 ? "is-neg" : undefined}>{m(q)}</strong></li>
+                <li className="is-total"><span>Saldo para tus categorías</span><strong className={q < 0 ? "is-neg" : undefined}>{m(q)}</strong></li>
               </ul>
               <span className="personal-stack is-gauge" aria-hidden="true">
                 {segments(selected).map((segment, index) => segment.value > 0 && <i key={index} style={{ width: `${pct(segment.value, Math.max(selected.salaryMinor, selected.salaryMinor - q))}%`, background: segment.color }} />)}
               </span>
               {selected.groupsMinor != null && selected.groupsMinor > 0 && (
                 <ul className="house-card house-list plan-month-lines">
-                  <li><span>Montos de tus grupos, sin sus fijos</span><strong>−{m(selected.groupsMinor)}</strong></li>
-                  <li className="is-total"><span>Saldo después de tus grupos</span><strong className={selected.groupsMinor > q ? "is-neg" : undefined}>{m(q - selected.groupsMinor)}</strong></li>
+                  <li><span>Montos de tus categorías, sin sus fijos</span><strong>−{m(selected.groupsMinor)}</strong></li>
+                  <li className="is-total"><span>Saldo después de tus categorías</span><strong className={selected.groupsMinor > q ? "is-neg" : undefined}>{m(q - selected.groupsMinor)}</strong></li>
                 </ul>
               )}
             </section>

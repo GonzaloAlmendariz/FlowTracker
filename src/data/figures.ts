@@ -102,7 +102,7 @@ export const FIGURES: Record<FigureId, FigureDefinition> = {
   },
   porAsignar: {
     label: "Por asignar",
-    definition: "Lo que todavía no tiene grupo en tu plan del ciclo."
+    definition: "Lo que todavía no tiene categoría en tu plan del ciclo."
   },
   diferencia: {
     label: "Diferencia",

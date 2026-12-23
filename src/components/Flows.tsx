@@ -261,7 +261,7 @@ function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEd
                 transactions={filteredExpenses}
                 categories={categories}
                 emptyLabel="No encontramos gastos"
-                emptyDetail="Prueba otra descripción, categoría, medio de pago o importe."
+                emptyDetail="Prueba otra descripción, subcategoría, medio de pago o importe."
                 emptyKind="search"
                 onEdit={onEdit}
                 onDelete={onDelete}

@@ -374,7 +374,7 @@ export function gastoDesdeCaptura(
   const propuesta = proponerGasto(doc, captura);
   /* El fijo se ata salvo que la persona diga que no es ése. */
   const fijo = propuesta.fijo && elegido.fijo !== false ? doc.recurringRules?.find((r) => r.id === propuesta.fijo!.ruleId) : undefined;
-  if (!elegido.categoryId || !doc.categories.some((c) => c.id === elegido.categoryId && vivo(c))) return { error: "Elige una categoría." };
+  if (!elegido.categoryId || !doc.categories.some((c) => c.id === elegido.categoryId && vivo(c))) return { error: "Elige una subcategoría." };
   const [tipo, id] = elegido.pagoKey.split(/:(.*)/s);
   const base = {
     kind: "expense" as const,

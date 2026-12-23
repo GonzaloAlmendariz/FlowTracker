@@ -2575,12 +2575,12 @@ await runIteration({
   route: "categorias",
   action: async (page) => {
     // Categorías por grupo: una categoría nueva, y su hoja pide confirmar el retiro.
-    await page.locator(".category-board-group").filter({ hasText: "Estilo de vida" }).getByRole("button", { name: /^Nueva categoría en / }).click();
+    await page.locator(".category-board-group").filter({ hasText: "Estilo de vida" }).getByRole("button", { name: /^Nueva subcategoría en / }).click();
     await page.getByPlaceholder("Ej. Comer fuera").fill("Categoría temporal QA");
     await page.getByRole("dialog").getByRole("button", { name: "Guardar", exact: true }).click();
     await page.getByRole("dialog").waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
     await page.getByRole("button", { name: "Categoría temporal QA" }).click();
-    await page.getByRole("button", { name: "Retirar la categoría" }).click();
+    await page.getByRole("button", { name: "Retirar la subcategoría" }).click();
   }
 });
 

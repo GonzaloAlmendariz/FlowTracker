@@ -92,7 +92,7 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
                 </button>
                 {toHouse === m.id && household ? (
                   <div className="revisar-actions">
-                    <Select value="" placeholder={`Categoría de ${household.name}`} ariaLabel={`Categoría de ${household.name} para ${title}`} options={houseOptions}
+                    <Select value="" placeholder={`Subcategoría de ${household.name}`} ariaLabel={`Subcategoría de ${household.name} para ${title}`} options={houseOptions}
                       onChange={(value) => {
                         setError(null);
                         if (store.moveExpenseToHousehold(m.id, { sharedProfileId: household.id, sharedCategoryId: value })) { setToHouse(null); onNotify?.(`${title} pasó a ${household.name}.`, true); }
@@ -102,11 +102,11 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
                   </div>
                 ) : (
                   <div className="revisar-actions">
-                    <Select quiet value={category ? m.categoryId : ""} placeholder="Categoría" ariaLabel={`Categoría de ${title}`} options={categoryOptions}
+                    <Select quiet value={category ? m.categoryId : ""} placeholder="Subcategoría" ariaLabel={`Subcategoría de ${title}`} options={categoryOptions}
                       onChange={(value) => {
                         setError(null);
                         /* Elegir la categoría ES confirmarla: cambia y queda revisado. */
-                        if (store.recategorizeMovement(m.id, value, { review: true })) onNotify?.(`${title}: categoría confirmada.`, true);
+                        if (store.recategorizeMovement(m.id, value, { review: true })) onNotify?.(`${title}: subcategoría confirmada.`, true);
                         else fail();
                       }} />
                     {household && houseOptions.length > 0 && !m.splits?.length && !m.reimbursable && (
@@ -151,7 +151,7 @@ function GapRow({ gap, today, options, onDone }: {
   const save = () => {
     const minor = amount.trim() ? parseMoneyToMinor(amount, gap.currency) : gap.amountMinor;
     if (minor == null || minor <= 0) { setError("Escribe un monto mayor que cero."); return; }
-    if (!categoryId) { setError("Elige una categoría."); return; }
+    if (!categoryId) { setError("Elige una subcategoría."); return; }
     if (!store.distributeUnrecorded(gap.id, [{ categoryId, amountMinor: minor, note }])) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
     setAmount(""); setNote(""); setError(null);
     if (minor >= gap.amountMinor) setEditing(false);
@@ -172,8 +172,8 @@ function GapRow({ gap, today, options, onDone }: {
             </span>
           </label>
           <div className="field">
-            <span>Categoría</span>
-            <Select value={categoryId} placeholder="Elegir…" ariaLabel="Categoría del gasto repartido" options={options} onChange={(value) => { setCategoryId(value); setError(null); }} />
+            <span>Subcategoría</span>
+            <Select value={categoryId} placeholder="Elegir…" ariaLabel="Subcategoría del gasto repartido" options={options} onChange={(value) => { setCategoryId(value); setError(null); }} />
           </div>
           <label className="field field-wide">
             <span>Nota <small>opcional</small></span>

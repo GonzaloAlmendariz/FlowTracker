@@ -354,8 +354,8 @@ function SimulateSpend({ view, doc, groups, cuotas }: { view: PersonalCycleView;
       {cuotas && cuotas.cards.length > 0 && amount > 0 && <CuotaCompare amountMinor={amount} context={cuotas} currency={view.currency} />}
       {planned.length > 0 && (
         <div className="personal-simulate-groups">
-          <span className="house-eyebrow">Grupo</span>
-          <div className="personal-simulate-chips" role="radiogroup" aria-label="Grupo del gasto">
+          <span className="house-eyebrow">Categoría</span>
+          <div className="personal-simulate-chips" role="radiogroup" aria-label="Categoría del gasto">
             {planned.map((candidate) => (
               <button key={candidate.id} type="button" role="radio" aria-checked={candidate.id === groupId}
                 className={`house-chip is-pick ${candidate.id === groupId ? "is-on" : ""}`.trim()}

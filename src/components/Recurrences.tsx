@@ -369,7 +369,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
       dueDay: cadence !== "monthly" || !conFecha ? undefined
         : day == null ? (type === "expense" ? undefined : "Escribe el día del mes en que llega.")
         : Number.isInteger(day) && day >= 1 && day <= 31 ? undefined : "Usa un día del 1 al 31.",
-      target: targetId || targets.length === 0 ? undefined : type === "income" ? "Elige de dónde viene." : "Elige una categoría.",
+      target: targetId || targets.length === 0 ? undefined : type === "income" ? "Elige de dónde viene." : "Elige una subcategoría.",
       startDate: startDate ? undefined : "Elige desde cuándo.",
       endDate: !termina ? undefined
         : !endDate ? "Elige hasta cuándo."
@@ -453,7 +453,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
             </button>
           </div>
           {!conFecha && type === "expense" && (
-            <small className="field-hint">Se aparta al inicio del ciclo mensual y se descuenta con lo que se gaste en su grupo de categorías.</small>
+            <small className="field-hint">Se aparta al inicio del ciclo mensual y se descuenta con lo que se gaste en su categoría.</small>
           )}
         </div>
       )}
@@ -482,14 +482,14 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
         </label>
       )}
       <label className={`field ${errors.target ? "is-error" : ""}`.trim()}>
-        <span>{type === "income" ? "Fuente" : "Categoría"}</span>
+        <span>{type === "income" ? "Fuente" : "Subcategoría"}</span>
         <Select
           value={targetId}
           onChange={(value) => { setTargetId(value); setErrors((current) => ({ ...current, target: undefined })); }}
-          placeholder={type === "income" ? "Elige una fuente" : "Elige una categoría"}
+          placeholder={type === "income" ? "Elige una fuente" : "Elige una subcategoría"}
           invalid={Boolean(errors.target)}
           describedBy={errors.target ? `${formId}-target-error` : undefined}
-          ariaLabel={type === "income" ? "Fuente del ingreso fijo" : "Categoría del gasto fijo"}
+          ariaLabel={type === "income" ? "Fuente del ingreso fijo" : "Subcategoría del gasto fijo"}
           options={targets.map((item) => ({ value: item.id, label: item.name, emoji: item.emoji }))}
         />
         <FieldError id={`${formId}-target-error`}>{errors.target}</FieldError>

@@ -574,24 +574,24 @@ const buildCategorySplits = (form: MovementForm, amountMinor: Minor, currency: s
   const sinMonto = rows.filter((row) => !row.amount.trim());
   // Abierto y sin llenar (una fila con la categoría del gasto, ningún monto): no hay reparto.
   if (rows.length < 2 && sinMonto.length === rows.length) return undefined;
-  if (rows.length < 2) return { error: "Al reparto le falta la otra categoría: elígela, o quita el reparto." };
-  if (rows.some((row) => !row.categoryId)) return { error: "Elige la categoría de cada parte del reparto." };
-  if (sinMonto.length > 1) return { error: "Escribe cuánto va a cada categoría del reparto." };
+  if (rows.length < 2) return { error: "Al reparto le falta la otra subcategoría: elígela, o quita el reparto." };
+  if (rows.some((row) => !row.categoryId)) return { error: "Elige la subcategoría de cada parte del reparto." };
+  if (sinMonto.length > 1) return { error: "Escribe cuánto va a cada subcategoría del reparto." };
   const splits: CategorySplit[] = [];
   const escrito = rows.reduce((sum, row) => sum + (row.amount.trim() ? parseMoneyToMinor(row.amount, currency) ?? 0 : 0), 0);
   let declared = 0;
   for (const row of rows) {
     const minor = row.amount.trim() ? parseMoneyToMinor(row.amount, currency) : amountMinor - escrito;
-    if (minor == null || (minor <= 0 && row.amount.trim())) return { error: "Revisa los montos del reparto entre categorías." };
-    if (minor <= 0) return { error: "Las otras partes ya suman el total: a una categoría del reparto no le queda monto." };
+    if (minor == null || (minor <= 0 && row.amount.trim())) return { error: "Revisa los montos del reparto entre subcategorías." };
+    if (minor <= 0) return { error: "Las otras partes ya suman el total: a una subcategoría del reparto no le queda monto." };
     splits.push({ categoryId: row.categoryId, amountMinor: minor });
     declared += minor;
   }
   if (new Set(splits.map((split) => split.categoryId)).size !== splits.length) {
-    return { error: "Una categoría no puede aparecer dos veces en el reparto." };
+    return { error: "Una subcategoría no puede aparecer dos veces en el reparto." };
   }
   if (declared !== amountMinor) {
-    return { error: "El reparto entre categorías tiene que sumar el total del gasto." };
+    return { error: "El reparto entre subcategorías tiene que sumar el total del gasto." };
   }
   return splits;
 };

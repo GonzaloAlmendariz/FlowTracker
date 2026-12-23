@@ -243,9 +243,9 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
     ? { rotulo: "Fuente", valor: eleccion.sourceId ?? "", opciones: fuentes, parte: (v: string): Partial<Eleccion> => ({ sourceId: v }) }
     : tipo === "traslado"
       ? { rotulo: "Llegó a", valor: eleccion.destinoKey ?? "", opciones: pagoOptions.filter((o) => o.value !== pagoKey), parte: (v: string): Partial<Eleccion> => ({ destinoKey: v }) }
-      : { rotulo: "Categoría", valor: categoryId, opciones: categoryOptions, parte: (v: string): Partial<Eleccion> => ({ categoryId: v }) };
+      : { rotulo: "Subcategoría", valor: categoryId, opciones: categoryOptions, parte: (v: string): Partial<Eleccion> => ({ categoryId: v }) };
   const rotuloCuenta = tipo === "ingreso" ? "Llegó a" : tipo === "traslado" ? "Salió de" : "Pagado con";
-  const faltaQue = tipo === "ingreso" ? "Falta la fuente" : tipo === "traslado" ? "Falta a qué cuenta llegó" : "Falta la categoría";
+  const faltaQue = tipo === "ingreso" ? "Falta la fuente" : tipo === "traslado" ? "Falta a qué cuenta llegó" : "Falta la subcategoría";
   const faltaCuenta = tipo === "ingreso" ? "Falta a qué cuenta llegó" : tipo === "traslado" ? "Falta de qué cuenta salió" : "Falta con qué se pagó";
   const pago = pagoKey.startsWith("acc:")
     ? doc.accounts.find((a) => `acc:${a.id}` === pagoKey)
@@ -256,7 +256,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   const monto = minor != null ? formatMoney(minor, moneda) : `${captura.moneda ?? ""} ${montoActual}`.trim();
   const comercio = nombreDeComercio(captura.comercio);
   const titulo = comercio ?? category?.name ?? (tipo === "ingreso" ? "Ingreso" : tipo === "traslado" ? "Entre mis cuentas" : captura.medio ? `Gasto con ${captura.medio}` : "Gasto rápido");
-  const nombreDeLaPregunta = tipo ? `${pregunta.rotulo}: ${titulo}` : `Categoría de ${titulo}`;
+  const nombreDeLaPregunta = tipo ? `${pregunta.rotulo}: ${titulo}` : `Subcategoría de ${titulo}`;
   const nombreDeLaCuenta = tipo ? `${rotuloCuenta}: ${titulo}` : `Con qué se pagó ${titulo}`;
   const esHoy = propuesta.date === today;
   const dia = dayMonthMaybeYear(propuesta.date, today);
@@ -439,9 +439,9 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
             )}
             {puedeRecordar && (
               <div className="llego-campo">
-                <span>Usar siempre {category?.name ?? "esta categoría"} para "{comercio}"</span>
+                <span>Usar siempre {category?.name ?? "esta subcategoría"} para "{comercio}"</span>
                 <Toggle checked={Boolean(eleccion.recordar)} disabled={ocupado} onChange={(valor) => onCambio({ recordar: valor })}
-                  label={`Usar siempre ${category?.name ?? "esta categoría"} para ${comercio}`} />
+                  label={`Usar siempre ${category?.name ?? "esta subcategoría"} para ${comercio}`} />
               </div>
             )}
           </div>
@@ -450,7 +450,7 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
             {[
               `${origenDe(captura)}, ${esHoy ? "hoy" : dia}${propuesta.time ? ` ${propuesta.time}` : ""}`.replace(/\.?$/, "."),
               eleccion.monto ? `Monto corregido: llegó como ${captura.monto}.` : null,
-              sugerida ? "Categoría sugerida por el tipo de comercio." : null,
+              sugerida ? "Subcategoría sugerida por el tipo de comercio." : null,
               conTarjeta && cuotas > 1 && minor != null ? `${cuotas} cuotas de ${minor % cuotas === 0 ? "" : "unos "}${formatMoney(Math.ceil(minor / cuotas), moneda)}. Si tienen intereses, agrégalos después en el gasto.` : null
             ].filter(Boolean).join(" ")}
           </p>}

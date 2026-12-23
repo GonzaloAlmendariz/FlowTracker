@@ -96,7 +96,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
   };
   if (!transactions.length) {
     return <Vacio className="empty-state" dibujo={emptyKind === "search" ? "buscar" : emptyKind === "fixed" ? "calendario" : "lista"}
-      title={emptyLabel ?? "Sin movimientos"} detail={emptyDetail ?? "Aquí van la fecha, la categoría y el medio de pago de cada uno."}
+      title={emptyLabel ?? "Sin movimientos"} detail={emptyDetail ?? "Aquí van la fecha, la subcategoría y el medio de pago de cada uno."}
       actionLabel={emptyActionLabel} onAction={emptyAction} />;
   }
   /* Por día, con su subtotal (Apple Card, Monarch; investigación de
@@ -204,7 +204,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     /* Si el movimiento se llama como su categoría («Comida» ·
                        [Comida]), el chip sólo repetía el título: se omite. */
                     (() => {
-                      const label = household ? transaction.householdLabel : splitParts ? `Repartido en ${splitParts.length} categorías` : category?.name;
+                      const label = household ? transaction.householdLabel : splitParts ? `Repartido en ${splitParts.length} subcategorías` : category?.name;
                       const same = label && label.trim().toLocaleLowerCase("es-PE") === transaction.description.trim().toLocaleLowerCase("es-PE");
                       /* En la tabla la categoría tiene su columna. */
                       return same || table || transfer ? null : <span key="cat" className="tx-category">{label}</span>;
@@ -242,7 +242,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                 {table && commentCount > 0 && commentButton}
                 {splitParts && <span className="tx-split">{splitParts.map((part) => `${part.name} ${part.amount}`).join(" · ")}</span>}
               </div>
-              {table && <span className="tx-col tx-col-cat">{transfer ? "Transferencia" : household ? transaction.householdLabel : splitParts ? `${splitParts.length} categorías` : category?.name ?? "Sin categoría"}</span>}
+              {table && <span className="tx-col tx-col-cat">{transfer ? "Transferencia" : household ? transaction.householdLabel : splitParts ? `${splitParts.length} subcategorías` : category?.name ?? "Sin categoría"}</span>}
               {table && <span className="tx-col tx-col-acct">{transaction.paymentLabel || "—"}</span>}
               <strong className={`signed-amount ${transfer ? "is-transfer" : positiveAmount ? "income" : "expense"}`}>{transfer ? "" : positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
               {/* Bajo el monto, no en la línea de datos: ahí el teléfono la recortaba y
@@ -288,7 +288,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
           <div className="panel-form house-detail tx-detail">
             <p className="tx-detail-amount"><strong className={`signed-amount ${viewing.type === "transfer" ? "is-transfer" : viewing.type === "income" || viewing.refund ? "income" : "expense"}`}>{viewing.type === "transfer" ? "" : viewing.type === "income" || viewing.refund ? "+" : "−"}{formatMoney(Math.round(viewing.amount * 100), viewing.currency).replace("-", "")}</strong><span>{dayMonthLabel(viewing.date)}</span></p>
             <dl className="tx-detail-facts">
-              {viewing.householdLabel && <div><dt>Categoría de la casa</dt><dd>{viewing.householdLabel}</dd></div>}
+              {viewing.householdLabel && <div><dt>Subcategoría de la casa</dt><dd>{viewing.householdLabel}</dd></div>}
               {viewing.paymentLabel && <div><dt>{viewing.refund ? "Entró a" : "Salió de"}</dt><dd>{viewing.paymentLabel}</dd></div>}
               {viewing.transferTo && <div><dt>Destino</dt><dd>{viewing.transferTo}</dd></div>}
             </dl>
@@ -307,7 +307,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
             <div className="panel-form house-detail tx-detail">
               <p className="tx-detail-amount"><strong className={`signed-amount ${commenting.refund ? "income" : "expense"}`}>{commenting.refund ? "+" : "−"}{formatMoney(Math.round(commenting.amount * 100), commenting.currency).replace("-", "")}</strong><span>{dayMonthLabel(commenting.date)}</span></p>
               <dl className="tx-detail-facts">
-                {(commenting.householdLabel ?? commenting.categoryName) && <div><dt>Categoría</dt><dd>{commenting.householdLabel ?? commenting.categoryName}</dd></div>}
+                {(commenting.householdLabel ?? commenting.categoryName) && <div><dt>Subcategoría</dt><dd>{commenting.householdLabel ?? commenting.categoryName}</dd></div>}
                 {commenting.paidBy && <div><dt>Pagó</dt><dd>{people?.get(commenting.paidBy) ?? houseComments.nameOf(commenting.paidBy)}</dd></div>}
                 {commenting.paymentLabel && <div><dt>Salió de</dt><dd>{commenting.paymentLabel}</dd></div>}
               </dl>

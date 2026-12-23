@@ -164,7 +164,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
     if (moving?.groupId === groupId && before === ids.join()) return;
     if (store.reorderCategories(groupId, ids)) {
       const group = groups.find((candidate) => candidate.id === groupId);
-      onNotify?.(moving?.groupId === groupId ? `${moving?.name ?? "Categoría"}: nuevo orden.` : `${moving?.name ?? "Categoría"} pasó a ${group?.name ?? "otro grupo"}.`, true);
+      onNotify?.(moving?.groupId === groupId ? `${moving?.name ?? "Subcategoría"}: nuevo orden.` : `${moving?.name ?? "Subcategoría"} pasó a ${group?.name ?? "otra categoría"}.`, true);
     }
   });
 
@@ -196,15 +196,15 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
   const total = ownable.filter(matches).length;
   const firstGroup = groups.find((group) => group.id !== HOUSE_GROUP_ID);
   const tools = <div className="category-board-tools">
-    {ownable.length > 0 && <FlowSearch id="category-search" value={query} onChange={setQuery} label="Buscar una categoría o un grupo" placeholder="Buscar categoría" quietSummary
-      resultText={narrowed ? `${total} ${total === 1 ? "categoría" : "categorías"}` : ""} />}
-    <button type="button" className="category-board-plus" onClick={() => setSheet({ kind: "add" })} aria-haspopup="dialog" aria-label="Agregar una categoría o un grupo"><IconAdd size={18} aria-hidden="true" /></button>
+    {ownable.length > 0 && <FlowSearch id="category-search" value={query} onChange={setQuery} label="Buscar una categoría o subcategoría" placeholder="Buscar categoría" quietSummary
+      resultText={narrowed ? `${total} ${total === 1 ? "subcategoría" : "subcategorías"}` : ""} />}
+    <button type="button" className="category-board-plus" onClick={() => setSheet({ kind: "add" })} aria-haspopup="dialog" aria-label="Agregar una categoría o subcategoría"><IconAdd size={18} aria-hidden="true" /></button>
     <div className="category-board-actions">
-      {firstGroup && <button type="button" className="button-secondary" onClick={() => setSheet({ kind: "category", groupId: firstGroup.id })} aria-haspopup="dialog" aria-label="Nueva categoría"><IconAdd size={15} aria-hidden="true" /> Categoría</button>}
-      <button type="button" className="button-secondary" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog" aria-label="Nuevo grupo"><IconAdd size={15} aria-hidden="true" /> Grupo</button>
-      {suggested.length > 0 && <button type="button" className="button-secondary" onClick={() => setSheet({ kind: "suggested" })} aria-haspopup="dialog" aria-label="Categorías sugeridas">Sugeridas</button>}
+      <button type="button" className="button-secondary" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog" aria-label="Nueva categoría"><IconAdd size={15} aria-hidden="true" /> Categoría</button>
+      {firstGroup && <button type="button" className="button-secondary" onClick={() => setSheet({ kind: "category", groupId: firstGroup.id })} aria-haspopup="dialog" aria-label="Nueva subcategoría"><IconAdd size={15} aria-hidden="true" /> Subcategoría</button>}
+      {suggested.length > 0 && <button type="button" className="button-secondary" onClick={() => setSheet({ kind: "suggested" })} aria-haspopup="dialog" aria-label="Subcategorías sugeridas">Sugeridas</button>}
     </div>
-    {filterable && <div className="category-board-filters" role="group" aria-label="Filtrar categorías">
+    {filterable && <div className="category-board-filters" role="group" aria-label="Filtrar subcategorías">
       {FILTERS.map(([kind, label]) => {
         const count = ownable.filter((category) => passes(category, kind)).length;
         return <button key={kind} type="button" className="house-chip is-pick" aria-pressed={filter === kind} disabled={count === 0 && filter !== kind} onClick={(event) => { setFilter(kind); event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "center" }); }}>{label} <b>{count}</b></button>;
@@ -247,16 +247,16 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
           <section key={group.id} className={`house-card category-board-group ${house ? "is-house" : halves.has(group.id) ? "is-half" : ""} ${marker >= 0 ? "is-drop" : ""}`.replace(/\s+/g, " ").trim()} data-drop-group={house ? undefined : group.id}
             style={{ "--cols": columnsFor(rows.length, 4), "--cols-tableta": columnsFor(rows.length, 3) } as CSSProperties}>
             <div className="category-board-top">
-              <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog" aria-label={`Editar el grupo ${group.name}`}>
+              <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog" aria-label={`Editar la categoría ${group.name}`}>
                 <span className="house-glyph" style={{ "--tono": categoryColor(group) } as CSSProperties} aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
-                <span className="category-board-name"><b>{group.name}</b><small>{house ? "Aporte a la casa, fuera del reparto" : members.length === 0 ? "Sin categorías" : `${narrowed && shown.length < members.length ? `${shown.length} de ` : ""}${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
+                <span className="category-board-name"><b>{group.name}</b><small>{house ? "Aporte a la casa, fuera del reparto" : members.length === 0 ? "Sin subcategorías" : `${narrowed && shown.length < members.length ? `${shown.length} de ` : ""}${members.length} ${members.length === 1 ? "subcategoría" : "subcategorías"}`}</small></span>
               </button>
               {limitMinor > 0 && <div className="category-board-limit">
                 <span className={level === "over" ? "is-over" : undefined}>{usedMinor > 0 ? <><b>{formatMoney(usedMinor, currency)}</b> de {formatMoney(limitMinor, currency).replace(/^\D+/, "")}</> : <>Límite <b>{formatMoney(limitMinor, currency)}</b></>}</span>
                 {level === "over" ? <EstadoTag estado="excedido" /> : level === "near" ? <EstadoTag estado="por-exceder" /> : null}
                 <Medidor spent={usedMinor} total={limitMinor} color={categoryColor(group)} />
               </div>}
-              {!house && <button type="button" className="category-board-add" onClick={() => setSheet({ kind: "category", groupId: group.id })} aria-haspopup="dialog" aria-label={`Nueva categoría en ${group.name}`}><IconAdd size={16} aria-hidden="true" /></button>}
+              {!house && <button type="button" className="category-board-add" onClick={() => setSheet({ kind: "category", groupId: group.id })} aria-haspopup="dialog" aria-label={`Nueva subcategoría en ${group.name}`}><IconAdd size={16} aria-hidden="true" /></button>}
             </div>
             {!house && (members.length > 0 || drag) && (
               <div className="category-board-chips">
@@ -287,13 +287,13 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
           </section>
         );
       })}
-      {narrowed && total === 0 && <section className="house-card"><Vacio dibujo="buscar" title="Sin resultados" detail={asked ? `Ninguna categoría coincide con "${query.trim()}".` : "Ninguna categoría cumple este filtro."}
+      {narrowed && total === 0 && <section className="house-card"><Vacio dibujo="buscar" title="Sin resultados" detail={asked ? `Ninguna subcategoría coincide con "${query.trim()}".` : "Ninguna subcategoría cumple este filtro."}
         actionLabel={asked && firstGroup ? `Crear "${query.trim()}"` : undefined} onAction={() => firstGroup && setSheet({ kind: "category", groupId: firstGroup.id, name: query.trim() })} secondary popup /></section>}
       {orphans.some(matches) && (
         <section className="house-card category-board-group" style={{ "--cols": 3, "--cols-tableta": 2 } as CSSProperties}>
           <header className="house-section-head">
-            <h2>{groups.length ? "Sin grupo" : `${orphans.length} ${orphans.length === 1 ? "categoría" : "categorías"}`}</h2>
-            {!groups.length && <button type="button" className="button-secondary house-cap" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog">Nuevo grupo</button>}
+            <h2>{groups.length ? "Sin categoría" : `${orphans.length} ${orphans.length === 1 ? "subcategoría" : "subcategorías"}`}</h2>
+            {!groups.length && <button type="button" className="button-secondary house-cap" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog">Nueva categoría</button>}
           </header>
           <div className="category-board-chips">
             {orphans.filter(matches).map((category) => (
@@ -312,11 +312,11 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
       )}
 
       <DetailSheet open={Boolean(sheet)} full={sheet?.kind === "suggested" || ((sheet?.kind === "category" || sheet?.kind === "group") && sheet.step != null)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}
-        action={(sheet?.kind === "category" || sheet?.kind === "group") && sheet.step ? <button type="button" className="button-secondary limit-back" onClick={() => setSheet({ ...sheet, step: undefined })}>{sheet.kind === "group" ? "Ver grupo" : "Ver categoría"}</button> : undefined}>
+        action={(sheet?.kind === "category" || sheet?.kind === "group") && sheet.step ? <button type="button" className="button-secondary limit-back" onClick={() => setSheet({ ...sheet, step: undefined })}>{sheet.kind === "group" ? "Ver categoría" : "Ver subcategoría"}</button> : undefined}>
         {sheet?.kind === "add" && <div className="category-add-list">
-          {firstGroup && <button type="button" onClick={() => setSheet({ kind: "category", groupId: firstGroup.id })}><span className="ficha" aria-hidden="true"><Glifo emoji="🏷️" /></span><b>Nueva categoría</b></button>}
-          <button type="button" onClick={() => setSheet({ kind: "group" })}><span className="ficha" aria-hidden="true"><Glifo emoji="🗂️" /></span><b>Nuevo grupo</b></button>
-          {suggested.length > 0 && <button type="button" onClick={() => setSheet({ kind: "suggested" })}><span className="ficha" aria-hidden="true"><Glifo emoji="✨" /></span><b>Categorías sugeridas</b><small>{suggested.reduce((sum, group) => sum + group.categories.length, 0)}</small></button>}
+          <button type="button" onClick={() => setSheet({ kind: "group" })}><span className="ficha" aria-hidden="true"><Glifo emoji="🗂️" /></span><b>Nueva categoría</b></button>
+          {firstGroup && <button type="button" onClick={() => setSheet({ kind: "category", groupId: firstGroup.id })}><span className="ficha" aria-hidden="true"><Glifo emoji="🏷️" /></span><b>Nueva subcategoría</b></button>}
+          {suggested.length > 0 && <button type="button" onClick={() => setSheet({ kind: "suggested" })}><span className="ficha" aria-hidden="true"><Glifo emoji="✨" /></span><b>Subcategorías sugeridas</b><small>{suggested.reduce((sum, group) => sum + group.categories.length, 0)}</small></button>}
         </div>}
         {sheet?.kind === "suggested" && <SuggestedForm groups={suggested} onDone={() => setSheet(null)} onNotify={onNotify} />}
         {sheet?.kind === "group" && sheet.id && sheet.step === "expenses" && <CategoryExpenses doc={doc} readDoc={readDoc} groupId={sheet.id} currency={currency} transactions={transactions}
@@ -335,12 +335,12 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
 const sheetTitle = (doc: ProfileDocument, sheet: Sheet | null) => {
   if (!sheet) return "";
   if (sheet.kind === "add") return "Agregar";
-  if (sheet.kind === "suggested") return "Categorías sugeridas";
+  if (sheet.kind === "suggested") return "Subcategorías sugeridas";
   if (sheet.kind === "group") {
-    const name = sheet.id ? doc.categoryGroups.find((group) => group.id === sheet.id)?.name ?? "Grupo" : "Nuevo grupo";
+    const name = sheet.id ? doc.categoryGroups.find((group) => group.id === sheet.id)?.name ?? "Categoría" : "Nueva categoría";
     return sheet.step === "limit" ? `Límite de ${name}` : name;
   }
-  return sheet.id ? doc.categories.find((category) => category.id === sheet.id)?.name ?? "Categoría" : "Nueva categoría";
+  return sheet.id ? doc.categories.find((category) => category.id === sheet.id)?.name ?? "Subcategoría" : "Nueva subcategoría";
 };
 
 /* Las de fábrica que este libro no tiene (Gonzalo, 2026-12-22). Nada viene
@@ -354,10 +354,10 @@ function SuggestedForm({ groups, onDone, onNotify }: { groups: SuggestedGroup[];
     const ids = group.categories.map((category) => category.id);
     setChosen(whole(group) ? chosen.filter((id) => !ids.includes(id)) : [...new Set([...chosen, ...ids])]);
   };
-  const count = `${chosen.length} ${chosen.length === 1 ? "categoría" : "categorías"}`;
+  const count = `${chosen.length} ${chosen.length === 1 ? "subcategoría" : "subcategorías"}`;
   const add = () => {
     if (!store.addSuggestedCategories(chosen)) { setError(store.getSnapshot().notice?.message ?? "No se pudieron agregar."); return; }
-    onNotify?.(chosen.length === 1 ? "1 categoría agregada." : `${count} agregadas.`, true);
+    onNotify?.(chosen.length === 1 ? "1 subcategoría agregada." : `${count} agregadas.`, true);
     onDone();
   };
   return (

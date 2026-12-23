@@ -1033,7 +1033,7 @@ export function LlevarACasaForm({ label, perInstallmentLabel, cardName, househol
   const [error, setError] = useState<string>();
   const confirmar = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!categoryId) { setError("Elige una categoría de la casa."); return; }
+    if (!categoryId) { setError("Elige una subcategoría de la casa."); return; }
     const categoria = household.categories.find((category) => category.id === categoryId)?.name ?? "la casa";
     if (household.declare(cardId, planId, categoryId, halves ? { mode: "even" } : undefined)) {
       publishAviso({ message: halves
@@ -1059,8 +1059,8 @@ export function LlevarACasaForm({ label, perInstallmentLabel, cardName, househol
         </span>
       </div>
       <label className="field">
-        <span>En qué categoría de la casa</span>
-        <Select value={categoryId} onChange={setCategoryId} ariaLabel="Categoría de la casa"
+        <span>En qué subcategoría de la casa</span>
+        <Select value={categoryId} onChange={setCategoryId} ariaLabel="Subcategoría de la casa"
           options={household.categories.map((category) => ({ value: category.id, label: category.name }))} />
       </label>
       {error && <p className="field-error" role="alert">{error}</p>}

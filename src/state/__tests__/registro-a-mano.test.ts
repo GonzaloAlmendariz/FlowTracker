@@ -150,10 +150,10 @@ describe("el reparto entre categorías no se pierde a medias", () => {
     expect(repartir(["food", ""], ["", ""])).toMatchObject({ splits: undefined });
   });
   it("una parte con monto y la otra vacía se avisa", () => {
-    expect(repartir(["food", "60"], ["", ""])).toEqual({ error: expect.stringMatching(/falta la otra categoría/) });
+    expect(repartir(["food", "60"], ["", ""])).toEqual({ error: expect.stringMatching(/falta la otra subcategoría/) });
   });
   it("un monto sin categoría se avisa", () => {
-    expect(repartir(["food", "60"], ["", "40"])).toEqual({ error: expect.stringMatching(/Elige la categoría/) });
+    expect(repartir(["food", "60"], ["", "40"])).toEqual({ error: expect.stringMatching(/Elige la subcategoría/) });
   });
   it("dos categorías sin ningún monto se avisan", () => {
     expect(repartir(["food", ""], ["taxi", ""])).toEqual({ error: expect.stringMatching(/cuánto va/) });
@@ -162,7 +162,7 @@ describe("el reparto entre categorías no se pierde a medias", () => {
     expect(repartir(["food", "60"], ["taxi", ""])).toMatchObject({ splits: [{ categoryId: "food", amountMinor: 6_000 }, { categoryId: "taxi", amountMinor: 4_000 }] });
   });
   it("quitar una parte y dejar una sola se avisa, no guarda el gasto entero en otra", () => {
-    expect(repartir(["food", "60"])).toEqual({ error: expect.stringMatching(/falta la otra categoría/) });
+    expect(repartir(["food", "60"])).toEqual({ error: expect.stringMatching(/falta la otra subcategoría/) });
   });
   it("si no queda resto, o si no suma, no se guarda", () => {
     expect(repartir(["food", "100"], ["taxi", ""])).toHaveProperty("error");

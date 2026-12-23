@@ -561,7 +561,7 @@ function PartidaDetail({ doc, partida, view, members, onAdd, onEdit, color }: { 
       )}
       {/* Una sola categoría ya la dice el dibujo de la cabecera. */}
       {covered.length > 1 && (
-        <ul className="house-chips" aria-label="Categorías que cuenta">
+        <ul className="house-chips" aria-label="Subcategorías que cuenta">
           {covered.map((c) => <li key={c.id} className="house-chip"><Glifo emoji={c.emoji} antes />{c.name}</li>)}
         </ul>
       )}
@@ -819,7 +819,7 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
       {rule && (
         <button type="button" className="house-row is-link" onClick={() => setFull(true)}>
           <span className="house-glyph" aria-hidden="true"><KindIcon kind={partida.kind} /></span>
-          <span className="house-row-name">Tipo, día y categoría<small>{KIND_LABEL[partida.kind]}{partida.estimated ? " · estimado" : ""}</small></span>
+          <span className="house-row-name">Tipo, día y subcategoría<small>{KIND_LABEL[partida.kind]}{partida.estimated ? " · estimado" : ""}</small></span>
           <span className="house-row-figure" aria-hidden="true">›</span>
         </button>
       )}
@@ -1514,7 +1514,7 @@ function MonthCard({ doc, view, partidas, cycleName, lists }: { doc: ProfileDocu
           </span>
           <span className="house-seg personal-chart-range" role="group" aria-label="Orden del gasto">
             <button type="button" aria-pressed={by === "tipo"} onClick={() => setBy("tipo")}>Por tipo</button>
-            <button type="button" aria-pressed={by === "categoria"} onClick={() => setBy("categoria")}>Por categoría</button>
+            <button type="button" aria-pressed={by === "categoria"} onClick={() => setBy("categoria")}>Por subcategoría</button>
           </span>
           {by === "categoria" ? <HouseCategories doc={doc} view={view} /> : (
             <>
@@ -1759,10 +1759,10 @@ function HouseCategories({ doc, view }: { doc: ProfileDocument; view: HouseCycle
       const category = doc.categories.find((entry) => entry.id === row.categoryId);
       return { key: row.categoryId, emoji: category?.emoji, name: category?.name ?? "Sin categoría", color: category ? categoryColor(category) : "var(--color-data-other)", now: row.nowMinor, before: row.beforeMinor };
     }),
-    ...(others.length ? [{ key: "resto", emoji: undefined, name: "Otras categorías", color: "var(--color-data-other)", now: others.reduce((sum, row) => sum + row.nowMinor, 0), before: reading.previousKey ? others.reduce((sum, row) => sum + (row.beforeMinor ?? 0), 0) : undefined }] : [])
+    ...(others.length ? [{ key: "resto", emoji: undefined, name: "Otras subcategorías", color: "var(--color-data-other)", now: others.reduce((sum, row) => sum + row.nowMinor, 0), before: reading.previousKey ? others.reduce((sum, row) => sum + (row.beforeMinor ?? 0), 0) : undefined }] : [])
   ];
   return (
-    <section className="house-categories" aria-label="Gasto por categoría">
+    <section className="house-categories" aria-label="Gasto por subcategoría">
       {reading.previousKey && <p className="house-quiet house-balance-note">Comparación con el ciclo anterior al día {view.day}</p>}
       <ul>
         {rows.map((row) => (

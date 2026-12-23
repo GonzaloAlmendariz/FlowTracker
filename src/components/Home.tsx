@@ -180,7 +180,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
     ...readDoc.categoryGroups.filter((group) => group.deletedAt == null && !group.archived)
       .sort((a, b) => Number(a.id === HOUSE_GROUP_ID) - Number(b.id === HOUSE_GROUP_ID) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
       .map((group) => ({ id: group.id, name: group.name, emoji: group.emoji, colorRole: group.colorRole })),
-    { id: UNGROUPED_ID, name: "Sin grupo", emoji: "•", colorRole: "other" }
+    { id: UNGROUPED_ID, name: "Sin categoría", emoji: "•", colorRole: "other" }
   ].map((group) => {
     const rows = activeRows.filter((row) => groupOf(row.id) === group.id);
     return { ...group, rows, spentMinor: rows.reduce((total, row) => total + row.amountMinor, 0), assignedMinor: scope ? 0 : assignedById.get(group.id) ?? 0 };
@@ -247,7 +247,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
             </span>
           </Block>
           <DomainPanel className="home-task-categories">
-            <PanelHeading title={kind === "income" ? "Por fuente" : "Por grupo"}>
+            <PanelHeading title={kind === "income" ? "Por fuente" : "Por categoría"}>
               <button type="button" className="pill-button" onClick={() => onNavigate("plan", "presupuesto")}>{kind === "income" ? "Fuentes" : "Plan"} <IconOpen size={14} aria-hidden="true" /></button>
             </PanelHeading>
             <div className="panel-body">
@@ -312,7 +312,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
             ? `${formatMoney(openGroupRow.spentMinor, BASE)} de ${formatMoney(openGroupRow.assignedMinor, BASE)}. Saldo: ${formatMoney(openGroupRow.assignedMinor - openGroupRow.spentMinor, BASE)}.`
             : `${formatMoney(openGroupRow.spentMinor, BASE)}, ${formatMoney(openGroupRow.spentMinor - openGroupRow.assignedMinor, BASE)} por encima de lo asignado.`
           : `${formatMoney(openGroupRow.spentMinor, BASE)} en este ciclo${openGroupRow.id === HOUSE_GROUP_ID ? "" : ", sin monto asignado en Plan"}.`}</p>}
-        {openGroupRow && (openGroupRow.rows.length ? categoryList(openGroupRow.rows) : <p className="home-task-note">Aún no hay gasto en este grupo.</p>)}
+        {openGroupRow && (openGroupRow.rows.length ? categoryList(openGroupRow.rows) : <p className="home-task-note">Aún no hay gasto en esta categoría.</p>)}
       </DetailSheet>
 
       <DetailSheet open={paymentsOpen} title="Próximos pagos" onClose={() => setPaymentsOpen(false)}>
@@ -332,7 +332,7 @@ const cycleConclusion = (reading: CategoryReading): string => {
   const share = top && reading.totalMinor > 0 ? Math.round((top.amountMinor / reading.totalMinor) * 100) : 0;
   return reading.kind === "income"
     ? `Entraron ${total} en este ciclo${top ? `; el ${share}% vino de una sola fuente` : ""}.`
-    : `Gastaste ${total} en este ciclo${top ? `; la categoría mayor representa el ${share}%` : ""}.`;
+    : `Gastaste ${total} en este ciclo${top ? `; la subcategoría mayor representa el ${share}%` : ""}.`;
 };
 
 const rowConclusion = (row: CategoryReading["rows"][number], reading: CategoryReading, name: string): string => {

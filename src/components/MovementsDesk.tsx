@@ -50,7 +50,7 @@ export function sortMovements(list: readonly DisplayTx[], key: SortKey, dir: 1 |
 const COLUMNS: Array<{ key: SortKey; label: string; className: string }> = [
   { key: "date", label: "Fecha", className: "tx-head-date" },
   { key: "description", label: "Descripción", className: "tx-head-desc" },
-  { key: "category", label: "Categoría", className: "tx-head-cat" },
+  { key: "category", label: "Subcategoría", className: "tx-head-cat" },
   { key: "account", label: "Cuenta", className: "tx-head-acct" },
   { key: "amount", label: "Monto", className: "tx-head-amount" }
 ];
@@ -130,7 +130,7 @@ function MovementBreakdown({ rows, currency, kind, categories, picked, onPick }:
   const share = (minor: number) => sharePercentLabel((minor / total) * 100);
   return (
     <div className="movement-breakdown">
-      <h3>{kind === "income" ? "Ingresos por fuente" : "Gastos por categoría"}</h3>
+      <h3>{kind === "income" ? "Ingresos por fuente" : "Gastos por subcategoría"}</h3>
       <span className="movement-breakdown-bar" aria-hidden="true">
         {shown.map((row) => <i key={row.id} style={{ flexGrow: row.minor, background: lookOf(row.id).color }} />)}
         {rest.length > 0 && <i style={{ flexGrow: restMinor, background: "var(--color-data-other)" }} />}
@@ -183,7 +183,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
   }, [visible, kind, currency, counts, shared, houseTotal]);
   if (!tx) {
     if (currency && shares.length && onPickCategory) return (
-      <aside className="movement-aside" aria-label={kind === "income" ? "Ingresos por fuente" : "Gastos por categoría"}>
+      <aside className="movement-aside" aria-label={kind === "income" ? "Ingresos por fuente" : "Gastos por subcategoría"}>
         <MovementBreakdown rows={shares} currency={currency} kind={kind} categories={categories} picked={pickedCategory} onPick={onPickCategory} />
         <p className="movement-aside-hint"><kbd>J</kbd> <kbd>K</kbd> Anterior y siguiente · <kbd>E</kbd> Editar</p>
       </aside>
@@ -200,7 +200,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
   const positive = tx.type === "income" || tx.refund;
   const facts: Array<[string, string | undefined]> = [
     ["Fecha", `${dayMonthLabel(tx.date)}${tx.time ? ` · ${tx.time}` : ""}`],
-    [tx.type === "income" ? "Fuente" : "Categoría", transfer ? undefined : household ? tx.householdLabel : tx.splits && tx.splits.length >= 2
+    [tx.type === "income" ? "Fuente" : "Subcategoría", transfer ? undefined : household ? tx.householdLabel : tx.splits && tx.splits.length >= 2
       ? tx.splits.map((part) => `${categories.find((c) => c.id === part.categoryId)?.name ?? "Sin categoría"} ${formatMoney(part.amountMinor, tx.currency)}`).join(" · ")
       : category?.name ?? tx.categoryName],
     [transfer ? "Origen" : tx.paymentMethod === "credit" ? "Tarjeta" : tx.type === "income" || tx.refund ? "Entró a" : "Salió de", tx.paymentLabel],
