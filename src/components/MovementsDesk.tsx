@@ -7,6 +7,7 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import { formatMoney, NO_FIGURE } from "../data/money";
 import { dayMonthLabel, sharePercentLabel } from "../data/format";
+import type { HouseSpendTotal } from "../data/houseInsight";
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { movementShares, movementTotals, type MovementShare, type MovementTotals } from "../state/movementSearch";
 import { categoriaDeLaFila, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
@@ -75,13 +76,15 @@ export function MovementsTableHead({ sort, onSort, selecting }: { sort: { key: S
 /** Cuántos son y cuánto suman, como cifras y no como una línea de letra chica:
  *  es la respuesta a «¿cuánto llevo en taxis?». El lector de pantalla ya la oye
  *  en el resumen del buscador. */
-export function MovementTally({ count, of, spent, earned, houseMinor = 0 }: {
+export function MovementTally({ count, of, spent, earned, houseMinor = 0, houseTotal }: {
   count: number;
   /** Con un filtro puesto: de cuántos salen. */
   of?: number;
   spent?: MovementTotals["spent"];
   earned?: MovementTotals["earned"];
   houseMinor?: number;
+  /** En el libro de la casa, el gasto del ciclo con sus cuotas. */
+  houseTotal?: HouseSpendTotal;
 }) {
   const figures = (amounts: MovementTotals["spent"]) => amounts.length
     ? amounts.map((amount) => <b key={amount.currency}>{formatMoney(amount.minor, amount.currency)}</b>) : <b>{NO_FIGURE}</b>;
@@ -89,13 +92,20 @@ export function MovementTally({ count, of, spent, earned, houseMinor = 0 }: {
     <div className={`movement-tally ${of != null ? "is-filtered" : ""}`.trim()} aria-hidden="true">
       <div className="is-count"><span>{count === 1 ? "Movimiento" : "Movimientos"}</span><b>{count}</b>{of != null && <small>de {of}</small>}</div>
       {/* Al buscar, sólo lo que hay: «Ingresos —» no responde nada. */}
-      {spent && (of == null || spent.length > 0) && <div><span>Gastos</span>{figures(spent)}{houseMinor > 0 && <small>{formatMoney(houseMinor, "PEN")} para la casa</small>}</div>}
+      {spent && houseTotal ? (
+        <div className="is-house-total"><span>Gasto total de la casa</span>
+          <b>{formatMoney(houseTotal.totalMinor, houseTotal.currency)}</b>
+          {spent.filter((amount) => amount.currency !== houseTotal.currency).map((amount) => <b key={amount.currency}>{formatMoney(amount.minor, amount.currency)}</b>)}
+          {houseTotal.cuotasMinor > 0 && <small>Incluye {formatMoney(houseTotal.cuotasMinor, houseTotal.currency)} en cuotas</small>}
+        </div>
+      ) : spent && (of == null || spent.length > 0) && <div><span>Gastos</span>{figures(spent)}{houseMinor > 0 && <small>{formatMoney(houseMinor, "PEN")} para la casa</small>}</div>}
       {earned && (of == null || earned.length > 0) && <div><span>Ingresos</span>{figures(earned)}</div>}
     </div>
   );
 }
 
 const SHARES_SHOWN = 6;
+const CUOTAS_ID = "cuotas-de-la-casa";
 
 /** Con nada elegido, el costado responde en qué se fue lo que está en la lista.
  *  Cada fila filtra por su categoría; tocarla otra vez la quita. */
@@ -109,6 +119,7 @@ function MovementBreakdown({ rows, currency, kind, categories, picked, onPick }:
 }) {
   const total = rows.reduce((sum, row) => sum + row.minor, 0);
   const lookOf = (id: string) => {
+    if (id === CUOTAS_ID) return { name: "Cuotas", color: "var(--color-data-transport)", known: false };
     if (id === HOUSE_SPEND_CATEGORY_ID) return { name: "Para la casa", color: HOUSE_SPEND_COLOR };
     const category = categories.find((item) => item.id === id);
     return { name: category?.name ?? (kind === "income" ? "Sin fuente" : "Sin categoría"), color: category?.color ?? "var(--color-data-other)", known: Boolean(category) };
@@ -142,13 +153,14 @@ function MovementBreakdown({ rows, currency, kind, categories, picked, onPick }:
 }
 
 /** El detalle al costado. Vacío, dice cómo se usa en vez de quedar en blanco. */
-export function MovementAside({ tx, visible = [], counts, kind = "expense", shared = false, pickedCategory, onPickCategory, categories, attached, onEdit, onRepeat, onDelete, onClose }: {
+export function MovementAside({ tx, visible = [], counts, kind = "expense", shared = false, houseTotal, pickedCategory, onPickCategory, categories, attached, onEdit, onRepeat, onDelete, onClose }: {
   tx?: DisplayTx;
   /** Lo que muestra la lista: con nada elegido, se reparte por categoría. */
   visible?: readonly DisplayTx[];
   counts?: (categoryId: string) => boolean;
   kind?: "expense" | "income";
   shared?: boolean;
+  houseTotal?: HouseSpendTotal;
   pickedCategory?: string;
   onPickCategory?: (categoryId: string) => void;
   categories: DisplayCategory[];
@@ -162,7 +174,13 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
   const totals = useMemo(() => movementTotals(visible, counts), [visible, counts]);
   const currency = (kind === "income" ? totals.earned : totals.spent)[0]?.currency;
   // Los ingresos de la casa son depósitos de sus integrantes: no tienen fuente que comparar.
-  const shares = useMemo(() => (currency && !(shared && kind === "income") ? movementShares(visible, kind, currency, counts, shared) : []), [visible, kind, currency, counts, shared]);
+  const shares = useMemo(() => {
+    if (!currency || (shared && kind === "income")) return [];
+    if (!houseTotal || houseTotal.currency !== currency) return movementShares(visible, kind, currency, counts, shared);
+    // Las mismas partes que suma el total: la cuota del ciclo y no la compra entera.
+    const rows = movementShares(visible.filter((row) => !houseTotal.spreadIds.has(row.id)), kind, currency, counts, shared);
+    return houseTotal.cuotasMinor > 0 ? [...rows, { id: CUOTAS_ID, minor: houseTotal.cuotasMinor }].sort((a, b) => b.minor - a.minor) : rows;
+  }, [visible, kind, currency, counts, shared, houseTotal]);
   if (!tx) {
     if (currency && shares.length && onPickCategory) return (
       <aside className="movement-aside" aria-label={kind === "income" ? "Ingresos por fuente" : "Gastos por categoría"}>

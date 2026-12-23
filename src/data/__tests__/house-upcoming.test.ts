@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { houseCycle, houseUpcoming } from "../houseCycle";
-import { houseAvailable, houseCategories } from "../houseInsight";
+import { houseAvailable, houseCategories, houseSpendTotal } from "../houseInsight";
 import type { ProfileDocument } from "../model";
 
 /* Un día antes del cierre la casa no enseñaba nada por delante (Gonzalo,
@@ -154,6 +154,14 @@ describe("gasto de la casa por categoría", () => {
   it("suma lo mismo que el gasto del ciclo, con la cuota y no con la compra entera", () => {
     const { view, reading } = lee(conCama());
     expect(reading.totalMinor).toBe(view.spentMinor);
+  });
+  it("Movimientos da el mismo total que Ciclo, también el mes en que se compró en cuotas", () => {
+    const doc = conCama();
+    doc.movements = doc.movements.map((movement) => (movement.id === "cama" ? { ...movement, date: "2026-12-10" } : movement));
+    const view = houseCycle(doc, "2026-12", ["g", "r"], HOY);
+    // Alquiler y luz, más la primera cuota de la cama: S/ 1,084 + S/ 400, no los S/ 2,000 de la compra.
+    expect(houseSpendTotal(doc, view)).toEqual({ totalMinor: 148_400, cuotasMinor: 40_000, currency: "PEN", spreadIds: new Set(["cama"]) });
+    expect(houseSpendTotal(doc, view).totalMinor).toBe(view.spentMinor);
   });
   it("no compara contra un ciclo sin registrar ni anterior al corte", () => {
     expect(lee(casa()).reading.previousKey).toBeUndefined();
