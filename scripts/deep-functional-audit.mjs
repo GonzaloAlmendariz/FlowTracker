@@ -132,6 +132,7 @@ try {
   const qaGoal = goalCreated.document.savingsGoals.find((goal) => goal.name === "Meta QA");
   record("goal-create", Boolean(qaGoal?.backingAccountId), qaGoal);
   mutations.push({ action: "added", entity: "goal", label: "Meta QA", revelation: "Incluso una reserva necesita una cuenta real de respaldo." });
+  await page.getByRole("button", { name: "Editar Meta QA" }).click();
   await page.getByRole("button", { name: "Retirar meta Meta QA" }).click();
   await page.getByRole("button", { name: "Retirar meta", exact: true }).click();
   const goalDeleted = await readActive();

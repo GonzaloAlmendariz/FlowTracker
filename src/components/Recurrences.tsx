@@ -121,14 +121,14 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
           /* En la bandeja de Inicio (compacta) el motivo va corto: el título
              del grupo ya dice que está por confirmar. */
           whenLabel: `${due.paidMinor ? `Ya pagaste ${formatMoney(due.paidMinor, currency)}, el resto ` : ""}` + (compact && due.overdue
-            ? `${type === "income" ? "debía llegar" : "venció"} el ${dayMonth(due.dueOn)}${due.missedCount > 1 ? ` · ${due.missedCount} fechas` : ""}`
+            ? `${type === "income" ? "debía llegar" : "venció"} el ${dayMonth(due.dueOn)}${due.missedCount > 1 ? `, ${due.missedCount} fechas` : ""}`
             : type === "income"
             ? due.overdue
-              ? `debía llegar el ${dayMonth(due.dueOn)} y no hay cobro registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
-              : due.daysAway === 0 ? "llega hoy" : due.daysAway === 1 ? "llega mañana" : `llega en ${due.daysAway} días · ${dayMonth(due.dueOn)}`
+              ? `debía llegar el ${dayMonth(due.dueOn)} y no hay cobro registrado${due.missedCount > 1 ? `, ${due.missedCount} fechas sin confirmar` : ""}`
+              : due.daysAway === 0 ? "llega hoy" : due.daysAway === 1 ? "llega mañana" : `llega en ${due.daysAway} días, el ${dayMonth(due.dueOn)}`
             : due.overdue
-              ? `atrasado: venció el ${dayMonth(due.dueOn)} y no hay nada registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
-              : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonth(due.dueOn)}`),
+              ? `atrasado: venció el ${dayMonth(due.dueOn)} y no hay nada registrado${due.missedCount > 1 ? `, ${due.missedCount} fechas sin confirmar` : ""}`
+              : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días, el ${dayMonth(due.dueOn)}`),
           overdue: due.overdue
         };
       })}

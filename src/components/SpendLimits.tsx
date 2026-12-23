@@ -149,7 +149,8 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
   today?: string;
   transactions?: readonly DisplayTx[];
   onEdit?: (transaction: DisplayTx) => void;
-  onLimit: () => void;
+  /** Ausente en un ciclo cerrado: su límite ya no se cambia. */
+  onLimit?: () => void;
 }) {
   const start = useStepStart<HTMLDivElement>();
   const listId = useId();
@@ -174,7 +175,7 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, currency = "P
         {limitMinor > 0 && <span className="top-spending-bar" aria-hidden="true"><i className={note.over ? "is-over" : undefined} style={{ width: `${pct(usedMinor, limitMinor)}%` }} /></span>}
         <div className="limit-row">
           <span className={note.over ? "is-over" : undefined}>{limitMinor > 0 && !note.over ? `Quedan ${m(limitMinor - usedMinor)}` : note.text}</span>
-          <button type="button" className="button-secondary" onClick={onLimit}>{limitMinor > 0 || category.budgetNext ? "Editar límite" : "Poner límite"}</button>
+          {onLimit && <button type="button" className="button-secondary" onClick={onLimit}>{limitMinor > 0 || category.budgetNext ? "Editar límite" : "Poner límite"}</button>}
         </div>
       </section>
       <section className="limit-block">

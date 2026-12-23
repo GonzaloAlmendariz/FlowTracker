@@ -66,7 +66,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
         <div>
           <p className="month-report-kicker">Informe del mes</p>
           <h2>{monthLabelLong(ctx.monthKey)}</h2>
-          <p className="month-report-range">Del {dayMonthLabel(report.range.startDate)} al {dayMonthLabel(report.range.endDate)} · {report.count} {report.count === 1 ? "movimiento" : "movimientos"}{ctx.estimate ? ` · ${ctx.estimate}` : ""}</p>
+          <p className="month-report-range">Del {dayMonthLabel(report.range.startDate)} al {dayMonthLabel(report.range.endDate)}, {report.count} {report.count === 1 ? "movimiento" : "movimientos"}{ctx.estimate ? `. ${ctx.estimate}` : ""}</p>
         </div>
         <button type="button" className="pill-button month-report-print" onClick={() => window.print()}>Imprimir o guardar PDF</button>
       </header>
@@ -80,7 +80,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
 
       <section className="month-report-section" aria-label="Gasto por categoría">
         <h3>Gasto por categoría</h3>
-        <p className="month-report-note">Fijos {m(report.fixed)} · variables {m(report.expense - report.fixed)}</p>
+        <p className="month-report-note">Fijos {m(report.fixed)}, variables {m(report.expense - report.fixed)}</p>
         {report.categories.length === 0
           ? <p className="month-report-empty">Sin gastos en este ciclo.</p>
           : (
@@ -116,7 +116,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
         </section>
       )}
 
-      <p className="month-report-foot">FlowTracker · informe informativo, no es asesoría financiera.</p>
+      <p className="month-report-foot">Informe informativo de FlowTracker. No es asesoría financiera.</p>
     </article>
   );
 }

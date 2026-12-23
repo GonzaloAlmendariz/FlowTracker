@@ -164,7 +164,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
               <li key={group.id}>
                 <button type="button" className={`plan-group-row ${amount > 0 ? "" : "is-empty"}`.trim()} onClick={() => setOpen(group.id)} aria-haspopup="dialog">
                   <span className="house-glyph" style={{ background: `color-mix(in srgb, ${color} 20%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
-                  <span className="plan-group-name"><b>{group.name}</b><small>{group.pendingFixedLabels.length > 0 ? `Por pagar: ${group.pendingFixedLabels.join(", ")}` : group.categories.map((category) => category.name).join(" · ")}</small></span>
+                  <span className="plan-group-name"><b>{group.name}</b><small>{group.pendingFixedLabels.length > 0 ? `Por pagar: ${group.pendingFixedLabels.join(", ")}` : group.categories.map((category) => category.name).join(", ")}</small></span>
                   <span className="plan-group-figure">
                     {amount > 0
                       ? untouched
@@ -216,7 +216,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
                   {/* Tocar un fijo lo corrige aquí mismo: antes había que ir a Fijos y buscarlo otra vez. */}
                   <button type="button" className="house-row" data-kind="fecha" onClick={() => setEditingRule(rule)} aria-haspopup="dialog">
                     <DayTile date={state.date} tone={toneOfState(state)} />
-                    <span className="house-row-name">{rule.label}<small>{[stateText(state, today), card?.name].filter(Boolean).join(" · ")}</small></span>
+                    <span className="house-row-name">{rule.label}<small>{[stateText(state, today), card?.name].filter(Boolean).join(", ")}</small></span>
                     <span className="house-row-figure">
                       <strong className={rule.amountVaries ? "is-estimate" : undefined}>{state.leftMinor ? own(state.leftMinor) : `${rule.amountVaries ? "~" : ""}${total}`}</strong>
                       {state.leftMinor && <small>faltan de {total}</small>}
@@ -348,10 +348,14 @@ export type { UpcomingCycleRow } from "../data/upcomingCycles";
 const monthName = (cycle: string, startDay: number, style: "short" | "long" = "short") =>
   new Intl.DateTimeFormat("es-PE", { month: style }).format(new Date(`${financialMonthRange(cycle, startDay).endDate}T12:00:00`));
 
+const CARD_CUOTAS = "var(--color-data-food)";
 const HOUSE_CUOTAS = "color-mix(in srgb, var(--color-data-housing) 55%, var(--color-surface-paper))";
 
+/** Lo que ya tiene destino en un ciclo. */
+const committedOf = (row: UpcomingCycleRow) => row.houseMinor + row.fixedMinor + (row.cardMinor ?? 0);
+
 /** Lo que queda del sueldo, mes a mes: barras apiladas (casa, cuotas de la
- *  casa, fijos, lo que queda) con la línea del sueldo; cada mes se abre en su
+ *  casa, fijos, cuotas de tarjeta, lo que queda) con la línea del sueldo; cada mes se abre en su
  *  cuenta, cifra por cifra. */
 export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   rows: UpcomingCycleRow[]; currency: string; startDay: number;
@@ -388,7 +392,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   const W = Math.max(280, boxWidth - 6), H = W > 520 ? 240 : 190, L = 32;
   const salary = Math.max(...rows.map((row) => row.salaryMinor));
   // El techo cubre también lo comprometido cuando pasa el sueldo (si no, la barra se cortaba arriba).
-  const highest = Math.max(salary * 1.08, ...rows.map((row) => row.houseMinor + row.fixedMinor)) * 1.02;
+  const highest = Math.max(salary * 1.08, ...rows.map(committedOf)) * 1.02;
   /* Una raya cada mil servía hasta diez mil: con un sueldo de S/ 40,000 eran
      cuarenta rayas encimadas. El paso crece para que nunca pasen de nueve. */
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].map((thousands) => thousands * 100000).find((size) => highest / size <= 8) ?? highest;
@@ -398,7 +402,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   const bw = Math.min(56, slot * 0.58);
   const ticks: number[] = [];
   for (let value = 0; value <= top; value += step) ticks.push(value);
-  const free = (row: UpcomingCycleRow) => row.salaryMinor - row.houseMinor - row.fixedMinor;
+  const free = (row: UpcomingCycleRow) => row.salaryMinor - committedOf(row);
   const lowest = Math.min(...rows.map(free));
   /* Con todos los meses iguales no hay un mes más justo que señalar. */
   const uneven = rows.some((row) => free(row) !== lowest);
@@ -407,11 +411,13 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   const steady = rows.every((row) => row.salaryMinor === salary);
   /* Sin casa compartida la columna «Casa» era una fila de ceros: no se muestra. */
   const hasHouse = rows.some((row) => row.houseMinor > 0);
+  const hasCards = rows.some((row) => (row.cardMinor ?? 0) > 0);
   const segments = (row: UpcomingCycleRow) => [
     { value: row.houseMinor - row.cuotasMinor, color: "var(--color-data-housing)" },
     // Las cuotas SON de la casa (Gonzalo, 2026-09-26): el mismo amarillo, más claro.
     { value: row.cuotasMinor, color: HOUSE_CUOTAS },
     { value: row.fixedMinor, color: "var(--color-data-leisure)" },
+    { value: row.cardMinor ?? 0, color: CARD_CUOTAS },
     { value: Math.max(0, free(row)), color: "var(--color-data-income)" }
   ];
   return (
@@ -452,7 +458,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
                 })}
                 {q < 0 && <rect x={bx} y={y(row.salaryMinor - q)} width={bw} height={Math.max(0, y(row.salaryMinor) - y(row.salaryMinor - q))} rx={4} className="plan-falta-svg" />}
                 {/* Con barras angostas (teléfono) la cifra no cabe: la dice la tabla de abajo. */}
-                {bw >= 40 && <text x={bx + bw / 2} y={q > 0 ? y(row.salaryMinor - q / 2) + 4 : y(row.houseMinor + row.fixedMinor) - 6} textAnchor="middle" className={`plan-upcoming-value ${uneven && q === lowest ? "is-low" : ""} ${q <= 0 ? "is-neg" : ""}`.trim()}>
+                {bw >= 40 && <text x={bx + bw / 2} y={q > 0 ? y(row.salaryMinor - q / 2) + 4 : y(committedOf(row)) - 6} textAnchor="middle" className={`plan-upcoming-value ${uneven && q === lowest ? "is-low" : ""} ${q <= 0 ? "is-neg" : ""}`.trim()}>
                   {Math.round(q / 100).toLocaleString("es-PE")}
                 </text>}
                 <text x={bx + bw / 2} y={H + 16} textAnchor="middle" className="personal-chart-axis">{monthName(row.cycle, startDay)}</text>
@@ -469,16 +475,18 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
           {hasHouse && <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>}
           {rows.some((row) => row.cuotasMinor > 0) && <span><i style={{ background: HOUSE_CUOTAS }} />Cuotas de la casa</span>}
           {rows.some((row) => row.fixedMinor > 0) && <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos</span>}
+          {hasCards && <span><i style={{ background: CARD_CUOTAS }} />Cuotas de tarjeta</span>}
           {rows.some((row) => free(row) > 0) && <span><i style={{ background: "var(--color-data-income)" }} />Queda</span>}
           {rows.some((row) => free(row) < 0) && <span><i className="plan-falta-chip" />Falta</span>}
         </span>
       </section>
 
-      <div className={`house-card plan-month-table ${hasHouse ? "" : "no-house"}`.trim()}>
+      <div className={`house-card plan-month-table ${hasHouse ? "" : "no-house"} ${hasCards ? "has-cards" : ""}`.replace(/\s+/g, " ").trim()}>
         {/* Una tabla, no una frase: cada cifra en su columna y con su nombre. */}
         <div className="plan-month-head" aria-hidden="true"><span>Mes</span>
           {hasHouse && <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>}
           <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos</span>
+          {hasCards && <span><i style={{ background: CARD_CUOTAS }} />Cuotas</span>}
           <span><i style={{ background: "var(--color-data-income)" }} />Queda</span><span /></div>
         <ul className="house-list">
         {rows.map((row) => {
@@ -486,10 +494,11 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
           return (
             <li key={row.cycle}>
               <button type="button" className="plan-month-row" onClick={() => setOpen(row.cycle)} aria-haspopup="dialog"
-                aria-label={`${monthName(row.cycle, startDay, "long")}: ${hasHouse ? `casa ${m(row.houseMinor)}, ` : ""}fijos ${m(row.fixedMinor)}, te queda ${m(q)}`}>
+                aria-label={`${monthName(row.cycle, startDay, "long")}: ${hasHouse ? `casa ${m(row.houseMinor)}, ` : ""}fijos ${m(row.fixedMinor)}, ${hasCards ? `cuotas de tarjeta ${m(row.cardMinor ?? 0)}, ` : ""}te queda ${m(q)}`}>
                 <b>{monthName(row.cycle, startDay)}</b>
                 {hasHouse && <span className="plan-month-num">{Math.round(row.houseMinor / 100).toLocaleString("es-PE")}</span>}
                 <span className="plan-month-num">{Math.round(row.fixedMinor / 100).toLocaleString("es-PE")}</span>
+                {hasCards && <span className="plan-month-num">{Math.round((row.cardMinor ?? 0) / 100).toLocaleString("es-PE")}</span>}
                 <strong className={`${uneven && q === lowest ? "is-low" : ""} ${q < 0 ? "is-neg" : ""}`.trim() || undefined}>{Math.round(q / 100).toLocaleString("es-PE")}</strong>
                 <span className="plan-month-chev" aria-hidden="true">›</span>
               </button>
@@ -511,15 +520,17 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
                 {hasHouse && <li><span>🏡 Tu parte de la casa</span><strong>−{m(selected.houseMinor - selected.cuotasMinor)}</strong></li>}
                 {selected.cuotasMinor > 0 && <li><span>🏡 Tus cuotas de la casa</span><strong>−{m(selected.cuotasMinor)}</strong></li>}
                 {(selected.fixedItems ?? []).map((item) => <li key={item.id}><span>🧾 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
+                {(selected.cardItems ?? []).map((item) => <li key={item.id}><span>💳 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
                 <li className="is-total"><span>Queda para tus grupos</span><strong className={q < 0 ? "is-neg" : undefined}>{m(q)}</strong></li>
               </ul>
               <span className="personal-stack is-gauge" aria-hidden="true">
                 {segments(selected).map((segment, index) => segment.value > 0 && <i key={index} style={{ width: `${pct(segment.value, Math.max(selected.salaryMinor, selected.salaryMinor - q))}%`, background: segment.color }} />)}
               </span>
               {selected.groupsMinor != null && selected.groupsMinor > 0 && (
-                <p className={`plan-reparto-sentence ${selected.groupsMinor > q ? "is-over" : ""}`.trim()}>
-                  Con tus montos de hoy, tus grupos piden {m(selected.groupsMinor)} más: {selected.groupsMinor > q ? `caben ${m(Math.max(0, q))}` : "caben"}.
-                </p>
+                <ul className="house-card house-list plan-month-lines">
+                  <li><span>Montos de tus grupos, sin sus fijos</span><strong>−{m(selected.groupsMinor)}</strong></li>
+                  <li className="is-total"><span>Saldo después de tus grupos</span><strong className={selected.groupsMinor > q ? "is-neg" : undefined}>{m(q - selected.groupsMinor)}</strong></li>
+                </ul>
               )}
             </section>
           );

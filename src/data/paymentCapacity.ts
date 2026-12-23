@@ -175,7 +175,7 @@ export interface CapacityRow {
 }
 
 /** Los consumos que confirman un fijo cobrado a esta tarjeta, con su nombre. */
-const fixedCharges = (doc: ProfileDocument, cardId: string, dueOn: string): Map<string, string> => {
+export const fixedCharges = (doc: ProfileDocument, cardId: string, dueOn: string): Map<string, string> => {
   const out = new Map<string, string>();
   for (const rule of doc.recurringRules) {
     if (!isLive(rule) || rule.type !== "expense" || rule.paymentMethod !== "credit" || rule.cardId !== cardId) continue;

@@ -633,24 +633,16 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
       };
     })();
     const savingsSummary = (() => {
-      const summary = document.querySelector(".goal-portfolio-summary");
+      const summary = document.querySelector(".goals-head");
       if (!summary || !visible(summary)) return null;
-      const items = [...summary.querySelectorAll(".goal-summary-item")];
-      const rows = [...document.querySelectorAll(".goal-row")];
-      const monthly = items[0];
-      const nearest = items[1];
-      const advanced = items[2];
+      const facts = [...summary.querySelectorAll("dl > div")];
       return {
         label: summary.getAttribute("aria-label") ?? "",
-        items: items.length,
-        labels: items.map((item) => item.querySelector("dt")?.textContent?.trim() ?? ""),
-        monthly: monthly?.querySelector("dd strong")?.textContent?.trim() ?? "",
-        monthlyDetail: monthly?.querySelector("dd span")?.textContent?.trim() ?? "",
-        nearestDate: nearest?.querySelector("time")?.getAttribute("datetime") ?? "",
-        nearestName: nearest?.querySelector("dd span")?.textContent?.trim() ?? "",
-        advancedName: advanced?.querySelector("dd strong")?.textContent?.trim() ?? "",
-        advancedPercent: advanced?.querySelector("dd span")?.textContent?.trim() ?? "",
-        followsRows: !rows.length || summary.getBoundingClientRect().top >= rows.at(-1).getBoundingClientRect().bottom - 1
+        labels: facts.map((item) => item.querySelector("dt")?.textContent?.trim() ?? ""),
+        monthly: facts[0]?.querySelector("dd")?.textContent?.trim() ?? "",
+        nearestDate: facts[1]?.querySelector("time")?.getAttribute("datetime") ?? "",
+        percent: summary.querySelector('[role="img"]')?.getAttribute("aria-label") ?? "",
+        cards: document.querySelectorAll(".goal-card").length
       };
     })();
     const accountLiquidity = (() => {
@@ -1390,11 +1382,10 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
       && metrics.fixedAudit.monthly.startsWith("S/") && metrics.fixedAudit.annual.startsWith("S/")
       && metrics.fixedAudit.monthly !== metrics.fixedAudit.annual),
     savingsSummaryPassed: !savingsSummaryScenarios.has(name) || Boolean(metrics.savingsSummary
-      && metrics.savingsSummary.label === "Síntesis de tus metas" && metrics.savingsSummary.items === 3
-      && metrics.savingsSummary.labels.join("|") === "Necesario al mes|Próxima fecha|Más avanzada"
-      && metrics.savingsSummary.monthly.startsWith("S/") && /^\d+ de \d+/.test(metrics.savingsSummary.monthlyDetail)
-      && /^\d{4}-\d{2}-\d{2}$/.test(metrics.savingsSummary.nearestDate) && metrics.savingsSummary.nearestName.length > 0
-      && metrics.savingsSummary.advancedName.length > 0 && metrics.savingsSummary.advancedPercent.endsWith("% alcanzado")),
+      && metrics.savingsSummary.label === "Síntesis de tus metas" && metrics.savingsSummary.cards > 0
+      && metrics.savingsSummary.labels.join("|") === "Aporte necesario al mes|Próxima fecha"
+      && metrics.savingsSummary.monthly.startsWith("S/") && /^\d{4}-\d{2}-\d{2}$/.test(metrics.savingsSummary.nearestDate)
+      && metrics.savingsSummary.percent.includes("% alcanzado")),
     accountLiquidityPassed: !accountLiquidityScenarios.has(name) || Boolean(metrics.accountLiquidity
       && metrics.accountLiquidity.label === "Disponibilidad por moneda" && metrics.accountLiquidity.items > 0
       && metrics.accountLiquidity.tracks === metrics.accountLiquidity.items
@@ -1589,7 +1580,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
       && metrics.financialCalendarStructure.inspectors === 1
       && metrics.financialCalendarStructure.selectedDays === 1
       && (metrics.financialCalendarStructure.valueDays > 0 || metrics.financialCalendarStructure.emptyRows === 1)
-      && metrics.financialCalendarStructure.dailyTotals === 3
+      && metrics.financialCalendarStructure.dailyTotals <= 3
       && metrics.financialCalendarStructure.expanded === 1
       && metrics.financialCalendarStructure.contained),
     homeCalendarConsumerPassed: !homeCalendarConsumerScenarios.has(name) || Boolean(metrics.financialCalendarStructure
@@ -1603,7 +1594,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
       && metrics.financialCalendarStructure.inspectors === 1
       && metrics.financialCalendarStructure.selectedDays === 1
       && metrics.financialCalendarStructure.valueDays > 0
-      && metrics.financialCalendarStructure.dailyTotals === 3
+      && metrics.financialCalendarStructure.dailyTotals <= 3
       && metrics.financialCalendarStructure.expanded === 1
       && metrics.financialCalendarStructure.homeTabs === 4
       && metrics.financialCalendarStructure.selectedHomeTabs === 2
@@ -2857,7 +2848,7 @@ await runIteration({
   viewport: { width: 390, height: 844 },
   route: "metas",
   action: async (page) => {
-    await page.locator(".goal-portfolio-summary").scrollIntoViewIfNeeded();
+    await page.locator(".goals-head").scrollIntoViewIfNeeded();
     await page.waitForTimeout(220);
   }
 });

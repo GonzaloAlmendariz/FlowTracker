@@ -1,0 +1,137 @@
+/* 36 · Análisis, Categorías y Plan (Gonzalo, 2026-12-23).
+ *
+ * Metas en tarjetas, Próximos con las cuotas de tarjeta, el calendario sin
+ * repetirse y el límite de cada categoría donde se ordenan.
+ * Sólo tokens: esta hoja empieza en cero en la revisión de diseño. */
+
+/* ---- Próximos: columna de cuotas --------------------------------------- */
+.plan-month-table.has-cards { --plan-month-cols: minmax(var(--space-8), 1fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.2fr) var(--space-4); }
+.plan-month-table.has-cards.no-house { --plan-month-cols: minmax(var(--space-8), 1fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.2fr) var(--space-4); }
+.plan-month-table.has-cards .plan-month-head span:nth-child(5) { justify-content: flex-end; text-align: end; }
+@media (max-width: 480px) {
+  .plan-month-table.has-cards :is(.plan-month-head, .plan-month-row) { column-gap: var(--space-2); }
+}
+
+/* ---- Próximos: ingresos y gastos, y el calendario ----------------------- */
+.calendar-flow-title { margin: 0; color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-display); }
+.ov-calendar .ov-cal-inspector-head { align-items: baseline; }
+.ov-calendar .ov-cal-inspector-head h3 { margin: 0; }
+.ov-calendar .ov-cal-ledger .is-empty { align-items: center; justify-content: center; min-height: var(--space-9); }
+
+/* ---- Metas -------------------------------------------------------------- */
+.goals-head { padding: var(--space-5); }
+.goals-totals { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-7); min-width: 0; }
+.goals-head .plan-reparto-top > .button-primary { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); }
+/* La última fila reparte su ancho: tres metas en dos columnas no dejan hueco. */
+.goal-cards { --por-fila: 1; display: flex; flex-wrap: wrap; gap: var(--space-3); }
+@media (min-width: 761px) { .goal-cards { --por-fila: 2; } }
+@media (min-width: 1101px) { .goal-cards { --por-fila: 3; } }
+.goal-cards > .goal-card { flex: 1 1 calc((100% - (var(--por-fila) - 1) * var(--space-3)) / var(--por-fila)); display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; margin: 0; padding: var(--space-5); }
+.goal-card-open {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-4) var(--space-3);
+  width: 100%; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--color-ink-primary); font: inherit; text-align: start; cursor: pointer;
+}
+.goal-card-open:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
+:root:is([data-material], :not([data-material])) .goal-card-open > .house-glyph { grid-area: auto; display: grid; place-items: center; width: var(--kit-touch-target); height: var(--kit-touch-target); border-radius: var(--radius-control); background: color-mix(in srgb, var(--meta) 18%, var(--color-surface-paper)); font-size: var(--text-title); }
+.goal-card-name { display: grid; gap: 2px; min-width: 0; }
+.goal-card-name > strong { font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-display); overflow-wrap: anywhere; }
+.goal-card-name > small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); }
+.goal-status { align-self: start; justify-self: end; padding: var(--space-1) var(--space-2); border-radius: var(--radius-round); font: var(--weight-strong, 600) var(--text-foot)/1.3 var(--font-body); white-space: nowrap; }
+.goal-status.is-good { background: color-mix(in srgb, var(--color-data-income) 14%, transparent); color: var(--tone-good-ink, var(--color-data-income)); }
+.goal-status.is-bad { background: color-mix(in srgb, var(--color-data-outflow) 12%, transparent); color: var(--tone-bad-ink, var(--color-data-outflow)); }
+.goal-card-figure { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); font-variant-numeric: tabular-nums; }
+.goal-card-figure > strong { font: var(--weight-strong, 600) var(--text-title)/1.2 var(--font-data); }
+.goal-card-figure > small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); }
+.goal-card-bar { grid-column: 1 / -1; display: block; height: var(--space-2); overflow: hidden; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 9%, transparent); }
+.goal-card-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--meta); }
+.goal-card-facts { flex: 1 1 auto; display: grid; align-content: start; gap: var(--space-2); margin: 0; }
+.goal-card-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.goal-card-facts dt { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
+.goal-card-facts dd { flex: none; margin: 0; font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; }
+.goal-card > .goal-card-add { width: 100%; justify-content: center; }
+.goal-card > .category-plan-form { margin: 0; }
+@media (max-width: 760px) {
+  .goals-head, .goal-cards > .goal-card { padding: var(--space-4); }
+  .goals-head .plan-reparto-top { flex-wrap: wrap; }
+}
+
+/* ---- Categorías: gasto y límite ----------------------------------------- */
+:root:is([data-material], :not([data-material])) .category-board > .category-board-tools { justify-content: flex-end; padding: 0; }
+.category-board-tools > button { display: inline-flex; align-items: center; gap: var(--space-2); }
+.category-board .category-board-head { grid-template-columns: auto minmax(0, 1fr) auto; }
+.category-board-spent { display: grid; justify-items: end; gap: 2px; font-variant-numeric: tabular-nums; }
+.category-board-spent b { font: var(--weight-strong, 600) var(--text-note)/1.3 var(--font-data); }
+.category-board-spent small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.3 var(--font-body); }
+.category-board-chips .house-chip.is-pick { position: relative; overflow: hidden; }
+.category-chip-limit { margin-inline-start: var(--space-2); color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.category-chip-limit.is-over, .category-now .is-over { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+.category-chip-bar { display: block; height: var(--space-1); overflow: hidden; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 9%, transparent); }
+.category-board-chips .category-chip-bar { position: absolute; inset: auto 0 0; border-radius: 0; }
+.category-chip-bar > em { display: block; height: 100%; background: var(--color-data-income); }
+.category-chip-bar.is-over > em { background: var(--color-data-outflow); }
+.category-now { display: grid; gap: var(--space-3); }
+.category-now-figure { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); font-variant-numeric: tabular-nums; }
+.category-now-figure strong { color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-title)/1.2 var(--font-data); }
+.category-now-actions { display: flex; gap: var(--space-2); }
+.category-now-actions > button { flex: 1 1 0; }
+:root:is([data-material], :not([data-material])) .category-board > *, .category-board-group { min-width: 0; }
+:root:is([data-material], :not([data-material])) .category-board-chips .house-chip.is-pick { max-width: 100%; }
+.category-board { min-width: 0; }
+.category-chip-name { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- Calendario: lo que sigue ------------------------------------------- */
+.ov-cal-upcoming { display: grid; gap: var(--space-2); }
+.ov-cal-upcoming h4 { margin: 0; color: var(--color-ink-muted); font: var(--weight-strong, 600) var(--text-foot)/1.3 var(--font-body); }
+.ov-cal-upcoming ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.ov-cal-upcoming li + li { border-top: 1px solid var(--color-line-subtle); }
+.ov-cal-upcoming button {
+  display: grid; grid-template-columns: var(--space-9) minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-2); width: 100%; min-height: var(--kit-touch-target);
+  align-content: center; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--color-ink-primary); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); text-align: start; cursor: pointer;
+}
+.ov-cal-upcoming button:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
+.ov-cal-upcoming time { color: var(--color-ink-muted); white-space: nowrap; }
+.ov-cal-upcoming b { font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; }
+.ov-calendar .ov-cal-ledger:has(> .is-empty) { border-block: 0; }
+
+/* ---- Análisis ----------------------------------------------------------- */
+.readings-switch { width: 100%; }
+@media (min-width: 761px) { .readings-switch { width: max-content; } }
+.category-share { display: grid; gap: var(--space-3); }
+.category-share-total { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); }
+.category-share-total strong { color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-title)/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
+.category-share-rows, .meter-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.category-share-rows > li + li { border-top: 1px solid var(--color-line-subtle); }
+.category-share-row {
+  display: grid; grid-template-columns: var(--space-2) minmax(0, 1fr) auto var(--space-8) var(--space-4); align-items: center; gap: var(--space-3); width: 100%; min-height: var(--kit-touch-target);
+  padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--color-ink-primary); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); text-align: start;
+}
+button.category-share-row { cursor: pointer; }
+button.category-share-row:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
+.category-share-row > i { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-round); }
+.category-share-row > b { font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; }
+.category-share-row > small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-data); text-align: end; font-variant-numeric: tabular-nums; }
+.meter-rows { gap: var(--space-4); }
+.meter-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.meter-row-name { display: flex; gap: var(--space-2); font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-body); }
+.meter-row-value, .meter-rows small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-data); font-variant-numeric: tabular-nums; }
+.meter-row-value b { color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); }
+.meter-rows .top-spending-bar { grid-column: 1 / -1; }
+.meter-rows small { grid-column: 1 / -1; }
+.meter-rows small.is-over { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+
+/* ---- Riel plegado: las pestañas de la sección, a la vista ---------------- */
+/* Con el riel en íconos no había forma de pasar de «Este ciclo» a «Metas». */
+@media (min-width: 761px) {
+  :root[data-theme] .app-shell.rail-collapsed:not([data-domain="settings"]) .main-content > .compact-subtabs.compact-subtabs {
+    position: relative; isolation: isolate; display: flex; gap: var(--space-1); width: max-content; max-width: 100%; margin: 0 0 var(--space-4); padding: var(--space-1); overflow-x: auto; scrollbar-width: none;
+    border: 0; border-radius: var(--radius-round); background: var(--glass-well, var(--color-surface-sunken)); box-shadow: none;
+  }
+  :root[data-theme] .app-shell.rail-collapsed:not([data-domain="settings"]) .main-content > .compact-subtabs.compact-subtabs > button {
+    position: relative; z-index: 1; flex: none; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-round); background: transparent; box-shadow: none; color: var(--color-ink-muted);
+  }
+  .app-shell.rail-collapsed:not([data-domain="settings"]) .main-content > .compact-subtabs > button svg { display: none; }
+  :root[data-theme] .app-shell.rail-collapsed:not([data-domain="settings"]) .main-content > .compact-subtabs.compact-subtabs > button.current.current[aria-selected="true"] {
+    background: var(--color-surface-raised); color: var(--color-ink-primary); box-shadow: var(--segment-pill-shadow);
+  }
+}
+.home-calendar-view > .financial-calendar-instrument.financial-calendar-instrument { flex: 0 0 auto; }

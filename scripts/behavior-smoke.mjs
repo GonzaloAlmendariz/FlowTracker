@@ -515,7 +515,7 @@ try {
   fuentes.distintos = new Set(fuentes.filas.map((f) => f.dice)).size;
   // Un cambio de hash no cierra el diálogo que dejó abierto la prueba anterior.
   await page.reload({ waitUntil: "networkidle" });
-  await page.locator(".category-board-chips .house-chip").filter({ hasText: /(^|\s)Mascota$/ }).first().click();
+  await page.locator(".category-board-chips .house-chip").filter({ hasText: /(^|\s)Mascota/ }).first().click();
   const hojaMascota = page.getByRole("dialog", { name: "Mascota" });
   const mascota = await hojaMascota.locator(".category-usage").textContent({ timeout: 4_000 }).then((t) => t?.trim(), () => undefined);
   await page.keyboard.press("Escape");
@@ -667,6 +667,15 @@ try {
      a Movimientos › Gastos. */
   await page.goto(`${baseUrl}/#analisis/patrones-gasto`, { waitUntil: "networkidle" });
   const leerCasillas = async () => {
+    /* Gastos muestra un grupo a la vez: la hora está en «Fechas» y el medio en «Compras». */
+    const grupo = async (nombre) => { await page.locator(".readings-switch").getByRole("button", { name: nombre }).click(); await page.waitForTimeout(250); };
+    await grupo("Fechas");
+    const { hora } = await leerTitulares();
+    await grupo("Compras");
+    const { medio } = await leerTitulares();
+    return { hora, medio };
+  };
+  const leerTitulares = async () => {
     await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
     return page.evaluate(() => {
       const titular = (titulo) => {
@@ -989,6 +998,8 @@ try {
   await page.goto(`${baseUrl}/#analisis/actividad-compras`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
   await page.waitForTimeout(300);
+  await page.locator(".readings-switch").getByRole("button", { name: "Compras" }).click();
+  await page.waitForTimeout(500);
   /* Los cuatro paneles POR SU TÍTULO (hoy lecturas de Movimientos › Gastos,
      adonde lleva el alias): la ruta tiene otras series mensuales y una
      comprobación que las barre todas puede salir verde midiendo la que no es. */
@@ -1440,7 +1451,7 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const vencida = {
-    metasDiceQuePaso: /la fecha pasó/.test(enMetas),
+    metasDiceQuePaso: /la fecha pasó/i.test(enMetas),
     metasNoProponeCuota: !/\/mes para el/.test(enMetas),
     analisisNoProponeCuota: !/Necesario al mes\s*\n?\s*Meta vencida/.test(enAnalisis) && /ya vencieron|venció sin completarse/.test(enAnalisis)
   };
@@ -1478,6 +1489,8 @@ try {
      no un número suelto, y decir su parte del total. */
   await page.goto(`${baseUrl}/#analisis/ritmo-fechas`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
+  await page.locator(".readings-switch").getByRole("button", { name: "Fechas" }).click();
+  await page.waitForTimeout(500);
   const diaMayor = await page.evaluate(() => {
     const panel = [...document.querySelectorAll(".domain-panel")].find((p) => p.querySelector("h2, h3")?.textContent?.trim() === "Días de mayor gasto");
     return { titular: panel?.querySelector(".chart-conclusion")?.textContent?.trim() ?? null };

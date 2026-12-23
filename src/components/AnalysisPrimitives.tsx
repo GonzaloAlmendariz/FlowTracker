@@ -760,7 +760,7 @@ export function AnalysisFixedCommitments({
 }) {
   return (
     <DomainPanel className={`analysis-fixed-instrument ${className}`.trim()}>
-      <PanelHeading eyebrow="COMPROMISOS FIJOS" title="Peso mensual y anual" />
+      <PanelHeading title="Gastos fijos al mes y al año" />
       <div className="panel-body">
         {rows.length ? (
           <div className="fixed-audit">
@@ -781,8 +781,8 @@ export function AnalysisFixedCommitments({
             ))}
             </div>
             <div className="fixed-total" aria-label="Resumen de compromisos fijos">
-              <div><span>Mensual fijo</span><strong>{monthlyTotal}</strong></div>
-              <div><span>Anual comprometido</span><strong>{annualTotal}</strong></div>
+              <div><span>Total al mes</span><strong>{monthlyTotal}</strong></div>
+              <div><span>Total al año</span><strong>{annualTotal}</strong></div>
             </div>
           </div>
         ) : <div className="panel-empty"><strong>{emptyTitle}</strong><span>{emptyDetail}</span></div>}

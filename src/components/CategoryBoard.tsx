@@ -4,7 +4,7 @@
  * con sus categorías como fichas. Tocar un grupo o una ficha abre su propia
  * hoja para renombrar, cambiar el emoji, mover de grupo o retirar. El grupo
  * «Casa» (lo que pones para la casa) se ve aparte: no entra al reparto. */
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { IconAdd } from "../visual-kit/icons";
 import type { ProfileDocument } from "../data/model";
@@ -20,14 +20,18 @@ import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { addMonths, financialMonthKeyOf, todayISO } from "../data/dates";
 import { monthLabelShort } from "../data/format";
 import { formatMoney } from "../data/money";
-import { displayTransactions } from "../state/display";
+import { displayTransactions, type DisplayTx } from "../state/display";
+import { categoryReading } from "../data/readings";
+import { categoryLimitOn } from "../data/selectors";
+import { currentCycleKey } from "../data/limits";
+import { CategoryExpenses, CategoryLimitForm, limitNote } from "./SpendLimits";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
 
 type Sheet =
   | { kind: "suggested" }
   | { kind: "group"; id?: string }
-  | { kind: "category"; id?: string; groupId: string };
+  | { kind: "category"; id?: string; groupId: string; step?: "expenses" | "limit" };
 
 /* Arrastrar para ordenar y para mover entre grupos (microinteracciones P1,
  * aprobada 2026-12-12). Con ratón empieza al moverse 5 px con el botón
@@ -65,7 +69,7 @@ function useArrastre(onDrop: (id: string, groupId: string, index: number) => voi
       active = true;
       moved.current = true;
       chip.setPointerCapture?.(event.pointerId);
-      current = { id, label: chip.textContent ?? "", x, y, dx: origin.x - rect.left, dy: origin.y - rect.top, w: rect.width, h: rect.height, over: where(x, y) };
+      current = { id, label: chip.querySelector(".category-chip-name")?.textContent ?? chip.textContent ?? "", x, y, dx: origin.x - rect.left, dy: origin.y - rect.top, w: rect.width, h: rect.height, over: where(x, y) };
       setDrag(current);
     };
     const blockScroll = (e: TouchEvent) => { if (active) e.preventDefault(); };
@@ -102,7 +106,15 @@ function useArrastre(onDrop: (id: string, groupId: string, index: number) => voi
   return { drag, start, wasDrag: () => moved.current };
 }
 
-export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: ProfileDocument; onNotify?: (message: string, undo?: boolean) => void; currency?: string }) {
+export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", transactions = [], onEdit }: {
+  doc: ProfileDocument;
+  /** El mismo libro ya en una sola moneda, para leer lo gastado. */
+  readDoc?: ProfileDocument;
+  onNotify?: (message: string, undo?: boolean) => void;
+  currency?: string;
+  transactions?: readonly DisplayTx[];
+  onEdit?: (transaction: DisplayTx) => void;
+}) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // Casa al final: no entra al reparto.
   const groups = doc.categoryGroups.filter(live).sort((a, b) => Number(a.id === HOUSE_GROUP_ID) - Number(b.id === HOUSE_GROUP_ID) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
@@ -123,10 +135,33 @@ export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: Profil
     }
   });
 
+  /* Lo gastado en el ciclo de hoy y el límite de cada categoría, a la vista
+     donde se ordenan (2026-12-23): antes había que buscarlos en Inicio. */
+  const cycle = currentCycleKey(doc);
+  const spent = useMemo(() => new Map(categoryReading(readDoc, cycle, "expense", currency, todayISO()).rows.map((row) => [row.id, Math.max(0, row.amountMinor)])), [readDoc, cycle, currency]);
+  const tools = (groups.length > 0 || orphans.length === 0 || suggested.length > 0) && <div className="house-budget-tools category-board-tools">
+    {(groups.length > 0 || orphans.length === 0) && <button type="button" className="button-secondary" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog"><IconAdd size={15} aria-hidden="true" /> Nuevo grupo</button>}
+    {suggested.length > 0 && <button type="button" className="button-secondary" onClick={() => setSheet({ kind: "suggested" })} aria-haspopup="dialog">Categorías sugeridas</button>}
+  </div>;
+  const chipBody = (category: ProfileDocument["categories"][number]) => {
+    const limitMinor = categoryLimitOn(category, cycle);
+    const usedMinor = spent.get(category.id) ?? 0;
+    const over = usedMinor > limitMinor;
+    return <>
+      <span className="category-chip-name">{category.emoji ? `${category.emoji} ` : ""}{category.name}</span>
+      {limitMinor > 0 && <>
+        <span className={`category-chip-limit${over ? " is-over" : ""}`}>{usedMinor > 0 ? `${formatMoney(usedMinor, currency)} de ${formatMoney(limitMinor, currency).replace(/^\D+/, "")}` : `Límite ${formatMoney(limitMinor, currency)}`}</span>
+        <i className={`category-chip-bar${over ? " is-over" : ""}`} aria-hidden="true"><em style={{ width: `${Math.min(100, (usedMinor / limitMinor) * 100)}%` }} /></i>
+      </>}
+    </>;
+  };
+
   return (
     <div className={`category-board${drag ? " is-dragging" : ""}`}>
+      {tools}
       {groups.map((group) => {
         const members = categories.filter((category) => category.groupId === group.id);
+        const groupSpent = members.reduce((sum, category) => sum + (spent.get(category.id) ?? 0), 0);
         const house = group.id === HOUSE_GROUP_ID;
         const marker = drag?.over?.groupId === group.id ? drag.over.index : -1;
         const visibles = members.filter((category) => category.id !== drag?.id);
@@ -135,11 +170,12 @@ export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: Profil
             <div className="category-board-top">
               <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog" aria-label={`Editar el grupo ${group.name}`}>
                 <span className="house-glyph" style={{ background: `color-mix(in srgb, ${colorVar(group.colorRole as never)} 22%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
-                <span className="category-board-name"><b>{group.name}</b><small>{house ? "Lo que pones para la casa · fuera del reparto" : `${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
+                <span className="category-board-name"><b>{group.name}</b><small>{house ? "Lo que pones para la casa, fuera del reparto" : members.length === 0 ? "Sin categorías" : `${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
+                {groupSpent > 0 && <span className="category-board-spent"><b>{formatMoney(groupSpent, currency)}</b><small>este ciclo</small></span>}
               </button>
               {!house && <button type="button" className="category-board-add" onClick={() => setSheet({ kind: "category", groupId: group.id })} aria-haspopup="dialog" aria-label={`Nueva categoría en ${group.name}`}><IconAdd size={16} aria-hidden="true" /></button>}
             </div>
-            {!house && (
+            {!house && (members.length > 0 || drag) && (
               <div className="category-board-chips">
                 {members.map((category) => {
                   const index = visibles.indexOf(category);
@@ -150,14 +186,13 @@ export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: Profil
                         onPointerDown={(event) => start(event, category.id)}
                         onClick={() => { if (!wasDrag()) setSheet({ kind: "category", id: category.id, groupId: group.id }); }}
                         onContextMenu={(event) => event.preventDefault()}
-                        aria-haspopup="dialog">
-                        {category.emoji ? `${category.emoji} ` : ""}{category.name}
+                        data-name={category.name} aria-haspopup="dialog">
+                        {chipBody(category)}
                       </button>
                     </Fragment>
                   );
                 })}
                 {marker >= 0 && marker >= visibles.length && <span className="category-drop-mark" aria-hidden="true" />}
-                {members.length === 0 && marker < 0 && <span className="category-board-empty">Sin categorías</span>}
               </div>
             )}
           </section>
@@ -174,25 +209,26 @@ export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: Profil
               <button key={category.id} type="button" data-cat={category.id} className={`house-chip is-pick${drag?.id === category.id ? " is-lifted-source" : ""}`} style={{ "--partida": colorVar(category.colorRole as never) } as CSSProperties}
                 onPointerDown={(event) => start(event, category.id)}
                 onClick={() => { if (!wasDrag()) setSheet({ kind: "category", id: category.id, groupId: "" }); }}
-                aria-haspopup="dialog">{category.emoji ? `${category.emoji} ` : ""}{category.name}</button>
+                data-name={category.name} aria-haspopup="dialog">{chipBody(category)}</button>
             ))}
           </div>
         </section>
       )}
-      {(groups.length > 0 || orphans.length === 0 || suggested.length > 0) && <div className="house-budget-tools">
-        {(groups.length > 0 || orphans.length === 0) && <button type="button" className="pill-button" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog">Nuevo grupo</button>}
-        {suggested.length > 0 && <button type="button" className="pill-button" onClick={() => setSheet({ kind: "suggested" })} aria-haspopup="dialog">Categorías sugeridas</button>}
-      </div>}
       {drag && createPortal(
         <span className="house-chip is-pick category-drag-ghost" aria-hidden="true"
           style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w, height: drag.h }}>{drag.label}</span>,
         document.body
       )}
 
-      <DetailSheet open={Boolean(sheet)} full={sheet?.kind === "suggested"} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}>
+      <DetailSheet open={Boolean(sheet)} full={sheet?.kind === "suggested" || (sheet?.kind === "category" && sheet.step != null)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}
+        action={sheet?.kind === "category" && sheet.step ? <button type="button" className="button-secondary limit-back" onClick={() => setSheet({ ...sheet, step: undefined })}>Ver categoría</button> : undefined}>
         {sheet?.kind === "suggested" && <SuggestedForm groups={suggested} onDone={() => setSheet(null)} onNotify={onNotify} />}
         {sheet?.kind === "group" && <GroupForm doc={doc} id={sheet.id} onDone={() => setSheet(null)} />}
-        {sheet?.kind === "category" && <CategoryForm doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} onNotify={onNotify} currency={currency} />}
+        {sheet?.kind === "category" && sheet.id && sheet.step === "expenses" && <CategoryExpenses doc={doc} readDoc={readDoc} categoryId={sheet.id} currency={currency} transactions={transactions}
+          onEdit={onEdit ? (transaction) => { setSheet(null); onEdit(transaction); } : undefined} onLimit={() => setSheet({ ...sheet, step: "limit" })} />}
+        {sheet?.kind === "category" && sheet.id && sheet.step === "limit" && <CategoryLimitForm doc={doc} readDoc={readDoc} categoryId={sheet.id} currency={currency}
+          onDone={(message) => { setSheet({ ...sheet, step: undefined }); onNotify?.(message, true); }} />}
+        {sheet?.kind === "category" && !sheet.step && <CategoryForm usedMinor={sheet.id ? spent.get(sheet.id) ?? 0 : 0} onStep={(step) => setSheet({ ...sheet, step })} doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} onNotify={onNotify} currency={currency} />}
       </DetailSheet>
     </div>
   );
@@ -202,7 +238,8 @@ const sheetTitle = (doc: ProfileDocument, sheet: Sheet | null) => {
   if (!sheet) return "";
   if (sheet.kind === "suggested") return "Categorías sugeridas";
   if (sheet.kind === "group") return sheet.id ? doc.categoryGroups.find((group) => group.id === sheet.id)?.name ?? "Grupo" : "Nuevo grupo";
-  return sheet.id ? doc.categories.find((category) => category.id === sheet.id)?.name ?? "Categoría" : "Nueva categoría";
+  const name = sheet.id ? doc.categories.find((category) => category.id === sheet.id)?.name ?? "Categoría" : "Nueva categoría";
+  return sheet.step === "limit" ? `Límite de ${name}` : name;
 };
 
 /* Las de fábrica que este libro no tiene (Gonzalo, 2026-12-22). Nada viene
@@ -275,7 +312,7 @@ function GroupForm({ doc, id, onDone }: { doc: ProfileDocument; id?: string; onD
   );
 }
 
-function CategoryForm({ doc, id, groupId, onDone, onNotify, currency }: { doc: ProfileDocument; id?: string; groupId: string; onDone: () => void; onNotify?: (message: string, undo?: boolean) => void; currency: string }) {
+function CategoryForm({ usedMinor, onStep, doc, id, groupId, onDone, onNotify, currency }: { usedMinor: number; onStep: (step: "expenses" | "limit") => void; doc: ProfileDocument; id?: string; groupId: string; onDone: () => void; onNotify?: (message: string, undo?: boolean) => void; currency: string }) {
   const category = id ? doc.categories.find((candidate) => candidate.id === id) : undefined;
   const [name, setName] = useState(category?.name ?? "");
   const [emoji, setEmoji] = useState(category?.emoji ?? "");
@@ -300,6 +337,8 @@ function CategoryForm({ doc, id, groupId, onDone, onNotify, currency }: { doc: P
   };
   // Cuántas veces se usó: antes de renombrarla o retirarla, se sabe qué toca.
   const uses = id ? doc.movements.filter((movement) => movement.deletedAt == null && "categoryId" in movement && movement.categoryId === id).length : 0;
+  const limitMinor = category ? categoryLimitOn(category, currentCycleKey(doc)) : 0;
+  const note = limitNote({ limitMinor, usedMinor }, currency);
   const save = (event: React.FormEvent) => {
     event.preventDefault();
     if (!name.trim()) { setError("Escribe un nombre para la categoría."); return; }
@@ -309,10 +348,22 @@ function CategoryForm({ doc, id, groupId, onDone, onNotify, currency }: { doc: P
   };
   return (
     <form ref={form} className="panel-form house-detail" onSubmit={save} noValidate>
-      {id && <p className="category-usage">{uses === 0 ? "Sin movimientos" : `${uses} ${uses === 1 ? "movimiento" : "movimientos"}`}</p>}
+      {category && id && (
+        <section className="category-now" aria-label="Gasto y límite de este ciclo">
+          <div className="category-now-figure">
+            <span><strong>{formatMoney(usedMinor, currency)}</strong> este ciclo</span>
+            <span className={note.over ? "is-over" : undefined}>{note.text}</span>
+          </div>
+          {limitMinor > 0 && <i className={`category-chip-bar${note.over ? " is-over" : ""}`} aria-hidden="true"><em style={{ width: `${Math.min(100, (usedMinor / limitMinor) * 100)}%` }} /></i>}
+          <div className="category-now-actions">
+            {usedMinor > 0 && <button type="button" className="button-secondary" onClick={() => onStep("expenses")}>Ver gastos</button>}
+            <button type="button" className="button-secondary" onClick={() => onStep("limit")}>{limitMinor > 0 || category.budgetNext ? "Editar límite" : "Poner límite"}</button>
+          </div>
+        </section>
+      )}
       {id && uses > 0 && <CategoryHistory doc={doc} categoryId={id} currency={currency} />}
       <label className={`field ${error ? "is-error" : ""}`}><span>Nombre</span>
-        <input ref={input} autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Comer fuera"
+        <input ref={input} autoFocus={!id} value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Comer fuera"
           aria-invalid={Boolean(error)} aria-describedby={error ? "category-name-error" : undefined} />
         <FieldError id="category-name-error">{error}</FieldError>
       </label>

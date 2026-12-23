@@ -1060,8 +1060,10 @@ export default function App() {
       const shared = sharedTabsFor(id, tabs);
       return shared.length > 1 ? shared : undefined;
     }
-    // En el perfil personal, Plan son tres pestañas; Categorías es su propia sección.
-    const personal = tabs.filter((tab) => !(id === "plan" && ["ciclo", "fijos"].includes(tab.id)))
+    /* En el perfil personal, Plan son tres pestañas; Categorías es su propia
+       sección. «Fijos» sólo aparece estando en ella: sin su pestaña, la franja
+       marcaba «Este ciclo» sobre otra pantalla. */
+    const personal = tabs.filter((tab) => !(id === "plan" && (tab.id === "ciclo" || (tab.id === "fijos" && !(route === "plan" && subTab === "fijos")))))
       .map((tab) => tab.id === "por-anotar" ? { ...tab, count: buzonDeAtajos.items.length } : tab);
     // Una sola pestaña no es una elección (Inicio, desde el 2026-12-12).
     return personal.length > 1 ? personal : undefined;
@@ -1335,7 +1337,7 @@ export default function App() {
                 pregunta por pestaña. */}
             {route === "analisis" && (
               <div className="analysis-stack" id="analysis-panel" role="tabpanel" aria-label={`Análisis · ${tabsForRoute("analisis").find((tab) => tab.id === subTab)?.label ?? ""}`}>
-                {subTab === "gastos" && <MovementReadings ctx={readingCtx} scope="gastos" />}
+                {subTab === "gastos" && <MovementReadings ctx={readingCtx} scope="gastos" onEdit={editMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
                 {subTab === "ingresos" && <MovementReadings ctx={readingCtx} scope="ingresos" />}
                 {subTab === "flujo" && <MovementReadings ctx={readingCtx} scope="todos" />}
                 {subTab === "presupuesto" && <BudgetReadings ctx={readingCtx} />}
@@ -1349,7 +1351,7 @@ export default function App() {
             {/* Categorías: su propia sección (Gonzalo, 2026-09-26). */}
             {route === "categorias" && (
               <div className="plan-stack" id="categories-panel" role="region" aria-label="Categorías">
-                <CategoryBoard doc={doc} currency={activeProfileCurrency} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
+                <CategoryBoard doc={doc} readDoc={spendDoc} currency={activeProfileCurrency} transactions={transactions} onEdit={editMovement} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
                 {!isSharedProfile && <IncomeView tab="categorias" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
                 <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
               </div>

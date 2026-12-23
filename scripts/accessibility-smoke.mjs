@@ -145,7 +145,7 @@ const calendarStructure = await page.evaluate(() => ({
   ledgerRows: document.querySelectorAll(".financial-calendar-instrument .ov-cal-ledger > li").length
 }));
 record("home-calendar-professional-structure", calendarStructure.instruments === 1
-  && calendarStructure.gridCells === 42
+  && calendarStructure.gridCells % 7 === 0 && calendarStructure.gridCells >= 28
   && calendarStructure.interactiveDays >= 28
   /* Sin leyenda a propósito: 0c77c75 (Gonzalo, 2026-09-22) — cada marca se
      lee por su forma y su signo. */
@@ -153,7 +153,7 @@ record("home-calendar-professional-structure", calendarStructure.instruments ===
   && calendarStructure.inspectors === 1
   && calendarStructure.selectedDays === 1
   && calendarStructure.valueDays > 0
-  && calendarStructure.dailyTotals === 3
+  && calendarStructure.dailyTotals <= 3
   && calendarStructure.ledgerRows > 0, calendarStructure);
 const overviewPaperHeights = await page.evaluate(() => [".financial-calendar-instrument", ".financial-calendar-body"].map((selector) => {
   const node = document.querySelector(selector);
@@ -557,15 +557,14 @@ await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).click();
 await page.goto(`${baseUrl}/#metas`, { waitUntil: "networkidle" });
 const savingsSummary = page.getByRole("region", { name: "Síntesis de tus metas" });
 const savingsSummaryLabels = await savingsSummary.locator("dt").allTextContents();
-const savingsSummaryValues = await savingsSummary.locator("dd strong").allTextContents();
+const savingsSummaryValues = await savingsSummary.locator("dd").allTextContents();
 const savingsSummaryDate = await savingsSummary.locator("time").getAttribute("datetime");
 record("savings-goal-summary", await savingsSummary.count() === 1
-  && savingsSummaryLabels.join("|") === "Necesario al mes|Próxima fecha|Más avanzada"
-  && savingsSummaryValues.length === 3 && savingsSummaryValues.every((value) => value.trim().length > 0)
+  && savingsSummaryLabels.join("|") === "Aporte necesario al mes|Próxima fecha"
+  && savingsSummaryValues.length === 2 && savingsSummaryValues.every((value) => value.trim().length > 0)
   && savingsSummaryValues[0].trim().startsWith("S/")
   && /^\d{4}-\d{2}-\d{2}$/.test(savingsSummaryDate ?? "")
-  && await savingsSummary.getByText(/^\d+ de \d+ con fecha y saldo pendiente$/).count() === 1
-  && await savingsSummary.getByText(/% alcanzado$/).count() === 1,
+  && await savingsSummary.getByRole("img", { name: /% alcanzado/ }).count() === 1,
 { savingsSummaryLabels, savingsSummaryValues, savingsSummaryDate });
 await page.getByRole("button", { name: "Nueva meta" }).click();
 await page.getByRole("button", { name: "Crear meta" }).click();
