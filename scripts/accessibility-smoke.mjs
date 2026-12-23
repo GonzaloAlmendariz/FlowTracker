@@ -350,7 +350,7 @@ for (const screen of readingScreens) {
     && [...document.querySelectorAll(".chart")].every((figure) => figure.querySelector("svg, .chart-empty, .sr-only table")), null, { timeout: 8_000 }).catch(() => {});
   readingEvidence.push({ screen, ...await page.evaluate(() => {
     const panels = [...document.querySelectorAll(".readings .reading-panel")];
-    const charted = panels.filter((panel) => panel.querySelector("svg.recharts-surface, .chart svg, figure svg, .chart .concentration-list, .chart .compact-series"));
+    const charted = panels.filter((panel) => panel.querySelector(".plot svg, .chart svg, figure svg, .chart .concentration-list, .chart .compact-series"));
     const series = [...document.querySelectorAll('.readings .chart-series-controls[role="group"] button')];
     return {
       charted: charted.length,

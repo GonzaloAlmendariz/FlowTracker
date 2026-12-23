@@ -834,7 +834,7 @@ try {
         /* Las marcas de eje van sin punto a propósito (ChartKit `axisLabel`,
            rótulos compactos): «ago» ahí es «ago.» abreviado, no la forma de
            España. En un eje sólo delata la forma ajena «sep». */
-        const enEje = Boolean(n.closest(".recharts-cartesian-axis-tick, .recharts-cartesian-axis-tick-labels"));
+        const enEje = Boolean(n.closest(".plot-tick"));
         if (t && t.length < 40 && (enEje ? /\bsept?\b/i.test(t) : re.test(t))) out.add(t.slice(0, 40));
       }
       return [...out];
@@ -1462,7 +1462,7 @@ try {
   await page.goto(`${baseUrl}/#analisis/credito-metas`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const conConsumos = await page.evaluate(() => ({
-    graficos: document.querySelectorAll(".main-content .recharts-responsive-container").length,
+    graficos: document.querySelectorAll(".main-content .plot").length,
     vacios: [...document.querySelectorAll(".main-content *")].filter((n) => !n.children.length && /Sin datos en este periodo/.test(n.textContent ?? "")).length
   }));
   const claveCredito = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);

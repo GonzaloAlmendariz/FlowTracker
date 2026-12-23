@@ -331,7 +331,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
         routeScrollHeight: routeOwner.scrollHeight
       };
     })();
-    const negativeYAxisTicks = [...document.querySelectorAll(".recharts-yAxis .recharts-cartesian-axis-tick-value")]
+    const negativeYAxisTicks = [...document.querySelectorAll(".plot-y-axis .plot-tick")]
       .map((node) => node.textContent?.trim() ?? "")
       .filter((value) => value.startsWith("-") || value.startsWith("−"));
     const overviewIntermediate = (() => {
@@ -532,7 +532,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
       if (!controls || !visible(controls)) return null;
       const buttons = [...controls.querySelectorAll("button")];
       const figure = controls.closest("figure");
-      const lines = figure ? [...figure.querySelectorAll(".recharts-line-curve")].filter(visible) : [];
+      const lines = figure ? [...figure.querySelectorAll(".plot-line")].filter(visible) : [];
       return {
         groupLabel: controls.getAttribute("aria-label"),
         buttons: buttons.length,

@@ -98,7 +98,7 @@
 .anim-chip { padding: var(--space-2) var(--space-4); border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-accent-primary) 14%, var(--color-surface-paper)); border: 1px solid color-mix(in srgb, var(--color-accent-primary) 30%, transparent); color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
 
 /* Chart library (ChartKit) */
-/* Lazy-boundary fallback while the deferred Recharts chunk loads */
+/* Lazy-boundary fallback while the deferred chart chunk loads */
 .chart-loading {
   display: flex;
   align-items: center;
@@ -107,11 +107,32 @@
   color: var(--color-ink-muted);
   font-size: var(--text-note);
 }
-/* Recharts wrappers — full-width so a series extends across the whole period */
+/* Todo el ancho: una serie se extiende por el periodo entero */
 .chart { margin: 0; display: grid; gap: var(--space-2); width: 100%; }
 .chart-canvas { width: 100%; }
-.chart .recharts-cartesian-axis-tick text { fill: var(--color-ink-muted); }
-.chart .recharts-surface { overflow: visible; }
+/* Motor de gráficos (src/components/motor). `pan-y`: arrastrar de lado recorre
+   el gráfico y arrastrar hacia abajo mueve la página. */
+.plot { position: relative; width: 100%; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; border-radius: var(--radius-control); outline: none; }
+.plot:focus-visible { box-shadow: 0 0 0 2px var(--color-surface-paper), 0 0 0 4px var(--color-accent-primary); }
+.plot.is-still { touch-action: auto; }
+.plot-surface { display: block; overflow: visible; }
+.plot-grid { stroke: var(--color-line-subtle); stroke-width: 1; shape-rendering: crispEdges; }
+/* Ejes legibles en el teléfono (Gonzalo, 24-sep: «los ejes y las etiquetas no
+   se ven bien»): 12 px y peso 500, en tinta atenuada, con cifras tabulares. */
+.plot-tick { fill: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; }
+.plot-value { fill: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; }
+.plot-value.is-inside { fill: var(--color-surface-paper); }
+.plot-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.plot-dot { stroke: var(--color-surface-paper); stroke-width: 2; }
+.plot-cursor { stroke: var(--color-line-strong); stroke-width: 1; }
+.plot-band { fill: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+.plot-zero { stroke-width: 1; }
+.plot-zero.is-firm { stroke: var(--color-line-strong); }
+.plot-zero.is-alert { stroke: var(--color-data-outflow); stroke-dasharray: 3 4; }
+.plot-tip { position: absolute; top: 0; z-index: var(--kit-layer-chart-tooltip); width: max-content; pointer-events: none; }
+/* Letra del eje: en el teléfono, con 14 px, el globo tapaba medio gráfico. */
+.plot-tip .chart-tt { font-size: var(--text-foot); }
+.plot-tip.is-left { transform: translateX(-100%); }
 .chart-tt { max-width: var(--kit-popover-body-max); padding: var(--space-2) var(--space-3); background: var(--color-surface-paper); border: 1px solid var(--color-line-strong); border-radius: var(--radius-control); box-shadow: var(--shadow-popover); font: var(--text-note) var(--font-display); display: grid; gap: var(--space-1); }
 .chart-tt strong { font-family: var(--font-display); font-size: var(--text-foot); color: var(--color-ink-muted); }
 .chart-tt-row { min-width: 0; display: inline-flex; align-items: center; gap: var(--space-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -120,7 +141,6 @@
 .chart-legendbar { display: flex; gap: var(--space-4); font: 600 var(--text-foot) var(--font-display); color: var(--color-ink-muted); }
 .chart-series-controls { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .chart-legendbar .lg { display: inline-flex; align-items: center; gap: var(--space-2); }
-.recharts-cartesian-axis-tick-value { font-variant-numeric: tabular-nums; }
 .chart-legendbar .lg::before { content: ""; width: var(--space-3); height: var(--stroke-signature); border-radius: var(--radius-round); }
 /* La clave dice la forma de la marca (skill dataviz): una serie en barras se
    nombra con un cuadrado de extremo redondeado, una en línea con una raya.
