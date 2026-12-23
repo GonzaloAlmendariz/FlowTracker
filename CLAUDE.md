@@ -64,6 +64,8 @@ pantalla nueva o un rediseño es un primer borrador hasta que lo critique el age
 - Si algo nuevo necesita nombre, propón dos o tres antes de construirlo.
 
 Vale también para el chat. La lista de palabras está en `.claude/rules/textos.md`.
+Antes de escribir o corregir un texto que lee una persona, carga la skill `criterio-redaccion` si
+está disponible. Donde difiera de estas reglas, valen estas.
 
 ## Decisiones tomadas
 
