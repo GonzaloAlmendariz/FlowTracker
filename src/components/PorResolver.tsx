@@ -30,8 +30,40 @@ import { quickCaptureInbox, unrecordedGaps } from "../data/selectors";
 const TOPE_VENCIDAS = 3;
 const TOPE_FIJOS = 3;
 
-export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revisar, atajosEnOtroPerfil }: {
+/** Lo que espera una acción hoy, contado igual en el aviso y en la lista. */
+const pendientesDe = (doc: ProfileDocument, today: string) => {
+  const fijos = (type: "expense" | "income") => upcomingDues(doc, today, 0, 3, type).filter((due) => due.overdue || due.daysAway <= 0).length;
+  const vencidas = upcomingPayments(doc, today, 0).filter((payment) => payment.kind !== "recurrente" && payment.overdue);
+  /* Una tarjeta con deuda en soles y en dólares es UNA fila con los dos montos. */
+  const tarjetas = juntarMonedasDeTarjeta(vencidas.filter((payment) => payment.kind === "tarjeta"));
+  const prestamos = vencidas.filter((payment) => payment.kind === "prestamo" && !payment.agreement);
+  const acuerdos = vencidas.filter((payment) => payment.agreement);
+  const porCobrar = receivables(doc).filter((item) => item.pendingMinor > 0);
+  const gastos = fijos("expense"), ingresos = fijos("income");
+  return { gastos, ingresos, vencidas, tarjetas, prestamos, acuerdos, porCobrar, total: gastos + ingresos + tarjetas.length + prestamos.length + acuerdos.length + (porCobrar.length ? 1 : 0) };
+};
+
+/** En Inicio, bajo lo disponible: cuántos pendientes hay y un botón que abre
+ *  la lista en su hoja. Sin pendientes no está, como el aviso de «Por anotar». */
+export function PendientesAviso({ doc, today = todayISO(), onOpen }: { doc: ProfileDocument; today?: string; onOpen?: () => void }) {
+  const pendientes = useMemo(() => pendientesDe(doc, today), [doc, today]);
+  if (pendientes.total === 0) return null;
+  const vencido = new Map<string, number>();
+  for (const payment of pendientes.vencidas) vencido.set(payment.currency, (vencido.get(payment.currency) ?? 0) + payment.amountMinor);
+  const monto = [...vencido].map(([currency, minor]) => formatMoney(minor, currency)).join(" y ");
+  return (
+    <section className="por-anotar-aviso" aria-label="Pendientes">
+      <p><strong>{pendientes.total} {pendientes.total === 1 ? "pendiente" : "pendientes"} por resolver</strong>{monto && <span>{monto} vencidos</span>}</p>
+      <button type="button" className="button-secondary" onClick={onOpen} aria-haspopup="dialog">Revisar</button>
+    </section>
+  );
+}
+
+export function PorResolver({ doc, parte, canRetake = true, onNavigate, onNotify, revisar, atajosEnOtroPerfil }: {
   doc: ProfileDocument;
+  /** En el Inicio corto la lista vive en una hoja («lista») y en la página sólo
+   *  va lo que no se cuenta ahí («resto»): retomar y lo que falta revisar. */
+  parte?: "lista" | "resto";
   /** Inicio › Por revisar: lo registrado con el formulario corto y lo sin
    *  registrar de un punto de partida. Vive aquí, en la misma región, para
    *  que Inicio tenga un solo lugar de pendientes. */
@@ -52,46 +84,40 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
   const today = todayISO();
   const [retaking, setRetaking] = useState(false);
   const pausa = useMemo(() => (canRetake ? registrationPause(doc, today) : null), [canRetake, doc, today]);
-  const vencidas = useMemo(
-    () => upcomingPayments(doc, today, 0).filter((payment) => payment.kind !== "recurrente" && payment.overdue),
-    [doc, today]
-  );
-  const porCobrar = useMemo(() => receivables(doc).filter((item) => item.pendingMinor > 0), [doc]);
-  const hayGasto = upcomingDues(doc, today, 0, 3, "expense").some((due) => due.overdue || due.daysAway <= 0);
-  const hayIngreso = upcomingDues(doc, today, 0, 3, "income").some((due) => due.overdue || due.daysAway <= 0);
+  const [todosLosFijos, setTodosLosFijos] = useState(false);
+  const todos = useMemo(() => pendientesDe(doc, today), [doc, today]);
+  /* En la página no se repite lo que está en su hoja. */
+  const pendientes: typeof todos = parte === "resto" ? { total: 0, gastos: 0, ingresos: 0, vencidas: [], porCobrar: [], tarjetas: [], prestamos: [], acuerdos: [] } : todos;
+  const { porCobrar, tarjetas: tarjetasVencidas, prestamos: prestamosVencidos, acuerdos: acuerdosVencidos } = pendientes;
 
   const cobrarPorMoneda = new Map<string, number>();
   for (const item of porCobrar) cobrarPorMoneda.set(item.currency, (cobrarPorMoneda.get(item.currency) ?? 0) + item.pendingMinor);
   const cobrarTexto = [...cobrarPorMoneda.entries()].map(([currency, minor]) => formatMoney(minor, currency)).join(" · ");
   const quienes = [...new Set(porCobrar.map((item) => item.owedBy).filter(Boolean))].slice(0, 3).join(", ");
 
+  const titleId = parte === "lista" ? "por-resolver-lista" : "por-resolver-title";
   const hayRevisar = Boolean(revisar) && (quickCaptureInbox(doc).length > 0 || unrecordedGaps(doc).length > 0);
-  const nGastos = hayGasto ? upcomingDues(doc, today, 0, 3, "expense").filter((due) => due.overdue || due.daysAway <= 0).length : 0;
-  const nIngresos = hayIngreso ? upcomingDues(doc, today, 0, 3, "income").filter((due) => due.overdue || due.daysAway <= 0).length : 0;
-  const enOtroPerfil = atajosEnOtroPerfil && atajosEnOtroPerfil.cantidad > 0 ? atajosEnOtroPerfil : undefined;
-  if (!pausa && !hayGasto && !hayIngreso && vencidas.length === 0 && porCobrar.length === 0 && !hayRevisar && !enOtroPerfil) return null;
+  const enOtroPerfil = parte !== "lista" && atajosEnOtroPerfil && atajosEnOtroPerfil.cantidad > 0 ? atajosEnOtroPerfil : undefined;
+  if (parte === "lista" && pendientes.total === 0) return <p className="home-task-note">Sin pendientes.</p>;
+  if (!pausa && pendientes.total === 0 && !hayRevisar && !enOtroPerfil) return null;
 
   /* 2026-12-12, Gonzalo en 3.1.0: «se ve tan mal y acumulado». Era una pila
      de tarjetas sueltas: el aviso de retomar, una tarjeta por cada estado de
      cuenta vencido con la misma frase dos veces cada una. Ahora es UNA
      sección con su cuenta: retomar como aviso arriba, y debajo grupos densos
      que dicen el motivo una sola vez, con «Ver las N» pasadas tres filas. */
-  /* Una tarjeta con deuda en soles y en dólares es UNA fila con los dos montos. */
-  const tarjetasVencidas = juntarMonedasDeTarjeta(vencidas.filter((payment) => payment.kind === "tarjeta"));
-  const prestamosVencidos = vencidas.filter((payment) => payment.kind === "prestamo" && !payment.agreement);
-  const acuerdosVencidos = vencidas.filter((payment) => payment.agreement);
-  const total = nGastos + nIngresos + tarjetasVencidas.length + prestamosVencidos.length + acuerdosVencidos.length + (porCobrar.length ? 1 : 0) + (enOtroPerfil ? 1 : 0);
+  const total = pendientes.total + (enOtroPerfil ? 1 : 0);
 
   return (
-    <section className="por-resolver" aria-labelledby="por-resolver-title">
+    <section className="por-resolver" aria-labelledby={titleId}>
       {total > 0 && (
         <header className="por-resolver-head">
-          <h2 id="por-resolver-title">Por resolver</h2>
+          <h2 id={titleId} tabIndex={-1}>Por resolver</h2>
           <span className="por-resolver-count" aria-label={`${total} ${total === 1 ? "pendiente" : "pendientes"}`}>{total}</span>
         </header>
       )}
-      {total === 0 && <h2 id="por-resolver-title" className="sr-only">Por resolver</h2>}
-      {pausa && (
+      {total === 0 && <h2 id={titleId} className="sr-only">Por resolver</h2>}
+      {pausa && parte !== "lista" && (
         <button type="button" className="retake-banner" onClick={() => setRetaking(true)} aria-haspopup="dialog">
           <span className="retake-banner-copy">
             <strong>Poner mis saldos al día</strong>
@@ -103,8 +129,11 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
       <RetakeSheet doc={doc} open={retaking} onClose={() => setRetaking(false)} onDone={onNotify} />
       {total > 0 && (
         <div className="por-resolver-card">
-          {hayGasto && <DuesBlock doc={doc} type="expense" daysAhead={0} onlyDue limit={TOPE_FIJOS} title="Fijos por confirmar" onNotify={onNotify} />}
-          {hayIngreso && <DuesBlock doc={doc} type="income" daysAhead={0} onlyDue limit={TOPE_FIJOS} title="Ingresos por confirmar" onNotify={onNotify} />}
+          {pendientes.gastos > 0 && <DuesBlock doc={doc} type="expense" daysAhead={0} onlyDue limit={todosLosFijos ? undefined : TOPE_FIJOS} title="Fijos por confirmar" onNotify={onNotify} />}
+          {pendientes.gastos > TOPE_FIJOS && (
+            <button type="button" className="button-secondary por-resolver-all" aria-expanded={todosLosFijos} onClick={() => setTodosLosFijos((v) => !v)}>{todosLosFijos ? "Ver menos" : `Ver los ${pendientes.gastos} fijos`}</button>
+          )}
+          {pendientes.ingresos > 0 && <DuesBlock doc={doc} type="income" daysAhead={0} onlyDue title="Ingresos por confirmar" onNotify={onNotify} />}
           <Vencidos id="pr-vencidas" payments={tarjetasVencidas} title={tarjetasVencidas.length === 1 ? "Tarjeta sin pagar" : `${tarjetasVencidas.length} tarjetas sin pagar`}
             reason="Estado de cuenta vencido, sin pago registrado." onOpen={() => onNavigate("tarjetas", "tarjetas")} />
           <Vencidos id="pr-prestamos" payments={prestamosVencidos} title={prestamosVencidos.length === 1 ? "Préstamo con cuotas vencidas" : `${prestamosVencidos.length} préstamos con cuotas vencidas`}
@@ -139,7 +168,7 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
           )}
         </div>
       )}
-      {revisar && <PorRevisar doc={doc} {...revisar} />}
+      {revisar && parte !== "lista" && <PorRevisar doc={doc} {...revisar} />}
     </section>
   );
 }
@@ -152,18 +181,22 @@ function Vencidos({ id, title, reason, payments, onOpen }: { id: string; title: 
   const totals = new Map<string, number>();
   for (const payment of payments) for (const monto of [payment, ...(payment.otrasMonedas ?? [])]) totals.set(monto.currency, (totals.get(monto.currency) ?? 0) + monto.amountMinor);
   const visibles = verTodas ? payments : payments.slice(0, TOPE_VENCIDAS);
+  /* Con una sola, la cabecera repetía el mismo monto dos renglones seguidos. */
+  const single = payments.length === 1;
   return (
-    <section className="por-resolver-group" aria-labelledby={id}>
-      <header className="por-resolver-group-head">
-        <h3 id={id}>{title}</h3>
-        <b>{[...totals.entries()].map(([currency, minor]) => formatMoney(minor, currency)).join(" · ")}</b>
-        <small>{reason}</small>
-      </header>
+    <section className={`por-resolver-group ${single ? "is-single" : ""}`.trim()} aria-label={single ? title : undefined} aria-labelledby={single ? undefined : id}>
+      {!single && (
+        <header className="por-resolver-group-head">
+          <h3 id={id}>{title}</h3>
+          <b>{[...totals.entries()].map(([currency, minor]) => formatMoney(minor, currency)).join(" · ")}</b>
+          <small>{reason}</small>
+        </header>
+      )}
       <ul className="por-resolver-rows">
         {visibles.map((payment) => {
           const count = payment.count ?? 1;
           const unit = payment.agreement ? "pagos" : payment.kind === "prestamo" ? "cuotas" : "estados";
-          const since = `Desde el ${dayMonthLabel(payment.date)} · ${-payment.daysAway} ${payment.daysAway === -1 ? "día" : "días"}${count > 1 ? ` · ${count} ${unit}` : ""}`;
+          const since = `${!single ? "Desde" : payment.kind === "tarjeta" ? "Sin pagar desde" : "Vencido desde"} el ${dayMonthLabel(payment.date)}${count > 1 ? `, ${count}\u00a0${unit}` : `, ${-payment.daysAway} ${payment.daysAway === -1 ? "día" : "días"}`}`;
           return (
             <li key={payment.id}>
               <button type="button" onClick={onOpen} aria-label={`${payment.label}: ${montosDelPago(payment)}. ${since}`}>
@@ -177,7 +210,7 @@ function Vencidos({ id, title, reason, payments, onOpen }: { id: string; title: 
         })}
       </ul>
       {payments.length > TOPE_VENCIDAS && (
-        <button type="button" className="por-resolver-more" onClick={() => setVerTodas((v) => !v)} aria-expanded={verTodas}>
+        <button type="button" className="button-secondary por-resolver-all" onClick={() => setVerTodas((v) => !v)} aria-expanded={verTodas}>
           {verTodas ? "Ver menos" : `Ver ${unitAll(payments)}`}
         </button>
       )}

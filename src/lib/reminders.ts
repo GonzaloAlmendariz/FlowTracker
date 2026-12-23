@@ -110,8 +110,8 @@ export const buildReminders = (
     out.push({
       id: `shortfall:${before.lowestDate}:${before.shortfallMinor}`,
       date: today,
-      title: "Lo comprometido no alcanza antes del sueldo",
-      body: `El ${dayMonthLabel(before.lowestDate)} faltarían ${m(before.shortfallMinor)}.`
+      title: "Pagos mayores que tu saldo antes del sueldo",
+      body: `Faltante al ${dayMonthLabel(before.lowestDate)}: ${m(before.shortfallMinor)}.`
     });
   }
 
