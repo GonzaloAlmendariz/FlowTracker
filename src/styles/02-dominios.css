@@ -122,24 +122,9 @@ html[data-motion="off"] .ring-value { transition: none; }
 .statement-meta { margin: 0; color: var(--color-ink-muted); font-size: var(--text-micro); line-height: 1.5; }
 .statement-meta strong { color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-display); }
 .statement-figures { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); background: var(--color-surface-paper); }
-.statement-total { display: grid; gap: var(--space-1); }
-.statement-total strong { display: flex; flex-wrap: wrap; column-gap: var(--space-4); font: 700 var(--text-title) var(--font-display); font-variant-numeric: tabular-nums; }
-.statement-total small { color: var(--color-ink-muted); font-size: var(--text-micro); }
-.statement-kpi dd strong > span, .card-debt-part-amount > span { display: block; }
-.statement-kpi dd strong > .is-zero { color: var(--color-ink-muted); font-weight: 500; }
+.card-debt-part-amount > span { display: block; }
 .card-debt-part-amount { text-align: end; }
-.statement-stack-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: center; }
-.statement-stack-row > .statement-stack { grid-column: -2; }
-.statement-stack-currency { color: var(--color-ink-muted); font: 700 var(--text-micro) var(--font-data); letter-spacing: .05em; }
 .card-ledger-row.is-opening span { color: var(--color-ink-muted); }
-.statement-kpis { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
-.statement-kpi { display: grid; gap: var(--space-1); padding-inline-start: var(--space-2); border-inline-start: 3px solid var(--kpi-swatch); }
-.statement-kpi dt { color: var(--color-ink-muted); font-size: var(--text-micro); text-transform: uppercase; letter-spacing: .04em; }
-.statement-kpi dd { margin: 0; display: grid; gap: var(--space-1); }
-.statement-kpi dd strong { font: 600 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; }
-.statement-kpi dd small { color: var(--color-ink-muted); font-size: var(--text-micro); }
-.statement-stack { display: flex; gap: 2px; height: var(--space-2); border-radius: var(--radius-round); overflow: hidden; background: var(--color-surface-field); }
-.statement-stack > span { min-width: var(--space-1); }
 .statement-section { display: grid; gap: var(--space-2); }
 .statement-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); }
 .statement-section-head h3 { margin: 0; font: 600 var(--text-body) var(--font-display); }
@@ -170,11 +155,6 @@ html[data-motion="off"] .ring-value { transition: none; }
   /* En el teléfono cada parte es una fila: nombre y fecha a la izquierda,
      monto a la derecha. Tres casillas apiladas ocupaban media pantalla. */
   .statement-figures { padding: var(--space-3); }
-  .statement-kpis { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-  .statement-kpi { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--space-3); }
-  .statement-kpi dd { display: contents; }
-  .statement-kpi dd strong { grid-column: 2; grid-row: 1; text-align: end; }
-  .statement-kpi dd small { grid-column: 1; grid-row: 2; }
   .statement-categories li { grid-template-columns: minmax(0, 1fr) auto; }
   .statement-category-bar { grid-column: 1 / -1; grid-row: 2; }
 }

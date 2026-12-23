@@ -1,0 +1,139 @@
+/* Deudas y Cuentas (2026-12-23): lo vencido aparte, Préstamos como lista y
+ * detalle, el patrimonio con sus partes y las cuentas agrupadas.
+ *
+ * Va después de 29-deudas.css: usa sus colores (--deuda-*) y sus piezas. */
+
+:root { --deuda-vencido: color-mix(in srgb, var(--color-data-outflow) 68%, var(--color-ink-primary)); }
+
+/* ---- 1. La cifra grande de una deuda o una cuenta ----------------------- */
+:is(.prestamo-saldo, .cuenta-saldo) { display: grid; gap: var(--space-1); }
+:is(.prestamo-saldo, .cuenta-saldo) > span { font: var(--weight-medium, 500) var(--text-note)/1.3 var(--font-body); color: var(--color-ink-muted); }
+:is(.prestamo-saldo, .cuenta-saldo) > strong { font: var(--weight-strong, 600) var(--text-hero)/1.05 var(--font-data); font-variant-numeric: tabular-nums; letter-spacing: -.025em; color: var(--color-ink-primary); }
+:is(.prestamo-saldo, .cuenta-saldo) > small { font: var(--weight-regular, 400) var(--text-foot)/1.4 var(--font-body); font-variant-numeric: tabular-nums; color: var(--color-ink-muted); }
+.prestamo-saldo > small > b { font-weight: var(--weight-strong, 600); color: var(--color-ink-primary); }
+.prestamo-saldo > .budget-track { height: var(--space-2); margin-block: var(--space-3) var(--space-1); overflow: hidden; border-radius: var(--radius-round); }
+.prestamo-saldo > .budget-track > span { border-radius: inherit; }
+
+/* ---- 2. Tarjetas: cuatro partes y pagar desde la cabecera --------------- */
+/* Hasta 1179 px el detalle queda debajo de la lista: pagar está arriba. */
+.cards-due-pay { justify-self: stretch; }
+@media (min-width: 1180px) { .cards-due-pay.cards-due-pay { display: none; } }
+.deuda-carril .credit-figures.credit-figures[data-partes="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.deuda-carril .credit-figures > [data-parte="vencido"] > :is(span, strong) { color: var(--tone-bad-ink); }
+.deuda-carril .credit-figures > [data-parte="vencido"] > span { font-weight: var(--weight-strong, 600); }
+@media (min-width: 1180px) and (max-width: 1500px) {
+  .deuda-carril .credit-figures.credit-figures[data-partes="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--space-4); }
+}
+@media (max-width: 560px) {
+  .deuda-carril .credit-figures.credit-figures[data-partes="4"] { grid-template-columns: minmax(0, 1fr); }
+}
+.statement-note { font: var(--weight-regular, 400) var(--text-foot)/1.4 var(--font-body); color: var(--color-ink-muted); }
+
+/* En la hoja de estado, la deuda va directo en su caja: era una tarjeta dentro de otra. */
+.statement-figures > .deuda-carril.deuda-carril, .statement-figures .deuda-carril.deuda-carril { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+@media (min-width: 561px) {
+  .deuda-detalle .credit-card-foot.has-statement:has(> .credit-agreement) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .deuda-detalle .credit-card-foot.has-statement > .credit-agreement { grid-area: 1 / 1; }
+}
+
+/* ---- 3. Préstamos -------------------------------------------------------- */
+.prestamo-cabeza { display: flex; align-items: center; gap: var(--space-3); }
+.prestamo-cabeza > div { display: grid; gap: 2px; min-inline-size: 0; }
+.prestamo-cabeza h2 { margin: 0; font: var(--weight-strong, 600) var(--text-section)/1.25 var(--font-body); color: var(--color-ink-primary); }
+.prestamo-cabeza span:not(.task-row-glyph) { font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.loans-view .loan-detail { display: flex; flex-direction: column; gap: var(--space-5); }
+.prestamo-cifras { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-4); margin: 0; }
+.prestamo-cifras > div { display: grid; align-content: start; gap: 2px; min-inline-size: 0; }
+.prestamo-cifras dt { font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.prestamo-cifras dd { margin: 0; font: var(--weight-strong, 600) var(--text-section)/1.3 var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.prestamo-cifras dd.is-nota { font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.prestamo-cifras > .is-overdue > :is(dt, dd:not(.is-nota)) { color: var(--tone-bad-ink); }
+@media (max-width: 560px) {
+  .prestamo-cifras { grid-auto-flow: row; gap: 0; }
+  .prestamo-cifras > div { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); padding-block: var(--space-2); }
+  .prestamo-cifras > div + div { border-top: 1px solid var(--color-line-subtle); }
+  .prestamo-cifras dt { color: var(--color-ink-primary); }
+  .prestamo-cifras dd:not(.is-nota) { grid-area: 1 / 2 / span 2; }
+  .prestamo-cifras dd.is-nota { grid-area: 2 / 1; }
+}
+.loans-view .loan-detail > .detail-actions { margin-block-start: auto; }
+
+/* Con un solo préstamo, en el teléfono la lista y la cabecera repetían el
+   detalle: queda el detalle y debajo el botón para registrar otro. */
+@media (max-width: 1179px) {
+  .loans-view[data-unico] > .cards-overview { order: 1; }
+  .loans-view[data-unico] :is(.cards-due, .loan-list) { display: none; }
+}
+:root:not(#x) .loans-view.is-lista-detalle > .deuda-detalle > .panel-body { padding-block-start: var(--space-5); }
+#credit-panel.loans-view { flex: 0 0 auto; }
+@media (min-width: 1180px) {
+  #credit-panel.loans-view.is-lista-detalle { grid-template-rows: auto; }
+  #credit-panel.loans-view.is-lista-detalle > .deuda-detalle { grid-area: 1 / 2; }
+}
+.loans-view > .cards-overview { grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
+.prestamo-pagos { display: grid; gap: var(--space-2); }
+.prestamo-pagos h3 { margin: 0; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); color: var(--color-ink-primary); }
+
+/* ---- 4. Filas elegibles de Deudas ---------------------------------------- */
+/* El resaltado deja aire alrededor del sello y del monto. */
+:is(.deuda-lista, .commitments-plans, .commitments-cost) .task-row-list { margin-inline: calc(-1 * var(--space-1)); }
+:is(.deuda-lista, .commitments-plans, .commitments-cost) .task-row.task-row { padding-inline: var(--space-3); border-radius: var(--radius-control); }
+.deuda-lista .task-row-list { margin: var(--space-2) 0 0; }
+.deuda-lista .task-row.is-selected { background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+:root:not(#x) .task-row-glyph:has(> .issuer-badge) { background: none; box-shadow: none; border: 0; }
+
+/* ---- 5. Cuotas ----------------------------------------------------------- */
+.cuotas-proxima { text-align: end; }
+.cuotas-proxima > span { font: var(--weight-medium, 500) var(--text-note)/1.3 var(--font-body); color: var(--color-ink-muted); }
+.cuotas-proxima > strong { font: var(--weight-strong, 600) var(--text-title)/1.2 var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.cuotas-proxima > small { font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+
+/* ---- 6. Conciliar con el banco ------------------------------------------- */
+.card-reconcile, .card-reconcile-result { display: grid; gap: var(--space-5); }
+.conciliar-archivo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-4); padding: var(--space-4); border-radius: var(--radius-control); background: var(--hoja-superficie); box-shadow: var(--hoja-filo); }
+.conciliar-archivo > span { display: grid; gap: 2px; flex: 1 1 14rem; min-inline-size: 0; }
+.conciliar-archivo strong { overflow-wrap: anywhere; font: var(--weight-strong, 600) var(--text-body)/1.35 var(--font-body); color: var(--color-ink-primary); }
+.conciliar-archivo small { font: var(--weight-regular, 400) var(--text-foot)/1.4 var(--font-body); color: var(--color-ink-muted); }
+.conciliar-resumen { display: grid; gap: var(--space-2); }
+.conciliar-barra.conciliar-barra { background: color-mix(in srgb, var(--color-ink-primary) 10%, transparent); }
+.conciliar-grupo { display: grid; gap: var(--space-2); }
+.conciliar-grupo > h3 { display: flex; gap: var(--space-2); margin: 0; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); color: var(--color-ink-primary); }
+.conciliar-grupo > h3 > b { font-weight: inherit; font-variant-numeric: tabular-nums; color: var(--color-ink-muted); }
+.conciliar-grupo > ul { margin: 0; padding: 0 var(--space-4); list-style: none; border-radius: var(--radius-control); background: var(--hoja-superficie); box-shadow: var(--hoja-filo); }
+.conciliar-grupo li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); padding-block: var(--space-3); }
+.conciliar-grupo li + li { border-top: 1px solid var(--color-line-subtle); }
+.conciliar-grupo li > b { font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.conciliar-texto { display: grid; gap: 2px; min-inline-size: 0; }
+.conciliar-texto > strong { overflow: hidden; text-overflow: ellipsis; font: var(--weight-medium, 500) var(--text-body)/1.35 var(--font-body); color: var(--color-ink-primary); }
+.conciliar-texto > small { font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.conciliar-acciones { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
+
+/* ---- 7. Cuentas ----------------------------------------------------------- */
+.patrimonio-partes { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: var(--space-3) var(--space-4); inline-size: 100%; margin-block-start: var(--space-4); padding-block-start: var(--space-4); border-top: 1px solid var(--color-line-subtle); }
+.patrimonio-partes > span { display: grid; gap: 2px; }
+.patrimonio-partes small { font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.patrimonio-partes b { font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.patrimonio-nota { margin-block-start: var(--space-3); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.cuenta-grupo + .cuenta-grupo { margin-block-start: var(--space-5); }
+.cuenta-grupo-cabeza { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); padding-block-end: var(--space-2); }
+.cuenta-grupo-cabeza h3 { margin: 0; font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.cuenta-grupo-cabeza strong { font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.cuenta-grupo-cabeza > span { font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); }
+.cuenta-grupo-cabeza > span:not(.tone-bad) { color: var(--color-ink-muted); }
+.cuenta-acciones { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-3); }
+.cuenta-acciones > button { min-block-size: var(--kit-touch-target); }
+.asset-detail { display: grid; gap: var(--space-5); }
+.instrument-row > .medio-abre { color: var(--color-ink-muted); }
+.medio-accion { padding: var(--space-1) var(--space-3); border-radius: var(--radius-round); background: var(--glass-control); font: var(--weight-medium, 500) var(--text-foot)/1.5 var(--font-body); color: var(--color-ink-primary); }
+/* Dos columnas de grupos en ancho; la fila entera es el botón. */
+@media (min-width: 900px) {
+  .medios-grupos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6) var(--space-8); align-items: start; }
+  .medios-grupos > .cuenta-grupo { margin: 0; }
+}
+:root .medios-grupos .instrument-list.task-row-list { display: block; }
+.tarjeta-mas { display: grid; gap: var(--space-3); }
+.tarjeta-mas > summary { display: flex; align-items: center; min-block-size: var(--kit-touch-target); cursor: pointer; font: var(--weight-medium, 500) var(--text-note)/1.3 var(--font-body); color: var(--color-ink-primary); }
+.tarjeta-mas > summary { justify-content: space-between; list-style: none; }
+.tarjeta-mas > summary::-webkit-details-marker { display: none; }
+.tarjeta-mas > summary > svg { color: var(--color-ink-muted); transition: transform var(--motion-fast) var(--ease-out); }
+.tarjeta-mas[open] > summary > svg { transform: rotate(180deg); }

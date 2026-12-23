@@ -10,6 +10,10 @@ import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
 import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpeningDebtForCurrency,
   accountBalance,
+  assetsByCurrency,
+  balancesByCurrency,
+  goalReserved,
+  loanBalance,
   movementsBeforeOpening,
   availableCredit,
   availableReal,
@@ -259,6 +263,22 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
 };
 
 export const netWorthView = (doc: ProfileDocument, today = todayISO()): CurrencyAmount[] => asCurrencyAmounts(netWorthByCurrency(doc, today));
+
+export interface NetWorthPart { key: "cuentas" | "ahorro" | "bienes" | "tarjetas" | "prestamos"; label: string; minor: Minor }
+
+/** Lo que compone el patrimonio neto de una moneda; suman `netWorthByCurrency`.
+ *  Lo que se debe va en negativo y una parte en cero no sale. */
+export const netWorthParts = (doc: ProfileDocument, currency: string, today = todayISO()): NetWorthPart[] => {
+  const parts: NetWorthPart[] = [
+    { key: "cuentas", label: "En cuentas", minor: balancesByCurrency(doc, today)[currency] ?? 0 },
+    { key: "ahorro", label: "Ahorro apartado", minor: doc.savingsGoals.filter((goal) => live(goal) && goal.funding === "backed" && goal.currency === currency).reduce((sum, goal) => sum + goalReserved(doc, goal.id, today), 0) },
+    { key: "bienes", label: "Inversiones y bienes", minor: assetsByCurrency(doc, today)[currency] ?? 0 },
+    { key: "tarjetas", label: "Tarjetas", minor: -doc.creditCards.filter(live).reduce((sum, card) => sum + cardDebt(doc, card.id, today, currency), 0) },
+    { key: "prestamos", label: "Préstamos", minor: -(doc.loans ?? []).filter((loan) => live(loan) && loan.currency === currency).reduce((sum, loan) => sum + loanBalance(doc, loan.id, today), 0) }
+  ];
+  return parts.filter((part) => part.minor !== 0);
+};
+
 // ---- Crédito -------------------------------------------------------------------
 
 export interface CardView {
@@ -545,10 +565,10 @@ export const removedQuotasLabel = (plan: { prepaidCount: number; refundedCount: 
 export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today = todayISO()): CommitmentsView => {
   const fromMonth = today.slice(0, 7);
   const outlook = installmentOutlook(doc, fromMonth, horizonMonths, today);
-  const months = [...new Set(outlook.byMonth.map((entry) => entry.month))].sort();
+  const months = [...new Set(outlook.byPaymentMonth.map((entry) => entry.month))].sort();
   const nextMonthKey = months[0];
   const nextMonthTotals: Record<string, Minor> = {};
-  for (const entry of outlook.byMonth) {
+  for (const entry of outlook.byPaymentMonth) {
     if (entry.month === nextMonthKey) nextMonthTotals[entry.currency] = (nextMonthTotals[entry.currency] ?? 0) + entry.amountMinor;
   }
 
@@ -557,7 +577,7 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
     interest: asCurrencyAmounts(outlook.interestMinorByCurrency),
     nextMonth: asCurrencyAmounts(nextMonthTotals),
     months,
-    byMonth: outlook.byMonth.map((entry) => ({
+    byMonth: outlook.byPaymentMonth.map((entry) => ({
       month: entry.month,
       monthLabel: monthLabelOf(entry.month),
       currency: entry.currency,

@@ -18,17 +18,17 @@
  * La aritmética es `cardDebtBreakdown` y `cardViews`: las mismas cifras que
  * la banda «Cuánto debes» y la fila de Deudas. */
 
-import { useMemo, type CSSProperties } from "react";
+import { useMemo } from "react";
 import { financialMonthKeyOf, todayISO } from "../data/dates";
 import { formatMoney } from "../data/money";
 import { BankStatementSection } from "./BankStatement";
-import { dateLong, dayMonthLabel, dayMonthMaybeYear, monthLabelShort } from "../data/format";
+import { dateLong, dayMonthMaybeYear, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { cardDebtBreakdown, cardDebtTrend, cardHistory, installmentOutlook, type CardDebtBreakdown, type CardDebtPart } from "../data/selectors";
 import { removedQuotasLabel, type CardView } from "../state/views";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { changeSentence, TrendArea } from "./HomeSummary";
-import { Cifra } from "./Cifra";
+import { CardDebt } from "./CardSummary";
 import { DetailSheet } from "./TaskPrimitives";
 
 const PART_TITLE: Record<CardDebtPart["key"], string> = {
@@ -37,75 +37,13 @@ const PART_TITLE: Record<CardDebtPart["key"], string> = {
   later: "Cuotas por facturar"
 };
 
-const PART_COLOR: Record<CardDebtPart["key"], string> = {
-  current: "var(--deuda-ahora)",
-  next: "var(--deuda-proximo)",
-  later: "var(--deuda-luego)"
-};
-
-function partSubtitle(part: CardDebtPart, today: string): string {
+function partSubtitle(part: CardDebtPart, today: string, currency: string): string {
   const date = (iso: string) => dayMonthMaybeYear(iso, today);
-  if (part.overdue) return `Vencido desde el ${date(part.overdue.dueOn)}`;
-  if (part.key === "current") return part.closeOn && part.dueOn ? `Estado que cerró el ${date(part.closeOn)} · se paga el ${date(part.dueOn)}` : "";
-  if (part.key === "next") return part.closeOn && part.dueOn ? `Estado abierto: cierra el ${date(part.closeOn)} · se paga el ${date(part.dueOn)}` : "Estado abierto";
-  return "Cuotas ya pactadas que irán entrando en estados futuros";
-}
-
-function partDue(key: CardDebtPart["key"], part: CardDebtPart | undefined, today: string): string {
-  if (!part) return key === "later" ? "Sin cuotas pendientes" : "Nada por pagar";
-  if (part.key === "later") return "En estados futuros";
-  if (part.overdue) return `Vencido desde el ${dayMonthLabel(part.overdue.dueOn)}`;
-  return part.dueOn ? `${key === "current" && part.dueOn < today ? "Venció" : "Se paga"} el ${dayMonthLabel(part.dueOn)}` : "Estado abierto";
-}
-
-/* Las tres partes en fila y una barra que las apila: la deuda total se lee de
-   una vez, y la barra dice cuánto de ella vence primero. Una tarjeta con
-   soles y dólares es UN estado de cuenta: una sola caja, cada cifra con sus
-   dos monedas, y una barra por moneda. */
-function StatementFigures({ breakdowns, today, note }: { breakdowns: CardDebtBreakdown[]; today: string; note?: string }) {
-  const keys: CardDebtPart["key"][] = ["current", "next", "later"];
-  const partOf = (b: CardDebtBreakdown, key: CardDebtPart["key"]) => b.parts.find((p) => p.key === key);
-  const firstPart = (key: CardDebtPart["key"]) => breakdowns.map((b) => partOf(b, key)).find((p) => p != null);
-  const several = breakdowns.length > 1;
-  return (
-    <section className="statement-figures" aria-label="Resumen de la deuda">
-      <div className="statement-total">
-        <span className="task-block-label">Deuda total</span>
-        <strong>{breakdowns.map((b) => <Cifra key={b.currency} texto={formatMoney(b.totalMinor, b.currency)} />)}</strong>
-        {note && <small>{note}</small>}
-      </div>
-      {breakdowns.map((b) => {
-        const positive = keys.map((key) => Math.max(0, partOf(b, key)?.amountMinor ?? 0));
-        /* Con toda la deuda en una sola parte, la barra no reparte nada. */
-        if (positive.filter((value) => value > 0).length < 2) return null;
-        return (
-          <div className="statement-stack-row" key={b.currency}>
-            {several && <span className="statement-stack-currency">{b.currency}</span>}
-            <div className="statement-stack" role="img" aria-label={keys.map((key, i) => `${PART_TITLE[key]}: ${formatMoney(positive[i], b.currency)}`).join(". ")}>
-              {keys.map((key, i) => positive[i] > 0 && <span key={key} style={{ flexGrow: positive[i], background: PART_COLOR[key] }} />)}
-            </div>
-          </div>
-        );
-      })}
-      <dl className="statement-kpis">
-        {keys.map((key) => (
-          <div key={key} className="statement-kpi" style={{ "--kpi-swatch": PART_COLOR[key] } as CSSProperties}>
-            <dt>{PART_TITLE[key]}</dt>
-            <dd>
-              {/* Sólo las monedas con algo en esta parte; si ninguna, un cero. */}
-              <strong>{(() => {
-                const shown = breakdowns.filter((b) => (partOf(b, key)?.amountMinor ?? 0) !== 0);
-                return shown.length
-                  ? shown.map((b) => <span key={b.currency}>{formatMoney(partOf(b, key)!.amountMinor, b.currency)}</span>)
-                  : <span className="is-zero">{formatMoney(0, breakdowns[0]!.currency)}</span>;
-              })()}</strong>
-              <small>{partDue(key, firstPart(key), today)}</small>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
+  if (part.overdue && part.overdue.amountMinor >= part.amountMinor) return `Vencido desde el ${date(part.overdue.dueOn)}`;
+  if (part.overdue) return `${formatMoney(part.overdue.amountMinor, currency)} vencidos desde el ${date(part.overdue.dueOn)}${part.dueOn ? `; el resto se paga el ${date(part.dueOn)}` : ""}`;
+  if (part.key === "current") return part.closeOn && part.dueOn ? `Cerró el ${date(part.closeOn)} y se paga el ${date(part.dueOn)}` : "";
+  if (part.key === "next") return part.closeOn && part.dueOn ? `Cierra el ${date(part.closeOn)} y se paga el ${date(part.dueOn)}` : "Estado abierto";
+  return "Cuotas ya pactadas, en los estados siguientes";
 }
 
 export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteStatement }: {
@@ -198,7 +136,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
         <p className="statement-meta"><strong>Estado de cuenta</strong> al {dateLong(today)}<br />{[card.issuerName, `Cierra el ${card.closingDay}`, `Paga el ${card.dueDay}`].filter(Boolean).join(" · ")}</p>
 
         {breakdowns.length === 0 && <p className="card-ledger-empty">Esta tarjeta no tiene deuda.</p>}
-        {breakdowns.length > 0 && <StatementFigures breakdowns={breakdowns} today={today} note={unchangedNote} />}
+        {breakdowns.length > 0 && <div className="statement-figures"><CardDebt card={card} />{unchangedNote && <small className="statement-note">{unchangedNote}</small>}</div>}
 
         <BankStatementSection doc={doc} card={card} today={today} onNote={onNoteStatement && (() => { onClose(); onNoteStatement(); })} />
 
@@ -250,7 +188,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
               return (
                 <div className="card-debt-part" key={key}>
                   <header className="card-debt-part-head">
-                    <span><strong>{PART_TITLE[key]}</strong><small>{partSubtitle(parts[0]!.part!, today)}</small></span>
+                    <span><strong>{PART_TITLE[key]}</strong><small>{partSubtitle(parts[0]!.part!, today, parts[0]!.currency)}</small></span>
                     <strong className="card-debt-part-amount">{parts.map(({ currency, part }) => <span key={currency}>{formatMoney(part!.amountMinor, currency)}</span>)}</strong>
                   </header>
                   <div className="card-ledger-group">

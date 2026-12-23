@@ -1143,10 +1143,10 @@ try {
      efectivo no aparece como algo por declarar. */
   const medios = await page.evaluate(() => {
     const filas = [...document.querySelectorAll(".instrument-row")].map((n) => ({
-      kind: n.querySelector(".task-row-name small")?.textContent?.trim() ?? "",
-      texto: n.innerText.replace(/\n/g, " · ").trim()
+      kind: n.dataset.medio ?? "",
+      texto: `${n.closest(".cuenta-grupo")?.getAttribute("aria-label") ?? ""} · ${n.innerText.replace(/\n/g, " · ").trim()}`
     }));
-    const efectivo = filas.find((f) => /^Efectivo/.test(f.kind));
+    const efectivo = filas.find((f) => f.kind === "cash");
     return {
       efectivo: efectivo?.texto ?? null,
       medios: filas.length,

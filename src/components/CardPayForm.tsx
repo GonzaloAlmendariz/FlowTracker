@@ -8,6 +8,7 @@ import { todayISO } from "../data/dates";
 import { withDate } from "../data/format";
 import { creditCostReading, installmentOutlook, statementMinimum, previewPrepaidPlans, suggestedPaymentAccount, type PrepaidPlan } from "../data/selectors";
 import { dateLabel } from "../state/display";
+import { notYetDueMinor } from "../state/debtParts";
 import { store } from "../state/useStore";
 import { accountViews, type CardView } from "../state/views";
 import { CardCrossPay } from "./CardCrossPay";
@@ -37,9 +38,14 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
     ...allAccounts.filter((account) => account.currency === selectedLane?.currency),
     ...allAccounts.filter((account) => account.currency !== selectedLane?.currency)
   ];
-  const firstChoice = (selectedLane?.currentMinor ?? 0) > 0 ? "month" : "all";
-  const [payChoice, setPayChoice] = useState<"month" | "all" | "minimum" | "other">(firstChoice);
-  const [amount, setAmount] = useState(() => (((firstChoice === "month" ? selectedLane?.currentMinor : selectedLane?.debtMinor) ?? 0) / 100).toFixed(2));
+  /* Lo vencido y lo que aún no vence son dos pagos con dos fechas: pagar sólo
+     lo vencido es una opción, y «Pagar el mes» junta los dos. */
+  const lateMinor = Math.min(selectedLane?.overdueMinor ?? 0, selectedLane?.currentMinor ?? 0);
+  const alsoDueMinor = selectedLane ? notYetDueMinor(selectedLane) : 0;
+  const splitDue = lateMinor > 0 && alsoDueMinor > 0;
+  const firstChoice = splitDue ? "late" : (selectedLane?.currentMinor ?? 0) > 0 ? "month" : "all";
+  const [payChoice, setPayChoice] = useState<"late" | "month" | "all" | "minimum" | "other">(firstChoice);
+  const [amount, setAmount] = useState(() => (((firstChoice === "late" ? lateMinor : firstChoice === "month" ? selectedLane?.currentMinor : selectedLane?.debtMinor) ?? 0) / 100).toFixed(2));
   /* Cuenta y fecha del pago: la cuenta la propone `suggestedPaymentAccount`
      (la del último pago a esta tarjeta), y la fecha se puede mover hacia atrás
      porque el pago se registra a veces días después de hecho (2026-10-03). */
@@ -75,8 +81,9 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
   const fromCurrency = allAccounts.find((account) => account.id === fromId)?.currency ?? payLane;
   const crossCurrency = fromCurrency !== payLane;
   const leftMinor = crossCurrency ? parseMoneyToMinor(leftAccount, fromCurrency) : undefined;
-  const payOptions: Array<{ key: "month" | "all" | "minimum" | "other"; label: string; minor?: number; hint: string; disabled?: boolean }> = [
-    { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `${selectedLane?.overdueOn ? "Vencido desde" : "Vence"} el ${withDate(dateLabel, selectedLane?.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
+  const payOptions: Array<{ key: "late" | "month" | "all" | "minimum" | "other"; label: string; minor?: number; hint: string; disabled?: boolean }> = [
+    ...(splitDue ? [{ key: "late" as const, label: "Pagar lo vencido", minor: lateMinor, hint: `Desde el ${withDate(dateLabel, selectedLane?.overdueOn ?? card.dueOfCurrent)}` }] : []),
+    { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: splitDue ? `Lo vencido y ${formatMoney(alsoDueMinor, payLane)} que vencen el ${withDate(dateLabel, card.dueOfCurrent)}` : (selectedLane?.currentMinor ?? 0) > 0 ? `${selectedLane?.overdueOn ? "Vencido desde" : "Vence"} el ${withDate(dateLabel, selectedLane?.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
     { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Deja la tarjeta en cero, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
     ...(minimum && minimum.leftMinor > 0 && minimum.leftMinor < (selectedLane?.currentMinor ?? 0) ? [{ key: "minimum" as const, label: minimum.source === "banco" ? "Pago mínimo" : "Pago mínimo estimado", minor: minimum.leftMinor, hint: minimum.source === "banco" ? "El que dice tu estado del banco" : "Mira el exacto en tu estado de cuenta" }] : []),
     { key: "other", label: "Otra cantidad", hint: "Parte de la deuda o un pago adelantado" }
@@ -139,7 +146,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
         <section className="hoja-efecto" aria-label="Deuda con el pago" aria-live="polite">
           <div className="hoja-efecto-fila"><span>{overMinor > 0 ? "Pagas de más" : "Deuda después"}</span><strong>{formatMoney(overMinor > 0 ? overMinor : debtMinor - typedMinor, payLane)}</strong></div>
           <div className="hoja-barra" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (typedMinor / debtMinor) * 100)}%` }} /></div>
-          <CardPayCost overdue={selectedLane?.overdueOn != null} lane={payLane} statementMinor={statementMinor} payMinor={typedMinor} reading={costReading} minimum={minimum} />
+          <CardPayCost overdueMinor={lateMinor} notYetDueMinor={alsoDueMinor} dueLabel={withDate(dateLabel, card.dueOfCurrent)} lane={payLane} statementMinor={statementMinor} payMinor={typedMinor} reading={costReading} minimum={minimum} />
         </section>
       )}
 
