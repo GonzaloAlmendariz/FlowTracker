@@ -41,3 +41,6 @@ export function useEsTelefono(): boolean {
 /* Tableta en vertical y ventanas medianas: hay riel (no es teléfono), pero
    no cabe abierto sin estrujar el contenido. */
 export const TABLETA_VERTICAL = "(min-width: 761px) and (max-width: 1100px)";
+
+/* Donde la barra de abajo reemplaza al riel. */
+export const NAVEGACION_DE_TELEFONO = "(max-width: 760px)";

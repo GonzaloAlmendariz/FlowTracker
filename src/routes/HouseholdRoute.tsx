@@ -4,7 +4,10 @@ import { type HouseMember, HouseholdAgreements, HouseAportes, HouseBudget, House
 import { houseCuotas, houseCycle } from "../data/houseCycle";
 import { houseIncomeNotice, householdContributions } from "../data/selectors";
 import { todayISO } from "../data/dates";
+import { montoEditable } from "../data/money";
 import type { ProfileDocument } from "../data/model";
+import type { DisplayTx } from "../state/display";
+import type { MovementDraft } from "../components/TransactionDialog";
 import { type MovementType } from "./appShared";
 
 /* Rediseño del 2026-09-26: la casa son cuatro lugares —Ciclo, Movimientos,
@@ -12,7 +15,7 @@ import { type MovementType } from "./appShared";
    su pestaña «aportes», promovida a la barra; Presupuesto es Plan › ciclo. Los
    Acuerdos se fundieron en el Presupuesto (el reparto y el día del abono), y su
    hash sigue abriendo la pantalla vieja para quien lo tenga guardado. */
-export function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd, onOpenCategories, onReturned }: { tab: string; doc: ProfileDocument; monthKey: string; members: HouseMember[]; houseName?: string; onNavigateTab: (tab: string) => void; onAdd: (type: MovementType) => void; onOpenCategories?: () => void; onReturned?: () => void }) {
+export function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd, onOpenCategories, onDraft, onEdit, onNotify }: { tab: string; doc: ProfileDocument; monthKey: string; members: HouseMember[]; houseName?: string; onNavigateTab: (tab: string) => void; onAdd: (type: MovementType) => void; onOpenCategories?: () => void; onDraft?: (draft: MovementDraft) => void; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
   const ids = members.map((member) => member.id);
   const view = houseCycle(doc, monthKey, ids, todayISO());
   const active = tab === "plan" || tab === "aportes" || tab === "acuerdos" ? tab : "resumen";
@@ -20,10 +23,10 @@ export function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd, o
   if (active === "aportes") {
     const houseIncome = houseIncomeNotice(doc, monthKey);
     return (
-      <HouseAportes view={view} members={members}
+      <HouseAportes doc={doc} view={view} members={members}
         contributions={householdContributions(doc, monthKey, ids)}
         unassigned={houseIncome.items.map((item) => ({ id: item.id, amountMinor: item.amountMinor, date: item.date }))}
-        onRegister={() => onAdd("income")} onReturned={onReturned} />
+        onRegister={(amountMinor) => amountMinor && onDraft ? onDraft({ type: "income", amount: montoEditable(amountMinor / 100) }) : onAdd("income")} onNotify={onNotify} />
     );
   }
   if (active === "plan") return (
@@ -37,6 +40,12 @@ export function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd, o
   );
   return (
     <HouseCycleHome doc={doc} view={view} members={members}
-      onOpenBudget={() => onNavigateTab("plan")} onOpenAportes={() => onNavigateTab("aportes")} onAdd={() => onAdd("expense")} />
+      onOpenBudget={() => onNavigateTab("plan")} onOpenAportes={() => onNavigateTab("aportes")} onEdit={onEdit}
+      /* Un pago de la partida ya se sabe cuál es: sólo falta el monto si es
+         estimado (lo dice el recibo) y de dónde salió. */
+      onAdd={(partida) => partida && onDraft ? onDraft({
+        type: "expense", categoryId: partida.categoryId,
+        ...(partida.kind === "fecha" ? { description: partida.label, behavior: "fixed" as const, amount: partida.estimated ? undefined : montoEditable(partida.remainingMinor / 100) } : {})
+      }) : onAdd("expense")} />
   );
 }

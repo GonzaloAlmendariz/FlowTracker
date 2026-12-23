@@ -217,14 +217,18 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     id: "settings",
     label: "Ajustes",
     tabs: [
-      /* La cuenta va primera: es de donde cuelga todo lo demás desde
-         ADR-0010, y es lo que alguien busca al abrir Ajustes en un
-         navegador nuevo. */
+      /* Una lista de secciones, no una franja de pestañas (2026-12-22): cada
+         cosa en su sección y ninguna repetida. La cuenta va primera: es de
+         donde cuelga todo lo demás desde ADR-0010. `menu` es la lista misma,
+         que en el teléfono es una pantalla y en lo demás va al costado. */
       { id: "cuenta", label: "Cuenta", aliases: ["account"] },
-      { id: "moneda", label: "Moneda", aliases: ["tipo-de-cambio"] },
-      { id: "apariencia", label: "Apariencia" },
       { id: "perfiles", label: "Perfiles" },
-      { id: "datos-respaldo", label: "Respaldo", aliases: ["datos", "respaldo", "telefono"] }
+      { id: "iphone", label: "Anotar desde el iPhone", aliases: ["atajos"] },
+      { id: "moneda", label: "Moneda y ciclo", aliases: ["tipo-de-cambio", "ciclo"] },
+      { id: "avisos", label: "Avisos" },
+      { id: "apariencia", label: "Apariencia" },
+      { id: "datos-respaldo", label: "Respaldo", aliases: ["datos", "respaldo", "telefono"] },
+      { id: "menu", label: "Ajustes" }
     ]
   }
 ] as const;
@@ -294,7 +298,7 @@ export const SHARED_ROUTE_TITLES: Partial<Record<RouteId, { eyebrow: string; tit
   hogar: { eyebrow: "CICLO", title: "Ciclo", subtitle: "Lo que queda de cada partida, el abono de cada uno y lo que viene." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "Gastos, saldos y presupuesto por ciclo." },
   categorias: { eyebrow: "CATEGORÍAS", title: "Categorías", subtitle: "" },
-  settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Reparto, integrantes y respaldos." }
+  settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "" }
 };
 
 export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
@@ -306,7 +310,7 @@ export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; sub
   hogar: { eyebrow: "CASA", title: "La casa", subtitle: "Qué costó la casa, quién la puso y si está cubierta." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "Tendencias, composición y proyección." },
   categorias: { eyebrow: "CATEGORÍAS", title: "Categorías", subtitle: "Tus grupos y sus categorías: con ellos se arma el plan y se lee el gasto." },
-  settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Apariencia, perfiles, teléfono y respaldos." }
+  settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "" }
 };
 
 const routeById = new Map<RouteId, RouteDefinition>(NAVIGATION.map((route) => [route.id, route]));
@@ -390,3 +394,16 @@ export function isMonthScoped(route: RouteId, subTab: string): boolean {
    se ofrece (antes se ofrecía y, al elegirlo, se volvía sin decir nada). */
 export const rutasDelPerfil = (compartido: boolean): readonly RouteId[] =>
   NAVIGATION.map((route) => route.id).filter((id) => compartido ? isSharedDestination(id) : !SHARED_PROFILE_ROUTES.includes(id));
+
+export interface Destino { route: RouteId; tab?: string; label: string; /** Dónde está, cuando el nombre solo no basta. */ within?: string }
+
+/** Todo lo que el buscador puede abrir en un perfil: cada ruta y cada pestaña
+ *  con nombre propio. «Cuotas» o «Respaldo» no se encontraban porque sólo se
+ *  buscaba entre las rutas. */
+export const destinosDelPerfil = (compartido: boolean): readonly Destino[] => rutasDelPerfil(compartido).flatMap((id) => {
+  const route = routeById.get(id)!;
+  const label = compartido ? sharedLabelFor(id, route.label) : route.label;
+  const tabs = compartido ? sharedTabsFor(id, tabsForRoute(id)) : tabsForRoute(id);
+  const propias = tabs.filter((tab) => tab.label !== label && tab.id !== "todos" && tab.id !== "resumen" && !(id === "plan" && tab.id === "ciclo"));
+  return [{ route: id, label }, ...propias.map((tab) => ({ route: id, tab: tab.id, label: tab.label, within: label }))];
+});

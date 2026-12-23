@@ -12,7 +12,7 @@ const RUTAS = process.env.RUTAS?.split(",") ?? [
   "inicio/resumen", "movimientos/todos", "plan/presupuesto", "plan/proximos", "plan/fijos", "plan/metas",
   "deudas/tarjetas", "deudas/cuotas", "deudas/prestamos", "cuentas/resumen", "cuentas/medios", "categorias",
   "analisis/gastos", "analisis/ingresos", "analisis/flujo", "analisis/presupuesto", "analisis/patrimonio", "analisis/deudas", "analisis/metas", "analisis/fechas",
-  "settings/cuenta", "settings/apariencia", "settings/perfiles", "settings/datos-respaldo"
+  "settings/cuenta", "settings/perfiles", "settings/iphone", "settings/moneda", "settings/avisos", "settings/apariencia", "settings/datos-respaldo"
 ];
 const ANCHOS = (process.env.ANCHOS ?? "820,1024,1180,1280,1366,1440,1920,2560").split(",").map(Number);
 
@@ -20,7 +20,9 @@ const medir = () => {
   const TARJETA = ".house-card, .domain-panel, .paper-section, .task-block, .debt-band, .por-resolver, .goal-summary-item";
   const raiz = document.querySelector(".page-frame-body");
   const cajas = [...raiz.querySelectorAll(TARJETA)]
-    .filter((e) => !e.parentElement.closest(TARJETA) && e.getBoundingClientRect().width > 0)
+    /* La lista de Ajustes es navegación, como la barra lateral: no es una
+       tarjeta que acompañe a la de al lado. */
+    .filter((e) => !e.matches(".ajustes-grupo") && !e.parentElement.closest(TARJETA) && e.getBoundingClientRect().width > 0)
     .map((e) => { const r = e.getBoundingClientRect(); return { n: `.${[...e.classList].slice(-1)} «${(e.innerText ?? "").trim().split("\n")[0].slice(0, 24)}»`, x: r.left, d: r.right, y: r.top, b: r.bottom }; });
   const fallas = [];
   for (const [i, a] of cajas.entries()) for (const c of cajas.slice(i + 1)) {

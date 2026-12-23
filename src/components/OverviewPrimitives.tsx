@@ -353,13 +353,13 @@ export interface PersonalMarginProps {
 // consumption, so neither shows up as spending. This says the three parts out loud.
 export function PersonalMarginBand({ householdName, incomeLabel, toHouseholdLabel, otherLabel, marginLabel, negative }: PersonalMarginProps) {
   return (
-    <section className="paper-section personal-margin" aria-label="Lo que te queda del mes">
-      <SectionHeading eyebrow="TU MES" title="Lo que te queda" />
+    <section className="paper-section personal-margin" aria-label="Saldo del ciclo">
+      <SectionHeading eyebrow="TU MES" title="Saldo del ciclo" />
       <p className={`household-cost ${negative ? "is-negative" : ""}`}>{marginLabel}</p>
       <ul className="margin-parts">
-        <li><span>Entró</span><strong>{incomeLabel}</strong></li>
-        <li><span>Se fue a {householdName}</span><strong>{toHouseholdLabel}</strong></li>
-        <li><span>Lo demás que salió</span><strong>{otherLabel}</strong></li>
+        <li><span>Ingresos</span><strong>{incomeLabel}</strong></li>
+        <li><span>Aporte a {householdName}</span><strong>{toHouseholdLabel}</strong></li>
+        <li><span>Otras salidas</span><strong>{otherLabel}</strong></li>
       </ul>
     </section>
   );
@@ -497,11 +497,11 @@ export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPo
             )}
             {/* Fuera de la fila de botones: en Inicio esa columna es angosta y la pregunta se encimaba con la fecha. */}
             {isAsking(row) && (
-              <div className="due-partial" role="group" aria-label={`Lo que falta de ${row.label}`}>
-                <p><b>¿Queda algo por pagar?</b> Monto menor al previsto.</p>
+              <div className="due-partial" role="group" aria-label={`Pago parcial de ${row.label}`}>
+                <p><b>Monto menor al previsto.</b> Pendiente: {row.leftAfter?.(drafts[row.id] ?? row.amountDraft)}</p>
                 <PartialBar paidMinor={Number((drafts[row.id] ?? row.amountDraft).replace(/,/g, ""))} totalMinor={Number(row.amountDraft)} />
-                <button type="button" className="button-secondary" onClick={() => post(row, true)}>Sí, faltan {row.leftAfter?.(drafts[row.id] ?? row.amountDraft)}</button>
-                <button type="button" className="button-secondary" onClick={() => post(row)}>No, ya está</button>
+                <button type="button" className="button-secondary" onClick={() => post(row, true)}>Mantener pendiente</button>
+                <button type="button" className="button-secondary" onClick={() => post(row)}>Dar por pagado</button>
               </div>
             )}
             {onSkip && !(onPost && row.postable) && (

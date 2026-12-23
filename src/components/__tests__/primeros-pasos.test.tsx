@@ -21,11 +21,11 @@ const inicio = (doc: ProfileDocument) => renderToStaticMarkup(createElement(Home
 
 describe("Inicio de una cuenta nueva", () => {
   it("espera a que la cuenta se ponga al día antes de preguntar", () => {
-    expect(texto(inicio(nuevo("pending")))).not.toContain("¿De cuánto dinero dispones hoy?");
+    expect(texto(inicio(nuevo("pending")))).not.toContain("Dinero disponible hoy");
     vi.spyOn(account, "getSnapshot").mockReturnValue({ phase: "ready" });
-    expect(texto(inicio(nuevo("pending")))).toContain("¿De cuánto dinero dispones hoy?");
-    expect(texto(inicio(nuevo("done")))).not.toContain("¿De cuánto dinero dispones hoy?");
-    expect(texto(inicio(nuevo()))).not.toContain("¿De cuánto dinero dispones hoy?");
+    expect(texto(inicio(nuevo("pending")))).toContain("Dinero disponible hoy");
+    expect(texto(inicio(nuevo("done")))).not.toContain("Dinero disponible hoy");
+    expect(texto(inicio(nuevo()))).not.toContain("Dinero disponible hoy");
     vi.restoreAllMocks();
   });
 
@@ -55,9 +55,9 @@ describe("Inicio de una cuenta nueva", () => {
     expect(startingSteps({ ...conGasto, movements: conGasto.movements.map((movement) => ({ ...movement, deletedAt: 2 })) })).toEqual({ expense: false, salary: false, fixed: false });
     const pasos = texto(renderToStaticMarkup(createElement(FirstActions, { doc: conGasto, steps: startingSteps(conGasto)!, onAdd: () => {}, onNavigate: () => {} })));
     expect(pasos).toMatch(/Registrar un gasto\s+Listo/);
-    // Quien ya usaba la app no tiene la marca: su Inicio no cambia aunque esté vacío.
+    // Quien ya usaba la app no tiene la marca: su Inicio abre con el Resumen aunque esté vacío.
     expect(tablero(nuevo())).not.toContain("Para empezar");
-    expect(tablero(nuevo())).toContain("TABLERO");
+    expect(tablero(nuevo())).toContain("Resumen");
   });
 
   it("con \"Ahora no\" dice lo gastado hoy, nunca un saldo en rojo", () => {

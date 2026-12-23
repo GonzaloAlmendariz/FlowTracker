@@ -86,7 +86,7 @@ export function ConnectedDevices({ inicial, version, onOtrasCerradas }: { inicia
 
   return (
     <section className="paper-section route-surface settings-section aparatos" aria-label="Aparatos conectados">
-      <SectionHeading eyebrow="SESIONES ABIERTAS" title="Aparatos conectados" />
+      <SectionHeading title="Aparatos conectados" />
       {!aparatos.length ? (
         <div className="aparato-fila is-offline" role="status">
           <span className="aparato-icono"><IconOffline aria-hidden="true" /></span>

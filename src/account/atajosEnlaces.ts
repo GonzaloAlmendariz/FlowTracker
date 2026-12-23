@@ -3,7 +3,7 @@
  * Quien configura FlowTracker los arma una vez (`npm run atajos:armar`, en la
  * Mac), los agrega en su iPhone y copia el enlace de iCloud de cada uno
  * (Atajos › mantener presionado › Compartir › Copiar enlace de iCloud). Con los
- * enlaces aquí, Ajustes › Cuenta muestra «Agregar a Atajos» y cualquiera los
+ * enlaces aquí, Ajustes › Anotar desde el iPhone muestra «Agregar a Atajos» y cualquiera los
  * agrega con un toque: Atajos le pregunta su enlace personal y lo pega.
  *
  * Son la versión PARA COMPARTIR, la que pregunta el enlace al agregarse. La

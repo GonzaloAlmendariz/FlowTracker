@@ -54,7 +54,11 @@ interface HomeProps {
   shared?: boolean;
   /** Con «Todas», Inicio ya muestra los últimos movimientos arriba (2026-12-13). */
   hideRecent?: boolean;
+  /** Sólo esa parte, dentro de la hoja que abre su fila del «Resumen» de Inicio. */
+  parte?: ParteDelTablero;
 }
+
+export type ParteDelTablero = "gasto" | "pagos" | "deuda";
 
 const BASE = "PEN";
 
@@ -69,7 +73,7 @@ export const cycleReference = (reading: CategoryReading): FigureReference => {
   if (before === 0) {
     return now === 0
       ? { direction: "flat", tone: "neutral", text: `igual que ${when}` }
-      : { direction: "up", tone: gasto ? "bad" : "good", text: `${gasto ? "no habías gastado nada" : "no había entrado nada"} ${when}` };
+      : { direction: "up", tone: gasto ? "bad" : "good", text: `${gasto ? "sin gastos" : "sin ingresos"} ${when}` };
   }
   const delta = now - before;
   const pct = Math.round((Math.abs(delta) / before) * 100);
@@ -82,7 +86,7 @@ export const cycleReference = (reading: CategoryReading): FigureReference => {
   };
 };
 
-export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, onSeeMovements, scopeKey: controlledScope, hideRecent = false, shared = false }: HomeProps) {
+export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, onSeeMovements, scopeKey: controlledScope, hideRecent = false, shared = false, parte }: HomeProps) {
   const today = todayISO();
   const kind = lens === "ingreso" ? "income" : "expense";
   /* El visor de tarjetas filtra todo lo de abajo (Gonzalo, 2026-09-22): al
@@ -194,7 +198,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
               <span className="house-glyph" style={{ background: `color-mix(in srgb, ${color} 20%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
               <span className="plan-group-name"><b>{group.name}</b><small>{names || "Sin gastos aún"}</small></span>
               <span className="plan-group-figure">
-                <strong className={over ? "is-over" : undefined}>{formatMoney(group.spentMinor, BASE)}</strong>
+                <strong className={over ? "is-over" : undefined}>{group.spentMinor < 0 ? "−" : ""}{formatMoney(Math.abs(group.spentMinor), BASE)}</strong>
                 <small>{group.assignedMinor > 0 ? `de ${Math.round(group.assignedMinor / 100).toLocaleString("es-PE")}` : group.id === HOUSE_GROUP_ID ? "tu parte" : "sin asignar"}</small>
               </span>
               <span className="house-bar plan-group-bar" aria-hidden="true"><i style={{ width: `${group.assignedMinor > 0 ? pct(group.spentMinor, group.assignedMinor) : pct(group.spentMinor, groupScale)}%`, background: over ? "var(--color-data-outflow)" : color }} /></span>
@@ -224,7 +228,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
               recibe ingresos. */}
           <ScopeChips options={scopeOptions(doc, kind === "income")} value={scopeKey} onChange={setScopeKey} />
         </div>}
-        <div className="home-task-main">
+        {(!parte || parte === "gasto") && <div className="home-task-main">
           <Block label={title} value={String(factOr(reading.totalMinor !== 0, formatMoney(reading.totalMinor, BASE)))} reference={reading.totalMinor !== 0 || reading.comparable ? cycleReference(reading) : { missing: kind === "income" ? "aún no entra nada en este ciclo" : "aún no hay gasto en este ciclo" }} onOpen={() => setCycleOpen(true)}>
             {/* Cuánto fue tuyo y cuánto de la casa: dos tramos de la misma cifra. */}
             {houseMinor > 0 && ownMinor >= 0 && (
@@ -253,25 +257,25 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
               )}
             </div>
           </DomainPanel>
-        </div>
+        </div>}
 
-        <div className="home-task-side">
-          <DomainPanel className="home-task-payments">
+        {parte !== "gasto" && <div className="home-task-side">
+          {parte !== "deuda" && <DomainPanel className="home-task-payments">
             <PanelHeading title="Próximos pagos">
-              {filasDePago.length > 4 && <button type="button" className="pill-button" onClick={() => setPaymentsOpen(true)}>Ver los {filasDePago.length} <IconOpen size={14} aria-hidden="true" /></button>}
+              {!parte && filasDePago.length > 4 && <button type="button" className="pill-button" onClick={() => setPaymentsOpen(true)}>Ver los {filasDePago.length} <IconOpen size={14} aria-hidden="true" /></button>}
             </PanelHeading>
             <div className="panel-body">
               {filasDePago.length
-                ? <ul className="task-row-list">{filasDePago.slice(0, 4).map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onPayment(p)} />)}</ul>
+                ? <ul className="task-row-list">{(parte ? filasDePago : filasDePago.slice(0, 4)).map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onPayment(p)} />)}</ul>
                 : <p className="home-task-note">{filasDePago.length === 0 && payments.length > 0
                     ? `Sin más pagos hasta el ${dayMonthLabel(cycleEndDate).replace(/\.$/, "")}. Los vencidos están en Por resolver.`
                     : `Sin pagos hasta el ${dayMonthLabel(cycleEndDate).replace(/\.$/, "")}.`}</p>}
             </div>
-          </DomainPanel>
-          {debt.byCurrency.length > 0
+          </DomainPanel>}
+          {parte === "pagos" ? null : debt.byCurrency.length > 0
             ? <DebtBands debts={debt.byCurrency} onOpen={() => onNavigate("tarjetas", "tarjetas")} />
             : !scope || "cardId" in scope ? <DomainPanel className="home-task-nodebt"><div className="panel-body"><p className="home-task-note">{scope ? "Esta tarjeta no tiene deuda." : "No tienes deudas registradas."}</p></div></DomainPanel> : null}
-        </div>
+        </div>}
 
         {!hideRecent && <DomainPanel className="home-task-recent">
           <PanelHeading title="Últimos movimientos">
@@ -306,7 +310,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
         action={<button type="button" className="pill-button" onClick={() => { setOpenGroup(null); onNavigate("plan", "presupuesto"); }}>Plan</button>}>
         {openGroupRow && <p className="detail-conclusion">{openGroupRow.assignedMinor > 0
           ? openGroupRow.spentMinor <= openGroupRow.assignedMinor
-            ? `${formatMoney(openGroupRow.spentMinor, BASE)} de ${formatMoney(openGroupRow.assignedMinor, BASE)}; quedan ${formatMoney(openGroupRow.assignedMinor - openGroupRow.spentMinor, BASE)}.`
+            ? `${formatMoney(openGroupRow.spentMinor, BASE)} de ${formatMoney(openGroupRow.assignedMinor, BASE)}. Saldo: ${formatMoney(openGroupRow.assignedMinor - openGroupRow.spentMinor, BASE)}.`
             : `${formatMoney(openGroupRow.spentMinor, BASE)}, ${formatMoney(openGroupRow.spentMinor - openGroupRow.assignedMinor, BASE)} por encima de lo asignado.`
           : `${formatMoney(openGroupRow.spentMinor, BASE)} en este ciclo${openGroupRow.id === HOUSE_GROUP_ID ? "" : ", sin monto asignado en Plan"}.`}</p>}
         {openGroupRow && (openGroupRow.rows.length ? categoryList(openGroupRow.rows) : <p className="home-task-note">Aún no hay gasto en este grupo.</p>)}
@@ -337,7 +341,7 @@ const rowConclusion = (row: CategoryReading["rows"][number], reading: CategoryRe
   if (row.budgetMinor) {
     const left = row.budgetMinor - row.amountMinor;
     return left >= 0
-      ? `${name}: ${amount} de ${formatMoney(row.budgetMinor, reading.currency)}; quedan ${formatMoney(left, reading.currency)}.`
+      ? `${name}: ${amount} de ${formatMoney(row.budgetMinor, reading.currency)}. Saldo: ${formatMoney(left, reading.currency)}.`
       : `${name}: ${amount}, ${formatMoney(-left, reading.currency)} por encima del presupuesto.`;
   }
   return reading.kind === "income" ? `${name}: entraron ${amount} en este ciclo.` : `${name}: ${amount} en este ciclo, sin presupuesto.`;

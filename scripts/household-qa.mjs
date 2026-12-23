@@ -282,7 +282,7 @@ await hojaReparto.locator(".household-agreement").filter({ hasText: "Rocco" }).l
 const hojaAcuerdo = page.getByRole("dialog", { name: "Acuerdo de Rocco" });
 await hojaAcuerdo.waitFor();
 await page.waitForTimeout(350);
-await hojaAcuerdo.getByLabel("Día del mes").fill("30");
+await hojaAcuerdo.getByLabel("Día de depósito").fill("30");
 await hojaAcuerdo.getByRole("button", { name: "Guardar" }).click();
 await page.waitForTimeout(500);
 const guardado = await page.evaluate(() => {
@@ -308,7 +308,7 @@ const abonos = await page.evaluate(() => {
 });
 await go("#casa/aportes");
 const listaAbonos = await page.evaluate(() => ({
-  filas: [...document.querySelectorAll('.house-section[aria-label="Abonos del ciclo"] li')].map((li) => li.innerText.replace(/\n/g, " · ").trim()),
+  filas: [...document.querySelectorAll('.house-section[aria-label="Depósitos del ciclo"] li')].map((li) => li.innerText.replace(/\n/g, " · ").trim()),
   texto: document.querySelector(".main-content")?.innerText ?? ""
 }));
 record("household-deposits-are-shown",

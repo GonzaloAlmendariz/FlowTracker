@@ -141,7 +141,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
         )}
         {current && view && view.shortfallMinor > 0 && <p className="plan-reparto-sentence is-over">Pagos sin cubrir hasta el {dayMonthMaybeYear(view.untilDate, today)}: {m(view.shortfallMinor)}</p>}
       </section>}
-      <DetailSheet open={declaring} title="¿De cuánto dinero dispones hoy?" onClose={() => setDeclaring(false)}>
+      <DetailSheet open={declaring} title="Dinero disponible hoy" onClose={() => setDeclaring(false)}>
         {declaring && <FirstBalancesForm doc={book} onLater={() => setDeclaring(false)} onSaved={() => { onNotify?.("Saldo anotado."); setDeclaring(false); }} />}
       </DetailSheet>
 

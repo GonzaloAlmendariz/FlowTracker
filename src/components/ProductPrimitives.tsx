@@ -3,7 +3,7 @@ import { lazy, Suspense } from "react";
 import { useMaterial } from "../lib/material";
 
 const ToggleVidrio = lazy(() => import("./ToggleVidrio"));
-import { IconContinue, IconInflow, IconOutflow } from "../visual-kit/icons";
+import { IconBack, IconContinue, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { AnimatedNumber } from "./Motion";
 import { MonthSelector } from "./MonthSelector";
 import { NO_FIGURE } from "../data/money";
@@ -16,16 +16,19 @@ export interface PageIntroProps {
   monthKey: string;
   onMonth: (key: string) => void;
   cycleStartDay?: number;
+  /** Una pantalla dentro de otra (una sección de Ajustes en el teléfono). */
+  back?: { label: string; onBack: () => void };
 }
 
 /** Canonical route heading shared by every product surface and its Kit specimen. */
-export function PageIntro({ title, subtitle, monthScoped, monthKey, onMonth, cycleStartDay }: PageIntroProps) {
+export function PageIntro({ title, subtitle, monthScoped, monthKey, onMonth, cycleStartDay, back }: PageIntroProps) {
   return (
-    <header className="page-intro page-frame-header">
+    <header className={`page-intro page-frame-header${back ? " con-volver" : ""}`}>
+      {back && <button type="button" className="volver" onClick={back.onBack} aria-label={`Volver a ${back.label}`}><IconBack aria-hidden="true" /></button>}
       {/* No eyebrow: it repeated the active rail item verbatim on every route. The
           rail already states where you are; the header states what you are looking at. */}
       <div><h1>{title}</h1></div>
-      {monthScoped ? <MonthSelector monthKey={monthKey} onChange={onMonth} cycleStartDay={cycleStartDay} /> : <p>{subtitle}</p>}
+      {monthScoped ? <MonthSelector monthKey={monthKey} onChange={onMonth} cycleStartDay={cycleStartDay} /> : subtitle && <p>{subtitle}</p>}
     </header>
   );
 }
@@ -77,10 +80,10 @@ export function MoneyMetric({ label, value, direction, detail, formatValue, zero
 }
 
 /** Canonical heading for financial panels and settings sections. */
-export function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) {
+export function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow?: string; title: string; action?: string; onAction?: () => void }) {
   return (
     <header className="section-heading">
-      <div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>
+      <div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h2>{title}</h2></div>
       {action && <button onClick={onAction}>{action} <IconContinue size={15} aria-hidden="true" /></button>}
     </header>
   );

@@ -169,8 +169,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
     /* La pestaña se nombra: Ajustes abre en Cuenta desde ADR-0010 y el
        interruptor del tema vive en Apariencia. */
     await page.goto(`${baseUrl}/#settings/apariencia`, { waitUntil: "networkidle" });
-    const themeToggle = page.getByRole("switch", { name: "Activar tema oscuro" });
-    if (await themeToggle.getAttribute("aria-checked") !== "true") await themeToggle.click();
+    await page.getByRole("radio", { name: "Oscuro" }).click();
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
   }
   const url = `${baseUrl}/${query}#${route}`;
@@ -770,7 +769,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
     const desktopShellStructure = (() => {
       const rails = [...document.querySelectorAll(".desktop-rail")].filter(visible);
       if (!rails.length) return null;
-      const navLinks = rails.flatMap((rail) => [...rail.querySelectorAll(':scope > nav[aria-label="Navegación principal"] > .nav-item > a, :scope > .sidebar-foot .sidebar-settings-nav > .nav-item > a')]);
+      const navLinks = rails.flatMap((rail) => [...rail.querySelectorAll(':scope > nav[aria-label="Navegación principal"] > .nav-item > a')]);
       const tabs = rails.flatMap((rail) => [...rail.querySelectorAll('.nav-subtabs > [role="tab"]')]);
       const toolbars = [...document.querySelectorAll(".page-frame-toolbar")];
       const railRect = rails[0].getBoundingClientRect();
@@ -787,7 +786,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
         toggles: rails.reduce((sum, rail) => sum + rail.querySelectorAll(":scope > .sidebar-head > .rail-toggle").length, 0),
         addActions: rails.reduce((sum, rail) => sum + rail.querySelectorAll(":scope > .sidebar-foot > .sidebar-add").length, 0),
         profiles: rails.reduce((sum, rail) => sum + rail.querySelectorAll(":scope > .sidebar-foot > .sidebar-profile").length, 0),
-        searchActions: rails.reduce((sum, rail) => sum + rail.querySelectorAll(':scope > .sidebar-foot .icon-button[aria-label="Buscar movimientos"]').length, 0),
+        searchActions: rails.reduce((sum, rail) => sum + rail.querySelectorAll(':scope > .riel-buscar').length, 0),
         toolbars: toolbars.length,
         previewToolbars: toolbars.filter((toolbar) => toolbar.classList.contains("kit-toolbar-preview") && visible(toolbar)).length,
         namedToolbars: toolbars.filter((toolbar) => Boolean(toolbar.getAttribute("aria-label"))).length,

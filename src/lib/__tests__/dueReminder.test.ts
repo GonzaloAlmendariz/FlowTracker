@@ -24,7 +24,7 @@ describe("aviso de pagos fijos al abrir la app", () => {
       [{ date: "2026-09-25", label: "Abono a la casa", amountMinor: -50000 }], "2026-09-25", 3);
     expect(items.map((item) => item.label)).toEqual(["Luz", "Abono a la casa", "Internet"]);
     expect(reminderMessage(items, "2026-09-25", money, date))
-      .toBe("Tienes 3 pagos fijos cerca: Luz quedó sin registrar (vencía el 20), Abono a la casa hoy (S/ 500.00) y Internet mañana (S/ 120.00).");
+      .toBe("3 pagos fijos cerca: Luz, Abono a la casa y 1 más.");
   });
   it("sin nada cerca, no hay aviso", () => {
     expect(reminderMessage([], "2026-09-25", money, date)).toBeNull();

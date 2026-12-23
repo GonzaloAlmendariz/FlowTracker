@@ -13,7 +13,7 @@ import path from "node:path";
 import { chromium } from "@playwright/test";
 import { handleSyncRequest, isSyncPath } from "../worker/relay/protocol.js";
 import { MemoryRelayStore } from "../worker/relay/memory-store.js";
-import { sembrarSesion } from "./lib/qa-session.mjs";
+import { sembrarSesion, abrirConexionPorCodigo } from "./lib/qa-session.mjs";
 
 const root = process.cwd();
 const dist = path.join(root, "dist");
@@ -115,6 +115,7 @@ const record = (id, passed, evidence = {}) => checks.push({ id, passed: Boolean(
 try {
   // 1 · La laptop activa y enseña el código una sola vez.
   await laptopPage.goto(`${origin}/#settings/datos-respaldo`, { waitUntil: "networkidle" });
+  await abrirConexionPorCodigo(laptopPage);
   await laptopPage.getByText("Activación avanzada", { exact: true }).click();
   await laptopPage.getByLabel("Dirección del servicio").fill(origin);
   await laptopPage.getByLabel("Código de activación avanzada").fill(provisioningSecret);
@@ -162,6 +163,7 @@ try {
   const nuevoPage = await nuevo.newPage();
   nuevoPage.on("pageerror", (error) => errores.push(`nuevo:${error.message}`));
   await nuevoPage.goto(`${origin}/#settings/datos-respaldo`, { waitUntil: "networkidle" });
+  await abrirConexionPorCodigo(nuevoPage);
 
   // Un código equivocado se dice, no se rompe nada.
   await nuevoPage.getByText("¿Perdiste la laptop? Recupera con tu código", { exact: true }).click();
@@ -196,6 +198,7 @@ try {
   await dialogo.getByRole("button", { name: "Guardar gasto" }).click();
   await dialogo.waitFor({ state: "detached" });
   await nuevoPage.goto(`${origin}/#settings/datos-respaldo`, { waitUntil: "networkidle" });
+  await abrirConexionPorCodigo(nuevoPage);
   await nuevoPage.getByRole("button", { name: "Sincronizar ahora" }).click();
   await nuevoPage.waitForTimeout(800);
   const estado = await nuevoPage.locator(".personal-sync-settings").innerText();

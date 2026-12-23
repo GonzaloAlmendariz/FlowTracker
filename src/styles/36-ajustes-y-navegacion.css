@@ -1,0 +1,150 @@
+/* Ajustes por secciones, buscador, riel y primer día (2026-12-22). Sólo tokens.
+ * El prefijo :root:is(…) gana a las hojas del vidrio sin !important. */
+
+/* 1. La lista de secciones y, al costado, el detalle. */
+.ajustes { display: grid; gap: var(--space-6); }
+.ajustes-indice { display: grid; align-content: start; gap: var(--space-4); }
+.ajustes-grupo.ajustes-grupo { margin: 0; padding: var(--space-1) var(--space-2); list-style: none; min-height: 0; }
+.ajustes-fila { position: relative; min-height: var(--kit-setting-row-height); display: grid; grid-template-columns: var(--space-7) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); color: var(--color-ink-primary); text-decoration: none; }
+.ajustes-fila > .setting-icon { width: var(--space-7); height: var(--space-7); }
+.ajustes-fila-texto { min-width: 0; display: grid; gap: 2px; }
+.ajustes-fila-texto > strong { font: 600 var(--text-body)/1.25 var(--font-body); }
+.ajustes-fila-texto > small { color: var(--color-ink-muted); font: var(--text-foot)/1.35 var(--font-body); font-variant-numeric: tabular-nums; }
+.ajustes-fila-ir { width: var(--kit-icon-sm); height: var(--kit-icon-sm); color: var(--color-ink-subtle); }
+.ajustes-fila:active { background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); }
+@media (hover: hover) { .ajustes-fila:hover { background: color-mix(in srgb, var(--color-ink-primary) 4.5%, transparent); } }
+
+@media (max-width: 760px) {
+  .ajustes-grupo > li + li > .ajustes-fila::before { content: ""; position: absolute; top: 0; right: var(--space-3); left: calc(var(--space-7) + var(--space-6)); height: 1px; background: var(--color-line-subtle); }
+}
+@media (min-width: 761px) {
+  .ajustes { grid-template-columns: minmax(13rem, 15.5rem) minmax(0, 1fr); align-items: start; }
+  .ajustes-indice { position: sticky; top: 0; gap: var(--space-3); }
+  .ajustes-fila { min-height: max(3.25rem, var(--kit-touch-target)); padding-block: var(--space-1); }
+  .ajustes-fila-texto > strong { font-size: var(--text-note); }
+  .ajustes-fila { grid-template-columns: var(--space-7) minmax(0, 1fr); }
+  .ajustes-fila-ir { display: none; }
+  .ajustes-fila[aria-current="page"] { background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); }
+}
+@media (min-width: 761px) and (max-width: 900px) { .ajustes { gap: var(--space-4); grid-template-columns: 15rem minmax(0, 1fr); } .ajustes-fila { padding-inline: var(--space-2); gap: var(--space-2); } }
+/* Título, lista y detalle comparten una columna centrada. */
+@media (min-width: 761px) {
+  .app-shell[data-domain="settings"] { --ajustes-ancho: 70rem; }
+  :root:is([data-material], :not([data-material])) .app-shell[data-domain="settings"] .main-content > .page-frame-header { width: 100%; max-width: var(--ajustes-ancho); margin-inline: auto; }
+  .app-shell[data-domain="settings"] .ajustes { width: 100%; max-width: var(--ajustes-ancho); margin-inline: auto; }
+  :root:is([data-material], :not([data-material])) .app-shell[data-domain="settings"] .ajustes > .settings-grid { width: 100%; max-width: none; margin: 0; }
+}
+:root .ajustes > .settings-grid { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.ajustes .settings-main { min-width: 0; }
+.ajustes .settings-main > .paper-section { min-height: 0; }
+
+/* Volver, en el teléfono: el título es la sección. */
+.page-frame-header.con-volver { display: flex; align-items: center; gap: var(--space-2); }
+.con-volver > :not(.volver) { flex: 1 1 auto; min-width: 0; text-align: left; }
+.volver { flex: 0 0 auto; width: var(--kit-touch-target); height: var(--kit-touch-target); margin-left: calc(var(--space-2) * -1); display: grid; place-items: center; border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-primary); cursor: pointer; }
+.volver:active { background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); }
+.volver > svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
+
+/* 2. Tema: tres muestras parejas. */
+.tema-opciones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); padding-block: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-line-subtle); }
+.tema-opcion { min-width: 0; display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-2); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); background: transparent; color: var(--color-ink-primary); font: 600 var(--text-note)/1.3 var(--font-body); cursor: pointer; }
+.tema-opcion[aria-checked="true"] { border-color: var(--color-ink-primary); box-shadow: inset 0 0 0 1px var(--color-ink-primary); }
+.tema-muestra { width: min(100%, 7.5rem); aspect-ratio: 5 / 3; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; border-radius: var(--radius-control); box-shadow: 0 0 0 1px var(--color-line-subtle); }
+.tema-muestra > i { --m-fondo: var(--aparato-pantalla); --m-tinta: var(--aparato-tinta); display: block; background: linear-gradient(var(--m-tinta) 0 0) 24% 30% / 46% 9% no-repeat, linear-gradient(color-mix(in srgb, var(--m-tinta) 26%, transparent) 0 0) 50% 58% / 70% 7% no-repeat, linear-gradient(color-mix(in srgb, var(--m-tinta) 26%, transparent) 0 0) 50% 78% / 70% 7% no-repeat, var(--m-fondo); }
+.tema-muestra:not(.is-auto) { grid-template-columns: 1fr; }
+.tema-muestra:not(.is-auto) > i + i { display: none; }
+.tema-muestra.is-light > i, .tema-muestra.is-auto > i:first-child { --m-fondo: rgb(250 250 247); --m-tinta: rgb(40 40 37); }
+.tema-muestra.is-dark > i, .tema-muestra.is-auto > i:last-child { --m-fondo: rgb(30 30 28); --m-tinta: rgb(236 235 230); }
+
+/* 3. Personas e invitaciones: una fila por persona, el botón al costado. */
+.espacio-lista { margin: 0; padding: 0; list-style: none; }
+.espacio-fila { min-height: var(--kit-setting-row-height); display: grid; grid-template-columns: var(--space-8) minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-4); padding-block: var(--space-3); }
+.espacio-fila + .espacio-fila { border-top: 1px solid var(--color-line-subtle); }
+.espacio-marca { width: var(--space-8); height: var(--space-8); display: grid; place-items: center; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); color: var(--color-ink-primary); font: 600 var(--text-note)/1 var(--font-body); }
+.espacio-texto { min-width: 0; display: grid; gap: 2px; }
+.espacio-texto > strong { font: 600 var(--text-body)/1.3 var(--font-body); overflow-wrap: anywhere; }
+.espacio-texto > small { color: var(--color-ink-muted); font: var(--text-foot)/1.4 var(--font-body); overflow-wrap: anywhere; }
+.espacio-pregunta { grid-column: 1 / -1; display: grid; gap: var(--space-3); padding-top: var(--space-2); }
+.espacio-pregunta > p { margin: 0; color: var(--color-ink-muted); font: var(--text-note)/1.45 var(--font-body); }
+.espacio-pregunta > .panel-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.espacio-vacio { padding-block: var(--space-4); color: var(--color-ink-muted); font-size: var(--text-note); }
+@media (max-width: 760px) { .espacio-pregunta > .panel-actions > button { flex: 1 1 0; } }
+
+/* 4. Ejemplos en dólares: el monto en soles manda, lo original debajo. */
+.fx-examples li > :is(span, strong) { display: grid; gap: 2px; }
+.fx-examples li > strong { justify-items: end; font-variant-numeric: tabular-nums; }
+.fx-examples li small { color: var(--color-ink-muted); font-size: var(--text-foot); font-weight: 400; }
+
+/* 5. Archivos: qué es, y sus dos actos en la misma fila. */
+.archivo-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-4); }
+.archivo-fila + .archivo-fila { border-top: 1px solid var(--color-line-subtle); }
+.archivo-fila > .setting-row.setting-row { border-bottom: 0; }
+.archivo-acciones { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(8rem, 1fr); gap: var(--space-2); }
+.archivo-acciones > button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.archivo-acciones svg { width: var(--kit-icon-sm); height: var(--kit-icon-sm); }
+@media (max-width: 1000px) {
+  .archivo-fila { grid-template-columns: minmax(0, 1fr); padding-bottom: var(--space-4); }
+  .archivo-fila > .setting-row.setting-row { min-height: 0; padding-top: var(--space-4); }
+}
+/* Lo que casi nadie necesita, plegado en una fila que se aprieta entera. */
+.pliegue-ajuste > summary { min-height: var(--kit-touch-target); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-3); color: var(--color-ink-primary); font: 600 var(--text-body)/1.3 var(--font-body); list-style: none; cursor: pointer; }
+.pliegue-ajuste > summary::-webkit-details-marker { display: none; }
+.pliegue-ajuste > summary > svg { width: var(--kit-icon-sm); height: var(--kit-icon-sm); color: var(--color-ink-muted); transition: transform var(--motion-fast) var(--ease-out); }
+.pliegue-ajuste[open] > summary > svg { transform: rotate(180deg); }
+:root:is([data-material], :not([data-material])) .pliegue-ajuste > .paper-section { margin-bottom: var(--space-4); border: 0; box-shadow: none; background: var(--color-surface-sunken); }
+@media (prefers-reduced-motion: reduce) { .pliegue-ajuste > summary > svg { transition: none; } }
+
+/* Un mismo margen para todos los íconos de una lista, con o sin botón. */
+@media (max-width: 760px) { :root .ajustes :is(.account-rows, .account-goodbye) > .setting-row.setting-row.setting-row { display: grid; grid-template-columns: var(--space-7) minmax(0, 1fr) auto; } }
+:root:is([data-material], :not([data-material])) .ajustes .vouchers.vouchers .backup-actions { margin-top: 0; }
+@media (min-width: 761px) { :root:is([data-material], :not([data-material])) .ajustes .vouchers .backup-actions { display: flex; } :root:is([data-material], :not([data-material])) .ajustes .vouchers .backup-actions > button { flex: 0 0 auto; width: auto; } }
+.ajustes .backup-section > .vouchers { margin-top: var(--space-3); }
+:root:is([data-material], :not([data-material])) .ajustes .danger-row.danger-row { width: 100%; border: 0; background: var(--color-surface-raised); box-shadow: var(--shadow-low); }
+
+/* El iPhone ya es su propia sección: sin aire de más arriba. */
+.settings-section > .atajos-settings { margin-block: var(--space-4); }
+
+/* 6. Riel: Buscar arriba, con su nombre. */
+.riel-buscar { flex: 0 0 auto; width: 100%; min-height: var(--space-8); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); margin-top: var(--space-4); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--color-ink-muted); font: 500 var(--text-note)/1 var(--font-body); text-align: left; cursor: pointer; }
+.riel-buscar > svg { width: var(--kit-icon-sm); height: var(--kit-icon-sm); }
+.riel-buscar > kbd { color: var(--color-ink-muted); font: 500 var(--text-foot)/1 var(--font-body); }
+@media (hover: hover) { .riel-buscar:hover { background: color-mix(in srgb, var(--color-ink-primary) 10%, transparent); color: var(--color-ink-primary); } }
+.app-shell.rail-collapsed .riel-buscar { grid-template-columns: 1fr; justify-items: center; padding: 0; }
+.app-shell.rail-collapsed .riel-buscar > :is(span, kbd) { display: none; }
+html[data-text-zoom="high"] .riel-buscar > kbd { display: none; }
+
+/* 7. Barra de arriba del teléfono: foto, marca y buscar. */
+@media (max-width: 760px) {
+  .topbar .command-actions { display: contents; }
+  .topbar .profile-avatar-button { grid-column: 1; grid-row: 1; }
+  .topbar .compact-brand { grid-column: 2; grid-row: 1; }
+  :root:is([data-material], :not([data-material])) .topbar .command-actions .icon-button.topbar-buscar { grid-column: 3; grid-row: 1; display: grid; place-items: center; width: var(--kit-touch-target); height: var(--kit-touch-target); border: 0; background: transparent; box-shadow: none; color: var(--color-ink-primary); }
+}
+
+/* 8. Buscador. */
+/* El papel del vidrio es translúcido: de noche el texto marcado desaparecía. */
+:root[data-material][data-material] .cmdk-item[data-selected="true"]:not(#x), :root[data-material] .cmdk-item[data-selected="true"] :is(svg, span, small, b):not(#x) { color: var(--paper-solid); }
+.cmdk-content { grid-template-columns: minmax(0, 1fr); }
+:root:is([data-material], :not([data-material])) .cmdk-inputwrap .cmdk-input.cmdk-input:not(#x) { min-width: 0; border: 0; outline: none; box-shadow: none; background: transparent; }
+.cmdk-item > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdk-item > small { flex: 0 0 auto; color: var(--color-ink-muted); font-size: var(--text-foot); }
+.cmdk-item > b { flex: 0 0 auto; min-width: 6.5em; text-align: right; font: 600 var(--text-note)/1 var(--font-body); font-variant-numeric: tabular-nums; }
+.cmdk-emoji { flex: 0 0 auto; width: var(--space-5); text-align: center; font-style: normal; }
+.cmdk-foot b { font-weight: 600; color: var(--color-ink-primary); }
+.cmdk-foot > .cmdk-teclas { margin-left: auto; }
+.cmdk-cerrar { display: none; }
+@media (hover: none), (max-width: 760px) {
+  .cmdk-teclas { display: none; }
+  .cmdk-item { min-height: var(--kit-touch-target); }
+  .cmdk-cerrar { flex: 0 0 auto; min-height: var(--space-8); display: inline-flex; align-items: center; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); color: var(--color-ink-primary); font: 600 var(--text-note)/1 var(--font-body); }
+}
+@media (max-width: 760px) { .cmdk-content { top: max(var(--space-4), env(safe-area-inset-top)); } }
+
+/* 9. Primer día: sin monto escrito no hay barra que mostrar. */
+.first-steps-total[data-empty] .personal-stack { visibility: hidden; }
+
+/* 10. La última fila ya trae su aire: la tarjeta no lo repite. */
+:root:is([data-material], :not([data-material])) .ajustes .settings-section.settings-section { padding-bottom: var(--space-1); }
+.ajustes .settings-section > .fx-examples { margin-bottom: var(--space-3); }
+:root:is([data-material], :not([data-material])) .ajustes .account-goodbye.settings-section { padding-top: var(--space-1); }
+.fx-dial-value small { color: var(--color-ink-primary); }

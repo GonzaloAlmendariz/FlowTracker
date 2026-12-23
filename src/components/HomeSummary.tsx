@@ -30,7 +30,7 @@ import { cardTone } from "./CardCarousel";
 import { Select } from "./Select";
 import { ProgressRing } from "./KpiTile";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
-import { DebtBands, PaymentRow, issuerMonogram, type IssuerBadgeProps } from "./TaskPrimitives";
+import { DebtBands, DetailSheet, PaymentRow, issuerMonogram, type IssuerBadgeProps } from "./TaskPrimitives";
 import type { UpcomingPayment } from "../data/readings";
 import { paydayOutlook } from "../data/outlook";
 import { accountFlow } from "../data/accountFlow";
@@ -45,6 +45,9 @@ import { FirstActions, FirstSteps, useFirstStepsStage } from "./FirstSteps";
 import { startingSteps } from "../data/firstSteps";
 import type { DisplayTx } from "../state/display";
 import type { CapturaDelAtajo } from "../data/captures";
+import { PendientesAviso } from "./PorResolver";
+import { HomeDigest } from "./HomeDigest";
+import type { ParteDelTablero } from "./Home";
 import { TopSpendingPanel } from "./SpendLimits";
 
 const BASE = "PEN";
@@ -167,9 +170,9 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   planGroups?: SimulateGroup[];
   /** El tablero del ciclo (por grupo, próximos pagos, deuda y últimos
    *  movimientos), filtrado por lo que se eligió arriba. */
-  renderTask?: (scopeKey: string) => ReactNode;
+  renderTask?: (scopeKey: string, parte?: ParteDelTablero) => ReactNode;
   /** Lo que pide una acción hoy («Por resolver»), sólo con «Todas». */
-  resolver?: ReactNode;
+  resolver?: (parte?: "lista" | "resto") => ReactNode;
   /** Todos los movimientos, del más nuevo al más viejo: «Últimos movimientos»
    *  de arriba no se corta en el ciclo. Sin esta prop no se muestra. */
   transactions?: DisplayTx[];
@@ -192,6 +195,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   const projectable = !starting || starting.salary || starting.fixed;
   const blank = starting != null && !starting.expense && !projectable;
   const [explainingDebt, setExplainingDebt] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const cards = useMemo(() => cardViews(doc), [doc]);
   const accounts = useMemo(() => accountViews(doc), [doc]);
   const firstSteps = useFirstStepsStage(doc);
@@ -240,6 +244,8 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   }, [doc, today]);
   const savings = useMemo(() => (outlook ? savingsRoom(doc, outlook) : null), [doc, outlook]);
 
+  /* La casa y los primeros pasos conservan sus secciones abiertas; el Inicio personal es corto. */
+  const short = outlookEvents != null && !starting && !firstSteps;
   let body: ReactNode;
   if (card) {
     // Sólo desde que la tarjeta existe: antes no había deuda de cero, no había tarjeta.
@@ -321,6 +327,22 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   } else {
     // Sólo en un libro personal: la casa tiene su propio presupuesto.
     const spending = outlookEvents && !blank ? <TopSpendingPanel doc={doc} readDoc={spendDoc} currency={BASE} today={today} captures={captures} transactions={transactions} onEdit={onEdit} onNotify={onNotify} /> : null;
+    /* La lista de pendientes va abajo; aquí, en una línea, cuántos son. Los dos
+       avisos van juntos en una caja para que nunca caigan en la misma celda. */
+    const avisos = <div className="inicio-avisos">{porAnotar}{short && resolver && <PendientesAviso doc={doc} today={today} onOpen={() => setResolving(true)} />}</div>;
+    /* Lo demás, una fila cada uno; tocarla abre la sección de siempre. */
+    const resumen = (
+      <HomeDigest doc={doc} spendDoc={spendDoc ?? doc} monthKey={monthKey} today={today} currency={BASE} transactions={transactions} savings={savings}
+        actions={{
+          movimientos: { label: "Ver todos", run: () => onNavigate("movimientos", "todos") },
+          ahorro: { label: "Metas", run: () => onNavigate("plan", "metas") }
+        }}
+        detail={(id, close) => id === "cuentas" ? <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(account) => { close(); setKey(`account:${account}`); }} />
+          : id === "movimientos" ? <RecentMovesPanel transactions={transactions ?? []} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
+            onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />
+          : id === "ahorro" ? savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />
+          : renderTask?.("all", id)} />
+    );
     body = (
       <>
         {/* Inicio sin subpestañas (Gonzalo, 2026-12-12, investigación de
@@ -331,21 +353,22 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
             2026-12-22, maqueta aprobada); después las cuentas de hoy y lo
             último que se movió. */}
         {projectable && cycleView
-          ? <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
+          ? <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups}
             cuotas={{
               cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
               freeMonthlyMinor: outlook?.salaryCycle?.freeMinor
-            }}>{porAnotar}{spending}</PersonalCycleTop>
-          : <>{porAnotar}{spending}</>}
-        {firstSteps
+            }}>{avisos}{spending}</PersonalCycleTop>
+          : <>{avisos}{spending}</>}
+        {short ? <>{resolver?.("resto")}{resumen}</> : <>{firstSteps
           ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
           : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />}
         {starting && blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
         {!blank && transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
           onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />}
         {starting && !blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
-        {!starting && savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}
-        {resolver}
+        {resolver?.()}
+        {!starting && savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}</>}
+        {short && resolver && <DetailSheet full open={resolving} title="Por resolver" onClose={() => setResolving(false)}><div className="home-summary home-digest-sheet">{resolver("lista")}</div></DetailSheet>}
       </>
     );
   }
@@ -360,7 +383,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         </div>
       )}
       <div className="home-summary-body">{body}</div>
-      {!starting && renderTask?.(key)}
+      {!starting && !(short && key === "all") && renderTask?.(key)}
     </div>
   );
 }

@@ -3,7 +3,7 @@
  * Quien abre el enlace en Safari y luego instala la app la perdía: son dos
  * almacenes distintos. Con entrar con el correo invitado, la app la encuentra.
  * "Ahora no" se recuerda en este aparato y no vuelve a interrumpir; la
- * invitación sigue en Ajustes › Cuenta hasta que venza. */
+ * invitación sigue en Ajustes › Perfiles hasta que venza. */
 import type { InvitacionRecibida } from "./session";
 
 const CLAVE_LUEGO = "flowtracker.v3.account.invitations-later";

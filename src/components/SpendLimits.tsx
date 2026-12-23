@@ -47,6 +47,9 @@ export const limitNote = (row: Pick<SpendingRow, "limitMinor" | "usedMinor">, cu
     : { text: `Saldo: ${formatMoney(left, currency)} de ${formatMoney(row.limitMinor, currency).replace(/^\D+/, "")}`, over: false };
 };
 
+/** Filas a la vista en Inicio; las demás se abren ahí mismo. */
+const SHOWN_ROWS = 3;
+
 export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today = todayISO(), captures = [], transactions = [], onEdit, onNotify }: {
   /** El libro, para guardar el límite. */
   doc: ProfileDocument;
@@ -62,6 +65,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
   onNotify?: (message: string) => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
   /** Primero los gastos de la categoría; su límite, un paso después. */
   const [step, setStep] = useState<"expenses" | "limit">("expenses");
   const show = (id: string, next: "expenses" | "limit") => { setStep(next); setOpenId(id); };
@@ -71,6 +75,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
   if (top.rows.length === 0) return null;
   const m = (minor: number) => formatMoney(minor, currency);
   const color = (row: SpendingRow) => colors.get(row.id) ?? "var(--color-data-other)";
+  const shown = all ? top.rows : top.rows.slice(0, SHOWN_ROWS);
   const largest = top.rows[0].amountMinor;
   const share = (minor: number) => pct(minor, top.totalMinor);
   const known = new Set(doc.categories.map((category) => category.id));
@@ -89,7 +94,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
           {top.restMinor > 0 && <i style={{ width: `${share(top.restMinor)}%`, background: "var(--color-line-strong)" }} />}
         </span>
         <ul className="top-spending-rows">
-          {top.rows.map((row) => {
+          {shown.map((row) => {
             const note = limitNote(row, currency);
             const fill = row.limitMinor > 0 ? pct(row.usedMinor, row.limitMinor) : pct(row.amountMinor, largest);
             const inside = (
@@ -116,6 +121,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
             </li>
           )}
         </ul>
+        {top.rows.length > SHOWN_ROWS && <button type="button" className="button-secondary top-spending-all" aria-expanded={all} onClick={() => setAll((value) => !value)}>{all ? "Ver menos" : `Ver las ${top.rows.length} categorías`}</button>}
       </div>
       <DetailSheet full open={open != null} title={!open ? "Gastos" : step === "limit" ? `Límite de ${open.name}` : open.name} onClose={() => setOpenId(null)}
         action={step === "limit" ? <button type="button" className="button-secondary limit-back" onClick={() => setStep("expenses")}>Ver gastos</button> : undefined}>

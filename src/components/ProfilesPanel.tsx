@@ -86,9 +86,9 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
   const initial = (text: string) => text.trim().charAt(0).toLocaleUpperCase("es-PE") || "P";
   const detailOf = (profile: ProfileInstrumentItem) => profile.detachedAt != null ? "Casa de la que ya no formas parte"
     : profile.kind === "shared"
-    ? `Casa · ${(profile.linkedProfileIds ?? []).map((id) => nameOf.get(id)).filter(Boolean).join(" y ") || "sin integrantes"}`
-    : profile.id === ownerId ? "Personal · tú"
-    : housemates.has(profile.id) ? "Integrante de la casa · su libro no se abre aquí"
+    ? `Casa de ${(profile.linkedProfileIds ?? []).map((id) => nameOf.get(id)).filter(Boolean).join(" y ") || "nadie todavía"}`
+    : profile.id === ownerId ? "Tu perfil"
+    : housemates.has(profile.id) ? "Integrante de la casa"
     : "Personal";
 
   /* El color de cada persona es el mismo que en Casa: su orden en la casa. */
@@ -166,7 +166,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
 
   return (
     <DomainPanel className="profiles-panel">
-      <PanelHeading title="Perfiles">
+      <PanelHeading title="Tus perfiles">
         <div className="panel-actions">
           <button type="button" className="pill-button primary" onClick={() => setAdding(true)} aria-haspopup="dialog"><IconAdd size={15} /> Nuevo perfil</button>
         </div>

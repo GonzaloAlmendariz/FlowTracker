@@ -42,8 +42,9 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     when in doubt). Task-based routes since identity 3.6: **Inicio** (Resumen · Gasto · Ingreso ·
     Calendario) · **Movimientos** (Todos · Gastos · Ingresos · Por anotar) · **Plan** (Este ciclo · Próximos ·
     Fijos · Metas) · **Tarjetas** (hash `#deudas`: Tarjetas · Cuotas · Préstamos · Evolución), plus
-    **Cuentas y medios**, **Análisis**, **Categorías** and **Ajustes** (Cuenta · Moneda ·
-    Apariencia · Perfiles · Respaldo), and **Casa** (`#casa`) only with a shared profile.
+    **Cuentas y medios**, **Análisis**, **Categorías** and **Ajustes** (Cuenta · Perfiles ·
+    Anotar desde el iPhone · Moneda y ciclo · Avisos · Apariencia · Respaldo; a list of links beside the
+    detail, and on the phone the list is its own screen, `settings/menu`), and **Casa** (`#casa`) only with a shared profile.
     Old type-based hashes (`#ingresos`, `#gastos`, `#credito`…) redirect via `LEGACY_REDIRECTS`.
     **Figures**: every money total a screen shows is named in `src/data/figures.ts` (`FIGURES`
     glossary + `moneyLens`, the one currency reading); `figures.test.ts` fails on hardcoded
