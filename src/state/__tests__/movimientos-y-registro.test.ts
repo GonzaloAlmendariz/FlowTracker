@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { displayTransactions, type DisplayTx } from "../display";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { TransactionList } from "../../components/TransactionList";
+import { accountOptions, displayTransactions, type DisplayTx } from "../display";
 import { dayNet, movementMatcher, movementShares, movementTotals } from "../movementSearch";
 import { nombresUsados, sugerirNombres } from "../paymentChoices";
 import { account, card, emptyDoc, expense, income, transfer } from "../../data/__tests__/helpers";
@@ -38,6 +41,24 @@ describe("las transferencias en Movimientos", () => {
     const busca = (texto: string) => filas.filter(movementMatcher(texto, doc.categories, "2026-07-10")).map((tx) => tx.id).sort();
     expect(busca("transferencia")).toEqual(["pago", "propia"]);
     expect(busca("ahorros")).toEqual(["propia"]);
+  });
+});
+
+describe("una transferencia con otras monedas o cuentas archivadas", () => {
+  it("el total del día va en la moneda de los gastos, no en la de la primera fila", () => {
+    const mezcla = [
+      { ...fila("propia"), currency: "USD" },
+      ...["a", "b"].map((id) => ({ ...fila("taxi"), id })),
+      { ...fila("taxi"), id: "c", date: "2026-07-04" }
+    ];
+    const html = renderToStaticMarkup(createElement(TransactionList, { transactions: mezcla, categories: [] }));
+    expect(html).toMatch(/tx-day-total">−S\/\s40\.00/);
+  });
+
+  it("al corregirla, sus dos cuentas siguen entre las opciones aunque estén archivadas", () => {
+    const viejas = { ...doc, accounts: doc.accounts.map((item) => ({ ...item, archived: true })) };
+    expect(accountOptions(viejas)).toEqual([]);
+    expect(accountOptions(viejas, { transferEdit: fila("propia").transferEdit }).map((item) => item.id)).toEqual(["sueldo", "ahorro"]);
   });
 });
 

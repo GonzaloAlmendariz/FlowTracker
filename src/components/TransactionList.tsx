@@ -132,7 +132,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
            cifra de la fila justo debajo. Y si el día no entró completo, lo dice. */
         const delDia = abreDia ? dayNet(dayTotalsFrom ?? transactions, transaction.date) : null;
         const neto = delDia && delDia.count > 1 ? delDia.minor : 0;
-        const diaCortado = delDia != null && transactions.filter((tx) => tx.date === transaction.date).length < delDia.count;
+        const diaCortado = delDia != null && transactions.filter((tx) => tx.type !== "transfer" && tx.date === transaction.date).length < delDia.count;
         // A household leg has no category of THIS book — its kind lives in the house's
         // categories, and the fallback would have pinned somebody else's name and
         // colour on it.
@@ -189,7 +189,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
           {abreDia && (
             <div className="tx-day-head" role="presentation">
               <span>{dayHeading(transaction.date)}</span>
-              {neto !== 0 && <span className="tx-day-total">{diaCortado ? "Todo el día " : ""}{neto > 0 ? "+" : "−"}{formatMoney(Math.abs(neto), transaction.currency)}</span>}
+              {neto !== 0 && <span className="tx-day-total">{diaCortado ? "Todo el día " : ""}{neto > 0 ? "+" : "−"}{formatMoney(Math.abs(neto), delDia!.currency)}</span>}
             </div>
           )}
           <div className="transaction-group">

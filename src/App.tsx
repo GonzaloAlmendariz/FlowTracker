@@ -330,8 +330,9 @@ export default function App() {
   /* Las del diálogo: al corregir entran las que el movimiento ya usa aunque estén archivadas. */
   const dialogCategories = useMemo(() => (editing ? displayCategories(doc, categoriasQueUsa(editing)) : categories), [doc, editing, categories]);
   const editingAccountId = editing?.accountId;
+  const editingTransfer = editing?.transferEdit;
   const editingCardId = editing?.cardId;
-  const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc, { accountId: editingAccountId }), [doc, editingAccountId]);
+  const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc, { accountId: editingAccountId, transferEdit: editingTransfer }), [doc, editingAccountId, editingTransfer]);
   const fixedIncomeSources = useMemo(() => fuentesDeIngresoFijo(doc), [doc]);
   /* Las categorías de gasto que más usas en los últimos cuatro meses, para el registro rápido. */
   const frequentCategoryIds = useMemo(() => categoriasFrecuentes(doc.movements, addMonths(todayISO(), -4)), [doc.movements]);

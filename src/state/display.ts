@@ -453,9 +453,9 @@ export const instrumentOptions = (doc: ProfileDocument): { value: string; label:
 /* U1: al EDITAR, la cuenta o tarjeta del movimiento entra aunque esté
    archivada o retirada, marcada. Sin ella el diálogo no la encontraba, caía a
    la primera de la lista y guardar sin tocar nada movía el gasto de cuenta. */
-export const accountOptions = (doc: ProfileDocument, editando: { accountId?: string } = {}): LedgerOption[] =>
+export const accountOptions = (doc: ProfileDocument, editando: { accountId?: string; transferEdit?: { fromId: string; toId: string } } = {}): LedgerOption[] =>
   doc.accounts
-    .filter((a) => liveVisible(a) || a.id === editando.accountId)
+    .filter((a) => liveVisible(a) || a.id === editando.accountId || a.id === editando.transferEdit?.fromId || a.id === editando.transferEdit?.toId)
     .map((a) => {
       const name = a.bankName ? `${a.name} · ${a.bankName}` : a.name;
       return liveVisible(a)
