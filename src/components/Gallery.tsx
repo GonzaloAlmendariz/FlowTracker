@@ -373,7 +373,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
         </Family>
 
         {/* ——— DATOS ——— */}
-        <Family id="charts" title="Gráficos" note="Instrumentos Recharts gobernados por una sola geometría del Kit: trayectoria de caja, área, barras, apilado, comparación, líneas duales y dona. Responsive, límite de 420 ms, movimiento reducido y tabla accesible.">
+        <Family id="charts" title="Gráficos" note="Motor propio con una sola geometría del Kit: trayectoria de caja, área, barras, apilado, comparación, líneas duales y dona. Responsive, límite de 420 ms, movimiento reducido y tabla accesible.">
           <Cell label="Trayectoria (saldo líquido / gasto acumulado)" wide><BalanceTrajectoryChart balance={[9200, 8990, 13560, 13220, 12950, 12360]} expense={[0, 210, 1490, 1830, 2420, 2600]} labels={["Inicio", "1", "5", "9", "13", "17"]} /></Cell>
           <Cell label="Balance personal (tenencias / deuda / patrimonio)" wide><NetWorthHistoryChart holdings={[18200, 19100, 20500, 21800, 23200, 24800]} debt={[4200, 3900, 5100, 4600, 4100, 3600]} netWorth={[14000, 15200, 15400, 17200, 19100, 21200]} labels={["feb", "mar", "abr", "may", "jun", "jul"]} /></Cell>
           <Cell label="Cobertura histórica" wide><CoverageHistoryChart values={[2.1, 2.4, 2.2, 2.8, 3.1, 3.6]} labels={["feb", "mar", "abr", "may", "jun", "jul"]} /></Cell>

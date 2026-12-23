@@ -375,7 +375,7 @@ export const houseDepositTransactions = (doc: ProfileDocument, members: readonly
   return out;
 };
 
-const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
 const monthLabel = (ym: string): string => MONTHS[Number(ym.slice(5, 7)) - 1] ?? ym;
 
 // Selected-month anchored analytical window. Unlike the legacy trend selector,

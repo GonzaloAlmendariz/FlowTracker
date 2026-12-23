@@ -28,7 +28,7 @@ const viteConfig = read("vite.config.ts");
 const identityManifest = JSON.parse(read("identity.json"));
 const panelConsumers = ["src/App.tsx", ...routeFiles, "src/components/Domains.tsx", "src/components/Flows.tsx", "src/components/Gallery.tsx"];
 const implementationFiles = [
-  "Motion.tsx", "ChartKit.tsx", "CardCarousel.tsx", "OverviewCalendar.tsx"
+  "Motion.tsx", "motor/Plot.tsx", "CardCarousel.tsx", "OverviewCalendar.tsx"
 ];
 
 const entryIds = [...catalog.matchAll(/\{ id: "([^"]+)"/g)].map((match) => match[1]);
