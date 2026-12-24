@@ -8,7 +8,7 @@ import { compareISO, dayInMonthOf, isWithinRange, monthKeyOf } from "./dates";
 import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { agreementReading, confirmedRecurrenceDates, dueAmountOf, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, recurringRuleCurrency } from "./selectors";
+import { agreementReading, matchesInRange, dueAmountOf, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, recurringRuleCurrency } from "./selectors";
 
 export interface PlannedDate { date: string; label: string; kind: "fijo" | "cobro"; amountMinor: Minor; currency: string }
 
@@ -18,7 +18,7 @@ export const plannedInRange = (doc: ProfileDocument, range: { startDate: string;
     if (isUndatedRule(rule)) continue;
     const dates = recurringOccurrenceDates(rule, range.endDate).filter((date) => isWithinRange(date, range));
     if (dates.length === 0) continue;
-    const done = confirmedRecurrenceDates(doc, rule, dates);
+    const done = matchesInRange(doc, rule, dates);
     const amountOn = dueAmountOf(doc, rule);
     for (const date of dates) {
       if (!done.has(date)) out.push({ date, label: rule.label, kind: rule.type === "income" ? "cobro" : "fijo", amountMinor: amountOn(date), currency: recurringRuleCurrency(doc, rule) ?? "PEN" });

@@ -30,9 +30,9 @@ import {
   isOwnSpend,
   loanReading,
   movementCurrency,
-  confirmedRecurrenceDates,
   dueAmountOf,
   monthsBetweenKeys,
+  matchesInRange,
   nextStatementAccruing,
   upcomingDues
 } from "./selectors";
@@ -130,7 +130,7 @@ const startedHouseBudget = (doc: ProfileDocument, rule: RecurringRule, cycle: { 
 
 /* Lo que una regla anuncia en el ciclo y todavía no se registró.
  *
- * X2: con la MISMA vara que los avisos y la proyección, `confirmedRecurrenceDates`
+ * X2: con la MISMA vara que los avisos y la proyección, `matchesInRange`
  * (fechas omitidas, ingresos confirmados con «Llegó», ±20 % en un recibo que
  * varía, la llegada unos días antes, y cada pago confirma una sola fecha).
  * Antes usaba `movementsMeetingRule` —monto exacto, ciclo exacto— y la luz de
@@ -138,7 +138,7 @@ const startedHouseBudget = (doc: ProfileDocument, rule: RecurringRule, cycle: { 
 const pendingDatesOfRule = (doc: ProfileDocument, rule: RecurringRule, cycle: { startDate: string; endDate: string }): { date: string; amountMinor: Minor }[] => {
   const dates = recurringOccurrenceDates(rule, cycle.endDate).filter((d) => isWithinRange(d, cycle));
   if (!dates.length || startedHouseBudget(doc, rule, cycle)) return [];
-  const confirmadas = confirmedRecurrenceDates(doc, rule, dates);
+  const confirmadas = matchesInRange(doc, rule, dates);
   const falta = dueAmountOf(doc, rule);
   return dates.filter((d) => !confirmadas.has(d)).map((date) => ({ date, amountMinor: falta(date) }));
 };

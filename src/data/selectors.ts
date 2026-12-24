@@ -3315,6 +3315,8 @@ export interface UpcomingDue {
   amountMinor: Minor;
   /** Lo ya pagado de esta fecha, si va en partes. */
   paidMinor?: Minor;
+  /** La de la cuenta o la tarjeta con que se paga; sin medio elegido no se sabe. */
+  currency?: string;
   daysAway: number; // negative when the date already passed
   overdue: boolean; // past its date and nothing recorded against it
   /** Cuántas fechas de esta regla pasaron sin confirmarse, contando ésta. */
@@ -3387,7 +3389,8 @@ export const upcomingDues = (
     if (!dueOn) continue;
     const daysAway = Math.round((localNoon(dueOn).getTime() - localNoon(today).getTime()) / 86_400_000);
     const part = partialPayments(doc, rule).get(dueOn);
-    out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: part?.leftMinor ?? rule.amountMinor, ...(part?.paidMinor ? { paidMinor: part.paidMinor } : {}), daysAway, overdue: daysAway < 0, missedCount: missed.length });
+    const currency = recurringRuleCurrency(doc, rule);
+    out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: part?.leftMinor ?? rule.amountMinor, ...(part?.paidMinor ? { paidMinor: part.paidMinor } : {}), ...(currency ? { currency } : {}), daysAway, overdue: daysAway < 0, missedCount: missed.length });
   }
   return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));
 };
@@ -3457,7 +3460,7 @@ export const ruleState = (doc: ProfileDocument, rule: RecurringRule, today = tod
     const month = financialMonthRange(financialMonthKeyOf(today, doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1);
     if (next && compareISO(next, month.endDate) > 0) {
       const last = recurringOccurrenceDates(rule, today).filter((date) => compareISO(date, month.startDate) >= 0).at(-1);
-      const met = last ? recurrenceMatches(doc, rule, [last]).get(last) : undefined;
+      const met = last ? matchesInRange(doc, rule, [last]).get(last) : undefined;
       if (last && met) return { kind: "skipped" in met ? "omitido" : "pagado", date: last, next };
     }
     return { kind: "pendiente", date: next, ...left(next) };
@@ -3551,7 +3554,7 @@ export const isCompleteCycle = memoByDoc((doc: ProfileDocument, monthKey: string
     if (rule.type !== "expense" || isUndatedRule(rule)) continue;
     const due = recurringOccurrenceDates(rule, range.endDate).filter((date) => compareISO(date, range.startDate) >= 0);
     if (due.length === 0) continue;
-    const met = confirmedRecurrenceDates(doc, rule, due);
+    const met = matchesInRange(doc, rule, due);
     const currency = recurringRuleCurrency(doc, rule) ?? "PEN";
     missing[currency] = (missing[currency] ?? 0) + due.filter((date) => !met.has(date)).length * rule.amountMinor;
   }
@@ -3844,6 +3847,17 @@ export const confirmedRecurrenceDates = (
   dates: readonly string[],
   graceDays = 3
 ): Set<string> => new Set(recurrenceMatches(doc, rule, dates, graceDays).keys());
+
+/** Lo mismo para las fechas de UN ciclo, emparejadas junto con sus vecinas. Por
+ *  separado, el alquiler del 5 pagado tarde el 19 daba por pagado también el del
+ *  mes siguiente si el ciclo empezaba el 15, y ese pago no se anunciaba. */
+export const matchesInRange = (doc: ProfileDocument, rule: RecurringRule, dates: readonly string[]): Map<string, RecurrenceMatch> => {
+  if (dates.length === 0 || isUndatedRule(rule)) return recurrenceMatches(doc, rule, dates);
+  const [from, to] = [addDays(dates[0]!, -31), addDays(dates.at(-1)!, 31)];
+  const around = recurringOccurrenceDates(rule, to).filter((date) => compareISO(date, from) >= 0);
+  const matches = recurrenceMatches(doc, rule, [...new Set([...dates, ...around])]);
+  return new Map([...matches].filter(([date]) => dates.includes(date)));
+};
 
 /** Las fechas que alguien omitió a mano. Una regla mensual o anual tiene una sola
  *  fecha por mes: una omisión guardada con otra fecha del mismo mes (la que daba
