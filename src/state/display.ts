@@ -475,7 +475,9 @@ export const instrumentOptions = (doc: ProfileDocument): { value: string; label:
    la primera de la lista y guardar sin tocar nada movía el gasto de cuenta. */
 export const accountOptions = (doc: ProfileDocument, editando: { accountId?: string; transferEdit?: { fromId: string; toId: string } } = {}): LedgerOption[] =>
   doc.accounts
-    .filter((a) => liveVisible(a) || a.id === editando.accountId || a.id === editando.transferEdit?.fromId || a.id === editando.transferEdit?.toId)
+    /* La caja de la casa es interna y siempre queda en cero: un gasto guardado
+       ahí no salía de ninguna cuenta ni se le descontaba a nadie. */
+    .filter((a) => (liveVisible(a) && a.liquidity !== "caja") || a.id === editando.accountId || a.id === editando.transferEdit?.fromId || a.id === editando.transferEdit?.toId)
     .map((a) => {
       const name = a.bankName ? `${a.name} · ${a.bankName}` : a.name;
       return liveVisible(a)
@@ -783,6 +785,13 @@ export const aportanteValido = (members: { id: string }[] | undefined, elegido: 
    cambio: la casa lo escribe desde dos pantallas y también llega por sync. */
 export const mesTrasCambioDeDia = (monthKey: string, diaAnterior: number, diaNuevo: number, hoy: string): string =>
   diaAnterior === diaNuevo ? monthKey : financialMonthKeyOf(hoy, diaNuevo);
+
+/** El ciclo nuevo y el anterior si, entre `antes` y `hoy`, empezó otro ciclo y la
+ *  persona miraba el que estaba en curso. */
+export const cambioDeCiclo = (monthKey: string, antes: string, hoy: string, startDay: number): { nuevo: string; anterior: string } | null => {
+  const [anterior, nuevo] = [financialMonthKeyOf(antes, startDay), financialMonthKeyOf(hoy, startDay)];
+  return anterior === nuevo || monthKey !== anterior ? null : { nuevo, anterior };
+};
 
 /* U8.8: cada fila del reparto entre categorías lleva un id estable. Con
    `key={index}`, al quitar una fila del medio React reusaba la de al lado: el

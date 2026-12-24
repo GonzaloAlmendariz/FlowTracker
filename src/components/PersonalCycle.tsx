@@ -65,16 +65,18 @@ export interface AvailableLine { id: string; kind: "cuentas" | "ingresos" | "car
  *  Lo que sale va por fecha (Gonzalo, 2026-12-23: el abono a la casa vence
  *  antes que la tarjeta y salía después). */
 export const availableLines = (view: PersonalCycleView): AvailableLine[] => {
-  const later = view.laterCards.map((row): Pick<PathRow, "id" | "date" | "kind" | "label" | "amountMinor" | "overdue"> => ({ ...row, kind: "card" }));
+  const later = view.laterCards.map((row): Pick<PathRow, "id" | "date" | "kind" | "label" | "amountMinor" | "overdue" | "dueOn"> => ({ ...row, kind: "card" }));
   const outgoing = [...view.path.filter((row) => row.sign < 0), ...later];
   const line = (id: string, kind: AvailableLine["kind"], label: string, rows: typeof outgoing) => {
     const dates = rows.map((row) => row.date).sort();
     const late = rows.filter((row) => row.overdue).length;
     const upcoming = rows.filter((row) => !row.overdue).map((row) => row.date).sort();
     const range = upcoming.length === 0 ? "" : upcoming[0] === upcoming.at(-1) ? dayMonthLabel(upcoming[0]) : `${dayMonthLabel(upcoming[0])} al ${dayMonthLabel(upcoming.at(-1)!)}`;
+    /* Un aporte pasado de fecha está pendiente, no vencido: no es una deuda. */
+    const lateLabel = kind === "house" ? `Pendiente del ${dayMonthLabel(rows.find((row) => row.overdue)?.dueOn ?? dates[0] ?? "")}` : "Vencido";
     return {
       id, kind, label, amountMinor: rows.reduce((sum, row) => sum + row.amountMinor, 0), sign: -1 as const, first: dates[0] ?? "",
-      when: late === 0 ? range : range ? `Vencido y ${range}` : "Vencido"
+      when: late === 0 ? range : range ? `${lateLabel} y ${range}` : lateLabel
     };
   };
   const cards = outgoing.filter((row) => row.kind === "card");
@@ -189,8 +191,8 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, childr
 /** La fecha de una fila del recorrido. Un atrasado dice también de cuándo es:
  *  con sólo «Atrasado», dos meses sin pagar del mismo fijo («Diplomado UX»,
  *  «Diplomado UX») se leían como la misma fila repetida (revisión, 12-dic). */
-export function pathDateLabel(row: Pick<PathRow, "date" | "overdue" | "dueOn">, today: string): string[] {
-  if (row.overdue) return ["Atrasado", dayMonthLabel(row.dueOn ?? row.date)];
+export function pathDateLabel(row: Pick<PathRow, "date" | "overdue" | "dueOn"> & Partial<Pick<PathRow, "kind">>, today: string): string[] {
+  if (row.overdue) return [row.kind === "house" ? "Pendiente" : "Atrasado", dayMonthLabel(row.dueOn ?? row.date)];
   return [row.date === today ? "Hoy" : dayMonthLabel(row.date)];
 }
 

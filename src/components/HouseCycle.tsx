@@ -1305,7 +1305,8 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
 }) {
   const m = (minor: number) => money(minor, view.currency);
   const live = doc.accounts.filter((account) => account.deletedAt == null && !account.archived);
-  const common = live.find((account) => account.liquidity !== "caja");
+  const commonId = householdCommonAccountId(doc, members.map((member) => member.id));
+  const common = live.find((account) => account.id === commonId) ?? live.find((account) => account.liquidity !== "caja");
   const caja = live.find((account) => account.liquidity === "caja");
   const touches = (movement: ProfileDocument["movements"][number], id?: string) => {
     if (!id) return false;
