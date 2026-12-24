@@ -503,7 +503,7 @@ export class FlowStore {
    *  (AAAA-MM) es el mes del primer ciclo: con una fecha, el 25 de diciembre caía
    *  en el ciclo de la casa que cierra el 29. Lo depositado y lo pendiente se
    *  miran a hoy. */
-  householdShareByCycle(firstCycle: string, count: number, currency = "PEN", today = todayISO()): { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor }[] {
+  householdShareByCycle(firstCycle: string, count: number, currency = "PEN", today = todayISO()): { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor; carriedMinor?: Minor }[] {
     const registry = this.snapshot.registry;
     const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
     if (active?.kind !== "personal") return [];
@@ -512,13 +512,13 @@ export class FlowStore {
     if (!shared || !sharedDoc) return [];
     const members = shared.linkedProfileIds ?? [];
     const startDay = sharedDoc.preferences.startDayOfMonth ?? 1;
-    const out: { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor }[] = [];
+    const out: { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor; carriedMinor?: Minor }[] = [];
     let cycle = firstCycle;
     for (let step = 0; step < count; step += 1) {
       const view = houseCycle(sharedDoc, cycle, members, today, currency);
       const mine = view.members.find((member) => member.profileId === active.id);
       out.push({ cycle, shareMinor: mine?.shareMinor ?? 0, cuotasMinor: memberCuotasMinor(view, active.id, members),
-        ...(mine ? { expectedMinor: Math.max(0, mine.advancedMinor - mine.returnedMinor + mine.depositedMinor + mine.pendingMinor) } : {}) });
+        ...(mine ? { expectedMinor: Math.max(0, mine.advancedMinor - mine.returnedMinor + mine.depositedMinor + mine.pendingMinor), carriedMinor: Math.min(mine.carriedMinor, mine.shareMinor) } : {}) });
       cycle = financialMonthKeyOf(addDays(view.range.endDate, 1), startDay);
     }
     return out;

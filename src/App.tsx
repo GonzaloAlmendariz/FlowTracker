@@ -1488,7 +1488,7 @@ export default function App() {
                   onIr: () => { if (store.switchProfile(perfilPersonalId)) navigate("movimientos", "por-anotar"); else setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo abrir tu perfil personal.", tone: "error" }); }
                 } : undefined} />}
               transactions={queryState === "empty" ? [] : transactions} onEdit={editMovement} onDelete={deleteMovement}
-              renderTask={(scopeKey, parte) => <Home parte={parte} lens="gasto" shared={isSharedProfile} scopeKey={scopeKey} hideRecent={scopeKey === "all"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onSeeMovements={seeMovements} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
+              renderTask={(scopeKey, parte) => <Home parte={parte} houseEvents={isSharedProfile ? undefined : householdCashEvents} lens="gasto" shared={isSharedProfile} scopeKey={scopeKey} hideRecent={scopeKey === "all"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onSeeMovements={seeMovements} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
             {/* La casa no tiene buzón: con ella abierta, ese hash muestra todos. */}
             {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} casa={casaPorAnotar} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
               onNotify={(message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })} />}

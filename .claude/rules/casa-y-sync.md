@@ -27,6 +27,9 @@ paths:
   registra desde Transferencia, Cuentas o Aportes, y las tres escriben lo mismo.
 - «Pagado con» en la casa ofrece la cuenta común y los medios de quien registra, leídos de su
   libro en ese aparato (`src/state/mediosPropios.ts`). El gasto se guarda como adelanto.
+- Lo que alguien paga en compras de la casa por encima de su parte pasa al depósito siguiente
+  hasta terminarse (`carryOutMinor`, desde el ciclo que abre el 25-dic-2026). Un depósito mayor
+  al previsto no: se queda en la cuenta común.
 - «Depósito previsto» sale siempre de `nextDeposits`, y lo de ciclos anteriores, de `houseFund`.
 - El tope de una persona es un techo, no una cuota.
 - Lo que a alguien le toca depositar se llama «Depósito previsto» y lleva su fecha. Nunca «Falta».

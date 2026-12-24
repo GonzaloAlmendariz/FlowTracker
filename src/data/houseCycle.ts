@@ -11,7 +11,8 @@
  * Así que el abono de cada persona es su parte del plan menos lo que ya puso de
  * su bolsillo DESDE EL ABONO ANTERIOR. Lo que adelanta después del día del
  * abono no se pierde ni tiene que cuadrar dentro del mes: queda a su favor para
- * el siguiente. El presupuesto, en cambio, va por la fecha del gasto: la comida
+ * el siguiente. Tampoco se pierde lo que pagó por encima de su parte: pasa de un
+ * ciclo al otro hasta terminarse. El presupuesto, en cambio, va por la fecha del gasto: la comida
  * del 5 cuenta en la bolsa del ciclo del 5, la haya pagado quien sea.
  *
  * Una cuota (la lavadora en tres) pesa lo de SU ciclo en las dos cuentas: en la
@@ -121,9 +122,13 @@ export interface AbonoMember {
    *  está por llegar; con el ciclo cerrado, o pasado su día y ya depositado algo,
    *  es 0: aportar menos de lo previsto no es deberle a la casa (Gonzalo, 2026-12-22). */
   pendingMinor: Minor;
-  /** Lo que puso por encima de su parte en este ciclo. Se dice, y no se
-   *  descuenta solo de ningún otro: qué hacer con eso lo deciden ellos. */
+  /** Lo que puso por encima de su parte en este ciclo, en compras y en depósitos. */
   overMinor: Minor;
+  /** El excedente en compras del ciclo anterior: baja el depósito de éste. */
+  carriedMinor: Minor;
+  /** El excedente en compras de este ciclo: baja el depósito del siguiente. Un
+   *  depósito mayor al previsto no entra: se queda en la cuenta común. */
+  carryOutMinor: Minor;
   /** Lo adelantado DESPUÉS del día del abono: va al abono siguiente. */
   nextCreditMinor: Minor;
   /** Cuotas con reparto propio que pagó con su tarjeta: la parte de los demás,
@@ -175,6 +180,10 @@ const signed = (m: ExpenseMovement) => (m.refundOf ? -m.amountMinor : m.amountMi
 /** Un gasto que alguien pagó de su bolsillo de una vez, sin cuotas repartidas por ciclo. */
 const isLoosePurchase = (m: Movement, cashBoxId?: string): m is ExpenseMovement =>
   m.kind === "expense" && m.linkId != null && m.accountId === cashBoxId && !m.refundOf && (m.householdSpread?.count ?? 0) < 2;
+
+/** Desde qué ciclo se descuenta el excedente en compras. Los anteriores tienen
+ *  registros incompletos (Gonzalo, 2026-12-23) y bajarían un depósito sin motivo. */
+const EXCEDENTE_DESDE = "2026-12-25";
 
 const readHouseCycle = (
   doc: ProfileDocument,
@@ -269,13 +278,26 @@ const readHouseCycle = (
   /* Los gastos sueltos que alguien adelantó, por su enlace entre los dos libros. */
   const purchases = new Set(doc.movements.filter((m) => isLive(m) && isLoosePurchase(m, cashBoxId)).map((m) => m.linkId));
 
+  /* Lo pagado de más en compras pasa al ciclo siguiente hasta terminarse. Un
+     corte que no cuenta las compras anteriores tampoco trae su excedente. */
+  const previousStart = financialMonthRange(previousCycle, startDay).startDate;
+  const carries = compareISO(previousStart, EXCEDENTE_DESDE) >= 0 && !(forgivenBefore && compareISO(range.startDate, forgivenBefore) <= 0);
+  const previousRows = carries ? houseCycle(doc, previousCycle, members, asOf, currency).members : [];
+
   const memberRows: AbonoMember[] = members.map((profileId) => {
+    const carriedMinor = previousRows.find((row) => row.profileId === profileId)?.carryOutMinor ?? 0;
     const agreed = agreements.find((entry) => entry.profileId === profileId)?.contributionDay;
     const dueOn = agreed ? householdDueInCycle(cycle, agreed, startDay) : undefined;
     const windowStart = agreed ? addDays(householdDueInCycle(previousCycle, agreed, startDay), 1) : range.startDate;
     const windowEnd = dueOn ?? range.endDate;
     const inWindow = (date: string) => compareISO(date, windowStart) >= 0 && compareISO(date, windowEnd) <= 0;
 
+    const lastDeposit = contributions.filter((c) => c.profileId === profileId)
+      .map((c) => ({ date: c.date, at: movements.get(c.movementId)?.createdAt ?? 0 }))
+      .sort((a, b) => compareISO(a.date, b.date) || a.at - b.at).at(-1);
+    const afterDeposit = (m: { date: string; createdAt: number }) => lastDeposit != null
+      && (compareISO(m.date, lastDeposit.date) > 0 || (m.date === lastDeposit.date && m.createdAt > lastDeposit.at));
+    let afterDepositMinor = 0;
     let advancedMinor = 0;
     let nextCreditMinor = 0;
     let returnedMinor = 0;
@@ -305,8 +327,10 @@ const readHouseCycle = (
           }
           if (index >= 0 && index < spread.count) {
             const own = ownSplitPart(m, cuotas[index], profileId, cycle);
-            if (!own) advancedMinor += cuotas[index];
-            else {
+            if (!own) {
+              advancedMinor += cuotas[index];
+              if (afterDeposit(m)) afterDepositMinor += cuotas[index];
+            } else {
               advancedMinor += own.mine;
               owedBackMinor += own.others;
               if (own.others > 0) owedBackItems.push({ label: m.note?.trim() || "Cuota", amountMinor: own.others });
@@ -315,8 +339,10 @@ const readHouseCycle = (
           continue;
         }
         if (compareISO(m.date, asOf) > 0 || (forgivenBefore && compareISO(m.date, forgivenBefore) < 0)) continue;
-        if (inWindow(m.date)) advancedMinor += signed(m);
-        else if (dueOn && compareISO(m.date, dueOn) > 0) nextCreditMinor += signed(m);
+        if (inWindow(m.date)) {
+          advancedMinor += signed(m);
+          if (afterDeposit(m)) afterDepositMinor += signed(m);
+        } else if (dueOn && compareISO(m.date, dueOn) > 0) nextCreditMinor += signed(m);
       } else if (m.kind === "transfer") {
         // La casa devolviéndole: sale de una cuenta de la casa hacia su perfil.
         if (m.to.profileId !== profileId || m.from.profileId != null || compareISO(m.date, asOf) > 0) continue;
@@ -337,11 +363,21 @@ const readHouseCycle = (
       const paysCuota = ret.ofPurchase ? 0 : Math.min(owedBackPendingMinor, ret.amountMinor);
       owedBackPendingMinor -= paysCuota;
       if (!ret.ofPurchase && ret.amountMinor > paysCuota) unlinkedReturns.push({ date: ret.date, amountMinor: ret.amountMinor - paysCuota });
-      if (inWindow(ret.date)) returnedMinor += ret.amountMinor - paysCuota;
-      else if (ret.ofPurchase && dueOn && compareISO(ret.date, dueOn) > 0) nextCreditMinor -= ret.amountMinor;
+      if (inWindow(ret.date)) {
+        returnedMinor += ret.amountMinor - paysCuota;
+        if (afterDeposit({ date: ret.date, createdAt: ret.at })) afterDepositMinor -= ret.amountMinor - paysCuota;
+      } else if (ret.ofPurchase && dueOn && compareISO(ret.date, dueOn) > 0) nextCreditMinor -= ret.amountMinor;
     }
     const extraReturnedMinor = returnedMinor;
-    const toDepositMinor = Math.max(0, shareMinor - advancedMinor + extraReturnedMinor - depositedMinor);
+    const purchasesMinor = carriedMinor + advancedMinor - extraReturnedMinor;
+    const toDepositMinor = Math.max(0, shareMinor - purchasesMinor - depositedMinor);
+    /* Pasa lo que sus compras superan su parte y lo que compró después de
+       depositar, sin contar lo que depositó por encima de lo previsto. */
+    const carryOutMinor = Math.max(0, Math.min(
+      purchasesMinor,
+      purchasesMinor + depositedMinor - shareMinor,
+      Math.max(0, purchasesMinor - shareMinor) + Math.max(0, afterDepositMinor)
+    ));
     /* Una cuota con reparto propio tiene la parte de cada quien; sin él la adelanta
        entera quien la pagó, y los demás la cubren con su aporte. Si va en los
        depósitos, cada quien pone la suya según el acuerdo general. */
@@ -371,7 +407,9 @@ const readHouseCycle = (
       depositedMinor,
       toDepositMinor,
       pendingMinor: settled ? 0 : toDepositMinor,
-      overMinor: shareMinor > 0 ? Math.max(0, advancedMinor - extraReturnedMinor + depositedMinor - shareMinor) : 0,
+      overMinor: shareMinor > 0 ? Math.max(0, purchasesMinor + depositedMinor - shareMinor) : 0,
+      carriedMinor,
+      carryOutMinor,
       nextCreditMinor,
       owedBackMinor,
       owedBackPendingMinor,
@@ -470,8 +508,8 @@ export const houseFund = (doc: ProfileDocument, members: string[], asOf = todayI
   // Un aporte adelantado para el ciclo que viene ya está en la cuenta, y es de ese ciclo.
   const earlyMinor = householdContributions(doc, nextCycle, members, currency).reduce((total, entry) => compareISO(entry.date, asOf) <= 0 ? total + entry.amountMinor : total, 0);
   const owedMinor = view.members.reduce((total, row) => total + Math.max(0, row.nextCreditMinor) + Math.max(0, row.owedBackPendingMinor)
-    // Lo pagado por encima de su parte tampoco es de la casa todavía.
-    + Math.min(row.overMinor, Math.max(0, row.advancedMinor - row.returnedMinor)), 0);
+    // El excedente en compras tampoco es de la casa todavía.
+    + row.carryOutMinor, 0);
   const incomingMinor = view.members.reduce((total, row) => total + row.pendingMinor, 0);
   return Math.max(0, view.commonBalanceMinor + incomingMinor - Math.max(0, view.plannedMinor - view.spentMinor) - earlyMinor - owedMinor);
 };
@@ -513,9 +551,11 @@ export const depositAfterExpense = (
     ]
   };
   const pendingIn = (book: ProfileDocument, cycle: string) => houseCycle(book, cycle, members, asOf, currency).members.find((row) => row.profileId === payerProfileId);
-  // Pagado después del día acordado, el que baja es el depósito siguiente.
+  /* Pagado después del día acordado, el que baja es el depósito siguiente. Con
+     excedente de otra compra pueden estar cubiertos varios: baja el primero que no. */
   const startDay = doc.preferences.startDayOfMonth ?? 1;
-  for (const cycle of [next.cycle, financialMonthKeyOf(addDays(financialMonthRange(next.cycle, startDay).endDate, 1), startDay)]) {
+  let cycle = next.cycle;
+  for (let step = 0; step < 6; step += 1, cycle = financialMonthKeyOf(addDays(financialMonthRange(cycle, startDay).endDate, 1), startDay)) {
     const before = pendingIn(doc, cycle);
     const after = pendingIn(then, cycle);
     if (before && after && before.pendingMinor !== after.pendingMinor) return { dueOn: before.dueOn, beforeMinor: before.pendingMinor, afterMinor: after.pendingMinor };
@@ -630,13 +670,25 @@ export const houseReturnables = (doc: ProfileDocument, profileId: string, member
     if (isLive(m) && m.kind === "transfer" && m.returnOf && m.to.profileId === profileId) returned.set(m.returnOf, (returned.get(m.returnOf) ?? 0) + m.amountMinor);
   }
   const categories = new Map(doc.categories.map((category) => [category.id, category.name]));
+  const dateOf = new Map(doc.movements.filter((m) => isLive(m) && isLoosePurchase(m, cashBoxId)).map((m) => [m.linkId!, m.date]));
+  /* De las compras ya cerradas sólo sigue pendiente su excedente, menos lo que la
+     casa ya devolvió de ellas. Se atribuye a las más nuevas. */
+  let carried = (closed ? mine.carryOutMinor : mine.carriedMinor) - doc.movements.reduce((sum, m) => {
+    const bought = isLive(m) && m.kind === "transfer" && m.returnOf && m.to.profileId === profileId ? dateOf.get(m.returnOf) : undefined;
+    return bought && compareISO(bought, from) < 0 && compareISO(m.date, from) >= 0 && compareISO(m.date, asOf) <= 0 ? sum + m.amountMinor : sum;
+  }, 0);
   const loose = doc.movements.flatMap((m): HouseReturnable[] => {
     if (!isLive(m) || !isLoosePurchase(m, cashBoxId) || m.paidBy !== profileId || movementCurrency(doc, m) !== currency) return [];
-    if (compareISO(m.date, from) < 0 || compareISO(m.date, asOf) > 0 || (cut && compareISO(m.date, cut) < 0)) return [];
+    if (compareISO(m.date, asOf) > 0 || (cut && compareISO(m.date, cut) < 0)) return [];
     const refunds = doc.movements.reduce((sum, other) => isLive(other) && other.kind === "expense" && other.refundOf === m.id ? sum + other.amountMinor : sum, 0);
     const amountMinor = m.amountMinor - refunds - (returned.get(m.linkId!) ?? 0);
     return amountMinor > 0 ? [{ kind: "compra", linkId: m.linkId!, label: m.note?.trim() || categories.get(m.categoryId) || "Gasto", date: m.date, amountMinor }] : [];
-  }).sort((a, b) => compareISO(b.date, a.date));
+  }).sort((a, b) => compareISO(b.date, a.date)).map((item) => {
+    if (compareISO(item.date, from) >= 0) return item;
+    const amountMinor = Math.max(0, Math.min(carried, item.amountMinor));
+    carried -= amountMinor;
+    return { ...item, amountMinor };
+  }).filter((item) => item.amountMinor > 0);
   /* Una devolución que no dice qué gasto era ya se descuenta del depósito: si
      la compra se siguiera ofreciendo, la casa la devolvería dos veces. */
   for (const ret of mine.unlinkedReturns) {

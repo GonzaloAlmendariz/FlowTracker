@@ -126,3 +126,8 @@
 /* La opción elegida al simular conserva su fondo con el puntero encima: el gris
  * del paso del ratón dejaba el nombre en blanco sobre gris claro. */
 :root:root:root[data-material] .personal-simulate button.house-chip.is-pick:is(.is-on, [aria-checked="true"]):hover:hover { background: color-mix(in srgb, var(--color-ink-primary) 88%, var(--color-surface-paper)); color: var(--color-surface-paper); }
+
+/* Próximos pagos: lo que se paga antes del sueldo y lo que se paga después. */
+.payment-group + .payment-group { margin-top: var(--space-5); }
+.payment-group > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding-block-end: var(--space-1); }
+.payment-group > header :is(h3, b) { margin: 0; color: var(--color-ink-muted); font: var(--weight-medium, 500) var(--text-note)/1.35 var(--font-body); font-variant-numeric: tabular-nums; }
