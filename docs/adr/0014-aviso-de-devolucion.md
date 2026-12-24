@@ -1,6 +1,6 @@
 # ADR-0014 — Aviso de devolución entre contactos
 
-- Estado: propuesto (2026-12-24)
+- Estado: aceptado (2026-12-24)
 - Extiende: ADR-0005 y ADR-0009 (la casa)
 
 ## Contexto
