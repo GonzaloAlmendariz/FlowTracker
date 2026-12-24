@@ -968,7 +968,9 @@ export const previewPrepaidPlans = (doc: ProfileDocument, cardId: string, lane: 
     if (extra <= 0) continue;
     const at = key.lastIndexOf(":");
     const movementId = key.slice(0, at);
-    const row = out.get(movementId) ?? { movementId, label: billableCharges(doc, cardId, lane).find((charge) => charge.movementId === movementId)!.label, cutMinor: 0, removedCount: 0 };
+    // La cuota que ya resume un ajuste de deuda no es una que este pago quite.
+    if (!base.charges.some((charge) => charge.movementId === movementId && String(charge.installment?.index) === key.slice(at + 1))) continue;
+    const row = out.get(movementId) ?? { movementId, label: base.charges.find((charge) => charge.movementId === movementId)!.label, cutMinor: 0, removedCount: 0 };
     row.cutMinor += extra;
     if (!after.charges.some((charge) => charge.movementId === movementId && String(charge.installment?.index) === key.slice(at + 1))) row.removedCount += 1;
     out.set(movementId, row);
@@ -5906,22 +5908,59 @@ const withoutScheduledPayments = (doc: ProfileDocument, cardId: string, today: s
   return doc.movements.some(scheduled) ? { ...doc, movements: doc.movements.filter((m) => !scheduled(m)) } : doc;
 };
 
+interface ScheduledPayment extends Pick<TransferMovement, "date"> {
+  amountMinor: Minor;
+  createdAt?: number;
+  excessTo?: TransferMovement["excessTo"];
+  /** Las cuotas de tarjeta que quita, por fecha de pago. */
+  prepaid?: ReadonlyMap<string, Minor>;
+}
 /** Los pagos de una deuda anotados para después, desde una cuenta de `currency`. */
-const scheduledPayments = (doc: ProfileDocument, kind: "card" | "loan", id: string, today: string, currency: string): { date: string; amountMinor: Minor }[] =>
+const scheduledPayments = (doc: ProfileDocument, kind: "card" | "loan", id: string, today: string, currency: string): (ScheduledPayment & { createdAt: number })[] =>
   liveMovements(doc).filter((m): m is TransferMovement => m.kind === "transfer" && compareISO(m.date, today) > 0 && legIs(m.to, kind, id, doc) && ledgerCurrency(doc, m.to) === currency
     && m.from.kind === "account" && ledgerCurrency(doc, m.from) === currency)
-    .map(({ date, amountMinor }) => ({ date, amountMinor })).sort((a, b) => compareISO(a.date, b.date));
+    .map(({ date, amountMinor, createdAt, excessTo }) => ({ date, amountMinor, createdAt, excessTo })).sort((a, b) => compareISO(a.date, b.date) || a.createdAt - b.createdAt);
+
+/** Los pagos anotados para después, cada uno con las cuotas que quitará ese día:
+ *  las mismas que quita al registrarse (`allocatePayments`). */
+const quotasPrepaidBy = (doc: ProfileDocument, card: CreditCard, lane: string, today: string, scheduled: readonly (ScheduledPayment & { createdAt: number })[]): ScheduledPayment[] => {
+  const dueOf = new Map<string, string>(cardCharges(doc, card.id, lane).flatMap((charge) => charge.installment && (!charge.absorbed || charge.carried) ? [[`${charge.movementId}:${charge.installment.index}`, cardDueForClose(card, charge.billedOn)] as const] : []));
+  let made = paymentsToCard(doc, card, lane, today);
+  let before = allocatePayments(doc, card, lane, made, today).cuts;
+  return scheduled.map((payment) => {
+    made = [...made, { date: payment.date, createdAt: payment.createdAt, excessTo: payment.excessTo, minor: payment.amountMinor }];
+    const after = allocatePayments(doc, card, lane, made, today).cuts;
+    const prepaid = new Map<string, Minor>();
+    for (const [key, minor] of after) {
+      const due = dueOf.get(key);
+      const extra = minor - (before.get(key) ?? 0);
+      if (due && extra > 0) prepaid.set(due, (prepaid.get(due) ?? 0) + extra);
+    }
+    before = after;
+    return { ...payment, prepaid };
+  });
+};
 
 /** Lo que un pago anotado para después pasa de lo que ya se debe ese día. También
  *  sale de la cuenta, y baja lo que se debía después: sin esto, el saldo previsto
  *  caía recién el día del pago. */
-const paymentsBeyondDues = <T extends { date: string; amountMinor: Minor }>(dues: readonly T[], payments: readonly { date: string; amountMinor: Minor }[]): { dues: T[]; beyond: { date: string; amountMinor: Minor }[] } => {
+const paymentsBeyondDues = <T extends { date: string; amountMinor: Minor }>(dues: readonly T[], payments: readonly ScheduledPayment[]): { dues: T[]; beyond: { date: string; amountMinor: Minor }[] } => {
   const left = dues.map((due) => due.amountMinor);
   const order = dues.map((_, index) => index).sort((a, b) => compareISO(dues[a]!.date, dues[b]!.date));
   const cut = dues.map(() => 0);
-  const beyond = payments.flatMap(({ date, amountMinor }) => {
+  const beyond = payments.flatMap(({ date, amountMinor, prepaid }) => {
     let rest = amountMinor;
     let extra = 0;
+    // Las cuotas que el pago quita son las suyas, casi siempre las últimas; el resto va a lo más próximo.
+    for (const [dueDate, minor] of prepaid ?? []) {
+      const index = dues.findIndex((due) => due.date === dueDate);
+      const used = index < 0 ? 0 : Math.min(rest, minor, left[index]!);
+      if (used <= 0) continue;
+      left[index]! -= used;
+      cut[index]! += used;
+      rest -= used;
+      extra += used;
+    }
     for (const index of order) {
       const used = Math.min(rest, left[index]!);
       left[index]! -= used;
@@ -5962,10 +6001,13 @@ export const cardPaymentsAhead = (book: ProfileDocument, card: CreditCard, fromD
     const due = cardDueForClose(card, line.billedOn);
     future.set(due, (future.get(due) ?? 0) + line.amountMinor);
   }
-  let left = futureInstallmentBalance(doc, card.id, fromDate, currency);
+  /* Lo que quedó a favor y pasa del estado abierto cubre primero lo más próximo:
+     quitarlo del final dejaba el mes siguiente por pagar y saltaba un mes al cerrar. */
+  let covered = [...future.values()].reduce((sum, minor) => sum + Math.max(0, minor), 0) - futureInstallmentBalance(doc, card.id, fromDate, currency);
   for (const [date, minor] of [...future].sort(([a], [b]) => compareISO(a, b))) {
-    const amountMinor = Math.min(left, Math.max(0, minor));
-    left -= amountMinor;
+    const used = Math.min(covered, Math.max(0, minor));
+    covered -= used;
+    const amountMinor = Math.max(0, minor) - used;
     const same = payments.find((payment) => payment.date === date);
     if (same) same.amountMinor += amountMinor;
     else payments.push({ date, amountMinor, open: false });
@@ -5973,7 +6015,7 @@ export const cardPaymentsAhead = (book: ProfileDocument, card: CreditCard, fromD
   const scheduled = scheduledPayments(book, "card", card.id, fromDate, currency);
   if (scheduled.length === 0) return payments.filter((payment) => payment.amountMinor > 0);
   const late = { date: fromDate, amountMinor: overdueStatement(doc, card.id, fromDate, currency)?.amountMinor ?? 0, open: false };
-  const { dues, beyond } = paymentsBeyondDues([late, ...payments], scheduled);
+  const { dues, beyond } = paymentsBeyondDues([late, ...payments], quotasPrepaidBy(book, card, currency, fromDate, scheduled));
   const ahead = dues.filter((due) => due !== late);
   for (const { date, amountMinor } of beyond) {
     const same = ahead.findIndex((payment) => payment.date === date);
