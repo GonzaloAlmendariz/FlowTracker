@@ -3,7 +3,7 @@
 import { useId, useState, type FormEvent } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { addMonths, compareISO, todayISO } from "../data/dates";
+import { compareISO, todayISO } from "../data/dates";
 import { cardDebt, cardOpeningDebtForCurrency } from "../data/selectors";
 import { store } from "../state/useStore";
 import type { CardView } from "../state/views";
@@ -14,14 +14,15 @@ import { SwitchRow } from "./ProductPrimitives";
 export interface OverdueDraft { on: boolean; since: string; amounts: Record<string, string> }
 export const overdueDraft = (saved?: { dueOn: string; minorByCurrency: Record<string, number> }): OverdueDraft => ({
   on: saved != null,
-  since: saved?.dueOn ?? addMonths(todayISO(), -1),
+  since: saved?.dueOn ?? "",
   amounts: Object.fromEntries(Object.entries(saved?.minorByCurrency ?? {}).map(([currency, minor]) => [currency, (minor / 100).toFixed(2)]))
 });
 
 /** Lo escrito, ya leído. Un monto vacío es toda la deuda de esa moneda. */
 export const readOverdue = (draft: OverdueDraft, debts: Record<string, number>): { value?: { dueOn: string; minorByCurrency: Record<string, number> }; error?: string } => {
   if (!draft.on) return {};
-  if (!draft.since || compareISO(draft.since, todayISO()) >= 0) return { error: "La fecha de vencimiento debe ser anterior a hoy." };
+  if (!draft.since) return { error: "Elige la fecha de vencimiento." };
+  if (compareISO(draft.since, todayISO()) >= 0) return { error: "La fecha de vencimiento debe ser anterior a hoy." };
   const minorByCurrency: Record<string, number> = {};
   for (const [currency, debt] of Object.entries(debts)) {
     if (debt <= 0) continue;
@@ -66,7 +67,7 @@ export function CardOverdueForm({ doc, card, onDone }: { doc: ProfileDocument; c
   const formId = useId();
   const source = doc.creditCards.find((item) => item.id === card.id)!;
   const saved = source.checkpoints?.length ? [...source.checkpoints].sort((a, b) => compareISO(a.date, b.date) || a.at - b.at).at(-1)!.overdue : source.openingOverdue;
-  const [since, setSince] = useState(saved?.dueOn ?? addMonths(todayISO(), -1));
+  const [since, setSince] = useState(saved?.dueOn ?? "");
   const [amounts, setAmounts] = useState<Record<string, string>>(() => Object.fromEntries(card.currencyLanes.map((lane) => {
     const minor = saved?.minorByCurrency[lane.currency] ?? 0;
     return [lane.currency, minor > 0 ? (minor / 100).toFixed(2) : ""];
@@ -85,6 +86,7 @@ export function CardOverdueForm({ doc, card, onDone }: { doc: ProfileDocument; c
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!since) { setError("Elige la fecha de vencimiento."); return; }
     const minorByCurrency: Record<string, number> = {};
     for (const lane of card.currencyLanes) {
       const minor = parseMoneyToMinor(amounts[lane.currency] || "0", lane.currency);

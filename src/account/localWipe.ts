@@ -25,6 +25,7 @@ const BASE_FOTOS = "flowtracker-attachments";
 export const BASES_LOCALES = [
   "flowtracker",
   BASE_FOTOS,
+  "flowtracker-previous-state",
   "flowtracker-reminders",
   "flowtracker-identity",
   "flowtracker-household-sync",

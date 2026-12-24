@@ -14,7 +14,7 @@
 import { useId, useMemo, useState, type FormEvent } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { accountBalance, cardCheckpointViews, cardCurrencies, cardDebt, currentStatementBalance, missedDuesBefore } from "../data/selectors";
+import { accountBalance, cardCheckpointViews, cardCurrencies, cardDebt, cardDueForClose, cardLastClose, currentStatementBalance, missedDuesBefore, overdueStatement } from "../data/selectors";
 import { todayISO } from "../data/dates";
 import { dateLong, dayMonthLabel } from "../data/format";
 import { store } from "../state/useStore";
@@ -26,7 +26,7 @@ import { Glifo } from "./Glifo";
 export type RetakeTarget = { kind: "account" | "card"; id: string } | null;
 
 interface AccountRow { key: string; id: string; name: string; emoji?: string; currency: string; appMinor: number }
-interface CardRow { key: string; id: string; name: string; emoji?: string; currency: string; appMinor: number; appStatementMinor: number }
+interface CardRow { key: string; id: string; name: string; emoji?: string; currency: string; appMinor: number; appStatementMinor: number; lateMinor: number; lateSince?: string; dueOn?: string }
 
 const signed = (minor: number, currency: string) => `${minor > 0 ? "+" : minor < 0 ? "−" : ""}${formatMoney(Math.abs(minor), currency)}`;
 
@@ -50,6 +50,31 @@ function SaldoFila({ id, name, emoji, currency, value, onChange, note, tone }: {
   );
 }
 
+/** Lo vencido de la tarjeta: pendiente o ya pagado, y cómo queda el ajuste. */
+function DeudaVencida({ row, paid, change, onChange }: { row: CardRow; paid: boolean; change?: { closed: number }; onChange: (paid: boolean) => void }) {
+  const id = useId();
+  const keptMinor = change && !paid ? Math.min(row.lateMinor, change.closed) : 0;
+  return (
+    <>
+      <div className="saldos-vencida">
+        <span id={id}>Deuda vencida</span><strong>{formatMoney(row.lateMinor, row.currency)}</strong>
+        <small>Desde el {dayMonthLabel(row.lateSince!)}</small>
+        <div className="scope-chips selector-moneda" role="radiogroup" aria-labelledby={id}>
+          {([[false, "Pendiente"], [true, "Pagado"]] as const).map(([value, label]) => (
+            <button key={label} type="button" role="radio" aria-checked={paid === value} className={`scope-chip ${paid === value ? "is-on" : ""}`.trim()} onClick={() => onChange(value)}>{label}</button>
+          ))}
+        </div>
+      </div>
+      {change && (
+        <dl className="cost-figures saldos-despues" aria-label="Después del ajuste" aria-live="polite">
+          <div><dt>Vencido después del ajuste</dt><dd>{formatMoney(keptMinor, row.currency)}</dd></div>
+          <div><dt>Pago de este mes{row.dueOn && row.dueOn >= todayISO() && <small>Vence el {dayMonthLabel(row.dueOn)}</small>}</dt><dd>{formatMoney(Math.max(0, change.closed - keptMinor), row.currency)}</dd></div>
+        </dl>
+      )}
+    </>
+  );
+}
+
 export function RetakeSheet({ doc, open, only, onClose, onDone }: {
   doc: ProfileDocument;
   open: boolean;
@@ -61,6 +86,9 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
   const formId = useId();
   const today = todayISO();
   const [values, setValues] = useState<Record<string, string>>({});
+  /* Lo vencido sigue pendiente mientras no se diga que ya se pagó: ajustar la
+     deuda no la paga (DEU-54). */
+  const [latePaid, setLatePaid] = useState<Record<string, boolean>>({});
   const [skipMissed, setSkipMissed] = useState(true);
   const [error, setError] = useState<string>();
 
@@ -71,11 +99,12 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
   const cards = useMemo<CardRow[]>(() => doc.creditCards
     .filter((c) => c.deletedAt == null && !c.archived)
     .filter((c) => !only || (only.kind === "card" && only.id === c.id))
-    .flatMap((c) => cardCurrencies(c).map((currency) => ({
+    .flatMap((c) => cardCurrencies(c).map((currency) => { const late = overdueStatement(doc, c.id, today, currency); return ({
       key: `c:${c.id}:${currency}`, id: c.id, name: c.name, emoji: c.emoji, currency,
       appMinor: cardDebt(doc, c.id, undefined, currency),
-      appStatementMinor: currentStatementBalance(doc, c.id, today, currency)
-    }))), [doc, only, today]);
+      appStatementMinor: currentStatementBalance(doc, c.id, today, currency),
+      lateMinor: late?.amountMinor ?? 0, lateSince: late?.dueOn, dueOn: cardDueForClose(c, cardLastClose(c, today))
+    }); })), [doc, only, today]);
   /* Los puntos de partida ya guardados de ESA tarjeta, para quitarlos. Los de
      una cuenta viven en su detalle, junto a sus movimientos. */
   const cardCheckpoints = useMemo(() => (only?.kind === "card" ? cardCheckpointViews(doc, only.id).slice().reverse() : []), [doc, only]);
@@ -96,29 +125,31 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
   const cardChanges = cards.flatMap((row) => {
     const total = parsed(row.key, row.currency);
     const statement = parsed(`${row.key}:mes`, row.currency);
-    if (total == null && statement == null) return [];
-    const debt = total ?? row.appMinor;
-    const closed = statement ?? Math.min(row.appStatementMinor, debt);
-    if (debt === row.appMinor && closed === row.appStatementMinor) return [];
-    return [{ row, debt, closed }];
+    const paidLate = row.lateMinor > 0 && latePaid[row.key] === true;
+    if (total == null && statement == null && !paidLate) return [];
+    const debt = total ?? row.appMinor - (paidLate ? row.lateMinor : 0);
+    const closed = statement ?? Math.min(row.appStatementMinor - (paidLate ? row.lateMinor : 0), debt);
+    if (debt === row.appMinor && closed === row.appStatementMinor && !paidLate) return [];
+    return [{ row, debt, closed, paidLate }];
   });
   const invalid = [...accounts.map((r) => [r.key, r.currency] as const), ...cards.flatMap((r) => [[r.key, r.currency] as const, [`${r.key}:mes`, r.currency] as const])]
     .some(([key, currency]) => parsed(key, currency) === null);
   const skipping = !only && skipMissed && missedCount > 0;
   const nothing = accountChanges.length === 0 && cardChanges.length === 0 && !skipping;
 
-  const reset = () => { setValues({}); setError(undefined); setSkipMissed(true); };
+  const reset = () => { setValues({}); setLatePaid({}); setError(undefined); setSkipMissed(true); };
   const close = () => { reset(); onClose(); };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (invalid) { setError("Hay un monto no válido"); return; }
     if (nothing) { setError("No hay cambios por guardar"); return; }
-    const byCard = new Map<string, { id: string; debtMinorByCurrency: Record<string, number>; statementMinorByCurrency: Record<string, number> }>();
+    const byCard = new Map<string, { id: string; debtMinorByCurrency: Record<string, number>; statementMinorByCurrency: Record<string, number>; paidOverdue: string[] }>();
     for (const change of cardChanges) {
-      const entry = byCard.get(change.row.id) ?? { id: change.row.id, debtMinorByCurrency: {}, statementMinorByCurrency: {} };
+      const entry = byCard.get(change.row.id) ?? { id: change.row.id, debtMinorByCurrency: {}, statementMinorByCurrency: {}, paidOverdue: [] };
       entry.debtMinorByCurrency[change.row.currency] = change.debt;
       entry.statementMinorByCurrency[change.row.currency] = change.closed;
+      if (change.paidLate) entry.paidOverdue.push(change.row.currency);
       byCard.set(change.row.id, entry);
     }
     /* Una tarjeta con dos monedas es UN punto de partida: la moneda que no se
@@ -176,6 +207,8 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
                     {...lectura(parsed(row.key, row.currency), row.appMinor, row.currency)} />
                   <SaldoFila id={`${formId}-${month}`} name="Pago de este mes" currency={row.currency} value={values[month] ?? ""} onChange={(value) => set(month, value)}
                     {...lectura(parsed(month, row.currency), row.appStatementMinor, row.currency)} />
+                  {row.lateMinor > 0 && <DeudaVencida row={row} paid={latePaid[row.key] === true} change={cardChanges.find((one) => one.row.key === row.key)}
+                    onChange={(paid) => { setLatePaid((prev) => ({ ...prev, [row.key]: paid })); setError(undefined); }} />}
                 </div>
               );
             })}

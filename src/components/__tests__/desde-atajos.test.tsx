@@ -138,7 +138,7 @@ describe("Por anotar", () => {
 
   it("avisa si el libro ya tiene un gasto igual, y entonces no ofrece anotar todos", () => {
     const conGasto = { ...doc, movements: [expense({ amountMinor: 1250, date: "2026-12-20", accountId: "bcp", note: "Tambo Larco", categoryId: "comida" })] };
-    const html = pintar([captura({ comercio: "Tambo Larco" }), captura({ id: "c2", monto: "7", comercio: "Tambo Larco" })], conGasto);
+    const html = pintar([captura({ comercio: "Tambo Larco", tarjeta: "BCP Visa" }), captura({ id: "c2", monto: "7", comercio: "Tambo Larco", tarjeta: "BCP Visa" })], conGasto);
     expect(html).toContain("Existe un gasto igual");
     // El aviso trae sus dos salidas; la fila repetida no lleva el «Anotar» de siempre.
     expect(html).toContain("Anotar como distinto</button>");
@@ -169,7 +169,7 @@ describe("Por anotar", () => {
   });
 
   it("con dos o más completos ofrece anotarlos de un toque", () => {
-    const html = pintar([captura({ comercio: "Tambo" }), captura({ id: "c2", monto: "8", categoria: "Taxi" })]);
+    const html = pintar([captura({ comercio: "Tambo", tarjeta: "BCP Visa" }), captura({ id: "c2", monto: "8", categoria: "Taxi", tarjeta: "BCP Visa" })]);
     expect(html).toContain("Anotar todos");
   });
 });
@@ -198,7 +198,7 @@ describe("Movimientos › Por anotar y su aviso en Inicio", () => {
 
   it("separa lo listo, lo que falta completar y lo que parece repetido", () => {
     const conGasto = { ...doc, movements: [expense({ amountMinor: 1250, date: "2026-12-20", accountId: "bcp", note: "Tambo Larco", categoryId: "comida" })] };
-    const html = vista([captura({ comercio: "Tambo Larco" }), captura({ id: "c2", monto: "7", comercio: "Tambo Larco" }), captura({ id: "c3", monto: "9", medio: "Yape" })], conGasto);
+    const html = vista([captura({ comercio: "Tambo Larco" }), captura({ id: "c2", monto: "7", comercio: "Tambo Larco", tarjeta: "BCP Visa" }), captura({ id: "c3", monto: "9", medio: "Yape" })], conGasto);
     const orden = ["Listos <", "Por completar <", "Posibles repetidos <"].map((t) => html.indexOf(t));
     expect(orden.every((i) => i >= 0)).toBe(true);
     expect([...orden].sort((a, b) => a - b)).toEqual(orden);

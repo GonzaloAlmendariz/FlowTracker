@@ -186,8 +186,17 @@
 :root:root:root .registro.registro button.registro-fila:focus-visible { outline-offset: -3px; }
 :root:root:root .registro.registro .registro-lista > * + * { box-shadow: 0 -1px 0 var(--color-line-subtle); }
 :root:root:root .registro.registro .registro-fila .toggle { flex: none; pointer-events: none; }
-:root:root:root .registro.registro .registro-fila.es-fecha { padding-right: 6px; }
-:root:root:root .registro.registro .registro-fila.es-fecha .registro-dias { width: min(300px, 78%); }
+:root:root:root .registro.registro .registro-fila:is(.es-fecha, .es-segmento) { padding-right: 6px; }
+:root:root:root .registro.registro .registro-fila:is(.es-fecha, .es-segmento) .registro-dias { width: min(300px, 78%); }
+:root:root:root .registro.registro .registro-fila.es-segmento > span { flex: none; }
+:root:root:root .registro.registro .registro-cifra { font: 600 var(--text-body)/1.3 var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:root:root:root .registro.registro .quick-categories { grid-template-columns: minmax(0, 1fr); }
+:root:root:root .registro.registro .field > span:first-child:has(.registro-porque) { display: flex; min-width: 0; justify-content: space-between; gap: var(--space-3); white-space: nowrap; }
+:root:root:root .registro.registro .registro-porque { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* La devolución aparece bajo la forma de pago: se abre en su sitio, sin saltar. */
+.registro .registro-abre { display: grid; animation: registro-abre var(--motion-base) var(--ease-out); }
+:root:root:root .registro.registro .registro-abre > .registro-lista { min-height: 0; }
+@keyframes registro-abre { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
 :root:root:root .registro.registro .registro-fila.es-mas > span { flex: none; }
 :root:root:root .registro.registro .registro-fila.es-mas small { min-width: 0; margin-left: auto; overflow: hidden; color: var(--color-ink-muted); font: 400 var(--text-note)/1.3 var(--font-body); text-overflow: ellipsis; white-space: nowrap; }
 :root:root:root .registro.registro .registro-fila.es-mas svg { flex: none; rotate: -90deg; color: var(--color-ink-muted); }
@@ -217,6 +226,30 @@
 .registro .registro-deposito-cambio { font-family: var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .registro .registro-deposito-cambio > b { color: var(--color-ink-primary); font-weight: 600; }
 
+/* ---- La franja: el efecto del gasto, sobre «Guardar gasto» --------------- */
+:root:root:root .registro.registro .franja { flex: none; margin: 0; padding: var(--space-2) var(--space-6) 0; border-top: 1px solid var(--color-line-subtle); background: transparent; animation: registro-franja var(--motion-base) var(--ease-out); }
+:root:root:root .registro.registro .franja + .dialog-actions { padding-top: var(--space-2); border-top: 0; }
+@keyframes registro-franja { from { opacity: 0; } }
+:root:root:root .registro.registro .franja-linea {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; height: 48px; margin: 0; padding: 0;
+  border: 0; background: transparent; box-shadow: none; color: var(--color-ink-primary); font: 500 var(--text-body)/1.3 var(--font-body); text-align: left;
+}
+:root:root:root .registro.registro button.franja-linea { cursor: pointer; }
+:root:root:root .registro.registro button.franja-linea:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; border-radius: var(--r-radio); }
+:root:root:root .registro.registro .franja-texto { display: grid; flex: 1; gap: 1px; min-width: 0; margin: 0; }
+:root:root:root .registro.registro .franja-texto > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root:root:root .registro.registro .franja b { font-weight: 600; font-variant-numeric: tabular-nums; }
+:root:root:root .registro.registro .franja :is(small, dt) { color: var(--color-ink-muted); font: 400 var(--text-note)/1.3 var(--font-body); font-variant-numeric: tabular-nums; }
+:root:root:root .registro.registro .franja .toggle { flex: none; pointer-events: none; }
+:root:root:root .registro.registro .franja .button-secondary { flex: none; min-height: var(--kit-touch-target); white-space: nowrap; }
+:root:root:root .registro.registro .franja-cifras > div { display: grid; flex: 1 1 0; gap: 1px; min-width: min-content; }
+:root:root:root .registro.registro .franja-cifras dt { width: 0; min-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root:root:root .registro.registro .franja-cifras dd { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; font: 600 var(--text-body)/1.3 var(--font-data); white-space: nowrap; }
+:root:root:root .registro.registro .franja-cifras .is-over b { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+:root:root:root .registro.registro .franja-detalle { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--color-line-subtle); }
+:root:root:root .registro.registro .franja-monto { font: 600 var(--text-body)/1.3 var(--font-data); }
+:root:root:root .registro.registro .franja-detalle > .button-secondary { grid-column: 1 / -1; }
+
 /* ---- Descartar: la pregunta en el sitio de los botones ------------------ */
 :root:root:root .registro.registro .registro-descartar { display: block; }
 :root:root:root .registro.registro .registro-descartar .inline-delete-confirm { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -236,8 +269,13 @@
   :root:root:root .registro.registro .dialog-actions { padding: var(--space-3) var(--space-4) max(var(--space-4), env(safe-area-inset-bottom)); }
   /* La nota de dónde se guarda no cabe sin robarle una fila al formulario. */
   :root:root:root .registro.registro .dialog-actions > span { display: none; }
+  :root:root:root .registro.registro .franja { padding-inline: var(--space-4); }
   :root:root:root .registro.registro .dialog-actions:not(.registro-descartar) { flex-direction: column; align-items: stretch; }
   :root:root:root .registro.registro .dialog-actions > .button-primary { width: 100%; min-height: 50px; font-size: var(--text-body); }
+  /* «No comprar» va al lado: dos filas de botones le quitaban sitio al formulario. */
+  :root:root:root .registro.registro .dialog-actions.con-no-comprar { flex-direction: row; }
+  :root:root:root .registro.registro .dialog-actions.con-no-comprar > button:is(.button-primary, .button-secondary) { flex: 2 1 0; width: auto; min-width: 0; min-height: 50px; margin: 0; padding-inline: var(--space-1); white-space: nowrap; }
+  :root:root:root .registro.registro .dialog-actions.con-no-comprar > .button-primary.button-primary { flex-grow: 3; }
   :root:root:root .registro.registro .category-grid { gap: 6px; }
   :root:root:root .registro.registro .category-grid button { min-height: 72px; padding: 6px 0 2px; font-size: var(--text-micro); }
   :root:root:root .registro.registro .category-grid .category-icon { width: 32px; height: 32px; }
@@ -249,6 +287,11 @@
   :root:root:root .registro.registro .quick-repeat-row .registro-opcion.registro-opcion { grid-template-columns: minmax(0, 1fr); padding-inline: var(--space-2); text-align: center; }
   :root:root:root .registro.registro .quick-repeat-row .registro-opcion > .registro-opcion-emoji { display: none; }
   :root:root:root .registro.registro .quick-repeat-row .registro-opcion > * { grid-column: 1; white-space: normal; }
+}
+@media (max-width: 360px) {
+  :root:root:root .registro.registro .dialog-actions.con-no-comprar > button:is(.button-primary, .button-secondary) { font-size: var(--text-note); }
+  :root:root:root .registro.registro .franja .button-secondary { padding-inline: var(--space-3); }
+  :root:root:root .registro.registro .franja-linea { gap: var(--space-2); }
 }
 /* Laptop baja (720 a 800 px de alto): más apretado, para que la fecha asome
    sobre el pie y se vea que hay más. */
@@ -263,4 +306,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   :root:root:root .registro.registro :is(button, .toggle, .toggle span) { transition: none; scale: none; }
+  :root:root:root .registro.registro :is(.registro-abre, .franja) { animation: none; }
 }

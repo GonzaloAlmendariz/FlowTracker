@@ -14,8 +14,10 @@ import { join } from "node:path";
  * necesario.
  */
 
-const RETIRADAS = [
-  { palabra: /adelant(ó|aste|aron|o\b)/i, enSuLugar: "puso / falta poner" },
+const RETIRADAS: { palabra: RegExp; enSuLugar: string; salvo?: string[] }[] = [
+  { palabra: /adelant(ó|aste|aron|o\b)/i, enSuLugar: "puso / falta poner",
+    // «Adelanto de cuotas» es el término del banco para un préstamo, no una deuda entre personas.
+    salvo: ["Loans.tsx"] },
   { palabra: /te deben|le deben/i, enSuLugar: "la casa tiene X pendiente en tu tarjeta" },
   { palabra: /por aportar/i, enSuLugar: "falta poner" },
   { palabra: /\bliquidar\b|liquidación/i, enSuLugar: "pagar la tarjeta desde la cuenta común" },
@@ -35,8 +37,9 @@ const archivos = (dir: string): string[] => readdirSync(dir, { withFileTypes: tr
     : entry.name.endsWith(".tsx") ? [join(dir, entry.name)] : []);
 
 describe("la casa dejó de hablar de deudas entre personas", () => {
-  it.each(RETIRADAS)("no dice $palabra en ninguna pantalla; se dice $enSuLugar", ({ palabra }) => {
+  it.each(RETIRADAS)("no dice $palabra en ninguna pantalla; se dice $enSuLugar", ({ palabra, salvo = [] }) => {
     const culpables = archivos("src")
+      .filter((file) => !salvo.some((nombre) => file.endsWith(nombre)))
       .map((file) => ({ file, lineas: sinComentarios(readFileSync(file, "utf8")).split("\n") }))
       .flatMap(({ file, lineas }) => lineas
         .map((linea, index) => ({ file, numero: index + 1, linea: linea.trim() }))

@@ -2,7 +2,7 @@
  * en la cuenta. Se ven en miniatura, se abren en grande, se bajan y se vuelven
  * a poner. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { allAttachments, countAttachments, onAttachmentsChange, type Attachment } from "../data/attachments";
+import { allAttachments, countAttachments, onAttachmentsChange, withoutCopies, type Attachment } from "../data/attachments";
 import { archivoDeFotos, restaurarFotos } from "../data/attachmentsArchive";
 import { mensajeParaLaPersona } from "../account/session";
 import { abiertaComoApp } from "../account/device";
@@ -12,7 +12,7 @@ import { store } from "../state/useStore";
 import { IconExport, IconRestore } from "../visual-kit/icons";
 import { MiniaturaVoucher, useUrlDe } from "./MiniaturaVoucher";
 import { VisorVouchers } from "./VisorVouchers";
-import { comoVoucher, porMes, type Voucher } from "./voucherDatos";
+import { comoVoucher, porMes, sigueEnElLibro, type Voucher } from "./voucherDatos";
 import { DetailSheet } from "./TaskPrimitives";
 
 export const cuantasFotos = (n: number) => (n === 1 ? "1 foto" : `${n} fotos`);
@@ -63,7 +63,7 @@ function useFotos(): Attachment[] {
   const [fotos, setFotos] = useState<Attachment[]>([]);
   useEffect(() => {
     let vivo = true;
-    const leer = () => { void allAttachments().then((filas) => { if (vivo) setFotos(filas.sort((a, b) => b.createdAt - a.createdAt)); }).catch(() => { /* sin IndexedDB no hay fotos */ }); };
+    const leer = () => { void allAttachments().then((filas) => { if (vivo) setFotos(withoutCopies(filas, sigueEnElLibro).sort((a, b) => b.createdAt - a.createdAt)); }).catch(() => { /* sin IndexedDB no hay fotos */ }); };
     leer();
     const soltar = onAttachmentsChange(leer);
     return () => { vivo = false; soltar(); };

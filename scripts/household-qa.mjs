@@ -360,7 +360,7 @@ await paginaPersonal.waitForTimeout(400);
 await paginaPersonal.getByRole("button", { name: "Añadir movimiento" }).click();
 await formularioEntero(paginaPersonal);
 await paginaPersonal.getByRole("dialog").waitFor();
-const interruptor = paginaPersonal.getByRole("switch", { name: /es de la casa/i });
+const interruptor = paginaPersonal.getByRole("radio", { name: "La casa", exact: true });
 const gruposOfrecidos = await (async () => {
   if (await interruptor.count() === 0) return { hayInterruptor: false, motivo: "el perfil personal no ve casa" };
   await interruptor.first().click();

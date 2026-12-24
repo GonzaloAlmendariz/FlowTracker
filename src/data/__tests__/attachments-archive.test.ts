@@ -36,7 +36,7 @@ vi.stubGlobal("indexedDB", { deleteDatabase: (nombre: string) => { bases.delete(
 vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => String(url).endsWith("/logout") ? new Response(null, { status: 204 })
   : new Response(JSON.stringify((init?.method ?? "GET") === "GET" ? { registry: null, documents: [], houses: [] } : { saved: [] }), { status: 200, headers: { "Content-Type": "application/json" } })));
 
-const { addAttachment, allAttachments, countAttachments } = await import("../attachments");
+const { addAttachment, allAttachments, putAttachments, countAttachments } = await import("../attachments");
 const { archivoDeFotos, restaurarFotos } = await import("../attachmentsArchive");
 const { textoRestauradas } = await import("../../components/VoucherPhotos");
 const { crearZip, crc32, leerZip } = await import("../../lib/zip");
@@ -87,14 +87,17 @@ describe("las fotos en archivo", () => {
   it("bajan todas y vuelven a su movimiento, sin repetirse", async () => {
     await addAttachment("p1", "mov-1", foto("uno"));
     await addAttachment("p2", "mov-2", foto("dos"));
+    /* Y cuál es copia de cuál: sin eso, la galería la repetía al restaurar. */
+    const primera = (await allAttachments()).find((f) => f.movementId === "mov-1")!;
+    await putAttachments([{ ...primera, id: "copia", movementId: "mov-3", copyOf: primera.id }]);
     const antes = await allAttachments();
     const { archivo, cuantas } = await archivoDeFotos((id) => id === "p1" ? { movements: [{ id: "mov-1", date: "2026-12-20", note: "Bodega: \"La/Esquina\"" }] } as never : null);
-    expect(cuantas).toBe(2);
+    expect(cuantas).toBe(3);
     expect((await leerZip(archivo)).some((e) => e.nombre === "Fotos/2026-12-20 Bodega La Esquina 1.pdf" || e.nombre === "Fotos/2026-12-20 Bodega La Esquina 2.pdf")).toBe(true);
 
     bases.delete(FOTOS);
-    expect(await restaurarFotos(archivo)).toEqual({ puestas: 2, omitidas: 0 });
-    expect(await restaurarFotos(archivo)).toEqual({ puestas: 2, omitidas: 0 });
+    expect(await restaurarFotos(archivo)).toEqual({ puestas: 3, omitidas: 0 });
+    expect(await restaurarFotos(archivo)).toEqual({ puestas: 3, omitidas: 0 });
     const despues = await allAttachments();
     const forma = async (fs: typeof antes) => Promise.all([...fs].sort((a, b) => a.id.localeCompare(b.id)).map(async ({ blob, ...f }) => ({ ...f, texto: await blob.text(), tipo: blob.type })));
     expect(await forma(despues)).toEqual(await forma(antes));

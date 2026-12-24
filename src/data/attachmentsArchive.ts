@@ -12,7 +12,7 @@ import type { ProfileDocument } from "./model";
 const LISTA = "flowtracker-fotos.json";
 const ESQUEMA = "flowtracker.voucher-photos";
 
-type Fila = Pick<Attachment, "id" | "profileId" | "movementId" | "name" | "type" | "createdAt"> & { archivo: string };
+type Fila = Pick<Attachment, "id" | "profileId" | "movementId" | "name" | "type" | "createdAt" | "copyOf"> & { archivo: string };
 
 const EXTENSION: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/gif": "gif" };
 /** Lo que se pudo adjuntar tiene que poder volver, también AVIF, BMP o TIFF. */
@@ -29,7 +29,7 @@ export async function archivoDeFotos(documentoDe: (profileId: string) => Profile
     const partes = [movimiento?.date ?? new Date(foto.createdAt).toISOString().slice(0, 10), limpio(movimiento?.note ?? "") || "Voucher", String(i + 1)];
     const archivo = `Fotos/${partes.join(" ")}.${extensionDe(foto.type)}`;
     entradas.push({ nombre: archivo, contenido: foto.blob });
-    filas.push({ archivo, id: foto.id, profileId: foto.profileId, movementId: foto.movementId, name: foto.name, type: foto.type, createdAt: foto.createdAt });
+    filas.push({ archivo, id: foto.id, profileId: foto.profileId, movementId: foto.movementId, name: foto.name, type: foto.type, createdAt: foto.createdAt, ...(foto.copyOf ? { copyOf: foto.copyOf } : {}) });
   });
   entradas.push({ nombre: LISTA, contenido: new Blob([JSON.stringify({ schema: ESQUEMA, version: 1, fotos: filas }, null, 2)], { type: "application/json" }) });
   return { archivo: await crearZip(entradas), cuantas: fotos.length };
@@ -54,7 +54,7 @@ export async function restaurarFotos(archivo: Blob): Promise<{ puestas: number; 
        una página que después se abra dentro de la app. */
     const type = typeof f.type === "string" && esAdjuntable(f.type) ? f.type : null;
     if (!type) continue;
-    filas.push({ id: f.id, profileId: f.profileId, movementId: f.movementId, name: esTexto(f.name) ? f.name : "voucher", type, size: contenido.size, blob: contenido.slice(0, contenido.size, type), createdAt: typeof f.createdAt === "number" ? f.createdAt : Date.now() });
+    filas.push({ id: f.id, profileId: f.profileId, movementId: f.movementId, name: esTexto(f.name) ? f.name : "voucher", type, size: contenido.size, blob: contenido.slice(0, contenido.size, type), createdAt: typeof f.createdAt === "number" ? f.createdAt : Date.now(), ...(esTexto(f.copyOf) ? { copyOf: f.copyOf } : {}) });
   }
   if (!filas.length) throw new Error("El archivo no contiene fotos de FlowTracker.");
   await putAttachments(filas);

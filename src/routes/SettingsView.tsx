@@ -33,6 +33,8 @@ import { DayReturn } from "../account/DayReturn";
 import { PreviousDays } from "../account/PreviousDays";
 import { EstadoRespaldo, resumenDelRespaldo, useRespaldo } from "../account/EstadoRespaldo";
 import { VoucherPhotos } from "../components/VoucherPhotos";
+import { PreviousStateRows, readRestoreRequest, RestoreReviewSheet, type RestoreRequest } from "../components/RestoreAll";
+import type { RestorePlan } from "../state/store";
 import { readBackupFile } from "./appShared";
 import { HouseFreshStartRemoveSheet, HouseFreshStartSheet } from "../components/HouseholdAgreements";
 import { RetakeSheet } from "../components/RetakeSheet";
@@ -151,7 +153,7 @@ export interface SettingsViewProps {
   onExport: () => void;
   onExportCsv: () => void;
   onExportEverything: () => void;
-  onRestoreEverything: (file: File) => void;
+  onRestoreEverything: (plan: RestorePlan) => boolean;
   onRestore: (data: ProfileDocument) => boolean;
   onReturnToDay: (data: ProfileDocument, message: string) => boolean;
   onReset: () => boolean;
@@ -165,6 +167,7 @@ const THEME_OPTIONS = [["auto", "Automático"], ["light", "Claro"], ["dark", "Os
 const PHASE_LABEL: Record<string, string> = { anonymous: "Sin cuenta", working: "Sincronizando", offline: "Sin conexión", error: "Con un problema", ready: "Al día" };
 
 export function SettingsView({ tab: requested, onTab, document, theme, setTheme, startDayOfMonth, setStartDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, dueReminderDays, setDueReminderDays, onExport, onExportCsv, onExportEverything, onRestoreEverything, onRestore, onReturnToDay, onReset, profiles, activeProfileId, houseMemberIds }: SettingsViewProps) {
+  const [restoring, setRestoring] = useState<RestoreRequest | null>(null);
   /* Con cuenta hay dónde alojar un espacio compartido; sin ella, invitar no
      tendría a qué apuntar, así que el botón ni siquiera aparece. */
   const estadoCuenta = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
@@ -274,9 +277,12 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
             onExport={onExport}
             onExportCsv={onExportCsv}
             onExportEverything={onExportEverything}
-            onRestoreEverything={onRestoreEverything}
+            onRestoreEverything={async (file) => setRestoring(await readRestoreRequest(file))}
+            previousState={<PreviousStateRows onPick={setRestoring} />}
             onInspectBackup={async (file) => {
               const data = await readBackupFile(file);
+              const suyo = data.profileId !== document.profileId ? profiles.find((profile) => profile.id === data.profileId) : undefined;
+              if (suyo) throw new Error(`Ese respaldo es de "${suyo.name}". Abre ese perfil y restáuralo ahí.`);
               return { data, movementCount: data.movements.filter((movement) => movement.deletedAt == null).length, detail: <DayReturn ahora={store.getSnapshot().document} antes={data} shared={Boolean(houseMemberIds)} /> };
             }}
             onRestore={onRestore}
@@ -298,6 +304,7 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
           >
             <VoucherPhotos />
           </DataResilienceWorkspace>
+          <RestoreReviewSheet request={restoring} onRestore={onRestoreEverything} onClose={() => setRestoring(null)} />
         </>
       )}
     </section>

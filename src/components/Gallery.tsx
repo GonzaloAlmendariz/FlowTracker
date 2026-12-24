@@ -624,9 +624,9 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
                 <div className="domain-rail">
                   <AnalysisFixedCommitments
                     rows={[
-                      { id: "education", label: "Educación", monthlyLabel: "S/ 420.00", annualLabel: "S/ 5,040.00", share: 68, color: "var(--color-data-leisure)" },
-                      { id: "health", label: "Salud", monthlyLabel: "S/ 148.00", annualLabel: "S/ 1,776.00", share: 24, color: "var(--color-data-other)" },
-                      { id: "leisure", label: "Tiempo libre", monthlyLabel: "S/ 48.90", annualLabel: "S/ 586.80", share: 8, color: "var(--color-data-leisure)" }
+                      { id: "education", label: "Educación", emoji: "🎓", monthlyLabel: "S/ 420.00", annualLabel: "S/ 5,040.00", share: 68, color: "var(--color-data-leisure)" },
+                      { id: "health", label: "Salud", emoji: "❤️", monthlyLabel: "S/ 148.00", annualLabel: "S/ 1,776.00", share: 24, color: "var(--color-data-other)" },
+                      { id: "leisure", label: "Tiempo libre", emoji: "🎉", monthlyLabel: "S/ 48.90", annualLabel: "S/ 586.80", share: 8, color: "var(--color-data-leisure)" }
                     ]}
                     monthlyTotal="S/ 616.90"
                     annualTotal="S/ 7,402.80"
@@ -931,7 +931,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
                 movementCount={24}
                 onExport={() => undefined}
                   onExportEverything={() => undefined}
-                  onRestoreEverything={() => undefined}
+                  onRestoreEverything={async () => undefined}
                 onInspectBackup={async () => ({ data: doc, movementCount: 23 })}
                 onRestore={() => true}
                 onReset={() => true}
