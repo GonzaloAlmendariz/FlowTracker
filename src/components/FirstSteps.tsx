@@ -20,6 +20,7 @@ import { RollingMoney } from "./RollingMoney";
 import { RuleForm } from "./Recurrences";
 import { DetailSheet } from "./TaskPrimitives";
 import { IconCard, IconConfirmed, IconInflow, IconOutflow, IconOpen, IconRecurring } from "../visual-kit/icons";
+import { HojaPie } from "./HojaPie";
 
 /** La etapa, sólo cuando la cuenta ya se puso al día en este aparato: antes de
  *  la primera sincronización el perfil es el sembrado, y a quien ya usa la app
@@ -129,10 +130,10 @@ export function FirstBalancesForm({ doc, onLater, onSaved }: { doc: ProfileDocum
           </div>
         </fieldset>
       )}
-      <div className="first-steps-actions">
+      <HojaPie className="first-steps-actions">
         <button type="submit" className="button-primary">Guardar</button>
         <button type="button" className="button-secondary" onClick={onLater}>Ahora no</button>
-      </div>
+      </HojaPie>
     </form>
   );
 }

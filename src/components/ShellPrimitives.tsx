@@ -197,6 +197,7 @@ export function MobileTabBar({ items, preview = false }: MobileTabBarProps) {
     const sync = () => {
       const hidden = Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
       root.style.setProperty("--visual-bottom", `${hidden}px`);
+      root.style.setProperty("--visual-height", `${Math.round(viewport.height)}px`);
       // Un recorte grande sólo lo produce el teclado; la barra del navegador es
       // mucho más baja que esto.
       root.dataset.keyboard = hidden > 150 ? "open" : "closed";
@@ -208,6 +209,7 @@ export function MobileTabBar({ items, preview = false }: MobileTabBarProps) {
       viewport.removeEventListener("resize", sync);
       viewport.removeEventListener("scroll", sync);
       root.style.removeProperty("--visual-bottom");
+      root.style.removeProperty("--visual-height");
       delete root.dataset.keyboard;
     };
   }, [preview]);

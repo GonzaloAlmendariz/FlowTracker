@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { goalFundingPace } from "../selectors";
+import { goalFundingPace, goalUsedOn } from "../selectors";
 import { savingsRoom } from "../savingsRoom";
 import type { PaydayOutlook } from "../outlook";
-import { goalAccountSplits, goalEntries, goalPlan } from "../goalPlan";
+import { goalAccountSplits, goalEntries, goalPlan, monthlyPaymentsNow } from "../goalPlan";
 import type { ProfileDocument } from "../model";
 import { emptyDoc } from "./helpers";
 
@@ -61,6 +61,34 @@ describe("la fecha estimada", () => {
     expect(goalPlan(libro(aportes), "viaje", HOY)!.estimatedMonth).toBe("2027-03");
     expect(goalPlan(libro(aportes, { targetDate: undefined }), "viaje", HOY)!.estimatedMonth).toBe("2027-03");
   });
+});
+
+describe("la fecha estimada, día por día", () => {
+  it("no salta al abrir un ciclo ni al aportar lo de siempre", () => {
+    const aportes: [string, number][] = [["2026-10-20", 16_000], ["2026-11-20", 16_000], ["2026-12-20", 16_000]];
+    const antes = goalPlan(libro(aportes), "viaje", "2026-12-31")!.estimatedMonth;
+    expect(antes).toBe("2027-05");
+    for (const dia of ["2027-01-01", "2027-01-19"]) expect(goalPlan(libro(aportes), "viaje", dia)!.estimatedMonth).toBe(antes);
+    expect(goalPlan(libro([...aportes, ["2027-01-20", 16_000]]), "viaje", "2027-01-20")!.estimatedMonth).toBe(antes);
+  });
+  it("en el primer ciclo vale lo aportado en él", () => {
+    expect(goalPlan(libro([["2026-12-05", 30_000]]), "viaje", HOY)).toMatchObject({ averageMinor: 30_000, estimatedMonth: "2027-03" });
+  });
+});
+
+describe("un ahorro usado", () => {
+  it("lo está con la marca y el saldo en cero, y deja de estarlo con saldo", () => {
+    const doc = libro([["2026-12-05", 120_000], ["2026-12-20", -120_000]], { usedAt: "2026-12-20", usedMinor: 120_000 });
+    expect(goalUsedOn(doc, doc.savingsGoals[0])).toBe("2026-12-20");
+    const sinRetiro = libro([["2026-12-05", 120_000]], { usedAt: "2026-12-20" });
+    expect(goalUsedOn(sinRetiro, sinRetiro.savingsGoals[0])).toBeUndefined();
+  });
+});
+
+it("los pagos de un mes suman gasto, casa y las cuotas del ciclo que viene", () => {
+  const doc = libro([]);
+  doc.loans = [{ id: "auto", name: "Auto", currency: "PEN", openingBalanceMinor: 960_000, openingAsOf: "2026-11-01", installmentMinor: 48_000, dueDay: 10, updatedAt: 1 } as unknown as ProfileDocument["loans"][number]];
+  expect(monthlyPaymentsNow(doc, 180_000, "PEN", HOY)).toEqual({ personalMinor: 0, houseMinor: 180_000, loanMinor: 48_000 });
 });
 
 describe("a qué está destinada una cuenta", () => {

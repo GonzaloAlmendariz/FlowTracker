@@ -39,7 +39,7 @@
 .house-mes { display: flex; flex-direction: column; gap: var(--space-3); }
 .house-mes-figure { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
 .house-mes-figure strong { font: 600 var(--text-hero)/1.05 var(--font-data); letter-spacing: -0.025em; }
-.house-mes-figure span { color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-body); font-variant-numeric: tabular-nums; }
+.house-mes-figure > span { color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-body); font-variant-numeric: tabular-nums; }
 .house-mes .house-need-bar { height: 12px; }
 .house-mes .house-need-seg { border-radius: 4px; }
 .house-mes .house-need-seg:first-child { border-start-start-radius: var(--radius-round); border-end-start-radius: var(--radius-round); }
@@ -417,10 +417,6 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
   :root:root :is(.house-budget-row, .house-cycle) .house-row-name { font-size: var(--text-note); }
   :root:root .house-budget-row { gap: var(--space-2); }
   :root:root .house-budget-row > .house-row { column-gap: var(--space-2); }
-  :root:root .house-budget-row .house-glyph { display: none; }
-  :root:root .house-budget-row > .house-row { grid-template-columns: minmax(0, 1fr) auto; }
-  :root:root .house-budget-row :is(.house-row-name, .house-row-meta) { grid-column: 1; }
-  :root:root .house-budget-row .house-row-figure { grid-column: 2; }
 }
 
 /* ------------------------ 2026-12-23 · próximos 30 días ------------------------ */

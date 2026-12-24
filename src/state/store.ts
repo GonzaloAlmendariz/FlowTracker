@@ -20,6 +20,7 @@ import {
   type CategoryRule,
   MOVEMENT_COMMENT_MAX,
   type MovementComment,
+  type RefundNotice,
   type Asset,
   type AssetKind,
   type HouseholdAgreement,
@@ -47,7 +48,7 @@ import {
   type SavingsGoal,
   type Split
 } from "../data/model";
-import { dueAmountOf } from "../data/selectors";
+import { dueAmountOf, groupLimitOn } from "../data/selectors";
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { withFreshStart, withoutFreshStart } from "../data/houseFreshStart";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
@@ -55,13 +56,13 @@ import { devolucionesConSuGasto } from "./storeRules";
 import { retakenDocument, type RetakeInput } from "./retake";
 import { planWithLine, withShareHistory } from "./houseVigencia";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { absorbedBy, accountBalance, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { absorbedBy, accountBalance, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, loanHasPayments, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, movementCurrency, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
-import { currentCycleKey, scheduledLimit, scheduleGroupLimit, setCurrentGroupLimit } from "../data/limits";
+import { currentCycleKey, scheduledLimit, withGroupLimit, type LimitOptions } from "../data/limits";
 import { formatMoney, type Minor } from "../data/money";
 import { capturaDelGasto, idParaAnotar } from "../data/captures";
-import { dayMonthLabel, dayMonthMaybeYear } from "../data/format";
+import { dayMonthLabel, dayMonthMaybeYear, sinPuntoFinal } from "../data/format";
 import { contenidoCompartido, mergeDocuments } from "../sync/merge";
 import { marcarCambios } from "../sync/camposMarcados";
 import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
@@ -83,6 +84,7 @@ import {
   editRecurringRule,
   goalBackingIntegrityError,
   goalReturnPlan,
+  conFilaFija,
   householdAdvanceCategory,
   householdAdvanceGroup,
   idsQueUsa,
@@ -92,6 +94,7 @@ import {
   sinNombreViejo,
   tombstone
 } from "./storeRules";
+import { recortar } from "../lib/letras";
 
 export interface StoreNotice {
   kind: "quota" | "quarantine" | "blocked" | "info";
@@ -176,7 +179,7 @@ export interface HouseTransfer {
   houseId: string;
   houseName: string;
   account: { id: string; name: string; currency: string };
-  returns: (HouseReturnable & { accountId?: string })[];
+  returns: (HouseReturnable & { accountId?: string; /** Con qué se pagó, en el libro de quien pagó. */ paidWith?: string; emoji?: string })[];
 }
 
 export class FlowStore {
@@ -319,13 +322,25 @@ export class FlowStore {
     if (data?.registry) {
       // Otra pestaña cambió el registro: se relee (perfiles nuevos, nombres, fotos).
       const registry = this.repo.loadRegistry();
-      if (registry && registry.activeProfileId === this.snapshot.registry.activeProfileId) {
-        this.snapshot = { ...this.snapshot, registry };
+      /* Cada pestaña sigue en su perfil. Sin leerlo cuando la otra estaba en
+         otro, al guardar aquí volvía el nombre o la foto de antes. */
+      const activeProfileId = this.snapshot.registry.activeProfileId;
+      if (registry?.profiles.some((profile) => profile.id === activeProfileId)) {
+        this.snapshot = { ...this.snapshot, registry: { ...registry, activeProfileId } };
         this.emit();
       }
       return;
     }
-    if (!data || data.profileId !== this.snapshot.document.profileId || data.updatedAt == null) return;
+    if (!data || data.updatedAt == null) return;
+    if (data.profileId !== this.snapshot.document.profileId) {
+      // Deshacer aquí un acto de la casa devolvería ese otro libro a su foto, sin lo que la otra pestaña acaba de guardar.
+      if (this.undoCompanions.some((document) => document?.profileId === data.profileId) || this.undoStack.some((document) => document.profileId === data.profileId)) {
+        this.clearUndoState();
+        this.snapshot = { ...this.snapshot, canUndo: false };
+        this.emit();
+      }
+      return;
+    }
     if (data.updatedAt <= this.snapshot.document.meta.updatedAt) return;
     const doc = this.repo.loadProfile(data.profileId);
     if (!doc) return;
@@ -370,7 +385,9 @@ export class FlowStore {
       }
     }
 
-    if (opts.remote) this.absorberEnFotos(antes, stamped);
+    /* Una preferencia (tema, día de inicio, tipo de cambio) no se deshace: entra
+       en las fotos, o deshacer un gasto la devolvía a la de antes. */
+    if (opts.remote || opts.pushUndo === false) this.absorberEnFotos(antes, stamped);
     if (opts.clearUndo) this.clearUndoState();
     else if (opts.pushUndo !== false) {
       this.undoStack.push(this.snapshot.document);
@@ -497,7 +514,10 @@ export class FlowStore {
       const cardId = paid?.kind === "expense" ? paid.cardId
         : book.creditCards.find((card) => card.deletedAt == null && card.openingInstallments?.some((plan) => plan.forHousehold?.linkId === item.linkId))?.id;
       const accountId = cardId ? suggestedPaymentAccount(book, cardId, account.currency) : paid?.kind === "transfer" ? paid.from.id : undefined;
-      return { ...item, ...(accountId ? { accountId } : {}) };
+      const paidWith = cardId ? book.creditCards.find((card) => card.id === cardId)?.name
+        : paid?.kind === "transfer" ? book.accounts.find((entry) => entry.id === paid.from.id)?.name : undefined;
+      const emoji = paid && "forHousehold" in paid ? paid.forHousehold?.categoryEmoji : undefined;
+      return { ...item, ...(accountId ? { accountId } : {}), ...(paidWith ? { paidWith } : {}), ...(emoji ? { emoji } : {}) };
     });
     const name = shared.name.trim() || "la casa";
     return { houseId: shared.id, houseName: name, account: { id: account.id, name: `${account.name} de ${name}`, currency: account.currency }, returns };
@@ -1233,14 +1253,14 @@ export class FlowStore {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note, from: leg.from, to: leg.to,
       houseCycle: elegido && elegido !== propio && elegido === siguiente ? elegido : undefined
     };
-    const sharedCheck = validateMovement(sharedInput, active, { movementId: leg.id });
+    const sharedCheck = validateMovement(sharedInput, active, { movementId: leg.id, preservedIds: idsQueUsa(leg) });
     if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
     const privateInput: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note,
       from: { kind: "account", id: input.fromAccountId },
       to: { kind: "account", id: leg.to.id, profileId: active.profileId }
     };
-    const privateCheck = validateMovement(privateInput, privateBase, existing ? { movementId: existing.id } : {});
+    const privateCheck = validateMovement(privateInput, privateBase, existing ? { movementId: existing.id, preservedIds: idsQueUsa(existing) } : {});
     if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
 
     const privateMovements = existing
@@ -1538,9 +1558,9 @@ export class FlowStore {
       if (live(input.sharedCategoryId)) return input.sharedCategoryId;
       const existing = privateBase.categories.find((c) => c.id === HOUSEHOLD_ADVANCE_CATEGORY_ID && c.deletedAt == null);
       if (existing) return existing.id;
-      privateCategories = [...privateBase.categories, householdAdvanceCategory(t)];
+      privateCategories = conFilaFija(privateBase.categories, householdAdvanceCategory(t));
       if (!privateBase.categoryGroups.some((group) => group.id === HOUSEHOLD_ADVANCE_GROUP_ID && group.deletedAt == null)) {
-        privateGroups = [...privateBase.categoryGroups, householdAdvanceGroup(t)];
+        privateGroups = conFilaFija(privateBase.categoryGroups, householdAdvanceGroup(t));
       }
       return HOUSEHOLD_ADVANCE_CATEGORY_ID;
     })();
@@ -1879,10 +1899,12 @@ export class FlowStore {
     const prospectiveDocument = { ...doc, movements: devolucionesConSuGasto(doc.movements.map((candidate) => (candidate.id === id ? movement : candidate)), new Set([id]), now()) };
     const dependentRefunds = prospectiveDocument.movements.filter((candidate) => candidate.deletedAt == null && candidate.kind === "expense" && candidate.refundOf === id);
     for (const refund of dependentRefunds) {
-      const dependentResult = validateMovement(refund, prospectiveDocument, { movementId: refund.id });
+      const dependentResult = validateMovement(refund, prospectiveDocument, { movementId: refund.id, preservedIds: idsQueUsa(refund) });
       if (!dependentResult.ok) return this.reject(`Este gasto tiene un reembolso y no se puede cambiar así: ${dependentResult.errors[0]}`, "blocked");
     }
-    return this.commit(prospectiveDocument);
+    const t = now();
+    return this.commitAct(prospectiveDocument, input.amountMinor === existing.amountMinor && input.date === existing.date ? undefined
+      : this.noticeOf(doc, existing, (notice, at) => ({ ...notice, amountMinor: input.amountMinor, date: input.date, updatedAt: at }), t), t);
   }
 
   /* Cambiar la categoría desde la fila, sin abrir el formulario (revamp,
@@ -2050,7 +2072,7 @@ export class FlowStore {
       if (houseAdvance(m) && m.paidBy && m.categoryId !== categoryId) payers.add(m.paidBy);
       if (m.categoryId === categoryId) return m;
       const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = m;
-      const check = validateMovement({ ...rest, categoryId } as MovementInput, doc, { movementId: m.id, enforceCurrentFunds: false });
+      const check = validateMovement({ ...rest, categoryId } as MovementInput, doc, { movementId: m.id, preservedIds: idsQueUsa(m), enforceCurrentFunds: false });
       if (!check.ok) { skipped += 1; return m; }
       changed += 1;
       cambiados.add(m.id);
@@ -2119,7 +2141,7 @@ export class FlowStore {
     let skipped = 0;
     const movements = doc.movements.map((m) => {
       if (!wanted.has(m.id) || m.deletedAt != null) return m;
-      if (m.linkId || refunded.has(m.id) || isDebtMove(m)) { skipped += 1; return m; }
+      if (m.linkId || refunded.has(m.id) || isDebtMove(m) || (m.kind === "expense" && m.refundNoticeId)) { skipped += 1; return m; }
       changed += 1;
       return { ...m, deletedAt: stamp, updatedAt: stamp };
     });
@@ -2194,7 +2216,7 @@ export class FlowStore {
        mismo día dejaba de resumirlo y el gasto se restaba otra vez. */
     const createdAt = Math.max(...expenses.filter((m) => m.date === last.date).map((m) => m.createdAt));
     const rest = doc.movements.map((m) => (wanted.has(m.id) && m.deletedAt == null ? { ...m, deletedAt: stamp, updatedAt: stamp } : m));
-    const check = validateMovement(input, { ...doc, movements: rest }, { enforceCurrentFunds: false });
+    const check = validateMovement(input, { ...doc, movements: rest }, { preservedIds: new Set(expenses.flatMap((m) => [...idsQueUsa(m)])), enforceCurrentFunds: false });
     if (!check.ok) { this.reject(check.errors[0]); return null; }
     const usados = new Set(doc.movements.map((m) => m.id));
     const id = idDerivado("fus", expenses.map((m) => m.id), (candidato) => usados.has(candidato));
@@ -2304,6 +2326,102 @@ export class FlowStore {
     return this.addMovement(this.receivableRefund(this.snapshot.document, original, input));
   }
 
+  /** Un reembolso registrado desde «Añadir movimiento»: cualquier gasto propio,
+   *  esté o no por cobrar, y a cualquier cuenta o a la tarjeta con que se pagó. */
+  registerRefund(movementId: string, input: { accountId?: string; amountMinor: Minor; date: string; time?: string; note?: string; refundBy?: string; /** El contacto a quien se le avisa. */ noticeTo?: string }): boolean {
+    const doc = this.snapshot.document;
+    const original = doc.movements.find((m): m is ExpenseMovement => m.id === movementId && m.deletedAt == null && m.kind === "expense");
+    if (!original) return this.reject("Ese gasto ya no está.");
+    if (original.linkId || original.advanceFor || original.paidBy) return this.reject("Ese gasto es de la casa. Su devolución se registra como transferencia.");
+    if (!input.accountId && original.paymentMethod !== "credit") return this.reject("Elige la cuenta de destino.");
+    if (compareISO(input.date, original.date) < 0) return this.reject("El reembolso no puede ser anterior al gasto.");
+    const splits = this.refundSplits(doc, original, input.amountMinor);
+    const who = input.refundBy?.trim();
+    const name = original.note?.trim() || doc.categories.find((category) => category.id === original.categoryId)?.name;
+    const refund: MovementInput = {
+      kind: "expense", amountMinor: input.amountMinor, date: input.date, time: input.time,
+      ...(input.accountId ? { paymentMethod: "debit", accountId: input.accountId } : { paymentMethod: "credit", cardId: original.cardId, cardCurrency: original.cardCurrency }),
+      categoryId: original.categoryId, behavior: original.behavior, refundOf: original.id, ...(who ? { refundBy: who } : {}), ...(splits ? { splits } : {}),
+      note: input.note?.trim() || (who ? `Devolución de ${who}` : name ? `Devolución de ${name}` : undefined)
+    };
+    const check = validateMovement(refund, doc, { preservedIds: idsQueUsa(original) });
+    if (!check.ok) return this.reject(check.errors[0]);
+    const t = now();
+    const con = (extra?: object): ProfileDocument => ({ ...doc, movements: [{ ...refund, ...extra, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...doc.movements] });
+    if (!input.noticeTo) return this.commit(con());
+    const house = this.contactHouse(doc.profileId, input.noticeTo);
+    const currency = movementCurrency(doc, original);
+    if (!house || !currency) return this.reject("No se puede avisar a esa persona: ya no comparten un perfil.");
+    const notice: RefundNotice = { id: uid("rnt"), fromProfileId: doc.profileId, toProfileId: input.noticeTo, label: name ?? "Gasto", amountMinor: input.amountMinor, currency, date: input.date, createdAt: t, updatedAt: t };
+    return this.commitAct(con({ refundNoticeId: notice.id }), { next: { ...house, refundNotices: [...(house.refundNotices ?? []), notice] }, base: house }, t);
+  }
+
+  /** El libro de la casa que estas dos personas comparten, si está vigente. */
+  private contactHouse(personalId: string, contactId: string): ProfileDocument | undefined {
+    const shared = houseOf(this.snapshot.registry, personalId);
+    if (!shared || contactId === personalId || !(shared.linkedProfileIds ?? []).includes(contactId)) return undefined;
+    return this.documentOf(shared.id) ?? undefined;
+  }
+
+  /** El aviso de un reembolso propio, para leer si ya tiene respuesta. */
+  refundNotice(noticeId: string): RefundNotice | undefined {
+    const owner = deviceOwnerId(this.snapshot.registry);
+    const shared = owner ? houseOf(this.snapshot.registry, owner) : undefined;
+    return (shared ? this.documentOf(shared.id) : undefined)?.refundNotices?.find((entry) => entry.id === noticeId && entry.deletedAt == null);
+  }
+
+  /** Aceptar o rechazar una devolución que alguien dice haber recibido de mí.
+   *  Aceptarla con cuenta anota la salida en mi libro, en el mismo acto; sin
+   *  cuenta es que ya la tenía registrada. La casa sólo guarda la respuesta. */
+  answerRefundNotice(noticeId: string, answer: { accept: true; accountId?: string; categoryId?: string } | { accept: false }): boolean {
+    const owner = deviceOwnerId(this.snapshot.registry);
+    const shared = owner ? houseOf(this.snapshot.registry, owner) : undefined;
+    const house = shared ? this.documentOf(shared.id) : undefined;
+    const mine = owner ? this.documentOf(owner) : undefined;
+    const notice = house?.refundNotices?.find((entry) => entry.id === noticeId && entry.deletedAt == null);
+    if (!owner || !house || !mine || !notice || notice.toProfileId !== owner) return this.reject("Ese aviso ya no está.");
+    if (notice.answer) return this.reject("Ese aviso ya tiene respuesta.");
+    const t = now();
+    const houseNext: ProfileDocument = { ...house, refundNotices: house.refundNotices.map((entry) => entry.id === noticeId ? { ...entry, answer: answer.accept ? "aceptado" : "rechazado", answeredAt: t, updatedAt: t } : entry) };
+    let mineNext = mine;
+    if (answer.accept && answer.accountId) {
+      if (!answer.categoryId) return this.reject("Elige una subcategoría.");
+      const name = this.snapshot.registry.profiles.find((profile) => profile.id === notice.fromProfileId)?.name.trim();
+      const expense: MovementInput = { kind: "expense", amountMinor: notice.amountMinor, date: notice.date, paymentMethod: "debit", accountId: answer.accountId, categoryId: answer.categoryId, behavior: "flexible", note: `Devolución${name ? ` a ${name}` : ""}: ${notice.label}` };
+      const check = validateMovement(expense, mine);
+      if (!check.ok) return this.reject(check.errors[0]);
+      if (movementCurrency(mine, expense as Movement) !== notice.currency) return this.reject("La cuenta debe estar en la moneda de la devolución.");
+      mineNext = { ...mine, movements: [{ ...expense, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...mine.movements] };
+    }
+    return this.commitHouseAct(mine, mineNext, house, houseNext, t);
+  }
+
+  /** «Entendido» en un rechazo: deja de mostrarse a quien lo envió. */
+  closeRefundNotice(noticeId: string): boolean {
+    const owner = deviceOwnerId(this.snapshot.registry);
+    const shared = owner ? houseOf(this.snapshot.registry, owner) : undefined;
+    const house = shared ? this.documentOf(shared.id) : undefined;
+    const mine = owner ? this.documentOf(owner) : undefined;
+    if (!house || !mine || !house.refundNotices?.some((entry) => entry.id === noticeId && entry.fromProfileId === owner)) return this.reject("Ese aviso ya no está.");
+    const t = now();
+    return this.commitHouseAct(mine, mine, house, { ...house, refundNotices: house.refundNotices.map((entry) => entry.id === noticeId ? { ...entry, closedAt: t, updatedAt: t } : entry) }, t);
+  }
+
+  /** Escribe mi libro y el de la casa en un acto, esté abierto uno u otro. */
+  private commitHouseAct(mine: ProfileDocument, mineNext: ProfileDocument, house: ProfileDocument, houseNext: ProfileDocument, at: number): boolean {
+    if (this.snapshot.document.profileId === house.profileId) return this.commitAct(houseNext, mineNext === mine ? undefined : { next: mineNext, base: mine }, at);
+    return this.commitAct(mineNext, { next: houseNext, base: house }, at);
+  }
+
+  /** El aviso sin responder de un reembolso que se corrige o se elimina lo sigue. */
+  private noticeOf(doc: ProfileDocument, movement: Movement | undefined, change: (notice: RefundNotice, at: number) => RefundNotice, at: number): { next: ProfileDocument; base: ProfileDocument } | undefined {
+    const noticeId = movement?.kind === "expense" ? movement.refundNoticeId : undefined;
+    const shared = noticeId ? houseOf(this.snapshot.registry, doc.profileId) : undefined;
+    const house = shared ? this.documentOf(shared.id) : undefined;
+    if (!house?.refundNotices?.some((entry) => entry.id === noticeId && entry.deletedAt == null && !entry.answer)) return undefined;
+    return { next: { ...house, refundNotices: house.refundNotices.map((entry) => (entry.id === noticeId ? change(entry, at) : entry)) }, base: house };
+  }
+
   private receivableRefund(doc: ProfileDocument, original: ExpenseMovement, input: { accountId: string; amountMinor: Minor; date: string }): MovementInput {
     const who = original.owedBy?.trim();
     const splits = this.refundSplits(doc, original, input.amountMinor);
@@ -2321,7 +2439,7 @@ export class FlowStore {
     const devoluciones = [...doc.movements.filter((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id), ...this.houseReturnsOf(doc, target?.linkId)];
     if (devoluciones.length) {
       const [primera] = devoluciones;
-      return this.reject(`Elimina primero ${devoluciones.length === 1 ? "su devolución" : `sus ${devoluciones.length} devoluciones`}: "${primera!.note?.trim() || "Devolución"}", del ${dayMonthLabel(primera!.date)}${devoluciones.length > 1 ? ", y las demás" : ""}.`, "blocked");
+      return this.reject(`Elimina primero ${devoluciones.length === 1 ? "su devolución" : `sus ${devoluciones.length} devoluciones`}: "${primera!.note?.trim() || "Devolución"}", del ${devoluciones.length > 1 ? `${dayMonthLabel(primera!.date)}, y las demás` : sinPuntoFinal(dayMonthLabel(primera!.date))}.`, "blocked");
     }
 
     /* Un adelanto de la casa NO es un movimiento: son tres piernas que describen un
@@ -2336,9 +2454,9 @@ export class FlowStore {
      * Se borra el hecho entero o no se borra nada. */
     if (target && isDebtMove(target)) return this.reject("Esta deuda pasó a un acuerdo. Anúlalo desde Deudas › Préstamos.", "blocked");
     const linkId = target?.linkId;
-    if (!linkId) return this.commit({ ...doc, movements: tombstone(doc.movements, id) });
-
     const t = now();
+    if (!linkId) return this.commitAct({ ...doc, movements: tombstone(doc.movements, id) }, this.noticeOf(doc, target, (notice, at) => ({ ...notice, deletedAt: at, updatedAt: at }), t), t);
+
     const drop = (list: Movement[]): Movement[] => list.map((movement) =>
       movement.linkId === linkId && movement.deletedAt == null ? { ...movement, deletedAt: t, updatedAt: t } : movement);
 
@@ -2661,7 +2779,7 @@ export class FlowStore {
        vuelve a las iniciales del banco. Se normaliza aquí para que ningún
        formulario pueda guardar una de cuatro. */
     const card = "shortLabel" in input
-      ? { ...input, shortLabel: input.shortLabel?.trim().toLocaleUpperCase("es-PE").slice(0, 3) || undefined }
+      ? { ...input, shortLabel: recortar(input.shortLabel?.trim().toLocaleUpperCase("es-PE") ?? "", 3) || undefined }
       : input;
     const doc = this.snapshot.document;
     const t = now();
@@ -2749,7 +2867,7 @@ export class FlowStore {
     let next: CreditCard;
     if (cp) {
       const over = overdue && Object.entries(overdue.minorByCurrency).find(([currency, minor]) => minor > (cp.debtMinorByCurrency[currency] ?? 0));
-      if (over) return this.reject(`El monto vencido supera la deuda registrada el ${dayMonthLabel(cp.date)}. Corrígela primero en "Ajustar deuda a hoy".`);
+      if (over) return this.reject(`El monto vencido supera la deuda registrada el ${sinPuntoFinal(dayMonthLabel(cp.date))}. Corrígela primero en "Ajustar deuda a hoy".`);
       next = { ...card, checkpoints: card.checkpoints!.map((item) => item.id === cp.id ? { ...item, overdue } : item) };
     } else {
       const debts = Object.fromEntries(cardCurrencies(card).map((currency) => [currency, Math.max(cardOpeningDebtForCurrency(card, currency), overdue?.minorByCurrency[currency] ?? 0)]));
@@ -2957,6 +3075,11 @@ export class FlowStore {
     const t = now();
     const loans = doc.loans ?? [];
     const existingLoan = loan.id ? loans.find((l) => l.id === loan.id) : undefined;
+    /* Los pagos ya hechos salieron en la moneda de antes: cambiarla los leería
+       como dólares siendo soles, y el libro dejaría de sincronizarse. */
+    if (existingLoan && loan.currency !== existingLoan.currency && loanHasPayments(doc, existingLoan.id)) {
+      return this.reject("Este préstamo ya tiene pagos registrados. Su moneda no se puede cambiar.", "blocked");
+    }
     const saved: Loan = existingLoan
       ? { ...existingLoan, ...loan, id: existingLoan.id, name: loan.name.trim(), updatedAt: t }
       : this.newLoan(loan, t);
@@ -3063,7 +3186,7 @@ export class FlowStore {
       // Un ajuste de deuda posterior ya resume ese día: el traspaso no bajaría nada y la deuda quedaría en los dos lados.
       const adjusted = checkpointAt(card.checkpoints);
       if (adjusted && compareISO(stage.on, adjusted.date) < 0) {
-        return this.reject(`Ajustaste la deuda de ${card.name} el ${dayMonthLabel(adjusted.date)}. La fecha del acuerdo debe ser desde ese día.`);
+        return this.reject(`Ajustaste la deuda de ${card.name} el ${sinPuntoFinal(dayMonthLabel(adjusted.date))}. La fecha del acuerdo debe ser desde ese día.`);
       }
       // Lo pagado o devuelto después bajó la tarjeta, no el acuerdo: esa parte se debería otra vez.
       const later = doc.movements.filter((m) => m.deletedAt == null && compareISO(m.date, stage.on) > 0
@@ -3071,7 +3194,7 @@ export class FlowStore {
           : m.kind === "expense" && m.refundOf != null && m.cardId === cardId && (m.cardCurrency ?? card.currency) === input.currency))
         .sort((a, b) => compareISO(b.date, a.date))[0];
       if (later) {
-        return this.reject(`${card.name} tiene ${later.kind === "transfer" ? "un pago" : "una devolución"} del ${dayMonthLabel(later.date)}. La fecha del acuerdo debe ser desde ese día.`);
+        return this.reject(`${card.name} tiene ${later.kind === "transfer" ? "un pago" : "una devolución"} del ${sinPuntoFinal(dayMonthLabel(later.date))}. La fecha del acuerdo debe ser desde ese día.`);
       }
       const amountMinor = cardDebt(doc, cardId, stage.on, input.currency);
       if (amountMinor <= 0) return this.reject("La tarjeta no tenía deuda en la fecha del acuerdo.");
@@ -3131,7 +3254,7 @@ export class FlowStore {
    *  pagos registrados no: ese dinero salió de una cuenta y quedaría sin destino. */
   voidAgreement(id: string): boolean {
     const doc = this.snapshot.document;
-    if (doc.movements.some((m) => m.deletedAt == null && m.kind === "transfer" && m.to.kind === "loan" && m.to.id === id)) {
+    if (loanHasPayments(doc, id)) {
       return this.reject("Este acuerdo ya tiene pagos registrados y no se puede anular.", "blocked");
     }
     const t = now();
@@ -3140,7 +3263,7 @@ export class FlowStore {
     for (const move of agreementSources(doc, id)) {
       const card = doc.creditCards.find((item) => item.id === move.to.id);
       const adjusted = checkpointAt(card?.checkpoints);
-      if (card && adjusted && absorbedBy(move, adjusted)) return this.reject(`Ajustaste la deuda de ${card.name} el ${dayMonthLabel(adjusted.date)}. Quita ese ajuste antes de anular el acuerdo.`, "blocked");
+      if (card && adjusted && absorbedBy(move, adjusted)) return this.reject(`Ajustaste la deuda de ${card.name} el ${sinPuntoFinal(dayMonthLabel(adjusted.date))}. Quita ese ajuste antes de anular el acuerdo.`, "blocked");
     }
     const sources = new Set(agreementSources(doc, id).map((m) => m.id));
     return this.commit({
@@ -3203,6 +3326,7 @@ export class FlowStore {
       colorRole: goal.colorRole ?? "savings",
       iconKey: goal.iconKey ?? "goal",
       emoji: goal.emoji,
+      monthlyPayments: goal.monthlyPayments,
       updatedAt: t
     }, doc.profileId);
     const integrityError = goalBackingIntegrityError(created, doc);
@@ -3230,6 +3354,42 @@ export class FlowStore {
     }
     const alloc: SavingsAllocation = { id: uid("alloc"), goalId, accountId: goal.backingAccountId, amountMinor, date, updatedAt: now() };
     return this.commit({ ...doc, savingsAllocations: [alloc, ...doc.savingsAllocations] });
+  }
+
+  /** Retira dinero de un ahorro en un solo acto. Si era para la compra y el saldo
+   *  llega a cero, el ahorro pasa a «Usados» y deja de pedir aportes. */
+  withdrawSavings(goalId: string, amountMinor: number, { accountId, date, purchase }: { accountId: string; date: string; purchase: boolean }): boolean {
+    const doc = this.snapshot.document;
+    const goal = doc.savingsGoals.find((g) => g.id === goalId && g.deletedAt == null);
+    if (!goal) return false;
+    if (!Number.isInteger(amountMinor) || amountMinor <= 0) return this.reject("Ingresa un monto mayor que cero.");
+    const reservedMinor = goalReserved(doc, goalId);
+    if (amountMinor > reservedMinor) return this.reject("El monto supera lo apartado.", "blocked");
+    const t = now();
+    let next = doc;
+    if (goal.funding === "earmark") {
+      if (!goal.backingAccountId) return this.reject("El ahorro necesita una cuenta.", "blocked");
+      const release: SavingsAllocation = { id: uid("alloc"), goalId, accountId: goal.backingAccountId, amountMinor: -amountMinor, date, updatedAt: t };
+      next = { ...doc, savingsAllocations: [release, ...doc.savingsAllocations] };
+    } else {
+      const input: MovementInput = { kind: "transfer", amountMinor, date, from: { kind: "savings", id: goalId }, to: { kind: "account", id: accountId }, goalId };
+      const check = validateMovement(input, doc);
+      if (!check.ok) return this.reject(check.errors[0]);
+      next = { ...doc, movements: [{ ...input, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...doc.movements] };
+    }
+    if (purchase) {
+      const used = { ...goal, usedMinor: (goal.usedMinor ?? 0) + amountMinor, usedAt: amountMinor === reservedMinor ? date : undefined, updatedAt: t };
+      next = { ...next, savingsGoals: doc.savingsGoals.map((candidate) => (candidate.id === goalId ? used : candidate)) };
+    }
+    return this.commit(next);
+  }
+
+  /** Un ahorro usado vuelve a pedir aportes. Lo ya usado se conserva. */
+  reopenGoal(id: string): boolean {
+    const doc = this.snapshot.document;
+    const goal = doc.savingsGoals.find((candidate) => candidate.id === id && candidate.deletedAt == null);
+    if (!goal) return false;
+    return this.commit({ ...doc, savingsGoals: doc.savingsGoals.map((candidate) => (candidate.id === id ? { ...goal, usedAt: undefined, updatedAt: now() } : candidate)) });
   }
 
   removeGoal(id: string, options: { forceUntraceable?: boolean } = {}): boolean {
@@ -3365,7 +3525,7 @@ export class FlowStore {
   /** El monto de un grupo escrito en Plan, para el ciclo que se está viendo. Un
    *  grupo guarda un solo monto programado: otro ciclo futuro lo perdería. El del
    *  ciclo que corre no lo toca, tampoco al quitarlo. */
-  setPlanAmount(id: string, amountMinor: Minor, cycle: string, today = todayISO()): boolean {
+  setPlanAmount(id: string, amountMinor: Minor, cycle: string, today = todayISO(), options: LimitOptions = {}): boolean {
     const doc = this.snapshot.document;
     const group = doc.categoryGroups.find((g) => g.id === id && g.deletedAt == null);
     if (!group) return this.reject("Esa categoría ya no está.");
@@ -3373,11 +3533,30 @@ export class FlowStore {
     const future = cycle > currentCycleKey(doc, today);
     if (future && scheduled && scheduled.fromCycle !== cycle) {
       const start = financialMonthRange(scheduled.fromCycle, doc.preferences.startDayOfMonth ?? 1).startDate;
-      return this.reject(`${group.name} ya lleva un monto programado desde el ${dayMonthMaybeYear(start, today)}: ${formatMoney(scheduled.amountMinor, "PEN")}. Solo se programa un cambio a la vez.`);
+      return this.reject(`${group.name} ya lleva un límite programado desde el ${dayMonthMaybeYear(start, today)}: ${formatMoney(scheduled.amountMinor, "PEN")}. Solo se programa un cambio a la vez.`);
     }
-    if (future) return this.commit(scheduleGroupLimit(doc, id, { fromCycle: cycle, amountMinor }, today, now()));
-    if (amountMinor > 0 || scheduled?.amountMinor) return this.commit(setCurrentGroupLimit(doc, id, amountMinor, today, now()));
+    if (future || amountMinor > 0 || scheduled?.amountMinor || options.only) return this.commit(withGroupLimit(doc, id, { cycle, amountMinor, ...options }, today, now()));
     return this.clearGroupLimit(id);
+  }
+
+  /** Los límites de varias categorías para el ciclo que corre, en un solo cambio.
+   *  Lo programado y el aviso de cada una no se tocan. */
+  setPlanAmounts(entries: readonly { id: string; amountMinor: Minor }[], today = todayISO()): boolean {
+    const doc = this.snapshot.document;
+    if (entries.some(({ id }) => !doc.categoryGroups.some((g) => g.id === id && g.deletedAt == null))) return this.reject("Una de esas categorías ya no está.");
+    const updatedAt = now();
+    const cycle = currentCycleKey(doc, today);
+    return this.commit(entries.reduce((book, { id, amountMinor }) => withGroupLimit(book, id, { cycle, amountMinor }, today, updatedAt), doc));
+  }
+
+  /** Quita el límite programado: sigue el del ciclo que corre. */
+  dropScheduledLimit(id: string, today = todayISO()): boolean {
+    const doc = this.snapshot.document;
+    if (!scheduledLimit(doc, id, today)) return this.reject("Esa categoría no tiene un límite programado.");
+    const budgetMinor = groupLimitOn(doc, id, currentCycleKey(doc, today));
+    if (!budgetMinor) return this.clearGroupLimit(id);
+    const updatedAt = now();
+    return this.commit({ ...doc, categoryGroups: doc.categoryGroups.map((g) => (g.id === id ? { ...g, budgetMinor, budgetNext: undefined, updatedAt } : g)) });
   }
 
   /** Quita el límite de un grupo y los de sus categorías: si éstos quedaran, su

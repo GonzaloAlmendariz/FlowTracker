@@ -17,7 +17,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { RollingMoney } from "./RollingMoney";
 import { addMonths, financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import { formatMoney, NO_FIGURE } from "../data/money";
-import { monthLabelLong, monthLabelShort } from "../data/format";
+import { enFrase, monthLabelLong, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { accountBalance, cardDebtTrend, suggestedPaymentAccount } from "../data/selectors";
 import { store } from "../state/useStore";
@@ -37,7 +37,8 @@ import { accountFlow } from "../data/accountFlow";
 import { savingsRoom } from "../data/savingsRoom";
 import { SavingsRoomPanel } from "./SavingsRoom";
 import type { KnownCashEvent } from "../data/selectors";
-import { PersonalCycleTop, type HomeHouseActions, type SimulateGroup } from "./PersonalCycle";
+import { PersonalCycleTop, type HomeHouseActions } from "./PersonalCycle";
+import type { SimulateContext, SimulateGroup } from "./SimulateSpend";
 import { personalCycleView } from "../data/personalCycle";
 import { CardDebtSheet } from "./CardDebtSheet";
 import { CashNowCard, RecentMovesPanel } from "./CashNow";
@@ -157,7 +158,7 @@ export function ScopeChips({ options, value, onChange }: { options: ScopeOption[
 
 // ---- el resumen ------------------------------------------------------------------
 
-export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups, renderTask, resolver, transactions, onEdit, onDelete, onNotify, spendDoc, captures, porAnotar }: {
+export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups, simulation, renderTask, resolver, transactions, onEdit, onDelete, onNotify, spendDoc, captures, porAnotar }: {
   doc: ProfileDocument;
   monthKey: string;
   categories: DisplayCategory[];
@@ -168,6 +169,8 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   outlookEvents?: KnownCashEvent[];
   /** Los grupos del plan con su monto y lo gastado, para Simular un gasto. */
   planGroups?: SimulateGroup[];
+  /** Los ciclos de Próximos y el registro, para Simular un gasto. */
+  simulation?: SimulateContext;
   /** El tablero del ciclo (por grupo, próximos pagos, deuda y últimos
    *  movimientos), filtrado por lo que se eligió arriba. */
   renderTask?: (scopeKey: string, parte?: ParteDelTablero) => ReactNode;
@@ -241,7 +244,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
       takeOut: (amountMinor, accountId, note) => store.addHouseholdSettlement({
         sharedProfileId: casa.id, memberProfileId: me, amountMinor, date: today, note, target: { kind: "account", id: accountId }
       }),
-      deposit: (amountMinor, accountId, date) => store.addContribution({ amountMinor, date, fromAccountId: accountId, toProfileId: casa.id, note: `Aporte a ${casa.name}` })
+      deposit: (amountMinor, accountId, date) => store.addContribution({ amountMinor, date, fromAccountId: accountId, toProfileId: casa.id, note: `Aporte a ${enFrase(casa.name)}` })
     };
   }, [doc, today]);
   const savings = useMemo(() => (outlook ? savingsRoom(doc, outlook) : null), [doc, outlook]);
@@ -355,11 +358,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
             2026-12-22, maqueta aprobada); después las cuentas de hoy y lo
             último que se movió. */}
         {projectable && cycleView
-          ? <PersonalCycleTop view={cycleView} onNotify={onNotify} onReviewIncome={short && resolver ? () => setResolving(true) : undefined} doc={doc} house={house} groups={planGroups}
-            cuotas={{
-              cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
-              freeMonthlyMinor: outlook?.salaryCycle?.freeMinor
-            }}>{avisos}{spending}</PersonalCycleTop>
+          ? <PersonalCycleTop view={cycleView} onNotify={onNotify} onReviewIncome={short && resolver ? () => setResolving(true) : undefined} doc={doc} house={house} groups={planGroups} simulation={simulation}>{avisos}{spending}</PersonalCycleTop>
           : <>{avisos}{spending}</>}
         {short ? <>{resolver?.("resto")}{resumen}</> : <>{firstSteps
           ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
@@ -370,7 +369,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         {starting && !blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
         {resolver?.()}
         {!starting && savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}</>}
-        {short && resolver && <DetailSheet full open={resolving} title="Por resolver" onClose={() => setResolving(false)}><div className="home-summary home-digest-sheet">{resolver("lista")}</div></DetailSheet>}
+        {short && resolver && <DetailSheet open={resolving} title="Por resolver" onClose={() => setResolving(false)}><div className="home-summary home-digest-sheet">{resolver("lista")}</div></DetailSheet>}
       </>
     );
   }

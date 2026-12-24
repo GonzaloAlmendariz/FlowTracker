@@ -171,6 +171,8 @@ export interface CapacityRow {
   date: string;
   cardName?: string;
   installment?: { index: number; count: number };
+  /** El consumo de un gasto fijo registrado como tal. */
+  fromRule?: true;
   original?: KnownCashEvent["original"];
 }
 
@@ -188,7 +190,7 @@ export const fixedCharges = (doc: ProfileDocument, cardId: string, dueOn: string
 /** Lo que trae el pago de una tarjeta: lo de la casa, cada cuota y cada fijo con
  *  su nombre, y el resto como compras. Suma exactamente el pago: lo ya
  *  adelantado se quita de las compras y, si no basta, de lo demás. */
-const cardRows = (doc: ProfileDocument, event: KnownCashEvent, cardId: string, currency: string): CapacityRow[] => {
+export const cardRows = (doc: ProfileDocument, event: KnownCashEvent, cardId: string, currency: string): CapacityRow[] => {
   const card = doc.creditCards.find((candidate) => candidate.id === cardId);
   const base = { date: event.date, cardName: card?.name ?? event.label };
   const rate = event.original?.rate ?? 1;
@@ -212,7 +214,7 @@ const cardRows = (doc: ProfileDocument, event: KnownCashEvent, cardId: string, c
       rows.push({
         ...base, id: `${event.id}:${charge.movementId}:${charge.installment?.index ?? 0}`,
         concept: house ? "house" : charge.installment ? "installments" : "fixed",
-        label: fixed.get(charge.movementId) ?? charge.label, amountMinor: -amountMinor, ...(charge.installment ? { installment: charge.installment } : {}),
+        label: fixed.get(charge.movementId) ?? charge.label, amountMinor: -amountMinor, ...(fixed.has(charge.movementId) || expense?.recurringRuleId != null ? { fromRule: true as const } : {}), ...(charge.installment ? { installment: charge.installment } : {}),
         ...(event.original ? { original: { ...event.original, amountMinor: Math.round(amountMinor / rate) } } : {})
       });
       return amountMinor;

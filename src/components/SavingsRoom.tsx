@@ -8,7 +8,7 @@ import type { SavingsRoom } from "../data/savingsRoom";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { Glifo } from "./Glifo";
 
-const monthYear = (iso: string) => new Intl.DateTimeFormat("es-PE", { month: "short", year: "numeric" }).format(new Date(`${iso}T12:00:00`)).replace(".", "");
+const monthYear = (iso: string) => new Intl.DateTimeFormat("es-PE", { month: "short", year: "numeric" }).format(new Date(`${iso}T12:00:00`));
 const monthsText = (months: number) => (months <= 1 ? "1 mes" : months < 12 ? `${months} meses` : `${Math.floor(months / 12)} ${Math.floor(months / 12) === 1 ? "año" : "años"}${months % 12 ? ` y ${months % 12} ${months % 12 === 1 ? "mes" : "meses"}` : ""}`);
 
 const TONES = {
@@ -68,7 +68,7 @@ export function SavingsRoomPanel({ room, onOpenGoals }: { room: SavingsRoom; onO
                       <span>Pendiente: {m(goal.remainingMinor)}</span>
                     </div>
                     <div className="savings-goal-facts">
-                      <span>{goal.monthsAtRoom != null ? `Con todo el margen: ${monthsText(goal.monthsAtRoom)}` : "Sin margen este ciclo"}</span>
+                      <span>{goal.monthsAtRoom != null ? `Con toda la capacidad de ahorro: ${monthsText(goal.monthsAtRoom)}` : "Sin capacidad de ahorro este ciclo"}</span>
                       {goal.requiredMonthlyMinor != null && goal.targetDate && (
                         <span className={fits ? undefined : "is-over"}>{`Para ${monthYear(goal.targetDate)}: ${m(goal.requiredMonthlyMinor)} al mes`}</span>
                       )}

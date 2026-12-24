@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { cyclePlan } from "../groupPlan";
 import { paydayOutlook, salaryRulesOf } from "../outlook";
 import { personalCycleView } from "../personalCycle";
-import { incomeOfRow, ruleInCycle, upcomingCycles } from "../upcomingCycles";
+import { committedOfRow, incomeOfRow, lowestIncomeCycle, ruleInCycle, upcomingCycles } from "../upcomingCycles";
 import { knownCashForecast, loanDuesInRange, ruleState } from "../selectors";
 import { memberCuotasMinor } from "../houseCycle";
 import { account, allocation, card, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
@@ -126,8 +126,43 @@ describe("los ciclos que vienen", () => {
       expect(filas(doc)[1]!.cardItems).toMatchObject([{ label: "Televisor", note: "cuota 1 de 3" }]);
     });
 
-    it("una compra en un solo pago no es una cuota", () => {
-      expect(cuotas(base({ creditCards: [visa()], movements: [compra({ installments: undefined })] }))).toEqual([0, 0, 0, 0, 0, 0]);
+    /* Gonzalo, 2026-12-23: las compras en un solo pago también se restan, en el mes en que se pagan. */
+    it("una compra en un solo pago se resta entera en el mes en que se paga", () => {
+      const doc = base({ creditCards: [visa()], movements: [compra({ installments: undefined }), compra({ id: "libro", note: "Libro", amountMinor: 5_000, installments: undefined })] });
+      expect(cuotas(doc)).toEqual([0, 65_000, 0, 0, 0, 0]);
+      expect(filas(doc)[1]!.cardItems).toMatchObject([{ label: "Compras con visa", amountMinor: 65_000 }]);
+    });
+
+    it("una devolución la baja y un pago adelantado ya no se espera", () => {
+      const una = compra({ installments: undefined });
+      const devuelta = expense({ id: "d", amountMinor: 20_000, date: "2026-12-08", paymentMethod: "credit", cardId: "visa", accountId: undefined, refundOf: "tv" });
+      expect(cuotas(base({ creditCards: [visa()], movements: [una, devuelta] }))[1]).toBe(40_000);
+      const pago = transfer({ amountMinor: 25_000, date: "2026-12-09", from: ref("account", "a"), to: ref("card", "visa") });
+      expect(cuotas(base({ creditCards: [visa()], movements: [una, pago] }))[1]).toBe(35_000);
+    });
+
+    it("en el ciclo en curso cuenta aunque ya se haya pagado, y lo vencido de antes también", () => {
+      const una = compra({ installments: undefined, date: "2026-11-05" });
+      const pago = transfer({ amountMinor: 60_000, date: "2026-12-09", from: ref("account", "a"), to: ref("card", "visa") });
+      const tarjeta = visa({ openingAsOf: "2026-09-01" });
+      expect(cuotas(base({ creditCards: [tarjeta], movements: [una, pago] }))[0]).toBe(60_000);
+      expect(cuotas(base({ creditCards: [tarjeta], movements: [{ ...una, date: "2026-10-05" }] }))[0]).toBe(60_000);
+    });
+
+    it("un fijo cobrado a la tarjeta va una sola vez, en los fijos", () => {
+      const gimnasio = rule("gimnasio", { paymentMethod: "credit", accountId: undefined, cardId: "visa", amountMinor: 9_000, dueDay: 6 });
+      const [dic, ene] = filas(base({ creditCards: [visa()], recurringRules: [sueldo, gimnasio], movements: [compra({ id: "g", amountMinor: 9_000, date: "2026-12-06", categoryId: "alquiler", installments: undefined, recurringRuleId: "gimnasio" })] }));
+      expect([dic!.fixedMinor, dic!.cardMinor, ene!.fixedMinor, ene!.cardMinor]).toEqual([9_000, 0, 9_000, 0]);
+    });
+
+    it("un saldo a favor cubre las cuotas más próximas, y esas no las paga ningún sueldo", () => {
+      // Se compró y pagó en diciembre una laptop de S/ 250.00, y la tienda la devolvió: el saldo queda para enero.
+      const laptop = expense({ id: "laptop", amountMinor: 25_000, date: "2026-11-05", paymentMethod: "credit", cardId: "visa", accountId: undefined });
+      const pago = transfer({ amountMinor: 25_000, date: "2026-12-06", from: ref("account", "a"), to: ref("card", "visa"), excessTo: "next" });
+      const devuelta = expense({ id: "dev", amountMinor: 25_000, date: "2026-12-08", paymentMethod: "credit", cardId: "visa", accountId: undefined, refundOf: "laptop" });
+      const doc = (...movements: ProfileDocument["movements"]) => base({ creditCards: [visa()], movements });
+      expect(cuotas(doc(laptop, compra(), pago))).toEqual([25_000, 20_000, 20_000, 20_000, 0, 0]);
+      expect(cuotas(doc(laptop, compra(), pago, devuelta))).toEqual([25_000, 0, 15_000, 20_000, 0, 0]);
     });
 
     it("la de la casa no se resta otra vez: ya va en tu parte", () => {
@@ -139,7 +174,7 @@ describe("los ciclos que vienen", () => {
     });
 
     it("declarar después la deuda de la tarjeta no borra ni repite una cuota", () => {
-      const checkpoints = [{ id: "cp", date: "2026-12-22", at: 2, debtMinorByCurrency: { PEN: 60_000 } }];
+      const checkpoints = [{ id: "cp", date: "2026-12-22", at: 2, debtMinorByCurrency: { PEN: 60_000 }, statementMinorByCurrency: { PEN: 20_000 } }];
       const doc = base({ creditCards: [visa({ checkpoints })], movements: [compra({ createdAt: 1 })] });
       const rows = upcomingCycles(doc, { salaryRules: salaryRulesOf(doc, "PEN", "2026-12-23"), from: "2026-12-23", today: "2026-12-23" });
       expect(rows.map((row) => row.cardMinor)).toEqual([0, 20_000, 20_000, 20_000, 0, 0]);
@@ -206,6 +241,57 @@ describe("los ciclos que vienen", () => {
     it("de la casa cuenta lo puesto y no lo previsto, sólo en el ciclo en curso", () => {
       const shares = [{ cycle: "2026-12", shareMinor: 160_000, cuotasMinor: 0, expectedMinor: 140_000 }, { cycle: "2027-01", shareMinor: 160_000, cuotasMinor: 0, expectedMinor: 0 }];
       expect(ver(libro([grati]), { shares }).map((row) => row.houseMinor)).toEqual([140_000, 160_000]);
+    });
+  });
+
+  describe("todos los ingresos fijos, con su nombre", () => {
+    const clases = { ...sueldo, id: "clases", label: "Clases", amountMinor: 90_000, dueDay: 12, sourceId: "c", startDate: "2026-12-12" };
+    const grati = { ...sueldo, id: "grati", label: "Gratificación", amountMinor: 290_000, cadence: "yearly" as const, dueDay: undefined, sourceId: "s", startDate: "2027-02-15" };
+    const ingresos = (doc: ProfileDocument) => filas(doc).map(incomeOfRow);
+
+    it("suma el segundo ingreso y el de una vez al año en su mes", () => {
+      const doc = base({ recurringRules: [sueldo, clases, grati] });
+      expect(ingresos(doc)).toEqual([380_000, 380_000, 670_000, 380_000, 380_000, 380_000]);
+      expect(filas(doc)[2]).toMatchObject({ salaryMinor: 290_000, fixedIncomeMinor: 380_000, incomeItems: [{ label: "Clases" }, { label: "Gratificación" }] });
+    });
+
+    it("con dos quincenas iguales cuenta las dos, en cualquier orden", () => {
+      const a = { ...sueldo, id: "q1", amountMinor: 145_000, dueDay: 13 };
+      const b = { ...sueldo, id: "q2", amountMinor: 145_000, dueDay: 28 };
+      const pago = income({ amountMinor: 145_000, date: "2026-12-10", accountId: "a", sourceId: "s", incomeKind: "sueldo" });
+      for (const rules of [[a, b], [b, a]]) {
+        expect(ingresos(base({ recurringRules: rules }))).toEqual(Array(6).fill(290_000));
+        expect(ingresos(base({ recurringRules: rules, movements: [pago] }))[0]).toBe(290_000);
+      }
+    });
+
+    it("registrado con otro monto cuenta una vez, y el que no llegó se deja de esperar", () => {
+      const doc = base({ recurringRules: [sueldo, { ...clases, dueDay: 8, startDate: "2026-12-01" }] });
+      const cobro = income({ amountMinor: 95_000, date: "2026-12-08", accountId: "a", sourceId: "c", recurringRuleId: "clases" });
+      expect(ingresos({ ...doc, movements: [cobro] })[0]).toBe(385_000);
+      const aguinaldo = { ...grati, startDate: "2026-12-01" };
+      expect(upcomingCycles(base({ recurringRules: [sueldo, aguinaldo] }), { salaryRules: [sueldo], from: "2026-12-20", today: "2026-12-20" }).map(incomeOfRow).slice(0, 2)).toEqual([290_000, 290_000]);
+    });
+
+    it("la CTS no paga el mes", () => {
+      const doc = base({ accounts: [account("a", "PEN", 130_000), { ...account("cts", "PEN", 0), liquidity: "cts" }], movements: [income({ amountMinor: 268_000, date: "2026-12-05", accountId: "cts", sourceId: "s", incomeKind: "cts", extraordinary: true })] });
+      expect(ingresos(doc)[0]).toBe(290_000);
+    });
+
+    it("sin sueldo igual dice los pagos de cada mes, y uno en dólares entra convertido", () => {
+      const doc = base({ recurringRules: [rule("Alquiler", { amountMinor: 90_000 })] });
+      expect(filas(doc).map((row) => [incomeOfRow(row), committedOfRow(row)])).toEqual(Array(6).fill([0, 90_000]));
+      const enDolares = { ...base({ accounts: [account("u", "USD", 0)], recurringRules: [{ ...sueldo, accountId: "u", amountMinor: 100_000 }] }), preferences: { ...emptyDoc().preferences, manualFxRate: { base: "PEN", rates: { USD: 3.5 }, asOf: "2026-12-01" } } } as ProfileDocument;
+      expect(filas(enDolares)[1]).toMatchObject({ salaryMinor: 0, fixedIncomeMinor: 350_000 });
+    });
+
+    it("el ingreso más bajo sale sólo de tres ciclos completos o más", () => {
+      const cobros = (meses: number[]) => base({ recurringRules: [], movements: meses.flatMap((monto, i) => {
+        const mes = `2026-${String(11 - i).padStart(2, "0")}`;
+        return [...["01", "08", "15", "22", "28"].map((dia) => expense({ amountMinor: 1_000, date: `${mes}-${dia}`, accountId: "a" })), income({ amountMinor: monto, date: `${mes}-10`, accountId: "a", sourceId: "s" })];
+      }) });
+      expect(lowestIncomeCycle(cobros([520_000, 180_000, 300_000]), "PEN", HOY)).toEqual({ cycle: "2026-10", amountMinor: 180_000 });
+      expect(lowestIncomeCycle(cobros([520_000, 180_000]), "PEN", HOY)).toBeUndefined();
     });
   });
 

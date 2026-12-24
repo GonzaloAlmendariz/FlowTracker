@@ -101,6 +101,15 @@ export const householdAdvanceCategory = (at: number): Category => ({
   updatedAt: at
 });
 
+/** Agrega una fila de id fijo, o repone la que se retiró: agregarla otra vez dejaba
+ *  dos con el mismo id, y al sincronizar podía quedar la retirada. */
+export const conFilaFija = <T extends { id: string; deletedAt?: number; updatedAt: number }>(filas: readonly T[], nueva: T): T[] => {
+  const retirada = filas.find((fila) => fila.id === nueva.id);
+  if (!retirada) return [...filas, nueva];
+  const { deletedAt: _borrada, ...viva } = retirada;
+  return [...filas.filter((fila) => fila.id !== nueva.id), { ...viva, updatedAt: nueva.updatedAt } as T];
+};
+
 export function normalizeGoalOwnership(goal: SavingsGoal, profileId: string): SavingsGoal {
   if (!goal.shared) {
     return { ...goal, shared: undefined, ownerProfileId: undefined, participantProfileIds: undefined };

@@ -5,7 +5,8 @@ import { FlowStore } from "../store";
 import { MemoryAdapter } from "../../data/repository";
 import { byCategory, cardDebt, cardHistory, installmentOutlook } from "../../data/selectors";
 import { commitmentsView } from "../views";
-import { CardInstallmentsForm, CardRefundForm, cardPurchases, planAfterRefund, quotaInterest, refundableMinor } from "../../components/CardPurchaseForms";
+import { CardInstallmentsForm, CardRefundForm, cardPurchases, planAfterRefund, quotaInterest } from "../../components/CardPurchaseForms";
+import { refundableMinor } from "../../components/PurchasePicker";
 import type { ExpenseMovement } from "../../data/model";
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-20T15:00:00Z")); });

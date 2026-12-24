@@ -2,10 +2,10 @@
  * tres cosas: cuánto toca aportar en este ciclo, cuándo se completaría al ritmo
  * de ahora y qué parte de cada cuenta ya tiene destino. Aquí se calculan las
  * tres; la pantalla sólo las pinta. */
-import { addMonths, compareISO, cyclesUntil, financialMonthKeyOf, financialMonthRange, todayISO } from "./dates";
+import { addDays, addMonths, compareISO, cyclesUntil, financialMonthKeyOf, financialMonthRange, todayISO } from "./dates";
 import type { ProfileDocument } from "./model";
 import type { Minor } from "./money";
-import { accountBalance, earmarkedForAccount, goalFundingForPeriod, goalProgress, isLive, recentGoalFunding } from "./selectors";
+import { accountBalance, averageMonthlyExpense, earmarkedForAccount, goalFundingForPeriod, goalProgress, isLive, loanDuesInRange, recentGoalFunding } from "./selectors";
 
 export interface GoalPlan {
   goalId: string;
@@ -38,13 +38,18 @@ export const goalPlan = (doc: ProfileDocument, goalId: string, today = todayISO(
   const atOpening = Math.max(0, progress.targetMinor - (progress.reservedMinor - contributedMinor));
   const live = goal.targetDate != null && compareISO(goal.targetDate, today) >= 0;
   const dueMinor = live && progress.targetMinor > 0 && atOpening > 0 ? Math.round(atOpening / cyclesUntil(goal.targetDate!, today, startDay)) : null;
-  const { averageMinor } = recentGoalFunding(doc, goalId, today);
-  const months = averageMinor > 0 && remainingMinor > 0 ? Math.ceil(remainingMinor / averageMinor) : null;
+  /* El promedio es de ciclos cerrados: el que recién empieza, todavía en cero,
+     lo bajaba y la fecha saltaba meses sin que nadie hiciera nada. En el actual
+     se espera el aporte habitual. Sin ciclos cerrados, vale lo aportado en éste. */
+  const recent = recentGoalFunding(doc, goalId, addDays(cycle.startDate, -1));
+  const averageMinor = recent.averageMinor !== 0 ? recent.averageMinor : contributedMinor;
+  const afterCycle = remainingMinor - Math.max(0, averageMinor - contributedMinor);
+  const months = averageMinor > 0 && remainingMinor > 0 ? Math.max(0, Math.ceil(afterCycle / averageMinor)) : null;
   return {
     goalId, remainingMinor, contributedMinor, dueMinor,
     pendingMinor: dueMinor == null ? 0 : Math.min(remainingMinor, Math.max(0, dueMinor - contributedMinor)),
     averageMinor,
-    estimatedMonth: months != null && months <= MAX_MONTHS ? addMonths(`${today.slice(0, 7)}-01`, months).slice(0, 7) : null
+    estimatedMonth: months != null && months <= MAX_MONTHS ? addMonths(`${financialMonthKeyOf(today, startDay)}-01`, months).slice(0, 7) : null
   };
 };
 
@@ -90,3 +95,17 @@ export const goalAccountSplits = (doc: ProfileDocument, today = todayISO()): Acc
     const balanceMinor = accountBalance(doc, account.id, today);
     return [{ accountId: account.id, name: account.name, currency: account.currency, balanceMinor, parts, freeMinor: Math.max(0, balanceMinor - reservedMinor) }];
   });
+
+/** Lo que se paga en un mes si los ingresos se detienen: es la base de un ahorro
+ *  de emergencia. El gasto promedio ya deja fuera la casa y los préstamos, así que
+ *  las tres líneas no se repiten. */
+export const monthlyPaymentsNow = (doc: ProfileDocument, houseMinor: Minor, currency = "PEN", today = todayISO()): Required<NonNullable<ProfileDocument["savingsGoals"][number]["monthlyPayments"]>> => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  // El ciclo que viene: en el actual, una parte ya puede estar pagada.
+  const next = financialMonthRange(addMonths(`${financialMonthKeyOf(today, startDay)}-01`, 1).slice(0, 7), startDay);
+  return {
+    personalMinor: averageMonthlyExpense(doc, today)[currency] ?? 0,
+    houseMinor,
+    loanMinor: (doc.loans ?? []).filter((loan) => isLive(loan) && loan.currency === currency).reduce((sum, loan) => sum + loanDuesInRange(doc, loan.id, next, today), 0)
+  };
+};

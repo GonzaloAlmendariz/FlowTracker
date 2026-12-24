@@ -19,7 +19,8 @@ import type { ConNombre } from "../state/conNombre";
 import { parecido } from "../lib/parecido";
 import {
   IconOverview, IconBalance, IconDebt, IconPlan, IconTransactions, IconInflow, IconOutflow,
-  IconReports, IconSettings, IconSearch, IconKit, IconHousingCategory, IconExport, IconBack, IconFilter
+  IconReports, IconSettings, IconSearch, IconKit, IconHousingCategory, IconExport, IconBack, IconFilter, IconTransfer,
+  IconRefund
 } from "../visual-kit/icons";
 import { Glifo } from "./Glifo";
 
@@ -81,7 +82,7 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onNavigate: (route: CommandRoute, tab?: string) => void;
-  onAdd: (type: "income" | "expense") => void;
+  onAdd: (type: "income" | "expense" | "refund") => void;
   onSearch: () => void;
   onExport?: () => void;
   onOpenKit: () => void;
@@ -172,6 +173,7 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
   const actions: { key: string; label: string; keywords: string; icon: typeof IconOverview; run: () => void }[] = [
     { key: "gasto", label: "Añadir gasto", keywords: "nuevo registrar compra", icon: IconOutflow, run: () => onAdd("expense") },
     { key: "ingreso", label: "Añadir ingreso", keywords: "nuevo registrar sueldo", icon: IconInflow, run: () => onAdd("income") },
+    { key: "reembolso", label: "Añadir reembolso", keywords: "nuevo registrar devolucion", icon: IconRefund, run: () => onAdd("refund") },
     ...(repeatLast && onDraft ? [{ key: "repetir", label: `Repetir el último: ${repeatLast.label}`, keywords: "gasto otra vez", icon: IconOutflow, run: () => onDraft(repeatLast.draft) }] : []),
     ...(onPayCards ? [{ key: "pagar", label: "Pagar una tarjeta", keywords: "visa amex deuda estado de cuenta", icon: IconDebt, run: onPayCards }] : []),
     { key: "buscar", label: "Buscar movimientos", keywords: "gasto ingreso compra filtrar", icon: IconSearch, run: onSearch },
@@ -210,7 +212,7 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
     <Command.Group key="mov" heading="Movimientos" className="cmdk-group">
       {found.slice(0, MOVIMIENTOS_A_LA_VISTA).map((tx) => (
         <Command.Item key={tx.id} value={`mov ${tx.id}`} className="cmdk-item cmdk-mov" onSelect={() => run(() => onOpenMovement!(tx))}>
-          <Emoji><Glifo emoji={emojiOf(tx)} fallback="•" /></Emoji><span>{tx.description}</span><small>{dayMonthLabel(tx.date)}</small>
+          <Emoji>{tx.type === "transfer" ? <IconTransfer aria-hidden="true" /> : <Glifo emoji={emojiOf(tx)} fallback="•" />}</Emoji><span>{tx.description}</span><small>{dayMonthLabel(tx.date)}</small>
           <b>{tx.type === "income" ? "+" : ""}{formatMoney(Math.round(tx.amount * 100), tx.currency)}</b>
         </Command.Item>
       ))}

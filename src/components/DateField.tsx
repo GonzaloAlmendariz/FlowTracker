@@ -5,13 +5,13 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { IconDisclosure, IconPeriod } from "../visual-kit/icons";
+import { IconBack, IconDisclosure, IconOpen, IconPeriod } from "../visual-kit/icons";
 import { addDays, addMonths, dayOfMonth, isValidISODate, localNoon, monthKeyOf, todayISO, toISODate } from "../data/dates";
 
 const WEEKDAYS = ["L", "M", "M", "J", "V", "S", "D"]; // Monday-first
-const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "setiembre", "octubre", "noviembre", "diciembre"];
 const monthLabel = (iso: string) => { const d = localNoon(iso); return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
-const dateFmt = new Intl.DateTimeFormat("es-PE", { day: "2-digit", month: "short", year: "numeric" });
+const dateFmt = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
 
 // The 6×7 grid of ISO dates for the month containing `iso` (Monday-first).
 function monthGrid(iso: string): string[] {
@@ -110,9 +110,9 @@ export function DateField({ value, onChange, ariaLabel, invalid, describedBy, ab
           }}
         >
           <div className="datefield-head">
-            <button type="button" className="row-action" aria-label={`Mes anterior: ${monthLabel(addMonths(view, -1))}`} onClick={() => navigateMonth(-1)}>‹</button>
+            <button type="button" className="row-action" aria-label={`Mes anterior: ${monthLabel(addMonths(view, -1))}`} onClick={() => navigateMonth(-1)}><IconBack size={16} aria-hidden="true" /></button>
             <strong id={monthLabelId} aria-live="polite">{monthLabel(view)}</strong>
-            <button type="button" className="row-action" aria-label={`Mes siguiente: ${monthLabel(addMonths(view, 1))}`} onClick={() => navigateMonth(1)}>›</button>
+            <button type="button" className="row-action" aria-label={`Mes siguiente: ${monthLabel(addMonths(view, 1))}`} onClick={() => navigateMonth(1)}><IconOpen size={16} aria-hidden="true" /></button>
           </div>
           <div className="datefield-weekdays" aria-hidden="true">{WEEKDAYS.map((w, i) => <span key={i}>{w}</span>)}</div>
           <div className="datefield-grid" role="grid" aria-labelledby={monthLabelId} ref={gridRef} onKeyDown={onGridKey}>

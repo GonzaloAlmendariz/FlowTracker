@@ -32,20 +32,21 @@ describe("workspace event cryptography", () => {
       ...header(),
       actorPersonId: "person-a",
       type: "entity.create",
-      payload: { entity: "movement", amountMinor: 12_345, note: "Cena" }
+      payload: { entity: "movement", amountMinor: 12_345, note: "Cena del viernes" }
     }, key, device.signingPrivateKey);
 
     const publicJson = JSON.stringify(encrypted);
     expect(publicJson).not.toContain("person-a");
     expect(publicJson).not.toContain("entity.create");
     expect(publicJson).not.toContain("amountMinor");
-    expect(publicJson).not.toContain("Cena");
+    // Con espacios: «Cena» sola puede salir por azar en la firma, que va en base64.
+    expect(publicJson).not.toContain("Cena del viernes");
 
     const verified = await verifyAndDecryptWorkspaceEvent(encrypted, key, device.signingPublicKey);
     expect(verified).toMatchObject({
       actorPersonId: "person-a",
       type: "entity.create",
-      payload: { entity: "movement", amountMinor: 12_345, note: "Cena" },
+      payload: { entity: "movement", amountMinor: 12_345, note: "Cena del viernes" },
       signatureVerified: true
     });
   });

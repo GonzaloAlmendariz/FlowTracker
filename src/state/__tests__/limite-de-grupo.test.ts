@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupLimitPatch } from "../../data/limits";
+import { groupAlert } from "../../data/limits";
 import { groupLimitOn } from "../../data/selectors";
 import { MemoryAdapter } from "../../data/repository";
 import { FlowStore } from "../store";
@@ -67,12 +67,34 @@ describe("un monto escrito en Plan vale para el ciclo que se ve", () => {
     }
   });
 
-  it("desde Categorías, «Este ciclo» también lo conserva", () => {
+  it("solo este ciclo: enero conserva el de antes, también si no había", () => {
+    const { store, montos } = con({ budgetMinor: 120_000 });
+    expect(store.setPlanAmount("comida", 160_000, "2026-12", HOY, { only: true, alert: true })).toBe(true);
+    expect(montos()).toEqual([160_000, 120_000, 120_000]);
+    expect(groupAlert(store.getSnapshot().document, "comida")).toBe(true);
+    const nuevo = con();
+    nuevo.store.setPlanAmount("comida", 50_000, "2026-12", HOY, { only: true });
+    expect(nuevo.montos()).toEqual([50_000, 0, 0]);
+  });
+
+  it("quitar solo el programado deja el actual para todos los ciclos", () => {
     for (const { store, montos } of [con(programado), con({}, programado)]) {
-      const patch = groupLimitPatch(store.getSnapshot().document, "comida", { amountMinor: 70_000, from: "current", alert: true }, HOY);
-      expect(store.upsertCategoryGroup({ id: "comida", name: "Comida", ...patch })).toBe(true);
-      expect(montos()).toEqual([70_000, 90_000, 90_000]);
+      expect(store.dropScheduledLimit("comida", HOY)).toBe(true);
+      expect(montos()).toEqual([120_000, 120_000, 120_000]);
+      expect(store.dropScheduledLimit("comida", HOY)).toBe(false);
     }
+  });
+
+  it("varios límites se guardan juntos: un solo Deshacer, con lo programado y el aviso intactos", () => {
+    const { store, montos } = con({ ...programado, budgetAlert: true });
+    store.upsertCategoryGroup({ id: "ocio", name: "Ocio", budgetMinor: 30_000 });
+    const ocio = () => groupLimitOn(store.getSnapshot().document, "ocio", MES);
+    expect(store.setPlanAmounts([{ id: "comida", amountMinor: 70_000 }, { id: "ocio", amountMinor: 0 }], HOY)).toBe(true);
+    expect([montos(), ocio(), groupAlert(store.getSnapshot().document, "comida")]).toEqual([[70_000, 90_000, 90_000], 0, true]);
+    store.undo();
+    expect([montos(), ocio()]).toEqual([[120_000, 90_000, 90_000], 30_000]);
+    expect(store.setPlanAmounts([{ id: "comida", amountMinor: 1 }, { id: "otra", amountMinor: 1 }], HOY)).toBe(false);
+    expect(montos()[0]).toBe(120_000);
   });
 
   it("quitar el actual respeta que desde enero no haya monto", () => {

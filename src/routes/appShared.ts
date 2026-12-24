@@ -3,9 +3,7 @@ import { EMERGENCY_BACKUP_SCHEMA } from "../data/emergencyBackup";
 import type { ProfileDocument } from "../data/model";
 import { FULL_BACKUP_SCHEMA } from "../state/store";
 
-export type MovementType = "income" | "expense";
-
-export interface Totals { income: number; expense: number; fixed: number; flexible: number; balance: number }
+export type MovementType = "income" | "expense" | "refund";
 
 export async function readBackupFile(file: File): Promise<ProfileDocument> {
   if (file.size > 4_000_000) throw new Error("El respaldo supera el límite local de 4 MB.");

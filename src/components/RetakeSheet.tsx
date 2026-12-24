@@ -27,6 +27,7 @@ import { FieldError } from "./FormFeedback";
 import { SwitchRow } from "./ProductPrimitives";
 import { EstadoTag } from "./EstadoTag";
 import { Glifo } from "./Glifo";
+import { HojaPie } from "./HojaPie";
 
 export type { RetakeTarget };
 
@@ -172,7 +173,7 @@ function Resultado({ doc, saved, today, onUndo, onDone, onAnotar }: { doc: Profi
           <PorAnotar onOpen={onAnotar} />
         </div>
       </div>
-      <div className="hoja-pie"><button type="button" className="button-primary" onClick={onDone}>Listo</button></div>
+      <HojaPie><button type="button" className="button-primary" onClick={onDone}>Listo</button></HojaPie>
     </div>
   );
 }
@@ -413,11 +414,11 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
               </ul>
             </section>
           )}
-          <div className="hoja-pie">
+          <HojaPie>
             {!only && principal && <Dato name={`En tus cuentas, en ${enMoneda(principal)}`} note={`Antes: ${formatMoney(antes, principal)}`} figure={formatMoney(ahora, principal)} />}
             <FieldError id={`${formId}-error`}>{error}</FieldError>
             <button type="submit" className="button-primary" disabled={Object.values(editingPlan).some(Boolean) || Boolean(exceso)}>{only ? "Guardar saldo" : "Guardar saldos"}</button>
-          </div>
+          </HojaPie>
         </form>
       )}
     </DetailSheet>

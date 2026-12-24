@@ -12,6 +12,7 @@
 import { toMinor, type Minor } from "./money";
 import { addDays, addMonths } from "./dates";
 import { seedCategories, seedCategoryGroups, seedHouseholdCategories, seedHouseholdCategoryGroups } from "./categorySeeds";
+import { recortar } from "../lib/letras";
 
 export const SCHEMA_VERSION = 3 as const;
 
@@ -273,6 +274,10 @@ export interface ExpenseMovement extends MovementBase {
   quotaInDeposit?: { from: string; on: boolean }[];
   splits?: CategorySplit[];
   refundOf?: string; // nets against the original expense id; NOT income
+  /** En un reembolso: QUIÉN devolvió el dinero. Un nombre libre, como `owedBy`. */
+  refundBy?: string;
+  /** En un reembolso: el aviso que se le envió a quien lo devolvió. */
+  refundNoticeId?: string;
   reimbursable?: boolean; // "por cobrar" — a receivable, not net spend until repaid
   /** Por cobrar: A QUIÉN se le cobra. Un nombre libre —no es un perfil—, porque
    *  quien te debe el taxi no tiene por qué usar la app. */
@@ -569,6 +574,14 @@ export interface SavingsGoal extends Versioned {
   iconKey: IconKey;
   emoji?: string;
   archived?: boolean;
+  /** Lo que se paga en un mes, por línea incluida, el día en que se fijó el monto
+   *  de un ahorro de emergencia. El objetivo va aparte, ya calculado, en
+   *  `targetAmountMinor`: así no cambia solo al terminar un préstamo. */
+  monthlyPayments?: { personalMinor?: Minor; houseMinor?: Minor; loanMinor?: Minor };
+  /** Lo retirado para comprar aquello para lo que era. */
+  usedMinor?: Minor;
+  /** El día en que se usó completo. Sólo vale con el saldo en cero (`goalUsedOn`). */
+  usedAt?: string;
 }
 
 // Earmark goals only: reserves/releases part of a real account balance. Moves no money.
@@ -899,6 +912,25 @@ export interface MovementComment extends Versioned {
   editedAt?: number;
 }
 
+/** Una devolución que alguien recibió de otra persona de la casa y le avisó.
+ *  Sólo el libro de la casa los lleva. Nunca nombra una cuenta (ADR-0014). */
+export interface RefundNotice extends Versioned {
+  /** Quien recibió el dinero y envía el aviso. */
+  fromProfileId: string;
+  /** Quien lo devolvió y tiene que aceptarlo. */
+  toProfileId: string;
+  /** Cómo se llama el gasto devuelto. */
+  label: string;
+  amountMinor: Minor;
+  currency: string;
+  date: string;
+  createdAt: number;
+  answer?: "aceptado" | "rechazado";
+  answeredAt?: number;
+  /** Quien lo envió ya vio que se rechazó. */
+  closedAt?: number;
+}
+
 export interface ProfileDocument {
   profileId: string;
   movements: Movement[];
@@ -928,6 +960,8 @@ export interface ProfileDocument {
   /** Sólo el libro de la casa los escribe. Obligatorio y rellenado por
    *  `backfillDocument`, como los de arriba. */
   movementComments: MovementComment[];
+  /** Sólo el libro de la casa los escribe. Rellenado por `backfillDocument`. */
+  refundNotices: RefundNotice[];
   preferences: Preferences;
   meta: { updatedAt: number; schemaVersion: typeof SCHEMA_VERSION };
 }
@@ -952,7 +986,8 @@ export const SYNC_ARRAYS = [
   "householdAgreements",
   "categoryRules",
   "assets",
-  "movementComments"
+  "movementComments",
+  "refundNotices"
 ] as const;
 export type SyncArrayKey = (typeof SYNC_ARRAYS)[number];
 
@@ -1077,6 +1112,7 @@ export const seedDocument = (profileId: string, now: number, today: string): Pro
   categoryRules: [],
   assets: [],
   movementComments: [],
+  refundNotices: [],
   preferences: defaultPreferences(now),
   meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
 });
@@ -1218,6 +1254,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     categoryRules: [],
     assets: [],
     movementComments: [],
+    refundNotices: [],
     preferences: {
       ...defaultPreferences(now),
       startDayOfMonth: 1,
@@ -1235,7 +1272,7 @@ export const normalizeTags = (raw: string | readonly string[] | undefined): stri
   const parts = typeof raw === "string" ? raw.split(/[,#]/) : [...(raw ?? [])];
   const out: string[] = [];
   for (const part of parts) {
-    const tag = part.toLocaleLowerCase("es-PE").replace(/\s+/g, " ").trim().slice(0, 24);
+    const tag = recortar(part.toLocaleLowerCase("es-PE").replace(/\s+/g, " ").trim(), 24);
     if (tag && !out.includes(tag)) out.push(tag);
     if (out.length === 8) break;
   }

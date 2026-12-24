@@ -80,7 +80,7 @@ const run = async (name, viewport, theme) => {
   record(`${name}: el comentario ajeno no se puede editar`, await dialog.getByRole("button", { name: "Editar" }).count() === 0, "");
   await page.screenshot({ path: `${out}/${name}-2-detalle.png` });
 
-  await dialog.getByLabel("Escribe un comentario").fill("Sí, y el vino lo pagué aparte.");
+  await dialog.getByLabel("Nuevo comentario").fill("Sí, y el vino lo pagué aparte.");
   await dialog.getByRole("button", { name: "Comentar" }).click();
   await page.waitForTimeout(300);
   record(`${name}: el comentario propio aparece con el nombre`, await dialog.locator(".house-comment.is-mine").count() === 1, await dialog.locator(".house-comment.is-mine").innerText().catch(() => ""));

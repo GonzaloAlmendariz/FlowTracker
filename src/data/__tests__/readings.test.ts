@@ -76,6 +76,9 @@ describe("categoryReading — cuánto va por categoría y contra qué", () => {
     const reading = categoryReading(doc, "2026-09", "expense", "PEN", "2026-09-10");
     expect(reading).toMatchObject({ totalMinor: sol(1_600), aheadMinor: sol(1_500), comparable: true });
     expect(cycleReference(reading)).toMatchObject({ direction: "flat" });
+    // Un día de mayor gasto se dice, sin tono de falla.
+    const conMas = { ...doc, movements: [...doc.movements, expense({ amountMinor: sol(300), date: "2026-09-10", accountId: "a1", categoryId: "food" })] };
+    expect(cycleReference(categoryReading(conMas, "2026-09", "expense", "PEN", "2026-09-10"))).toMatchObject({ direction: "up", tone: "neutral" });
     // Con el ciclo cerrado se compara entero.
     expect(categoryReading(doc, "2026-09", "expense", "PEN", "2026-10-10").aheadMinor).toBe(0);
   });

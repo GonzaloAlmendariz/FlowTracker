@@ -36,6 +36,13 @@ describe("parseQuickLine", () => {
     expect(parseQuickLine("taxi 12 anteayer", ctx)?.date).toBe(addDays(todayISO(), -2));
     expect(parseQuickLine("taxi 12 hoy", ctx)).toEqual({ type: "expense", amount: "12", description: "Taxi" });
   });
+  it("las palabras que unen el nombre se quedan; las que presentan el medio o la categoría, no", () => {
+    expect(parseQuickLine("pan de yema 5", ctx)?.description).toBe("Pan de yema");
+    expect(parseQuickLine("café con leche 8 con yape", ctx)).toMatchObject({ description: "Café con leche", instrumentId: "i-yape" });
+    expect(parseQuickLine("taxi con yape 12", ctx)?.description).toBe("Taxi");
+    expect(parseQuickLine("gasto de 25 en comida", ctx)?.description).toBe("Comida");
+    expect(parseQuickLine("menú 18 en comida", ctx)).toMatchObject({ description: "Menú", categoryId: "c-comida" });
+  });
   it("sin monto no hay registro", () => {
     expect(parseQuickLine("taxi yape", ctx)).toBeNull();
     expect(parseQuickLine("   ", ctx)).toBeNull();

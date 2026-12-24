@@ -34,7 +34,7 @@ describe("categorías de fábrica", () => {
     ["LUZ DEL SUR", "Luz y agua"], ["CLARO", "Celular"], ["PROMART", "Muebles y hogar"], ["INKAFARMA", "Farmacia"],
     ["CLINICA", "Consultas médicas"], ["SMART FIT", "Gimnasio y deporte"], ["ZARA", "Ropa"], ["COOLBOX", "Tecnología"],
     ["UDEMY", "Cursos"], ["CRISOL", "Libros"], ["VETERINARIA", "Veterinario"], ["SUPERPET", "Comida de mascotas"], ["CINEPLANET", "Cine y teatro"],
-    ["NETFLIX", "Suscripciones"], ["LATAM", "Viajes"], ["DENTAL SONRISAS", "Dentista"], ["TAI LOY", "Útiles y copias"], ["WIN INTERNET", "Internet y cable"], ["TELETICKET", "Conciertos y eventos"], ["CALIDDA", "Gas"], ["CRUZ DEL SUR", "Pasajes interprovinciales"], ["PANADERIA", "Panadería"], ["OPTICA", "Lentes y óptica"], ["LABORATORIO", "Análisis y exámenes"], ["AIRBNB", "Hoteles y alojamiento"]
+    ["NETFLIX", "Suscripciones"], ["LATAM", "Viajes"], ["DENTAL SONRISAS", "Dentista"], ["CENTRO ODONTOLOGICO LIMA", "Dentista"], ["TAI LOY", "Útiles y copias"], ["WIN INTERNET", "Internet y cable"], ["TELETICKET", "Conciertos y eventos"], ["CALIDDA", "Gas"], ["CRUZ DEL SUR", "Pasajes interprovinciales"], ["PANADERIA", "Panadería"], ["OPTICA", "Lentes y óptica"], ["LABORATORIO", "Análisis y exámenes"], ["AIRBNB", "Hoteles y alojamiento"]
   ])("«%s» cae en %s", (comercio, categoria) => {
     expect(categoriaParaTipo(nuevo.categories, comercioConocido(comercio)!.tipo)?.name).toBe(categoria);
   });

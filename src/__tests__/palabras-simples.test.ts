@@ -43,7 +43,7 @@ const SIN_USO = ["AnalysisPrimitives.tsx", "OverviewPrimitives.tsx", "HouseholdH
 /* Una palabra para cada acción (.claude/rules/textos.md): Eliminar, Retirar,
  * Quitar y Descartar. «Borrar» es solo de la cuenta y sus copias, en src/account. */
 const archivosDeAviso = ["App.tsx", "state/store.ts", "state/storeRules.ts", "data/validate.ts", "sync/household/avisos.ts", "sync/personal/controller.ts"].map((ruta) => join(raiz, ruta));
-const REGISTRO = "(?:gasto|ingreso|movimiento|devolución|aporte|comentario|transferencia)(?!s? fijo)";
+const REGISTRO = "(?:gasto|ingreso|movimiento|devolución|reembolso|aporte|comentario|transferencia)(?!s? fijo)";
 const CONSERVADO = "(?:cuenta|tarjeta|préstamo|categoría|subcategoría|partida|fuente|regla|acuerdo|(?:gasto|ingreso) fijo)";
 const ACCIONES = new RegExp([
   "¿Borrar|[\"`>]Borrar(?!\\p{L})|[Ss]e borr(?:a|ó|an)(?!\\p{L})|pud(?:o|ieron) borrar|(?<!\\p{L})[Bb]órral[oa]s?|borraron [\"$]",

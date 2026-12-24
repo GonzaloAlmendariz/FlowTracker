@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_FIGURE, formatMoney, isPositiveMinor, parseMoneyToMinor, sumMinor, toMajor, toMinor } from "../money";
+import { NO_FIGURE, formatMoney, isPositiveMinor, parseMoneyToMinor, parsePercent, sumMinor, toMajor, toMinor } from "../money";
 
 describe("integer money", () => {
   it("converts major to integer minor without float drift", () => {
@@ -69,5 +69,15 @@ describe("una moneda que no lo es no puede apagar la aplicación", () => {
   it("y sigue formateando lo que sí es una moneda", () => {
     expect(formatMoney(150_000, "PEN")).toContain("1,500.00");
     expect(formatMoney(150_000, "USD")).toContain("1,500.00");
+  });
+});
+
+describe("un porcentaje escrito a mano", () => {
+  it("se guarda con el decimal que se muestra, para que la parte del otro complete 100", () => {
+    expect(["33.33", "33,33 %", "40%", "0", "100"].map(parsePercent)).toEqual([33.3, 33.3, 40, 0, 100]);
+  });
+
+  it("vacío, con letras o fuera de 0 a 100 no vale", () => {
+    expect(["", " ", "%", "abc", "-5", "100.5"].map(parsePercent)).toEqual([null, null, null, null, null, null]);
   });
 });

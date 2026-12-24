@@ -6,12 +6,14 @@ import { motivoDelRechazo, store } from "../state/useStore";
 import { categoryColor, freeColorRole, subcategoryColor } from "../visual-kit/categoryVisual";
 import { formatMoney } from "../data/money";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
+import { Cifra } from "./Cifra";
 import { FieldError } from "./FormFeedback";
 import { ColorField, IconField } from "./IconField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { Medidor } from "./Medidor";
 import { Select } from "./Select";
 import { limitNote } from "./SpendLimits";
+import { HojaPie } from "./HojaPie";
 
 const live = (item: { deletedAt?: number; archived?: boolean }) => item.deletedAt == null && !item.archived;
 
@@ -45,7 +47,7 @@ export function GroupForm({ doc, id, currency, limit, onStep, onDone }: { doc: P
       {group && limit && (
         <section className="category-now" aria-label="Límite de este ciclo">
           <div className="category-now-figure">
-            <span><strong>{formatMoney(limit.usedMinor, currency)}</strong> este ciclo</span>
+            <span><strong><Cifra texto={formatMoney(limit.usedMinor, currency)} /></strong> este ciclo</span>
             <span className={note.over ? "is-over" : undefined}>{note.text}</span>
           </div>
           {limit.limitMinor > 0 && <Medidor spent={limit.usedMinor} total={limit.limitMinor} color={categoryColor(look)} />}
@@ -61,7 +63,7 @@ export function GroupForm({ doc, id, currency, limit, onStep, onDone }: { doc: P
         <FieldError id="group-name-error">{error}</FieldError>
       </label>
       {id !== HOUSE_GROUP_ID && <ColorField item={look} onChange={setColorRole} note={sharing.length ? `Color en uso: ${sharing.join(", ")}` : undefined} />}
-      <button className="button-primary" type="submit">Guardar</button>
+      <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
       {place >= 0 && order.length > 1 && (
         <div className="group-order" role="group" aria-label="Orden de la categoría">
           <span><b>Orden</b><small aria-live="polite">{place + 1} de {order.length}</small></span>
@@ -120,7 +122,7 @@ export function CategoryForm({ initialName = "", usedMinor, onExpenses, doc, id,
     <form ref={form} className="panel-form house-detail" onSubmit={save} noValidate>
       {category && usedMinor > 0 && (
         <section className="category-now is-row" aria-label="Gasto de este ciclo">
-          <span className="category-now-figure"><span><strong>{formatMoney(usedMinor, currency)}</strong> este ciclo</span></span>
+          <span className="category-now-figure"><span><strong><Cifra texto={formatMoney(usedMinor, currency)} /></strong> este ciclo</span></span>
           <button type="button" className="button-secondary" onClick={onExpenses}>Ver gastos</button>
         </section>
       )}
@@ -134,7 +136,7 @@ export function CategoryForm({ initialName = "", usedMinor, onExpenses, doc, id,
       <div className="field category-group-field"><span>Categoría</span>
         <Select value={group} onChange={setGroup} ariaLabel="Categoría de la subcategoría" options={groups.map((candidate) => ({ value: candidate.id, label: candidate.name, color: categoryColor(candidate) }))} />
       </div>
-      <button className="button-primary" type="submit">Guardar</button>
+      <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
       {/* Fase 7: con movimientos ya no se queda trabada: se fusiona con otra y
           todo lo suyo (gastos, repartos, fijos, reglas, presupuesto) pasa allá. */}
       {id && uses > 0 && (

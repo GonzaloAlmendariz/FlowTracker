@@ -230,3 +230,9 @@ export function frequentPaymentKeys(movements: readonly Movement[], kind: "incom
   }
   return [...counts].sort((x, y) => y[1] - x[1]).map(([key]) => key);
 }
+
+const CUOTAS_USUALES = [2, 3, 6, 9, 12, 18, 24, 36];
+/** Con las de la compra que se corrige: desde la tarjeta se pasa a cualquier
+ *  número, y con 10 cuotas el campo salía vacío. */
+export const opcionesDeCuotas = (deLaCompra = 1) => [{ value: "1", label: "Sin cuotas" }, ...[...new Set([...CUOTAS_USUALES, deLaCompra])]
+  .filter((count) => count >= 2).sort((a, b) => a - b).map((count) => ({ value: String(count), label: `${count} cuotas` }))];

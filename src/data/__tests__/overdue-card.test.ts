@@ -8,8 +8,9 @@
 import { describe, expect, it } from "vitest";
 import { FlowStore } from "../../state/store";
 import { MemoryAdapter } from "../repository";
-import { overdueStatement } from "../selectors";
+import { cardRuleEvents, currentStatementBalance, nextStatementAccruing, overdueStatement } from "../selectors";
 import { upcomingPayments } from "../readings";
+import type { ExpenseMovement, ProfileDocument, RecurringRule } from "../model";
 import { cardViews } from "../../state/views";
 import { buildReminders } from "../../lib/reminders";
 import { reminderItems, reminderMessage } from "../../lib/dueReminder";
@@ -93,5 +94,35 @@ describe("tarjeta vencida e impaga", () => {
     const items = reminderItems([], [], HOY, 3, [{ label: "Visa Oro", dueOn: "2026-10-01", amountMinor: 21_845 }]);
     const message = reminderMessage(items, HOY, (minor) => `S/ ${(minor / 100).toFixed(2)}`, (iso) => iso);
     expect(message).toBe("La Visa Oro venció el 2026-10-01 sin pago registrado (S/ 218.45).");
+  });
+
+  /* Lo devuelto baja la deuda aunque no sea un pago: si el día de pago no se
+     debía nada, una compra de después no vuelve a abrir ese estado. */
+  it("un estado cubierto por una devolución no vuelve a vencer con una compra nueva", () => {
+    const { doc, card } = conVisaOro();
+    const compra = doc.movements.find((m) => m.kind === "expense" && m.cardId === card) as ExpenseMovement;
+    const con = (...extra: Partial<ExpenseMovement>[]): ProfileDocument => ({
+      ...doc,
+      creditCards: doc.creditCards.map((item) => ({ ...item, openingAsOf: "2026-08-01" })),
+      movements: [compra, ...extra.map((one, i) => ({ ...compra, id: `x${i}`, ...one }))]
+    });
+    const devuelta = { date: "2026-09-20", refundOf: compra.id };
+    const nueva = { date: "2026-10-02" };
+    expect(overdueStatement(con(devuelta, nueva), card, HOY, "PEN")).toBeNull();
+    expect(currentStatementBalance(con(devuelta, nueva), card, HOY, "PEN")).toBe(0);
+    expect(nextStatementAccruing(con(devuelta, nueva), card, HOY, "PEN")).toBe(21_845);
+    // Tampoco cuando ya cerró el estado que sigue, ni si se devolvió con el pago ya vencido.
+    expect(overdueStatement(con(devuelta, nueva), card, "2026-10-10", "PEN")).toBeNull();
+    expect(overdueStatement(con({ ...devuelta, date: "2026-10-02" }, { date: "2026-10-03" }), card, HOY, "PEN")).toBeNull();
+    // Devuelta en parte, sigue vencido solo lo que faltaba ese día.
+    expect(overdueStatement(con({ ...devuelta, amountMinor: 10_000 }, nueva), card, HOY, "PEN")?.amountMinor).toBe(11_845);
+  });
+
+  it("un gasto fijo de una tarjeta con saldo a favor sale de la cuenta solo por lo que falta", () => {
+    const { doc, card } = conVisaOro(true);
+    const compra = doc.movements.find((m) => m.kind === "expense" && m.cardId === card) as ExpenseMovement;
+    const fijo = { id: "fijo", label: "Streaming", type: "expense", amountMinor: 30_000, cadence: "monthly", dueDay: 20, startDate: "2026-10-15", categoryId: compra.categoryId, paymentMethod: "credit", cardId: card, behavior: "fixed", updatedAt: 1 } as RecurringRule;
+    const conFavor: ProfileDocument = { ...doc, creditCards: doc.creditCards.map((item) => ({ ...item, openingAsOf: "2026-08-01" })), recurringRules: [fijo], movements: [...doc.movements, { ...compra, id: "dev", date: "2026-10-02", refundOf: compra.id }] };
+    expect(cardRuleEvents(conFavor, HOY, 60, "PEN").map((e) => e.amountMinor)).toEqual([8_155]);
   });
 });

@@ -38,6 +38,7 @@ import type { RestorePlan } from "../state/store";
 import { readBackupFile } from "./appShared";
 import { HouseFreshStartRemoveSheet, HouseFreshStartSheet } from "../components/HouseholdAgreements";
 import { RetakeSheet } from "../components/RetakeSheet";
+import { HojaPie } from "../components/HojaPie";
 
 /** La tasa para volver a escribirla: dos decimales, o los cuatro que se
  *  guardaron. Recortada, cambiar sólo la fecha cambiaba también la tasa. */
@@ -126,8 +127,10 @@ function MoneySettings({ document: doc, rate, onRate, currencies, currencyView, 
             <FieldError id="fx-rate-error">{error}</FieldError>
           </label>
           <div className="field"><span>Fecha</span><DateField value={asOf} onChange={setAsOf} ariaLabel="Fecha del tipo de cambio" /></div>
-          <button className="button-primary" type="submit">Guardar</button>
-          {rate && <button className="button-secondary" type="button" onClick={() => save(undefined)}>Quitar</button>}
+          <HojaPie>
+            {rate && <button className="button-secondary" type="button" onClick={() => save(undefined)}>Quitar</button>}
+            <button className="button-primary" type="submit">Guardar</button>
+          </HojaPie>
         </form>
       </DetailSheet>
     </section>

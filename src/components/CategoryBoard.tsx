@@ -28,6 +28,7 @@ import { Vacio } from "./Vacio";
 import { Glifo } from "./Glifo";
 import { MarcaCategoria } from "./MarcaCategoria";
 import { Medidor } from "./Medidor";
+import { HojaPie } from "./HojaPie";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
 
@@ -312,7 +313,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
         document.body
       )}
 
-      <DetailSheet open={Boolean(sheet)} full={sheet?.kind === "suggested" || ((sheet?.kind === "category" || sheet?.kind === "group") && sheet.step != null)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}
+      <DetailSheet open={Boolean(sheet)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}
         action={(sheet?.kind === "category" || sheet?.kind === "group") && sheet.step ? <button type="button" className="button-secondary limit-back" onClick={() => setSheet({ ...sheet, step: undefined })}>{sheet.kind === "group" ? "Ver categoría" : "Ver subcategoría"}</button> : undefined}>
         {sheet?.kind === "add" && <div className="category-add-list">
           <button type="button" onClick={() => setSheet({ kind: "group" })}><span className="ficha" aria-hidden="true"><Glifo emoji="🗂️" /></span><b>Nueva categoría</b></button>
@@ -374,10 +375,10 @@ function SuggestedForm({ groups, onDone, onNotify }: { groups: SuggestedGroup[];
           </div>
         </section>
       ))}
-      <footer>
+      <HojaPie>
         <FieldError id="category-suggested-error">{error}</FieldError>
         <button type="button" className="button-primary" disabled={chosen.length === 0} onClick={add}>{chosen.length === 0 ? "Agregar" : `Agregar ${count}`}</button>
-      </footer>
+      </HojaPie>
     </div>
   );
 }

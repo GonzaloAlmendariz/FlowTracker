@@ -4,6 +4,7 @@ import { formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { DebtAlert } from "../state/debtAlerts";
 import { DetailSheet } from "./TaskPrimitives";
+import { HojaPie } from "./HojaPie";
 
 const when = (alert: DebtAlert) => `Vence ${alert.daysAway === 0 ? "hoy" : alert.daysAway === 1 ? "mañana" : `en ${alert.daysAway} días`}, ${dayMonthLabel(alert.date)}`;
 
@@ -20,8 +21,10 @@ export function PagosPorVencer({ alerts, onPay, onSeeAll, onClose }: { alerts: D
             </li>
           ))}
         </ul>
-        {first && <button type="button" className="button-primary" onClick={() => onPay(first)}>Pagar {first.name}</button>}
-        <button type="button" className="button-secondary" onClick={onSeeAll}>Ver todos los pagos</button>
+        <HojaPie>
+          <button type="button" className="button-secondary" onClick={onSeeAll}>Ver todos</button>
+          {first && <button type="button" className="button-primary" onClick={() => onPay(first)}>Pagar {first.name}</button>}
+        </HojaPie>
       </div>
     </DetailSheet>
   );

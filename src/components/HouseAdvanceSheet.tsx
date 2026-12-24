@@ -16,6 +16,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { AttachmentField } from "./AttachmentField";
 import { sitioDelVoucher } from "./voucherDatos";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { HojaPie } from "./HojaPie";
 
 export function HouseAdvanceSheet({ movementId, currency = "PEN", onClose, onDone }: { movementId: string | null; currency?: string; onClose: () => void; onDone: (message: string) => void }) {
   return (
@@ -70,10 +71,10 @@ function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string
           confirmLabel="Eliminar" onCancel={() => setConfirmDelete(false)}
           onConfirm={() => { if (store.removeMovement(movementId)) onDone("Gasto de la casa eliminado de los dos perfiles."); else setError(store.getSnapshot().notice?.message ?? "No se pudo eliminar el gasto."); }} />
       ) : (
-        <div className="house-actions is-split">
-          <button className="button-primary" type="submit">Guardar</button>
-          <button type="button" className="button-secondary" onClick={() => setConfirmDelete(true)}>Eliminar gasto</button>
-        </div>
+        <>
+          <div className="house-actions"><button type="button" className="button-danger" onClick={() => setConfirmDelete(true)}>Eliminar gasto</button></div>
+          <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
+        </>
       )}
     </form>
   );

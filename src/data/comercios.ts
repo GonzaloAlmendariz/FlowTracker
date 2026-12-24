@@ -99,9 +99,9 @@ const COMERCIOS: ReadonlyArray<readonly [TipoDeComercio, readonly string[]]> = [
   ["cine", ["cineplanet", "cinemark", "cinepolis", "uvk", "cinestar"]],
   ["educacion", ["upc", "ulima", "universidad", "upch", "usil", "unmsm", "instituto", "coursera", "udemy", "platzi"]],
   ["libros", ["libreria", "crisol", "ibero", "sbs libreria"]],
-  ["dentista", ["dental", "odontolog"]],
+  ["dentista", ["dental", "odontologia", "odontologica", "odontologico", "odontologo", "odontologa"]],
   ["laboratorio", ["laboratorio", "suiza lab", "laboratorio roe"]],
-  ["optica", ["optica", "oftalmolog"]],
+  ["optica", ["optica", "oftalmologia", "oftalmologica", "oftalmologico", "oftalmologo", "oftalmologa"]],
   ["panaderia", ["panaderia"]],
   ["internet", ["win internet", "wow peru"]],
   ["gas", ["calidda"]],
@@ -182,7 +182,7 @@ const COMO_SE_ESCRIBE: Readonly<Record<string, string>> = {
 const GENERICOS = new Set([
   "bodega", "mercado", "minimarket", "market", "restaurant", "restaurante", "chifa", "cevicheria", "polleria", "sangucheria",
   "cafeteria", "cafe", "coffee", "the coffee", "panaderia", "taxi", "estacionamiento", "peaje", "grifo", "botica", "boticas",
-  "farmacia", "clinica", "laboratorio", "dental", "odontolog", "oftalmolog", "optica", "gimnasio", "gym", "ferreteria",
+  "farmacia", "clinica", "laboratorio", "dental", "odontologia", "odontologica", "odontologico", "odontologo", "odontologa", "oftalmologia", "oftalmologica", "oftalmologico", "oftalmologo", "oftalmologa", "optica", "gimnasio", "gym", "ferreteria",
   "universidad", "instituto", "libreria", "veterinaria", "veterinario", "mascotas", "pet shop", "petshop", "hotel", "corredor"
 ].map(normalizar));
 

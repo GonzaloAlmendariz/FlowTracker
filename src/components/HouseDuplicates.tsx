@@ -11,6 +11,7 @@ import { DetailSheet } from "./TaskPrimitives";
 import { FieldError } from "./FormFeedback";
 import { IconConfirmed, IconDelete, IconWarning } from "../visual-kit/icons";
 import { MemberAvatar, type HouseMember } from "./HouseholdHome";
+import { HojaPie } from "./HojaPie";
 
 /** Un recibo: quién pagó, qué, cuánto y cuándo, para comparar de un vistazo. */
 function Recibo({ doc, gasto, member, elegido }: { doc: ProfileDocument; gasto: ExpenseMovement; member?: HouseMember; elegido?: boolean }) {
@@ -84,7 +85,7 @@ export function HouseDuplicates({ doc, pares, members }: { doc: ProfileDocument;
             ))}
           </div>
           <FieldError id="house-duplicates-sheet-error">{error}</FieldError>
-          <button type="button" className="button-danger confirm" onClick={() => { if (store.removeMovement(sobra.id)) cerrar(); else fallo("No se pudo eliminar el gasto."); }}><IconDelete /> Eliminar {deQuien(sobra)}</button>
+          <HojaPie><button type="button" className="button-danger confirm" onClick={() => { if (store.removeMovement(sobra.id)) cerrar(); else fallo("No se pudo eliminar el gasto."); }}><IconDelete /> Eliminar {deQuien(sobra)}</button></HojaPie>
         </section>
       </DetailSheet>
     </section>

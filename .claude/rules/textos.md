@@ -44,7 +44,7 @@ Cada acción tiene una sola palabra, y la pregunta usa la misma que el botón:
 
 | Acción | Cuándo | Ejemplos |
 | --- | --- | --- |
-| Eliminar | el registro deja de contar | gasto, ingreso, transferencia, aporte, comentario, ahorro |
+| Eliminar | el registro deja de contar | gasto, ingreso, transferencia, reembolso, aporte, comentario, ahorro |
 | Retirar | deja de usarse y su historial se conserva | tarjeta, préstamo, categoría, partida, gasto fijo, regla |
 | Quitar | sale de una selección, sin tocar registros | filtro, foto, límite, reparto |
 | Descartar | nunca llegó a registrarse | pago del iPhone, borrador |

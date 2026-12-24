@@ -48,13 +48,14 @@ interface MovementValidationContext {
   acceptOverpayment?: boolean;
 }
 
-/* La vista de validación: lo archivado que el movimiento ya usaba cuenta como
-   vigente. Sin esto, editar un gasto de una cuenta archivada obligaba a
-   moverlo de cuenta: la única forma de guardarlo era cambiarla. */
+/* La vista de validación: lo archivado o retirado que el movimiento ya usaba
+   cuenta como vigente. Sin esto, editar un gasto de una cuenta archivada
+   obligaba a moverlo de cuenta: la única forma de guardarlo era cambiarla. Una
+   tarjeta o un préstamo pagados se retiran del todo, y su historial se corrige igual. */
 const conConservados = (doc: ProfileDocument, preservados?: ReadonlySet<string>): ProfileDocument => {
   if (!preservados?.size) return doc;
-  const vigente = <T extends { id: string; archived?: boolean }>(item: T): T =>
-    item.archived && preservados.has(item.id) ? { ...item, archived: false } : item;
+  const vigente = <T extends { id: string; archived?: boolean; deletedAt?: number }>(item: T): T =>
+    (item.archived || item.deletedAt != null) && preservados.has(item.id) ? { ...item, archived: false, deletedAt: undefined } : item;
   return {
     ...doc,
     accounts: doc.accounts.map(vigente),

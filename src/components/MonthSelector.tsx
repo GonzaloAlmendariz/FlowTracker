@@ -4,9 +4,9 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { IconContinue, IconPeriod } from "../visual-kit/icons";
+import { IconBack, IconContinue, IconOpen, IconPeriod } from "../visual-kit/icons";
 import { addMonths, financialMonthKeyOf, monthKeyOf, todayISO } from "../data/dates";
-import { financialMonthLabel, monthLabelLong, monthLabelShort } from "../data/format";
+import { financialMonthLabel, monthLabelLong, monthLabelShort, sinPuntoFinal } from "../data/format";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const MONTHS_ABBR = Array.from({ length: 12 }, (_, i) => cap(monthLabelShort(`2000-${String(i + 1).padStart(2, "0")}`)));
@@ -81,7 +81,7 @@ export function MonthSelector({ monthKey, onChange, cycleStartDay = 1 }: { month
       </button>
       <Popover.Root open={open} onOpenChange={handleOpenChange}>
         <Popover.Trigger asChild>
-          <button type="button" className="month-label" aria-label={`${cycleStartDay === 1 ? "Mes" : "Ciclo"}: ${cycleStartDay === 1 ? label(monthKey) : financialMonthLabel(monthKey, cycleStartDay)}. Elegir otro`}>
+          <button type="button" className="month-label" aria-label={`${cycleStartDay === 1 ? "Mes" : "Ciclo"}: ${cycleStartDay === 1 ? label(monthKey) : sinPuntoFinal(financialMonthLabel(monthKey, cycleStartDay))}. Elegir otro`}>
             <IconPeriod size={15} aria-hidden="true" />
             {/* Apilados, no uno al lado del otro: el botón es un flex y el rango se
                 sentaba junto al nombre, que entonces se cortaba en «Septie…». El
@@ -98,6 +98,7 @@ export function MonthSelector({ monthKey, onChange, cycleStartDay = 1 }: { month
             className="month-pop"
             align="center"
             sideOffset={6}
+            collisionPadding={16}
             role="dialog"
             aria-label="Elegir mes"
             onOpenAutoFocus={(event) => {
@@ -106,9 +107,9 @@ export function MonthSelector({ monthKey, onChange, cycleStartDay = 1 }: { month
             }}
           >
             <div className="month-pop-head">
-              <button type="button" className="row-action" aria-label={`Año anterior: ${year - 1}`} onClick={() => setYear((current) => current - 1)}>‹</button>
+              <button type="button" className="row-action" aria-label={`Año anterior: ${year - 1}`} onClick={() => setYear((current) => current - 1)}><IconBack size={16} aria-hidden="true" /></button>
               <strong id={yearLabelId} aria-live="polite">{year}</strong>
-              <button type="button" className="row-action" aria-label={`Año siguiente: ${year + 1}`} onClick={() => setYear((current) => current + 1)}>›</button>
+              <button type="button" className="row-action" aria-label={`Año siguiente: ${year + 1}`} onClick={() => setYear((current) => current + 1)}><IconOpen size={16} aria-hidden="true" /></button>
             </div>
             <div className="month-grid" role="grid" aria-labelledby={yearLabelId} ref={gridRef} onKeyDown={onGridKeyDown}>
               {MONTHS_ABBR.map((mn, i) => {

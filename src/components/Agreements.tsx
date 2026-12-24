@@ -19,6 +19,7 @@ import { SwitchRow } from "./ProductPrimitives";
 import { Cifra } from "./Cifra";
 import { ProgressTrack } from "./ProgressTrack";
 import { Select } from "./Select";
+import { HojaPie } from "./HojaPie";
 
 const asText = (minor: number) => (minor / 100).toFixed(2);
 const noticeOr = (fallback: string) => store.getSnapshot().notice?.message ?? fallback;
@@ -182,7 +183,7 @@ export function AgreementForm({ doc, cardId, loan, onDone }: { doc: ProfileDocum
         </section>
       )}
       {errors.form && <p className="field-message error" role="alert">{errors.form}</p>}
-      <div className="hoja-pie"><button className="button-primary" type="submit">Registrar acuerdo</button></div>
+      <HojaPie><button className="button-primary" type="submit">Registrar acuerdo</button></HojaPie>
     </form>
   );
 }
@@ -207,7 +208,7 @@ export function AgreementBreakForm({ loan, balanceMinor, onDone }: { loan: Loan;
       <MoneyInput label="Saldo según el banco" currency={loan.currency} value={owed} onChange={(value) => { setOwed(value); setError(undefined); }} error={error} />
       <div className="field"><span>Fecha del saldo</span><DateField value={on} onChange={(value) => { setOn(value); setError(undefined); }} ariaLabel="Fecha del saldo según el banco" /></div>
       <p className="card-ledger-hint">Reemplaza el cronograma. Los pagos registrados se conservan.</p>
-      <div className="hoja-pie"><button className="button-primary" type="submit">Guardar saldo</button></div>
+      <HojaPie><button className="button-primary" type="submit">Guardar saldo</button></HojaPie>
     </form>
   );
 }
@@ -274,7 +275,7 @@ export function AgreementDetail({ doc, loan, reading, confirming, onStep, onVoid
       )}
       {!confirming && (
         <div className="credit-card-foot has-statement">
-          {!completed && <button className="button-secondary" type="button" onClick={() => onStep("acuerdo")}>Registrar nuevo acuerdo</button>}
+          {!completed && <button className="button-secondary" type="button" onClick={() => onStep("acuerdo")}>Nuevo acuerdo</button>}
           {!completed && <button className="button-primary" type="button" onClick={() => onStep("pagar")}>Registrar pago</button>}
           {completed && !received && <button className="button-primary" type="button" onClick={() => store.setAgreementCertificate(loan.id, todayISO())}>Constancia recibida</button>}
           {completed && received && <button className="button-secondary" type="button" onClick={() => store.setAgreementCertificate(loan.id, undefined)}>Marcar constancia pendiente</button>}

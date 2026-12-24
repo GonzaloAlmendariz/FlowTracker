@@ -39,8 +39,6 @@
 .first-steps.is-spent .first-steps-actions { margin-top: auto; padding-top: var(--space-3); }
 
 /* En la hoja que abre Plan van en pareja y a todo el ancho, como sus campos. */
-.detail-body .first-steps-form .first-steps-actions { flex-wrap: nowrap; }
-.detail-body .first-steps-form .first-steps-actions > button { flex: 1 1 0; order: 0; width: auto; min-width: 0; margin: 0; }
 
 /* "Para empezar": filas parejas que llenan el alto de la tarjeta vecina. */
 .first-actions { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }

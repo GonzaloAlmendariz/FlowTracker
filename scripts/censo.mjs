@@ -29,7 +29,7 @@ if (!saveBase) fs.mkdirSync(diffDir, { recursive: true });
 
 export const RUTAS = [
   "inicio/resumen",
-  "movimientos/todos", "movimientos/gastos", "movimientos/ingresos", "movimientos/por-anotar",
+  "movimientos/todos", "movimientos/gastos", "movimientos/ingresos", "movimientos/reembolsos", "movimientos/por-anotar",
   "plan/presupuesto", "plan/proximos", "plan/fijos", "plan/metas",
   "deudas/tarjetas", "deudas/cuotas", "deudas/prestamos",
   "cuentas/resumen", "cuentas/medios", "categorias", "analisis/resumen", "analisis/gastos", "analisis/flujo", "analisis/patrimonio", "analisis/informe",

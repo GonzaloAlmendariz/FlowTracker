@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter } from "../../data/repository";
 import { accountBalance, householdCashBoxId, householdCommonAccountId, receivables } from "../../data/selectors";
+import { displayTransactions } from "../display";
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-23T17:00:00Z")); });
 afterEach(() => { vi.useRealTimers(); });
@@ -89,5 +90,23 @@ describe("un gasto personal que pasa a la casa", () => {
     expect(store.getSnapshot().notice?.message).toContain("Elimina la devolución");
     expect(store.getSnapshot().document.movements.find((m) => m.id === original.id)!.deletedAt).toBeUndefined();
     expect(store.documentOf(casa)!.movements).toHaveLength(antes);
+  });
+});
+
+describe("un reembolso de la casa", () => {
+  it("parcial: dice qué gasto devuelve, con qué se pagó y cuánto sigue pendiente", () => {
+    const { store, mine, casa, compra, comun, caja } = conCasa();
+    expect(store.addHouseholdAdvance(compra)).toBe(true);
+    const gasto = store.houseTransfer(mine)!.returns[0]!;
+    expect(gasto).toMatchObject({ label: "Mercado", amountMinor: 15_000, paidWith: store.getSnapshot().document.accounts.find((account) => account.id === "acc-bank")!.name });
+    const antes = { mia: accountBalance(store.getSnapshot().document, "acc-bank"), comun: comun() };
+    expect(store.addHouseholdSettlement({ sharedProfileId: casa, memberProfileId: mine, amountMinor: 6_000, date: HOY, note: "Devolución de Mercado", target: { kind: "account", id: "acc-bank" }, returnOf: gasto.linkId })).toBe(true);
+    expect(accountBalance(store.getSnapshot().document, "acc-bank")).toBe(antes.mia + 6_000);
+    expect(comun()).toBe(antes.comun - 6_000);
+    expect(caja()).toBe(0);
+    expect(store.houseTransfer(mine)!.returns[0]).toMatchObject({ amountMinor: 9_000 });
+    const filas = displayTransactions(store.getSnapshot().document);
+    expect(filas.find((fila) => fila.refund)).toMatchObject({ refundOfLabel: "Mercado", refundBy: "La casa" });
+    expect(filas.find((fila) => fila.description === "Mercado")).toMatchObject({ refundedMinor: 6_000 });
   });
 });

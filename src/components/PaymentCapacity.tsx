@@ -12,6 +12,7 @@ import { formatMoney } from "../data/money";
 import type { ProfileDocument } from "../data/model";
 import { cardViews } from "../state/views";
 import { IconOpen, IconPending } from "../visual-kit/icons";
+import { Cifra } from "./Cifra";
 import { DateField } from "./DateField";
 import { RollingMoney } from "./RollingMoney";
 import { cardTone } from "./CardCarousel";
@@ -23,7 +24,8 @@ export const stageName = (stage: Pick<CapacityStage, "monthKey" | "sharesMonth" 
 
 const paidWith = (stage: CapacityStage): string => (stage.current ? "Con tu saldo de hoy" : `Sueldo por recibir, ${dayMonthLabel(stage.startDate)}`);
 
-const purchaseWindow = (card: CapacityCard): string => (card.from ? `desde ${dayMonthLabel(card.from)}` : `hasta ${dayMonthLabel(card.closeOn)}`);
+/* El día y el mes no se separan al partir el renglón. */
+const purchaseWindow = (card: CapacityCard): string => (card.from ? `desde ${dayMonthLabel(card.from)}` : `hasta ${dayMonthLabel(card.closeOn)}`).replace(/ (?=\S+$)/, "\u00a0");
 
 const CONCEPTS: { id: CapacityConcept; label: string; tone: string }[] = [
   { id: "opening", label: "Saldo anterior", tone: "var(--color-data-income)" },
@@ -97,10 +99,10 @@ export function PaymentCapacityPanel({ capacity, doc }: { capacity: PaymentCapac
       <div className="house-actions">
         <button type="button" className="button-secondary" onClick={() => setByDate(true)} aria-haspopup="dialog">Ver por fecha de compra</button>
       </div>
-      <DetailSheet full open={open != null} title={open ? open.current ? "Pagos hasta tu sueldo" : `Pagos de ${stageName(open)}` : "Pagos"} onClose={() => setOpenStart(null)}>
+      <DetailSheet open={open != null} title={open ? open.current ? "Pagos hasta tu sueldo" : `Pagos de ${stageName(open)}` : "Pagos"} onClose={() => setOpenStart(null)}>
         {open && <CapacityDetail stage={open} stages={capacity.stages} onStage={setOpenStart} doc={doc} currency={capacity.currency} />}
       </DetailSheet>
-      <DetailSheet full open={byDate} title={FIGURES.capacidadDePago.label} onClose={() => setByDate(false)}>
+      <DetailSheet open={byDate} title={FIGURES.capacidadDePago.label} onClose={() => setByDate(false)}>
         {byDate && <CapacityByDate capacity={capacity} doc={doc} />}
       </DetailSheet>
     </section>
@@ -145,7 +147,7 @@ function CapacityDetail({ stage, stages, onStage, doc, currency }: { stage: Capa
       )}
       <section className="limit-block capacity-head">
         <span>{short ? "Faltante" : FIGURES.capacidadDePago.label}</span>
-        <strong className={short ? "is-over" : undefined}>{m(Math.abs(stage.marginMinor))}</strong>
+        <strong className={short ? "is-over" : undefined}><Cifra texto={m(Math.abs(stage.marginMinor))} /></strong>
         {scale > 0 && <span className="personal-stack" role="img" aria-label={parts.map((part) => `${part.label} ${m(part.minor)}`).join(", ")}>{parts.map((part) => <i key={part.key} style={{ width: `${(part.minor / scale) * 100}%`, background: part.tone }} />)}</span>}
         <dl>
           <div><dt>Saldo e ingresos</dt><dd>{signed(sumOf(incoming), currency)}</dd></div>
@@ -190,7 +192,7 @@ function CapacityByDate({ capacity, doc }: { capacity: PaymentCapacity; doc: Pro
         {groups.map(({ stage, cards }) => (
           <section key={stage.startDate} className="limit-block capacity-head">
             <span>{paidWith(stage)}</span>
-            <strong>{formatMoney(stage.amountMinor, capacity.currency)}</strong>
+            <strong><Cifra texto={formatMoney(stage.amountMinor, capacity.currency)} /></strong>
             {cards.map((card) => (
               <div key={card.cardId} className="capacity-card">
                 <h3>{card.name}</h3>

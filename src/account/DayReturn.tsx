@@ -2,6 +2,7 @@
  * quita y cuánto cambia, y debajo cada movimiento por su nombre. Vive aparte
  * de la hoja para poder dibujarse también en el respaldo en archivo. */
 import { useMemo, useState } from "react";
+import { Glifo } from "../components/Glifo";
 import { dayMonthMaybeYear } from "../data/format";
 import type { Movement, ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
@@ -9,6 +10,7 @@ import { ledgerCurrency } from "../data/selectors";
 import { dayChanges, sinCambios } from "../state/dayChanges";
 import { displayCategoriesForReading, displayTransactions } from "../state/display";
 import { IconTransfer } from "../visual-kit/icons";
+import { HojaPie } from "../components/HojaPie";
 
 /** Filas a la vista por grupo; con un borrado de miles, el resto se pide. */
 const FILAS = 4;
@@ -44,7 +46,7 @@ function Grupo({ titulo, filas }: { titulo: string; filas: Fila[] }) {
       <ul>
         {filas.slice(0, visibles).map(({ id, nombre, detalle, emoji, Icono, monto, quitada }) => (
           <li key={id} className={quitada ? "is-out" : undefined}>
-            <span className="day-group-icon" aria-hidden="true">{emoji ?? <Icono />}</span>
+            <span className="ficha" aria-hidden="true"><Glifo emoji={emoji} fallback={<Icono size={16} />} /></span>
             <span className="day-group-copy"><strong>{nombre}</strong><small>{detalle}</small></span>
             <span className="day-group-amount">{monto}</span>
           </li>
@@ -106,7 +108,7 @@ export function DayReturn({ ahora, antes, shared = false, accion, onAccion }: {
           {shared && "El cambio llega a quienes comparten la casa."}
         </p>
       )}
-      {accion && <button className="button-primary day-return-action" type="button" onClick={onAccion}>{accion}</button>}
+      {accion && <HojaPie><button className="button-primary day-return-action" type="button" onClick={onAccion}>{accion}</button></HojaPie>}
       <Grupo titulo="Vuelven" filas={grupos.vuelven} />
       <Grupo titulo="Se quitan" filas={grupos.seQuitan} />
       <Grupo titulo="Cambian" filas={grupos.cambian} />

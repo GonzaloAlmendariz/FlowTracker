@@ -14,6 +14,7 @@ export const KIT_ICON_ROLES = [
   { key: "delta-flat", label: "Igual", family: "Referencia", icon: IconLibrary.IconDeltaFlat },
   { key: "warning", label: "Atención", family: "Estado", icon: IconLibrary.IconWarning },
   { key: "inflow", label: "Ingreso", family: "Flujo", icon: IconLibrary.IconInflow },
+  { key: "refund", label: "Reembolso", family: "Flujo", icon: IconLibrary.IconRefund },
   { key: "outflow", label: "Gasto", family: "Flujo", icon: IconLibrary.IconOutflow },
   { key: "balance", label: "Balance", family: "Finanzas", icon: IconLibrary.IconBalance },
   { key: "card", label: "Tarjetas", family: "Finanzas", icon: IconLibrary.IconCard },

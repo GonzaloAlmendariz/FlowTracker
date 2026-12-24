@@ -1,17 +1,19 @@
-/* Plan › Próximos: el sueldo de los ciclos que vienen contra lo que ya tiene
- * dueño (la casa, los fijos, las cuotas de tus préstamos y las de tus tarjetas).
+/* Plan › Próximos: los ingresos de los ciclos que vienen contra lo que ya tiene
+ * dueño (la casa, los fijos, las cuotas de tus préstamos y los pagos de tus
+ * tarjetas, con lo comprado hasta hoy).
  *
  * Vivía escrito dentro de `App.tsx`, sin pruebas, y contaba la misma suma en
  * los seis meses: un fijo que terminaba en enero seguía en mayo, uno anual o
  * semanal no aparecía nunca, y uno que sale de una cuenta en dólares se sumaba
  * como si fueran soles. Aquí cada ciclo se arma con las FECHAS de cada fijo. */
 import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
+import { dayMonthLabel } from "./format";
 import { UNGROUPED_ID, type PlanGroup } from "./groupPlan";
 import { formatMoney, type Minor } from "./money";
-import { fixedCharges } from "./paymentCapacity";
+import { cardRows, fixedCharges } from "./paymentCapacity";
 import type { ProfileDocument, RecurringRule } from "./model";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { cardAllocation, cardCharges, cardDueForClose, categoryLimitOn, convertMinor, groupLimitOn, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, movementCurrency, overdueInstallments, partialPayments, recurringRuleCurrency, recurrenceMatches, skippedBy } from "./selectors";
+import { cardAllocation, cardCharges, cardDueForClose, cardOpeningParts, cardPaymentsAhead, categoryLimitOn, convertMinor, groupLimitOn, isCompleteCycle, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, movementCurrency, overdueInstallments, overdueStatement, partialPayments, recurringRuleCurrency, recurrenceMatches, skippedBy, stillAwaited } from "./selectors";
 
 export interface UpcomingFixedItem {
   id: string;
@@ -31,6 +33,10 @@ export interface UpcomingCycleRow {
   salaryMinor: Minor;
   /** El día en que llegó, si ya se registró. */
   salaryOn?: string;
+  /** Los demás ingresos fijos del ciclo: la segunda quincena, un alquiler que
+   *  cobras, la gratificación de julio. */
+  fixedIncomeMinor?: Minor;
+  incomeItems?: UpcomingFixedItem[];
   /** Sólo en el ciclo en curso: lo demás que ya entró (una gratificación). */
   otherIncomeMinor?: Minor;
   /** Tu parte de la casa, con sus cuotas dentro. En el ciclo en curso, lo que ya
@@ -40,18 +46,32 @@ export interface UpcomingCycleRow {
   fixedMinor: Minor;
   /** Los fijos con nombre, para el detalle del mes. */
   fixedItems?: UpcomingFixedItem[];
-  /** Las cuotas de compras con tarjeta que se pagan en el ciclo, sin las de la
-   *  casa (tu parte ya va en `houseMinor`) ni las que confirman un fijo. */
+  /** Lo que se paga de tus tarjetas en el ciclo: cada cuota con su nombre y las
+   *  compras en un solo pago juntas. Sin lo de la casa (tu parte ya va en
+   *  `houseMinor`) ni lo que confirma un fijo. */
   cardMinor?: Minor;
   cardItems?: UpcomingFixedItem[];
   /** Lo que tus grupos piden ADEMÁS de los fijos que ya están arriba. */
   groupsMinor?: Minor;
 }
 
+/** El mes que le da nombre a un ciclo: el de su último día. */
+export const cycleMonthName = (cycle: string, startDay: number, style: "short" | "long" = "short"): string =>
+  new Intl.DateTimeFormat("es-PE", { month: style }).format(new Date(`${financialMonthRange(cycle, startDay).endDate}T12:00:00`));
+
 /** Los ingresos que cuentan en un ciclo. */
-export const incomeOfRow = (row: Pick<UpcomingCycleRow, "salaryMinor" | "otherIncomeMinor">): Minor => row.salaryMinor + (row.otherIncomeMinor ?? 0);
+export const incomeOfRow = (row: Pick<UpcomingCycleRow, "salaryMinor" | "fixedIncomeMinor" | "otherIncomeMinor">): Minor => row.salaryMinor + (row.fixedIncomeMinor ?? 0) + (row.otherIncomeMinor ?? 0);
+
+/** Todo lo que ya tiene destino en un ciclo. */
+export const committedOfRow = (row: Pick<UpcomingCycleRow, "houseMinor" | "fixedMinor" | "cardMinor">): Minor => row.houseMinor + row.fixedMinor + (row.cardMinor ?? 0);
 
 type CycleRange = Pick<FinancialMonthRange, "startDate" | "endDate">;
+
+/** Una cuenta de CTS o de detracciones no paga el mes: «Disponible» tampoco la cuenta. */
+const spendable = (doc: ProfileDocument, accountId: string | undefined): boolean => {
+  const liquidity = doc.accounts.find((account) => account.id === accountId)?.liquidity;
+  return liquidity !== "cts" && liquidity !== "detracciones";
+};
 
 /* Una regla anotada a mitad de este ciclo ya se venía pagando desde antes: su
    «Desde» es el día en que se escribió, no el del primer pago. Por eso, si ya
@@ -72,7 +92,7 @@ interface RuleInCycle { times: number; amountMinor: Minor; movementIds: string[]
 /** Cuántas veces cae una regla en un ciclo y cuánto suma. Lo registrado cuenta
  *  con su monto real; lo que falta, con el previsto. Una fecha omitida a mano no
  *  cuenta, salvo que después se haya registrado su pago. */
-export const ruleInCycle = (doc: ProfileDocument, rule: RecurringRule, range: CycleRange, today: string): RuleInCycle => {
+export const ruleInCycle = (doc: ProfileDocument, rule: RecurringRule, range: CycleRange, today: string, awaited: (date: string, dates: readonly string[], confirmed: { has(date: string): boolean }) => boolean = () => true): RuleInCycle => {
   if (isUndatedRule(rule)) {
     const live = compareISO(rule.startDate, range.endDate) <= 0 && (rule.endDate == null || compareISO(rule.endDate, range.startDate) >= 0);
     return { times: live ? 1 : 0, amountMinor: live ? rule.amountMinor : 0, movementIds: [] };
@@ -90,7 +110,7 @@ export const ruleInCycle = (doc: ProfileDocument, rule: RecurringRule, range: Cy
   for (const date of dates) {
     const match = matches.get(date);
     const paid = match && "movementId" in match ? doc.movements.find((movement) => movement.id === match.movementId) : undefined;
-    if (!paid && omitted(date)) continue;
+    if (!paid && (omitted(date) || !awaited(date, around, matches))) continue;
     out.times += 1;
     const part = parts.get(date);
     // Pagada en partes y con lo que faltaba omitido, vale lo que se pagó.
@@ -101,29 +121,72 @@ export const ruleInCycle = (doc: ProfileDocument, rule: RecurringRule, range: Cy
   return out;
 };
 
-interface CardInstallment { id: string; label: string; dueOn: string; amountMinor: Minor; currency: string; index: number; count: number }
+interface CardLine { id: string; label: string; amountMinor: Minor; currency: string; detail?: string }
 
-/** Todas las cuotas tuyas de tus tarjetas, con el día en que se pagan.
+const lanesOf = (card: ProfileDocument["creditCards"][number]) => [...new Set([card.currency, ...(card.currencies ?? [])])];
+
+/** Lo que cobran tus tarjetas en el ciclo en curso, pagado o no: el sueldo del
+ *  ciclo también cuenta entero.
  *
  *  Una cuota que un punto de partida ya resumió también se paga: se toma de
  *  `cardCharges`, porque el reparto de la deuda no la trae. */
-const cardInstallments = (doc: ProfileDocument, today: string): CardInstallment[] => {
+const cardLinesInCycle = (doc: ProfileDocument, range: CycleRange, today: string): CardLine[] => {
   const movements = new Map(doc.movements.map((movement) => [movement.id, movement]));
   return doc.creditCards.filter(isLive).flatMap((card) => {
     const house = new Set((card.openingInstallments ?? []).filter((plan) => plan.forHousehold).map((plan) => `apertura:${plan.id}`));
-    const fixedByDue = new Map<string, Map<string, string>>();
-    return [...new Set([card.currency, ...(card.currencies ?? [])])].flatMap((lane) =>
-      [...cardAllocation(doc, card.id, lane, today).charges, ...cardCharges(doc, card.id, lane).filter((charge) => charge.absorbed && !charge.carried)].flatMap((charge) => {
-        if (!charge.installment || charge.installment.count < 2 || charge.amountMinor <= 0) return [];
+    return lanesOf(card).flatMap((lane) => {
+      const lines: CardLine[] = [];
+      const late = overdueStatement(doc, card.id, today, lane);
+      // Lo que venció antes de este ciclo se paga en él, como la cuota atrasada de un préstamo.
+      if (late && compareISO(late.lastDueOn ?? late.dueOn, range.startDate) < 0) lines.push({ id: `${card.id}:${lane}:vencido`, label: `${card.name}, pago vencido`, amountMinor: late.amountMinor, currency: lane });
+      const inCycle = (billedOn: string) => isWithinRange(cardDueForClose(card, billedOn), range);
+      const charges = [...cardAllocation(doc, card.id, lane, today).charges, ...cardCharges(doc, card.id, lane).filter((charge) => charge.absorbed && !charge.carried)].filter((charge) => inCycle(charge.billedOn));
+      let purchasesMinor = 0;
+      /* La deuda indicada al retomar trae adentro los consumos de antes: de ella
+         sólo es «compras» lo que no tiene su propia línea. */
+      let declaredMinor = cardOpeningParts(doc, card, lane).filter((part) => inCycle(part.billedOn)).reduce((sum, part) => sum + part.amountMinor, 0);
+      for (const charge of charges) {
         const movement = movements.get(charge.movementId);
-        if (house.has(charge.movementId) || (movement?.kind === "expense" && (movement.advanceFor || movement.recurringRuleId))) return [];
-        const dueOn = cardDueForClose(card, charge.billedOn);
-        const fixed = fixedByDue.get(dueOn) ?? fixedCharges(doc, card.id, dueOn);
-        fixedByDue.set(dueOn, fixed);
-        if (fixed.has(charge.movementId)) return [];
-        return [{ id: `${card.id}:${charge.movementId}:${charge.installment.index}`, label: charge.label, dueOn, amountMinor: charge.amountMinor, currency: lane, ...charge.installment }];
-      }));
-  }).sort((a, b) => compareISO(a.dueOn, b.dueOn));
+        const inside = Boolean(charge.absorbed && !charge.carried);
+        const elsewhere = house.has(charge.movementId) || (movement?.kind === "expense" && Boolean(movement.advanceFor || movement.recurringRuleId))
+          || fixedCharges(doc, card.id, cardDueForClose(card, charge.billedOn)).has(charge.movementId);
+        const installment = charge.installment && charge.installment.count > 1 && charge.amountMinor > 0 ? charge.installment : undefined;
+        if (inside && (elsewhere || installment)) declaredMinor -= charge.amountMinor;
+        if (elsewhere) continue;
+        if (installment) lines.push({ id: `${card.id}:${charge.movementId}:${installment.index}`, label: charge.label, amountMinor: charge.amountMinor, currency: lane, detail: `cuota ${installment.index} de ${installment.count}` });
+        else if (!inside) purchasesMinor += charge.amountMinor;
+      }
+      purchasesMinor += Math.max(0, declaredMinor);
+      if (purchasesMinor > 0) lines.push({ id: `${card.id}:${lane}:compras`, label: `Compras con ${card.name}`, amountMinor: purchasesMinor, currency: lane });
+      return lines;
+    });
+  });
+};
+
+/** Lo que falta pagar de cada tarjeta después de hoy, con la misma cuenta de
+ *  Inicio: ya descuenta devoluciones y pagos adelantados. */
+const cardLinesAhead = (doc: ProfileDocument, today: string): (CardLine & { dueOn: string })[] =>
+  doc.creditCards.filter(isLive).flatMap((card) => lanesOf(card).flatMap((lane) => cardPaymentsAhead(doc, card, today, lane).flatMap(({ date, amountMinor, open }) =>
+    cardRows(doc, { id: `card:${card.id}:${date}:${lane}`, date, label: card.name, amountMinor, kind: "cardDue" }, card.id, lane)
+      .filter((row) => row.concept !== "house" && !row.fromRule)
+      .map((row) => ({
+        id: row.id, dueOn: date, amountMinor: -row.amountMinor, currency: lane,
+        label: row.concept === "purchases" ? `Compras con ${card.name}` : row.label,
+        // El estado sigue abierto: lo que se compre después también se pagará ese día.
+        ...(row.installment ? { detail: `cuota ${row.installment.index} de ${row.installment.count}` } : open && row.concept === "purchases" ? { detail: "hasta hoy" } : {})
+      })))));
+
+/** El ciclo completo con menos ingresos, para quien cobra distinto cada mes. Es
+ *  un hecho del registro, no una previsión: con menos de tres ciclos no dice nada. */
+export const lowestIncomeCycle = (doc: ProfileDocument, currency: string, today: string): { cycle: string; amountMinor: Minor } | undefined => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const current = financialMonthKeyOf(today, startDay);
+  const cycles = Array.from({ length: 12 }, (_, index) => addMonths(`${current}-01`, -index - 1).slice(0, 7)).filter((cycle) => isCompleteCycle(doc, cycle)).map((cycle) => {
+    const range = financialMonthRange(cycle, startDay);
+    return { cycle, amountMinor: doc.movements.reduce((sum, m) => m.kind !== "income" || !isLive(m) || !isWithinRange(m.date, range) || !spendable(doc, m.accountId) ? sum
+      : sum + (convertMinor(m.amountMinor, movementCurrency(doc, m) ?? currency, currency, doc.preferences) ?? 0), 0) };
+  }).filter((entry) => entry.amountMinor > 0);
+  return cycles.length < 3 ? undefined : cycles.reduce((low, entry) => (entry.amountMinor < low.amountMinor ? entry : low));
 };
 
 export interface UpcomingCyclesInput {
@@ -144,14 +207,14 @@ export interface UpcomingCyclesInput {
 
 export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput): UpcomingCycleRow[] => {
   const { salaryRules, from, count = 6, currency = "PEN", today, shares = [], groups = [] } = input;
-  if (salaryRules.length === 0) return [];
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const first = financialMonthKeyOf(from, startDay);
   const cycles: NonNullable<UpcomingCyclesInput["shares"]> = shares.length > 0
     ? shares
     : Array.from({ length: count }, (_, index) => ({ cycle: addMonths(`${first}-01`, index).slice(0, 7), shareMinor: 0, cuotasMinor: 0 }));
   const expenses = doc.recurringRules.filter((rule) => isLive(rule) && rule.type === "expense" && rule.amountMinor > 0);
-  const installments = cardInstallments(doc, today);
+  const incomes = doc.recurringRules.filter((rule) => isLive(rule) && rule.type === "income" && rule.amountMinor > 0 && spendable(doc, rule.accountId));
+  const aheadLines = cardLinesAhead(doc, today);
   const groupOf = new Map(groups.flatMap((group) => group.categories.map((category) => [category.id, group.id] as const)));
 
   /* Cada mes lleva SU monto: el de enero puede no ser el de diciembre. */
@@ -172,11 +235,11 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
     return { amountMinor: converted ?? 0, ...(notes.length ? { note: notes.join(", ") } : {}), ...(converted == null ? { unconverted: true as const } : {}) };
   };
 
-  const salaryOfNeighbours = (range: FinancialMonthRange) => [addDays(range.startDate, -1), addDays(range.endDate, 1)]
+  const fixedOfNeighbours = (range: FinancialMonthRange) => [addDays(range.startDate, -1), addDays(range.endDate, 1)]
     .map((date) => financialMonthRange(financialMonthKeyOf(date, startDay), startDay))
-    .flatMap((cycle) => salaryRules.flatMap((rule) => ruleInCycle(doc, rule, cycle, today).movementIds));
+    .flatMap((cycle) => incomes.flatMap((rule) => ruleInCycle(doc, rule, cycle, today).movementIds));
   const receivedIncome = (range: FinancialMonthRange, except: ReadonlySet<string>): Minor => doc.movements.reduce((total, movement) =>
-    movement.kind !== "income" || !isLive(movement) || except.has(movement.id) || !isWithinRange(movement.date, range) || compareISO(movement.date, today) > 0 ? total
+    movement.kind !== "income" || !isLive(movement) || except.has(movement.id) || !spendable(doc, movement.accountId) || !isWithinRange(movement.date, range) || compareISO(movement.date, today) > 0 ? total
       : total + (convertMinor(movement.amountMinor, movementCurrency(doc, movement) ?? currency, currency, doc.preferences) ?? 0), 0);
 
   return cycles.map((entry) => {
@@ -193,21 +256,28 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
       const dueMinor = loanDuesInRange(doc, loan.id, range, today) + lateMinor;
       if (dueMinor > 0) fixedItems.push({ id: `loan:${loan.id}`, label: loanDueLabel(loan), ...stated(dueMinor, loan.currency, 1) });
     }
-    const cardItems = installments.filter((item) => isWithinRange(item.dueOn, range))
-      .map((item): UpcomingFixedItem => ({ id: item.id, label: item.label, ...stated(item.amountMinor, item.currency, 1, `cuota ${item.index} de ${item.count}`) }));
+    const current = isWithinRange(today, range);
+    const cardItems = (current ? cardLinesInCycle(doc, range, today) : aheadLines.filter((line) => isWithinRange(line.dueOn, range)))
+      .map((line): UpcomingFixedItem => ({ id: line.id, label: line.label, ...stated(line.amountMinor, line.currency, 1, line.detail) }));
     /* El sueldo del ciclo: el que manda entre los que de verdad caen en él. Al
        cambiar de trabajo, cada mes lleva el suyo. */
     let salary: RuleInCycle | undefined;
+    let salaryId: string | undefined;
     for (const rule of salaryRules) {
       const inCycle = ruleInCycle(doc, rule, range, today);
-      if (inCycle.times > 0) { salary = inCycle; break; }
+      if (inCycle.times > 0) { salary = inCycle; salaryId = rule.id; break; }
     }
+    /* Los demás ingresos fijos, cada uno con su nombre. El que no dice su día
+       sólo se prevé en los ciclos que vienen: en éste cuenta cuando se registra. */
+    const others = incomes.filter((rule) => rule.id !== salaryId && !(current && isUndatedRule(rule)))
+      .map((rule) => ({ rule, inCycle: ruleInCycle(doc, rule, range, today, (date, dates, confirmed) => compareISO(date, today) >= 0 || stillAwaited(doc, rule, date, dates, confirmed, today)) }))
+      .filter(({ inCycle }) => inCycle.times > 0);
+    const incomeItems = others.map(({ rule, inCycle }): UpcomingFixedItem => ({ id: rule.id, label: rule.label, ...stated(inCycle.amountMinor, recurringRuleCurrency(doc, rule) ?? currency, inCycle.times, inCycle.times === 1 && inCycle.paidOn ? `recibido el ${dayMonthLabel(inCycle.paidOn).replace(/\.$/, "")}` : undefined) }));
     /* En el ciclo en curso cuenta también lo que ya entró. Sin esto, un ciclo con
        el sueldo omitido y una gratificación registrada salía como si no hubiera
        entrado nada (Gonzalo, 2026-12-23). El sueldo que llegó antes o después
        es del ciclo de su fecha: ahí se suma. */
-    const current = isWithinRange(today, range);
-    const otherIncomeMinor = current ? receivedIncome(range, new Set([...(salary?.movementIds ?? []), ...salaryOfNeighbours(range)])) : 0;
+    const otherIncomeMinor = current ? receivedIncome(range, new Set([...(salary?.movementIds ?? []), ...others.flatMap(({ inCycle }) => inCycle.movementIds), ...fixedOfNeighbours(range)])) : 0;
     const houseMinor = current ? entry.expectedMinor ?? entry.shareMinor : entry.shareMinor - (entry.carriedMinor ?? 0);
     /* El alquiler ya está en los fijos: lo que «Vivienda» pide de más es su
        monto menos el alquiler. Sumarlo entero lo contaba dos veces. */
@@ -220,6 +290,7 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
       cycle: entry.cycle,
       salaryMinor: salary?.amountMinor ?? 0,
       ...(salary?.times === 1 && salary.paidOn ? { salaryOn: salary.paidOn } : {}),
+      ...(incomeItems.length > 0 ? { fixedIncomeMinor: incomeItems.reduce((total, item) => total + item.amountMinor, 0), incomeItems } : {}),
       ...(otherIncomeMinor > 0 ? { otherIncomeMinor } : {}),
       houseMinor,
       cuotasMinor: Math.min(entry.cuotasMinor, houseMinor),

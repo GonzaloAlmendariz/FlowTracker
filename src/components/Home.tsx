@@ -71,7 +71,8 @@ export type ParteDelTablero = "gasto" | "pagos" | "deuda";
 const BASE = "PEN";
 
 /* La referencia del ciclo: contra lo que llevabas el ciclo pasado A ESTA
- * ALTURA. En el gasto, subir es malo; en el ingreso, bueno. */
+ * ALTURA. En el ingreso, subir es bueno. En el gasto es un hecho y no una falla:
+ * gastar más un día no es malo en sí (Gonzalo, 2026-12-24). */
 export const cycleReference = (reading: CategoryReading): FigureReference => {
   if (!reading.comparable) return { missing: "sin ciclo anterior con qué comparar" };
   const when = `al ${dayMonthLabel(reading.previousWindow.endDate)}`;
@@ -81,7 +82,7 @@ export const cycleReference = (reading: CategoryReading): FigureReference => {
   if (before === 0) {
     return now === 0
       ? { direction: "flat", tone: "neutral", text: `igual que ${when}` }
-      : { direction: "up", tone: gasto ? "bad" : "good", text: `${gasto ? "sin gastos" : "sin ingresos"} ${when}` };
+      : { direction: "up", tone: gasto ? "neutral" : "good", text: `${gasto ? "sin gastos" : "sin ingresos"} ${when}` };
   }
   const delta = now - before;
   const pct = Math.round((Math.abs(delta) / before) * 100);
@@ -89,7 +90,7 @@ export const cycleReference = (reading: CategoryReading): FigureReference => {
   const up = delta > 0;
   return {
     direction: up ? "up" : "down",
-    tone: up === gasto ? "bad" : "good",
+    tone: up ? (gasto ? "neutral" : "good") : gasto ? "good" : "bad",
     text: `${pct}% ${up ? "más" : "menos"} que ${when} (${formatMoney(before, reading.currency)})`
   };
 };
@@ -224,7 +225,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
                 <small>{group.assignedMinor > 0 ? `de ${Math.round(group.assignedMinor / 100).toLocaleString("es-PE")}` : group.id === HOUSE_GROUP_ID ? "tu parte" : "sin asignar"}</small>
               </span>
               <Medidor className="plan-group-bar" spent={group.spentMinor} total={group.assignedMinor > 0 ? group.assignedMinor : groupScale} color={color} />
-              <span className="plan-group-chev" aria-hidden="true">›</span>
+              <span className="plan-group-chev" aria-hidden="true"><IconOpen size={14} /></span>
             </button>
           </li>
         );

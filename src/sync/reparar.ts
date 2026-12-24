@@ -9,7 +9,9 @@
  *     teléfono enseña un porcentaje distinto;
  *   · los dos ajustan la misma partida del ciclo: el alquiler cuenta dos veces;
  *   · uno borra una categoría que el otro acaba de usar en un fijo: el libro no
- *     pasa la revisión y ese aparato deja de sincronizar para siempre.
+ *     pasa la revisión y ese aparato deja de sincronizar para siempre;
+ *   · los dos retiran lo mismo de un ahorro, o uno adelanta el fin de un fijo y
+ *     el otro retrasa su inicio: tampoco pasa la revisión.
  *
  * Reglas de este archivo:
  *   1. Lo mismo entra, lo mismo sale, venga en el orden que venga: los dos
@@ -17,8 +19,9 @@
  *      las que ya había (la mayor más uno) y nunca del reloj.
  *   2. Ante la duda no se borra nada que alguien esté viendo.
  *   3. Si no hay nada que arreglar devuelve EL MISMO documento. */
-import type { Account, ExpenseMovement, HouseholdAgreement, HouseholdPlanLine, Movement, ProfileDocument, TransferMovement, Versioned } from "../data/model";
+import type { Account, ExpenseMovement, HouseholdAgreement, HouseholdPlanLine, Movement, ProfileDocument, SavingsAllocation, TransferMovement, Versioned } from "../data/model";
 import { monthKeyOf } from "../data/dates";
+import { goalReserved } from "../data/selectors";
 import { conCambios, marcaDeCampo } from "./camposMarcados";
 
 const vivo = (registro: { deletedAt?: number }) => registro.deletedAt == null;
@@ -33,7 +36,9 @@ export function repararDocumento(doc: ProfileDocument): ProfileDocument {
   salida = unaFilaPorClave(salida, "householdPlan", (linea: HouseholdPlanLine) => (linea.ruleId ? `${linea.cycle}·${linea.ruleId}` : undefined));
   salida = unEstadoPorCierre(salida);
   salida = actosEnteros(salida);
-  return referenciasVivas(salida);
+  salida = fijosQueEmpiezanAntesDeTerminar(salida);
+  salida = prestamosEnSuMoneda(salida);
+  return retirosQueCaben(referenciasVivas(salida));
 }
 
 /** Una casa tiene UNA caja: es el ancla de lo que alguien adelanta, y las
@@ -234,4 +239,57 @@ function devolucionesQueCaben(doc: ProfileDocument): ProfileDocument {
     const t = m.updatedAt + 1;
     return conCambios(m, { deletedAt: t }, t);
   }) };
+}
+
+/** El inicio y el fin de un fijo cambiados a la vez pueden cruzarse. Vale el
+ *  último que se escribió: un inicio nuevo quita el fin de antes, y un fin nuevo
+ *  trae el inicio a su fecha. */
+function fijosQueEmpiezanAntesDeTerminar(doc: ProfileDocument): ProfileDocument {
+  const cruzado = (regla: ProfileDocument["recurringRules"][number]) => vivo(regla) && regla.endDate != null && regla.endDate < regla.startDate;
+  if (!doc.recurringRules.some(cruzado)) return doc;
+  return { ...doc, recurringRules: doc.recurringRules.map((regla) => !cruzado(regla) ? regla
+    : conCambios(regla, marcaDeCampo(regla, "endDate") > marcaDeCampo(regla, "startDate") ? { startDate: regla.endDate } : { endDate: undefined }, regla.updatedAt + 1)) };
+}
+
+/** Uno cambia la moneda de un préstamo sin pagos mientras el otro registra el
+ *  primero: ese pago salió en la moneda de su cuenta, y esa es la del préstamo. */
+function prestamosEnSuMoneda(doc: ProfileDocument): ProfileDocument {
+  if (!doc.loans?.length) return doc;
+  const cuentas = new Map(doc.accounts.map((cuenta) => [cuenta.id, cuenta.currency]));
+  const pagos = doc.movements.filter((m): m is TransferMovement => vivo(m) && m.kind === "transfer" && m.amountToMinor == null && !m.from.profileId && !m.to.profileId);
+  let cambio = false;
+  // También el que ya se retiró: su pago sigue en el libro.
+  const loans = doc.loans.map((prestamo) => {
+    const monedas = new Set(pagos.flatMap((m) => {
+      const cuenta = m.to.kind === "loan" && m.to.id === prestamo.id ? m.from : m.from.kind === "loan" && m.from.id === prestamo.id ? m.to : undefined;
+      return cuenta?.kind === "account" && cuentas.has(cuenta.id) ? [cuentas.get(cuenta.id)!] : [];
+    }));
+    const [moneda] = monedas;
+    if (monedas.size !== 1 || moneda === prestamo.currency) return prestamo;
+    cambio = true;
+    return conCambios(prestamo, { currency: moneda }, prestamo.updatedAt + 1);
+  });
+  return cambio ? { ...doc, loans } : doc;
+}
+
+/** Los dos retiran a la vez de un ahorro y juntos pasan de lo guardado, o uno
+ *  retira lo que el otro corrige. Queda el retiro que se anotó primero; el que
+ *  ya no cabe se retira, como una devolución repetida. */
+function retirosQueCaben(doc: ProfileDocument): ProfileDocument {
+  const fuera = new Set<string>();
+  for (const meta of doc.savingsGoals) {
+    if (!vivo(meta) || meta.archived || goalReserved(doc, meta.id) >= 0) continue;
+    const retiros = meta.funding === "earmark"
+      ? doc.savingsAllocations.filter((a) => vivo(a) && a.goalId === meta.id && a.amountMinor < 0).map((a) => ({ id: a.id, monto: -a.amountMinor, desde: a.updatedAt }))
+      : doc.movements.filter((m): m is TransferMovement => vivo(m) && m.kind === "transfer" && m.from.kind === "savings" && m.from.id === meta.id && (m.from.profileId == null || m.from.profileId === doc.profileId))
+        .map((m) => ({ id: m.id, monto: m.amountMinor, desde: m.createdAt }));
+    let queda = goalReserved(doc, meta.id) + retiros.reduce((total, retiro) => total + retiro.monto, 0);
+    for (const retiro of retiros.sort((a, b) => a.desde - b.desde || porId(a, b))) {
+      if (retiro.monto <= queda) queda -= retiro.monto;
+      else fuera.add(retiro.id);
+    }
+  }
+  if (!fuera.size) return doc;
+  const retirar = <T extends Versioned>(fila: T): T => fuera.has(fila.id) && vivo(fila) ? conCambios(fila, { deletedAt: fila.updatedAt + 1 } as Partial<T>, fila.updatedAt + 1) : fila;
+  return { ...doc, movements: doc.movements.map(retirar), savingsAllocations: doc.savingsAllocations.map((a: SavingsAllocation) => retirar(a)) };
 }

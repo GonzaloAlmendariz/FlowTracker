@@ -200,10 +200,8 @@
 .saldos-columna, .saldos-columnas { min-width: 0; display: grid; gap: var(--space-5); align-content: start; }
 .saldos-grupo > .task-block-label { margin: 0; }
 .saldos-grupo > .saldos-tarjeta + .saldos-tarjeta { margin-block-start: var(--space-2); }
-.retake > .hoja-pie > .button-primary { inline-size: 100%; }
 .saldos-grupo > .detail-note, .retake > .detail-note { margin: 0; }
 @media (min-width: 761px) {
-  :root:is([data-material], :not([data-material])) .detail-sheet.detail-sheet.is-ancha:not(.is-bottom) { width: min(calc(100% - 2 * var(--space-3)), 820px); }
   .is-completa > .saldos-columnas:has(> .saldos-columna + .saldos-columna) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 }
 .saldos-dato { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-block-size: 56px; padding-block: var(--space-2); }
@@ -220,18 +218,13 @@
 :is(.saldos-anotar, .saldos-guardado) > span { min-width: 0; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); color: var(--color-ink-primary); }
 :is(.saldos-anotar, .saldos-guardado) > button { flex: none; margin: 0; }
 .saldos-guardado { border-radius: var(--radius-card); background: color-mix(in srgb, var(--color-status-success) 14%, var(--color-surface-canvas)); }
-.retake > .hoja-pie > .saldos-dato { min-block-size: 0; padding-block: 0 var(--space-3); }
-/* El pie tapa lo que pasa por detrás: los montos no se leen a medias. */
-.detail-body .hoja-tarjeta.retake > .hoja-pie { border-top: 1px solid var(--color-line-subtle); background: var(--color-surface-canvas); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.detail-foot > .saldos-dato { min-block-size: 0; padding-block: 0 var(--space-1); }
 .saldos-compra { padding-block-start: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
 .saldos-compra-titulo { margin: 0; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); color: var(--color-ink-primary); }
 .saldos-compra .saldos-fila label { font-weight: var(--weight-regular, 400); }
 /* En oscuro, lo que va dentro de la hoja sube un tono. */
 :is(.retake, .pagos-por-vencer) .saldos-tarjeta, :root[data-material][data-material] .retake .retake-check:not(#x) { background: var(--hoja-superficie, var(--contenido, var(--color-surface-paper))); }
 .retake-check .switch-row-text small > span { display: block; }
-/* El resultado no es un formulario, y su pie se queda igual a la vista. */
-.detail-body:has(> div.hoja-tarjeta.retake) { padding-bottom: 0; grid-template-rows: minmax(min-content, 1fr); align-content: stretch; }
-div.hoja-tarjeta.retake { grid-template-rows: auto 1fr auto; }
 
 /* ---- 14. Un pago y el último saldo guardado --------------------------------- */
 .saldos-del-pago > .detail-note { margin: 0; }
