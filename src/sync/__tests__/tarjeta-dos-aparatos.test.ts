@@ -158,6 +158,19 @@ describe("la misma cuenta en dos aparatos", () => {
     expect(cuenta(a).checkpoints![0].gapSettledAt).toBeDefined();
   });
 
+  it("dos ajustes a la vez dejan una marca mayor que las dos, para que la tome también un aparato sin actualizar", () => {
+    const { a, b, ajustar, unir } = armar();
+    unir();
+    ajustar(a, "2026-12-10", 90_000);
+    ajustar(b, "2026-12-25", 40_000);
+    const ultima = cuenta(b).updatedAt;
+    unir();
+    expect(cuenta(a).checkpoints).toHaveLength(2);
+    expect(cuenta(a).updatedAt).toBe(ultima + 1);
+    unir();
+    expect(cuenta(a).updatedAt).toBe(ultima + 1);
+  });
+
   it("un ajuste quitado no vuelve", () => {
     const { a, b, ajustar, unir } = armar();
     ajustar(a, "2026-12-10", 90_000);

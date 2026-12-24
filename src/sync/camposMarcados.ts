@@ -241,11 +241,19 @@ function fundirContenido<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) 
     const hechos = igual(a[campo], b[campo]) ? a[campo] : juntarHechos(campo, a, b, mx, my);
     if (hechos === undefined) delete salida[campo];
     else salida[campo] = hechos;
+    /* Un aparato sin actualizar se queda con la lista entera de quien tenga la
+       marca más nueva de la cuenta. Si esa lista no es la junta, la junta lleva una
+       marca mayor: si no, cada aparato devolvería la suya sin acabar. */
+    if (campo !== "checkpoints" || !esCuenta(x) || esPrestamo(x)) continue;
+    const grupo = grupoDe(campo, x);
+    const [tx, ty] = [mx[grupo] ?? mx[TODO], my[grupo] ?? my[TODO]];
+    const ultima = Math.max(tx, ty);
+    if ((tx === ultima && !igual(a[campo], hechos)) || (ty === ultima && !igual(b[campo], hechos))) marcas[grupo] = ultima + 1;
   }
   /* Una marca de un grupo que en ninguno de los dos existe ya (se borró el
      campo) sigue contando: si no, volvería de un aparato que no se enteró. */
   for (const marcasSuyas of [mx, my]) for (const [grupo, t] of Object.entries(marcasSuyas)) marcas[grupo] = Math.max(marcas[grupo] ?? 0, t);
-  salida.updatedAt = Math.max(x.updatedAt, y.updatedAt);
+  salida.updatedAt = Math.max(x.updatedAt, y.updatedAt, ...Object.values(marcas));
   salida.fieldUpdatedAt = marcas;
   return salida as unknown as T;
 }
