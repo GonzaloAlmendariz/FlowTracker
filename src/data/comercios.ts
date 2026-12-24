@@ -186,6 +186,9 @@ const GENERICOS = new Set([
   "universidad", "instituto", "libreria", "veterinaria", "veterinario", "mascotas", "pet shop", "petshop", "hotel", "corredor"
 ].map(normalizar));
 
+/** Un nombre común («Bodega», «Taxi») y no una marca. */
+export const esPalabraComun = (nombre: string): boolean => GENERICOS.has(nombre);
+
 /* Lo que Wallet agrega al final del nombre y no dice nada: la ciudad y el país. */
 const COLA_DE_LUGAR = /(?:\s+(?:lima|lim|pe|per|peru|callao|arequipa|cusco|trujillo|piura))+$/i;
 
