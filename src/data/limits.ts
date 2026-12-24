@@ -27,6 +27,8 @@ export interface SpendingRow {
   emoji?: string;
   /** Lo gastado en el ciclo sin lo fijo. */
   amountMinor: Minor;
+  /** Lo mismo hasta hoy: es lo que se compara con el ciclo anterior. */
+  toDateMinor: Minor;
   previousMinor: Minor;
   count: number;
   /** El límite del grupo al que pertenece. Ausente si no tiene. */
@@ -48,6 +50,8 @@ export interface TopSpending {
   /** Lo de las categorías que no entran en `rows`. */
   restMinor: Minor;
   totalMinor: Minor;
+  /** Hasta hoy, sin lo anotado con fecha futura. */
+  toDateMinor: Minor;
   previousMinor: Minor;
   /** Hay un ciclo anterior contra el que comparar. */
   comparable: boolean;
@@ -90,7 +94,7 @@ export const topSpending = (doc: ProfileDocument, currency = "PEN", today = toda
       const category = categories.get(row.id);
       return {
         id: row.id, name: category?.name ?? "Sin categoría", emoji: category?.emoji,
-        amountMinor: row.flexibleMinor, previousMinor: Math.max(0, row.previousFlexibleMinor), count: row.count,
+        amountMinor: row.flexibleMinor, toDateMinor: row.flexibleMinor - row.aheadFlexibleMinor, previousMinor: Math.max(0, row.previousFlexibleMinor), count: row.count,
         ...(category?.groupId && limits.has(category.groupId) ? { limit: limits.get(category.groupId) } : {})
       };
     })
@@ -99,13 +103,14 @@ export const topSpending = (doc: ProfileDocument, currency = "PEN", today = toda
   const totalMinor = all.reduce((sum, row) => sum + row.amountMinor, 0);
   const known = new Set(limitGroups(doc).map((group) => group.id));
   const rise = reading.comparable
-    ? all.filter((row) => !row.limit && known.has(grouped(row.id) ?? "") && row.amountMinor > row.previousMinor)
-      .sort((a, b) => (b.amountMinor - b.previousMinor) - (a.amountMinor - a.previousMinor))[0]
+    ? all.filter((row) => !row.limit && known.has(grouped(row.id) ?? "") && row.toDateMinor > row.previousMinor)
+      .sort((a, b) => (b.toDateMinor - b.previousMinor) - (a.toDateMinor - a.previousMinor))[0]
     : undefined;
   return {
     rows,
     restMinor: totalMinor - rows.reduce((sum, row) => sum + row.amountMinor, 0),
     totalMinor,
+    toDateMinor: all.reduce((sum, row) => sum + row.toDateMinor, 0),
     previousMinor: reading.rows.reduce((sum, row) => sum + Math.max(0, row.previousFlexibleMinor), 0),
     comparable: reading.comparable,
     previousUntil: reading.previousWindow.endDate,

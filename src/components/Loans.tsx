@@ -8,7 +8,8 @@ import { motivoDelRechazo, store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { addMonths, compareISO, todayISO } from "../data/dates";
 import { dateLabel } from "../state/display";
-import { agreementReading, loanDisbursement, loanPrepayments, loanReading, loanReadingWithPayment, splitLoanPayment, type OverdueInstallments } from "../data/selectors";
+import { agreementReading, loanDisbursement, loanHasPayments, loanPrepayments, loanReading, loanReadingWithPayment, monthlyRateFromAnnual, splitLoanPayment, type OverdueInstallments } from "../data/selectors";
+import { loanPlan } from "../data/loanPlan";
 import { accountViews } from "../state/views";
 import type { ProfileDocument } from "../data/model";
 import { IconAdd, IconDebt, IconDelete } from "../visual-kit/icons";
@@ -383,7 +384,9 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
   const [newInstallment, setNewInstallment] = useState("");
   const [installmentError, setInstallmentError] = useState<string>();
   /* La última cuota con el pago puesto y sin él: lo que decide cada cronograma. */
-  const endBefore = reading.monthsRemaining ? lastInstallmentMonth(reading.nextDueDate, reading.monthsRemaining) : undefined;
+  // Lo vencido lo cubre este mismo pago: contarlo como cuotas por venir corría la última.
+  const monthsAhead = loanPlan(reading.balanceMinor - (reading.overdue?.amountMinor ?? 0), monthlyRateFromAnnual(reading.annualRatePercent ?? 0), loan.installmentMinor)?.months;
+  const endBefore = monthsAhead ? lastInstallmentMonth(reading.nextDueDate, monthsAhead) : undefined;
   const endAfter = useMemo(() => {
     if (!prepays || !fromId) return undefined;
     const after = loanReadingWithPayment(doc, loan.id, { amountMinor: typedMinor, date, accountId: fromId });
@@ -581,10 +584,10 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
         <FieldError id={`${formId}-name-error`}>{errors.name}</FieldError>
       </label>
       <label className="field"><span>Prestamista <small>opcional</small></span><input value={lender} onChange={(e) => setLender(e.target.value)} placeholder="Ej. BCP" /></label>
-      <label className="field">
+      {!(loan && loanHasPayments(doc, loan.id)) && <label className="field">
         <span>Moneda</span>
         <Select value={currency} onChange={setCurrency} ariaLabel="Moneda del préstamo" options={[{ value: "PEN", label: "Soles (PEN)" }, { value: "USD", label: "Dólares (USD)" }]} />
-      </label>
+      </label>}
       <div className="field">
         <span id={`${formId}-cost-label`}>Dato del costo</span>
         <div className="scope-chips" role="radiogroup" aria-labelledby={`${formId}-cost-label`}>

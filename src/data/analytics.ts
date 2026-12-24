@@ -10,7 +10,7 @@
  *  3. La proyección de cada categoría y la del total usan la misma cuenta, así
  *     que las partes suman el total. */
 import { addDays, addMonths, compareISO, daysBetween, financialMonthRange, monthKeyOf, todayISO } from "./dates";
-import { HOUSE_SPEND_CATEGORY_ID } from "./houseSpending";
+import { HOUSE_SPEND_CATEGORY_ID, spreadAsQuotas } from "./houseSpending";
 import type { ExpenseMovement, ProfileDocument } from "./model";
 import { splitMinor, type Minor } from "./money";
 import { categoryReading, houseBudgetsLeft, pendingFixedExpenses, pieces, type PendingFixed } from "./readings";
@@ -460,15 +460,17 @@ const bucketsOf = (base: Base, monthKey: string): { basis: AnalysisSummary["tren
 };
 
 const balancesOf = (doc: ProfileDocument, base: Base, monthKey: string, currency: string, today: string, projection?: SpendProjection): CycleBalance[] => {
+  // Lo que alguien puso por una compra en cuotas de la casa entra por cuotas, como su gasto.
+  const byQuota = spreadAsQuotas(doc);
   const make = (key: string, incomeMinor: Minor, expenseMinor: Minor, projected: boolean): CycleBalance => ({
     key, incomeMinor, expenseMinor, savedMinor: incomeMinor - expenseMinor, percent: incomeMinor > 0 ? Math.round(((incomeMinor - expenseMinor) / incomeMinor) * 100) : null, projected
   });
   const closed = base.reference.map((key) => {
     const cycle = base.rangeOf(key);
-    return make(key, categoryReading(doc, key, "income", currency, today).totalMinor, sum(between(base.entries, cycle.startDate, cycle.endDate)), false);
+    return make(key, categoryReading(byQuota, key, "income", currency, today).totalMinor, sum(between(base.entries, cycle.startDate, cycle.endDate)), false);
   });
   if (!projection) return closed;
-  const income = categoryReading(doc, monthKey, "income", currency, today);
+  const income = categoryReading(byQuota, monthKey, "income", currency, today);
   const open = base.daysElapsed < base.daysInCycle;
   const known = income.totalMinor + (open ? income.pendingMinor : 0);
   /* Quien cobra a fin de ciclo no tiene un déficit por no haber cobrado todavía. */

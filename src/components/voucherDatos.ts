@@ -6,6 +6,7 @@ import type { Attachment } from "../data/attachments";
 import { attachmentsOf, onAttachmentsChange } from "../data/attachments";
 import { dayMonthMaybeYear, monthLabelLong } from "../data/format";
 import { formatMoney } from "../data/money";
+import { movementCurrency } from "../data/selectors";
 import { peruDateOf } from "../data/dates";
 import { fechaLarga } from "../lib/cuando";
 import { store } from "../state/useStore";
@@ -49,10 +50,11 @@ export const sigueEnElLibro = (foto: Attachment): boolean =>
 export function datosDe(foto: Attachment): DatosVoucher {
   const doc = store.documentOf(foto.profileId);
   const mov = doc?.movements.find((m) => m.id === foto.movementId && m.deletedAt == null);
-  if (!doc || !mov) return { titulo: "Voucher", fecha: fechaLarga(foto.createdAt), mes: peruDateOf(foto.createdAt).slice(0, 7) };
+  // Los documentos de un préstamo o acuerdo se guardan con su id.
+  const prestamo = doc?.loans?.find((loan) => loan.id === foto.movementId)?.name;
+  if (!doc || !mov) return { titulo: prestamo ?? "Voucher", fecha: fechaLarga(foto.createdAt), mes: peruDateOf(foto.createdAt).slice(0, 7) };
   const categoria = "categoryId" in mov ? doc.categories.find((c) => c.id === mov.categoryId) : undefined;
-  const cuenta = "accountId" in mov ? doc.accounts.find((a) => a.id === mov.accountId) : undefined;
-  const moneda = (mov.kind === "expense" && mov.paymentMethod === "credit" ? mov.cardCurrency : cuenta?.currency) ?? doc.preferences.preferredCurrency ?? "PEN";
+  const moneda = movementCurrency(doc, mov) ?? doc.preferences.preferredCurrency ?? "PEN";
   return {
     titulo: mov.note?.trim() || categoria?.name || ("forHousehold" in mov && mov.forHousehold?.categoryLabel) || "Voucher",
     fecha: dayMonthMaybeYear(mov.date),

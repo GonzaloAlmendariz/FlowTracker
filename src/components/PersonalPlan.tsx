@@ -8,7 +8,7 @@
  * «Próximos» muestra el sueldo de los ciclos que vienen contra lo que ya tiene
  * dueño: la parte de la casa (con las cuotas de la lavadora) y los fijos. */
 import { useMemo, useState } from "react";
-import { dayMonthLabel, dayMonthMaybeYear } from "../data/format";
+import { dayMonthLabel, dayMonthMaybeYear, sinPuntoFinal } from "../data/format";
 import type { ProfileDocument, RecurringRule } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { financialMonthRange, todayISO } from "../data/dates";
@@ -293,7 +293,7 @@ function GroupDetail({ group, currency, daysLeft, onEditGroup }: { group: CycleP
 /** Desde cuándo vale el monto, sólo si no es lo mismo en todos los ciclos. */
 const amountNote = (doc: ProfileDocument, groupId: string, moment: CyclePlan["moment"], monthKey: string, today: string, m: (minor: number) => string): string | undefined => {
   const startOf = (cycle: string) => dayMonthMaybeYear(financialMonthRange(cycle, doc.preferences.startDayOfMonth ?? 1).startDate, today);
-  if (moment === "future") return `Vigente desde el ${startOf(monthKey)}. Los ciclos anteriores conservan su monto.`;
+  if (moment === "future") return `Vigente desde el ${sinPuntoFinal(startOf(monthKey))}. Los ciclos anteriores conservan su monto.`;
   const scheduled = moment === "current" ? scheduledLimit(doc, groupId, today) : undefined;
   return scheduled && (scheduled.amountMinor > 0
     ? `Monto programado desde el ${startOf(scheduled.fromCycle)}: ${m(scheduled.amountMinor)}`

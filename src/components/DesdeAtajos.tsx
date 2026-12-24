@@ -23,7 +23,7 @@ import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthMaybeYear } from "../data/format";
 import { todayISO } from "../data/dates";
 import { categoryRuleFor } from "../data/selectors";
-import { posibleRepetido, proponerGasto, seBorraPronto, type CapturaDelAtajo, type PropuestaDeGasto, type TipoDeGasto } from "../data/captures";
+import { enLaMonedaDelPago, posibleRepetido, proponerGasto, seBorraPronto, type CapturaDelAtajo, type PropuestaDeGasto, type TipoDeGasto } from "../data/captures";
 import { claveDeCompra, comprasDeLaCasa } from "../data/franja";
 import { proponerSubcategoria } from "../data/subcategoria";
 import { nombreDeComercio } from "../data/comercios";
@@ -140,7 +140,7 @@ export function DesdeAtajos({ doc, casa, categories, estado, onNotify, abiertas 
     /* Con el monto corregido se busca otra vez el fijo y el repetido: el
        reconocimiento de texto pudo leer 25 donde decía 2.50. */
     const efectiva = cambio.monto ? { ...captura, monto: cambio.monto } : captura;
-    const propuesta = proponerGasto(doc, efectiva, recordados);
+    const propuesta = proponerGasto(doc, enLaMonedaDelPago(doc, efectiva, cambio.pagoKey), recordados);
     const eleccion: Eleccion = {
       pagoKey: cambio.pagoKey ?? propuesta.pago?.key ?? "",
       categoryId: tipo === "casa" ? cambio.categoriaDeLaCasa ?? enLaCasa(propuesta.date) : cambio.categoryId ?? propuesta.categoryId ?? "",

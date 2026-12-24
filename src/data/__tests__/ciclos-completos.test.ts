@@ -36,6 +36,13 @@ describe("un ciclo sólo se compara o promedia si se registró entero", () => {
     expect(readableCycles(pausa, "2027-02", 1, HOY).months).toEqual([]);
   });
 
+  it("quien empieza a mitad de ciclo se mide desde su primer registro", () => {
+    const nuevo = libro([gasto("2026-12-14", 7_000), gasto("2026-12-18", 7_000)]);
+    // S/ 140 en 10 días son S/ 434 en 31, no S/ 188.
+    expect(expenseCoverageTrend(nuevo, "2026-12", 1, "PEN", "2026-12-23")[0]!.averageExpenseMinor).toBe(43_400);
+    expect(expenseCoverageTrend(nuevo, "2026-12", 1, "PEN", "2026-12-18")[0]!.coverageMonths).toBeNull();
+  });
+
   it("con uno entero, el promedio es el suyo y no lo baja el que quedó a medias", () => {
     const doc = libro([gasto("2026-09-28", 1_000), ...registrado("a", "2026-10"), gasto("2026-10-08", 90_000), gasto("2026-11-02", 5_000)]);
     expect(isCompleteCycle(doc, "2026-10")).toBe(true);
@@ -105,6 +112,27 @@ describe("la proyección de gasto y la casa", () => {
     expect(totals(leido, "2026-12").incomeMinor.PEN).toBe(140_000);
     expect(accountBalance(leido, "a", HOY)).toBe(accountBalance(doc, "a", HOY));
     expect(depositsAsIncome(libro([]))).toMatchObject({ incomeSources: [] });
+  });
+
+  it("lo que la casa devuelve baja sus aportes: el margen es lo que cambió su cuenta", () => {
+    // Una cuota de 60: la paga una persona y la otra repone su mitad en el depósito.
+    const doc = libro([
+      transfer({ amountMinor: 6_000, date: "2026-12-01", from: { ...ref("account", "x"), profileId: "ana" }, to: ref("account", "a") }), gasto("2026-12-01", 6_000),
+      transfer({ amountMinor: 3_000, date: "2026-12-02", from: { ...ref("account", "x"), profileId: "rocco" }, to: ref("account", "a") }),
+      transfer({ amountMinor: 3_000, date: "2026-12-03", from: ref("account", "a"), to: { ...ref("account", "x"), profileId: "ana" } })
+    ]);
+    const leido = depositsAsIncome(doc);
+    expect(totals(leido, "2026-12").incomeMinor.PEN).toBe(6_000);
+    expect(accountBalance(leido, "a", HOY)).toBe(accountBalance(doc, "a", HOY));
+  });
+
+  it("en la casa, el margen del Resumen lee una compra en cuotas por su cuota, en lo gastado y en lo puesto", () => {
+    const doc = libro([
+      ...registrado("a", "2026-12"),
+      { ...transfer({ amountMinor: 200_000, date: "2026-12-02", from: { ...ref("account", "x"), profileId: "ana" }, to: ref("account", "a") }), linkId: "refri" },
+      { ...gasto("2026-12-02", 200_000), linkId: "refri", householdSpread: { count: 10, startCycle: "2026-12" } } as Movement
+    ]);
+    expect(analysisSummary(depositsAsIncome(doc), "2026-12", "PEN", "2026-12-31").balances.at(-1)).toMatchObject({ key: "2026-12", incomeMinor: 20_000 });
   });
 });
 

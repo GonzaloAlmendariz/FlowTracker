@@ -61,3 +61,21 @@ describe("los fijos de la casa cuentan en el ciclo en que caen", () => {
     expect(de("2027-02", "limpieza")).toMatchObject({ spentMinor: 5_000, remainingMinor: 20_000 });
   });
 });
+
+describe("dos recibos parecidos en la misma subcategoría", () => {
+  const servicios = { categoryId: "c-servicios", dueDay: 10 };
+  const recibos = (movements: unknown[]) => ({ ...casa(movements), recurringRules: [regla("Luz", 8_000, servicios), regla("Agua", 7_500, servicios)] }) as unknown as ProfileDocument;
+  const pagados = (doc: ProfileDocument) => houseCycle(doc, "2027-01", ["g", "r"], "2027-01-12").partidas.filter((partida) => partida.paid).map((partida) => partida.label);
+
+  it("el pago registrado desde un fijo es de ese fijo", () => {
+    const doc = recibos([{ ...pago("Agua", 7_500, "2027-01-09"), categoryId: "c-servicios" }]);
+    expect(pagados(doc)).toEqual(["Agua"]);
+    expect(houseUpcoming(doc, ["g", "r"], "2027-01-12").rows.filter((row) => row.kind === "pago" && row.date === "2027-01-12").map((row) => row.label)).toEqual(["Luz"]);
+  });
+
+  it("el registrado a mano es del que nombra, y sin nombre sigue siendo del primero que se parece", () => {
+    const aMano = (note?: string) => recibos([{ ...pago("x", 7_500, "2027-01-09"), recurringRuleId: undefined, categoryId: "c-servicios", note }]);
+    expect(pagados(aMano("Agua de enero"))).toEqual(["Agua"]);
+    expect(pagados(aMano())).toHaveLength(1);
+  });
+});

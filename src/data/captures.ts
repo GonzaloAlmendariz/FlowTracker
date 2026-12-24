@@ -13,9 +13,9 @@
 
 import type { Movement, ProfileDocument } from "./model";
 import { parseMoneyToMinor } from "./money";
-import { cardCurrencies, categoryRuleFor, confirmedRecurrenceDates, isHouseAdvanceLeg, normalizeForMatch, totals, upcomingDues } from "./selectors";
+import { cardCurrencies, categoryRuleFor, confirmedRecurrenceDates, isHouseAdvanceLeg, normalizeForMatch, recurringRuleCurrency, totals, upcomingDues } from "./selectors";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { addDays, financialMonthKeyOf, financialMonthRange, todayISO } from "./dates";
+import { addDays, financialMonthKeyOf, financialMonthRange, peruDateOf, todayISO } from "./dates";
 import type { ExpenseInput, IncomeInput, TransferInput } from "./validate";
 import { comercioConocido, nombreDeComercio, normalizar } from "./comercios";
 import { proponerSubcategoria } from "./subcategoria";
@@ -135,9 +135,11 @@ export interface PropuestaDeGasto {
 }
 
 const dosDigitos = (n: number) => String(n).padStart(2, "0");
-const fechaLocal = (ms: number) => {
+/* El día, en Lima como todo el libro: con el aparato en otro país, un gasto de la
+   madrugada quedaba con fecha de mañana y fuera de las cifras de hoy. */
+const cuandoLlego = (ms: number) => {
   const d = new Date(ms);
-  return { date: `${d.getFullYear()}-${dosDigitos(d.getMonth() + 1)}-${dosDigitos(d.getDate())}`, time: `${dosDigitos(d.getHours())}:${dosDigitos(d.getMinutes())}` };
+  return { date: peruDateOf(ms), time: `${dosDigitos(d.getHours())}:${dosDigitos(d.getMinutes())}` };
 };
 
 const NOMBRE_DE_MONEDA: Record<string, string> = { PEN: "soles", USD: "dólares", EUR: "euros" };
@@ -228,6 +230,8 @@ function fijoQuePaga(doc: ProfileDocument, captura: CapturaDelAtajo, fecha: stri
   for (const due of upcomingDues(doc, fecha, 7, 3, "expense")) {
     const regla = reglas.find((r) => r.id === due.ruleId);
     if (!regla || due.amountMinor <= 0) continue;
+    // S/ 20 no pagan un fijo de US$ 20: el parecido se mira en la misma moneda.
+    if ((recurringRuleCurrency(doc, regla) ?? moneda) !== moneda) continue;
     const etiqueta = ` ${normalizar(regla.label)} `;
     const porNombre = (nombre.length > 2 && (etiqueta.includes(` ${nombre} `) || coincide(regla.label, nombre) >= 60))
       || (marca !== undefined && etiqueta.includes(` ${marca} `));
@@ -257,7 +261,7 @@ export const claveRecordada = (captura: Pick<CapturaDelAtajo, "tarjeta" | "medio
 
 /** Lo que el atajo dejó, leído contra el libro: con qué y en qué se anotaría. */
 export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, recordados: PagosRecordados = {}): PropuestaDeGasto {
-  const llegada = fechaLocal(captura.receivedAt);
+  const llegada = cuandoLlego(captura.receivedAt);
   const date = captura.fecha ?? llegada.date;
   const time = captura.fecha ? undefined : llegada.time;
   /* El número de operación va en la nota: es lo que se busca en el
@@ -341,6 +345,15 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
   return { pago, pagoPorque, categoryId, categoriaPorque, fijo, date, time, note };
 }
 
+/** Sin moneda en el aviso, el monto está en la del pago elegido: con ella se
+ *  busca el fijo, igual en la fila y al anotar. */
+export function enLaMonedaDelPago(doc: ProfileDocument, captura: CapturaDelAtajo, pagoKey = ""): CapturaDelAtajo {
+  const moneda = captura.moneda
+    ?? doc.accounts.find((a) => `acc:${a.id}` === pagoKey)?.currency
+    ?? doc.creditCards.find((c) => `card:${c.id}` === pagoKey)?.currency;
+  return moneda ? { ...captura, moneda } : captura;
+}
+
 /** De quién es un gasto: propio, de la casa o a medias con la otra persona. Es
  *  el mismo control del registro a mano. */
 export type TipoDeGasto = "personal" | "casa" | "medias";
@@ -353,13 +366,13 @@ export function gastoDesdeCaptura(
   elegido: { pagoKey: string; categoryId: string; fijo?: boolean; tipo?: TipoDeGasto; conQuien?: string },
   ahora = Date.now()
 ): ExpenseInput | { error: string } {
-  const propuesta = proponerGasto(doc, captura);
+  const [tipo, id] = elegido.pagoKey.split(/:(.*)/s);
+  const propuesta = proponerGasto(doc, enLaMonedaDelPago(doc, captura, elegido.pagoKey));
   /* El fijo se ata salvo que la persona diga que no es ése. */
   const deLaCasa = elegido.tipo === "casa";
   const fijo = propuesta.fijo && elegido.fijo !== false && !deLaCasa ? doc.recurringRules?.find((r) => r.id === propuesta.fijo!.ruleId) : undefined;
   /* La subcategoría de un gasto de la casa es del libro compartido: la valida quien lo escribe. */
   if (!elegido.categoryId || (!deLaCasa && !doc.categories.some((c) => c.id === elegido.categoryId && vivo(c)))) return { error: "Elige una subcategoría." };
-  const [tipo, id] = elegido.pagoKey.split(/:(.*)/s);
   const base = {
     kind: "expense" as const,
     date: propuesta.date,

@@ -74,6 +74,16 @@ describe("las fotos en archivo", () => {
     expect((await allAttachments()).map((a) => a.type).sort()).toEqual([...tipos].sort());
   });
 
+  it("vuelve la foto de un gasto con un emoji justo donde se corta el nombre", async () => {
+    await addAttachment("p1", "mov-1", foto("uno"));
+    const { archivo } = await archivoDeFotos(() => ({ movements: [{ id: "mov-1", date: "2026-12-20", note: `${"a".repeat(39)}🎁 regalo` }] }) as never);
+    expect(await restaurarFotos(archivo)).toEqual({ puestas: 1, omitidas: 0 });
+    // Uno descargado antes de esta corrección, con el emoji partido.
+    const fila = { archivo: "Fotos/a\ud83c 1.pdf", id: "x", profileId: "p1", movementId: "mov-1", name: "a", type: "application/pdf", createdAt: 1 };
+    const viejo = await crearZip([{ nombre: fila.archivo, contenido: new Blob(["a"]) }, { nombre: "flowtracker-fotos.json", contenido: new Blob([JSON.stringify({ schema: "flowtracker.voucher-photos", version: 1, fotos: [fila] })]) }]);
+    expect(await restaurarFotos(viejo)).toEqual({ puestas: 1, omitidas: 0 });
+  });
+
   it("un SVG no se adjunta, y si el archivo trae uno se dice", async () => {
     expect(await addAttachment("p1", "mov-1", foto("<svg/>", "image/svg+xml"))).toMatchObject({ ok: false });
     const fila = (id: string, type: string) => ({ archivo: `Fotos/${id}`, id, profileId: "p1", movementId: "m", name: id, type, createdAt: 1 });

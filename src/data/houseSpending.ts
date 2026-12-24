@@ -76,17 +76,22 @@ const depositCache = new WeakMap<ProfileDocument, ProfileDocument>();
 /** Lo mismo, visto desde la casa: lo que cada quien pone entra a su libro como
  *  transferencia y Análisis decía «Ingresos S/ 0» con los depósitos registrados.
  *  Para leer, cada aporte es un ingreso de la cuenta que lo recibe; los saldos no
- *  cambian. Lo que la casa devuelve sigue siendo una transferencia. */
+ *  cambian. Lo que la casa le devuelve a alguien baja lo que se puso, igual que baja
+ *  «Para la casa» en su libro: sin restarlo, el margen sumaba esa parte dos veces, en
+ *  el gasto que pagó y en el depósito de quien se la repuso. */
 export const depositsAsIncome = (doc: ProfileDocument): ProfileDocument => {
   const hit = depositCache.get(doc);
   if (hit) return hit;
   const isDeposit = (m: Movement) => m.kind === "transfer" && m.deletedAt == null && foreign(doc, m.from.profileId) && m.to.kind === "account" && !foreign(doc, m.to.profileId);
-  const out: ProfileDocument = !doc.movements.some(isDeposit) ? doc : {
+  const isReturn = (m: Movement) => m.kind === "transfer" && m.deletedAt == null && m.from.kind === "account" && !foreign(doc, m.from.profileId) && foreign(doc, m.to.profileId);
+  const out: ProfileDocument = !doc.movements.some((m) => isDeposit(m) || isReturn(m)) ? doc : {
     ...doc,
     incomeSources: [...doc.incomeSources, { id: HOUSE_DEPOSIT_SOURCE_ID, name: "Aportes", updatedAt: doc.meta?.updatedAt ?? 0 } as IncomeSource],
     movements: doc.movements.map((m): Movement => m.kind === "transfer" && isDeposit(m)
-      ? { kind: "income", id: m.id, amountMinor: m.amountToMinor ?? m.amountMinor, date: m.date, time: m.time, note: m.note, accountId: m.to.id, sourceId: HOUSE_DEPOSIT_SOURCE_ID, createdAt: m.createdAt, updatedAt: m.updatedAt }
-      : m)
+      ? { kind: "income", id: m.id, amountMinor: m.amountToMinor ?? m.amountMinor, date: m.date, time: m.time, note: m.note, accountId: m.to.id, sourceId: HOUSE_DEPOSIT_SOURCE_ID, ...(m.linkId ? { linkId: m.linkId } : {}), createdAt: m.createdAt, updatedAt: m.updatedAt }
+      : m.kind === "transfer" && isReturn(m)
+        ? { kind: "income", id: m.id, amountMinor: -m.amountMinor, date: m.date, time: m.time, note: m.note, accountId: m.from.id, sourceId: HOUSE_DEPOSIT_SOURCE_ID, createdAt: m.createdAt, updatedAt: m.updatedAt }
+        : m)
   };
   depositCache.set(doc, out);
   return out;
@@ -99,22 +104,32 @@ const spreadCache = new WeakMap<ProfileDocument, ProfileDocument>();
 
 /** El libro de la casa con cada compra repartida leída por su cuota en cada ciclo,
  *  como ya la leen Resumen y «Gasto por subcategoría». Solo para lecturas del gasto:
- *  los saldos y las listas que se corrigen usan el movimiento entero. */
+ *  los saldos y las listas que se corrigen usan el movimiento entero. Lo que puso
+ *  quien la pagó (`depositsAsIncome`) se reparte igual: entero en el primer ciclo, una
+ *  refrigeradora en 10 cuotas dejaba 9 décimos como margen de ese ciclo. */
 export const spreadAsQuotas = (doc: ProfileDocument): ProfileDocument => {
   const hit = spreadCache.get(doc);
   if (hit) return hit;
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const isSpread = (m: Movement): m is ExpenseMovement => m.kind === "expense" && m.deletedAt == null && (m.householdSpread?.count ?? 0) >= 2;
+  const spreads = new Map(doc.movements.filter(isSpread).filter((m) => m.linkId).map((m) => [m.linkId, m.householdSpread!]));
+  const inQuotas = <T extends Movement>(m: T, spread: { count: number; startCycle: string }, over: Partial<T>): T[] =>
+    splitMinor(m.amountMinor, spread.count).map((amountMinor, index) => {
+      const quota: T = { ...m, ...over, id: `${m.id}:${index + 1}`, amountMinor,
+        date: financialMonthRange(monthKeyOf(addMonths(`${spread.startCycle}-01`, index)), startDay).startDate };
+      spreadQuotas.set(quota, m.date);
+      return quota;
+    });
   const out: ProfileDocument = !doc.movements.some(isSpread) ? doc : {
     ...doc,
-    movements: doc.movements.flatMap((m): Movement[] => !isSpread(m) ? [m]
-      : splitMinor(m.amountMinor, m.householdSpread!.count).map((amountMinor, index) => {
-          const { householdSpread, splits: _splits, installments: _installments, ...rest } = m;
-          const quota: ExpenseMovement = { ...rest, id: `${m.id}:${index + 1}`, amountMinor, behavior: "fixed",
-            date: financialMonthRange(monthKeyOf(addMonths(`${householdSpread!.startCycle}-01`, index)), startDay).startDate };
-          spreadQuotas.set(quota, m.date);
-          return quota;
-        }))
+    movements: doc.movements.flatMap((m): Movement[] => {
+      if (isSpread(m)) {
+        const { householdSpread, splits: _splits, installments: _installments, ...rest } = m;
+        return inQuotas<ExpenseMovement>(rest, householdSpread!, { behavior: "fixed" });
+      }
+      const paid = m.kind === "income" && m.sourceId === HOUSE_DEPOSIT_SOURCE_ID && m.deletedAt == null ? spreads.get(m.linkId) : undefined;
+      return paid ? inQuotas(m, paid, {}) : [m];
+    })
   };
   spreadCache.set(doc, out);
   return out;

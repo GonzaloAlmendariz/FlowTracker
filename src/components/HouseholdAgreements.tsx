@@ -16,7 +16,7 @@ import { DetailSheet } from "./TaskPrimitives";
 
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
-import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
+import { formatMoney, parseMoneyToMinor, parsePercent, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel, financialMonthLabel, monthName } from "../data/format";
 import { IconOpen } from "../visual-kit/icons";
 import { accountBalance, householdAgreementsOf, householdCommonAccountId, householdFunding, shareChangeCycle } from "../data/selectors";
@@ -30,6 +30,7 @@ import { discountBefore, freshStartResult, withFreshStart, withoutFreshStart } f
 import { publishAviso } from "../account/session";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import type { ProfileDocument } from "../data/model";
+import { primeraLetra } from "../lib/letras";
 
 export interface HouseholdAgreementsProps {
   doc: ProfileDocument;
@@ -144,10 +145,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
      proporción es lo que acordaron. */
   const partPercent = (): number | undefined | null => {
     if (!part.trim()) return undefined;
-    if (mode === "pct") {
-      const value = Number(part.replace(",", ".").replace("%", "").trim());
-      return Number.isFinite(value) && value >= 0 && value <= 100 ? Math.round(value * 10) / 10 : null;
-    }
+    if (mode === "pct") return parsePercent(part);
     const minor = parseMoneyToMinor(part, currency);
     if (minor == null || minor < 0 || targetMinor <= 0 || minor > targetMinor) return null;
     return Math.round((minor / targetMinor) * 1000) / 10;
@@ -220,7 +218,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
   return (
     <li className="task-row-item household-agreement">
       <button type="button" className="task-row category-row" onClick={open} aria-haspopup="dialog">
-        <span className="task-row-glyph" aria-hidden="true"><span className="member-initials" data-tone={Math.max(0, memberIds.indexOf(member.id)) % 4}>{member.name.slice(0, 1).toUpperCase()}</span></span>
+        <span className="task-row-glyph" aria-hidden="true"><span className="member-initials" data-tone={Math.max(0, memberIds.indexOf(member.id)) % 4}>{primeraLetra(member.name).toUpperCase()}</span></span>
         <span className="task-row-name">{title ?? member.name}<small>{resumen}</small></span>
         <span className="household-agreement-end">{targetMinor > 0 && <b>{formatMoney(dueMinor, currency)}</b>}<i aria-hidden="true"><IconOpen size={14} /></i></span>
       </button>

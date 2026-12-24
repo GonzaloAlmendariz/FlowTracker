@@ -11,7 +11,7 @@ import { FIGURES } from "../data/figures";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { categoryExpenses, categoryHistory, currentCycleKey, groupAlert, groupLimitPatch, groupLimits, groupMembers, nextCycleKey, scheduledLimit, topSpending, type GroupLimit, type SpendingRow } from "../data/limits";
 import { proponerGasto, type CapturaDelAtajo } from "../data/captures";
-import { dayMonthLabel, monthLabelShort, monthName } from "../data/format";
+import { dayMonthLabel, monthLabelShort, monthName, sinPuntoFinal } from "../data/format";
 import { stageName } from "./PaymentCapacity";
 import { daysBetween, financialMonthRange, todayISO } from "../data/dates";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
@@ -100,7 +100,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
       <div className="panel-body">
         <div className="top-spending-total">
           <strong><RollingMoney text={m(top.totalMinor)} /></strong>
-          {top.comparable && <span className={top.totalMinor > top.previousMinor ? "is-over" : undefined}>{againstPrevious(top.totalMinor, top.previousMinor, top.previousUntil, currency)}</span>}
+          {top.comparable && <span className={top.toDateMinor > top.previousMinor ? "is-over" : undefined}>{againstPrevious(top.toDateMinor, top.previousMinor, top.previousUntil, currency)}</span>}
         </div>
         <span className="personal-stack" role="img" aria-label={[...top.rows.map((row) => `${row.name} ${Math.round(share(row.amountMinor))}%`), ...(top.restMinor > 0 ? [`Otras ${Math.round(share(top.restMinor))}%`] : [])].join(", ")}>
           {stackByColor(top.rows, color, (row) => row.amountMinor).map((row) => <i key={row.id} style={{ width: `${share(row.amountMinor)}%`, background: color(row) }} />)}
@@ -128,7 +128,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
           })}
           {top.rise && (
             <li className="top-spending-rise">
-              <span>{top.rise.name}: {againstPrevious(top.rise.amountMinor, top.rise.previousMinor, top.previousUntil, currency)}</span>
+              <span>{top.rise.name}: {againstPrevious(top.rise.toDateMinor, top.rise.previousMinor, top.previousUntil, currency)}</span>
               <button type="button" className="button-primary" onClick={() => show(top.rise!.id, "limit")} aria-haspopup="dialog">Poner límite</button>
             </li>
           )}
@@ -319,7 +319,7 @@ export function GroupLimitForm({ doc, readDoc = doc, groupId, currency = "PEN", 
     const input = { amountMinor, from: amountMinor ? from : "current", alert: amountMinor > 0 && alert } as const;
     const ok = amountMinor ? store.upsertCategoryGroup({ id: group.id, name: group.name, ...groupLimitPatch(doc, group.id, input, today) }) : store.clearGroupLimit(group.id);
     if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar el límite."); return; }
-    onDone(amountMinor ? `Límite de ${group.name}: ${m(amountMinor)}${from === "next" ? ` desde el ${dayMonthLabel(nextStart)}` : ""}.` : `${group.name} no tiene límite.`);
+    onDone(amountMinor ? `Límite de ${group.name}: ${m(amountMinor)}${from === "next" ? ` desde el ${sinPuntoFinal(dayMonthLabel(nextStart))}` : ""}.` : `${group.name} no tiene límite.`);
   };
 
   return (

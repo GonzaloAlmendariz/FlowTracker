@@ -17,6 +17,7 @@ import { IconAdd, IconConfirmed, IconDelete, IconEdit, IconHousingCategory, Icon
 import type { ProfileInstrumentItem, ProfilesInstrumentProps } from "./SettingsPrimitives";
 import { useSalida } from "../lib/salida";
 import type { DatosInvitacion, Invitacion } from "../account/session";
+import { primeraLetra } from "../lib/letras";
 
 type Screen = { id: string; step: "detalle" | "renombrar" | "invitar" } | null;
 
@@ -83,7 +84,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
      invitar se le pregunta cómo se llama quien invita. */
   const ownerName = ownerId ? nameOf.get(ownerId)?.trim() ?? "" : "";
   const needsMyName = Boolean(ownerId) && (!ownerName || ownerName.toLocaleLowerCase("es-PE") === "personal");
-  const initial = (text: string) => text.trim().charAt(0).toLocaleUpperCase("es-PE") || "P";
+  const initial = (text: string) => primeraLetra(text).toLocaleUpperCase("es-PE") || "P";
   const detailOf = (profile: ProfileInstrumentItem) => profile.detachedAt != null ? "Casa de la que ya no formas parte"
     : profile.kind === "shared"
     ? `Casa de ${(profile.linkedProfileIds ?? []).map((id) => nameOf.get(id)).filter(Boolean).join(" y ") || "un solo integrante"}`

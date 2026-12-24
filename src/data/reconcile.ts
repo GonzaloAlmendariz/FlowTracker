@@ -45,10 +45,25 @@ const splitLine = (line: string, sep: string): string[] => {
   return out.map((v) => v.trim());
 };
 
+/** El texto del archivo. Muchos bancos y Excel guardan el CSV en Windows-1252, no
+ *  en UTF-8: leído como UTF-8, «Descripción» perdía la tilde y la cabecera no se
+ *  reconocía. */
+export const decodeBankFile = (buffer: ArrayBuffer): string => {
+  const [first, second] = new Uint8Array(buffer, 0, Math.min(2, buffer.byteLength));
+  if (first === 0xff && second === 0xfe) return new TextDecoder("utf-16le").decode(buffer);
+  if (first === 0xfe && second === 0xff) return new TextDecoder("utf-16be").decode(buffer);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+  } catch {
+    return new TextDecoder("windows-1252").decode(buffer);
+  }
+};
+
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
 
 export const parseBankDate = (raw: string): string | null => {
-  const s = norm(raw);
+  // «05/02/2026 10:33»: la hora no cambia el día.
+  const s = norm(raw).replace(/[\sT,]+\d{1,2}:\d{2}.*$/i, "");
   let parts: [string, string, string] | undefined;
   let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
   if (m) parts = [m[1], m[2], m[3]];
@@ -83,6 +98,7 @@ export const parseBankAmount = (raw: string): Minor | null => {
   let negative = false;
   if (/^\(.*\)$/.test(s)) { negative = true; s = s.slice(1, -1); }
   if (s.startsWith("-")) { negative = !negative; s = s.slice(1); }
+  else if (s.startsWith("+")) s = s.slice(1);
   if (s.endsWith("-")) { negative = !negative; s = s.slice(0, -1); }
   // Un banco puede traer más decimales que los de la moneda: «45.9000».
   const minor = parseMoneyToMinor(s, "PEN") ?? (/^\d+\.\d+$/.test(s) ? Math.round(Number(s) * 100) : null);
@@ -90,10 +106,18 @@ export const parseBankAmount = (raw: string): Minor | null => {
   return negative ? -minor : minor;
 };
 
-const pick = (headers: string[], names: string[]) => headers.findIndex((h) => names.some((n) => h === n || h.startsWith(n)));
+/* En el orden de `names`: con «Fecha de proceso» y «Fecha de consumo», manda la
+   del consumo, que es la que anota la persona. */
+const pick = (headers: string[], names: string[]) => {
+  for (const name of names) {
+    const index = headers.findIndex((h) => h.startsWith(name));
+    if (index >= 0) return index;
+  }
+  return -1;
+};
 
 export const parseBankCsv = (text: string): ParsedBankCsv => {
-  const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  const lines = text.replace(/^﻿/, "").split(/\r\n?|\n/).filter((l) => l.trim() !== "");
   const sample = lines.slice(0, 15).join("\n");
   const sep = [";", "\t", ","].map((c) => [c, sample.split(c).length] as const).sort((a, b) => b[1] - a[1])[0][0];
   // La cabecera puede no ser la primera línea: los bancos ponen antes el nombre y el período.

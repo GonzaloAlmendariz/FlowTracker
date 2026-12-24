@@ -135,7 +135,7 @@ describe("las cuentas de la casa", () => {
 });
 
 describe("«Por anotar» y una compra de la casa ya registrada", () => {
-  const captura = (over: Partial<CapturaDelAtajo> = {}): CapturaDelAtajo => ({ id: "c1", monto: "88.80", comercio: "Tambo Larco", fecha: "2026-12-26", recibidaEn: Date.parse("2026-12-26T17:00:00Z"), ...over } as CapturaDelAtajo);
+  const captura = (over: Partial<CapturaDelAtajo> = {}): CapturaDelAtajo => ({ id: "c1", monto: "88.80", comercio: "Tambo Larco", fecha: "2026-12-26", receivedAt: Date.parse("2026-12-26T17:00:00Z"), ...over } as CapturaDelAtajo);
 
   it("avisa si se pagó desde una cuenta, por la cuenta o por el comercio", () => {
     const { store, comprar, sueldo } = armar();

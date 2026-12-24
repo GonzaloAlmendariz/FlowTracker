@@ -10,6 +10,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { useSalida } from "../lib/salida";
 import { SectionHeading, SettingRow, SwitchRow } from "./ProductPrimitives";
+import { primeraLetra } from "../lib/letras";
 
 export interface ProfileInstrumentItem {
   id: string;
@@ -346,7 +347,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
             >
               {profile.avatar
                 ? <img src={profile.avatar} alt="" />
-                : <span aria-hidden="true">{profile.name.trim().charAt(0).toLocaleUpperCase("es-PE") || "P"}</span>}
+                : <span aria-hidden="true">{primeraLetra(profile.name).toLocaleUpperCase("es-PE") || "P"}</span>}
             </button>
             <div><strong>{profile.name}</strong><span>{profile.kind === "shared" ? `Compartido con ${(profile.linkedProfileIds ?? []).map((id) => profileNameById.get(id)).filter(Boolean).join(" y ") || "sin integrantes"}` : "Personal"}</span></div>
             {profile.id === activeProfileId

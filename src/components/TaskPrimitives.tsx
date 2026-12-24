@@ -24,6 +24,7 @@ import { crearBorrador } from "../lib/borrador";
 import { store } from "../state/useStore";
 import { Medidor } from "./Medidor";
 import { EstadoTag, type Estado } from "./EstadoTag";
+import { primeraLetra, recortar } from "../lib/letras";
 
 // ---- Referencia ---------------------------------------------------------------
 
@@ -146,7 +147,7 @@ export const issuerMonogram = (issuer: string | undefined, fallback: string): st
   const known = KNOWN_ISSUERS.find(([pattern]) => pattern.test(source));
   if (known) return known[1];
   const words = source.split(/\s+/).filter(Boolean);
-  return (words.length >= 2 ? words[0][0] + words[1][0] : source.slice(0, 2)).toLocaleUpperCase("es-PE") || "•";
+  return (words.length >= 2 ? primeraLetra(words[0]) + primeraLetra(words[1]) : recortar(source, 2)).toLocaleUpperCase("es-PE") || "•";
 };
 
 export interface IssuerBadgeProps { text: string; color: string; on: string }
