@@ -110,8 +110,10 @@ describe("capacidad de pago", () => {
     expect(stages.map((stage) => stage.sharesMonth)).toEqual([false, true, true, false]);
   });
 
-  it("el día del sueldo no pierde lo que ya había en la cuenta", () => {
-    expect(vista(libro(), "2026-12-28").availableMinor).toBe(100_000);
+  it("el día del sueldo, sin registrarlo, se dispone de lo que ya había en la cuenta", () => {
+    const view = vista(libro(), "2026-12-28");
+    expect(view.availableMinor).toBe(50_000);
+    expect(view.salaryToConfirm?.withMinor).toBe(100_000);
   });
 
   it("un contrato que termina no deja en cero lo de hoy por meses que no se miran", () => {

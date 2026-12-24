@@ -19,6 +19,7 @@ import type { HouseMember } from "./HouseholdHome";
 import { houseCycle } from "../data/houseCycle";
 import type { RouteId } from "../navigation";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useFichaPedida } from "../state/fichaPedida";
 import { store } from "../state/useStore";
 import { FIGURES, moneyLens } from "../data/figures";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, netWorthParts, netWorthView, type AccountActivityView, type InstallmentPlanView } from "../state/views";
@@ -150,6 +151,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const [currencyCode, setCurrencyCode] = useState("PEN");
   const [opening, setOpening] = useState("");
   const [accountScreen, setAccountScreen] = useState<{ id: string; step: "detalle" | "editar" | "retirar" } | null>(null);
+  useFichaPedida((id) => accounts.some((account) => account.id === id), (id) => setAccountScreen({ id, step: "detalle" }));
   const [worthOpen, setWorthOpen] = useState<string | null>(null);
   /* Una sola cifra de patrimonio con su moneda dentro (referentes: Revolut;
      distribución: «cada cifra una vez»). Antes eran tres bandas seguidas
@@ -1098,6 +1100,7 @@ function CreditSummaryView({ doc, payId, shared = false, monthKey, members = [],
      2026-12-22 el teléfono hace lo mismo: elegir una fila muestra esa tarjeta. */
   const [elegida, setElegida] = useState<string | null>(null);
   const [pagando, setPagando] = useState<string | null>(payId ?? null);
+  useFichaPedida((id) => cards.some((card) => card.id === id), setElegida);
   const listaDetalle = !shared && cards.length > 0;
   const elegidaId = cards.find((card) => card.id === elegida)?.id ?? cards[0]?.id;
   const currencies = [...new Set(cards.flatMap((card) => card.currencyLanes.map((lane) => lane.currency)))];

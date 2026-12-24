@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { groupLimitPatch } from "../../data/limits";
 import { groupLimitOn } from "../../data/selectors";
 import { MemoryAdapter } from "../../data/repository";
 import { FlowStore } from "../store";
@@ -20,7 +21,7 @@ describe("quitar el límite de un grupo", () => {
     expect(limite()).toBe(50_000);
   });
 
-  it("un monto escrito en Plan reemplaza al que esperaba al ciclo siguiente", () => {
+  it("un monto guardado sin decir el programado, lo reemplaza", () => {
     const store = new FlowStore(new MemoryAdapter());
     store.upsertCategoryGroup({ id: "comida", name: "Comida" });
     store.upsertCategoryGroup({ id: "comida", name: "Comida", budgetMinor: 10_000, budgetNext: { fromCycle: "2027-01", amountMinor: 90_000 } });
@@ -55,10 +56,32 @@ describe("un monto escrito en Plan vale para el ciclo que se ve", () => {
     }
   });
 
-  it("cambiar el del ciclo actual sigue reemplazando al programado", () => {
-    const { store, montos } = con({ budgetMinor: 120_000, budgetNext: { fromCycle: "2027-01", amountMinor: 90_000 } });
+  // El programado puede ser del grupo o venir de sus subcategorías.
+  const programado = { budgetMinor: 120_000, budgetNext: { fromCycle: "2027-01", amountMinor: 90_000 } };
+  it("cambiar o quitar el del ciclo actual conserva el programado, y se deshace de una vez", () => {
+    for (const monto of [70_000, 0]) for (const { store, montos } of [con(programado), con({}, programado)]) {
+      expect(store.setPlanAmount("comida", monto, "2026-12", HOY)).toBe(true);
+      expect(montos()).toEqual([monto, 90_000, 90_000]);
+      store.undo();
+      expect(montos()).toEqual([120_000, 90_000, 90_000]);
+    }
+  });
+
+  it("desde Categorías, «Este ciclo» también lo conserva", () => {
+    for (const { store, montos } of [con(programado), con({}, programado)]) {
+      const patch = groupLimitPatch(store.getSnapshot().document, "comida", { amountMinor: 70_000, from: "current", alert: true }, HOY);
+      expect(store.upsertCategoryGroup({ id: "comida", name: "Comida", ...patch })).toBe(true);
+      expect(montos()).toEqual([70_000, 90_000, 90_000]);
+    }
+  });
+
+  it("quitar el actual respeta que desde enero no haya monto", () => {
+    const { store, montos } = con({ budgetMinor: 120_000 });
+    store.setPlanAmount("comida", 0, "2027-01", HOY);
     expect(store.setPlanAmount("comida", 70_000, "2026-12", HOY)).toBe(true);
-    expect(montos()).toEqual([70_000, 70_000, 70_000]);
+    expect(montos()).toEqual([70_000, 0, 0]);
+    expect(store.setPlanAmount("comida", 0, "2026-12", HOY)).toBe(true);
+    expect(montos()).toEqual([0, 0, 0]);
   });
 
   it("no pisa en silencio lo programado para otro ciclo", () => {

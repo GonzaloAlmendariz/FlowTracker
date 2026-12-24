@@ -2152,11 +2152,60 @@ export const shareOut = (totalMinor: Minor, weights: number[]): Minor[] => {
  *  `preferences.householdSplitRule` para los documentos escritos antes de que
  *  existiera. Sin migración: reescribir el documento de alguien en silencio es
  *  justo lo que este producto no hace. */
-/** Con `cycle`, el tope que vale en ESE ciclo: el suelto si lo hay, o el de siempre. */
+/** Con `cycle`, lo que vale en ESE ciclo: su tope suelto si lo hay, y el porcentaje
+ *  de entonces. Sin él, lo último acordado. */
 export const householdAgreementsOf = (doc: ProfileDocument, cycle?: string): { profileId: string; capMinor?: Minor; contributionDay?: number; sharePercent?: number }[] => {
   const rows = (doc.householdAgreements ?? []).filter(isLive);
-  if (rows.length > 0) return rows.map(({ profileId, capMinor, capByCycle, contributionDay, sharePercent }) => ({ profileId, capMinor: (cycle ? capByCycle?.[cycle] : undefined) ?? capMinor, contributionDay, sharePercent }));
+  if (rows.length > 0) return rows.map(({ profileId, capMinor, capByCycle, contributionDay, sharePercent, shareUntil }) => {
+    const until = cycle ? Object.keys(shareUntil ?? {}).filter((key) => key >= cycle).sort()[0] : undefined;
+    return { profileId, capMinor: (cycle ? capByCycle?.[cycle] : undefined) ?? capMinor, contributionDay, sharePercent: until ? shareUntil![until] : sharePercent };
+    // Una fila que sólo guarda porcentajes anteriores no dice nada de lo vigente.
+  }).filter((row) => row.capMinor != null || row.contributionDay != null || row.sharePercent != null);
   return doc.preferences.householdSplitRule ?? [];
+};
+
+/** Desde qué ciclo conviene que valga un porcentaje nuevo: el actual, o el
+ *  siguiente si alguien ya depositó o ya pasó un día acordado. Con el actual, la
+ *  casa le pediría al otro una parte calculada con otro acuerdo. */
+export const shareChangeCycle = (doc: ProfileDocument, members: string[], today = todayISO()): { current: string; next: string; suggested: string } => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const current = financialMonthKeyOf(today, startDay);
+  const next = financialMonthKeyOf(addDays(financialMonthRange(current, startDay).endDate, 1), startDay);
+  const started = householdContributions(doc, current, members).length > 0
+    || householdAgreementsOf(doc).some((row) => row.contributionDay != null && members.includes(row.profileId) && compareISO(householdDueInCycle(current, row.contributionDay, startDay), today) <= 0);
+  return { current, next, suggested: started ? next : current };
+};
+
+/** Los ciclos que empiezan antes de esta fecha conservan su cálculo: una partida
+ *  ajustada valía sólo en el ciclo siguiente (Gonzalo, 2026-12-23: sus registros
+ *  tienen sentido desde aquí). */
+export const VIGENCIA_DESDE = "2026-12-25";
+
+/** El monto que una partida trae a `cycle` de lo decidido antes, o el del fijo.
+ *  Vale el último decidido «desde» un ciclo, sin importar cuántos hayan pasado. */
+export const inheritedPlanAmount = (doc: Pick<ProfileDocument, "householdPlan" | "preferences">, rule: Pick<RecurringRule, "id" | "amountMinor">, cycle: string): Minor => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const start = financialMonthRange(cycle, startDay).startDate;
+  const oldest = compareISO(start, VIGENCIA_DESDE) >= 0 ? "" : financialMonthKeyOf(addDays(start, -1), startDay);
+  const decided = (doc.householdPlan ?? [])
+    .filter((line) => isLive(line) && line.ruleId === rule.id && line.cycle < cycle && line.cycle >= oldest && (!line.onlyThisCycle || line.onwardMinor != null))
+    .sort((a, b) => (a.cycle < b.cycle ? 1 : a.cycle > b.cycle ? -1 : 0))[0];
+  return decided ? (decided.onlyThisCycle ? decided.onwardMinor! : decided.plannedMinor) : rule.amountMinor;
+};
+
+/** Lo previsto para un fijo de la casa en un ciclo. En un libro sin presupuesto
+ *  de la casa es el monto del fijo. */
+export const plannedAmountOf = (doc: ProfileDocument, rule: RecurringRule, cycle: string): Minor => !doc.householdPlan?.length ? rule.amountMinor
+  : doc.householdPlan.find((line) => isLive(line) && line.ruleId === rule.id && line.cycle === cycle)?.plannedMinor ?? inheritedPlanAmount(doc, rule, cycle);
+
+/** ¿El fijo está en el presupuesto de ese ciclo? Uno retirado o con fecha de fin
+ *  sale desde entonces, y uno nuevo no aparece en los ciclos anteriores. */
+const ruleInCycle = (rule: RecurringRule, cycle: string, startDay: number): boolean => {
+  const range = financialMonthRange(cycle, startDay);
+  if (compareISO(rule.startDate, VIGENCIA_DESDE) >= 0 && compareISO(rule.startDate, range.endDate) > 0) return false;
+  if (!rule.endDate || compareISO(range.startDate, VIGENCIA_DESDE) < 0) return true;
+  const last = rule.cadence === "monthly" && rule.dueDay != null ? householdDueInCycle(cycle, rule.dueDay, startDay) : range.startDate;
+  return compareISO(last, rule.endDate) <= 0;
 };
 
 /** Lo que pesa cada integrante en el reparto (Gonzalo, 2026-12-12: «yo pago
@@ -2536,8 +2585,8 @@ export interface HouseholdUnplannedRow {
  *  miente la mitad de las veces.
  *
  *  Devuelve SIEMPRE un borrador: cada regla viva sin línea propia en este ciclo
- *  se propone heredando lo que se decidió en el ciclo anterior, y si no hubo,
- *  lo que dice la regla. **No escribe nada al leerse** — la misma regla que ya
+ *  se propone con el último monto decidido «desde» un ciclo, y si no hubo, con
+ *  el de la regla. Apagarla vale sólo en su ciclo. **No escribe nada al leerse** — la misma regla que ya
  *  gobierna los vencimientos: la app propone, la persona confirma.
  *
  *  Lo real se empareja por `recurringRuleId`, que es lo que `postRecurrence`
@@ -2596,7 +2645,8 @@ export const householdCyclePlan = (
      compartir categoría, y el gas desaparecía del total y de toda lista. Lo
      que ninguna partida encendida reclama cae en «Gastos variables». */
   const apagadas = new Set(saved.filter((line) => !line.included && line.ruleId).map((line) => line.ruleId!));
-  const reglasDeGasto = (doc.recurringRules ?? []).filter(isLive).filter((rule) => rule.type === "expense" && !apagadas.has(rule.id));
+  const enEsteCiclo = new Set(saved.map((line) => line.ruleId));
+  const reglasDeGasto = (doc.recurringRules ?? []).filter(isLive).filter((rule) => rule.type === "expense" && !apagadas.has(rule.id) && (enEsteCiclo.has(rule.id) || ruleInCycle(rule, cycle, startDay)));
   // Primero los gastos fijos CON fecha: reclaman lo registrado contra ellos.
   /* Un gasto fijo es el que tiene día, o el que se declaró fijo y aún espera su
      día. Lo demás sin día es presupuesto que se va gastando. */
@@ -2614,6 +2664,7 @@ export const householdCyclePlan = (
          como el pago del internet por ser el más parecido de su categoría. */
       const nombre = (texto: string | undefined) => (texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-PE").trim();
       const recibo = nombre(rule.label);
+      const previsto = compareISO(range.startDate, VIGENCIA_DESDE) >= 0 ? plannedAmountOf(doc, rule, cycle) : rule.amountMinor;
       /* …o si su monto se parece de verdad a lo previsto: un recibo que varía
          varía poco («la luz no viene igual»), no un 33 % como el gas frente al
          internet. */
@@ -2621,12 +2672,12 @@ export const householdCyclePlan = (
         // Sin descripción, un gasto se llama como su categoría.
         const nota = nombre(m.note) || nombre(doc.categories.find((c) => c.id === m.categoryId)?.name);
         const porNombre = Boolean(recibo) && Boolean(nota) && (nota.includes(recibo) || recibo.includes(nota));
-        const porMonto = rule.amountMinor > 0 && Math.abs(m.amountMinor - rule.amountMinor) <= rule.amountMinor * 0.2;
+        const porMonto = previsto > 0 && Math.abs(m.amountMinor - previsto) <= previsto * 0.2;
         return porNombre || porMonto;
       };
       const candidatos = liveMovements(doc).filter((m): m is ExpenseMovement => m.kind === "expense" && !reclamados.has(m.id)
         && !m.householdSpread && m.categoryId === rule.categoryId && isWithinRange(m.date, range) && movementCurrency(doc, m) === currency && seLlamaAsi(m));
-      const cercano = candidatos.sort((x, y) => Math.abs(x.amountMinor - rule.amountMinor) - Math.abs(y.amountMinor - rule.amountMinor))[0];
+      const cercano = candidatos.sort((x, y) => Math.abs(x.amountMinor - previsto) - Math.abs(y.amountMinor - previsto))[0];
       if (cercano) suyos = [cercano];
     }
     const suma = suyos.reduce((total, m) => total + ((m as ExpenseMovement).refundOf ? -m.amountMinor : m.amountMinor), 0);
@@ -2691,17 +2742,18 @@ export const householdCyclePlan = (
 
   const decided = new Set(saved.map((line) => line.ruleId).filter(Boolean));
   for (const rule of (doc.recurringRules ?? []).filter(isLive)) {
-    if (rule.type !== "expense" || decided.has(rule.id)) continue;
+    if (rule.type !== "expense" || decided.has(rule.id) || !ruleInCycle(rule, cycle, startDay)) continue;
     const before = previous.find((line) => line.ruleId === rule.id);
     lines.push({
       ruleId: rule.id,
       label: rule.label,
       categoryId: rule.categoryId,
-      // Lo decidido el ciclo pasado manda sobre lo que diga la regla: si
-      // ajustaron el agua a mano, volver al monto de la regla borraría ese
-      // trabajo cada mes.
-      plannedMinor: before?.plannedMinor ?? rule.amountMinor,
-      included: before?.included ?? true,
+      // Lo decidido manda sobre lo que diga la regla: si ajustaron el agua a
+      // mano, volver al monto de la regla borraría ese trabajo cada mes.
+      plannedMinor: inheritedPlanAmount(doc, rule, cycle),
+      /* Apagarla vale sólo en su ciclo. La que apagó una versión anterior
+         sigue apagada en el siguiente, como cuando se guardó. */
+      included: before?.onlyThisCycle === undefined ? before?.included ?? true : true,
       actualMinor: spentByRule.get(rule.id) ?? 0,
       dueOn: rule.dueDay != null ? householdDueInCycle(cycle, rule.dueDay, startDay) : undefined,
       draft: true,
@@ -2845,14 +2897,15 @@ export const householdPartOfLinked = (
   if (index < 0) return undefined;
   const expense = sharedDoc.movements.find((m) => m.deletedAt == null && m.kind === "expense" && m.linkId === linkId);
   if (!expense || expense.kind !== "expense") return undefined;
+  const agreed = householdAgreementsOf(sharedDoc, financialMonthKeyOf(todayISO(), sharedDoc.preferences.startDayOfMonth ?? 1));
   const weights = expense.split
     ? splitWeights(expense.split, members)
-    : members.map((id) => householdWeights(members, householdAgreementsOf(sharedDoc)).get(id) ?? 0);
+    : members.map((id) => householdWeights(members, agreed).get(id) ?? 0);
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   /* Con el acuerdo general, la misma vara que la casa: porcentajes Y topes. */
   const mineMinor = expense.split
     ? shareOut(amountMinor, weights)[index] ?? 0
-    : householdShares(amountMinor, members, householdAgreementsOf(sharedDoc)).get(payerId) ?? 0;
+    : householdShares(amountMinor, members, agreed).get(payerId) ?? 0;
   return { mineMinor, backMinor: amountMinor - mineMinor, mode: expense.split ? "own" : "general", percent: total > 0 ? Math.round((weights[index] / total) * 1000) / 10 : 0, ...(quotaInDepositOn(expense, "9999-12") ? { depositFrom: expense.quotaInDeposit!.filter((change) => change.on).map((change) => change.from).sort().at(-1) } : {}) };
 };
 
@@ -3333,7 +3386,10 @@ export const upcomingDues = (
   graceDays = 3,
   /** Los gastos piden «Registrar este gasto»; los ingresos, «Llegó». La misma
    *  pregunta —¿ya ocurrió esta fecha?— con la misma vara. */
-  type: RecurringRule["type"] = "expense"
+  type: RecurringRule["type"] = "expense",
+  /** Cada fecha pendiente del plazo, no solo la primera de cada fijo: una fecha
+   *  atrasada no oculta la siguiente ni una semanal cuenta una sola vez. */
+  everyDate = false
 ): UpcomingDue[] => {
   const horizon = addDays(today, daysAhead);
   const floor = addDays(today, -DUES_LOOKBACK_DAYS);
@@ -3351,7 +3407,13 @@ export const upcomingDues = (
     const dueOn = missed[0] ?? dates.find((date) => compareISO(date, today) >= 0 && !confirmed.has(date));
     if (!dueOn) continue;
     const daysAway = Math.round((localNoon(dueOn).getTime() - localNoon(today).getTime()) / 86_400_000);
-    const part = partialPayments(doc, rule).get(dueOn);
+    const parts = partialPayments(doc, rule);
+    const part = parts.get(dueOn);
+    if (everyDate) for (const date of dates) {
+      if (compareISO(date, today) < 0 || date === dueOn || confirmed.has(date)) continue;
+      const paid = parts.get(date);
+      out.push({ ruleId: rule.id, label: rule.label, dueOn: date, amountMinor: paid?.leftMinor ?? rule.amountMinor, ...(paid?.paidMinor ? { paidMinor: paid.paidMinor } : {}), daysAway: daysBetween(today, date), overdue: false, missedCount: 0 });
+    }
     out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: part?.leftMinor ?? rule.amountMinor, ...(part?.paidMinor ? { paidMinor: part.paidMinor } : {}), daysAway, overdue: daysAway < 0, missedCount: missed.length });
   }
   return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));
@@ -5733,6 +5795,17 @@ export interface KnownCashForecast {
  *  plata por llegar. Pasado eso, lo honesto es no prometerla. */
 const LATE_INCOME_DAYS = 7;
 
+/** Un ingreso mensual o semanal cuya fecha pasó se espera hasta que se registre,
+ *  se omita o llegue (o se registre) su siguiente fecha: olvidarlo a los siete días movía lo
+ *  disponible de un día para otro sin que nada pasara. Lo anterior al último
+ *  saldo indicado de su cuenta ya está en ese saldo. */
+export const stillAwaited = (doc: ProfileDocument, rule: RecurringRule, date: string, dates: readonly string[], confirmed: { has(date: string): boolean }, today: string): boolean => {
+  if (compareISO(date, addDays(today, -LATE_INCOME_DAYS)) >= 0) return true;
+  if (rule.cadence === "yearly" || dates.some((other) => compareISO(other, date) > 0 && (compareISO(other, today) <= 0 || confirmed.has(other)))) return false;
+  const account = accountById(doc, rule.accountId ?? "");
+  return !account || (compareISO(date, account.openingAsOf) >= 0 && !(account.checkpoints ?? []).some((point) => compareISO(point.date, date) > 0 && compareISO(point.date, today) <= 0));
+};
+
 /** Los pagos que ya tiene una tarjeta: el estado cerrado que todavía no vence y
  *  el abierto, con los consumos anotados hasta hoy. De una compra en cuotas
  *  entra sólo la que trae cada estado. Lo vencido va aparte
@@ -5866,7 +5939,6 @@ export const knownCashForecast = (
   // account through the card's statement, which is already an event above, and
   // counting both would double-charge the same sol.
   const floor = addDays(fromDate, -DUES_LOOKBACK_DAYS);
-  const lateIncomeFloor = addDays(fromDate, -LATE_INCOME_DAYS);
   const confirming = new Map<string, string>();
   for (const rule of doc.recurringRules.filter(isLive)) {
     if (rule.amountMinor <= 0) continue;
@@ -5882,8 +5954,8 @@ export const knownCashForecast = (
     /* Lo ya confirmado —cobrado, pagado u omitido— ya está en el saldo o no
        va a ocurrir: sumarlo otra vez en su fecha era contarlo dos veces. Y lo
        que pasó SIN confirmarse no desaparece: un gasto atrasado se sigue
-       debiendo y entra hoy. Un ingreso atrasado sólo unos días: el sueldo que
-       lleva semanas sin anotarse ya no es plata que venga. */
+       debiendo y entra hoy. Un ingreso atrasado, hasta que llegue su siguiente
+       fecha (`stillAwaited`). */
     const dates = recurringOccurrenceDates(rule, toDate).filter((date) => compareISO(date, floor) >= 0);
     const confirmed = recurrenceMatches(doc, rule, dates);
     for (const match of confirmed.values()) if ("movementId" in match) confirming.set(match.movementId, rule.id);
@@ -5894,7 +5966,7 @@ export const knownCashForecast = (
         events.push({ id: `rule:${rule.id}:${date}`, date, label: rule.label, amountMinor: amountOn(date), kind: rule.type });
         continue;
       }
-      if (rule.type === "income" && compareISO(date, lateIncomeFloor) < 0) continue;
+      if (rule.type === "income" && !stillAwaited(doc, rule, date, dates, confirmed, fromDate)) continue;
       const overdue = compareISO(date, fromDate) < 0;
       events.push({ id: `rule:${rule.id}:${date}`, date: fromDate, dueOn: date, overdue, label: rule.label, amountMinor: amountOn(date), kind: rule.type });
     }

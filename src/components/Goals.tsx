@@ -5,6 +5,7 @@
  * cuándo se completaría. Tocar la tarjeta abre el ahorro: su historial, aportar,
  * sacar y editar. En el modelo siguen llamándose `savingsGoals`. */
 import { useId, useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { useFichaPedida } from "../state/fichaPedida";
 import type { ColorRole, ProfileDocument } from "../data/model";
 import type { SavingsRoom } from "../data/savingsRoom";
 import { cyclesUntil, goalAccountSplits, goalEntries, goalPlan, type AccountSplit, type GoalPlan } from "../data/goalPlan";
@@ -176,6 +177,7 @@ function GoalCard({ doc, goal, plan, color, accounts }: { doc: ProfileDocument; 
   const m = (minor: number) => formatMoney(minor, goal.currency);
   const complete = goal.targetMinor > 0 && goal.reservedMinor >= goal.targetMinor;
   const estado = estadoDe(goal, plan, complete);
+  useFichaPedida((id) => id === goal.id, () => open("detalle", "detalle"));
   /* La etiqueta entra con su animación sólo si se completó con la vista abierta. */
   const [wasComplete] = useState(complete);
   const account = accounts.find((candidate) => candidate.id === goal.backingAccountId);

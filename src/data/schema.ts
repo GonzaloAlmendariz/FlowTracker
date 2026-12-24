@@ -157,6 +157,7 @@ const householdAgreement = z.looseObject({
   capByCycle: z.record(z.string(), minor.nonnegative()).optional(),
   depositSkippedFor: z.string().regex(/^\d{4}-\d{2}$/).optional(),
   sharePercent: z.number().min(0).max(100).optional(),
+  shareUntil: z.record(z.string(), z.number().min(0).max(100)).optional(),
   contributionDay: z.number().int().min(1).max(31).optional(),
   updatedAt: z.number()
 });
@@ -170,6 +171,8 @@ const householdPlanLine = z.looseObject({
   plannedMinor: minor,
   included: z.boolean(),
   channel: z.enum(["comun", "tarjeta"]).optional(),
+  onlyThisCycle: z.boolean().optional(),
+  onwardMinor: minor.optional(),
   updatedAt: z.number(),
   deletedAt: z.number().optional()
 });

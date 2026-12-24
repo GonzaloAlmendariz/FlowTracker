@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ProfileDocument, RecurringRule } from "../../data/model";
 import { outlookEvents } from "../../data/outlook";
+import type { KnownCashEvent } from "../../data/selectors";
 import { account, card, emptyDoc, expense, registrado } from "../../data/__tests__/helpers";
 import type { DisplayTx } from "../../state/display";
 import { digestRows } from "../HomeDigest";
@@ -48,14 +49,25 @@ describe("Inicio › Resumen", () => {
 
   it("próximos pagos suma lo que vence y deja lo vencido a los pendientes", () => {
     const row = fila(libro([regla({ id: "internet", dueDay: 24 }), regla({ id: "gimnasio", dueDay: 10 })]), "pagos")!;
-    expect(row.note).toBe("internet");
+    expect(row.note).toBe("internet, 24 dic.");
     expect(row.amounts.map(limpio)).toEqual(["S/ 100.00"]);
   });
 
   it("sin pagos por venir no pone un monto en cero", () => {
     const row = fila(libro(), "pagos")!;
     expect(row.amounts).toEqual([]);
-    expect(row.note).toBe("Ninguno hasta el 31 dic.");
+    expect(row.note).toBe("Ninguno hasta el 5 ene.");
+  });
+
+  it("próximos pagos mira 14 días aunque cierre el ciclo, y nombra el primero con el aporte a la casa", () => {
+    const doc = libro([regla({ id: "clase", cadence: "weekly", startDate: "2026-12-17", amountMinor: 5_000 }), regla({ id: "alquiler", dueDay: 4, amountMinor: 90_000, startDate: "2027-01-04" })]);
+    const houseEvents = [{ id: "casa", date: "2026-12-23", label: "Aporte a la casa", amountMinor: 80_000, kind: "houseContribution" }] as KnownCashEvent[];
+    const pagos = (events = houseEvents) => digestRows({ doc, spendDoc: doc, monthKey: "2026-12", today: TODAY, currency: "PEN", houseEvents: events }).find((row) => row.id === "pagos")!;
+    expect(pagos().note).toBe("Casa, 23 dic. y 3 más");
+    expect(pagos().amounts.map(limpio)).toEqual(["S/ 800.00"]);
+    // La clase del 17 quedó sin registrar: no oculta la del 24 ni la del 31.
+    expect(pagos([]).note).toBe("clase, 24 dic. y 2 más");
+    expect(pagos([{ ...houseEvents[0], date: TODAY, dueOn: "2026-12-20", overdue: true }]).note).toBe("Casa, vencido y 3 más");
   });
 
   it("no hay fila de deuda sin deudas ni de movimientos sin movimientos", () => {

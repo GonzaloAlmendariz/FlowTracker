@@ -1,7 +1,7 @@
 /* El buscador de la app (⌘K, la lupa del teléfono y «Buscar» del riel).
  *
- * Encuentra tres cosas en un solo sitio (2026-12-22): tus movimientos, las
- * secciones —también las de Ajustes— y las acciones. Antes «contraseña» no
+ * Encuentra en un solo sitio tus movimientos, tus cuentas, tarjetas, fijos y
+ * ahorros, las secciones —también las de Ajustes— y las acciones. Antes «contraseña» no
  * encontraba nada y un movimiento obligaba a ir a otra pantalla y volver a
  * escribirlo. El filtro es propio y no el de `cmdk`: busca palabra por palabra
  * y sin tildes, igual que Movimientos. */
@@ -15,6 +15,8 @@ import type { MovementDraft } from "./TransactionDialog";
 import type { Destino, RouteId } from "../navigation";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import { movementMatcher, normalizeSearch } from "../state/movementSearch";
+import type { ConNombre } from "../state/conNombre";
+import { parecido } from "../lib/parecido";
 import {
   IconOverview, IconBalance, IconDebt, IconPlan, IconTransactions, IconInflow, IconOutflow,
   IconReports, IconSettings, IconSearch, IconKit, IconHousingCategory, IconExport, IconBack, IconFilter
@@ -39,7 +41,7 @@ const ROUTE_ICONS: Record<RouteId, typeof IconOverview> = {
 const KEYWORDS: Record<string, string> = {
   overview: "resumen home dashboard pagos calendario ciclo",
   movimientos: "gastos ingresos compras sueldo registro lista",
-  plan: "presupuesto categorias fijos recurrentes metas ahorro",
+  plan: "presupuesto categorias fijos recurrentes metas ahorro limite gasto",
   tarjetas: "credito tarjetas cuotas prestamos banco",
   cuentas: "saldo banco patrimonio yape plin efectivo",
   hogar: "casa compartido pareja reparto aporte",
@@ -47,7 +49,7 @@ const KEYWORDS: Record<string, string> = {
   categorias: "grupos subcategorias ordenar etiquetas reglas limites emoji",
   settings: "preferencias configuracion opciones",
   "plan/proximos": "calendario pagos vencimientos fechas",
-  "plan/fijos": "recurrentes alquiler suscripciones sueldo mensual",
+  "plan/fijos": "pagos gastos recurrentes alquiler suscripciones sueldo mensual",
   "plan/metas": "metas meta ahorros objetivo fondo apartado",
   "cuentas/medios": "yape plin llave billetera",
   "settings/cuenta": "contrasena clave correo cerrar sesion salir sincronizar aparatos dispositivos face id huella cerrojo bloqueo borrar cuenta",
@@ -56,7 +58,7 @@ const KEYWORDS: Record<string, string> = {
   "settings/moneda": "tipo de cambio dolares soles tasa inicio dia mes empezar de cero",
   "settings/avisos": "notificaciones recordatorios alertas vencimientos",
   "settings/apariencia": "tema oscuro claro modo noche transparencia",
-  "settings/datos-respaldo": "copia exportar restaurar archivo fotos vouchers dia anterior csv excel telefono qr"
+  "settings/datos-respaldo": "copia respaldar backup exportar restaurar archivo fotos vouchers dia anterior csv excel telefono qr"
 };
 
 /** Cada palabra escrita empieza alguna palabra del nombre o de sus sinónimos.
@@ -71,6 +73,9 @@ export const coincide = (query: string, label: string, keywords = ""): 0 | 1 | 2
 };
 
 const MOVIMIENTOS_A_LA_VISTA = 5;
+const CON_NOMBRE_A_LA_VISTA = 3;
+const ICONO_CON_NOMBRE: Record<ConNombre["kind"], typeof IconOverview> = { cuenta: IconBalance, tarjeta: IconDebt, fijo: IconPlan, ahorro: IconPlan };
+const NADA: readonly ConNombre[] = [];
 
 interface Props {
   open: boolean;
@@ -86,6 +91,12 @@ interface Props {
   transactions?: readonly DisplayTx[];
   categories?: readonly DisplayCategory[];
   onOpenMovement?: (transaction: DisplayTx) => void;
+  /** Cuentas, tarjetas, fijos y ahorros del libro abierto (INT-09). Se leen
+   *  sólo al buscar: recorren todos los movimientos. */
+  conNombre?: () => readonly ConNombre[];
+  /** «En tu perfil» o «En La casa». */
+  tituloConNombre?: string;
+  onOpenConNombre?: (item: ConNombre) => void;
   /** Todos los que coinciden, en Movimientos. */
   onSeeMovements?: (query: string) => void;
   /** Presente sólo cuando hay algo que deshacer. */
@@ -100,7 +111,7 @@ interface Props {
   onShortcuts?: () => void;
 }
 
-export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch, onExport, onOpenKit, onUndo, destinations, transactions = [], categories = [], onOpenMovement, onSeeMovements, quickContext, onDraft, repeatLast, onPayCards, onShortcuts }: Props) {
+export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch, onExport, onOpenKit, onUndo, destinations, transactions = [], categories = [], onOpenMovement, conNombre, tituloConNombre = "En tu perfil", onOpenConNombre, onSeeMovements, quickContext, onDraft, repeatLast, onPayCards, onShortcuts }: Props) {
   const [search, setSearch] = useState("");
   /* La búsqueda se limpia al ABRIR, no al cerrar: al cerrar la paleta baja y
      se apaga (`data-state="closed"`, 16-microinteracciones), y si se vaciaba
@@ -124,15 +135,40 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
   const query = search.trim();
   const found = useMemo(() => {
     if (query.length < 2 || !onOpenMovement) return [];
-    return transactions.filter(movementMatcher(query, categories)).sort((a, b) => b.date.localeCompare(a.date));
+    /* Primero lo que se llama así; después, lo que sólo comparte la cuenta o la
+       tarjeta: «sueldo» mostraba antes los menús pagados con la Cuenta sueldo. */
+    const buscado = normalizeSearch(query);
+    const seLlama = new Map(transactions.map((tx) => [tx.id, normalizeSearch(tx.description).includes(buscado)]));
+    return transactions.filter(movementMatcher(query, categories))
+      .sort((a, b) => Number(seLlama.get(b.id)) - Number(seLlama.get(a.id)) || b.date.localeCompare(a.date));
   }, [query, transactions, categories, onOpenMovement]);
   const emojiOf = (tx: DisplayTx) => categories.find((category) => category.id === tx.categoryId)?.emoji;
 
   /* Sin escribir nada, sólo las rutas: las pestañas llenarían la lista. */
-  const places = destinations
-    .map((place) => ({ place, score: query ? coincide(query, place.label, KEYWORDS[place.tab ? `${place.route}/${place.tab}` : place.route]) : place.tab ? 0 : 1 }))
+  const claves = (place: Destino) => KEYWORDS[place.tab ? `${place.route}/${place.tab}` : place.route] ?? "";
+  const exactos = destinations
+    .map((place) => ({ place, score: query ? coincide(query, place.label, claves(place)) : place.tab ? 0 : 1 }))
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score);
+  const parecidos = (conErrores: boolean) => destinations
+    .map((place) => ({ place, puntos: parecido(query, place.label, claves(place), conErrores) }))
+    .filter(({ puntos }) => puntos > 0).sort((a, b) => b.puntos - a.puntos).slice(0, 3)
+    .map(({ place }) => ({ place, score: 1 as const }));
+  const sinEnlaces = query && !exactos.length ? parecidos(false) : [];
+  /* Un monto escrito es un registro, no el nombre de una cuenta. */
+  const buscaNombre = query.length >= 2 && !quick && Boolean(onOpenConNombre);
+  const nombrados = useMemo(() => (buscaNombre && conNombre ? conNombre() : NADA), [buscaNombre, conNombre]);
+  const conEseNombre = (conErrores: boolean) => nombrados
+    /* Una cuenta que se llama igual que su sección saldría dos veces. */
+    .filter((item) => !destinations.some((place) => place.label === item.nombre))
+    .map((item) => ({ item, puntos: parecido(query, item.nombre, item.claves, conErrores) }))
+    .filter(({ puntos }) => puntos > 0).sort((a, b) => b.puntos - a.puntos).slice(0, CON_NOMBRE_A_LA_VISTA)
+    .map(({ item }) => item);
+  const justos = conEseNombre(false);
+  /* Con una letra equivocada sólo se busca si no apareció nada: «trajeta». */
+  const conErrores = query.length > 0 && !quick && !exactos.length && !sinEnlaces.length && !justos.length && !found.length;
+  const hallados = conErrores ? conEseNombre(true) : justos;
+  const places = exactos.length ? exactos : conErrores ? parecidos(true) : sinEnlaces;
   const actions: { key: string; label: string; keywords: string; icon: typeof IconOverview; run: () => void }[] = [
     { key: "gasto", label: "Añadir gasto", keywords: "nuevo registrar compra", icon: IconOutflow, run: () => onAdd("expense") },
     { key: "ingreso", label: "Añadir ingreso", keywords: "nuevo registrar sueldo", icon: IconInflow, run: () => onAdd("income") },
@@ -145,8 +181,20 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
     { key: "kit", label: "Abrir kit visual", keywords: "biblioteca componentes diseno", icon: IconKit, run: onOpenKit }
   ].filter((action) => coincide(query, action.label, action.keywords) > 0);
 
+  const conNombreGroup = hallados.length > 0 && onOpenConNombre && (
+    <Command.Group key="con-nombre" heading={tituloConNombre} className="cmdk-group">
+      {hallados.map((item) => {
+        const Icon = ICONO_CON_NOMBRE[item.kind];
+        return (
+          <Command.Item key={item.id} value={`nombre ${item.id}`} className="cmdk-item cmdk-nombre" onSelect={() => run(() => onOpenConNombre(item))}>
+            <Icon size={16} aria-hidden="true" /><span>{item.nombre}</span><small>{item.detalle}</small>{item.monto && <b>{item.monto}</b>}
+          </Command.Item>
+        );
+      })}
+    </Command.Group>
+  );
   const placesGroup = places.length > 0 && (
-    <Command.Group key="ir" heading="Ir a" className="cmdk-group">
+    <Command.Group key="ir" heading={conErrores ? "Coincidencias parecidas" : "Ir a"} className="cmdk-group">
       {places.map(({ place }) => {
         const Icon = ROUTE_ICONS[place.route];
         const key = `${place.route}/${place.tab ?? ""}`;
@@ -175,10 +223,14 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
   );
   /* Primero lo que se llama justo así; si no, el movimiento que se busca. */
   const seccionPrimero = places.some(({ score }) => score === 2);
+  /* Si ningún movimiento se llama así y sólo comparten la cuenta, van al final:
+     «común» es la Cuenta común, no todo lo que se pagó con ella. */
+  const movimientosAlFinal = found.length > 0 && !normalizeSearch(found[0]!.description).includes(normalizeSearch(query));
   /* Enter abre lo primero de la lista, y la lista cambia de orden al escribir:
      la marca va siempre al primero, no al que estaba primero antes. */
   const primero = quick ? "registrar"
-    : !seccionPrimero && found.length ? `mov ${found[0].id}`
+    : !seccionPrimero && hallados.length ? `nombre ${hallados[0]!.id}`
+    : !seccionPrimero && found.length && !(movimientosAlFinal && places.length) ? `mov ${found[0].id}`
     : places.length ? `ir ${places[0].place.route}/${places[0].place.tab ?? ""}`
     : actions.length ? `accion ${actions[0].key}` : "";
   const [marcado, setMarcado] = useState({ search: "", value: "" });
@@ -210,7 +262,8 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
             </Command.Item>
           </Command.Group>
         )}
-        {seccionPrimero ? [placesGroup, movementsGroup] : [movementsGroup, placesGroup]}
+        {seccionPrimero ? [placesGroup, conNombreGroup, movementsGroup]
+          : movimientosAlFinal ? [conNombreGroup, placesGroup, movementsGroup] : [conNombreGroup, movementsGroup, placesGroup]}
         {actions.length > 0 && (
           <Command.Group heading="Acciones" className="cmdk-group">
             {actions.map(({ key, label, icon: Icon, run: act }) => (

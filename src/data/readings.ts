@@ -34,7 +34,9 @@ import {
   monthsBetweenKeys,
   nextDueDate,
   nextStatementAccruing,
-  upcomingDues
+  plannedAmountOf,
+  upcomingDues,
+  type KnownCashEvent
 } from "./selectors";
 
 // ---- por categoría --------------------------------------------------------------
@@ -162,7 +164,7 @@ export const houseBudgetsLeft = (doc: ProfileDocument, monthKey: string, currenc
   const rules = (doc.recurringRules ?? []).filter((rule) => isLive(rule) && isHouseBudget(doc, rule) && rule.categoryId && rule.amountMinor > 0 && ruleCurrency(doc, rule) === currency
     && recurringOccurrenceDates(rule, cycle.endDate).some((date) => isWithinRange(date, cycle) && !skippedBy(rule)(date)));
   const left = new Map<string, Minor>();
-  for (const rule of rules) left.set(rule.categoryId!, (left.get(rule.categoryId!) ?? 0) + rule.amountMinor);
+  for (const rule of rules) left.set(rule.categoryId!, (left.get(rule.categoryId!) ?? 0) + plannedAmountOf(doc, rule, monthKey));
   if (!left.size) return left;
   const ids = new Set(rules.map((rule) => rule.id));
   for (const m of live(doc)) {
@@ -293,7 +295,7 @@ export const comparisonHolds = (doc: ProfileDocument, monthKey: string, today = 
 
 // ---- qué toca pagar pronto --------------------------------------------------------
 
-export type UpcomingPaymentKind = "tarjeta" | "prestamo" | "recurrente";
+export type UpcomingPaymentKind = "tarjeta" | "prestamo" | "recurrente" | "casa";
 
 export interface UpcomingPayment {
   id: string;
@@ -405,7 +407,7 @@ const computeUpcomingPayments = (doc: ProfileDocument, today = todayISO(), days 
   }
 
   const rules = new Map((doc.recurringRules ?? []).map((r) => [r.id, r]));
-  for (const due of upcomingDues(doc, today, days)) {
+  for (const due of upcomingDues(doc, today, days, 3, "expense", true)) {
     const rule = rules.get(due.ruleId);
     if (!rule || rule.paymentMethod === "credit") continue;
     const currency = ruleCurrency(doc, rule);
@@ -491,6 +493,25 @@ const computeDebtReading = (doc: ProfileDocument, today = todayISO(), cardId?: s
 /** Una vez por versión del documento (ver `data/memo`). */
 export const debtReading = memoByDoc(computeDebtReading);
 export const upcomingPayments = memoByDoc(computeUpcomingPayments);
+
+/** Cuántos días mira «Próximos pagos» en Inicio, cruce o no el cierre del ciclo:
+ *  hasta el cierre, el 22 decía «Ninguno» con una tarjeta por pagar el 5. */
+export const PAYMENT_DAYS = 14;
+
+/** Los pagos de ese plazo, con el aporte a la casa, que vive en otro libro. Lo
+ *  vencido va primero y con su fecha original. */
+export const paymentsAhead = (doc: ProfileDocument, today: string, houseEvents: readonly KnownCashEvent[] = []): UpcomingPayment[] => {
+  const until = addDays(today, PAYMENT_DAYS);
+  const house = houseEvents.filter((event) => event.kind === "houseContribution" && compareISO(event.date, until) <= 0).map((event): UpcomingPayment => {
+    const date = event.overdue ? event.dueOn ?? event.date : event.date;
+    return { id: event.id, kind: "casa", sourceId: event.id, label: event.label, date, amountMinor: event.amountMinor, currency: "PEN", daysAway: daysBetween(today, date), overdue: event.overdue ?? false };
+  });
+  return [...upcomingPayments(doc, today, PAYMENT_DAYS), ...house].sort((a, b) => Number(b.overdue) - Number(a.overdue) || compareISO(a.date, b.date));
+};
+
+/** Con todas las cuentas a la vista, lo vencido vive en Por resolver; el aporte
+ *  a la casa no pasa por ahí y se queda en la lista. */
+export const notInPending = (payment: UpcomingPayment): boolean => payment.kind === "casa" || !(payment.overdue || payment.daysAway < 0);
 
 /* X2: la composición del gasto de un ciclo, con la MISMA respuesta que la
    lectura por categoría: sin lo adelantado para la casa (no es consumo propio)

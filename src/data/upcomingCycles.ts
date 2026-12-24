@@ -135,8 +135,9 @@ export interface UpcomingCyclesInput {
   currency?: string;
   today: string;
   /** Tu parte de la casa por ciclo; sin casa, vacío. `expectedMinor` es lo que ya
-   *  pusiste en ese ciclo más lo que falta depositar. */
-  shares?: readonly { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor }[];
+   *  pusiste en ese ciclo más lo que falta depositar. `carriedMinor`, la porción que
+   *  ya cubren compras de ciclos anteriores: ese dinero ya salió. */
+  shares?: readonly { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor; carriedMinor?: Minor }[];
   /** Los grupos del plan, para no contar dos veces un fijo que vive en uno. */
   groups?: readonly PlanGroup[];
 }
@@ -207,7 +208,7 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
        es del ciclo de su fecha: ahí se suma. */
     const current = isWithinRange(today, range);
     const otherIncomeMinor = current ? receivedIncome(range, new Set([...(salary?.movementIds ?? []), ...salaryOfNeighbours(range)])) : 0;
-    const houseMinor = current ? entry.expectedMinor ?? entry.shareMinor : entry.shareMinor;
+    const houseMinor = current ? entry.expectedMinor ?? entry.shareMinor : entry.shareMinor - (entry.carriedMinor ?? 0);
     /* El alquiler ya está en los fijos: lo que «Vivienda» pide de más es su
        monto menos el alquiler. Sumarlo entero lo contaba dos veces. */
     const fixedByGroup = new Map<string, Minor>();

@@ -5,6 +5,7 @@ import { DetailSheet } from "./TaskPrimitives";
 // what you expect, and the ledger stays what happened.
 
 import { useId, useState } from "react";
+import { useFichaPedida } from "../state/fichaPedida";
 import { store } from "../state/useStore";
 import { factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
@@ -232,6 +233,7 @@ const ruleStateText = (rule: RecurringRule, state: RuleState, today: string, mon
 function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; state: RuleState; doc: ProfileDocument; today: string; onNotify?: (message: string) => void }) {
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
+  useFichaPedida((id) => id === rule.id, () => setEditing(true));
   const accountName = doc.accounts.find((account) => account.id === rule.accountId)?.name;
   const cardName = doc.creditCards.find((card) => card.id === rule.cardId)?.name;
   const categoryName = rule.type === "expense"
@@ -299,7 +301,7 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
 
 /* Con `rule` edita esa regla en su lugar (revamp F4: antes sólo se podía
    retirar, y para corregir un monto había que borrarla y crearla de nuevo). */
-export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule; initialLabel?: string }) {
+export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAmount = false }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule; initialLabel?: string; /** El monto se edita en otra parte: en la casa, con su vigencia. */ withoutAmount?: boolean }) {
   const formId = useId();
   const categories = doc.categories.filter(live);
   const sources = doc.incomeSources.filter(live);
@@ -424,7 +426,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
         />
         <FieldError id={`${formId}-label-error`}>{errors.label}</FieldError>
       </label>
-      <label className={`field ${errors.amount ? "is-error" : ""}`}>
+      {!withoutAmount && <label className={`field ${errors.amount ? "is-error" : ""}`}>
         <span>Monto</span>
         <span className="input-affix">
           <b>{simboloDeMoneda(moneda)}</b>
@@ -439,7 +441,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
           />
         </span>
         <FieldError id={`${formId}-amount-error`}>{errors.amount}</FieldError>
-      </label>
+      </label>}
       <label className="field">
         <span>Frecuencia</span>
         <Select value={cadence} onChange={(value) => setCadence(value as Cadence)} ariaLabel="Frecuencia" options={CADENCE_OPTIONS} />
