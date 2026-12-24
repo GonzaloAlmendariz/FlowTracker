@@ -21,7 +21,7 @@ import { memoByDoc } from "./memo";
 import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import { splitMinor } from "./money";
-import type { ExpenseMovement, Movement, ProfileDocument, Split } from "./model";
+import type { ExpenseMovement, Movement, ProfileDocument, Split, TransferMovement } from "./model";
 import {
   householdAgreementsOf,
   householdCashBoxId,
@@ -129,6 +129,10 @@ export interface AbonoMember {
   /** El excedente en compras de este ciclo: baja el depósito del siguiente. Un
    *  depósito mayor al previsto no entra: se queda en la cuenta común. */
   carryOutMinor: Minor;
+  /** Lo que baja su depósito por el saldo de un ciclo cerrado. */
+  saldoMinor: Minor;
+  /** De qué ciclos cerrados viene ese saldo. */
+  saldoFrom: string[];
   /** Lo adelantado DESPUÉS del día del abono: va al abono siguiente. */
   nextCreditMinor: Minor;
   /** Cuotas con reparto propio que pagó con su tarjeta: la parte de los demás,
@@ -180,6 +184,18 @@ const signed = (m: ExpenseMovement) => (m.refundOf ? -m.amountMinor : m.amountMi
 /** Un gasto que alguien pagó de su bolsillo de una vez, sin cuotas repartidas por ciclo. */
 const isLoosePurchase = (m: Movement, cashBoxId?: string): m is ExpenseMovement =>
   m.kind === "expense" && m.linkId != null && m.accountId === cashBoxId && !m.refundOf && (m.householdSpread?.count ?? 0) < 2;
+
+export const isSaldoTransfer = (m: Movement): m is TransferMovement & { saldoOf: string } => isLive(m) && m.kind === "transfer" && m.saldoOf != null;
+
+/** Lo que se le descuenta a alguien por el saldo de ciclos cerrados. Si otro
+ *  aparato pasó ese mismo saldo a Ahorro, manda el movimiento: el dinero ya no
+ *  está en la cuenta común. */
+export const saldoCreditsOf = (doc: ProfileDocument, profileId: string): { closed: string; cycle: string; amountMinor: Minor }[] => {
+  const entries = Object.entries((doc.householdAgreements ?? []).find((row) => isLive(row) && row.profileId === profileId && row.saldoCredit)?.saldoCredit ?? {});
+  if (!entries.length) return [];
+  const saved = new Set(doc.movements.filter(isSaldoTransfer).map((m) => m.saldoOf));
+  return entries.filter(([closed, credit]) => credit.amountMinor > 0 && !saved.has(closed)).map(([closed, credit]) => ({ closed, ...credit }));
+};
 
 /** Desde qué ciclo se descuenta el excedente en compras. Los anteriores tienen
  *  registros incompletos (Gonzalo, 2026-12-23) y bajarían un depósito sin motivo. */
@@ -370,13 +386,18 @@ const readHouseCycle = (
     }
     const extraReturnedMinor = returnedMinor;
     const purchasesMinor = carriedMinor + advancedMinor - extraReturnedMinor;
-    const toDepositMinor = Math.max(0, shareMinor - purchasesMinor - depositedMinor);
+    /* El saldo de un ciclo cerrado baja lo que falta depositar, nunca más: lo que
+       no se usa sigue en la cuenta común. */
+    const credits = saldoCreditsOf(doc, profileId).filter((credit) => credit.cycle === cycle);
+    const saldoMinor = Math.min(credits.reduce((total, credit) => total + credit.amountMinor, 0), Math.max(0, shareMinor - purchasesMinor));
+    const needMinor = shareMinor - saldoMinor;
+    const toDepositMinor = Math.max(0, needMinor - purchasesMinor - depositedMinor);
     /* Pasa lo que sus compras superan su parte y lo que compró después de
        depositar, sin contar lo que depositó por encima de lo previsto. */
     const carryOutMinor = Math.max(0, Math.min(
       purchasesMinor,
-      purchasesMinor + depositedMinor - shareMinor,
-      Math.max(0, purchasesMinor - shareMinor) + Math.max(0, afterDepositMinor)
+      purchasesMinor + depositedMinor - needMinor,
+      Math.max(0, purchasesMinor - needMinor) + Math.max(0, afterDepositMinor)
     ));
     /* Una cuota con reparto propio tiene la parte de cada quien; sin él la adelanta
        entera quien la pagó, y los demás la cubren con su aporte. Si va en los
@@ -407,9 +428,11 @@ const readHouseCycle = (
       depositedMinor,
       toDepositMinor,
       pendingMinor: settled ? 0 : toDepositMinor,
-      overMinor: shareMinor > 0 ? Math.max(0, purchasesMinor + depositedMinor - shareMinor) : 0,
+      overMinor: shareMinor > 0 ? Math.max(0, purchasesMinor + depositedMinor - needMinor) : 0,
       carriedMinor,
       carryOutMinor,
+      saldoMinor,
+      saldoFrom: credits.map((credit) => credit.closed),
       nextCreditMinor,
       owedBackMinor,
       owedBackPendingMinor,
@@ -511,7 +534,9 @@ export const houseFund = (doc: ProfileDocument, members: string[], asOf = todayI
     // El excedente en compras tampoco es de la casa todavía.
     + row.carryOutMinor, 0);
   const incomingMinor = view.members.reduce((total, row) => total + row.pendingMinor, 0);
-  return Math.max(0, view.commonBalanceMinor + incomingMinor - Math.max(0, view.plannedMinor - view.spentMinor) - earlyMinor - owedMinor);
+  // El saldo que ya baja los depósitos del ciclo que viene tampoco está libre.
+  const promisedMinor = members.reduce((total, id) => total + saldoCreditsOf(doc, id).reduce((sum, credit) => (credit.cycle > view.cycle ? sum + credit.amountMinor : sum), 0), 0);
+  return Math.max(0, view.commonBalanceMinor + incomingMinor - promisedMinor - Math.max(0, view.plannedMinor - view.spentMinor) - earlyMinor - owedMinor);
 };
 
 /** El ciclo de la primera cuota de una compra que alguien adelanta en cuotas. Si

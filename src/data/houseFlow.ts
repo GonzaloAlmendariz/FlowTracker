@@ -63,7 +63,7 @@ export const houseFlow = (doc: ProfileDocument, view: HouseCycle, accountId?: st
     } else if (movement.kind === "transfer" && accountId) {
       const minor = movement.amountToMinor ?? movement.amountMinor;
       if (movement.to.kind === "account" && movement.to.id === accountId) events[index].push({ kind: "deposito", label: "Depósito", amountMinor: minor, profileId: movement.from.profileId });
-      else if (movement.from.kind === "account" && movement.from.id === accountId) events[index].push({ kind: "devolucion", label: "Devolución", amountMinor: movement.amountMinor, profileId: movement.to.profileId });
+      else if (movement.from.kind === "account" && movement.from.id === accountId) events[index].push({ kind: "devolucion", label: movement.to.profileId ? "Devolución" : movement.note?.trim() || "Transferencia", amountMinor: movement.amountMinor, profileId: movement.to.profileId });
     }
   }
 

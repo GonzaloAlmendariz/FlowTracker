@@ -309,6 +309,9 @@ export interface TransferMovement extends MovementBase {
    *  Sin él la devolución cubre primero las cuotas pendientes. Opcional y sin
    *  migración: el esquema del movimiento es `looseObject`. */
   returnOf?: string;
+  /** Sólo en la casa: el ciclo cerrado cuyo saldo se pasó a Ahorro. Es dinero
+   *  guardado, no un gasto del ciclo de su fecha. Opcional y sin migración. */
+  saldoOf?: string;
 }
 
 export type Movement = IncomeMovement | ExpenseMovement | TransferMovement;
@@ -862,6 +865,9 @@ export interface HouseholdAgreement extends Versioned {
    *  `sharePercent` es siempre el último acordado. */
   shareUntil?: Record<string, number>;
   contributionDay?: number;
+  /** Lo que baja un depósito suyo por el saldo de un ciclo cerrado, por la clave
+   *  de ese ciclo. `cycle` es el ciclo del depósito que baja. */
+  saldoCredit?: Record<string, { cycle: string; amountMinor: Minor }>;
   /** El último ciclo cerrado cuyo depósito esta persona dijo que no se hizo. */
   depositSkippedFor?: string;
 }
