@@ -9,4 +9,4 @@ import { DurableLocalAdapter } from "../data/dexie";
 // localStorage (sync source of truth) mirrored to a durable Dexie/IndexedDB store.
 export const store = new FlowStore(new DurableLocalAdapter());
 
-export const useStore = () => useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+export const useStore = () => useSyncExternalStore(store.subscribeScreen, store.getSnapshot, store.getSnapshot);

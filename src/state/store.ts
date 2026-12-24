@@ -255,8 +255,38 @@ export class FlowStore {
 
   getSnapshot = (): StoreSnapshot => this.snapshot;
 
+  /* La pantalla escucha aparte: es lo único que puede esperar un cuadro. La
+     cuenta y lo demás se enteran siempre en el acto, así que un gasto guardado
+     justo antes de salir de la app sube igual. */
+  private screens = new Set<() => void>();
+  private holdingScreens = false;
+  private screensPending = false;
+
+  subscribeScreen = (listener: () => void): (() => void) => {
+    this.screens.add(listener);
+    return () => this.screens.delete(listener);
+  };
+
+  /** Escribe ya y deja el aviso a la pantalla para `releaseScreens()`: guardar
+   *  tarda 8 ms y recalcular las vistas, medio segundo (VEL-11). */
+  holdScreens<T>(write: () => T): T {
+    this.holdingScreens = true;
+    try { return write(); } finally { this.holdingScreens = false; }
+  }
+
+  releaseScreens(): void {
+    if (this.screensPending) this.emitScreens();
+  }
+
+  private emitScreens() {
+    this.screensPending = false;
+    for (const l of this.screens) l();
+  }
+
   private emit() {
     for (const l of this.listeners) l();
+    if (this.holdingScreens) this.screensPending = true;
+    else this.emitScreens();
   }
 
   private broadcast(profileId: string, updatedAt: number) {
