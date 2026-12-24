@@ -101,3 +101,64 @@
   .first-steps-actions > button { flex: 1 1 0; }
   .first-steps.is-spent .first-steps-actions > button, .plan-first > button { flex: 1 1 100%; }
 }
+
+/* ---- La guía: el mismo marco de la entrada, un dato por pantalla ---- */
+.guia .acceso-panel { gap: var(--space-6); }
+.guia-avance { display: grid; gap: var(--space-2); color: var(--color-ink-muted); font: 500 var(--text-foot)/1.3 var(--font-body); }
+.guia-tramos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+.guia-tramos i { height: 4px; border-radius: var(--radius-round); background: var(--acceso-tono-alto); transition: background-color var(--motion-base) var(--ease-out); }
+.guia-tramos i.es-hecho { background: var(--color-accent-olive); }
+.guia .guia-form { gap: var(--space-6); }
+.guia-paso { display: grid; gap: var(--space-5); min-width: 0; animation: acceso-aparece var(--motion-base) var(--ease-out); }
+.guia-titulo { animation: none; }
+.guia-cuenta { display: flex; justify-content: space-between; gap: var(--space-3); }
+.guia .guia-titulo h1 { font-size: var(--text-section); }
+.guia .guia-total { font: 600 var(--text-display)/1.1 var(--font-display); font-variant-numeric: tabular-nums; transition: opacity var(--motion-fast); }
+.guia-total[data-empty] { opacity: .45; }
+.guia .guia-form .input-affix input { padding-left: 2.75rem; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; font-size: max(1rem, var(--text-body)); }
+.guia .first-steps-wallet .toggle { width: var(--switch-width); min-width: var(--switch-width); height: var(--switch-height); min-height: var(--switch-height); }
+.guia-dias { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+/* El vidrio pinta de gris al pasar el puntero también la elegida, con su letra blanca. */
+:root:root:root:root .guia .guia-dias .scope-chip.is-on:hover { background: var(--color-ink-primary); }
+/* Un dato que se elige lleva la forma de un campo; la cápsula es de los botones. */
+.guia .guia-dias .scope-chip { border-radius: var(--field-radius, var(--radius-control)); }
+.guia-dias .scope-chip { justify-content: center; padding: 0 var(--space-2); }
+
+.guia-fijos { display: grid; gap: var(--space-2); }
+.guia-fijos-cabeza, .guia-fijo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 7.75rem) 4rem; align-items: center; gap: var(--space-2); }
+.guia-fijos-cabeza { color: var(--color-ink-muted); font: 500 var(--text-foot)/1.2 var(--font-body); text-align: center; }
+.guia-fijo-nombre { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font: 600 var(--text-note)/1.25 var(--font-body); }
+.guia-fijo-icono { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--radius-control); background: color-mix(in srgb, var(--tone) 16%, transparent); color: var(--tone); }
+.guia .guia-fijo .field input { min-width: 0; min-height: var(--kit-touch-target); font-variant-numeric: tabular-nums; }
+.guia .guia-fijo > .field > input { padding: 0 var(--space-1); text-align: center; }
+.guia .guia-fijo > .field > input::placeholder { font-size: var(--text-note); }
+.guia .guia-fijo .input-affix input { padding-right: var(--space-3); text-align: right; }
+.guia-fijo .field-message { grid-column: 1 / -1; justify-self: end; }
+
+.guia-nota { margin-top: var(--space-1); color: var(--color-ink-muted); font: 400 var(--text-foot)/1.4 var(--font-body); }
+
+.guia .guia-acciones { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.guia .guia-acciones > button { min-height: 3.125rem; justify-content: center; font-size: var(--text-body); }
+
+/* En el teléfono el dibujo se queda en la entrada: aquí manda el teclado. */
+@media (max-width: 59.99rem) {
+  .guia .acceso-flujo { display: none; }
+}
+/* iPhone SE: el nombre entero antes que el ícono. */
+@media (max-width: 23rem) {
+  .guia-fijos-cabeza, .guia-fijo { grid-template-columns: minmax(0, 1fr) minmax(0, 6.75rem) 3.5rem; }
+  .guia-fijo-icono { display: none; }
+  .guia .guia-form .guia-fijo .input-affix input { padding-left: 2rem; padding-right: var(--space-2); }
+}
+/* En el teléfono los botones siguen al último campo, por encima del teclado: el
+   de montos no trae "Intro" y al pie de la pantalla quedarían tapados. */
+@media (min-width: 40rem) and (min-height: 45rem) and (max-width: 59.99rem) {
+  .guia .acceso-panel { min-height: 36rem; }
+}
+/* En tableta y PC los botones no cambian de sitio de un paso a otro. */
+@media (min-width: 40rem) {
+  .guia .acceso-panel { align-content: stretch; grid-template-rows: auto minmax(0, 1fr); }
+  .guia .guia-form { grid-template-rows: minmax(0, 1fr) auto; }
+  .guia-paso { align-content: start; }
+}
+@media (min-width: 60rem) { .guia .acceso-marco { min-height: 42rem; } }

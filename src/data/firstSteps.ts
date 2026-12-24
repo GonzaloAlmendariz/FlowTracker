@@ -50,6 +50,13 @@ export const startingSteps = (doc: ProfileDocument): StartingSteps | null => {
   return { expense: countLive(doc.movements) > 0, salary: has("income"), fixed: has("expense") };
 };
 
+/** ¿Toca la guía? Sólo con la pregunta pendiente y el perfil en blanco: quien ya
+ *  registró algo conserva su Inicio con las tarjetas de siempre. */
+export const needsFirstStepsGuide = (doc: ProfileDocument, today: string = todayISO()): boolean => {
+  const steps = startingSteps(doc);
+  return firstStepsStage(doc, today) === "ask" && steps != null && !steps.expense && !steps.salary && !steps.fixed;
+};
+
 export interface FirstStepsForm {
   accounts: Account[];
   /** Yape y Plin que aún no dicen de qué cuenta salen. */
@@ -76,3 +83,14 @@ export const spentToday = (doc: ProfileDocument, currency: string, today: string
   doc.movements.reduce((sum, movement) => (movement.deletedAt == null && movement.kind === "expense" && movement.date === today && movementCurrency(doc, movement) === currency
     ? sum + (movement.refundOf ? -movement.amountMinor : movement.amountMinor)
     : sum), 0);
+
+/** Los gastos fijos que ofrece la guía, con la subcategoría de fábrica en que caen.
+ *  La luz y el agua cambian con cada recibo: su monto es una estimación. */
+export const STARTER_FIXED = [
+  { id: "alquiler", label: "Alquiler", subcategory: "Alquiler", emoji: "🔑", varies: false },
+  { id: "luz", label: "Luz", subcategory: "Luz y agua", emoji: "💡", varies: true },
+  { id: "agua", label: "Agua", subcategory: "Luz y agua", emoji: "🚰", varies: true },
+  { id: "internet", label: "Internet", subcategory: "Internet y cable", emoji: "📶", varies: false },
+  { id: "celular", label: "Celular", subcategory: "Celular", emoji: "📱", varies: false },
+  { id: "suscripciones", label: "Suscripciones", subcategory: "Suscripciones", emoji: "📺", varies: false }
+] as const;

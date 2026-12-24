@@ -88,6 +88,8 @@ import { savingsRoom } from "./data/savingsRoom";
 import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo } from "./data/selectors";
 import { formatMoney, montoEditable, parseMoneyToMinor } from "./data/money";
 import { DeviceNotices } from "./components/DeviceNotices";
+import { Apertura } from "./components/Apertura";
+import { PrimerosPasos, usePrimerosPasos } from "./components/PrimerosPasos";
 import { EnlaceDeAtajosVivo } from "./account/EnlaceDeAtajosVivo";
 import { LockGate } from "./components/PasskeyLock";
 import { markBackup } from "./lib/deviceSafety";
@@ -446,6 +448,7 @@ export default function App() {
   }, [doc, sharedProfileForCategories, hoy]);
 
   const queryState = new URLSearchParams(window.location.search).get("state");
+  const primerosPasos = usePrimerosPasos(doc, personalActive && route === "overview" && queryState == null, Boolean(takeInvitationToken() || peekAviso()?.enterProfile));
   // Flow views share the selected financial month and never treat future days as actuals.
   const selectedPeriod = useMemo(() => financialMonthRange(monthKey, startDayOfMonth), [monthKey, startDayOfMonth]);
   const monthTransactions = useMemo(() => transactions.filter((transaction) => isWithinRange(transaction.date, selectedPeriod)), [transactions, selectedPeriod]);
@@ -1240,6 +1243,9 @@ export default function App() {
   const choices = profileChoices(snapshot.registry);
   const openChoice = activeChoice(snapshot.registry, choices);
 
+  if (primerosPasos && !profileHubOpen) return primerosPasos === "espera" ? <Apertura /> : (
+    <MotionConfig reducedMotion="user" skipAnimations={!motion}><PrimerosPasos key={doc.profileId} doc={doc} nombrePerfil={activeProfileName} /></MotionConfig>
+  );
   if (profileHubOpen) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
       <ProfileSelectionHub

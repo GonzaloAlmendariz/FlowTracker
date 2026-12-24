@@ -2492,9 +2492,23 @@ export class FlowStore {
      saldo inicial, y una con movimientos recibe un punto de partida, igual que
      `retakeFrom`. No escribe movimientos ni toca otras cuentas. */
   declareFirstBalances(input: { balances: { id: string; balanceMinor: Minor }[]; wallets?: { instrumentIds: string[]; accountId: string } }): boolean {
+    if (!input.balances.length && this.activeProfileKind() !== "shared") return this.reject("Escribe tu dinero disponible.");
+    const next = this.withFirstBalances(input);
+    return next ? this.commit(next) : false;
+  }
+
+  /** Todo lo escrito en la guía de primeros pasos, en un solo acto que se deshace entero.
+   *  Sin saldos queda en "later": Inicio dice lo gastado, no un saldo que nadie escribió. */
+  completeFirstSteps(input: { balances: { id: string; balanceMinor: Minor }[]; wallets?: { instrumentIds: string[]; accountId: string }; rules: (Partial<RecurringRule> & { label: string; type: RecurringRule["type"] })[] }): boolean {
+    const next = this.withFirstBalances(input);
+    if (!next) return false;
+    const t = now();
+    return this.commit({ ...next, recurringRules: [...next.recurringRules, ...input.rules.map((rule) => this.newRule(rule, t))] });
+  }
+
+  private withFirstBalances(input: { balances: { id: string; balanceMinor: Minor }[]; wallets?: { instrumentIds: string[]; accountId: string } }): ProfileDocument | false {
     const doc = this.snapshot.document;
     if (this.activeProfileKind() === "shared") return this.reject("Los primeros pasos son de tu perfil personal.", "blocked");
-    if (!input.balances.length) return this.reject("Escribe tu dinero disponible.");
     const today = todayISO();
     const t = now();
     const alive = (id: string) => doc.accounts.find((account) => account.id === id && account.deletedAt == null && !account.archived);
@@ -2506,7 +2520,7 @@ export class FlowStore {
     const linked = new Set(input.wallets?.instrumentIds ?? []);
     if (linked.size && !alive(input.wallets!.accountId)) return this.reject("Esa cuenta ya no existe.");
     const byId = new Map(input.balances.map((entry) => [entry.id, entry.balanceMinor]));
-    return this.commit({
+    return {
       ...doc,
       accounts: doc.accounts.map((account) => {
         const balanceMinor = byId.get(account.id);
@@ -2520,11 +2534,11 @@ export class FlowStore {
         : instrument)),
       preferences: {
         ...doc.preferences,
-        firstSteps: "done",
+        firstSteps: input.balances.length ? "done" : "later",
         fieldUpdatedAt: { ...doc.preferences.fieldUpdatedAt, firstSteps: t },
         updatedAt: t
       }
-    });
+    };
   }
 
   /* Empezar de cero en la casa (Gonzalo, 2026-12-12: «cortar cuentas desde el
@@ -3369,13 +3383,8 @@ export class FlowStore {
   }
 
   // ---- recurring rules ----
-  upsertRecurringRule(rule: Partial<RecurringRule> & { label: string; type: RecurringRule["type"]; id?: string }): boolean {
-    const doc = this.snapshot.document;
-    const t = now();
-    if (rule.id && doc.recurringRules.some((r) => r.id === rule.id)) {
-      return this.commit(editRecurringRule(doc, rule.id, { ...rule, label: rule.label.trim() }, t, todayISO()));
-    }
-    const created: RecurringRule = {
+  private newRule(rule: Partial<RecurringRule> & { label: string; type: RecurringRule["type"] }, t: number): RecurringRule {
+    return {
       id: rule.id ?? uid("rule"),
       label: rule.label.trim(),
       type: rule.type,
@@ -3399,7 +3408,15 @@ export class FlowStore {
       endDate: rule.endDate,
       updatedAt: t
     };
-    return this.commit({ ...doc, recurringRules: [...doc.recurringRules, created] });
+  }
+
+  upsertRecurringRule(rule: Partial<RecurringRule> & { label: string; type: RecurringRule["type"]; id?: string }): boolean {
+    const doc = this.snapshot.document;
+    const t = now();
+    if (rule.id && doc.recurringRules.some((r) => r.id === rule.id)) {
+      return this.commit(editRecurringRule(doc, rule.id, { ...rule, label: rule.label.trim() }, t, todayISO()));
+    }
+    return this.commit({ ...doc, recurringRules: [...doc.recurringRules, this.newRule(rule, t)] });
   }
 
   removeRecurringRule(id: string): boolean {
@@ -3857,7 +3874,9 @@ export class FlowStore {
       return this.reject("Un perfil compartido no se restablece.", "blocked");
     }
     const t = now();
-    return this.commit(invertirHacia(activo, seedDocument(activo.profileId, t, todayISO()), t));
+    /* Vacío otra vez: se ofrece la misma guía que a quien estrena la app (Gonzalo, 2026-12-24). */
+    const seeded = seedDocument(activo.profileId, t, todayISO());
+    return this.commit(invertirHacia(activo, { ...seeded, preferences: { firstSteps: "pending", ...seeded.preferences } }, t));
   }
 
   // Explicit only: replaces the active profile with rich fictional data for review.

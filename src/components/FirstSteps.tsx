@@ -10,7 +10,7 @@ import { useId, useRef, useState, useSyncExternalStore, type CSSProperties, type
 import { account } from "../account/controller";
 import { firstStepsForm, firstStepsStage, spentToday, type FirstStepsStage, type StartingSteps } from "../data/firstSteps";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import type { Account, ProfileDocument } from "../data/model";
+import type { Account, PaymentInstrument, ProfileDocument } from "../data/model";
 import { store } from "../state/useStore";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import type { RouteId } from "../navigation";
@@ -53,6 +53,38 @@ export function FirstSteps({ doc, stage, today }: { doc: ProfileDocument; stage:
         <button type="button" className="button-secondary" onClick={() => setAnswering(true)}>Registrar saldo</button>
       </div>
     </section>
+  );
+}
+
+/** Una cuenta con su monto por escribir. La usan Inicio, Plan y la guía. */
+export function BalanceRow({ row, value, onChange, onBlur, error, errorId }: { row: Account; value: string; onChange: (value: string) => void; onBlur?: () => void; error?: string; errorId: string }) {
+  return (
+    <label className={`field first-steps-account ${error ? "is-error" : ""}`.trim()}>
+      <span className="first-steps-account-name"><i className="cash-now-dot" style={{ ["--dot" as string]: colorOf(row) } as CSSProperties} aria-hidden="true" />{labelOf(row)}</span>
+      <span className="input-affix"><b>{simboloDeMoneda(row.currency)}</b>
+        <input inputMode="decimal" enterKeyHint="done" autoComplete="off" placeholder="0.00" value={value}
+          aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} />
+      </span>
+      <FieldError id={errorId}>{error}</FieldError>
+    </label>
+  );
+}
+
+/** De dónde salen Yape y Plin. Nada si no hay ninguno por enlazar. */
+export function WalletSwitches({ wallets, linked, onChange }: { wallets: PaymentInstrument[]; linked: Record<string, boolean>; onChange: (walletId: string, on: boolean) => void }) {
+  if (wallets.length === 0) return null;
+  return (
+    <fieldset className="first-steps-wallets">
+      <legend>Yape y Plin desde el banco</legend>
+      <div>
+        {wallets.map((wallet) => (
+          <label key={wallet.id} className="first-steps-wallet">
+            <span>{wallet.name}</span>
+            <Toggle label={`Pago con ${wallet.name} desde esa cuenta`} checked={Boolean(linked[wallet.id])} onChange={(on) => onChange(wallet.id, on)} />
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -103,32 +135,11 @@ export function FirstBalancesForm({ doc, onLater, onSaved }: { doc: ProfileDocum
       <div className="first-steps-accounts">
         {accounts.map((row) => {
           const message = error?.accountId === row.id ? error.message : undefined;
-          return (
-            <label key={row.id} className={`field first-steps-account ${message ? "is-error" : ""}`.trim()}>
-              <span className="first-steps-account-name"><i className="cash-now-dot" style={{ ["--dot" as string]: colorOf(row) } as CSSProperties} aria-hidden="true" />{labelOf(row)}</span>
-              <span className="input-affix"><b>{simboloDeMoneda(row.currency)}</b>
-                <input inputMode="decimal" enterKeyHint="done" autoComplete="off" placeholder="0.00" value={values[row.id] ?? ""}
-                  aria-invalid={message ? true : undefined} aria-describedby={message ? `${id}-${row.id}` : undefined}
-                  onChange={(event) => { setValues((prev) => ({ ...prev, [row.id]: event.target.value })); setError(undefined); }} />
-              </span>
-              <FieldError id={`${id}-${row.id}`}>{message}</FieldError>
-            </label>
-          );
+          return <BalanceRow key={row.id} row={row} value={values[row.id] ?? ""} error={message} errorId={`${id}-${row.id}`}
+            onChange={(value) => { setValues((prev) => ({ ...prev, [row.id]: value })); setError(undefined); }} />;
         })}
       </div>
-      {wallets.length > 0 && (
-        <fieldset className="first-steps-wallets">
-          <legend>Yape y Plin desde el banco</legend>
-          <div>
-            {wallets.map((wallet) => (
-              <label key={wallet.id} className="first-steps-wallet">
-                <span>{wallet.name}</span>
-                <Toggle label={`Pago con ${wallet.name} desde esa cuenta`} checked={Boolean(linked[wallet.id])} onChange={(on) => setLinked((prev) => ({ ...prev, [wallet.id]: on }))} />
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
+      <WalletSwitches wallets={wallets} linked={linked} onChange={(wallet, on) => setLinked((prev) => ({ ...prev, [wallet]: on }))} />
       <div className="first-steps-actions">
         <button type="submit" className="button-primary">Guardar</button>
         <button type="button" className="button-secondary" onClick={onLater}>Ahora no</button>
