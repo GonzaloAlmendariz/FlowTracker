@@ -9,7 +9,7 @@
 import { chromium } from "./lib/navegador.mjs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
 const BASE = process.argv[2] ?? "http://127.0.0.1:5173";
-const RUTAS = process.env.RUTAS?.split(",") ?? ["inicio/resumen","inicio/gasto","inicio/ingreso","inicio/calendario","movimientos/todos","movimientos/gastos","movimientos/ingresos","movimientos/por-anotar","plan/presupuesto","plan/proximos","plan/fijos","plan/metas","deudas/tarjetas","deudas/cuotas","deudas/prestamos","deudas/evolucion","cuentas/resumen","cuentas/medios","categorias","analisis","analisis/tendencias","analisis/patrones-gasto","analisis/ritmo-fechas","analisis/reportes","settings/cuenta","settings/moneda","settings/apariencia","settings/perfiles","settings/datos-respaldo","lab/vidrio"];
+const RUTAS = process.env.RUTAS?.split(",") ?? ["inicio/resumen","inicio/gasto","inicio/ingreso","inicio/calendario","movimientos/todos","movimientos/gastos","movimientos/ingresos","movimientos/reembolsos","movimientos/por-anotar","plan/presupuesto","plan/proximos","plan/fijos","plan/metas","deudas/tarjetas","deudas/cuotas","deudas/prestamos","deudas/evolucion","cuentas/resumen","cuentas/medios","categorias","analisis","analisis/tendencias","analisis/patrones-gasto","analisis/ritmo-fechas","analisis/reportes","settings/cuenta","settings/moneda","settings/apariencia","settings/perfiles","settings/datos-respaldo","lab/vidrio"];
 const browser = await chromium.launch();
 const found = new Map();
 for (const mat of ["actual", "vidrio"]) for (const [w, h] of [[1440, 1000], [390, 844]]) {

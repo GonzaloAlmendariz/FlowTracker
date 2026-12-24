@@ -173,7 +173,7 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
   const actions: { key: string; label: string; keywords: string; icon: typeof IconOverview; run: () => void }[] = [
     { key: "gasto", label: "Añadir gasto", keywords: "nuevo registrar compra", icon: IconOutflow, run: () => onAdd("expense") },
     { key: "ingreso", label: "Añadir ingreso", keywords: "nuevo registrar sueldo", icon: IconInflow, run: () => onAdd("income") },
-    { key: "reembolso", label: "Añadir reembolso", keywords: "nuevo registrar devolucion me devolvieron", icon: IconRefund, run: () => onAdd("refund") },
+    { key: "reembolso", label: "Añadir reembolso", keywords: "nuevo registrar devolucion", icon: IconRefund, run: () => onAdd("refund") },
     ...(repeatLast && onDraft ? [{ key: "repetir", label: `Repetir el último: ${repeatLast.label}`, keywords: "gasto otra vez", icon: IconOutflow, run: () => onDraft(repeatLast.draft) }] : []),
     ...(onPayCards ? [{ key: "pagar", label: "Pagar una tarjeta", keywords: "visa amex deuda estado de cuenta", icon: IconDebt, run: onPayCards }] : []),
     { key: "buscar", label: "Buscar movimientos", keywords: "gasto ingreso compra filtrar", icon: IconSearch, run: onSearch },

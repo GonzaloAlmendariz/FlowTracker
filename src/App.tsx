@@ -107,8 +107,8 @@ import { conNombre } from "./state/conNombre";
 import { pedirFicha } from "./state/fichaPedida";
 import { houseSpendTotal } from "./data/houseInsight";
 import { proponerSubcategoria } from "./data/subcategoria";
-import { categoryRuleFor, isHouseAdvanceLeg, refundables, upcomingDues } from "./data/selectors";
-import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
+import { categoryRuleFor, isHouseAdvanceLeg, refundables, upcomingDues, type Refundable } from "./data/selectors";
+import { compareISO, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { OUTLOOK_EVENT_DAYS, outlookEvents, paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
 import { groupAmount, groupPlan } from "./data/groupPlan";
@@ -1004,9 +1004,23 @@ export default function App() {
     return ok ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar la transferencia.";
   }, [editing, guardarDesdeLaHoja]);
 
-  const reembolsables = useMemo(() => (dialogOpen && !editing ? { doc, items: refundables(doc, todayISO()) } : undefined), [dialogOpen, editing, doc]);
+  /* Los propios y los que pagó para la casa, que devuelve la cuenta común. */
+  const reembolsables = useMemo(() => {
+    if (!dialogOpen || editing) return undefined;
+    const deLaCasa = (houseTransfer?.returns ?? []).map((item): Refundable => ({ movementId: `casa:${item.linkId}`, date: item.date, currency: houseTransfer!.account.currency, leftMinor: item.amountMinor,
+      house: { linkId: item.linkId, label: item.label, emoji: item.emoji, paidWith: item.paidWith, accountId: item.accountId } }));
+    return { doc, items: [...refundables(doc, todayISO()), ...deLaCasa].sort((a, b) => compareISO(b.date, a.date)) };
+  }, [dialogOpen, editing, doc, houseTransfer]);
   const submitRefund = useCallback((form: RefundForm) => {
-    const { movementId, ...input } = form;
+    const { movementId, returnOf, ...input } = form;
+    const casa = returnOf ? store.houseTransfer(store.getSnapshot().document.profileId) : undefined;
+    if (returnOf) {
+      const gasto = casa?.returns.find((item) => item.linkId === returnOf);
+      if (!casa || !gasto || !input.accountId) return "Ese gasto ya no está pendiente de devolución.";
+      return guardarDesdeLaHoja(() => store.addHouseholdSettlement({ sharedProfileId: casa.houseId, memberProfileId: store.getSnapshot().document.profileId, amountMinor: input.amountMinor, date: input.date,
+        note: input.note ?? `Devolución de ${gasto.label}`, target: { kind: "account", id: input.accountId! }, returnOf }), () => "Reembolso registrado en tu perfil y en la casa.")
+        ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el reembolso.";
+    }
     return guardarDesdeLaHoja(() => store.registerRefund(movementId, input), () => "Reembolso guardado.")
       ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el reembolso.";
   }, [guardarDesdeLaHoja]);
@@ -1144,6 +1158,10 @@ export default function App() {
   // Who shares this ledger. Empty on a personal profile, which is what keeps the
   // "who paid / how it divides" question out of a dialog where it means nothing.
   const ownHousehold = householdOf(snapshot.registry);
+  /* Quién puede devolver un reembolso: con quien se comparte la casa y a quien ya se le cobró. */
+  const refundPeople = personalActive ? [...new Map([...(snapshot.registry.profiles.find((profile) => profile.id === ownHousehold?.id)?.linkedProfileIds ?? [])
+    .filter((id) => id !== doc.profileId).map((id) => snapshot.registry.profiles.find((profile) => profile.id === id)?.name.trim() ?? ""), ...receivableNames]
+    .filter(Boolean).map((name) => [name.toLocaleLowerCase("es-PE"), name] as const).reverse()).values()].reverse() : [];
 
   const householdMembers = (() => {
     const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
@@ -1557,7 +1575,7 @@ export default function App() {
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
       <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <TransactionDialog open={dialogOpen} afterExpense={isSharedProfile ? undefined : previewExpense} lectura={lecturaDelGasto} repeated={repetidos} usedNames={usedNames} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} categories={dialogCategories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} receivableNames={receivableNames} ownSources={ownSources} depositChange={depositChange} initialType={dialogType === "refund" ? "expense" : dialogType} initialRefund={dialogType === "refund"} refunds={reembolsables} onSubmitRefund={submitRefund} initialMovement={editing} draft={dialogDraft}
+      <TransactionDialog open={dialogOpen} afterExpense={isSharedProfile ? undefined : previewExpense} lectura={lecturaDelGasto} repeated={repetidos} usedNames={usedNames} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} categories={dialogCategories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} receivableNames={receivableNames} ownSources={ownSources} depositChange={depositChange} initialType={dialogType === "refund" ? "expense" : dialogType} initialRefund={dialogType === "refund"} refunds={reembolsables} refundPeople={refundPeople} onSubmitRefund={submitRefund} initialMovement={editing} draft={dialogDraft}
         profileId={doc.profileId}
         onAttachPending={(files) => {
           /* El movimiento recién guardado es el primero del libro (`addMovement`

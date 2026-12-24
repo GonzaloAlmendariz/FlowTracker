@@ -30,7 +30,8 @@ describe("registerRefund", () => {
   it("salda lo que otra persona debía", () => {
     const { s, id } = conGasto({ reimbursable: true, owedBy: "Rocco", owedMinor: 850 });
     expect(refundables(doc(s), "2026-07-05")[0]).toMatchObject({ movementId: id, leftMinor: 1_700, pendingMinor: 850, owedBy: "Rocco" });
-    expect(s.registerRefund(id, { accountId: "acc-bank", amountMinor: 850, date: "2026-07-05" })).toBe(true);
+    expect(s.registerRefund(id, { accountId: "acc-bank", amountMinor: 850, date: "2026-07-05", refundBy: "Rocco" })).toBe(true);
+    expect(displayTransactions(doc(s))[0]).toMatchObject({ refund: true, refundBy: "Rocco", refundOfLabel: "Taxi" });
     expect(receivables(doc(s)).find((item) => item.movementId === id)?.pendingMinor).toBe(0);
     expect(doc(s).movements[0].note).toBe("Devolución de Rocco");
   });

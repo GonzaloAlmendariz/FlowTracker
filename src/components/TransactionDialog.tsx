@@ -26,7 +26,7 @@ import { Glifo } from "./Glifo";
 import { MarcaCategoria } from "./MarcaCategoria";
 import { esMedioPropio, type MediosPropios } from "../state/mediosPropios";
 import type { DepositChange } from "../data/houseCycle";
-import { dayMonthLabel } from "../data/format";
+import { dayMonthLabel, sinPuntoFinal } from "../data/format";
 import { primeraLetra } from "../lib/letras";
 
 interface TransactionDialogProps {
@@ -92,6 +92,8 @@ interface TransactionDialogProps {
   initialRefund?: boolean;
   /** Los gastos que admiten un reembolso, con su libro. Sin ninguno no se ofrece. */
   refunds?: { doc: ProfileDocument; items: Refundable[] };
+  /** Personas registradas que pueden devolver un reembolso. */
+  refundPeople?: string[];
   onSubmitRefund?: (form: RefundForm) => string | null;
   initialMovement?: DisplayTx | null;
   /** Un registro nuevo que llega a medio llenar: la línea rápida de ⌘K
@@ -133,9 +135,11 @@ const SIN_GASTO = "sin-gasto";
 export interface TransferForm { amountMinor: number; amountToMinor?: number; fromId: string; toId: string; date: string; time?: string; note?: string; /** El gasto de la casa que se devuelve. */ returnOf?: string }
 
 /** `accountId` ausente: vuelve a la tarjeta con que se pagó. */
-export interface RefundForm { movementId: string; accountId?: string; amountMinor: number; date: string; time?: string; note?: string }
+export interface RefundForm { movementId: string; accountId?: string; amountMinor: number; date: string; time?: string; note?: string; /** Quién lo devolvió. */ refundBy?: string; /** El gasto de la casa que devuelve la cuenta común. */ returnOf?: string }
 /** El destino «la misma tarjeta», entre las cuentas. */
 const A_LA_TARJETA = "a-la-tarjeta";
+/** El reembolso no viene de una persona registrada. */
+const OTRO_ORIGEN = "";
 
 type FieldErrorKey = "refundOf" | "transferTo" | "amountTo" | "description" | "amount" | "date" | "category" | "funding" | "installments" | "householdInstallments" | "owedBy" | "returnedTo";
 type FormErrors = Partial<Record<FieldErrorKey, string>>;
@@ -200,7 +204,7 @@ export function TransactionDialog(props: TransactionDialogProps) {
   return <TransactionDialogBody {...props} />;
 }
 
-function TransactionDialogBody({ leaving: closing = false, draft, open, categories, categoryGroups, accounts: bookAccounts, cards: bookCards, instruments: bookInstruments, household, ownSources, depositChange, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, lectura, profileId, onAttachPending, initialType, initialRefund = false, refunds, onSubmitRefund, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
+function TransactionDialogBody({ leaving: closing = false, draft, open, categories, categoryGroups, accounts: bookAccounts, cards: bookCards, instruments: bookInstruments, household, ownSources, depositChange, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, lectura, profileId, onAttachPending, initialType, initialRefund = false, refunds, refundPeople = [], onSubmitRefund, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
   /* Guardado: la hoja empieza a irse en el acto, sin esperar a que las
      pantallas de atrás se recalculen. En cuanto el cierre de verdad llega, se
      limpia, o la hoja siguiente nacería yéndose. */
@@ -250,6 +254,9 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
      (`transferOn` va encendido con él) y lo suyo es qué gasto y adónde llega. */
   const [refundOn, setRefundOn] = useState(false);
   const [refundOf, setRefundOf] = useState("");
+  const [parcial, setParcial] = useState(false);
+  const [origen, setOrigen] = useState(OTRO_ORIGEN);
+  const [origenOtro, setOrigenOtro] = useState("");
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
   const [amountTo, setAmountTo] = useState("");
@@ -350,8 +357,10 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   const conReembolso = Boolean(onSubmitRefund && refunds?.items.length) && !initialMovement;
   const gastosReembolsables = useMemo(() => {
     const porId = new Map(refunds?.doc.movements.map((m) => [m.id, m]));
-    return (refunds?.items ?? []).flatMap((item) => { const m = porId.get(item.movementId); return m ? [m as ExpenseMovement] : []; });
+    return (refunds?.items ?? []).flatMap((item) => { const m = porId.get(item.movementId); return m ? [m as ExpenseMovement]
+      : item.house ? [{ id: item.movementId, kind: "expense", amountMinor: item.leftMinor, date: item.date, note: item.house.label, categoryId: "", paymentMethod: "debit", behavior: "flexible", createdAt: 0, updatedAt: 0 } as ExpenseMovement] : []; });
   }, [refunds]);
+  const carasDeLaCasa = useMemo(() => new Map((refunds?.items ?? []).flatMap((item) => item.house ? [[item.movementId, { currency: item.currency, emoji: item.house.emoji, paidWith: item.house.paidWith }] as const] : [])), [refunds]);
   const reembolsado = refundOn ? refunds?.items.find((item) => item.movementId === refundOf) : undefined;
   const crossCurrency = Boolean(!refundOn && !conLaCasa && fromAccount && toAccount && fromAccount.currency !== toAccount.currency);
   const selectedCurrency = refundOn ? reembolsado?.currency ?? "PEN" : transferOn ? fromAccount?.currency ?? "PEN" : type === "expense" && paymentMethod === "credit"
@@ -416,7 +425,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
      con sus valores iniciales, y ahí se guarda la huella. */
   const huella = JSON.stringify([type, description.trim(), parseMoneyToMinor(amount, selectedCurrency) ?? amount.trim(), categoryId, behavior, paymentMethod,
     paymentMethod === "credit" ? [cardId, cardCurrency, installmentCount, installmentInterest.trim()] : accountId, instrumentId, incomeKindChosen ? incomeKind : "", date, time,
-    tags.trim(), reimbursable, owedBy.trim(), alcance, recibida, cuentaDevolucion, categorySplits.map((row) => [row.categoryId, row.amount.trim()]), splitMode, splitAmounts, transferOn ? [fromId, toId, amountTo.trim(), returnOf, refundOn, refundOf] : ""]);
+    tags.trim(), reimbursable, owedBy.trim(), alcance, recibida, cuentaDevolucion, categorySplits.map((row) => [row.categoryId, row.amount.trim()]), splitMode, splitAmounts, transferOn ? [fromId, toId, amountTo.trim(), returnOf, refundOn, refundOf, parcial, origen, origenOtro.trim()] : ""]);
   /* El efecto del gasto se lee cuando la persona deja de escribir. */
   const [asentada, setAsentada] = useState("");
   useEffect(() => {
@@ -449,6 +458,9 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
     setTransferOn(Boolean(traslado) || abreReembolso);
     setRefundOn(abreReembolso);
     setRefundOf("");
+    setParcial(false);
+    setOrigen(OTRO_ORIGEN);
+    setOrigenOtro("");
     setFromId(traslado?.fromId ?? "");
     setToId(traslado?.toId ?? "");
     setReturnOf("");
@@ -1067,14 +1079,15 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
       const montoMalo = errorDeMonto(amount, selectedCurrency);
       if (montoMalo) faltas.amount = montoMalo;
       else if (reembolsado && minor! > reembolsado.leftMinor) faltas.amount = `El máximo es ${formatMoney(reembolsado.leftMinor, reembolsado.currency)}.`;
-      if (!reembolsado) faltas.refundOf = "Elige el gasto reembolsado.";
+      if (!reembolsado) faltas.refundOf = "Elige un gasto de la lista.";
       else if (!destinoDelReembolso) faltas.transferTo = "Elige la cuenta de destino.";
       if (!date) faltas.date = "Elige una fecha.";
-      else if (reembolsado && date < reembolsado.date) faltas.date = `El gasto es del ${dayMonthLabel(reembolsado.date)}. Elige esa fecha o una posterior.`;
+      else if (reembolsado && date < reembolsado.date) faltas.date = `El gasto es del ${sinPuntoFinal(dayMonthLabel(reembolsado.date))}. Elige esa fecha o una posterior.`;
       setErrors(faltas);
       if (faltas.date) setOtroDia(true);
       if (Object.keys(faltas).length) { window.requestAnimationFrame(() => focusFirstInvalid(formRef.current)); return; }
-      const failure = onSubmitRefund!({ movementId: refundOf, accountId: destinoDelReembolso === A_LA_TARJETA ? undefined : destinoDelReembolso, amountMinor: minor!, date, time: time || undefined, note: description.trim() || undefined });
+      const failure = onSubmitRefund!({ movementId: refundOf, accountId: destinoDelReembolso === A_LA_TARJETA ? undefined : destinoDelReembolso, amountMinor: minor!, date, time: time || undefined, note: description.trim() || undefined,
+        ...(reembolsado!.house ? { returnOf: reembolsado!.house.linkId } : { refundBy: (origen === OTRO_ORIGEN ? origenOtro.trim() : origen) || undefined }) });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
       setDescription(""); setAmount(""); setRefundOf(""); setErrors({}); setSubmissionError(null);
       setSaved(true);
@@ -1209,7 +1222,8 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   };
   /* Con tarjeta, en cuántas cuotas: un campo en el formulario entero y una fila
      más de la tarjeta de abajo en el corto. */
-  const conCuotas = type === "expense" && paymentMethod === "credit" && !paymentMissing;
+  // Un reembolso no se paga en cuotas; si ya las tenía, se siguen viendo.
+  const conCuotas = type === "expense" && paymentMethod === "credit" && !paymentMissing && (!initialMovement?.refund || (initialMovement.installmentCount ?? 1) >= 2);
   const campoDeCuotas = conCuotas && (
             <div className={`field ${installmentCount >= 2 ? "es-media" : ""} ${errors.householdInstallments ? "is-error" : ""}`}>
               <span>Cuotas</span>
@@ -1304,30 +1318,66 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
     </>
   );
   const montoDelReembolso = (item?: Refundable) => item ? montoEditable((item.pendingMinor ?? item.leftMinor) / 100) : "";
-  const reembolso = (
-    <>
-      <div className={`field registro-reembolso ${errors.refundOf ? "is-error" : ""}`.trim()} role="group" aria-labelledby={`${titleId}-refund-label`} tabIndex={errors.refundOf ? -1 : undefined} aria-invalid={Boolean(errors.refundOf) || undefined}
-        // Enter en el buscador busca; no guarda el formulario.
-        onKeyDown={(event) => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
-        <span id={`${titleId}-refund-label`}>Gasto reembolsado</span>
-        <FieldError id={`${titleId}-refund-error`}>{errors.refundOf}</FieldError>
-        {/* Al pasar de guardar uno a editar otro, el primer dibujo todavía trae `refundOn` y ya no trae `refunds`. */}
-        {refunds && <PurchasePicker de="gasto" doc={refunds.doc} purchases={gastosReembolsables} value={refundOf} onChange={(id) => {
-          /* Elegir el gasto propone su monto; uno escrito a mano se respeta. */
-          if (!amount.trim() || amount === montoDelReembolso(reembolsado)) setAmount(montoDelReembolso(refunds.items.find((item) => item.movementId === id)));
-          setRefundOf(id);
-          setToId("");
-          clearError("refundOf"); clearError("amount"); clearError("transferTo"); clearError("date");
-        }} />}
+  const shared = Boolean(houseMembers);
+  const origenes = refundPeople;
+  // El gasto va primero: al elegirlo se completa el monto.
+  const gastoReembolsado = refundOn && (
+    <div className={`field registro-reembolso ${errors.refundOf ? "is-error" : ""}`.trim()} role="group" aria-labelledby={`${titleId}-refund-label`} tabIndex={errors.refundOf ? -1 : undefined} aria-invalid={Boolean(errors.refundOf) || undefined}
+      // Enter en el buscador busca; no guarda el formulario.
+      onKeyDown={(event) => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
+      <span id={`${titleId}-refund-label`}>Gasto reembolsado</span>
+      <FieldError id={`${titleId}-refund-error`}>{errors.refundOf}</FieldError>
+      {/* Al pasar de guardar uno a editar otro, el primer dibujo todavía trae `refundOn` y ya no trae `refunds`. */}
+      {refunds && <PurchasePicker de="gasto" doc={refunds.doc} purchases={gastosReembolsables} houseFaces={carasDeLaCasa} value={refundOf} onChange={(id) => {
+        /* Elegir el gasto propone su monto; uno escrito a mano se respeta. */
+        if (!amount.trim() || amount === montoDelReembolso(reembolsado)) setAmount(montoDelReembolso(refunds.items.find((item) => item.movementId === id)));
+        const item = refunds.items.find((entry) => entry.movementId === id);
+        setRefundOf(id);
+        setParcial(Boolean(item?.pendingMinor && item.pendingMinor < item.leftMinor));
+        setOrigen(origenes.find((name) => name.toLocaleLowerCase("es-PE") === item?.owedBy?.toLocaleLowerCase("es-PE")) ?? OTRO_ORIGEN);
+        setOrigenOtro("");
+        setToId(item?.house?.accountId ?? "");
+        clearError("refundOf"); clearError("amount"); clearError("transferTo"); clearError("date");
+      }} />}
+    </div>
+  );
+  /* Total o parcial y de quién viene. Escribir un monto menor también lo hace parcial. */
+  const alcanceReembolso = reembolsado && (
+    <div className="registro-lista">
+      <div className="registro-fila es-segmento">
+        <span id={`${titleId}-parcial`}>Reembolso</span>
+        <div className="registro-dias" role="group" aria-labelledby={`${titleId}-parcial`}>
+          {([["Total", false], ["Parcial", true]] as const).map(([label, value]) => (
+            <button key={label} type="button" aria-pressed={parcial === value} className={parcial === value ? "selected" : ""} onClick={() => {
+              setParcial(value);
+              const total = montoEditable(reembolsado.leftMinor / 100);
+              if (!value) setAmount(total);
+              else if (amount === total) { setAmount(""); amountRef.current?.focus(); }
+              clearError("amount");
+            }}><span>{label}</span></button>
+          ))}
+        </div>
       </div>
-      {reembolsado && (
+    </div>
+  );
+  const origenReembolso = reembolsado && (reembolsado.house
+    ? <div className="registro-lista"><div className="registro-fila"><span>Origen</span><strong>{houseTransfer?.account.name ?? "La casa"}</strong></div></div>
+    : <>
+      {!shared && <div className="field">
+        <span>Origen</span>
+        <Select value={origen} onChange={setOrigen} ariaLabel="Origen del reembolso" options={[...origenes.map((name) => ({ value: name, label: name })), { value: OTRO_ORIGEN, label: "Otra persona o comercio" }]} />
+      </div>}
+      {origen === OTRO_ORIGEN && <label className="field">
+        <span>{shared ? "Origen" : "Nombre"} <small>opcional</small></span>
+        <input value={origenOtro} onChange={(event) => setOrigenOtro(event.target.value)} maxLength={40} autoComplete="off" />
+      </label>}
+    </>);
+  const destinoReembolso = reembolsado && (
         <div className={`field ${errors.transferTo ? "is-error" : ""}`.trim()}>
           <span>{reembolsado.cardId ? "Cuenta o tarjeta de destino" : "Cuenta de destino"}</span>
           <Select value={destinoDelReembolso} onChange={(id) => { setToId(id); clearError("transferTo"); }} ariaLabel="Destino del reembolso" placeholder="Elegir" options={destinosDelReembolso} invalid={Boolean(errors.transferTo)} describedBy={errors.transferTo ? `${titleId}-refund-to-error` : undefined} />
           <FieldError id={`${titleId}-refund-to-error`}>{errors.transferTo}</FieldError>
         </div>
-      )}
-    </>
   );
   /* Una pregunta de sí o no: la fila entera se aprieta y el interruptor de la
      app dice cómo quedó. */
@@ -1394,14 +1444,18 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
             </div>
           )}
 
+          {gastoReembolsado}
+          {refundOn && alcanceReembolso}
+          {initialMovement?.refundOfLabel && <div className="registro-lista"><div className="registro-fila"><span>Gasto reembolsado</span><strong>{initialMovement.refundOfLabel}</strong></div>
+            {initialMovement.refundBy && <div className="registro-fila"><span>Origen</span><strong>{initialMovement.refundBy}</strong></div>}</div>}
             <label className={`field registro-monto ${errors.amount ? "is-error" : ""}`}>
               <span>Monto</span>
-              <span className="input-affix"><b>{currencySymbol}</b><input ref={amountRef} value={amount} onChange={(event) => { setAmount(event.target.value); clearError("amount"); }} inputMode="decimal" placeholder="0.00" style={{ "--ancho": `${Math.max(4, amount.length)}ch` } as React.CSSProperties} aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>
+              <span className="input-affix"><b>{currencySymbol}</b><input ref={amountRef} value={amount} onChange={(event) => { setAmount(event.target.value); if (reembolsado) setParcial(parseMoneyToMinor(event.target.value, selectedCurrency) !== reembolsado.leftMinor); clearError("amount"); }} inputMode="decimal" placeholder="0.00" style={{ "--ancho": `${Math.max(4, amount.length)}ch` } as React.CSSProperties} aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>
               <FieldError id={`${titleId}-amount-error`}>{errors.amount}</FieldError>
             </label>
           {descripcion}
           {nombresSugeridos}
-          {refundOn ? reembolso : transferOn && transferencia}
+          {refundOn ? <>{origenReembolso}{destinoReembolso}</> : transferOn && transferencia}
           {conAlcance && (
             <div className="registro-lista">
               <div className="registro-fila es-segmento">
@@ -1613,11 +1667,11 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
           )}
           {type === "expense" && !paymentRow && (!short || showPaymentChoices) && (
             <div className={`field ${errors.funding ? "is-error" : ""}`}>
-              <span>{initialMovement?.refund ? "Destino" : "Pagado con"}</span>
+              <span>{initialMovement?.refund ? "Cuenta o tarjeta de destino" : "Pagado con"}</span>
               <Select
                 value={paymentMethod === "credit" ? `card:${encodeURIComponent(selectedCardId)}:${selectedCardCurrency}` : `acc:${selectedAccountId}`}
                 onChange={(value) => { clearError("funding"); if (value.startsWith("card:")) { const separator = value.lastIndexOf(":"); setPaymentMethod("credit"); setCardId(decodeURIComponent(value.slice(5, separator))); setCardCurrency(value.slice(separator + 1)); } else { setPaymentMethod("debit"); setAccountId(value.slice(4)); setInstrumentId((actual) => medioQueSigue(actual, value.slice(4), true)); if (instrumentId) setMedium(""); /* Debit money leaves the account once: drop any plan picked while a card was selected. */ setInstallmentCount(1); setInstallmentInterest(""); clearError("installments"); } }}
-                ariaLabel={initialMovement?.refund ? "Destino" : "Pagado con"}
+                ariaLabel={initialMovement?.refund ? "Cuenta o tarjeta de destino" : "Pagado con"}
                 groups={paymentSourceGroups}
                 invalid={Boolean(errors.funding)}
                 describedBy={errors.funding ? `${titleId}-funding-error` : undefined}
@@ -1704,7 +1758,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
               />
             </div>
           )}
-          {type === "expense" && (
+          {type === "expense" && !initialMovement?.refund && (
             <fieldset className={`behavior-field is-extra ${paymentMethod === "debit" ? "es-media" : ""}`.trim()}>
               <legend id={`${titleId}-behavior-label`}>Tipo de gasto</legend>
               <div className="behavior-options" role="radiogroup" aria-labelledby={`${titleId}-behavior-label`}>

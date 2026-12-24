@@ -2213,6 +2213,9 @@ export interface Refundable {
   owedBy?: string;
   /** La tarjeta con que se pagó: el reembolso también puede volver a ella. */
   cardId?: string;
+  /** Un gasto de la casa que pagó esta persona: lo devuelve la cuenta común, con
+   *  una transferencia, y no se guarda como reembolso. */
+  house?: { linkId: string; label: string; emoji?: string; paidWith?: string; accountId?: string };
 }
 
 export const refundables = (doc: ProfileDocument, today: string): Refundable[] => {

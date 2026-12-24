@@ -125,6 +125,8 @@ export interface DisplayTx {
   refundOf?: string;
   /** En un reembolso: cómo se llama el gasto que devuelve. */
   refundOfLabel?: string;
+  /** En un reembolso: quién devolvió el dinero. */
+  refundBy?: string;
   /** En un gasto: cuánto se ha devuelto de él. */
   refundedMinor?: Minor;
   recurringRuleId?: string;
@@ -277,6 +279,10 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
   const refundedOf = new Map<string, Minor>();
   for (const m of doc.movements) if (m.deletedAt == null && m.kind === "expense" && m.refundOf) refundedOf.set(m.refundOf, (refundedOf.get(m.refundOf) ?? 0) + m.amountMinor);
   const refundedName = new Map(refundedOf.size ? doc.movements.flatMap((m) => m.kind === "expense" && refundedOf.has(m.id) ? [[m.id, m.note?.trim() || catName.get(m.categoryId)] as const] : []) : []);
+  /* Los gastos de la casa se devuelven con una transferencia que nombra su `linkId`. */
+  const houseReturned = new Map<string, Minor>();
+  for (const m of doc.movements) if (m.deletedAt == null && m.kind === "transfer" && m.returnOf) houseReturned.set(m.returnOf, (houseReturned.get(m.returnOf) ?? 0) + (m.amountToMinor ?? m.amountMinor));
+  const houseExpense = new Map(houseReturned.size ? doc.movements.flatMap((m) => m.linkId && houseReturned.has(m.linkId) && m.kind !== "income" && m.forHousehold ? [[m.linkId, { name: m.note?.trim() || m.forHousehold.categoryLabel, label: m.forHousehold.categoryLabel, emoji: m.forHousehold.categoryEmoji }] as const] : []) : []);
   const out: DisplayTx[] = [];
   for (const m of newestFirst(doc.movements)) {
     if (m.kind === "transfer") {
@@ -299,10 +305,11 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
         && m.from.profileId != null && m.from.profileId !== doc.profileId && m.from.id !== m.from.profileId;
       if (devuelto) {
         const movementCur = ledgerCurrency(doc, m.to) ?? CUR;
+        const gasto = m.returnOf ? houseExpense.get(m.returnOf) : undefined;
         out.push({
           id: m.id, description: m.note ?? "La casa te devolvió", amount: toMajor(m.amountToMinor ?? m.amountMinor, movementCur), currency: movementCur,
-          type: "household", refund: true, categoryId: "", date: m.date, note: m.note, accountId: m.to.id,
-          paymentLabel: accName.get(m.to.id), householdLabel: "Devolución", householdEmoji: "🏦", tags: m.tags?.length ? m.tags : undefined
+          type: "household", refund: true, refundOfLabel: gasto?.name, refundBy: "La casa", categoryId: "", date: m.date, note: m.note, accountId: m.to.id,
+          paymentLabel: accName.get(m.to.id), householdLabel: gasto?.label ?? "La casa", householdEmoji: gasto ? gasto.emoji : "🏦", tags: m.tags?.length ? m.tags : undefined
         });
         continue;
       }
@@ -342,6 +349,7 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
         paymentLabel: m.from.kind === "account" ? accName.get(m.from.id) : undefined,
         householdLabel: m.forHousehold.categoryLabel,
         householdEmoji: m.forHousehold.categoryEmoji,
+        refundedMinor: m.linkId ? houseReturned.get(m.linkId) : undefined,
         tags: m.tags?.length ? m.tags : undefined,
         houseAdvance: Boolean(m.linkId)
       });
@@ -357,7 +365,7 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
          con QUÉ pagó (su Visa, su Plin) y la lista pone QUIÉN. */
       const paymentLabel = m.paidWith?.label ?? (m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta");
       const paymentMedium = m.paymentMethod === "debit" ? m.paymentMedium : undefined;
-      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, categoryName: catName.get(m.categoryId), date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(paymentMedium), instrumentId: instrumentOf(doc, m)?.id ?? m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, refund: Boolean(m.refundOf), refundOf: m.refundOf, refundOfLabel: m.refundOf ? refundedName.get(m.refundOf) : undefined, refundedMinor: refundedOf.get(m.id), reimbursable: m.reimbursable, owedBy: m.owedBy, owedMinor: m.owedMinor, splits: m.splits?.length ? m.splits.map((x) => ({ categoryId: x.categoryId, amountMinor: x.amountMinor })) : undefined, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined,
+      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, categoryName: catName.get(m.categoryId), date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(paymentMedium), instrumentId: instrumentOf(doc, m)?.id ?? m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, refund: Boolean(m.refundOf), refundOf: m.refundOf, refundOfLabel: m.refundOf ? refundedName.get(m.refundOf) : undefined, refundBy: m.refundBy, refundedMinor: refundedOf.get(m.id) ?? (m.linkId ? houseReturned.get(m.linkId) : undefined), reimbursable: m.reimbursable, owedBy: m.owedBy, owedMinor: m.owedMinor, splits: m.splits?.length ? m.splits.map((x) => ({ categoryId: x.categoryId, amountMinor: x.amountMinor })) : undefined, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined,
         /* Un adelanto con TARJETA es un gasto de este libro, no una transferencia,
          * así que no lleva `type: "household"` — y sin esta etiqueta la fila
          * mostraba la categoría de respaldo «Para la casa» donde el dato dice

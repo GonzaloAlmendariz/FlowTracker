@@ -178,7 +178,7 @@ export interface HouseTransfer {
   houseId: string;
   houseName: string;
   account: { id: string; name: string; currency: string };
-  returns: (HouseReturnable & { accountId?: string })[];
+  returns: (HouseReturnable & { accountId?: string; /** Con qué se pagó, en el libro de quien pagó. */ paidWith?: string; emoji?: string })[];
 }
 
 export class FlowStore {
@@ -513,7 +513,10 @@ export class FlowStore {
       const cardId = paid?.kind === "expense" ? paid.cardId
         : book.creditCards.find((card) => card.deletedAt == null && card.openingInstallments?.some((plan) => plan.forHousehold?.linkId === item.linkId))?.id;
       const accountId = cardId ? suggestedPaymentAccount(book, cardId, account.currency) : paid?.kind === "transfer" ? paid.from.id : undefined;
-      return { ...item, ...(accountId ? { accountId } : {}) };
+      const paidWith = cardId ? book.creditCards.find((card) => card.id === cardId)?.name
+        : paid?.kind === "transfer" ? book.accounts.find((entry) => entry.id === paid.from.id)?.name : undefined;
+      const emoji = paid && "forHousehold" in paid ? paid.forHousehold?.categoryEmoji : undefined;
+      return { ...item, ...(accountId ? { accountId } : {}), ...(paidWith ? { paidWith } : {}), ...(emoji ? { emoji } : {}) };
     });
     const name = shared.name.trim() || "la casa";
     return { houseId: shared.id, houseName: name, account: { id: account.id, name: `${account.name} de ${name}`, currency: account.currency }, returns };
@@ -2322,7 +2325,7 @@ export class FlowStore {
 
   /** Un reembolso registrado desde «Añadir movimiento»: cualquier gasto propio,
    *  esté o no por cobrar, y a cualquier cuenta o a la tarjeta con que se pagó. */
-  registerRefund(movementId: string, input: { accountId?: string; amountMinor: Minor; date: string; time?: string; note?: string }): boolean {
+  registerRefund(movementId: string, input: { accountId?: string; amountMinor: Minor; date: string; time?: string; note?: string; refundBy?: string }): boolean {
     const doc = this.snapshot.document;
     const original = doc.movements.find((m): m is ExpenseMovement => m.id === movementId && m.deletedAt == null && m.kind === "expense");
     if (!original) return this.reject("Ese gasto ya no está.");
@@ -2330,12 +2333,12 @@ export class FlowStore {
     if (!input.accountId && original.paymentMethod !== "credit") return this.reject("Elige la cuenta de destino.");
     if (compareISO(input.date, original.date) < 0) return this.reject("El reembolso no puede ser anterior al gasto.");
     const splits = this.refundSplits(doc, original, input.amountMinor);
-    const who = original.reimbursable ? original.owedBy?.trim() : undefined;
+    const who = input.refundBy?.trim();
     const name = original.note?.trim() || doc.categories.find((category) => category.id === original.categoryId)?.name;
     const refund: MovementInput = {
       kind: "expense", amountMinor: input.amountMinor, date: input.date, time: input.time,
       ...(input.accountId ? { paymentMethod: "debit", accountId: input.accountId } : { paymentMethod: "credit", cardId: original.cardId, cardCurrency: original.cardCurrency }),
-      categoryId: original.categoryId, behavior: original.behavior, refundOf: original.id, ...(splits ? { splits } : {}),
+      categoryId: original.categoryId, behavior: original.behavior, refundOf: original.id, ...(who ? { refundBy: who } : {}), ...(splits ? { splits } : {}),
       note: input.note?.trim() || (who ? `Devolución de ${who}` : name ? `Devolución de ${name}` : undefined)
     };
     const check = validateMovement(refund, doc, { preservedIds: idsQueUsa(original) });

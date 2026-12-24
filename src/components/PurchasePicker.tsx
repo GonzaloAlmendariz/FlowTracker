@@ -24,19 +24,23 @@ const plain = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu,
 /** Compras a la vista antes de «Ver más»: caben sin desplazar la hoja. */
 const VISIBLE = 7;
 
-function PurchaseFace({ doc, purchase }: { doc: ProfileDocument; purchase: ExpenseMovement }) {
+/** Un gasto de la casa: su categoría y su moneda están en el otro libro. */
+export type HouseFaces = ReadonlyMap<string, { currency: string; emoji?: string; paidWith?: string }>;
+
+function PurchaseFace({ doc, purchase, houseFaces }: { doc: ProfileDocument; purchase: ExpenseMovement; houseFaces?: HouseFaces }) {
+  const house = houseFaces?.get(purchase.id);
   const category = displayCategoriesForReading(doc).find((candidate) => candidate.id === purchase.categoryId);
   const Icon = category?.icon;
   const count = purchase.installments?.count ?? 1;
   const refunded = purchase.amountMinor - refundableMinor(doc, purchase);
-  const currency = movementCurrency(doc, purchase) ?? "PEN";
+  const currency = house?.currency ?? movementCurrency(doc, purchase) ?? "PEN";
   const owedBy = purchase.reimbursable ? purchase.owedBy?.trim() : undefined;
   return (
     <>
-      <span className="compra-icono" style={{ "--compra": category?.color } as CSSProperties} aria-hidden="true"><Glifo emoji={category?.emoji} fallback={(Icon ? <Icon /> : null)} /></span>
+      <span className="compra-icono" style={{ "--compra": category?.color } as CSSProperties} aria-hidden="true"><Glifo emoji={house ? house.emoji ?? "🏠" : category?.emoji} fallback={(Icon ? <Icon /> : null)} /></span>
       <span className="compra-nombre">
         <strong>{labelOf(doc, purchase)}</strong>
-        <small>{dayMonthMaybeYear(purchase.date, todayISO())}{count > 1 ? `, en ${count} cuotas` : ""}{refunded > 0 ? `, ${formatMoney(refunded, currency)} devueltos` : ""}{owedBy ? `, por cobrar a ${owedBy}` : ""}</small>
+        <small>{dayMonthMaybeYear(purchase.date, todayISO())}{count > 1 ? `, en ${count} cuotas` : ""}{refunded > 0 ? `, ${formatMoney(refunded, currency)} devueltos` : ""}{owedBy ? `, por cobrar a ${owedBy}` : ""}{house ? `, para la casa${house.paidWith ? `, ${house.paidWith}` : ""}` : ""}</small>
       </span>
       <b className="compra-monto">{formatMoney(purchase.amountMinor, currency)}</b>
     </>
@@ -45,10 +49,11 @@ function PurchaseFace({ doc, purchase }: { doc: ProfileDocument; purchase: Expen
 
 /** Qué compra es. Con varias se empieza por la lista: dejar elegida la última
  *  hacía fácil devolver la que no era. Al elegir, queda como ficha arriba. */
-export function PurchasePicker({ doc, purchases, value, onChange, de = "compra" }: {
+export function PurchasePicker({ doc, purchases, value, onChange, de = "compra", houseFaces }: {
   doc: ProfileDocument; purchases: ExpenseMovement[]; value: string; onChange: (id: string) => void;
   /** Qué se elige. Con «gasto», el título lo pone quien lo usa. */
   de?: "compra" | "gasto";
+  houseFaces?: HouseFaces;
 }) {
   const searchId = useId();
   const [query, setQuery] = useState("");
@@ -65,9 +70,9 @@ export function PurchasePicker({ doc, purchases, value, onChange, de = "compra" 
   const chosen = purchases.find((m) => m.id === value);
   if (chosen) {
     return purchases.length === 1
-      ? <div className="compra-ficha"><PurchaseFace doc={doc} purchase={chosen} /></div>
-      : <button ref={ficha} type="button" className="compra-ficha" onClick={() => onChange("")} aria-label={`Cambiar de ${de}. Elegida: ${labelOf(doc, chosen)}, ${formatMoney(chosen.amountMinor, movementCurrency(doc, chosen) ?? "PEN")}`}>
-        <PurchaseFace doc={doc} purchase={chosen} /><IconDisclosure size={16} aria-hidden="true" />
+      ? <div className="compra-ficha"><PurchaseFace doc={doc} purchase={chosen} houseFaces={houseFaces} /></div>
+      : <button ref={ficha} type="button" className="compra-ficha" onClick={() => onChange("")} aria-label={`Cambiar de ${de}. Elegida: ${labelOf(doc, chosen)}, ${formatMoney(chosen.amountMinor, houseFaces?.get(chosen.id)?.currency ?? movementCurrency(doc, chosen) ?? "PEN")}`}>
+        <PurchaseFace doc={doc} purchase={chosen} houseFaces={houseFaces} /><IconDisclosure size={16} aria-hidden="true" />
       </button>;
   }
   const names = new Map(doc.categories.map((category) => [category.id, category.name]));
@@ -83,7 +88,7 @@ export function PurchasePicker({ doc, purchases, value, onChange, de = "compra" 
         <section key={month} className="compra-mes" aria-label={monthTitle(month)}>
           <h3>{monthTitle(month)}</h3>
           <ul>{shown.filter((m) => monthKeyOf(m.date) === month).map((m) => (
-            <li key={m.id}><button type="button" className="compra-fila" onClick={() => onChange(m.id)}><PurchaseFace doc={doc} purchase={m} /></button></li>
+            <li key={m.id}><button type="button" className="compra-fila" onClick={() => onChange(m.id)}><PurchaseFace doc={doc} purchase={m} houseFaces={houseFaces} /></button></li>
           ))}</ul>
         </section>
       ))}

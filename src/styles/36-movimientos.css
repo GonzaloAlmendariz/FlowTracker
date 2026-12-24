@@ -95,7 +95,7 @@
    reembolso»): una pastilla en la fila y una marca sobre el ícono. */
 :root:not(#x) .pay-badge.refund {
   display: inline-block; max-width: 100%; padding: 1px var(--space-2); overflow: hidden; border-radius: var(--radius-round); vertical-align: bottom;
-  background: color-mix(in srgb, var(--color-data-income) 14%, transparent); color: var(--color-data-income-ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap;
+  background: color-mix(in srgb, var(--color-data-income) 14%, transparent); color: var(--color-data-income-ink); font-weight: 600; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap;
 }
 :root[data-theme="dark"]:not(#x) .pay-badge.refund { color: color-mix(in srgb, var(--color-data-income) 45%, var(--color-ink-primary)); }
 :root:not(#x) .movement-aside-head .pay-badge.refund { display: flex; align-items: center; width: max-content; margin-bottom: var(--space-1); }
@@ -109,7 +109,9 @@
 /* Una sola línea: el dato que no entra completo no se muestra, en vez de cortarse a medias. */
 @media (min-width: 361px) {
   :root:not(#x):not([data-text-zoom="high"]) .transaction-list .transaction-copy.transaction-copy > .tx-meta:has(.pay-badge.refund) {
-    display: flex; flex-wrap: wrap; column-gap: .3em; align-items: center; height: 1.7em; overflow: hidden; line-height: 1.7;
+    display: flex; flex-wrap: wrap; column-gap: .3em; align-items: center; height: 2em; overflow: hidden; line-height: 2;
   }
 }
 :root:not(#x) .tx-meta-item:has(> .pay-badge.refund) { max-width: 100%; }
+/* El nombre dice de qué gasto es: no se corta. */
+:root:not(#x) .transaction-list.is-table .transaction-copy:has(.pay-badge.refund) > strong { white-space: normal; }
