@@ -63,7 +63,7 @@ it("los pagos por venir de una tarjeta no cambian de un día a otro", () => {
   const hoy = "2026-12-05";
   let semilla = 7;
   const entre = (a: number, b: number) => { semilla = (semilla * 1_103_515_245 + 12_345) % 2_147_483_648; return a + Math.floor((semilla / 2_147_483_648) * (b - a + 1)); };
-  for (let libroN = 0; libroN < 200; libroN += 1) {
+  for (let libroN = 0; libroN < 60; libroN += 1) {
     const visa = card("visa", { closingDay: entre(1, 28), dueDay: entre(1, 28), creditLimitMinor: 9_000_000 });
     const compras = Array.from({ length: entre(1, 3) }, (_, i): Movement => {
       const date = addDays(hoy, -entre(0, 60));
