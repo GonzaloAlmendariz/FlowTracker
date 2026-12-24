@@ -9,13 +9,13 @@
 import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import type { ExpenseMovement, Movement, ProfileDocument, RecurringRule } from "./model";
-import { cardCloseOf, cardRuleEvents, confirmedRecurrenceDates, isLive, isUndatedRule, knownCashForecast, movementCurrency, type KnownCashEvent } from "./selectors";
+import { cardCloseOf, cardRuleEvents, confirmedRecurrenceDates, isLive, isUndatedRule, knownCashForecast, movementCurrency, stillAwaited, type KnownCashEvent } from "./selectors";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 
 /** Hasta dónde se busca el sueldo y su ciclo: dos meses y algo cubren un sueldo
  *  mensual que acaba de llegar más el ciclo entero que abre el siguiente. */
 const MAX_HORIZON_DAYS = 75;
-/** Un sueldo atrasado sin anotar sigue siendo «el próximo» unos días. */
+/** El último sueldo de un contrato terminado sigue esperándose unos días. */
 const LATE_SALARY_DAYS = 7;
 /** Ventana y mínimo de historia del ritmo habitual. Con menos de tres semanas
  *  un promedio diario es una anécdota. */
@@ -184,7 +184,7 @@ export const paydayOutlook = (
   for (const candidate of salaryRulesOf(doc, currency, today)) {
     const own = recurringOccurrenceDates(candidate, horizonEnd).filter((date) => compareISO(date, addDays(today, -LATE_SALARY_DAYS - 62)) >= 0);
     const confirmed = confirmedRecurrenceDates(doc, candidate, own);
-    const next = own.find((date) => !confirmed.has(date) && compareISO(date, addDays(today, -LATE_SALARY_DAYS)) >= 0);
+    const next = own.find((date) => !confirmed.has(date) && stillAwaited(doc, candidate, date, own, confirmed, today));
     if (next) { rule = candidate; dates = own; dueOn = next; break; }
   }
 
