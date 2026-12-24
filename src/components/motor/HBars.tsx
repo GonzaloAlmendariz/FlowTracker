@@ -6,6 +6,7 @@ import { KIT_CHART_GEOMETRY } from "../../visual-kit/foundations";
 import { linear } from "./escala";
 import { useGeometry } from "./useGeometry";
 import { useWidth } from "./useWidth";
+import { useAltoDeGrafico } from "./alto";
 
 const FOOT = 30;
 const BAR = 24;
@@ -19,10 +20,12 @@ export function HBars({ label, rows, ticks, limit, format }: {
   format: (value: number) => string;
 }) {
   const [box, width] = useWidth<HTMLDivElement>();
+  const alto = useAltoDeGrafico();
   const reduced = useMotionReduced();
   const upper = ticks.at(-1) ?? 1;
   const shape = useGeometry({ labels: rows.map((row) => row.name), series: [rows.map((row) => row.value)], presence: [1], domain: [0, upper], window: [0, 1], reveal: 1 }, reduced);
-  const height = Math.max(KIT_CHART_GEOMETRY.height, rows.length * 46);
+  /* En el teléfono la tarjeta va sola: con una o dos filas no hace falta el alto de sus vecinas de PC. */
+  const height = Math.max(width > 0 && width < 400 ? 132 : alto, rows.length * 46 + (width > 0 && width < 400 ? FOOT : 0));
   const top = KIT_CHART_GEOMETRY.margin.top, bottom = height - FOOT;
   /* Los nombres mandan su propio ancho, hasta dos quintos del gráfico. */
   const longest = Math.max(...rows.map((row) => row.name.length));

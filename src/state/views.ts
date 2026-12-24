@@ -3,7 +3,7 @@
 // are computed here from the store document — nothing is stored.
 
 import { memoByDoc } from "../data/memo";
-import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
+import { colorVar, iconComponentFor, subcategoryColor } from "../visual-kit/categoryVisual";
 import type { AccountKind, ColorRole, CreditCard, LedgerRef, Liquidity, OpeningInstallmentPlan, ProfileDocument } from "../data/model";
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
@@ -175,6 +175,9 @@ export interface AccountActivityView {
   detail: string;
   accountIds: string[];
   legs: AccountActivityLegView[];
+  /** El dibujo y el color de su subcategoría o fuente; una transferencia no lleva. */
+  emoji?: string;
+  color?: string;
 }
 
 /**
@@ -186,8 +189,8 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
   const accounts = new Map(doc.accounts.filter((account) => account.deletedAt == null).map((account) => [account.id, account]));
   const cards = new Map(doc.creditCards.filter((card) => card.deletedAt == null).map((card) => [card.id, card]));
   const goals = new Map(doc.savingsGoals.filter((goal) => goal.deletedAt == null).map((goal) => [goal.id, goal]));
-  const sources = new Map(doc.incomeSources.filter((source) => source.deletedAt == null).map((source) => [source.id, source.name]));
-  const categories = new Map(doc.categories.filter((category) => category.deletedAt == null).map((category) => [category.id, category.name]));
+  const sources = new Map(doc.incomeSources.filter((source) => source.deletedAt == null).map((source) => [source.id, source]));
+  const categories = new Map(doc.categories.filter((category) => category.deletedAt == null).map((category) => [category.id, category]));
 
   const ledgerName = (ref: LedgerRef): string => {
     /* La que no figura en este libro ni siquiera archivada vive en el otro: la
@@ -217,7 +220,8 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
       if (movement.kind === "income") {
         const leg = accountLeg(movement.accountId, "in", movement.amountMinor);
         if (!leg) return [];
-        const source = sources.get(movement.sourceId) ?? "Ingreso";
+        const own = sources.get(movement.sourceId);
+        const source = own?.name ?? "Ingreso";
         return [{
           id: movement.id,
           kind: "income",
@@ -226,7 +230,9 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
           title: movement.note?.trim() || source,
           detail: source,
           accountIds: [leg.accountId],
-          legs: [leg]
+          legs: [leg],
+          emoji: own?.emoji,
+          color: own && colorVar(own.colorRole ?? "income")
         }];
       }
 
@@ -234,7 +240,8 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
         if (movement.paymentMethod !== "debit" || !movement.accountId) return [];
         const leg = accountLeg(movement.accountId, "out", movement.amountMinor);
         if (!leg) return [];
-        const category = categories.get(movement.categoryId) ?? "Gasto";
+        const own = categories.get(movement.categoryId);
+        const category = own?.name ?? "Gasto";
         return [{
           id: movement.id,
           kind: "expense",
@@ -243,7 +250,9 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
           title: movement.note?.trim() || category,
           detail: category,
           accountIds: [leg.accountId],
-          legs: [leg]
+          legs: [leg],
+          emoji: own?.emoji,
+          color: own && subcategoryColor(own, doc.categoryGroups ?? [])
         }];
       }
 

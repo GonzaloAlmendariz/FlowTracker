@@ -6,6 +6,7 @@
 import { IconInflow, IconOutflow } from "../visual-kit/icons";
 import type { CSSProperties } from "react";
 import { formatMoney } from "../data/money";
+import { Cifra } from "./Cifra";
 
 export interface KpiTrend {
   direction: "up" | "down" | "flat";
@@ -36,7 +37,7 @@ export function KpiTile({ label, value, detail, trend, spark, sparkSummary }: Kp
       </header>
       {/* El largo de la cifra viaja a CSS: en el teléfono el recuadro mide media
           pantalla y el tamaño se topa con lo que cabe (ver `--cifra-largo`). */}
-      <strong className="kpi-value" style={{ ["--cifra-largo" as string]: value.length } as CSSProperties}>{value}</strong>
+      <strong className="kpi-value" style={{ ["--cifra-largo" as string]: value.length } as CSSProperties}><Cifra texto={value} /></strong>
       {spark && spark.length >= 2 && <Sparkline values={spark} label={sparkSummary} />}
       {detail && <small className="kpi-detail">{detail}</small>}
     </article>

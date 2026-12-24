@@ -274,7 +274,7 @@ export function AgreementDetail({ doc, loan, reading, confirming, onStep, onVoid
       )}
       {!confirming && (
         <div className="credit-card-foot has-statement">
-          {!completed && <button className="button-secondary" type="button" onClick={() => onStep("acuerdo")}>Registrar nuevo acuerdo</button>}
+          {!completed && <button className="button-secondary" type="button" onClick={() => onStep("acuerdo")}>Nuevo acuerdo</button>}
           {!completed && <button className="button-primary" type="button" onClick={() => onStep("pagar")}>Registrar pago</button>}
           {completed && !received && <button className="button-primary" type="button" onClick={() => store.setAgreementCertificate(loan.id, todayISO())}>Constancia recibida</button>}
           {completed && received && <button className="button-secondary" type="button" onClick={() => store.setAgreementCertificate(loan.id, undefined)}>Marcar constancia pendiente</button>}

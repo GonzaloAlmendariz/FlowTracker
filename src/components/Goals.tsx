@@ -226,7 +226,7 @@ function GoalCard({ doc, goal, plan, color, accounts, houseShareMinor, onDraft }
         <span className="house-glyph" aria-hidden="true"><Glifo emoji={goal.emoji ?? "🎯"} /></span>
         <span className="goal-card-name"><strong>{goal.name}</strong><small>{when}</small></span>
         {estado && <span className="goal-status"><EstadoTag key={estado} estado={estado} nuevo={complete && !wasComplete} /></span>}
-        <span className="goal-card-figure" data-largo={goal.reservedLabel.length + goal.targetLabel.length > 21 || undefined}><strong>{goal.reservedLabel}</strong><small>de {goal.targetLabel}</small><b>{goal.percent}%</b></span>
+        <span className="goal-card-figure" data-largo={goal.reservedLabel.length + goal.targetLabel.length > 24 || undefined}><strong><Cifra texto={goal.reservedLabel} /></strong><small>de {goal.targetLabel}</small><b>{goal.percent}%</b></span>
         <Medidor className="goal-card-bar" spent={Math.min(100, goal.percent)} total={100} color={color} label={`${goal.percent}% completado`} />
       </button>
       <dl className="goal-card-facts">{facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>

@@ -2,6 +2,7 @@
  * quita y cuánto cambia, y debajo cada movimiento por su nombre. Vive aparte
  * de la hoja para poder dibujarse también en el respaldo en archivo. */
 import { useMemo, useState } from "react";
+import { Glifo } from "../components/Glifo";
 import { dayMonthMaybeYear } from "../data/format";
 import type { Movement, ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
@@ -44,7 +45,7 @@ function Grupo({ titulo, filas }: { titulo: string; filas: Fila[] }) {
       <ul>
         {filas.slice(0, visibles).map(({ id, nombre, detalle, emoji, Icono, monto, quitada }) => (
           <li key={id} className={quitada ? "is-out" : undefined}>
-            <span className="day-group-icon" aria-hidden="true">{emoji ?? <Icono />}</span>
+            <span className="ficha" aria-hidden="true"><Glifo emoji={emoji} fallback={<Icono size={16} />} /></span>
             <span className="day-group-copy"><strong>{nombre}</strong><small>{detalle}</small></span>
             <span className="day-group-amount">{monto}</span>
           </li>

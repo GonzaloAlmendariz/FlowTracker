@@ -120,7 +120,7 @@ import { deviceOwnerId, houseOf } from "./data/ownership";
 import { debtReading } from "./data/readings";
 import { mustChooseProfile } from "./data/startProfile";
 import { activeChoice, profileChoices } from "./state/profileChoices";
-import { dayMonthLabel, monthName } from "./data/format";
+import { dayMonthLabel, enFrase, monthName } from "./data/format";
 import type { Installments, ManualFxRate, ProfileDocument } from "./data/model";
 import {
   NAVIGATION,
@@ -997,7 +997,7 @@ export default function App() {
     const ok = guardarDesdeLaHoja(() => Boolean(editing ? store.editMovement(editing.id, input)
       : devolucion ? store.addHouseholdSettlement({ sharedProfileId: casa.houseId, memberProfileId: store.getSnapshot().document.profileId, amountMinor: form.amountMinor, date: form.date,
         note: form.note ?? (gasto ? `Devolución de ${gasto.label}` : `Devolución de ${casa.houseName}`), target: { kind: "account", id: form.toId }, returnOf: gasto?.linkId })
-      : aporte ? store.addContribution({ amountMinor: form.amountMinor, date: form.date, fromAccountId: form.fromId, toProfileId: casa.houseId, toAccountId: casa.account.id, note: form.note ?? `Aporte a ${casa.houseName}` })
+      : aporte ? store.addContribution({ amountMinor: form.amountMinor, date: form.date, fromAccountId: form.fromId, toProfileId: casa.houseId, toAccountId: casa.account.id, note: form.note ?? `Aporte a ${enFrase(casa.houseName)}` })
       : store.addMovement(input)),
     () => editing ? "Transferencia actualizada." : devolucion ? "Devolución registrada en tu perfil y en la casa." : aporte ? "Aporte registrado en tu perfil y en la casa." : "Transferencia guardada.");
     return ok ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar la transferencia.";
@@ -1036,7 +1036,7 @@ export default function App() {
     const restored = store.restoreActive(data);
     /* Aquí basta con el «Deshacer»; la copia cubre los días siguientes. */
     if (restored) void savePreviousState(antes).catch(() => undefined);
-    setToast({ ...(restored ? { action: deshacerAccion() } : {}), message: restored ? `Respaldo restaurado: ${data.movements.filter((m) => m.deletedAt == null).length} movimientos.` : store.getSnapshot().notice?.message ?? "El respaldo no cumple las reglas de integridad.", tone: restored ? "success" : "error" });
+    setToast({ ...(restored ? { action: deshacerAccion() } : {}), message: restored ? `Respaldo restaurado: ${plural(data.movements.filter((m) => m.deletedAt == null).length, "movimiento", "movimientos")}.` : store.getSnapshot().notice?.message ?? "El respaldo no cumple las reglas de integridad.", tone: restored ? "success" : "error" });
     return restored;
   }, [deshacerAccion]);
 

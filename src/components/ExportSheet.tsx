@@ -29,8 +29,8 @@ export function ExportSheet({ open, onClose, transactions, categories, archivedT
         <dl className="cost-figures">
           <div><dt>Movimientos</dt><dd>{transactions.length}</dd></div>
           {currencies.flatMap((currency) => [
-            <div key={`in-${currency}`}><dt>Ingresos · {currency}</dt><dd>{formatMoney(exportedMinor(transactions, currency, "income"), currency)}</dd></div>,
-            <div key={`out-${currency}`}><dt>Gastos · {currency}</dt><dd>{formatMoney(exportedMinor(transactions, currency, "expense"), currency)}</dd></div>
+            <div key={`in-${currency}`}><dt>Ingresos{currency === "PEN" ? "" : " en dólares"}</dt><dd>{formatMoney(exportedMinor(transactions, currency, "income"), currency)}</dd></div>,
+            <div key={`out-${currency}`}><dt>Gastos{currency === "PEN" ? "" : " en dólares"}</dt><dd>{formatMoney(exportedMinor(transactions, currency, "expense"), currency)}</dd></div>
           ])}
         </dl>
         <div className="detail-actions">

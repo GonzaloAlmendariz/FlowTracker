@@ -4,6 +4,7 @@ import { categoriaDeLaFila, dateLabel, HOUSE_SPEND_COLOR, type DisplayCategory, 
 import { formatMoney } from "../data/money";
 import { dayNet, highlightParts } from "../state/movementSearch";
 import { addDays, localNoon, todayISO } from "../data/dates";
+import { Cifra } from "./Cifra";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { dayMonthLabel, withDate } from "../data/format";
 import { DetailSheet } from "./TaskPrimitives";
@@ -46,9 +47,9 @@ interface TransactionListProps {
 }
 
 const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
-/** «Hoy», «Ayer» o «Domingo 20 dic»: un día se recuerda por su nombre antes que por su número. */
+/** «Hoy», «Ayer» o «Domingo 20 dic.»: un día se recuerda por su nombre antes que por su número. */
 export const dayHeading = (date: string, today: string = todayISO()): string => {
-  const label = dayMonthLabel(date).replace(/\.$/, "");
+  const label = dayMonthLabel(date);
   const name = date === today ? "Hoy" : date === addDays(today, -1) ? "Ayer" : WEEKDAYS[localNoon(date).getDay()];
   return `${name}${date === today || date === addDays(today, -1) ? "," : ""} ${label}${date.slice(0, 4) === today.slice(0, 4) ? "" : ` ${date.slice(0, 4)}`}`;
 };
@@ -155,9 +156,10 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         const commentNew = commentable && houseComments!.unseen(transaction.id);
         const commentButton = (commentCount > 0 || (commentable && canEdit)) && (
           <button type="button" className={`tx-comments ${commentCount === 0 ? "is-empty" : ""}`.trim()} onClick={() => setCommentingId(transaction.id)} aria-haspopup="dialog"
-            aria-label={`${commentCount > 0 ? commentCountLabel(commentCount) : "Comentar"}: ${transaction.description}`}>
+            aria-label={`${commentCount > 0 ? commentCountLabel(commentCount) : "Comentar"}${!table && commentNew ? ", nuevo" : ""}: ${transaction.description}`}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" /></svg>
-            {commentCount > 0 && <span>{commentCount}</span>}
+            {/* En el teléfono «Nuevo» va aquí: al final de la línea de datos se cortaba. */}
+            {!table && commentNew ? <span className="tx-comments-new">Nuevo</span> : commentCount > 0 && <span>{commentCount}</span>}
           </button>
         );
         const actionable = canEdit || canDelete || selecting || commentable;
@@ -231,7 +233,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     transaction.reimbursable && <span key="recv" className="pay-badge receivable">{transaction.owedBy ? `Por cobrar a ${transaction.owedBy}` : "Por cobrar"}</span>,
                     ...(transaction.tags ?? []).map((tag) => <span key={`tag-${tag}`} className="pay-badge tag">#{tag}</span>),
                     attachedIds?.has(transaction.id) && <span key="voucher" className="pay-badge con-voucher"><IconReceipt aria-hidden="true" />Voucher</span>,
-                    commentNew && <span key="cmt-new" className="pay-badge comment-new">Nuevo</span>
+                    table && commentNew && <span key="cmt-new" className="pay-badge comment-new">Nuevo</span>
                   ].filter(Boolean).map((part, index) => (
                     /* El espacio va FUERA del trozo: es ahí donde la línea puede
                        partirse, y el texto que lee el lector de pantalla sigue
@@ -286,7 +288,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
       <DetailSheet open={Boolean(viewing)} title={viewing?.description ?? ""} onClose={() => setViewingId(null)}>
         {viewing && (
           <div className="panel-form house-detail tx-detail">
-            <p className="tx-detail-amount"><strong className={`signed-amount ${viewing.type === "transfer" ? "is-transfer" : viewing.type === "income" || viewing.refund ? "income" : "expense"}`}>{viewing.type === "transfer" ? "" : viewing.type === "income" || viewing.refund ? "+" : "−"}{formatMoney(Math.round(viewing.amount * 100), viewing.currency).replace("-", "")}</strong><span>{dayMonthLabel(viewing.date)}</span></p>
+            <p className="tx-detail-amount"><strong className={`signed-amount ${viewing.type === "transfer" ? "is-transfer" : viewing.type === "income" || viewing.refund ? "income" : "expense"}`}><Cifra texto={`${viewing.type === "transfer" ? "" : viewing.type === "income" || viewing.refund ? "+" : "−"}${formatMoney(Math.round(viewing.amount * 100), viewing.currency).replace("-", "")}`} /></strong><span>{dayMonthLabel(viewing.date)}</span></p>
             <dl className="tx-detail-facts">
               {viewing.householdLabel && <div><dt>Subcategoría de la casa</dt><dd>{viewing.householdLabel}</dd></div>}
               {viewing.paymentLabel && <div><dt>{viewing.refund ? "Entró a" : "Salió de"}</dt><dd>{viewing.paymentLabel}</dd></div>}
@@ -305,7 +307,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         <DetailSheet open={Boolean(commenting)} title={commenting?.description ?? ""} onClose={() => setCommentingId(null)}>
           {commenting && (
             <div className="panel-form house-detail tx-detail">
-              <p className="tx-detail-amount"><strong className={`signed-amount ${commenting.refund ? "income" : "expense"}`}>{commenting.refund ? "+" : "−"}{formatMoney(Math.round(commenting.amount * 100), commenting.currency).replace("-", "")}</strong><span>{dayMonthLabel(commenting.date)}</span></p>
+              <p className="tx-detail-amount"><strong className={`signed-amount ${commenting.refund ? "income" : "expense"}`}><Cifra texto={`${commenting.refund ? "+" : "−"}${formatMoney(Math.round(commenting.amount * 100), commenting.currency).replace("-", "")}`} /></strong><span>{dayMonthLabel(commenting.date)}</span></p>
               <dl className="tx-detail-facts">
                 {(commenting.householdLabel ?? commenting.categoryName) && <div><dt>Subcategoría</dt><dd>{commenting.householdLabel ?? commenting.categoryName}</dd></div>}
                 {commenting.paidBy && <div><dt>Pagó</dt><dd>{people?.get(commenting.paidBy) ?? houseComments.nameOf(commenting.paidBy)}</dd></div>}
