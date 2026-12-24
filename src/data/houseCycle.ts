@@ -776,6 +776,19 @@ export const houseUpcoming = (doc: ProfileDocument, members: string[], asOf = to
       if (amountMinor > 0) pay(view, partida, amountMinor, !owed && cycle === current);
     }
   }
+  /* Lo ya registrado con fecha por venir: el saldo de hoy no lo tiene y su pago o
+     su depósito ya no figura como pendiente, así que salía como disponible. */
+  const commonId = householdCommonAccountId(doc, members);
+  const categories = new Map(doc.categories.map((category) => [category.id, category]));
+  for (const m of doc.movements) {
+    if (!commonId || !isLive(m) || compareISO(m.date, asOf) <= 0 || compareISO(m.date, toDate) > 0) continue;
+    if (m.kind === "expense" && m.paymentMethod === "debit" && m.accountId === commonId) {
+      const category = categories.get(m.categoryId);
+      rows.push({ id: `registrado:${m.id}`, date: m.date, kind: "pago", label: m.note?.trim() || category?.name || "Gasto", amountMinor: m.refundOf ? m.amountMinor : -m.amountMinor, estimated: false, glyph: category?.emoji, categoryId: m.categoryId });
+    } else if (m.kind === "transfer" && m.to.kind === "account" && m.to.id === commonId && m.from.profileId && members.includes(m.from.profileId)) {
+      rows.push({ id: `registrado:${m.id}`, date: m.date, kind: "deposito", label: "Depósito", amountMinor: m.amountToMinor ?? m.amountMinor, estimated: false, profileId: m.from.profileId });
+    }
+  }
   // La misma lectura que usa el perfil personal, vista desde la cuenta común.
   for (const profileId of members) {
     for (const event of householdBackEvents(doc, profileId, members, asOf, horizonDays, currency)) {
