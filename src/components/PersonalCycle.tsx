@@ -169,7 +169,7 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, childr
       <DetailSheet open={showingPath} title="Pagos por venir" onClose={() => setShowingPath(false)}>
         {path}
       </DetailSheet>
-      <DetailSheet open={simulating} title="Simular un gasto" onClose={() => setSimulating(false)}>
+      <DetailSheet live open={simulating} title="Simular un gasto" onClose={() => setSimulating(false)}>
         <SimulateSpend view={view} doc={doc} groups={groups} cuotas={cuotas} />
       </DetailSheet>
       {house && (

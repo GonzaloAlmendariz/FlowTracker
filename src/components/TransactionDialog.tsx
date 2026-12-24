@@ -187,7 +187,13 @@ export function TransactionDialog(props: TransactionDialogProps) {
   return <TransactionDialogBody {...props} />;
 }
 
-function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts: bookAccounts, cards: bookCards, instruments: bookInstruments, household, ownSources, depositChange, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, lectura, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
+function TransactionDialogBody({ leaving: closing = false, draft, open, categories, categoryGroups, accounts: bookAccounts, cards: bookCards, instruments: bookInstruments, household, ownSources, depositChange, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, lectura, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
+  /* Guardado: la hoja empieza a irse en el acto, sin esperar a que las
+     pantallas de atrás se recalculen. En cuanto el cierre de verdad llega, se
+     limpia, o la hoja siguiente nacería yéndose. */
+  const [saved, setSaved] = useState(false);
+  const leaving = closing || saved;
+  if (saved && (closing || !open)) setSaved(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const esperaAlEliminar = useEsperaAlConfirmar();
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
@@ -1005,6 +1011,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       const failure = onSubmitTransfer!({ amountMinor: minor!, amountToMinor: received ?? undefined, fromId, toId, date, time: time || undefined, note: description.trim() || undefined, returnOf: devuelto?.linkId });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
       setDescription(""); setAmount(""); setAmountTo(""); setReturnOf(""); setErrors({}); setSubmissionError(null);
+      setSaved(true);
       return;
     }
     if (asContribution) {
@@ -1020,6 +1027,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       const failure = onSubmitContribution!({ fromProfileId: contributor, amountMinor: minor!, date, note: description.trim() || undefined, fromAccountId: selectedContributionAccountId || undefined });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
       setDescription(""); setAmount(""); setErrors({}); setSubmissionError(null);
+      setSaved(true);
       return;
     }
     const nextErrors: FormErrors = {};
@@ -1073,6 +1081,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     setAmount("");
     setErrors({});
     setSubmissionError(null);
+    setSaved(true);
   };
 
   const descripcion = (

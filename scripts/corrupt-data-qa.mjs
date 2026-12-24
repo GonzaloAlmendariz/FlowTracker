@@ -10,8 +10,8 @@
  * Este gate siembra un documento corrupto EN DISCO —que es por donde puede
  * entrar, porque el esquema ya guarda la importación y el sobre de sync— y
  * exige dos cosas de cada ruta: que dibuje algo, y que si lo que dibuja es la
- * pantalla de último recurso, ésta ofrezca descargar el respaldo antes de
- * tocar nada.
+ * pantalla de último recurso, ésta ofrezca abrir sin los registros dañados y
+ * descargar el respaldo.
  *
  *     node scripts/corrupt-data-qa.mjs http://127.0.0.1:4174
  */
@@ -74,8 +74,8 @@ const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passe
 
 record("corrupt-no-route-is-blank", malas.every((m) => !m.vacia), malas.filter((m) => m.vacia));
 record("corrupt-no-uncaught-runtime-errors", errs.length === 0, [...new Set(errs)].slice(0, 4));
-record("corrupt-crash-screen-offers-the-backup-first",
-  pantalla.titulo != null && pantalla.botones[0] === "Descargar respaldo", pantalla);
+record("corrupt-crash-screen-offers-a-way-out-and-the-backup",
+  pantalla.titulo != null && /^Abrir sin es/.test(pantalla.botones[0] ?? "") && pantalla.botones[1] === "Descargar respaldo", pantalla);
 record("corrupt-money-and-dates-degrade-to-a-dash",
   malas.every((m) => !m.sucio.includes("NaN") && !m.sucio.includes("Invalid Date")),
   malas.filter((m) => m.sucio.includes("NaN") || m.sucio.includes("Invalid Date")));

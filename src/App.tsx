@@ -30,6 +30,7 @@ import { buildReminders, syncReminders } from "./lib/reminders";
 import { sitioDelVoucher } from "./components/voucherDatos";
 import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment, copyAttachments } from "./data/attachments";
+import { despuesDePintar } from "./lib/pintar";
 import { ErrorBoundary, ExportSheet, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext, AnalysisSummaryView } from "./visual-kit/components";
 const VidrioLab = lazy(() => import("./routes/VidrioLab").then((m) => ({ default: m.VidrioLab })));
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
@@ -759,6 +760,21 @@ export default function App() {
     };
   }, []);
 
+  /* Guardar desde la hoja de registro: se escribe YA, la hoja empieza a irse y
+     recién después se recalculan las pantallas, en un solo dibujo. Si no se
+     pudo escribir, la hoja se queda y dice por qué. */
+  const guardarDesdeLaHoja = useCallback((escribir: () => boolean, aviso: () => string, conDeshacer = true): boolean => {
+    if (!store.holdScreens(escribir)) { store.releaseScreens(); return false; }
+    const action = conDeshacer ? deshacerAccion() : undefined;
+    despuesDePintar(() => flushSync(() => {
+      store.releaseScreens();
+      setDialogOpen(false);
+      setEditing(null);
+      setToast({ message: aviso(), action });
+    }));
+    return true;
+  }, [deshacerAccion]);
+
   useEffect(() => {
     const alAviso = () => {
       const aviso = takeAviso();
@@ -797,7 +813,7 @@ export default function App() {
         if (planeado && "error" in planeado) return planeado.error;
         planCuotas = planeado;
       }
-      const advanced = store.addHouseholdAdvance({
+      const advanced = guardarDesdeLaHoja(() => Boolean(store.addHouseholdAdvance({
         sharedProfileId: household.id,
         payerProfileId,
         amountMinor,
@@ -817,43 +833,38 @@ export default function App() {
           : { method: "debit", accountId: idDelMedioPropio(form.accountId), instrumentId: form.instrumentId && idDelMedioPropio(form.instrumentId) },
         returnedTo: form.returnedTo,
         replaces: original ? { movementId: original.id, createdAt: original.createdAt } : undefined
+      })), () => {
+        if (original) return `Gasto registrado en ${household.name}.`;
+        const house = store.documentOf(household.id);
+        const members = registry.profiles.find((profile) => profile.id === household.id)?.linkedProfileIds ?? [];
+        const next = house && !form.returnedTo ? nextDeposits(house, members, todayISO(), currency).find((entry) => entry.row.profileId === payerProfileId) : undefined;
+        return `Gasto de ${household.name} guardado.${next?.row.dueOn ? ` Tu depósito del ${dayMonthLabel(next.row.dueOn)}: ${formatMoney(next.amountMinor, currency)}` : ""}`;
       });
       if (!advanced) return store.getSnapshot().notice?.message ?? "No se pudo guardar el gasto de la casa.";
-      setDialogOpen(false);
-      setEditing(null);
-      const house = store.documentOf(household.id);
-      const members = registry.profiles.find((profile) => profile.id === household.id)?.linkedProfileIds ?? [];
-      const next = house && !original && !form.returnedTo ? nextDeposits(house, members, todayISO(), currency).find((entry) => entry.row.profileId === payerProfileId) : undefined;
-      setToast({ message: original ? `Gasto registrado en ${household.name}.` : `Gasto de ${household.name} guardado.${next?.row.dueOn ? ` Tu depósito del ${dayMonthLabel(next.row.dueOn)}: ${formatMoney(next.amountMinor, currency)}` : ""}`, action: deshacerAccion() });
       if (original) {
         const { document: libro } = store.getSnapshot();
         const nuevo = libro.movements[0]!.id;
         /* Copia y no traslado: «Deshacer» devuelve el gasto con lo suyo. */
         void copyAttachments(libro.profileId, [original.id], nuevo)
-          .then((copied) => { if (!copied) setToast({ message: "El gasto se guardó, pero su voucher no se copió.", tone: "error" }); });
+          .then((copied) => { if (!copied) despuesDePintar(() => setToast({ message: "El gasto se guardó, pero su voucher no se copió.", tone: "error" })); });
       }
       return null;
     }
     const input = buildMovementInput(form, doc, editing?.id);
     if ("error" in input) return input.error;
     const revisado = Boolean(editing && completando);
-    const ok = editing ? store.editMovement(editing.id, revisado && input.kind === "expense" ? { ...input, reviewedAt: Date.now() } : input) : store.addMovement(input, { returnedTo: form.returnedTo });
-    if (ok) {
-      setDialogOpen(false);
-      setEditing(null);
+    const ok = guardarDesdeLaHoja(() => editing ? store.editMovement(editing.id, revisado && input.kind === "expense" ? { ...input, reviewedAt: Date.now() } : input) : store.addMovement(input, { returnedTo: form.returnedTo }), () => {
       /* El aviso del 80 %: se dice al cruzarlo, no cada vez. */
       const saved = store.getSnapshot().document;
       const crossed = personalActive && form.type === "expense" ? limitsCrossed(limits, limitUses(saved.preferences.combinedCurrencyView !== false && saved.preferences.manualFxRate ? convertDocumentTo(saved, "PEN") ?? saved : saved, "PEN", todayISO()))[0] : undefined;
       const limitText = crossed ? ` ${limitMessage(crossed, (minor) => formatMoney(minor, "PEN"))}` : "";
-      setToast({ message: (editing
+      return (editing
         ? revisado ? "Gasto completo y revisado." : "Movimiento actualizado."
         /* Con otra fecha puede no salir en la lista que se está viendo: se dice. */
-        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.date === todayISO() ? "" : ` con fecha ${dayMonthLabel(form.date)}`}.`) + limitText,
-        action: deshacerAccion() });
-      return null;
-    }
-    return store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
-  }, [doc, editing, completando, deshacerAccion, personalActive, limits]);
+        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.date === todayISO() ? "" : ` con fecha ${dayMonthLabel(form.date)}`}.`) + limitText;
+    });
+    return ok ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
+  }, [doc, editing, completando, guardarDesdeLaHoja, personalActive, limits]);
 
   /* Deshacer es uno solo para toda la app: lo que el store guardó como último
      acto —un gasto guardado, una edición, varios recategorizados, una regla
@@ -935,17 +946,14 @@ export default function App() {
     const devolucion = casa && form.fromId === casa.account.id;
     const aporte = casa && form.toId === casa.account.id;
     const gasto = devolucion ? casa.returns.find((item) => item.linkId === form.returnOf) : undefined;
-    const ok = editing ? store.editMovement(editing.id, input)
+    const ok = guardarDesdeLaHoja(() => Boolean(editing ? store.editMovement(editing.id, input)
       : devolucion ? store.addHouseholdSettlement({ sharedProfileId: casa.houseId, memberProfileId: store.getSnapshot().document.profileId, amountMinor: form.amountMinor, date: form.date,
         note: form.note ?? (gasto ? `Devolución de ${gasto.label}` : `Devolución de ${casa.houseName}`), target: { kind: "account", id: form.toId }, returnOf: gasto?.linkId })
       : aporte ? store.addContribution({ amountMinor: form.amountMinor, date: form.date, fromAccountId: form.fromId, toProfileId: casa.houseId, toAccountId: casa.account.id, note: form.note ?? `Aporte a ${casa.houseName}` })
-      : store.addMovement(input);
-    if (!ok) return store.getSnapshot().notice?.message ?? "No se pudo guardar la transferencia.";
-    setDialogOpen(false);
-    setEditing(null);
-    setToast({ message: editing ? "Transferencia actualizada." : devolucion ? "Devolución registrada en tu perfil y en la casa." : aporte ? "Aporte registrado en tu perfil y en la casa." : "Transferencia guardada.", action: deshacerAccion() });
-    return null;
-  }, [editing, deshacerAccion]);
+      : store.addMovement(input)),
+    () => editing ? "Transferencia actualizada." : devolucion ? "Devolución registrada en tu perfil y en la casa." : aporte ? "Aporte registrado en tu perfil y en la casa." : "Transferencia guardada.");
+    return ok ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar la transferencia.";
+  }, [editing, guardarDesdeLaHoja]);
 
   const exportBackup = useCallback(() => {
     const backup = { schema: "flowtracker.local-backup", schemaVersion: 3, exportedAt: new Date().toISOString(), data: doc };
@@ -1505,7 +1513,8 @@ export default function App() {
           const sitio = sitioDelVoucher(doc.profileId, created.id);
           void Promise.all(files.map((file) => addAttachment(sitio.profileId, sitio.movementId, file))).then((results) => {
             const failed = results.find((result) => !result.ok);
-            if (failed && !failed.ok) setToast({ message: `El movimiento se guardó, pero el voucher no: ${failed.error}`, tone: "error" });
+            // Después del «Gasto guardado», que también espera al dibujo: si no, lo taparía.
+            if (failed && !failed.ok) despuesDePintar(() => setToast({ message: `El movimiento se guardó, pero el voucher no: ${failed.error}`, tone: "error" }));
           });
         }}
         suggestCategory={(description, type) => { const rule = categoryRuleFor(doc, description, type); return rule ? { categoryId: rule.categoryId, match: rule.match } : undefined; }}
@@ -1537,12 +1546,9 @@ export default function App() {
         contributionAccounts={contributionAccounts}
         fixedIncomeSourceIds={fixedIncomeSources}
         onSubmitContribution={isSharedProfile ? (input) => {
-          if (!store.recordHouseholdContribution(input)) return store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte.";
-          setDialogOpen(false);
-          setEditing(null);
           const origin = input.fromAccountId ? contributionAccounts?.[input.fromProfileId]?.find((option) => option.id === input.fromAccountId)?.name : undefined;
-          setToast({ message: `Aporte registrado en la cuenta común${origin ? ` desde ${origin}` : ""}.` });
-          return null;
+          return guardarDesdeLaHoja(() => Boolean(store.recordHouseholdContribution(input)), () => `Aporte registrado en la cuenta común${origin ? ` desde ${origin}` : ""}.`, false)
+            ? null : store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte.";
         } : undefined} />
       <HouseAdvanceSheet movementId={houseAdvanceId} currency={activeProfileCurrency} onClose={() => setHouseAdvanceId(null)}
         onDone={(message) => { setHouseAdvanceId(null); setToast({ message, action: deshacerAccion() }); }} />

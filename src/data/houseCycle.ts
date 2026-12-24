@@ -16,6 +16,7 @@
  *
  * Una cuota (la lavadora en tres) pesa lo de SU ciclo en las dos cuentas: en la
  * partida y en lo adelantado, porque la tarjeta también se la cobra de a una. */
+import { memoByDoc } from "./memo";
 import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import { splitMinor } from "./money";
@@ -175,7 +176,7 @@ const signed = (m: ExpenseMovement) => (m.refundOf ? -m.amountMinor : m.amountMi
 const isLoosePurchase = (m: Movement, cashBoxId?: string): m is ExpenseMovement =>
   m.kind === "expense" && m.linkId != null && m.accountId === cashBoxId && !m.refundOf && (m.householdSpread?.count ?? 0) < 2;
 
-export const houseCycle = (
+const readHouseCycle = (
   doc: ProfileDocument,
   cycle: string,
   members: string[],
@@ -419,6 +420,10 @@ export const houseCycle = (
     currency
   };
 };
+
+/** El ciclo de la casa, una vez por versión del libro: guardar un gasto lo pedía
+ *  veinte veces con los mismos datos. */
+export const houseCycle = memoByDoc(readHouseCycle);
 
 /** Lo próximo que deposita cada persona, con el ciclo del que sale: el de este
  *  ciclo mientras siga pendiente y, ya hecho, el del siguiente. Es la única
