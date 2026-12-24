@@ -301,7 +301,7 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
 
 /* Con `rule` edita esa regla en su lugar (revamp F4: antes sólo se podía
    retirar, y para corregir un monto había que borrarla y crearla de nuevo). */
-export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule; initialLabel?: string }) {
+export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAmount = false }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule; initialLabel?: string; /** El monto se edita en otra parte: en la casa, con su vigencia. */ withoutAmount?: boolean }) {
   const formId = useId();
   const categories = doc.categories.filter(live);
   const sources = doc.incomeSources.filter(live);
@@ -426,7 +426,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
         />
         <FieldError id={`${formId}-label-error`}>{errors.label}</FieldError>
       </label>
-      <label className={`field ${errors.amount ? "is-error" : ""}`}>
+      {!withoutAmount && <label className={`field ${errors.amount ? "is-error" : ""}`}>
         <span>Monto</span>
         <span className="input-affix">
           <b>{simboloDeMoneda(moneda)}</b>
@@ -441,7 +441,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
           />
         </span>
         <FieldError id={`${formId}-amount-error`}>{errors.amount}</FieldError>
-      </label>
+      </label>}
       <label className="field">
         <span>Frecuencia</span>
         <Select value={cadence} onChange={(value) => setCadence(value as Cadence)} ariaLabel="Frecuencia" options={CADENCE_OPTIONS} />

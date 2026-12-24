@@ -761,6 +761,11 @@ export interface HouseholdPlanLine extends Versioned {
   channel?: "comun" | "tarjeta";
   /** Partida suelta con reparto propio, distinto del acuerdo general. */
   split?: Split;
+  /** `true`: el monto es sólo de este ciclo. `false`: vale desde él en adelante.
+   *  Ausente: la guardó una versión anterior, y vale en adelante. */
+  onlyThisCycle?: boolean;
+  /** Con `onlyThisCycle`, el monto que ya valía desde este ciclo en adelante. */
+  onwardMinor?: Minor;
 }
 
 export interface Preferences {
@@ -853,6 +858,9 @@ export interface HouseholdAgreement extends Versioned {
    *  mes»), por clave de ciclo. Manda sobre `capMinor` sólo en ese ciclo; en el
    *  siguiente vuelve el acuerdo de siempre sin que nadie tenga que acordarse. */
   capByCycle?: Record<string, Minor>;
+  /** El porcentaje que valía HASTA ese ciclo, incluido, antes de cada cambio.
+   *  `sharePercent` es siempre el último acordado. */
+  shareUntil?: Record<string, number>;
   contributionDay?: number;
   /** El último ciclo cerrado cuyo depósito esta persona dijo que no se hizo. */
   depositSkippedFor?: string;

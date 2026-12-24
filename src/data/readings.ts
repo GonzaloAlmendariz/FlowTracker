@@ -34,6 +34,7 @@ import {
   monthsBetweenKeys,
   nextDueDate,
   nextStatementAccruing,
+  plannedAmountOf,
   upcomingDues,
   type KnownCashEvent
 } from "./selectors";
@@ -163,7 +164,7 @@ export const houseBudgetsLeft = (doc: ProfileDocument, monthKey: string, currenc
   const rules = (doc.recurringRules ?? []).filter((rule) => isLive(rule) && isHouseBudget(doc, rule) && rule.categoryId && rule.amountMinor > 0 && ruleCurrency(doc, rule) === currency
     && recurringOccurrenceDates(rule, cycle.endDate).some((date) => isWithinRange(date, cycle) && !skippedBy(rule)(date)));
   const left = new Map<string, Minor>();
-  for (const rule of rules) left.set(rule.categoryId!, (left.get(rule.categoryId!) ?? 0) + rule.amountMinor);
+  for (const rule of rules) left.set(rule.categoryId!, (left.get(rule.categoryId!) ?? 0) + plannedAmountOf(doc, rule, monthKey));
   if (!left.size) return left;
   const ids = new Set(rules.map((rule) => rule.id));
   for (const m of live(doc)) {
