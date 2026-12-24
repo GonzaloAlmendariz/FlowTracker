@@ -3,6 +3,9 @@
  *   edición (syncNow devolvía la corrida en curso y nada más);
  * - volver a tener red no sincronizaba («lo registrado aquí sube en cuanto
  *   vuelva» no era cierto);
+ * - con el teléfono guardado enseguida, el gasto esperaba a la próxima apertura
+ *   (VEL-18): sólo se atendía `pagehide`, que al cerrar desde el selector de
+ *   apps no llega;
  * - la sesión vencida se reconocía buscando «sesión» en el texto del error. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,6 +24,8 @@ vi.stubGlobal("addEventListener", eventos.addEventListener.bind(eventos));
 vi.stubGlobal("removeEventListener", eventos.removeEventListener.bind(eventos));
 vi.stubGlobal("location", { reload: vi.fn(), origin: "https://flowtracker.example", protocol: "https:", hash: "" });
 vi.stubGlobal("navigator", { onLine: true });
+const pagina = Object.assign(new EventTarget(), { visibilityState: "visible" });
+vi.stubGlobal("document", pagina);
 
 let modo: "normal" | "vencida" = "normal";
 let soltarSubida: (() => void) | null = null;
@@ -69,6 +74,37 @@ describe("cuándo se sincroniza la cuenta", () => {
     eventos.dispatchEvent(new Event("online"));
     await vi.waitFor(() => expect(subidas.some((s) => s.includes("sin red"))).toBe(true));
     void account;
+  });
+
+  it("al pasar a segundo plano sube al momento lo recién registrado", async () => {
+    const { store } = await import("../../state/useStore");
+    store.addMovement(gasto("antes de guardar el teléfono"));
+    subidas.length = 0;
+    vi.useFakeTimers(); // el retardo normal no cuenta: tiene que salir por la señal
+    try {
+      pagina.visibilityState = "hidden";
+      pagina.dispatchEvent(new Event("visibilitychange"));
+      await vi.waitFor(() => expect(subidas.some((s) => s.includes("antes de guardar el teléfono"))).toBe(true));
+      // Sin nada esperando, salir otra vez no envía nada.
+      await vi.advanceTimersByTimeAsync(5_000);
+      subidas.length = 0;
+      pagina.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(50);
+      expect(subidas).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      pagina.visibilityState = "visible";
+    }
+  });
+
+  it("sin salir, sube al segundo y varios cambios seguidos van juntos", async () => {
+    const { store } = await import("../../state/useStore");
+    subidas.length = 0;
+    store.addMovement(gasto("seguido uno"));
+    store.addMovement(gasto("seguido dos"));
+    await vi.waitFor(() => expect(subidas.length).toBeGreaterThan(0), { timeout: 2_500 });
+    expect(subidas[0]).toContain("seguido uno");
+    expect(subidas[0]).toContain("seguido dos");
   });
 
   it("una sesión vencida se reconoce por su código, diga lo que diga el texto", async () => {
