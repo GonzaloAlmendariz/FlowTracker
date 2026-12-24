@@ -19,6 +19,8 @@ export interface PlannedExpense {
   date: string;
   categoryId?: string;
   groupId?: string;
+  /** Un gasto repartido: cuánto va a cada categoría. Vacío, un reparto a medio llenar. */
+  parts?: readonly { groupId?: string; amountMinor: Minor }[];
   /** Un gasto de la casa no cuenta contra tus límites, pero sale de tu dinero. */
   forHousehold?: boolean;
   /** Con qué se reconoce un gasto fijo que esperaba su fecha. */
@@ -67,7 +69,13 @@ export interface AfterCapacity {
   payOn: string;
 }
 
-export interface AfterExpenseResult { limit?: AfterLimit; capacity?: AfterCapacity; available?: AfterAvailable }
+export interface AfterExpenseResult {
+  limit?: AfterLimit;
+  /** Las otras categorías de un gasto repartido. */
+  moreLimits?: AfterLimit[];
+  capacity?: AfterCapacity;
+  available?: AfterAvailable;
+}
 
 const draftOf = (doc: ProfileDocument, expense: PlannedExpense, count: number): ExpenseMovement => {
   // El plan de cuotas empieza en el estado que cobra la compra (`installmentPlanOf`).
@@ -92,11 +100,20 @@ export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpen
   const out: AfterExpenseResult = {};
 
   if (!expense.forHousehold && inCurrentCycle(doc, expense.date, today)) {
-    const own = expense.categoryId ? context.limits.find((use) => use.id === expense.groupId) : undefined;
-    const group = expense.categoryId && expense.groupId ? context.groups?.get(expense.groupId) : undefined;
-    const use = own ?? (group && group.amountMinor > 0
-      ? { name: group.name, emoji: group.emoji, colorRole: group.colorRole, limitMinor: group.amountMinor, usedMinor: Math.max(0, group.spentMinor) } : undefined);
-    if (use) out.limit = { name: use.name, emoji: use.emoji, colorRole: use.colorRole, limitMinor: use.limitMinor, usedMinor: use.usedMinor, addMinor: amount, leftMinor: use.limitMinor - use.usedMinor - amount };
+    const byGroup = new Map<string | undefined, Minor>();
+    for (const part of expense.parts ?? (expense.categoryId ? [{ groupId: expense.groupId, amountMinor: expense.amountMinor }] : [])) {
+      byGroup.set(part.groupId, (byGroup.get(part.groupId) ?? 0) + part.amountMinor);
+    }
+    const touched = [...byGroup].flatMap(([groupId, partMinor]): AfterLimit[] => {
+      const own = context.limits.find((use) => use.id === groupId);
+      const group = groupId ? context.groups?.get(groupId) : undefined;
+      const use = own ?? (group && group.amountMinor > 0
+        ? { name: group.name, emoji: group.emoji, colorRole: group.colorRole, limitMinor: group.amountMinor, usedMinor: Math.max(0, group.spentMinor) } : undefined);
+      const addMinor = Math.round(partMinor * rate);
+      return use ? [{ name: use.name, emoji: use.emoji, colorRole: use.colorRole, limitMinor: use.limitMinor, usedMinor: use.usedMinor, addMinor, leftMinor: use.limitMinor - use.usedMinor - addMinor }] : [];
+    });
+    if (touched.length > 0) out.limit = touched[0];
+    if (touched.length > 1) out.moreLimits = touched.slice(1);
   }
 
   if (!view || !expense.source) return out;

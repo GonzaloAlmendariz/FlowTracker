@@ -28,7 +28,7 @@ import { useMaterial } from "./lib/material";
 import { NAVEGACION_DE_TELEFONO, TABLETA_VERTICAL, useCoincide } from "./lib/viewport";
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./state/useAttachedIds";
-import { addAttachment } from "./data/attachments";
+import { addAttachment, copyAttachments } from "./data/attachments";
 import { ErrorBoundary, ExportSheet, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext, AnalysisSummaryView } from "./visual-kit/components";
 const VidrioLab = lazy(() => import("./routes/VidrioLab").then((m) => ({ default: m.VidrioLab })));
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
@@ -863,7 +863,12 @@ export default function App() {
   }, [deshacerAccion]);
 
   const bulkMerge = useCallback((ids: string[], note: string) => {
+    const profileId = store.getSnapshot().document.profileId;
     const result = store.mergeMovements(ids, note);
+    /* Se copian, no se mudan: al deshacer, cada gasto vuelve con la suya. */
+    if (result) void copyAttachments(profileId, ids, result.id).then((copied) => {
+      if (!copied) setToast({ message: "Gastos fusionados. No se pudieron copiar los vouchers: están en los gastos originales, y \"Deshacer\" los devuelve.", action: deshacerAccion() });
+    });
     setToast(result
       ? { message: `${result.merged} gastos fusionados en uno.`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudieron fusionar.", tone: "error" });

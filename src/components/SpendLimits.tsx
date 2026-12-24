@@ -414,8 +414,8 @@ export function AfterExpense({ result, currency, monthKey, today = todayISO(), d
   return (
     <section className="after-expense" aria-live="polite" aria-label="Saldo después del gasto">
       <h3>Saldo después del gasto</h3>
-      {limit && line("limit", `Límite de ${limit.name}`, { used: limit.usedMinor, total: limit.limitMinor, add: limit.addMinor, left: limit.leftMinor },
-        categoryColor(limit), `${m(limit.usedMinor)} de ${m(limit.limitMinor)} en ${monthName(monthKey)}, débito y tarjeta`)}
+      {[limit, ...(result.moreLimits ?? [])].map((limit, index) => limit && line(`limit-${index}`, `Límite de ${limit.name}`, { used: limit.usedMinor, total: limit.limitMinor, add: limit.addMinor, left: limit.leftMinor },
+        categoryColor(limit), `${m(limit.usedMinor)} de ${m(limit.limitMinor)} en ${monthName(monthKey)}, débito y tarjeta`))}
       {capacity && line("capacity", `${FIGURES.capacidadDePago.label} de ${stageName(capacity)}`, { used: 0, total: capacity.capacityMinor, add: capacity.addMinor, left: capacity.leftMinor },
         "var(--color-data-income)", `${capacity.leftMinor < 0 ? `Supera tu capacidad de pago por ${m(-capacity.leftMinor)}` : "Dentro de tu capacidad de pago"}. ${due ?? `Cargo en cuenta: ${dayMonthLabel(capacity.payOn)}`}`)}
       {available && line("available", `${FIGURES.disponible.label} hasta el ${dayMonthLabel(available.untilDate)}`, { used: 0, total: available.availableMinor, add: available.addMinor, left: available.leftMinor },

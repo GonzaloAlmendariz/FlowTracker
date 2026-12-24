@@ -5906,6 +5906,17 @@ export const normalizeForMatch = (value: string): string => value
   .replace(/\s+/g, " ")
   .trim();
 
+/** El texto de una regla cuenta como palabra entera, o como inicio de palabra
+ *  desde cinco letras: «gas» no es «Gastos», y «farma» sí es «Farmacia». El
+ *  número pegado de una sucursal no cuenta: «oxxo» es «OXXO1234». */
+export const coincideConRegla = (texto: string, regla: string): boolean => {
+  const limpio = (valor: string) => normalizeForMatch(valor).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const aguja = limpio(regla);
+  if (!aguja) return false;
+  const donde = ` ${limpio(texto)} `;
+  return new RegExp(` ${aguja}[\\d ]`).test(donde) || (aguja.length >= 5 && donde.includes(` ${aguja}`));
+};
+
 /** La regla que decide la categoría de una descripción, si alguna aplica. Gana
  *  la coincidencia más LARGA: «tambo gas» antes que «tambo». Sólo reglas cuya
  *  categoría sigue viva, para no proponer algo que ya no se puede elegir. */
@@ -5917,7 +5928,7 @@ export const categoryRuleFor = (doc: ProfileDocument, description: string, type:
     : doc.incomeSources.some((source) => source.id === id && source.deletedAt == null && !source.archived);
   return (doc.categoryRules ?? [])
     .filter((rule) => rule.deletedAt == null && rule.type === type && alive(rule.categoryId))
-    .filter((rule) => { const needle = normalizeForMatch(rule.match); return needle.length > 0 && text.includes(needle); })
+    .filter((rule) => coincideConRegla(text, rule.match))
     .sort((a, b) => normalizeForMatch(b.match).length - normalizeForMatch(a.match).length)[0];
 };
 
