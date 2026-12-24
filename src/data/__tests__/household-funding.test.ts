@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { householdFunding, householdFund, householdPositions } from "../selectors";
+import { accountBalance, householdFunding, householdPositions } from "../selectors";
+import { houseFund } from "../houseCycle";
 import type { ProfileDocument } from "../model";
 
 const now = 1;
@@ -118,7 +119,8 @@ describe("el sobrante es fondo de la casa, no plata que devolver", () => {
       householdPlan: [linea("plan", 200000)],
       movements: [abono("a1", "rocco", 50000), abono("a2", "yo", 150000), gasto("g1", 170000)]
     });
-    expect(householdFund(doc, "2026-09", members, "2026-09-30")).toEqual({ balanceMinor: 30000, pendingMinor: 30000, fundMinor: 0 });
+    expect(accountBalance(doc, "comun", "2026-09-30")).toBe(30000);
+    expect(houseFund(doc, members, "2026-09-30")).toBe(0);
   });
 
   /* El defecto que se vio en pantalla: la casa decía haber ahorrado 200 cuando
@@ -140,11 +142,8 @@ describe("el sobrante es fondo de la casa, no plata que devolver", () => {
         { id: "caja", name: "Caja", kind: "cash" as const, liquidity: "caja" as const, currency: "PEN", openingBalanceMinor: 0, openingAsOf: "2026-01-01", colorRole: "other" as const, iconKey: "cash" as const, holderProfileIds: members, updatedAt: now }
       ]
     });
-    const fund = householdFund(doc, "2026-09", members, "2026-09-30");
-
-    expect(fund.balanceMinor).toBe(30000);
-    expect(fund.pendingMinor).toBeGreaterThanOrEqual(30000);
-    expect(fund.fundMinor).toBe(0);
+    expect(accountBalance(doc, "comun", "2026-09-30")).toBe(30000);
+    expect(houseFund(doc, members, "2026-09-30")).toBe(0);
   });
 
   it("pagado todo el plan, lo que queda en la común es fondo", () => {
@@ -152,7 +151,7 @@ describe("el sobrante es fondo de la casa, no plata que devolver", () => {
       householdPlan: [linea("plan", 170000)],
       movements: [abono("a1", "rocco", 50000), abono("a2", "yo", 150000), gasto("g1", 170000)]
     });
-    expect(householdFund(doc, "2026-09", members, "2026-09-30").fundMinor).toBe(30000);
+    expect(houseFund(doc, members, "2026-09-30")).toBe(30000);
   });
 });
 
@@ -166,6 +165,6 @@ describe("la identidad vieja sigue cerrando bajo las lecturas nuevas", () => {
     });
     const positions = householdPositions(doc, members, "2026-09-30");
     const suma = positions.reduce((total, position) => total + position.positionMinor, 0);
-    expect(suma).toBe(householdFund(doc, "2026-09", members, "2026-09-30").balanceMinor);
+    expect(suma).toBe(accountBalance(doc, "comun", "2026-09-30"));
   });
 });
