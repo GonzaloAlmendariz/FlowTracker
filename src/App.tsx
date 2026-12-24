@@ -103,6 +103,8 @@ import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites, nombresUsa
 import { depositAfterExpense, houseCycle, nextDeposits } from "./data/houseCycle";
 import { idDelMedioPropio, mediosPropios } from "./state/mediosPropios";
 import { useHoy } from "./state/useHoy";
+import { conNombre } from "./state/conNombre";
+import { pedirFicha } from "./state/fichaPedida";
 import { houseSpendTotal } from "./data/houseInsight";
 import { proponerSubcategoria } from "./data/subcategoria";
 import { categoryRuleFor, isHouseAdvanceLeg, upcomingDues } from "./data/selectors";
@@ -417,6 +419,15 @@ export default function App() {
       comprasDeLaCasa: (nombre: string) => compras?.get(claveDeCompra(nombre)) ?? 0
     };
   }, [doc, snapshot.registry, personalActive, sharedProfileForCategories, hoy]);
+
+  /* Lo que llega del iPhone también puede ser de la casa o a medias. */
+  const casaPorAnotar = useMemo(() => {
+    const casa = personalActive && sharedProfileForCategories ? householdOf(snapshot.registry) : undefined;
+    const libro = casa && store.documentOf(casa.id);
+    if (!casa || !libro || !householdCategoryOptions) return undefined;
+    const demas = casa.members.filter((member) => member.id !== doc.profileId);
+    return { id: casa.id, name: casa.name, doc: libro, categories: householdCategoryOptions, otro: casa.members.length === 2 && demas.length === 1 ? demas[0]!.name : undefined };
+  }, [personalActive, sharedProfileForCategories, snapshot.registry, householdCategoryOptions, doc.profileId]);
 
   /* La misma propuesta que «Por anotar» y los pagos fijos, leída del libro donde
      se clasifica: un gasto de la casa, con lo que registraron en ella. */
@@ -1106,6 +1117,7 @@ export default function App() {
     label: `${lastExpense.description}, ${formatMoney(Math.round(lastExpense.amount * 100), lastExpense.currency)}`,
     draft: draftOf(lastExpense)
   } : undefined;
+  const leerConNombre = useCallback(() => conNombre(doc, !personalActive), [doc, personalActive]);
   const quickContext = useMemo(() => ({
     categories: categories.map((c) => ({ id: c.id, name: c.name, isIncome: c.isIncome })),
     instruments: instrumentOpts,
@@ -1481,7 +1493,7 @@ export default function App() {
               transactions={queryState === "empty" ? [] : transactions} onEdit={editMovement} onDelete={deleteMovement}
               renderTask={(scopeKey, parte) => <Home parte={parte} houseEvents={isSharedProfile ? undefined : householdCashEvents} lens="gasto" shared={isSharedProfile} scopeKey={scopeKey} hideRecent={scopeKey === "all"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onSeeMovements={seeMovements} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
             {/* La casa no tiene buzón: con ella abierta, ese hash muestra todos. */}
-            {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
+            {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} casa={casaPorAnotar} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
               onNotify={(message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })} />}
             {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={queryState === "empty" ? [] : (houseBook ?? ledgerRows).filter((transaction) => isWithinRange(transaction.date, selectedPeriod))} allTransactions={queryState === "empty" ? [] : houseBook ?? ledgerRows} categories={categories} categoryGroups={categoryGroups} onEdit={(tx) => { if (!openDeposit(tx.id)) editMovement(tx); }} onDelete={(id) => !openDeposit(id) && deleteMovement(id)} onRepeat={(tx) => openDraft(draftOf(tx))} canRepeat={(tx) => canRepeat(tx) && !deposits.some((entry) => entry.id === tx.id)} onBulkRecategorize={bulkRecategorize} onBulkDelete={(ids) => { const own = ids.filter((id) => !deposits.some((tx) => tx.id === id)); return own.length > 0 ? bulkDelete(own) : !openDeposit(ids[0]); }} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0} houseTotal={houseTotal}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
@@ -1537,7 +1549,8 @@ export default function App() {
 
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} archivedToo={exportOpen ? displayCategoriesForReading(doc) : undefined} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
-      <CommandPalette destinations={destinosDelPerfil(isSharedProfile)} transactions={ledgerRows} categories={categories} onOpenMovement={editMovement} onSeeMovements={(query) => seeMovements({ query, history: true })} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined}
+      <CommandPalette conNombre={leerConNombre} tituloConNombre={isSharedProfile ? `En ${snapshot.registry.profiles.find((profile) => profile.id === doc.profileId)?.name.trim() || "la casa"}` : undefined}
+        onOpenConNombre={(item) => { navigate(item.route, item.tab); pedirFicha(item.id); }} destinations={destinosDelPerfil(isSharedProfile)} transactions={ledgerRows} categories={categories} onOpenMovement={editMovement} onSeeMovements={(query) => seeMovements({ query, history: true })} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined}
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
       <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

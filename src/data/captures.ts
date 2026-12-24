@@ -341,18 +341,24 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
   return { pago, pagoPorque, categoryId, categoriaPorque, fijo, date, time, note };
 }
 
+/** De quién es un gasto: propio, de la casa o a medias con la otra persona. Es
+ *  el mismo control del registro a mano. */
+export type TipoDeGasto = "personal" | "casa" | "medias";
+
 /** El gasto que se anota al tocar «Anotar», con lo que la persona dejó
  *  elegido en la fila. Ya revisado: lo miró al anotarlo. */
 export function gastoDesdeCaptura(
   doc: ProfileDocument,
   captura: CapturaDelAtajo,
-  elegido: { pagoKey: string; categoryId: string; fijo?: boolean },
+  elegido: { pagoKey: string; categoryId: string; fijo?: boolean; tipo?: TipoDeGasto; conQuien?: string },
   ahora = Date.now()
 ): ExpenseInput | { error: string } {
   const propuesta = proponerGasto(doc, captura);
   /* El fijo se ata salvo que la persona diga que no es ése. */
-  const fijo = propuesta.fijo && elegido.fijo !== false ? doc.recurringRules?.find((r) => r.id === propuesta.fijo!.ruleId) : undefined;
-  if (!elegido.categoryId || !doc.categories.some((c) => c.id === elegido.categoryId && vivo(c))) return { error: "Elige una subcategoría." };
+  const deLaCasa = elegido.tipo === "casa";
+  const fijo = propuesta.fijo && elegido.fijo !== false && !deLaCasa ? doc.recurringRules?.find((r) => r.id === propuesta.fijo!.ruleId) : undefined;
+  /* La subcategoría de un gasto de la casa es del libro compartido: la valida quien lo escribe. */
+  if (!elegido.categoryId || (!deLaCasa && !doc.categories.some((c) => c.id === elegido.categoryId && vivo(c)))) return { error: "Elige una subcategoría." };
   const [tipo, id] = elegido.pagoKey.split(/:(.*)/s);
   const base = {
     kind: "expense" as const,
@@ -364,6 +370,8 @@ export function gastoDesdeCaptura(
     recurringRuleId: fijo?.id,
     reviewedAt: ahora
   };
+  const parte = (amountMinor: number) => (elegido.tipo === "medias" && elegido.conQuien
+    ? { reimbursable: true, owedBy: elegido.conQuien, owedMinor: Math.floor(amountMinor / 2) } : {});
 
   if (tipo === "card") {
     const tarjeta = doc.creditCards.find((c) => c.id === id && vivo(c));
@@ -373,7 +381,7 @@ export function gastoDesdeCaptura(
     if (!monedas.includes(moneda)) return { error: `Este gasto está en ${enPalabras(moneda)} y ${tarjeta.name} no tiene consumos en esa moneda. Elige otra tarjeta o cuenta.` };
     const amountMinor = parseMoneyToMinor(captura.monto, moneda);
     if (amountMinor == null || amountMinor <= 0) return { error: "Monto no válido. Descártalo y regístralo manualmente." };
-    return { ...base, amountMinor, paymentMethod: "credit", cardId: tarjeta.id, cardCurrency: monedas.length > 1 ? moneda : undefined };
+    return { ...base, ...parte(amountMinor), amountMinor, paymentMethod: "credit", cardId: tarjeta.id, cardCurrency: monedas.length > 1 ? moneda : undefined };
   }
 
   if (tipo === "acc") {
@@ -388,7 +396,7 @@ export function gastoDesdeCaptura(
       ? mejor((doc.paymentInstruments ?? []).filter((m) => vivo(m) && m.accountId === cuenta.id), (m) => coincide(m.name, captura.medio!))
       : undefined;
     const instrumentId = medio?.id ?? (propuesta.pago?.method === "debit" && propuesta.pago.accountId === cuenta.id ? propuesta.pago.instrumentId : undefined);
-    return { ...base, amountMinor, paymentMethod: "debit", accountId: cuenta.id, instrumentId };
+    return { ...base, ...parte(amountMinor), amountMinor, paymentMethod: "debit", accountId: cuenta.id, instrumentId };
   }
 
   return { error: "Elige el medio de pago." };
