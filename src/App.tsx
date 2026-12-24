@@ -418,6 +418,15 @@ export default function App() {
     };
   }, [doc, snapshot.registry, personalActive, sharedProfileForCategories, hoy]);
 
+  /* Lo que llega del iPhone también puede ser de la casa o a medias. */
+  const casaPorAnotar = useMemo(() => {
+    const casa = personalActive && sharedProfileForCategories ? householdOf(snapshot.registry) : undefined;
+    const libro = casa && store.documentOf(casa.id);
+    if (!casa || !libro || !householdCategoryOptions) return undefined;
+    const demas = casa.members.filter((member) => member.id !== doc.profileId);
+    return { id: casa.id, name: casa.name, doc: libro, categories: householdCategoryOptions, otro: casa.members.length === 2 && demas.length === 1 ? demas[0]!.name : undefined };
+  }, [personalActive, sharedProfileForCategories, snapshot.registry, householdCategoryOptions, doc.profileId]);
+
   /* La misma propuesta que «Por anotar» y los pagos fijos, leída del libro donde
      se clasifica: un gasto de la casa, con lo que registraron en ella. */
   const sugerirSubcategoria = useCallback((texto: string, type: "income" | "expense", enLaCasa: boolean) => {
@@ -1481,7 +1490,7 @@ export default function App() {
               transactions={queryState === "empty" ? [] : transactions} onEdit={editMovement} onDelete={deleteMovement}
               renderTask={(scopeKey, parte) => <Home parte={parte} lens="gasto" shared={isSharedProfile} scopeKey={scopeKey} hideRecent={scopeKey === "all"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onSeeMovements={seeMovements} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
             {/* La casa no tiene buzón: con ella abierta, ese hash muestra todos. */}
-            {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
+            {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} casa={casaPorAnotar} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
               onNotify={(message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })} />}
             {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={queryState === "empty" ? [] : (houseBook ?? ledgerRows).filter((transaction) => isWithinRange(transaction.date, selectedPeriod))} allTransactions={queryState === "empty" ? [] : houseBook ?? ledgerRows} categories={categories} categoryGroups={categoryGroups} onEdit={(tx) => { if (!openDeposit(tx.id)) editMovement(tx); }} onDelete={(id) => !openDeposit(id) && deleteMovement(id)} onRepeat={(tx) => openDraft(draftOf(tx))} canRepeat={(tx) => canRepeat(tx) && !deposits.some((entry) => entry.id === tx.id)} onBulkRecategorize={bulkRecategorize} onBulkDelete={(ids) => { const own = ids.filter((id) => !deposits.some((tx) => tx.id === id)); return own.length > 0 ? bulkDelete(own) : !openDeposit(ids[0]); }} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0} houseTotal={houseTotal}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}

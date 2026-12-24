@@ -15,7 +15,7 @@ import { account } from "./controller";
 import { mensajeParaLaPersona } from "./session";
 import { store } from "../state/useStore";
 import type { ProfileDocument } from "../data/model";
-import { categoriasParaElAtajo, claveRecordada, resumenDelMes, gastoDesdeCaptura, movimientoDesdeCaptura, capturaDelGasto, idParaAnotar, posibleRepetido, type CapturaDelAtajo, type PagosRecordados } from "../data/captures";
+import { categoriasParaElAtajo, claveRecordada, resumenDelMes, gastoDesdeCaptura, movimientoDesdeCaptura, capturaDelGasto, idParaAnotar, posibleRepetido, type TipoDeGasto, type CapturaDelAtajo, type PagosRecordados } from "../data/captures";
 import { categoryRuleFor } from "../data/selectors";
 import { claveDeRegla } from "../data/comercios";
 import { validateMovement } from "../data/validate";
@@ -63,6 +63,11 @@ export interface Eleccion {
   /** En cuántas cuotas, si se pagó con tarjeta de crédito. 1 o nada: un
    *  solo cargo. */
   cuotas?: number;
+  /** De quién es. En «casa», `categoryId` es del libro compartido `casaId`; en
+   *  «medias», `conQuien` es la otra persona. */
+  tipo?: TipoDeGasto;
+  casaId?: string;
+  conQuien?: string;
 }
 
 /** Las mismas opciones de cuotas que el registro a mano (TransactionDialog). */
@@ -206,7 +211,9 @@ class BuzonDeAtajos {
       if (plan && "error" in plan) return plan.error;
       if (plan) gasto = { ...sinCuotas, installments: plan };
     }
-    const validez = validateMovement(gasto, doc);
+    const deLaCasa = elegido.tipo === "casa" && gasto.kind === "expense" ? gasto : undefined;
+    if (deLaCasa && !elegido.casaId) return "No se encontró la casa.";
+    const validez = deLaCasa ? { ok: true as const } : validateMovement(gasto, doc);
     if (!validez.ok) return validez.errors[0] ?? "No se pudo anotar.";
     /* El gasto es del perfil que se validó. Si no es el activo (la fila se
        dibujó con otro libro), se vuelve a ése un momento para escribirlo. */
@@ -219,10 +226,19 @@ class BuzonDeAtajos {
        que es lo que se acaba de hacer, y la regla pedida se queda. Sólo si la
        persona la pidió y todavía no decía lo mismo. La regla guarda la marca
        («tambo»), no la sucursal que dijo Wallet («TAMBO+ 0345 LARCO»). */
-    if (elegido.recordar && captura.comercio && categoryRuleFor(store.getSnapshot().document, captura.comercio, "expense")?.categoryId !== elegido.categoryId) {
+    if (elegido.recordar && !deLaCasa && captura.comercio && categoryRuleFor(store.getSnapshot().document, captura.comercio, "expense")?.categoryId !== elegido.categoryId) {
       store.upsertCategoryRule({ match: claveDeRegla(captura.comercio), type: "expense", categoryId: elegido.categoryId });
     }
-    const anotado = store.addMovement(gasto, { id });
+    const anotado = deLaCasa
+      ? store.addHouseholdAdvance({
+        sharedProfileId: elegido.casaId!, payerProfileId: doc.profileId, movementId: id,
+        amountMinor: deLaCasa.amountMinor, date: deLaCasa.date, time: deLaCasa.time, note: deLaCasa.note,
+        sharedCategoryId: deLaCasa.categoryId, behavior: deLaCasa.behavior, shareMedium: true, installments: deLaCasa.installments,
+        instrument: deLaCasa.paymentMethod === "credit"
+          ? { method: "credit", cardId: deLaCasa.cardId!, cardCurrency: deLaCasa.cardCurrency }
+          : { method: "debit", accountId: deLaCasa.accountId!, instrumentId: deLaCasa.instrumentId }
+      })
+      : store.addMovement(gasto, { id });
     const motivo = store.getSnapshot().notice?.message;
     const libro = store.getSnapshot().document;
     const marca = store.undoToken();

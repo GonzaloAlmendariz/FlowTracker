@@ -57,6 +57,22 @@ describe("Por anotar", () => {
     expect(html).not.toContain("Visa BCP");
   });
 
+  it("con casa, el gasto elige su tipo y llega marcado tras tres compras de la casa en ese comercio", () => {
+    const casa = { id: "casa", name: "La casa", otro: "Rocco", categories: [{ id: "limpieza", name: "Limpieza", emoji: "🧹", color: "olive", icon: () => null, isIncome: false }] as unknown as DisplayCategory[],
+      doc: emptyDoc({ categories: [cat("limpieza", "Limpieza", "🧹")], movements: [expense({ id: "h1", amountMinor: 2000, date: "2026-12-12", accountId: "caja", note: "Plaza Vea", categoryId: "limpieza" } as never)] }) };
+    const compra = (id: string, date: string) => ({ id, kind: "transfer", amountMinor: 2000, date, note: "Plaza Vea", from: { kind: "account", id: "bcp" }, to: { kind: "account", id: "caja", profileId: "casa" }, forHousehold: { profileId: "casa" }, createdAt: T0, updatedAt: T0 } as never);
+    const con = (movements: never[], abierta = true) => renderToStaticMarkup(<DesdeAtajos doc={{ ...doc, movements }} casa={casa} categories={categories} estado={{ items: [captura({ comercio: "Plaza Vea", tarjeta: "Visa" })], ocupados: new Set() }} abiertas={abierta} />);
+    const tres = con([compra("a", "2026-12-12"), compra("b", "2026-12-05"), compra("c", "2026-11-28")]);
+    expect(tres).toContain("Limpieza, La casa");
+    expect(tres).toContain("3 compras anteriores para la casa en Plaza Vea.");
+    expect(tres).toMatch(/aria-checked="true"[^>]*><span>La casa/);
+    const dos = con([compra("a", "2026-12-12"), compra("b", "2026-12-05")]);
+    expect(dos).toMatch(/aria-checked="true"[^>]*><span>Personal/);
+    expect(dos).toContain("A medias");
+    // Sin casa, el control no existe.
+    expect(abiertas([captura({ comercio: "Plaza Vea" })])).not.toContain("A medias");
+  });
+
   it("sin nada en el buzón no dibuja nada", () => {
     expect(pintar([])).toBe("");
   });
