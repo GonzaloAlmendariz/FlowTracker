@@ -7,10 +7,10 @@
 import { useId, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import type { ColorRole, ProfileDocument } from "../data/model";
 import type { SavingsRoom } from "../data/savingsRoom";
-import { cyclesUntil, goalAccountSplits, goalEntries, goalPlan, type AccountSplit, type GoalPlan } from "../data/goalPlan";
+import { goalAccountSplits, goalEntries, goalPlan, type AccountSplit, type GoalPlan } from "../data/goalPlan";
 import { averageMonthlyExpense } from "../data/selectors";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { compareISO, todayISO } from "../data/dates";
+import { compareISO, todayISO, cyclesUntil } from "../data/dates";
 import { monthLabelShort } from "../data/format";
 import { accountViews, goalCurrencySummaries, goalViews, overcommitViews, type AccountView, type GoalView } from "../state/views";
 import { store } from "../state/useStore";

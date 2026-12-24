@@ -33,7 +33,7 @@ import type {
 } from "./model";
 import { addToTotals, splitMinor, type CurrencyTotals, type Minor } from "./money";
 import type { FinancialMonthRange } from "./dates";
-import { addDays, addMonths, compareISO, datesInRange, dayInMonthOf, dayOfMonth, daysBetween, financialMonthKeyOf, financialMonthRange, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "./dates";
+import { addDays, addMonths, compareISO, cyclesUntil, datesInRange, dayInMonthOf, dayOfMonth, daysBetween, financialMonthKeyOf, financialMonthRange, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "./dates";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 import { spreadQuotas } from "./houseSpending";
 
@@ -5047,9 +5047,7 @@ export const goalFundingPace = (
       if (!progress || !goal.targetDate || progress.targetMinor <= 0) return [];
       const recent = recentGoalFunding(doc, goal.id, today, sampleMonths);
       const remainingMinor = Math.max(0, progress.targetMinor - progress.reservedMinor);
-      const [todayYear, todayMonth] = today.split("-").map(Number);
-      const [targetYear, targetMonth] = goal.targetDate.split("-").map(Number);
-      const monthsRemaining = Math.max(1, (targetYear - todayYear) * 12 + targetMonth - todayMonth);
+      const monthsRemaining = cyclesUntil(goal.targetDate, today, doc.preferences.startDayOfMonth ?? 1);
       return [{
         goalId: goal.id,
         recentAverageMinor: recent.averageMinor,
