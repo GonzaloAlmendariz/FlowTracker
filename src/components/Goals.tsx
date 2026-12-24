@@ -149,7 +149,7 @@ function AccountBar({ split, goals, colors }: { split: AccountSplit; goals: Goal
     <div className="fondos-cuenta">
       <p><span>Saldo de {split.name}</span><b>{m(split.balanceMinor)}</b></p>
       <span className="plan-reparto-bar" role="img" aria-label={[...parts.map((part) => `${part.goal?.name}: ${m(part.amountMinor)}`), `Sin apartar: ${m(split.freeMinor)}`].join(", ")}>
-        {parts.map((part) => <i key={part.goalId} style={{ width: `${(part.amountMinor / whole) * 100}%`, background: colors.get(part.goalId) }}>{part.goal?.emoji && part.amountMinor / whole >= 0.07 && <span><Glifo emoji={part.goal.emoji} /></span>}</i>)}
+        {parts.map((part) => <i key={part.goalId} style={{ width: `${(part.amountMinor / whole) * 100}%`, background: colors.get(part.goalId), "--tramo": colors.get(part.goalId) } as CSSProperties}>{part.goal?.emoji && part.amountMinor / whole >= 0.07 && <span><Glifo emoji={part.goal.emoji} /></span>}</i>)}
         {split.freeMinor > 0 && <i className="is-free" />}
       </span>
       <ul className="fondos-leyenda" aria-hidden="true">

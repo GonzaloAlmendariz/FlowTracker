@@ -88,11 +88,21 @@
 .summary-trends > li { display: grid; align-content: space-between; gap: var(--space-1); }
 .summary-trends > li:has(> button) { align-content: stretch; }
 .summary-trends > li > button { padding: 0; }
-/* Una cuenta de color claro («Efectivo») dejaba su dibujo casi invisible. */
+/* El color de una categoría o cuenta entra en línea y le ganaba al tope de
+   luminosidad de 37: «Efectivo» en claro y «Salidas» en oscuro casi no se veían. */
 @supports (color: oklch(from white l c h)) {
-  .task-row-glyph.task-row-glyph.task-row-glyph.task-row-glyph.task-row-glyph.task-row-glyph[style*="color"] > .glifo { color: oklch(from currentColor min(l, .52) c h); }
-  :root[data-theme="dark"] .task-row-glyph.task-row-glyph.task-row-glyph.task-row-glyph.task-row-glyph[style*="color"] > .glifo { color: oklch(from currentColor max(l, .74) c h); }
+  :root:not(#x) :is(.task-row-glyph[style*="color"], .transaction-icon[style*="color"], .evolution-picks [aria-pressed="false"] > .evolution-glyph, .savings-route-name) > .glifo,
+  :root:not(#x) .transaction-icon[style*="color"] > span > .glifo { color: oklch(from currentColor min(l, .52) c h); }
+  :root:not(#x)[data-theme="dark"] :is(.task-row-glyph[style*="color"], .transaction-icon[style*="color"], .evolution-picks [aria-pressed="false"] > .evolution-glyph, .savings-route-name) > .glifo,
+  :root:not(#x)[data-theme="dark"] .transaction-icon[style*="color"] > span > .glifo { color: oklch(from currentColor max(l, .74) c h); }
+  /* El dibujo sobre un tramo toma blanco o negro según el color del tramo. */
+  .plan-reparto-bar > i[style*="--tramo"] > span { color: oklch(from var(--tramo) clamp(0, (.64 - l) * 1000, 1) 0 h); }
 }
+/* En oscuro el azul de la casa se mezclaba con el fondo, que ahora es negro. */
+:root:not(#x)[data-theme="dark"] { --cat-casa: color-mix(in srgb, var(--cat-housing) 62%, var(--color-ink-primary)); }
+/* «Gastos pagados» se perdía contra el riel de la barra. */
+.house-abono-lines i.is-person-pale, .house-bar > i.is-person-pale { background: color-mix(in srgb, var(--person, var(--color-ink-muted)) 48%, var(--color-surface-paper)); }
+.account-rows[data-phase="error"] > .setting-row:first-child > .setting-icon { color: var(--tone-bad-ink); }
 
 /* ---- 4. Libro de la casa --------------------------------------------------- */
 /* Un apellido ensanchaba su tarjeta: la barra y la flecha quedaban cortadas y la
@@ -118,4 +128,8 @@
 /* «Registrar pago» llegaba a los bordes de su botón: a este ancho van en pares. */
 @media (min-width: 1180px) and (max-width: 1400px) {
   :root:not(#x) .prestamo-acciones:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* «Herramientas de trabajo» no cabía con su monto: baja a un segundo renglón. */
+@media (max-width: 760px) {
+  :root:not(#x) .concentration-list .concentration-name { overflow-wrap: anywhere; white-space: normal; }
 }
