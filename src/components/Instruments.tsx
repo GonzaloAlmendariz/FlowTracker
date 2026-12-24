@@ -17,6 +17,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelHeading, PanelEmpty } from "./ProductPrimitives";
 import { Glifo } from "./Glifo";
 import { conMoneda } from "../state/paymentChoices";
+import { HojaPie } from "./HojaPie";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T) => r.deletedAt == null && !r.archived;
 
@@ -184,7 +185,7 @@ function InstrumentForm({ accounts, instrument, onDone }: {
         <input value={issuer} onChange={(event) => setIssuer(event.target.value)} placeholder="Ej. BCP, Interbank" aria-label="Banco o entidad que opera el medio" />
       </label>
       <IconField label="Ícono del medio" value={emoji} onChange={setEmoji} />
-      <button className="button-primary" type="submit">{instrument ? "Guardar medio" : "Crear medio"}</button>
+      <HojaPie><button className="button-primary" type="submit">{instrument ? "Guardar medio" : "Crear medio"}</button></HojaPie>
     </form>
   );
 }

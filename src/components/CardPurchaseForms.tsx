@@ -13,6 +13,7 @@ import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Select } from "./Select";
 import { labelOf, PurchasePicker, refundableMinor } from "./PurchasePicker";
+import { HojaPie } from "./HojaPie";
 
 const currencyOf = (m: ExpenseMovement, card: CreditCard) => m.cardCurrency ?? card.currency;
 
@@ -103,7 +104,7 @@ export function CardRefundForm({ doc, cardId, onDone }: { doc: ProfileDocument; 
           <p className="compra-nota">Se descuentan las últimas cuotas. El banco puede aplicarlo de otra forma. Revisa tu próximo estado de cuenta.</p>
         </div>
       )}
-      <div className="hoja-pie"><button className="button-primary" type="submit">Registrar devolución</button></div>
+      <HojaPie><button className="button-primary" type="submit">Registrar devolución</button></HojaPie>
     </form>
   );
 }
@@ -213,7 +214,7 @@ export function CardInstallmentsForm({ doc, cardId, movementId, onDone }: {
       )}
       {count === 1 && <p className="compra-nota">Un solo pago de {formatMoney(purchase.amountMinor, currency)}, el {sinPuntoFinal(dayMonthMaybeYear(dueOf(first), today))}.</p>}
       {(count === 1 || count < 1 || count > 120) && <FieldError id={`${formId}-error`}>{error}</FieldError>}
-      <div className="hoja-pie"><button className="button-primary" type="submit">Guardar cuotas</button></div>
+      <HojaPie><button className="button-primary" type="submit">Guardar cuotas</button></HojaPie>
     </form>
   );
 }

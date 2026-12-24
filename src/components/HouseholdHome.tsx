@@ -25,6 +25,7 @@ import { IconOpen } from "../visual-kit/icons";
 import { CycleClosePanel, type cycleClose } from "./HouseholdPlan";
 import { Glifo } from "./Glifo";
 import { primeraLetra } from "../lib/letras";
+import { HojaPie } from "./HojaPie";
 
 /** Quien vive en la casa, con lo que este aparato sabe de él: su foto, si es
  *  quien tiene el teléfono en la mano, y si ya entró con su propia cuenta. */
@@ -89,9 +90,9 @@ export function HousePeople({ houseName, members }: { houseName: string; members
             ))}
           </ul>
           <p className="detail-note">Todos ven el mismo libro de {houseName}: los gastos de la casa, los aportes de cada uno y la cuenta común. El libro personal de cada quien no se comparte.</p>
-          <div className="detail-actions">
+          <HojaPie>
             <a className="button-primary" href="#settings/perfiles" onClick={() => setOpen(false)}>Invitar a alguien</a>
-          </div>
+          </HojaPie>
         </section>
       </DetailSheet>
     </>
@@ -290,10 +291,10 @@ export function HouseholdSummary(props: HouseholdSummaryProps) {
                 ))}
               </ul>
             ) : <p className="detail-note">Sin aportes registrados en este ciclo mensual.</p>}
-            <div className="detail-actions">
+            <HojaPie>
               <button type="button" className="button-primary" onClick={() => { setMemberOpen(null); props.onAdd("income"); }}>Registrar un aporte</button>
               <button type="button" className="button-secondary" onClick={() => { setMemberOpen(null); props.onNavigateTab("acuerdos"); }}>Cambiar su tope o su día</button>
-            </div>
+            </HojaPie>
           </section>
         )}
       </DetailSheet>
@@ -351,7 +352,7 @@ function PostDue({ due, currency, onDone }: { due: HouseholdDueRow; currency: st
             <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
             <FieldError id={`due-${due.id}-error`}>{error}</FieldError>
           </label>
-          <button type="submit" className="button-primary">Registrar este gasto</button>
+          <HojaPie><button type="submit" className="button-primary">Registrar este gasto</button></HojaPie>
         </form>
       ) : <p className="detail-note">Para registrarlo desde aquí, el gasto fijo necesita su subcategoría y su medio de pago (en Acuerdos).</p>}
       {/* Cerrar la fecha sin gasto: «este mes no tocaba» o se pagó por fuera.

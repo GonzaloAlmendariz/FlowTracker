@@ -96,23 +96,6 @@
   :root:is([data-material], :not([data-material])) .home-summary .home-task-recent { margin-top: var(--space-2); }
 }
 
-/* La hoja lateral del escritorio flota (Gonzalo, 12-dic: «en PC la esquina
-   pegada a la pantalla no es redondeada como en el teléfono»). Iba pegada
-   arriba, a la derecha y abajo con las cuatro esquinas redondeadas, así que
-   en las esquinas pegadas al borde se veía el fondo. Ahora deja un margen
-   igual por los tres lados y sus cuatro esquinas redondeadas quedan enteras,
-   como una tarjeta encima de la app. */
-@media (min-width: 761px) {
-  :root:is([data-material], :not([data-material])) .detail-sheet.detail-sheet:not(.is-bottom) {
-    top: var(--space-3);
-    right: var(--space-3);
-    bottom: var(--space-3);
-    width: min(calc(100% - 2 * var(--space-3)), var(--kit-detail-panel-width));
-    height: auto;
-    border-radius: var(--radius-overlay, 24px);
-    overflow: hidden;
-  }
-}
 
 /* ---- Pasada 12-dic tarde: Presupuesto de la casa y Categorías ---------- */
 /* Los botones de Categorías y de la cuenta no cargan el colchón de 64 px de

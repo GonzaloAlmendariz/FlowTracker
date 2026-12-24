@@ -118,17 +118,6 @@ html[data-motion="off"] :is(.toast.is-leaving, .cmdk-content[data-state="closed"
 .category-suggested > section { display: flex; flex-direction: column; gap: var(--space-2); }
 .category-suggested h3 { margin: 0; font: 600 var(--text-note) var(--font-body); }
 @media (pointer: coarse) { .category-suggested .house-chip.is-pick { min-height: var(--kit-touch-target); } }
-/* El botón se queda a la vista: la lista mide más que la hoja. El pie cubre
-   el relleno del cuerpo, como el de las hojas de tarjeta (29-deudas.css). */
-:root .detail-sheet .detail-body:has(> .category-suggested) { padding-bottom: 0; }
-.category-suggested > footer {
-  position: sticky; bottom: 0; z-index: 1; display: grid; gap: var(--space-2);
-  margin-inline: calc(-1 * var(--space-5));
-  padding: var(--space-3) var(--space-5) calc(var(--space-4) + env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--color-surface-canvas) 82%, transparent);
-  -webkit-backdrop-filter: blur(var(--space-5)); backdrop-filter: blur(var(--space-5));
-}
-@media (max-width: 760px) { .category-suggested > footer { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); } }
 /* El puntero encima de una elegida le ponía el fondo claro del reposo y dejaba
    su texto blanco sin contraste. */
 @media (hover: hover) and (pointer: fine) {

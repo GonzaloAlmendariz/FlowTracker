@@ -297,8 +297,6 @@ html { background-color: var(--color-surface-canvas); }
 .field select:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent-olive) 22%, transparent); }
 .donut-legend-button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent-olive) 40%, transparent); }
 /* El día del calendario con gasto: la intensidad es un punto bajo la cifra, no una franja. */
-/* Una hoja con un campo de texto ocupa casi toda la pantalla: el campo queda arriba, lejos del teclado. */
-@media (max-width: 760px) { .detail-sheet.is-bottom.has-field { height: 94dvh; } }
 
 /* ---- Inicio de una sola página, Por resolver y Lecturas (2026-12-12) ----- */
 .home-summary.is-single { display: grid; gap: var(--space-4); }

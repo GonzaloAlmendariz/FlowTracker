@@ -24,6 +24,7 @@ import { financialMonthRange, isWithinRange, todayISO } from "../data/dates";
 import { Glifo } from "./Glifo";
 import { MarcaCategoria } from "./MarcaCategoria";
 import { Medidor } from "./Medidor";
+import { HojaPie } from "./HojaPie";
 
 const BASE = "PEN";
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T) => r.deletedAt == null && !r.archived;
@@ -135,8 +136,7 @@ function BudgetEditor({ doc, monthKey, editing, onClose, display }: {
             onChange={(e) => { setValue(e.target.value); setError(undefined); }} /></span>
           <FieldError id={`${formId}-error`}>{error}</FieldError>
         </label>
-        <button className="button-primary" type="submit">Guardar</button>
-        <button className="button-secondary" type="button" onClick={onClose}>Cancelar</button>
+        <HojaPie><button className="button-secondary" type="button" onClick={onClose}>Cancelar</button><button className="button-primary" type="submit">Guardar</button></HojaPie>
       </form>
       {category && (
         <section className="plan-budget-movements" aria-label={`Movimientos de ${category.name} en el ciclo`}>

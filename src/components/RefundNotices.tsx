@@ -15,6 +15,7 @@ import { store, useStore } from "../state/useStore";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Select } from "./Select";
 import { DetailSheet } from "./TaskPrimitives";
+import { HojaPie } from "./HojaPie";
 
 export function RefundNotices({ onNotify, onOpenRefund }: { onNotify: (message: string) => void; /** Abrir el reembolso rechazado, en el perfil personal. */ onOpenRefund?: (movementId: string) => void }) {
   const { registry, document: doc } = useStore();
@@ -50,7 +51,7 @@ export function RefundNotices({ onNotify, onOpenRefund }: { onNotify: (message: 
         </section>
         );
       })}
-      <DetailSheet full open={Boolean(open)} title="Devolución por aceptar" onClose={() => setOpenId(undefined)}>
+      <DetailSheet open={Boolean(open)} title="Devolución por aceptar" onClose={() => setOpenId(undefined)}>
         {shown && mine && <AnswerForm key={shown.id} notice={shown} doc={mine} from={nameOf(shown.fromProfileId)} onDone={(message) => { setOpenId(undefined); onNotify(message); }} />}
       </DetailSheet>
     </>
@@ -102,10 +103,10 @@ function AnswerForm({ notice, doc, from, onDone }: { notice: RefundNotice; doc: 
         </div>
       </>}
       {errors.save && <p className="form-error" role="alert">{errors.save}</p>}
-      <div className="detail-actions limit-actions">
+      <HojaPie>
         <button type="button" className="button-secondary" onClick={() => { if (store.answerRefundNotice(notice.id, { accept: false })) onDone("Devolución rechazada."); else failed(); }}>Rechazar</button>
         <button type="submit" className="button-primary">Aceptar</button>
-      </div>
+      </HojaPie>
     </form>
   );
 }

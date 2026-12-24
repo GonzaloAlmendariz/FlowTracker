@@ -20,6 +20,8 @@ import { AnimatePresence, EASE_OUT, motion, MOTION_DURATION, useMotionReduced } 
 import { animate as animateValue, useDragControls, useMotionValue } from "motion/react";
 import { Cifra } from "./Cifra";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { PieDeLaHoja } from "./HojaPie";
+import { useAnotarHoja } from "../lib/hojaAbierta";
 import { crearBorrador } from "../lib/borrador";
 import { store } from "../state/useStore";
 import { Medidor } from "./Medidor";
@@ -285,11 +287,8 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), selec
  * escritorio (§V3.17.5). Un solo scroller —su cuerpo—, foco atrapado, Esc y
  * «atrás» cierran, y el foco vuelve a quien lo abrió. El hash propio lo pone
  * el enrutador (fase F3); esta pieza sólo sabe abrirse y cerrarse. */
-export function DetailSheet({ open, title, onClose, action, full = false, wide = false, live = false, children }: {
+export function DetailSheet({ open, title, onClose, action, wide = false, live = false, children }: {
   open: boolean;
-  /** En el teléfono abre entera: para una hoja sin campos de texto cuyo
-   *  resultado y botón quedarían escondidos a media altura. */
-  full?: boolean;
   /** Con dos columnas de contenido: en iPad y PC la hoja es más ancha. */
   wide?: boolean;
   /** Lo que se escribe se aplica al momento o es solo una consulta (filtros,
@@ -309,6 +308,10 @@ export function DetailSheet({ open, title, onClose, action, full = false, wide =
      pregunta en el pie. Pedir cerrar otra vez es seguir escribiendo. Los
      botones de cada formulario cierran sin pasar por aquí. */
   const [borrador] = useState(crearBorrador);
+  /* El pie lo llena el contenido con <HojaPie>; el aviso, la app. */
+  const [pie, setPie] = useState<HTMLElement | null>(null);
+  const [avisos, setAvisos] = useState<HTMLElement | null>(null);
+  useAnotarHoja(titleId, open, avisos);
   const [descartando, setDescartando] = useState(false);
   const enfocado = useRef<HTMLElement | null>(null);
   if (!open && descartando) setDescartando(false);
@@ -372,38 +375,20 @@ export function DetailSheet({ open, title, onClose, action, full = false, wide =
     };
   }, [open]);
 
-  /* Plan 2027, fase 4: en el teléfono el detalle es una HOJA INFERIOR, como
-     las de iOS. Entra a media altura (62 % de la pantalla) si su contenido da
-     para más; arrastrando el asa o la cabecera sube a casi toda la pantalla,
-     baja de nuevo o se cierra, y desplazar su cuerpo a media altura también
-     la sube. Una hoja corta mide lo que trae y tiene una sola altura. En
-     escritorio sigue siendo el panel lateral de 480 px. */
+  /* En el teléfono es una hoja inferior, como las de iOS: mide lo que trae,
+     hasta el 90 % de la pantalla, y se arrastra hacia abajo para cerrarla. Entra
+     entera: a media altura el pie quedaba fuera de la vista. En iPad y PC es una
+     ventana centrada con el mismo orden. */
   const dragControls = useDragControls();
   const phone = typeof window !== "undefined" && window.matchMedia?.("(max-width: 760px)").matches;
   const y = useMotionValue(0);
-  const [tall, setTall] = useState(false);
-  const [withField, setWithField] = useState(false);
-  const mediumOffset = useRef(0);
   const spring = { type: "spring" as const, stiffness: 420, damping: 40, mass: 0.9 };
-  const snapTo = (next: "tall" | "medium") => {
-    setTall(next === "tall");
-    void animateValue(y, next === "tall" ? 0 : mediumOffset.current, reduced ? { duration: 0 } : spring);
-  };
+  const volver = () => { void animateValue(y, 0, reduced ? { duration: 0 } : spring); };
   useEffect(() => {
     if (!open || !phone) return;
-    setTall(false);
     const frame = requestAnimationFrame(() => {
-      const sheet = panelRef.current;
-      if (!sheet) return;
-      const height = sheet.getBoundingClientRect().height;
-      /* Una hoja con un campo de texto abre entera: a media altura el campo
-         quedaba en la mitad de abajo, justo donde sube el teclado. */
-      const hasField = Boolean(sheet.querySelector('input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea'));
-      mediumOffset.current = hasField || full ? 0 : Math.max(0, Math.round(height - window.innerHeight * 0.62));
-      setWithField(hasField);
-      if (hasField || full) setTall(true);
-      y.set(reduced ? mediumOffset.current : height);
-      void animateValue(y, mediumOffset.current, reduced ? { duration: 0 } : spring);
+      y.set(reduced ? 0 : panelRef.current?.getBoundingClientRect().height ?? 0);
+      volver();
     });
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -412,9 +397,9 @@ export function DetailSheet({ open, title, onClose, action, full = false, wide =
     if ((event.target as HTMLElement).closest("button, a, input, select, textarea")) return;
     dragControls.start(event);
   };
-  const deskSlide = reduced
+  const deskWindow = reduced
     ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } }
-    : { initial: { x: "100%" }, animate: { x: 0, transition: { duration: 0.38, ease: [0.22, 1, 0.36, 1] as const } }, exit: { x: "100%", transition: { duration: 0.24, ease: [0.4, 0, 1, 1] as const } } };
+    : { initial: { opacity: 0, y: 12, scale: 0.98 }, animate: { opacity: 1, y: 0, scale: 1 }, exit: { opacity: 0, y: 8, scale: 0.98, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] as const } } };
   const phoneSheet = {
     style: { y },
     exit: reduced ? { opacity: 0 } : { y: "100%", transition: { duration: 0.24, ease: [0.4, 0, 1, 1] as const } },
@@ -422,12 +407,7 @@ export function DetailSheet({ open, title, onClose, action, full = false, wide =
     dragConstraints: { top: 0, bottom: typeof window !== "undefined" ? window.innerHeight : 1000 }, dragElastic: { top: 0.08, bottom: 0 },
     onDragEnd: (_: unknown, info: { offset: { y: number }; velocity: { y: number } }) => {
       const down = info.offset.y > 90 || info.velocity.y > 650;
-      const up = info.offset.y < -60 || info.velocity.y < -500;
-      const current = y.get();
-      if (down && (!tall || mediumOffset.current === 0 || info.velocity.y > 1400 || current > mediumOffset.current + 160)) { if (!pedirCierre()) snapTo(tall ? "tall" : "medium"); return; }
-      if (down) { snapTo("medium"); return; }
-      if (up) { snapTo("tall"); return; }
-      snapTo(tall ? "tall" : "medium");
+      if (!down || !pedirCierre()) volver();
     }
   };
   const duration = reduced ? 0 : MOTION_DURATION.panel;
@@ -440,10 +420,10 @@ export function DetailSheet({ open, title, onClose, action, full = false, wide =
         <div className="detail-layer" key="detail">
           <motion.div className="detail-scrim" onClick={pedirCierre} aria-hidden="true"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration, ease: EASE_OUT }} />
-          <motion.div ref={panelRef} className={`detail-sheet ${phone ? "is-bottom" : ""} ${tall ? "is-tall" : ""} ${phone && withField ? "has-field" : ""} ${wide ? "is-ancha" : ""}`.replace(/\s+/g, " ").trim()} role="dialog" aria-modal="true" aria-labelledby={titleId}
+          <motion.div ref={panelRef} className={`detail-sheet ${phone ? "is-bottom" : ""} ${wide ? "is-ancha" : ""} ${descartando ? "is-preguntando" : ""}`.replace(/\s+/g, " ").trim()} role="dialog" aria-modal="true" aria-labelledby={titleId}
             onFocusCapture={(event) => borrador.entrar(event.target)} onPointerDownCapture={tocar} onKeyDownCapture={tocar} onClickCapture={tocar}
             onSubmitCapture={alEnviar} onSubmit={alGuardar}
-            {...(phone ? phoneSheet : { ...deskSlide, transition: { duration, ease: EASE_OUT } })}>
+            {...(phone ? phoneSheet : { ...deskWindow, transition: { duration, ease: EASE_OUT } })}>
             {phone && <span className="detail-grabber" aria-hidden="true" onPointerDown={(event) => { event.preventDefault(); dragControls.start(event); }}><i /></span>}
             <header className="detail-head" onPointerDown={phone ? startDrag : undefined}>
               <button type="button" className="detail-back" onClick={pedirCierre} aria-label="Cerrar">
@@ -452,11 +432,9 @@ export function DetailSheet({ open, title, onClose, action, full = false, wide =
               <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
               {action ? <span className="detail-action">{action}</span> : <span aria-hidden="true" />}
             </header>
-            <div className="detail-body" onScroll={phone && !tall ? (event) => {
-              /* La media altura se mide después de pintar: se pregunta al desplazar, no
-                 al pintar, o la hoja no sube y lo último de la lista no se alcanza. */
-              if (mediumOffset.current > 0 && (event.currentTarget as HTMLElement).scrollTop > 4) snapTo("tall");
-            } : undefined}>{children}</div>
+            <div className="detail-body"><PieDeLaHoja.Provider value={pie}>{children}</PieDeLaHoja.Provider></div>
+            <div ref={setAvisos} className="detail-aviso" />
+            <footer ref={setPie} className="detail-foot" />
             {descartando && (
               <footer className="detail-discard">
                 <InlineDeleteConfirmation ariaLabel="Confirmar descartar lo escrito" title="¿Descartar lo escrito?" detail="No se guardará." confirmLabel="Descartar"

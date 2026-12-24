@@ -76,22 +76,6 @@
 .hoja-par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
 @media (max-width: 560px) { .hoja-par.is-apilado { grid-template-columns: minmax(0, 1fr); } }
 
-/* La acción, siempre a la vista al pie de la hoja. El pie cubre el relleno del
-   cuerpo para que nada asome por debajo del botón. */
-.detail-body:has(> form.hoja-tarjeta) { padding-bottom: 0; grid-template-rows: minmax(min-content, 1fr); align-content: stretch; }
-.detail-body .hoja-tarjeta > .hoja-pie {
-  order: 1; position: sticky; bottom: 0; z-index: 1;
-  margin: auto calc(-1 * var(--space-5)) 0;
-  padding: var(--space-3) var(--space-5) calc(var(--space-4) + env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--color-surface-canvas) 82%, transparent);
-  -webkit-backdrop-filter: blur(var(--space-5));
-  backdrop-filter: blur(var(--space-5));
-}
-.detail-body .hoja-tarjeta > .hoja-pie > .button-primary { margin: 0; }
-@media (max-width: 760px) {
-  .detail-sheet.is-bottom .detail-body:has(> form.hoja-tarjeta) { padding-bottom: 0; }
-  .detail-body .hoja-tarjeta > .hoja-pie { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
-}
 
 /* ---- 2. Deudas › Tarjetas ----------------------------------------------- */
 /* Lista a la izquierda, la tarjeta elegida a la derecha; debajo de la lista,

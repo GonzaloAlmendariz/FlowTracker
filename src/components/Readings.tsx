@@ -495,7 +495,7 @@ export function CategorySheet({ ctx, openId, onClose, onEdit, onNotify }: { ctx:
      editar, y un gasto de US$ 10 leído como S/ 37 se guardaría como US$ 37. */
   const transactions = useMemo(() => (openId ? displayTransactions(ctx.book) : []), [openId, ctx.book]);
   return (
-    <DetailSheet full open={openId != null} title={!openId ? "Gastos" : step === "limit" ? `Límite de ${group?.name ?? name}` : name} onClose={onClose}
+    <DetailSheet open={openId != null} title={!openId ? "Gastos" : step === "limit" ? `Límite de ${group?.name ?? name}` : name} onClose={onClose}
       action={step === "limit" ? <button type="button" className="button-secondary limit-back" onClick={() => setStep("expenses")}>Ver gastos</button> : undefined}>
       {openId && (step === "limit" && group
         ? <GroupLimitForm doc={ctx.book} readDoc={ctx.doc} groupId={group.id} currency={ctx.cur} today={ctx.today} onDone={(message) => { setStep("expenses"); onNotify?.(message); }} />

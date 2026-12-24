@@ -29,6 +29,7 @@ import { IconAdd, IconCard } from "../visual-kit/icons";
 import { Glifo } from "./Glifo";
 import { subcategoryColor } from "../visual-kit/categoryVisual";
 import { primeraLetra } from "../lib/letras";
+import { HojaPie } from "./HojaPie";
 
 export interface HouseholdPlanProps {
   plan: HouseholdCyclePlan;
@@ -277,7 +278,7 @@ function PlanLine({ line, cycle, currency, memberName, categoryName, glyph }: { 
             <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
             <FieldError id={`plan-${line.lineId ?? line.ruleId}-error`}>{error}</FieldError>
           </label>
-          <button className="button-primary" type="submit">Guardar</button>
+          <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
         </form>
       </DetailSheet>
     </li>

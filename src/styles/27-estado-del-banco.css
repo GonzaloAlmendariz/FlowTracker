@@ -71,8 +71,6 @@
 
 /* 3. Quitar y guardar: el error va pegado al botón que lo provocó. ---------- */
 .detail-body .bank-form > .bank-remove { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--kit-touch-target); }
-.bank-form > .hoja-pie { display: grid; gap: var(--space-2); }
-.bank-form > .hoja-pie > .field-message { text-align: center; }
 
 /* 4. Leerlo en la hoja de la tarjeta ---------------------------------------- */
 .bank-statement { gap: var(--space-3); }

@@ -182,6 +182,16 @@ una tarjeta. La cápsula es una acción; la ficha de esquinas de
 solo botón principal. Crear algo que se hace una vez al año va en un botón
 redondo "+" junto al título, con su nombre en `aria-label`.
 
+**Hojas** (`40-hojas.css`, EST-05). Toda hoja es un `DetailSheet` con el mismo
+orden: título a la izquierda y "Cerrar" a la derecha, contenido, aviso y pie. Mide
+su contenido hasta el 90 % de la pantalla; pasado eso se desplaza el contenido y el
+pie se queda. La acción principal va en `<HojaPie>`, a la derecha y con la
+secundaria a su izquierda; retirar o borrar algo va en el contenido. Una hoja que
+solo informa no lleva pie. En el teléfono sube desde abajo y se cierra arrastrándola;
+en iPad y PC es una ventana centrada. Con el teclado abierto se apoya en él. Un
+aviso anterior a la hoja espera a que se cierre; el que nace de ella y los errores
+van dentro, encima del pie.
+
 Todo lo que se toca contesta al presionarlo, porque la app quita el destello de
 Safari: la cápsula se hunde a 0.97 y cambia de tono, la fila sólo cambia de tono.
 Un control nuevo se suma a la lista de `37-botones.css`, sección 2. Una lista de

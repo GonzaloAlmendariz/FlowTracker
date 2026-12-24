@@ -33,6 +33,7 @@ import { monthLabelShort, withDate } from "../data/format";
 import { Glifo } from "./Glifo";
 import { EstadoTag } from "./EstadoTag";
 import { LoanPlanChart } from "./LoanPlanChart";
+import { HojaPie } from "./HojaPie";
 
 /* La opción de «no entró a ninguna cuenta»: un préstamo antiguo cuyo dinero ya
    está en tus saldos, o uno que pagó algo directamente (un auto, una casa). */
@@ -340,7 +341,7 @@ function LoanPaymentTypeForm({ doc, loan, payment, current, onDone }: { doc: Pro
     <form className="hoja-tarjeta" onSubmit={(event) => { event.preventDefault(); if (value === current || store.setLoanPaymentType(payment.id, value)) onDone(); }}>
       <div className="hoja-efecto-fila"><span>Pago del {withDate(dateLabel, payment.date)}</span><strong>{formatMoney(amountMinor, loan.currency)}</strong></div>
       <LoanPaymentTypes doc={before} loan={loan} amountMinor={amountMinor} date={payment.date} value={value} onPick={setValue} />
-      <div className="hoja-pie"><button className="button-primary" type="submit">Guardar</button></div>
+      <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
     </form>
   );
 }
@@ -480,7 +481,7 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
       </div>
       <SaldosDelPago saved={saved} inBalance={inBalance} onInBalance={setInBalance} account={accounts.find((account) => account.id === fromId)} leftMinor={typedMinor}
         debt={{ name: `Saldo de ${loan.name}`, minor: reading.balanceMinor, currency: loan.currency }} paidMinor={typedMinor - overMinor} />
-      <div className="hoja-pie"><button className="button-primary" type="submit">Registrar pago</button></div>
+      <HojaPie><button className="button-primary" type="submit">Registrar pago</button></HojaPie>
     </form>
   );
 }
@@ -662,7 +663,7 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
         <DateField value={openingAsOf} onChange={setOpeningAsOf} ariaLabel={loan ? "Fecha del saldo inicial" : "Fecha del saldo pendiente"} />
       </div>
       <OverdueFields label="Cuotas vencidas" debts={{ [currency]: typedBalance ?? 0 }} draft={overdue} onChange={(draft) => { setOverdue(draft); setOverdueError(undefined); }} error={overdueError} />
-      <button className="button-primary" type="submit">{loan ? "Guardar" : "Crear préstamo"}</button>
+      <HojaPie><button className="button-primary" type="submit">{loan ? "Guardar" : "Crear préstamo"}</button></HojaPie>
     </form>
   );
 }

@@ -95,8 +95,4 @@
 .simulate-bar > i { background: var(--color-data-income); }
 .simulate-bar > u { flex: none; min-width: 8px; border: 1px dashed var(--color-data-outflow); border-radius: 0 var(--radius-round) var(--radius-round) 0; }
 .simulate-bar > u:only-child { border-radius: var(--radius-round); }
-/* Las acciones quedan al pie de la hoja aunque el contenido sea corto. */
-.detail-body:has(> .personal-simulate > .fondo-pie) { display: flex; flex-direction: column; }
-.personal-simulate:has(> .fondo-pie) { flex: 1 0 auto; display: flex; flex-direction: column; }
-.personal-simulate > .fondo-pie { margin-top: auto; }
-.personal-simulate > .fondo-pie > button:disabled { opacity: .45; }
+.detail-foot > button:disabled:not(.button-primary) { opacity: .45; }

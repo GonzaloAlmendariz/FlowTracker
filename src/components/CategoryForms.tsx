@@ -13,6 +13,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { Medidor } from "./Medidor";
 import { Select } from "./Select";
 import { limitNote } from "./SpendLimits";
+import { HojaPie } from "./HojaPie";
 
 const live = (item: { deletedAt?: number; archived?: boolean }) => item.deletedAt == null && !item.archived;
 
@@ -62,7 +63,7 @@ export function GroupForm({ doc, id, currency, limit, onStep, onDone }: { doc: P
         <FieldError id="group-name-error">{error}</FieldError>
       </label>
       {id !== HOUSE_GROUP_ID && <ColorField item={look} onChange={setColorRole} note={sharing.length ? `Color en uso: ${sharing.join(", ")}` : undefined} />}
-      <button className="button-primary" type="submit">Guardar</button>
+      <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
       {place >= 0 && order.length > 1 && (
         <div className="group-order" role="group" aria-label="Orden de la categoría">
           <span><b>Orden</b><small aria-live="polite">{place + 1} de {order.length}</small></span>
@@ -135,7 +136,7 @@ export function CategoryForm({ initialName = "", usedMinor, onExpenses, doc, id,
       <div className="field category-group-field"><span>Categoría</span>
         <Select value={group} onChange={setGroup} ariaLabel="Categoría de la subcategoría" options={groups.map((candidate) => ({ value: candidate.id, label: candidate.name, color: categoryColor(candidate) }))} />
       </div>
-      <button className="button-primary" type="submit">Guardar</button>
+      <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
       {/* Fase 7: con movimientos ya no se queda trabada: se fusiona con otra y
           todo lo suyo (gastos, repartos, fijos, reglas, presupuesto) pasa allá. */}
       {id && uses > 0 && (

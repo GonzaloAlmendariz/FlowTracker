@@ -10,6 +10,7 @@ import { IconRestore } from "../visual-kit/icons";
 import { SettingRow } from "./ProductPrimitives";
 import { DetailSheet } from "./TaskPrimitives";
 import { horaLegible } from "./TimeField";
+import { HojaPie } from "./HojaPie";
 
 const LIMA = "America/Lima";
 const dia = (ms: number) => dayMonthLabel(new Date(ms).toLocaleDateString("en-CA", { timeZone: LIMA }));
@@ -84,10 +85,10 @@ export function RestoreReviewSheet({ request, onRestore, onClose }: {
         {plan.missing && <p className="day-return-note">Del archivo {plan.missing}.</p>}
         {!sinCopia && <p className="day-return-note">Los datos actuales quedan guardados {PREVIOUS_STATE_DAYS} días en este aparato.{filas.some((fila) => fila.changesHouse) ? " El cambio llega a quienes comparten la casa." : ""}</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
-        <div className="restore-review-actions">
+        <HojaPie>
           <button className="button-primary" type="button" disabled={guardando} onClick={() => void restaurar()}>{sinCopia ? "Restaurar sin copia" : n === 1 ? "Restaurar 1 perfil" : `Restaurar ${n} perfiles`}</button>
           <button className="button-secondary" type="button" onClick={onClose}>Cancelar</button>
-        </div>
+        </HojaPie>
       </div>
     </DetailSheet>
   );

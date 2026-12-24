@@ -26,6 +26,7 @@ import { DayTile, PartialBar, toneOfState } from "./FixedPieces";
 import { dayMonthMaybeYear } from "../data/format";
 import { remindersEnabled } from "../lib/reminders";
 import { conMoneda } from "../state/paymentChoices";
+import { HojaPie } from "./HojaPie";
 
 /* Vivo = ni retirado ni archivado. Ofrecer una categoría o cuenta archivada
    en el formulario de un fijo dejaba guardar una regla que el documento no
@@ -565,7 +566,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", initial, 
         </p>
       )}
       {termina && endDate && preview.left === 0 && <p className="field-hint rule-preview">No hay fechas pendientes antes de ese día.</p>}
-      <button className="button-primary" type="submit">{rule ? "Guardar" : type === "income" ? "Crear ingreso fijo" : bolsa || !kindChosen ? "Crear partida" : "Crear gasto fijo"}</button>
+      <HojaPie><button className="button-primary" type="submit">{rule ? "Guardar" : type === "income" ? "Crear ingreso fijo" : bolsa || !kindChosen ? "Crear partida" : "Crear gasto fijo"}</button></HojaPie>
     </form>
   );
 }

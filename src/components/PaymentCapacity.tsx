@@ -99,10 +99,10 @@ export function PaymentCapacityPanel({ capacity, doc }: { capacity: PaymentCapac
       <div className="house-actions">
         <button type="button" className="button-secondary" onClick={() => setByDate(true)} aria-haspopup="dialog">Ver por fecha de compra</button>
       </div>
-      <DetailSheet full open={open != null} title={open ? open.current ? "Pagos hasta tu sueldo" : `Pagos de ${stageName(open)}` : "Pagos"} onClose={() => setOpenStart(null)}>
+      <DetailSheet open={open != null} title={open ? open.current ? "Pagos hasta tu sueldo" : `Pagos de ${stageName(open)}` : "Pagos"} onClose={() => setOpenStart(null)}>
         {open && <CapacityDetail stage={open} stages={capacity.stages} onStage={setOpenStart} doc={doc} currency={capacity.currency} />}
       </DetailSheet>
-      <DetailSheet full open={byDate} title={FIGURES.capacidadDePago.label} onClose={() => setByDate(false)}>
+      <DetailSheet open={byDate} title={FIGURES.capacidadDePago.label} onClose={() => setByDate(false)}>
         {byDate && <CapacityByDate capacity={capacity} doc={doc} />}
       </DetailSheet>
     </section>

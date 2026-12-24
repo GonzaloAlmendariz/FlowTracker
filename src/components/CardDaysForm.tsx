@@ -6,6 +6,7 @@ import { addDays, addMonths, dayInMonthOf, daysBetween, todayISO } from "../data
 import { monthName, withDate } from "../data/format";
 import { cardCloseOf, cardCloseOfMonth, cardLastClose, dueDateForClose } from "../data/selectors";
 import { FieldError } from "./FormFeedback";
+import { HojaPie } from "./HojaPie";
 
 type Which = "closing" | "due";
 const DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
@@ -113,7 +114,7 @@ export function CardDaysForm({ card, onDone }: { card: CardView; onDone: (messag
       </section>
 
       <FieldError id={`${formId}-error`}>{error}</FieldError>
-      <div className="hoja-pie"><button className="button-primary" type="submit" disabled={!changed}>Guardar días</button></div>
+      <HojaPie><button className="button-primary" type="submit" disabled={!changed}>Guardar días</button></HojaPie>
     </form>
   );
 }
