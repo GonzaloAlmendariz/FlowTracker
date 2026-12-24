@@ -5,6 +5,7 @@ import { DetailSheet } from "./TaskPrimitives";
 // what you expect, and the ledger stays what happened.
 
 import { useId, useState } from "react";
+import { useFichaPedida } from "../state/fichaPedida";
 import { store } from "../state/useStore";
 import { factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
@@ -232,6 +233,7 @@ const ruleStateText = (rule: RecurringRule, state: RuleState, today: string, mon
 function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; state: RuleState; doc: ProfileDocument; today: string; onNotify?: (message: string) => void }) {
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
+  useFichaPedida((id) => id === rule.id, () => setEditing(true));
   const accountName = doc.accounts.find((account) => account.id === rule.accountId)?.name;
   const cardName = doc.creditCards.find((card) => card.id === rule.cardId)?.name;
   const categoryName = rule.type === "expense"
