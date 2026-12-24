@@ -2569,7 +2569,7 @@ export class FlowStore {
       if (!Number.isInteger(input.commonBalanceMinor)) return this.reject("Revisa el saldo de la cuenta común.");
       const account = doc.accounts.find((a) => a.id === input.commonAccountId && a.deletedAt == null);
       if (!account) return this.reject("No se encontró la cuenta común.");
-      if (input.date < account.openingAsOf) return this.reject(`${account.name} empieza el ${account.openingAsOf}: el corte debe ser posterior.`);
+      if (input.date < account.openingAsOf) return this.reject(`${account.name} empieza el ${dayMonthLabel(account.openingAsOf)}: elige esa fecha o una posterior.`);
       balance = { accountId: account.id, minor: input.commonBalanceMinor };
     }
     return this.commit(withFreshStart(doc, { date: input.date, balance, forgive: input.forgive }, now(), uid("cp")));
