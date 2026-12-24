@@ -31,6 +31,7 @@ import { householdSync } from "../sync/household/session";
 import { AccountSettings, AtajosSettings, EspaciosCompartidos } from "../account/surfaces";
 import { DayReturn } from "../account/DayReturn";
 import { PreviousDays } from "../account/PreviousDays";
+import { EstadoRespaldo, resumenDelRespaldo, useRespaldo } from "../account/EstadoRespaldo";
 import { VoucherPhotos } from "../components/VoucherPhotos";
 import { PreviousStateRows, readRestoreRequest, RestoreReviewSheet, type RestoreRequest } from "../components/RestoreAll";
 import type { RestorePlan } from "../state/store";
@@ -171,6 +172,7 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
      tendría a qué apuntar, así que el botón ni siquiera aparece. */
   const estadoCuenta = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
   const cuentaActiva = estadoCuenta.phase !== "anonymous";
+  const respaldo = useRespaldo();
   const previewKey = financialMonthKeyOf(todayISO(), startDayOfMonth);
   const previewRange = financialMonthRange(previewKey, startDayOfMonth);
   /* El mismo rango que dibuja el selector de mes, con el mismo formato. Aquí
@@ -193,7 +195,7 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
     moneda: tasa ? `US$ 1 = S/ ${tasa.toFixed(2)}` : "Sin tipo de cambio",
     avisos: DUE_OPTIONS.find((option) => option.value === String(dueReminderDays))?.label ?? "",
     apariencia: THEME_OPTIONS.find(([value]) => value === (theme ?? "auto"))![1],
-    "datos-respaldo": "Copias y archivos"
+    "datos-respaldo": respaldo.conCuenta ? resumenDelRespaldo(respaldo) : "Copias y archivos"
   };
   if (enLista && angosto) return <div className="ajustes is-lista"><SettingsIndex details={details} onOpen={onTab} /></div>;
   return (
@@ -269,6 +271,7 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
       </div>}
       {tab === "datos-respaldo" && (
         <>
+          <EstadoRespaldo hechos={respaldo} />
           <PreviousDays profileId={document.profileId} shared={Boolean(houseMemberIds)} onReturn={onReturnToDay} />
           <DataResilienceWorkspace
             onExport={onExport}
@@ -283,7 +286,7 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
               return { data, movementCount: data.movements.filter((movement) => movement.deletedAt == null).length, detail: <DayReturn ahora={store.getSnapshot().document} antes={data} shared={Boolean(houseMemberIds)} /> };
             }}
             onRestore={onRestore}
-            onReset={onReset}
+            onReset={houseMemberIds ? undefined : onReset}
             profileCount={propios}
             movementCount={document.movements.filter((movement) => movement.deletedAt == null).length}
             connections={

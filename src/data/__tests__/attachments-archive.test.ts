@@ -126,13 +126,16 @@ describe("cerrar sesión con fotos en el aparato", () => {
     expect(await countAttachments()).toBe(0);
   });
 
-  it("al elegir otra contraseña desde el correo se quedan, salvo que entre otra cuenta", async () => {
+  it("al elegir otra contraseña desde el correo se quedan, y otra cuenta solo las borra si lo acepta", async () => {
     const { account } = await import("../../account/controller");
     await account.adoptar(sesion);
     await account.logout({ fotos: "conservar" });
     expect(await countAttachments()).toBe(1);
     expect(Object.keys(localStorage).filter((k) => k.startsWith("flowtracker.v3.profile."))).toEqual([]);
-    await account.adoptar({ ...sesion, email: "otra@prueba.pe" });
+    const otra = { ...sesion, email: "otra@prueba.pe" };
+    await expect(account.adoptar(otra)).rejects.toMatchObject({ name: "OtraCuentaSinCopia", sinCopia: { fotos: 1 } });
+    expect(await countAttachments()).toBe(1);
+    await account.adoptar(otra, { borrarAjenos: true });
     expect(await countAttachments()).toBe(0);
   });
 });
