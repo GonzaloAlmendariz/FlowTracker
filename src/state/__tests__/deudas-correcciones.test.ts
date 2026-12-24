@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter } from "../../data/repository";
 import { todayISO } from "../../data/dates";
-import { accountBalance, cardAllocation, cardCloseOf, cardDebt, cardDueForClose, cardLastClose, currentStatementBalance, loanBalance, loanPrepayments, loanReading, overdueInstallments, overdueStatement } from "../../data/selectors";
+import { accountBalance, cardAllocation, convertDocumentTo, cardCloseOf, cardDebt, cardDueForClose, cardLastClose, currentStatementBalance, loanBalance, loanPrepayments, loanReading, overdueInstallments, overdueStatement } from "../../data/selectors";
 import { debtCalendar } from "../debtCalendar";
 
 const HOY = "2026-12-22";
@@ -110,6 +110,25 @@ describe("tarjetas", () => {
     s.upsertCard({ id: "visa", name: "Visa", currency: "PEN", currencies: ["PEN", "USD"], openingDebtMinorByCurrency: { PEN: 80_000, USD: 12_000 } });
     expect(cardDebt(doc(s), "visa", undefined, "USD")).toBe(12_000);
     expect(cardDebt(doc(s), "visa", undefined, "PEN")).toBe(80_000);
+  });
+
+  it("la deuda de una moneda habilitada hoy no sale vencida desde que se registró la tarjeta", () => {
+    for (const ajustada of [false, true]) {
+      const s = libro();
+      s.upsertCard({ id: "visa", ...tarjeta, currencies: ["PEN"], openingAsOf: "2026-06-10", openingDebtMinor: 0 });
+      if (ajustada) expect(s.retakeFrom({ cards: [{ id: "visa", debtMinorByCurrency: { PEN: 20_000 } }], date: "2026-10-10" })).toBe(true);
+      s.upsertCard({ id: "visa", name: "Visa", currency: "PEN", currencies: ["PEN", "USD"], openingDebtMinorByCurrency: { PEN: 0, USD: 12_000 } });
+      expect(cardDebt(doc(s), "visa", undefined, "USD")).toBe(12_000);
+      expect(cardDebt(doc(s), "visa", "2026-11-30", "USD")).toBe(0);
+      expect(overdueStatement(doc(s), "visa", HOY, "USD")).toBeNull();
+      const nueva = libro();
+      nueva.upsertCard({ id: "visa", ...tarjeta, openingAsOf: HOY, openingDebtMinorByCurrency: { PEN: 0, USD: 12_000 } });
+      expect(currentStatementBalance(doc(s), "visa", HOY, "USD")).toEqual(currentStatementBalance(doc(nueva), "visa", HOY, "USD"));
+      // Con las dos monedas juntas, tampoco.
+      const juntas = convertDocumentTo({ ...doc(s), preferences: { ...doc(s).preferences, manualFxRate: { base: "PEN", rates: { USD: 3 }, asOf: HOY } } }, "PEN")!;
+      expect(overdueStatement(juntas, "visa", HOY, "PEN")?.amountMinor ?? 0).toBe(ajustada ? 20_000 : 0);
+      expect(cardDebt(juntas, "visa")).toBe((ajustada ? 20_000 : 0) + 36_000);
+    }
   });
 
   it("ajustar la deuda conserva lo vencido, salvo que ya se haya pagado (DEU-54)", () => {

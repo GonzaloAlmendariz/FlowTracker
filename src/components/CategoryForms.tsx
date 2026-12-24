@@ -2,7 +2,7 @@
  * su color, su historia y lo que pasa al retirarla (sale de CategoryBoard). */
 import { useEffect, useRef, useState } from "react";
 import type { ColorRole, ProfileDocument } from "../data/model";
-import { store } from "../state/useStore";
+import { motivoDelRechazo, store } from "../state/useStore";
 import { categoryColor, freeColorRole, subcategoryColor } from "../visual-kit/categoryVisual";
 import { formatMoney } from "../data/money";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
@@ -72,7 +72,7 @@ export function GroupForm({ doc, id, currency, limit, onStep, onDone }: { doc: P
       )}
       {id && id !== HOUSE_GROUP_ID && (confirming
         ? <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la categoría ${group?.name ?? ""}`} title="¿Retirar la categoría?" detail="Deja de aparecer en tu plan y al registrar."
-            confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => trigger.current?.focus()); }} onConfirm={() => { if (store.removeCategoryGroup(id)) onDone(); }} />
+            confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => trigger.current?.focus()); }} onConfirm={() => { if (store.removeCategoryGroup(id)) onDone(); else return motivoDelRechazo("No se pudo retirar la categoría."); }} />
         : <div className="group-retire">
             <button ref={trigger} type="button" className="button-secondary" disabled={!empty} onClick={() => setConfirming(true)}>Retirar la categoría</button>
             {!empty && <p className="detail-note">Disponible cuando la categoría no tenga subcategorías.</p>}
@@ -107,7 +107,9 @@ export function CategoryForm({ initialName = "", usedMinor, onExpenses, doc, id,
     onDone();
   };
   // Cuántas veces se usó: antes de renombrarla o retirarla, se sabe qué toca.
-  const uses = id ? doc.movements.filter((movement) => movement.deletedAt == null && "categoryId" in movement && movement.categoryId === id).length : 0;
+  // Un gasto repartido también la usa: sin contarlo se ofrecía retirarla, y no se podía ni eso ni fusionarla.
+  const uses = id ? doc.movements.filter((movement) => movement.deletedAt == null && "categoryId" in movement
+    && (movement.categoryId === id || (movement.kind === "expense" && movement.splits?.some((part) => part.categoryId === id)))).length : 0;
   const save = (event: React.FormEvent) => {
     event.preventDefault();
     if (!name.trim()) { setError("Escribe un nombre para la subcategoría."); return; }
@@ -148,7 +150,7 @@ export function CategoryForm({ initialName = "", usedMinor, onExpenses, doc, id,
       )}
       {id && uses === 0 && (confirming
         ? <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la subcategoría ${category?.name ?? ""}`} title="¿Retirar la subcategoría?" detail="Deja de aparecer en tu plan y al registrar."
-            confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => trigger.current?.focus()); }} onConfirm={() => { if (store.removeCategory(id)) onDone(); }} />
+            confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => trigger.current?.focus()); }} onConfirm={() => { if (store.removeCategory(id)) onDone(); else return motivoDelRechazo("No se pudo retirar la subcategoría."); }} />
         : <button ref={trigger} type="button" className="button-secondary" onClick={() => setConfirming(true)}>Retirar la subcategoría</button>)}
     </form>
   );

@@ -1,6 +1,6 @@
 import { DetailSheet } from "./TaskPrimitives";
 import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
-import { store } from "../state/useStore";
+import { motivoDelRechazo, store } from "../state/useStore";
 import { TransactionList } from "./TransactionList";
 import { ExpenseBudgetPlanner, ExpenseCategories, FlowTaxonomyWorkspace } from "./Planner";
 import { columnsFor } from "./CategoryBoard";
@@ -173,7 +173,7 @@ function SourceForm({ source, sources, usos, onDone }: { source?: IncomeSource; 
       <div className="field"><span>Categoría principal <small>opcional</small></span><Select value={parentId} onChange={setParentId} ariaLabel="Categoría de ingreso padre" options={[{ value: "", label: "Categoría principal" }, ...sources.filter((candidate) => !candidate.parentId && candidate.id !== source?.id).map((candidate) => ({ value: candidate.id, label: candidate.name }))]} /></div>
       <button className="button-primary" type="submit">{source ? "Guardar" : "Crear fuente"}</button>
       {source && (confirming
-        ? <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${source.name}`} title="¿Retirar esta fuente de ingreso?" detail="Solo puede retirarse si no tiene movimientos, ingresos fijos ni subcategorías." confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => document.getElementById(`remove-source-${source.id}`)?.focus()); }} onConfirm={() => { if (store.removeIncomeSource(source.id)) onDone(); }} />
+        ? <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${source.name}`} title="¿Retirar esta fuente de ingreso?" detail="Solo puede retirarse si no tiene movimientos, ingresos fijos ni subcategorías." confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => document.getElementById(`remove-source-${source.id}`)?.focus()); }} onConfirm={() => { if (store.removeIncomeSource(source.id)) onDone(); else return motivoDelRechazo("No se pudo retirar la fuente."); }} />
         : <button id={`remove-source-${source.id}`} type="button" className="button-secondary" onClick={() => setConfirming(true)}>Retirar la fuente</button>)}
     </form>
   );

@@ -115,7 +115,11 @@ export function MobileCapture() {
     );
   }
 
-  const accountName = new Map(doc.accounts.map((account) => [account.id, account.name]));
+  const nameOf = new Map([...doc.accounts, ...doc.creditCards, ...(doc.loans ?? []), ...doc.savingsGoals].map((place) => [place.id, place.name]));
+  /* Aquí sólo se corrige lo que pasó entre cuentas propias: el pago de una
+     tarjeta o el aporte a la casa se abrían como una transferencia entre dos
+     cuentas y no se podían guardar. */
+  const betweenAccounts = (transfer: TransferMovement) => !transfer.linkId && [transfer.from, transfer.to].every((side) => side.kind === "account" && (side.profileId == null || side.profileId === doc.profileId));
   return (
     <main className="mobile-capture-shell">
       <header className="mobile-capture-header">
@@ -175,10 +179,10 @@ export function MobileCapture() {
           {transfers.length ? transfers.map((transfer) => (
             <article className="mobile-ledger-row transfer-row" key={transfer.id}>
               <span className="mobile-ledger-icon transfer" aria-hidden="true"><IconTransfer /></span>
-              <div><strong>{accountName.get(transfer.from.id) ?? "Origen"} → {accountName.get(transfer.to.id) ?? "Destino"}</strong><small>{transfer.date}{transfer.note ? ` · ${transfer.note}` : ""}</small></div>
+              <div><strong>{nameOf.get(transfer.from.id) ?? "Origen"} → {nameOf.get(transfer.to.id) ?? "Destino"}</strong><small>{transfer.date}{transfer.note ? ` · ${transfer.note}` : ""}</small></div>
               <strong>{formatMoney(transfer.amountMinor, doc.accounts.find((account) => account.id === transfer.from.id)?.currency ?? "PEN")}</strong>
               <div className="mobile-row-actions">
-                <button type="button" onClick={() => { setEditingTransfer(transfer); setTransferOpen(true); }} aria-label="Editar transferencia"><IconEdit /></button>
+                {betweenAccounts(transfer) && <button type="button" onClick={() => { setEditingTransfer(transfer); setTransferOpen(true); }} aria-label="Editar transferencia"><IconEdit /></button>}
                 <button type="button" onClick={() => setPendingDelete(transfer.id)} aria-label="Eliminar transferencia"><IconDelete /></button>
               </div>
               {pendingDelete === transfer.id && <InlineDeleteConfirmation ariaLabel="Confirmar eliminación de transferencia" title="¿Eliminar transferencia?" detail="Los saldos de origen y destino se recalcularán." confirmLabel="Eliminar" onCancel={() => setPendingDelete(null)} onConfirm={() => remove(transfer.id)} />}

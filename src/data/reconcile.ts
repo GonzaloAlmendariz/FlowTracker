@@ -10,7 +10,7 @@
  * (Fecha / Fecha de operación, Descripción / Concepto / Detalle, Monto /
  * Importe, o Cargo y Abono por separado). */
 import { isValidISODate } from "./dates";
-import type { Minor } from "./money";
+import { parseMoneyToMinor, type Minor } from "./money";
 
 export interface BankRow {
   date: string; // ISO
@@ -74,20 +74,19 @@ export const currencyIn = (raw: string): "PEN" | "USD" | undefined => {
   return s.includes("$") ? "USD" : undefined;
 };
 
-/** «S/ 1,234.50», «-45.90», «(45.90)», «1.234,50» → céntimos. */
+/** «S/ 1,234.50», «S/. 45.90», «-45.90», «(45.90)», «1.234,50» → céntimos. Los
+ *  miles se leen con la misma regla que lo que escribe la persona: «1,500» son
+ *  mil quinientos. */
 export const parseBankAmount = (raw: string): Minor | null => {
-  let s = raw.replace(/S\/|US\$|\$|PEN|USD|\s/gi, "");
+  let s = raw.replace(/S\/\.?|US\$|\$|PEN|USD|\s/gi, "").replace(/\u2212/g, "-");
   if (!s) return null;
   let negative = false;
   if (/^\(.*\)$/.test(s)) { negative = true; s = s.slice(1, -1); }
   if (s.startsWith("-")) { negative = !negative; s = s.slice(1); }
   if (s.endsWith("-")) { negative = !negative; s = s.slice(0, -1); }
-  const lastComma = s.lastIndexOf(",");
-  const lastDot = s.lastIndexOf(".");
-  if (lastComma > lastDot) s = s.replace(/\./g, "").replace(",", ".");
-  else s = s.replace(/,/g, "");
-  if (!/^\d+(\.\d+)?$/.test(s)) return null;
-  const minor = Math.round(Number(s) * 100);
+  // Un banco puede traer más decimales que los de la moneda: «45.9000».
+  const minor = parseMoneyToMinor(s, "PEN") ?? (/^\d+\.\d+$/.test(s) ? Math.round(Number(s) * 100) : null);
+  if (minor == null) return null;
   return negative ? -minor : minor;
 };
 
@@ -163,19 +162,31 @@ export interface Reconciliation {
 const dayDiff = (a: string, b: string) => Math.abs((Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`)) / 86400000);
 
 /* Cruce uno a uno: mismo monto (al céntimo) y fechas a no más de `toleranceDays`
- * (el banco fecha al procesar, tú al comprar). Gana el par más cercano en fecha. */
+ * (el banco fecha al procesar, tú al comprar). Gana el par más cercano en fecha,
+ * salvo que deje a otro sin pareja: con dos compras del mismo monto en la semana,
+ * la primera tomaba la de la segunda, y ésta se ofrecía para registrar otra vez. */
 export const reconcile = (bank: BankRow[], ledger: LedgerLine[], toleranceDays = 3): Reconciliation => {
-  const free = new Set(ledger.map((l) => l.id));
-  const matched: Reconciliation["matched"] = [];
-  const onlyInBank: BankRow[] = [];
-  for (const row of [...bank].sort((a, b) => a.date.localeCompare(b.date))) {
-    const candidates = ledger
-      .filter((l) => free.has(l.id) && l.amountMinor === row.amountMinor && dayDiff(l.date, row.date) <= toleranceDays)
-      .sort((a, b) => dayDiff(a.date, row.date) - dayDiff(b.date, row.date));
-    const hit = candidates[0];
-    if (hit) { free.delete(hit.id); matched.push({ bank: row, ledger: hit }); }
-    else onlyInBank.push(row);
-  }
+  const rows = [...bank].sort((a, b) => a.date.localeCompare(b.date));
+  const near = rows.map((row) => ledger
+    .filter((l) => l.amountMinor === row.amountMinor && dayDiff(l.date, row.date) <= toleranceDays)
+    .sort((a, b) => dayDiff(a.date, row.date) - dayDiff(b.date, row.date)));
+  const takenBy = new Map<string, number>();
+  const pair = (index: number, tried: Set<string>): boolean => {
+    const free = near[index]!.find((line) => !takenBy.has(line.id));
+    if (free) { takenBy.set(free.id, index); return true; }
+    for (const line of near[index]!) {
+      if (tried.has(line.id)) continue;
+      tried.add(line.id);
+      if (pair(takenBy.get(line.id)!, tried)) { takenBy.set(line.id, index); return true; }
+    }
+    return false;
+  };
+  const nearest = (index: number) => near[index]!.length ? dayDiff(near[index]![0]!.date, rows[index]!.date) : Infinity;
+  rows.map((_, index) => index).sort((a, b) => nearest(a) === nearest(b) ? a - b : nearest(a) - nearest(b)).forEach((index) => pair(index, new Set()));
+  const lineOf = new Map([...takenBy].map(([id, index]) => [index, ledger.find((line) => line.id === id)!]));
+  const matched = rows.flatMap((row, index) => lineOf.has(index) ? [{ bank: row, ledger: lineOf.get(index)! }] : []);
+  const onlyInBank = rows.filter((_, index) => !lineOf.has(index));
+  const free = new Set(ledger.map((l) => l.id).filter((id) => !takenBy.has(id)));
   // Sólo lo que cae dentro del período que cubre el archivo cuenta como «falta en el banco».
   const dates = bank.map((r) => r.date).sort();
   const from = dates[0];

@@ -6,7 +6,7 @@ import { DetailSheet } from "./TaskPrimitives";
 
 import { useId, useState } from "react";
 import { useFichaPedida } from "../state/fichaPedida";
-import { store } from "../state/useStore";
+import { motivoDelRechazo, store } from "../state/useStore";
 import { factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
 import { schedulePreview } from "../data/recurrenceSchedule";
@@ -282,7 +282,7 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
                 confirmLabel="Retirar"
                 onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => document.getElementById(`remove-rule-${rule.id}`)?.focus()); }}
                 onConfirm={() => {
-                  if (!store.removeRecurringRule(rule.id)) return;
+                  if (!store.removeRecurringRule(rule.id)) return motivoDelRechazo("No se pudo retirar.");
                   close();
                   onNotify?.(`${rule.label}: retirado.`);
                   window.requestAnimationFrame(() => document.getElementById(`new-rule-${rule.type}`)?.focus());

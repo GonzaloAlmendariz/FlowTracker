@@ -719,6 +719,14 @@ class AccountController {
       // Por su código, no por el texto (E8): el mensaje puede decir cualquier cosa.
       const codigo = (error as { code?: string } | null)?.code;
       if (codigo === "invalid-session" || codigo === "missing-session") {
+        /* Cambiar la contraseña cierra también la sesión que lo pidió. Una vuelta que
+           venía de antes, o la de otra pestaña, no debe botar la sesión nueva. */
+        const guardada = loadSession();
+        if (guardada && guardada.token !== sesion.token && guardada.email === sesion.email) {
+          this.session = guardada;
+          this.otraVuelta = true;
+          return;
+        }
         clearSession();
         this.session = undefined;
         anotarSubido(this.subidos);

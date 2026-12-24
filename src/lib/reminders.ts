@@ -94,13 +94,15 @@ export const buildReminders = (
 
   // Gastos fijos: con la anticipación elegida, y hoy si ya se atrasaron.
   for (const due of leadDays < 0 ? [] : upcomingDues(doc, today, HORIZON_DAYS)) {
+    // Una suscripción en dólares se avisaba en soles.
+    const amount = formatMoney(due.amountMinor, due.currency ?? currency);
     out.push({
       id: `due:${due.ruleId}:${due.dueOn}`,
       date: due.overdue ? today : ahead(due.dueOn),
       title: due.overdue ? `${due.label}: sin registrar` : `${due.label}: vence ${leadDays === 0 ? "hoy" : `el ${dayMonthLabel(due.dueOn)}`}`,
       body: due.overdue
-        ? `Venció el ${dayMonthLabel(due.dueOn)} (${m(due.amountMinor)}). Se registra u omite en Plan › Fijos.`
-        : `${m(due.amountMinor)}. Se registra en Plan › Fijos.`
+        ? `Venció el ${dayMonthLabel(due.dueOn)} (${amount}). Se registra u omite en Plan › Fijos.`
+        : `${amount}. Se registra en Plan › Fijos.`
     });
   }
 

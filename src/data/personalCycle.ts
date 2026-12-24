@@ -9,12 +9,12 @@
  *
  * Nada de aquí propone montos: los atajos de «Simular un gasto» son gastos que
  * él ya registró, en su propio orden de frecuencia. */
-import { addDays, compareISO, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
+import { addDays, compareISO, datesInRange, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import type { CreditCard, ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
 import { paymentCapacity, type PaymentCapacity } from "./paymentCapacity";
-import { accountBalance, accountDelta, billableCharges, cardDueForClose, cardPaymentsAhead, isDebtMove, isLive, knownCashForecast, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
+import { accountBalance, accountDelta, billableCharges, cardDueForClose, cardPaymentsAhead, isDebtMove, isLiquid, isLive, knownCashForecast, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
 
 export type CycleMarkKind = "income" | "house" | "card" | "fixed";
 
@@ -49,6 +49,8 @@ export interface PersonalCycleView {
   /** Lo que se puede gastar hasta el día anterior al sueldo, y por día. */
   availableMinor: Minor;
   availablePerDayMinor: Minor;
+  /** Días que quedan del ciclo, con hoy: los montos por categoría son del ciclo,
+   *  no del tramo hasta el sueldo. */
   daysLeft: number;
   /** Hasta cuándo vale la cifra: el día anterior al sueldo, o el fin del ciclo. */
   untilDate: string;
@@ -218,7 +220,7 @@ const marksIn = (doc: ProfileDocument, events: readonly KnownCashEvent[], range:
        2026-10-03). Lo que no llegó no se dibuja: nada se proyecta. */
     if (m.kind === "income") {
       marks.push({ key: m.id, date: m.date, kind: "income", label: m.note ?? doc.incomeSources.find((source) => source.id === m.sourceId)?.name ?? "Ingreso", amountMinor: m.amountMinor, done: true });
-    } else if (m.kind === "expense" && m.behavior === "fixed" && m.paymentMethod === "debit" && !m.advanceFor) {
+    } else if (m.kind === "expense" && m.behavior === "fixed" && m.paymentMethod === "debit" && !m.advanceFor && !m.refundOf) {
       marks.push({ key: m.id, date: m.date, kind: "fixed", label: m.note?.trim() || doc.categories.find((c) => c.id === m.categoryId)?.name || "Gasto fijo", amountMinor: m.amountMinor, done: true });
     } else if (m.kind === "transfer" && !isDebtMove(m) && m.to.kind === "card" && (m.to.profileId == null || m.to.profileId === doc.profileId)) {
       marks.push({ key: m.id, date: m.date, kind: "card", label: m.note ?? "Pago de tarjeta", amountMinor: m.amountMinor, done: true });
@@ -293,7 +295,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const marginMinor = salary ? Math.min(withoutOthersMinor, outlook.openingMinor - dueNowMinor) : withoutOthersMinor;
   const availableMinor = Math.max(0, marginMinor);
   const uncoveredCardsMinor = laterCardsMinor - Math.max(0, Math.min(laterCardsMinor, lowestMinor));
-  const daysLeft = stage?.days ?? 1;
+  const daysLeft = datesInRange(today, range.endDate).length;
 
   // Lo que sale con fecha antes del sueldo, agrupado.
   const pending = (stage?.events ?? []).filter((event) => event.kind !== "income");
@@ -361,8 +363,8 @@ export interface CycleDayRow {
   /** Por dónde pasó: la cuenta, la tarjeta o de dónde a dónde. */
   detail?: string;
   amountMinor: Minor;
-  /** +1 entró a tus cuentas, −1 salió, 0 no movió tus cuentas (con tarjeta, o
-   *  entre tus propias cuentas). */
+  /** +1 entró a tus cuentas de uso diario en esta moneda, −1 salió, 0 no las movió
+   *  (con tarjeta, o entre ellas mismas). */
   sign: 1 | -1 | 0;
   pending: boolean;
 }
@@ -394,6 +396,7 @@ export const cycleDayDetail = (doc: ProfileDocument, view: CycleWindow & Pick<Pe
       : accountName(ref.id) ?? "cuenta";
   const categoryName = (id?: string) => doc.categories.find((category) => category.id === id)?.name;
 
+  const lineAccounts = doc.accounts.filter((account) => isLive(account) && isLiquid(account) && account.currency === currency);
   const rows: CycleDayRow[] = [];
   if (!future) {
     for (const m of doc.movements) {
@@ -404,17 +407,18 @@ export const cycleDayDetail = (doc: ProfileDocument, view: CycleWindow & Pick<Pe
       const moneda = localSide?.kind === "account"
         ? doc.accounts.find((account) => account.id === localSide.id)?.currency
         : movementCurrency(doc, m);
-      if (moneda !== currency) continue;
+      /* Lo que mueve en la línea: cambiar dólares a soles la sube y pasar dinero a
+         la CTS la baja, aunque las dos cuentas sean tuyas. Un depósito de CTS, no. */
+      const deltaMinor = lineAccounts.reduce((sum, account) => sum + accountDelta(doc, m, account.id), 0);
+      const sign = deltaMinor > 0 ? 1 : deltaMinor < 0 ? -1 : 0;
+      if (moneda !== currency && deltaMinor === 0) continue;
       if (m.kind === "income") {
-        rows.push({ id: m.id, label: m.note?.trim() || doc.incomeSources.find((source) => source.id === m.sourceId)?.name || "Ingreso", detail: accountName(m.accountId), amountMinor: m.amountMinor, sign: 1, pending: false });
+        rows.push({ id: m.id, label: m.note?.trim() || doc.incomeSources.find((source) => source.id === m.sourceId)?.name || "Ingreso", detail: accountName(m.accountId), amountMinor: m.amountMinor, sign, pending: false });
       } else if (m.kind === "expense") {
         const onCard = m.paymentMethod === "credit";
-        rows.push({ id: m.id, label: m.note?.trim() || categoryName(m.categoryId) || "Gasto", detail: onCard ? `Con ${cardName(m.cardId) ?? "tarjeta"}` : accountName(m.accountId), amountMinor: m.amountMinor, sign: onCard ? 0 : m.refundOf ? 1 : -1, pending: false });
+        rows.push({ id: m.id, label: m.note?.trim() || categoryName(m.categoryId) || "Gasto", detail: onCard ? `Con ${cardName(m.cardId) ?? "tarjeta"}` : accountName(m.accountId), amountMinor: m.amountMinor, sign, pending: false });
       } else {
-        const fromMine = isMine(m.from) && m.from.kind === "account";
-        const toMine = isMine(m.to) && m.to.kind === "account";
-        const sign = fromMine && !toMine ? -1 : !fromMine && toMine ? 1 : 0;
-        rows.push({ id: m.id, label: m.note?.trim() || (m.to.kind === "card" ? `Pago ${refName(m.to)}` : "Transferencia"), detail: `De ${refName(m.from)} a ${refName(m.to)}`, amountMinor: m.amountMinor, sign, pending: false });
+        rows.push({ id: m.id, label: m.note?.trim() || (m.to.kind === "card" ? `Pago ${refName(m.to)}` : "Transferencia"), detail: `De ${refName(m.from)} a ${refName(m.to)}`, amountMinor: Math.abs(deltaMinor) || m.amountMinor, sign, pending: false });
       }
     }
     /* Lo que movió el saldo sin ser un movimiento: el día en que declaraste
@@ -422,8 +426,7 @@ export const cycleDayDetail = (doc: ProfileDocument, view: CycleWindow & Pick<Pe
        la lista no lo explicaba (Gonzalo, 2026-12-22). Se deriva del salto
        —cierre − víspera − lo listado—, así las filas siempre suman. No es un
        gasto: puede juntar varios pagos sin anotar. */
-    for (const account of doc.accounts) {
-      if (!isLive(account) || account.currency !== currency || account.liquidity === "cts" || account.liquidity === "detracciones") continue;
+    for (const account of lineAccounts) {
       const declared = (account.checkpoints ?? []).some((cp) => cp.date === date);
       // Donde empieza la primera cuenta nace la línea: ahí no hay salto.
       const opensLater = account.openingAsOf === date && doc.accounts.some((other) => isLive(other) && other.currency === currency && compareISO(other.openingAsOf, date) < 0);

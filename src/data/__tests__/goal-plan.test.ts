@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { goalFundingPace } from "../selectors";
+import { savingsRoom } from "../savingsRoom";
+import type { PaydayOutlook } from "../outlook";
 import { goalAccountSplits, goalEntries, goalPlan } from "../goalPlan";
 import type { ProfileDocument } from "../model";
 import { emptyDoc } from "./helpers";
@@ -30,6 +33,19 @@ describe("el aporte de este ciclo", () => {
     const doc = libro([["2026-12-26", 24_000]]);
     doc.preferences = { ...doc.preferences, startDayOfMonth: 25 };
     for (const dia of ["2026-12-26", "2027-01-01", "2027-01-24"]) expect(goalPlan(doc, "viaje", dia)).toMatchObject({ dueMinor: 24_000, pendingMinor: 0 });
+  });
+  it("es el mismo en las tres tarjetas, también a mitad de un ciclo", () => {
+    const doc = libro([]);
+    doc.preferences = { ...doc.preferences, startDayOfMonth: 25 };
+    const outlook = { currency: "PEN", today: "2026-12-28", salary: { amountMinor: 600_000 }, salaryCycle: { days: 31, freeMinor: 250_000 }, habitualPerDayMinor: null } as unknown as PaydayOutlook;
+    // Del ciclo de enero al de junio hay cinco, aunque en el calendario todavía sea diciembre.
+    expect(goalPlan(doc, "viaje", outlook.today)!.dueMinor).toBe(24_000);
+    expect(savingsRoom(doc, outlook)!.goals[0]!.requiredMonthlyMinor).toBe(24_000);
+    expect(goalFundingPace(doc, outlook.today)[0]!.requiredMonthlyMinor).toBe(24_000);
+  });
+  it("con la fecha vencida, la capacidad de ahorro no pide un aporte", () => {
+    const outlook = { currency: "PEN", today: HOY, salary: { amountMinor: 600_000 }, salaryCycle: { days: 31, freeMinor: 250_000 }, habitualPerDayMinor: null } as unknown as PaydayOutlook;
+    expect(savingsRoom(libro([], { targetDate: "2026-11-15" }), outlook)!.goals[0]!.requiredMonthlyMinor).toBeUndefined();
   });
   it("sin fecha, vencido o completo desde antes, no toca ninguno", () => {
     expect(goalPlan(libro([], { targetDate: undefined }), "viaje", HOY)!.dueMinor).toBeNull();

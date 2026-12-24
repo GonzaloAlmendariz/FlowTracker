@@ -881,6 +881,8 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .button-danger { padding: 0 var(--space-3); border: 1px solid var(--color-status-danger); background: transparent; color: var(--color-status-danger); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); font: 600 var(--text-micro) var(--font-display); cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .button-danger:hover { background: color-mix(in srgb, var(--color-status-danger) 9%, var(--color-surface-paper)); }
+  /* El botón que confirma va lleno: con el fondo pálido de los demás su letra clara no se leía. */
+  .inline-delete-confirm .confirm:hover { background: color-mix(in srgb, var(--color-status-danger) 88%, var(--color-ink-primary)); }
 }
 .button-danger:disabled { opacity: .5; cursor: not-allowed; }
 .button-danger svg { width: var(--kit-icon-sm); }

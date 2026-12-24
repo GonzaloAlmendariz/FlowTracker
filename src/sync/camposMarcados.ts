@@ -41,18 +41,19 @@ const grupos = new Map<string, string>([
 const gruposDeTarjeta = new Map<string, string>([
   /* La fecha y la moneda no van con el grupo del saldo: ese lo marca también cada
      punto de partida, para los aparatos sin actualizar. */
-  ...["openingDebtMinor", "openingDebtMinorByCurrency", "openingOverdue", "openingAsOf", "currency"].map((campo) => [campo, "openingDebtMinor"] as const),
+  ...["openingDebtMinor", "openingDebtMinorByCurrency", "openingDebtSince", "openingOverdue", "openingAsOf", "currency"].map((campo) => [campo, "openingDebtMinor"] as const),
   ...["closingDay", "dueDay", "pastCycles"].map((campo) => [campo, "closingDay"] as const),
   ...["creditLimitMinor", "creditLineCurrency", "creditLimitsMinor"].map((campo) => [campo, "creditLimitMinor"] as const)
 ]);
 const gruposDePrestamo = new Map<string, string>([["openingOverdue", "openingBalanceMinor"], ["pastInstallments", "installmentMinor"]]);
-/** Los puntos de partida y los estados de una tarjeta o un préstamo son hechos con
- *  id propio: cada uno lleva su marca (`checkpoints/<id>`). Así se conservan los
+/** Los puntos de partida de una cuenta, y también los estados de una tarjeta o un
+ *  préstamo, son hechos con id propio: cada uno lleva su marca (`checkpoints/<id>`). Así se conservan los
  *  dos si cada aparato agregó uno, y quitar uno lo quita en los dos. */
 const HECHOS: ReadonlySet<string> = new Set(["checkpoints", "statements"]);
 const esTarjeta = (registro: object) => "closingDay" in registro;
 const esPrestamo = (registro: object) => "installmentMinor" in registro;
-const tieneHechos = (registro: object) => esTarjeta(registro) || esPrestamo(registro);
+const esCuenta = (registro: object) => "openingBalanceMinor" in registro;
+const tieneHechos = (registro: object) => esTarjeta(registro) || esPrestamo(registro) || esCuenta(registro);
 const grupoComun = (campo: string): string => grupos.get(campo) ?? campo;
 const grupoDe = (campo: string, registro: object): string =>
   (esTarjeta(registro) ? gruposDeTarjeta : esPrestamo(registro) ? gruposDePrestamo : undefined)?.get(campo) ?? grupoComun(campo);
@@ -245,11 +246,19 @@ function fundirContenido<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) 
     const hechos = igual(a[campo], b[campo]) ? a[campo] : juntarHechos(campo, a, b, mx, my);
     if (hechos === undefined) delete salida[campo];
     else salida[campo] = hechos;
+    /* Un aparato sin actualizar se queda con la lista entera de quien tenga la
+       marca más nueva de la cuenta. Si esa lista no es la junta, la junta lleva una
+       marca mayor: si no, cada aparato devolvería la suya sin acabar. */
+    if (campo !== "checkpoints" || !esCuenta(x) || esPrestamo(x)) continue;
+    const grupo = grupoDe(campo, x);
+    const [tx, ty] = [mx[grupo] ?? mx[TODO], my[grupo] ?? my[TODO]];
+    const ultima = Math.max(tx, ty);
+    if ((tx === ultima && !igual(a[campo], hechos)) || (ty === ultima && !igual(b[campo], hechos))) marcas[grupo] = ultima + 1;
   }
   /* Una marca de un grupo que en ninguno de los dos existe ya (se borró el
      campo) sigue contando: si no, volvería de un aparato que no se enteró. */
   for (const marcasSuyas of [mx, my]) for (const [grupo, t] of Object.entries(marcasSuyas)) marcas[grupo] = Math.max(marcas[grupo] ?? 0, t);
-  salida.updatedAt = Math.max(x.updatedAt, y.updatedAt);
+  salida.updatedAt = Math.max(x.updatedAt, y.updatedAt, ...Object.values(marcas));
   salida.fieldUpdatedAt = marcas;
   return salida as unknown as T;
 }

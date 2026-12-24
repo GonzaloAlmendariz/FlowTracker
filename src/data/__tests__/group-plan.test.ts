@@ -58,4 +58,17 @@ describe("el plan por grupo", () => {
     expect(fun.spentMinor).toBe(10000);
     expect(fun.previousMinor).toBe(9000);
   });
+
+  it("una subcategoría archivada cuenta por lo que ya gastó, sin su monto", () => {
+    const book = doc();
+    book.categoryGroups = book.categoryGroups.map((group) => (group.id === "g-fun" ? { ...group, budgetMinor: undefined } : group));
+    const antes = groupPlan(book, "2026-10", "PEN", "2026-09-29").find((group) => group.id === "g-fun")!;
+    book.categories = book.categories.map((category) => (category.id === "delivery" ? { ...category, archived: true } : category));
+    const fun = groupPlan(book, "2026-10", "PEN", "2026-09-29").find((group) => group.id === "g-fun")!;
+    expect(antes.spentMinor).toBe(10000);
+    expect(fun.spentMinor).toBe(10000);
+    expect(groupAmount(fun)).toBe(0);
+    // Sin gasto en el ciclo ni en el anterior, ya no aparece.
+    expect(groupPlan(book, "2027-03", "PEN", "2027-02-28").find((group) => group.id === "g-fun")!.categories.map((category) => category.id)).toEqual(["salidas"]);
+  });
 });
