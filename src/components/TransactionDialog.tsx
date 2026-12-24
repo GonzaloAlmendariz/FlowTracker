@@ -168,6 +168,8 @@ export interface MovementDraft {
   accountId?: string;
   cardId?: string;
   cardCurrency?: string;
+  /** En cuántas cuotas, y sus intereses si los tiene. Sólo con tarjeta. */
+  installments?: { count: number; interest?: string };
   instrumentId?: string;
   behavior?: "fixed" | "flexible";
   /** AAAA-MM-DD. Sin ella, hoy. */
@@ -538,6 +540,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
         setPaymentMethod("credit");
         setCardId(draft.cardId);
         setCardCurrency(draft.cardCurrency ?? cards.find((card) => card.id === draft.cardId)?.currency ?? "PEN");
+        if (draft.installments) { setInstallmentCount(draft.installments.count); setInstallmentInterest(draft.installments.interest ?? ""); }
         setPaymentChosen(true);
       } else if (draft.accountId && accounts.some((account) => account.id === draft.accountId)) {
         setAccountId(draft.accountId);

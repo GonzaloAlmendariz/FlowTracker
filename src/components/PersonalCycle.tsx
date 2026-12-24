@@ -8,41 +8,27 @@
  *   - el saldo proyectado, con cada caída marcada por su motivo.
  * Junto a ella va la capacidad de pago (`PaymentCapacity.tsx`): lo que se compra
  * con tarjeta sale del sueldo que la paga, no del dinero de hoy.
- * «Simular un gasto» responde con números, sin juicio. Los atajos son sus propios
- * gastos frecuentes. */
-import { categoryColor } from "../visual-kit/categoryVisual";
+ * «Simular un gasto» vive en `SimulateSpend.tsx`. */
 import { RollingMoney } from "./RollingMoney";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { FIGURES } from "../data/figures";
-import { formatMoney, montoSimulado, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
+import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { CuotaPart, IncomeToConfirm, PathRow, PersonalCycleView } from "../data/personalCycle";
 import { store } from "../state/useStore";
 import type { ProfileDocument } from "../data/model";
-import { capacityOnDate } from "../data/paymentCapacity";
 import { CycleChart, MARK_COLOR } from "./CycleChart";
 import { DetailSheet } from "./TaskPrimitives";
-import { cuotaOptions } from "../data/cuotas";
 import { LlevarACasaForm, type HouseholdDeclaration } from "./Domains";
 import { DateField } from "./DateField";
-import { PaymentCapacityPanel, stageName } from "./PaymentCapacity";
+import { PaymentCapacityPanel } from "./PaymentCapacity";
 import { Select } from "./Select";
 import { publishAviso } from "../account/session";
-import { MarcaCategoria } from "./MarcaCategoria";
+import { SimulateSpend, type SimulateContext, type SimulateGroup } from "./SimulateSpend";
 
 const LINE_COLOR: Record<string, string | undefined> = { house: MARK_COLOR.house, card: MARK_COLOR.card, fixed: MARK_COLOR.fixed, free: MARK_COLOR.income, reserved: "var(--color-line-strong)" };
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
-
-/** Un grupo del plan, para leer un gasto simulado contra él. */
-export interface SimulateGroup { id: string; name: string; emoji?: string; colorRole?: string; amountMinor: number; spentMinor: number }
-
-/** Lo que «Simular un gasto» necesita para responder «¿en cuántas cuotas?». */
-export interface CuotaContext {
-  cards: { id: string; name: string; teaPercent?: number }[];
-  /** Lo libre del ciclo que abre tu sueldo: contra eso se mide una cuota que se repite. */
-  freeMonthlyMinor?: number;
-}
 
 /** Lo que Inicio necesita para los dos actos que cruzan a la casa sin salir
  *  de tu perfil: decir que una cuota de tu tarjeta es de la casa, y sacar de
@@ -100,7 +86,7 @@ export const availableLines = (view: PersonalCycleView): AvailableLine[] => {
 };
 
 /** `children` va entre lo disponible y el gráfico: «Mayores gastos». */
-export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, onNotify, onReviewIncome, children }: { /** Con «Deshacer». */ onNotify?: (message: string) => void; /** Abre los pendientes, para otro monto u omitir la fecha. */ onReviewIncome?: () => void; view: PersonalCycleView; groups?: SimulateGroup[]; cuotas?: CuotaContext; doc?: ProfileDocument; house?: HomeHouseActions; children?: ReactNode }) {
+export function PersonalCycleTop({ view, groups = [], simulation, doc, house, onNotify, onReviewIncome, children }: { /** Con «Deshacer». */ onNotify?: (message: string) => void; /** Abre los pendientes, para otro monto u omitir la fecha. */ onReviewIncome?: () => void; view: PersonalCycleView; groups?: SimulateGroup[]; simulation?: SimulateContext; doc?: ProfileDocument; house?: HomeHouseActions; children?: ReactNode }) {
   const [showingPath, setShowingPath] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [declaring, setDeclaring] = useState<CuotaPart | null>(null);
@@ -180,9 +166,7 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, onNoti
       <DetailSheet open={showingPath} title="Pagos por venir" onClose={() => setShowingPath(false)}>
         {path}
       </DetailSheet>
-      <DetailSheet live open={simulating} title="Simular un gasto" onClose={() => setSimulating(false)}>
-        <SimulateSpend view={view} doc={doc} groups={groups} cuotas={cuotas} />
-      </DetailSheet>
+      <SimulateSpend open={simulating} onClose={() => setSimulating(false)} view={view} doc={doc} groups={groups} context={simulation} onNotify={onNotify} />
       {house && (
         <DetailSheet open={declaring != null} title={declaring ? `Cuota de ${declaring.label}` : "Cuota"} onClose={() => setDeclaring(null)}>
           {declaring && (
@@ -393,145 +377,5 @@ function DepositForm({ row, house, today, currency, onDone }: { row: PathRow; ho
         <button type="submit" className="button-primary">Guardar aporte</button>
       </div>
     </form>
-  );
-}
-
-/** Un gasto que todavía no existe: con débito, contra lo disponible; con
- *  tarjeta, contra lo que cubre el sueldo que la paga. No escribe nada. */
-function SimulateSpend({ view, doc, groups, cuotas }: { view: PersonalCycleView; doc?: ProfileDocument; groups: SimulateGroup[]; cuotas?: CuotaContext }) {
-  const id = useId();
-  const [raw, setRaw] = useState("");
-  /* Además del disponible, el GRUPO (maqueta v2): «¿cabe en Disfrutar?». Sólo
-     los grupos con monto asignado, porque sin monto no hay contra qué medir. */
-  const planned = groups.filter((group) => group.amountMinor > 0);
-  const [groupId, setGroupId] = useState<string>("");
-  const group = planned.find((candidate) => candidate.id === groupId);
-  const m = (minor: number) => formatMoney(minor, view.currency);
-  const amount = montoSimulado(raw, view.currency);
-  const [source, setSource] = useState("debito");
-  const [date, setDate] = useState(view.today);
-  const cards = view.capacity && doc ? doc.creditCards.filter((card) => card.deletedAt == null && !card.archived) : [];
-  const paid = useMemo(() => (source === "debito" || !view.capacity || !doc ? undefined
-    : capacityOnDate(doc, view.capacity, date).flatMap((entry) => entry.cards.filter((card) => card.cardId === source).map((card) => ({ ...card, stage: entry.stage })))[0]),
-  [source, view.capacity, doc, date]);
-  const name = !paid || paid.stage.current ? "disponible" : `capacidad de pago de ${stageName(paid.stage)}`;
-  const total = paid ? paid.stage.amountMinor : view.availableMinor;
-  const left = total - amount;
-  const fits = left >= 0;
-  return (
-    <section className="house-detail personal-simulate">
-      {view.frequent.length > 0 && (
-        <div className="personal-simulate-chips" role="group" aria-label="Tus gastos frecuentes">
-          {view.frequent.map((item) => (
-            <button key={item.label} type="button" className={`house-chip is-pick ${amount === item.amountMinor ? "is-on" : ""}`.trim()}
-              onClick={() => setRaw((item.amountMinor / 100).toFixed(2))}>{item.label} <b>{m(item.amountMinor)}</b></button>
-          ))}
-        </div>
-      )}
-      <label className="field personal-simulate-input">
-        <span>Monto</span>
-        <span className="input-affix"><b>{simboloDeMoneda(view.currency)}</b>
-          <input id={id} autoFocus inputMode="decimal" value={raw} placeholder="0.00" onChange={(event) => setRaw(event.target.value)} />
-        </span>
-      </label>
-      {cards.length > 0 && (
-        <div className="personal-simulate-source">
-          <div className="field"><span>Pagado con</span><Select value={source} onChange={setSource} ariaLabel="Pagado con" options={[{ value: "debito", label: "Débito" }, ...cards.map((card) => ({ value: card.id, label: card.name }))]} /></div>
-          {source !== "debito" && <div className="field"><span>Fecha de compra</span><DateField value={date} onChange={(next) => setDate(next < view.today ? view.today : next)} ariaLabel="Fecha de compra" /></div>}
-        </div>
-      )}
-      <span className="personal-stack is-gauge" role="img" aria-label={`Gasto ${m(amount)}, ${name} ${m(total)}`}>
-        <i style={{ width: `${pct(amount, Math.max(total, amount))}%`, background: fits ? "var(--color-ink-primary)" : "var(--color-data-outflow)" }} />
-        <i style={{ flex: 1, background: "var(--color-data-income)" }} />
-      </span>
-      <div className={`personal-answer ${amount === 0 ? "" : fits ? "is-ok" : "is-over"}`.trim()} aria-live="polite">
-        <strong>{amount === 0 ? `${name[0].toUpperCase()}${name.slice(1)}: ${m(total)}` : fits ? `Dentro de tu ${name}` : `Supera tu ${name} por ${m(-left)}`}</strong>
-        {(paid || (amount > 0 && fits)) && <span>{[amount > 0 && fits ? `Saldo después del gasto: ${m(left)}` : "", paid ? `Pago: ${dayMonthLabel(paid.dueOn)}` : ""].filter(Boolean).join(". ")}</span>}
-      </div>
-      {cuotas && cuotas.cards.length > 0 && amount > 0 && <CuotaCompare amountMinor={amount} context={cuotas} currency={view.currency} />}
-      {planned.length > 0 && (
-        <div className="personal-simulate-groups">
-          <span className="house-eyebrow">Categoría</span>
-          <div className="personal-simulate-chips" role="radiogroup" aria-label="Categoría del gasto">
-            {planned.map((candidate) => (
-              <button key={candidate.id} type="button" role="radio" aria-checked={candidate.id === groupId}
-                className={`house-chip is-pick ${candidate.id === groupId ? "is-on" : ""}`.trim()}
-                onClick={() => setGroupId(candidate.id === groupId ? "" : candidate.id)}><MarcaCategoria color={categoryColor(candidate)} antes />{candidate.name}</button>
-            ))}
-          </div>
-          {group && (() => {
-            const groupLeft = group.amountMinor - group.spentMinor - amount;
-            const scale = Math.max(group.amountMinor, group.spentMinor + amount);
-            const color = categoryColor(group);
-            return (
-              <div className={`personal-answer ${amount === 0 ? "" : groupLeft >= 0 ? "is-ok" : "is-over"}`.trim()} aria-live="polite">
-                <span className="house-bar" aria-hidden="true">
-                  <i style={{ width: `${pct(group.spentMinor, scale)}%`, background: color }} />
-                  {amount > 0 && <i className="is-this" style={{ width: `${pct(amount, scale)}%`, background: groupLeft >= 0 ? color : "var(--color-data-outflow)" }} />}
-                </span>
-                <strong>{amount === 0 ? `Saldo de ${group.name}: ${m(group.amountMinor - group.spentMinor)}` : groupLeft >= 0 ? `Dentro del monto de ${group.name}` : `Supera el monto de ${group.name}`}</strong>
-                <span>{amount === 0 ? `de ${m(group.amountMinor)} asignados` : groupLeft >= 0 ? `Saldo: ${m(groupLeft)} de ${m(group.amountMinor)}` : `Exceso: ${m(-groupLeft)} sobre ${m(group.amountMinor)}`}</span>
-              </div>
-            );
-          })()}
-        </div>
-      )}
-    </section>
-  );
-}
-
-/* ¿En cuántas cuotas? (Gonzalo, 2026-12-12). La misma compra en 1, 3, 6 y 12
-   cuotas con la TEA de la tarjeta elegida: cuota, intereses y qué parte de lo
-   libre de tu ciclo se come cada mes. Números, no consejo (ADR-0004). */
-function CuotaCompare({ amountMinor, context, currency }: { amountMinor: number; context: CuotaContext; currency: string }) {
-  const [cardId, setCardId] = useState(() => context.cards[0].id);
-  /* Gonzalo, 2026-12-12: «yo siempre las pago en cuotas sin intereses». Por
-     eso arranca sin intereses; con la TEA de la tarjeta es la otra lectura. */
-  const [withInterest, setWithInterest] = useState(false);
-  const card = context.cards.find((candidate) => candidate.id === cardId) ?? context.cards[0];
-  const m = (minor: number) => formatMoney(minor, currency);
-  const tea = withInterest ? card.teaPercent : undefined;
-  const options = cuotaOptions(amountMinor, tea, context.freeMonthlyMinor);
-  const pctText = (share?: number) => (share == null ? "—" : `${Math.round(share * 100)}%`);
-  const showFree = context.freeMonthlyMinor != null && context.freeMonthlyMinor > 0;
-  return (
-    <div className="personal-simulate-groups cuota-compare">
-      <span className="house-eyebrow">Pago en cuotas</span>
-      <span className="house-seg" role="group" aria-label="Cuotas">
-        <button type="button" aria-pressed={!withInterest} onClick={() => setWithInterest(false)}>Sin intereses</button>
-        <button type="button" aria-pressed={withInterest} onClick={() => setWithInterest(true)}>Con la TEA</button>
-      </span>
-      {withInterest && context.cards.length > 1 && (
-        <div className="personal-simulate-chips" role="radiogroup" aria-label="Tarjeta">
-          {context.cards.map((candidate) => (
-            <button key={candidate.id} type="button" role="radio" aria-checked={candidate.id === card.id}
-              className={`house-chip is-pick ${candidate.id === card.id ? "is-on" : ""}`.trim()}
-              onClick={() => setCardId(candidate.id)}>{candidate.name}</button>
-          ))}
-        </div>
-      )}
-      <table className="cuota-table">
-        <caption className="sr-only">{`${m(amountMinor)} en cuotas ${withInterest ? `con ${card.name}` : "sin intereses"}`}</caption>
-        <thead><tr><th scope="col">Cuotas</th><th scope="col">Al mes</th>{withInterest && <th scope="col">Intereses</th>}{showFree && <th scope="col">Del saldo</th>}</tr></thead>
-        <tbody>
-          {options.map((option) => (
-            <tr key={option.count}>
-              <th scope="row">{option.count === 1 ? "Contado" : `${option.count}×`}</th>
-              <td>{m(option.monthlyMinor)}</td>
-              {withInterest && <td>{option.interestMinor > 0 ? `+${m(option.interestMinor)}` : "—"}</td>}
-              {showFree && <td>{pctText(option.shareOfFree)}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <small className="field-hint">
-        {!withInterest
-          ? "Sin intereses, el total es el mismo con cualquier número de cuotas."
-          : card.teaPercent != null
-            ? `Con la TEA de ${card.name} (${card.teaPercent}%), sin seguros ni comisiones.`
-            : `${card.name} no tiene TEA registrada. Regístrala en Tarjetas para calcular los intereses.`}
-        {showFree ? ` "Del saldo" es la proporción de la cuota sobre los ${m(context.freeMonthlyMinor as number)} de saldo del ciclo.` : ""}
-      </small>
-    </div>
   );
 }

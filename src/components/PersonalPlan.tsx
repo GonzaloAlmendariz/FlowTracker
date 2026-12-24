@@ -15,7 +15,7 @@ import { addMonths, financialMonthRange, todayISO } from "../data/dates";
 import { cyclePlan, groupAmount, UNGROUPED_ID, type CyclePlan, type CyclePlanGroup } from "../data/groupPlan";
 import { withGroupLimit } from "../data/limits";
 import { isCompleteCycle, recurringRuleCurrency, rulesByState, type RuleState } from "../data/selectors";
-import { committedOfRow, incomeOfRow, lowestIncomeCycle, type UpcomingCycleRow } from "../data/upcomingCycles";
+import { committedOfRow, cycleMonthName as monthName, incomeOfRow, lowestIncomeCycle, type UpcomingCycleRow } from "../data/upcomingCycles";
 import { categoryColor } from "../visual-kit/categoryVisual";
 import { IconOpen } from "../visual-kit/icons";
 import type { PersonalCycleView } from "../data/personalCycle";
@@ -380,9 +380,6 @@ function GroupDetail({ group, currency, onLimit, onExpenses }: {
 /* ───────────────────────────── Próximos ciclos ───────────────────────────── */
 
 export type { UpcomingCycleRow } from "../data/upcomingCycles";
-
-const monthName = (cycle: string, startDay: number, style: "short" | "long" = "short") =>
-  new Intl.DateTimeFormat("es-PE", { month: style }).format(new Date(`${financialMonthRange(cycle, startDay).endDate}T12:00:00`));
 
 /* El rojo de las tarjetas, el mismo de «Tu ciclo». El de antes era el de Comida. */
 const CARD_PAYMENTS = "var(--color-data-outflow)";
