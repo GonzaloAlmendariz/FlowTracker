@@ -114,8 +114,9 @@ export const parseBankCsv = (text: string): ParsedBankCsv => {
   /* Una columna de monto por moneda («Monto S/» y «Monto US$»): cada línea trae
      una de las dos, y leer sólo la primera perdía los dólares. */
   const byCurrency = headers.flatMap((header, index) => {
-    const currency = /^(monto|importe|valor|cargo|consumo)/.test(header) ? currencyIn(header) : undefined;
-    return currency ? [{ index, currency }] : [];
+    const kind = /^(monto|importe|valor)/.test(header) ? "monto" as const : /^(cargo|debito|consumo)/.test(header) ? "cargo" as const : /^(abono|credito|pago)/.test(header) ? "abono" as const : undefined;
+    const currency = kind ? currencyIn(header) : undefined;
+    return kind && currency ? [{ index, currency, kind }] : [];
   });
   const perCurrency = new Set(byCurrency.map((col) => col.currency)).size > 1;
   const rows: BankRow[] = [];
@@ -124,7 +125,11 @@ export const parseBankCsv = (text: string): ParsedBankCsv => {
     const v = splitLine(line, sep);
     const date = parseBankDate(v[cols.date] ?? "");
     if (perCurrency) {
-      const found = byCurrency.flatMap(({ index, currency }) => { const minor = parseBankAmount(v[index] ?? ""); return minor ? [{ currency, amountMinor: minor }] : []; });
+      const found = byCurrency.flatMap(({ index, currency, kind }) => {
+        const minor = parseBankAmount(v[index] ?? "");
+        // Un abono baja la deuda, venga con signo o sin él.
+        return minor ? [{ currency, amountMinor: kind === "monto" ? minor : kind === "abono" ? -Math.abs(minor) : Math.abs(minor) }] : [];
+      });
       if (!date || found.length === 0) { skipped++; continue; }
       for (const one of found) rows.push({ date, description: (v[cols.desc] ?? "").trim(), ...one });
       continue;

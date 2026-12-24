@@ -64,3 +64,9 @@ describe("reconcile: cruzar con el libro", () => {
     expect(r.onlyInApp.map((l) => l.id)).toEqual(["c"]);
   });
 });
+
+it("con cargos y abonos por moneda, los abonos bajan la deuda y no se pierden", () => {
+  const { rows, skipped } = parseBankCsv("Fecha;Descripción;Cargo S/;Abono S/;Cargo US$;Abono US$\n02/12/2026;Tienda;120.00;;;\n03/12/2026;Pago;;80.00;;\n04/12/2026;Servicio;;;15.00;\n05/12/2026;Devolución;;;;-5.00");
+  expect(skipped).toBe(0);
+  expect(rows.map((row) => [row.currency, row.amountMinor])).toEqual([["PEN", 12_000], ["PEN", -8_000], ["USD", 1_500], ["USD", -500]]);
+});
