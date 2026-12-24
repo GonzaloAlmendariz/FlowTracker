@@ -33,7 +33,7 @@ import { DayReturn } from "../account/DayReturn";
 import { PreviousDays } from "../account/PreviousDays";
 import { VoucherPhotos } from "../components/VoucherPhotos";
 import { readBackupFile } from "./appShared";
-import { HouseFreshStartSheet } from "../components/HouseholdAgreements";
+import { HouseFreshStartRemoveSheet, HouseFreshStartSheet } from "../components/HouseholdAgreements";
 import { RetakeSheet } from "../components/RetakeSheet";
 
 /** La tasa para volver a escribirla: dos decimales, o los cuatro que se
@@ -326,6 +326,7 @@ function ConectarConCodigo({ cuentaActiva, children }: { cuentaActiva: boolean; 
    cuenta común. */
 function FreshStartRow({ doc, houseMemberIds, currency }: { doc: ProfileDocument; houseMemberIds?: string[]; currency: string }) {
   const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const cut = houseMemberIds ? doc.preferences.householdFreshStartOn : undefined;
   const detail = houseMemberIds
     ? cut
@@ -336,11 +337,14 @@ function FreshStartRow({ doc, houseMemberIds, currency }: { doc: ProfileDocument
     <>
       <SettingRow icon={IconPeriod} title="Empezar de cero" detail={detail}>
         {cut
-          ? <button type="button" className="button-secondary" onClick={() => store.setHouseholdFreshStart({})}>Quitar el corte</button>
+          ? <button type="button" className="button-secondary" onClick={() => setRemoving(true)} aria-haspopup="dialog">Quitar el corte</button>
           : <button type="button" className="button-secondary" onClick={() => setOpen(true)} aria-haspopup="dialog">Empezar</button>}
       </SettingRow>
       {houseMemberIds
-        ? <HouseFreshStartSheet doc={doc} memberIds={houseMemberIds} currency={currency} open={open} onClose={() => setOpen(false)} />
+        ? <>
+            <HouseFreshStartSheet doc={doc} memberIds={houseMemberIds} currency={currency} open={open} onClose={() => setOpen(false)} />
+            <HouseFreshStartRemoveSheet doc={doc} memberIds={houseMemberIds} currency={currency} open={removing} onClose={() => setRemoving(false)} />
+          </>
         : <RetakeSheet doc={doc} open={open} onClose={() => setOpen(false)} />}
     </>
   );

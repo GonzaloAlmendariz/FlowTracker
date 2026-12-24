@@ -28,6 +28,7 @@ const preferences = z.looseObject({
   monthlyExpenseBudgetMinor: minor.nonnegative().optional(),
   householdCuotaCapMinor: minor.nonnegative().optional(),
   householdFreshStartOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  householdFreshStartForgive: z.boolean().optional(),
   householdSplitRule: z.array(z.looseObject({ profileId: id, capMinor: minor.nonnegative().optional(), contributionDay: z.number().int().min(1).max(31).optional() })).optional(),
   fieldUpdatedAt: z.record(z.string(), z.number()).optional(),
   combinedCurrencyView: z.boolean().optional(),
@@ -153,6 +154,7 @@ const householdAgreement = z.looseObject({
   profileId: id,
   capMinor: minor.nonnegative().optional(),
   capByCycle: z.record(z.string(), minor.nonnegative()).optional(),
+  depositSkippedFor: z.string().regex(/^\d{4}-\d{2}$/).optional(),
   sharePercent: z.number().min(0).max(100).optional(),
   contributionDay: z.number().int().min(1).max(31).optional(),
   updatedAt: z.number()

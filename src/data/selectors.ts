@@ -2888,38 +2888,6 @@ export const householdFunding = (
   };
 };
 
-/** Lo que la casa ha ahorrado: el saldo de la cuenta común que ya no le debe
- *  nada a nadie.
- *
- *  «A veces declaramos un monto y termina siendo menor en la práctica, eso
- *  queda normalmente como un fondo de ahorro en la cuenta». Por eso no se lee
- *  «sobra plata» y por eso no hay ninguna devolución: es de la casa y se queda
- *  ahí a propósito.
- *
- *  Se descuenta lo que todavía está por pagar de este ciclo, porque un saldo
- *  que ya tiene dueño no es ahorro. */
-export const householdFund = (
-  doc: ProfileDocument,
-  cycle: string,
-  members: string[],
-  asOf = todayISO(),
-  currency = "PEN"
-): { balanceMinor: Minor; pendingMinor: Minor; fundMinor: Minor } => {
-  const commonId = householdCommonAccountId(doc, members);
-  const balanceMinor = commonId ? accountBalance(doc, commonId, asOf) : 0;
-  const plan = householdCyclePlan(doc, cycle, currency);
-  /* Lo que queda por pagar son DOS cosas, y olvidar la segunda hacía que la
-     pantalla dijera «la casa ha ahorrado S/ 200» cuando esos 200 eran justo lo
-     que hacía falta para cubrir lo que alguien puso de su bolsillo.
-     La posición entre miembros no se muestra en ninguna parte —es el modelo que
-     él rechazó— pero por dentro sigue siendo el único sitio donde consta lo que
-     la casa todavía no ha devuelto a un canal de pago. */
-  const frontedMinor = householdPositions(doc, members, asOf, currency)
-    .reduce((total, position) => total + Math.max(0, position.advancedMinor - position.settledMinor), 0);
-  const pendingMinor = Math.max(0, plan.plannedMinor - plan.actualMinor) + frontedMinor;
-  return { balanceMinor, pendingMinor, fundMinor: Math.max(0, balanceMinor - pendingMinor) };
-};
-
 /** Los abonos que la casa espera, y si llegaron.
  *
  *  Una casa no discute el pasado: discute si llegó lo que se acordó. Sin un día

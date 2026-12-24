@@ -55,7 +55,7 @@ describe("el gasto del ciclo", () => {
 
   it("un gasto sin partida se cuenta una sola vez", () => {
     const view = houseCycle(doc, "2026-12", ["g", "r"], "2026-12-22", "PEN");
-    const html = renderToStaticMarkup(<HouseCycleHome doc={doc} view={view} members={members} onOpenBudget={nada} onOpenAportes={nada} onAdd={nada} />).replace(/\u00a0/g, " ");
+    const html = renderToStaticMarkup(<HouseCycleHome doc={doc} view={view} members={members} onOpenBudget={nada} onOpenAportes={nada} onAdd={nada} onRegister={nada} />).replace(/\u00a0/g, " ");
     // «de» es el presupuesto, el mismo total de la pantalla Presupuesto: un gasto sin partida no lo agranda.
     expect(html).toContain("Gasto de la casa: S/ 45.00 de S/ 400.00 en diciembre");
     expect(html).not.toContain("S/ 90.00");
@@ -63,7 +63,7 @@ describe("el gasto del ciclo", () => {
 
   it("pasado el día del depósito no se dice que alguien esté vencido", () => {
     const conDia = { ...doc, householdAgreements: [{ id: "a", profileId: "g", contributionDay: 1, updatedAt: 1 }] } as unknown as ProfileDocument;
-    const html = renderToStaticMarkup(<HouseCycleHome doc={conDia} view={houseCycle(conDia, "2026-12", ["g", "r"], "2026-12-22", "PEN")} members={members} onOpenBudget={nada} onOpenAportes={nada} onAdd={nada} />);
+    const html = renderToStaticMarkup(<HouseCycleHome doc={conDia} view={houseCycle(conDia, "2026-12", ["g", "r"], "2026-12-22", "PEN")} members={members} onOpenBudget={nada} onOpenAportes={nada} onAdd={nada} onRegister={nada} />);
     expect(html).toContain("Depósito, 1 dic");
     expect(html).not.toMatch(/Vencid/);
   });

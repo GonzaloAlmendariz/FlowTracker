@@ -24,7 +24,9 @@ import { todayISO } from "../data/dates";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
 import { RecurrencesView } from "./Recurrences";
-import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { DomainPanel, PanelHeading, SwitchRow } from "./ProductPrimitives";
+import { discountBefore, freshStartResult, withFreshStart, withoutFreshStart } from "../data/houseFreshStart";
+import { publishAviso } from "../account/session";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import type { ProfileDocument } from "../data/model";
 
@@ -258,54 +260,109 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
   );
 }
 
+const nombreDe = (id: string) => store.getSnapshot().registry.profiles.find((profile) => profile.id === id)?.name ?? "Integrante";
+
+/** La cuenta común y los depósitos, hoy y después del cambio: el resultado a la vista antes de confirmar. */
+function FreshStartTable({ before, after, memberIds, currency }: { before: ProfileDocument; after: ProfileDocument; memberIds: string[]; currency: string }) {
+  const rows = freshStartResult(before, after, memberIds, todayISO(), currency);
+  if (rows.length === 0) return null;
+  const m = (minor: number) => formatMoney(minor, currency);
+  return (
+    <table className="house-tabla" aria-live="polite">
+      <thead><tr><th scope="col">Resultado</th><th scope="col">Hoy</th><th scope="col">Después</th></tr></thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key} className={row.beforeMinor !== row.afterMinor ? "is-changed" : undefined}>
+            <th scope="row">{row.profileId ? `Depósito de ${nombreDe(row.profileId)}` : "Cuenta común"}</th><td>{m(row.beforeMinor)}</td><td>{m(row.afterMinor)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const alcance = (memberIds: string[]) => `El historial se conserva. El cambio vale para ${memberIds.map(nombreDe).join(" y ")}.`;
+
 /* Empezar de cero en la casa (Gonzalo, 2026-12-12: «cortar cuentas desde el
    30»). Lo anterior al corte queda como historial; desde el corte nadie le
    debe nada a nadie y la cuenta común arranca con su saldo real. */
 export function HouseFreshStartSheet({ doc, memberIds, currency: fallbackCurrency, open, onClose }: { doc: ProfileDocument; memberIds: string[]; currency: string; open: boolean; onClose: () => void }) {
+  const today = todayISO();
   const startDay = doc.preferences.startDayOfMonth ?? 1;
-  const cycleStart = financialMonthRange(financialMonthKeyOf(todayISO(), startDay), startDay).startDate;
+  const cycleStart = financialMonthRange(financialMonthKeyOf(today, startDay), startDay).startDate;
   const commonId = householdCommonAccountId(doc, memberIds);
   const common = commonId ? doc.accounts.find((account) => account.id === commonId) : undefined;
   const currency = common?.currency ?? fallbackCurrency;
   const [date, setDate] = useState(cycleStart);
   const [balance, setBalance] = useState("");
+  const [discount, setDiscount] = useState(true);
   const [error, setError] = useState<string>();
   const formId = useId();
-  const past = date <= todayISO();
+  const past = date <= today;
   const derived = common && past ? accountBalance(doc, common.id, addDays(date, -1)) : undefined;
+  const minor = common && past && balance.trim() ? parseMoneyToMinor(balance, currency) : undefined;
+  const earlierMinor = discountBefore(doc, memberIds, { date }, today, currency);
+  const forgive = earlierMinor > 0 && !discount;
+  const after = withFreshStart(doc, { date, forgive, ...(common && minor != null ? { balance: { accountId: common.id, minor } } : {}) }, Date.now(), "vista");
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const minor = balance.trim() ? parseMoneyToMinor(balance, currency) : undefined;
-    if (balance.trim() && minor == null) { setError("Escribe un monto válido."); return; }
-    const ok = store.setHouseholdFreshStart({ date, commonAccountId: common?.id, commonBalanceMinor: past && common && minor != null ? minor : undefined });
+    if (common && past && balance.trim() && minor == null) { setError("Escribe un monto válido."); return; }
+    const ok = store.setHouseholdFreshStart({ date, commonAccountId: common?.id, commonBalanceMinor: minor ?? undefined, forgive });
     if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
-    setError(undefined); setBalance(""); onClose();
+    publishAviso({ message: `La casa empieza de cero desde el ${dayMonthLabel(date)}`, undo: true });
+    setError(undefined); setBalance(""); setDiscount(true); onClose();
   };
 
   return (
       <DetailSheet open={open} title="Empezar de cero" onClose={onClose}>
-        <form className="panel-form" onSubmit={submit}>
-          <p className="household-rule">Los saldos entre integrantes empiezan en cero desde esa fecha. Los movimientos anteriores se conservan en el historial.</p>
-          <label className="field">
-            <span>Desde el</span>
-            <DateField value={date} onChange={(iso) => { setDate(iso); setError(undefined); }} ariaLabel="Día del corte" />
-            <small className="field-hint">{date === cycleStart ? "Fecha de inicio de este ciclo." : `Este ciclo inició el ${dayMonthLabel(cycleStart)}.`}</small>
-          </label>
+        <form className="panel-form house-fresh-start" onSubmit={submit}>
+          <div className="field">
+            <span>Fecha de inicio</span>
+            <DateField value={date} onChange={(iso) => { setDate(iso); setError(undefined); }} ariaLabel="Fecha de inicio" />
+          </div>
           {common && past && (
             <label className={`field ${error ? "is-error" : ""}`}>
-              <span>{`Saldo real de ${common.name} al abrir ese día`}</span>
+              <span>Saldo de la cuenta común en el banco</span>
               <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
                 <input inputMode="decimal" value={balance} placeholder={derived != null ? (derived / 100).toFixed(2) : "0.00"}
                   onChange={(event) => { setBalance(event.target.value); setError(undefined); }}
                   aria-invalid={Boolean(error)} aria-describedby={`${formId}-hint${error ? ` ${formId}-error` : ""}`} />
               </span>
-              <small className="field-hint" id={`${formId}-hint`}>{derived != null ? `Saldo calculado: ${formatMoney(derived, currency)}. Se usa si no escribes otro monto. Es reserva común de la casa.` : "Es reserva común de la casa."}</small>
+              <small className="field-hint" id={`${formId}-hint`}>{derived != null ? `En la app, al inicio del ${dayMonthLabel(date)}: ${formatMoney(derived, currency)}` : `Al inicio del ${dayMonthLabel(date)}`}</small>
             </label>
           )}
           <FieldError id={`${formId}-error`}>{error}</FieldError>
-          <button className="button-primary" type="submit">Cortar cuentas</button>
+          {earlierMinor > 0 && <SwitchRow checked={discount} onChange={setDiscount} label={`Compras anteriores al ${dayMonthLabel(date)}`}
+            detail={`${formatMoney(earlierMinor, currency)} que ${discount ? "se descuentan" : "no se descuentan"} del próximo depósito`} />}
+          <FreshStartTable before={doc} after={after} memberIds={memberIds} currency={currency} />
+          <p className="household-rule">{alcance(memberIds)}</p>
+          <button className="button-primary" type="submit">Empezar desde el {dayMonthLabel(date)}</button>
         </form>
       </DetailSheet>
+  );
+}
+
+/** «Quitar el corte», con lo que cambia antes de confirmarlo. */
+export function HouseFreshStartRemoveSheet({ doc, memberIds, currency, open, onClose }: { doc: ProfileDocument; memberIds: string[]; currency: string; open: boolean; onClose: () => void }) {
+  const [error, setError] = useState<string>();
+  const cut = doc.preferences.householdFreshStartOn;
+  const remove = () => {
+    if (!store.setHouseholdFreshStart({})) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+    publishAviso({ message: "Se quitó el corte de la casa.", undo: true });
+    onClose();
+  };
+  return (
+    <DetailSheet open={open} title="Quitar el corte" onClose={onClose}>
+      <div className="panel-form house-fresh-start">
+        {cut && <FreshStartTable before={doc} after={withoutFreshStart(doc, Date.now())} memberIds={memberIds} currency={currency} />}
+        <p className="household-rule">{alcance(memberIds)}</p>
+        <FieldError id="quitar-corte-error">{error}</FieldError>
+        <div className="house-actions is-split">
+          <button type="button" className="button-secondary" onClick={onClose}>Cancelar</button>
+          <button type="button" className="button-primary" onClick={remove}>Quitar el corte</button>
+        </div>
+      </div>
+    </DetailSheet>
   );
 }

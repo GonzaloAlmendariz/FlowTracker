@@ -3,8 +3,8 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
 import { IconAdd, IconClose, IconDelete, IconDisclosure, IconInflow, IconMore, IconOutflow, IconRecurring, IconTransfer } from "../visual-kit/icons";
 import { addDays, todayISO } from "../data/dates";
-import { buildCategorySplits, INCOME_KIND_OPTIONS, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
-import type { IncomeKind, PaymentMedium } from "../data/model";
+import { buildCategorySplits, INCOME_KIND_OPTIONS, customSplit, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import type { IncomeKind, PaymentMedium, Split } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
 import { ToqueIPhone } from "./ProductPrimitives";
@@ -18,6 +18,9 @@ import type { HouseTransfer } from "../state/store";
 import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { categoriasALaVista, conMoneda, medioAlGuardar, paymentChoices, sugerirNombres, type GastoRepetido, type NombreUsado, type PaymentChoice } from "../state/paymentChoices";
 import { Glifo } from "./Glifo";
+import { esMedioPropio, type MediosPropios } from "../state/mediosPropios";
+import type { DepositChange } from "../data/houseCycle";
+import { dayMonthLabel } from "../data/format";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -30,16 +33,11 @@ interface TransactionDialogProps {
    *  profile: you record a house expense from your own book, with your own account or
    *  card, because that is the only book that knows them. */
   household?: { id: string; name: string; members: { id: string; name: string }[] };
-  /** Abrir un gasto NUEVO con «Sí, es de la casa» ya encendido: llega así cuando
-   *  la persona venía del libro de la casa y pidió registrarlo desde el suyo. */
-  startForHousehold?: boolean;
-  /** Sólo en el libro de la CASA. Ahí «Pagado con» ofrece únicamente la cuenta
-   *  común, porque el libro compartido nunca guarda las cuentas ni las tarjetas
-   *  de nadie. Un gasto de la casa pagado con plata propia —el gas con la
-   *  Scotiabank— se registra desde el perfil personal, y la pantalla no lo
-   *  decía (Gonzalo, 2026-09-26: «no me queda claro cuál es el procedimiento»).
-   *  Con esto lo dice, y ofrece el camino. */
-  paidByMember?: { houseName: string; onRecordFromPersonal: (draft: MovementDraft) => void };
+  /** Sólo en el libro de la CASA: los medios de quien registra, además de la cuenta
+   *  común. El gasto se guarda en los dos libros sin salir de la casa. */
+  ownSources?: MediosPropios & { members: { id: string; name: string }[] };
+  /** Cuánto cambia el depósito a la casa si el gasto se paga con lo propio. */
+  depositChange?: (expense: { amountMinor: number; date: string; categoryId?: string; split?: Split; installmentCount?: number }) => DepositChange | undefined;
   /** Los nombres a los que ya se les cobró algo: se sugieren al escribir. */
   receivableNames?: string[];
   /** Las categorías del libro de la CASA. Un gasto de la casa se clasifica allí, no
@@ -173,12 +171,16 @@ export function TransactionDialog(props: TransactionDialogProps) {
   return <TransactionDialogBody {...props} />;
 }
 
-function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, cycleKey, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
+function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts: bookAccounts, cards: bookCards, instruments: bookInstruments, household, ownSources, depositChange, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, cycleKey, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const esperaAlEliminar = useEsperaAlConfirmar();
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { setConfirmingDelete(false); setConfirmandoDescartar(false); }, [open, initialMovement]);
-  const members = household?.members ?? [];
+  const members = household?.members ?? ownSources?.members ?? [];
+  const propios = initialMovement ? undefined : ownSources;
+  const accounts = propios ? [...bookAccounts.map((account) => ({ ...account, emoji: account.emoji ?? "🏠" })), ...propios.accounts] : bookAccounts;
+  const cards = propios ? [...bookCards, ...propios.cards] : bookCards;
+  const instruments = propios ? [...bookInstruments, ...propios.instruments] : bookInstruments;
   const titleId = useId();
   /* El alta en línea: un campo que aparece donde estaba el botón, crea y deja
      seleccionado lo creado. Sin diálogo encima de diálogo. */
@@ -405,8 +407,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     setTags(initialMovement?.tags?.join(", ") ?? "");
     setPendingFiles([]);
     setCategorySplits((initialMovement?.splits ?? []).map((split) => filaDeReparto(split.categoryId, montoEditable(split.amountMinor / 100))));
-    const abreParaLaCasa = Boolean(startForHousehold && household && !initialMovement && startType === "expense");
-    setForHousehold(abreParaLaCasa);
+    setForHousehold(false);
     setSplitMode("even");
     setSplitAmounts({});
     setIncomeKind(initialMovement?.incomeKind ?? "otro");
@@ -420,8 +421,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       setAmount(draft.amount ?? "");
       if (draft.categoryId) {
         setCategoryId(draft.categoryId);
-        // De la casa, el grupo es de su libro: se resuelve al dibujar, por la categoría.
-        setCategoryGroupId(abreParaLaCasa ? "" : groupIdForCategory(draft.categoryId) || selectableCategoryGroups[0]?.id || "");
+        setCategoryGroupId(groupIdForCategory(draft.categoryId) || selectableCategoryGroups[0]?.id || "");
         setCategoryChosen(true);
       }
       if (draft.cardId && cards.some((card) => card.id === draft.cardId)) {
@@ -702,8 +702,6 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   const hoy = todayISO();
   const ayer = addDays(hoy, -1);
   const eligeDia = otroDia || (date !== hoy && date !== ayer);
-  /* Las preguntas de sí o no del formulario entero, juntas en una tarjeta. */
-  const conAjustes = type === "expense" && !short && (Boolean(household) || (!forHousehold && !houseMembers));
   const cambiarFecha = (value: string) => {
     setDate(value);
     clearError("date");
@@ -714,12 +712,11 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
      gasto o ingreso. Al editar sigue el selector, que ya trae la suya. */
   const showPaymentChoices = !initialMovement && !asContribution;
   const choices = showPaymentChoices
-    ? paymentChoices({ type, accounts, cards, instruments, frequent: frequentPaymentKeys?.[type] })
+    ? paymentChoices({ type, accounts, cards, instruments, frequent: propios ? [...bookAccounts.map((account) => `acc:${account.id}`), ...propios.frequent] : frequentPaymentKeys?.[type] })
     : [];
   const paymentRow = showPaymentChoices && choices.length > 0;
-  /* Con una sola cuenta y nada más no hay qué elegir: ya está elegida. En el
-     libro de la casa sí se toca: ahí la otra respuesta es «lo pagué yo». */
-  const unicaForma = choices.length === 1 && choices[0]!.kind === "account" && !paidByMember;
+  // Con una sola cuenta y nada más no hay qué elegir: ya está elegida.
+  const unicaForma = choices.length === 1 && choices[0]!.kind === "account";
   // Venir elegida vale lo mismo que tocarla: también trae su medio (Efectivo).
   const medioElegido = medioAlGuardar(instrumentId, unicaForma && !paymentChosen ? choices[0] : undefined);
   const paymentMissing = paymentRow && !paymentChosen && !unicaForma;
@@ -727,6 +724,12 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     : type === "expense" && paymentMethod === "credit" ? `card:${selectedCardId}:${selectedCardCurrency}`
     : type === "expense" && instrumentId && choices.some((choice) => choice.key === `medio:${instrumentId}`) ? `medio:${instrumentId}`
     : `acc:${selectedAccountId}`;
+  /* Un gasto de la casa pagado con lo propio: desde tu perfil lo dice el
+     interruptor y, desde la casa, el medio elegido. */
+  const conMedioPropio = type === "expense" && !transferOn && !paymentMissing && Boolean(propios) && esMedioPropio(paymentMethod === "credit" ? selectedCardId : selectedAccountId);
+  const pagoPropio = forHousehold || conMedioPropio;
+  /* Las preguntas de sí o no del formulario entero, juntas en una tarjeta. */
+  const conAjustes = type === "expense" && !short && (Boolean(household) || conMedioPropio || (!forHousehold && !houseMembers));
   /* Con muchas formas de pago se ven las cinco más usadas y «Otra»: seis fichas
      iguales, tres filas en el teléfono y dos en el escritorio. La elegida
      siempre está, en el sitio de la última si no era de las más usadas. */
@@ -909,13 +912,13 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: medioElegido || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && !forHousehold && categorySplits.length ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !forHousehold && !description.trim() });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: medioElegido || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !pagoPropio ? reimbursable : undefined, owedBy: type === "expense" && !pagoPropio && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && !pagoPropio && categorySplits.length ? categorySplits : undefined, forHousehold: type === "expense" ? pagoPropio : undefined, shareMedium: type === "expense" && pagoPropio ? shareMedium : undefined, splitMode: type === "expense" && pagoPropio ? splitMode : undefined, splitAmounts: type === "expense" && pagoPropio && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !pagoPropio && !description.trim() });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
       return;
     }
-    if (!initialMovement && pendingFiles.length && !(type === "expense" && forHousehold)) onAttachPending?.(pendingFiles);
+    if (!initialMovement && pendingFiles.length && !(type === "expense" && pagoPropio)) onAttachPending?.(pendingFiles);
     setPendingFiles([]);
     setDescription("");
     setAmount("");
@@ -1079,6 +1082,11 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       interestMinor: parseMoneyToMinor(installmentInterest, selectedCurrency) ?? 0
     })
     : null;
+  // Un gasto de la casa pagado con lo propio baja el próximo depósito: se ve antes de guardar.
+  const entrePersonas = splitMode === "custom" ? customSplit(splitAmounts, selectedCurrency) : undefined;
+  const entrePersonasCompleto = splitMode !== "custom" || Object.values(entrePersonas?.shares ?? {}).reduce((sum, share) => sum + share, 0) === typedMinor;
+  const deposito = !initialMovement && pagoPropio && entrePersonasCompleto && type === "expense" && !transferOn && typedMinor != null && typedMinor > 0
+    ? depositChange?.({ amountMinor: typedMinor, date, categoryId: selectedCategory || undefined, split: entrePersonas, installmentCount: paymentMethod === "credit" ? installmentCount : 1 }) : undefined;
   const conTransferencia = Boolean(onSubmitTransfer) && accounts.filter((account) => !account.archived).length >= (houseAccount ? 1 : 2) && !initialMovement && !houseMembers;
   const nombreDelTipo = transferOn ? "transferencia" : type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto";
   const showsAfter = Boolean(after && (after.limit || after.capacity || after.available));
@@ -1289,7 +1297,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                   const on = selectedPaymentKey === choice.key;
                   /* «Cuenta sueldo · BCP» en dos renglones: el nombre y de quién es. */
                   const [nombre, ...resto] = choice.label.split(" · ");
-                  const detalle = resto.join(" ") || (choice.kind === "card" ? "Crédito" : choice.kind === "medio" ? accounts.find((account) => account.id === choice.accountId)?.name.split(" · ")[0] : "");
+                  const detalle = resto.join(" ") || (choice.kind === "card" ? "Crédito" : choice.kind === "medio" ? accounts.find((account) => account.id === choice.accountId)?.name.split(" · ")[0] : propios && choice.kind === "account" ? "De la casa" : "");
                   return (
                     <button
                       type="button"
@@ -1331,15 +1339,14 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               <FieldError id={`${titleId}-funding-error`}>{errors.funding}</FieldError>
             </div>
           )}
-          {type === "expense" && !initialMovement && paidByMember && (
-            <div className="field-note paid-by-member">
-              Pagado con tu tarjeta o cuenta
-              {/* Lo escrito va con él: antes se empezaba de cero en el otro perfil. */}
-              <button type="button" className="button-secondary" onClick={() => paidByMember.onRecordFromPersonal({ type: "expense", description: description.trim() || undefined, amount: amount.trim() || undefined, categoryId: selectedCategory || undefined, date, behavior, tags: tags.trim() || undefined, time: timeProposed ? undefined : time || undefined })}>Registrar en tu perfil</button>
-            </div>
-          )}
           {!short && campoDeCuotas}
           {!short && campoDeInteres}
+          {deposito && (
+            <p className="registro-deposito" aria-live="polite">
+              <span>{`Tu depósito${deposito.dueOn ? ` del ${dayMonthLabel(deposito.dueOn)}` : ""}`}</span>
+              <span className="registro-deposito-cambio"><span className="sr-only">De </span>{formatMoney(deposito.beforeMinor, selectedCurrency)}<span aria-hidden="true"> → </span><span className="sr-only"> a </span><b>{formatMoney(deposito.afterMinor, selectedCurrency)}</b></span>
+            </p>
+          )}
           {after && showsAfter && <AfterExpense result={after} currency="PEN" monthKey={cycleKey ?? date.slice(0, 7)} date={date} />}
           </>}
           {!fechaCorta && <div className={`field ${transferOn ? "" : "es-media"} ${errors.date ? "is-error" : ""}`.trim()}>
@@ -1406,7 +1413,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               filas o más: con una, el gasto va entero a su categoría como
               siempre. La resta en vivo evita el único error posible —que no
               sumen el total—, que si no sólo se descubre al guardar. */}
-          {type === "expense" && !forHousehold && (
+          {type === "expense" && !pagoPropio && (
             <div className="field category-split-field is-extra">
               <span>Varias subcategorías <small>opcional</small></span>
               {categorySplits.length === 0 ? (
@@ -1447,22 +1454,22 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               )}
             </div>
           )}
-          {!asContribution && !(type === "expense" && forHousehold) && (
+          {!asContribution && !(type === "expense" && pagoPropio) && (
             <label className="field is-extra">
               <span>Etiquetas <small>opcional</small></span>
               <input value={tags} maxLength={120} placeholder="Ej. viaje cusco, cumpleaños" onChange={(event) => setTags(event.target.value)} aria-describedby={`${titleId}-tags-hint`} />
               <small id={`${titleId}-tags-hint`}>Separadas por comas.</small>
             </label>
           )}
-          {profileId && !asContribution && !(type === "expense" && forHousehold) && (
+          {profileId && !asContribution && !(type === "expense" && pagoPropio) && (
             <div className="is-extra"><AttachmentField profileId={profileId} movementId={initialMovement?.id} pending={pendingFiles} onPendingChange={setPendingFiles} /></div>
           )}
           {conAjustes && <div className="registro-lista">
-          {type === "expense" && household && !short && (
+          {type === "expense" && (household || conMedioPropio) && !short && (
             <fieldset className="behavior-field household-field">
-              <legend className="sr-only" id={`${titleId}-household-label`}>Gasto de {household.name}</legend>
-              {interruptor("Gasto de la casa", forHousehold, () => { if (showTaxonomy) setAllCategories(true); setForHousehold((current) => !current); clearError("householdInstallments"); })}
-              {forHousehold && (
+              <legend className="sr-only" id={`${titleId}-household-label`}>Gasto de {household?.name ?? "la casa"}</legend>
+              {household && interruptor("Gasto de la casa", forHousehold, () => { if (showTaxonomy) setAllCategories(true); setForHousehold((current) => !current); clearError("householdInstallments"); })}
+              {pagoPropio && (
                 <>
                   {interruptor("Mostrar medio de pago a la casa", shareMedium, () => setShareMedium((current) => !current), `${titleId}-medium-note`)}
                   {/* The disclosure ADR-0005 Enmienda 1 demands, shown where the choice
@@ -1554,10 +1561,12 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               </div>}
               {short && campoDeInteres}
               {short && household && interruptor("Gasto de la casa", forHousehold, () => { setForHousehold((current) => !current); setCategoryId(""); setAllCategories(false); clearError("category"); clearError("householdInstallments"); })}
+              {/* Desde la casa el medio se ve al elegirlo: se dice aquí, antes de guardar. */}
+              {short && conMedioPropio && interruptor("Mostrar medio de pago a la casa", shareMedium, () => setShareMedium((current) => !current))}
               {!asContribution && !transferOn && (
                 <button type="button" className="registro-fila es-mas" onClick={() => setShowMore(true)} aria-expanded={false}>
                   <span>Más detalles</span>
-                  <small>{type === "income" ? "Hora, medio, etiquetas" : "Hora, etiquetas, voucher"}</small>
+                  <small>{type === "income" ? "Hora, medio, etiquetas" : pagoPropio ? "Hora, tipo, reparto" : "Hora, etiquetas, voucher"}</small>
                   <IconDisclosure size={16} aria-hidden="true" />
                 </button>
               )}

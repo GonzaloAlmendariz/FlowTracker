@@ -49,10 +49,11 @@ import {
 } from "../data/model";
 import { dueAmountOf } from "../data/selectors";
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
+import { withFreshStart, withoutFreshStart } from "../data/houseFreshStart";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { devolucionesConSuGasto } from "./storeRules";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { accountBalance, nextLoanDueDate, overdueStatement, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { accountBalance, nextLoanDueDate, overdueStatement, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { currentCycleKey, scheduledLimit, scheduleGroupLimit } from "../data/limits";
@@ -615,7 +616,7 @@ export class FlowStore {
    *
    *  Sin tope y sin día no hay acuerdo que guardar: la fila se marca borrada en
    *  vez de quedarse vacía, y así el borrado también viaja. */
-  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; capByCycle?: Record<string, Minor>; contributionDay?: number; sharePercent?: number }, options: { restTo?: string } = {}): boolean {
+  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; capByCycle?: Record<string, Minor>; contributionDay?: number; sharePercent?: number; depositSkippedFor?: string }, options: { restTo?: string } = {}): boolean {
     const doc = this.snapshot.document;
     const t = now();
     const rows = doc.householdAgreements ?? [];
@@ -2415,33 +2416,30 @@ export class FlowStore {
      30»). Un solo acto que ⌘Z devuelve entero: fija el día del corte y, si se
      da, el saldo real de la cuenta común ese día como punto de partida. Lo
      anterior se queda como historial. Sin fecha, quita el corte. */
-  setHouseholdFreshStart(input: { date?: string; commonAccountId?: string; commonBalanceMinor?: Minor }): boolean {
+  setHouseholdFreshStart(input: { date?: string; commonAccountId?: string; commonBalanceMinor?: Minor; forgive?: boolean }): boolean {
     const doc = this.snapshot.document;
     if (this.activeProfileKind() !== "shared") return this.reject("Empezar de cero es de la casa.", "blocked");
-    const t = now();
-    const prefs = (value: string | undefined) => ({
-      ...doc.preferences,
-      householdFreshStartOn: value,
-      fieldUpdatedAt: { ...doc.preferences.fieldUpdatedAt, householdFreshStartOn: t },
-      updatedAt: t
-    });
-    if (!input.date) return this.commit({ ...doc, preferences: prefs(undefined) });
+    if (!input.date) return this.commit(withoutFreshStart(doc, now()));
     if (!isValidISODate(input.date)) return this.reject("La fecha no es válida.");
-    let accounts = doc.accounts;
+    let balance: { accountId: string; minor: Minor } | undefined;
     if (input.commonBalanceMinor != null) {
       if (input.date > todayISO()) return this.reject("El saldo real corresponde a una fecha anterior a hoy.");
       if (!Number.isInteger(input.commonBalanceMinor)) return this.reject("Revisa el saldo de la cuenta común.");
       const account = doc.accounts.find((a) => a.id === input.commonAccountId && a.deletedAt == null);
       if (!account) return this.reject("No se encontró la cuenta común.");
       if (input.date < account.openingAsOf) return this.reject(`${account.name} empieza el ${account.openingAsOf}: el corte debe ser posterior.`);
-      /* El punto de partida es el saldo AL ABRIR el día del corte: se ancla la
-         víspera, para que lo que se registre desde el corte se sume encima. */
-      const eve = addDays(input.date, -1);
-      accounts = doc.accounts.map((a) => (a.id === account.id
-        ? { ...a, checkpoints: [...(a.checkpoints ?? []), { id: uid("cp"), date: eve < a.openingAsOf ? a.openingAsOf : eve, at: t, balanceMinor: input.commonBalanceMinor as Minor }], updatedAt: t }
-        : a));
+      balance = { accountId: account.id, minor: input.commonBalanceMinor };
     }
-    return this.commit({ ...doc, accounts, preferences: prefs(input.date) });
+    return this.commit(withFreshStart(doc, { date: input.date, balance, forgive: input.forgive }, now(), uid("cp")));
+  }
+
+  /** «No se hizo»: el depósito de un ciclo cerrado que nadie registró deja de preguntarse. */
+  skipHouseDeposit(profileId: string, cycle: string): boolean {
+    if (this.activeProfileKind() !== "shared") return this.reject("Solo se aplica a un perfil de casa.", "blocked");
+    const agreement = householdAgreementsOf(this.snapshot.document).find((row) => row.profileId === profileId);
+    if (!agreement) return this.reject("Esa persona no tiene un día de depósito.");
+    const { capMinor, contributionDay, sharePercent } = agreement;
+    return this.setHouseholdAgreement(profileId, { capMinor, contributionDay, sharePercent, depositSkippedFor: cycle });
   }
 
   /** Quita un punto de partida: la cuenta vuelve a contar desde el anterior. */
