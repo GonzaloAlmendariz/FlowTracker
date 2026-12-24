@@ -15,7 +15,7 @@ import { financialMonthRange, todayISO } from "../data/dates";
 import { cyclePlan, groupAmount, UNGROUPED_ID, type CyclePlan, type CyclePlanGroup } from "../data/groupPlan";
 import { scheduledLimit } from "../data/limits";
 import { recurringRuleCurrency, rulesByState, type RuleState } from "../data/selectors";
-import { incomeOfRow, type UpcomingCycleRow } from "../data/upcomingCycles";
+import { committedOfRow, incomeOfRow, lowestIncomeCycle, type UpcomingCycleRow } from "../data/upcomingCycles";
 import { categoryColor } from "../visual-kit/categoryVisual";
 import type { PersonalCycleView } from "../data/personalCycle";
 import { store } from "../state/useStore";
@@ -337,13 +337,10 @@ const monthName = (cycle: string, startDay: number, style: "short" | "long" = "s
   new Intl.DateTimeFormat("es-PE", { month: style }).format(new Date(`${financialMonthRange(cycle, startDay).endDate}T12:00:00`));
 
 /* El rojo de las tarjetas, el mismo de «Tu ciclo». El de antes era el de Comida. */
-const CARD_CUOTAS = "var(--color-data-outflow)";
+const CARD_PAYMENTS = "var(--color-data-outflow)";
 const HOUSE_CUOTAS = "color-mix(in srgb, var(--color-data-housing) 55%, var(--color-surface-paper))";
 
-/** Lo que ya tiene destino en un ciclo. */
-const committedOf = (row: UpcomingCycleRow) => row.houseMinor + row.fixedMinor + (row.cardMinor ?? 0);
-
-/** El saldo del sueldo, mes a mes, en una sola lista: el gráfico de columnas y
+/** Lo que queda de los ingresos, mes a mes, en una sola lista: el gráfico de columnas y
  *  la tabla de al lado repetían los mismos números. Cada mes se abre en su
  *  cuenta, cifra por cifra. */
 export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
@@ -354,33 +351,45 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   const [addingSalary, setAddingSalary] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const m = (minor: number) => formatMoney(minor, currency);
-  if (rows.length === 0) return (
+  const salarySheet = (
+    <DetailSheet open={addingSalary} title="Tu sueldo" onClose={() => setAddingSalary(false)}>
+      {doc && addingSalary && <RuleForm doc={doc} type="income" initialLabel="Sueldo" onDone={() => { onNotify?.("Sueldo agregado."); setAddingSalary(false); }} />}
+    </DetailSheet>
+  );
+  if (rows.every((row) => incomeOfRow(row) === 0 && committedOfRow(row) === 0)) return (
     <div className="domain-view personal-plan" id="plan-panel" role="tabpanel" aria-label="Plan, próximos">
       <section className="house-card">
         <Vacio dibujo="barras" title="Sueldo sin registrar" detail="Permite calcular el saldo de cada mes después de los gastos fijos." actionLabel={doc ? "Agregar sueldo" : undefined} onAction={() => setAddingSalary(true)} popup />
       </section>
-      <DetailSheet open={addingSalary} title="Tu sueldo" onClose={() => setAddingSalary(false)}>
-        {doc && addingSalary && <RuleForm doc={doc} type="income" initialLabel="Sueldo" onDone={() => { onNotify?.("Sueldo agregado."); setAddingSalary(false); }} />}
-      </DetailSheet>
+      {salarySheet}
     </div>
   );
   const selected = rows.find((row) => row.cycle === open);
-  /* Todas las filas con la misma vara: el sueldo más alto, o lo comprometido si lo pasa. */
-  const full = Math.max(1, ...rows.map((row) => Math.max(incomeOfRow(row), committedOf(row))));
-  const free = (row: UpcomingCycleRow) => incomeOfRow(row) - committedOf(row);
+  /* Sin un ingreso previsto no hay saldo que calcular, pero los pagos sí se
+     conocen: cada mes dice cuánto pide, y no inventa lo que quedaría. */
+  const paymentsOnly = rows.every((row) => row.salaryMinor === 0 && !row.fixedIncomeMinor);
+  const income = (row: UpcomingCycleRow) => (paymentsOnly ? 0 : incomeOfRow(row));
+  /* Todas las filas con la misma vara: el ingreso más alto, o lo comprometido si lo pasa. */
+  const full = Math.max(1, ...rows.map((row) => Math.max(income(row), committedOfRow(row))));
+  const free = (row: UpcomingCycleRow) => income(row) - committedOfRow(row);
+  const figure = (row: UpcomingCycleRow) => (paymentsOnly ? committedOfRow(row) : free(row));
   /* El mes en curso sin ningún ingreso registrado no es el más bajo: le falta el dato. */
-  const compared = rows.length > 1 && incomeOfRow(rows[0]) === 0 ? rows.slice(1) : rows;
+  const compared = !paymentsOnly && rows.length > 1 && income(rows[0]) === 0 ? rows.slice(1) : rows;
   const lowest = Math.min(...compared.map(free));
   /* Con todos los meses iguales no hay un saldo más bajo que señalar. */
   const uneven = compared.some((row) => free(row) !== lowest);
   /* Sin casa compartida la columna «Casa» era una fila de ceros: no se muestra. */
+  const headlineRow = compared.find((row) => free(row) === lowest)!;
+  const hasIncomeRule = doc?.recurringRules.some((rule) => live(rule) && rule.type === "income" && rule.cadence !== "yearly");
+  const leanest = paymentsOnly && doc ? lowestIncomeCycle(doc, currency, todayISO()) : undefined;
+  const incomeLabel = (row: UpcomingCycleRow) => (row.salaryMinor > 0 && !row.fixedIncomeMinor && !row.otherIncomeMinor ? "Sueldo" : "Ingresos");
   const hasHouse = rows.some((row) => row.houseMinor > 0);
   const hasCards = rows.some((row) => (row.cardMinor ?? 0) > 0);
   /* El saldo va primero: arranca en el mismo punto en todos los meses y se
      comparan de un vistazo. Apilado al final, cada uno empezaba en otro sitio. */
   const segments = (row: UpcomingCycleRow) => [
     { label: "Saldo", value: Math.max(0, free(row)), color: "var(--color-data-income)" },
-    { label: "Cuotas", value: row.cardMinor ?? 0, color: CARD_CUOTAS },
+    { label: "Tarjeta", value: row.cardMinor ?? 0, color: CARD_PAYMENTS },
     { label: "Casa", value: row.houseMinor - row.cuotasMinor, color: "var(--color-data-housing)" },
     // Las cuotas SON de la casa (Gonzalo, 2026-09-26): el mismo color, más claro.
     { label: "Cuotas de la casa", value: row.cuotasMinor, color: HOUSE_CUOTAS },
@@ -391,31 +400,32 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
   return (
     <div className="domain-view personal-plan is-upcoming" id="plan-panel" role="tabpanel" aria-label="Plan, próximos">
       <section className="house-card plan-upcoming-card">
-        <div className="house-section-head"><h2>Saldo de tu sueldo</h2></div>
-        <div className={`plan-reparto-headline ${lowest < 0 ? "is-over" : ""}`.trim()}>
+        <div className="house-section-head"><h2>{paymentsOnly ? "Pagos previstos" : "Saldo previsto"}</h2>{paymentsOnly && doc && !hasIncomeRule && <button type="button" className="pill-button" onClick={() => setAddingSalary(true)} aria-haspopup="dialog">Agregar sueldo</button>}</div>
+        <div className={`plan-reparto-headline ${!paymentsOnly && lowest < 0 ? "is-over" : ""}`.trim()}>
           <strong><Cifra texto={m(Math.abs(lowest))} /></strong>
-          <span>{`${lowest < 0 ? "negativo " : ""}${uneven ? `en ${long(compared.find((row) => free(row) === lowest)!).toLowerCase()}, el más bajo de ${compared.length} meses` : "en cada mes"}`}</span>
+          <span>{`${!paymentsOnly && lowest < 0 ? "negativo " : ""}${uneven ? `en ${long(headlineRow).toLowerCase()}, el más ${paymentsOnly ? "alto" : "bajo"} de ${compared.length} meses` : "en cada mes"}`}</span>
+          {leanest && <span>{`Ingreso más bajo: ${m(leanest.amountMinor)}, en ${monthName(leanest.cycle, startDay, "long").toLowerCase()}`}</span>}
         </div>
-        <ul className="salary-months">
+        <ul className={`salary-months ${paymentsOnly ? "is-payments" : ""}`.trim()}>
           {rows.map((row) => {
             const q = free(row);
             const parts = segments(row).filter((segment) => segment.value > 0);
             return (
               <li key={row.cycle}>
                 <button type="button" className="plan-month-row" onClick={() => setOpen(row.cycle)} aria-haspopup="dialog"
-                  aria-label={`${long(row)}: saldo ${m(q)}, ${hasHouse ? `casa ${m(row.houseMinor)}, ` : ""}fijos ${m(row.fixedMinor)}${hasCards ? `, cuotas de tarjeta ${m(row.cardMinor ?? 0)}` : ""}`}>
+                  aria-label={`${long(row)}: ${paymentsOnly ? "pagos" : "saldo"} ${m(figure(row))}, ${hasHouse ? `casa ${m(row.houseMinor)}, ` : ""}fijos ${m(row.fixedMinor)}${hasCards ? `, tarjeta ${m(row.cardMinor ?? 0)}` : ""}`}>
                   <b>{long(row)}</b>
-                  <strong className={`${uneven && q === lowest ? "is-low" : ""} ${q < 0 ? "is-neg" : ""}`.trim() || undefined}>{m(q)}</strong>
+                  <strong className={`${uneven && q === lowest ? "is-low" : ""} ${!paymentsOnly && q < 0 ? "is-neg" : ""}`.trim() || undefined}>{m(figure(row))}</strong>
                   <span className="salary-bar" aria-hidden="true">
-                    <span style={{ inlineSize: `${pct(Math.max(incomeOfRow(row), committedOf(row)), full)}%` }}>
+                    <span style={{ inlineSize: `${pct(Math.max(income(row), committedOfRow(row)), full)}%` }}>
                       {parts.map((segment) => <i key={segment.label} style={{ flexGrow: segment.value, background: segment.color }} />)}
-                      {/* Lo que pasa del sueldo, rayado sobre el final de la barra. */}
-                      {q < 0 && <u style={{ inlineSize: `${pct(-q, committedOf(row))}%` }} />}
+                      {/* Lo que pasa de los ingresos, rayado sobre el final de la barra. */}
+                      {!paymentsOnly && q < 0 && <u style={{ inlineSize: `${pct(-q, committedOfRow(row))}%` }} />}
                     </span>
                   </span>
                   <span className="salary-parts" aria-hidden="true">
                     {parts.filter((segment) => segment.label !== "Saldo").map((segment) => <small key={segment.label}>{segment.label} {whole(segment.value)}</small>)}
-                    {incomeOfRow(row) > 0 && <small>{row.otherIncomeMinor ? "Ingresos" : "Sueldo"} {whole(incomeOfRow(row))}</small>}
+                    {income(row) > 0 && <small>{incomeLabel(row)} {whole(income(row))}</small>}
                   </span>
                 </button>
               </li>
@@ -424,11 +434,11 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
         </ul>
         <span className="house-legend">
           {rows.some((row) => free(row) > 0) && <span><i style={{ background: "var(--color-data-income)" }} />Saldo</span>}
-          {hasCards && <span><i style={{ background: CARD_CUOTAS }} />Cuotas de tarjeta</span>}
+          {hasCards && <span><i style={{ background: CARD_PAYMENTS }} />Pagos de tarjeta</span>}
           {hasHouse && <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>}
           {rows.some((row) => row.cuotasMinor > 0) && <span><i style={{ background: HOUSE_CUOTAS }} />Cuotas de la casa</span>}
           {rows.some((row) => row.fixedMinor > 0) && <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos</span>}
-          {rows.some((row) => free(row) < 0) && <span><i className="plan-falta-chip" />Saldo negativo</span>}
+          {!paymentsOnly && rows.some((row) => free(row) < 0) && <span><i className="plan-falta-chip" />Saldo negativo</span>}
         </span>
       </section>
 
@@ -440,18 +450,19 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
             <section className="house-detail">
               <span className="house-chip">{`${range.startDate.slice(8)}/${range.startDate.slice(5, 7)} – ${range.endDate.slice(8)}/${range.endDate.slice(5, 7)}`}</span>
               <ul className="house-card house-list plan-month-lines">
-                {(selected.salaryMinor > 0 || !selected.otherIncomeMinor) && <li><span>💼 Sueldo{selected.salaryOn ? ` (recibido el ${dayMonthLabel(selected.salaryOn).replace(/\.$/, "")})` : ""}</span><strong className="is-in">+{m(selected.salaryMinor)}</strong></li>}
-                {selected.otherIncomeMinor != null && <li><span>💵 Otros ingresos recibidos</span><strong className="is-in">+{m(selected.otherIncomeMinor)}</strong></li>}
+                {!paymentsOnly && (selected.salaryMinor > 0 || !(selected.otherIncomeMinor || selected.incomeItems)) && <li><span>💼 Sueldo{selected.salaryOn ? ` (recibido el ${dayMonthLabel(selected.salaryOn).replace(/\.$/, "")})` : ""}</span><strong className="is-in">+{m(selected.salaryMinor)}</strong></li>}
+                {(selected.incomeItems ?? []).map((item) => <li key={item.id}><span>💵 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong className="is-in">{item.unconverted ? "Sin sumar" : `+${m(item.amountMinor)}`}</strong></li>)}
+                {!paymentsOnly && selected.otherIncomeMinor != null && <li><span>💵 Otros ingresos recibidos</span><strong className="is-in">+{m(selected.otherIncomeMinor)}</strong></li>}
                 {hasHouse && <li><span>🏡 Tu parte de la casa</span><strong>−{m(selected.houseMinor - selected.cuotasMinor)}</strong></li>}
                 {selected.cuotasMinor > 0 && <li><span>🏡 Tus cuotas de la casa</span><strong>−{m(selected.cuotasMinor)}</strong></li>}
                 {(selected.fixedItems ?? []).map((item) => <li key={item.id}><span>🧾 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
                 {(selected.cardItems ?? []).map((item) => <li key={item.id}><span>💳 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
-                <li className="is-total"><span>Saldo para tus categorías</span><strong className={q < 0 ? "is-neg" : undefined}>{m(q)}</strong></li>
+                <li className="is-total"><span>{paymentsOnly ? "Pagos previstos" : "Saldo para tus categorías"}</span><strong className={paymentsOnly || q < 0 ? "is-neg" : undefined}>{m(figure(selected))}</strong></li>
               </ul>
               <span className="personal-stack is-gauge" aria-hidden="true">
-                {segments(selected).map((segment, index) => segment.value > 0 && <i key={index} style={{ width: `${pct(segment.value, Math.max(incomeOfRow(selected), incomeOfRow(selected) - q))}%`, background: segment.color }} />)}
+                {segments(selected).map((segment, index) => segment.value > 0 && <i key={index} style={{ width: `${pct(segment.value, Math.max(income(selected), committedOfRow(selected)))}%`, background: segment.color }} />)}
               </span>
-              {selected.groupsMinor != null && selected.groupsMinor > 0 && (
+              {!paymentsOnly && selected.groupsMinor != null && selected.groupsMinor > 0 && (
                 <ul className="house-card house-list plan-month-lines">
                   <li><span>Montos de tus categorías, sin sus fijos</span><strong>−{m(selected.groupsMinor)}</strong></li>
                   <li className="is-total"><span>Saldo después de tus categorías</span><strong className={selected.groupsMinor > q ? "is-neg" : undefined}>{m(q - selected.groupsMinor)}</strong></li>
@@ -461,6 +472,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
           );
         })()}
       </DetailSheet>
+      {salarySheet}
     </div>
   );
 }
