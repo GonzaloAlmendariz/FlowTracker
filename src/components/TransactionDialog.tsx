@@ -3,7 +3,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
 import { IconAdd, IconClose, IconDelete, IconDisclosure, IconInflow, IconMore, IconOutflow, IconRecurring, IconTransfer } from "../visual-kit/icons";
 import { addDays, todayISO } from "../data/dates";
-import { INCOME_KIND_OPTIONS, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import { buildCategorySplits, INCOME_KIND_OPTIONS, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
@@ -11,7 +11,7 @@ import { ToqueIPhone } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
-import { SALIDA_MS, sinMovimiento } from "../lib/salida";
+import { SALIDA_MS, sinMovimiento, useEsperaAlConfirmar } from "../lib/salida";
 import { AfterExpense } from "./SpendLimits";
 import type { afterExpense, PlannedExpense } from "../data/afterExpense";
 import type { HouseTransfer } from "../state/store";
@@ -175,6 +175,7 @@ export function TransactionDialog(props: TransactionDialogProps) {
 
 function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, cycleKey, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const esperaAlEliminar = useEsperaAlConfirmar();
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { setConfirmingDelete(false); setConfirmandoDescartar(false); }, [open, initialMovement]);
   const members = household?.members ?? [];
@@ -1065,10 +1066,14 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
      gasto encima (Gonzalo, 2026-12-22). Un gasto que se corrige ya está
      contado en los dos, así que ahí no va. */
   const typedMinor = parseMoneyToMinor(amount, selectedCurrency);
+  /* Repartido, cada categoría recibe su parte. A medio llenar todavía no se
+     sabe cuánto va a cada una, y no se muestra ningún límite. */
+  const reparto = typedMinor != null && !forHousehold && categorySplits.length > 0 ? buildCategorySplits({ categorySplits }, typedMinor, selectedCurrency) : undefined;
+  const partesDelReparto = !reparto ? undefined : "error" in reparto ? [] : reparto.map((parte) => ({ groupId: categories.find((category) => category.id === parte.categoryId)?.groupId, amountMinor: parte.amountMinor }));
   const after = !transferOn && type === "expense" && !initialMovement && previewExpense && typedMinor != null && typedMinor > 0 && (forHousehold || selectedCategory)
     ? previewExpense({
       amountMinor: typedMinor, currency: selectedCurrency, date, forHousehold, behavior, note: description.trim() || undefined,
-      categoryId: selectedCategory || undefined, groupId: activeCategoryGroupId,
+      categoryId: selectedCategory || undefined, groupId: activeCategoryGroupId, parts: partesDelReparto,
       source: paymentMissing ? undefined : paymentMethod === "credit" ? { kind: "card", id: selectedCardId } : { kind: "account", id: selectedAccountId },
       installments: paymentMethod === "credit" ? installmentCount : 1,
       interestMinor: parseMoneyToMinor(installmentInterest, selectedCurrency) ?? 0
@@ -1577,7 +1582,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
           <footer className="dialog-actions">
             {initialMovement && onDelete
               ? <button type="button" className={`button-danger dialog-delete ${confirmingDelete ? "is-confirming" : ""}`.trim()}
-                  onClick={() => { if (!confirmingDelete) { setConfirmingDelete(true); return; } if (onDelete()) onClose(); }}>
+                  onClick={() => { if (!confirmingDelete) { esperaAlEliminar.pedir(); setConfirmingDelete(true); return; } if (!esperaAlEliminar.lista()) return; if (onDelete()) onClose(); }}>
                   {confirmingDelete ? "Confirmar eliminación" : "Eliminar"}
                 </button>
               /* Con cuenta (ADR-0010) lo guardado viaja a la cuenta: sólo se

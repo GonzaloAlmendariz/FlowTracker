@@ -130,3 +130,13 @@ export async function removeAttachment(id: string): Promise<void> {
     changed();
   } catch { /* nada que borrar */ }
 }
+
+/** Las fotos de varios movimientos, también en otro: al fusionar gastos. Dice
+ *  si se pudo; si no, las originales siguen donde estaban. */
+export async function copyAttachments(profileId: string, from: readonly string[], to: string): Promise<boolean> {
+  try {
+    const rows = await open().attachments.where("[profileId+movementId]").anyOf(from.map((id) => [profileId, id])).toArray();
+    if (rows.length) await putAttachments(rows.map((row) => ({ ...row, id: `${row.id}-${to}`, movementId: to })));
+    return true;
+  } catch { return false; }
+}

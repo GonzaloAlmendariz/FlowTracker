@@ -4,7 +4,7 @@
  * original; nada se convierte al exportar. */
 import { formatMoney } from "../data/money";
 import type { DisplayCategory, DisplayTx } from "../state/display";
-import { downloadMovementsCsv, expenseEffect } from "../lib/exportCsv";
+import { downloadMovementsCsv, exportedMinor } from "../lib/exportCsv";
 import { DetailSheet } from "./TaskPrimitives";
 import { IconExport } from "../visual-kit/icons";
 import { MonthSelector } from "./MonthSelector";
@@ -20,9 +20,6 @@ export function ExportSheet({ open, onClose, transactions, categories, monthKey,
   onBackup: () => void;
 }) {
   const currencies = [...new Set(transactions.map((transaction) => transaction.currency))].sort();
-  const sum = (currency: string, type: "income" | "expense") => Math.round(transactions
-    .filter((transaction) => transaction.currency === currency && transaction.type === type)
-    .reduce((total, transaction) => total + (type === "expense" ? expenseEffect(transaction) : transaction.amount), 0) * 100);
   return (
     <DetailSheet open={open} title="Exportar" onClose={onClose}>
       <section className="cost-detail export-detail">
@@ -30,8 +27,8 @@ export function ExportSheet({ open, onClose, transactions, categories, monthKey,
         <dl className="cost-figures">
           <div><dt>Movimientos</dt><dd>{transactions.length}</dd></div>
           {currencies.flatMap((currency) => [
-            <div key={`in-${currency}`}><dt>Ingresos · {currency}</dt><dd>{formatMoney(sum(currency, "income"), currency)}</dd></div>,
-            <div key={`out-${currency}`}><dt>Gastos · {currency}</dt><dd>{formatMoney(sum(currency, "expense"), currency)}</dd></div>
+            <div key={`in-${currency}`}><dt>Ingresos · {currency}</dt><dd>{formatMoney(exportedMinor(transactions, currency, "income"), currency)}</dd></div>,
+            <div key={`out-${currency}`}><dt>Gastos · {currency}</dt><dd>{formatMoney(exportedMinor(transactions, currency, "expense"), currency)}</dd></div>
           ])}
         </dl>
         <div className="detail-actions">
