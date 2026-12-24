@@ -2,7 +2,7 @@
  * tarjeta y préstamo, y los pagos que resultan después de guardar. */
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, type Minor } from "../data/money";
-import { accountBalance, cardCloseOf, cardCurrencies, cardDebt, cardDueForClose, cardLastClose, currentStatementBalance, loanReading, nextStatementAccruing, overdueInstallments, overdueStatement } from "../data/selectors";
+import { accountBalance, cardCloseOf, cardCurrencies, cardDebt, cardDueForClose, cardLastClose, closedPaymentsAhead, currentStatementBalance, loanReading, nextStatementAccruing, overdueInstallments, overdueStatement } from "../data/selectors";
 import { addDays, compareISO } from "../data/dates";
 
 export type RetakeTarget = { kind: "account" | "card" | "loan"; id: string } | null;
@@ -55,7 +55,7 @@ export function nextDebtPayments(doc: ProfileDocument, today: string): DebtPayme
   const { cards } = retakeRows(doc, null, today);
   const out: DebtPayment[] = cards.flatMap((row) => [
     { key: `${row.key}:v`, id: row.id, kind: "card" as const, name: row.name, state: "vencido" as const, partlyPaid: row.partlyPaid, date: row.lateSince ?? row.dueOn, amountMinor: row.lateMinor, currency: row.currency },
-    { key: `${row.key}:p`, id: row.id, kind: "card" as const, name: row.name, state: "pago" as const, date: row.dueOn, amountMinor: row.statementMinor - row.lateMinor, currency: row.currency },
+    ...closedPaymentsAhead(doc, doc.creditCards.find((card) => card.id === row.id)!, today, row.currency).map(({ date, amountMinor }, index) => ({ key: `${row.key}:p${index || ""}`, id: row.id, kind: "card" as const, name: row.name, state: "pago" as const, date, amountMinor, currency: row.currency })),
     { key: `${row.key}:e`, id: row.id, kind: "card" as const, name: row.name, state: "estimado" as const, date: row.nextDueOn, amountMinor: row.nextMinor, currency: row.currency }
   ]);
   for (const loan of (doc.loans ?? []).filter(vivo)) {

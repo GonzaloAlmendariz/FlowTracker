@@ -347,6 +347,8 @@ export interface CardCurrencyView {
   overdueMinor: Minor;
   /** Desde cuándo está vencida ESTA moneda; ausente si va al día. */
   overdueOn?: string;
+  /** Lo cerrado que todavía no vence, cada estado en su fecha de pago. */
+  closedAhead?: { date: string; amountMinor: number }[];
   nextMinor: Minor;
   futureMinor: Minor;
   debtTrend: Minor[];
@@ -372,6 +374,7 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
         currentMinor,
         overdueMinor: late.get(currency)?.amountMinor ?? 0,
         overdueOn: late.get(currency)?.dueOn,
+        closedAhead: closedPaymentsAhead(doc, c, today, currency),
         nextMinor,
         futureMinor,
         debtTrend: cardDebtTrend(doc, c.id, 6, today, currency).map((v) => v.minor),

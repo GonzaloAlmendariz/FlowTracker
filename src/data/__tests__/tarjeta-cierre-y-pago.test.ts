@@ -9,6 +9,8 @@ import { MemoryAdapter } from "../repository";
 import { upcomingPayments } from "../readings";
 import { knownCashForecast } from "../selectors";
 import { cardPaymentsAfter } from "../personalCycle";
+import { cardDuesInCycle } from "../../state/cardDues";
+import { debtAlerts } from "../../state/debtAlerts";
 import { cardViews } from "../../state/views";
 
 const FIN = "2026-12-20";
@@ -43,6 +45,9 @@ describe("tarjeta que cierra y se paga el mismo día", () => {
     expect(pagos.map((p) => [p.date, p.amountMinor, p.overdue])).toEqual([["2026-11-17", 30_000, false], ["2026-12-17", 20_000, false]]);
     const eventos = knownCashForecast(doc(), "2026-11-17", 40).events.map((event) => [event.date, event.amountMinor]);
     expect(eventos).toEqual([["2026-11-17", 30_000], ["2026-12-17", 20_000]]);
+    // Y el aviso y la cabecera de Tarjetas dicen lo que vence hoy.
+    expect(debtAlerts(doc(), "2026-11-17", 0).due.map((alert) => [alert.date, alert.amounts[0]!.amountMinor])).toEqual([["2026-11-17", 30_000]]);
+    expect(cardDuesInCycle(cardViews(doc(), "2026-11-17"), { startDate: "2026-11-01", endDate: "2026-11-30" }, "2026-11-17").map((due) => [due.date, due.amountMinor])).toEqual([["2026-11-17", 30_000]]);
   });
 
   it("con el anterior ya pagado, el próximo pago no es hoy", () => {
