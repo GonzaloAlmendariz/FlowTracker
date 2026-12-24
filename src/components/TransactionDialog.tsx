@@ -62,7 +62,7 @@ interface TransactionDialogProps {
   onCreateSource?: (name: string) => string | null;
   /** Reglas de autocategorización: la categoría (o fuente) que corresponde a una
    *  descripción, y el texto de la regla que la decidió. */
-  suggestCategory?: (description: string, type: "income" | "expense") => { categoryId: string; match: string } | undefined;
+  suggestCategory?: (description: string, type: "income" | "expense", enLaCasa: boolean) => { categoryId: string; porque: string } | undefined;
   /** Cómo quedan el límite de la categoría y lo disponible con el gasto que se
    *  está escribiendo. Sólo en el perfil personal. */
   afterExpense?: (expense: PlannedExpense) => ReturnType<typeof afterExpense>;
@@ -475,6 +475,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
         setCategoryId(draft.categoryId);
         setCategoryGroupId(groupIdForCategory(draft.categoryId) || selectableCategoryGroups[0]?.id || "");
         setCategoryChosen(true);
+      } else if (draft.description && draft.type === "expense") {
+        /* La línea rápida trae el nombre y no la subcategoría. */
+        const hit = suggestCategory?.(draft.description, "expense", false);
+        if (hit) { setCategoryId(hit.categoryId); setCategoryGroupId(""); setRuleHint(hit.porque); }
       }
       if (draft.cardId && cards.some((card) => card.id === draft.cardId)) {
         setPaymentMethod("credit");
@@ -584,21 +588,22 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   ];
 
   const applyRule = (text: string, forType: "income" | "expense" = type, elegida = categoryChosen, enLaCasa = forHousehold) => {
-    if (elegida || !suggestCategory || (forType === "expense" && enLaCasa)) return;
-    const hit = suggestCategory(text, forType);
-    const pool = forType === "income" ? incomeCategories : categories.filter((category) => !category.isIncome);
+    if (elegida || !suggestCategory) return;
+    const deLaCasa = forType === "expense" && enLaCasa;
+    const hit = suggestCategory(text, forType, deLaCasa);
+    const pool = forType === "income" ? incomeCategories : ((deLaCasa && householdCategories?.length ? householdCategories : categories) ?? []).filter((category) => !category.isIncome);
     if (!hit || !pool.some((item) => item.id === hit.categoryId)) {
       /* La puso la regla y el texto ya no la cumple: se va con ella. Quedaba
          marcada una categoría que nadie había elegido. */
       if (ruleHint && forType === type) { setRuleHint(null); setCategoryId(forType === "expense" ? "" : firstIncomeId); }
       return;
     }
-    if (hit.categoryId !== categoryId) {
-      setCategoryId(hit.categoryId);
-      if (forType === "expense") setCategoryGroupId(groupIdForCategory(hit.categoryId) || selectableCategoryGroups[0]?.id || "");
-      clearError("category");
-    }
-    setRuleHint(hit.match);
+    // Siempre se pone: al cambiar de libro, el mismo id se acababa de vaciar.
+    setCategoryId(hit.categoryId);
+    // Vacío, el grupo se resuelve al dibujar: el de la casa es de su libro.
+    if (forType === "expense") setCategoryGroupId("");
+    clearError("category");
+    setRuleHint(hit.porque);
   };
 
   const cambiarAlcance = (next: Alcance, texto = description) => {
@@ -625,7 +630,11 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   const proponerAlcance = (texto: string): boolean => {
     if (alcanceElegido || !conAlcance || initialMovement) return false;
     const compras = lectura?.comprasDeLaCasa(texto) ?? 0;
-    if (compras) { setPorNombre(compras); cambiarAlcance("casa", texto); return true; }
+    if (compras) {
+      setPorNombre(compras);
+      if (forHousehold) applyRule(texto); else cambiarAlcance("casa", texto);
+      return true;
+    }
     if (porNombre) { setPorNombre(0); cambiarAlcance("personal", texto); }
     return false;
   };
@@ -782,6 +791,9 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
      cuenta, descripción, cuotas, reparto— toma lo de siempre y se completa
      después en Inicio › Por revisar. */
   const short = !initialMovement && !asContribution && !transferOn && type === "expense" && !showMore;
+  /* Por qué está marcado, en la línea del rótulo: debajo empujaba el resto del
+     formulario mientras se escribía. */
+  const motivo = porNombre > 0 && forHousehold ? `${porNombre} compras anteriores` : ruleHint;
   const showTaxonomy = type === "expense" && (allCategories || quickCategories.length < 3);
   /* Todo movimiento nuevo sin «Más detalles» lleva la fecha en una fila: Hoy,
      Ayer u Otro día, que abre el calendario ahí mismo. */
@@ -1085,6 +1097,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   /* Escribir «ube» ofrece «Uber al trabajo» con su categoría: un toque deja las
      dos cosas puestas. El monto y la forma de pago se siguen poniendo a mano. */
   const sugeridos = initialMovement || transferOn || asContribution || forHousehold ? [] : sugerirNombres(usedNames, description, type)
+    .map((name) => (type === "expense" ? { ...name, categoryId: suggestCategory?.(name.label, "expense", false)?.categoryId ?? name.categoryId } : name))
     .map((name) => ({ ...name, category: categories.find((category) => category.id === name.categoryId && Boolean(category.isIncome) === (type === "income")) }))
     .filter((name) => name.category);
   const nombresSugeridos = sugeridos.length > 0 && (
@@ -1323,7 +1336,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             )}
             {type === "expense" && !showTaxonomy && (
               <div className={`field quick-categories ${errors.category ? "is-error" : ""}`.trim()}>
-                <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Subcategoría de ${household?.name ?? "la casa"}` : "Subcategoría"}{porNombre > 0 && forHousehold && <small className="registro-porque">{porNombre} compras anteriores</small>}</span>
+                <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Subcategoría de ${household?.name ?? "la casa"}` : "Subcategoría"}{motivo && <small className="registro-porque" aria-live="polite">{motivo}</small>}</span>
                 <div className={`category-grid quick-category-grid ${fichasRapidas === 5 ? "van-cinco" : ""}`.trim()} role="group" aria-labelledby={`${titleId}-quick-label`} style={{ "--columnas": fichasRapidas === 3 || fichasRapidas === 6 ? 3 : 4 } as React.CSSProperties}>
                   {quickCategories.map((category, index) => {
                     const on = selectedCategory === category.id;
@@ -1344,7 +1357,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                 <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
               </div>
             )}
-            {ruleHint && <p className="field-hint rule-hint" aria-live="polite">{type === "income" ? "Fuente" : "Subcategoría"} según tu regla "{ruleHint}".</p>}
+            {ruleHint && (type === "income" || showTaxonomy) && <p className="field-hint rule-hint" aria-live="polite">{ruleHint}</p>}
           {asContribution ? null : type === "income" ? (
             <fieldset className={`category-field ${errors.category ? "is-error" : ""}`} aria-invalid={Boolean(errors.category)} aria-describedby={errors.category ? `${titleId}-category-error` : undefined}>
               <legend id={`${titleId}-category-label`}>Fuente</legend>
