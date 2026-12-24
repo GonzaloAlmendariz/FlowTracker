@@ -75,7 +75,8 @@ import {
   notaPropia,
   installmentPlanOf,
   cambioDeCiclo,
-  mesTrasCambioDeDia
+  mesTrasCambioDeDia,
+  customSplit
 } from "./state/display";
 import { accountViews } from "./state/views";
 import { savingsRoom } from "./data/savingsRoom";
@@ -760,11 +761,6 @@ export default function App() {
       const currency = active?.currency ?? "PEN";
       const amountMinor = parseMoneyToMinor(form.amount, currency);
       if (amountMinor == null || amountMinor <= 0) return "Ingresa un monto mayor que cero.";
-      const shares: Record<string, number> = {};
-      for (const [profileId, raw] of Object.entries(form.splitAmounts ?? {})) {
-        const minor = raw?.trim() ? parseMoneyToMinor(raw, currency) : null;
-        if (minor != null && minor > 0) shares[profileId] = minor;
-      }
       /* La lavadora de la casa se paga en doce igual que cualquier compra.
          El plan se arma con la misma función que un gasto ordinario, contra
          la tarjeta de SU libro: es su banco el que reparte los cargos. */
@@ -784,7 +780,7 @@ export default function App() {
         note: form.description.trim() || undefined,
         sharedCategoryId: form.categoryId,
         behavior: form.behavior,
-        split: form.splitMode === "custom" && Object.keys(shares).length ? { mode: "custom", shares } : undefined,
+        split: form.splitMode === "custom" ? customSplit(form.splitAmounts, currency) : undefined,
         shareMedium: form.shareMedium,
         installments: planCuotas,
         instrument: form.paymentMethod === "credit"

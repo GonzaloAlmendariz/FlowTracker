@@ -303,7 +303,7 @@ export function HouseFreshStartSheet({ doc, memberIds, currency: fallbackCurrenc
   const minor = common && past && balance.trim() ? parseMoneyToMinor(balance, currency) : undefined;
   const earlierMinor = discountBefore(doc, memberIds, { date }, today, currency);
   const forgive = earlierMinor > 0 && !discount;
-  const after = withFreshStart(doc, { date, forgive, ...(common && minor != null ? { balance: { accountId: common.id, minor } } : {}) }, Date.now(), "cp-vista");
+  const after = withFreshStart(doc, { date, forgive, ...(common && minor != null ? { balance: { accountId: common.id, minor } } : {}) }, Date.now(), "vista");
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

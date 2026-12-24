@@ -3,8 +3,8 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
 import { IconAdd, IconClose, IconDelete, IconDisclosure, IconInflow, IconMore, IconOutflow, IconRecurring, IconTransfer } from "../visual-kit/icons";
 import { addDays, todayISO } from "../data/dates";
-import { INCOME_KIND_OPTIONS, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
-import type { IncomeKind, PaymentMedium } from "../data/model";
+import { INCOME_KIND_OPTIONS, customSplit, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import type { IncomeKind, PaymentMedium, Split } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
 import { ToqueIPhone } from "./ProductPrimitives";
@@ -37,7 +37,7 @@ interface TransactionDialogProps {
    *  común. El gasto se guarda en los dos libros sin salir de la casa. */
   ownSources?: MediosPropios & { members: { id: string; name: string }[] };
   /** Cuánto cambia el depósito a la casa si el gasto se paga con lo propio. */
-  depositChange?: (expense: { amountMinor: number; date: string; categoryId?: string; installmentCount?: number }) => DepositChange | undefined;
+  depositChange?: (expense: { amountMinor: number; date: string; categoryId?: string; split?: Split; installmentCount?: number }) => DepositChange | undefined;
   /** Los nombres a los que ya se les cobró algo: se sugieren al escribir. */
   receivableNames?: string[];
   /** Las categorías del libro de la CASA. Un gasto de la casa se clasifica allí, no
@@ -1078,8 +1078,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     })
     : null;
   // Un gasto de la casa pagado con lo propio baja el próximo depósito: se ve antes de guardar.
-  const deposito = !initialMovement && pagoPropio && type === "expense" && !transferOn && typedMinor != null && typedMinor > 0
-    ? depositChange?.({ amountMinor: typedMinor, date, categoryId: selectedCategory || undefined, installmentCount: paymentMethod === "credit" ? installmentCount : 1 }) : undefined;
+  const reparto = splitMode === "custom" ? customSplit(splitAmounts, selectedCurrency) : undefined;
+  const repartoCompleto = splitMode !== "custom" || Object.values(reparto?.shares ?? {}).reduce((sum, share) => sum + share, 0) === typedMinor;
+  const deposito = !initialMovement && pagoPropio && repartoCompleto && type === "expense" && !transferOn && typedMinor != null && typedMinor > 0
+    ? depositChange?.({ amountMinor: typedMinor, date, categoryId: selectedCategory || undefined, split: reparto, installmentCount: paymentMethod === "credit" ? installmentCount : 1 }) : undefined;
   const conTransferencia = Boolean(onSubmitTransfer) && accounts.filter((account) => !account.archived).length >= (houseAccount ? 1 : 2) && !initialMovement && !houseMembers;
   const nombreDelTipo = transferOn ? "transferencia" : type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto";
   const showsAfter = Boolean(after && (after.limit || after.capacity || after.available));

@@ -598,6 +598,16 @@ const buildCategorySplits = (form: MovementForm, amountMinor: Minor, currency: s
   return splits;
 };
 
+/** El reparto por montos de un gasto de la casa, como se guarda. Ausente si no hay montos. */
+export const customSplit = (amounts: Record<string, string> | undefined, currency: string): Split | undefined => {
+  const shares: Record<string, Minor> = {};
+  for (const [profileId, raw] of Object.entries(amounts ?? {})) {
+    const minor = raw?.trim() ? parseMoneyToMinor(raw, currency) : null;
+    if (minor != null && minor > 0) shares[profileId] = minor;
+  }
+  return Object.keys(shares).length ? { mode: "custom", shares } : undefined;
+};
+
 const buildSplit = (form: MovementForm, amountMinor: Minor, currency: string): Split | { error: string } | undefined => {
   if (!form.paidBy) return undefined;
   if (form.splitMode !== "custom") return { mode: "even" };

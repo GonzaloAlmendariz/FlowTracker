@@ -190,6 +190,16 @@ describe("el próximo depósito, con una sola cifra", () => {
     expect(cambio.afterMinor).toBeLessThan(cambio.beforeMinor);
   });
 
+  it("con reparto por montos en cuotas anuncia lo mismo que guarda", () => {
+    const { store, casa, ana, rocco, members, visa, comprar, ciclo } = armar();
+    const split = { mode: "custom" as const, shares: { [rocco]: 30_000 } };
+    const cambio = depositAfterExpense(store.documentOf(casa)!, ana, members, { amountMinor: 30_000, date: "2026-12-26", split, installmentCount: 3 }, "2026-12-26");
+    comprar("Cama", 30_000, "2026-12-26", { split, instrument: { method: "credit", cardId: visa, cardCurrency: "PEN" }, installments: { count: 3, startMonth: "2027-01" } });
+    expect(ciclo("2027-01", "2026-12-26").members[0].pendingMinor).toBe(cambio?.afterMinor ?? 100_000);
+    // Sin el reparto, la vista anunciaba una rebaja que no ocurre.
+    expect(depositAfterExpense(store.documentOf(casa)!, ana, members, { amountMinor: 30_000, date: "2026-12-26", installmentCount: 3 }, "2026-12-26")?.afterMinor).toBeLessThan(100_000);
+  });
+
   it("un ciclo cerrado sin depósito se pregunta una vez, y «No se hizo» lo cierra y se deshace", () => {
     const { store, casa, ana, rocco, members } = armar();
     hoy("2027-01-26");
@@ -257,6 +267,30 @@ describe("«Empezar de cero» en la casa, con su resultado", () => {
       expect(nextDeposits(queda, members, "2026-12-26").find((entry) => entry.row.profileId === ana)!.amountMinor).toBe(forgive ? 100_000 : 70_000);
       store.undo();
     }
+  });
+
+  it("un depósito cubierto con compras vuelve a estar pendiente si no se cuentan", () => {
+    const { store, casa, ana, members, comprar } = armar();
+    comprar("Refrigeradora", 100_000, "2026-12-25");
+    store.switchProfile(casa);
+    const doc = store.getSnapshot().document;
+    expect(discountBefore(doc, members, { date: "2026-12-26" }, "2026-12-26")).toBe(100_000);
+    const visto = freshStartResult(doc, withFreshStart(doc, { date: "2026-12-26", forgive: true }, Date.now(), "cp"), members, "2026-12-26");
+    expect(visto.find((row) => row.profileId === ana)).toMatchObject({ beforeMinor: 0, afterMinor: 100_000 });
+  });
+
+  it("quitarlo, deshacer y quitarlo otra vez también devuelve el saldo", async () => {
+    const { store, casa, comun } = armar();
+    store.switchProfile(casa);
+    store.setHouseholdFreshStart({ date: "2026-12-26", commonAccountId: comun, commonBalanceMinor: 45_000 });
+    vi.advanceTimersByTime(1_000);
+    store.setHouseholdFreshStart({});
+    vi.advanceTimersByTime(1_000);
+    expect(store.undo()).toBe(true);
+    expect(accountBalance(store.getSnapshot().document, comun)).toBe(45_000);
+    vi.advanceTimersByTime(1_000);
+    store.setHouseholdFreshStart({});
+    expect(accountBalance(store.getSnapshot().document, comun)).toBe(60_000);
   });
 
   it("quitarlo devuelve el saldo que se escribió con él", () => {

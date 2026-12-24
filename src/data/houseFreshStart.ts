@@ -5,7 +5,7 @@
 import { addDays, todayISO } from "./dates";
 import type { ProfileDocument } from "./model";
 import type { Minor } from "./money";
-import { nextDeposits } from "./houseCycle";
+import { houseCycle, nextDeposits } from "./houseCycle";
 import { accountBalance, householdCommonAccountId } from "./selectors";
 
 export interface FreshStart {
@@ -27,40 +27,58 @@ const conPreferencias = (doc: ProfileDocument, at: number, on?: string, forgive?
   }
 });
 
+/* El saldo nombra a su corte por la fecha. La marca de tiempo de la preferencia
+   no sirve para hallarlo: deshacer la vuelve a escribir. */
+const delCorte = (date: string) => `corte-${date}-`;
+
 export const withFreshStart = (doc: ProfileDocument, start: FreshStart, at: number, checkpointId: string): ProfileDocument => {
   /* El punto de partida es el saldo AL ABRIR el día del corte: se ancla la
      víspera, para que lo que se registre desde el corte se sume encima. */
   const eve = addDays(start.date, -1);
   const accounts = !start.balance ? doc.accounts : doc.accounts.map((account) => account.id !== start.balance!.accountId ? account : {
     ...account, updatedAt: at,
-    checkpoints: [...(account.checkpoints ?? []), { id: checkpointId, date: eve < account.openingAsOf ? account.openingAsOf : eve, at, balanceMinor: start.balance!.minor }]
+    checkpoints: [...(account.checkpoints ?? []), { id: `${delCorte(start.date)}${checkpointId}`, date: eve < account.openingAsOf ? account.openingAsOf : eve, at, balanceMinor: start.balance!.minor }]
   });
   return conPreferencias({ ...doc, accounts }, at, start.date, start.forgive);
 };
 
-/** Quita el corte y el saldo que se escribió con él: los dos llevan la misma marca de tiempo. */
+/** Quita el corte y el saldo que se escribió con él: se reconoce por
+ *  la fecha del corte o, en los de versiones anteriores, por la marca de tiempo. */
 export const withoutFreshStart = (doc: ProfileDocument, at: number): ProfileDocument => {
-  const markedAt = doc.preferences.householdFreshStartOn ? doc.preferences.fieldUpdatedAt?.householdFreshStartOn : undefined;
-  const accounts = markedAt == null ? doc.accounts : doc.accounts.map((account) => account.checkpoints?.some((cp) => cp.at === markedAt)
-    ? { ...account, checkpoints: account.checkpoints.filter((cp) => cp.at !== markedAt), updatedAt: at } : account);
+  const on = doc.preferences.householdFreshStartOn;
+  const markedAt = doc.preferences.fieldUpdatedAt?.householdFreshStartOn;
+  const suyo = (cp: { id: string; at: number }) => on != null && (cp.id.startsWith(delCorte(on)) || cp.at === markedAt);
+  const accounts = doc.accounts.map((account) => account.checkpoints?.some(suyo)
+    ? { ...account, checkpoints: account.checkpoints.filter((cp) => !suyo(cp)), updatedAt: at } : account);
   return conPreferencias({ ...doc, accounts }, at);
 };
 
 export interface FreshStartRow { key: string; profileId?: string; beforeMinor: Minor; afterMinor: Minor }
 
+const pendingOf = (doc: ProfileDocument, cycle: string, profileId: string, members: string[], asOf: string, currency: string): Minor =>
+  houseCycle(doc, cycle, members, asOf, currency).members.find((row) => row.profileId === profileId)?.pendingMinor ?? 0;
+
+/** El ciclo del primer depósito que hay en cualquiera de los dos libros. Uno
+ *  cubierto con compras vuelve a estar pendiente si dejan de contarse, y ahí se
+ *  compara ese mismo ciclo, no uno con el siguiente. */
+const nextOf = (before: ProfileDocument, after: ProfileDocument, profileId: string, members: string[], asOf: string, currency: string): string | undefined =>
+  [before, after].flatMap((doc) => nextDeposits(doc, members, asOf, currency).filter((entry) => entry.row.profileId === profileId).map((entry) => entry.cycle)).sort()[0];
+
 /** La cuenta común y el próximo depósito de cada persona, hoy y después. */
 export const freshStartResult = (before: ProfileDocument, after: ProfileDocument, members: string[], asOf = todayISO(), currency = "PEN"): FreshStartRow[] => {
   const commonId = householdCommonAccountId(before, members);
-  const then = new Map(nextDeposits(after, members, asOf, currency).map((entry) => [entry.row.profileId, entry.amountMinor]));
   return [
     ...(commonId ? [{ key: "comun", beforeMinor: accountBalance(before, commonId, asOf), afterMinor: accountBalance(after, commonId, asOf) }] : []),
-    ...nextDeposits(before, members, asOf, currency).map(({ row, amountMinor }) => ({ key: row.profileId, profileId: row.profileId, beforeMinor: amountMinor, afterMinor: then.get(row.profileId) ?? 0 }))
+    ...members.flatMap((profileId) => {
+      const cycle = nextOf(before, after, profileId, members, asOf, currency);
+      return cycle ? [{ key: profileId, profileId, beforeMinor: pendingOf(before, cycle, profileId, members, asOf, currency), afterMinor: pendingOf(after, cycle, profileId, members, asOf, currency) }] : [];
+    })
   ];
 };
 
 /** Cuánto bajan los próximos depósitos por las compras de antes de esa fecha: es
  *  lo que deja de descontarse si no se cuentan, medido con la misma cuenta. */
 export const discountBefore = (doc: ProfileDocument, members: string[], start: FreshStart, asOf = todayISO(), currency = "PEN"): Minor => {
-  const total = (forgive: boolean) => nextDeposits(withFreshStart(doc, { ...start, forgive }, 0, "cp-vista"), members, asOf, currency).reduce((sum, entry) => sum + entry.amountMinor, 0);
-  return total(true) - total(false);
+  return freshStartResult(withFreshStart(doc, start, 0, "vista"), withFreshStart(doc, { ...start, forgive: true }, 0, "vista"), members, asOf, currency)
+    .reduce((sum, row) => (row.profileId ? sum + row.afterMinor - row.beforeMinor : sum), 0);
 };
