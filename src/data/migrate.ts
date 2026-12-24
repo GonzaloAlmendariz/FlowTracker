@@ -47,7 +47,7 @@ export function backfillDocument(doc: ProfileDocument, now: number): ProfileDocu
      reloj: dos aparatos que lo corrigen escriben lo mismo y le ganan al viejo. */
   const oldGroup = (group: CategoryGroup) => group.id === "pg-plata" && group.name === "Mi plata";
   const needsGroupName = (doc.categoryGroups ?? []).some(oldGroup);
-  if (!needsInstruments && doc.loans && doc.householdAgreements && doc.categoryRules && doc.assets && doc.movementComments && !needsCardAnchors && !needsGroupName) return doc;
+  if (!needsInstruments && doc.loans && doc.householdAgreements && doc.categoryRules && doc.assets && doc.movementComments && doc.refundNotices && !needsCardAnchors && !needsGroupName) return doc;
   return {
     ...doc,
     ...(needsGroupName ? { categoryGroups: doc.categoryGroups.map((group) => (oldGroup(group) ? conCambios(group, { name: "Mi dinero" }, group.updatedAt + 1) : group)) } : {}),
@@ -56,6 +56,7 @@ export function backfillDocument(doc: ProfileDocument, now: number): ProfileDocu
     categoryRules: doc.categoryRules ?? [],
     assets: doc.assets ?? [],
     movementComments: doc.movementComments ?? [],
+    refundNotices: doc.refundNotices ?? [],
     /* `openingDebtMinor` y `openingAsOf` son obligatorios en el tipo pero el
        esquema de entrada nunca los exigió (`schema.ts`, a diferencia de cuentas
        y préstamos). Una tarjeta escrita sin ellos —un export viejo, un sobre de
