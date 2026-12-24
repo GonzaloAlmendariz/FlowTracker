@@ -17,7 +17,7 @@ const deposito = (date: string, quien: string, amountMinor: number, houseCycle?:
 const devolucion = (date: string, quien: string, amountMinor: number, returnOf?: string) => ({ ...base(date), kind: "transfer", amountMinor, returnOf, from: { kind: "account", id: "comun" }, to: { kind: "account", id: quien, profileId: quien } }) as unknown as Movement;
 
 const casa = (movements: Movement[] = [], { startDay = 26, days = [30, 30], share = 60, preferences = {} }: { startDay?: number; days?: number[]; share?: number; preferences?: object } = {}): ProfileDocument => ({
-  profileId: "casa", movements, creditCards: [], loans: [], paymentInstruments: [], savingsGoals: [], savingsAllocations: [], incomeSources: [], householdPlan: [], categoryRules: [], assets: [], movementComments: [],
+  profileId: "casa", movements, creditCards: [], loans: [], paymentInstruments: [], savingsGoals: [], savingsAllocations: [], incomeSources: [], householdPlan: [], categoryRules: [], assets: [], movementComments: [], refundNotices: [],
   categoryGroups: [{ id: "g", name: "Hogar", updatedAt: 1 }],
   categories: [{ id: "hogar", name: "Hogar", groupId: "g", updatedAt: 1 }, { id: "alquiler", name: "Alquiler", groupId: "g", updatedAt: 1 }],
   recurringRules: [{ id: "r", label: "Alquiler", type: "expense", amountMinor: 200_000, cadence: "monthly", dueDay: 5, startDate: "2026-01-01", behavior: "fixed", categoryId: "alquiler", updatedAt: 1 }],

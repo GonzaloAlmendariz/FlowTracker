@@ -5,6 +5,8 @@
  * diálogos. En el teléfono nada de esto existe: la lista sigue como estaba. */
 
 import { useMemo, useState, type CSSProperties } from "react";
+import { refundNoticeState } from "../data/refundNotices";
+import { store } from "../state/useStore";
 import { formatMoney, NO_FIGURE } from "../data/money";
 import { dayMonthLabel, sharePercentLabel } from "../data/format";
 import type { HouseSpendTotal } from "../data/houseInsight";
@@ -199,6 +201,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
       </aside>
     );
   }
+  const notice = tx.refundNoticeId ? store.refundNotice(tx.refundNoticeId) : undefined;
   const transfer = tx.type === "transfer";
   const household = tx.type === "household" || Boolean(tx.householdLabel);
   const category = household || transfer ? undefined : categoriaDeLaFila(categories, tx);
@@ -211,6 +214,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
     [transfer ? "Origen" : tx.paymentMethod === "credit" ? "Tarjeta" : tx.type === "income" || tx.refund ? "Entró a" : "Salió de", tx.paymentLabel],
     ["Reembolso de", tx.refundOfLabel],
     ["Origen", tx.refundBy],
+    ["Aviso", notice && refundNoticeState(notice)],
     ["Reembolsado", tx.refundedMinor ? formatMoney(tx.refundedMinor, tx.currency) : undefined],
     ["Destino", tx.transferTo],
     ["Recibido", tx.transferEdit?.amountToMinor != null ? formatMoney(tx.transferEdit.amountToMinor, tx.transferEdit.currencyTo) : undefined],

@@ -31,7 +31,7 @@ const diaDe = (hoy, atras, d) => {
   return `${primero.getUTCFullYear()}-${dos(primero.getUTCMonth() + 1)}-${dos(Math.min(d, ultimo))}`;
 };
 
-export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", metas = 1 } = {}) {
+export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", metas = 1, devoluciones = false } = {}) {
   const sello = (iso) => Date.parse(`${iso}T12:00:00Z`);
   const ahora = sello(hoy);
   const al = (atras, d) => diaDe(hoy, atras, d);
@@ -96,7 +96,7 @@ export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", m
     anotar(libro, fecha, { kind: "expense", amountMinor, categoryId: de.categoryId, note, behavior: "flexible", ...pago, refundOf: de.id });
   };
   gasto(al(0, 9), 3400, "transporte", "Taxi al aeropuerto", debito("sueldo", "i-yape"), { reimbursable: true, owedBy: "Rocco", owedMinor: 1700 });
-  reembolso(mios, al(0, 10), 1700, "Devolución de Rocco", debito("sueldo", "i-yape"));
+  reembolso(mios, al(0, 10), 1700, "Devolución de Rocco", { ...debito("sueldo", "i-yape"), ...(devoluciones ? { refundBy: "Rocco", refundNoticeId: "dv-2" } : {}) });
   gasto(al(0, 18), 9600, "salidas", "Entradas al teatro", debito("sueldo", "i-debito"));
   reembolso(mios, al(0, 20), 9600, "Función cancelada", debito("sueldo"));
 
@@ -142,7 +142,7 @@ export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", m
   const fijo = (id, label, dueDay, amountMinor, extra) => fila(id, { label, type: "expense", amountMinor, cadence: "monthly", dueDay, behavior: "fixed", startDate: inicio, ...extra });
   const libro = (id, startDayOfMonth, resto) => ({
     profileId: id, movements: [], accounts: [], creditCards: [], loans: [], paymentInstruments: [], savingsGoals: [], savingsAllocations: [],
-    incomeSources: [], categories: [], categoryGroups: [], recurringRules: [], householdPlan: [], householdAgreements: [], categoryRules: [], assets: [], movementComments: [],
+    incomeSources: [], categories: [], categoryGroups: [], recurringRules: [], householdPlan: [], householdAgreements: [], categoryRules: [], assets: [], movementComments: [], refundNotices: [],
     preferences: { motion: true, compact: false, startDayOfMonth, updatedAt: ahora }, meta: { updatedAt: ahora, schemaVersion: 3 }, ...resto
   });
 
@@ -211,7 +211,12 @@ export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", m
     recurringRules: [["r-alquiler", "Alquiler", 3, 165000, "c-alquiler"], ["r-internet", "Internet", 9, 9990, "c-servicios"], ["r-luz", "Luz", 16, 14000, "c-servicios"], ["r-agua", "Agua", 24, 6500, "c-servicios"]]
       .map(([id, label, dueDay, monto, categoryId]) => fijo(id, label, dueDay, monto, { categoryId, paymentMethod: "debit", accountId: "comun" })),
     householdAgreements: [fila("ac-1", { profileId: YO, sharePercent: 60, contributionDay: 27 }), fila("ac-2", { profileId: OTRO, sharePercent: 40, contributionDay: 30 })],
-    householdPlan: planes
+    householdPlan: planes,
+    // Una devolución de cada lado: la que espera respuesta y la que se rechazó.
+    refundNotices: devoluciones ? [
+      fila("dv-1", { fromProfileId: OTRO, toProfileId: YO, label: "Entradas de cine", amountMinor: 3200, currency: "PEN", date: hoy, createdAt: ahora }),
+      fila("dv-2", { fromProfileId: YO, toProfileId: OTRO, label: "Taxi al aeropuerto", amountMinor: 1700, currency: "PEN", date: hoy, createdAt: ahora - 1000, answer: "rechazado", answeredAt: ahora })
+    ] : []
   });
 
   const persona = (id, name, kind, extra = {}) => ({ id, name, kind, currency: "PEN", locale: "es-PE", createdAt: sello(inicio), updatedAt: ahora, ...extra });

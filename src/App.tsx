@@ -91,6 +91,7 @@ import { EnlaceDeAtajosVivo } from "./account/EnlaceDeAtajosVivo";
 import { LockGate } from "./components/PasskeyLock";
 import { markBackup } from "./lib/deviceSafety";
 import { PorAnotarAviso, PorAnotarView } from "./components/PorAnotar";
+import { RefundNotices } from "./components/RefundNotices";
 import { PorResolver } from "./components/PorResolver";
 import { DebtPlanner } from "./components/DebtPlanner";
 import { MonthReport } from "./components/MonthReport";
@@ -1011,7 +1012,7 @@ export default function App() {
         note: input.note ?? `Devolución de ${gasto.label}`, target: { kind: "account", id: input.accountId! }, returnOf }), () => "Reembolso registrado en tu perfil y en la casa.")
         ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el reembolso.";
     }
-    return guardarDesdeLaHoja(() => store.registerRefund(movementId, input), () => "Reembolso guardado.")
+    return guardarDesdeLaHoja(() => store.registerRefund(movementId, input), () => input.noticeTo ? "Reembolso guardado y aviso enviado." : "Reembolso guardado.")
       ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el reembolso.";
   }, [guardarDesdeLaHoja]);
 
@@ -1147,10 +1148,10 @@ export default function App() {
   // Who shares this ledger. Empty on a personal profile, which is what keeps the
   // "who paid / how it divides" question out of a dialog where it means nothing.
   const ownHousehold = householdOf(snapshot.registry);
-  /* Quién puede devolver un reembolso: con quien se comparte la casa y a quien ya se le cobró. */
-  const refundPeople = personalActive ? [...new Map([...(snapshot.registry.profiles.find((profile) => profile.id === ownHousehold?.id)?.linkedProfileIds ?? [])
-    .filter((id) => id !== doc.profileId).map((id) => snapshot.registry.profiles.find((profile) => profile.id === id)?.name.trim() ?? ""), ...receivableNames]
-    .filter(Boolean).map((name) => [name.toLocaleLowerCase("es-PE"), name] as const).reverse()).values()].reverse() : [];
+  /* Quién puede devolver un reembolso: los contactos, con quienes se comparte la casa, y a quien ya se le cobró. */
+  const contacts = personalActive ? (snapshot.registry.profiles.find((profile) => profile.id === ownHousehold?.id)?.linkedProfileIds ?? [])
+    .flatMap((id) => { const profile = id === doc.profileId ? undefined : snapshot.registry.profiles.find((candidate) => candidate.id === id); return profile?.name.trim() ? [{ id, name: profile.name.trim() }] : []; }) : [];
+  const refundPeople = personalActive ? { contacts, others: receivableNames.filter((name) => !contacts.some((contact) => contact.name.toLocaleLowerCase("es-PE") === name.toLocaleLowerCase("es-PE"))) } : undefined;
 
   const householdMembers = (() => {
     const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
@@ -1482,6 +1483,7 @@ export default function App() {
             {/* U6: un fallo en esta pantalla se queda en ella: la navegación sigue viva y, al
                 cambiar de ruta, el guardián se reinicia (key). */}
             <ErrorBoundary alcance="ruta" key={`${route}/${subTab}`}>
+            {route === "hogar" && subTab !== "aportes" && <div className="inicio-avisos is-casa"><RefundNotices onNotify={(message) => setToast({ message, action: deshacerAccion() })} /></div>}
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} houseName={activeProfileName} onNavigateTab={householdNavigate} onAdd={openMovement}
               onDraft={openDraft} onEdit={editMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
             {route === "overview" && <EnlaceDeAtajosVivo onRevisar={() => navigate("settings", "iphone")} />}
@@ -1489,7 +1491,7 @@ export default function App() {
             {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
               simulation={personalCycle ? { cycles: cycleRows, houseShareMinor, onRegister: openDraft } : undefined}
               spendDoc={spendDoc} captures={buzonDeAtajos.items}
-              porAnotar={isSharedProfile ? undefined : <PorAnotarAviso doc={doc} estado={buzonDeAtajos} onOpen={() => navigate("movimientos", "por-anotar")} />}
+              porAnotar={isSharedProfile ? undefined : <><RefundNotices onNotify={(message) => setToast({ message, action: deshacerAccion() })} onOpenRefund={(id) => { const tx = transactions.find((candidate) => candidate.id === id); if (tx) editMovement(tx); }} /><PorAnotarAviso doc={doc} estado={buzonDeAtajos} onOpen={() => navigate("movimientos", "por-anotar")} /></>}
               resolver={(parte) => <PorResolver parte={parte} doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })}
                 revisar={{
                   categories,

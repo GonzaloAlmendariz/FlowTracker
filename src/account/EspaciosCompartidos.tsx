@@ -103,8 +103,8 @@ export function EspaciosCompartidos() {
     <>
       <ReceivedInvitations />
       {casas.map((casa) => (
-        <section key={casa.profileId} className="paper-section route-surface settings-section" aria-label={`Personas en ${nombreDe(casa.profileId)}`}>
-          <SectionHeading title={casa.owned ? `Personas en ${nombreDe(casa.profileId)}` : "Espacio compartido"} />
+        <section key={casa.profileId} className="paper-section route-surface settings-section" aria-label={`Contactos en ${nombreDe(casa.profileId)}`}>
+          <SectionHeading title={casa.owned ? `Contactos en ${nombreDe(casa.profileId)}` : "Espacio compartido"} />
           <ul className="espacio-lista">
             {!casa.owned ? ajena(casa) : casa.members.length ? integrantes(casa) : <li className="espacio-vacio">Sin otras personas con acceso.</li>}
           </ul>
