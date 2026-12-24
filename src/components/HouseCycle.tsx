@@ -22,7 +22,8 @@ import { HouseDuplicates } from "./HouseDuplicates";
 import { HOUSE_UPCOMING_DAYS, ciclosDelAbono, houseCycle, houseFund, houseUpcoming, nextDeposits, unrecordedDeposit, type NextDeposit, type HouseUpcoming, type HouseUpcomingRow, type CuotaCycle, type CycleEvent, type HouseCycle, type Partida } from "../data/houseCycle";
 import { accountOptions, displayCategories, displayTransactions, type DisplayTx } from "../state/display";
 import { store } from "../state/useStore";
-import { accountBalance, householdAgreementsOf, householdCommonAccountId, quotaInDepositOn } from "../data/selectors";
+import { accountBalance, householdAgreementsOf, householdCommonAccountId, inheritedPlanAmount, quotaInDepositOn } from "../data/selectors";
+import { publishAviso } from "../account/session";
 import { DetailSheet } from "./TaskPrimitives";
 import { SwitchRow, Toggle } from "./ProductPrimitives";
 import { TransactionList } from "./TransactionList";
@@ -707,7 +708,7 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
   const capped = householdAgreementsOf(doc, view.cycle).some((entry) => entry.capMinor != null && members.some((member) => member.id === entry.profileId));
   /* Cómo se reparte, en una ficha: «50 · 50 %» parejo, o los porcentajes del
      ciclo («60 · 40 %») cuando alguien declaró el suyo. */
-  const declaredPct = householdAgreementsOf(doc).some((entry) => entry.sharePercent != null && members.some((member) => member.id === entry.profileId));
+  const declaredPct = householdAgreementsOf(doc, view.cycle).some((entry) => entry.sharePercent != null && members.some((member) => member.id === entry.profileId));
   const splitChip = declaredPct && view.targetMinor > 0
     ? `${view.members.map((row) => Math.round((row.shareMinor / view.targetMinor) * 100)).join(" · ")} %`
     : "50 · 50 %";
@@ -828,6 +829,17 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
   const formId = useId();
   const rule = partida.line.ruleId ? doc.recurringRules.find((r) => r.id === partida.line.ruleId) : undefined;
   const isCuota = partida.kind === "cuota";
+  /* Desde qué ciclo vale el monto. Uno cerrado sólo se corrige a sí mismo. */
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const open = cycle >= financialMonthKeyOf(todayISO(), startDay);
+  const mes = monthName(cycle);
+  const saved = doc.householdPlan?.find((line) => line.id === partida.line.lineId);
+  const savedScope = !open || (rule && saved?.onlyThisCycle && saved.plannedMinor !== inheritedPlanAmount(doc, rule, cycle)) ? "solo" : "desde";
+  const [scope, setScope] = useState<"desde" | "solo">(savedScope);
+  const [retiring, setRetiring] = useState(false);
+  /* Lo ya gastado en el ciclo se queda en su partida: se retira desde el siguiente. */
+  const nextCycle = financialMonthKeyOf(addDays(financialMonthRange(cycle, startDay).endDate, 1), startDay);
+  const retireFrom = rule && partida.spentMinor > 0 ? nextCycle : cycle;
   const target = { ruleId: partida.line.ruleId, movementId: isCuota ? partida.line.movementId : undefined, lineId: partida.line.ruleId ? undefined : partida.line.lineId };
   const canSplit = members.length === 2 && Boolean(target.ruleId || target.movementId || target.lineId);
 
@@ -846,7 +858,8 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
     if (!isCuota) {
       const minor = parseMoneyToMinor(amount, currency);
       if (minor == null || minor < 0) { setError("Escribe un monto válido."); focusFirstInvalid(event.currentTarget); return; }
-      if (!store.setPlanLine({ id: partida.line.lineId, cycle, ruleId: partida.line.ruleId, label: partida.label, categoryId: partida.categoryId, plannedMinor: minor, included: partida.included })) {
+      const edited = minor !== partida.plannedMinor || scope !== savedScope;
+      if (edited && !store.setPlanLine({ id: partida.line.lineId, cycle, ruleId: partida.line.ruleId, label: partida.label, categoryId: partida.categoryId, plannedMinor: minor, included: partida.included }, scope)) {
         setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return;
       }
     }
@@ -860,7 +873,7 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
     }
     onDone();
   };
-  if (full && rule) return <RuleForm doc={doc} type="expense" rule={rule} onDone={onDone} />;
+  if (full && rule) return <RuleForm doc={doc} type="expense" rule={rule} onDone={onDone} withoutAmount />;
   return (
     <section className="house-detail">
       <form className="panel-form" onSubmit={submit}>
@@ -869,6 +882,15 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
             <span>Monto del ciclo</span>
             <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} /></span>
           </label>
+        )}
+        {rule && !isCuota && open && (
+          <div className="field">
+            <span id={`${formId}-scope`}>Vigencia</span>
+            <span className="house-seg household-part-mode" role="group" aria-labelledby={`${formId}-scope`}>
+              <button type="button" aria-pressed={scope === "desde"} onClick={() => setScope("desde")}>Desde {mes}</button>
+              <button type="button" aria-pressed={scope === "solo"} onClick={() => setScope("solo")}>Solo {mes}</button>
+            </span>
+          </div>
         )}
         {canSplit && (
           <div className="field">
@@ -904,6 +926,18 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
           <span className="house-row-figure" aria-hidden="true">›</span>
         </button>
       )}
+      {!isCuota && open && (target.ruleId || target.lineId) && (retiring ? (
+        <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${partida.label}`} title="¿Retirar esta partida?"
+          detail={rule ? `Sale del presupuesto desde ${monthName(retireFrom)}. Los ciclos anteriores no cambian.` : `Sale del presupuesto de ${mes}.`}
+          confirmLabel="Retirar" onCancel={() => setRetiring(false)}
+          onConfirm={() => {
+            if (!store.retirePartida(target, retireFrom)) { setError(store.getSnapshot().notice?.message ?? "No se pudo retirar."); setRetiring(false); return; }
+            publishAviso({ message: `${partida.label}: ${rule ? `retirada desde ${monthName(retireFrom)}` : "retirada"}.`, undo: true });
+            onDone();
+          }} />
+      ) : (
+        <div className="house-actions"><button type="button" className="button-danger" onClick={() => setRetiring(true)}>Retirar partida</button></div>
+      ))}
     </section>
   );
 }

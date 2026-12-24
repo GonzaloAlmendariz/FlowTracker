@@ -107,6 +107,19 @@ otro, hasta terminarse; quien lo prefiera registra la devolución.
 - Rige desde el ciclo que abre el 25 de diciembre de 2026: los anteriores tienen registros
   incompletos. No se guarda ningún dato: se calcula de los movimientos.
 
+### 8. El presupuesto y el porcentaje cambian desde un ciclo (2026-12-24)
+
+Un monto ajustado volvía al anterior al segundo ciclo y un porcentaje nuevo cambiaba los ciclos
+cerrados. Gonzalo aprobó que lo decidido valga desde el ciclo elegido.
+
+- Un monto vale «Desde enero» o «Solo enero». Apagar una partida vale solo en ese ciclo, porque
+  hay compras que no tocan todos los meses. Retirarla la saca desde un ciclo.
+- Un porcentaje vale desde el ciclo actual o el siguiente. Se propone el siguiente si alguien ya
+  depositó o pasó un día acordado: si no, la casa pediría más que el total.
+- Los campos nuevos son opcionales (`onlyThisCycle`, `onwardMinor`, `shareUntil`) y no se
+  reescribe nada guardado. Una versión anterior de la app los conserva sin usarlos.
+- Lo guardado antes vale en adelante desde el ciclo que abre el 25 de diciembre de 2026.
+
 ## Consequences
 
 - Each act is recorded **from the book that knows the data that act needs**: the house expense

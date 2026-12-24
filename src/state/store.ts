@@ -53,6 +53,7 @@ import { withFreshStart, withoutFreshStart } from "../data/houseFreshStart";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { devolucionesConSuGasto } from "./storeRules";
 import { retakenDocument, type RetakeInput } from "./retake";
+import { planWithLine, withShareHistory } from "./houseVigencia";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
 import { accountBalance, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
@@ -564,32 +565,27 @@ export class FlowStore {
    *  llama cuando alguien toca una línea, no al abrir la pantalla— y por eso el
    *  `label` se congela aquí: renombrar la regla después no reescribe lo que ya
    *  se pactó para ese ciclo. */
-  setPlanLine(line: Partial<HouseholdPlanLine> & { cycle: string; label: string; plannedMinor: Minor; included: boolean }): boolean {
+  setPlanLine(line: Partial<HouseholdPlanLine> & { cycle: string; label: string; plannedMinor: Minor; included: boolean }, vigencia?: "desde" | "solo"): boolean {
     const doc = this.snapshot.document;
+    return this.commit({ ...doc, householdPlan: planWithLine(doc, line, vigencia, now(), () => uid("plan")) });
+  }
+
+  /** Retira una partida desde un ciclo. Los anteriores la conservan: el fijo
+   *  termina el día antes en vez de borrarse. */
+  retirePartida(target: { ruleId?: string; lineId?: string }, from: string): boolean {
+    const doc = this.snapshot.document;
+    if (this.activeProfileKind() !== "shared") return this.reject("Las partidas de la casa se retiran en el perfil de la casa.", "blocked");
+    if (!target.ruleId) return target.lineId ? this.removePlanLine(target.lineId) : this.reject("Esa partida ya no existe.");
+    const rule = doc.recurringRules.find((r) => r.id === target.ruleId && r.deletedAt == null);
+    if (!rule) return this.reject("Esa partida ya no existe.");
     const t = now();
-    const plan = doc.householdPlan ?? [];
-    const existing = line.id
-      ? plan.find((item) => item.id === line.id)
-      : line.ruleId
-        ? plan.find((item) => item.deletedAt == null && item.cycle === line.cycle && item.ruleId === line.ruleId)
-        : undefined;
-    if (existing) {
-      return this.commit({ ...doc, householdPlan: plan.map((item) => (item.id === existing.id ? { ...item, ...line, id: existing.id, updatedAt: t } : item)) });
-    }
-    // La partida de un fijo en un ciclo es UNA: el mismo id en los dos teléfonos.
-    const fijo = line.ruleId ? `plan-${line.cycle}-${line.ruleId}` : undefined;
-    const created: HouseholdPlanLine = {
-      id: line.id ?? (fijo && !plan.some((item) => item.id === fijo) ? fijo : uid("plan")),
-      cycle: line.cycle,
-      ruleId: line.ruleId,
-      label: line.label.trim(),
-      categoryId: line.categoryId,
-      plannedMinor: line.plannedMinor,
-      included: line.included,
-      channel: line.channel,
-      updatedAt: t
-    };
-    return this.commit({ ...doc, householdPlan: [...plan, created] });
+    const endDate = addDays(financialMonthRange(from, doc.preferences.startDayOfMonth ?? 1).startDate, -1);
+    return this.commit({
+      ...doc,
+      recurringRules: compareISO(rule.startDate, endDate) > 0 ? tombstone(doc.recurringRules, rule.id)
+        : doc.recurringRules.map((r) => (r.id === rule.id ? { ...r, endDate, updatedAt: t } : r)),
+      householdPlan: (doc.householdPlan ?? []).map((line) => (line.ruleId === rule.id && line.cycle >= from && line.deletedAt == null ? { ...line, deletedAt: t, updatedAt: t } : line))
+    });
   }
 
   /* El reparto propio de una partida (Gonzalo, 2026-12-12: «una cuota puede
@@ -658,7 +654,7 @@ export class FlowStore {
    *
    *  Sin tope y sin día no hay acuerdo que guardar: la fila se marca borrada en
    *  vez de quedarse vacía, y así el borrado también viaja. */
-  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; capByCycle?: Record<string, Minor>; contributionDay?: number; sharePercent?: number; depositSkippedFor?: string }, options: { restTo?: string } = {}): boolean {
+  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; capByCycle?: Record<string, Minor>; contributionDay?: number; sharePercent?: number; depositSkippedFor?: string }, options: { restTo?: string; /** Desde qué ciclo vale el porcentaje. */ from?: string } = {}): boolean {
     const doc = this.snapshot.document;
     const t = now();
     const rows = doc.householdAgreements ?? [];
@@ -678,15 +674,21 @@ export class FlowStore {
     const libre = agreement.sharePercent == null || !options.restTo ? base
       : base.map((row) => (row.profileId === options.restTo && row.deletedAt == null && row.sharePercent != null ? { ...row, sharePercent: undefined, updatedAt: t } : row));
     const existing = base.find((row) => row.profileId === profileId && row.deletedAt == null);
-    const empty = agreement.capMinor == null && agreement.capByCycle == null && agreement.contributionDay == null && agreement.sharePercent == null;
+    /* El porcentaje de los ciclos anteriores a `from` se guarda antes de cambiarlo. */
+    const members = this.snapshot.registry.profiles.find((profile) => profile.id === doc.profileId)?.linkedProfileIds ?? [];
+    const guardar = (next: HouseholdAgreement[]) => this.commit({ ...doc, householdAgreements: withShareHistory(doc, base, next, [...new Set(members)], options.from, t) });
+    const vacio = agreement.capMinor == null && agreement.capByCycle == null && agreement.contributionDay == null && agreement.sharePercent == null;
+    // Con porcentajes anteriores la fila se queda, vacía: los ciclos cerrados los leen de ella.
+    const empty = vacio && existing?.shareUntil == null;
+    const sinNada = vacio ? { capMinor: undefined, capByCycle: undefined, contributionDay: undefined, sharePercent: undefined } : {};
     if (existing) {
       const next = libre.map((row) => (row.id === existing.id
-        ? { ...row, ...agreement, ...(empty ? { deletedAt: t } : { deletedAt: undefined }), updatedAt: t }
+        ? { ...row, ...sinNada, ...agreement, ...(empty ? { deletedAt: t } : { deletedAt: undefined }), updatedAt: t }
         : row));
-      return this.commit({ ...doc, householdAgreements: next });
+      return guardar(next);
     }
-    if (empty) return this.commit({ ...doc, householdAgreements: libre });
-    return this.commit({ ...doc, householdAgreements: [...libre, { id: uid("agree"), profileId, ...agreement, updatedAt: t }] });
+    if (empty) return guardar(libre);
+    return guardar([...libre, { id: uid("agree"), profileId, ...agreement, updatedAt: t }]);
   }
 
   /** Retirar sin borrar: deja de ofrecerse al registrar y no toca el historial.
