@@ -36,6 +36,7 @@ import { addToTotals, splitMinor, type CurrencyTotals, type Minor } from "./mone
 import type { FinancialMonthRange } from "./dates";
 import { addDays, addMonths, compareISO, cyclesUntil, datesInRange, dayInMonthOf, dayOfMonth, daysBetween, financialMonthKeyOf, financialMonthRange, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "./dates";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
+import { enFrase } from "./format";
 import { spreadQuotas } from "./houseSpending";
 
 export const isLive = <T extends { deletedAt?: number }>(r: T): boolean => r.deletedAt == null;
@@ -3154,7 +3155,7 @@ export const householdContributionCashEvents = (
       const row = funding.members.find((entry) => entry.profileId === memberId);
       const planned = funding.targetMinor > 0;
       const amountMinor = planned ? (row?.missingMinor ?? 0) : Math.max(0, currentShare - (row?.depositedMinor ?? 0));
-      if (amountMinor > 0) events.push({ id: `house:${memberId}:${due}`, date: late ? fromDate : due, ...(late ? { overdue: true, dueOn: due } : {}), label: `Aporte a ${houseName}${planned ? "" : " (estimado)"}`, amountMinor, kind: "houseContribution" });
+      if (amountMinor > 0) events.push({ id: `house:${memberId}:${due}`, date: late ? fromDate : due, ...(late ? { overdue: true, dueOn: due } : {}), label: `Aporte a ${enFrase(houseName)}${planned ? "" : " (estimado)"}`, amountMinor, kind: "houseContribution" });
     }
     cycle = financialMonthKeyOf(addDays(financialMonthRange(cycle, startDay).endDate, 1), startDay);
   }
@@ -5913,7 +5914,7 @@ export interface KnownCashEvent {
  * siguiente ya distinguía `event.kind === "income"` para pintarlo en verde:
  * el dato estaba ahí y el rótulo no lo miraba. */
 export const knownCashEventKindLabel = (kind: KnownCashEvent["kind"]): string =>
-  kind === "income" ? "Ingreso previsto" : kind === "cardDue" ? "Pago de tarjeta" : kind === "houseContribution" ? "Aporte a la casa" : "Salida prevista";
+  kind === "income" ? "Ingreso previsto" : kind === "cardDue" ? "Pago de tarjeta" : kind === "houseContribution" ? "Tu parte del ciclo" : "Salida prevista";
 
 export interface KnownCashForecastPoint {
   date: string;

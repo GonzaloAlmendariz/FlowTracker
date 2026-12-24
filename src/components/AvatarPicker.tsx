@@ -10,7 +10,8 @@
  * (`zoom` y `offset`), así que lo que sale no puede diferir de lo que se vio.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { IconClose } from "../visual-kit/icons";
 import { AVATAR_ACCEPT } from "../lib/avatar";
 
@@ -105,12 +106,14 @@ export function AvatarPicker({ name, current, onSave, onRemove, onClose, leaving
     onSave(canvas.toDataURL("image/jpeg", 0.82));
   }, [base, offset, onSave, origen, zoom]);
 
-  return (
+  /* Al final de la página: dentro de Ajustes quedaba detrás de la hoja del perfil en PC. */
+  return createPortal(
     <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined} onMouseDown={(event) => event.target === event.currentTarget && !leaving && onClose()}>
-      <section className="avatar-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-hidden={leaving || undefined}>
+      <section className="avatar-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-hidden={leaving || undefined}
+        onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}>
         <header className="dialog-header">
           <div>
-            <span className="eyebrow">Foto del espacio</span>
+            <span className="eyebrow">Foto del perfil</span>
             <h2 id={titleId}>{name}</h2>
           </div>
           <button ref={cerrar} className="icon-button" onClick={onClose} aria-label="Cerrar"><IconClose size={19} /></button>
@@ -146,7 +149,8 @@ export function AvatarPicker({ name, current, onSave, onRemove, onClose, leaving
           {origen ? (
             <label className="avatar-zoom">
               <span>Acercar</span>
-              <input type="range" min={1} max={3} step={0.01} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
+              <input className="loan-plan-slider" type="range" min={1} max={3} step={0.01} value={zoom}
+                style={{ "--parte": `${((zoom - 1) / 2) * 100}%` } as CSSProperties} onChange={(event) => setZoom(Number(event.target.value))} />
             </label>
           ) : (
             <p className="avatar-hint">Se guarda solo en este aparato.</p>
@@ -158,14 +162,15 @@ export function AvatarPicker({ name, current, onSave, onRemove, onClose, leaving
         <footer className="avatar-dialog-actions">
           <input ref={entrada} className="sr-only" type="file" accept={AVATAR_ACCEPT}
             onChange={(event) => { void elegir(event.target.files?.[0]); event.target.value = ""; }}
-            aria-label="Elegir imagen para la foto del espacio" />
-          <button className="button-secondary" type="button" onClick={() => entrada.current?.click()}>
+            aria-label="Elegir imagen para la foto del perfil" />
+          <button className={origen ? "button-secondary" : "button-primary"} type="button" onClick={() => entrada.current?.click()}>
             {origen ? "Elegir otra" : "Elegir imagen"}
           </button>
           {current && !origen && <button className="button-secondary" type="button" onClick={onRemove}>Quitar foto</button>}
-          <button className="button-primary" type="button" disabled={!origen} onClick={() => void guardar()}>Usar esta foto</button>
+          {origen && <button className="button-primary" type="button" onClick={() => void guardar()}>Usar esta foto</button>}
         </footer>
       </section>
-    </div>
+    </div>,
+    document.body
   );
 }

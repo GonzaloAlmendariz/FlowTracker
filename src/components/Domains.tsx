@@ -48,12 +48,13 @@ import { CardStatementForm } from "./CardStatementForm";
 import { PartialPaymentNotice } from "./BankStatement";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
-import { monthLabelLong, dateLong, dayMonthLabel, monthName, withDate } from "../data/format";
+import { monthLabelLong, dateLong, dayMonthLabel, enFrase, monthName, withDate } from "../data/format";
 import { Glifo } from "./Glifo";
 import { EstadoTag } from "./EstadoTag";
 import { CardFace } from "./CardFace";
+import { conMoneda } from "../state/paymentChoices";
 
-const accountSelectOptions = (accounts: { id: string; name: string; currency?: string }[]) => accounts.map((a) => ({ value: a.id, label: a.currency ? `${a.name} (${a.currency})` : a.name }));
+const accountSelectOptions = (accounts: { id: string; name: string; currency?: string }[]) => accounts.map((a) => ({ value: a.id, label: conMoneda(a.name, a.currency) }));
 
 const ENTITY_COLOR_OPTIONS: Array<{ role: ColorRole; label: string }> = [
   { role: "income", label: "Verde bosque" },
@@ -279,7 +280,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
                   <li key={account.id} className="task-row-item">
                     <button type="button" className="task-row category-row account-row" onClick={() => setAccountScreen({ id: account.id, step: "detalle" })}>
                       <span className="task-row-glyph" style={{ color: account.color }} aria-hidden="true"><Glifo emoji={account.emoji} fallback={<Icon size={16} />} /></span>
-                      <span className="task-row-name">{account.name}<small>{account.bankName && account.bankName !== account.name ? account.bankName : account.kindLabel}</small></span>
+                      <span className="task-row-name">{account.name}{account.bankName && account.bankName !== account.name ? <small>{account.bankName}</small> : account.kindLabel !== account.name && <small>{account.kindLabel}</small>}</span>
                       <strong className="task-row-amount">{account.balanceLabel}</strong>
                       {(held || quietSince || account.holderProfileIds?.length || account.strandedBeforeOpening > 0) ? (
                         <span className="task-row-meta">
@@ -471,7 +472,7 @@ function SettleReceivableForm({ doc, item, onDone }: { doc: ProfileDocument; ite
   if (accounts.length === 0) return <p className="field-note">{`Registra una cuenta en ${item.currency} para recibirlo.`}</p>;
   return (
     <form className="inline-category-form panel-form transfer-form" onSubmit={submit}>
-      <div className="field"><span>Cuenta de destino</span><Select value={accountId} onChange={setAccountId} ariaLabel="Cuenta de destino de la devolución" options={accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency})` }))} /></div>
+      <div className="field"><span>Cuenta de destino</span><Select value={accountId} onChange={setAccountId} ariaLabel="Cuenta de destino de la devolución" options={accounts.map((a) => ({ value: a.id, label: conMoneda(a.name, a.currency) }))} /></div>
       <label className={`field ${error ? "is-error" : ""}`}><span>Monto</span>
         <input id={`${formId}-amount`} inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-amount-error` : undefined} />
         <FieldError id={`${formId}-amount-error`}>{error}</FieldError>
@@ -624,7 +625,9 @@ function AccountDetail({ doc, account, activity, returned = false, canMove, canR
               return (
                 <li key={item.id} className="task-row-item">
                   <div className="task-row account-move-row">
-                    <span className={`task-row-glyph ${incoming ? "is-in" : "is-out"}`} aria-hidden="true">{incoming ? <IconInflow size={16} /> : <IconOutflow size={16} />}</span>
+                    {item.emoji
+                      ? <span className="task-row-glyph" style={{ color: item.color }} aria-hidden="true"><Glifo emoji={item.emoji} /></span>
+                      : <span className={`task-row-glyph ${incoming ? "is-in" : "is-out"}`} aria-hidden="true">{incoming ? <IconInflow size={16} /> : <IconOutflow size={16} />}</span>}
                     <span className="task-row-name">{item.title}<small>{/* Una transferencia dice ADÓNDE fue: «Transferencia · 24 set.» no
                       decía si la plata fue a ahorros o a la tarjeta. */}{item.kind === "transfer" ? item.detail : kindLabel} · {withDate(dateLabel, item.date)}</small></span>
                     <strong className="task-row-amount">{item.legs.map((leg) => `${leg.direction === "in" ? "+" : "−"}${leg.amountLabel}`).join(" ")}</strong>
@@ -687,7 +690,7 @@ function ContributeForm({ doc, household, onDone }: { doc: ProfileDocument; hous
     if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
     const saved = store.addContribution({
       amountMinor: minor, date: todayISO(), fromAccountId: from,
-      toProfileId: household.id, note: `Aporte a ${household.name}`
+      toProfileId: household.id, note: `Aporte a ${enFrase(household.name)}`
     });
     if (!saved) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte."); return; }
     setAmount(""); setError(undefined); onDone();
@@ -834,7 +837,7 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
   const conclusion = !last || !peak ? ""
     : laterMinor > 0 ? `${flat ? `Cuotas de ${laneMonths[0]!.amountLabel} al mes.` : `El mes con mayor pago es ${peak.monthLabel}, con ${peak.amountLabel}.`} Después de ${last.monthLabel}: ${formatMoney(laterMinor, lane)}.`
     : laneMonths.length === 1 ? `Una cuota pendiente: ${last.amountLabel} en ${last.monthLabel}.`
-    : flat ? `Cuotas de ${laneMonths[0]!.amountLabel} al mes hasta ${last.monthLabel}.`
+    : flat ? `Cuotas de ${laneMonths[0]!.amountLabel} al mes hasta ${last.monthLabel.replace(" ", "\u00a0")}.`
     : `El mes con mayor pago es ${peak.monthLabel}, con ${peak.amountLabel}. La última cuota vence en ${last.monthLabel}.`;
 
   const reference: FigureReference = nextMonth && laneMonths[0]
@@ -857,8 +860,9 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
         </div>
       )}
 
+      {/* Sin cuotas ni compras, lo dice la tarjeta de abajo una sola vez. */}
       {laneMonths.length === 0
-        ? <Block label={`Cuotas por pagar en ${currencyWord(lane)}`} value={committed?.label ?? NO_FIGURE} reference={reference} openLabel="Ver por estado de cuenta" onOpen={() => setSchedule(true)} />
+        ? lanePlans.length > 0 && <Block label={`Cuotas por pagar en ${currencyWord(lane)}`} value={committed?.label ?? NO_FIGURE} reference={reference} openLabel="Ver por estado de cuenta" onOpen={() => setSchedule(true)} />
         : (
           <DomainPanel className="commitments-panel">
             <header className="cuotas-cabeza">

@@ -85,7 +85,7 @@
 }
 .movement-tally > div { min-width: 0; display: grid; align-content: start; gap: 2px; }
 .movement-tally > div + div { padding-left: var(--space-6); border-left: 1px solid var(--color-line-subtle); }
-.movement-tally span, .movement-tally small { color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.movement-tally > div > span, .movement-tally small { color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
 .movement-tally b { color: var(--color-ink-primary); font: 600 var(--text-section) var(--font-data); font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
 .movement-tally small { font-variant-numeric: tabular-nums; }
 .movements-view.is-desk .movement-tally { border-bottom: 0; margin-bottom: 0; }

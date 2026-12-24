@@ -8,6 +8,8 @@
  * (brief del 22-sep: «pocos gráficos, cada uno con una conclusión»). Cada
  * uno calcula sólo lo suyo, así que una pantalla no paga los treinta
  * selectores de la vieja Análisis. */
+import { tickLabel } from "./chartTicks";
+import { Cifra } from "./Cifra";
 import { BalanceRangeChart } from "./BalanceRange";
 import { FinancialCalendar, spendingByDay } from "./OverviewCalendar";
 import { type ComponentProps, type CSSProperties, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -16,7 +18,7 @@ import { formatMoney } from "../data/money";
 import { categoryReading, composicionDelGasto, type PendingFixed } from "../data/readings";
 import { FIGURES, moneyLens } from "../data/figures";
 import { analysisSummary } from "../data/analytics";
-import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
+import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel, fechasEnteras } from "../data/format";
 import { addDays, addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, monthKeyOf, todayISO } from "../data/dates";
 import {
   budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour,
@@ -40,6 +42,7 @@ import { categoryColor, stackByColor, subcategoryColor } from "../visual-kit/cat
 import { CategoryExpenses, GroupLimitForm } from "./SpendLimits";
 import { CategoryInsightBlocks } from "./CategoryInsight";
 import { IconOpen } from "../visual-kit/icons";
+import { AltoSobrante } from "./motor/alto";
 import { Glifo } from "./Glifo";
 import { MarcaCategoria } from "./MarcaCategoria";
 import { LimitBar, LimitLegend } from "./LimitBar";
@@ -107,7 +110,7 @@ function MeterRows({ label, rows }: { label: string; rows: { id: string; name: s
       {rows.map((row) => (
         <li key={row.id} style={{ "--tono": row.color } as CSSProperties}>
           <span className="meter-row-name">{row.emoji ? <span aria-hidden="true"><Glifo emoji={row.emoji} /></span> : <MarcaCategoria color={row.color} />}{row.name}</span>
-          <span className="meter-row-value"><b>{row.value}</b> {row.of}</span>
+          <span className="meter-row-value"><b>{row.value}</b> <span>{row.of}</span></span>
           {row.limit ? <LimitBar {...row.limit} /> : <Medidor className="meter-row-bar" spent={row.percent} total={100} color={row.color} />}
           {row.note && <small className={row.over ? "is-over" : undefined}>{row.note}</small>}
           {row.aheadNote && <small className="meter-row-ahead">{row.aheadNote}</small>}
@@ -150,6 +153,11 @@ const useQuotaContext = (ctx: ReadingContext): ReadingContext => useMemo(() => (
 
 // ---- piezas ------------------------------------------------------------------------
 
+/** Lo que queda de aire, sumado arriba y abajo, y cuánto puede crecer o achicarse un gráfico. */
+const AIRE_DEL_GRAFICO = 16;
+const TOPE_DE_SOBRA = 160;
+const ENCOGE_HASTA = 24;
+
 /* En escritorio cada tarjeta mide lo mismo que su vecina de fila (Gonzalo,
    12-dic: «el alto tiene que ser fijo… si hace falta, scroll interno o ver
    más con un pop-up donde sólo se muestra ese gráfico»). Lo que no cabe en el
@@ -169,10 +177,27 @@ function ChartPanel({ title, periodo, conclusion, note, action, children, classN
   const body = useRef<HTMLDivElement>(null);
   const [desborda, setDesborda] = useState(false);
   const [abierto, setAbierto] = useState(false);
+  const [sobra, setSobra] = useState(0);
   useLayoutEffect(() => {
     const el = body.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const medir = () => setDesborda(el.scrollHeight > el.clientHeight + 4);
+    const medir = () => {
+      const exceso = el.scrollHeight - el.clientHeight;
+      setDesborda(exceso > 4);
+      /* El gráfico va centrado con márgenes automáticos: lo que miden es lo que sobra. */
+      const grafico = Array.from(el.children).find((hijo) => hijo.matches("figure.chart") && hijo.querySelector(".plot"));
+      const margen = grafico ? parseFloat(getComputedStyle(grafico).marginTop) || 0 : 0;
+      const altoFijo = getComputedStyle(el).display === "flex";
+      setSobra((antes) => {
+        if (!altoFijo) return 0;
+        let ahora = antes;
+        if (exceso > 0) ahora = antes - exceso;
+        else if (antes > 0 || 2 * margen > AIRE_DEL_GRAFICO) ahora = antes + 2 * margen - AIRE_DEL_GRAFICO;
+        /* Por unos píxeles se achica el gráfico; si falta más, la tarjeta se desplaza por dentro. */
+        if (ahora < -ENCOGE_HASTA) ahora = 0;
+        return Math.abs(ahora - antes) < 4 && exceso <= 0 ? antes : Math.floor(Math.min(TOPE_DE_SOBRA, ahora));
+      });
+    };
     const ro = new ResizeObserver(medir);
     ro.observe(el);
     for (const hijo of Array.from(el.children)) ro.observe(hijo);
@@ -189,15 +214,15 @@ function ChartPanel({ title, periodo, conclusion, note, action, children, classN
       </PanelHeading>
       <div className="panel-body" ref={body}>
         {periodo && <p className="reading-periodo">{periodo}</p>}
-        <p className="chart-conclusion">{conclusion}</p>
-        <Suspense fallback={<ChartLoading label="Cargando gráfico" />}>{children}</Suspense>
+        <p className="chart-conclusion">{fechasEnteras(conclusion)}</p>
+        <AltoSobrante.Provider value={sobra}><Suspense fallback={<ChartLoading label="Cargando gráfico" />}>{children}</Suspense></AltoSobrante.Provider>
         {note && <p className="chart-note">{note}</p>}
       </div>
       {abierto && (
         <DetailSheet open title={title} onClose={() => setAbierto(false)}>
           <div className="reading-sheet-body">
             {periodo && <p className="reading-periodo">{periodo}</p>}
-            <p className="chart-conclusion">{conclusion}</p>
+            <p className="chart-conclusion">{fechasEnteras(conclusion)}</p>
             <Suspense fallback={<ChartLoading label="Cargando gráfico" />}>{children}</Suspense>
             {note && <p className="chart-note">{note}</p>}
           </div>
@@ -283,11 +308,11 @@ const cycleTransactions = (ctx: ReadingContext): DisplayTx[] => {
   const range = financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1);
   return displayTransactions(ctx.doc).filter((t) => t.currency === ctx.cur && isWithinRange(t.date, range));
 };
-/** «septiembre» este año, «septiembre 2025» si es otro. */
+/** «setiembre» este año, «setiembre 2025» si es otro. */
 export const monthName = (monthKey: string) => monthKey.slice(0, 4) === todayISO().slice(0, 4) ? monthLabelLong(monthKey).replace(/\s+\d{4}$/, "") : monthLabelLong(monthKey);
-/** «el ciclo de septiembre»: el «mes» de la app es el ciclo que declaras. */
+/** «el ciclo de setiembre»: el «mes» de la app es el ciclo que declaras. */
 export const cycleName = (monthKey: string) => `el ciclo mensual de ${monthName(monthKey)}`;
-/** «Ciclo de septiembre · 25 ago. – 24 set.» */
+/** «Ciclo de setiembre · 25 ago. – 24 set.» */
 const cycleDetail = (doc: ProfileDocument, monthKey: string) => {
   const range = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
   return `Ciclo mensual de ${monthName(monthKey)}, del ${dayMonthLabel(range.startDate)} al ${dayMonthLabel(range.endDate)}`;
@@ -389,11 +414,12 @@ function CashRouteReading({ ctx, balanceDoc }: { ctx: ReadingContext;
         conclusion={horizon === "month" && momento(ctx) === "futuro" ? "Este ciclo aún no empieza."
           : closing ? `${closing.savedMinor >= 0 ? "Ahorro proyectado al cierre" : "Faltante proyectado al cierre"}: ${m(Math.abs(closing.savedMinor))}.`
           : current && income === 0 && expense > 0 ? `Gasto registrado al ${dayMonthLabel(ctx.today).replace(/\.$/, "")}: ${m(expenseMinor)}.`
-          : current && (income || expense) ? `Al ${dayMonthLabel(ctx.today).replace(/\.$/, "")}, el margen del ciclo es de ${margin >= 0 ? "" : "−"}${m(Math.abs(incomeMinor - expenseMinor))}.`
+          : current && (income || expense) ? `Al ${dayMonthLabel(ctx.today)}, el margen del ciclo es de ${margin >= 0 ? "" : "−"}${m(Math.abs(incomeMinor - expenseMinor))}.`
           : income || expense ? `El margen ${horizon === "month" ? "del ciclo" : `de ${span}`} ${horizon === "month" && momento(ctx) === "pasado" ? "fue" : "es"} de ${margin >= 0 ? "" : "−"}${m(Math.round(Math.abs(margin) * 100))}.` : "Sin movimientos en el periodo."}>
         {closingRows.length > 0 && <dl className="flow-closing">{closingRows.map((row) => <div key={row.label} className={row.ahead ? "is-ahead" : undefined}><dt>{row.label}<small>{row.when}</small></dt><dd>{row.minor > 0 ? "+" : "−"}{m(Math.abs(row.minor))}</dd></div>)}</dl>}
-        <AreaChart unit={ctx.unit} values={cumulative} labels={points.map((p) => p.month)} label={horizon === "month" ? "Saldo acumulado por día" : "Margen acumulado"}
-          color={margin < 0 ? "var(--color-data-outflow)" : "var(--color-data-inicio)"} curve={horizon === "month" ? "step" : "smooth"} />
+        {/* El primer día del ciclo tiene un solo punto: no hay evolución que dibujar. */}
+        {(horizon !== "month" || cumulative.length > 1) && <AreaChart unit={ctx.unit} values={cumulative} labels={points.map((p) => p.month)} label={horizon === "month" ? "Saldo acumulado por día" : "Margen acumulado"}
+          color={margin < 0 ? "var(--color-data-outflow)" : "var(--color-data-inicio)"} curve={horizon === "month" ? "step" : "smooth"} />}
       </ChartPanel>
       <DetailSheet open={table} title={horizon === "month" ? "Día a día" : "Ciclo a ciclo"} onClose={() => setTable(false)}>
         <AnalysisExactTable ariaLabel={`Ingresos, gastos y ${horizon === "month" ? "saldo" : "margen"} por ${grain}`} periodLabel={window.grain === "day" ? "Día" : "Mes"} resultLabel={horizon === "month" ? "Saldo" : "Margen"}
@@ -503,15 +529,15 @@ function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; on
       <ChartPanel title="Gasto por subcategoría" note={returned.length ? `Excluye subcategorías con más devoluciones que gastos: ${returned.join(", ")}.` : undefined} periodo={delCiclo(ctx)}
         conclusion={top ? `${nameOf(top.id)} representa el ${pct(share(top.amountMinor))} del gasto del ciclo.` : "Sin gastos en este ciclo."}>
         {rows.length === 0 ? <div className="chart-empty">Sin gastos en este ciclo.</div> : <div className="category-share">
-          <p className="category-share-total"><span>Total</span> <strong>{m(total)}</strong></p>
+          <p className="category-share-total"><span>Total</span> <strong><Cifra texto={m(total)} /></strong></p>
           <span className="personal-stack" role="img" aria-label={rows.map((row) => `${nameOf(row.id)} ${pct(share(row.amountMinor))}`).join(", ")}>
             {stackByColor(rows, (row) => colorOf(row.id), (row) => row.amountMinor).map((row) => <i key={row.id} style={{ width: `${share(row.amountMinor)}%`, background: colorOf(row.id) }} />)}
           </span>
           <ul className="category-share-rows">
             {rows.map((row) => {
               const inside = <>
-                <i style={{ background: colorOf(row.id) }} aria-hidden="true" />
-                <span><Glifo emoji={category.get(row.id)?.emoji} antes />{nameOf(row.id)}</span>
+                <span className="concentration-rank is-glyph" style={{ "--tono": colorOf(row.id) } as CSSProperties} aria-hidden="true"><Glifo emoji={category.get(row.id)?.emoji} fallback={<MarcaCategoria color={colorOf(row.id)} />} /></span>
+                <span>{nameOf(row.id)}</span>
                 <b>{m(row.amountMinor)}</b>
                 <small>{pct(share(row.amountMinor))}</small>
               </>;
@@ -544,10 +570,10 @@ function ConcentrationReading({ ctx }: { ctx: ReadingContext }) {
     : `de estos ${v.ciclos} ciclos`;
   return (
     <ChartPanel title="Concentración del gasto" periodo={v.periodo} conclusion={!k ? (v.ciclos === 1 ? "Sin gastos en este ciclo." : `Sin gastos en ${v.ciclos} ciclos.`) : aviso + (k === rows.length ? `Todo tu gasto ${delTramo} está en ${k === 1 ? "una subcategoría" : `${k} subcategorías`}.` : `${k === 1 ? "Tu primera subcategoría suma" : `Tus ${k} primeras subcategorías suman`} el ${pct(rows[k - 1].cumulativePercent)} del gasto ${delTramo}.`)}
-      note='De mayor a menor. "Otros" agrupa el resto.'>
+      note={named < rows.length ? 'De mayor a menor. "Otros" agrupa el resto.' : "De mayor a menor."}>
       <CategoryConcentrationChart shares={rows.map((r) => r.sharePercent)} cumulative={rows.map((r) => r.cumulativePercent)}
         labels={rows.map((r) => r.categoryId === "__other__" ? "Otros" : names.get(r.categoryId) ?? "Subcategoría")} amountLabels={rows.map((r) => m(r.amountMinor))}
-        colors={rows.map((r) => colors.get(r.categoryId))} />
+        colors={rows.map((r) => colors.get(r.categoryId))} glyphs={rows.map((r) => ctx.categories.find((c) => c.id === r.categoryId)?.emoji)} />
     </ChartPanel>
   );
 }
@@ -794,6 +820,7 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
         <CategoryConcentrationChart shares={sources.map((s) => s.sharePercent)} cumulative={sources.map((s) => s.cumulativePercent)}
           labels={sources.map((s) => s.sourceId === "__other__" ? "Otros" : sourceName.get(s.sourceId) ?? "Fuente")} amountLabels={sources.map((s) => m(s.amountMinor))}
           colors={sources.map((s, i) => s.sourceId === "__other__" ? "var(--color-data-other)" : SOURCE_COLORS[i % SOURCE_COLORS.length])}
+          glyphs={sources.map((s) => ctx.doc.incomeSources.find((source) => source.id === s.sourceId)?.emoji)}
           caption="Concentración por fuente de ingreso" itemLabel="Fuente" description="Participación y participación acumulada del ingreso por fuente." shareLabel="Parte del ingreso" />
       </ChartPanel>
       <ChartPanel title="Ingresos habituales y extraordinarios" periodo={periodoDeFilas(structure)} conclusion={habitual + extra > 0 ? `En ${cyclesLabel(structure.length)}, el ${pct((habitual / (habitual + extra)) * 100)} de tus ingresos fue habitual.` : "Aún no hay ingresos registrados."}
@@ -874,6 +901,11 @@ export function DebtReadings({ ctx }: { ctx: ReadingContext }) {
   const cards = cardViews(ctx.doc, ctx.today);
   const cierre = momento(ctx) === "pasado" ? `al cierre de ${monthName(ctx.monthKey)} era` : "hoy es";
   const busiest = cards.filter((c) => c.utilizationPercent != null).sort((a, b) => (b.utilizationPercent ?? 0) - (a.utilizationPercent ?? 0))[0];
+  if (!anchors.length) return (
+    <section className="house-card">
+      <Vacio dibujo="tarjeta" title="Sin deudas" detail="El saldo y los pagos de cada tarjeta y préstamo se muestran aquí." />
+    </section>
+  );
   return (
     <div className="domain-view readings" id="credit-panel" role="tabpanel" aria-label="Evolución de la deuda">
       <Group ctx={ctx} title="Evolución de la deuda">
@@ -1219,7 +1251,7 @@ function DivergingBarsFull({ series, currency, names = FLOW_NAMES, pickerLabel =
   const barW = Math.min(24, slot * 0.56);
   const gap = 1;
   const f = (major: number) => formatMoney(Math.round(major * 100), currency);
-  const short = (major: number) => major >= 1000 ? `${(major / 1000).toLocaleString("es-PE", { maximumFractionDigits: 1 })} mil` : Math.round(major).toLocaleString("es-PE");
+  const short = (major: number) => tickLabel(Math.round(major) * 100);
   const netY = (net: number) => (net >= 0 ? zero - net * upScale : zero - net * downScale);
   const cx = (i: number) => slot * i + slot / 2;
   const r = Math.min(4, barW / 2);
@@ -1252,7 +1284,7 @@ function DivergingBarsFull({ series, currency, names = FLOW_NAMES, pickerLabel =
       </svg>
       <div className="diverging-picker" role="radiogroup" aria-label={pickerLabel}>
         {series.map((p, i) => (
-          <button key={p.label} type="button" role="radio" aria-checked={i === selected} className={i === selected ? "is-on" : ""} onClick={() => setPicked(i)}>{/(^|\s)[a-zé]{3,4}\.$/.test(p.label) ? p.label.slice(0, -1) : p.label}</button>
+          <button key={p.label} type="button" role="radio" aria-checked={i === selected} className={i === selected ? "is-on" : ""} onClick={() => setPicked(i)}>{p.label}</button>
         ))}
       </div>
       {sel && (

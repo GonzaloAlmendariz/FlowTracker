@@ -7,6 +7,7 @@
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { categoryColor, colorVar, iconComponentFor, subcategoryColor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, LedgerRef, Movement, PaymentMedium, Profile, ProfileDocument, Registry, Split, TransferMovement } from "../data/model";
+import { monthLabelShort } from "../data/format";
 import { normalizeTags } from "../data/model";
 import { houseOf } from "../data/ownership";
 import { cardCloseOf, cardCurrencies, dailyTrend, instrumentOf, isDebtMove, ledgerCurrency, movementCurrency, totals as totalsSelector } from "../data/selectors";
@@ -379,8 +380,6 @@ export const houseDepositTransactions = (doc: ProfileDocument, members: readonly
   return out;
 };
 
-const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
-const monthLabel = (ym: string): string => MONTHS[Number(ym.slice(5, 7)) - 1] ?? ym;
 
 // Selected-month anchored analytical window. Unlike the legacy trend selector,
 // this preserves zero-value days/months so the chart does not visually compress
@@ -400,7 +399,7 @@ export const displayTrendWindow = (doc: ProfileDocument, anchorMonth: string, ho
       points: visibleDates.map((date, index) => {
         const point = cells.get(date);
         const day = Number(date.slice(8, 10));
-        const datedLabel = `${day} ${monthLabel(date.slice(0, 7))}`;
+        const datedLabel = `${day} ${monthLabelShort(date.slice(0, 7))}`;
         const showMonth = startDay !== 1 && (index === 0 || day === 1 || index === visibleDates.length - 1);
         return {
           month: startDay === 1 ? String(day) : showMonth ? datedLabel : String(day),
@@ -423,7 +422,7 @@ export const displayTrendWindow = (doc: ProfileDocument, anchorMonth: string, ho
   return {
     points: monthKeys.map((key) => {
       const monthTotals = totalsSelector(doc, key);
-      const short = monthLabel(key);
+      const short = monthLabelShort(key);
       return {
         month: horizon === "year" ? `${short} ${key.slice(2, 4)}` : short,
         income: toMajor(monthTotals.incomeMinor[currency] ?? 0, currency),

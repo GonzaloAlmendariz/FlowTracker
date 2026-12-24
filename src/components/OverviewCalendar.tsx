@@ -105,7 +105,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   const dueAmounts = new Map<string, string>();
   /* Y los CIERRES de facturación, que el calendario callaba (Gonzalo,
      2026-09-22: «debe distinguir mejor las fechas de facturación de las de
-     pago»). Se distinguen con palabras —«Paga», «Cierra»— y no con colores;
+     pago»). Se distinguen con palabras —«Pago», «Cierre»— y no con colores;
      el color de la tarjeta sólo dice CUÁL, en el subrayado. */
   const closing = new Map<string, string[]>();
   const cardColor = new Map<string, string>();
@@ -129,8 +129,8 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   });
 
   /* Lo que el calendario callaba (Gonzalo, 2026-09-26): el aporte a la casa y
-     los gastos fijos con día —Claude el 4—. Con palabras, como «Paga» y
-     «Cierra»: él pidió palabras y no puntos con leyenda (2026-09-22). */
+     los gastos fijos con día —Claude el 4—. Con palabras, como «Pago» y
+     «Cierre»: él pidió palabras y no puntos con leyenda (2026-09-22). */
   const planned = new Map<string, CalendarEvent[]>();
   const addPlanned = (event: CalendarEvent) => { if (isWithinRange(event.date, period)) planned.set(event.date, [...(planned.get(event.date) ?? []), event]); };
   events.forEach(addPlanned);
@@ -226,13 +226,13 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
                   palabras, una bajo la otra: «2 fechas» no cabía en 36 px y
                   además no decía cuáles. */}
               {inMonth && hasDue && (
-                <span className="ov-cal-event is-due" aria-hidden="true" style={{ ["--event-hue" as string]: cardColor.get(due.get(iso)![0]) ?? "var(--color-ink-muted)" } as CSSProperties}>Paga</span>
+                <span className="ov-cal-event is-due" aria-hidden="true" style={{ ["--event-hue" as string]: cardColor.get(due.get(iso)![0]) ?? "var(--color-ink-muted)" } as CSSProperties}>Pago</span>
               )}
               {inMonth && planned.has(iso) && (
                 <span className={`ov-cal-event is-planned is-${planned.get(iso)![0].kind}`} aria-hidden="true">{EVENT_WORD[planned.get(iso)![0].kind]}</span>
               )}
               {inMonth && hasClosing && (
-                <span className="ov-cal-event is-closing" aria-hidden="true" style={{ ["--event-hue" as string]: cardColor.get(closing.get(iso)![0]) ?? "var(--color-ink-muted)" } as CSSProperties}>Cierra</span>
+                <span className="ov-cal-event is-closing" aria-hidden="true" style={{ ["--event-hue" as string]: cardColor.get(closing.get(iso)![0]) ?? "var(--color-ink-muted)" } as CSSProperties}>Cierre</span>
               )}
             </>;
           if (!inMonth) return <span key={iso} role="gridcell" className="ov-cal-day muted" aria-hidden="true">{contents}</span>;
@@ -364,7 +364,7 @@ export function FinancialCalendarInstrument({ doc, monthKey, movementCount, even
   return (
     <DomainPanel className="financial-calendar-instrument" aria-label="Calendario financiero del mes">
       <PanelHeading title="Calendario">
-        <span className="financial-calendar-count">{movementCount} movimiento{movementCount === 1 ? "" : "s"} en {activeDays} día{activeDays === 1 ? "" : "s"}</span>
+        <span className="financial-calendar-count">{movementCount === 0 ? "Sin movimientos" : `${movementCount} movimiento${movementCount === 1 ? "" : "s"} en ${activeDays} día${activeDays === 1 ? "" : "s"}`}</span>
       </PanelHeading>
       <div className="financial-calendar-body">
         <FinancialCalendar doc={doc} monthKey={monthKey} expanded events={events} />

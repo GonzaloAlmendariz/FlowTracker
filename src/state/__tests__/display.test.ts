@@ -35,8 +35,8 @@ describe("analysis trend windows", () => {
   it("provides twelve calendar slots for the yearly horizon", () => {
     const window = displayTrendWindow(doc, "2026-07", "year", "2026-08-01");
     expect(window.points).toHaveLength(12);
-    expect(window.points[0].month).toMatch(/ago 25/);
-    expect(window.points.at(-1)?.month).toMatch(/jul 26/);
+    expect(window.points[0].month).toMatch(/ago\. 25/);
+    expect(window.points.at(-1)?.month).toMatch(/jul\. 26/);
   });
 
   it("cuts an in-progress calendar month at today", () => {
@@ -61,8 +61,8 @@ describe("analysis trend windows", () => {
     expect(window.startDate).toBe("2026-06-25");
     expect(window.endDate).toBe("2026-07-19");
     expect(window.points).toHaveLength(25);
-    expect(window.points[0]).toMatchObject({ month: "25 jun", income: 1_000 });
-    expect(window.points.at(-1)).toMatchObject({ month: "19 jul", expense: 200 });
+    expect(window.points[0]).toMatchObject({ month: "25 jun.", income: 1_000 });
+    expect(window.points.at(-1)).toMatchObject({ month: "19 jul.", expense: 200 });
     expect(window.points.reduce((sum, point) => sum + point.expense, 0)).toBe(200);
   });
 });

@@ -18,6 +18,7 @@ import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel, financialMonthLabel, monthName } from "../data/format";
+import { IconOpen } from "../visual-kit/icons";
 import { accountBalance, householdAgreementsOf, householdCommonAccountId, householdFunding, shareChangeCycle } from "../data/selectors";
 import { addDays, financialMonthKeyOf, financialMonthRange } from "../data/dates";
 import { todayISO } from "../data/dates";
@@ -207,20 +208,21 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
     : agreedPct != null ? `${pctLabel(agreedPct)} del ciclo` : "Partes iguales";
   const extras = [
     agreedPct != null && targetMinor > 0 && realPct != null ? `${title ? "" : "Acuerdo "}${pctLabel(agreedPct)}` : undefined,
-    upcomingPct != null ? `Desde ${monthName(change.next)}, ${pctLabel(upcomingPct)}` : undefined,
-    cycleCapMinor != null ? `Tope ${formatMoney(cycleCapMinor, currency)}, solo este ciclo`
-      : mine?.capMinor != null ? `Tope ${formatMoney(mine.capMinor, currency)}` : undefined,
-    mine?.contributionDay ? `Día ${mine.contributionDay}` : undefined
+    upcomingPct != null ? `${pctLabel(upcomingPct)} desde ${monthName(change.next).toLowerCase()}` : undefined,
+    cycleCapMinor != null ? `tope ${formatMoney(cycleCapMinor, currency)} solo este ciclo`
+      : mine?.capMinor != null ? `tope ${formatMoney(mine.capMinor, currency)}` : undefined,
+    mine?.contributionDay ? `día\u00a0${mine.contributionDay}` : undefined
   ].filter(Boolean);
   // El monto ya va a la derecha: con un acuerdo dicho, el % real sobra.
-  const resumen = agreedPct != null && targetMinor > 0 && extras.length > 0 ? extras.join(" · ") : [parte, ...extras].join(" · ");
+  // Con coma y no con «·»: al partirse en el teléfono, el punto quedaba suelto al final.
+  const resumen = (agreedPct != null && targetMinor > 0 && extras.length > 0 ? extras : [parte, ...extras]).join(", ").replace(/^./, (letra) => letra.toUpperCase());
 
   return (
     <li className="task-row-item household-agreement">
       <button type="button" className="task-row category-row" onClick={open} aria-haspopup="dialog">
         <span className="task-row-glyph" aria-hidden="true"><span className="member-initials" data-tone={Math.max(0, memberIds.indexOf(member.id)) % 4}>{member.name.slice(0, 1).toUpperCase()}</span></span>
         <span className="task-row-name">{title ?? member.name}<small>{resumen}</small></span>
-        <span className="household-agreement-end">{targetMinor > 0 && <b>{formatMoney(dueMinor, currency)}</b>}<i aria-hidden="true">›</i></span>
+        <span className="household-agreement-end">{targetMinor > 0 && <b>{formatMoney(dueMinor, currency)}</b>}<i aria-hidden="true"><IconOpen size={14} /></i></span>
       </button>
       <DetailSheet open={editing} title={`Acuerdo de ${member.name}`} onClose={() => setEditing(false)}>
         <form className="household-agreement-form" onSubmit={save}>
