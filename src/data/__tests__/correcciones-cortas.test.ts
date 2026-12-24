@@ -11,6 +11,11 @@ describe("correcciones cortas", () => {
     const csv = movementsCsv([{ id: "1", description: "Tienda", amount: 100, currency: "PEN", type: "expense", categoryId: "a", date: "2026-12-26", splits: [{ categoryId: "a", amountMinor: 4000 }, { categoryId: "b", amountMinor: 6000 }] } as never], [{ id: "a", name: "Comer fuera" }, { id: "b", name: "Salud" }] as never);
     expect(csv.split("\n").slice(1).map((fila) => fila.split(",").filter((_, i) => i === 3 || i === 6).join())).toEqual(['"Comer fuera","40.00"', '"Salud","60.00"']);
   });
+  it("la parte de una subcategoría archivada conserva su nombre", () => {
+    const tx = [{ id: "1", description: "Tienda", amount: 100, currency: "PEN", type: "expense", categoryId: "a", date: "2026-12-26", splits: [{ categoryId: "a", amountMinor: 4000 }, { categoryId: "b", amountMinor: 6000 }] }] as never;
+    const viva = { id: "a", name: "Comer fuera" };
+    expect(movementsCsv(tx, [viva] as never, [viva, { id: "b", name: "Mascota" }] as never)).toContain('"Mascota"');
+  });
   it("el total a exportar es la suma del archivo", () => {
     const filas = [{ id: "1", amount: 80, currency: "PEN", type: "household" }, { id: "2", amount: 20.5, currency: "PEN", type: "expense" }, { id: "3", amount: 5, currency: "PEN", type: "expense", refund: true }, { id: "4", amount: 900, currency: "PEN", type: "income" }] as never;
     expect([exportedMinor(filas, "PEN", "expense"), exportedMinor(filas, "PEN", "income")]).toEqual([9550, 90000]);
