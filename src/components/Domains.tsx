@@ -1064,7 +1064,7 @@ function InstallmentPlanDetail({ doc, plan, household, onDone }: { doc: ProfileD
         <div><dt>Interés</dt><dd>{plan.interestFree ? "Sin intereses" : plan.interestLabel ?? NO_FIGURE}</dd></div>
         {plan.householdLabel && <div><dt>Para la casa</dt><dd>{plan.householdLabel}</dd></div>}
         {part && <div><dt>Tu parte</dt><dd>{`${formatMoney(part.mineMinor, plan.currency)} por cuota`}</dd></div>}
-        {part && <div><dt>Reparto</dt><dd>{part.mode === "own" ? (part.percent === 50 ? "Partes iguales" : `tú ${part.percent} %`) : `Como el resto (tú ${part.percent} %)`}</dd></div>}
+        {part && <div><dt>Reparto</dt><dd>{part.mode === "own" ? (part.percent === 50 ? "Partes iguales" : `tú ${part.percent}%`) : `Como el resto (tú ${part.percent}%)`}</dd></div>}
       </dl>
       {/* La otra mitad de la historia, dicha desde aquí: la tarjeta es tuya,
           el gasto es de la casa, y lo que no es tuyo vuelve en tu abono. Lo

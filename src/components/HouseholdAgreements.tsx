@@ -83,7 +83,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
 }
 
 /** Un porcentaje legible: entero si lo es, con un decimal si no. */
-const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })} %`;
+const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })}%`;
 
 export function MemberAgreement({ doc, member, memberIds, others, currency, cycle: shownCycle, title }: { doc: ProfileDocument; member: { id: string; name: string }; memberIds: string[]; others?: { id: string; name: string }[]; currency: string; cycle?: string; /** Cómo se llama la fila; sin él, la persona. */ title?: string }) {
   const rule = householdAgreementsOf(doc);
@@ -222,7 +222,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
                 ))}
               </span>
             )}
-            {!preview && <small className="field-hint" id={`${formId}-part-hint`}>{(targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50 · 50 %` : "Vacío: 50 · 50 %")}</small>}
+            {!preview && <small className="field-hint" id={`${formId}-part-hint`}>{(targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50% y 50%` : "Vacío: 50% y 50%")}</small>}
             <FieldError id={`${formId}-part-error`}>{errors.part}</FieldError>
           </label>
           <span className="house-seg household-part-mode" role="group" aria-label="Vigencia del tope">

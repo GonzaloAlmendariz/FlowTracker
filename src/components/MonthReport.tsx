@@ -64,7 +64,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
     // Contra cero o contra una devolución no hay porcentaje que signifique algo.
     if (before <= 0) return now === before ? "—" : before === 0 ? "nuevo" : "—";
     const delta = Math.round(((now - before) / before) * 100);
-    return delta === 0 ? "igual" : `${delta > 0 ? "+" : "−"}${Math.abs(delta)} %`;
+    return delta === 0 ? "igual" : `${delta > 0 ? "+" : "−"}${Math.abs(delta)}%`;
   };
 
   return (
@@ -99,12 +99,12 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
                   <tr key={row.id}>
                     <th scope="row">{row.name}</th>
                     <td>{row.now === 0 ? "—" : m(row.now)}</td>
-                    <td>{report.expense > 0 && row.now !== 0 ? `${Math.round((row.now / report.expense) * 100)} %` : "—"}</td>
+                    <td>{report.expense > 0 && row.now !== 0 ? `${Math.round((row.now / report.expense) * 100)}%` : "—"}</td>
                     {report.comparable && <><td>{row.before === 0 ? "—" : m(row.before)}</td><td>{change(row.now, row.before)}</td></>}
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><th scope="row">Total</th><td>{m(report.expense)}</td><td>100 %</td>{report.comparable && <><td>{m(report.previousExpense)}</td><td>{change(report.expense, report.previousExpense)}</td></>}</tr></tfoot>
+              <tfoot><tr><th scope="row">Total</th><td>{m(report.expense)}</td><td>100%</td>{report.comparable && <><td>{m(report.previousExpense)}</td><td>{change(report.expense, report.previousExpense)}</td></>}</tr></tfoot>
             </table>
           )}
       </section>

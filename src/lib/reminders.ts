@@ -133,7 +133,7 @@ export const buildReminders = (
     out.push({
       id: `limite:${use.id}:${currentCycleKey(doc, today)}:${level}`,
       date: today,
-      title: level === "over" ? `Límite de ${use.name} superado` : `Límite de ${use.name} al 80 %`,
+      title: level === "over" ? `Límite de ${use.name} superado` : `Límite de ${use.name} al 80%`,
       body: limitMessage(use, m)
     });
   }
