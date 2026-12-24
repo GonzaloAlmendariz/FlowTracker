@@ -280,11 +280,13 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), selec
  * escritorio (§V3.17.5). Un solo scroller —su cuerpo—, foco atrapado, Esc y
  * «atrás» cierran, y el foco vuelve a quien lo abrió. El hash propio lo pone
  * el enrutador (fase F3); esta pieza sólo sabe abrirse y cerrarse. */
-export function DetailSheet({ open, title, onClose, action, full = false, children }: {
+export function DetailSheet({ open, title, onClose, action, full = false, wide = false, children }: {
   open: boolean;
   /** En el teléfono abre entera: para una hoja sin campos de texto cuyo
    *  resultado y botón quedarían escondidos a media altura. */
   full?: boolean;
+  /** Con dos columnas de contenido: en iPad y PC la hoja es más ancha. */
+  wide?: boolean;
   title: string;
   onClose: () => void;
   action?: ReactNode;
@@ -403,7 +405,7 @@ export function DetailSheet({ open, title, onClose, action, full = false, childr
         <div className="detail-layer" key="detail">
           <motion.div className="detail-scrim" onClick={onClose} aria-hidden="true"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration, ease: EASE_OUT }} />
-          <motion.div ref={panelRef} className={`detail-sheet ${phone ? "is-bottom" : ""} ${tall ? "is-tall" : ""} ${phone && withField ? "has-field" : ""}`.replace(/\s+/g, " ").trim()} role="dialog" aria-modal="true" aria-labelledby={titleId}
+          <motion.div ref={panelRef} className={`detail-sheet ${phone ? "is-bottom" : ""} ${tall ? "is-tall" : ""} ${phone && withField ? "has-field" : ""} ${wide ? "is-ancha" : ""}`.replace(/\s+/g, " ").trim()} role="dialog" aria-modal="true" aria-labelledby={titleId}
             {...(phone ? phoneSheet : { ...deskSlide, transition: { duration, ease: EASE_OUT } })}>
             {phone && <span className="detail-grabber" aria-hidden="true" onPointerDown={(event) => { event.preventDefault(); dragControls.start(event); }}><i /></span>}
             <header className="detail-head" onPointerDown={phone ? startDrag : undefined}>

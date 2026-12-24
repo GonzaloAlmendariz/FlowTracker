@@ -133,7 +133,7 @@ export const ledgerCurrency = (doc: ProfileDocument, ref: LedgerRef): string | u
 
 // ---- puntos de partida (retomar desde hoy) -------------------------------------
 
-type Checkpoint = { date: string; at: number };
+export type Checkpoint = { date: string; at: number };
 
 /** Lo que un punto de partida ya resume: todo lo fechado antes, y lo del mismo
  *  día que se registró antes de declararlo o que la persona dijo que ya estaba
@@ -3426,7 +3426,7 @@ export const rulesByState = (doc: ProfileDocument, rules: readonly RecurringRule
  *  `today`, con la misma vara y la misma ventana que `upcomingDues`. Al volver
  *  de una pausa son ruido: el saldo declarado ya resume lo que pasó, y pedir
  *  «registrar» un alquiler de octubre lo contaría dos veces. */
-export interface MissedDue { ruleId: string; label: string; type: RecurringRule["type"]; dates: string[] }
+export interface MissedDue { ruleId: string; label: string; type: RecurringRule["type"]; dates: string[]; amountMinor: Minor }
 export const missedDuesBefore = (doc: ProfileDocument, today = todayISO(), graceDays = 3): MissedDue[] => {
   const floor = addDays(today, -DUES_LOOKBACK_DAYS);
   const out: MissedDue[] = [];
@@ -3435,7 +3435,7 @@ export const missedDuesBefore = (doc: ProfileDocument, today = todayISO(), grace
     const dates = recurringOccurrenceDates(rule, addDays(today, -1)).filter((date) => compareISO(date, floor) >= 0 && compareISO(date, today) < 0);
     const confirmed = confirmedRecurrenceDates(doc, rule, dates, graceDays);
     const missed = dates.filter((date) => !confirmed.has(date));
-    if (missed.length) out.push({ ruleId: rule.id, label: rule.label, type: rule.type, dates: missed });
+    if (missed.length) out.push({ ruleId: rule.id, label: rule.label, type: rule.type, dates: missed, amountMinor: missed.reduce((sum, date) => sum + dueAmountOf(doc, rule)(date), 0) });
   }
   return out;
 };
