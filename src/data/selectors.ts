@@ -248,11 +248,11 @@ export const balancesByCurrency = (doc: ProfileDocument, asOf: string = todayISO
 
 // Spendable account lanes only. CTS and detracciones remain part of net worth, but
 // they are not honest "cash on hand" because the user cannot freely use them.
+const isLiquid = (account: Account): boolean => account.liquidity !== "cts" && account.liquidity !== "detracciones";
+
 export const liquidBalancesByCurrency = (doc: ProfileDocument, asOf: string = todayISO()): CurrencyTotals => {
   const totals: CurrencyTotals = {};
-  for (const acc of doc.accounts.filter((account) =>
-    isLive(account) && account.liquidity !== "cts" && account.liquidity !== "detracciones"
-  )) {
+  for (const acc of doc.accounts.filter((account) => isLive(account) && isLiquid(account))) {
     addToTotals(totals, acc.currency, accountBalance(doc, acc.id, asOf));
   }
   return totals;
@@ -5709,7 +5709,12 @@ const LATE_INCOME_DAYS = 7;
  *  entra sólo la que trae cada estado. Lo vencido va aparte
  *  (`overdueStatement`). Una sola cuenta para la proyección y lo disponible. */
 export interface CardPaymentAhead { date: string; amountMinor: Minor; open: boolean }
-export const cardPaymentsAhead = (doc: ProfileDocument, card: CreditCard, fromDate: string, currency: string): CardPaymentAhead[] => {
+export const cardPaymentsAhead = (book: ProfileDocument, card: CreditCard, fromDate: string, currency: string): CardPaymentAhead[] => {
+  /* Un pago anotado con fecha que todavía no llega no salió de la cuenta: hasta
+     ese día el estado se sigue debiendo. Si no, dejar anotado hoy el pago del 28
+     subía lo disponible en ese monto. */
+  const scheduled = (m: Movement) => m.kind === "transfer" && isLive(m) && compareISO(m.date, fromDate) > 0 && legIs(m.to, "card", card.id, book);
+  const doc = book.movements.some(scheduled) ? { ...book, movements: book.movements.filter((m) => !scheduled(m)) } : book;
   const firstDue = nextDueDate(doc, card.id, fromDate);
   if (!firstDue) return [];
   const openClose = compareISO(cardCloseOf(card, fromDate), fromDate) > 0
@@ -5849,7 +5854,9 @@ export const knownCashForecast = (
     // A rule has no currency of its own: it inherits the account it moves money
     // through. Without an account there is no cash line to project, and including it
     // in every currency made a soles rule show up as dollars.
-    if (accountById(doc, rule.accountId ?? "")?.currency !== currency) continue;
+    const ruleAccount = accountById(doc, rule.accountId ?? "");
+    // Lo que entra a la CTS o a detracciones no está en el saldo de partida: tampoco lo sube.
+    if (ruleAccount?.currency !== currency || !isLiquid(ruleAccount)) continue;
     /* Lo ya confirmado —cobrado, pagado u omitido— ya está en el saldo o no
        va a ocurrir: sumarlo otra vez en su fecha era contarlo dos veces. Y lo
        que pasó SIN confirmarse no desaparece: un gasto atrasado se sigue
@@ -5876,12 +5883,24 @@ export const knownCashForecast = (
      desaparecía: registrar hoy el alquiler que vence en cinco días subía lo
      disponible en S/ 1,500 hasta el día del pago. De los ingresos, sólo el que
      confirma un fijo: uno suelto que todavía no llega no se promete (estudio,
-     2026-10-03). Los pagos de tarjeta y de préstamo ya están arriba. */
+     2026-10-03). Los pagos de tarjeta y de préstamo ya están arriba. Una
+     transferencia cuenta si saca el dinero de lo disponible: el aporte a la casa
+     anotado con la fecha del 30 dejaba de restarse al guardarlo. */
+  const liquidHere = (ref: LedgerRef) => {
+    const account = ref.kind === "account" && (ref.profileId == null || ref.profileId === doc.profileId) ? accountById(doc, ref.id) : undefined;
+    return account != null && isLive(account) && account.currency === currency && isLiquid(account);
+  };
   for (const m of liveMovements(doc)) {
-    if (m.kind === "transfer" || compareISO(m.date, fromDate) <= 0 || compareISO(m.date, toDate) > 0) continue;
+    if (compareISO(m.date, fromDate) <= 0 || compareISO(m.date, toDate) > 0) continue;
+    if (m.kind === "transfer") {
+      if (m.to.kind === "card" || m.to.kind === "loan" || !liquidHere(m.from) || liquidHere(m.to)) continue;
+      const toHouse = m.to.profileId != null && m.to.profileId !== doc.profileId;
+      events.push({ id: `mov:${m.id}`, date: m.date, label: m.note?.trim() || (toHouse ? "Aporte a la casa" : "Transferencia"), amountMinor: m.amountMinor, kind: toHouse ? "houseContribution" : "expense" });
+      continue;
+    }
     if (m.kind === "expense" ? m.paymentMethod !== "debit" || Boolean(m.refundOf) : !confirming.has(m.id)) continue;
     const account = accountById(doc, m.accountId ?? "");
-    if (!account || !isLive(account) || account.currency !== currency || account.liquidity === "cts" || account.liquidity === "detracciones") continue;
+    if (!account || !isLive(account) || account.currency !== currency || !isLiquid(account)) continue;
     const label = m.note?.trim() || (m.kind === "income" ? doc.incomeSources.find((source) => source.id === m.sourceId)?.name : doc.categories.find((category) => category.id === m.categoryId)?.name) || (m.kind === "income" ? "Ingreso" : "Gasto");
     const ruleId = confirming.get(m.id);
     events.push({ id: `mov:${m.id}`, date: m.date, label, amountMinor: m.amountMinor, kind: m.kind, ...(ruleId ? { ruleId } : {}) });

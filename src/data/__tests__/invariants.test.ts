@@ -10,6 +10,7 @@ import {
   cardDebt,
   cardDebtBreakdown,
   cardHistory,
+  cardPaymentsAhead,
   currentStatementBalance,
   futureInstallmentBalance,
   goalReserved,
@@ -480,5 +481,21 @@ describe("accounting invariants over 200 generated scenarios", () => {
       expect(cambio.afterMinor).toBe(Math.max(0, antes! - amountMinor));
       expect(houseFund(casa, ["a", "b"], "2026-05-05")).toBeLessThanOrEqual(accountBalance(casa, "comun") + antes! + otro!);
     }
+  });
+
+  it("I21 · anotar hoy, con su fecha, el pago de una tarjeta que viene no cambia lo previsto", () => {
+    const today = "2026-07-10";
+    let probados = 0;
+    for (const { doc } of SCENARIOS) {
+      for (const card of doc.creditCards.filter((candidate) => candidate.deletedAt == null)) {
+        const account = doc.accounts.find((a) => a.deletedAt == null && a.currency === card.currency && a.liquidity !== "cts" && a.liquidity !== "detracciones");
+        const due = cardPaymentsAhead(doc, card, today, card.currency).find((payment) => payment.date > today);
+        if (!account || !due) continue;
+        const conPago = { ...doc, movements: [...doc.movements, { id: "pago", kind: "transfer", amountMinor: due.amountMinor, date: due.date, from: { kind: "account", id: account.id }, to: { kind: "card", id: card.id, currency: card.currency }, createdAt: T0, updatedAt: T0 } as Movement] };
+        expect(knownCashForecast(conPago, today, 60, card.currency).points.at(-1)).toEqual(knownCashForecast(doc, today, 60, card.currency).points.at(-1));
+        probados += 1;
+      }
+    }
+    expect(probados).toBeGreaterThan(0);
   });
 });
