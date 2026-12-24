@@ -35,6 +35,10 @@ paths:
   cerrado no cambia. Apagar una partida vale solo en su ciclo y retirarla termina el fijo.
 - Lo previsto para un fijo en un ciclo sale de `plannedAmountOf`, no de `rule.amountMinor`.
 - «Depósito previsto» sale siempre de `nextDeposits`, y lo de ciclos anteriores, de `houseFund`.
+- El saldo de un ciclo cerrado (`houseSaldo`, «Saldo de enero») se conserva si nadie elige otra
+  cosa. Descontarlo guarda `saldoCredit` en el acuerdo de cada persona; pasarlo a Ahorro, una
+  transferencia con `saldoOf`, que manda si dos aparatos eligieron distinto. Lo escribe solo
+  `src/state/houseSaldo.ts`. «Excedente» es lo que una persona pagó de más, no el saldo de la casa.
 - El tope de una persona es un techo, no una cuota.
 - Lo que a alguien le toca depositar se llama «Depósito previsto» y lleva su fecha. Nunca «Falta».
 - Lo nuevo del Ciclo entra en una de sus cuatro tarjetas o en una hoja, no como una tarjeta más.
