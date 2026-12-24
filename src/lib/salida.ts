@@ -38,3 +38,18 @@ export function useSalida<T>(value: T | null | undefined | false, ms = SALIDA_MS
   if (present) return { shown: value as T, leaving: false };
   return { shown: leaving ? last.current : null, leaving };
 }
+
+/** «Confirmar» aparece donde estaba «Eliminar»: hasta que pase este tiempo, el
+ *  segundo toque de un doble toque no confirma. */
+export const ESPERA_AL_CONFIRMAR_MS = 700;
+
+/** Dice si ya se puede confirmar. Cuenta desde que se pidió: al montar el aviso
+ *  o, si el botón cambia en su sitio, desde `pedir`. */
+export function useEsperaAlConfirmar(): { pedir: () => void; lista: () => boolean } {
+  const [espera] = useState(() => {
+    /* El tiempo transcurrido, no la hora: si el aparato corrige su reloj, la espera no cambia. */
+    let desde = performance.now();
+    return { pedir: () => { desde = performance.now(); }, lista: () => performance.now() - desde >= ESPERA_AL_CONFIRMAR_MS };
+  });
+  return espera;
+}

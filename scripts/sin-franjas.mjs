@@ -19,6 +19,7 @@ for (const mat of ["actual", "vidrio"]) for (const [w, h] of [[1440, 1000], [390
   const p = await ctx.newPage();
   await p.goto(BASE + "/#lab/data", { waitUntil: "networkidle" });
   await p.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await p.waitForTimeout(800); // una confirmación no se acepta antes de 700 ms
   await p.getByRole("button", { name: "Cargar demo", exact: true }).click();
   await p.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
   for (const r of RUTAS) {

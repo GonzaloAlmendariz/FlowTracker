@@ -64,6 +64,11 @@ export const dayInMonthOf = (iso: string, day: number): string => {
   return toISODate(d);
 };
 
+/** De lo más antiguo a lo más reciente: fecha, hora y, si empatan, el id. Lo
+ *  que se muestra antes de fusionar y lo que se guarda salen del mismo orden. */
+export const porMomento = (a: { id: string; date: string; time?: string }, b: { id: string; date: string; time?: string }): number =>
+  `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`) || a.id.localeCompare(b.id);
+
 export const compareISO = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** El mes del ESTADO DE CUENTA que se paga en una fecha dada.

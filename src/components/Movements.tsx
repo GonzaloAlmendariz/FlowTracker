@@ -6,11 +6,12 @@
  * así sobrevive a recargar), y la cuenta o tarjeta y la búsqueda son filtros.
  * Categorías y recurrentes se fueron a Plan. */
 
+import { useEsperaAlConfirmar } from "../lib/salida";
 import { useEffect, useId, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { amountsLabel, highlightWords, movementMatcher, movementTotals } from "../state/movementSearch";
-import { compareISO } from "../data/dates";
+import { compareISO, porMomento } from "../data/dates";
 import type { HouseSpendTotal } from "../data/houseInsight";
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { Select } from "./Select";
@@ -99,6 +100,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const esperaAlEliminar = useEsperaAlConfirmar();
   /* Escritorio ancho: tabla ordenable con el detalle al costado (plan 2027, fase 3). */
   const desk = useCoincide("(min-width: 1180px)");
   /* En el teléfono la cuenta se elige en Filtros: eran cuatro filas de
@@ -277,7 +279,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const stopSelecting = () => { setSelecting(false); setSelected(new Set()); setConfirmBulkDelete(false); setMergeOpen(false); setTaggingOpen(false); };
   /* Lo que se va a juntar, en el orden en que pasó: la ventana dice cuánto,
      de cuándo a cuándo, y propone la nota contada si todos se llaman igual. */
-  const mergePicked = useMemo(() => shown.filter((tx) => selected.has(tx.id)).sort((a, b) => compareISO(a.date, b.date)), [shown, selected]);
+  const mergePicked = useMemo(() => shown.filter((tx) => selected.has(tx.id)).sort(porMomento), [shown, selected]);
   const openMerge = () => {
     const names = new Set(mergePicked.map((tx) => tx.description.trim()));
     setMergeNote(names.size === 1 ? `${[...names][0]} ×${mergePicked.length}` : "");
@@ -397,10 +399,10 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
         ? (
           <span className="bulk-bar-confirm">
             <button type="button" className="button-secondary" autoFocus onClick={() => setConfirmBulkDelete(false)}>Conservar</button>
-            <button type="button" className="button-danger" onClick={() => { if (onBulkDelete([...selected])) stopSelecting(); else setConfirmBulkDelete(false); }}>Eliminar {selected.size}</button>
+            <button type="button" className="button-danger" onClick={() => { if (!esperaAlEliminar.lista()) return; if (onBulkDelete([...selected])) stopSelecting(); else setConfirmBulkDelete(false); }}>Eliminar {selected.size}</button>
           </span>
         )
-        : <button type="button" className="button-danger" disabled={selected.size === 0} onClick={() => setConfirmBulkDelete(true)}><IconDelete size={16} aria-hidden="true" /> Eliminar</button>)}
+        : <button type="button" className="button-danger" disabled={selected.size === 0} onClick={() => { esperaAlEliminar.pedir(); setConfirmBulkDelete(true); }}><IconDelete size={16} aria-hidden="true" /> Eliminar</button>)}
     </div>
   );
   const addType = tab === "ingresos" ? "income" : "expense";
@@ -497,7 +499,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
               <span>Nota</span>
               <input value={mergeNote} maxLength={72} placeholder="Ej. pasajes de la semana" onChange={(event) => setMergeNote(event.target.value)} />
             </label>
-            <p className="field-hint">Se conserva un solo gasto, con la fecha del último. El saldo de la cuenta no cambia.</p>
+            <p className="field-hint">Se conserva un solo gasto, con la fecha{new Set(mergePicked.map((tx) => tx.categoryId)).size > 1 ? ` y la subcategoría del último: ${mergePicked[mergePicked.length - 1]!.categoryName ?? "Sin categoría"}` : " del último"}. El saldo de la cuenta no cambia.</p>
             <div className="house-actions is-split">
               <button type="submit" className="button-primary">Fusionar</button>
               <button type="button" className="button-secondary" onClick={() => setMergeOpen(false)}>Cancelar</button>
