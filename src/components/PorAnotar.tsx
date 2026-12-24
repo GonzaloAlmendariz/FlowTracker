@@ -11,7 +11,7 @@ import { todayISO } from "../data/dates";
 import { dayMonthMaybeYear } from "../data/format";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import { pagosRecordados, type BuzonSnapshot } from "../account/buzon";
-import { DesdeAtajos } from "./DesdeAtajos";
+import { DesdeAtajos, type CasaPorAnotar } from "./DesdeAtajos";
 import { IconConfirmed, IconTransfer } from "../visual-kit/icons";
 import { Glifo } from "./Glifo";
 
@@ -43,13 +43,16 @@ export function registradosDelIphone(doc: ProfileDocument, categories: readonly 
       if (m.kind !== "transfer") return [];
       const cuenta = (id: string) => doc.accounts.find((a) => a.id === id);
       const origen = cuenta(m.from.id);
+      /* Una compra de la casa pagada con cuenta queda en este libro como salida. */
+      if (m.forHousehold) return [{ id: m.id, titulo: m.note ?? m.forHousehold.categoryLabel ?? "Gasto de la casa", detalle: ["Gasto de la casa", origen?.name].filter(Boolean).join(", "), cuando, monto: formatMoney(m.amountMinor, origen?.currency ?? "PEN") }];
       return [{ id: m.id, titulo: "Entre mis cuentas", detalle: `De ${origen?.name ?? "otra cuenta"} a ${cuenta(m.to.id)?.name ?? "otra cuenta"}`, cuando, monto: formatMoney(m.amountMinor, origen?.currency ?? "PEN") }];
     })
     .slice(0, TOPE_REGISTRADOS);
 }
 
-export function PorAnotarView({ doc, categories, estado, transactions, onEdit, onNotify }: {
+export function PorAnotarView({ doc, casa, categories, estado, transactions, onEdit, onNotify }: {
   doc: ProfileDocument;
+  casa?: CasaPorAnotar;
   categories: DisplayCategory[];
   estado: BuzonSnapshot;
   transactions: DisplayTx[];
@@ -60,7 +63,7 @@ export function PorAnotarView({ doc, categories, estado, transactions, onEdit, o
   return (
     <div className="por-anotar" id="movimientos-panel" role="tabpanel" aria-label="Por anotar">
       {estado.items.length > 0
-        ? <DesdeAtajos doc={doc} categories={categories} estado={estado} onNotify={onNotify} />
+        ? <DesdeAtajos doc={doc} casa={casa} categories={categories} estado={estado} onNotify={onNotify} />
         : <section className="paper-section por-anotar-vacio"><IconConfirmed size={20} aria-hidden="true" /><h2>Sin movimientos por anotar</h2><p>Los movimientos que envíes desde el iPhone aparecen aquí.</p></section>}
       {registrados.length > 0 && (
         <section className="paper-section desde-atajos" aria-labelledby="por-anotar-registrados">

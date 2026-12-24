@@ -60,6 +60,7 @@ import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRang
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { currentCycleKey, scheduledLimit, scheduleGroupLimit } from "../data/limits";
 import { formatMoney, type Minor } from "../data/money";
+import { capturaDelGasto, idParaAnotar } from "../data/captures";
 import { dayMonthLabel, dayMonthMaybeYear } from "../data/format";
 import { contenidoCompartido, mergeDocuments } from "../sync/merge";
 import { marcarCambios } from "../sync/camposMarcados";
@@ -1415,6 +1416,9 @@ export class FlowStore {
     /** La casa ya devolvió la compra: la cuenta propia donde entró el dinero. La
      *  devolución sale de la cuenta común y se guarda en el mismo acto. */
     returnedTo?: string;
+    /** El id de la pierna privada cuando sale de un gasto del buzón. Las otras
+     *  salen de él: dos aparatos que anotan lo mismo escriben lo mismo. */
+    movementId?: string;
   }): boolean {
     const active = this.snapshot.document;
     if (input.sharedProfileId === input.payerProfileId) return this.reject("Un gasto de la casa debe registrarse en la casa.");
@@ -1449,13 +1453,22 @@ export class FlowStore {
       if (source && source !== cashBox.currency) return this.reject("El gasto debe estar en la moneda de la casa.");
     }
 
+    /* Un gasto del iPhone que pasa a la casa sigue siendo el de su aviso: sin
+       ese id, el buzón de otro aparato lo volvía a ofrecer. */
+    const capturaId = input.replaces ? capturaDelGasto(input.replaces.movementId) : undefined;
+    const baseId = input.movementId ?? (capturaId && privateBase ? idParaAnotar(privateBase, capturaId) : undefined);
+    if (baseId && [...sharedBase.movements, ...(privateBase?.movements ?? [])].some((m) => m.id === baseId || m.id === `casa-${baseId}`)) return this.reject("Ese gasto ya está registrado.");
     /* Un gasto que pasa a la casa deriva su enlace del original: si se pasa desde dos
        aparatos sin conexión, los dos escriben las mismas piernas y cuenta una vez. */
     const enlaces = new Set([...prepared.document.movements, ...(privateBase?.movements ?? [])].map((m) => m.linkId));
-    const linkId = input.replaces ? idDerivado("casa", [input.replaces.movementId], (id) => enlaces.has(id)) : uid("lnk");
+    const linkId = baseId ? `lnk-${baseId}` : input.replaces ? idDerivado("casa", [input.replaces.movementId], (id) => enlaces.has(id)) : uid("lnk");
     const t = now();
+    const idDe = (pierna: "gasto" | "repone" | "pago" | "devuelve"): string => {
+      if (baseId) return { gasto: `casa-${baseId}`, repone: `casa-${baseId}-aporte`, pago: baseId, devuelve: `${baseId}-devuelve` }[pierna];
+      return input.replaces ? `${linkId}-${pierna}` : uid("mov");
+    };
     const stamp = <T extends object>(movement: T, pierna: "gasto" | "repone" | "pago" | "devuelve"): Movement =>
-      ({ ...movement, id: input.replaces ? `${linkId}-${pierna}` : uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
+      ({ ...movement, id: idDe(pierna), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
 
     // Resolved from the PAYER's own book, which is the only place the medium has a
     // name. With that book absent — her phone recording what he paid — there is no
