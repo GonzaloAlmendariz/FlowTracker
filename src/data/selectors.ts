@@ -3454,7 +3454,10 @@ export const upcomingDues = (
   graceDays = 3,
   /** Los gastos piden «Registrar este gasto»; los ingresos, «Llegó». La misma
    *  pregunta —¿ya ocurrió esta fecha?— con la misma vara. */
-  type: RecurringRule["type"] = "expense"
+  type: RecurringRule["type"] = "expense",
+  /** Cada fecha pendiente del plazo, no solo la primera de cada fijo: una fecha
+   *  atrasada no oculta la siguiente ni una semanal cuenta una sola vez. */
+  everyDate = false
 ): UpcomingDue[] => {
   const horizon = addDays(today, daysAhead);
   const floor = addDays(today, -DUES_LOOKBACK_DAYS);
@@ -3472,8 +3475,14 @@ export const upcomingDues = (
     const dueOn = missed[0] ?? dates.find((date) => compareISO(date, today) >= 0 && !confirmed.has(date));
     if (!dueOn) continue;
     const daysAway = Math.round((localNoon(dueOn).getTime() - localNoon(today).getTime()) / 86_400_000);
-    const part = partialPayments(doc, rule).get(dueOn);
+    const parts = partialPayments(doc, rule);
+    const part = parts.get(dueOn);
     const currency = recurringRuleCurrency(doc, rule);
+    if (everyDate) for (const date of dates) {
+      if (compareISO(date, today) < 0 || date === dueOn || confirmed.has(date)) continue;
+      const paid = parts.get(date);
+      out.push({ ruleId: rule.id, label: rule.label, dueOn: date, amountMinor: paid?.leftMinor ?? rule.amountMinor, ...(paid?.paidMinor ? { paidMinor: paid.paidMinor } : {}), ...(currency ? { currency } : {}), daysAway: daysBetween(today, date), overdue: false, missedCount: 0 });
+    }
     out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: part?.leftMinor ?? rule.amountMinor, ...(part?.paidMinor ? { paidMinor: part.paidMinor } : {}), ...(currency ? { currency } : {}), daysAway, overdue: daysAway < 0, missedCount: missed.length });
   }
   return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));
@@ -5974,6 +5983,17 @@ const paymentsBeyondDues = <T extends { date: string; amountMinor: Minor }>(dues
   return { dues: dues.map((due, index) => cut[index] ? { ...due, amountMinor: due.amountMinor - cut[index]! } : due).filter((due) => due.amountMinor > 0), beyond };
 };
 
+/** Un ingreso mensual o semanal cuya fecha pasó se espera hasta que se registre,
+ *  se omita o llegue (o se registre) su siguiente fecha: olvidarlo a los siete días movía lo
+ *  disponible de un día para otro sin que nada pasara. Lo anterior al último
+ *  saldo indicado de su cuenta ya está en ese saldo. */
+export const stillAwaited = (doc: ProfileDocument, rule: RecurringRule, date: string, dates: readonly string[], confirmed: { has(date: string): boolean }, today: string): boolean => {
+  if (compareISO(date, addDays(today, -LATE_INCOME_DAYS)) >= 0) return true;
+  if (rule.cadence === "yearly" || dates.some((other) => compareISO(other, date) > 0 && (compareISO(other, today) <= 0 || confirmed.has(other)))) return false;
+  const account = accountById(doc, rule.accountId ?? "");
+  return !account || (compareISO(date, account.openingAsOf) >= 0 && !(account.checkpoints ?? []).some((point) => compareISO(point.date, date) > 0 && compareISO(point.date, today) <= 0));
+};
+
 /** Los pagos que ya tiene una tarjeta: el estado cerrado que todavía no vence y
  *  el abierto, con los consumos anotados hasta hoy. De una compra en cuotas
  *  entra sólo la que trae cada estado. Lo vencido va aparte
@@ -6129,7 +6149,6 @@ export const knownCashForecast = (
   // account through the card's statement, which is already an event above, and
   // counting both would double-charge the same sol.
   const floor = addDays(fromDate, -DUES_LOOKBACK_DAYS);
-  const lateIncomeFloor = addDays(fromDate, -LATE_INCOME_DAYS);
   const confirming = new Map<string, string>();
   for (const rule of doc.recurringRules.filter(isLive)) {
     if (rule.amountMinor <= 0) continue;
@@ -6147,8 +6166,8 @@ export const knownCashForecast = (
     /* Lo ya confirmado —cobrado, pagado u omitido— ya está en el saldo o no
        va a ocurrir: sumarlo otra vez en su fecha era contarlo dos veces. Y lo
        que pasó SIN confirmarse no desaparece: un gasto atrasado se sigue
-       debiendo y entra hoy. Un ingreso atrasado sólo unos días: el sueldo que
-       lleva semanas sin anotarse ya no es plata que venga. */
+       debiendo y entra hoy. Un ingreso atrasado, hasta que llegue su siguiente
+       fecha (`stillAwaited`). */
     const dates = recurringOccurrenceDates(rule, toDate).filter((date) => compareISO(date, floor) >= 0);
     const confirmed = recurrenceMatches(doc, rule, dates);
     for (const match of confirmed.values()) if ("movementId" in match) confirming.set(match.movementId, rule.id);
@@ -6159,7 +6178,7 @@ export const knownCashForecast = (
         events.push({ id: `rule:${rule.id}:${date}`, date, label: rule.label, amountMinor: amountOn(date), kind: rule.type });
         continue;
       }
-      if (rule.type === "income" && compareISO(date, lateIncomeFloor) < 0) continue;
+      if (rule.type === "income" && !stillAwaited(doc, rule, date, dates, confirmed, fromDate)) continue;
       const overdue = compareISO(date, fromDate) < 0;
       events.push({ id: `rule:${rule.id}:${date}`, date: fromDate, dueOn: date, overdue, label: rule.label, amountMinor: amountOn(date), kind: rule.type });
     }

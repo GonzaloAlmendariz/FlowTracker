@@ -120,3 +120,20 @@ describe("Personal, La casa, A medias", () => {
     expect(opciones(renderToStaticMarkup(<TransactionDialog {...tres} initialType="expense" />))).toEqual(["Personal*", "La casa"]);
   });
 });
+
+/* Primero la categoría, después sus subcategorías (Gonzalo, 2026-12-24). */
+describe("la categoría antes que la subcategoría", () => {
+  const cat = (id: string, groupId: string) => ({ id, name: `Cat ${id}`, groupId, color: "olive", icon: () => null, isIncome: false });
+  const dos = {
+    ...base, categories: [cat("a", "g1"), cat("b", "g2")],
+    categoryGroups: [{ id: "g1", name: "Uno", color: "olive" }, { id: "g2", name: "Dos", color: "olive" }]
+  } as unknown as Parameters<typeof TransactionDialog>[0];
+  it("sin elegir la categoría no salen subcategorías, y ninguna viene marcada", () => {
+    const html = renderToStaticMarkup(<TransactionDialog {...dos} initialType="expense" />);
+    const lista = html.match(/<div class="category-group-grid[^]*?<\/div>/)?.[0] ?? "";
+    expect(lista).toContain("<span>Uno</span>");
+    expect(lista).not.toContain('aria-checked="true"');
+    expect(lista.match(/tabindex="0"/g)).toHaveLength(1);
+    expect(html).not.toContain("Cat a");
+  });
+});

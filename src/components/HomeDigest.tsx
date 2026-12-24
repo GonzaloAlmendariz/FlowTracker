@@ -7,13 +7,14 @@
  * usa esa sección, para que la fila y su detalle digan lo mismo. */
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { cashNow } from "../data/cashNow";
-import { financialMonthKeyOf, financialMonthRange } from "../data/dates";
+import { addDays } from "../data/dates";
 import { FIGURES, moneyLens } from "../data/figures";
 import { dayMonthLabel } from "../data/format";
 import { householdAsSpending } from "../data/houseSpending";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
-import { categoryReading, comparisonHolds, debtReading, juntarMonedasDeTarjeta, upcomingPayments } from "../data/readings";
+import { PAYMENT_DAYS, categoryReading, comparisonHolds, debtReading, juntarMonedasDeTarjeta, notInPending, paymentsAhead } from "../data/readings";
+import type { KnownCashEvent } from "../data/selectors";
 import type { SavingsRoom } from "../data/savingsRoom";
 import type { DisplayTx } from "../state/display";
 import { IconOpen } from "../visual-kit/icons";
@@ -26,16 +27,13 @@ export type DigestId = "cuentas" | "gasto" | "movimientos" | "pagos" | "ahorro" 
 
 interface DigestRow { id: DigestId; name: string; note: string; amounts: string[]; glyph: string; tone: string }
 
-const sumByCurrency = (rows: readonly { currency: string; amountMinor: number }[]): string[] => {
-  const totals = new Map<string, number>();
-  for (const row of rows) totals.set(row.currency, (totals.get(row.currency) ?? 0) + row.amountMinor);
-  return [...totals].map(([currency, minor]) => formatMoney(minor, currency));
-};
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function digestRows({ doc, spendDoc, monthKey, today, currency, transactions, savings }: {
+export function digestRows({ doc, spendDoc, monthKey, today, currency, transactions, savings, houseEvents }: {
   doc: ProfileDocument; spendDoc: ProfileDocument; monthKey: string; today: string; currency: string;
   transactions?: readonly DisplayTx[]; savings?: SavingsRoom | null;
+  /** Los aportes a la casa, que viven en otro libro. */
+  houseEvents?: readonly KnownCashEvent[];
 }): DigestRow[] {
   const rows: DigestRow[] = [];
   const lens = moneyLens(doc, currency);
@@ -70,15 +68,12 @@ export function digestRows({ doc, spendDoc, monthKey, today, currency, transacti
   }
 
   /* Lo vencido no se repite: está en los pendientes. */
-  const startDay = doc.preferences.startDayOfMonth ?? 1;
-  const endDate = financialMonthRange(financialMonthKeyOf(today, startDay), startDay).endDate;
-  const days = Math.max(0, Math.round((Date.parse(`${endDate}T12:00:00`) - Date.parse(`${today}T12:00:00`)) / 86_400_000));
-  const payments = upcomingPayments(doc, today, days).filter((payment) => !(payment.overdue || payment.daysAway < 0));
-  const joined = juntarMonedasDeTarjeta(payments);
+  const payments = juntarMonedasDeTarjeta(paymentsAhead(doc, today, houseEvents).filter(notInPending));
+  const next = payments[0];
   rows.push({
     id: "pagos", name: "Próximos pagos", glyph: "📅", tone: "var(--cat-leisure)",
-    note: joined.length === 0 ? `Ninguno hasta el ${dayMonthLabel(endDate)}` : joined.length === 1 ? joined[0].label : `${joined.length} hasta el ${dayMonthLabel(endDate)}`,
-    amounts: sumByCurrency(payments)
+    note: next ? `${next.kind === "casa" ? "Casa" : next.label}, ${next.overdue ? "vencido" : dayMonthLabel(next.date)}${payments.length > 1 ? ` y ${payments.length - 1} más` : ""}` : `Ninguno hasta el ${dayMonthLabel(addDays(today, PAYMENT_DAYS))}`,
+    amounts: next ? [next, ...(next.otrasMonedas ?? [])].map((amount) => formatMoney(amount.amountMinor, amount.currency)) : []
   });
 
   if (savings) rows.push({ id: "ahorro", name: "Capacidad de ahorro", note: savings.goals.length ? count(savings.goals.length, "ahorro", "ahorros") : "Sin ahorros", glyph: "🎯", tone: "var(--cat-income)", amounts: [formatMoney(savings.roomMinor, savings.currency)] });
@@ -96,8 +91,8 @@ export function HomeDigest({ detail, actions = {}, ...data }: Parameters<typeof 
   /** El botón de la cabecera de la hoja, si esa sección tiene uno. */
   actions?: Partial<Record<DigestId, { label: string; run: () => void }>>;
 }) {
-  const { doc, spendDoc, monthKey, today, currency, transactions, savings } = data;
-  const rows = useMemo(() => digestRows({ doc, spendDoc, monthKey, today, currency, transactions, savings }), [doc, spendDoc, monthKey, today, currency, transactions, savings]);
+  const { doc, spendDoc, monthKey, today, currency, transactions, savings, houseEvents } = data;
+  const rows = useMemo(() => digestRows({ doc, spendDoc, monthKey, today, currency, transactions, savings, houseEvents }), [doc, spendDoc, monthKey, today, currency, transactions, savings, houseEvents]);
   const [openId, setOpenId] = useState<DigestId | null>(null);
   const close = () => setOpenId(null);
   const open = rows.find((row) => row.id === openId);

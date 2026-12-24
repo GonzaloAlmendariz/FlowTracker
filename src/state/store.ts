@@ -57,8 +57,9 @@ import { validateAccountHolders, validateDocumentIntegrity, validateMovement, ty
 import { absorbedBy, accountBalance, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
-import { currentCycleKey, scheduledLimit, scheduleGroupLimit } from "../data/limits";
+import { currentCycleKey, scheduledLimit, scheduleGroupLimit, setCurrentGroupLimit } from "../data/limits";
 import { formatMoney, type Minor } from "../data/money";
+import { capturaDelGasto, idParaAnotar } from "../data/captures";
 import { dayMonthLabel, dayMonthMaybeYear } from "../data/format";
 import { contenidoCompartido, mergeDocuments } from "../sync/merge";
 import { marcarCambios } from "../sync/camposMarcados";
@@ -504,7 +505,7 @@ export class FlowStore {
    *  (AAAA-MM) es el mes del primer ciclo: con una fecha, el 25 de diciembre caía
    *  en el ciclo de la casa que cierra el 29. Lo depositado y lo pendiente se
    *  miran a hoy. */
-  householdShareByCycle(firstCycle: string, count: number, currency = "PEN", today = todayISO()): { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor }[] {
+  householdShareByCycle(firstCycle: string, count: number, currency = "PEN", today = todayISO()): { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor; carriedMinor?: Minor }[] {
     const registry = this.snapshot.registry;
     const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
     if (active?.kind !== "personal") return [];
@@ -513,13 +514,13 @@ export class FlowStore {
     if (!shared || !sharedDoc) return [];
     const members = shared.linkedProfileIds ?? [];
     const startDay = sharedDoc.preferences.startDayOfMonth ?? 1;
-    const out: { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor }[] = [];
+    const out: { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor; carriedMinor?: Minor }[] = [];
     let cycle = firstCycle;
     for (let step = 0; step < count; step += 1) {
       const view = houseCycle(sharedDoc, cycle, members, today, currency);
       const mine = view.members.find((member) => member.profileId === active.id);
       out.push({ cycle, shareMinor: mine?.shareMinor ?? 0, cuotasMinor: memberCuotasMinor(view, active.id, members),
-        ...(mine ? { expectedMinor: Math.max(0, mine.advancedMinor - mine.returnedMinor + mine.depositedMinor + mine.pendingMinor) } : {}) });
+        ...(mine ? { expectedMinor: Math.max(0, mine.advancedMinor - mine.returnedMinor + mine.depositedMinor + mine.pendingMinor), carriedMinor: Math.min(mine.carriedMinor, mine.shareMinor) } : {}) });
       cycle = financialMonthKeyOf(addDays(view.range.endDate, 1), startDay);
     }
     return out;
@@ -1429,6 +1430,9 @@ export class FlowStore {
     /** La casa ya devolvió la compra: la cuenta propia donde entró el dinero. La
      *  devolución sale de la cuenta común y se guarda en el mismo acto. */
     returnedTo?: string;
+    /** El id de la pierna privada cuando sale de un gasto del buzón. Las otras
+     *  salen de él: dos aparatos que anotan lo mismo escriben lo mismo. */
+    movementId?: string;
   }): boolean {
     const active = this.snapshot.document;
     if (input.sharedProfileId === input.payerProfileId) return this.reject("Un gasto de la casa debe registrarse en la casa.");
@@ -1463,13 +1467,22 @@ export class FlowStore {
       if (source && source !== cashBox.currency) return this.reject("El gasto debe estar en la moneda de la casa.");
     }
 
+    /* Un gasto del iPhone que pasa a la casa sigue siendo el de su aviso: sin
+       ese id, el buzón de otro aparato lo volvía a ofrecer. */
+    const capturaId = input.replaces ? capturaDelGasto(input.replaces.movementId) : undefined;
+    const baseId = input.movementId ?? (capturaId && privateBase ? idParaAnotar(privateBase, capturaId) : undefined);
+    if (baseId && [...sharedBase.movements, ...(privateBase?.movements ?? [])].some((m) => m.id === baseId || m.id === `casa-${baseId}`)) return this.reject("Ese gasto ya está registrado.");
     /* Un gasto que pasa a la casa deriva su enlace del original: si se pasa desde dos
        aparatos sin conexión, los dos escriben las mismas piernas y cuenta una vez. */
     const enlaces = new Set([...prepared.document.movements, ...(privateBase?.movements ?? [])].map((m) => m.linkId));
-    const linkId = input.replaces ? idDerivado("casa", [input.replaces.movementId], (id) => enlaces.has(id)) : uid("lnk");
+    const linkId = baseId ? `lnk-${baseId}` : input.replaces ? idDerivado("casa", [input.replaces.movementId], (id) => enlaces.has(id)) : uid("lnk");
     const t = now();
+    const idDe = (pierna: "gasto" | "repone" | "pago" | "devuelve"): string => {
+      if (baseId) return { gasto: `casa-${baseId}`, repone: `casa-${baseId}-aporte`, pago: baseId, devuelve: `${baseId}-devuelve` }[pierna];
+      return input.replaces ? `${linkId}-${pierna}` : uid("mov");
+    };
     const stamp = <T extends object>(movement: T, pierna: "gasto" | "repone" | "pago" | "devuelve"): Movement =>
-      ({ ...movement, id: input.replaces ? `${linkId}-${pierna}` : uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
+      ({ ...movement, id: idDe(pierna), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
 
     // Resolved from the PAYER's own book, which is the only place the medium has a
     // name. With that book absent — her phone recording what he paid — there is no
@@ -3326,7 +3339,8 @@ export class FlowStore {
   }
 
   /** El monto de un grupo escrito en Plan, para el ciclo que se está viendo. Un
-   *  grupo guarda un solo monto programado: otro ciclo futuro lo perdería. */
+   *  grupo guarda un solo monto programado: otro ciclo futuro lo perdería. El del
+   *  ciclo que corre no lo toca, tampoco al quitarlo. */
   setPlanAmount(id: string, amountMinor: Minor, cycle: string, today = todayISO()): boolean {
     const doc = this.snapshot.document;
     const group = doc.categoryGroups.find((g) => g.id === id && g.deletedAt == null);
@@ -3338,7 +3352,8 @@ export class FlowStore {
       return this.reject(`${group.name} ya lleva un monto programado desde el ${dayMonthMaybeYear(start, today)}: ${formatMoney(scheduled.amountMinor, "PEN")}. Solo se programa un cambio a la vez.`);
     }
     if (future) return this.commit(scheduleGroupLimit(doc, id, { fromCycle: cycle, amountMinor }, today, now()));
-    return amountMinor > 0 ? this.upsertCategoryGroup({ id, name: group.name, budgetMinor: amountMinor }) : this.clearGroupLimit(id);
+    if (amountMinor > 0 || scheduled?.amountMinor) return this.commit(setCurrentGroupLimit(doc, id, amountMinor, today, now()));
+    return this.clearGroupLimit(id);
   }
 
   /** Quita el límite de un grupo y los de sus categorías: si éstos quedaran, su

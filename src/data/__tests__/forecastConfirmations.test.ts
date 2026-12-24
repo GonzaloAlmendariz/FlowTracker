@@ -74,10 +74,14 @@ describe("knownCashForecast · confirmaciones", () => {
     expect(knownCashForecast(doc, "2026-09-24", 10).events).toHaveLength(0);
   });
 
-  it("un ingreso con más de una semana de atraso ya no se promete", () => {
+  it("un ingreso atrasado se espera hasta su siguiente fecha, salvo que el saldo de la cuenta ya sea posterior", () => {
     const doc = emptyDoc({ accounts: [account("acc", "PEN", 0)], recurringRules: [rule({ ...sueldo, dueDay: 10, startDate: "2026-09-01" })] });
     expect(knownCashForecast(doc, "2026-09-14", 5).events).toMatchObject([{ label: "Sueldo", overdue: true }]);
-    expect(knownCashForecast(doc, "2026-09-24", 5).events).toHaveLength(0);
+    expect(knownCashForecast(doc, "2026-10-09", 0).events).toMatchObject([{ dueOn: "2026-09-10" }]);
+    // Con la fecha siguiente ya se espera ese otro, no los dos.
+    expect(knownCashForecast(doc, "2026-10-20", 0).events).toMatchObject([{ dueOn: "2026-10-10" }]);
+    const alDia = { ...doc, accounts: [{ ...account("acc", "PEN", 0), checkpoints: [{ id: "cp", date: "2026-09-20", at: 1, balanceMinor: 400_000 }] }] };
+    expect(knownCashForecast(alDia, "2026-09-24", 5).events).toHaveLength(0);
   });
 
   it("la cuota de préstamo pagada antes de su fecha no se resta otra vez", () => {

@@ -74,7 +74,7 @@ export interface FigureDefinition {
 export const FIGURES: Record<FigureId, FigureDefinition> = {
   disponible: {
     label: "Disponible",
-    definition: "Dinero para gastar hasta tu próximo sueldo: el saldo de tus cuentas menos los pagos que vencen antes. Una compra con tarjeta que se paga con un sueldo posterior solo lo reduce en la parte que ese sueldo no cubre."
+    definition: "Dinero para gastar hasta tu próximo sueldo: el saldo de tus cuentas menos los pagos que vencen antes. Un ingreso cuya fecha llegó se cuenta al registrarlo. Una compra con tarjeta que se paga con un sueldo posterior solo lo reduce en la parte que ese sueldo no cubre."
   },
   capacidadDePago: {
     label: "Capacidad de pago",

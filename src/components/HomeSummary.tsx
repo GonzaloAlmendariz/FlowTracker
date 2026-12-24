@@ -218,6 +218,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
     return hasSomething ? projected : null;
   }, [doc, today, outlookEvents, firstSteps]);
   const cycleView = useMemo(() => (outlook ? personalCycleView(doc, outlook) : null), [doc, outlook]);
+  const incomeShown = useMemo(() => cycleView ? [...(cycleView.salaryToConfirm ? [cycleView.salaryToConfirm] : []), ...cycleView.incomeToConfirm] : undefined, [cycleView]);
   /* Los dos actos que cruzan a la casa desde Inicio, en un solo paso cada uno
      (Gonzalo, 2026-12-12: «los flujos entre perfiles deben ser un solo paso»). */
   const house = useMemo((): HomeHouseActions | undefined => {
@@ -330,10 +331,10 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
     const spending = outlookEvents && !blank ? <TopSpendingPanel doc={doc} readDoc={spendDoc} currency={BASE} today={today} captures={captures} transactions={transactions} onEdit={onEdit} onNotify={onNotify} /> : null;
     /* La lista de pendientes va abajo; aquí, en una línea, cuántos son. Los dos
        avisos van juntos en una caja para que nunca caigan en la misma celda. */
-    const avisos = <div className="inicio-avisos">{porAnotar}{short && resolver && <PendientesAviso doc={doc} today={today} onOpen={() => setResolving(true)} />}</div>;
+    const avisos = <div className="inicio-avisos">{porAnotar}{short && resolver && <PendientesAviso doc={doc} today={today} alreadyShown={projectable ? incomeShown : undefined} onOpen={() => setResolving(true)} />}</div>;
     /* Lo demás, una fila cada uno; tocarla abre la sección de siempre. */
     const resumen = (
-      <HomeDigest doc={doc} spendDoc={spendDoc ?? doc} monthKey={monthKey} today={today} currency={BASE} transactions={transactions} savings={savings}
+      <HomeDigest doc={doc} spendDoc={spendDoc ?? doc} monthKey={monthKey} today={today} currency={BASE} transactions={transactions} savings={savings} houseEvents={outlookEvents}
         actions={{
           movimientos: { label: "Ver todos", run: () => onNavigate("movimientos", "todos") },
           ahorro: { label: "Ver ahorro", run: () => onNavigate("plan", "metas") }
@@ -354,7 +355,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
             2026-12-22, maqueta aprobada); después las cuentas de hoy y lo
             último que se movió. */}
         {projectable && cycleView
-          ? <PersonalCycleTop view={cycleView} doc={doc} house={house} groups={planGroups}
+          ? <PersonalCycleTop view={cycleView} onNotify={onNotify} onReviewIncome={short && resolver ? () => setResolving(true) : undefined} doc={doc} house={house} groups={planGroups}
             cuotas={{
               cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
               freeMonthlyMinor: outlook?.salaryCycle?.freeMinor
