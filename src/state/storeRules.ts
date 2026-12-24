@@ -233,7 +233,10 @@ export function mergeCategoryDoc(doc: ProfileDocument, fromId: string, intoId: s
       splits = [...merged].map(([categoryId, amountMinor]) => ({ categoryId, amountMinor }));
       if (splits.length < 2) splits = undefined;
     }
-    return { ...m, categoryId: touchesMain ? intoId : m.categoryId, splits, updatedAt: stamp };
+    /* Un reparto que queda en una sola parte es un gasto de esa subcategoría, no
+       de la que tenía el gasto antes de repartirse. */
+    const categoryId = touchesMain || (touchesSplit && !splits) ? intoId : m.categoryId;
+    return { ...m, categoryId, splits, updatedAt: stamp };
   });
   const recurringRules = doc.recurringRules.map((r) => r.deletedAt == null && r.type !== "income" && r.categoryId === fromId ? { ...r, categoryId: intoId, updatedAt: stamp } : r);
   const categoryRules = doc.categoryRules?.map((r) => r.deletedAt == null && r.categoryId === fromId ? { ...r, categoryId: intoId, updatedAt: stamp } : r);
@@ -288,6 +291,19 @@ export function editRecurringRule(doc: ProfileDocument, id: string, patch: Parti
     recurringRules: doc.recurringRules.map((rule) => (rule.id === id ? after : rule)),
     movements: tied.size === 0 ? doc.movements : doc.movements.map((m) => (tied.has(m.id) && m.kind !== "transfer" ? { ...m, recurringRuleId: id, updatedAt: t } : m))
   };
+}
+
+/** Los fijos después de retirar un pago que pasa a otro libro. El pago de un fijo
+ *  que se pasa a la casa ya está hecho: sin esto, su fecha volvía como atrasada y
+ *  se restaba otra vez de lo disponible. Queda como omitida, igual que a mano. */
+export function sinReabrirElFijo(doc: ProfileDocument, movementId: string, t: number): RecurringRule[] {
+  const paid = doc.movements.find((m) => m.id === movementId);
+  const rule = paid?.kind === "expense" ? doc.recurringRules.find((r) => r.id === paid.recurringRuleId && r.deletedAt == null) : undefined;
+  if (!paid || !rule || isUndatedRule(rule)) return doc.recurringRules;
+  const dates = recurringOccurrenceDates(rule, addDays(paid.date, 45)).filter((date) => compareISO(date, addDays(paid.date, -DUES_LOOKBACK_DAYS)) >= 0);
+  const settled = [...recurrenceMatches(doc, rule, dates)].find(([, match]) => "movementId" in match && match.movementId === movementId)?.[0];
+  if (!settled) return doc.recurringRules;
+  return doc.recurringRules.map((r) => (r.id === rule.id ? { ...r, skippedDates: [...new Set([...(r.skippedDates ?? []), settled])].sort(), updatedAt: t } : r));
 }
 
 /** «Empezar de cero» en el reparto: los montos de grupos y categorías vuelven a

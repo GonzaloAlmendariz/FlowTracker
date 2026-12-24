@@ -53,7 +53,7 @@ import { withFreshStart, withoutFreshStart } from "../data/houseFreshStart";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { devolucionesConSuGasto } from "./storeRules";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { accountBalance, nextLoanDueDate, overdueStatement, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { absorbedBy, accountBalance, nextLoanDueDate, overdueStatement, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { currentCycleKey, scheduledLimit, scheduleGroupLimit } from "../data/limits";
@@ -73,6 +73,7 @@ import {
   categoryInUse,
   clearPlanAmounts,
   mergeCategoryDoc,
+  sinReabrirElFijo,
   dependientesVivos,
   editRecurringRule,
   goalBackingIntegrityError,
@@ -1049,10 +1050,12 @@ export class FlowStore {
 
     const linkId = income.linkId ?? uid("lnk");
     const t = now();
+    const paraCiclo = cicloSugeridoDelAbono({ ...active, movements: active.movements.filter((movement) => movement.id !== income.id) }, members, input.fromProfileId, income.date);
     const contribution: MovementInput = {
       kind: "transfer", amountMinor: income.amountMinor, date: income.date, note: income.note,
       from: { kind: "account", id: input.fromProfileId, profileId: input.fromProfileId },
-      to: { kind: "account", id: toAccountId }
+      to: { kind: "account", id: toAccountId },
+      ...(paraCiclo ? { houseCycle: paraCiclo } : {})
     };
     const check = validateMovement(contribution, active);
     if (!check.ok) return this.reject(check.errors[0]);
@@ -1060,7 +1063,8 @@ export class FlowStore {
     return this.commit({
       ...active,
       movements: [
-        { ...contribution, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement,
+        // Hereda cuándo se registró: un ajuste de saldo posterior del mismo día ya lo resume.
+        { ...contribution, id: uid("mov"), linkId, createdAt: income.createdAt, updatedAt: t } as unknown as Movement,
         ...active.movements.map((movement) => (movement.id === income.id
           ? { ...movement, linkId, deletedAt: t, updatedAt: t }
           : movement))
@@ -1553,7 +1557,8 @@ export class FlowStore {
       movements: [stamp(sharedExpense, "gasto"), stamp(replenish, "repone"), ...(returnLegs ? [returnLegs.shared] : []), ...prepared.document.movements]
     };
     const privateDocument = privateBase && privateLeg
-      ? { ...privateBase, categories: privateCategories ?? privateBase.categories, categoryGroups: privateGroups ?? privateBase.categoryGroups, movements: [
+      ? { ...privateBase, categories: privateCategories ?? privateBase.categories, categoryGroups: privateGroups ?? privateBase.categoryGroups,
+          recurringRules: input.replaces ? sinReabrirElFijo(privateBase, input.replaces.movementId, t) : privateBase.recurringRules, movements: [
           input.replaces ? { ...stamp(privateLeg, "pago"), createdAt: input.replaces.createdAt } : stamp(privateLeg, "pago"),
           ...(returnLegs?.private ? [returnLegs.private] : []),
           ...(input.replaces
@@ -2116,6 +2121,14 @@ export class FlowStore {
     const accountId = expenses[0]!.accountId!;
     if (expenses.some((m) => m.accountId !== accountId)) { this.reject("Solo se fusionan gastos de una misma cuenta."); return null; }
 
+    /* Un ajuste de saldo ya resume lo anterior a él. Un gasto de antes y otro de
+       después, juntos, cuentan los dos o ninguno: el saldo se movía. */
+    const cuenta = doc.accounts.find((account) => account.id === accountId);
+    if (cuenta?.checkpoints?.some((cp) => expenses.some((m) => absorbedBy(m, cp) !== absorbedBy(expenses[0]!, cp)))) {
+      this.reject("El saldo de la cuenta se ajustó entre estos gastos. Fusiona por separado los anteriores y los posteriores al ajuste.");
+      return null;
+    }
+
     const byDate = [...expenses].sort(porMomento);
     const last = byDate[byDate.length - 1]!;
     const common = <T,>(pick: (m: ExpenseMovement) => T | undefined): T | undefined => {
@@ -2137,12 +2150,15 @@ export class FlowStore {
       ...(tags.length ? { tags } : {})
     };
     const stamp = now();
+    /* Se registró cuando el último de su día: con la hora de hoy, un ajuste de ese
+       mismo día dejaba de resumirlo y el gasto se restaba otra vez. */
+    const createdAt = Math.max(...expenses.filter((m) => m.date === last.date).map((m) => m.createdAt));
     const rest = doc.movements.map((m) => (wanted.has(m.id) && m.deletedAt == null ? { ...m, deletedAt: stamp, updatedAt: stamp } : m));
     const check = validateMovement(input, { ...doc, movements: rest }, { enforceCurrentFunds: false });
     if (!check.ok) { this.reject(check.errors[0]); return null; }
     const usados = new Set(doc.movements.map((m) => m.id));
     const id = idDerivado("fus", expenses.map((m) => m.id), (candidato) => usados.has(candidato));
-    return this.commit({ ...doc, movements: [{ ...input, id, createdAt: stamp, updatedAt: stamp } as Movement, ...rest] })
+    return this.commit({ ...doc, movements: [{ ...input, id, createdAt, updatedAt: stamp } as Movement, ...rest] })
       ? { merged: expenses.length, id }
       : null;
   }
