@@ -86,6 +86,8 @@ export interface DataResilienceWorkspaceProps<T> {
   onRestore: (data: T) => boolean;
   /** Sin él no hay fila: un perfil compartido no se restablece. */
   onReset?: () => boolean;
+  /** La casa de quien restablece, para decir que no cambia. */
+  houseName?: string;
   initialPreview?: { kind: "restore"; inspection: BackupInspection<T> } | { kind: "error"; message: string } | { kind: "reset" };
 }
 
@@ -423,7 +425,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
 }
 
 /** Complete local data-resilience workspace: export, inspected restore and safe reset. */
-export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount, children, connections, previousState }: DataResilienceWorkspaceProps<T>) {
+export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, houseName, initialPreview, profileCount, movementCount, children, connections, previousState }: DataResilienceWorkspaceProps<T>) {
   const importInput = useRef<HTMLInputElement>(null);
   const fullInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
@@ -539,7 +541,7 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
           <InlineDeleteConfirmation
             ariaLabel="Confirmar restablecimiento del perfil"
             title="¿Restablecer este perfil?"
-            detail={`Se eliminan ${movementCount === 1 ? "su único movimiento" : `sus ${movementCount} movimientos`}, cuentas, deudas y preferencias, también en tu cuenta y en tus otros aparatos. Los demás perfiles no cambian. Exporta un respaldo antes.`}
+            detail={`Se eliminan ${movementCount === 1 ? "su único movimiento" : `sus ${movementCount} movimientos`}, cuentas, deudas y preferencias, también en tu cuenta y en tus otros aparatos. ${houseName ? `${houseName} conserva sus movimientos, aportes y presupuesto.` : "Los demás perfiles no cambian."} Exporta un respaldo antes.`}
             confirmLabel="Restablecer perfil"
             onCancel={cancelReset}
             onConfirm={confirmReset}

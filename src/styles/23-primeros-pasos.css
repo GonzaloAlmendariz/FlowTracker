@@ -135,6 +135,16 @@
 .guia .guia-fijo .input-affix input { padding-right: var(--space-3); text-align: right; }
 .guia-fijo .field-message { grid-column: 1 / -1; justify-self: end; }
 
+/* Lo que la casa ya sabe: se lee, no se escribe. */
+.guia-casa { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-4); border-radius: var(--field-radius, var(--radius-control)); background: var(--color-surface-sunken); }
+.guia-casa h2 { margin: 0; font: 600 var(--text-body)/1.25 var(--font-body); }
+.guia-casa dl { display: grid; gap: var(--space-2); margin: 0; font: 500 var(--text-note)/1.35 var(--font-body); }
+.guia-casa dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: baseline; gap: var(--space-3); }
+.guia-casa dt { color: var(--color-ink-muted); }
+.guia-casa dt small { display: block; font-size: var(--text-foot); }
+.guia-casa dd { margin: 0; text-align: right; }
+.guia-casa dd strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+
 .guia-nota { margin-top: var(--space-1); color: var(--color-ink-muted); font: 400 var(--text-foot)/1.4 var(--font-body); }
 
 .guia .guia-acciones { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }

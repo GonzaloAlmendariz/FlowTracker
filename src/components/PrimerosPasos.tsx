@@ -10,7 +10,8 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from "react";
 import { account } from "../account/controller";
 import { ArteFlujo } from "../account/EntradaArte";
-import { STARTER_FIXED, firstStepsForm, needsFirstStepsGuide } from "../data/firstSteps";
+import { STARTER_FIXED, firstStepsForm, houseFixedExpenses, needsFirstStepsGuide } from "../data/firstSteps";
+import { dayMonthLabel } from "../data/format";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import type { ProfileDocument } from "../data/model";
 import { recurringTargetFor } from "../data/subcategoria";
@@ -24,6 +25,7 @@ import { Glifo } from "./Glifo";
 
 type Paso = "nombre" | "saldo" | "sueldo" | "fijos";
 const TITULO: Record<Paso, string> = { nombre: "Perfil", saldo: "Dinero disponible hoy", sueldo: "Sueldo", fijos: "Gastos fijos del mes" };
+const FIJOS_CON_CASA = "Gastos fijos personales";
 
 const DIAS = [["15", "Día 15"], ["30", "Día 30"], ["31", "Fin de mes"], ["otro", "Otro día"]] as const;
 
@@ -72,7 +74,14 @@ const conMiles = (texto: string, moneda: string) => {
 
 const diaValido = (texto: string) => /^\d{1,2}$/.test(texto) && Number(texto) >= 1 && Number(texto) <= 31;
 
-export function PrimerosPasos({ doc, nombrePerfil }: { doc: ProfileDocument; nombrePerfil: string }) {
+/** Lo que la casa ya sabe de esta persona: se muestra y no se pregunta. */
+export interface CasaEnLaGuia { nombre: string; fijos: ReturnType<typeof houseFixedExpenses>; aporte?: { fecha: string; montoMinor: number; moneda: string } }
+
+export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
+  doc: ProfileDocument; nombrePerfil: string; casa?: CasaEnLaGuia;
+  /** Al pasar del primer paso: el «Deshacer» de lo anterior ya no va. */
+  onAvance?: () => void;
+}) {
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const { accounts, wallets, bank } = firstStepsForm(doc);
@@ -95,10 +104,12 @@ export function PrimerosPasos({ doc, nombrePerfil }: { doc: ProfileDocument; nom
   const monedaFija = destino?.currency ?? "PEN";
   const monto = (texto: string | undefined, en = monedaFija) => (texto?.trim() ? parseMoneyToMinor(texto, en) : undefined);
   const totalSaldos = accounts.reduce((suma, fila) => suma + Math.max(0, monto(b.saldos[fila.id], fila.currency) ?? 0), 0);
-  const totalFijos = STARTER_FIXED.reduce((suma, fijo) => suma + Math.max(0, monto(b.fijos[fijo.id]?.monto) ?? 0), 0);
+  // Lo que ya paga la casa entra en el aporte: aquí van sólo los de la persona.
+  const fijos = STARTER_FIXED.filter((fijo) => !casa?.fijos.covered.has(fijo.id));
+  const totalFijos = fijos.reduce((suma, fijo) => suma + Math.max(0, monto(b.fijos[fijo.id]?.monto) ?? 0), 0);
   const dia = b.dia === "otro" ? b.otroDia.trim() : b.dia;
 
-  const sinDia = STARTER_FIXED.some((fijo) => b.fijos[fijo.id]?.monto?.trim() && !b.fijos[fijo.id]?.dia?.trim());
+  const sinDia = fijos.some((fijo) => b.fijos[fijo.id]?.monto?.trim() && !b.fijos[fijo.id]?.dia?.trim());
 
   const revisar = (): boolean => {
     const faltas: Record<string, string> = {};
@@ -112,7 +123,7 @@ export function PrimerosPasos({ doc, nombrePerfil }: { doc: ProfileDocument; nom
       if (!dia) faltas.dia = b.dia === "otro" ? "Escribe el día." : "Elige el día de pago.";
       else if (!diaValido(dia)) faltas.dia = "Usa un día del 1 al 31.";
     }
-    if (paso === "fijos") for (const fijo of STARTER_FIXED) {
+    if (paso === "fijos") for (const fijo of fijos) {
       const fila = b.fijos[fijo.id];
       if (!fila?.monto?.trim() && !fila?.dia?.trim()) continue;
       if (!((monto(fila.monto) ?? 0) > 0)) faltas[fijo.id] = fila.monto?.trim() ? NO_VALIDO : "Escribe el monto.";
@@ -135,7 +146,7 @@ export function PrimerosPasos({ doc, nombrePerfil }: { doc: ProfileDocument; nom
       wallets: bank && medios.length ? { instrumentIds: medios, accountId: bank.id } : undefined,
       rules: [
         ...(sueldo && diaValido(dia) ? [{ ...comun, label: "Sueldo", type: "income" as const, amountMinor: sueldo, dueDay: Number(dia), sourceId: recurringTargetFor(doc, "Sueldo", "income", hoy) || undefined }] : []),
-        ...STARTER_FIXED.flatMap((fijo) => {
+        ...fijos.flatMap((fijo) => {
           const fila = b.fijos[fijo.id];
           const valor = monto(fila?.monto);
           const vence = fila?.dia?.trim() ?? "";
@@ -153,6 +164,7 @@ export function PrimerosPasos({ doc, nombrePerfil }: { doc: ProfileDocument; nom
   const seguir = (event: FormEvent) => {
     event.preventDefault();
     if (!revisar()) return;
+    onAvance?.();
     if (ultimo) terminar(); else poner({ paso: indice + 1 });
   };
 
@@ -177,7 +189,7 @@ export function PrimerosPasos({ doc, nombrePerfil }: { doc: ProfileDocument; nom
           <form ref={form} className="acceso-form guia-form" onSubmit={seguir} noValidate>
             <div className="guia-paso" key={paso}>
               <div className="acceso-titulo guia-titulo">
-                <h1 id={`${id}-titulo`} aria-live="polite">{TITULO[paso]}</h1>
+                <h1 id={`${id}-titulo`} aria-live="polite">{paso === "fijos" && casa ? FIJOS_CON_CASA : TITULO[paso]}</h1>
                 {paso === "saldo" && <strong className="guia-total" data-empty={totalSaldos === 0 || undefined}>{formatMoney(totalSaldos, moneda)}</strong>}
                 {paso === "fijos" && <strong className="guia-total" data-empty={totalFijos === 0 || undefined}>{formatMoney(totalFijos, monedaFija)}</strong>}
               </div>
@@ -224,7 +236,7 @@ export function PrimerosPasos({ doc, nombrePerfil }: { doc: ProfileDocument; nom
               {paso === "fijos" && (
                 <div className="guia-fijos">
                   <div className="guia-fijos-cabeza" aria-hidden="true"><span /><span>Monto</span><span>Día</span></div>
-                  {STARTER_FIXED.map((fijo) => {
+                  {fijos.map((fijo) => {
                     const fila = b.fijos[fijo.id] ?? {};
                     const cambiar = (cambio: { monto?: string; dia?: string }) => poner({ fijos: { ...b.fijos, [fijo.id]: { ...fila, ...cambio } } });
                     const falla = [errores[fijo.id], errores[`${fijo.id}-dia`]].filter(Boolean).join(" ");
@@ -241,6 +253,15 @@ export function PrimerosPasos({ doc, nombrePerfil }: { doc: ProfileDocument; nom
                       </div>
                     );
                   })}
+                  {casa && (casa.aporte || casa.fijos.labels.length > 0) && (
+                    <section className="guia-casa" aria-labelledby={`${id}-casa`}>
+                      <h2 id={`${id}-casa`}>{casa.nombre}</h2>
+                      <dl>
+                        {casa.aporte && <div><dt>Próximo aporte<small>{dayMonthLabel(casa.aporte.fecha)}</small></dt><dd><strong>{formatMoney(casa.aporte.montoMinor, casa.aporte.moneda)}</strong></dd></div>}
+                        {casa.fijos.labels.length > 0 && <div><dt>Gastos fijos</dt><dd>{casa.fijos.labels.join(", ")}</dd></div>}
+                      </dl>
+                    </section>
+                  )}
                   {sinDia && <small className="guia-nota" role="status">Sin día de pago, el gasto no entra en el pronóstico.</small>}
                 </div>
               )}

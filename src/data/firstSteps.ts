@@ -8,7 +8,7 @@
 
 import type { Account, PaymentInstrument, ProfileDocument } from "./model";
 import type { Minor } from "./money";
-import { isLive, movementCurrency } from "./selectors";
+import { isLive, movementCurrency, ruleHasEnded } from "./selectors";
 import { todayISO } from "./dates";
 
 /** "ask": preguntar cuánto tiene. "spent": dijo "Ahora no", así que Inicio dice
@@ -94,3 +94,16 @@ export const STARTER_FIXED = [
   { id: "celular", label: "Celular", subcategory: "Celular", emoji: "📱", varies: false },
   { id: "suscripciones", label: "Suscripciones", subcategory: "Suscripciones", emoji: "📺", varies: false }
 ] as const;
+
+const enPalabras = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/);
+
+/** Los gastos fijos que ya paga la casa (Gonzalo, 2026-12-24: quien empieza de nuevo
+ *  puede tener casa). `labels` son los suyos, con su nombre. `covered`, los de la guía
+ *  que coinciden: preguntarlos los contaría dos veces, en la persona y en su aporte. */
+export const houseFixedExpenses = (house: ProfileDocument, today: string = todayISO()): { labels: string[]; covered: Set<string> } => {
+  const labels = house.recurringRules
+    .filter((rule) => isLive(rule) && rule.type === "expense" && !ruleHasEnded(rule, today) && (rule.dueDay != null || rule.fixedPayment))
+    .map((rule) => rule.label.trim()).filter(Boolean);
+  const words = new Set(labels.flatMap(enPalabras));
+  return { labels, covered: new Set(STARTER_FIXED.filter((fixed) => words.has(fixed.id)).map((fixed) => fixed.id)) };
+};

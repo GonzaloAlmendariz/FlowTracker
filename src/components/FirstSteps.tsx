@@ -150,10 +150,12 @@ export function FirstBalancesForm({ doc, onLater, onSaved }: { doc: ProfileDocum
 
 /** Por dónde empezar, mientras hay poco o nada registrado. Cada fila es entera un
  *  botón y lleva directo a la acción. */
-export function FirstActions({ doc, steps, onAdd, onNavigate, onNotify }: {
+export function FirstActions({ doc, steps, hasHouse, onAdd, onNavigate, onNotify }: {
   doc: ProfileDocument;
   /** Los pasos dados quedan marcados; desde el primero, las filas van a lo ancho. */
-  steps: StartingSteps; onAdd: (type: "income" | "expense") => void; onNavigate: (route: RouteId, tab?: string) => void; onNotify?: (message: string) => void;
+  steps: StartingSteps;
+  /** Con casa, el alquiler y la luz suelen pagarse desde ella: el ejemplo es otro. */
+  hasHouse?: boolean; onAdd: (type: "income" | "expense") => void; onNavigate: (route: RouteId, tab?: string) => void; onNotify?: (message: string) => void;
 }) {
   const [adding, setAdding] = useState<"income" | "expense" | null>(null);
   // La hoja se monta al abrirla y se queda, para que también salga animada.
@@ -163,7 +165,7 @@ export function FirstActions({ doc, steps, onAdd, onNavigate, onNotify }: {
   const rows = [
     { title: "Registrar un gasto", detail: "Efectivo, Yape o cuenta", icon: IconOutflow, tone: "outflow", done: steps.expense, open: () => onAdd("expense") },
     { title: "Registrar el sueldo", detail: "Monto y día de pago", icon: IconInflow, tone: "income", done: steps.salary, open: () => openRule("income") },
-    { title: "Agregar un gasto fijo", detail: "Alquiler, luz, internet", icon: IconRecurring, tone: "housing", done: steps.fixed, open: () => openRule("expense") },
+    { title: "Agregar un gasto fijo", detail: hasHouse ? "Celular, gimnasio, suscripciones" : "Alquiler, luz, internet", icon: IconRecurring, tone: "housing", done: steps.fixed, open: () => openRule("expense") },
     { title: "Agregar una tarjeta", detail: "Línea, cierre y pago", icon: IconCard, tone: "transport", done: false, open: () => onNavigate("tarjetas", "tarjetas") }
   ];
   return (

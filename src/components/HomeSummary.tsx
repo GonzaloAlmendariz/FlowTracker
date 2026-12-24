@@ -190,9 +190,9 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   const [key, setKey] = useState("all");
   /* Los primeros pasos: el gráfico y el tablero repetirían el saldo y dirían
      «nada» cuatro veces, así que en su lugar va «Para empezar». Con un abono
-     pendiente a la casa sí hay qué proyectar. */
-  const starting = key === "all" && outlookEvents?.length === 0 ? startingSteps(doc) : null;
-  const projectable = !starting || starting.salary || starting.fixed;
+     pendiente a la casa sí hay qué proyectar, y los pasos que faltan siguen a la vista. */
+  const starting = key === "all" && outlookEvents ? startingSteps(doc) : null;
+  const projectable = !starting || starting.salary || starting.fixed || (outlookEvents?.length ?? 0) > 0;
   const blank = starting != null && !starting.expense && !projectable;
   const [explainingDebt, setExplainingDebt] = useState(false);
   const [resolving, setResolving] = useState(false);
@@ -364,10 +364,10 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         {short ? <>{resolver?.("resto")}{resumen}</> : <>{firstSteps
           ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
           : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />}
-        {starting && blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
+        {starting && blank && <FirstActions doc={doc} steps={starting} hasHouse={house != null} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
         {!blank && transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
           onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />}
-        {starting && !blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
+        {starting && !blank && <FirstActions doc={doc} steps={starting} hasHouse={house != null} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
         {resolver?.()}
         {!starting && savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}</>}
         {short && resolver && <DetailSheet full open={resolving} title="Por resolver" onClose={() => setResolving(false)}><div className="home-summary home-digest-sheet">{resolver("lista")}</div></DetailSheet>}

@@ -2,12 +2,14 @@
 import { expect, it } from "vitest";
 import { FlowStore } from "../../state/store";
 import { MemoryAdapter } from "../../data/repository";
-import { STARTER_FIXED, firstStepsStage, needsFirstStepsGuide } from "../../data/firstSteps";
+import { STARTER_FIXED, firstStepsStage, houseFixedExpenses, needsFirstStepsGuide } from "../../data/firstSteps";
 import { accountBalance } from "../../data/selectors";
 import { demoDocument, seedHouseholdDocument } from "../../data/model";
 import { isValidDocumentShape } from "../../data/schema";
 import { recurringTargetFor } from "../../data/subcategoria";
 import { todayISO } from "../../data/dates";
+// @ts-expect-error guion sin tipos: los libros inventados de Ana, Rocco y la casa
+import { muestra } from "../../../scripts/lib/muestra.mjs";
 
 const doc = (s: FlowStore) => s.getSnapshot().document;
 const sueldo = { label: "Sueldo", type: "income", amountMinor: 320_000, dueDay: 31, accountId: "acc-bank" } as const;
@@ -60,4 +62,35 @@ it("cada gasto fijo que ofrece la guía tiene su subcategoría", () => {
     expect(d.categories.find((sub) => sub.id === id)?.name, label).toBe(subcategory);
   }
   expect(recurringTargetFor(d, "Sueldo", "income", todayISO())).not.toBe("");
+});
+
+it("con casa: restablecer el perfil personal no la toca, el aporte sigue y sus gastos no se vuelven a pedir", () => {
+  const guardado = new MemoryAdapter();
+  for (const [clave, valor] of Object.entries(muestra({ perfil: "personal", ciclos: 3, hoy: todayISO() }))) guardado.write(clave, JSON.stringify(valor));
+  const s = new FlowStore(guardado);
+  const casa = () => JSON.stringify(s.documentOf("casa"));
+  const aportes = () => s.householdCashEvents(todayISO(), 45, "PEN");
+  const antes = { casa: casa(), aportes: aportes() };
+  expect(antes.aportes.length).toBeGreaterThan(0);
+
+  expect(s.resetActiveToSeed()).toBe(true);
+  expect(needsFirstStepsGuide(doc(s))).toBe(true);
+  expect({ casa: casa(), aportes: aportes() }).toEqual(antes);
+  const { labels, covered } = houseFixedExpenses(s.documentOf("casa")!);
+  expect(labels).toEqual(["Alquiler", "Internet", "Luz", "Agua"]);
+  expect(STARTER_FIXED.filter((fijo) => !covered.has(fijo.id)).map((fijo) => fijo.id)).toEqual(["celular", "suscripciones"]);
+
+  s.completeFirstSteps({ balances: [{ id: "acc-bank", balanceMinor: 150_000 }], rules: [sueldo] });
+  expect({ casa: casa(), aportes: aportes() }).toEqual(antes);
+  s.undo(); s.undo();
+  expect({ casa: casa(), aportes: aportes() }).toEqual(antes);
+});
+
+it("un gasto de la casa terminado o borrado no cuenta como pagado por ella", () => {
+  const casa = seedHouseholdDocument("c", 1, "2026-12-21");
+  const regla = { ...doc(new FlowStore(new MemoryAdapter())).recurringRules[0], id: "r", updatedAt: 1, label: "Recibo de luz", type: "expense" as const, amountMinor: 8_000, cadence: "monthly" as const, dueDay: 5, startDate: "2026-01-01" };
+  const con = (extra: object) => [...houseFixedExpenses({ ...casa, recurringRules: [{ ...regla, ...extra }] }, "2026-12-21").covered];
+  expect(con({})).toEqual(["luz"]);
+  expect(con({ endDate: "2026-11-05" })).toEqual([]);
+  expect(con({ deletedAt: 2 })).toEqual([]);
 });
