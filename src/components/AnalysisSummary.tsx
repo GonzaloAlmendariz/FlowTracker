@@ -6,9 +6,9 @@
    el promedio, el rango y las tendencias. */
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { analysisSummary, type AnalysisSummary, type ChangeRow, type TrendReading, type UnusualSpend } from "../data/analytics";
-import { addDays, daysBetween } from "../data/dates";
+import { addDays, compareISO, daysBetween } from "../data/dates";
 import { savingsRoute } from "../data/savingsRoute";
-import { dateLong, dayMonthLabel, monthLabelShort } from "../data/format";
+import { dateLong, dayMonthLabel, monthLabelShort, sinPuntoFinal } from "../data/format";
 import { formatMoney } from "../data/money";
 import { comparisonHolds } from "../data/readings";
 import { displayTransactions, type DisplayTx } from "../state/display";
@@ -121,7 +121,7 @@ function ProjectionChart({ data, m }: Pick<View, "data" | "m">) {
         <b>{m(valueAt(active))}</b>
       </p>
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" tabIndex={0} className="is-pickable" {...scrub.props}
-        aria-label={`Gasto acumulado: ${m(spent)} al ${dayMonthLabel(data.until)}${open ? `, con ${m(projection.projectedMinor)} proyectados al cierre` : ""}.${path.flatMap((entry) => entry.fixed.map((fixed) => ` ${dayMonthLabel(entry.date)}: ${fixed.label} ${m(fixed.amountMinor)}.`)).join("")}`}>
+        aria-label={`Gasto acumulado: ${m(spent)} al ${open ? `${dayMonthLabel(data.until)}, con ${m(projection.projectedMinor)} proyectados al cierre` : sinPuntoFinal(dayMonthLabel(data.until))}.${path.flatMap((entry) => entry.fixed.map((fixed) => ` ${dayMonthLabel(entry.date)}: ${fixed.label} ${m(fixed.amountMinor)}.`)).join("")}`}>
         {ticks.map((tick) => <g key={tick}><line className="summary-grid-line" x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} /><text x={left - 8} y={y(tick) + 4} textAnchor="end">{tickLabel(tick)}</text></g>)}
         {open && <path d={`${stepped("highMinor").join("")}${[...path].reverse().map((entry, index) => {
           const day = last - index;
@@ -148,11 +148,14 @@ function ProjectionCard({ ctx, data, m }: View) {
   const income = data.balances.at(-1)?.incomeMinor ?? 0;
   const against = average && average.amountMinor > 0 ? amount - average.amountMinor : 0;
   const usual = average?.cycles === 1 ? `en ${monthName(data.reference.at(-1)!)}` : `tu promedio de ${average?.cycles} ciclos`;
+  /* Quien empezó a registrar a mitad de ciclo no lleva gastando todos sus días. */
+  const { recordedSince } = data;
+  const daysRecorded = recordedSince && compareISO(recordedSince, data.range.startDate) > 0 && compareISO(recordedSince, data.until) <= 0 ? daysBetween(recordedSince, data.until) + 1 : daysElapsed;
   const conclusion = average
     ? percentOf(Math.abs(against), average.amountMinor) < 2 ? `Similar al gasto ${average.cycles === 1 ? "de" : "de"} ${average.cycles === 1 ? monthName(data.reference.at(-1)!) : usual}.`
-      : `${m(Math.abs(against))} ${against > 0 ? "más" : "menos"} que ${usual}, ${against > 0 ? "un alza" : "una baja"} de ${percentOf(Math.abs(against), average.amountMinor)}%.`
+      : `${m(Math.abs(against))} ${against > 0 ? "más" : "menos"} que ${usual}${amount < 0 ? "" : `, ${against > 0 ? "un alza" : "una baja"} de ${percentOf(Math.abs(against), average.amountMinor)}%`}.`
     : income > 0 && !ctx.shared ? `Equivale al ${percentOf(amount, income)}% de tus ingresos del ciclo.`
-      : daysElapsed > 0 ? `${m(Math.round(data.spentMinor / daysElapsed))} por día en promedio.` : undefined;
+      : daysElapsed > 0 ? `${m(Math.round(data.spentMinor / daysRecorded))} por día en promedio.` : undefined;
   const yearly = lastYear ? ` En ${monthName(lastYear.key)}: ${m(lastYear.amountMinor)}.` : "";
   const parts = projection && !closed ? [
     { label: "Gastado", minor: projection.spentMinor, color: NOW_COLOR },
@@ -264,7 +267,7 @@ function ChangeCard({ ctx, data, m, name, color, emoji, openCategory }: View) {
   return (
     <Card title="Causas del cambio"
       period={byCycle ? `${monthName(ctx.monthKey).replace(/^./, (c) => c.toUpperCase())} frente a ${previous}${data.daysElapsed < data.daysInCycle ? `, ambos al día ${data.daysElapsed} del ciclo` : ""}` : "Gasto variable, últimos 7 días frente a los 7 anteriores"}
-      figure={signed(change.deltaMinor, ctx.cur)} figureNote={change.beforeMinor > 0 && change.deltaMinor !== 0 && (!byCycle || comparisonHolds(ctx.doc, ctx.monthKey, ctx.today)) ? `${change.deltaMinor > 0 ? "un alza" : "una baja"} de ${percent}%` : undefined} conclusion={conclusion}>
+      figure={signed(change.deltaMinor, ctx.cur)} figureNote={change.beforeMinor > 0 && change.nowMinor >= 0 && change.deltaMinor !== 0 && (!byCycle || comparisonHolds(ctx.doc, ctx.monthKey, ctx.today)) ? `${change.deltaMinor > 0 ? "un alza" : "una baja"} de ${percent}%` : undefined} conclusion={conclusion}>
       <ul className="summary-change">
         {change.rows.map((row) => {
           const open = openCategory?.(row.id);

@@ -130,6 +130,16 @@ describe("los ciclos que vienen", () => {
       expect(cuotas(base({ creditCards: [visa()], movements: [compra({ installments: undefined })] }))).toEqual([0, 0, 0, 0, 0, 0]);
     });
 
+    it("un saldo a favor cubre las cuotas más próximas, y esas no las paga ningún sueldo", () => {
+      // Se compró y pagó una laptop de S/ 250.00, y la tienda la devolvió.
+      const laptop = expense({ id: "laptop", amountMinor: 25_000, date: "2026-11-05", paymentMethod: "credit", cardId: "visa", accountId: undefined });
+      const pago = transfer({ amountMinor: 25_000, date: "2026-12-06", from: ref("account", "a"), to: ref("card", "visa"), excessTo: "next" });
+      const devuelta = expense({ id: "dev", amountMinor: 25_000, date: "2026-12-08", paymentMethod: "credit", cardId: "visa", accountId: undefined, refundOf: "laptop" });
+      const doc = (...movements: ProfileDocument["movements"]) => base({ creditCards: [visa()], movements });
+      expect(cuotas(doc(laptop, compra(), pago))).toEqual([0, 20_000, 20_000, 20_000, 0, 0]);
+      expect(cuotas(doc(laptop, compra(), pago, devuelta))).toEqual([0, 0, 15_000, 20_000, 0, 0]);
+    });
+
     it("la de la casa no se resta otra vez: ya va en tu parte", () => {
       const forHousehold = { profileId: "casa", categoryLabel: "Muebles", linkId: "l", declaredAt: 0 };
       const plan = { id: "sofa", label: "Sofá", currency: "PEN", amountMinor: 20_000, count: 3, startMonth: "2026-12" };

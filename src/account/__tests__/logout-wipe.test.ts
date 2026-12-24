@@ -77,4 +77,15 @@ describe("cerrar sesión en este aparato", () => {
     expect(recargar).toHaveBeenCalled();
     expect(localStorage.getItem("flowtracker.v3.account")).toContain("rocco@ejemplo.pe");
   });
+
+  it("si las bases del aparato no contestan, no se queda esperando", async () => {
+    const { borrarDatosLocales } = await import("../localWipe");
+    vi.stubGlobal("indexedDB", { deleteDatabase: () => ({}) });
+    vi.useFakeTimers();
+    try {
+      const borrado = borrarDatosLocales();
+      await vi.advanceTimersByTimeAsync(3_000);
+      await expect(borrado).resolves.toBeUndefined();
+    } finally { vi.useRealTimers(); vi.stubGlobal("indexedDB", undefined); }
+  });
 });

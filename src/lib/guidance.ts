@@ -98,7 +98,7 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
     items.push({
       id: "runway",
       label: shared ? "Cobertura del saldo de la casa" : "Cobertura de tu saldo",
-      value: `~${runwayDays} días`,
+      value: `~${runwayDays} ${runwayDays === 1 ? "día" : "días"}`,
       detail: `Basado en un gasto promedio de ${formatMoney(avgMonthly, currency)} al mes.`,
       formula: "Saldo líquido ÷ (gasto promedio mensual ÷ 30)."
     });

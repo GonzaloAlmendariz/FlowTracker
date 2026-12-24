@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { FlowStore } from "../../../state/store";
 import { MemoryAdapter } from "../../../data/repository";
-import { perfilParaEmparejar } from "../pairTarget";
+import { enlaceConocido, perfilParaEmparejar } from "../pairTarget";
 
 const gasto = { kind: "expense", date: "2026-07-03", paymentMethod: "debit", accountId: "acc-bank", categoryId: "food", behavior: "flexible", amountMinor: 1_500 } as const;
 
@@ -28,5 +28,27 @@ describe("a qué perfil llega el libro al emparejar", () => {
     const mio = store.getSnapshot().document.profileId;
     expect(perfilParaEmparejar(store, "Gonzalo")).toBe(mio);
     expect(store.getSnapshot().registry.profiles).toHaveLength(1);
+  });
+});
+
+describe("un enlace que este aparato ya conoce", () => {
+  const previa = (role: "desktop" | "phone-capture") => ({ role, capabilities: { workspaceId: "w1" } });
+
+  it("en el teléfono ya conectado no empieza de cero: lo que falta subir sigue ahí", () => {
+    expect(enlaceConocido(previa("phone-capture"), { hydrated: true }, "w1")).toBe("conectado");
+  });
+
+  it("si el teléfono nunca llegó a recibir el libro, se conecta otra vez", () => {
+    expect(enlaceConocido(previa("phone-capture"), { hydrated: false }, "w1")).toBe("nuevo");
+    expect(enlaceConocido(previa("phone-capture"), undefined, "w1")).toBe("nuevo");
+  });
+
+  it("en la computadora que lo generó no la convierte en teléfono", () => {
+    expect(enlaceConocido(previa("desktop"), { hydrated: true }, "w1")).toBe("computadora");
+  });
+
+  it("un enlace de otra conexión es nuevo", () => {
+    expect(enlaceConocido(previa("phone-capture"), { hydrated: true }, "w2")).toBe("nuevo");
+    expect(enlaceConocido(undefined, undefined, "w2")).toBe("nuevo");
   });
 });

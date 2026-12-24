@@ -188,6 +188,17 @@ describe("un gasto que paga un fijo de Plan", () => {
     expect(proponerGasto(doc, captura({ monto: "149", categoria: "Salud" })).fijo?.ruleId).toBe("gym");
   });
 
+  it("un gasto en soles no paga un fijo del mismo número en dólares", () => {
+    const chat = { ...netflix, id: "chat", label: "ChatGPT", amountMinor: 2_000, dueDay: 20, accountId: "dolares" } as RecurringRule;
+    const conDolares = emptyDoc({ ...doc, accounts: [...doc.accounts, { ...account("dolares", "USD"), name: "BCP dólares" }], recurringRules: [chat] });
+    const enSubs = captura({ monto: "20", categoria: "Suscripciones" });
+    expect(proponerGasto(conDolares, { ...enSubs, moneda: "PEN" }).fijo).toBeUndefined();
+    expect(proponerGasto(conDolares, { ...enSubs, moneda: "USD" }).fijo?.ruleId).toBe("chat");
+    // Sin moneda en el aviso, decide la cuenta elegida.
+    expect(gastoDesdeCaptura(conDolares, enSubs, { pagoKey: "acc:bcp", categoryId: "subs" }, T0)).toMatchObject({ recurringRuleId: undefined });
+    expect(gastoDesdeCaptura(conDolares, enSubs, { pagoKey: "acc:dolares", categoryId: "subs" }, T0)).toMatchObject({ recurringRuleId: "chat" });
+  });
+
   it("un monto muy distinto, o un nombre que no se parece, no es el fijo", () => {
     expect(proponerGasto(doc, captura({ comercio: "NETFLIX.COM", monto: "90" })).fijo).toBeUndefined();
     expect(proponerGasto(doc, captura({ comercio: "Tambo", monto: "44.90" })).fijo).toBeUndefined();

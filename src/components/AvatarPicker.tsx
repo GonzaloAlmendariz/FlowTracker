@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { IconClose } from "../visual-kit/icons";
 import { AVATAR_ACCEPT } from "../lib/avatar";
+import { primeraLetra } from "../lib/letras";
 
 const VISOR = 240;   // el círculo que se ve, en px
 const SALIDA = 360;  // lo que se guarda, en px: nítido a 120 px en pantallas 3x
@@ -139,7 +140,7 @@ export function AvatarPicker({ name, current, onSave, onRemove, onClose, leaving
             ) : current ? (
               <img src={current} alt="" className="avatar-stage-current" />
             ) : (
-              <span className="avatar-stage-empty">{name.trim().charAt(0).toLocaleUpperCase("es-PE") || "P"}</span>
+              <span className="avatar-stage-empty">{primeraLetra(name).toLocaleUpperCase("es-PE") || "P"}</span>
             )}
           </div>
 

@@ -2,7 +2,7 @@
 // presupuesto de compras de la casa contado una vez y la compra repartida por su cuota.
 import { describe, expect, it } from "vitest";
 import { analysisSummary, categoryInsight, categoryProjections } from "../analytics";
-import { spreadAsQuotas } from "../houseSpending";
+import { depositsAsIncome, spreadAsQuotas } from "../houseSpending";
 import type { Movement, ProfileDocument, RecurringRule } from "../model";
 import { categoryReading, houseBudgetsLeft } from "../readings";
 import { configuredFixed, isCompleteCycle, totals } from "../selectors";
@@ -80,6 +80,14 @@ describe("la compra repartida de la casa", () => {
     for (const month of ["2026-11", "2026-12", "2027-03", "2027-04"]) expect(totals(leido, month).expenseAccrualMinor.PEN ?? 0).toBe(categoryReading(doc, month, "expense", "PEN", "2026-12-20").totalMinor);
     expect(totals(leido, "2026-12").fixedMinor.PEN).toBe(40_000);
     expect(leido.movements.filter((m) => m.id.startsWith(cama.id)).reduce((sum, m) => sum + m.amountMinor, 0)).toBe(200_000);
+  });
+
+  it("lo que puso quien la pagó se reparte igual, y no queda como margen del primer ciclo", () => {
+    const puso: Movement = { linkId: "cama", ...transfer({ amountMinor: 200_000, date: "2026-11-10", from: { ...ref("account", "yo"), profileId: "yo" }, to: ref("account", "a") }) };
+    const abono: Movement = { linkId: "abono", ...transfer({ amountMinor: 5_000, date: "2026-11-10", from: { ...ref("account", "yo"), profileId: "yo" }, to: ref("account", "a") }) };
+    const leido = spreadAsQuotas(depositsAsIncome(libro([{ ...cama, linkId: "cama" } as Movement, puso, abono])));
+    const ciclo = (month: string) => [totals(leido, month).incomeMinor.PEN ?? 0, totals(leido, month).expenseAccrualMinor.PEN ?? 0];
+    expect([ciclo("2026-11"), ciclo("2026-12"), ciclo("2027-04")]).toEqual([[45_000, 40_000], [40_000, 40_000], [0, 0]]);
   });
 
   it("una cuota no dice que el ciclo se registró, y sin compras repartidas el libro es el mismo", () => {

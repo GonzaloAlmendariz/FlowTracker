@@ -7,7 +7,7 @@
 import { animate } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { addDays, daysBetween } from "../data/dates";
-import { dateLong, dayMonthLabel } from "../data/format";
+import { dateLong, dayMonthLabel, sinPuntoFinal } from "../data/format";
 import { formatMoney } from "../data/money";
 import type { ProfileDocument } from "../data/model";
 import { UPCOMING_DAYS, cycleDayDetail, type CycleMark, type CycleMarkKind, type PersonalCycleView } from "../data/personalCycle";
@@ -209,7 +209,7 @@ export function CycleChart({ view: cycle, doc }: { view: PersonalCycleView; doc?
       <div ref={measure} className="personal-chart-box">
         <svg viewBox={`-2 -16 ${W + 6} ${height + 16}`} width={W + 6} height={height + 16} className={`personal-chart cycle-chart ${doc ? "is-pickable" : ""}`.trim()} role="img"
           tabIndex={doc ? 0 : undefined} {...(doc ? scrub.props : {})}
-          aria-label={`Saldo en tus cuentas del ${dayMonthLabel(first)} al ${dayMonthLabel(last)}. Hoy ${m(view.openingMinor)}; al ${dayMonthLabel(ahead.at(-1)?.date ?? view.today)}, ${m(toValue)}.${showLowest ? ` Saldo más bajo: ${m(lowest.balanceMinor)}, el ${dayMonthLabel(lowest.date)}.` : ""} ${marked.map(({ date, marks }) => `${dayMonthLabel(date)}: ${marks.map((mark) => `${mark.label} ${mark.kind === "income" ? "+" : "−"}${m(mark.amountMinor)}${mark.done ? "" : " (previsto)"}`).join(", ")}`).join(". ")}.${doc ? " Toca un día, desliza el dedo o usa las flechas para ver su detalle." : ""}`}>
+          aria-label={`Saldo en tus cuentas del ${dayMonthLabel(first)} al ${sinPuntoFinal(dayMonthLabel(last))}. Hoy ${m(view.openingMinor)}; al ${dayMonthLabel(ahead.at(-1)?.date ?? view.today)}, ${m(toValue)}.${showLowest ? ` Saldo más bajo: ${m(lowest.balanceMinor)}, el ${sinPuntoFinal(dayMonthLabel(lowest.date))}.` : ""} ${marked.map(({ date, marks }) => `${dayMonthLabel(date)}: ${marks.map((mark) => `${mark.label} ${mark.kind === "income" ? "+" : "−"}${m(mark.amountMinor)}${mark.done ? "" : " (previsto)"}`).join(", ")}`).join(". ")}.${doc ? " Toca un día, desliza el dedo o usa las flechas para ver su detalle." : ""}`}>
           <defs>
             <linearGradient id={`fill-${uid}`} x1="0" x2="0" y1="0" y2="1">
               <stop offset="0%" stopColor="var(--data-serie)" stopOpacity="0.24" />

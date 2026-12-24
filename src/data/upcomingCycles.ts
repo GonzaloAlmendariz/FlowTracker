@@ -11,7 +11,7 @@ import { formatMoney, type Minor } from "./money";
 import { fixedCharges } from "./paymentCapacity";
 import type { ProfileDocument, RecurringRule } from "./model";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { cardAllocation, cardCharges, cardDueForClose, categoryLimitOn, convertMinor, groupLimitOn, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, movementCurrency, overdueInstallments, partialPayments, recurringRuleCurrency, recurrenceMatches, skippedBy } from "./selectors";
+import { cardAllocation, cardCharges, cardDueForClose, cardPaymentsAhead, categoryLimitOn, convertMinor, groupLimitOn, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, movementCurrency, overdueInstallments, partialPayments, recurringRuleCurrency, recurrenceMatches, skippedBy } from "./selectors";
 
 export interface UpcomingFixedItem {
   id: string;
@@ -101,7 +101,7 @@ export const ruleInCycle = (doc: ProfileDocument, rule: RecurringRule, range: Cy
   return out;
 };
 
-interface CardInstallment { id: string; label: string; dueOn: string; amountMinor: Minor; currency: string; index: number; count: number }
+interface CardInstallment { id: string; /** Su estado todavía no cierra. */ open: boolean; label: string; dueOn: string; amountMinor: Minor; currency: string; index: number; count: number }
 
 /** Todas las cuotas tuyas de tus tarjetas, con el día en que se pagan.
  *
@@ -109,11 +109,13 @@ interface CardInstallment { id: string; label: string; dueOn: string; amountMino
  *  `cardCharges`, porque el reparto de la deuda no la trae. */
 const cardInstallments = (doc: ProfileDocument, today: string): CardInstallment[] => {
   const movements = new Map(doc.movements.map((movement) => [movement.id, movement]));
+  const paid = doc.movements.filter((movement) => movement.kind !== "transfer" || movement.to.kind !== "card" || compareISO(movement.date, today) <= 0);
+  const settled = paid.length < doc.movements.length ? { ...doc, movements: paid } : doc;
   return doc.creditCards.filter(isLive).flatMap((card) => {
     const house = new Set((card.openingInstallments ?? []).filter((plan) => plan.forHousehold).map((plan) => `apertura:${plan.id}`));
     const fixedByDue = new Map<string, Map<string, string>>();
-    return [...new Set([card.currency, ...(card.currencies ?? [])])].flatMap((lane) =>
-      [...cardAllocation(doc, card.id, lane, today).charges, ...cardCharges(doc, card.id, lane).filter((charge) => charge.absorbed && !charge.carried)].flatMap((charge) => {
+    return [...new Set([card.currency, ...(card.currencies ?? [])])].flatMap((lane) => {
+      const items = [...cardAllocation(doc, card.id, lane, today).charges, ...cardCharges(doc, card.id, lane).filter((charge) => charge.absorbed && !charge.carried)].flatMap((charge) => {
         if (!charge.installment || charge.installment.count < 2 || charge.amountMinor <= 0) return [];
         const movement = movements.get(charge.movementId);
         if (house.has(charge.movementId) || (movement?.kind === "expense" && (movement.advanceFor || movement.recurringRuleId))) return [];
@@ -121,8 +123,18 @@ const cardInstallments = (doc: ProfileDocument, today: string): CardInstallment[
         const fixed = fixedByDue.get(dueOn) ?? fixedCharges(doc, card.id, dueOn);
         fixedByDue.set(dueOn, fixed);
         if (fixed.has(charge.movementId)) return [];
-        return [{ id: `${card.id}:${charge.movementId}:${charge.installment.index}`, label: charge.label, dueOn, amountMinor: charge.amountMinor, currency: lane, ...charge.installment }];
-      }));
+        return [{ id: `${card.id}:${charge.movementId}:${charge.installment.index}`, open: compareISO(charge.billedOn, today) > 0, label: charge.label, dueOn, amountMinor: charge.amountMinor, currency: lane, ...charge.installment }];
+      });
+      /* Un saldo a favor cubre primero lo más próximo: esa parte no la paga ningún
+         sueldo, igual que en «Pagos por mes» de la tarjeta. */
+      const due = new Map(cardPaymentsAhead(settled, card, today, lane).map((payment) => [payment.date, payment.amountMinor]));
+      return items.flatMap((item) => {
+        if (!item.open) return [item];
+        const amountMinor = Math.min(item.amountMinor, due.get(item.dueOn) ?? 0);
+        due.set(item.dueOn, (due.get(item.dueOn) ?? 0) - amountMinor);
+        return amountMinor > 0 ? [{ ...item, amountMinor }] : [];
+      });
+    });
   }).sort((a, b) => compareISO(a.dueOn, b.dueOn));
 };
 

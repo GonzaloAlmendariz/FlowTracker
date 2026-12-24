@@ -570,7 +570,8 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .capture-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--material-border); border-radius: var(--radius-round); background: var(--material-soft); }
 .capture-tabs button { min-height: var(--kit-touch-target); border: 1px solid transparent; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 700 var(--text-note) var(--font-body); cursor: pointer; transition: transform var(--motion-press) var(--ease-out), background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast) var(--ease-out); }
 .capture-tabs button:active { transform: scale(.98); }
-.capture-tabs button[aria-current="page"] { border-color: var(--primary-material-border); background: var(--primary-material-fill); color: var(--primary-on); box-shadow: var(--primary-material-shadow); }
+/* La pastilla de la app: el color de sección solo existe dentro de `.app-shell`, y esta pantalla está fuera. */
+.capture-tabs button[aria-current="page"] { background: var(--segment-pill); color: var(--color-ink-primary); box-shadow: var(--segment-pill-shadow); }
 .mobile-ledger { display: grid; gap: var(--space-2); }
 .mobile-ledger > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .mobile-ledger h2 { margin: 0; font-size: var(--text-section); }
@@ -616,6 +617,9 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .mobile-capture-shell { padding-inline: var(--space-3); }
   .mobile-capture-shell .toast { grid-template-columns: var(--space-7) minmax(0, 1fr) var(--kit-touch-target); }
   .mobile-capture-shell .toast button { width: var(--kit-touch-target); height: var(--kit-touch-target); }
+  /* Con «Deshacer» son cuatro columnas: en tres, la × bajaba de renglón y el botón se salía. */
+  .mobile-capture-shell .toast:has(.toast-action) { grid-template-columns: var(--space-7) minmax(0, 1fr) auto var(--kit-touch-target); }
+  .mobile-capture-shell .toast .toast-action { width: auto; }
 }
 
 @media (max-width: 520px) {

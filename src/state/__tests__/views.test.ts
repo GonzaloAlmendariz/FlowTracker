@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoDocument } from "../../data/model";
 import { T0, account, emptyDoc, income } from "../../data/__tests__/helpers";
-import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, payoffDurationLabel } from "../views";
+import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, payoffDurationLabel } from "../views";
 
 describe("carousel color metadata", () => {
   it("exposes the persisted semantic color for cards and accounts", () => {
@@ -156,5 +156,18 @@ describe("el saldo de hoy es lo que hay hoy", () => {
   it("el patrimonio se lee con la misma fecha", () => {
     expect(netWorthView(doc, "2026-09-20")[0]?.minor).toBe(11_520);
     expect(netWorthView(doc, "2026-09-25")[0]?.minor).toBe(301_520);
+  });
+});
+
+describe("cuotas de una compra", () => {
+  it("una sola cuota se dice en singular", () => {
+    const doc = demoDocument("profile-test", Date.UTC(2026, 6, 19), "2026-07-19");
+    const card = doc.creditCards.find((item) => item.id === "card-visa")!;
+    const plan = { amountMinor: 5_000, currency: "PEN", startMonth: "2026-08" };
+    card.openingInstallments = [{ ...plan, id: "p1", label: "Última cuota", count: 1 }, { ...plan, id: "p3", label: "Tres", count: 3 }];
+
+    const labels = new Map(commitmentsView(doc, 12, "2026-07-19").plans.map((entry) => [entry.label, entry.progressLabel]));
+    expect(labels.get("Última cuota")).toBe("0 de 1 cuota pagada");
+    expect(labels.get("Tres")).toBe("0 de 3 cuotas pagadas");
   });
 });

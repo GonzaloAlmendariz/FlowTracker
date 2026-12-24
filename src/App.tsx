@@ -121,7 +121,7 @@ import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
 import { mustChooseProfile } from "./data/startProfile";
 import { activeChoice, profileChoices } from "./state/profileChoices";
-import { dayMonthLabel, monthName } from "./data/format";
+import { dayMonthLabel, monthName, sinPuntoFinal } from "./data/format";
 import type { Installments, ManualFxRate, ProfileDocument } from "./data/model";
 import {
   NAVIGATION,
@@ -274,6 +274,7 @@ export default function App() {
 
   const transactions = useMemo(() => displayTransactions(doc), [doc]);
   const categories = useMemo(() => displayCategories(doc), [doc]);
+  const everyCategory = useMemo(() => displayCategoriesForReading(doc), [doc]);
   /* Las categorías con las que se clasifica un gasto de la casa viven en SU libro.
    * Va aquí arriba y no junto a `ownHousehold`, que es donde lo puse primero: allí
    * queda por debajo de tres `return` tempranos (captura, lab/data, lab), así que
@@ -910,7 +911,7 @@ export default function App() {
       return (editing
         ? revisado ? "Gasto completo y revisado." : "Movimiento actualizado."
         /* Con otra fecha puede no salir en la lista que se está viendo: se dice. */
-        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.type === "expense" ? enSubcategoria(saved.categories, form) : ""}${form.date === todayISO() ? "" : ` con fecha ${dayMonthLabel(form.date)}`}.`) + limitText;
+        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.type === "expense" ? enSubcategoria(saved.categories, form) : ""}${form.date === todayISO() ? "" : ` con fecha ${sinPuntoFinal(dayMonthLabel(form.date))}`}.`) + limitText;
     });
     return ok ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
   }, [doc, editing, completando, guardarDesdeLaHoja, personalActive, limits]);
@@ -1033,11 +1034,12 @@ export default function App() {
   }, []);
 
   const restoreBackup = useCallback((data: ProfileDocument) => {
+    const vivos = data.movements.filter((m) => m.deletedAt == null).length;
     const antes = store.exportEverything();
     const restored = store.restoreActive(data);
     /* Aquí basta con el «Deshacer»; la copia cubre los días siguientes. */
     if (restored) void savePreviousState(antes).catch(() => undefined);
-    setToast({ ...(restored ? { action: deshacerAccion() } : {}), message: restored ? `Respaldo restaurado: ${data.movements.filter((m) => m.deletedAt == null).length} movimientos.` : store.getSnapshot().notice?.message ?? "El respaldo no cumple las reglas de integridad.", tone: restored ? "success" : "error" });
+    setToast({ ...(restored ? { action: deshacerAccion() } : {}), message: restored ? `Respaldo restaurado: ${vivos === 1 ? "1 movimiento" : `${vivos} movimientos`}.` : store.getSnapshot().notice?.message ?? "El respaldo no cumple las reglas de integridad.", tone: restored ? "success" : "error" });
     return restored;
   }, [deshacerAccion]);
 
@@ -1497,7 +1499,7 @@ export default function App() {
             {/* La casa no tiene buzón: con ella abierta, ese hash muestra todos. */}
             {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} casa={casaPorAnotar} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
               onNotify={(message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })} />}
-            {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={queryState === "empty" ? [] : (houseBook ?? ledgerRows).filter((transaction) => isWithinRange(transaction.date, selectedPeriod))} allTransactions={queryState === "empty" ? [] : houseBook ?? ledgerRows} categories={categories} categoryGroups={categoryGroups} onEdit={(tx) => { if (!openDeposit(tx.id)) editMovement(tx); }} onDelete={(id) => !openDeposit(id) && deleteMovement(id)} onRepeat={(tx) => openDraft(draftOf(tx))} canRepeat={(tx) => canRepeat(tx) && !deposits.some((entry) => entry.id === tx.id)} onBulkRecategorize={bulkRecategorize} onBulkDelete={(ids) => { const own = ids.filter((id) => !deposits.some((tx) => tx.id === id)); return own.length > 0 ? bulkDelete(own) : !openDeposit(ids[0]); }} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0} houseTotal={houseTotal}
+            {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={queryState === "empty" ? [] : (houseBook ?? ledgerRows).filter((transaction) => isWithinRange(transaction.date, selectedPeriod))} allTransactions={queryState === "empty" ? [] : houseBook ?? ledgerRows} categories={categories} archivedToo={everyCategory} categoryGroups={categoryGroups} onEdit={(tx) => { if (!openDeposit(tx.id)) editMovement(tx); }} onDelete={(id) => !openDeposit(id) && deleteMovement(id)} onRepeat={(tx) => openDraft(draftOf(tx))} canRepeat={(tx) => canRepeat(tx) && !deposits.some((entry) => entry.id === tx.id)} onBulkRecategorize={bulkRecategorize} onBulkDelete={(ids) => { const own = ids.filter((id) => !deposits.some((tx) => tx.id === id)); return own.length > 0 ? bulkDelete(own) : !openDeposit(ids[0]); }} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0} houseTotal={houseTotal}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
             {route === "plan" && isSharedProfile && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />
@@ -1549,7 +1551,7 @@ export default function App() {
         )}
       </main>
 
-      <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} archivedToo={exportOpen ? displayCategoriesForReading(doc) : undefined} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
+      <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} archivedToo={everyCategory} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
       <CommandPalette conNombre={leerConNombre} tituloConNombre={isSharedProfile ? `En ${snapshot.registry.profiles.find((profile) => profile.id === doc.profileId)?.name.trim() || "la casa"}` : undefined}
         onOpenConNombre={(item) => { navigate(item.route, item.tab); pedirFicha(item.id); }} destinations={destinosDelPerfil(isSharedProfile)} transactions={ledgerRows} categories={categories} onOpenMovement={editMovement} onSeeMovements={(query) => seeMovements({ query, history: true })} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined}

@@ -28,6 +28,7 @@ import { RuleForm } from "./Recurrences";
 import { IconAdd, IconCard } from "../visual-kit/icons";
 import { Glifo } from "./Glifo";
 import { subcategoryColor } from "../visual-kit/categoryVisual";
+import { primeraLetra } from "../lib/letras";
 
 export interface HouseholdPlanProps {
   plan: HouseholdCyclePlan;
@@ -200,7 +201,7 @@ export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding,
               {funding.members.map((row) => (
                 <li key={row.profileId} className="task-row-item">
                   <div className="task-row account-move-row">
-                    <span className="task-row-glyph" aria-hidden="true"><span className="member-initials">{(memberName?.(row.profileId) ?? "·").slice(0, 1).toUpperCase()}</span></span>
+                    <span className="task-row-glyph" aria-hidden="true"><span className="member-initials">{primeraLetra(memberName?.(row.profileId) ?? "·").toUpperCase()}</span></span>
                     <span className="task-row-name">{memberName?.(row.profileId) ?? row.profileId}<small className={row.missingMinor > 0 ? "tone-bad" : undefined}>{row.missingMinor > 0 ? `falta aportar ${m(row.missingMinor)}` : "al día"}</small></span>
                     <strong className="task-row-amount">{m(row.dueMinor)}</strong>
                   </div>

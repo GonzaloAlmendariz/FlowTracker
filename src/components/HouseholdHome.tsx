@@ -24,6 +24,7 @@ import { IncomeVsExpenseReading, useReadingContext } from "./Readings";
 import { IconOpen } from "../visual-kit/icons";
 import { CycleClosePanel, type cycleClose } from "./HouseholdPlan";
 import { Glifo } from "./Glifo";
+import { primeraLetra } from "../lib/letras";
 
 /** Quien vive en la casa, con lo que este aparato sabe de él: su foto, si es
  *  quien tiene el teléfono en la mano, y si ya entró con su propia cuenta. */
@@ -34,7 +35,7 @@ export type HouseMember = { id: string; name: string; avatar?: string; you?: boo
 type Member = HouseMember;
 
 const inCycle = (doc: ProfileDocument, monthKey: string, date: string) => isWithinRange(date, financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1));
-const initials = (name: string) => name.trim().split(/\s+/).map((part) => part[0] ?? "").join("").slice(0, 2).toUpperCase() || "·";
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(primeraLetra).join("").toUpperCase() || "·";
 
 /** La cara de alguien de la casa: su foto si este aparato la tiene, si no sus iniciales. */
 export function MemberAvatar({ member }: { member: Pick<HouseMember, "name" | "avatar" | "tone"> }) {

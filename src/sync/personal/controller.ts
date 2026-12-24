@@ -19,7 +19,7 @@ import { revisarEsquema } from "../schemaGate";
 import { openRecoveryVault, recoveryLookupId, sealRecoveryVault } from "../recovery";
 import { aplicarRestauracion, type InstantaneaRemota } from "./restore";
 import { marcaDeEncolado, vigilarVentana } from "../remoteWindow";
-import { perfilParaEmparejar } from "./pairTarget";
+import { enlaceConocido, perfilParaEmparejar } from "./pairTarget";
 import type { Profile, ProfileDocument } from "../../data/model";
 import { mergeDocuments } from "../merge";
 import { store } from "../../state/useStore";
@@ -462,12 +462,23 @@ export class PersonalSyncController {
     if (!token) return false;
     await this.refresh("pairing", "Conectando este teléfono");
     const bundle = await decodePairingBundle(token);
+    const previa = await loadPersonalConfig();
+    const limpiarEnlace = () => window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#captura`);
+    const conocido = enlaceConocido(previa, await loadPersonalReplica(bundle.capabilities.workspaceId), bundle.capabilities.workspaceId);
+    if (conocido === "computadora") {
+      await this.refresh();
+      throw new Error("Este enlace es para el teléfono. Esta computadora ya está conectada.");
+    }
+    if (conocido === "conectado") {
+      limpiarEnlace();
+      await this.syncNow();
+      return true;
+    }
     const relayUrl = safeRelayUrl(bundle.relayUrl);
     const workspaceKey = await importWorkspaceKey(base64UrlToBytes(bundle.rawWorkspaceKey));
     const signingPrivateKey = await importSigningPrivateKey(bundle.signingPrivateJwk);
     /* Y12: el libro no pisa en silencio lo que el teléfono ya tenía. Re-abrir
        el mismo enlace sigue en el perfil que ya lo recibió. */
-    const previa = await loadPersonalConfig();
     const localProfileId = previa?.capabilities.workspaceId === bundle.capabilities.workspaceId && previa.localProfileId
       ? previa.localProfileId
       : perfilParaEmparejar(store, bundle.profileName);
@@ -491,7 +502,7 @@ export class PersonalSyncController {
     };
     await savePersonalConfig(config);
     await savePersonalReplica(emptyReplica(config, false));
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#captura`);
+    limpiarEnlace();
     await this.syncNow();
     return true;
   }

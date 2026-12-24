@@ -10,7 +10,7 @@ import { useEsperaAlConfirmar } from "../lib/salida";
 import { useEffect, useId, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
-import { amountsLabel, highlightWords, movementMatcher, movementTotals } from "../state/movementSearch";
+import { amountsLabel, categoryFilterMatcher, highlightWords, movementMatcher, movementTotals } from "../state/movementSearch";
 import { compareISO, porMomento } from "../data/dates";
 import type { HouseSpendTotal } from "../data/houseInsight";
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
@@ -51,7 +51,7 @@ const parseAmount = (value: string): number | null => {
   return minor != null && minor >= 0 ? minor / 100 : null;
 };
 
-export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onEdit, onDelete, onRepeat, canRepeat, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, filterRequest, shared = false, houseTotal, people }: {
+export function MovementsView({ tab, transactions, allTransactions, categories, archivedToo = categories, categoryGroups = [], onEdit, onDelete, onRepeat, canRepeat, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, filterRequest, shared = false, houseTotal, people }: {
   tab: string;
   /** En la casa: quién es quién, para decir quién pagó cada gasto. */
   people?: ReadonlyMap<string, string>;
@@ -60,6 +60,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   /** Todo el libro, para buscar fuera del ciclo. Sin él, sólo se busca en el ciclo. */
   allTransactions?: DisplayTx[];
   categories: DisplayCategory[];
+  /** Con las archivadas: sus gastos siguen siendo de su grupo y se buscan por su nombre. */
+  archivedToo?: DisplayCategory[];
   /** Los grupos: se filtra por un grupo entero o por una de sus categorías. */
   categoryGroups?: DisplayCategoryGroup[];
   onEdit: (tx: DisplayTx) => void;
@@ -145,13 +147,10 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   }, [tab, categoryFilter, categories]);
 
   /* «g:<id>» es el grupo entero: cualquier categoría suya, también en un reparto. */
-  const inFilter = useMemo(() => {
-    if (!categoryFilter) return undefined;
-    const groupOfCategory = new Map(categories.map((c) => [c.id, c.groupId]));
-    return (id: string) => categoryFilter.startsWith("g:") ? groupOfCategory.get(id) === categoryFilter.slice(2) : id === categoryFilter;
-  }, [categories, categoryFilter]);
+  const inFilter = useMemo(() => (categoryFilter ? categoryFilterMatcher(categoryFilter, archivedToo) : undefined),
+    [archivedToo, categoryFilter]);
   const passes = useMemo(() => {
-    const matchesQuery = movementMatcher(q, categories, undefined, people);
+    const matchesQuery = movementMatcher(q, archivedToo, undefined, people);
     // Al revés («hasta» menor que «desde») se entiende igual, en vez de dejar la lista en blanco.
     const [low, high] = min != null && max != null && min > max ? [max, min] : [min, max];
     const [since, until] = fromDate && toDate && compareISO(fromDate, toDate) > 0 ? [toDate, fromDate] : [fromDate, toDate];
@@ -167,7 +166,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
       if (tagFilter && !tx.tags?.includes(tagFilter)) return false;
       return matchesQuery(tx);
     };
-  }, [categories, people, shared, source, q, categoryFilter, inFilter, min, max, fromDate, toDate, tagFilter]);
+  }, [archivedToo, people, shared, source, q, categoryFilter, inFilter, min, max, fromDate, toDate, tagFilter]);
   const visible = useMemo(() => ofType.filter(passes), [ofType, passes]);
   /* Las etiquetas que existen en el alcance elegido: un filtro por una etiqueta
      que no aparece en ninguna fila sería un control muerto. */

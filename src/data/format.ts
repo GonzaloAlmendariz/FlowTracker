@@ -43,6 +43,8 @@ const diaYMesPE = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "sho
 const enMinuscula = (texto: string) => texto.charAt(0).toLocaleLowerCase("es-PE") + texto.slice(1);
 export const monthLabelShort = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => enMinuscula(mesCortoPE.format(d)));
 export const dayMonthLabel = (iso: string) => conFecha(iso, (d) => enMinuscula(diaYMesPE.format(d)));
+/** La fecha que cierra una oración: «3 dic.» más el punto final decía «3 dic..». */
+export const sinPuntoFinal = (texto: string) => texto.replace(/\.$/, "");
 /* Un día y un mes, MÁS EL AÑO cuando no es el de hoy.
  *
  * «Próxima: 1 feb.» para una regla anual cuya siguiente fecha cae en 2027

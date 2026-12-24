@@ -117,7 +117,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
     const opening: Row[] = [
       ...card.currencyLanes.filter((lane) => lane.openingMinor !== 0)
         .map((lane) => ({ id: `apertura-${lane.currency}`, date: lane.openingDate, label: "Deuda anterior al registro", amountMinor: lane.openingMinor, currency: lane.currency, out: true, opening: true })),
-      ...(card.openingInstallments ?? []).map((plan) => ({ id: `plan-${plan.id}`, date: card.openingAsOf, label: `${plan.label}, ${plan.count} cuotas, anterior al registro`, amountMinor: plan.amountMinor * plan.count, currency: plan.currency, out: true, opening: true }))
+      ...(card.openingInstallments ?? []).map((plan) => ({ id: `plan-${plan.id}`, date: card.openingAsOf, label: `${plan.label}, ${plan.count} ${plan.count === 1 ? "cuota" : "cuotas"}, anterior al registro`, amountMinor: plan.amountMinor * plan.count, currency: plan.currency, out: true, opening: true }))
     ];
     const rows: Row[] = history.map((entry) => ({
       id: entry.id,
@@ -224,7 +224,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
                   </div>
                   <CuotasTira plan={{ count: plan.count, closedCount: plan.paidCount, billedQuotas: plan.billedQuotas, removedCount: plan.prepaidCount + plan.refundedCount }} />
                   <small>
-                    {plan.paidCount - plan.billedQuotas.length} de {plan.count} cuotas pagadas, {formatMoney(plan.perInstallmentMinor, plan.currency)} cada una
+                    {plan.paidCount - plan.billedQuotas.length} de {plan.count} {plan.count === 1 ? "cuota pagada" : "cuotas pagadas"}, {formatMoney(plan.perInstallmentMinor, plan.currency)}{plan.count === 1 ? "" : " cada una"}
                     {removedQuotasLabel(plan) ? `, ${removedQuotasLabel(plan)}` : ""}
                     {!plan.nextPaidOn ? ", completa" : compareISO(plan.nextPaidOn, today) < 0 ? `, vencida desde el ${dayMonthMaybeYear(plan.nextPaidOn, today)}` : `, próxima el ${dayMonthMaybeYear(plan.nextPaidOn, today)}`}
                   </small>

@@ -19,12 +19,13 @@ import type { EfectoEnCasa, Franja, GastoEnCurso } from "../data/franja";
 import { FIGURES } from "../data/figures";
 import type { HouseTransfer } from "../state/store";
 import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { categoriasALaVista, conMoneda, medioAlGuardar, paymentChoices, sugerirNombres, type GastoRepetido, type NombreUsado, type PaymentChoice } from "../state/paymentChoices";
+import { categoriasALaVista, conMoneda, medioAlGuardar, opcionesDeCuotas, paymentChoices, sugerirNombres, type GastoRepetido, type NombreUsado, type PaymentChoice } from "../state/paymentChoices";
 import { Glifo } from "./Glifo";
 import { MarcaCategoria } from "./MarcaCategoria";
 import { esMedioPropio, type MediosPropios } from "../state/mediosPropios";
 import type { DepositChange } from "../data/houseCycle";
 import { dayMonthLabel } from "../data/format";
+import { primeraLetra } from "../lib/letras";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -140,7 +141,6 @@ const horaDeAhora = (): string => {
 const FORMAS_A_LA_VISTA = 5;
 /** Lo que tarda en leerse el gasto después de la última tecla. */
 const REPOSO_MS = 350;
-const OPCIONES_DE_CUOTAS = [{ value: "1", label: "Sin cuotas" }, ...[2, 3, 6, 9, 12, 18, 24, 36].map((count) => ({ value: String(count), label: `${count} cuotas` }))];
 
 export interface MovementDraft {
   type: "income" | "expense";
@@ -1164,7 +1164,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
                 value={String(installmentCount)}
                 onChange={(value) => { setInstallmentCount(Number(value)); clearError("installments"); clearError("householdInstallments"); }}
                 ariaLabel="Número de cuotas"
-                options={OPCIONES_DE_CUOTAS}
+                options={opcionesDeCuotas(initialMovement?.installmentCount)}
               />
               <FieldError id={`${titleId}-household-installments-error`}>{errors.householdInstallments}</FieldError>
             </div>
@@ -1479,7 +1479,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
               <div className="category-grid" role="radiogroup" aria-labelledby={`${titleId}-contributor-label`}>
                 {houseMembers!.map((member) => (
                   <button type="button" role="radio" key={member.id} aria-checked={contributor === member.id} className={contributor === member.id ? "selected" : ""} onClick={() => { setContributor(member.id); clearError("category"); }}>
-                    <span className="category-icon" aria-hidden="true">{member.name.slice(0, 1).toUpperCase()}</span>
+                    <span className="category-icon" aria-hidden="true">{primeraLetra(member.name).toUpperCase()}</span>
                     <span>{member.name}</span>
                   </button>
                 ))}
@@ -1777,7 +1777,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
               )}
               {short && conCuotas && <div className="registro-fila es-cuotas">
                 <span>Cuotas</span>
-                <Select quiet value={String(installmentCount)} onChange={(value) => { setInstallmentCount(Number(value)); clearError("installments"); }} ariaLabel="Número de cuotas" options={OPCIONES_DE_CUOTAS} />
+                <Select quiet value={String(installmentCount)} onChange={(value) => { setInstallmentCount(Number(value)); clearError("installments"); }} ariaLabel="Número de cuotas" options={opcionesDeCuotas()} />
               </div>}
               {short && campoDeInteres}
               {/* Desde la casa el medio se ve al elegirlo: se dice aquí, antes de guardar. */}

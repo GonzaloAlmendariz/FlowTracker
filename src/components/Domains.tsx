@@ -893,10 +893,10 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
                   detail={entry.householdLabel ? `${entry.cardName}, para la casa` : entry.cardName}
                   amount={entry.remainingLabel}
                   percent={entry.percent}
-                  barLabel={`${entry.progressLabel} pagadas`}
+                  barLabel={entry.progressLabel}
                   /* «Sin intereses» vivía sólo en la hoja: es lo primero que uno
                      quiere saber de una compra en cuotas, así que va en la fila. */
-                  meta={[`${entry.progressLabel} pagadas`, ...(entry.removedLabel ? [entry.removedLabel] : []), `${entry.perInstallmentLabel} al mes`, ...(entry.interestFree ? ["sin intereses"] : []), ...(entry.nextPaidOn ? [compareISO(entry.nextPaidOn, todayISO()) < 0 ? <><EstadoTag estado="vencido" /> desde el {withDate(dateLabel, entry.nextPaidOn)}</> : `próxima ${withDate(dateLabel, entry.nextPaidOn)}`] : [])]}
+                  meta={[entry.progressLabel, ...(entry.removedLabel ? [entry.removedLabel] : []), `${entry.perInstallmentLabel} al mes`, ...(entry.interestFree ? ["sin intereses"] : []), ...(entry.nextPaidOn ? [compareISO(entry.nextPaidOn, todayISO()) < 0 ? <><EstadoTag estado="vencido" /> desde el {withDate(dateLabel, entry.nextPaidOn)}</> : `próxima ${withDate(dateLabel, entry.nextPaidOn)}`] : [])]}
                   onOpen={() => setOpenPlan(entry.movementId)} />
               ))}
             </ul>
@@ -1054,7 +1054,7 @@ function InstallmentPlanDetail({ doc, plan, household, onDone }: { doc: ProfileD
         <span>Saldo pendiente</span>
         <strong><Cifra texto={plan.remainingLabel} /></strong>
         <CuotasTira leyenda plan={{ count: plan.count, closedCount: plan.closedCount, billedQuotas: plan.billedQuotas, removedCount: plan.prepaidCount + plan.refundedCount }} />
-        <small><b>{plan.progressLabel} pagadas</b>{plan.removedLabel ? `, ${plan.removedLabel}` : ""}</small>
+        <small><b>{plan.progressLabel}</b>{plan.removedLabel ? `, ${plan.removedLabel}` : ""}</small>
       </div>
       <dl className="cost-figures">
         <div><dt>Cuota</dt><dd>{plan.perInstallmentLabel} al mes</dd></div>

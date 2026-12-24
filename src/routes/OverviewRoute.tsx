@@ -65,6 +65,8 @@ export function Overview({ tab, doc, monthKey, transactions, categories, totals,
      vez de cuatro casillas de otro estilo. */
   const flowScale = Math.max(totals.income, totals.expense, 1);
   const pctOf = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
+  /* Con más devoluciones que compras, un lado queda negativo y el otro pasaba del 100 %. */
+  const shares = totals.fixed >= 0 && totals.flexible >= 0;
   const calendarMetrics = (
     <section className="house-card calendar-flow" aria-label="Resumen del ciclo">
       <h2 className="calendar-flow-title">Ingresos y gastos del ciclo</h2>
@@ -72,7 +74,7 @@ export function Overview({ tab, doc, monthKey, transactions, categories, totals,
         <span className="house-account-flow-row"><span>Ingresos</span><span className="house-bar is-thick"><i style={{ width: `${pctOf(totals.income, flowScale)}%`, background: "var(--color-data-income)" }} /></span><b>{currency.format(totals.income)}</b></span>
         <span className="house-account-flow-row"><span>Gastos</span><span className="house-bar is-thick"><i style={{ width: `${pctOf(totals.expense, flowScale)}%`, background: "var(--color-data-outflow)" }} /></span><b>{currency.format(totals.expense)}</b></span>
         {/* El neto (Gonzalo, 2026-09-26: «falta el neto»): lo que quedó del ciclo. */}
-        <span className={`house-account-net ${totals.income - totals.expense >= 0 ? "is-in" : "is-out"}`}><span title={FIGURES.diferencia.definition}>{FIGURES.diferencia.label}</span><b>{totals.income - totals.expense >= 0 ? "+" : "−"}{currency.format(Math.abs(totals.income - totals.expense))}</b></span>
+        <span className={`house-account-net ${totals.income - totals.expense >= 0 ? "is-in" : "is-out"}`}><span title={FIGURES.diferencia.definition}>{FIGURES.diferencia.label}</span><b>{totals.income === totals.expense ? "" : totals.income > totals.expense ? "+" : "−"}{currency.format(Math.abs(totals.income - totals.expense))}</b></span>
       </div>
       {totals.expense > 0 && (
         <>
@@ -81,8 +83,8 @@ export function Overview({ tab, doc, monthKey, transactions, categories, totals,
             <i style={{ flexGrow: Math.max(totals.flexible, 0.001), background: "var(--color-data-food)" }} />
           </span>
           <span className="house-legend">
-            <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos {currency.format(totals.fixed)} ({sharePercentLabel((totals.fixed / totals.expense) * 100)})</span>
-            <span><i style={{ background: "var(--color-data-food)" }} />Variables {currency.format(totals.flexible)} ({sharePercentLabel((totals.flexible / totals.expense) * 100)})</span>
+            <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos {currency.format(totals.fixed)}{shares && ` (${sharePercentLabel((totals.fixed / totals.expense) * 100)})`}</span>
+            <span><i style={{ background: "var(--color-data-food)" }} />Variables {currency.format(totals.flexible)}{shares && ` (${sharePercentLabel((totals.flexible / totals.expense) * 100)})`}</span>
           </span>
         </>
       )}

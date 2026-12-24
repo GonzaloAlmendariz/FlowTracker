@@ -8,13 +8,14 @@
  * se escribe con la marca de AHORA: la sync lo trata como el cambio más
  * reciente, que es lo que es. */
 import { traerCambios } from "../sync/camposMarcados";
+import { sinRepetir } from "../sync/merge";
 import { SYNC_ARRAYS, type ProfileDocument, type Versioned } from "../data/model";
 
 export function invertirHacia(actual: ProfileDocument, foto: ProfileDocument, t: number): ProfileDocument {
   const salida = { ...foto } as unknown as Record<string, unknown>;
   for (const clave of SYNC_ARRAYS) {
-    const ahora = ((actual as unknown as Record<string, unknown>)[clave] ?? []) as Versioned[];
-    const antes = ((foto as unknown as Record<string, unknown>)[clave] ?? []) as Versioned[];
+    const ahora = sinRepetir(((actual as unknown as Record<string, unknown>)[clave] ?? []) as Versioned[]);
+    const antes = sinRepetir(((foto as unknown as Record<string, unknown>)[clave] ?? []) as Versioned[]);
     const deAntes = new Map(antes.map((r) => [r.id, r]));
     const resultado: Versioned[] = [];
     for (const registro of ahora) {
@@ -40,7 +41,7 @@ export function invertirHacia(actual: ProfileDocument, foto: ProfileDocument, t:
   const prefsAhora = actual.preferences;
   const prefsAntes = foto.preferences;
   if (JSON.stringify(prefsAhora) !== JSON.stringify(prefsAntes)) {
-    const marcas: Record<string, number> = { ...(prefsAntes.fieldUpdatedAt ?? {}) };
+    const marcas: Record<string, number> = { ...(prefsAntes.fieldUpdatedAt ?? {}), ...(prefsAhora.fieldUpdatedAt ?? {}) };
     const a = prefsAhora as unknown as Record<string, unknown>;
     const b = prefsAntes as unknown as Record<string, unknown>;
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {

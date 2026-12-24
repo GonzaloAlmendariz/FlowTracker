@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 
 import type { CreditCard, ExpenseMovement, ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { addDays, addMonths, compareISO, dayInMonthOf, monthKeyOf, todayISO } from "../data/dates";
-import { dayMonthMaybeYear } from "../data/format";
+import { dayMonthMaybeYear, sinPuntoFinal } from "../data/format";
 import { cardCloseOf, cardDaysIn, cardDebt, cardDueForClose, installmentOutlook, isLive } from "../data/selectors";
 import { displayCategoriesForReading } from "../state/display";
 import { Opcion } from "./HojaTarjeta";
@@ -288,7 +288,7 @@ export function CardInstallmentsForm({ doc, cardId, movementId, onDone }: {
           <div className="hoja-efecto-fila"><span>{shortMinor > 0 ? "Suma de las cuotas" : "Total"}</span><strong>{formatMoney(shortMinor > 0 ? purchase.amountMinor - shortMinor : purchase.amountMinor + interestMinor, currency)}</strong></div>
         </section>
       )}
-      {count === 1 && <p className="compra-nota">Un solo pago de {formatMoney(purchase.amountMinor, currency)}, el {dayMonthMaybeYear(dueOf(first), today)}.</p>}
+      {count === 1 && <p className="compra-nota">Un solo pago de {formatMoney(purchase.amountMinor, currency)}, el {sinPuntoFinal(dayMonthMaybeYear(dueOf(first), today))}.</p>}
       {(count === 1 || count < 1 || count > 120) && <FieldError id={`${formId}-error`}>{error}</FieldError>}
       <div className="hoja-pie"><button className="button-primary" type="submit">Guardar cuotas</button></div>
     </form>

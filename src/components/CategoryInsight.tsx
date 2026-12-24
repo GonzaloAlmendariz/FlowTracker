@@ -13,7 +13,7 @@ export const purchases = (count: number) => `${count} ${count === 1 ? "compra" :
 export const signed = (minor: number, currency: string) => `${minor > 0 ? "+" : minor < 0 ? "−" : ""}${formatMoney(Math.abs(minor), currency)}`;
 /** «4 compras, antes 1». */
 export const countNote = (row: Pick<ChangeRow, "countNow" | "countBefore">) =>
-  row.countNow === row.countBefore ? `${purchases(row.countNow)}, sin cambio` : `${purchases(row.countNow)}, antes ${row.countBefore}`;
+  row.countNow === 0 && row.countBefore === 0 ? "Sin compras, solo devoluciones" : row.countNow === row.countBefore ? `${purchases(row.countNow)}, sin cambio` : `${purchases(row.countNow)}, antes ${row.countBefore}`;
 
 export function CategoryInsightBlocks({ doc, categoryId, monthKey, currency, today }: { doc: ProfileDocument; categoryId: string; monthKey: string; currency: string; today: string }) {
   const insight = useMemo(() => categoryInsight(doc, categoryId, monthKey, currency, today), [doc, categoryId, monthKey, currency, today]);

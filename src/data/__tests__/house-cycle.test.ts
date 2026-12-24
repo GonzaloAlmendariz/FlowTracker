@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ciclosDelAbono, cicloSugeridoDelAbono, houseCuotas, houseCycle, householdBackEvents } from "../houseCycle";
+import { ciclosDelAbono, cicloSugeridoDelAbono, houseCuotas, houseCycle, householdBackEvents, houseReturnables } from "../houseCycle";
 import { addDays, datesInRange, financialMonthKeyOf, financialMonthRange } from "../dates";
 import { householdContributions } from "../selectors";
 import { gastosRepetidos } from "../gastoRepetido";
@@ -79,6 +79,14 @@ describe("el ciclo de la casa", () => {
     expect(gas).toMatchObject({ kind: "fecha", paid: true, estimated: true, remainingMinor: 0, payers: [G], paidOn: "2026-09-25" });
   });
 
+  it("un pago de fecha fija devuelto entero no vuelve a quedar pendiente", () => {
+    const pago = { ...adelanto("alq", 155000, "2026-10-04", "alquiler", undefined, { accountId: "comun", recurringRuleId: "r-alq", behavior: "fixed" }) };
+    const devuelto = { ...adelanto("alq-dev", 155000, "2026-10-08", "alquiler", undefined, { accountId: "comun", behavior: "fixed", refundOf: "alq" }) };
+    const alquiler = (movements: unknown[]) => houseCycle(casa(movements), "2026-10", members, "2026-10-10").partidas.find((p) => p.label === "Alquiler")!;
+    expect(alquiler([])).toMatchObject({ paid: false, remainingMinor: 155000 });
+    expect(alquiler([pago, devuelto])).toMatchObject({ paid: true, spentMinor: 0, remainingMinor: 0 });
+  });
+
   /* La regla que acordaron: lo adelantado se descuenta del abono. */
   it("el abono de cada uno es su parte menos lo que ya adelantó", () => {
     const view = houseCycle(casa(compra), "2026-10", members, "2026-09-26");
@@ -87,6 +95,18 @@ describe("el ciclo de la casa", () => {
     const r = view.members.find((row) => row.profileId === R)!;
     expect(g).toMatchObject({ dueOn: "2026-09-30", shareMinor: 95500, advancedMinor: 14159, toDepositMinor: 81341, nextCreditMinor: 0 });
     expect(r).toMatchObject({ shareMinor: 95500, advancedMinor: 0, toDepositMinor: 95500 });
+  });
+
+  it("un ciclo cerrado no descuenta del depósito siguiente los gastos de los ciclos posteriores", () => {
+    const movements = [
+      ...compra,
+      adelanto("octubre", 16000, "2026-10-05", "mercado"),
+      adelanto("noviembre", 9500, "2026-11-12", "mercado"),
+      adelanto("enero", 7000, "2027-01-09", "mercado")
+    ];
+    const g = houseCycle(casa(movements), "2026-10", members, "2027-01-10").members.find((row) => row.profileId === G)!;
+    expect(g.nextCreditMinor).toBe(16000);
+    expect(houseCycle(casa(movements), "2026-11", members, "2027-01-10").members.find((row) => row.profileId === G)!.advancedMinor).toBe(16000);
   });
 
   it("después del abono, lo adelantado queda a favor para el siguiente", () => {
@@ -203,8 +223,23 @@ describe("una cuota con reparto propio se devuelve, no se descuenta", () => {
     expect(rocco.shareMinor).toBe(50000 + 20003);
     expect(gonzalo.advancedMinor).toBe(20004);
     expect(gonzalo.owedBackMinor).toBe(20003);
-    expect(gonzalo.owedBackItems).toEqual([{ label: "Cama", amountMinor: 20003 }]);
+    expect(gonzalo.owedBackItems).toEqual([{ movementId: "cama", label: "Cama", amountMinor: 20003 }]);
     expect(gonzalo.toDepositMinor).toBe(gonzalo.shareMinor - 20004);
+  });
+
+  it("dos compras con la misma nota no se confunden, y sin nota vale su categoría", () => {
+    const reparto = (count: number, startCycle: string) => ({ householdSpread: { count, startCycle }, split: { mode: "even" } });
+    const doc = casa([
+      adelanto("vieja", 60000, "2026-08-10", "servicios", G, { ...reparto(2, "2026-09"), note: "Ferretería", linkId: "l-vieja" }),
+      adelanto("nueva", 80000, "2026-11-28", "servicios", G, { ...reparto(2, "2026-12"), note: "Ferretería", linkId: "l-nueva" }),
+      adelanto("sin-nota", 20000, "2026-11-28", "mercado", G, { ...reparto(2, "2026-12"), linkId: "l-sin" }),
+      { ...devolucion(30000), id: "dev-vieja" }
+    ], tope);
+    const mine = houseCycle(doc, "2026-12", members, "2026-12-12").members.find((row) => row.profileId === G)!;
+    expect(mine.owedBackPendingMinor).toBe(25000);
+    expect(mine.owedBackItems.map((item) => item.label)).toEqual(["Ferretería", doc.categories.find((c) => c.id === "mercado")!.name]);
+    expect(houseReturnables(doc, G, members, "2026-12-12").filter((item) => item.kind === "cuota").map((item) => [item.linkId, item.amountMinor]))
+      .toEqual([["l-nueva", 20000], ["l-sin", 5000]]);
   });
 
   it("la devolución salda lo que la casa le debía (cuota 1 y 2) y no le sube el abono", () => {
@@ -275,6 +310,18 @@ describe("lo que la casa te devuelve entra a la proyección ciclo por ciclo", ()
     const events = eventos(casa([cama("2026-11", 2)], tope), "2026-12-12", 0);
     expect(events[0]).toMatchObject({ id: "house-back:casa", date: "2026-12-12" });
     expect(events[0].awaitsDeposit).toBeUndefined();
+  });
+
+  it("con la parte del ciclo siguiente ya puesta, su mitad entra cuando abre y no hoy", () => {
+    const pago = { ...abono("adelantado", 900_000, "2026-12-10", R), houseCycle: "2027-01" };
+    const doc = casa([cama("2026-11"), pago], tope);
+    const events = eventos(doc, "2026-12-12", 30);
+    const hoy = events.filter((event) => event.date === "2026-12-12").reduce((sum, event) => sum + event.amountMinor, 0);
+    const fila = (d: ProfileDocument) => houseCycle(d, "2026-12", members, "2026-12-12").members.find((row) => row.profileId === G)!;
+    expect(hoy).toBeLessThanOrEqual(fila(doc).owedBackPendingMinor);
+    expect(events.find((event) => event.id === "house-back:casa:2027-01")).toMatchObject({ date: siguiente, amountMinor: 20003 });
+    // Retirar lo que se anuncia hoy no sube el próximo depósito.
+    expect(fila(casa([cama("2026-11"), pago, devolucion(hoy, "2026-12-12")], tope)).toDepositMinor).toBe(fila(doc).toDepositMinor);
   });
 
   it("lo que ya sacaste no vuelve a entrar", () => {

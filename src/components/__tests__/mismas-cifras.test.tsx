@@ -111,6 +111,19 @@ describe("el informe del mes", () => {
     expect(html).toContain("Alimentación S/ 70.00");
     expect(html).toContain("Total S/ 2,970.50");
   });
+  it("en la casa cuenta una vez el gasto que alguien pagó de su bolsillo", async () => {
+    const libro = emptyDoc({
+      accounts: [account("comun", "PEN", 0), { ...account("caja", "PEN", 0), liquidity: "caja" as const }],
+      categories: [category("gas", "Gas")],
+      movements: [
+        transfer({ id: "a", linkId: "l", amountMinor: 6_000, date: "2026-12-05", from: { kind: "account", id: "sueldo", profileId: "ana" }, to: { kind: "account", id: "caja" } }),
+        expense({ id: "g", linkId: "l", amountMinor: 6_000, date: "2026-12-05", accountId: "caja", categoryId: "gas", paidBy: "ana" }),
+        transfer({ id: "d", amountMinor: 50_000, date: "2026-12-06", from: { kind: "account", id: "sueldo", profileId: "ana" }, to: { kind: "account", id: "comun" } })
+      ]
+    });
+    const Casa = () => h(MonthReport, { ctx: useReadingContext(libro, MES, "PEN", categories, true) });
+    expect(await render(h(Casa))).toContain(", 2 movimientos");
+  });
   it("con el ciclo a medias compara con el anterior hasta el mismo día, y lo dice", async () => {
     vi.setSystemTime(new Date("2026-12-18T12:00:00"));
     expect(await render(h(Report, { month: MES }))).toContain("respecto al 18 nov.");

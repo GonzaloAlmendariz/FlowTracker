@@ -565,7 +565,7 @@ export function KnownCashForecastChart({ values, labels, unit = "S/" }: { values
 
 // ——— Shared credit line occupation by card ———
 export function DebtUtilizationChart({ values, labels, debtLabels, limitLabels }: { values: Array<number | null>; labels: string[]; debtLabels?: string[]; limitLabels?: string[] }) {
-  const data = values.flatMap((value, index) => value == null ? [] : [{ x: labels[index] ?? String(index + 1), value }]);
+  const data = values.flatMap((value, index) => value == null ? [] : [{ x: labels[index] ?? String(index + 1), value: Math.max(0, value), index }]);
   const upper = Math.max(100, ...data.map((row) => row.value));
   const tickStep = upper > 100 ? 50 : 25;
   const ticks = Array.from({ length: Math.floor(upper / tickStep) + 1 }, (_, index) => index * tickStep);
@@ -576,8 +576,7 @@ export function DebtUtilizationChart({ values, labels, debtLabels, limitLabels }
       <HBars label={data.map((row) => `${row.x}: ${Math.round(row.value)}%`).join(". ")} ticks={ticks} limit={100} format={(value) => `${value}%`}
         rows={data.map((row) => ({ name: row.x, value: row.value, color: row.value > 100 ? "var(--color-data-outflow)" : "var(--color-data-income)" }))} />
       <SrTable caption="Uso de líneas de crédito" cols={["Tarjeta", "Uso", "Deuda", "Línea"]} rows={data.map((row) => {
-        const originalIndex = labels.indexOf(row.x);
-        return [row.x, `${fmtValue(row.value)}%`, debtLabels?.[originalIndex] ?? "—", limitLabels?.[originalIndex] ?? "—"];
+        return [row.x, `${fmtValue(row.value)}%`, debtLabels?.[row.index] ?? "—", limitLabels?.[row.index] ?? "—"];
       })} />
     </Frame>
   );
@@ -601,10 +600,10 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
      sin barras no lo dice — lo dice una frase. */
   if (allComparableMonthsMatch) return <Frame label="Desviación del gasto. Todos los ciclos en su promedio."><EmptyChart title="Sin desviación" message="Todos los ciclos completos son iguales al promedio." /></Frame>;
   return (
-    <Frame label="Diferencia de cada ciclo mensual frente al promedio de los ciclos completos.">
+    <Frame label="Diferencia de cada periodo frente al promedio.">
       <Trace label="Diferencia frente al promedio" labels={data.map((row) => row.x)} unit={unit} domain={[-upper, upper]} ticks={ticks} zero="firm"
         series={[{ name: "Diferencia frente al promedio", values, kind: "bar", color: (index) => (values[index] ?? 0) > 0 ? "var(--color-data-outflow)" : "var(--color-data-income)" }]} />
-      <SrTable caption="Desviación mensual del gasto" cols={["Mes", "Diferencia frente al promedio"]} rows={data.map((row) => [row.x, row.value == null ? "Sin mes completo" : `${row.value > 0 ? "+" : ""}${unit} ${fmtValue(row.value)}`])} />
+      <SrTable caption="Desviación del gasto" cols={["Periodo", "Diferencia frente al promedio"]} rows={data.map((row) => [row.x, row.value == null ? "Sin periodo completo" : `${row.value > 0 ? "+" : ""}${unit} ${fmtValue(row.value)}`])} />
     </Frame>
   );
 }
@@ -617,11 +616,13 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
    una fila por categoría con su nombre entero, su monto, su parte y una
    barra que se lee de un vistazo. Lo acumulado sigue en la frase de arriba
    y en la tabla para lectores de pantalla. */
-export function CategoryConcentrationChart({ shares, cumulative, labels, amountLabels, colors, caption = "Concentración por subcategoría", itemLabel = "Subcategoría", description = "Participación del gasto por subcategoría, de mayor a menor." }: { shares: number[]; cumulative: number[]; labels: string[]; amountLabels?: string[]; colors?: Array<string | undefined>; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
+export function CategoryConcentrationChart({ shares, cumulative, labels, restAt, amountLabels, colors, caption = "Concentración por subcategoría", itemLabel = "Subcategoría", description = "Participación del gasto por subcategoría, de mayor a menor." }: { shares: number[]; cumulative: number[]; labels: string[]; restAt?: number; amountLabels?: string[]; colors?: Array<string | undefined>; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
   if (!shares.length) return <Frame label="Concentración por subcategoría. Sin datos."><EmptyChart message="Registra gastos con subcategoría para ver la concentración." /></Frame>;
   const top = Math.max(1, ...shares);
-  const isOther = (label: string) => /^Otr[oa]s/.test(label);
-  const colorAt = (index: number) => isOther(labels[index] ?? "") ? "var(--color-data-other)" : colors?.[index] ?? "var(--color-data-outflow)";
+  /* La fila que junta el resto la dice quien arma la lista: por el nombre, la
+     subcategoría «Otros» de una persona perdía su número y su color. */
+  const isOther = (index: number) => index === restAt;
+  const colorAt = (index: number) => isOther(index) ? "var(--color-data-other)" : colors?.[index] ?? "var(--color-data-outflow)";
   return (
     <Frame label={description}>
       <div className="concentration">
@@ -630,8 +631,8 @@ export function CategoryConcentrationChart({ shares, cumulative, labels, amountL
         </span>
         <ol className="concentration-list is-inline" aria-hidden="true">
           {shares.map((share, index) => (
-            <li key={index} className={isOther(labels[index] ?? "") ? "is-other" : undefined}>
-              <span className="concentration-rank">{isOther(labels[index] ?? "") ? "·" : index + 1}</span>
+            <li key={index} className={isOther(index) ? "is-other" : undefined}>
+              <span className="concentration-rank">{isOther(index) ? "·" : index + 1}</span>
               <span className="concentration-name">{labels[index]}</span>
               <span className="concentration-share">{share > 0 && share < 1 ? "<1" : Math.round(share)}%</span>
               <span className="concentration-bar"><i style={{ width: `${(share / top) * 100}%`, background: colorAt(index) }} /></span>
