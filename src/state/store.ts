@@ -2148,7 +2148,8 @@ export class FlowStore {
       paymentMethod: "debit", accountId, categoryId: common((m) => m.categoryId) ?? last.categoryId,
       behavior: common((m) => m.behavior) ?? "flexible",
       ...(common((m) => m.instrumentId) ? { instrumentId: common((m) => m.instrumentId) } : {}),
-      ...(tags.length ? { tags } : {})
+      ...(tags.length ? { tags } : {}),
+      ...(expenses.some((m) => m.inBalance && m.date === last.date) ? { inBalance: true } : {})
     };
     const stamp = now();
     /* Se registró cuando el último de su día: con la hora de hoy, un ajuste de ese
@@ -3028,7 +3029,7 @@ export class FlowStore {
     if (!loan) return this.reject("Ese préstamo ya no existe.");
     const t = now();
     const inputs: MovementInput[] = [payment];
-    if (extra.over) inputs.push({ kind: "expense", amountMinor: extra.over.amountMinor, date: payment.date, paymentMethod: "debit", accountId: payment.from.id, categoryId: extra.over.categoryId, behavior: "flexible", note: `Intereses y comisiones de ${loan.name}` });
+    if (extra.over) inputs.push({ kind: "expense", amountMinor: extra.over.amountMinor, date: payment.date, paymentMethod: "debit", accountId: payment.from.id, categoryId: extra.over.categoryId, behavior: "flexible", note: `Intereses y comisiones de ${loan.name}`, ...(payment.inBalance ? { inBalance: true } : {}) });
     let next = doc;
     for (const input of inputs) {
       const check = validateMovement(input, next);

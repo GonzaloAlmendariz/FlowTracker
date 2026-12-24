@@ -638,6 +638,14 @@ export const cardCheckpointViews = (doc: ProfileDocument, cardId: string): CardC
         if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId && movementCurrency(doc, m) === lane) computedMinor += financedAmountOf(m) * expenseSign(m);
         else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane) computedMinor -= m.amountToMinor ?? m.amountMinor;
       }
+      /* Con la compra en cuotas devuelta entera, `cardDebt` ya no cobraba el
+         interés que faltaba: contarlo aquí inventaba una diferencia. */
+      for (const [planId, refund] of planRefundsOf(doc, card)) {
+        const plan = live.find((m) => m.id === planId)!;
+        const last = refundsByPlan(doc, cardId).get(planId)!.at(-1)!;
+        if (refund.waivedInterestMinor <= 0 || movementCurrency(doc, plan) !== lane || !absorbedBy(last, cp) || (previous && (absorbedBy(plan, previous) || absorbedBy(last, previous)))) continue;
+        computedMinor -= refund.waivedInterestMinor;
+      }
       const debtMinor = cp.debtMinorByCurrency[lane] ?? 0;
       out.push({ id: cp.id, date: cp.date, at: cp.at, currency: lane, debtMinor, computedMinor, gapMinor: debtMinor - computedMinor });
     }
