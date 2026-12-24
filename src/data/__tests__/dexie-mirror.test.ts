@@ -4,15 +4,23 @@
  * los guarda, cerrar sesión o canjear una invitación se deshacía en la
  * siguiente recarga, y el token quedaba en disco aunque se pidiera «no
  * recordar». */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+/* Como el motor de Safari al recargar: el pedido no contesta ni falla. */
+let escrituraColgada = false;
+let lecturaColgada = false;
+const soltar: (() => void)[] = [];
 const filas = new Map<string, { key: string; value?: string; deleted?: boolean }>();
 vi.mock("dexie", () => {
   const tabla = {
-    put: async (fila: { key: string }) => { filas.set(fila.key, fila as never); },
+    put: async (fila: { key: string }) => { if (escrituraColgada) await new Promise(() => {}); filas.set(fila.key, fila as never); },
     delete: async (key: string) => { filas.delete(key); },
     bulkDelete: async (keys: string[]) => { keys.forEach((k) => filas.delete(k)); },
-    toArray: async () => [...filas.values()]
+    toArray: async () => {
+      const leidas = [...filas.values()];
+      if (lecturaColgada) { await new Promise<void>((r) => { soltar.push(r); }); }
+      return leidas;
+    }
   };
   /* Como el de verdad, las tablas aparecen al declarar el esquema, después
      de que la subclase inicializa sus campos. */
@@ -40,7 +48,8 @@ const SESION = "flowtracker.v3.account";
 const INVITACION = "flowtracker.v3.account.invitation";
 
 describe("el espejo de IndexedDB", () => {
-  beforeEach(() => { filas.clear(); local.clear(); });
+  beforeEach(() => { filas.clear(); local.clear(); escrituraColgada = false; lecturaColgada = false; soltar.length = 0; });
+  afterEach(() => { vi.useRealTimers(); });
 
   it("repone el libro si localStorage se vació", async () => {
     const { hydrateFromDexie } = await import("../dexie");
@@ -100,6 +109,66 @@ describe("el espejo de IndexedDB", () => {
     await hydrateFromDexie();
 
     expect(localStorage.getItem(SESION)).toBeNull();
-    expect(filas.has(SESION)).toBe(false);
+    await vi.waitFor(() => expect(filas.has(SESION)).toBe(false));
+  });
+
+  const REGISTRO = "flowtracker.v3.registry";
+  const LIBRO = "flowtracker.v3.profile.p1";
+  const conLibros = () => {
+    localStorage.setItem(REGISTRO, JSON.stringify({ profiles: [{ id: "p1" }] }));
+    localStorage.setItem(LIBRO, "{\"libro\":\"de hoy\"}");
+  };
+  /** Avanza el reloj y dice si la app ya abrió. */
+  const abre = async (arranque: Promise<void>, ms: number) => {
+    let listo = false;
+    void arranque.then(() => { listo = true; });
+    await vi.advanceTimersByTimeAsync(ms);
+    return listo;
+  };
+
+  it("si la copia no contesta, la app abre con los libros de localStorage, y lo que llegue tarde no los toca", async () => {
+    const { hydrateFromDexie } = await import("../dexie");
+    vi.useFakeTimers();
+    conLibros();
+    filas.set(LIBRO, { key: LIBRO, value: "{\"libro\":\"viejo\"}" });
+    filas.set("flowtracker.v3.profile.p2", { key: "flowtracker.v3.profile.p2", value: "{}" });
+    lecturaColgada = true;
+
+    expect(await abre(hydrateFromDexie(), 1_500)).toBe(true);
+    soltar.forEach((r) => r());
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(localStorage.getItem(LIBRO)).toBe("{\"libro\":\"de hoy\"}");
+    expect(localStorage.getItem("flowtracker.v3.profile.p2")).toBeNull();
+    expect(filas.get(LIBRO)?.value).toBe("{\"libro\":\"viejo\"}");
+  });
+
+  it.each([
+    ["localStorage está vacío", () => {}],
+    ["solo queda una preferencia", () => localStorage.setItem("flowtracker.tema", "dark")],
+    ["falta el libro de un perfil", () => { conLibros(); localStorage.removeItem(LIBRO); }],
+    ["el libro no se lee", () => { conLibros(); localStorage.setItem(LIBRO, "{roto"); }]
+  ])("si %s, espera a la copia y la repone", async (_caso, dejar) => {
+    const { hydrateFromDexie } = await import("../dexie");
+    vi.useFakeTimers();
+    dejar();
+    filas.set(REGISTRO, { key: REGISTRO, value: "{\"profiles\":[{\"id\":\"p1\"}]}" });
+    filas.set(LIBRO, { key: LIBRO, value: "{\"libro\":\"bueno\"}" });
+    lecturaColgada = true;
+
+    const arranque = hydrateFromDexie();
+    expect(await abre(arranque, 60_000)).toBe(false);
+    soltar.forEach((r) => r());
+    expect(await abre(arranque, 0)).toBe(true);
+    expect(localStorage.getItem(LIBRO)).toBe("{\"libro\":\"bueno\"}");
+    expect(filas.get(LIBRO)?.value).toBe("{\"libro\":\"bueno\"}");
+  });
+
+  // Va al final: esa escritura no termina nunca y deja ocupada la cola de su clave.
+  it("una escritura que no termina no detiene la apertura", async () => {
+    const { hydrateFromDexie } = await import("../dexie");
+    conLibros();
+    escrituraColgada = true;
+    await expect(hydrateFromDexie()).resolves.toBeUndefined();
   });
 });
