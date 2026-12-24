@@ -145,6 +145,8 @@ export interface MovementDraft {
   /** HH:MM, sólo si la persona la eligió. */
   time?: string;
   tags?: string;
+  /** Los vouchers ya elegidos, al seguir el registro en otro perfil. */
+  files?: File[];
 }
 
 /* Microinteracciones (investigación 5, P0, aprobada 2026-12-12): la hoja de
@@ -438,6 +440,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       if (draft.date && draft.date !== todayISO()) { setDate(draft.date); setTime(""); }
       if (draft.time) { setTime(draft.time); setTimeProposed(false); }
       if (draft.tags) setTags(draft.tags);
+      if (draft.files?.length) { setPendingFiles(draft.files); setShowMore(true); }
     }
     setErrors({});
     setSubmissionError(null);
@@ -915,7 +918,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
       return;
     }
-    if (!initialMovement && pendingFiles.length && !(type === "expense" && forHousehold)) onAttachPending?.(pendingFiles);
+    if (!initialMovement && pendingFiles.length) onAttachPending?.(pendingFiles);
     setPendingFiles([]);
     setDescription("");
     setAmount("");
@@ -1335,7 +1338,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
             <div className="field-note paid-by-member">
               Pagado con tu tarjeta o cuenta
               {/* Lo escrito va con él: antes se empezaba de cero en el otro perfil. */}
-              <button type="button" className="button-secondary" onClick={() => paidByMember.onRecordFromPersonal({ type: "expense", description: description.trim() || undefined, amount: amount.trim() || undefined, categoryId: selectedCategory || undefined, date, behavior, tags: tags.trim() || undefined, time: timeProposed ? undefined : time || undefined })}>Registrar en tu perfil</button>
+              <button type="button" className="button-secondary" onClick={() => paidByMember.onRecordFromPersonal({ type: "expense", description: description.trim() || undefined, amount: amount.trim() || undefined, categoryId: selectedCategory || undefined, date, behavior, tags: tags.trim() || undefined, time: timeProposed ? undefined : time || undefined, files: pendingFiles })}>Registrar en tu perfil</button>
             </div>
           )}
           {!short && campoDeCuotas}
@@ -1454,7 +1457,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               <small id={`${titleId}-tags-hint`}>Separadas por comas.</small>
             </label>
           )}
-          {profileId && !asContribution && !(type === "expense" && forHousehold) && (
+          {profileId && !asContribution && (
             <div className="is-extra"><AttachmentField profileId={profileId} movementId={initialMovement?.id} pending={pendingFiles} onPendingChange={setPendingFiles} /></div>
           )}
           {conAjustes && <div className="registro-lista">

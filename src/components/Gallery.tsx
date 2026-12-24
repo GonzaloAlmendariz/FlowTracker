@@ -931,7 +931,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
                 movementCount={24}
                 onExport={() => undefined}
                   onExportEverything={() => undefined}
-                  onRestoreEverything={() => undefined}
+                  onRestoreEverything={async () => undefined}
                 onInspectBackup={async () => ({ data: doc, movementCount: 23 })}
                 onRestore={() => true}
                 onReset={() => true}

@@ -58,6 +58,8 @@ import {
 } from "./visual-kit/components";
 import type { SectionTabDefinition } from "./visual-kit/components";
 import { store, useStore } from "./state/useStore";
+import type { RestorePlan } from "./state/store";
+import { savePreviousState } from "./state/previousState";
 import {
   accountOptions, fuentesDeIngresoFijo, instrumentOptions,
   buildMovementInput,
@@ -213,7 +215,7 @@ export default function App() {
   const spendDoc = useMemo(() => (doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? convertDocumentTo(doc, "PEN") ?? doc : doc), [doc]);
   /* Qué movimientos tienen voucher en ESTE dispositivo (ver data/attachments).
      Arriba de todo: un hook no vive detrás de un return temprano. */
-  const attachedIds = useAttachedIds(doc.profileId);
+  const attachedIds = useAttachedIds(doc.profileId, doc);
   const initialLocation = useMemo(() => parseNavigationHash(window.location.hash), []);
   const [route, setRoute] = useState<RouteId>(initialLocation.route);
   const [subTab, setSubTab] = useState<string>(initialLocation.subTab);
@@ -937,35 +939,31 @@ export default function App() {
      botón: sin ellos, abrir la URL publicada obligaba a rehacer los perfiles a
      mano y la casa llegaba sin sus integrantes. */
   const exportEverything = useCallback(() => {
-    const backup = store.exportEverything();
-    descargarArchivo(`${JSON.stringify(backup, null, 2)}\n`, "flowtracker-todos-los-perfiles.json", "application/json");
+    const texto = `${JSON.stringify(store.exportEverything(), null, 2)}\n`;
+    descargarArchivo(texto, "flowtracker-todos-los-perfiles.json", "application/json");
+    /* Se lee como se leerá al restaurar: un archivo que no se puede usar se dice hoy. */
+    const revisado = store.planRestore(JSON.parse(texto));
+    if ("error" in revisado) {
+      setToast({ message: `El archivo se guardó, pero no se podrá restaurar. ${revisado.error}`, tone: "error" });
+      return;
+    }
     markBackup();
   }, []);
 
-  const restoreEverything = useCallback(async (file: File) => {
-    /* El mismo tope que el respaldo de un perfil, ajustado a varios: más que esto
-       no cabe en el almacenamiento del navegador, y leerlo entero sólo para
-       rechazarlo después congela la pantalla. */
-    if (file.size > 8_000_000) {
-      setToast({ message: "El respaldo supera el límite local de 8 MB.", tone: "error" });
-      return;
-    }
-    try {
-      const parsed = JSON.parse(await file.text()) as Parameters<typeof store.restoreFile>[0];
-      const restored = store.restoreFile(parsed);
-      setToast(restored
-        ? { message: restored.message, tone: restored.partial ? "info" : "success" }
-        : { message: store.getSnapshot().notice?.message ?? "Ese archivo no es un respaldo completo.", tone: "error" });
-    } catch {
-      setToast({ message: "No se pudo leer el archivo.", tone: "error" });
-    }
+  const restoreEverything = useCallback((plan: RestorePlan) => {
+    const restored = store.restorePlan(plan);
+    if (restored) setToast({ message: restored.message, tone: restored.partial ? "info" : "success" });
+    return Boolean(restored);
   }, []);
 
   const restoreBackup = useCallback((data: ProfileDocument) => {
+    const antes = store.exportEverything();
     const restored = store.restoreActive(data);
-    setToast({ message: restored ? `Respaldo restaurado: ${data.movements.filter((m) => m.deletedAt == null).length} movimientos.` : store.getSnapshot().notice?.message ?? "El respaldo no cumple las reglas de integridad.", tone: restored ? "success" : "error" });
+    /* Aquí basta con el «Deshacer»; la copia cubre los días siguientes. */
+    if (restored) void savePreviousState(antes).catch(() => undefined);
+    setToast({ ...(restored ? { action: deshacerAccion() } : {}), message: restored ? `Respaldo restaurado: ${data.movements.filter((m) => m.deletedAt == null).length} movimientos.` : store.getSnapshot().notice?.message ?? "El respaldo no cumple las reglas de integridad.", tone: restored ? "success" : "error" });
     return restored;
-  }, []);
+  }, [deshacerAccion]);
 
   /* Volver a un día anterior es un cambio más: el aviso trae su «Deshacer». */
   const returnToDay = useCallback((data: ProfileDocument, message: string) => {
