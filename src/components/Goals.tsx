@@ -40,9 +40,9 @@ const avisar = (message: string) => publishAviso({ message, undo: true });
 
 // ---- para qué es ------------------------------------------------------------------
 
-interface Destino { id: string; label: string; emoji: string; colorRole: ColorRole }
+export interface Destino { id: string; label: string; emoji: string; colorRole: ColorRole }
 /** El destino pone el nombre, el dibujo y el color; todo se puede cambiar. */
-const DESTINOS: Destino[] = [
+export const DESTINOS: Destino[] = [
   { id: "emergencia", label: "Emergencias", emoji: "🛟", colorRole: "transport" },
   { id: "viaje", label: "Viaje", emoji: "✈️", colorRole: "leisure" },
   { id: "compra", label: "Compra", emoji: "🛍️", colorRole: "food" },
@@ -384,11 +384,11 @@ const paymentsOf = (now: Record<PaymentLine, number>, included: ReadonlySet<Paym
   return { totalMinor: rows.reduce((sum, [id]) => sum + now[id], 0), payments: Object.fromEntries(rows.map(([id]) => [id, now[id]])) as Partial<Record<PaymentLine, number>> };
 };
 
-function GoalCreateForm({ doc, houseShareMinor, accounts, inicial, onDone }: { doc: ProfileDocument; houseShareMinor: number; accounts: AccountView[]; inicial?: Destino; onDone: () => void }) {
+export function GoalCreateForm({ doc, houseShareMinor, accounts, inicial, initialTarget = "", onDone }: { doc: ProfileDocument; houseShareMinor: number; accounts: AccountView[]; inicial?: Destino; /** El monto objetivo con el que se abre. */ initialTarget?: string; onDone: () => void }) {
   const penAccounts = accounts.filter((account) => account.currency === "PEN");
   const [destino, setDestino] = useState<Destino | undefined>(inicial);
   const [name, setName] = useState(inicial?.label ?? "");
-  const [target, setTarget] = useState("");
+  const [target, setTarget] = useState(initialTarget);
   const [byMonths, setByMonths] = useState(inicial?.id === "emergencia");
   const [months, setMonths] = useState("3");
   const [targetDate, setTargetDate] = useState("");

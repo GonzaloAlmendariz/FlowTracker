@@ -55,6 +55,10 @@ export interface UpcomingCycleRow {
   groupsMinor?: Minor;
 }
 
+/** El mes que le da nombre a un ciclo: el de su último día. */
+export const cycleMonthName = (cycle: string, startDay: number, style: "short" | "long" = "short"): string =>
+  new Intl.DateTimeFormat("es-PE", { month: style }).format(new Date(`${financialMonthRange(cycle, startDay).endDate}T12:00:00`));
+
 /** Los ingresos que cuentan en un ciclo. */
 export const incomeOfRow = (row: Pick<UpcomingCycleRow, "salaryMinor" | "fixedIncomeMinor" | "otherIncomeMinor">): Minor => row.salaryMinor + (row.fixedIncomeMinor ?? 0) + (row.otherIncomeMinor ?? 0);
 

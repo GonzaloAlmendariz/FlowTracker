@@ -1,0 +1,50 @@
+/* PLA-04, 22 y 29: un gasto simulado cae en el mismo mes y por el mismo monto
+   que si se registrara, y no cambia el libro. */
+import { describe, expect, it } from "vitest";
+import { emptyDoc, account, card } from "./helpers";
+import { cardPaymentsOf, cyclesWithMonthly, cyclesWithPayments, firstDayIn } from "../simulateSpend";
+import { upcomingCycles, type UpcomingCycleRow } from "../upcomingCycles";
+import type { ExpenseMovement } from "../model";
+
+const TODAY = "2026-12-22";
+const doc = emptyDoc({ accounts: [account("acc", "PEN", 500_000)], creditCards: [card("norte", { name: "Tarjeta Norte", closingDay: 4, dueDay: 1 })] });
+const row = (cycle: string, over: Partial<UpcomingCycleRow> = {}): UpcomingCycleRow => ({ cycle, salaryMinor: 300_000, houseMinor: 50_000, cuotasMinor: 0, fixedMinor: 20_000, ...over });
+const ROWS = ["2026-12", "2027-01", "2027-02", "2027-03"].map((cycle) => row(cycle));
+const compra = (over = {}) => ({ amountMinor: 120_000, count: 1, date: TODAY, currency: "PEN", ...over });
+
+describe("Simular un gasto, mes a mes", () => {
+  it("la compra se paga en el mes de su estado y no en el de la compra", () => {
+    const payments = cardPaymentsOf(doc, "norte", compra());
+    expect(payments).toEqual([{ dueOn: "2027-02-01", amountMinor: 120_000 }]);
+    const cycles = cyclesWithPayments(ROWS, payments, 1);
+    expect(cycles.map((cycle) => cycle.chargeMinor)).toEqual([0, 0, 120_000, 0]);
+    expect(cycles[2]).toMatchObject({ beforeMinor: 230_000, afterMinor: 110_000 });
+  });
+
+  it("seis cuotas ocupan seis meses, con los intereses dentro y sin perder céntimos", () => {
+    const payments = cardPaymentsOf(doc, "norte", compra({ amountMinor: 100_000, interestMinor: 1_001, count: 6 }));
+    expect(payments.map((payment) => payment.dueOn.slice(0, 7))).toEqual(["2027-02", "2027-03", "2027-04", "2027-05", "2027-06", "2027-07"]);
+    expect(payments.reduce((sum, payment) => sum + payment.amountMinor, 0)).toBe(101_001);
+  });
+
+  it("dice lo mismo que Próximos después de registrar la compra", () => {
+    const purchase: ExpenseMovement = {
+      id: "real", kind: "expense", date: TODAY, amountMinor: 120_000, categoryId: "varios", behavior: "flexible", paymentMethod: "credit", cardId: "norte", cardCurrency: "PEN",
+      installments: { count: 3, startMonth: "2027-01" }, createdAt: 1, updatedAt: 1
+    };
+    const input = { salaryRules: [], from: TODAY, today: TODAY };
+    const real = upcomingCycles({ ...doc, movements: [purchase] }, input).map((entry) => entry.cardMinor);
+    const simulated = cyclesWithPayments(upcomingCycles(doc, input), cardPaymentsOf(doc, "norte", compra({ count: 3 })), 1).map((entry) => entry.chargeMinor);
+    expect(simulated).toEqual(real);
+    expect(simulated.filter(Boolean)).toHaveLength(3);
+  });
+
+  it("cada mes: se descuenta desde el ciclo elegido", () => {
+    expect(cyclesWithMonthly(ROWS, 35_000, "2027-02").map((cycle) => cycle.afterMinor)).toEqual([230_000, 230_000, 195_000, 195_000]);
+  });
+
+  it("el gasto fijo empieza hoy si el ciclo ya está en curso", () => {
+    expect(firstDayIn("2026-12", 1, TODAY)).toBe(TODAY);
+    expect(firstDayIn("2027-02", 1, TODAY)).toBe("2027-02-01");
+  });
+});
