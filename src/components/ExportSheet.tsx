@@ -8,6 +8,7 @@ import { downloadMovementsCsv, exportedMinor } from "../lib/exportCsv";
 import { DetailSheet } from "./TaskPrimitives";
 import { IconExport } from "../visual-kit/icons";
 import { MonthSelector } from "./MonthSelector";
+import { HojaPie } from "./HojaPie";
 
 export function ExportSheet({ open, onClose, transactions, categories, archivedToo, monthKey, onMonth, cycleStartDay, onBackup }: {
   open: boolean;
@@ -33,12 +34,12 @@ export function ExportSheet({ open, onClose, transactions, categories, archivedT
             <div key={`out-${currency}`}><dt>Gastos{currency === "PEN" ? "" : " en dólares"}</dt><dd>{formatMoney(exportedMinor(transactions, currency, "expense"), currency)}</dd></div>
           ])}
         </dl>
-        <div className="detail-actions">
+        <HojaPie>
           <button className="button-primary" type="button" disabled={!transactions.length} onClick={() => downloadMovementsCsv(transactions, categories, monthKey, archivedToo)}>
             <IconExport size={15} /> Descargar CSV del ciclo
           </button>
           <button className="button-secondary" type="button" onClick={onBackup}>Respaldo completo</button>
-        </div>
+        </HojaPie>
         <p className="detail-note">El CSV lleva fecha, descripción, tipo, categoría, tipo de gasto (fijo o variable), moneda y monto, cada fila en su moneda original. El respaldo completo, para restaurar en otro teléfono, está en Ajustes.</p>
       </section>
     </DetailSheet>

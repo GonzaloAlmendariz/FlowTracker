@@ -9,6 +9,7 @@ import { store } from "../state/useStore";
 import { FieldError } from "./FormFeedback";
 import { Opcion } from "./HojaTarjeta";
 import type { HouseMember } from "./HouseholdHome";
+import { HojaPie } from "./HojaPie";
 
 const savingsName = (saldo: HouseSaldo) => saldo.savings?.name ?? "Ahorro de la casa";
 
@@ -61,7 +62,7 @@ export function SaldoForm({ saldo, members, currency, onDone }: { saldo: HouseSa
         </dl>
       )}
       <FieldError id={`${id}-error`}>{error}</FieldError>
-      {saldo.locked ? <p className="house-quiet">Descuento usado en un depósito registrado</p> : <div className="hoja-pie"><button className="button-primary" type="submit">Guardar</button></div>}
+      {saldo.locked ? <p className="house-quiet">Descuento usado en un depósito registrado</p> : <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>}
     </form>
   );
 }

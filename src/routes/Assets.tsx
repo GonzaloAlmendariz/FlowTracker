@@ -16,6 +16,7 @@ import { IconAdd, IconBalance, IconDelete } from "../visual-kit/icons";
 import { Cifra } from "../components/Cifra";
 import { DetailSheet } from "../components/TaskPrimitives";
 import { DateField, DomainPanel, FieldError, PanelHeading, Select } from "../visual-kit/components";
+import { HojaPie } from "../components/HojaPie";
 
 const KIND_LABEL: Record<AssetKind, string> = { inversion: "Inversión", inmueble: "Inmueble", vehiculo: "Vehículo", otro: "Otro bien" };
 const KIND_OPTIONS = (Object.keys(KIND_LABEL) as AssetKind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
@@ -66,7 +67,7 @@ function ValueForm({ currency, submitLabel, onSubmit, withIdentity, initial }: {
         <div className="field"><span>Fecha del valor</span><DateField value={date} onChange={setDate} ariaLabel="Fecha del valor" /></div>
       </div>
       <FieldError id={`${id}-error`}>{error}</FieldError>
-      <button type="submit" className="button-primary">{submitLabel}</button>
+      <HojaPie><button type="submit" className="button-primary">{submitLabel}</button></HojaPie>
     </form>
   );
 }

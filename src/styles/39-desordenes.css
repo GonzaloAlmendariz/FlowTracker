@@ -141,7 +141,7 @@
 /* ---- 5. Hojas y formularios ------------------------------------------------ */
 /* El aviso de un pago por vencer tapaba «Guardar» y «Agregar»: espera a que la
    hoja se cierre. Los de resultado y error sí se ven encima. */
-body:has(.detail-sheet, [role="dialog"]) .toast.info { visibility: hidden; }
+body:has([role="dialog"]:not(.detail-sheet, .registro)) .toast.info { visibility: hidden; }
 .category-now-figure > span, .category-now.is-row > button { white-space: nowrap; }
 .category-now.is-row { gap: var(--space-2); }
 .category-now.is-row > button { flex: none; }
@@ -523,11 +523,6 @@ small.field-hint:not(#x) { color: var(--color-ink-muted); font: var(--weight-reg
   :root .atajos-settings .atajos-grupo .setting-row > .atajos-falta { grid-column: 2 / -1; justify-self: start; margin: 0; }
 }
 
-/* El teclado del iPhone tapa el pie de la hoja sin achicarla: con este margen, el último campo y «Guardar» suben hasta quedar a la vista. */
-@media (max-width: 760px) {
-  :root[data-keyboard="open"] .detail-sheet.is-bottom.has-field .detail-body.detail-body { padding-bottom: calc(var(--space-6) + var(--visual-bottom, 0px)); }
-  :root:root:root[data-keyboard="open"] .registro.registro .dialog-body { padding-bottom: max(var(--space-3), calc(var(--visual-bottom, 0px) - var(--space-9))); }
-}
 
 /* Con Análisis desplegado (diez pestañas), «Ajustes» quedaba fuera de la barra en una ventana de portátil.
    Las filas se aprietan en todas las secciones para que no salten al cambiar; en ventanas más bajas, la lista se desvanece al pie. */
@@ -598,11 +593,8 @@ body:has(.toast:not(.info, .is-leaving) .toast-action) .page-frame-body { paddin
 .summary-glyph { display: inline-block; margin-inline-end: .4em; color: color-mix(in srgb, var(--tono) 72%, var(--color-ink-primary)); }
 /* Los campos de una hoja miden lo mismo y llevan la misma letra: los de escribir medían 50 px y los de elegir, 40, 44 o 48,
    con la letra dos puntos más chica. Su rótulo sube al tamaño de los del registro. */
-:root { --campo-de-hoja: 47px; }
-@media (max-width: 760px) { :root { --campo-de-hoja: 50px; } }
 :root:root:root .detail-body .field :is(.select-button, .datefield .select-button, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])) { min-height: var(--campo-de-hoja); }
 :root:root .detail-body .field .select-button { font-size: var(--text-body); }
-:root:root .detail-body .field > span:first-child { font-size: var(--text-foot); }
 :root:root .detail-body .field > .scope-chips { width: 100%; }
 .detail-body .field > .scope-chips > button { flex: 1; justify-content: center; text-align: center; }
 /* Un teléfono angosto: «Soles (PEN)» y «Cuenta sueldo» caben enteros en media fila. */

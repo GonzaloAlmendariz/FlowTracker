@@ -26,6 +26,7 @@ import { DetailSheet } from "./TaskPrimitives";
 import { dayMonthLabel } from "../data/format";
 import { useCoincide } from "../lib/viewport";
 import { MovementAside, MovementTally, type SortKey, sortMovements, MovementsTableHead } from "./MovementsDesk";
+import { HojaPie } from "./HojaPie";
 
 export type MovementsTab = "todos" | "gastos" | "ingresos" | "reembolsos";
 
@@ -503,10 +504,10 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
               <input value={mergeNote} maxLength={72} placeholder="Ej. pasajes de la semana" onChange={(event) => setMergeNote(event.target.value)} />
             </label>
             <p className="field-hint">Se conserva un solo gasto, con la fecha{new Set(mergePicked.map((tx) => tx.categoryId)).size > 1 ? ` y la subcategoría del último: ${mergePicked[mergePicked.length - 1]!.categoryName ?? "Sin categoría"}` : " del último"}. El saldo de la cuenta no cambia.</p>
-            <div className="house-actions is-split">
+            <HojaPie>
               <button type="submit" className="button-primary">Fusionar</button>
               <button type="button" className="button-secondary" onClick={() => setMergeOpen(false)}>Cancelar</button>
-            </div>
+            </HojaPie>
           </form>
         )}
       </DetailSheet>
@@ -545,12 +546,12 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
                 <span>Hasta</span>
                 <DateField value={toDate} onChange={setToDate} ariaLabel="Fecha final" />
               </div>
-          <div className="movement-filter-actions">
+          <HojaPie>
             {visible.length === 0 && elsewhere > 0
               ? <button type="button" className="button-primary" onClick={() => { setScope("todo"); setFiltersOpen(false); }}>{seeElsewhere}</button>
               : <button type="button" className="button-primary" onClick={() => setFiltersOpen(false)}>Ver {visible.length} {visible.length === 1 ? "movimiento" : "movimientos"}</button>}
             {fineFilters > 0 && <button type="button" className="button-secondary" onClick={clearFine}>Quitar filtros</button>}
-          </div>
+          </HojaPie>
         </div>
       </DetailSheet>
     </div>

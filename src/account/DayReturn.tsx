@@ -10,6 +10,7 @@ import { ledgerCurrency } from "../data/selectors";
 import { dayChanges, sinCambios } from "../state/dayChanges";
 import { displayCategoriesForReading, displayTransactions } from "../state/display";
 import { IconTransfer } from "../visual-kit/icons";
+import { HojaPie } from "../components/HojaPie";
 
 /** Filas a la vista por grupo; con un borrado de miles, el resto se pide. */
 const FILAS = 4;
@@ -107,7 +108,7 @@ export function DayReturn({ ahora, antes, shared = false, accion, onAccion }: {
           {shared && "El cambio llega a quienes comparten la casa."}
         </p>
       )}
-      {accion && <button className="button-primary day-return-action" type="button" onClick={onAccion}>{accion}</button>}
+      {accion && <HojaPie><button className="button-primary day-return-action" type="button" onClick={onAccion}>{accion}</button></HojaPie>}
       <Grupo titulo="Vuelven" filas={grupos.vuelven} />
       <Grupo titulo="Se quitan" filas={grupos.seQuitan} />
       <Grupo titulo="Cambian" filas={grupos.cambian} />

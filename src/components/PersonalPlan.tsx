@@ -32,6 +32,7 @@ import { Glifo } from "./Glifo";
 import { MarcaCategoria } from "./MarcaCategoria";
 import { Medidor } from "./Medidor";
 import { Vacio } from "./Vacio";
+import { HojaPie } from "./HojaPie";
 
 /** La hoja de una categoría: su detalle, su límite o sus gastos. */
 type PlanSheet = { groupId: string; step: "detail" | "limit" } | { groupId: string; step: "expenses"; categoryId?: string };
@@ -293,7 +294,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, transactions, onEdi
       <DetailSheet open={Boolean(editingRule)} title={editingRule ? `Editar ${editingRule.label}` : ""} onClose={() => setEditingRule(null)}>
         {editingRule && <RuleForm key={editingRule.id} doc={book} type="expense" rule={editingRule} onDone={() => { onNotify?.(`${editingRule.label}: cambios guardados.`); setEditingRule(null); }} />}
       </DetailSheet>
-      <DetailSheet open={Boolean(selected)} full={open?.step !== "detail"} onClose={() => setOpen(null)}
+      <DetailSheet open={Boolean(selected)} onClose={() => setOpen(null)}
         title={!selected ? "" : open?.step === "limit" ? `Límite de ${selected.name}` : openCategory?.name ?? selected.name}
         action={open && open.step !== "detail" ? <button type="button" className="button-secondary limit-back" onClick={() => setOpen({ groupId: open.groupId, step: "detail" })}>Ver categoría</button> : undefined}>
         {selected && open?.step === "detail" && <GroupDetail group={selected} currency={currency}
@@ -311,14 +312,14 @@ export function PlanCycle({ doc, book = doc, monthKey, view, transactions, onEdi
         <section className="house-detail">
           <p className="house-quiet">Las categorías y sus subcategorías vuelven a 0. Lo gastado no cambia.</p>
           <FieldError id="plan-reset-error">{resetError}</FieldError>
-          <div className="house-actions">
+          <HojaPie>
             <button type="button" className="button-secondary" onClick={() => setResetting(false)}>Cancelar</button>
             <button type="button" className="button-primary" onClick={() => {
               if (!store.resetPlanAmounts()) { setResetError(store.getSnapshot().notice?.message ?? "No se pudieron restablecer los límites."); return; }
               setResetting(false);
               onNotify?.("Límites en 0.");
             }}>Poner todo en 0</button>
-          </div>
+          </HojaPie>
         </section>
       </DetailSheet>
     </div>

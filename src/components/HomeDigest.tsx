@@ -112,7 +112,7 @@ export function HomeDigest({ detail, actions = {}, ...data }: Parameters<typeof 
           </li>
         ))}
       </ul>
-      <DetailSheet full open={open != null} title={open?.name ?? "Resumen"} onClose={close}
+      <DetailSheet open={open != null} title={open?.name ?? "Resumen"} onClose={close}
         action={action ? <button type="button" className="pill-button" onClick={action.run}>{action.label}</button> : undefined}>
         {open && <div className="home-summary home-digest-sheet">{detail(open.id, close)}</div>}
       </DetailSheet>

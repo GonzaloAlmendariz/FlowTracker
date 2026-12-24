@@ -20,6 +20,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Opcion } from "./HojaTarjeta";
 import { Select } from "./Select";
 import { categoryOptions, feesCategoryId } from "./CardStatementForm";
+import { HojaPie } from "./HojaPie";
 
 /* La moneda se dice sólo cuando no es la de la deuda: ahí cambia lo que sale. */
 const accountOptions = (accounts: { id: string; name: string; currency: string }[], lane: string) => accounts.map((a) => ({ value: a.id, label: a.currency === lane ? a.name : `${a.name} (${a.currency})` }));
@@ -190,7 +191,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
       )}
       <SaldosDelPago saved={saved} inBalance={inBalance} onInBalance={setInBalance} account={allAccounts.find((account) => account.id === fromId)} leftMinor={crossCurrency ? leftMinor ?? 0 : typedMinor}
         debt={{ name: `Deuda de ${card.name}`, minor: selectedLane?.debtMinor ?? 0, currency: payLane }} paidMinor={typedMinor} />
-      <div className="hoja-pie"><button className="button-primary" type="submit">Registrar pago</button></div>
+      <HojaPie><button className="button-primary" type="submit">Registrar pago</button></HojaPie>
     </form>
   );
 }

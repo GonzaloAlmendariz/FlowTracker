@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useAnotarHoja } from "../lib/hojaAbierta";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
 import { IconAdd, IconClose, IconDelete, IconDisclosure, IconInflow, IconMore, IconOutflow, IconRecurring, IconRefund, IconTransfer } from "../visual-kit/icons";
@@ -226,6 +227,8 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   const losDemas = members.filter((member) => member.id !== profileId);
   const otro = losDemas.length === 1 && members.length === 2 ? losDemas[0] : undefined;
   const titleId = useId();
+  const [sitioDelAviso, setSitioDelAviso] = useState<HTMLElement | null>(null);
+  useAnotarHoja(titleId, open && !leaving, sitioDelAviso);
   /* El alta en línea: un campo que aparece donde estaba el botón, crea y deja
      seleccionado lo creado. Sin diálogo encima de diálogo. */
   const [creando, setCreando] = useState(false);
@@ -1939,6 +1942,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
               onOtroGasto={(id) => setDescartados((antes) => new Set([...antes, id]))}
               onUsarMonto={(minor) => { setAmount(montoEditable(minor / 100)); clearError("amount"); }} />
           )}
+          <div ref={setSitioDelAviso} className="detail-aviso" />
           {confirmandoDescartar ? (
             /* La pregunta toma el sitio de los botones: siempre a la vista, y nada
                del formulario se mueve. */

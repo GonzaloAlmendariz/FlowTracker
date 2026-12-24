@@ -17,6 +17,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { OverdueFields, overdueDraft, readOverdue } from "./OverdueForm";
 import { Select } from "./Select";
 import { issuerMonogram } from "./TaskPrimitives";
+import { HojaPie } from "./HojaPie";
 
 type Moneda = "PEN" | "USD";
 type Campo = "name" | "limit" | "closingDay" | "dueDay" | "PEN" | "USD" | "mesPEN" | "mesUSD";
@@ -149,7 +150,7 @@ export function NuevaTarjetaForm({ onDone }: { onDone: () => void }) {
         </div>
         <p className="card-ledger-hint">Las monedas comparten una sola línea. Cada consumo se paga en su moneda.</p>
       </details>
-      <button className="button-primary" type="submit">Crear tarjeta</button>
+      <HojaPie><button className="button-primary" type="submit">Crear tarjeta</button></HojaPie>
     </form>
   );
 }

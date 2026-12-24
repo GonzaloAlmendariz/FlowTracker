@@ -30,6 +30,7 @@ import { SwitchRow } from "./ProductPrimitives";
 import { Select } from "./Select";
 import { DetailSheet } from "./TaskPrimitives";
 import { Vacio } from "./Vacio";
+import { HojaPie } from "./HojaPie";
 
 const fecha = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
 const dateText = (iso: string) => fecha.format(new Date(`${iso}T12:00:00`));
@@ -232,7 +233,7 @@ function GoalCard({ doc, goal, plan, color, accounts, houseShareMinor, onDraft }
       <dl className="goal-card-facts">{facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
       <button type="button" className={`${plan && plan.pendingMinor > 0 ? "button-primary" : "button-secondary"} goal-card-add`} onClick={() => open(complete ? "sacar" : "aportar", "tarjeta")} aria-label={`${complete ? "Retirar de" : "Aportar a"} ${goal.name}`} aria-haspopup="dialog">{complete ? "Retirar" : "Aportar"}</button>
 
-      <DetailSheet full open={hoja != null} title={title} onClose={close}>
+      <DetailSheet open={hoja != null} title={title} onClose={close}>
         {hoja === "detalle" && (
           <div className="fondo-detalle">
             <div className="fondo-detalle-cifra">
@@ -249,11 +250,11 @@ function GoalCard({ doc, goal, plan, color, accounts, houseShareMinor, onDraft }
               {!complete && <div><dt>Fecha estimada</dt><dd>{estimate}</dd></div>}
               {account && <div><dt>Cuenta</dt><dd>{account.name}</dd></div>}
             </dl>
-            <div className="fondo-acciones">
+            <HojaPie>
               {!complete && <button type="button" className="button-primary" onClick={() => open("aportar", "detalle")}>Aportar</button>}
               {goal.reservedMinor > 0 && <button type="button" className={complete ? "button-primary" : "button-secondary"} onClick={() => open("sacar", "detalle")}>Retirar</button>}
               <button type="button" className="button-secondary" onClick={() => open("editar", "detalle")}>Editar</button>
-            </div>
+            </HojaPie>
             <GoalHistory doc={doc} goal={goal} accounts={accounts} />
           </div>
         )}
@@ -354,11 +355,11 @@ function GoalMoneyForm({ goal, plan, accounts, taking, complete, emergency, onDo
         {closes && <div><dt>Este ahorro</dt><dd><b>Pasa a Usados</b></dd></div>}
       </dl>
       {buying ? (
-        <>
+        <HojaPie>
           <button className="button-primary" type="submit" value="gasto">Retirar y registrar gasto</button>
           <button className="button-secondary" type="submit" value="retiro">Solo retirar</button>
-        </>
-      ) : <button className="button-primary" type="submit">{taking ? "Retirar" : "Aportar"}</button>}
+        </HojaPie>
+      ) : <HojaPie><button className="button-primary" type="submit">{taking ? "Retirar" : "Aportar"}</button></HojaPie>}
     </form>
   );
 }
@@ -459,7 +460,7 @@ export function GoalCreateForm({ doc, houseShareMinor, accounts, inicial, initia
           <div><dt>Aporte por ciclo</dt><dd><b>{formatMoney(Math.round(targetMinor / cycles), "PEN")}</b></dd></div>
         </dl>
       )}
-      <footer className="fondo-pie"><button className="button-primary" type="submit">Crear ahorro</button></footer>
+      <HojaPie><button className="button-primary" type="submit">Crear ahorro</button></HojaPie>
     </form>
   );
 }
@@ -512,7 +513,7 @@ function GoalEditForm({ doc, goal, houseShareMinor, onDone, onRemoved }: { doc: 
         </dl>}
         <div className="field"><span>Fecha objetivo <small>opcional</small></span><DateField value={date} onChange={setDate} ariaLabel={`Fecha objetivo de ${goal.name}`} />{date && <button type="button" className="button-secondary" onClick={() => setDate("")}>Sin fecha</button>}</div>
         <FieldError id={`goal-edit-${goal.id}-error`}>{error}</FieldError>
-        <button className="button-primary" type="submit">Guardar</button>
+        <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
       </form>
       <div className="rule-remove">
         {!confirming && <button id={`remove-goal-${goal.id}`} type="button" className="button-danger" onClick={() => setConfirming(true)}>Eliminar ahorro</button>}

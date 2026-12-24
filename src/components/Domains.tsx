@@ -53,6 +53,7 @@ import { Glifo } from "./Glifo";
 import { EstadoTag } from "./EstadoTag";
 import { CardFace } from "./CardFace";
 import { conMoneda } from "../state/paymentChoices";
+import { HojaPie } from "./HojaPie";
 
 const accountSelectOptions = (accounts: { id: string; name: string; currency?: string }[]) => accounts.map((a) => ({ value: a.id, label: conMoneda(a.name, a.currency) }));
 
@@ -330,7 +331,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
               <FieldError id={`${accountFormId}-holders-error`}>{accountErrors.holders}</FieldError>
             </div>
           )}
-          <button className="button-primary" type="submit">Crear cuenta</button>
+          <HojaPie><button className="button-primary" type="submit">Crear cuenta</button></HojaPie>
         </form>
       </DetailSheet>
 
@@ -478,7 +479,7 @@ function SettleReceivableForm({ doc, item, onDone }: { doc: ProfileDocument; ite
         <FieldError id={`${formId}-amount-error`}>{error}</FieldError>
       </label>
       <div className="field"><span>Fecha</span><DateField value={date} onChange={setDate} ariaLabel="Fecha de la devolución" /></div>
-      <div className="form-actions"><button type="submit" className="button-primary">Registrar</button></div>
+      <HojaPie><button type="submit" className="button-primary">Registrar</button></HojaPie>
     </form>
   );
 }
@@ -566,10 +567,10 @@ function AccountDetail({ doc, account, activity, returned = false, canMove, canR
         <p className="detail-note tone-bad">{account.strandedBeforeOpening === 1 ? "1 movimiento es anterior" : `${account.strandedBeforeOpening} movimientos son anteriores`} al {withDate(dateLabel, account.openingAsOf)}, la fecha de su saldo inicial: {account.strandedBeforeOpening === 1 ? "no entra" : "no entran"} en ningún saldo anterior a esa fecha.</p>
       )}
       {!reconciling && (
-        <div className="cuenta-acciones">
+        <HojaPie>
           <button className="button-secondary" type="button" onClick={() => setReconciling(true)}>Conciliar con el banco</button>
           {canMove && <button className="button-primary" type="button" onClick={onMove}>Mover dinero</button>}
-        </div>
+        </HojaPie>
       )}
       {reconciling && (
         <div className="reconcile" role="group" aria-label={`Conciliar ${account.name} con el banco`}>
@@ -588,10 +589,10 @@ function AccountDetail({ doc, account, activity, returned = false, canMove, canR
                 : "El saldo del banco es menor. Puede haber un gasto sin registrar o con un monto distinto."}</p>
             </div>
           )}
-          <div className="reconcile-actions">
+          <HojaPie>
             {canRetake && gap != null && gap !== 0 && <button className="button-primary" type="button" onClick={useBankBalance}>Guardar saldo</button>}
             <button className="button-secondary" type="button" onClick={() => { setReconciling(false); setBankText(""); }}>{gap != null && gap !== 0 ? "Revisar después" : "Cerrar"}</button>
-          </div>
+          </HojaPie>
           {canRetake && gap != null && gap !== 0 && <p className="detail-note">La diferencia no se registra como gasto ni ingreso.</p>}
         </div>
       )}
@@ -665,7 +666,7 @@ function AccountEditForm({ account, onDone }: { account: ReturnType<typeof accou
       <label className="field"><span>Banco <small>opcional</small></span><input value={bank} onChange={(e) => setBank(e.target.value)} placeholder="Ej. BCP" /></label>
       <IconField value={emoji} onChange={setEmoji} label="Ícono de la cuenta" />
       <EntityColorPicker id={`account-color-${account.id}`} entity="cuenta" name={account.name} value={account.colorRole} onChange={(colorRole) => store.upsertAccount({ id: account.id, name: account.name, currency: account.currency, colorRole })} />
-      <button className="button-primary" type="submit">Guardar</button>
+      <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
     </form>
   );
 }
@@ -711,7 +712,7 @@ function ContributeForm({ doc, household, onDone }: { doc: ProfileDocument; hous
         <FieldError id={`${formId}-amount-error`}>{error}</FieldError>
       </div>
       <p className="household-rule">Se registra en {household.name} como aporte tuyo, sin mostrar la cuenta de origen.</p>
-      <div className="form-actions"><button type="submit" className="button-primary">Registrar aporte</button></div>
+      <HojaPie><button type="submit" className="button-primary">Registrar aporte</button></HojaPie>
     </form>
   );
 }
@@ -757,7 +758,7 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
       <label className={`field ${errors.to ? "is-error" : ""}`}><span>Cuenta de destino</span><Select value={to} onChange={(value) => { setTo(value); setErrors((current) => ({ ...current, to: undefined })); }} ariaLabel="Hacia" options={accountSelectOptions(accounts)} invalid={Boolean(errors.to)} describedBy={errors.to ? `${formId}-to-error` : undefined} /><FieldError id={`${formId}-to-error`}>{errors.to}</FieldError></label>
       <label className={`field ${errors.amount ? "is-error" : ""}`}><span>Monto enviado</span><span className="input-affix"><b>{simboloDeMoneda(fromAccount?.currency ?? "PEN")}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${formId}-amount-error` : undefined} /></span><FieldError id={`${formId}-amount-error`}>{errors.amount}</FieldError></label>
       {crossCurrency && <label className={`field ${errors.amountTo ? "is-error" : ""}`}><span>Monto recibido ({toAccount?.currency})</span><span className="input-affix"><b>{simboloDeMoneda(toAccount?.currency ?? "PEN")}</b><input inputMode="decimal" value={amountTo} onChange={(e) => { setAmountTo(e.target.value); setErrors((current) => ({ ...current, amountTo: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amountTo)} aria-describedby={errors.amountTo ? `${formId}-received-error` : undefined} /></span><FieldError id={`${formId}-received-error`}>{errors.amountTo}</FieldError></label>}
-      <button className="button-primary" type="submit">Transferir</button>
+      <HojaPie><button className="button-primary" type="submit">Transferir</button></HojaPie>
     </form>
   );
 }
@@ -1017,10 +1018,10 @@ export function LlevarACasaForm({ label, perInstallmentLabel, cardName, househol
           options={household.categories.map((category) => ({ value: category.id, label: category.name }))} />
       </label>
       {error && <p className="field-error" role="alert">{error}</p>}
-      <div className="detail-actions">
+      <HojaPie>
         <button type="submit" className="button-primary">Pasar a gasto compartido</button>
         <button type="button" className="button-secondary" onClick={onCancel}>Cancelar</button>
-      </div>
+      </HojaPie>
     </form>
   );
 }
@@ -1434,7 +1435,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
           {planAviso && <div className="field field-wide"><p className="card-ledger-hint" role="status">{planAviso}</p></div>}
           <div className="field field-wide"><p className="card-ledger-hint">{totalDeclaradoHint}</p></div>
           <FieldError id={`card-opening-${card.id}-error`}>{openingError}</FieldError>
-          <button className="button-primary" type="submit">Guardar deuda inicial</button>
+          <HojaPie><button className="button-primary" type="submit">Guardar deuda inicial</button></HojaPie>
         </form>
       </DetailSheet>
       <DetailSheet open={editingLine} title={`Línea de ${card.name}`} onClose={() => setEditingLine(false)}>
@@ -1499,7 +1500,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
         />
       )}
       </DetailSheet>
-      <DetailSheet open={editingDays} full title={`Días de ${card.name}`} onClose={() => setEditingDays(false)}>
+      <DetailSheet open={editingDays} title={`Días de ${card.name}`} onClose={() => setEditingDays(false)}>
         {editingDays && <CardDaysForm card={card} onDone={(message) => { setEditingDays(false); onNotify?.(message, true); }} />}
       </DetailSheet>
       <DetailSheet open={refunding} title={`Devolución a ${card.name}`} onClose={() => setRefunding(false)}>
@@ -1529,7 +1530,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
         <form className="inline-category-form card-currency-form" onSubmit={enableCurrency}>
           <div className="field field-wide"><span>Nueva moneda de consumo</span><p className="card-ledger-hint">La deuda en {missingCurrency} se lleva por separado de {card.currencyLanes[0].currency} y usa la misma línea de {card.limitLabel}.</p></div>
           <label className={`field ${currencyDebtError ? "is-error" : ""}`}><span>Deuda actual ({missingCurrency})</span><span className="input-affix"><b>{simboloDeMoneda(missingCurrency ?? "PEN")}</b><input inputMode="decimal" value={newCurrencyDebt} onChange={(event) => { setNewCurrencyDebt(event.target.value); setCurrencyDebtError(undefined); }} placeholder="0.00" aria-invalid={Boolean(currencyDebtError)} aria-describedby={currencyDebtError ? `${paymentFormId}-currency-debt-error` : undefined} /></span><FieldError id={`${paymentFormId}-currency-debt-error`}>{currencyDebtError}</FieldError></label>
-          <button className="button-primary" type="submit">Habilitar {missingCurrency}</button>
+          <HojaPie><button className="button-primary" type="submit">Habilitar {missingCurrency}</button></HojaPie>
         </form>
       </DetailSheet>
     </article>

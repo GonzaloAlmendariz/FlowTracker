@@ -18,6 +18,7 @@ import type { ProfileInstrumentItem, ProfilesInstrumentProps } from "./SettingsP
 import { useSalida } from "../lib/salida";
 import type { DatosInvitacion, Invitacion } from "../account/session";
 import { primeraLetra } from "../lib/letras";
+import { HojaPie } from "./HojaPie";
 
 type Screen = { id: string; step: "detalle" | "renombrar" | "invitar" } | null;
 
@@ -208,7 +209,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
               </ul>
             )}
             {open.id !== activeProfileId && !housemates.has(open.id) && (
-              <button type="button" className="button-primary" onClick={() => { if (onSwitch(open.id)) setScreen(null); }}>Abrir {open.name}</button>
+              <HojaPie><button type="button" className="button-primary" onClick={() => { if (onSwitch(open.id)) setScreen(null); }}>Abrir {open.name}</button></HojaPie>
             )}
             {!forgetting && (open.detachedAt == null || onKeepHouse) && (
               <div className="profile-actions">
@@ -249,7 +250,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
               <input autoFocus value={newName} onChange={(event) => { setNewName(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-rename-error` : undefined} aria-label={`Nuevo nombre de ${open.name}`} />
               <FieldError id={`${formId}-rename-error`}>{error}</FieldError>
             </label>
-            <button type="submit" className="button-primary">Guardar</button>
+            <HojaPie><button type="submit" className="button-primary">Guardar</button></HojaPie>
           </form>
         )}
       </DetailSheet>
@@ -288,7 +289,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
               <small className="field-hint">Con el correo, la invitación también aparece dentro de la app.</small>
               <FieldError id={`${formId}-invite-error`}>{linkError}</FieldError>
             </label>
-            <button type="submit" className="button-primary" disabled={sending}>{sending ? "Enviando" : "Enviar invitación"}</button>
+            <HojaPie><button type="submit" className="button-primary" disabled={sending}>{sending ? "Enviando" : "Enviar invitación"}</button></HojaPie>
             <button type="button" className="button-secondary invite-linkonly" disabled={sending} onClick={() => void sendInvite(open, false)}>Crear un enlace para WhatsApp</button>
           </form>
         )}
@@ -302,7 +303,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
             {/* El enlace se ENSEÑA además de copiarse: en Safari el portapapeles
                 falla sin gesto directo. */}
             <label className="field"><span>Enlace de invitación</span><input readOnly value={sent.link} onFocus={(event) => event.currentTarget.select()} aria-label={`Enlace de invitación a ${open.name}`} /></label>
-            <div className="detail-actions">
+            <HojaPie>
               <button type="button" className={sent.emailedTo ? "button-secondary" : "button-primary"} onClick={async () => {
                 try { await navigator.clipboard.writeText(sent.link); setCopied(true); }
                 catch { setLinkError("No se pudo copiar. Selecciona el enlace y cópialo."); }
@@ -315,7 +316,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
                    WhatsApp Web abre el mensaje ya escrito. */
                 <a className="button-secondary" href={`https://wa.me/?text=${encodeURIComponent(`Te invito a ${open.name} en FlowTracker: ${sent.link}`)}`} target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
               )}
-            </div>
+            </HojaPie>
             <p className="detail-note">Vence el {fechaCorta(sent.expiresAt)} y sirve una sola vez.{sent.forEmail ? ` Solo se acepta con la cuenta ${sent.forEmail}. También aparece dentro de la app.` : ""}</p>
             <FieldError id={`${formId}-copy-error`}>{linkError}</FieldError>
             <button type="button" className="button-secondary" onClick={() => openInvite(open)}>Invitar a otra persona</button>
@@ -337,7 +338,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
               </button>
             ))}
           </div>
-          <button type="submit" className="button-primary">Crear perfil</button>
+          <HojaPie><button type="submit" className="button-primary">Crear perfil</button></HojaPie>
         </form>
       </DetailSheet>
 

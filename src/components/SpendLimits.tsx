@@ -28,6 +28,7 @@ import { DomainPanel, PanelHeading, SwitchRow } from "./ProductPrimitives";
 import { RollingMoney } from "./RollingMoney";
 import { DetailSheet } from "./TaskPrimitives";
 import { Glifo } from "./Glifo";
+import { HojaPie } from "./HojaPie";
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
 const STEP_MINOR = 1000;
@@ -132,7 +133,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
         </ul>
         {top.rows.length > SHOWN_ROWS && <button type="button" className="button-secondary top-spending-all" aria-expanded={all} onClick={() => setAll((value) => !value)}>{all ? "Ver menos" : `Ver las ${top.rows.length} subcategorías`}</button>}
       </div>
-      <DetailSheet full open={open != null} title={!open ? "Gastos" : step === "limit" ? `Límite de ${openGroup?.name ?? open.name}` : open.name} onClose={() => setOpenId(null)}
+      <DetailSheet open={open != null} title={!open ? "Gastos" : step === "limit" ? `Límite de ${openGroup?.name ?? open.name}` : open.name} onClose={() => setOpenId(null)}
         action={step === "limit" ? <button type="button" className="button-secondary limit-back" onClick={() => setStep("expenses")}>Ver gastos</button> : undefined}>
         {open && (step === "limit" && openGroup
           ? <GroupLimitForm key={openGroup.id} doc={doc} readDoc={readDoc} groupId={openGroup.id} currency={currency} today={today} captures={captures}
@@ -404,10 +405,10 @@ export function GroupLimitForm({ doc, readDoc = doc, groupId, currency = "PEN", 
         <SwitchRow checked={alert} onChange={setAlert} label="Aviso al 80% del límite" />
       </section>
 
-      <div className="detail-actions limit-actions">
+      <HojaPie>
         {removable && <button type="button" className="button-secondary" onClick={drop}>{removable}</button>}
         <button type="submit" className="button-primary">Guardar límite</button>
-      </div>
+      </HojaPie>
     </form>
   );
 }

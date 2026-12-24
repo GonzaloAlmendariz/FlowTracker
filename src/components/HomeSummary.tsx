@@ -369,7 +369,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         {starting && !blank && <FirstActions doc={doc} steps={starting} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
         {resolver?.()}
         {!starting && savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}</>}
-        {short && resolver && <DetailSheet full open={resolving} title="Por resolver" onClose={() => setResolving(false)}><div className="home-summary home-digest-sheet">{resolver("lista")}</div></DetailSheet>}
+        {short && resolver && <DetailSheet open={resolving} title="Por resolver" onClose={() => setResolving(false)}><div className="home-summary home-digest-sheet">{resolver("lista")}</div></DetailSheet>}
       </>
     );
   }

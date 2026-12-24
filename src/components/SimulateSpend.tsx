@@ -28,6 +28,7 @@ import { RuleForm } from "./Recurrences";
 import { Select } from "./Select";
 import { DetailSheet } from "./TaskPrimitives";
 import type { MovementDraft } from "./TransactionDialog";
+import { HojaPie } from "./HojaPie";
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
 const capital = (text: string) => text.replace(/^./, (letter) => letter.toUpperCase());
@@ -152,14 +153,14 @@ function SimulateBody({ sim, onChange, amount, view, doc, groups, cycles, startD
         : <OnceAnswer sim={sim} onChange={onChange} amount={amount} view={view} doc={doc} card={card} cycles={cycles} startDay={startDay} nameOf={nameOf} m={m} />}
       {!monthly && <GroupAnswer groups={groups} groupId={sim.groupId} onPick={(groupId) => onChange({ groupId })} amount={amount} m={m} />}
       {(monthly || onRegister) && (
-        <footer className="fondo-pie">
+        <HojaPie>
           {monthly
             ? <button type="button" className="button-primary" disabled={amount <= 0} onClick={onFixed}>Crear gasto fijo</button>
             : <>
               {onSave && <button type="button" className="button-secondary" disabled={amount <= 0} onClick={onSave}>Crear ahorro</button>}
               <button type="button" className="button-primary" disabled={amount <= 0} onClick={register}>Registrar gasto</button>
             </>}
-        </footer>
+        </HojaPie>
       )}
     </section>
   );

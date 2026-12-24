@@ -55,7 +55,6 @@ import {
   PageIntro,
   LoadingView,
   StatusBanner,
-  ToastNotice,
   ProfileSelectionHub
 } from "./visual-kit/components";
 import type { SectionTabDefinition } from "./visual-kit/components";
@@ -99,6 +98,7 @@ import type { MovementsFilter } from "./components/Movements";
 import { LecturasLink } from "./components/LecturasLink";
 import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
 import type { MovementDraft, RefundForm, TransferForm } from "./components/TransactionDialog";
+import { AvisoDeLaApp, type Aviso } from "./components/AvisoDeLaApp";
 import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites, nombresUsados } from "./state/paymentChoices";
 import { depositAfterExpense, houseCycle, nextDeposits } from "./data/houseCycle";
 import { idDelMedioPropio, mediosPropios } from "./state/mediosPropios";
@@ -200,7 +200,6 @@ const CREDIT_TAB: Record<string, string> = { tarjetas: "resumen", cuotas: "compr
 
 
 /** `ms`: cuánto queda a la vista. Con acción y sin `ms`, hasta que se cierre. */
-interface ToastState { message: string; tone?: "success" | "error" | "info"; action?: { label: string; run: () => void }; ms?: number }
 
 
 /* El aviso nombra la subcategoría: una propuesta marcada se puede guardar sin mirarla. */
@@ -243,7 +242,7 @@ export default function App() {
   /** El diálogo se abrió desde Por revisar para completar ese gasto. */
   const [completando, setCompletando] = useState(false);
   const [editing, setEditing] = useState<DisplayTx | null>(null);
-  const [toast, setToast] = useState<ToastState | null>(null);
+  const [toast, setToast] = useState<Aviso | null>(null);
   /* Se abre en el último perfil. El selector queda sólo para cuando el último ya
      no se puede abrir (cambiar de perfil está en la foto); quien llega por una
      invitación ya eligió, así que va directo a la casa. */
@@ -383,7 +382,7 @@ export default function App() {
     hoyVisto.current = hoy;
     if (!cambio) return;
     setMonthKey(cambio.nuevo);
-    const aviso: ToastState = {
+    const aviso: Aviso = {
       message: `Ciclo de ${monthName(cambio.nuevo)}, desde el ${dayMonthLabel(financialMonthRange(cambio.nuevo, startDayOfMonth).startDate)}`, tone: "info", ms: 8000,
       action: { label: `Ver ${monthName(cambio.anterior)}`, run: () => { setToast(null); setMonthKey(cambio.anterior); } }
     };
@@ -462,7 +461,7 @@ export default function App() {
   const reminderShown = useRef(false);
   const navigateRef = useRef<(id: RouteId, tab?: string) => void>(() => {});
   /* Los pagos por vencer de hoy, y el aviso corto que espera a que se cierren. */
-  const [dueAlerts, setDueAlerts] = useState<{ items: DebtAlert[]; after: ToastState | null } | null>(null);
+  const [dueAlerts, setDueAlerts] = useState<{ items: DebtAlert[]; after: Aviso | null } | null>(null);
   const [debtToPay, setDebtToPay] = useState<{ kind: "card" | "loan"; id: string } | undefined>();
   const payDebtRef = useRef<(alert: Pick<DebtAlert, "kind" | "id">) => void>(() => {});
   payDebtRef.current = (alert) => { setDebtToPay({ kind: alert.kind, id: alert.id }); navigateRef.current("tarjetas", alert.kind === "loan" ? "prestamos" : "tarjetas"); };
@@ -485,7 +484,7 @@ export default function App() {
     /* Corto y con a dónde ir: tapaba media pantalla con seis renglones y no
        había qué tocar. Se va solo, porque Próximos lo sigue diciendo. */
     const only = items.length === 1 && due.length === 1 && !inSheet ? due[0]! : undefined;
-    const notice: ToastState | null = message ? { message, tone: "info", ms: 8000, action: only
+    const notice: Aviso | null = message ? { message, tone: "info", ms: 8000, action: only
       ? { label: "Pagar", run: () => { setToast(null); payDebtRef.current(only); } }
       : { label: "Ver", run: () => { setToast(null); navigateRef.current("plan", shared ? "ciclo" : "proximos"); } } } : null;
     markAlertsSeen(due);
@@ -713,19 +712,11 @@ export default function App() {
   }, [handleCommandOpenChange]);
 
   useEffect(() => {
-    if (!toast || (toast.action && !toast.ms)) return;
-    const timer = window.setTimeout(() => setToast(null), toast.ms ?? 5200);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-
-  useEffect(() => {
   }, []);
 
-  /* Abrir el diálogo retira el aviso anterior: un aviso con «Deshacer» no se
-     va solo, y quedaba encima del botón de guardar del diálogo siguiente.
-     Deshacer sigue a mano con ⌘Z / Ctrl+Z o desde la paleta. */
+  /* El aviso anterior no se retira: espera a que se cierre el formulario
+     (AvisoDeLaApp), y «Deshacer» sigue ahí. */
   const openMovement = useCallback((type: MovementType = "expense") => {
-    setToast(null);
     setEditing(null);
     setCompletando(false);
     setDialogDraft(null);
@@ -759,11 +750,10 @@ export default function App() {
     if (movement && isHouseAdvanceLeg(current, movement)) {
       const enCuotas = movement.kind === "expense" && (movement.installments || movement.householdSpread || (movement.splits?.length ?? 0) > 0);
       if (enCuotas) { setToast({ message: "Este gasto de la casa va en cuotas o repartido: bórralo y vuelve a registrarlo.", tone: "info" }); return; }
-      setToast(null); setHouseAdvanceId(movement.id); return;
+      setHouseAdvanceId(movement.id); return;
     }
     if (transaction.type === "household") return;
     if (transaction.type === "transfer" && !transaction.transferEdit) return;
-    setToast(null);
     setCompletando(false);
     setEditing(transaction);
     setDialogType(transaction.type === "income" ? "income" : "expense");
@@ -1104,7 +1094,6 @@ export default function App() {
   /* Un registro que llega a medio llenar (fase 3: la línea rápida de ⌘K y
      «Repetir el último»). */
   const openDraft = (draft: MovementDraft) => {
-    setToast(null);
     setEditing(null);
     setDialogType(draft.type);
     setDialogDraft(draft);
@@ -1627,18 +1616,13 @@ export default function App() {
         onDone={(message) => { setHouseAdvanceId(null); setToast({ message, action: deshacerAccion() }); }} />
       <FluidezMeter />
       <GlassAutoSlot />
-      {/* Siempre montado: sin aviso no dibuja nada, y con «motor» la pila de
-          vidrio sigue en su sitio para que el aviso se vaya con su animación. */}
       <PagosPorVencer alerts={dueAlerts?.items ?? []}
         onPay={(alert) => { setDueAlerts(null); payDebtRef.current(alert); }}
         onSeeAll={() => { setDueAlerts(null); navigate("plan", "proximos"); }}
         onClose={() => { setToast(dueAlerts?.after ?? null); setDueAlerts(null); }} />
-      <ToastNotice
-        message={toast?.message ?? ""}
-        tone={toast?.tone}
-        action={toast?.action ? { label: toast.action.label, onAction: () => { toast.action?.run(); } } : undefined}
-        onDismiss={() => setToast(null)}
-      />
+      {/* Siempre montado: sin aviso no dibuja nada, y con «motor» la pila de
+          vidrio sigue en su sitio para que el aviso se vaya con su animación. */}
+      <AvisoDeLaApp aviso={toast} onClose={() => setToast(null)} />
       </div>
     </MotionConfig>
   );

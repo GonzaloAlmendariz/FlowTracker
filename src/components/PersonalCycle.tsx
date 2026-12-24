@@ -25,6 +25,7 @@ import { PaymentCapacityPanel } from "./PaymentCapacity";
 import { Select } from "./Select";
 import { publishAviso } from "../account/session";
 import { SimulateSpend, type SimulateContext, type SimulateGroup } from "./SimulateSpend";
+import { HojaPie } from "./HojaPie";
 
 const LINE_COLOR: Record<string, string | undefined> = { house: MARK_COLOR.house, card: MARK_COLOR.card, fixed: MARK_COLOR.fixed, free: MARK_COLOR.income, reserved: "var(--color-line-strong)" };
 
@@ -334,9 +335,9 @@ function TakeOutForm({ row, house, cardId, currency, onDone }: { row: PathRow; h
         </div>
       )}
       {error && <p className="field-error" role="alert">{error}</p>}
-      <div className="detail-actions">
+      <HojaPie>
         <button type="submit" className="button-primary">Retirar {formatMoney(parseMoneyToMinor(amount, currency) ?? 0, currency)} a {accountName}</button>
-      </div>
+      </HojaPie>
     </form>
   );
 }
@@ -373,9 +374,9 @@ function DepositForm({ row, house, today, currency, onDone }: { row: PathRow; ho
         <DateField value={date} onChange={setDate} ariaLabel="Fecha del aporte" />
       </div>
       {error && <p className="field-error" role="alert">{error}</p>}
-      <div className="detail-actions">
+      <HojaPie>
         <button type="submit" className="button-primary">Guardar aporte</button>
-      </div>
+      </HojaPie>
     </form>
   );
 }

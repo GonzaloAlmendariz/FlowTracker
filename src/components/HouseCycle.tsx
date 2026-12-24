@@ -45,6 +45,7 @@ import { subcategoryColor } from "../visual-kit/categoryVisual";
 import { IconOpen } from "../visual-kit/icons";
 import { Glifo } from "./Glifo";
 import { Vacio } from "./Vacio";
+import { HojaPie } from "./HojaPie";
 
 const money = (minor: number, currency: string) => formatMoney(minor, currency);
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
@@ -304,7 +305,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
         </section>
       )}
 
-      <DetailSheet full open={saldoOpen && Boolean(saldo)} title={saldo ? `Saldo de ${monthName(saldo.cycle)}` : ""} onClose={() => setSaldoOpen(false)}>
+      <DetailSheet open={saldoOpen && Boolean(saldo)} title={saldo ? `Saldo de ${monthName(saldo.cycle)}` : ""} onClose={() => setSaldoOpen(false)}>
         {saldo && <SaldoForm saldo={saldo} members={members} currency={view.currency} onDone={() => setSaldoOpen(false)} />}
       </DetailSheet>
 
@@ -927,7 +928,7 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
           </div>
         )}
         <FieldError id={`${formId}-error`}>{error}</FieldError>
-        <button className="button-primary" type="submit">Guardar</button>
+        <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
       </form>
       {isCuota && partida.line.movementId && (
         <div className="house-cuota-finish">
@@ -1079,7 +1080,7 @@ function CapForm({ cap, currency, onDone }: { cap?: number; currency: string; on
         <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={value} placeholder="sin tope" onChange={(event) => { setValue(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} /></span>
         <FieldError id={`${formId}-error`}>{error}</FieldError>
       </label>
-      <button className="button-primary" type="submit">Guardar</button>
+      <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
     </form>
   );
 }
@@ -1298,7 +1299,7 @@ function AportePersona({ doc, view, row, deposit, members, onRegister, onReturn 
           <MemberAgreement doc={doc} member={member} memberIds={members.map((entry) => entry.id)} others={members} currency={view.currency} cycle={view.cycle} title="Acuerdo" />
         </ul>
       )}
-      {onRegister && <div className="house-actions"><button type="button" className="button-primary" onClick={onRegister}>Registrar aporte</button></div>}
+      {onRegister && <HojaPie><button type="button" className="button-primary" onClick={onRegister}>Registrar aporte</button></HojaPie>}
     </section>
   );
 }
@@ -1362,7 +1363,7 @@ export function ReturnForm({ houseId, profileId, currency, amountMinor, largest 
         <small className="field-hint">Sale de la cuenta común</small>
       </div>
       <FieldError id={`${formId}-error`}>{error}</FieldError>
-      <button className="button-primary" type="submit">Guardar</button>
+      <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
     </form>
   );
 }
@@ -1432,10 +1433,10 @@ function AporteForm({ movementId, profileId, currency, onDone }: { movementId: s
           confirmLabel="Borrar aporte" onCancel={() => setConfirmDelete(false)}
           onConfirm={() => { if (store.removeMovement(movementId)) onDone(); else setError(store.getSnapshot().notice?.message ?? "No se pudo borrar el aporte."); }} />
       ) : (
-        <div className="house-actions is-split">
-          <button className="button-primary" type="submit">Guardar</button>
-          <button type="button" className="button-danger" onClick={() => setConfirmDelete(true)}>Borrar aporte</button>
-        </div>
+        <>
+          <div className="house-actions"><button type="button" className="button-danger" onClick={() => setConfirmDelete(true)}>Borrar aporte</button></div>
+          <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
+        </>
       )}
     </form>
   );

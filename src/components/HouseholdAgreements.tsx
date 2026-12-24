@@ -31,6 +31,7 @@ import { publishAviso } from "../account/session";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import type { ProfileDocument } from "../data/model";
 import { primeraLetra } from "../lib/letras";
+import { HojaPie } from "./HojaPie";
 
 export interface HouseholdAgreementsProps {
   doc: ProfileDocument;
@@ -294,7 +295,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
             />
             <FieldError id={`${formId}-day-error`}>{errors.day}</FieldError>
           </label>
-          <button className="button-primary" type="submit">Guardar</button>
+          <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
         </form>
       </DetailSheet>
     </li>
@@ -378,7 +379,7 @@ export function HouseFreshStartSheet({ doc, memberIds, currency: fallbackCurrenc
             detail={`${formatMoney(earlierMinor, currency)} que ${discount ? "se descuentan" : "no se descuentan"} del próximo depósito`} />}
           <FreshStartTable before={doc} after={after} memberIds={memberIds} currency={currency} />
           <p className="household-rule">{alcance(memberIds)}</p>
-          <button className="button-primary" type="submit">Empezar desde el {dayMonthLabel(date)}</button>
+          <HojaPie><button className="button-primary" type="submit">Empezar desde el {dayMonthLabel(date)}</button></HojaPie>
         </form>
       </DetailSheet>
   );
@@ -399,10 +400,10 @@ export function HouseFreshStartRemoveSheet({ doc, memberIds, currency, open, onC
         {cut && <FreshStartTable before={doc} after={withoutFreshStart(doc, Date.now())} memberIds={memberIds} currency={currency} />}
         <p className="household-rule">{alcance(memberIds)}</p>
         <FieldError id="quitar-corte-error">{error}</FieldError>
-        <div className="house-actions is-split">
+        <HojaPie>
           <button type="button" className="button-secondary" onClick={onClose}>Cancelar</button>
           <button type="button" className="button-primary" onClick={remove}>Quitar el corte</button>
-        </div>
+        </HojaPie>
       </div>
     </DetailSheet>
   );
