@@ -119,6 +119,9 @@ export interface OpeningInstallmentPlan {
    *  en el libro COMPARTIDO, y esta marca guarda su `linkId` para no poder
    *  declararlo dos veces. */
   forHousehold?: { profileId: string; categoryLabel: string; linkId: string; declaredAt: number };
+  /** Se declaró al actualizar los saldos: forma parte de la deuda de ESE punto
+   *  de partida, no de la inicial, y desaparece si se quita. */
+  checkpointId?: string;
   /** Mes del ESTADO DE CUENTA que cobra la primera cuota pendiente (YYYY-MM).
    *  Es el mes del CIERRE, no el del pago: con cierre el 4 y pago el 1, una
    *  cuota que se paga el 1 de noviembre la cobra el estado de octubre. */
@@ -214,6 +217,8 @@ interface MovementBase extends Versioned {
    *  `linkId`, across documents and across kinds. Ids cannot serve for this, because two
    *  legs of an advance live in the same document and must stay distinct. */
   linkId?: string;
+  /** El pago ya estaba descontado en los saldos guardados ese mismo día. */
+  inBalance?: boolean;
   createdAt: number;
 }
 
@@ -272,6 +277,9 @@ export interface ExpenseMovement extends MovementBase {
   /** Por cobrar: A QUIÉN se le cobra. Un nombre libre —no es un perfil—, porque
    *  quien te debe el taxi no tiene por qué usar la app. */
   owedBy?: string;
+  /** Por cobrar: CUÁNTO de este gasto le toca a esa persona («A medias»). Sin él,
+   *  se cobra entero, que es lo que significaba «Por cobrar» antes. */
+  owedMinor?: Minor;
   /** PRIVATE book only: this expense was advanced for the named shared profile. It is
    *  the payer's own outflow, but not their own consumption, so the personal analysis
    *  can net it out without guessing. Never written into a shared document. */
@@ -290,7 +298,8 @@ export interface TransferMovement extends MovementBase {
   /** Pago de tarjeta que pasa de lo que se debía: qué hace el banco con lo de
    *  más. Sin el campo se aplica la regla de la SBS (quita cuotas del final si
    *  pasa de dos); `next` cuando la persona le pidió al banco dejarlo a favor
-   *  de los próximos estados. Opcional y sin migración. */
+   *  de los próximos estados. En un pago de préstamo que pasa de dos cuotas,
+   *  `next` adelanta cuotas en vez de bajar el capital. Opcional y sin migración. */
   excessTo?: "next";
   /** Sólo en un abono a la casa: el ciclo (`YYYY-MM`) al que corresponde, cuando
    *  no es el de su fecha. Quien deposita el 24 lo del ciclo que abre el 25 está
@@ -359,6 +368,19 @@ export interface CardCheckpoint {
   overdue?: OpeningOverdue;
   /** Ver `AccountCheckpoint.gapSettledAt`. */
   gapSettledAt?: number;
+}
+
+/** El saldo de un préstamo según el banco. Mismo sentido que en una cuenta: lo
+ *  anterior ya está dentro. */
+export interface LoanCheckpoint {
+  id: string;
+  date: string;
+  at: number;
+  balanceMinor: Minor;
+  /** De ese saldo, lo que seguía vencido ese día. */
+  overdue?: OpeningOverdue;
+  /** Lo ya pagado de las cuotas que vienen: no se vuelve a pedir. */
+  aheadMinor?: Minor;
 }
 
 export interface Account extends Versioned {
@@ -509,7 +531,12 @@ export interface Loan extends Versioned {
   openingAsOf: string;
   annualRatePercent?: number; // TEA; without it no interest accrues
   installmentMinor: Minor; // agreed monthly payment
+  /** Cuotas anteriores a un pago anticipado que bajó el monto: cada una rige los
+   *  vencimientos hasta `until`. Opcional y sin migración. */
+  pastInstallments?: { until: string; installmentMinor: Minor }[];
   dueDay: number; // 1..31
+  /** Saldos del banco declarados después de abrirlo. Ver `LoanCheckpoint`. */
+  checkpoints?: LoanCheckpoint[];
   termMonths?: number; // omitted for open-ended debt
   /** Presente si es un acuerdo por deuda vencida; entonces el saldo y las fechas
    *  salen de sus etapas y no de `openingBalanceMinor` ni de `dueDay`. */

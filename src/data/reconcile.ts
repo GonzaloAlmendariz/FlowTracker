@@ -9,6 +9,7 @@
  * banco: se reconoce la cabecera por sus nombres habituales en español
  * (Fecha / Fecha de operación, Descripción / Concepto / Detalle, Monto /
  * Importe, o Cargo y Abono por separado). */
+import { isValidISODate } from "./dates";
 import type { Minor } from "./money";
 
 export interface BankRow {
@@ -16,6 +17,9 @@ export interface BankRow {
   description: string;
   /** Positivo = cargo (consumo o salida); negativo = abono (pago o devolución). */
   amountMinor: Minor;
+  /** La moneda que dice el archivo, en su columna, en el monto o en la cabecera.
+   *  Sin ella no se supone: la elige la persona (DEU-32). */
+  currency?: "PEN" | "USD";
 }
 
 export interface ParsedBankCsv {
@@ -41,16 +45,33 @@ const splitLine = (line: string, sep: string): string[] => {
   return out.map((v) => v.trim());
 };
 
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
+
 export const parseBankDate = (raw: string): string | null => {
-  const s = raw.trim();
+  const s = norm(raw);
+  let parts: [string, string, string] | undefined;
   let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(s);
+  if (m) parts = [m[1], m[2], m[3]];
+  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(s);
+  if (m) parts = [m[3], m[2], m[1]];
+  // «5 feb 2022», «05-feb.-22», «5 de febrero de 2022».
+  m = /^(\d{1,2})[\s/-]+(?:de )?([a-z]{3})[a-z]*\.?[\s/-]+(?:de )?(\d{2}|\d{4})$/.exec(s);
   if (m) {
-    const year = m[3].length === 2 ? `20${m[3]}` : m[3];
-    return `${year}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    const month = MONTHS.indexOf(m[2] === "sep" ? "set" : m[2]);
+    if (month >= 0) parts = [m[3], String(month + 1), m[1]];
   }
-  return null;
+  if (!parts) return null;
+  const [year, month, day] = parts;
+  const iso = `${year.length === 2 ? `20${year}` : year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  return isValidISODate(iso) ? iso : null;
+};
+
+/** La moneda que nombra un texto del banco: «S/», «Soles», «US$», «USD»… */
+export const currencyIn = (raw: string): "PEN" | "USD" | undefined => {
+  const s = norm(raw);
+  if (/us\$|u\$s|\busd\b|dolar/.test(s)) return "USD";
+  if (/s\/|\bpen\b|\bsol(es)?\b/.test(s)) return "PEN";
+  return s.includes("$") ? "USD" : undefined;
 };
 
 /** «S/ 1,234.50», «-45.90», «(45.90)», «1.234,50» → céntimos. */
@@ -78,7 +99,8 @@ export const parseBankCsv = (text: string): ParsedBankCsv => {
   const sep = [";", "\t", ","].map((c) => [c, sample.split(c).length] as const).sort((a, b) => b[1] - a[1])[0][0];
   // La cabecera puede no ser la primera línea: los bancos ponen antes el nombre y el período.
   let headerAt = -1;
-  let cols = { date: -1, desc: -1, amount: -1, charge: -1, credit: -1 };
+  let cols = { date: -1, desc: -1, amount: -1, charge: -1, credit: -1, currency: -1 };
+  let headers: string[] = [];
   for (let i = 0; i < Math.min(lines.length, 25); i++) {
     const h = splitLine(lines[i], sep).map(norm);
     const date = pick(h, ["fecha de operacion", "fecha operacion", "fecha de consumo", "fecha"]);
@@ -86,14 +108,32 @@ export const parseBankCsv = (text: string): ParsedBankCsv => {
     const amount = pick(h, ["monto", "importe", "valor"]);
     const charge = pick(h, ["cargo", "debito", "consumo"]);
     const credit = pick(h, ["abono", "credito", "pago"]);
-    if (date >= 0 && desc >= 0 && (amount >= 0 || charge >= 0)) { headerAt = i; cols = { date, desc, amount, charge, credit }; break; }
+    if (date >= 0 && desc >= 0 && (amount >= 0 || charge >= 0)) { headerAt = i; headers = h; cols = { date, desc, amount, charge, credit, currency: pick(h, ["moneda", "divisa"]) }; break; }
   }
   if (headerAt < 0) return { rows: [], skipped: 0, error: "El archivo no tiene una cabecera con fecha, descripción y monto." };
+  /* Una columna de monto por moneda («Monto S/» y «Monto US$»): cada línea trae
+     una de las dos, y leer sólo la primera perdía los dólares. */
+  const byCurrency = headers.flatMap((header, index) => {
+    const kind = /^(monto|importe|valor)/.test(header) ? "monto" as const : /^(cargo|debito|consumo)/.test(header) ? "cargo" as const : /^(abono|credito|pago)/.test(header) ? "abono" as const : undefined;
+    const currency = kind ? currencyIn(header) : undefined;
+    return kind && currency ? [{ index, currency, kind }] : [];
+  });
+  const perCurrency = new Set(byCurrency.map((col) => col.currency)).size > 1;
   const rows: BankRow[] = [];
   let skipped = 0;
   for (const line of lines.slice(headerAt + 1)) {
     const v = splitLine(line, sep);
     const date = parseBankDate(v[cols.date] ?? "");
+    if (perCurrency) {
+      const found = byCurrency.flatMap(({ index, currency, kind }) => {
+        const minor = parseBankAmount(v[index] ?? "");
+        // Un abono baja la deuda, venga con signo o sin él.
+        return minor ? [{ currency, amountMinor: kind === "monto" ? minor : kind === "abono" ? -Math.abs(minor) : Math.abs(minor) }] : [];
+      });
+      if (!date || found.length === 0) { skipped++; continue; }
+      for (const one of found) rows.push({ date, description: (v[cols.desc] ?? "").trim(), ...one });
+      continue;
+    }
     let amount: Minor | null = null;
     if (cols.amount >= 0) amount = parseBankAmount(v[cols.amount] ?? "");
     else {
@@ -103,7 +143,11 @@ export const parseBankCsv = (text: string): ParsedBankCsv => {
     }
     const description = (v[cols.desc] ?? "").trim();
     if (!date || amount == null || amount === 0) { skipped++; continue; }
-    rows.push({ date, description, amountMinor: amount });
+    const amountCols = cols.amount >= 0 ? [cols.amount] : [cols.charge, cols.credit];
+    const currency = currencyIn(v[cols.currency] ?? "")
+      ?? amountCols.map((index) => currencyIn(v[index] ?? "")).find(Boolean)
+      ?? amountCols.map((index) => currencyIn(headers[index] ?? "")).find(Boolean);
+    rows.push({ date, description, amountMinor: amount, ...(currency ? { currency } : {}) });
   }
   return { rows, skipped };
 };

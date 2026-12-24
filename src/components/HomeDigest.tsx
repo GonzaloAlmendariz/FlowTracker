@@ -13,7 +13,7 @@ import { dayMonthLabel } from "../data/format";
 import { householdAsSpending } from "../data/houseSpending";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
-import { categoryReading, debtReading, juntarMonedasDeTarjeta, upcomingPayments } from "../data/readings";
+import { categoryReading, comparisonHolds, debtReading, juntarMonedasDeTarjeta, upcomingPayments } from "../data/readings";
 import type { SavingsRoom } from "../data/savingsRoom";
 import type { DisplayTx } from "../state/display";
 import { IconOpen } from "../visual-kit/icons";
@@ -52,11 +52,12 @@ export function digestRows({ doc, spendDoc, monthKey, today, currency, transacti
   }
 
   const reading = categoryReading(householdAsSpending(spendDoc), monthKey, "expense", currency, today);
-  const change = reading.comparable && reading.previousToDateMinor > 0
+  const purchases = reading.rows.reduce((total, row) => total + row.count, 0);
+  const change = reading.comparable && reading.previousToDateMinor > 0 && comparisonHolds(doc, monthKey, today)
     ? Math.round(((reading.totalMinor - reading.previousToDateMinor) / reading.previousToDateMinor) * 100) : null;
   rows.push({
     id: "gasto", name: "Gasto del ciclo", glyph: "🧾", tone: "var(--cat-food)",
-    note: change == null ? "Por categoría" : change === 0 ? "Igual que el anterior" : `${Math.abs(change)} % ${change > 0 ? "más" : "menos"}`,
+    note: change == null ? purchases > 0 ? count(purchases, "compra", "compras") : reading.totalMinor > 0 ? "Por categoría" : "Sin gastos" : change === 0 ? "Igual que el anterior" : `${Math.abs(change)}% ${change > 0 ? "más" : "menos"}`,
     amounts: [formatMoney(reading.totalMinor, currency)]
   });
 

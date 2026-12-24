@@ -21,7 +21,7 @@ import { SYNC_ARRAYS, type ProfileDocument, type SyncArrayKey, type Versioned } 
 
 export const TODO = "*";
 
-const DINERO = ["amountMinor", "amountToMinor", "splits", "from", "to"];
+const DINERO = ["amountMinor", "amountToMinor", "splits", "owedMinor", "from", "to"];
 const MEDIO = ["paymentMethod", "accountId", "cardId", "cardCurrency", "installments", "paymentMedium", "instrumentId"];
 const SALDO = ["openingBalanceMinor", "openingAsOf", "checkpoints", "currency"];
 const LIMITE = ["budgetMinor", "budgetNext"];
@@ -40,13 +40,14 @@ const gruposDeTarjeta = new Map<string, string>([
   ...["closingDay", "dueDay", "pastCycles"].map((campo) => [campo, "closingDay"] as const),
   ...["creditLimitMinor", "creditLineCurrency", "creditLimitsMinor"].map((campo) => [campo, "creditLimitMinor"] as const)
 ]);
-const gruposDePrestamo = new Map<string, string>([["openingOverdue", "openingBalanceMinor"]]);
-/** Los puntos de partida y los estados de cuenta de una tarjeta son hechos con
+const gruposDePrestamo = new Map<string, string>([["openingOverdue", "openingBalanceMinor"], ["pastInstallments", "installmentMinor"]]);
+/** Los puntos de partida y los estados de una tarjeta o un préstamo son hechos con
  *  id propio: cada uno lleva su marca (`checkpoints/<id>`). Así se conservan los
  *  dos si cada aparato agregó uno, y quitar uno lo quita en los dos. */
 const HECHOS: ReadonlySet<string> = new Set(["checkpoints", "statements"]);
 const esTarjeta = (registro: object) => "closingDay" in registro;
 const esPrestamo = (registro: object) => "installmentMinor" in registro;
+const tieneHechos = (registro: object) => esTarjeta(registro) || esPrestamo(registro);
 const grupoComun = (campo: string): string => grupos.get(campo) ?? campo;
 const grupoDe = (campo: string, registro: object): string =>
   (esTarjeta(registro) ? gruposDeTarjeta : esPrestamo(registro) ? gruposDePrestamo : undefined)?.get(campo) ?? grupoComun(campo);
@@ -93,7 +94,7 @@ export function marcarRegistro<T extends Versioned>(previo: T, siguiente: T): T 
        no se actualizó. */
     marcas[grupoComun(campo)] = siguiente.updatedAt;
     marcas[grupoDe(campo, siguiente)] = siguiente.updatedAt;
-    if (esTarjeta(siguiente) && HECHOS.has(campo)) {
+    if (tieneHechos(siguiente) && HECHOS.has(campo)) {
       const [antes, ahora] = [hechosDe(a[campo]), hechosDe(b[campo])];
       for (const id of new Set([...antes.keys(), ...ahora.keys()])) if (!igual(antes.get(id), ahora.get(id))) marcas[`${campo}/${id}`] = siguiente.updatedAt;
     }
@@ -217,7 +218,7 @@ function fundirContenido<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) 
   const campos = new Set([...Object.keys(a), ...Object.keys(b)]);
   const porGrupo = new Map<string, string[]>();
   for (const campo of campos) {
-    if (SIN_CAMPO.has(campo) || (esTarjeta(x) && HECHOS.has(campo))) continue;
+    if (SIN_CAMPO.has(campo) || (tieneHechos(x) && HECHOS.has(campo))) continue;
     const grupo = grupoDe(campo, x);
     porGrupo.set(grupo, [...(porGrupo.get(grupo) ?? []), campo]);
   }
@@ -235,7 +236,7 @@ function fundirContenido<T extends Versioned>(x: T, y: T, enteros: (x: T, y: T) 
       else salida[campo] = elegido[campo];
     }
   }
-  if (esTarjeta(x)) for (const campo of HECHOS) {
+  if (tieneHechos(x)) for (const campo of HECHOS) {
     const hechos = igual(a[campo], b[campo]) ? a[campo] : juntarHechos(campo, a, b, mx, my);
     if (hechos === undefined) delete salida[campo];
     else salida[campo] = hechos;

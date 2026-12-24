@@ -620,13 +620,13 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
       const audit = document.querySelector(".fixed-audit");
       if (!audit || !visible(audit)) return null;
       const rows = [...audit.querySelectorAll(".fixed-row")];
-      const progress = [...audit.querySelectorAll('.fixed-row [role="progressbar"]')];
+      const progress = [...audit.querySelectorAll('.fixed-row [role="img"]')];
       const summary = audit.querySelector(".fixed-total");
       return {
         rows: rows.length,
         progress: progress.length,
-        shares: progress.map((track) => Number(track.getAttribute("aria-valuenow"))),
-        named: progress.filter((track) => track.getAttribute("aria-label")?.startsWith("Peso de ")).length,
+        shares: progress.map((track) => Number(track.getAttribute("aria-label")?.match(/(\d+)%/)?.[1])),
+        named: progress.filter((track) => track.getAttribute("aria-label")?.endsWith("de los gastos fijos")).length,
         summaryLabel: summary?.getAttribute("aria-label") ?? "",
         monthly: summary?.children[0]?.querySelector("strong")?.textContent?.trim() ?? "",
         annual: summary?.children[1]?.querySelector("strong")?.textContent?.trim() ?? ""
@@ -955,7 +955,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
         fixedHeadings: fixed.reduce((sum, instrument) => sum + instrument.querySelectorAll(":scope > .panel-head").length, 0),
         budgetRows: budgets.reduce((sum, instrument) => sum + instrument.querySelectorAll(".budget-item").length, 0),
         fixedRows: fixed.reduce((sum, instrument) => sum + instrument.querySelectorAll(".fixed-row").length, 0),
-        progressTracks: [...budgets, ...fixed].reduce((sum, instrument) => sum + instrument.querySelectorAll('[role="progressbar"]').length, 0),
+        progressTracks: [...budgets, ...fixed].reduce((sum, instrument) => sum + instrument.querySelectorAll('[role="progressbar"], .fixed-row [role="img"]').length, 0),
         charts: budgets.reduce((sum, instrument) => sum + instrument.querySelectorAll(".chart").length, 0),
         summaries: fixed.reduce((sum, instrument) => sum + instrument.querySelectorAll(".fixed-total > div").length, 0),
         commitmentPanels: commitmentPanels.length,
@@ -1378,7 +1378,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
     fixedAuditPassed: !fixedAuditScenarios.has(name) || Boolean(metrics.fixedAudit && metrics.fixedAudit.rows > 1
       && metrics.fixedAudit.progress === metrics.fixedAudit.rows && metrics.fixedAudit.named === metrics.fixedAudit.rows
       && Math.abs(metrics.fixedAudit.shares.reduce((sum, share) => sum + share, 0) - 100) <= 1
-      && metrics.fixedAudit.summaryLabel === "Resumen de compromisos fijos"
+      && metrics.fixedAudit.summaryLabel === "Total de gastos fijos"
       && metrics.fixedAudit.monthly.startsWith("S/") && metrics.fixedAudit.annual.startsWith("S/")
       && metrics.fixedAudit.monthly !== metrics.fixedAudit.annual),
     savingsSummaryPassed: !savingsSummaryScenarios.has(name) || Boolean(metrics.savingsSummary
@@ -2325,9 +2325,9 @@ await runIteration({ id: "14n", name: "visual-kit-analysis-tabs-1366x641", viewp
 await runIteration({ id: "14o", name: "visual-kit-feedback-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "lab/kit-feedback", demo: false });
 await runIteration({ id: "14p", name: "visual-kit-feedback-1366x641", viewport: { width: 1366, height: 641 }, route: "lab/kit-feedback", demo: false });
 const openResetToast = async (page) => {
-  await page.getByRole("button", { name: "Restablecer datos locales" }).click();
+  await page.locator("#reset-local-data").click();
   await page.getByRole("button", { name: "Restablecer perfil", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "Datos y preferencias restablecidos" }).waitFor();
+  await page.getByRole("status").filter({ hasText: "Perfil restablecido" }).waitFor();
 };
 await runIteration({ id: "14q", name: "feedback-toast-consumer-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "settings/datos-respaldo", demo: false, action: openResetToast });
 await runIteration({ id: "14r", name: "feedback-toast-consumer-1366x641", viewport: { width: 1366, height: 641 }, route: "settings/datos-respaldo", demo: false, action: openResetToast });
@@ -2599,7 +2599,7 @@ await runIteration({
   name: "reset-replacement-confirmation",
   viewport: { width: 390, height: 844 },
   route: "settings/datos-respaldo",
-  action: async (page) => page.getByRole("button", { name: "Restablecer datos locales" }).click()
+  action: async (page) => page.locator("#reset-local-data").click()
 });
 
 await runIteration({

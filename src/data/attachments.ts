@@ -21,6 +21,8 @@ export interface Attachment {
   size: number;
   blob: Blob;
   createdAt: number;
+  /** La foto de la que es copia, si el movimiento pasó a ser otro (fusionado, o de la casa). */
+  copyOf?: string;
 }
 
 class AttachmentDB extends Dexie {
@@ -131,12 +133,25 @@ export async function removeAttachment(id: string): Promise<void> {
   } catch { /* nada que borrar */ }
 }
 
-/** Las fotos de varios movimientos, también en otro: al fusionar gastos. Dice
- *  si se pudo; si no, las originales siguen donde estaban. */
+/** Las fotos de varios movimientos, también en otro: al fusionar gastos o pasar
+ *  uno a la casa. Se copian y no se mudan, para que «Deshacer» devuelva cada
+ *  gasto con la suya. Dice si se pudo; si no, las originales siguen donde estaban. */
 export async function copyAttachments(profileId: string, from: readonly string[], to: string): Promise<boolean> {
   try {
     const rows = await open().attachments.where("[profileId+movementId]").anyOf(from.map((id) => [profileId, id])).toArray();
-    if (rows.length) await putAttachments(rows.map((row) => ({ ...row, id: `${row.id}-${to}`, movementId: to })));
+    if (rows.length) await putAttachments(rows.map((row) => ({ ...row, id: `${row.id}-${to}`, movementId: to, copyOf: row.copyOf ?? row.id })));
     return true;
   } catch { return false; }
+}
+
+/** Una sola por foto: la del movimiento que sigue en el libro. Las copias de un
+ *  gasto fusionado o deshecho no se cuentan dos veces. */
+export function withoutCopies(rows: readonly Attachment[], isLive: (row: Attachment) => boolean): Attachment[] {
+  const chosen = new Map<string, Attachment>();
+  for (const row of rows) {
+    const key = row.copyOf ?? row.id;
+    const previous = chosen.get(key);
+    if (!previous || (!isLive(previous) && isLive(row))) chosen.set(key, row);
+  }
+  return rows.filter((row) => chosen.get(row.copyOf ?? row.id) === row);
 }

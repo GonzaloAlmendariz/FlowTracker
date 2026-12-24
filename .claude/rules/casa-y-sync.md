@@ -51,4 +51,7 @@ paths:
 - Una migración es un archivo nuevo con el número siguiente en `worker/migrations/`. Se aplica
   sola al publicar y no se deshace. Tiene que servir también con la versión anterior de la app:
   un teléfono sigue con ella hasta que la persona cierra y vuelve a abrir.
+- Antes de borrar lo de otra cuenta en un aparato se pregunta, si algo no tiene copia
+  (`sinSubirAqui`, `OtraCuentaSinCopia`). La entrada nunca muestra el correo completo ni montos.
+- Las fotos de vouchers no se suben al servidor. La app solo indica que no tienen copia.
 - `wrangler.jsonc` y `.dev.vars` no van a Git.

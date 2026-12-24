@@ -9,6 +9,9 @@ import { cardTone } from "./CardCarousel";
 import { CardsOverview } from "./CardsOverview";
 import { CardDebt, CardLine, CardTrend } from "./CardSummary";
 import { DebtCalendar } from "./DebtCalendar";
+import { ArchiveAccountForm, ArchivedAccounts } from "./ArchivarCuenta";
+import { CuotasTira } from "./CuotasTira";
+import { NuevaTarjetaForm } from "./NuevaTarjetaForm";
 import { InstallmentCalendar } from "./InstallmentCalendar";
 import { Cifra } from "./Cifra";
 import { HouseAccount, HouseCajaDetail, ReturnForm } from "./HouseCycle";
@@ -24,7 +27,7 @@ import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } fr
 import { dateLabel, displayCategories, householdOf } from "../state/display";
 import { compareISO, daysBetween, financialMonthKeyOf, statementMonthForDue, todayISO } from "../data/dates";
 import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument, Split } from "../data/model";
-import { IconAdd, IconContinue, IconDelete, IconDisclosure, IconInflow, IconOutflow, IconTransactions, IconTune, IconMore, IconDebt, IconConfirmed, IconEdit, IconPeriod, IconRecurring, IconTheme, IconWarning } from "../visual-kit/icons";
+import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune, IconMore, IconDebt, IconConfirmed, IconEdit, IconPeriod, IconRecurring, IconTheme, IconWarning } from "../visual-kit/icons";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { KpiTile } from "./KpiTile";
 import { Select } from "./Select";
@@ -32,9 +35,8 @@ import { DateField } from "./DateField";
 import { IconField } from "./IconField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
-import { ProgressTrack } from "./ProgressTrack";
 import { AgreementForm } from "./Agreements";
-import { CardOverdueForm, OverdueFields, overdueDraft, readOverdue } from "./OverdueForm";
+import { CardOverdueForm } from "./OverdueForm";
 import { LoansView } from "./Loans";
 import { CardDebtSheet } from "./CardDebtSheet";
 import { RetakeSheet } from "./RetakeSheet";
@@ -207,7 +209,8 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
    * navegación nueva ya no alcanza; vuelven aquí. */
   const liquidityOf = new Map(liquidity.map((item) => [item.currency, item]));
   const openAccount = accounts.find((account) => account.id === accountScreen?.id);
-  const closeAccount = () => setAccountScreen(null);
+  const [leftArchive, setLeftArchive] = useState(false);
+  const closeAccount = () => { setLeftArchive(false); setAccountScreen(null); };
 
   return (
     <div className="domain-view accounts-view" id="accounts-panel" role="tabpanel" aria-label="Cuentas">
@@ -292,6 +295,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
             </section>
             ))
           ) : <PanelEmpty title="Sin cuentas" detail="Banco, efectivo o billetera digital." actionLabel="Nueva cuenta" actionId="new-account" onAction={openAccountForm} />}
+          <ArchivedAccounts doc={doc} />
         </div>
       </DomainPanel>
 
@@ -341,21 +345,22 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       </DetailSheet>
 
       <DetailSheet open={Boolean(openAccount)} onClose={closeAccount}
-        title={!openAccount ? "" : accountScreen?.step === "editar" ? `Editar ${openAccount.name}` : openAccount.name}>
+        title={!openAccount ? "" : accountScreen?.step === "editar" ? `Editar ${openAccount.name}` : accountScreen?.step === "retirar" ? `Archivar ${openAccount.name}` : openAccount.name}>
         {openAccount && accountScreen?.step === "editar" && (
           <AccountEditForm key={openAccount.id} account={openAccount} onDone={() => setAccountScreen({ id: openAccount.id, step: "detalle" })} />
         )}
-        {openAccount && accountScreen?.step !== "editar" && isShared && houseMembers && doc.accounts.find((account) => account.id === openAccount.id)?.liquidity === "caja" ? (
+        {openAccount && accountScreen?.step === "retirar" ? (
+          <ArchiveAccountForm key={`archivar-${openAccount.id}`} doc={doc} accountId={openAccount.id} onCancel={() => { setLeftArchive(true); setAccountScreen({ id: openAccount.id, step: "detalle" }); }} onDone={closeAccount} />
+        ) : openAccount && accountScreen?.step !== "editar" && isShared && houseMembers && doc.accounts.find((account) => account.id === openAccount.id)?.liquidity === "caja" ? (
           <HouseCajaDetail doc={doc} cajaId={openAccount.id} view={houseCycle(doc, currentCycle, houseMembers.map((member) => member.id))} members={houseMembers} />
         ) : openAccount && accountScreen?.step !== "editar" && (
-          <AccountDetail doc={doc} account={openAccount} activity={activity} confirming={accountScreen?.step === "retirar"}
+          <AccountDetail doc={doc} account={openAccount} activity={activity} returned={leftArchive}
             canMove={accounts.length >= 2}
             canRetake
             onMove={() => { closeAccount(); setMoving(true); }}
             onEdit={() => setAccountScreen({ id: openAccount.id, step: "editar" })}
             onRemove={() => setAccountScreen({ id: openAccount.id, step: "retirar" })}
-            onCancelRemove={() => setAccountScreen({ id: openAccount.id, step: "detalle" })}
-            onRemoved={closeAccount} />
+            />
         )}
       </DetailSheet>
 
@@ -490,7 +495,7 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
   receivable?: { currency: string; minor: number; label: string };
   receivableCount: number;
 }) {
-  const ctx: ReadingContext = { book: doc, doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: Boolean(estimate), estimate, categories: [], houseDues: [] };
+  const ctx: ReadingContext = { book: doc, doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: Boolean(estimate), estimate, categories: [], houseDues: [], houseShareMinor: 0 };
   return (
     <section className="cost-detail">
       {!isShared && <NetWorthReading ctx={ctx} />}
@@ -510,23 +515,24 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
   );
 }
 
-function AccountDetail({ doc, account, activity, confirming, canMove, canRetake = false, onMove, onEdit, onRemove, onCancelRemove, onRemoved }: {
+function AccountDetail({ doc, account, activity, returned = false, canMove, canRetake = false, onMove, onEdit, onRemove }: {
   doc: ProfileDocument;
   account: ReturnType<typeof accountViews>[number];
   activity: AccountActivityView[];
-  confirming: boolean;
+  /** Vuelve de «Archivar»: el foco va al botón que la abrió. */
+  returned?: boolean;
   canMove: boolean;
   /** Sólo en un libro personal: ver `store.retakeFrom`. */
   canRetake?: boolean;
-  onMove: () => void; onEdit: () => void; onRemove: () => void; onCancelRemove: () => void; onRemoved: () => void;
+  onMove: () => void; onEdit: () => void; onRemove: () => void;
 }) {
   const today = todayISO();
   const points = monthEnds(today, 6, doc.preferences.startDayOfMonth ?? 1).filter((m) => m.asOf >= account.openingAsOf).map((m) => ({ label: m.label, minor: accountBalance(doc, account.id, m.asOf) }));
   const change = changeSentence(points, account.currency, "Tu saldo", true);
   const recent = activity.filter((item) => item.accountIds.includes(account.id)).slice(0, 8)
     .map((item) => ({ ...item, legs: item.legs.filter((leg) => leg.accountId === account.id) }));
-  /* Al elegir «Conservar» la confirmación desaparece con el botón que tenía el
-     foco, y el foco caía al <body>: con teclado o lector de pantalla había que
+  /* Al elegir «Conservar cuenta» esa pantalla desaparece con el botón que tenía
+     el foco, y el foco caía al <body>: con teclado o lector de pantalla había que
      volver a recorrer la hoja desde arriba. Vuelve al botón que la abrió. */
   const archiveButton = useRef<HTMLButtonElement>(null);
   /* Conciliar con el banco (Gonzalo, 2026-09-26): un descuadre de S/ 610.00 se
@@ -545,11 +551,7 @@ function AccountDetail({ doc, account, activity, confirming, canMove, canRetake 
     if (bankMinor == null) return;
     if (store.retakeFrom({ accounts: [{ id: account.id, balanceMinor: bankMinor }] })) { setReconciling(false); setBankText(""); }
   };
-  const wasConfirming = useRef(confirming);
-  useEffect(() => {
-    if (wasConfirming.current && !confirming) archiveButton.current?.focus();
-    wasConfirming.current = confirming;
-  }, [confirming]);
+  useEffect(() => { if (returned) archiveButton.current?.focus(); }, [returned]);
   return (
     <section className="account-detail">
       <div className="cuenta-saldo">
@@ -631,21 +633,10 @@ function AccountDetail({ doc, account, activity, confirming, canMove, canRetake 
           </ul>
         ) : <p className="detail-note">Sin movimientos todavía.</p>}
       </section>
-      {confirming ? (
-        <InlineDeleteConfirmation
-          ariaLabel={`Confirmar archivo de ${account.name}`}
-          title="¿Retirar esta cuenta?"
-          detail="Con movimientos se archiva. Sin movimientos se retira."
-          confirmLabel="Archivar o retirar"
-          onCancel={onCancelRemove}
-          onConfirm={() => { if (store.removeAccount(account.id)) onRemoved(); }}
-        />
-      ) : (
-        <div className="detail-actions">
+      <div className="detail-actions">
           <button className="button-secondary" type="button" onClick={onEdit}>Editar cuenta</button>
           <button ref={archiveButton} className="button-secondary is-danger" type="button" onClick={onRemove}><IconDelete size={15} /> Archivar cuenta</button>
         </div>
-      )}
     </section>
   );
 }
@@ -678,7 +669,10 @@ function AccountEditForm({ account, onDone }: { account: ReturnType<typeof accou
 // legs (ADR-0005 case 2). It is recorded HERE, from your own book, because choosing the
 // account it leaves from requires knowing your accounts — and the house must not.
 function ContributeForm({ doc, household, onDone }: { doc: ProfileDocument; household: { id: string; name: string }; onDone: () => void }) {
-  const accounts = accountViews(doc);
+  /* El aporte llega a la cuenta común con el mismo monto: solo se ofrecen las
+     cuentas de su moneda (CUE-20). */
+  const currency = store.houseTransfer(doc.profileId)?.account.currency ?? "PEN";
+  const accounts = accountViews(doc).filter((account) => account.currency === currency);
   const [from, setFrom] = useState(accounts[0]?.id ?? "");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | undefined>();
@@ -697,16 +691,18 @@ function ContributeForm({ doc, household, onDone }: { doc: ProfileDocument; hous
     setAmount(""); setError(undefined); onDone();
   };
 
+  if (!accounts.length) return <PanelEmpty title={`Sin cuentas en ${currencyWord(currency)}`} detail={`La cuenta común usa ${currencyWord(currency)}. Para aportar desde otra moneda, primero mueve el dinero entre tus cuentas.`} />;
+
   return (
     <form className="inline-category-form panel-form transfer-form" onSubmit={submit}>
       <div className={`field ${error ? "is-error" : ""}`}>
-        <span>Sale de</span>
+        <span>Cuenta de origen</span>
         <Select value={from} onChange={setFrom} ariaLabel="Cuenta de origen del aporte"
-          options={accounts.map((account) => ({ value: account.id, label: `${account.name} (${account.currency})` }))} />
+          options={accounts.map((account) => ({ value: account.id, label: account.name }))} />
       </div>
       <div className={`field ${error ? "is-error" : ""}`} aria-invalid={Boolean(error)}>
         <span>Monto</span>
-        <input id={`${formId}-amount`} type="text" inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} placeholder="0.00" />
+        <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input id={`${formId}-amount`} type="text" inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} placeholder="0.00" aria-label="Monto del aporte" /></span>
         <FieldError id={`${formId}-amount-error`}>{error}</FieldError>
       </div>
       <p className="household-rule">Se registra en {household.name} como aporte tuyo, sin mostrar la cuenta de origen.</p>
@@ -763,10 +759,10 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
 
 // ---- Crédito -------------------------------------------------------------------
 
-export function CreditView({ doc, tab = "resumen", shared = false, monthKey, members = [], onNotify }: { doc: ProfileDocument; tab?: string; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
+export function CreditView({ doc, tab = "resumen", shared = false, monthKey, members = [], pay, onNotify }: { doc: ProfileDocument; tab?: string; /** El pago que se pidió desde un aviso. */ pay?: { kind: "card" | "loan"; id: string }; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
   if (tab === "compromisos") return <CreditCommitmentsView doc={doc} onNotify={onNotify} />;
-  if (tab === "prestamos") return <LoansView doc={doc} onNotify={onNotify} />;
-  return <CreditSummaryView doc={doc} shared={shared} monthKey={monthKey} members={members} onNotify={onNotify} />;
+  if (tab === "prestamos") return <LoansView key={pay?.id} doc={doc} payId={pay?.kind === "loan" ? pay.id : undefined} onNotify={onNotify} />;
+  return <CreditSummaryView key={pay?.id} payId={pay?.kind === "card" ? pay.id : undefined} doc={doc} shared={shared} monthKey={monthKey} members={members} onNotify={onNotify} />;
 }
 
 // Crédito › Compromisos — the forward half of the section. Resumen answers "what do I
@@ -898,7 +894,7 @@ function CreditCommitmentsView({ doc, onNotify }: { doc: ProfileDocument; onNoti
                   barLabel={`${entry.progressLabel} pagadas`}
                   /* «Sin intereses» vivía sólo en la hoja: es lo primero que uno
                      quiere saber de una compra en cuotas, así que va en la fila. */
-                  meta={[entry.progressLabel, ...(entry.removedLabel ? [entry.removedLabel] : []), `${entry.perInstallmentLabel} al mes`, ...(entry.interestFree ? ["sin intereses"] : []), ...(entry.nextPaidOn ? [`próxima ${withDate(dateLabel, entry.nextPaidOn)}`] : [])]}
+                  meta={[`${entry.progressLabel} pagadas`, ...(entry.removedLabel ? [entry.removedLabel] : []), `${entry.perInstallmentLabel} al mes`, ...(entry.interestFree ? ["sin intereses"] : []), ...(entry.nextPaidOn ? [compareISO(entry.nextPaidOn, todayISO()) < 0 ? <><EstadoTag estado="vencido" /> desde el {withDate(dateLabel, entry.nextPaidOn)}</> : `próxima ${withDate(dateLabel, entry.nextPaidOn)}`] : [])]}
                   onOpen={() => setOpenPlan(entry.movementId)} />
               ))}
             </ul>
@@ -1055,14 +1051,14 @@ function InstallmentPlanDetail({ doc, plan, household, onDone }: { doc: ProfileD
       <div className="prestamo-saldo">
         <span>Saldo pendiente</span>
         <strong><Cifra texto={plan.remainingLabel} /></strong>
-        <ProgressTrack label={`Avance de ${plan.label}`} percent={plan.percent} color="var(--color-data-income)" valueText={`${plan.progressLabel} pagadas`} />
+        <CuotasTira leyenda plan={{ count: plan.count, closedCount: plan.closedCount, billedQuotas: plan.billedQuotas, removedCount: plan.prepaidCount + plan.refundedCount }} />
         <small><b>{plan.progressLabel} pagadas</b>{plan.removedLabel ? `, ${plan.removedLabel}` : ""}</small>
       </div>
       <dl className="cost-figures">
         <div><dt>Cuota</dt><dd>{plan.perInstallmentLabel} al mes</dd></div>
         {/* Dice cuándo se PAGA, como el resto de Deudas: el mes del ESTADO y
             el del pago pueden ser distintos. */}
-        {plan.nextDueLabel && <div><dt>Próxima</dt><dd>{plan.nextPaidOn ? `se paga el ${withDate(dateLabel, plan.nextPaidOn)}` : plan.nextDueLabel}</dd></div>}
+        {plan.nextPaidOn && <div><dt>{compareISO(plan.nextPaidOn, todayISO()) < 0 ? "Vencida" : "Próxima cuota"}</dt><dd>{compareISO(plan.nextPaidOn, todayISO()) < 0 ? `desde el ${withDate(dateLabel, plan.nextPaidOn)}` : withDate(dateLabel, plan.nextPaidOn)}</dd></div>}
         <div><dt>Tarjeta</dt><dd>{plan.cardName}</dd></div>
         <div><dt>Financiado</dt><dd>{plan.financedLabel}</dd></div>
         <div><dt>Interés</dt><dd>{plan.interestFree ? "Sin intereses" : plan.interestLabel ?? NO_FIGURE}</dd></div>
@@ -1088,7 +1084,7 @@ function InstallmentPlanDetail({ doc, plan, household, onDone }: { doc: ProfileD
   );
 }
 
-function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNotify }: { doc: ProfileDocument; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
+function CreditSummaryView({ doc, payId, shared = false, monthKey, members = [], onNotify }: { doc: ProfileDocument; payId?: string; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
   const cards = cardViews(doc);
   // What Crédito answers in a house (ADR-0005 Enmienda 1): with which medium the
   // month's house spending was paid and whose it was — the question that decides which
@@ -1101,71 +1097,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
      tarjeta elegida, en vez de repetir todas apiladas debajo. Desde el
      2026-12-22 el teléfono hace lo mismo: elegir una fila muestra esa tarjeta. */
   const [elegida, setElegida] = useState<string | null>(null);
-  const [pagando, setPagando] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [issuer, setIssuer] = useState("");
-  const [shortLabel, setShortLabel] = useState("");
-  const [cardCurrencies, setCardCurrencies] = useState<"PEN_USD" | "PEN" | "USD">("PEN_USD");
-  const [lineCurrency, setLineCurrency] = useState<"PEN" | "USD">("PEN");
-  const [limit, setLimit] = useState("");
-  const [closingDay, setClosingDay] = useState("15");
-  const [dueDay, setDueDay] = useState("5");
-  const [openingDebt, setOpeningDebt] = useState("");
-  const [openingDebtUsd, setOpeningDebtUsd] = useState("");
-  const [overdue, setOverdue] = useState(overdueDraft);
-  const [overdueError, setOverdueError] = useState<string>();
-  const newDebts = {
-    ...(cardCurrencies !== "USD" ? { PEN: parseMoneyToMinor(openingDebt || "0", "PEN") ?? 0 } : {}),
-    ...(cardCurrencies !== "PEN" ? { USD: parseMoneyToMinor(openingDebtUsd || "0", "USD") ?? 0 } : {})
-  };
-  const cardFormId = useId();
-  const [cardErrors, setCardErrors] = useState<{ name?: string; limit?: string; closingDay?: string; dueDay?: string; openingDebt?: string; openingDebtUsd?: string }>({});
-
-  const submitCard = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const currencies = cardCurrencies === "PEN_USD" ? ["PEN", "USD"] : [cardCurrencies];
-    const limitMinor = parseMoneyToMinor(limit || "0", lineCurrency);
-    const debtMinor = parseMoneyToMinor(openingDebt || "0", "PEN");
-    const debtUsdMinor = parseMoneyToMinor(openingDebtUsd || "0", "USD");
-    const closing = Number(closingDay);
-    const due = Number(dueDay);
-    const nextErrors = {
-      name: name.trim() ? undefined : "Escribe un nombre para la tarjeta.",
-      limit: limitMinor != null && limitMinor > 0 ? undefined : `Ingresa una línea compartida en ${lineCurrency} mayor que cero.`,
-      closingDay: Number.isInteger(closing) && closing >= 1 && closing <= 31 ? undefined : "Usa un día del 1 al 31.",
-      dueDay: Number.isInteger(due) && due >= 1 && due <= 31 ? undefined : "Usa un día del 1 al 31.",
-      openingDebt: !currencies.includes("PEN") || (debtMinor != null && debtMinor >= 0) ? undefined : "Ingresa una deuda inicial válida en soles.",
-      openingDebtUsd: !currencies.includes("USD") || (debtUsdMinor != null && debtUsdMinor >= 0) ? undefined : "Ingresa una deuda inicial válida en dólares."
-    };
-    if (Object.values(nextErrors).some(Boolean)) {
-      setCardErrors(nextErrors);
-      focusFirstInvalid(event.currentTarget);
-      return;
-    }
-    const late = Object.values(newDebts).some((debt) => debt > 0) ? readOverdue(overdue, newDebts) : {};
-    if (late.error) { setOverdueError(late.error); return; }
-    const saved = store.upsertCard({
-      openingOverdue: late.value,
-      name: name.trim(),
-      issuerName: issuer.trim() || undefined,
-      shortLabel,
-      currency: currencies[0],
-      currencies,
-      creditLineCurrency: lineCurrency,
-      creditLimitMinor: limitMinor ?? 0,
-      creditLimitsMinor: undefined,
-      closingDay: closing,
-      dueDay: due,
-      openingDebtMinor: currencies[0] === "USD" ? debtUsdMinor ?? 0 : debtMinor ?? 0,
-      openingDebtMinorByCurrency: Object.fromEntries(currencies.map((currency) => [currency, currency === "USD" ? debtUsdMinor ?? 0 : debtMinor ?? 0]))
-    });
-    if (!saved) {
-      setCardErrors({ name: store.getSnapshot().notice?.message ?? "No se pudo guardar la tarjeta." });
-      return;
-    }
-    setName(""); setIssuer(""); setShortLabel(""); setLimit(""); setOpeningDebt(""); setOpeningDebtUsd(""); setOverdue(overdueDraft()); setCardErrors({}); setAdding(false);
-  };
-
+  const [pagando, setPagando] = useState<string | null>(payId ?? null);
   const listaDetalle = !shared && cards.length > 0;
   const elegidaId = cards.find((card) => card.id === elegida)?.id ?? cards[0]?.id;
   const currencies = [...new Set(cards.flatMap((card) => card.currencyLanes.map((lane) => lane.currency)))];
@@ -1243,36 +1175,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
           </div>
         </PanelHeading>}
         <DetailSheet open={adding} title="Nueva tarjeta" onClose={() => setAdding(false)}>
-          <form className="inline-category-form panel-form card-create-form" onSubmit={submitCard}>
-            {/* Primero lo que dice el plástico y el estado de cuenta; lo que casi
-                nadie cambia, plegado (2026-12-23: eran diez campos seguidos). */}
-            <div className="cuenta-par">
-              <label className={`field ${cardErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setCardErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Visa BCP" aria-invalid={Boolean(cardErrors.name)} aria-describedby={cardErrors.name ? `${cardFormId}-name-error` : undefined} /><FieldError id={`${cardFormId}-name-error`}>{cardErrors.name}</FieldError></label>
-              <label className="field"><span>Emisor <small>opcional</small></span><input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="Ej. BCP" /></label>
-            </div>
-            <div className="cuenta-par">
-              <label className={`field ${cardErrors.limit ? "is-error" : ""}`}><span>Línea de crédito</span><span className="input-affix"><b>{simboloDeMoneda(lineCurrency)}</b><input inputMode="decimal" value={limit} onChange={(e) => { setLimit(e.target.value); setCardErrors((current) => ({ ...current, limit: undefined })); }} placeholder="0.00" aria-invalid={Boolean(cardErrors.limit)} aria-describedby={cardErrors.limit ? `${cardFormId}-limit-error` : undefined} /></span><FieldError id={`${cardFormId}-limit-error`}>{cardErrors.limit}</FieldError></label>
-              <label className="field"><span>Moneda de la línea</span><Select value={lineCurrency} onChange={(value) => { setLineCurrency(value as "PEN" | "USD"); setCardErrors((current) => ({ ...current, limit: undefined })); }} ariaLabel="Moneda de la línea compartida" options={[{ value: "PEN", label: "Soles (PEN)" }, { value: "USD", label: "Dólares (USD)" }]} /></label>
-            </div>
-            <div className="cuenta-par">
-              <label className={`field ${cardErrors.closingDay ? "is-error" : ""}`}><span>Día de cierre</span><input inputMode="numeric" value={closingDay} onChange={(e) => { setClosingDay(e.target.value); setCardErrors((current) => ({ ...current, closingDay: undefined })); }} aria-invalid={Boolean(cardErrors.closingDay)} aria-describedby={cardErrors.closingDay ? `${cardFormId}-closing-error` : undefined} /><FieldError id={`${cardFormId}-closing-error`}>{cardErrors.closingDay}</FieldError></label>
-              <label className={`field ${cardErrors.dueDay ? "is-error" : ""}`}><span>Día de pago</span><input inputMode="numeric" value={dueDay} onChange={(e) => { setDueDay(e.target.value); setCardErrors((current) => ({ ...current, dueDay: undefined })); }} aria-invalid={Boolean(cardErrors.dueDay)} aria-describedby={cardErrors.dueDay ? `${cardFormId}-due-error` : undefined} /><FieldError id={`${cardFormId}-due-error`}>{cardErrors.dueDay}</FieldError></label>
-            </div>
-            <div className="cuenta-par">
-              {cardCurrencies !== "USD" && <label className={`field ${cardErrors.openingDebt ? "is-error" : ""}`}><span>Deuda de hoy en soles</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={openingDebt} onChange={(e) => { setOpeningDebt(e.target.value); setCardErrors((current) => ({ ...current, openingDebt: undefined })); }} placeholder="0.00" aria-invalid={Boolean(cardErrors.openingDebt)} aria-describedby={cardErrors.openingDebt ? `${cardFormId}-debt-error` : undefined} /></span><FieldError id={`${cardFormId}-debt-error`}>{cardErrors.openingDebt}</FieldError></label>}
-              {cardCurrencies !== "PEN" && <label className={`field ${cardErrors.openingDebtUsd ? "is-error" : ""}`}><span>Deuda de hoy en dólares</span><span className="input-affix"><b>$</b><input inputMode="decimal" value={openingDebtUsd} onChange={(e) => { setOpeningDebtUsd(e.target.value); setCardErrors((current) => ({ ...current, openingDebtUsd: undefined })); }} placeholder="0.00" aria-invalid={Boolean(cardErrors.openingDebtUsd)} aria-describedby={cardErrors.openingDebtUsd ? `${cardFormId}-debt-usd-error` : undefined} /></span><FieldError id={`${cardFormId}-debt-usd-error`}>{cardErrors.openingDebtUsd}</FieldError></label>}
-            </div>
-            <OverdueFields label="Deuda vencida" debts={newDebts} draft={overdue} onChange={(draft) => { setOverdue(draft); setOverdueError(undefined); }} error={overdueError} />
-            <details className="tarjeta-mas">
-              <summary>Más opciones <IconDisclosure size={16} aria-hidden="true" /></summary>
-              <div className="cuenta-par">
-                <label className="field"><span>Monedas de consumo</span><Select value={cardCurrencies} onChange={(value) => { setCardCurrencies(value as "PEN_USD" | "PEN" | "USD"); setCardErrors({}); }} ariaLabel="Monedas de consumo de la tarjeta" options={[{ value: "PEN_USD", label: "Soles y dólares" }, { value: "PEN", label: "Solo soles" }, { value: "USD", label: "Solo dólares" }]} /></label>
-                <label className="field"><span>Abreviatura <small>hasta 3 letras</small></span><input value={shortLabel} maxLength={3} autoCapitalize="characters" onChange={(e) => setShortLabel(e.target.value.toLocaleUpperCase("es-PE"))} placeholder={name.trim() || issuer.trim() ? issuerMonogram(issuer, name) : "Ej. VS"} /></label>
-              </div>
-              <p className="card-ledger-hint">Las monedas comparten una sola línea. Cada consumo se paga en su moneda.</p>
-            </details>
-            <button className="button-primary" type="submit">Crear tarjeta</button>
-          </form>
+          <NuevaTarjetaForm onDone={() => setAdding(false)} />
         </DetailSheet>
         <div className="panel-body">
           {cards.length ? (
@@ -1339,6 +1242,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
   /* Qué estado de cuenta cobra esa deuda, dicho antes de guardar. Es la misma
      regla que usa el cálculo (`statementCloseOf`), no una explicación aparte
      que pueda quedar desfasada. */
+  const retaken = (doc.creditCards.find((c) => c.id === card.id)?.checkpoints?.length ?? 0) > 0;
   const cierreDeLaApertura = cardCloseOf(card, openingDate);
   const vencimientoDeLaApertura = cardDueForClose(card, cierreDeLaApertura);
   /* Lo declarado, sumado, para poder cuadrarlo contra el estado del banco
@@ -1434,7 +1338,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
               Deuda anterior al primer registro, sin las compras en cuotas. Esas se registran abajo, porque vencen por partes.
             </p>
           </div>
-          {(doc.creditCards.find((c) => c.id === card.id)?.checkpoints?.length ?? 0) > 0 && (
+          {retaken && (
             <p className="detail-note">Esta tarjeta tiene un punto de partida. La deuda inicial solo cambia los estados anteriores a esa fecha. Para corregir la deuda actual, usa "Ajustar deuda a hoy".</p>
           )}
           {card.currencyLanes.map((lane) => (
@@ -1458,7 +1362,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
           <div className="field field-wide">
             <span>Compras en cuotas anteriores al registro</span>
             <p className="card-ledger-hint">
-              Se suman a la deuda inicial. Cada estado de cuenta incluye una cuota.
+              {retaken ? "Forman parte de la deuda registrada." : "Se suman a la deuda inicial."} Cada estado de cuenta incluye una cuota.
             </p>
           </div>
           {planes.length > 0 && (
@@ -1600,7 +1504,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
       <DetailSheet open={Boolean(notingStatement)} title={`Estado de ${card.name}`} onClose={() => setNotingStatement(false)}>
         {notingStatement && <CardStatementForm doc={doc} card={card} initialClose={typeof notingStatement === "string" ? notingStatement : undefined} onDone={(message) => { setNotingStatement(false); onNotify?.(message, true); }} />}
       </DetailSheet>
-      <RetakeSheet doc={doc} open={retaking} only={{ kind: "card", id: card.id }} onClose={() => setRetaking(false)} />
+      <RetakeSheet doc={doc} open={retaking} only={{ kind: "card", id: card.id }} onClose={() => setRetaking(false)} onDone={(message) => onNotify?.(message, true)} />
       <DetailSheet open={reconciling} title={`Conciliar ${card.name}`} onClose={() => setReconciling(false)}>
         {reconciling && <CardReconcile doc={doc} cardId={card.id} cardName={card.name} currency={selectedLane?.currency ?? card.currency} currencies={card.currencyLanes.map((lane) => lane.currency)} />}
       </DetailSheet>

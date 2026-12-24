@@ -28,6 +28,7 @@ import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpen
   currentStatementBalance,
   futureInstallmentBalance,
   installmentOutlook,
+  type BilledQuota,
   type InstallmentQuota,
   netWorthByCurrency,
   nextDueDate,
@@ -507,7 +508,13 @@ export interface InstallmentPlanView {
   progressLabel: string; // "3 de 6 cuotas"
   paidCount: number;
   count: number;
-  percent: number; // 0..100 of quotas already billed
+  percent: number; // 0..100 de cuotas pagadas, adelantadas o devueltas
+  /** Las que vienen en un estado sin cubrir, y si se pagó una parte de él. */
+  billedQuotas: BilledQuota[];
+  /** Cuotas cuyo estado ya cerró, pagadas o no. */
+  closedCount: number;
+  prepaidCount: number;
+  refundedCount: number;
   /** «5 adelantadas», «11 devueltas»: por qué el plan termina antes. */
   removedLabel?: string;
   perInstallmentLabel: string;
@@ -547,7 +554,7 @@ export interface InstallmentMonthView {
 }
 
 export interface CommitmentsView {
-  committed: CurrencyAmount[]; // every quota not yet billed
+  committed: CurrencyAmount[]; // cuotas sin pagar, facturadas o no
   interest: CurrencyAmount[]; // agreed interest still to be billed
   nextMonth: CurrencyAmount[]; // what the next month's quotas add up to
   plans: InstallmentPlanView[];
@@ -580,8 +587,11 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
     if (entry.month === nextMonthKey) nextMonthTotals[entry.currency] = (nextMonthTotals[entry.currency] ?? 0) + entry.amountMinor;
   }
 
+  const owedByCurrency: Record<string, Minor> = { ...outlook.committedMinorByCurrency };
+  for (const [currency, minor] of Object.entries(outlook.billedMinorByCurrency)) owedByCurrency[currency] = (owedByCurrency[currency] ?? 0) + minor;
+
   return {
-    committed: asCurrencyAmounts(outlook.committedMinorByCurrency),
+    committed: asCurrencyAmounts(owedByCurrency),
     interest: asCurrencyAmounts(outlook.interestMinorByCurrency),
     nextMonth: asCurrencyAmounts(nextMonthTotals),
     months,
@@ -594,19 +604,26 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       amountLabel: formatMoney(entry.amountMinor, entry.currency),
       planCount: entry.planCount
     })),
-    plans: outlook.plans.map((plan) => ({
+    plans: outlook.plans.map((plan) => {
+      const settledCount = plan.paidCount - plan.billedQuotas.length;
+      const owedMinor = plan.remainingMinor + plan.billedMinor;
+      return {
       movementId: plan.movementId,
       cardName: plan.cardName,
       label: plan.label,
       currency: plan.currency,
-      progressLabel: `${plan.paidCount} de ${plan.count} cuotas`,
-      paidCount: plan.paidCount,
+      progressLabel: `${settledCount} de ${plan.count} cuotas`,
+      paidCount: settledCount,
       count: plan.count,
-      percent: plan.count > 0 ? Math.round(((plan.paidCount + plan.prepaidCount + plan.refundedCount) / plan.count) * 100) : 0,
+      percent: plan.count > 0 ? Math.round(((settledCount + plan.prepaidCount + plan.refundedCount) / plan.count) * 100) : 0,
+      billedQuotas: plan.billedQuotas,
+      closedCount: plan.paidCount,
+      prepaidCount: plan.prepaidCount,
+      refundedCount: plan.refundedCount,
       removedLabel: removedQuotasLabel(plan),
       perInstallmentLabel: formatMoney(plan.perInstallmentMinor, plan.currency),
-      remainingMinor: plan.remainingMinor,
-      remainingLabel: formatMoney(plan.remainingMinor, plan.currency),
+      remainingMinor: owedMinor,
+      remainingLabel: formatMoney(owedMinor, plan.currency),
       financedLabel: formatMoney(plan.financedMinor, plan.currency),
       interestLabel: plan.interestMinor > 0 ? formatMoney(plan.interestMinor, plan.currency) : undefined,
       interestFree: plan.interestMinor === 0,
@@ -615,7 +632,8 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       ...(() => { const own = doc.movements.find((m) => m.id === plan.movementId); return own?.kind === "expense" ? { categoryId: own.categoryId } : {}; })(),
       editableOnCard: doc.movements.some((m) => m.id === plan.movementId && m.kind === "expense" && !m.linkId && !m.advanceFor) ? plan.cardId : undefined,
       nextPaidOn: plan.nextPaidOn
-    }))
+      };
+    })
   };
 };
 

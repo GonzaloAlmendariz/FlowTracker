@@ -32,10 +32,10 @@ import {
   type EstadoBuzon
 } from "./session";
 import { pedirRevisarEnlace } from "./enlaceVivo";
-import { CLAVE_DUENO, CambiosSinSubir, CasaSoloAqui, FotosSinCopia, SalirSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
+import { CLAVE_DUENO, OtraCuentaSinCopia, anotarCierre, anotarSubido, leerSubido, type SinCopia, CambiosSinSubir, CasaSoloAqui, FotosSinCopia, SalirSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
 import {
   acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, listSessions, listCopies, fetchCopy, closeSession, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, fetchRevisions, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
-  mensajeParaLaPersona, mergeRemoteIntoLocal, publishAviso, pushRemote, reconcileHouses, reconcileMembership, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
+  mensajeParaLaPersona, mergeRemoteIntoLocal, publishAviso, pushRemote, reconcileHouses, reconcileMembership, registerAccount, resendVerification, saveSession, sesionVencida, translateSharedIn, verifyEmail,
   type AccountSession, type AparatoConectado, type CopiaAnterior, type DatosInvitacion, type HouseInfo, type Invitacion, type InvitacionPendiente
 } from "./session";
 
@@ -130,7 +130,11 @@ class AccountController {
   /** Al arrancar: si hay sesión guardada y válida, se pone al día. */
   async boot(): Promise<void> {
     const sesion = loadSession();
-    if (!sesion) { this.emit({ phase: "anonymous", email: undefined }); return; }
+    if (!sesion) {
+      if (sesionVencida()) anotarCierre("vencida");
+      this.emit({ phase: "anonymous", email: undefined });
+      return;
+    }
     marcarAparatoConocido();
     this.session = sesion;
     this.emit({ phase: "working", email: sesion.email, message: "Actualizando tus datos" });
@@ -167,12 +171,38 @@ class AccountController {
     await this.adoptar(await loginAccount(email, password, remember));
   }
 
-  /** Estrena una sesión: guardar, escuchar, y ponerse al día. */
-  async adoptar(sesion: AccountSession): Promise<void> {
+  /** Lo de este aparato que todavía no está en la cuenta, contado sin red. */
+  sinSubirAqui(): Omit<SinCopia, "fotos"> {
+    const subido = leerSubido();
+    const { registry } = store.getSnapshot();
+    let registros = 0, cambios = false, deOtraCasa = 0;
+    for (const perfil of registry.profiles) {
+      const documento = perfil.remote ? null : store.documentOf(perfil.id);
+      if (!documento) continue;
+      const vivos = documento.movements.filter((m) => m.deletedAt == null).length;
+      if (perfil.detachedAt != null) { deOtraCasa += vivos; continue; }
+      // Sin constancia de la última subida, todo lo que alguien haya escrito cuenta.
+      if (!subido) { cambios ||= !store.isUntouched(perfil.id); continue; }
+      const enLaCuenta = subido.docs[perfil.id] ?? 0;
+      if (enLaCuenta === documento.meta.updatedAt) continue;
+      cambios = true;
+      registros += documento.movements.filter((m) => m.updatedAt > enLaCuenta && (m.deletedAt == null || enLaCuenta > 0)).length;
+    }
+    return { registros: subido ? registros : undefined, cambios, deOtraCasa };
+  }
+
+  /** Estrena una sesión: guardar, escuchar, y ponerse al día. `borrarAjenos`:
+   *  ya se aceptó perder lo que la otra cuenta tenía solo aquí. */
+  async adoptar(sesion: AccountSession, { borrarAjenos = false } = {}): Promise<void> {
     /* Si el libro de este aparato lo llenó OTRA cuenta (un cierre que no llegó
        a borrarlo), no se funde con ésta ni se sube como suyo: se borra, se
-       guarda la sesión nueva y se arranca de cero, que baja lo de la cuenta. */
+       guarda la sesión nueva y se arranca de cero, que baja lo de la cuenta.
+       Si algo suyo no tiene copia, primero se pregunta. */
     if (esDeOtraCuenta(sesion.email)) {
+      if (!borrarAjenos) {
+        const sinCopia: SinCopia = { ...this.sinSubirAqui(), fotos: await countAttachments() };
+        if (sinCopia.cambios || sinCopia.deOtraCasa || sinCopia.fotos) throw new OtraCuentaSinCopia(sesion, sinCopia);
+      }
       saveSession(sesion);
       await borrarDatosLocales({ conservarSesion: true });
       recargar();
@@ -184,9 +214,16 @@ class AccountController {
     this.revisiones.clear();
     this.rechazados.clear();
     saveSession(sesion);
+    anotarCierre();
     this.emit({ phase: "working", email: sesion.email, message: "Descargando tus datos" });
     this.escuchar();
     await this.syncNow();
+  }
+
+  /** No entrar, y dejar lo de la otra cuenta como estaba. La sesión recién
+   *  abierta se cierra en el servidor para que no quede suelta. */
+  async noAdoptar(sesion: AccountSession): Promise<void> {
+    await logoutAccount(sesion.token).catch(() => {});
   }
 
   /** Las invitaciones que esta cuenta mandó y siguen vivas. */
@@ -646,6 +683,7 @@ class AccountController {
         this.ultimaSubida = huella;
       }
 
+      anotarSubido(this.subidos);
       // El libro de este aparato es ahora de esta cuenta (ver `esDeOtraCuenta`).
       localStorage.setItem(CLAVE_DUENO, sesion.email.trim().toLowerCase());
 
@@ -668,6 +706,7 @@ class AccountController {
       }
       /* No es «al día»: cerrar sesión borra lo de este aparato, y sólo lo hace cuando todo subió. */
       if (sinSubir.length && !pisaba) { this.emit({ phase: "error", message: mensajeSinSubir(sinSubir), sinSubir }); return; }
+      if (!pisaba) anotarSubido(this.subidos, Date.now());
       this.emit(pisaba
         ? { phase: "working", message: "Combinando los datos de tus aparatos" }
         : { phase: "ready", message: "Tus datos están al día.", lastSyncedAt: Date.now(), sinSubir: undefined });
@@ -680,7 +719,9 @@ class AccountController {
       if (codigo === "invalid-session" || codigo === "missing-session") {
         clearSession();
         this.session = undefined;
-        this.emit({ phase: "anonymous", email: undefined, message: "Tu sesión venció. Entra otra vez." });
+        anotarSubido(this.subidos);
+        anotarCierre(sesion.expiresAt <= Date.now() ? "vencida" : "cerrada");
+        this.emit({ phase: "anonymous", email: undefined, message: undefined });
         return;
       }
       if (codigo === "offline") this.emit({ phase: "offline", message: "Sin conexión con tu cuenta. Lo registrado está guardado aquí y subirá al recuperarla." });

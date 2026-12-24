@@ -85,7 +85,7 @@ export const availableLines = (view: PersonalCycleView): AvailableLine[] => {
   const byDate = [
     ...(cards.length > CARD_ROWS ? [line("card", "card", "Compras con tarjeta por pagar", cards)] : cards.map((row) => line(row.id, "card", row.label.replace(/ \(vencido\)$/, ""), [row]))),
     line("house", "house", "Aporte a la casa", outgoing.filter((row) => row.kind === "house")),
-    line("fixed", "fixed", "Gastos fijos por pagar", outgoing.filter((row) => row.kind === "fixed"))
+    line("fixed", "fixed", "Gastos fijos y préstamos", outgoing.filter((row) => row.kind === "fixed"))
   ].filter((row) => row.amountMinor > 0).sort((a, b) => a.first.localeCompare(b.first)).map(({ first: _first, ...row }) => row);
   const out = byDate.reduce((sum, row) => sum + row.amountMinor, 0);
   const reserved = view.laterCardsMinor > 0 ? 0 : view.reservedMinor;
@@ -169,7 +169,7 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, childr
       <DetailSheet open={showingPath} title="Pagos por venir" onClose={() => setShowingPath(false)}>
         {path}
       </DetailSheet>
-      <DetailSheet open={simulating} title="Simular un gasto" onClose={() => setSimulating(false)}>
+      <DetailSheet live open={simulating} title="Simular un gasto" onClose={() => setSimulating(false)}>
         <SimulateSpend view={view} doc={doc} groups={groups} cuotas={cuotas} />
       </DetailSheet>
       {house && (
