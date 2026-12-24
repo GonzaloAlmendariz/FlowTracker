@@ -87,7 +87,7 @@ describe("un gasto fijo sin confirmar se sigue avisando como atrasado", () => {
   it("y en Inicio aparece como vencida", async () => {
     const { upcomingPayments } = await import("../readings");
     const pagos = upcomingPayments(conAgua(), "2026-09-23", 30);
-    expect(pagos.map((p) => [p.label, p.date, p.overdue])).toEqual([["Agua", "2026-09-20", true]]);
+    expect(pagos.map((p) => [p.label, p.date, p.overdue])).toEqual([["Agua", "2026-09-20", true], ["Agua", "2026-10-20", false]]);
   });
 
   it("empieza por la más antigua y dice cuántas lleva", () => {
