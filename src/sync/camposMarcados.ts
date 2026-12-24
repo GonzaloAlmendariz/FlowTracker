@@ -41,13 +41,14 @@ const gruposDeTarjeta = new Map<string, string>([
   ...["creditLimitMinor", "creditLineCurrency", "creditLimitsMinor"].map((campo) => [campo, "creditLimitMinor"] as const)
 ]);
 const gruposDePrestamo = new Map<string, string>([["openingOverdue", "openingBalanceMinor"], ["pastInstallments", "installmentMinor"]]);
-/** Los puntos de partida y los estados de una tarjeta o un préstamo son hechos con
- *  id propio: cada uno lleva su marca (`checkpoints/<id>`). Así se conservan los
+/** Los puntos de partida de una cuenta, y también los estados de una tarjeta o un
+ *  préstamo, son hechos con id propio: cada uno lleva su marca (`checkpoints/<id>`). Así se conservan los
  *  dos si cada aparato agregó uno, y quitar uno lo quita en los dos. */
 const HECHOS: ReadonlySet<string> = new Set(["checkpoints", "statements"]);
 const esTarjeta = (registro: object) => "closingDay" in registro;
 const esPrestamo = (registro: object) => "installmentMinor" in registro;
-const tieneHechos = (registro: object) => esTarjeta(registro) || esPrestamo(registro);
+const esCuenta = (registro: object) => "openingBalanceMinor" in registro;
+const tieneHechos = (registro: object) => esTarjeta(registro) || esPrestamo(registro) || esCuenta(registro);
 const grupoComun = (campo: string): string => grupos.get(campo) ?? campo;
 const grupoDe = (campo: string, registro: object): string =>
   (esTarjeta(registro) ? gruposDeTarjeta : esPrestamo(registro) ? gruposDePrestamo : undefined)?.get(campo) ?? grupoComun(campo);

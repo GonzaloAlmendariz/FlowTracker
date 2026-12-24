@@ -679,13 +679,17 @@ export class FlowStore {
       : base.map((row) => (row.profileId === options.restTo && row.deletedAt == null && row.sharePercent != null ? { ...row, sharePercent: undefined, updatedAt: t } : row));
     const existing = base.find((row) => row.profileId === profileId && row.deletedAt == null);
     const empty = agreement.capMinor == null && agreement.capByCycle == null && agreement.contributionDay == null && agreement.sharePercent == null;
+    /* Sin ninguna fila viva la lectura vuelve al campo viejo, que traía de vuelta
+       el acuerdo recién quitado. Se vacía en el mismo acto, así «Deshacer» lo repone. */
+    const sinCampoViejo = (next: HouseholdAgreement[]): Partial<ProfileDocument> => legacy.length === 0 || next.some((row) => row.deletedAt == null) ? {}
+      : { preferences: { ...doc.preferences, householdSplitRule: [], updatedAt: t, fieldUpdatedAt: { ...doc.preferences.fieldUpdatedAt, householdSplitRule: t } } };
     if (existing) {
       const next = libre.map((row) => (row.id === existing.id
         ? { ...row, ...agreement, ...(empty ? { deletedAt: t } : { deletedAt: undefined }), updatedAt: t }
         : row));
-      return this.commit({ ...doc, householdAgreements: next });
+      return this.commit({ ...doc, householdAgreements: next, ...sinCampoViejo(next) });
     }
-    if (empty) return this.commit({ ...doc, householdAgreements: libre });
+    if (empty) return this.commit({ ...doc, householdAgreements: libre, ...sinCampoViejo(libre) });
     return this.commit({ ...doc, householdAgreements: [...libre, { id: uid("agree"), profileId, ...agreement, updatedAt: t }] });
   }
 
