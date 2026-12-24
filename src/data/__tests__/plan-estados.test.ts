@@ -7,7 +7,8 @@ import { paydayOutlook } from "../outlook";
 import { personalCycleView } from "../personalCycle";
 import { plannedInRange } from "../plannedDates";
 import { schedulePreview } from "../recurrenceSchedule";
-import { goalFundingPace, goalProgress, recurringTargetFor, ruleState, rulesByState } from "../selectors";
+import { goalFundingPace, goalProgress, ruleState, rulesByState } from "../selectors";
+import { recurringTargetFor } from "../subcategoria";
 import { account, allocation, emptyDoc, expense, goal, income } from "./helpers";
 import type { Loan, Movement, RecurringRule } from "../model";
 
@@ -121,10 +122,10 @@ describe("la categoría de un fijo nuevo", () => {
     movements: [expense({ amountMinor: 4_490, date: "2026-09-18", accountId: "a", categoryId: "sus", note: "Netflix" })]
   });
   it("sale del nombre: igual que la categoría, una regla suya o el último gasto que se llamó así", () => {
-    expect(["alquiler", "Spotify familiar", "NETFLIX"].map((name) => recurringTargetFor(libro, name, "expense"))).toEqual(["alq", "sus", "sus"]);
+    expect(["alquiler", "Spotify familiar", "NETFLIX"].map((name) => recurringTargetFor(libro, name, "expense", "2026-12-22"))).toEqual(["alq", "sus", "sus"]);
   });
   it("si nada lo dice, queda por elegir en vez de tomar la primera", () => {
-    expect(recurringTargetFor(libro, "Gimnasio", "expense")).toBe("");
-    expect(recurringTargetFor(libro, "", "expense")).toBe("");
+    expect(recurringTargetFor(libro, "Gimnasio", "expense", "2026-12-22")).toBe("");
+    expect(recurringTargetFor(libro, "", "expense", "2026-12-22")).toBe("");
   });
 });

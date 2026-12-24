@@ -27,7 +27,7 @@ import { isWithinRange } from "../data/dates";
 import { RuleForm } from "./Recurrences";
 import { IconAdd, IconCard } from "../visual-kit/icons";
 import { Glifo } from "./Glifo";
-import { categoryColor } from "../visual-kit/categoryVisual";
+import { subcategoryColor } from "../visual-kit/categoryVisual";
 
 export interface HouseholdPlanProps {
   plan: HouseholdCyclePlan;
@@ -140,7 +140,7 @@ export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding,
                 : "Todavía no hay gastos en este ciclo mensual."}</p>
               <ul className="task-row-list">
                 {byCategory.map((row) => (
-                  <CategoryRow key={row.id} row={row} name={category.get(row.id)?.name ?? "Otros"} glyph={<Glifo emoji={category.get(row.id)?.emoji} fallback="•" />} color={category.has(row.id) ? categoryColor(category.get(row.id)!) : undefined} currency={currency} scaleMinor={scale}
+                  <CategoryRow key={row.id} row={row} name={category.get(row.id)?.name ?? "Otros"} glyph={<Glifo emoji={category.get(row.id)?.emoji} fallback="•" />} color={category.has(row.id) ? subcategoryColor(category.get(row.id)!, doc.categoryGroups) : undefined} currency={currency} scaleMinor={scale}
                     comparable={false} previousLabel="" hideComparison onOpen={() => setCategoryOpen(row.id)} />
                 ))}
               </ul>

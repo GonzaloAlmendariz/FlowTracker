@@ -116,14 +116,39 @@ export function categoriasFrecuentes(movements: readonly Movement[], since: stri
  *  dos veces al día se escribía entero cada vez. Tres veces o más en dos meses,
  *  con el monto típico y sólo si su categoría sigue vigente. Lo de la casa, lo
  *  repartido, lo que te deben y las cuotas no cuentan: un toque los anotaría
- *  como un gasto simple y tuyo, y dejaría fuera la otra parte. */
-export function gastosQueRepites(doc: ProfileDocument, today: string, limit = 3): GastoRepetido[] {
+ *  como un gasto simple y tuyo, y dejaría fuera la otra parte.
+ *  Con la hora («19:30»), los que más se registran cerca de ella (INT-13): a la
+ *  noche salía el desayuno. Conservan su orden, para no cambiar de lugar. */
+export function gastosQueRepites(doc: ProfileDocument, today: string, hora?: string, limit = 3): GastoRepetido[] {
   const vigentes = new Map(doc.categories.filter((c) => c.deletedAt == null && !c.archived).map((c) => [c.id, c]));
   const simples = doc.movements.filter((m) => m.kind === "expense" && !m.linkId && !m.splits?.length && !m.reimbursable && !m.installments);
-  return repeatedExpenses({ ...doc, movements: simples }, addDays(today, -60), today, "PEN")
+  const desde = addDays(today, -60);
+  const repetidos = repeatedExpenses({ ...doc, movements: simples }, desde, today, "PEN")
     .filter((entry) => entry.count >= 3 && vigentes.has(entry.categoryId))
-    .slice(0, limit)
-    .map((entry) => ({ label: entry.label, amountMinor: entry.medianMinor, categoryId: entry.categoryId, emoji: vigentes.get(entry.categoryId)!.emoji }));
+    .map((entry, orden) => ({ entry, orden, peso: 0 }));
+  if (hora && repetidos.length > limit) {
+    const pesos = pesosPorHora(simples, desde, hora, (id) => vigentes.get(id)?.name);
+    for (const uno of repetidos) uno.peso = pesos.get(normalizeSearch(uno.entry.label)) ?? 0;
+    repetidos.sort((a, b) => b.peso - a.peso || a.orden - b.orden);
+  }
+  return repetidos.slice(0, limit).sort((a, b) => a.orden - b.orden)
+    .map(({ entry }) => ({ label: entry.label, amountMinor: entry.medianMinor, categoryId: entry.categoryId, emoji: vigentes.get(entry.categoryId)!.emoji }));
+}
+/** Cuántas veces se registró cada nombre cerca de esa hora. Uno sin hora cuenta un cuarto. */
+function pesosPorHora(movements: readonly Movement[], desde: string, hora: string, nombreDe: (categoryId: string) => string | undefined): Map<string, number> {
+  const enHoras = (texto: string) => Number(texto.slice(0, 2)) + Number(texto.slice(3, 5)) / 60;
+  const pesos = new Map<string, number>();
+  for (const m of movements) {
+    if (m.deletedAt != null || m.date < desde || m.kind !== "expense") continue;
+    let peso = 0.25;
+    if (m.time) {
+      const lejos = Math.abs(enHoras(m.time) - enHoras(hora));
+      peso = Math.exp(-(Math.min(lejos, 24 - lejos) ** 2) / 8);
+    }
+    const clave = normalizeSearch(m.note?.trim() || nombreDe(m.categoryId) || "");
+    pesos.set(clave, (pesos.get(clave) ?? 0) + peso);
+  }
+  return pesos;
 }
 export interface GastoRepetido { label: string; amountMinor: number; categoryId: string; emoji?: string }
 

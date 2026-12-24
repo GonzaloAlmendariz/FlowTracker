@@ -36,11 +36,12 @@ import { TrendRangeControl } from "./TrendRangeControl";
 import { AnalysisExactTable, AnalysisFixedCommitments } from "./AnalysisPrimitives";
 import { DetailSheet } from "./TaskPrimitives";
 import { accountColors } from "./CashNow";
-import { categoryColor, categoryShades } from "../visual-kit/categoryVisual";
+import { categoryColor, stackByColor, subcategoryColor } from "../visual-kit/categoryVisual";
 import { CategoryExpenses, GroupLimitForm } from "./SpendLimits";
 import { CategoryInsightBlocks } from "./CategoryInsight";
 import { IconOpen } from "../visual-kit/icons";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 import { LimitBar, LimitLegend } from "./LimitBar";
 import { groupLimits } from "../data/limits";
 import { Medidor } from "./Medidor";
@@ -105,7 +106,7 @@ function MeterRows({ label, rows }: { label: string; rows: { id: string; name: s
     <ul className="meter-rows" aria-label={label}>
       {rows.map((row) => (
         <li key={row.id} style={{ "--tono": row.color } as CSSProperties}>
-          <span className="meter-row-name">{row.emoji && <span aria-hidden="true"><Glifo emoji={row.emoji} /></span>}{row.name}</span>
+          <span className="meter-row-name">{row.emoji ? <span aria-hidden="true"><Glifo emoji={row.emoji} /></span> : <MarcaCategoria color={row.color} />}{row.name}</span>
           <span className="meter-row-value"><b>{row.value}</b> {row.of}</span>
           {row.limit ? <LimitBar {...row.limit} /> : <Medidor className="meter-row-bar" spent={row.percent} total={100} color={row.color} />}
           {row.note && <small className={row.over ? "is-over" : undefined}>{row.note}</small>}
@@ -489,7 +490,7 @@ function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; on
   const category = new Map(ctx.doc.categories.map((c) => [c.id, c]));
   const named = new Map(ctx.categories.map((c) => [c.id, c]));
   const nameOf = (id: string) => named.get(id)?.name ?? "Sin categoría";
-  const colors = categoryShades(rows.map((row) => ({ emoji: category.get(row.id)?.emoji, colorRole: category.get(row.id)?.colorRole, id: row.id })));
+  const colorOf = (id: string) => { const own = category.get(id); return own ? subcategoryColor(own, ctx.doc.categoryGroups) : "var(--color-data-other)"; };
   const total = rows.reduce((sum, row) => sum + row.amountMinor, 0);
   const share = (minor: number) => (total > 0 ? (minor / total) * 100 : 0);
   const top = rows[0];
@@ -504,12 +505,12 @@ function CompositionReading({ ctx, onEdit, onNotify }: { ctx: ReadingContext; on
         {rows.length === 0 ? <div className="chart-empty">Sin gastos en este ciclo.</div> : <div className="category-share">
           <p className="category-share-total"><span>Total</span> <strong>{m(total)}</strong></p>
           <span className="personal-stack" role="img" aria-label={rows.map((row) => `${nameOf(row.id)} ${pct(share(row.amountMinor))}`).join(", ")}>
-            {rows.map((row) => <i key={row.id} style={{ width: `${share(row.amountMinor)}%`, background: colors.get(row.id) }} />)}
+            {stackByColor(rows, (row) => colorOf(row.id), (row) => row.amountMinor).map((row) => <i key={row.id} style={{ width: `${share(row.amountMinor)}%`, background: colorOf(row.id) }} />)}
           </span>
           <ul className="category-share-rows">
             {rows.map((row) => {
               const inside = <>
-                <i style={{ background: colors.get(row.id) }} aria-hidden="true" />
+                <i style={{ background: colorOf(row.id) }} aria-hidden="true" />
                 <span><Glifo emoji={category.get(row.id)?.emoji} antes />{nameOf(row.id)}</span>
                 <b>{m(row.amountMinor)}</b>
                 <small>{pct(share(row.amountMinor))}</small>
@@ -1050,7 +1051,7 @@ export function BudgetReadings({ ctx: whole }: { ctx: ReadingContext }) {
         {groups.length > 0 && (
           <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${named(over)} ${over.length === 1 ? "superó su presupuesto" : "superaron su presupuesto"}.` : ahead.length ? `${named(ahead)} ${ahead.length === 1 ? "supera" : "superan"} su presupuesto en la proyección al cierre.` : "Todas las categorías están dentro de su presupuesto."}>
             <MeterRows label="Gasto y presupuesto por categoría" rows={groups.map((g) => ({
-              id: g.id, name: groupName.get(g.id) ?? "Categoría", emoji: groupOf.get(g.id)?.emoji, color: categoryColor(groupOf.get(g.id) ?? {}),
+              id: g.id, name: groupName.get(g.id) ?? "Categoría", color: categoryColor(groupOf.get(g.id) ?? {}),
               value: m(g.usedMinor), of: `de ${m(g.budgetMinor)}`, percent: g.budgetMinor > 0 ? (g.usedMinor / g.budgetMinor) * 100 : 0, over: g.over,
               note: g.over ? `Exceso: ${m(g.usedMinor - g.budgetMinor)}` : `Saldo: ${m(g.budgetMinor - g.usedMinor)}`,
               ...(limits ? { limit: { usedMinor: g.usedMinor, limitMinor: g.budgetMinor, projectedMinor: projected(g), elapsedShare: (daysBetween(startDate, ctx.today) + 1) / (daysBetween(startDate, endDate) + 1), scale },
@@ -1067,7 +1068,7 @@ export function BudgetReadings({ ctx: whole }: { ctx: ReadingContext }) {
             monthlyLabel: formatMoney(f.monthlyMinor, ctx.cur),
             annualLabel: formatMoney(f.annualMinor, ctx.cur),
             share: fixedTotal > 0 ? Math.max(0, Math.round((f.monthlyMinor / fixedTotal) * 100)) : 0,
-            color: categoryColor(categoryOf.get(f.categoryId) ?? { id: f.categoryId })
+            color: subcategoryColor(categoryOf.get(f.categoryId) ?? { id: f.categoryId }, ctx.doc.categoryGroups)
           }))}
           monthlyTotal={formatMoney(fixedTotal, ctx.cur)}
           annualTotal={formatMoney(fixed.reduce((s, f) => s + f.annualMinor, 0), ctx.cur)}
