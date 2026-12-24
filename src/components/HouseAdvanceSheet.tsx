@@ -72,7 +72,7 @@ function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string
       ) : (
         <div className="house-actions is-split">
           <button className="button-primary" type="submit">Guardar</button>
-          <button type="button" className="button-secondary" onClick={() => setConfirmDelete(true)}>Borrar gasto</button>
+          <button type="button" className="button-danger" onClick={() => setConfirmDelete(true)}>Borrar gasto</button>
         </div>
       )}
     </form>

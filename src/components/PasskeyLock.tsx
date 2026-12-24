@@ -4,7 +4,7 @@ import { disableLock, enableLock, lockEnabled, lockSupported, markUnlocked, need
 import { useSalida } from "../lib/salida";
 import { FtMark } from "./Brand";
 import { SettingRow } from "./ProductPrimitives";
-import { IconConfirmed } from "../visual-kit/icons";
+import { LockKeyhole } from "../vendor/lucide-react";
 
 export function LockGate() {
   const [locked, setLocked] = useState(() => needsUnlock());
@@ -73,7 +73,7 @@ export function LockSetting() {
   };
   return (
     <>
-      <SettingRow icon={IconConfirmed} title="Abrir con Face ID"
+      <SettingRow icon={LockKeyhole} title="Abrir con Face ID"
         detail={supported === false
           ? "No disponible en este navegador"
           : "Se pide al abrir la app y tras 5 minutos de inactividad. No cifra los datos."}>

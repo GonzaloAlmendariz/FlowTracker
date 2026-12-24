@@ -17,7 +17,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { RollingMoney } from "./RollingMoney";
 import { addMonths, financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import { formatMoney, NO_FIGURE } from "../data/money";
-import { monthLabelLong, monthLabelShort } from "../data/format";
+import { enFrase, monthLabelLong, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { accountBalance, cardDebtTrend, suggestedPaymentAccount } from "../data/selectors";
 import { store } from "../state/useStore";
@@ -241,7 +241,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
       takeOut: (amountMinor, accountId, note) => store.addHouseholdSettlement({
         sharedProfileId: casa.id, memberProfileId: me, amountMinor, date: today, note, target: { kind: "account", id: accountId }
       }),
-      deposit: (amountMinor, accountId, date) => store.addContribution({ amountMinor, date, fromAccountId: accountId, toProfileId: casa.id, note: `Aporte a ${casa.name}` })
+      deposit: (amountMinor, accountId, date) => store.addContribution({ amountMinor, date, fromAccountId: accountId, toProfileId: casa.id, note: `Aporte a ${enFrase(casa.name)}` })
     };
   }, [doc, today]);
   const savings = useMemo(() => (outlook ? savingsRoom(doc, outlook) : null), [doc, outlook]);

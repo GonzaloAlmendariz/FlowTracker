@@ -10,7 +10,7 @@ import { FieldError } from "./FormFeedback";
 type Which = "closing" | "due";
 const DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
 const KEY_STEP: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 7, ArrowUp: -7 };
-const shortDate = (iso: string) => withDate(dateLabel, iso).replace(/\.$/, "");
+const shortDate = (iso: string) => withDate(dateLabel, iso);
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const daysWord = (count: number) => `${count} ${count === 1 ? "día" : "días"}`;
 

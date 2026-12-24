@@ -7,6 +7,7 @@ import { useMemo } from "react";
 import { formatMoney } from "../data/money";
 import { FIGURES } from "../data/figures";
 import { dayMonthLabel, monthLabelLong } from "../data/format";
+import { Glifo } from "./Glifo";
 import { addMonths, financialMonthRange, isWithinRange, sameDayWindows } from "../data/dates";
 import { displayTransactions, type DisplayTx } from "../state/display";
 import { isCompleteCycle } from "../data/selectors";
@@ -97,7 +98,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
               <tbody>
                 {report.categories.map((row) => (
                   <tr key={row.id}>
-                    <th scope="row">{row.name}</th>
+                    <th scope="row"><Glifo emoji={ctx.categories.find((c) => c.id === row.id)?.emoji} antes />{row.name}</th>
                     <td>{row.now === 0 ? "—" : m(row.now)}</td>
                     <td>{report.expense > 0 && row.now !== 0 ? `${Math.round((row.now / report.expense) * 100)}%` : "—"}</td>
                     {report.comparable && <><td>{row.before === 0 ? "—" : m(row.before)}</td><td>{change(row.now, row.before)}</td></>}

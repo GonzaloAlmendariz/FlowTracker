@@ -5,11 +5,12 @@ import type { CSSProperties } from "react";
 
 const clamp = (value: number) => Math.max(0, Math.min(100, value));
 
-export function LimitBar({ usedMinor, limitMinor, projectedMinor = 0, elapsedShare, scale = 1.2 }: { usedMinor: number; limitMinor: number; projectedMinor?: number; elapsedShare: number;
+export function LimitBar({ usedMinor, limitMinor, projectedMinor = 0, elapsedShare, scale = Math.max(usedMinor, projectedMinor) > limitMinor ? 1.2 : 1 }: { usedMinor: number; limitMinor: number; projectedMinor?: number; elapsedShare: number;
   /** Hasta dónde llega la barra, en veces el límite. */
   scale?: number }) {
-  /* Un quinto de aire tras el límite, para que el exceso se vea; si lo gastado
-     va más lejos, la barra entera se ajusta a lo gastado. */
+  /* Dentro del límite la barra ocupa todo el ancho. Con exceso deja un quinto
+     de aire tras el límite para que se vea; si lo gastado va más lejos, la barra
+     entera se ajusta a lo gastado. */
   const whole = Math.max(limitMinor * scale, usedMinor, 1);
   const at = (minor: number) => clamp((minor / whole) * 100);
   const limit = at(limitMinor);

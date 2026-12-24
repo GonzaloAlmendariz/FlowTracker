@@ -959,7 +959,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .field-message { display: flex; align-items: center; gap: var(--space-1); font: 600 var(--text-micro) var(--font-display); }
 .field-message svg { flex: none; width: var(--space-3); height: var(--space-3); }
 .field-message.error { color: var(--color-status-danger); }
-.field-message.success { color: var(--color-status-success); }
+.field-message.success { color: var(--tone-good-ink); }
 .category-field > .field-message { margin-top: var(--space-2); }
 .input-affix, .input-icon { position: relative; display: flex; align-items: center; }.input-affix b { position: absolute; left: var(--space-3); z-index: var(--kit-layer-content); font: 600 var(--text-foot) var(--font-display); }.input-affix input { padding-left: var(--space-8); font-family: var(--font-display); font-variant-numeric: tabular-nums; }.input-icon svg { position: absolute; left: var(--space-3); z-index: var(--kit-layer-content); width: var(--kit-icon-sm); color: var(--color-ink-muted); pointer-events: none; }.input-icon input { padding-left: var(--space-8); }
 .behavior-field, .category-field { min-width: 0; margin: var(--space-4) 0 0; padding: 0; border: 0; }.behavior-field legend, .category-field legend { margin-bottom: var(--space-2); font: 600 var(--text-micro) var(--font-display); }
@@ -3210,7 +3210,7 @@ html[data-text-zoom="high"] .analysis-debt-list dl { grid-template-columns: minm
 .kpi-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .kpi-label { color: var(--color-ink-muted); font-size: var(--kit-kpi-label-size); text-transform: uppercase; letter-spacing: .05em; }
 .kpi-trend { display: inline-flex; align-items: center; gap: var(--space-1); font: 600 var(--text-micro) var(--font-display); padding: 1px var(--space-2); border-radius: var(--radius-round); }
-.kpi-trend.success { color: var(--color-status-success); background: color-mix(in srgb, var(--color-status-success) 12%, transparent); }
+.kpi-trend.success { color: var(--tone-good-ink); background: color-mix(in srgb, var(--color-status-success) 12%, transparent); }
 .kpi-trend.danger { color: var(--color-status-danger); background: color-mix(in srgb, var(--color-status-danger) 12%, transparent); }
 .kpi-trend.neutral { color: var(--color-ink-muted); background: var(--color-surface-mist); }
 .kpi-value { font: 620 var(--kit-kpi-value-size)/1.05 var(--font-display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }

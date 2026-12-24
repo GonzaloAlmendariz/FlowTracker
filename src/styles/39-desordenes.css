@@ -13,7 +13,7 @@
 .card-cara h3 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .card-cara h3.is-largo { font-size: var(--text-section); }
 /* El dibujo y el nombre van en columnas: el nombre ya no baja solo. */
-.category-share-row > span { display: flex; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.category-share-row > span { display: flex; align-items: center; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 /* Sin esto la categoría se cortaba a media letra, sin puntos suspensivos. */
 :root:is([data-material], :not([data-material])) .transaction-list .transaction-copy .tx-category.tx-category { display: inline; }
 :root:not(#x) .transaction-list:not(.is-table) .transaction-copy > .tx-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -22,10 +22,13 @@
 .household-empty { max-width: none; text-wrap: pretty; }
 .meter-row-value { text-align: end; }
 @media (max-width: 760px) {
-  .meter-rows > li { grid-template-columns: minmax(8.5rem, 1fr) auto; }
+  .meter-rows > li { grid-template-columns: minmax(min-content, 1fr) auto; }
+  .meter-row-value > :is(b, span) { white-space: nowrap; }
   .cuotas-proxima { flex: 1 0 auto; }
   .cuotas-proxima > strong { font-size: var(--text-section); }
-  .goal-card-figure[data-largo] > strong { font-size: var(--text-section); }
+  /* Las tarjetas de ahorro llevan la cifra del mismo tamaño: si una es larga, se achican todas. */
+  .goal-card-figure > strong { font-size: calc(var(--text-title) * .786); }
+  .goal-cards:has(.goal-card-figure[data-largo]) .goal-card-figure > strong { font-size: calc(var(--text-title) * .7); }
   :root:not(#x) .plan-reparto-top:has(> .pill-button) .cifra[data-largo] { font-size: .72em; }
   .debt-planner-prepay-fields { grid-template-columns: minmax(0, 1fr); }
   /* Un sueldo de cinco cifras entra completo junto a sus dos botones. */
@@ -40,7 +43,7 @@
 @media (max-width: 400px) {
   /* «Ingresos fijos» y su botón caben en un renglón. */
   .domain-view .panel-head:has(> .panel-actions > .pill-button.primary) { column-gap: var(--space-2); }
-  .panel-head > .panel-actions > .pill-button.primary { padding-inline: 10px; gap: var(--space-1); }
+  .panel-head > .panel-actions > .pill-button.primary { padding-inline: 14px; gap: 6px; }
   :root:not(#x) .house-plate > .capacity-plate-band { gap: var(--space-1); font-size: var(--text-foot); }
   .house-plate > .capacity-plate-band > span { overflow-wrap: anywhere; hyphens: auto; }
   .tema-opcion { padding-inline: var(--space-1); }
@@ -72,9 +75,6 @@
 }
 @media (min-width: 1180px) {
   .commitments-view > :is(.commitments-plans, .commitments-cost) { align-self: stretch; }
-  /* Una sola cuenta con medios ocupa el panel entero, con sus medios en pares. */
-  .medios-grupos > .cuenta-grupo:only-child { grid-column: 1 / -1; }
-  :root:root .medios-grupos > .cuenta-grupo:only-child .instrument-list.task-row-list:has(> :nth-child(2)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-8); }
 }
 
 /* ---- 3. Centro y lectura -------------------------------------------------- */
@@ -135,7 +135,7 @@
 }
 /* «Herramientas de trabajo» no cabía con su monto: baja a un segundo renglón. */
 @media (max-width: 760px) {
-  :root:not(#x) .concentration-list .concentration-name { overflow-wrap: anywhere; white-space: normal; }
+  :root:not(#x) .concentration-list .concentration-name { overflow-wrap: anywhere; hyphens: auto; white-space: normal; }
 }
 
 /* ---- 5. Hojas y formularios ------------------------------------------------ */
@@ -171,11 +171,661 @@ ul.plan-month-lines > li:has(.glifo) { align-items: flex-start; }
 /* Un gráfico medido con la tarjeta a todo el ancho no volvía a encoger cuando
    la tarjeta pasaba a media fila: su columna medía lo que el dibujo. */
 .chart { grid-template-columns: minmax(0, 1fr); }
-/* Una o dos barras a todo el ancho no llenan el alto de una lectura: sin
-   vecina a la que igualar, la tarjeta mide lo que muestra. */
+/* Una o dos barras no llenan el alto de una lectura: la tarjeta mide lo que
+   muestra, o lo que mida su vecina. */
 @media (min-width: 761px) {
-  :root:root:not(#x) .readings-grid > :is(.reading-wide, .is-sola):has(.compact-series) { height: auto; min-height: 0; }
+  :root:root:not(#x) .readings-grid > .domain-panel:has(.compact-series) { height: auto; min-height: 0; align-self: stretch; }
 }
 /* Los tres montos del ciclo en teléfono: cada columna mide lo que su monto pide. */
 .diverging-readout dl { grid-template-columns: repeat(3, auto); justify-content: space-between; }
 .diverging-readout dd { overflow-wrap: normal; white-space: nowrap; }
+
+/* ---- 7. Anchos intermedios -------------------------------------------------- */
+@media (min-width: 761px) {
+  /* Una sola cuenta con medios ocupa el panel entero, con sus medios en pares. */
+  .medios-grupos > .cuenta-grupo:only-child { grid-column: 1 / -1; }
+  :root:root .medios-grupos > .cuenta-grupo:only-child .instrument-list.task-row-list:has(> :nth-child(2)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-8); }
+}
+/* Entre iPad y PC, «Este ciclo» y «Próximos» eran una columna de 720 px corrida
+   respecto del título y de «Ver en Análisis». */
+@media (min-width: 761px) and (max-width: 1179px) { .personal-plan, .house-cycle, .house-budget, .house-aportes { max-width: none; } }
+@media (max-width: 760px) {
+  /* El título baja a dos renglones y su botón se queda a la derecha. */
+  :root:not(#x) .domain-view .panel-head:has(> .panel-actions > .pill-button:only-child) { flex-wrap: nowrap; }
+  .domain-view .panel-head > .panel-actions > .pill-button:only-child { white-space: nowrap; }
+  /* «Depósito de Rocco» se lee entero: no hay otro renglón que lo diga. */
+  .transaction-list .transaction-copy strong { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+}
+@media (max-width: 380px) {
+  /* «Movimientos» entra en su pestaña: el recuadro de la barra cede su relleno. */
+  :root:not(#x) .bottom-nav.touch-nav .touch-nav-label { max-width: none; letter-spacing: -0.045em; overflow: visible; }
+  .trend-range button:not(#x) { padding-inline: var(--space-1); letter-spacing: -0.01em; }
+  /* La cifra de cinco dígitos y su botón comparten renglón sin tocarse. */
+  .plan-reparto-top > .pill-button:not(#x) { padding-inline: var(--space-3); }
+  .plan-reparto-top:not(#x):has(> .pill-button) .cifra { font-size: .8em; }
+  :root:not(#x):not(#y) .plan-reparto-top:has(> .pill-button) .cifra[data-largo] { font-size: .66em; }
+  /* En Ajustes el botón cede ancho al texto, que quedaba en cuatro renglones. */
+  .ajustes .account-rows > .setting-row:not(#x) { column-gap: var(--space-2); }
+  .ajustes .account-rows > .setting-row > button:not(#x) { padding-inline: var(--space-3); }
+  .flow-searchbar input:not(#x)::placeholder { letter-spacing: -0.045em; }
+  .house-cycle .button-secondary:not(#x) { padding-inline: var(--space-2); }
+}
+
+/* ---- 8. Menús, selección y registro ----------------------------------------- */
+/* La barra de selección va al pie, justo donde sale el aviso de un pago. */
+body:has(.bulk-bar.is-docked) .toast.info { visibility: hidden; }
+/* «Ropa y cuidado» tocaba los bordes de su ficha. */
+.quick-category-grid > button > span:last-child { padding-inline: var(--space-1); line-height: 1.2; text-wrap: balance; }
+.house-balance-note:not(#x) { margin-block: var(--space-1) var(--space-3); }
+/* Una fecha no se parte: «el 11 / dic.» deja una palabra sola en su renglón. */
+.chart-conclusion { text-wrap: pretty; }
+
+/* ---- 9. Montos largos y dólares --------------------------------------------- */
+/* La columna de cifras mide lo que pide la más larga, igual en todos los renglones. */
+.savings-route { grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr) max-content; column-gap: var(--space-2); }
+.savings-route > li, .savings-route > li > :is(div, button):not(#x) { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+.summary-change-name small { text-wrap: balance; }
+/* «Última» en blanco sobre un color claro no llegaba al contraste mínimo. */
+@supports (color: oklch(from white l c h)) { .quota-cells i.is-due { color: oklch(from var(--tono) clamp(0, (.6 - l) * 1000, 1) 0 h); } }
+@media (max-width: 760px) { .savings-route { grid-template-columns: minmax(0, 8.25rem) minmax(0, 1fr) max-content; } }
+/* El nombre de la tarjeta se lee entero junto a un monto en dólares vencido. */
+:root:root:root .cards-row-name:not(#x) b { white-space: normal; }
+@media (max-width: 760px) { .debt-planner-compare dl:not(#x) { grid-template-columns: auto auto; justify-content: space-between; } }
+
+/* ---- 10. Primer y último día del ciclo -------------------------------------- */
+/* Con tres pasos, cada barra ocupaba media tarjeta. */
+.savings-route:not(:has(> :nth-child(6))) { grid-auto-rows: minmax(min-content, 80px); align-content: center; }
+/* Con «Por vencer» al lado, «Cierre: 15. Pago: 5» se partía. */
+.cards-row-name small { white-space: nowrap; }
+/* En PC las placas llegan hasta el botón: junto a «Disponible hoy» quedaba un vacío. */
+@media (min-width: 1181px) {
+  .payment-capacity > ul { grid-auto-rows: 1fr; align-content: stretch; }
+  .payment-capacity > ul > li { display: grid; }
+  .payment-capacity .capacity-plate { grid-template-rows: auto 1fr auto; }
+  .payment-capacity .capacity-plate-sum { align-content: space-between; }
+}
+
+/* ---- 11. Teléfono acostado y letra grande ----------------------------------- */
+/* Acostado sobran la marca y el botón de desplegar: sin ellos entran los cinco
+   destinos y no solo dos. */
+@media (min-width: 761px) and (max-height: 500px) {
+  .sidebar.desktop-rail:not(#x) { padding-block: var(--space-2); }
+  .sidebar.desktop-rail:not(#x) .sidebar-head { display: none; }
+  .sidebar.desktop-rail:not(#x) .riel-buscar { margin-top: 0; }
+  .sidebar.desktop-rail:not(#x) .sidebar-primary-nav { gap: 2px; }
+  .sidebar.desktop-rail:not(#x) .sidebar-foot { gap: var(--space-1); padding: var(--space-1) 0 0; }
+}
+/* Con la letra del sistema al doble, los anchos en rem no dejaban sitio a las barras. */
+.savings-route { grid-template-columns: minmax(0, min(9.5rem, 42%)) minmax(0, 1fr) max-content; }
+@media (max-width: 760px) {
+  .savings-route { grid-template-columns: minmax(0, min(8.25rem, 42%)) minmax(0, 1fr) max-content; }
+  html[data-text-zoom="high"]:not(#x) .topbar { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+  html[data-text-zoom="high"]:not(#x) .topbar .command-actions { display: contents; }
+  html[data-text-zoom="high"]:not(#x) .topbar .compact-brand { justify-self: center; }
+}
+
+/* ---- 12. Ciclos anteriores --------------------------------------------------- */
+/* Sin los gastos fijos al lado, las categorías ocupaban media ventana. */
+@media (min-width: 761px) { .personal-plan > .plan-column:not(.is-following, :has(~ .house-section)) { grid-column: 1 / -1; } }
+/* Un ciclo cerrado no lleva «Disponible»: con menos que mostrar, «Aportes» quedaba medio vacía. */
+@media (min-width: 1180px) { .house-cycle[data-tarjetas="3"] > .house-mes:not(#x) { min-height: 464px; } }
+
+/* ---- 13. Formularios con errores ---------------------------------------------- */
+/* Un aviso bajo un campo estiraba el campo de al lado. */
+.cuenta-par { align-items: start; }
+.cuenta-par .select-button:not(#x) { min-height: 47px; }
+@media (max-width: 760px) { .cuenta-par .select-button:not(#x) { min-height: 50px; } }
+/* El campo con error se reconoce sin buscar su aviso. */
+:root:not(#x) .field > :is(input, select, .select-button, textarea)[aria-invalid="true"]:not(:focus-visible),
+:root:not(#x) .field > .input-affix:has([aria-invalid="true"]):not(:focus-within) { outline: 1px solid var(--tone-bad-ink); outline-offset: -1px; }
+.inline-delete-confirm button { white-space: nowrap; }
+/* En oscuro, el texto de «Retirar» salía negro sobre el rojo. */
+:root:not(#x)[data-theme="dark"] .inline-delete-confirm .confirm { color: var(--color-ink-primary); }
+.account-form { scroll-margin-block: 72px; }
+@media (max-width: 760px) {
+  .account-form { scroll-margin-bottom: 120px; }
+  .account-form .panel-actions:not(#x) { display: flex; flex-wrap: wrap; }
+  .account-form .panel-actions > button { flex: 1 1 auto; white-space: nowrap; }
+}
+/* Una ayuda en letra de párrafo pesaba más que los campos que explica. */
+small.field-hint:not(#x) { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.45 var(--font-body); }
+@media (max-width: 760px) { [id^="remove-goal-"].button-danger { width: 100%; } }
+/* La raya del grupo pasaba por detrás de su rótulo. */
+.entity-color-field:not(#x) { border-block: 0; }
+/* Las confirmaciones llevaban dos rayas seguidas: ahora son un bloque. */
+.inline-delete-confirm:not(.movement-dialog *, .detail-discard *) { border-top: 0; border-radius: var(--radius-control); }
+/* En el teléfono la línea de datos corría sólo hasta el monto y casi siempre se
+   cortaba: ahora ocupa también el espacio libre que quedaba debajo de él. */
+@media (max-width: 760px) {
+  :root:not(#x) .transaction-list.is-by-day:not(.is-table) .transaction-row:not(:has(> .tx-comments, .tx-split)) > .transaction-copy { display: contents; }
+  :root:not(#x) .transaction-list.is-by-day:not(.is-table) .transaction-row:not(:has(> .tx-comments, .tx-split)) { row-gap: 0; align-content: center; }
+  :root:not(#x) .transaction-list.is-by-day:not(.is-table) .transaction-row:not(:has(> .tx-comments, .tx-split)) > .transaction-icon { grid-row: 1 / span 2; }
+  :root:not(#x) .transaction-list.is-by-day:not(.is-table) .transaction-row:not(:has(> .tx-comments, .tx-split)) > .transaction-copy > strong { grid-column: 2; grid-row: 1; }
+  :root:not(#x) .transaction-list.is-by-day:not(.is-table) .transaction-row:not(:has(> .tx-comments, .tx-split)) > .transaction-copy > .tx-meta { grid-column: 2 / -1; grid-row: 2; min-width: 0; margin-top: 2px; }
+}
+/* Al elegir varios, la marca va encima del ícono, que asomaba por detrás. */
+@media (max-width: 760px) { .transaction-row:has(.tx-pick[aria-pressed="true"]) > .transaction-icon:not(#x) > * { visibility: hidden; } }
+/* El resumen de lo que se fusiona encabeza la hoja, sin aire de más. */
+.panel-form > .house-figure:first-child:not(#x) { margin: 0 0 var(--space-1); font-size: var(--text-note); }
+/* En el buscador, todos los dibujos ocupan la misma casilla. */
+[cmdk-item]:not(#x) > .cmdk-emoji, [cmdk-item]:not(#x) > svg { box-sizing: border-box; flex: 0 0 18px; width: 18px; height: 18px; display: grid; place-items: center; }
+[cmdk-item]:not(#x) > .cmdk-emoji > svg { width: 18px; height: 18px; }
+/* El reparto de un gasto de la casa lleva su rótulo: parecía parte del interruptor. */
+:root:root:root .registro.registro .household-field > .reparto-rotulo { margin-top: var(--space-4); color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); }
+:root:root:root .registro.registro .household-field > .reparto-rotulo + .behavior-options { margin-top: var(--space-2); }
+:root:root:root .registro.registro .household-field > .registro-fila { padding-block: var(--space-3); }
+:root:root:root .registro.registro .household-field > .registro-fila:has(+ .field-note) { padding-bottom: 0; }
+/* Acuerdo con el banco: «Saldo» salía pegado al ícono. */
+.acuerdo-detalle:not(#x) { padding-top: var(--space-4); }
+/* La lista de una hoja se alinea con su título. */
+.detail-body > .house-list:not(#x) { padding-inline: 0; }
+/* Estado de una tarjeta: si un rótulo ocupa dos renglones, los tres montos siguen en línea. */
+@media (min-width: 761px) {
+  :root:not(#x) .deuda-carril .credit-figures[data-partes="3"] { row-gap: 2px; }
+  :root:not(#x) .deuda-carril .credit-figures[data-partes="3"] > div { grid-row: span 3; grid-template-rows: subgrid; }
+  .deuda-carril .credit-figures[data-partes="3"] > div > span:not(#x) { align-items: end; }
+  .deuda-carril .credit-figures[data-partes="3"] > div > span:not(#x)::before { margin-bottom: .32em; }
+  .statement-categories li { grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) auto; }
+}
+/* En oscuro, «Más adelante» se perdía contra la tarjeta: su muestra no se veía. */
+:root[data-theme="dark"]:not(#x) { --deuda-luego: color-mix(in srgb, var(--color-data-outflow) 34%, var(--color-surface-paper)); --deuda-proximo: color-mix(in srgb, var(--color-data-outflow) 60%, var(--color-surface-paper)); }
+/* Mayores gastos en el teléfono: el nombre y su límite se leen completos, en otro renglón si no caben. */
+@media (max-width: 760px) {
+  .top-spending-text > b:first-child:not(#x) { white-space: normal; }
+  .top-spending-text:not(#x):has(> .top-spending-limit) { flex-wrap: wrap; row-gap: 0; }
+  .top-spending-text:not(#x) > .top-spending-limit { margin-inline-start: 0; }
+}
+/* Con tres sueldos por delante, o tres tarjetas en uno, «Disponible hoy» se estiraba a lo
+   alto y quedaba casi vacía: ocupa la fila entera, y los sueldos van uno al lado del otro. */
+@media (min-width: 761px) {
+  .payment-capacity:has(> ul > li:nth-child(3), .capacity-plate-card:nth-of-type(3)):not(#x) {
+    > ul { grid-auto-rows: auto; }
+    .capacity-plate { grid-template-rows: auto auto 1fr; }
+    .capacity-plate-sum { align-content: start; }
+  }
+}
+@media (min-width: 1180px) {
+  :root:not(#x) .home-summary.is-single > .home-summary-body > .personal-cycle:has(> .payment-capacity > ul > li:nth-child(3), > .payment-capacity .capacity-plate-card:nth-of-type(3)) {
+    > :is(.personal-available, .payment-capacity) { grid-column: 1 / -1; }
+    > .payment-capacity > ul { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+    > .payment-capacity > ul > li { grid-column: auto; }
+    > .personal-available { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, auto) 1fr; column-gap: var(--space-7); }
+    > .personal-available > * { grid-column: 1; }
+    > .personal-available > h2 { grid-column: 1 / -1; }
+    > .personal-available > .available-lines { grid-column: 2; grid-row: 2 / -1; align-self: center; }
+    > .personal-available > .house-actions { align-self: end; }
+  }
+}
+
+/* ---- Por anotar ----------------------------------------------------------- */
+/* «Entre mis cuentas» entra en un renglón junto a su monto. */
+.llego-abrir .llego-copia strong { padding-right: var(--space-4); }
+.llego-abrir .llego-copia strong > svg { margin-right: calc(-1 * var(--space-5)); }
+/* Con tres respuestas, la tercera ocupa su fila entera. */
+@container llego (max-width: 599px) {
+  .llego-respuestas > .chip:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+/* ---- Comentarios de la casa ----------------------------------------------- */
+.transaction-row .tx-comments:has(> .tx-comments-new) { background: color-mix(in srgb, var(--color-accent-olive) 16%, var(--color-surface-paper)); }
+/* El texto no toca el borde del cuadro. */
+:is(.house-comment-edit, .house-comment-new) textarea { padding: var(--space-3); line-height: 1.4; }
+.house-comment-edit { padding-top: var(--space-1); }
+.house-comment-tools { padding-top: var(--space-1); }
+
+/* ---- iPhone con «Zoom de pantalla» (320 px) ------------------------------- */
+/* Una rejilla no crece por su contenido: a 320 px las tarjetas de Inicio,
+   Categorías y Préstamos se salían de la pantalla. */
+@media (max-width: 480px) {
+  .home-summary-body, .plan-stack, .cards-overview { grid-template-columns: minmax(0, 1fr); }
+  .home-summary-body > .personal-cycle, .home-summary-body > .personal-cycle > * { min-width: 0; }
+  .archivo-acciones:not(#x) { grid-auto-columns: minmax(0, 1fr); }
+}
+@media (max-width: 359px) {
+  /* La pestaña más larga toma el ancho que le sobra a la corta. */
+  :root:not(#x) .bottom-nav.touch-nav > a { flex: 1 1 auto; width: auto; min-width: 0; padding-inline: 0; }
+  .main-content .page-intro.page-frame-header h1:not(#x) { white-space: normal; overflow: visible; text-wrap: balance; }
+  .trend-range:not(#x) { display: flex; }
+  .trend-range:not(#x) > button { flex: 1 1 auto; font-size: var(--text-foot); }
+  .month-report-figures:not(#x) { column-gap: var(--space-2); }
+  .month-report-figures:not(#x) dd { font-size: var(--text-body); }
+  /* El botón baja a su renglón y la cifra se lee entera. */
+  .plan-reparto-top:not(#x) { flex-wrap: wrap; }
+  .plan-reparto-top:not(#x) > .plan-reparto-headline { flex: 1 1 100%; }
+  .plan-reparto-top:not(#x) > .pill-button { width: 100%; justify-content: center; }
+  .confirmar-acciones:not(#x) > .confirmar-monto { flex: 1 1 100%; }
+  .confirmar-acciones:not(#x) > button { flex: 1 1 0; justify-content: center; }
+  .credit-card-foot.has-statement:not(#x):not(:has(> .credit-agreement)) { grid-template-columns: repeat(2, minmax(max-content, 1fr)); gap: var(--space-2); }
+  .credit-card-foot.has-statement:not(#x) > button { padding-inline: var(--space-2); letter-spacing: -0.025em; }
+  .tema-opciones:not(#x) { gap: var(--space-2); }
+  .tema-opcion:not(#x) > span:last-child { letter-spacing: -0.03em; }
+  .ov-calendar .ov-cal-event:not(#x) { overflow: visible; letter-spacing: -0.04em; }
+  .flow-searchbar input:not(#x)::placeholder { font-size: var(--text-note); }
+  .home-digest-row:not(#x) { column-gap: 6px; }
+  .home-digest-row:not(#x) .home-digest-amount { font-size: var(--text-note); }
+  .top-spending-limit:not(#x) { flex-wrap: wrap; column-gap: var(--space-1); }
+  .panel-head > .panel-actions > .pill-button:not(#x), .house-section-head > .button-secondary:not(#x), .deuda-lista .pill-button:not(#x) { padding-inline: var(--space-2); }
+  /* Una palabra larga se parte por sílaba, con su guion. */
+  .house-row-name, .transaction-list .transaction-copy strong:not(#x), .account-row strong { hyphens: auto; overflow-wrap: break-word; }
+  :root:not(#x):not(#y) .registro .registro-dias > button { padding-inline: var(--space-1); font-size: var(--text-foot); }
+  .datefield .select-value > svg { display: none; }
+  .house-budget-row:not(#x) .house-row-figure strong { font-size: var(--text-note); }
+  .datefield:not(#x) .select-button { padding-inline: var(--space-3) var(--space-2); font-size: var(--text-note); }
+}
+
+/* ---- Informe en PDF ------------------------------------------------------- */
+/* Con la app en oscuro, el papel es blanco: líneas y grises van en claro. */
+@media print {
+  :root[data-material] .month-report:not(#x) { --color-line-subtle: rgb(28 28 26 / 0.18); --color-ink-primary: rgb(28 28 26); --color-ink-muted: rgb(86 85 79); --color-ink-subtle: rgb(110 109 102); --color-data-income: rgb(74 98 64); --data-in: rgb(74 98 64); color: rgb(28 28 26); }
+}
+
+/* ---- Nombres largos en PC -------------------------------------------------- */
+/* La fila ya mide dos renglones: la cuenta y la subcategoría los usan. */
+.transaction-list.is-table .tx-col:is(.tx-col-cat, .tx-col-acct):not(#x), .riel-perfil .perfil-fila-texto > strong:not(#x) {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; line-height: 1.3; text-wrap: balance;
+}
+
+/* ---- Cuotas sin compras ---------------------------------------------------- */
+/* Sin el panel de la izquierda, media ventana quedaba vacía. */
+.commitments-view:not(:has(> .commitments-panel)):not(#x) > :is(.commitments-plans, .commitments-cost) { grid-column: auto; }
+.commitments-view:not(:has(> .commitments-panel)):not(#x) > .commitments-plans:not(:has(~ .commitments-cost)) { grid-column: 1 / -1; }
+
+/* ---- Perfiles a medio llenar ------------------------------------------------ */
+/* Cuatro datos van dos y dos, no tres y uno. */
+@media (min-width: 1180px) {
+  .home-digest-rows:has(> li:nth-child(4):last-child):not(#x) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-digest-rows:has(> li:nth-child(4):last-child):not(#x) > li:nth-child(3) { border-top: 1px solid var(--color-line-subtle); }
+}
+.debt-planner-compare > section:only-child { max-width: none; }
+.account-list > li:only-child:not(#x) { grid-column: 1 / -1; }
+/* Sin gastos fijos no hay lista que llenar: una línea a todo el ancho, no media fila. */
+@media (min-width: 761px) {
+  :root:root:not(#x) .readings-grid > .analysis-fixed-instrument:not(:has(.fixed-audit)) { grid-column: 1 / -1; height: auto; }
+}
+/* Foco del teclado: el anillo va por dentro donde la lista o la tarjeta recorta lo que sobresale. */
+:root:root:root:not(#x) :is(.sidebar nav a, .nav-subtab, .house-row, .lecturas-link, .patrimonio-bloque, .house-total, .toggle, .category-share-row, .plan-month-row, .house-aporte-row):focus-visible { outline-offset: -2px; box-shadow: none; }
+:root:root:not(#x) .home-scope > .select-button.is-quiet:focus-visible { outline-offset: -2px; }
+/* El buscador enseña el foco igual que los demás campos. */
+:root:root:root:not(#x) .flow-searchbar:focus-within { box-shadow: var(--focus-halo); }
+/* Con el cursor encima, toda fila y tarjeta que se abre responde. */
+@media (hover: hover) and (pointer: fine) {
+  :root:root:not(#x) :is(button.category-share-row, .house-aporte-row, .plan-month-row, .analysis-summary li > button):hover { background-color: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); border-radius: var(--radius-control); }
+  :root:root:not(#x) :is(.lecturas-link:hover, .patrimonio-bloque:hover, button.house-total:hover, :has(> :is(.goal-card-open, .house-account-head):hover)) { background-color: color-mix(in srgb, var(--color-ink-primary) 4%, var(--color-surface-paper)); }
+  :root[data-theme="dark"]:not(#x) .house-row:hover small { color: color-mix(in srgb, var(--color-ink-primary) 80%, transparent); }
+}
+/* Tableta: la burbuja del comentario va debajo del monto, no encima, igual que en el teléfono. */
+@media (min-width: 761px) {
+  :root:not(#x) .transaction-list:not(.is-table) .transaction-row:has(> .tx-comments):has(> .signed-amount) { min-height: 68px; }
+  :root:root:not(#x) .transaction-list:not(.is-table) .transaction-row:has(> time):has(> .tx-comments) > .signed-amount { align-self: start; }
+}
+/* Casa de una sola persona: su aporte ocupa la fila. */
+.house-plates > .house-plate:only-child { grid-column: 1 / -1; }
+:root:root:not(#x) .house-plates > .house-plate:only-child .house-abono-lines > span { grid-template-columns: 10px minmax(0, 1fr) auto; }
+:root:root:not(#x) .house-plates > .house-plate:only-child .house-abono-lines b { grid-column: 3; }
+/* La línea del ciclo deja sitio a «Hoy» y al cierre en sus extremos. */
+.cycle-timeline > .cycle-timeline-track { margin-inline: var(--space-3) var(--space-2); }
+/* Tableta: de las pestañas a la primera tarjeta van 16 px, como entre tarjetas; eran 32. */
+@media (min-width: 761px) { .app-shell:not([data-domain="settings"]) .main-content > .compact-subtabs:not(#x) { margin-bottom: 0; } }
+/* Teléfono acostado: el menú se desvanece abajo para avisar que sigue. */
+@media (min-width: 761px) and (max-height: 500px) {
+  .sidebar.desktop-rail:not(#x) .sidebar-primary-nav { padding-bottom: var(--space-5); mask-image: linear-gradient(to bottom, black calc(100% - var(--space-5)), transparent); }
+}
+/* El monto de los atajos de «Simular un gasto» no llegaba al contraste mínimo. */
+:root:root .house-chip.is-pick:not(.is-on, [aria-pressed="true"]) b { color: var(--color-ink-muted); }
+@media (min-width: 1180px) {
+  /* Categorías: el buscador cede sitio y los filtros quedan en un renglón. */
+  .category-board-tools:has(> .flow-searchbar):has(> .category-board-filters) { grid-template-columns: minmax(200px, 360px) minmax(max-content, 1fr) auto; }
+  .category-board-filters { flex-wrap: nowrap; }
+  /* Presupuesto de la casa con un grupo sin partidas: ese grupo va en una franja y el otro usa todo el ancho en dos columnas. */
+  :root:root:not(#x) .house-budget:has(> .house-section > .house-add) > .house-section { grid-column: 1 / -1; grid-row: auto; max-height: none; }
+  :root:root:not(#x) .house-budget > .house-section:has(> .house-add) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-5); }
+  :root:root:not(#x) .house-budget > .house-section > .house-add { margin-top: 0; padding-inline: var(--space-5); }
+  :root:root:not(#x) .house-budget:has(> .house-section > .house-add) > .house-section > .house-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-7); }
+}
+/* Con tres tipos de gasto los montos se encimaban en el teléfono: cada tipo pasa a su renglón. */
+@media (max-width: 429px) {
+  :root:root .house-mes-kinds[data-count="3"] { grid-template-columns: minmax(0, 1fr); }
+  .house-mes-kinds[data-count="3"] > button { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); padding-inline: var(--space-3); }
+  .house-mes-kinds[data-count="3"] span { grid-row: 1 / 3; }
+  .house-mes-kinds[data-count="3"] :is(b, small) { grid-column: 2; text-align: end; }
+}
+/* Al guardar con un dato pendiente, la hoja se corría hacia arriba: se perdía el título y quedaba
+   un hueco bajo el botón. Se desplaza el cuerpo, nunca la hoja. */
+.movement-dialog.registro .dialog-body { position: relative; }
+.movement-dialog.registro { overflow: clip; }
+/* La subcategoría cumple el contraste también en «Aporte» y sobre la fila elegida. */
+:root:is([data-material], :not([data-material])) .transaction-row .transaction-copy .tx-category.tx-category { color: color-mix(in srgb, var(--row-hue) 42%, var(--color-ink-primary)); }
+/* «Más detalles»: la lista de lo que abre cabe entera en un iPhone de 375. */
+@media (max-width: 389px) { :root:root:root .registro.registro .registro-fila.es-mas small { font-size: var(--text-foot); } }
+/* Reparto: «Acuerdo 40%, día 30» cabe junto al monto en el teléfono. */
+@media (max-width: 389px) { .household-agreement > .task-row.task-row { column-gap: var(--space-2); padding-inline: var(--space-3); } .household-agreement-end { gap: var(--space-1); } }
+/* En oscuro, el día elegido llevaba el número casi del color de su ficha. */
+:root[data-theme="dark"] .datefield-day.datefield-day.selected { color: var(--color-ink-primary); }
+/* Tableta y PC: el aviso de lo guardado cabe en dos renglones. */
+@media (min-width: 761px) { .toast { width: min(440px, calc(100vw - (2 * var(--space-6)))); } }
+/* Foto del perfil: el mismo cierre, márgenes y control deslizante que las demás hojas. */
+.avatar-dialog > .dialog-header.dialog-header { padding-inline: var(--margen-tarjeta); }
+.avatar-dialog > .dialog-header .icon-button { border-color: transparent; border-radius: 50%; }
+.avatar-dialog > :is(.avatar-dialog-body, .avatar-dialog-actions) { padding-inline: var(--margen-tarjeta); }
+.avatar-zoom { --data-serie: var(--color-ink-primary); }
+.avatar-zoom .loan-plan-slider.loan-plan-slider { appearance: none; height: var(--kit-touch-target); margin: calc(-1 * var(--space-2)) 0; padding: 0; background: none; cursor: pointer; }
+/* Oscuro: la fecha del depósito, sobre la placa de cada persona, no llegaba al contraste mínimo. */
+:root[data-theme="dark"] .house-abono-lines.house-abono-lines small { color: var(--color-ink-muted); }
+/* «Saldo más bajo»: la línea de hoy no cruza el texto. */
+.cycle-chart-lowest > rect { fill: var(--paper-solid, var(--color-surface-paper)); fill-opacity: .9; }
+/* Fila elegida en el reparto de un gráfico: con aire a los lados y esquinas como las demás. */
+:root:is([data-material], :not([data-material])) .share-layout .donut-legend-button.donut-legend-button[aria-pressed="true"] { width: calc(100% + 2 * var(--space-2)); margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--space-2); border-radius: var(--radius-control); }
+/* Movimientos, varios elegidos: el total arriba y las acciones juntas en un renglón, sin una suelta abajo. */
+@media (min-width: 1180px) and (max-width: 1439px) { .bulk-bar:not(.is-docked) > strong { flex: 1 1 100%; } }
+
+/* En el teléfono «Aún no disponible» dejaba el nombre del atajo en una columna de una palabra por línea. */
+@media (max-width: 429px) {
+  :root .atajos-settings .atajos-grupo .setting-row > .atajos-falta { grid-column: 2 / -1; justify-self: start; margin: 0; }
+}
+
+/* El teclado del iPhone tapa el pie de la hoja sin achicarla: con este margen, el último campo y «Guardar» suben hasta quedar a la vista. */
+@media (max-width: 760px) {
+  :root[data-keyboard="open"] .detail-sheet.is-bottom.has-field .detail-body.detail-body { padding-bottom: calc(var(--space-6) + var(--visual-bottom, 0px)); }
+  :root:root:root[data-keyboard="open"] .registro.registro .dialog-body { padding-bottom: max(var(--space-3), calc(var(--visual-bottom, 0px) - var(--space-9))); }
+}
+
+/* Con Análisis desplegado (diez pestañas), «Ajustes» quedaba fuera de la barra en una ventana de portátil.
+   Las filas se aprietan en todas las secciones para que no salten al cambiar; en ventanas más bajas, la lista se desvanece al pie. */
+@media (min-width: 1101px) and (max-height: 860px) and (pointer: fine) {
+  :root:is([data-material], :not([data-material])) .app-shell:not(.rail-collapsed) .sidebar .sidebar-primary-nav.sidebar-primary-nav {
+    gap: 1px; margin-top: var(--space-2);
+    & .nav-item > a { min-height: calc(var(--space-6) + var(--space-1)); }
+    & .nav-subtabs:has(.nav-subtab:nth-child(8)) .nav-subtab { min-height: calc(var(--space-6) - var(--space-1) / 2); }
+  }
+}
+@media (min-width: 1101px) and (max-height: 760px) and (pointer: fine) {
+  .app-shell:not(.rail-collapsed) .sidebar .sidebar-primary-nav:has(.nav-subtab:nth-child(8)) { padding-bottom: var(--space-4); mask-image: linear-gradient(to bottom, black calc(100% - var(--space-4)), transparent); }
+}
+/* Lo mismo en las hojas laterales y del teléfono: con listas dentro, la hoja entera podía correrse 60 px. */
+.detail-sheet .detail-body { position: relative; }
+.detail-sheet.detail-sheet { overflow: clip; }
+/* Un aviso con «Deshacer» se queda hasta que se cierra: mientras tanto, el final de la pantalla se puede subir por encima de él. */
+body:has(.toast:not(.info, .is-leaving) .toast-action) .page-frame-body { padding-bottom: calc(var(--space-9) + var(--space-5)); }
+@media (min-width: 761px) { body:has(.toast:not(.info, .is-leaving) .toast-action) .page-frame-body { padding-bottom: calc(var(--space-9) + var(--space-8)); } }
+/* Causas del cambio, en el teléfono: el nombre y su nota caben en dos renglones en vez de cuatro. */
+@media (max-width: 429px), (min-width: 761px) and (max-width: 960px) { .summary-change > li > :is(button, div) { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) auto 14px; } }
+/* Un solo tamaño para el título de cada tarjeta (guía de diseño, sección 5). En el teléfono había de 17 y de 20 px
+   en la misma pantalla, y en PC los de la casa y los del ciclo medían dos pasos menos que los demás. */
+:root[data-material][data-material][data-material] :is(.panel-head h2, .panel-title),
+:root:root:root .house-card > .house-section-head h2,
+:root:root .calendar-flow-title { font-size: var(--text-section); font-weight: var(--weight-strong, 600); line-height: 1.3; letter-spacing: -.012em; }
+/* «Este ciclo / Próximos 30 días»: de lado a lado en el teléfono; quedaba corto y pegado a la izquierda. */
+@media (max-width: 760px) { :root:root:root .house-card > .personal-chart-range { width: 100%; max-width: none; } }
+/* Las filas de «Compras en cuotas» y «Costo del crédito» empiezan a ras del título; el fondo al tocarlas sale por fuera. */
+:root :is(.commitments-plans, .commitments-cost) .task-row-list { margin-inline: calc(-1 * var(--space-3)); }
+/* La flecha de «abre detalle» es un solo dibujo, del mismo tamaño y tono, en toda la app. */
+:is(.plan-group-chev, .rule-chev, .household-agreement-end > i, .house-row.is-link > .house-row-figure) { display: grid; place-items: center; justify-content: end; color: var(--color-ink-muted); line-height: 1; }
+/* El último pago cierra la lista: sin línea debajo contra el borde de la tarjeta. */
+.prestamo-pagos .cost-figures > div:last-child { border-bottom: 0; padding-bottom: 0; }
+/* La flecha de «Total del ciclo» termina en el margen de la tarjeta, como los montos de abajo. */
+:root .house-total-head > .house-go { inset-inline-end: var(--margen-tarjeta); }
+/* La fecha va pegada a su nombre también en «Gasto total»: estaba a 5 px y en las demás listas de la casa, a uno. */
+.house-row:has(> .house-row-meta):not(:has(.house-bar)) { row-gap: 0; }
+.house-row:has(> .house-row-meta):not(:has(.house-bar)) > .house-row-name { align-self: end; }
+.house-row:has(> .house-row-meta):not(:has(.house-bar)) > .house-row-meta { align-self: start; }
+/* La parte de cada persona y el porcentaje caben en un renglón en el teléfono. */
+@media (max-width: 440px) {
+  :root:root:root .house-total-split { column-gap: var(--space-2); }
+  :root:root:root .house-total-split > span:not(.house-chip) { column-gap: 6px; }
+}
+/* Las listas por categoría y por fuente llevan su ícono donde iba el número: el orden ya se lee de arriba abajo. */
+.concentration-rank.is-glyph { display: grid; place-items: center; align-self: center; font-size: var(--text-section); color: color-mix(in srgb, var(--tono) 72%, var(--color-ink-primary)); }
+.concentration-rank.is-glyph .marca-categoria { width: var(--space-2); height: var(--space-2); }
+/* Informe del mes: el ícono de cada subcategoría y la última columna a ras del margen. */
+.month-report-table th > .glifo { color: var(--color-ink-muted); }
+.month-report-table :is(th, td):last-child, .month-report-table.is-list :is(th, td):last-child { padding-inline-end: 0; }
+@media (max-width: 760px) {
+  .month-report-table:not(.is-list) :is(th, td):nth-child(4), .month-report-table:not(.is-list) :is(th, td):nth-child(2):nth-last-child(2) { padding-inline-end: 0; }
+}
+/* Ajustes: «Restablecer perfil» con la letra de las demás filas, y sin una palabra suelta en el último renglón. */
+:root:root .settings-aside > .danger-row strong { font-size: var(--text-body); }
+:root:root .settings-aside > .danger-row small { font-size: var(--text-foot); }
+:is(.setting-row strong, .fx-dial-date) { text-wrap: balance; }
+.setting-row span { text-wrap: pretty; }
+/* Con pocas filas, la lista por fuente o por categoría se reparte el alto de su tarjeta en PC, como las filas con barra. */
+@media (min-width: 1100px) {
+  :root:root .readings-grid > .reading-panel:not(.is-desborda) > .panel-body > .chart:has(.concentration):first-of-type { flex: 1 0 auto; margin-block: var(--space-2) 0; }
+  .readings-grid > .reading-panel:not(.is-desborda) .chart:has(.concentration) > .chart-canvas { display: grid; }
+  .readings-grid > .reading-panel:not(.is-desborda) .concentration { grid-template-rows: auto 1fr; }
+  .readings-grid > .reading-panel:not(.is-desborda) .concentration-list.is-inline { grid-auto-rows: 1fr; }
+  .readings-grid > .reading-panel:not(.is-desborda) .concentration-list.is-inline > li { align-content: center; }
+}
+/* Resumen de Análisis: cada subcategoría con su ícono, también en «Causas del cambio», «Tendencias» y «Composición». */
+.summary-glyph { display: inline-block; margin-inline-end: .4em; color: color-mix(in srgb, var(--tono) 72%, var(--color-ink-primary)); }
+/* Los campos de una hoja miden lo mismo y llevan la misma letra: los de escribir medían 50 px y los de elegir, 40, 44 o 48,
+   con la letra dos puntos más chica. Su rótulo sube al tamaño de los del registro. */
+:root { --campo-de-hoja: 47px; }
+@media (max-width: 760px) { :root { --campo-de-hoja: 50px; } }
+:root:root:root .detail-body .field :is(.select-button, .datefield .select-button, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])) { min-height: var(--campo-de-hoja); }
+:root:root .detail-body .field .select-button { font-size: var(--text-body); }
+:root:root .detail-body .field > span:first-child { font-size: var(--text-foot); }
+:root:root .detail-body .field > .scope-chips { width: 100%; }
+.detail-body .field > .scope-chips > button { flex: 1; justify-content: center; text-align: center; }
+/* Un teléfono angosto: «Soles (PEN)» y «Cuenta sueldo» caben enteros en media fila. */
+@media (max-width: 374px) { :root:root:root .detail-body .field .select-button { padding-inline: 10px; gap: var(--space-1); font-size: var(--text-note); letter-spacing: -.02em; } }
+/* La acción que cierra una hoja pesa 52 px con letra de 17 en el teléfono (guía de diseño, sección 5), también al crear una
+   cuenta, una tarjeta o un gasto fijo, y al pagar. */
+@media (max-width: 760px) {
+  :root:root:root .detail-body .button-primary:not(.button-secondary + *, :has(+ :is(.button-secondary, .button-danger))) { min-height: calc(var(--kit-touch-target) + var(--space-2)); font-size: var(--text-body); }
+}
+/* El rótulo de un comentario, como el de cualquier campo. */
+.house-comment-new label { color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-foot)/1.3 var(--font-body); }
+/* Un botón principal que todavía no se puede usar se ve apagado: el vidrio le había devuelto el fondo oscuro, y «Comentar» o
+   «Guardar» parecían listos con el campo vacío. */
+:root:root:root:root:root :is(.button-primary, .add-command):disabled {
+  opacity: 1; border-color: transparent; background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); color: var(--color-ink-subtle); box-shadow: none;
+}
+/* «Electrodomésticos» pisaba su «+» en el teléfono. */
+:root:not(#x) .category-suggested .house-chip.is-pick { padding-inline: 10px; gap: var(--space-1); }
+:root:not(#x) .category-suggested .house-chip.is-pick > svg { flex: none; }
+.category-suggested .house-chip.is-pick > span { overflow-wrap: anywhere; hyphens: auto; }
+@media (max-width: 400px) { :root:not(#x) .category-suggested .house-chip.is-pick > span { letter-spacing: -.02em; } }
+.trend-area figcaption, .trend-area figcaption * { text-transform: none; }
+
+/* Cuenta sin banco: la nota sigue al nombre, y el icono queda centrado entre las dos líneas. */
+.account-row:has(.task-row-meta):not(:has(.task-row-name small)) > .task-row-glyph { grid-row: 1 / span 2; }
+.account-row:has(.task-row-meta):not(:has(.task-row-name small)) { row-gap: 0; }
+
+/* Movimientos de la casa: las dos cifras apoyan en la misma línea aunque midan distinto. */
+@media (min-width: 761px) {
+  :root:not(#x) .movement-tally:has(> .is-house-total) { align-items: end; }
+}
+
+/* Tableta: el detalle del patrimonio va arriba, junto a la cifra, y no solo en un renglón. */
+@media (min-width: 761px) and (max-width: 1179px) {
+  :root:not(#x) .accounts-view > .patrimonio-bloque:has(> .patrimonio-partes) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .patrimonio-bloque > .patrimonio-partes { grid-column: 1 / -1; }
+  :root:not(#x) .patrimonio-bloque > .patrimonio-partes ~ .task-block-open { grid-area: 1 / 2 / span 3; align-self: center; margin: 0; }
+  :root:root .house-budget:has(> .house-seg:first-child) { margin-top: calc(-1 * var(--space-4)); }
+}
+
+/* El detalle del patrimonio es un botón: mismo tono que los demás, no un hueco. */
+.task-block-open { background: var(--glass-control); }
+@media (min-width: 361px) and (max-width: 760px) {
+  /* Teléfono: el detalle sube junto a la cifra; la comparación ocupa todo el ancho.
+     Con menos de 360 px una cifra de millones no deja sitio al botón. */
+  :root:not(#x) .accounts-view > .patrimonio-bloque:has(> .patrimonio-partes) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .patrimonio-bloque > :is(.patrimonio-partes, .ref-line, .patrimonio-nota) { grid-column: 1 / -1; }
+  :root:not(#x) .patrimonio-bloque > .patrimonio-partes ~ .task-block-open { grid-area: 1 / 2 / span 2; align-self: center; margin: 0; }
+}
+@media (max-width: 760px) {
+  /* Las cuatro partes de un mes caben en un renglón. */
+  .salary-months .salary-parts { column-gap: var(--space-2); }
+
+  /* Las subcategorías de un grupo se leen enteras. */
+  .plan-group-row .plan-group-name small:not(#x) { white-space: normal; overflow: visible; }
+}
+/* El título de «Cuentas y billeteras» se centra con su botón redondo. */
+.assets-view .panel-head > div:first-child:has(> h2:only-child), .accounts-view .panel-head > div:first-child:has(> h2:only-child) { align-self: center; }
+/* Las pestañas internas del presupuesto de la casa y de Análisis ocupan el ancho, como las demás del teléfono. */
+@media (max-width: 760px) {
+  :root:root :is(.house-budget > .house-seg, .readings-switch):not(#x) { justify-self: stretch; width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+}
+/* Ajustes: los iconos parten del margen de la tarjeta, como el título. */
+:is(.account-rows, .account-goodbye) > .setting-row > .setting-icon { justify-self: start; }
+.aparato-fila.is-offline > .aparato-icono { width: var(--space-8); height: var(--space-8); }
+.atajos-cabecera { padding-block-start: var(--space-1); }
+/* «Gasto por subcategoría»: el icono lleva el color, como en «Concentración del gasto»; el punto sobraba. */
+.category-share-row { grid-template-columns: var(--space-6) minmax(0, 1fr) auto var(--space-8) var(--space-4); }
+.category-share-row > .concentration-rank { grid-area: auto; }
+/* Movimientos en PC: «Gastos por subcategoría» lleva el icono de cada una. */
+.movement-breakdown-row { grid-template-columns: var(--space-6) minmax(0, 1fr) auto 2.6em; }
+.movement-breakdown-row > i { justify-self: center; }
+.movement-breakdown-row > .concentration-rank { grid-area: auto; overflow: visible; }
+/* Plan en PC: con pocos fijos la fila mide lo que piden sus renglones, sin blanco al pie. */
+@media (min-width: 1024px) { .plan-column.is-following > .fixed-list:not(:has(> :nth-child(6))) { flex-basis: auto; min-height: 0; } }
+.movement-aside-hint > kbd ~ kbd:last-of-type { margin-inline-start: var(--space-2); }
+/* Estado de la tarjeta en PC: cada columna mide lo que su rótulo, y ninguno se parte. */
+@media (min-width: 761px) { [role="dialog"] .deuda-carril .credit-figures.credit-figures[data-partes="3"]:not(#x) { grid-template-columns: repeat(3, auto); justify-content: space-between; } }
+/* Aportes en el teléfono: con el símbolo y los céntimos más chicos, la cifra cabe a su tamaño. */
+@media (min-width: 361px) and (max-width: 760px) { :root:root:root .house-aportes .house-tile > strong { font-size: var(--text-title); } }
+/* Aviso flotante: el icono contrasta con su ficha. */
+.toast.info .toast-mark { background: color-mix(in srgb, var(--color-accent-primary) 72%, black); }
+/* Miden 32 o 34 px a la vista; el dedo dispone de 44. */
+@media (pointer: coarse) {
+  :is(.toast > button:not(.toast-action), .detail-back, .rule-when > .scope-chip, .personal-simulate-chips > .house-chip, .plan-edit, .movement-filter-scope .chip, .detail-body .scope-chips > .scope-chip) { position: relative; }
+  :is(.toast > button:not(.toast-action), .detail-back)::after { position: absolute; inset: -6px; content: ""; }
+  :is(.rule-when > .scope-chip, .personal-simulate-chips > .house-chip, .plan-edit, .movement-filter-scope .chip, .detail-body .scope-chips > .scope-chip)::after { position: absolute; inset: -4px 0; content: ""; }
+}
+/* iPhone con zoom de pantalla: la cifra de cada ahorro cabe con su porcentaje y el nombre se lee completo. */
+@media (max-width: 360px) {
+  .goal-card-figure > strong { font-size: calc(var(--text-title) * .7); }
+  .goal-card .goal-card-name > strong { display: block; overflow: visible; }
+}
+/* Las opciones sin elegir de un selector tienen la misma forma que la elegida. */
+:root:root .house-seg > button { border-radius: var(--radius-round); }
+/* Un tramo de Ahorro más angosto que su icono va sin él. */
+.goals-head .plan-reparto-bar > i:not(.is-free) { container-type: inline-size; }
+@container (max-width: 26px) { .goals-head .plan-reparto-bar > i > span { display: none; } }
+/* Contraste alto de Windows: el sistema borra los fondos. Las barras y las marcas conservan su color
+   y la opción elegida se distingue del resto. */
+@media (forced-colors: active) {
+  :is(.main-content, [role="dialog"]) i:empty { forced-color-adjust: none; }
+  :is(.house-bar, .medidor, .personal-stack, .salary-bar, .plan-reparto-bar, .top-spending-bar, .concentration-bar, .concentration-strip, .vence-riel, .deuda-barra, .limit-meter) { outline: 1px solid CanvasText; outline-offset: 1px; }
+  :is(.main-content, [role="dialog"]) :is([aria-selected="true"], [aria-pressed="true"], [aria-checked="true"]) { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+/* El signo de una cifra grande no toca el símbolo elevado. */
+:root[data-material] .cifra .cifra-signo { margin-inline-end: .1em; }
+.plot-line-halo { stroke: var(--paper-solid, var(--color-surface-paper)); }
+.flow-closing { margin-block-end: var(--space-2); }
+/* La franja de pestañas se desvanece solo del lado donde hay más: la primera y la última se ven enteras. */
+@media (max-width: 760px) {
+  :root:root:not(#x) .main-content > .compact-subtabs[data-edge="none"] { -webkit-mask-image: none; mask-image: none; }
+  :root:root:not(#x) .main-content > .compact-subtabs[data-edge="left"] { -webkit-mask-image: linear-gradient(90deg, transparent 0, black 32px); mask-image: linear-gradient(90deg, transparent 0, black 32px); }
+  :root:root:not(#x) .main-content > .compact-subtabs[data-edge="right"] { -webkit-mask-image: linear-gradient(90deg, black calc(100% - 32px), transparent 100%); mask-image: linear-gradient(90deg, black calc(100% - 32px), transparent 100%); }
+}
+/* Notas y subtítulos sin una palabra suelta en la última línea; montos de lista con cifras del mismo ancho. */
+:is(.reading-periodo, .account-note) { text-wrap: balance; }
+:is(.chart-note, .panel-note, .house-row-name > small, .task-row-name small) { text-wrap: pretty; }
+:root:root:root :is(.concentration-amount, .meter-row-value, .meter-row-value > b, .task-row-meta, .task-row-meta > span, .house-row-name > small) { font-variant-numeric: tabular-nums; }
+:is(.plan-reparto-sentence, .field > small) { text-wrap: pretty; }
+/* iPhone con zoom de pantalla: el detalle de un movimiento y la lectura del gráfico bajan de línea en vez de cortarse. */
+@media (max-width: 360px) {
+  :root:root:root:root .transaction-list .transaction-copy.transaction-copy > .tx-meta { overflow: visible; white-space: normal; text-overflow: clip; }
+  :root .chart-readout.chart-readout > span { display: block; max-height: none; overflow: visible; white-space: normal; }
+  :root:root:root .movement-search > .flow-searchbar { gap: var(--space-1); padding-inline: var(--space-3) 0; }
+  .movement-search input { padding-inline-end: var(--space-1); }
+  .movement-search input::placeholder { font-size: var(--text-foot); }
+}
+@media (max-width: 360px) {
+  /* «p. m.» completo en la hora. */
+  .timefield { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1.25fr) auto; gap: var(--space-1); }
+  .timefield .select-button { padding-inline: var(--space-2); }
+  /* Un nombre largo de subcategoría entra completo en su ficha. */
+  :root:root:root .registro.registro .quick-category-grid > button > span:last-child { padding-inline: 1px; font-size: calc(var(--text-micro) * .92); letter-spacing: -.02em; }
+}
+/* Formulario de un gasto en el teléfono: elegir y escribir con el mismo alto y la misma letra. */
+@media (min-width: 375px) and (max-width: 760px) {
+  :root:root:root:root .registro.registro .field > .select-button, :root:root:root:root .registro.registro :is(.datefield, .timefield) .select-button { min-height: 50px; font-size: var(--text-body); }
+}
+/* Letra mínima de 13 px en el teléfono: estos textos de Inicio y Deudas medían 10.8 o 12. */
+:root:root :is(.house-figure small, .debt-planner small, .debt-planner dt, .debt-planner-budget small) { font-size: var(--text-foot); }
+:root:root .fx-dial-value strong { font-size: var(--text-title); }
+/* Esquinas de tarjeta y grosor de icono: una sola medida en toda la app. */
+:root:root:root :is(.lecturas-link, .danger-row, .month-report) { border-radius: var(--radius-panel); }
+:root:root:root :is(.cycle-day-step, .flow-searchbar, .aparato-icono) svg { stroke-width: 1.5px; }
+@media (min-width: 1024px) and (pointer: fine) {
+  :root:root:root .cycle-day-step { width: 40px; height: 40px; }
+  :root:root:root .evolution-picks > button { min-height: 40px; height: 40px; }
+}
+/* Con el cursor encima responden también los que faltaban: segmentos, días, pastillas y botones de categoría. */
+@media (hover: hover) and (pointer: fine) {
+  :root:root:root:not(#x) :is(.house-seg, .trend-range) > button:not([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], .selected, .current, .is-on, :disabled):hover { color: var(--color-ink-primary); background-color: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); }
+  :root:root:root:not(#x) .category-board-head { border-radius: var(--radius-control); }
+  :root:root:root:not(#x) :is(.pliegue-ajuste > summary, .select-button.is-quiet):hover > svg { color: var(--color-ink-primary); }
+  :root:root:root:not(#x) :is(
+    .ov-cal-day:not(.muted, .selected), .card-menu-button, .evolution-picks > button:not(.is-on, [aria-pressed="true"]),
+    .fx-dial-value, .tema-opcion, .category-board-head, .category-board-add, .toggle, .danger-row
+  ):hover:not(:active, :disabled) { background-image: linear-gradient(color-mix(in srgb, var(--color-ink-primary) 5%, transparent) 0 0); }
+}
+/* Montos de seis cifras: la columna crece hasta su cifra y, si no cabe, baja a otra línea. */
+:root:root .loan-plan-figures { display: flex; flex-wrap: wrap; }
+:root:root .loan-plan-figures > div { flex: 1 1 0; min-width: max-content; }
+@media (max-width: 760px) {
+  :root:root .house-aportes > .house-tiles { display: flex; flex-wrap: wrap; }
+  :root:root:root .house-aportes .house-tile { flex: 1 1 0; min-width: max-content; }
+  .house-aportes .house-tile > .house-eyebrow { width: 0; min-width: 100%; }
+  .house-aportes > .house-tiles > .house-aportes-actions { flex: 1 0 100%; }
+}
+/* El monto de cinco cifras no pisa el anillo. */
+:root:root .plan-group-ring .house-ring-center strong[data-largo] { font-size: var(--text-note); }
+/* El ícono de categoría lleva su color también en las hojas de Plan y del estado de cuenta, centrado con sus dos líneas. */
+:root:root:root :is(.plan-cat-name, .statement-category-name) > .glifo { color: color-mix(in srgb, var(--tono) 72%, var(--color-ink-primary)); }
+:root:root:root .plan-cat-name > .glifo { grid-row: 1 / span 2; }
+:root:root:root .statement-category-bar { background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); }
+/* En el teléfono la barra va pegada a su nombre y separada del siguiente. */
+@media (max-width: 520px) { :root:root .statement-categories { gap: var(--space-4); } :root:root .statement-categories li { row-gap: 6px; } }
+/* Entradas y salidas comparten columnas: con montos de distinto largo sus barras medían distinto. */
+:root:root:root .house-account-flow { grid-template-columns: 64px minmax(0, 1fr) auto; column-gap: var(--space-3); }
+:root:root:root .house-account-flow > * { grid-column: 1 / -1; }
+:root:root:root .house-account-flow > .house-account-flow-row { grid-template-columns: subgrid; }
+/* Ajustes, Respaldo: la misma distancia antes de cada fila. */
+.paper-section > .section-heading:has(+ .archivo-fila) { margin-bottom: 0; }
+.archivo-fila + .vouchers:not(#x) { margin-top: 0; }
+@media (max-width: 760px) { .aparato-fila.is-offline > .aparato-icono:not(#x) { width: var(--space-7); height: var(--space-7); } }
+/* Casa, Cuotas: sin gráfico al lado, la tarjeta toma toda la fila y no la mitad derecha. */
+:root:root:not(#x) .house-budget:not(:has(> .house-budget-tools), :has(> .house-cuotas-chart)) > .house-section { grid-column: 1 / -1; }
+/* Safari mide el 100% del dibujo contra toda la figura y lo ponía debajo de sus fechas. */
+.deuda-detalle .trend-area svg:not(#x) { align-self: stretch; height: auto; min-height: 0; contain: size; }
+/* Movimientos de la casa en PC: los dos totales en la misma línea y del mismo tamaño, como en el libro personal. */
+@media (min-width: 761px) {
+  :root:root:root:not(#x) .movement-tally > .is-house-total > span { color: var(--color-ink-muted); font-weight: var(--weight-regular, 400); }
+  :root:root:root:not(#x) .movement-tally > .is-house-total > b { font-size: var(--text-section); line-height: normal; }
+  :root:root:root:not(#x) .movement-tally > .is-house-total .cifra, :root:root:root:not(#x) .movement-tally > .is-house-total .cifra > * { font: inherit; color: inherit; vertical-align: baseline; letter-spacing: inherit; top: auto; margin: 0; }
+}
+
+/* En el teléfono el aviso va justo encima de la barra. Con la sombra de lo que
+   flota encima de todo, oscurecía las pestañas y manchaba el botón «+». */
+@media (max-width: 760px) { :root[data-material] .toast.toast { box-shadow: var(--altura-apoyado); } }
+
+/* «Movimientos» y «Presupuesto» casi tocaban el borde de su óvalo: la pestaña
+   guarda 8 px a cada lado de su nombre y las cortas ceden ese ancho. */
+@media (min-width: 360px) and (max-width: 760px) {
+  :root:not(#x) .bottom-nav.touch-nav:not(:has(> a:nth-of-type(5))) > a { flex: 1 1 0; min-width: max-content; padding-inline: var(--space-2); }
+}
+
+/* El medio de pago y «Fijo» se leen como la cuenta que tienen al lado. En oliva parecían
+   una categoría, que es lo único que lleva color en ese renglón. */
+:root:not(#x) :is(.pay-badge.medium, .tx-meta-item > em) { color: var(--color-ink-muted); }
+
+/* El día elegido que tiene gasto perdía su número: tinta sobre tinta. */
+:root .ov-calendar.ov-calendar .ov-cal-day.selected[data-tono] .ov-cal-num:not(#x) { color: var(--paper-solid, var(--color-surface-paper)); }
+
+/* Safari dibuja letra por letra el texto de un gráfico cuando lleva espaciado,
+   y el borde claro de cada cifra se comía parte de la anterior. */
+svg text:not(#x) { letter-spacing: normal; }
+
+/* El velo detrás de una hoja se mezclaba con la tinta, que en oscuro es clara:
+   en el teléfono aclaraba el fondo en vez de apagarlo. */
+@media (max-width: 760px) { :root[data-theme="dark"]:not(#x) .detail-scrim { background: var(--scrim); } }
+
+/* En Safari la última tarjeta de Ajustes crecía y repartía el sobrante por
+   dentro: quedaba aire sobre el título y un recuadro medio vacío. */
+@media (max-width: 760px) {
+  .ajustes .settings-main > .settings-section:not(#x), .settings-section > .atajos-settings:not(#x) { flex: none; }
+}

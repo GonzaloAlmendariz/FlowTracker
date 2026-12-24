@@ -17,6 +17,7 @@ import { scheduledLimit } from "../data/limits";
 import { recurringRuleCurrency, rulesByState, type RuleState } from "../data/selectors";
 import { incomeOfRow, type UpcomingCycleRow } from "../data/upcomingCycles";
 import { categoryColor } from "../visual-kit/categoryVisual";
+import { IconOpen } from "../visual-kit/icons";
 import type { PersonalCycleView } from "../data/personalCycle";
 import { store } from "../state/useStore";
 import { DetailSheet } from "./TaskPrimitives";
@@ -168,7 +169,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
                   </span>
                   {/* Lleno, lo gastado; claro, lo separado para sus fijos. Sin monto no hay barra que leer. */}
                   {amount > 0 && <Medidor className="plan-group-bar" spent={group.spentMinor} pending={group.pendingFixedMinor} total={amount} color={color} />}
-                  <span className="plan-group-chev" aria-hidden="true">›</span>
+                  <span className="plan-group-chev" aria-hidden="true"><IconOpen size={14} /></span>
                 </button>
               </li>
             );
@@ -266,7 +267,7 @@ function GroupDetail({ group, currency, daysLeft, onEditGroup }: { group: CycleP
             {amount > 0 && left >= 0 && group.pendingFixedMinor > 0 && <circle cx="18" cy="18" r="15.9" pathLength={100} className="house-ring-value" style={{ stroke: `color-mix(in srgb, ${color} 32%, transparent)` }} strokeDasharray={`${pct(group.spentMinor + group.pendingFixedMinor, amount)} 100`} />}
             {amount > 0 && (left < 0 || group.spentMinor > 0) && <circle cx="18" cy="18" r="15.9" pathLength={100} className="house-ring-value" style={{ stroke: left < 0 ? "var(--color-data-outflow)" : color }} strokeDasharray={`${left < 0 ? 100 : pct(group.spentMinor, amount)} 100`} />}
           </svg>
-          <div className="house-ring-center"><strong>{amount > 0 ? m(Math.abs(left)) : "—"}</strong><small>{amount === 0 ? "sin asignar" : left < 0 ? "exceso" : "saldo"}</small></div>
+          <div className="house-ring-center"><strong data-largo={amount > 0 && m(Math.abs(left)).length > 11 ? "" : undefined}>{amount > 0 ? m(Math.abs(left)) : "—"}</strong><small>{amount === 0 ? "sin asignar" : left < 0 ? "exceso" : "saldo"}</small></div>
         </div>
         <dl className="plan-group-side">
           <div><dt>Asignado a la categoría</dt><dd>{onEditGroup ? <button type="button" className="plan-edit" onClick={onEditGroup} aria-haspopup="dialog">{amount > 0 ? m(amount) : "Asignar"}</button> : m(amount)}</dd></div>
@@ -280,7 +281,7 @@ function GroupDetail({ group, currency, daysLeft, onEditGroup }: { group: CycleP
       <ul className="house-card house-list">
         {group.categories.map((category) => (
           <li key={category.id} className="plan-cat-row">
-            <span className="plan-cat-name"><Glifo emoji={category.emoji} antes />{category.name}<small>Ciclo pasado: {m(category.previousMinor)}</small></span>
+            <span className="plan-cat-name" style={{ "--tono": color } as React.CSSProperties}><Glifo emoji={category.emoji} antes />{category.name}<small>Ciclo pasado: {m(category.previousMinor)}</small></span>
             <b className="plan-cat-spent">{m(category.spentMinor)}</b>
           </li>
         ))}

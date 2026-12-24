@@ -72,7 +72,7 @@ export function Overview({ tab, doc, monthKey, transactions, categories, totals,
         <span className="house-account-flow-row"><span>Ingresos</span><span className="house-bar is-thick"><i style={{ width: `${pctOf(totals.income, flowScale)}%`, background: "var(--color-data-income)" }} /></span><b>{currency.format(totals.income)}</b></span>
         <span className="house-account-flow-row"><span>Gastos</span><span className="house-bar is-thick"><i style={{ width: `${pctOf(totals.expense, flowScale)}%`, background: "var(--color-data-outflow)" }} /></span><b>{currency.format(totals.expense)}</b></span>
         {/* El neto (Gonzalo, 2026-09-26: «falta el neto»): lo que quedó del ciclo. */}
-        <span className={`house-account-net ${totals.income - totals.expense >= 0 ? "is-in" : "is-out"}`}><span title={FIGURES.diferencia.definition}>{FIGURES.diferencia.label}</span><b>{totals.income - totals.expense >= 0 ? "+" : "−"}{currency.format(Math.abs(totals.income - totals.expense))}</b></span>
+        <span className={`house-account-net ${totals.income > totals.expense ? "is-in" : totals.income < totals.expense ? "is-out" : ""}`}><span title={FIGURES.diferencia.definition}>{FIGURES.diferencia.label}</span><b>{totals.income === totals.expense ? "" : totals.income > totals.expense ? "+" : "−"}{currency.format(Math.abs(totals.income - totals.expense))}</b></span>
       </div>
       {totals.expense > 0 && (
         <>

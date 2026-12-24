@@ -82,7 +82,7 @@
 .plan-reparto-state span { font: 700 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
 .plan-reparto-state strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
 .plan-reparto-state .is-over { color: var(--color-data-outflow); }
-.plan-reparto-state .is-done { color: var(--color-status-success); }
+.plan-reparto-state .is-done { color: var(--tone-good-ink); }
 .plan-reparto-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 36px 52px 36px; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
 .plan-reparto-name { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .plan-reparto-name b { font: 600 var(--text-body) var(--font-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -132,7 +132,7 @@
 .plan-reparto-figures > div:nth-child(2) { text-align: center; align-items: center; }
 .plan-reparto-figures strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .plan-reparto-figures .is-over strong, .plan-reparto-figures .is-over .house-eyebrow { color: var(--color-data-outflow); }
-.plan-reparto-figures .is-done strong { color: var(--color-status-success); }
+.plan-reparto-figures .is-done strong { color: var(--tone-good-ink); }
 .plan-reparto-bar { position: relative; overflow: visible; }
 .plan-reparto-bar.is-over { box-shadow: none; }
 .plan-reparto-over { position: absolute; top: -4px; bottom: -4px; right: 0; border-left: 2px solid var(--color-ink-primary); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-data-outflow) 55%, transparent) 0 3px, transparent 3px 6px); border-radius: 0 var(--radius-round) var(--radius-round) 0; }
@@ -147,7 +147,7 @@
 .plan-reparto-headline strong { font: 700 30px/1.05 var(--font-data); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .plan-reparto-headline > span { font: 600 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
 .plan-reparto-headline.is-over strong, .plan-reparto-headline.is-over > span { color: var(--color-data-outflow); }
-.plan-reparto-headline.is-done strong { color: var(--color-status-success); }
+.plan-reparto-headline.is-done strong { color: var(--tone-good-ink); }
 .plan-reparto-track { display: flex; flex-direction: column; gap: var(--space-2); }
 .plan-reparto-ruler { position: relative; height: 30px; }
 .plan-reparto-ruler > span { position: absolute; top: 0; display: flex; flex-direction: column; font: 700 var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -210,7 +210,7 @@
 .plan-month-row strong { text-align: right; }
 .plan-month-lines li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; font-weight: 600; }
 .plan-month-lines strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
-.plan-month-lines strong.is-in { color: var(--color-status-success); }
+.plan-month-lines strong.is-in { color: var(--tone-good-ink); }
 .plan-month-lines li.is-total { font-weight: 800; }
 .plan-month-lines li.is-total strong { color: var(--color-data-income); font-size: 17px; }
 .plan-month-lines li.is-total strong.is-neg { color: var(--color-data-outflow); }
@@ -273,7 +273,7 @@
 /* Hoja de un movimiento que no se edita aquí (pierna de la casa). */
 .tx-detail-amount { display: flex; align-items: baseline; justify-content: space-between; margin: 0; }
 .tx-detail-amount strong { font: 700 28px var(--font-data); }
-.tx-detail-amount span { color: var(--color-ink-muted); font-size: var(--text-note); }
+.tx-detail-amount > span { color: var(--color-ink-muted); font-size: var(--text-note); }
 .tx-detail-facts { display: grid; gap: var(--space-2); margin: 0; }
 .tx-detail-facts div { display: flex; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); }
 .tx-detail-facts dt { color: var(--color-ink-muted); font-size: var(--text-note); }

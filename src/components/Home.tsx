@@ -224,7 +224,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
                 <small>{group.assignedMinor > 0 ? `de ${Math.round(group.assignedMinor / 100).toLocaleString("es-PE")}` : group.id === HOUSE_GROUP_ID ? "tu parte" : "sin asignar"}</small>
               </span>
               <Medidor className="plan-group-bar" spent={group.spentMinor} total={group.assignedMinor > 0 ? group.assignedMinor : groupScale} color={color} />
-              <span className="plan-group-chev" aria-hidden="true">›</span>
+              <span className="plan-group-chev" aria-hidden="true"><IconOpen size={14} /></span>
             </button>
           </li>
         );

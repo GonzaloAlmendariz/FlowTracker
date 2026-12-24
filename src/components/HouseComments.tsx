@@ -122,7 +122,7 @@ export function CommentThread({ movementId, comments }: { movementId: string; co
       {comments.me
         ? (
           <form className="house-comment-new" onSubmit={(event) => { event.preventDefault(); send(); }}>
-            <label htmlFor={`comment-${movementId}`}>Escribe un comentario</label>
+            <label htmlFor={`comment-${movementId}`}>Nuevo comentario</label>
             <textarea id={`comment-${movementId}`} value={draft} maxLength={MOVEMENT_COMMENT_MAX} rows={2}
               placeholder="Ej. cena del sábado"
               onChange={(event) => setDraft(event.target.value)}

@@ -14,7 +14,7 @@ import { recurringTargetFor } from "../data/subcategoria";
 import { cardCurrencies, isUndatedRule, ruleHasEnded, missedDuesBefore, monedaParaRegla, recurringMonthlySummary, recurringRuleCurrency, rulesByState, upcomingDues, type RuleState } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
-import { IconAdd, IconDelete } from "../visual-kit/icons";
+import { IconAdd, IconDelete, IconOpen } from "../visual-kit/icons";
 import { KpiTile } from "./KpiTile";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
@@ -25,6 +25,7 @@ import { UpcomingDues } from "./OverviewPrimitives";
 import { DayTile, PartialBar, toneOfState } from "./FixedPieces";
 import { dayMonthMaybeYear } from "../data/format";
 import { remindersEnabled } from "../lib/reminders";
+import { conMoneda } from "../state/paymentChoices";
 
 /* Vivo = ni retirado ni archivado. Ofrecer una categoría o cuenta archivada
    en el formulario de un fijo dejaba guardar una regla que el documento no
@@ -211,7 +212,6 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
   );
 }
 
-const monthOf = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-PE", { month: "long" }).toLocaleLowerCase("es-PE");
 
 /** «5 nov.» sin que el renglón la parta. */
 const dayInWords = (iso: string, today: string) => dayMonthMaybeYear(iso, today).replace(/ /g, "\u00a0");
@@ -226,8 +226,9 @@ const ruleStateText = (rule: RecurringRule, state: RuleState, today: string, mon
   if (state.kind === "atrasado") return `Sin registrar desde el ${day(state.date)}`;
   if (state.kind === "terminado") return `Terminó el ${day(state.date)}`;
   if (state.kind === "pendiente") return state.date === today ? (rule.type === "income" ? "Llega hoy" : "Vence hoy") : `Próxima fecha: ${day(state.date)}`;
-  const done = `${state.kind === "omitido" ? "Omitido" : rule.type === "income" ? "Registrado" : "Pagado"} en ${monthOf(state.date)}`;
-  return state.next ? `${done}. Próxima fecha: ${day(state.next)}` : done;
+  /* El mes ya está en la fecha del costado. */
+  const done = state.kind === "omitido" ? "Omitido" : rule.type === "income" ? "Registrado" : "Pagado";
+  return state.next ? `${done}, sigue el ${day(state.next)}` : done;
 };
 
 function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; state: RuleState; doc: ProfileDocument; today: string; onNotify?: (message: string) => void }) {
@@ -267,7 +268,7 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
         </span>
         <span className={`rule-amount ${rule.amountVaries ? "is-estimate" : ""}`.trim()}>{rule.amountVaries ? "~" : ""}{money(rule.amountMinor)}</span>
         {state.leftMinor && <PartialBar paidMinor={rule.amountMinor - state.leftMinor} totalMinor={rule.amountMinor} />}
-        <span className="rule-chev" aria-hidden="true">›</span>
+        <span className="rule-chev" aria-hidden="true"><IconOpen size={14} /></span>
       </button>
       <DetailSheet open={editing} title={`Editar ${rule.label}`} onClose={close}>
         {editing && <>
@@ -328,7 +329,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
      tengo forma de editar la moneda ni los dólares de los fijos»). */
   const cards = type === "expense" ? doc.creditCards.filter((card) => card.deletedAt == null && !card.archived) : [];
   const payOptions = [
-    ...accounts.map((account) => ({ value: `account:${account.id}`, label: `${account.name} (${account.currency})`, emoji: account.emoji })),
+    ...accounts.map((account) => ({ value: `account:${account.id}`, label: conMoneda(account.name, account.currency), emoji: account.emoji })),
     ...cards.flatMap((card) => cardCurrencies(card).map((currency) => ({ value: `card:${card.id}:${currency}`, label: `${card.name} (${currency === "USD" ? "dólares" : currency === "PEN" ? "soles" : currency})` })))
   ];
   const initialPay = rule
@@ -506,7 +507,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
             ariaLabel={type === "income" ? "Cuenta donde entra el ingreso fijo" : "Cuenta o tarjeta con que se paga el gasto fijo"}
             options={payOptions}
           />
-          {payKind === "card" && <small className="field-hint">Con tarjeta, el monto se registra en la moneda del cobro ({moneda === "USD" ? "dólares" : moneda}) y se descuenta de tu cuenta al pagar el estado.</small>}
+          {payKind === "card" && <small className="field-hint">Con tarjeta, el monto se registra en la moneda del cobro ({moneda === "USD" ? "dólares" : moneda === "PEN" ? "soles" : moneda}) y se descuenta de tu cuenta al pagar el estado.</small>}
         </label>
       ) : (
         /* Sin cuentas, el selector abría una lista vacía y no decía por qué

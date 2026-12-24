@@ -287,8 +287,8 @@ function FilaDeAtajo({ doc, casa, alcance, anteriores, captura, propuesta, elecc
       ? { rotulo: "Cuenta de destino", valor: eleccion.destinoKey ?? "", opciones: pagoOptions.filter((o) => o.value !== pagoKey), parte: (v: string): Cambio => ({ destinoKey: v }) }
       : { rotulo: "Subcategoría", valor: categoryId, opciones: categoryOptions, parte: (v: string): Cambio => (alcance === "casa" ? { categoriaDeLaCasa: v } : { categoryId: v }) };
   const rotuloCuenta = tipo === "ingreso" ? "Cuenta de destino" : tipo === "traslado" ? "Cuenta de origen" : "Pagado con";
-  const faltaQue = tipo === "ingreso" ? "Falta la fuente" : tipo === "traslado" ? "Falta la cuenta de destino" : "Falta la subcategoría";
-  const faltaCuenta = tipo === "ingreso" ? "Falta la cuenta de destino" : tipo === "traslado" ? "Falta la cuenta de origen" : "Falta el medio de pago";
+  const faltaQue = tipo === "ingreso" ? "Falta la fuente" : tipo === "traslado" ? "Falta el destino" : "Falta la subcategoría";
+  const faltaCuenta = tipo === "ingreso" ? "Falta la cuenta de destino" : tipo === "traslado" ? "Falta el origen" : "Falta el medio de pago";
   const pago = pagoKey.startsWith("acc:")
     ? doc.accounts.find((a) => `acc:${a.id}` === pagoKey)
     : doc.creditCards.find((c) => `card:${c.id}` === pagoKey);

@@ -630,7 +630,8 @@ class AccountController {
          saltaba lo propio cuando la otra persona había escrito después: tu
          gasto quedaba en tu teléfono, con la app diciendo «al día». */
       const registro: Registry = store.getSnapshot().registry;
-      const problemas: string[] = [];
+      /* Por motivo: con el servidor caído, los tres perfiles repetían la misma frase. */
+      const problemas = new Map<string, string[]>();
       let pisaba = false;
       /* Uno que no cabe no detiene a los demás, ni se vuelve a mandar mientras no cambie. */
       const sinSubir: string[] = [];
@@ -665,7 +666,8 @@ class AccountController {
           // Sin sesión o sin red no hay nada que seguir intentando en esta vuelta.
           const codigo = (causa as { code?: string } | null)?.code;
           if (!codigo || ["invalid-session", "missing-session", "offline"].includes(codigo)) throw causa;
-          problemas.push(`${perfil.name.trim() || "Un perfil"}: ${mensajeParaLaPersona(causa, "no se pudo subir.")}`);
+          const motivo = mensajeParaLaPersona(causa, "no se pudo subir.");
+          problemas.set(motivo, [...(problemas.get(motivo) ?? []), perfil.name.trim() || "Un perfil"]);
           if (!this.revisiones.has(perfil.id)) faltaUnoNuevo = true;
         }
       }
@@ -687,9 +689,9 @@ class AccountController {
       // El libro de este aparato es ahora de esta cuenta (ver `esDeOtraCuenta`).
       localStorage.setItem(CLAVE_DUENO, sesion.email.trim().toLowerCase());
 
-      if (sinAplicar.size || problemas.length) {
+      if (sinAplicar.size || problemas.size) {
         const nombres = [...sinAplicar].map(([id, reparo]) => `${registro.profiles.find((p) => p.id === id)?.name.trim() || "Un perfil"} no se pudo actualizar. Los datos de este aparato se conservan${reparo ? `. ${reparo}` : "."}`);
-        this.emit({ phase: "error", message: [...nombres, ...problemas, ...(sinSubir.length ? [mensajeSinSubir(sinSubir)] : [])].join(" "), lastSyncedAt: Date.now(), sinSubir: sinSubir.length ? sinSubir : undefined });
+        this.emit({ phase: "error", message: [...nombres, ...[...problemas].map(([motivo, de]) => `${de.length < 2 ? de[0] : `${de.slice(0, -1).join(", ")} y ${de.at(-1)}`}: ${motivo}`), ...(sinSubir.length ? [mensajeSinSubir(sinSubir)] : [])].join(" "), lastSyncedAt: Date.now(), sinSubir: sinSubir.length ? sinSubir : undefined });
         this.programarReintento();
         return;
       }

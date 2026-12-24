@@ -16,6 +16,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelHeading, PanelEmpty } from "./ProductPrimitives";
 import { Glifo } from "./Glifo";
+import { conMoneda } from "../state/paymentChoices";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T) => r.deletedAt == null && !r.archived;
 
@@ -175,7 +176,7 @@ function InstrumentForm({ accounts, instrument, onDone }: {
           value={accountId}
           onChange={setAccountId}
           ariaLabel={`Cuenta de origen de ${name || "el medio"}`}
-          options={[{ value: "", label: "Sin asociar" }, ...accounts.map((account) => ({ value: account.id, label: `${account.name} (${account.currency})`, emoji: account.emoji }))]}
+          options={[{ value: "", label: "Sin asociar" }, ...accounts.map((account) => ({ value: account.id, label: conMoneda(account.name, account.currency), emoji: account.emoji }))]}
         />
       </label>
       <label className="field">

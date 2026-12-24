@@ -14,7 +14,9 @@ import { categoriaDeLaFila, HOUSE_SPEND_COLOR, type DisplayCategory, type Displa
 import { IconClose, IconDelete, IconEdit, IconRecurring, IconTransfer } from "../visual-kit/icons";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { VoucherDelMovimiento } from "./VoucherDelMovimiento";
+import { Cifra } from "./Cifra";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 
 export type SortKey = "date" | "description" | "category" | "account" | "amount";
 
@@ -94,7 +96,7 @@ export function MovementTally({ count, of, spent, earned, houseMinor = 0, houseT
       {/* Al buscar, sólo lo que hay: «Ingresos —» no responde nada. */}
       {spent && houseTotal ? (
         <div className="is-house-total"><span>Gasto total de la casa</span>
-          <b>{formatMoney(houseTotal.totalMinor, houseTotal.currency)}</b>
+          <b><Cifra texto={formatMoney(houseTotal.totalMinor, houseTotal.currency)} /></b>
           {spent.filter((amount) => amount.currency !== houseTotal.currency).map((amount) => <b key={amount.currency}>{formatMoney(amount.minor, amount.currency)}</b>)}
           {houseTotal.cuotasMinor > 0 && <small>Incluye {formatMoney(houseTotal.cuotasMinor, houseTotal.currency)} en cuotas</small>}
         </div>
@@ -119,10 +121,10 @@ function MovementBreakdown({ rows, currency, kind, categories, picked, onPick }:
 }) {
   const total = rows.reduce((sum, row) => sum + row.minor, 0);
   const lookOf = (id: string) => {
-    if (id === CUOTAS_ID) return { name: "Cuotas", color: "var(--color-data-transport)", known: false };
-    if (id === HOUSE_SPEND_CATEGORY_ID) return { name: "Para la casa", color: HOUSE_SPEND_COLOR };
+    if (id === CUOTAS_ID) return { name: "Cuotas", color: "var(--color-data-transport)", emoji: "🧾", known: false };
+    if (id === HOUSE_SPEND_CATEGORY_ID) return { name: "Para la casa", color: HOUSE_SPEND_COLOR, emoji: "🏠" };
     const category = categories.find((item) => item.id === id);
-    return { name: category?.name ?? (kind === "income" ? "Sin fuente" : "Sin categoría"), color: category?.color ?? "var(--color-data-other)", known: Boolean(category) };
+    return { name: category?.name ?? (kind === "income" ? "Sin fuente" : "Sin categoría"), color: category?.color ?? "var(--color-data-other)", emoji: category?.emoji, known: Boolean(category) };
   };
   const shown = rows.length > SHARES_SHOWN ? rows.slice(0, SHARES_SHOWN - 1) : rows;
   const rest = rows.slice(shown.length);
@@ -138,7 +140,7 @@ function MovementBreakdown({ rows, currency, kind, categories, picked, onPick }:
       <ul>
         {shown.map((row) => {
           const look = lookOf(row.id);
-          const inside = <><i style={{ background: look.color }} aria-hidden="true" /><span>{look.name}</span><b>{formatMoney(row.minor, currency)}</b><small>{share(row.minor)}</small></>;
+          const inside = <><span className="concentration-rank is-glyph" style={{ "--tono": look.color } as CSSProperties} aria-hidden="true"><Glifo emoji={look.emoji} fallback={<MarcaCategoria color={look.color} />} /></span><span>{look.name}</span><b>{formatMoney(row.minor, currency)}</b><small>{share(row.minor)}</small></>;
           return (
             <li key={row.id}>
               {look.known === false ? <span className="movement-breakdown-row">{inside}</span>
@@ -185,7 +187,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
     if (currency && shares.length && onPickCategory) return (
       <aside className="movement-aside" aria-label={kind === "income" ? "Ingresos por fuente" : "Gastos por subcategoría"}>
         <MovementBreakdown rows={shares} currency={currency} kind={kind} categories={categories} picked={pickedCategory} onPick={onPickCategory} />
-        <p className="movement-aside-hint"><kbd>J</kbd> <kbd>K</kbd> Anterior y siguiente <kbd>E</kbd> Editar</p>
+        <p className="movement-aside-hint"><kbd>J</kbd> <kbd>K</kbd> Siguiente y anterior <kbd>E</kbd> Editar</p>
       </aside>
     );
     return (

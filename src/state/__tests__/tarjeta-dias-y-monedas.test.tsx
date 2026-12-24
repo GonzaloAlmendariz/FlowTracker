@@ -71,8 +71,8 @@ describe("cambiar los días", () => {
   it("el calendario marca el pago del estado que toca, no el día nuevo", () => {
     const visa = card("visa", { closingDay: 20, dueDay: 8, pastCycles: [{ until: "2026-10", closingDay: 15, dueDay: 5 }] });
     const html = renderToStaticMarkup(<FinancialCalendar expanded monthKey="2026-11" doc={emptyDoc({ creditCards: [visa] })} />);
-    const marcas = [...html.matchAll(/ov-cal-num">(\d+)<\/span><\/span><span class="ov-cal-event[^>]*>(Paga|Cierra)/g)].map((match) => `${match[2]} ${match[1]}`);
-    expect(marcas).toEqual(["Paga 5", "Cierra 20"]);
+    const marcas = [...html.matchAll(/ov-cal-num">(\d+)<\/span><\/span><span class="ov-cal-event[^>]*>(Pago|Cierre)/g)].map((match) => `${match[2]} ${match[1]}`);
+    expect(marcas).toEqual(["Pago 5", "Cierre 20"]);
   });
   it("no acepta un día que no existe", () => {
     const s = preparado();

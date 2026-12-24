@@ -1523,7 +1523,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
           {type === "income" && !asContribution && !paymentRow && (
             <div className={`field ${errors.funding ? "is-error" : ""}`}>
               <span>Cuenta de destino</span>
-              <Select value={selectedAccountId} onChange={(value) => { setAccountId(value); clearError("funding"); }} ariaLabel="Cuenta de destino" options={accounts.map((o) => ({ value: o.id, label: `${o.name} · ${o.currency}`, emoji: o.emoji }))} invalid={Boolean(errors.funding)} describedBy={errors.funding ? `${titleId}-funding-error` : undefined} />
+              <Select value={selectedAccountId} onChange={(value) => { setAccountId(value); clearError("funding"); }} ariaLabel="Cuenta de destino" options={accounts.map((o) => ({ value: o.id, label: conMoneda(o.name, o.currency), emoji: o.emoji }))} invalid={Boolean(errors.funding)} describedBy={errors.funding ? `${titleId}-funding-error` : undefined} />
               <FieldError id={`${titleId}-funding-error`}>{errors.funding}</FieldError>
             </div>
           )}
@@ -1697,6 +1697,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
                       opaque about each person's instruments, and rotating a key does not
                       retract what somebody already downloaded. */}
                   <small id={`${titleId}-medium-note`} className="field-note">{shareMedium ? "Se ve el nombre de la tarjeta o cuenta." : "No se ve la tarjeta ni la cuenta."}</small>
+                  <span className="reparto-rotulo" aria-hidden="true">Reparto</span>
                   <div className="behavior-options" role="radiogroup" aria-label="Reparto">
                     {(["even", "custom"] as const).map((mode, index) => (
                       <button
@@ -1722,6 +1723,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
                           <input
                             type="text"
                             inputMode="decimal"
+                            placeholder="0.00"
                             value={splitAmounts[member.id] ?? ""}
                             onChange={(event) => setSplitAmounts((current) => ({ ...current, [member.id]: event.target.value }))}
                           />
