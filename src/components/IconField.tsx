@@ -72,7 +72,7 @@ export function IconField({ value, onChange, label = "Ícono", color, name = "",
   return (
     <div className="icon-field" style={color ? ({ "--tono": color } as CSSProperties) : undefined}>
       <div className="icon-field-row">
-        <button ref={trigger} type="button" className="icon-field-current" onClick={toggle} aria-expanded={open} aria-controls={open ? id : undefined}
+        <button ref={trigger} type="button" className="icon-field-current" data-valor={value ?? ""} onClick={toggle} aria-expanded={open} aria-controls={open ? id : undefined}
           aria-label={`Cambiar ${label.toLocaleLowerCase("es-PE")}`} aria-description={value ? `Actual: ${current?.name ?? value}` : "Sin ícono"}>
           <span className="ficha" aria-hidden="true"><Glifo emoji={value} fallback="•" /></span>
           {!children && <span className="icon-field-text"><b>{label}</b><small>{value ? current?.name ?? "Emoji" : "Opcional"}</small></span>}
@@ -90,7 +90,7 @@ export function IconField({ value, onChange, label = "Ícono", color, name = "",
               {suggested.length > 0 && <section><h4>Sugeridos</h4><IconGrid label="Sugeridos" choices={suggested} value={value} onPick={pick} /></section>}
               <div className="icon-panel-groups" role="group" aria-label="Grupos de íconos">
                 {[...ICON_GROUPS, { id: EMOJIS, name: "Emojis" }].map((entry) => (
-                  <button key={entry.id} type="button" className="house-chip is-pick" aria-pressed={entry.id === group} onClick={(event) => { setGroup(entry.id); event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "center" }); }}>{entry.name}</button>
+                  <button key={entry.id} type="button" className="house-chip is-pick" data-vista="" aria-pressed={entry.id === group} onClick={(event) => { setGroup(entry.id); event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "center" }); }}>{entry.name}</button>
                 ))}
               </div>
               {shown

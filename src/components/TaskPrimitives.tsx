@@ -21,6 +21,7 @@ import { animate as animateValue, useDragControls, useMotionValue } from "motion
 import { Cifra } from "./Cifra";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { crearBorrador } from "../lib/borrador";
+import { store } from "../state/useStore";
 import { Medidor } from "./Medidor";
 import { EstadoTag, type Estado } from "./EstadoTag";
 
@@ -316,10 +317,17 @@ export function DetailSheet({ open, title, onClose, action, full = false, live =
     return false;
   };
   useEffect(() => { if (!open) borrador.olvidar(); }, [open, borrador]);
-  /* Una hoja que guarda y sigue abierta: lo guardado es el punto de partida. */
+  /* Una hoja que guarda y sigue abierta: lo guardado es el punto de partida.
+     Se guardó si el libro cambió mientras el formulario se enviaba; un envío
+     rechazado no lo toca y lo escrito sigue pendiente. */
+  const antesDeEnviar = useRef<{ document: unknown; registry: unknown } | null>(null);
+  const alEnviar = () => { antesDeEnviar.current = store.getSnapshot(); };
   const alGuardar = () => {
-    requestAnimationFrame(() => { if (!panelRef.current?.querySelector('[aria-invalid="true"], [role="alert"]')) borrador.olvidar(); });
+    const antes = antesDeEnviar.current;
+    const ahora = store.getSnapshot();
+    if (antes && (antes.document !== ahora.document || antes.registry !== ahora.registry)) requestAnimationFrame(() => borrador.asentar());
   };
+  const tocar = () => borrador.tocar(panelRef.current);
   closeRef.current = pedirCierre;
   /* A quién devolver el foco se decide en el render que ABRE la hoja, no en el
      efecto: para cuando corre el efecto, un campo con autoFocus dentro de la
@@ -429,7 +437,8 @@ export function DetailSheet({ open, title, onClose, action, full = false, live =
           <motion.div className="detail-scrim" onClick={pedirCierre} aria-hidden="true"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration, ease: EASE_OUT }} />
           <motion.div ref={panelRef} className={`detail-sheet ${phone ? "is-bottom" : ""} ${tall ? "is-tall" : ""} ${phone && withField ? "has-field" : ""}`.replace(/\s+/g, " ").trim()} role="dialog" aria-modal="true" aria-labelledby={titleId}
-            onFocusCapture={(event) => borrador.entrar(event.target)} onSubmit={alGuardar}
+            onFocusCapture={(event) => borrador.entrar(event.target)} onPointerDownCapture={tocar} onKeyDownCapture={tocar} onClickCapture={tocar}
+            onSubmitCapture={alEnviar} onSubmit={alGuardar}
             {...(phone ? phoneSheet : { ...deskSlide, transition: { duration, ease: EASE_OUT } })}>
             {phone && <span className="detail-grabber" aria-hidden="true" onPointerDown={(event) => { event.preventDefault(); dragControls.start(event); }}><i /></span>}
             <header className="detail-head" onPointerDown={phone ? startDrag : undefined}>
