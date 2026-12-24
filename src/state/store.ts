@@ -3068,6 +3068,13 @@ export class FlowStore {
       return this.reject("Este acuerdo ya tiene pagos registrados y no se puede anular.", "blocked");
     }
     const t = now();
+    /* Un ajuste posterior de la tarjeta ya cuenta el traspaso: quitarlo no le
+       devolvería la deuda y desaparecería de los dos lados. */
+    for (const move of agreementSources(doc, id)) {
+      const card = doc.creditCards.find((item) => item.id === move.to.id);
+      const adjusted = checkpointAt(card?.checkpoints);
+      if (card && adjusted && absorbedBy(move, adjusted)) return this.reject(`Ajustaste la deuda de ${card.name} el ${dayMonthLabel(adjusted.date)}. Quita ese ajuste antes de anular el acuerdo.`, "blocked");
+    }
     const sources = new Set(agreementSources(doc, id).map((m) => m.id));
     return this.commit({
       ...doc,

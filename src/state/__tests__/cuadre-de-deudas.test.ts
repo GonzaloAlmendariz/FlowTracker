@@ -43,3 +43,19 @@ describe("un pago de préstamo que el saldo del banco ya incluía", () => {
     expect(doc().movements.filter((m) => m.kind === "expense").map((m) => m.amountMinor)).toEqual([1_500]);
   });
 });
+
+describe("anular un acuerdo cuando la tarjeta ya se ajustó", () => {
+  it("pide quitar el ajuste: si no, la deuda desaparecía de los dos lados", () => {
+    const { store, doc } = libro();
+    store.upsertCard({ name: "Visa", currency: "PEN", creditLimitMinor: 900_000, closingDay: 5, dueDay: 20, openingDebtMinor: 80_000, openingAsOf: "2026-09-01" } as never);
+    const cardId = doc().creditCards[0]!.id;
+    expect(store.recordAgreement({ name: "Acuerdo", currency: "PEN", cardIds: [cardId], stage: { on: "2026-12-10", form: "cuotas", owedMinor: 80_000, dues: [{ date: "2027-01-10", amountMinor: 40_000 }, { date: "2027-02-10", amountMinor: 40_000 }] } })).toBe(true);
+    const loanId = doc().loans!.at(-1)!.id;
+    pasaUnRato();
+    expect(store.retakeFrom({ cards: [{ id: cardId, debtMinorByCurrency: { PEN: 0 } }] })).toBe(true);
+    expect(store.voidAgreement(loanId)).toBe(false);
+    expect(store.removeCheckpoint(doc().creditCards.find((card) => card.id === cardId)!.checkpoints![0]!.id)).toBe(true);
+    expect(store.voidAgreement(loanId)).toBe(true);
+    expect(cardDebt(doc(), cardId)).toBe(80_000);
+  });
+});
