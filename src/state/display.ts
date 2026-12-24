@@ -325,6 +325,7 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
         categoryId: "",
         date: m.date,
         note: m.note,
+        time: m.time,
         accountId: m.from.kind === "account" ? m.from.id : undefined,
         paymentLabel: m.from.kind === "account" ? accName.get(m.from.id) : undefined,
         householdLabel: m.forHousehold.categoryLabel,

@@ -451,12 +451,15 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
     setInstrumentId(initialMovement?.instrumentId ?? "");
     setInstallmentCount(initialMovement?.installmentCount ?? 1);
     setInstallmentInterest(initialMovement?.installmentInterestAmount != null ? montoEditable(initialMovement.installmentInterestAmount) : "");
-    setReimbursable(initialMovement?.reimbursable ?? false);
-    setOwedBy(initialMovement?.owedBy ?? "");
+    /* Lo que es a medias lo dice su control: con «Por cobrar» también encendido,
+       pasarlo a Personal dejaba a la otra persona debiendo el gasto entero. */
+    const aMedias = Boolean(otro && initialMovement?.reimbursable && initialMovement.owedMinor != null);
+    setReimbursable(!aMedias && (initialMovement?.reimbursable ?? false));
+    setOwedBy(aMedias ? "" : initialMovement?.owedBy ?? "");
     setTags(initialMovement?.tags?.join(", ") ?? "");
     setPendingFiles([]);
     setCategorySplits((initialMovement?.splits ?? []).map((split) => filaDeReparto(split.categoryId, montoEditable(split.amountMinor / 100))));
-    setAlcance(otro && initialMovement?.reimbursable && initialMovement.owedMinor != null ? "medias" : "personal");
+    setAlcance(aMedias ? "medias" : "personal");
     setAlcanceElegido(Boolean(initialMovement));
     setPorNombre(0);
     deEsteLado.current = {};

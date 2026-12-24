@@ -1171,11 +1171,14 @@ export class FlowStore {
     }
     const t = now();
     const note = input.note?.trim() || undefined;
+    /* La salida de una cuenta no guardaba la hora: corregir el gasto desde ahí,
+       con el campo vacío, borraba la que sí tenía la casa. */
+    const cambiaHora = Boolean(input.time || leg.time);
     const rewrite = (doc: ProfileDocument): ProfileDocument => ({
       ...doc,
       movements: doc.movements.map((m) => (m.linkId !== linkId || m.deletedAt != null ? m : {
         ...m, amountMinor: input.amountMinor, date: input.date, note,
-        ...(m.kind === "expense" ? { time: input.time || undefined } : {}), updatedAt: t
+        ...(cambiaHora && (m.kind === "expense" || (m.kind === "transfer" && m.forHousehold)) ? { time: input.time || undefined } : {}), updatedAt: t
       } as Movement))
     });
     // Se valida contra los libros YA reescritos: la caja tiene que cuadrar con las dos piernas nuevas.
@@ -1531,7 +1534,7 @@ export class FlowStore {
     if (privateBase) {
       privateLeg = instrument.method === "debit"
         ? {
-            kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
+            kind: "transfer", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,
             from: { kind: "account", id: instrument.accountId },
             to: { kind: "account", id: cashBoxId, profileId: input.sharedProfileId },
             ...(forHousehold ? { forHousehold } : {})
@@ -1543,7 +1546,8 @@ export class FlowStore {
             ...(input.installments ? { installments: input.installments } : {}),
             advanceFor: input.sharedProfileId, ...(forHousehold ? { forHousehold } : {})
           };
-      const privateCheck = validateMovement(privateLeg, { ...privateBase, categories: privateCategories ?? privateBase.categories });
+      // Esa subcategoría sólo nombra la fila: archivarla no impide registrar otro gasto de la casa.
+      const privateCheck = validateMovement(privateLeg, { ...privateBase, categories: privateCategories ?? privateBase.categories }, { preservedIds: new Set([HOUSEHOLD_ADVANCE_CATEGORY_ID]) });
       if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
     }
 
