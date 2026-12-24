@@ -48,7 +48,14 @@ export const debtCalendar = (lens: Pick<MoneyLens, "doc" | "currency">, today: s
         add(part.dueOn, card.id, part.amountMinor - late);
         continue;
       }
-      for (const line of part.lines) add(line.billedOn && cardDueForClose(card, line.billedOn), card.id, line.amountMinor);
+      /* Un abono de más adelante baja lo primero que se cobre: sin repartirlo,
+         los meses sumaban más que la deuda (DEU-43). */
+      let credit = part.lines.reduce((sum, line) => sum + Math.max(0, -line.amountMinor), 0);
+      for (const line of part.lines.filter((one) => one.amountMinor > 0).sort((a, b) => (a.billedOn ?? "").localeCompare(b.billedOn ?? ""))) {
+        const used = Math.min(credit, line.amountMinor);
+        credit -= used;
+        add(line.billedOn && cardDueForClose(card, line.billedOn), card.id, line.amountMinor - used);
+      }
     }
   }
   const last = [...byMonth.keys()].sort().at(-1) ?? now;

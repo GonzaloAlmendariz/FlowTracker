@@ -107,6 +107,7 @@ import { personalCycleView } from "./data/personalCycle";
 import { groupAmount, groupPlan } from "./data/groupPlan";
 import { upcomingCycles } from "./data/upcomingCycles";
 import { afterExpense, type PlannedExpense } from "./data/afterExpense";
+import { claveDeCompra, comprasDeLaCasa, efectoEnCasa, franjaDelGasto, type GastoEnCurso } from "./data/franja";
 import { limitMessage, limitsCrossed, limitUses } from "./data/limits";
 import { deviceOwnerId, houseOf } from "./data/ownership";
 import { debtReading } from "./data/readings";
@@ -383,6 +384,23 @@ export default function App() {
      disponible, con el gasto que se está escribiendo encima. */
   const limits = useMemo(() => (personalActive ? limitUses(spendDoc, "PEN", hoy) : []), [personalActive, spendDoc, hoy]);
   const previewExpense = useCallback((expense: PlannedExpense) => afterExpense({ doc, view: personalCycle, limits, groups: groupPulse, today: hoy, cycleOf: (book, extra = []) => personalCycleView(book, paydayOutlook(book, hoy, "PEN", [...outlookEventsOf(book), ...extra])) }, expense), [doc, personalCycle, limits, groupPulse, outlookEventsOf, hoy]);
+
+  /* La franja sobre «Guardar gasto». En tu perfil, una compra de la casa se lee
+     contra el libro compartido; en el de la casa, contra el abierto. */
+  const lecturaDelGasto = useMemo(() => {
+    const shared = snapshot.registry.profiles.find((profile) => profile.id === (personalActive ? sharedProfileForCategories : snapshot.registry.activeProfileId));
+    const members = [...new Set(shared?.linkedProfileIds ?? [])];
+    const compras = personalActive && shared ? comprasDeLaCasa(doc) : undefined;
+    return {
+      franja: (gasto: GastoEnCurso, descartados: ReadonlySet<string>) => franjaDelGasto(doc, gasto, hoy, descartados),
+      enCasa: shared?.kind === "shared" ? (gasto: GastoEnCurso) => {
+        if (personalActive && !gasto.forHousehold) return null;
+        const casa = personalActive ? store.documentOf(shared.id) : doc;
+        return casa ? efectoEnCasa(casa, members, gasto, hoy) : null;
+      } : undefined,
+      comprasDeLaCasa: (nombre: string) => compras?.get(claveDeCompra(nombre)) ?? 0
+    };
+  }, [doc, snapshot.registry, personalActive, sharedProfileForCategories, hoy]);
 
   const queryState = new URLSearchParams(window.location.search).get("state");
   // Flow views share the selected financial month and never treat future days as actuals.
@@ -773,8 +791,12 @@ export default function App() {
     /* Desde la casa paga la persona de este aparato, con un medio de su libro. */
     const household = active?.kind === "shared" ? { id: active.id, name: active.name.trim() || "la casa" } : householdOf(registry);
     const payerProfileId = active?.kind === "shared" ? deviceOwnerId(registry) : registry.activeProfileId;
-    if (!editing && form.type === "expense" && form.forHousehold && household && payerProfileId) {
+    if (form.type === "expense" && form.forHousehold && household && payerProfileId) {
       const currency = active?.currency ?? "PEN";
+      /* Un gasto ya guardado que pasa a la casa: las piernas nuevas lo reemplazan
+         en el mismo acto, y sus vouchers van con él. */
+      const original = editing ? store.getSnapshot().document.movements.find((movement) => movement.id === editing.id) : undefined;
+      if (editing && !original) return "Ese gasto ya no está.";
       const amountMinor = parseMoneyToMinor(form.amount, currency);
       if (amountMinor == null || amountMinor <= 0) return "Ingresa un monto mayor que cero.";
       /* La lavadora de la casa se paga en doce igual que cualquier compra.
@@ -804,20 +826,30 @@ export default function App() {
           // The instrument the person picked travels too. Without it the medium
           // resolves to the account behind it: «BCP» where they said «Yape», and the
           // private leg loses which rail the money actually took.
-          : { method: "debit", accountId: idDelMedioPropio(form.accountId), instrumentId: form.instrumentId && idDelMedioPropio(form.instrumentId) }
+          : { method: "debit", accountId: idDelMedioPropio(form.accountId), instrumentId: form.instrumentId && idDelMedioPropio(form.instrumentId) },
+        returnedTo: form.returnedTo,
+        replaces: original ? { movementId: original.id, createdAt: original.createdAt } : undefined
       })), () => {
+        if (original) return `Gasto registrado en ${household.name}.`;
         const house = store.documentOf(household.id);
         const members = registry.profiles.find((profile) => profile.id === household.id)?.linkedProfileIds ?? [];
-        const next = house && nextDeposits(house, members, todayISO(), currency).find((entry) => entry.row.profileId === payerProfileId);
+        const next = house && !form.returnedTo ? nextDeposits(house, members, todayISO(), currency).find((entry) => entry.row.profileId === payerProfileId) : undefined;
         return `Gasto de ${household.name} guardado.${next?.row.dueOn ? ` Tu depósito del ${dayMonthLabel(next.row.dueOn)}: ${formatMoney(next.amountMinor, currency)}` : ""}`;
       });
       if (!advanced) return store.getSnapshot().notice?.message ?? "No se pudo guardar el gasto de la casa.";
+      if (original) {
+        const { document: libro } = store.getSnapshot();
+        const nuevo = libro.movements[0]!.id;
+        /* Copia y no traslado: «Deshacer» devuelve el gasto con lo suyo. */
+        void copyAttachments(libro.profileId, [original.id], nuevo)
+          .then((copied) => { if (!copied) despuesDePintar(() => setToast({ message: "El gasto se guardó, pero su voucher no se copió.", tone: "error" })); });
+      }
       return null;
     }
     const input = buildMovementInput(form, doc, editing?.id);
     if ("error" in input) return input.error;
     const revisado = Boolean(editing && completando);
-    const ok = guardarDesdeLaHoja(() => editing ? store.editMovement(editing.id, revisado && input.kind === "expense" ? { ...input, reviewedAt: Date.now() } : input) : store.addMovement(input), () => {
+    const ok = guardarDesdeLaHoja(() => editing ? store.editMovement(editing.id, revisado && input.kind === "expense" ? { ...input, reviewedAt: Date.now() } : input) : store.addMovement(input, { returnedTo: form.returnedTo }), () => {
       /* El aviso del 80 %: se dice al cruzarlo, no cada vez. */
       const saved = store.getSnapshot().document;
       const crossed = personalActive && form.type === "expense" ? limitsCrossed(limits, limitUses(saved.preferences.combinedCurrencyView !== false && saved.preferences.manualFxRate ? convertDocumentTo(saved, "PEN") ?? saved : saved, "PEN", todayISO()))[0] : undefined;
@@ -976,7 +1008,8 @@ export default function App() {
     const income = baseTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
     // Lo que pusiste para la casa cuenta como gasto tuyo, lo pagues como lo pagues.
     const expense = baseTransactions.filter((item) => item.type === "expense" || item.type === "household").reduce((sum, item) => sum + expenseEffect(item), 0);
-    const fixed = baseTransactions.filter((item) => item.type === "expense" && item.behavior === "fixed").reduce((sum, item) => sum + expenseEffect(item), 0);
+    // El aporte acordado es un gasto fijo en toda la app; lo que adelantaste para la casa, no.
+    const fixed = baseTransactions.filter((item) => (item.type === "expense" || item.type === "household") && item.behavior === "fixed").reduce((sum, item) => sum + expenseEffect(item), 0);
     return { income, expense, fixed, flexible: expense - fixed, balance: income - expense };
   }, [spendTransactions]);
 
@@ -1080,7 +1113,8 @@ export default function App() {
      va siempre en soles y dejaría sin gasto a un perfil en dólares. */
   const categoryDoc = useMemo(() => activeProfileCurrency === "PEN" ? spendDoc
     : doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? convertDocumentTo(doc, activeProfileCurrency) ?? doc : doc, [doc, spendDoc, activeProfileCurrency]);
-  const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0, householdCashEvents);
+  const houseShareMinor = useMemo(() => (sharedProfileForCategories ? store.householdShareByCycle(monthKey, 1, "PEN")[0]?.shareMinor ?? 0 : 0), [sharedProfileForCategories, monthKey, doc, hoy]);
+  const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0, householdCashEvents, houseShareMinor);
   /* El buzón de Atajos (ADR-0012): lo que dejó un atajo del iPhone, en
      Inicio. También es un hook: va antes de los `return` tempranos. */
   const buzonDeAtajos = useBuzonDeAtajos(doc, activeProfile?.kind !== "shared");
@@ -1446,7 +1480,7 @@ export default function App() {
                 {subTab === "deudas" && <><DebtReadings ctx={readingCtx} /><DebtPlanner ctx={readingCtx} /></>}
                 {subTab === "metas" && <GoalReadings ctx={readingCtx} onCreate={() => navigate("plan", "metas")} />}
                 {subTab === "informe" && <MonthReport ctx={readingCtx} />}
-                {subTab === "fechas" && <CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? (isSharedProfile ? householdCashEvents : personalOutlookEvents) : []} />}
+                {subTab === "fechas" && <CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? (isSharedProfile ? householdCashEvents : readingCtx.combined ? outlookEventsOf(readingCtx.doc) : personalOutlookEvents) : []} />}
               </div>
             )}
             {/* Categorías: su propia sección (Gonzalo, 2026-09-26). */}
@@ -1469,7 +1503,7 @@ export default function App() {
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
       <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <TransactionDialog open={dialogOpen} afterExpense={isSharedProfile ? undefined : previewExpense} cycleKey={financialMonthKeyOf(todayISO(), startDayOfMonth)} repeated={repetidos} usedNames={usedNames} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} categories={dialogCategories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} receivableNames={receivableNames} ownSources={ownSources} depositChange={depositChange} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
+      <TransactionDialog open={dialogOpen} afterExpense={isSharedProfile ? undefined : previewExpense} lectura={lecturaDelGasto} repeated={repetidos} usedNames={usedNames} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} categories={dialogCategories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} receivableNames={receivableNames} ownSources={ownSources} depositChange={depositChange} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
         profileId={doc.profileId}
         onAttachPending={(files) => {
           /* El movimiento recién guardado es el primero del libro (`addMovement`

@@ -59,10 +59,10 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
   /* Con otra moneda no se supone un tipo de cambio: se escribe cuánto salió. */
   const [leftAccount, setLeftAccount] = useState("");
   /* Pagar más de lo que se debe: saldo a favor, o intereses que faltaba anotar. */
-  const [overAs, setOverAs] = useState("");
+  const [overAs, setOverAs] = useState<"favor" | "gasto" | "">("");
   const [excessTo, setExcessTo] = useState<"quotas" | "next">("quotas");
   const paymentFormId = useId();
-  const [paymentErrors, setPaymentErrors] = useState<{ from?: string; amount?: string; left?: string }>({});
+  const [paymentErrors, setPaymentErrors] = useState<{ from?: string; amount?: string; left?: string; over?: string }>({});
   const payLane = selectedLane?.currency ?? card.currency;
   const costReading = creditCostReading(doc, card.id, payLane);
   /* Lo que falta del mínimo de este estado: el del banco si se anotó; si no,
@@ -94,15 +94,16 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
     const nextErrors = {
       from: fromId ? undefined : "Elige la cuenta desde la que pagarás.",
       amount: !minor || minor <= 0 ? "Ingresa un monto mayor que cero." : undefined,
-      left: crossCurrency && !(leftMinor != null && leftMinor > 0) ? `Escribe el monto cargado en tu cuenta en ${fromCurrency === "USD" ? "dólares" : "soles"}.` : undefined
+      left: crossCurrency && !(leftMinor != null && leftMinor > 0) ? `Escribe el monto cargado en tu cuenta en ${fromCurrency === "USD" ? "dólares" : "soles"}.` : undefined,
+      over: overMinor > 0 && !overAs ? "Elige el destino del exceso." : undefined
     };
-    if (nextErrors.from || nextErrors.amount || nextErrors.left) {
+    if (nextErrors.from || nextErrors.amount || nextErrors.left || nextErrors.over) {
       setPaymentErrors(nextErrors);
       focusFirstInvalid(event.currentTarget);
       return;
     }
     const validMinor = minor ?? 0;
-    const saved = store.payCard({ kind: "transfer", amountMinor: crossCurrency ? leftMinor! : validMinor, ...(crossCurrency ? { amountToMinor: validMinor } : {}), date: payDate || todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency }, ...(prepaidPlans.length > 0 && excessTo === "next" ? { excessTo } : {}) }, overMinor > 0 && overAs ? { amountMinor: overMinor, categoryId: overAs } : undefined);
+    const saved = store.payCard({ kind: "transfer", amountMinor: crossCurrency ? leftMinor! : validMinor, ...(crossCurrency ? { amountToMinor: validMinor } : {}), date: payDate || todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency }, ...(prepaidPlans.length > 0 && excessTo === "next" ? { excessTo } : {}) }, overMinor > 0 && overAs === "gasto" ? { amountMinor: overMinor, categoryId: feesCategoryId(doc) } : undefined, overMinor > 0 && overAs === "favor");
     if (!saved) {
       setPaymentErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar el pago." });
       return;
@@ -114,6 +115,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
   };
   const amountId = `${paymentFormId}-amount`;
   const debtMinor = Math.max(0, selectedLane?.debtMinor ?? 0);
+  const pickOver = (as: "favor" | "gasto") => { setOverAs(as); setPaymentErrors((current) => ({ ...current, over: undefined })); };
   const setPreset = (option: (typeof payOptions)[number]) => {
     setPayChoice(option.key);
     if (option.minor != null) setAmount((option.minor / 100).toFixed(2));
@@ -146,17 +148,18 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
         <section className="hoja-efecto" aria-label="Deuda con el pago" aria-live="polite">
           <div className="hoja-efecto-fila"><span>{overMinor > 0 ? "Exceso" : "Deuda después"}</span><strong>{formatMoney(overMinor > 0 ? overMinor : debtMinor - typedMinor, payLane)}</strong></div>
           <div className="hoja-barra" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (typedMinor / debtMinor) * 100)}%` }} /></div>
-          <CardPayCost overdueMinor={lateMinor} notYetDueMinor={alsoDueMinor} dueLabel={withDate(dateLabel, card.dueOfCurrent)} lane={payLane} statementMinor={statementMinor} payMinor={typedMinor} reading={costReading} minimum={minimum} />
+          {overMinor === 0 && <CardPayCost overdueMinor={lateMinor} notYetDueMinor={alsoDueMinor} dueLabel={withDate(dateLabel, card.dueOfCurrent)} lane={payLane} statementMinor={statementMinor} payMinor={typedMinor} reading={costReading} minimum={minimum} />}
         </section>
       )}
 
       {overMinor > 0 && (
         <section className="hoja-bloque">
-          <h3 id={`${paymentFormId}-over`}>Exceso</h3>
+          <h3 id={`${paymentFormId}-over`}>Destino del exceso</h3>
           <div className="hoja-opciones" role="radiogroup" aria-labelledby={`${paymentFormId}-over`}>
-            <Opcion on={overAs === ""} onPick={() => setOverAs("")} title="Saldo a favor" hint="Se descuenta de tus próximas compras" />
-            <Opcion on={overAs !== ""} onPick={() => setOverAs(feesCategoryId(doc))} title="Intereses o comisiones" hint={`Se registra como gasto en ${categoryOptions(doc).find((option) => option.value === feesCategoryId(doc))?.label ?? "gastos"}`} />
+            <Opcion on={overAs === "favor"} onPick={() => pickOver("favor")} title="Saldo a favor" hint="Se descuenta de tus próximas compras" />
+            <Opcion on={overAs === "gasto"} onPick={() => pickOver("gasto")} title="Intereses o comisiones" hint={`Se registra como gasto en ${categoryOptions(doc).find((option) => option.value === feesCategoryId(doc))?.label ?? "gastos"}`} />
           </div>
+          <FieldError id={`${paymentFormId}-over-error`}>{paymentErrors.over}</FieldError>
         </section>
       )}
 

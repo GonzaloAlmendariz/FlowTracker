@@ -56,3 +56,11 @@ describe("deshacer un acto de la casa repone los dos libros", () => {
     expect([vivos(mine), vivos(casa)]).toEqual(antes);
   });
 });
+
+it("un aporte desde una cuenta en dólares no entra como soles en la cuenta común", () => {
+  const { store, mine, casa, comun, vivos } = casaDeDos();
+  store.upsertAccount({ id: "ahorro-usd", name: "Ahorro en dólares", currency: "USD", openingBalanceMinor: 100_000 } as never);
+  const antes = [vivos(mine), vivos(casa)];
+  expect(store.addContribution({ amountMinor: 50_000, date: "2026-09-30", fromAccountId: "ahorro-usd", toProfileId: casa, toAccountId: comun })).toBe(false);
+  expect([vivos(mine), vivos(casa)]).toEqual(antes);
+});

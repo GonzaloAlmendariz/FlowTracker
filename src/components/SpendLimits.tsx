@@ -380,46 +380,23 @@ export function GroupLimitForm({ doc, readDoc = doc, groupId, currency = "PEN", 
 
 // ---- al registrar ---------------------------------------------------------------
 
-/** Cómo quedan el límite, la capacidad de pago y lo disponible si se guarda. */
-export function AfterExpense({ result, currency, monthKey, today = todayISO(), date }: {
-  result: ReturnType<typeof afterExpense>;
-  currency: string;
-  /** El ciclo de hoy, para nombrarlo junto al límite. */
-  monthKey: string;
-  date: string;
-  today?: string;
-}) {
+/** Lo que este gasto le pide a un sueldo posterior, y cuándo se paga. El límite
+ *  y lo disponible van en la franja, sobre «Guardar gasto». */
+export function AfterExpense({ result, currency }: { result: ReturnType<typeof afterExpense>; currency: string }) {
   const m = (minor: number) => formatMoney(minor, currency);
-  const { limit, capacity, available } = result;
-  if (!limit && !capacity && !available) return null;
-  const line = (key: string, label: string, values: { used: number; total: number; add: number; left: number }, tone: string, note: string) => {
-    const over = values.left < 0;
-    const scale = Math.max(values.total, values.used + values.add);
-    return (
-      <div key={key} className={`after-expense-line ${over ? "is-over" : ""}`.trim()} style={{ "--tono": tone } as CSSProperties}>
-        <span>{label}</span>
-        <b>{over ? `Exceso: ${m(-values.left)}` : values.add === 0 ? "Sin cambios" : m(values.left)}</b>
-        <span className="after-expense-bar" aria-hidden="true">
-          <i style={{ width: `${pct(values.used, scale)}%` }} />
-          <i className="is-this" style={{ width: `${pct(values.add, scale)}%` }} />
-        </span>
-        <small>{note}</small>
-      </div>
-    );
-  };
+  const { capacity, available } = result;
   const due = available?.dueOn && `${available.installments > 1 ? `Primera cuota: ${m(available.chargeMinor)}, ` : "Pago: "}${dayMonthLabel(available.dueOn)}`;
-  const when = available && (capacity
-    ? capacity.leftMinor < 0 ? `Exceso sobre la capacidad de pago de ${stageName(capacity)}` : available.addMinor > 0 ? "Usa parte de tu saldo de hoy" : `Saldo actual: ${m(available.availableMinor)}`
-    : due ?? (available.addMinor < available.chargeMinor ? "Ya descontado" : `Cargo en cuenta: ${date === today ? "hoy" : dayMonthLabel(date)}`));
+  if (!capacity) return due ? <p className="field-hint after-expense-due">{due}</p> : null;
+  const over = capacity.leftMinor < 0;
+  const scale = Math.max(capacity.capacityMinor, capacity.addMinor);
   return (
-    <section className="after-expense" aria-live="polite" aria-label="Saldo después del gasto">
-      <h3>Saldo después del gasto</h3>
-      {[limit, ...(result.moreLimits ?? [])].map((limit, index) => limit && line(`limit-${index}`, `Límite de ${limit.name}`, { used: limit.usedMinor, total: limit.limitMinor, add: limit.addMinor, left: limit.leftMinor },
-        categoryColor(limit), `${m(limit.usedMinor)} de ${m(limit.limitMinor)} en ${monthName(monthKey)}, débito y tarjeta`))}
-      {capacity && line("capacity", `${FIGURES.capacidadDePago.label} de ${stageName(capacity)}`, { used: 0, total: capacity.capacityMinor, add: capacity.addMinor, left: capacity.leftMinor },
-        "var(--color-data-income)", `${capacity.leftMinor < 0 ? `Supera tu capacidad de pago por ${m(-capacity.leftMinor)}` : "Dentro de tu capacidad de pago"}. ${due ?? `Cargo en cuenta: ${dayMonthLabel(capacity.payOn)}`}`)}
-      {available && line("available", `${FIGURES.disponible.label} hasta el ${dayMonthLabel(available.untilDate)}`, { used: 0, total: available.availableMinor, add: available.addMinor, left: available.leftMinor },
-        "var(--color-data-income)", when ?? "")}
+    <section className="after-expense" aria-live="polite" aria-label={FIGURES.capacidadDePago.label}>
+      <div className={`after-expense-line ${over ? "is-over" : ""}`.trim()} style={{ "--tono": "var(--color-data-income)" } as CSSProperties}>
+        <span>{FIGURES.capacidadDePago.label} de {stageName(capacity)}</span>
+        <b>{over ? `Exceso: ${m(-capacity.leftMinor)}` : capacity.addMinor === 0 ? "Sin cambios" : m(capacity.leftMinor)}</b>
+        <span className="after-expense-bar" aria-hidden="true"><i className="is-this" style={{ width: `${pct(capacity.addMinor, scale)}%` }} /></span>
+        <small>{due ?? `Cargo en cuenta: ${dayMonthLabel(capacity.payOn)}`}</small>
+      </div>
     </section>
   );
 }

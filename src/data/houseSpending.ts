@@ -22,6 +22,8 @@
  * restan lo mismo de la misma cuenta. El libro no se toca; los movimientos de
  * la lista siguen siendo lo que son. */
 import type { Category, CategoryGroup, ExpenseMovement, IncomeSource, Movement, ProfileDocument } from "./model";
+import { addMonths, financialMonthRange, monthKeyOf } from "./dates";
+import { splitMinor } from "./money";
 
 export const HOUSE_SPEND_CATEGORY_ID = "para-la-casa";
 const HOUSE_SPEND_GROUP_ID = "pg-casa";
@@ -87,5 +89,33 @@ export const depositsAsIncome = (doc: ProfileDocument): ProfileDocument => {
       : m)
   };
   depositCache.set(doc, out);
+  return out;
+};
+
+/** Las cuotas que arma `spreadAsQuotas`, con la fecha en que se registró la compra.
+ *  Una cuota no dice que su ciclo se anotó; la compra sí, en su propia fecha. */
+export const spreadQuotas = new WeakMap<Movement, string>();
+const spreadCache = new WeakMap<ProfileDocument, ProfileDocument>();
+
+/** El libro de la casa con cada compra repartida leída por su cuota en cada ciclo,
+ *  como ya la leen Resumen y «Gasto por subcategoría». Solo para lecturas del gasto:
+ *  los saldos y las listas que se corrigen usan el movimiento entero. */
+export const spreadAsQuotas = (doc: ProfileDocument): ProfileDocument => {
+  const hit = spreadCache.get(doc);
+  if (hit) return hit;
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const isSpread = (m: Movement): m is ExpenseMovement => m.kind === "expense" && m.deletedAt == null && (m.householdSpread?.count ?? 0) >= 2;
+  const out: ProfileDocument = !doc.movements.some(isSpread) ? doc : {
+    ...doc,
+    movements: doc.movements.flatMap((m): Movement[] => !isSpread(m) ? [m]
+      : splitMinor(m.amountMinor, m.householdSpread!.count).map((amountMinor, index) => {
+          const { householdSpread, splits: _splits, installments: _installments, ...rest } = m;
+          const quota: ExpenseMovement = { ...rest, id: `${m.id}:${index + 1}`, amountMinor, behavior: "fixed",
+            date: financialMonthRange(monthKeyOf(addMonths(`${householdSpread!.startCycle}-01`, index)), startDay).startDate };
+          spreadQuotas.set(quota, m.date);
+          return quota;
+        }))
+  };
+  spreadCache.set(doc, out);
   return out;
 };

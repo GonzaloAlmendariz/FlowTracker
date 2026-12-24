@@ -12,6 +12,8 @@ import {
 } from "../visual-kit/icons";
 import { DomainPanel, PanelHeading, PanelEmpty } from "./ProductPrimitives";
 import { ProgressTrack } from "./ProgressTrack";
+import { Glifo } from "./Glifo";
+import { Medidor } from "./Medidor";
 import { HourHeatMap } from "./KpiTile";
 
 type SemanticIcon = ComponentType<{ size?: number; "aria-hidden"?: boolean }>;
@@ -124,6 +126,7 @@ export interface AnalysisBudgetRow {
 export interface AnalysisFixedCommitmentRow {
   id: string;
   label: string;
+  emoji?: string;
   monthlyLabel: ReactNode;
   annualLabel: ReactNode;
   share: number;
@@ -748,8 +751,8 @@ export function AnalysisFixedCommitments({
   monthlyTotal,
   annualTotal,
   className = "",
-  emptyTitle = "Sin compromisos fijos",
-  emptyDetail = "Marca un gasto como fijo para verlo proyectado al año."
+  emptyTitle = "Sin gastos fijos configurados",
+  emptyDetail = "El total al mes y al año aparece al registrar un gasto fijo en Plan."
 }: {
   rows: AnalysisFixedCommitmentRow[];
   monthlyTotal: ReactNode;
@@ -764,23 +767,17 @@ export function AnalysisFixedCommitments({
       <div className="panel-body">
         {rows.length ? (
           <div className="fixed-audit">
-            <div className="fixed-rows">
+            <ul className="meter-rows fixed-rows" aria-label="Gastos fijos por subcategoría">
             {rows.map((row) => (
-              <article className="fixed-row" key={row.id}>
-                <strong>{row.label}</strong>
-                <span>{row.monthlyLabel}/mes</span>
-                <span className="fixed-annual">{row.annualLabel}/año</span>
-                <ProgressTrack
-                  label={`Peso de ${row.label} en los compromisos fijos`}
-                  percent={row.share}
-                  color={row.color}
-                  valueText={`${row.share}% de los compromisos fijos`}
-                />
-                <small>{row.share}% del total fijo mensual</small>
-              </article>
+              <li className="fixed-row" key={row.id} style={{ "--tono": row.color } as CSSProperties}>
+                <span className="meter-row-name">{row.emoji && <span aria-hidden="true"><Glifo emoji={row.emoji} /></span>}{row.label}</span>
+                <span className="meter-row-value"><b>{row.monthlyLabel}</b> al mes</span>
+                <Medidor className="meter-row-bar" spent={row.share} total={100} color={row.color} label={`${row.label}: ${row.share}% de los gastos fijos`} />
+                <small>{row.share}% del total, {row.annualLabel} al año</small>
+              </li>
             ))}
-            </div>
-            <div className="fixed-total" aria-label="Resumen de compromisos fijos">
+            </ul>
+            <div className="fixed-total" aria-label="Total de gastos fijos">
               <div><span>Total al mes</span><strong>{monthlyTotal}</strong></div>
               <div><span>Total al año</span><strong>{annualTotal}</strong></div>
             </div>

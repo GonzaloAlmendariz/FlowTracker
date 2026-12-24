@@ -11,6 +11,7 @@ import { addMonths, financialMonthRange, isWithinRange, sameDayWindows } from ".
 import { displayTransactions, type DisplayTx } from "../state/display";
 import { isCompleteCycle } from "../data/selectors";
 import { netWorthView } from "../state/views";
+import { spreadAsQuotas } from "../data/houseSpending";
 import type { ReadingContext } from "./Readings";
 
 const toMinor = (major: number) => Math.round(major * 100);
@@ -31,7 +32,9 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
     const previousKey = addMonths(`${ctx.monthKey}-01`, -1).slice(0, 7);
     /* Contra un ciclo que no se registró entero, cada fila decía «nuevo». */
     const comparable = isCompleteCycle(ctx.doc, previousKey);
-    const all = displayTransactions(ctx.doc).filter((t) => t.currency === ctx.cur);
+    /* Una compra repartida de la casa pesa su cuota en cada ciclo, como en las demás pestañas. */
+    const all = displayTransactions(spreadAsQuotas(ctx.doc)).filter((t) => t.currency === ctx.cur);
+    const count = displayTransactions(ctx.doc).filter((t) => t.currency === ctx.cur && isWithinRange(t.date, range)).length;
     const now = all.filter((t) => isWithinRange(t.date, range));
     const before = windows.daysElapsed > 0 ? all.filter((t) => isWithinRange(t.date, windows.previous)) : [];
     const sum = (rows: DisplayTx[], type: DisplayTx["type"]) => rows.filter((t) => t.type === type).reduce((acc, t) => acc + signed(t), 0);
@@ -51,7 +54,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
     const categories = [...byCategory.entries()].map(([id, row]) => ({ id, ...row })).filter((row) => row.now !== 0 || (comparable && row.before !== 0)).sort((a, b) => b.now - a.now || b.before - a.before);
     const largest = now.filter((t) => t.type === "expense" && !t.refund).sort((a, b) => b.amount - a.amount).slice(0, 5);
     const worth = netWorthView(ctx.doc, range.endDate < ctx.today ? range.endDate : ctx.today).find((row) => row.currency === ctx.cur);
-    return { range, running, previousEnd: windows.previous.endDate, previousKey, income, expense, fixed, categories, largest, worth, count: now.length, comparable, previousExpense: sum(before, "expense") };
+    return { range, running, previousEnd: windows.previous.endDate, previousKey, income, expense, fixed, categories, largest, worth, count, comparable, previousExpense: sum(before, "expense") };
   }, [ctx]);
 
   const m = (minor: number) => formatMoney(minor, ctx.cur);

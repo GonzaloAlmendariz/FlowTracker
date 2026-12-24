@@ -20,10 +20,11 @@ import {
   cardCurrencies,
   currentStatementBalance,
   overdueStatement,
+  skippedBy,
   futureInstallmentBalance,
   isCompleteCycle,
+  isHouseBudget,
   isLive,
-  isUndatedRule,
   isOwnSpend,
   loanReading,
   movementCurrency,
@@ -115,7 +116,7 @@ export const pieces = (m: Movement, kind: CategoryKind): Array<{ id: string; amo
   return [{ id: m.categoryId, amount: m.amountMinor * sign, fixed }];
 };
 
-const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undefined =>
+export const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undefined =>
   doc.accounts.find((a) => a.id === rule.accountId)?.currency
   ?? (rule.cardId ? (rule.cardCurrency ?? doc.creditCards.find((c) => c.id === rule.cardId)?.currency) : undefined);
 
@@ -123,7 +124,7 @@ const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undef
    alguna compra suya en el ciclo ya lo mide el ritmo de esas compras: sumarlo
    entero como «pendiente» contaba dos veces la comida (Gonzalo, 2026-12-23). */
 const startedHouseBudget = (doc: ProfileDocument, rule: RecurringRule, cycle: { startDate: string; endDate: string }): boolean =>
-  rule.type === "expense" && isUndatedRule(rule) && Boolean(doc.householdAgreements?.length || doc.householdPlan?.length)
+  isHouseBudget(doc, rule)
   && live(doc).some((m) => m.kind === "expense" && m.recurringRuleId == null && m.refundOf == null && m.categoryId === rule.categoryId && isWithinRange(m.date, cycle));
 
 /* Lo que una regla anuncia en el ciclo y todavía no se registró.
@@ -141,15 +142,33 @@ const pendingDatesOfRule = (doc: ProfileDocument, rule: RecurringRule, cycle: { 
   return dates.filter((d) => !confirmadas.has(d)).map((date) => ({ date, amountMinor: falta(date) }));
 };
 
-export interface PendingFixed { date: string; label: string; categoryId: string; amountMinor: Minor }
+export interface PendingFixed { date: string; label: string; categoryId: string; amountMinor: Minor;
+  /** Un presupuesto de la casa, no un cobro con fecha. */
+  budget?: boolean }
 
 /** Los gastos fijos que faltan en el ciclo, cada uno en su fecha. Suman lo mismo
  *  que `pendingMinor` de `categoryReading`. */
 export const pendingFixedExpenses = (doc: ProfileDocument, monthKey: string, currency = "PEN"): PendingFixed[] => {
   const cycle = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
   return (doc.recurringRules ?? []).filter(isLive).flatMap((rule) => rule.type !== "expense" || rule.amountMinor <= 0 || !rule.categoryId || ruleCurrency(doc, rule) !== currency ? []
-    : pendingDatesOfRule(doc, rule, cycle).filter((due) => due.amountMinor > 0).map((due) => ({ ...due, label: rule.label, categoryId: rule.categoryId! })))
+    : pendingDatesOfRule(doc, rule, cycle).filter((due) => due.amountMinor > 0).map((due) => ({ ...due, label: rule.label, categoryId: rule.categoryId!, ...(isHouseBudget(doc, rule) ? { budget: true } : {}) })))
     .sort((a, b) => compareISO(a.date, b.date));
+};
+
+/** Lo que falta usar, hasta `until`, del presupuesto de compras de la casa en cada categoría. */
+export const houseBudgetsLeft = (doc: ProfileDocument, monthKey: string, currency = "PEN", until = todayISO()): Map<string, Minor> => {
+  const cycle = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
+  const rules = (doc.recurringRules ?? []).filter((rule) => isLive(rule) && isHouseBudget(doc, rule) && rule.categoryId && rule.amountMinor > 0 && ruleCurrency(doc, rule) === currency
+    && recurringOccurrenceDates(rule, cycle.endDate).some((date) => isWithinRange(date, cycle) && !skippedBy(rule)(date)));
+  const left = new Map<string, Minor>();
+  for (const rule of rules) left.set(rule.categoryId!, (left.get(rule.categoryId!) ?? 0) + rule.amountMinor);
+  if (!left.size) return left;
+  const ids = new Set(rules.map((rule) => rule.id));
+  for (const m of live(doc)) {
+    if (m.kind !== "expense" || (m.householdSpread?.count ?? 0) >= 2 || compareISO(m.date, until) > 0 || !isWithinRange(m.date, cycle) || movementCurrency(doc, m) !== currency) continue;
+    for (const piece of pieces(m, "expense")) if (left.has(piece.id) && (!piece.fixed || ids.has(m.recurringRuleId ?? ""))) left.set(piece.id, left.get(piece.id)! - piece.amount);
+  }
+  return new Map([...left].map(([id, minor]) => [id, Math.max(0, minor)]));
 };
 
 export const categoryReading = (

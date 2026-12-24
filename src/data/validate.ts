@@ -5,9 +5,9 @@
 // own; cross-currency transfers must carry an explicit `amountToMinor`. The same check
 // lets the importer QUARANTINE bad rows instead of dropping them silently.
 
-import { isPositiveMinor, isValidMinor } from "./money";
+import { formatMoney, isPositiveMinor, isValidMinor } from "./money";
 import { compareISO, isValidISODate } from "./dates";
-import { accountBalance, availableReal, cardCurrencies, cardDebt, goalReserved, ledgerCurrency } from "./selectors";
+import { accountBalance, availableReal, cardCurrencies, cardDebt, goalReserved, ledgerCurrency, loanBalance } from "./selectors";
 import type {
   ExpenseMovement,
   IncomeMovement,
@@ -43,6 +43,9 @@ interface MovementValidationContext {
   /** Al EDITAR: ids que el movimiento ya usaba. Si están archivados, siguen
    *  valiendo para ESTE movimiento (U1); cambiar a otro archivado, no. */
   preservedIds?: ReadonlySet<string>;
+  /** La persona ya decidió qué hacer con lo que pasa de la deuda, o corrige un
+   *  pago guardado sin subirle el monto. */
+  acceptOverpayment?: boolean;
 }
 
 /* La vista de validación: lo archivado que el movimiento ya usaba cuenta como
@@ -178,6 +181,7 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
       if (!Number.isInteger(count) || count < 2) errors.push("Repartir un gasto de la casa necesita dos ciclos o más.");
       if (!/^\d{4}-\d{2}$/.test(startCycle ?? "")) errors.push("El ciclo inicial del reparto no es válido.");
     }
+    if (input.owedMinor != null && (!Number.isInteger(input.owedMinor) || input.owedMinor <= 0)) errors.push("La parte por cobrar debe ser mayor que cero.");
     if (input.refundOf) {
       const original = doc.movements.find((movement): movement is ExpenseMovement => movement.id === input.refundOf && movement.deletedAt == null && movement.kind === "expense");
       if (!original) errors.push("El gasto original del reembolso no existe o fue retirado.");
@@ -267,7 +271,14 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
       const paymentCurrency = input.to.currency ?? card?.currency;
       if (card && paymentCurrency && !currencies.includes(paymentCurrency)) errors.push("La moneda elegida no está habilitada en esta tarjeta.");
       const paymentMinor = input.amountToMinor ?? input.amountMinor;
-      if (context.enforceCurrentFunds !== false && paymentCurrency && paymentMinor > cardDebt(aggregateDoc(), input.to.id, undefined, paymentCurrency)) errors.push(`El pago no puede superar la deuda actual en ${paymentCurrency}.`);
+      if (context.enforceCurrentFunds !== false && !context.acceptOverpayment && paymentCurrency && paymentMinor > cardDebt(aggregateDoc(), input.to.id, undefined, paymentCurrency)) errors.push(`El pago no puede superar la deuda actual en ${paymentCurrency}.`);
+    }
+    /* Lo que pasa del saldo de un préstamo no es de nadie: salía de la cuenta y
+       dejaba de figurar (DEU-22). La hoja de pagar lo registra como intereses. */
+    if (input.to.kind === "loan" && (input.to.profileId == null || input.to.profileId === doc.profileId) && context.enforceCurrentFunds !== false && !context.acceptOverpayment) {
+      const loan = (doc.loans ?? []).find((item) => item.id === input.to.id);
+      const balanceMinor = loan ? loanBalance(aggregateDoc(), loan.id) : 0;
+      if (loan && (input.amountToMinor ?? input.amountMinor) > balanceMinor) errors.push(`El pago supera el saldo del préstamo: ${formatMoney(balanceMinor, loan.currency)}.`);
     }
   } else {
     errors.push("Tipo de movimiento desconocido.");
