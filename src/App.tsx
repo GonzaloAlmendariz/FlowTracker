@@ -111,7 +111,7 @@ import { categoryRuleFor, isHouseAdvanceLeg, refundables, upcomingDues, type Ref
 import { compareISO, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { OUTLOOK_EVENT_DAYS, outlookEvents, paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
-import { groupAmount, groupPlan } from "./data/groupPlan";
+import { cyclePlan, groupAmount, groupPlan } from "./data/groupPlan";
 import { upcomingCycles } from "./data/upcomingCycles";
 import { afterExpense, type PlannedExpense } from "./data/afterExpense";
 import { claveDeCompra, comprasDeLaCasa, efectoEnCasa, franjaDelGasto, type GastoEnCurso } from "./data/franja";
@@ -395,8 +395,8 @@ export default function App() {
   const groupPulse = useMemo(() => {
     if (snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.kind === "shared") return undefined;
     const todayKey = financialMonthKeyOf(hoy, startDayOfMonth);
-    return new Map(groupPlan(spendDoc, todayKey, "PEN").map((group) => [group.id, { amountMinor: groupAmount(group), spentMinor: group.spentMinor, name: group.name, emoji: group.emoji, colorRole: group.colorRole }]));
-  }, [spendDoc, startDayOfMonth, snapshot.registry, hoy]);
+    return new Map(cyclePlan(spendDoc, todayKey, personalCycle, "PEN", hoy).groups.map((group) => [group.id, { amountMinor: groupAmount(group), spentMinor: group.spentMinor, pendingFixedMinor: group.pendingFixedMinor, name: group.name, emoji: group.emoji, colorRole: group.colorRole }]));
+  }, [spendDoc, startDayOfMonth, snapshot.registry, hoy, personalCycle]);
 
   /* «Después de este gasto», en el registro: el límite de la categoría y lo
      disponible, con el gasto que se está escribiendo encima. */
@@ -1498,6 +1498,7 @@ export default function App() {
             {route === "overview" && <EnlaceDeAtajosVivo onRevisar={() => navigate("settings", "iphone")} />}
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
             {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
+              simulation={personalCycle ? { cycles: cycleRows, houseShareMinor, onRegister: openDraft } : undefined}
               spendDoc={spendDoc} captures={buzonDeAtajos.items}
               porAnotar={isSharedProfile ? undefined : <PorAnotarAviso doc={doc} estado={buzonDeAtajos} onOpen={() => navigate("movimientos", "por-anotar")} />}
               resolver={(parte) => <PorResolver parte={parte} doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })}

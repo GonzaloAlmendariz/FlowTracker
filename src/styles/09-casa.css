@@ -194,10 +194,6 @@ button.house-card:active { transform: scale(0.995); }
 .household-part-mode { margin-bottom: var(--space-1); }
 .house-seg button[aria-pressed="true"] { background: var(--color-surface-paper); color: var(--color-ink-primary); box-shadow: var(--altura-levantado); }
 .house-seg button:disabled { opacity: 0.45; cursor: default; }
-.cuota-table { width: 100%; border-collapse: collapse; font: var(--text-foot)/1.4 var(--font-body); font-variant-numeric: tabular-nums; }
-.cuota-table th, .cuota-table td { padding: var(--space-2) var(--space-1); text-align: right; border-bottom: 1px solid var(--color-line-subtle); }
-.cuota-table th:first-child { text-align: left; }
-.cuota-table thead th { color: var(--color-ink-muted); font-weight: 600; }
 :root :is(.household-part-mode, .cuota-compare > .house-seg), :root[data-material][data-material] :is(.household-part-mode, .cuota-compare > .house-seg) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; }
 :root :is(.household-part-mode, .cuota-compare > .house-seg) > button, :root[data-material][data-material] :is(.household-part-mode, .cuota-compare > .house-seg) > button { min-width: 0; padding-inline: var(--space-2); white-space: nowrap; text-align: center; }
 

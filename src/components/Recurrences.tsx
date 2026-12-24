@@ -302,7 +302,7 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
 
 /* Con `rule` edita esa regla en su lugar (revamp F4: antes sólo se podía
    retirar, y para corregir un monto había que borrarla y crearla de nuevo). */
-export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAmount = false, house }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule; initialLabel?: string; /** El monto se edita en otra parte: en la casa, con su vigencia. */ withoutAmount?: boolean;
+export function RuleForm({ doc, type, onDone, rule, initialLabel = "", initial, withoutAmount = false, house }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule; initialLabel?: string; /** Lo que ya se escribió en otra parte, como en «Simular un gasto». */ initial?: { amount: string; pay?: string; startDate: string }; /** El monto se edita en otra parte: en la casa, con su vigencia. */ withoutAmount?: boolean;
   /** Una partida nueva de la casa: de qué tipo es según el botón que se tocó, o
    *  sin elegir, y cuánto suma ya cada subcategoría que tiene partida. */
   house?: { kind?: "bolsa" | "fecha"; taken: ReadonlyMap<string, string> } }) {
@@ -310,7 +310,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
   const categories = doc.categories.filter(live);
   const sources = doc.incomeSources.filter(live);
   const [label, setLabel] = useState(rule?.label ?? initialLabel);
-  const [amount, setAmount] = useState(rule ? (rule.amountMinor / 100).toFixed(2) : "");
+  const [amount, setAmount] = useState(rule ? (rule.amountMinor / 100).toFixed(2) : initial?.amount ?? "");
   const [cadence, setCadence] = useState<Cadence>(rule?.cadence ?? "monthly");
   const [dueDay, setDueDay] = useState(rule?.dueDay != null ? String(rule.dueDay) : "");
   /* Con fecha o sin ella, como decisión explícita (Gonzalo: «Alimentación no
@@ -343,11 +343,11 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
   const initialPay = rule
     ? rule.accountId ? `account:${rule.accountId}`
       : rule.cardId ? `card:${rule.cardId}:${rule.cardCurrency ?? doc.creditCards.find((card) => card.id === rule.cardId)?.currency ?? "PEN"}` : ""
-    : accounts[0] ? `account:${accounts[0].id}` : "";
+    : initial?.pay ?? (accounts[0] ? `account:${accounts[0].id}` : "");
   const [pay, setPay] = useState(initialPay);
   const [payKind, payId, payCurrency] = pay.split(":");
   const accountId = payKind === "account" ? payId : "";
-  const [startDate, setStartDate] = useState(rule?.startDate ?? todayISO());
+  const [startDate, setStartDate] = useState(rule?.startDate ?? initial?.startDate ?? todayISO());
   /* «¿Cómo hago para que este fijo termine?»: el libro siempre supo guardar una
      fecha de fin, pero ninguna pantalla la pedía. Un curso de cuatro meses o un
      contrato seguían contando hasta retirarlos a mano. */
