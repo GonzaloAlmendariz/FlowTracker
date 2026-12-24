@@ -101,6 +101,10 @@ export const openingInstallmentsTotal = (card: CreditCard, currency: string): Mi
 export const cardOpeningDebtForCurrency = (card: CreditCard, currency: string): Minor =>
   card.openingDebtMinorByCurrency?.[currency] ?? (currency === card.currency ? card.openingDebtMinor : 0);
 
+/** Desde cuándo se debe la deuda inicial de una moneda. */
+export const cardOpeningDate = (card: Pick<CreditCard, "openingAsOf" | "openingDebtSince">, currency: string): string =>
+  card.openingDebtSince?.[currency] ?? card.openingAsOf;
+
 // A refund expense returns money: it inverts sign everywhere (balance, debt, composition).
 const expenseSign = (m: ExpenseMovement): 1 | -1 => (m.refundOf ? -1 : 1);
 
@@ -586,10 +590,13 @@ const splitOverdue = (card: CreditCard, parts: CardOpeningPart[], overdue: Openi
 };
 export const cardOpeningParts = (doc: ProfileDocument, card: CreditCard, lane: string): CardOpeningPart[] => {
   const cp = checkpointAt(card.checkpoints);
+  const since = cardOpeningDate(card, lane);
   if (!cp) {
-    return splitOverdue(card, [{ amountMinor: cardOpeningDebtForCurrency(card, lane), billedOn: cardCloseOf(card, card.openingAsOf), date: card.openingAsOf, label: "Deuda anterior al registro" }], card.openingOverdue, lane);
+    return splitOverdue(card, [{ amountMinor: cardOpeningDebtForCurrency(card, lane), billedOn: cardCloseOf(card, since), date: since, label: "Deuda anterior al registro" }], card.openingOverdue, lane);
   }
   const total = cp.debtMinorByCurrency[lane] ?? 0;
+  // Una moneda habilitada después de ese punto de partida se debe desde ese día.
+  const from = compareISO(since, cp.date) > 0 ? since : cp.date;
   const statement = Math.max(0, Math.min(total, cp.statementMinorByCurrency?.[lane] ?? 0));
   /* Las cuotas que arrastra, como estaban ESE día: una devolución posterior las
      achica después, y restarla aquí la devolvía como deuda suelta. */
@@ -602,7 +609,7 @@ export const cardOpeningParts = (doc: ProfileDocument, card: CreditCard, lane: s
     .reduce((sum, charge) => sum + (before.get(charge.movementId)?.[charge.installment!.index - 1] ?? charge.amountMinor), 0);
   return splitOverdue(card, [
     { amountMinor: statement, billedOn: cardLastClose(card, cp.date), date: cp.date, label: "Estado cerrado al retomar" },
-    { amountMinor: Math.max(0, total - statement - carried), billedOn: checkpointOpenClose(card, cp.date), date: cp.date, label: "Deuda al retomar" }
+    { amountMinor: Math.max(0, total - statement - carried), billedOn: checkpointOpenClose(card, from), date: from, label: "Deuda al retomar" }
   ].filter((part) => part.amountMinor !== 0), cp.overdue, lane);
 };
 
@@ -664,7 +671,9 @@ export const cardDebt = (doc: ProfileDocument, cardId: string, asOf?: string, cu
   const lane = currency ?? card.currency;
   const within = upTo(asOf);
   const cp = checkpointAt(card.checkpoints, asOf);
-  let debt = cp ? cp.debtMinorByCurrency[lane] ?? 0 : cardOpeningDebtForCurrency(card, lane) + openingInstallmentsTotal(card, lane);
+  // Antes de habilitar una moneda, su deuda inicial todavía no estaba.
+  const owed = !asOf || compareISO(asOf, cardOpeningDate(card, lane)) >= 0;
+  let debt = cp ? (owed ? cp.debtMinorByCurrency[lane] ?? 0 : 0) : (owed ? cardOpeningDebtForCurrency(card, lane) : 0) + openingInstallmentsTotal(card, lane);
   for (const [planId, refund] of planRefundsOf(doc, card)) {
     if (!refund.waivedOn || !within(refund.waivedOn)) continue;
     const plan = doc.movements.find((m) => m.id === planId)!;
@@ -5366,6 +5375,18 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
     ...overdue, minorByCurrency: { [target]: Object.entries(overdue.minorByCurrency).reduce((total, [currency, minor]) => total + need(minor, currency), 0) }
   };
 
+  /* Unida en una moneda, la tarjeta tiene una sola fecha de apertura. La deuda de
+     una moneda habilitada después entra como una cuota única del estado de ese día:
+     con la fecha de la tarjeta salía vencida. */
+  const openedLater = (card: CreditCard): NonNullable<CreditCard["openingInstallments"]> => {
+    const cp = checkpointAt(card.checkpoints);
+    return Object.entries(card.openingDebtSince ?? {}).flatMap(([currency, since]) => {
+      const amountMinor = cardOpeningDebtForCurrency(card, currency);
+      return amountMinor > 0 && compareISO(since, cp?.date ?? card.openingAsOf) > 0
+        ? [{ id: `desde-${currency}`, label: "Deuda anterior al registro", currency, amountMinor, count: 1, startMonth: monthKeyOf(cardCloseOf(card, since)), ...(cp ? { checkpointId: cp.id } : {}) }] : [];
+    });
+  };
+
   const converted: ProfileDocument = {
     ...doc,
     accounts: doc.accounts.map((account) => ({
@@ -5374,19 +5395,20 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
       openingBalanceMinor: need(account.openingBalanceMinor, account.currency),
       checkpoints: account.checkpoints?.map((cp) => ({ ...cp, balanceMinor: need(cp.balanceMinor, account.currency) }))
     })),
-    creditCards: doc.creditCards.map((card) => ({
+    creditCards: doc.creditCards.map((card) => { const later = openedLater(card); const apart = new Set(card.checkpoints?.length ? [] : later.map((plan) => plan.currency)); return {
       ...card,
       currency: target,
       currencies: undefined,
       creditLineCurrency: target,
       creditLimitMinor: need(card.creditLimitMinor, cardLineCurrency(card)),
       creditLimitsMinor: undefined,
-      openingDebtMinor: cardCurrencies(card).reduce((sum, currency) => sum + need(cardOpeningDebtForCurrency(card, currency), currency), 0),
+      openingDebtMinor: cardCurrencies(card).filter((currency) => !apart.has(currency)).reduce((sum, currency) => sum + need(cardOpeningDebtForCurrency(card, currency), currency), 0),
       openingDebtMinorByCurrency: undefined,
+      openingDebtSince: undefined,
       openingOverdue: convertOverdue(card.openingOverdue),
       // Las cuotas de apertura son deuda: sin convertirlas, una lavadora en
       // dólares desaparecía de la tarjeta y el patrimonio subía (D8).
-      openingInstallments: card.openingInstallments?.map((plan) => ({ ...plan, currency: target, amountMinor: need(plan.amountMinor, plan.currency) })),
+      openingInstallments: (later.length ? [...(card.openingInstallments ?? []), ...later] : card.openingInstallments)?.map((plan) => ({ ...plan, currency: target, amountMinor: need(plan.amountMinor, plan.currency) })),
       statements: card.statements?.map((statement) => {
         const sum = (byCurrency: Record<string, Minor>) => ({ [target]: Object.entries(byCurrency).reduce((total, [currency, minor]) => total + need(minor, currency), 0) });
         return { ...statement, totalMinorByCurrency: sum(statement.totalMinorByCurrency), minimumMinorByCurrency: statement.minimumMinorByCurrency && sum(statement.minimumMinorByCurrency) };
@@ -5398,7 +5420,7 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
           : undefined;
         return { ...cp, overdue: convertOverdue(cp.overdue), debtMinorByCurrency: sum(cp.debtMinorByCurrency) ?? {}, statementMinorByCurrency: sum(cp.statementMinorByCurrency) };
       })
-    })),
+    }; }),
     recurringRules: doc.recurringRules.map((rule) => {
       // Un fijo no tiene moneda propia: la de la cuenta o tarjeta por la que pasa.
       const from = rule.paymentMethod === "credit"

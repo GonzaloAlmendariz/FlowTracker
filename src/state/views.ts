@@ -8,7 +8,7 @@ import type { AccountKind, ColorRole, CreditCard, LedgerRef, Liquidity, OpeningI
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
-import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpeningDebtForCurrency,
+import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpeningDate, cardOpeningDebtForCurrency,
   accountBalance,
   assetsByCurrency,
   balancesByCurrency,
@@ -342,6 +342,8 @@ export interface CardCurrencyView {
    *  poder corregirla: sólo se podía escribir al crear la tarjeta, y un saldo
    *  de arranque es justo lo que uno afina un par de veces. */
   openingMinor: Minor;
+  /** Desde cuándo se debe esa deuda inicial. */
+  openingDate: string;
   currentMinor: Minor;
   /** La parte de `currentMinor` que ya venció sin pagarse (`overdueStatement`). */
   overdueMinor: Minor;
@@ -371,6 +373,7 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
         currency,
         debtMinor,
         openingMinor: cardOpeningDebtForCurrency(c, currency),
+        openingDate: cardOpeningDate(c, currency),
         currentMinor,
         overdueMinor: late.get(currency)?.amountMinor ?? 0,
         overdueOn: late.get(currency)?.dueOn,

@@ -36,7 +36,7 @@ const grupos = new Map<string, string>([
 const gruposDeTarjeta = new Map<string, string>([
   /* La fecha y la moneda no van con el grupo del saldo: ese lo marca también cada
      punto de partida, para los aparatos sin actualizar. */
-  ...["openingDebtMinor", "openingDebtMinorByCurrency", "openingOverdue", "openingAsOf", "currency"].map((campo) => [campo, "openingDebtMinor"] as const),
+  ...["openingDebtMinor", "openingDebtMinorByCurrency", "openingDebtSince", "openingOverdue", "openingAsOf", "currency"].map((campo) => [campo, "openingDebtMinor"] as const),
   ...["closingDay", "dueDay", "pastCycles"].map((campo) => [campo, "closingDay"] as const),
   ...["creditLimitMinor", "creditLineCurrency", "creditLimitsMinor"].map((campo) => [campo, "creditLimitMinor"] as const)
 ]);

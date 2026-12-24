@@ -2637,7 +2637,11 @@ export class FlowStore {
         /* La deuda de una moneda que se habilita ahora va también al punto de
            partida vigente: con uno, la inicial ya no cuenta. */
         const latest = checkpointAt(c.checkpoints);
-        const added = latest && !card.checkpoints ? cardCurrencies(next).filter((currency) => !cardCurrencies(c).includes(currency) && cardOpeningDebtForCurrency(next, currency) > 0) : [];
+        const added = card.checkpoints ? [] : cardCurrencies(next).filter((currency) => !cardCurrencies(c).includes(currency) && cardOpeningDebtForCurrency(next, currency) > 0);
+        /* Es la deuda de HOY: con la fecha en que se registró la tarjeta salía
+           vencida desde entonces. */
+        if (next.openingAsOf !== c.openingAsOf) next.openingDebtSince = undefined;
+        else if (added.length) next.openingDebtSince = { ...c.openingDebtSince, ...Object.fromEntries(added.map((currency) => [currency, todayISO()])) };
         if (latest && added.length) next.checkpoints = c.checkpoints!.map((cp) => cp.id !== latest.id ? cp
           : { ...cp, debtMinorByCurrency: { ...cp.debtMinorByCurrency, ...Object.fromEntries(added.map((currency) => [currency, cardOpeningDebtForCurrency(next, currency)])) } });
         return next;

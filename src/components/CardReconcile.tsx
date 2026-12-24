@@ -9,7 +9,7 @@ import { gastoDesdeCaptura, proponerGasto, type CapturaDelAtajo } from "../data/
 import { nombreDeComercio } from "../data/comercios";
 import { formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
-import { cardLedger, cardOpeningDebtForCurrency, type CardEntry } from "../data/selectors";
+import { cardLedger, cardOpeningDate, cardOpeningDebtForCurrency, type CardEntry } from "../data/selectors";
 import { parseBankCsv, reconcile, type BankRow, type ParsedBankCsv } from "../data/reconcile";
 import { store } from "../state/useStore";
 import { accountViews } from "../state/views";
@@ -26,7 +26,8 @@ export const isInOpeningDebt = (doc: ProfileDocument, cardId: string, date: stri
   if (!card) return false;
   const checkpoint = (card.checkpoints ?? []).map((point) => point.date).sort().at(-1);
   if (checkpoint && date <= checkpoint) return true;
-  return date < card.openingAsOf || (date === card.openingAsOf && cardOpeningDebtForCurrency(card, currency) > 0);
+  const since = cardOpeningDate(card, currency);
+  return date < since || (date === since && cardOpeningDebtForCurrency(card, currency) > 0);
 };
 
 /** Una fila del banco que falta en la app; con `plan`, coincide con la cuota de
