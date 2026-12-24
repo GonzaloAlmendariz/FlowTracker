@@ -13,6 +13,7 @@ import {
   currentStatementBalance,
   futureInstallmentBalance,
   goalReserved,
+  installmentOutlook,
   knownCashForecast,
   liquidBalancesByCurrency,
   loanBalance,
@@ -25,6 +26,7 @@ import {
 } from "../selectors";
 import { SCHEMA_VERSION, type Loan, type Movement, type ProfileDocument } from "../model";
 import { T0 } from "./helpers";
+import { debtCalendar } from "../../state/debtCalendar";
 import { categoryReading, debtReading } from "../readings";
 import { depositsAsIncome } from "../houseSpending";
 
@@ -420,6 +422,41 @@ describe("accounting invariants over 200 generated scenarios", () => {
       const ingreso = (book: ProfileDocument) => totals(book, "2026-05").incomeMinor[cuenta.currency] ?? 0;
       expect(ingreso(leido) - ingreso(casa)).toBe(73_000);
       for (const account of doc.accounts) expect(accountBalance(leido, account.id)).toBe(accountBalance(casa, account.id));
+    }
+  });
+
+  it("I17 · el calendario de pagos de las tarjetas nunca suma más que su deuda", () => {
+    for (const { doc, today } of SCENARIOS) {
+      for (const currency of CURRENCIES) {
+        const cards = doc.creditCards.filter((c) => c.currency === currency);
+        const debt = cards.reduce((sum, c) => sum + Math.max(0, cardDebt(doc, c.id, undefined, currency)), 0);
+        const { months } = debtCalendar({ doc: { ...doc, loans: [] }, currency }, today, 60);
+        for (const m of months) expect(m.totalMinor).toBeGreaterThanOrEqual(0);
+        expect(months.reduce((sum, m) => sum + m.totalMinor, 0)).toBe(debt);
+      }
+    }
+  });
+
+  it("I18 · lo facturado sin pagar de las cuotas cabe en lo que la tarjeta pide", () => {
+    for (const { doc, today } of SCENARIOS) {
+      for (const card of doc.creditCards) {
+        const billed = installmentOutlook(doc, "2026-07", 12, today).plans.filter((p) => p.cardId === card.id && p.currency === card.currency).reduce((sum, p) => sum + p.billedMinor, 0);
+        expect(billed).toBeGreaterThanOrEqual(0);
+        expect(billed).toBeLessThanOrEqual(currentStatementBalance(doc, card.id, today, card.currency));
+      }
+    }
+  });
+
+  it("I19 · un pago del préstamo baja su saldo en el pago, menos el interés de esos días", () => {
+    for (const { doc } of SCENARIOS) {
+      for (const loan of doc.loans) {
+        const date = "2026-07-15";
+        const before = loanBalance(doc, loan.id, date);
+        const account = doc.accounts.find((a) => a.currency === loan.currency);
+        if (before < 1_000 || !account) continue;
+        const paid = { ...doc, movements: [...doc.movements, { id: "pago", kind: "transfer", amountMinor: 1_000, date, from: { kind: "account", id: account.id }, to: { kind: "loan", id: loan.id }, createdAt: T0, updatedAt: T0 } as Movement] };
+        expect(before - loanBalance(paid, loan.id, date)).toBe(1_000);
+      }
     }
   });
 });

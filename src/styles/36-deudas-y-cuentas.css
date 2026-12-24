@@ -144,3 +144,54 @@
   :root[data-material][data-material] .scope-chips.selector-moneda:not(#x) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-self: stretch; justify-self: stretch; inline-size: 100%; max-inline-size: none; }
   :root[data-material][data-material] .selector-moneda > .scope-chip:not(#x) { inline-size: 100%; justify-content: center; }
 }
+
+/* ---- 8. Cuotas: una casilla por cuota ------------------------------------- */
+.cuotas-tira-caja { display: grid; gap: var(--space-3); }
+.prestamo-saldo > .cuotas-tira-caja { margin-block: var(--space-3) var(--space-1); }
+.cuotas-tira { display: flex; gap: 3px; }
+.cuotas-tira > i { flex: 1 1 0; min-inline-size: 0; block-size: var(--space-3); border-radius: 3px; }
+:is(.cuotas-tira, .cuotas-leyenda) i { background: color-mix(in srgb, var(--color-ink-primary) 14%, transparent); }
+:is(.cuotas-tira, .cuotas-leyenda) i[data-estado="pagada"] { background: var(--color-data-income); }
+:is(.cuotas-tira, .cuotas-leyenda) i[data-estado="por-pagar"] { background: none; box-shadow: inset 0 0 0 2px var(--deuda-vencido); }
+:is(.cuotas-tira, .cuotas-leyenda) i[data-estado="facturada"] { background: color-mix(in srgb, var(--deuda-vencido) 45%, transparent); }
+:is(.cuotas-tira, .cuotas-leyenda) i[data-estado="quitada"] { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 28%, transparent); }
+.cuotas-leyenda { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; }
+.cuotas-leyenda > li { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.cuotas-leyenda i { inline-size: var(--space-3); block-size: var(--space-3); border-radius: 3px; }
+
+/* ---- 9. Tarjeta nueva: el recorrido de una compra de hoy ------------------- */
+.linea-de-compra { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-control); background: var(--hoja-superficie, var(--color-surface-paper)); box-shadow: var(--hoja-filo, inset 0 0 0 1px var(--color-line-subtle)); }
+.linea-de-compra h3 { margin: 0; font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); color: var(--color-ink-primary); }
+.linea-de-compra ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.linea-de-compra li { position: relative; display: grid; justify-items: center; gap: 2px; padding-block-start: var(--space-5); text-align: center; font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.linea-de-compra li::before { content: ""; position: absolute; inset-block-start: 4px; inset-inline: 0; block-size: 4px; background: color-mix(in srgb, var(--color-ink-primary) 12%, transparent); }
+.linea-de-compra li:first-child::before { border-start-start-radius: 2px; border-end-start-radius: 2px; }
+.linea-de-compra li:last-child::before { border-start-end-radius: 2px; border-end-end-radius: 2px; }
+.linea-de-compra li::after { content: ""; position: absolute; inset-block-start: 0; inset-inline-start: calc(50% - 6px); inline-size: 12px; block-size: 12px; border-radius: 50%; background: var(--color-data-income); }
+.linea-de-compra b { font-weight: var(--weight-strong, 600); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+
+/* El selector mide lo mismo que el campo de su fila. */
+.card-create-form .cuenta-par > .field:has(> .select-button) { grid-template-rows: auto minmax(0, 1fr); }
+
+/* ---- 10. Archivar una cuenta y las archivadas ------------------------------ */
+.archivar-cuenta { display: grid; gap: var(--space-5); }
+.archivar-acciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.archivar-acciones > button { min-block-size: var(--kit-touch-target); }
+@media (max-width: 560px) { .archivar-acciones { grid-template-columns: minmax(0, 1fr); } .archivar-acciones > .button-primary { order: -1; } }
+.cuentas-archivadas { margin-block-start: var(--space-4); padding-block-start: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
+.cuentas-archivadas > summary b { margin-inline-start: var(--space-1); font-weight: inherit; font-variant-numeric: tabular-nums; color: var(--color-ink-muted); }
+
+.cuenta-archivada { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); padding-block: var(--space-2); }
+
+/* ---- 11. Ajustar deuda: lo vencido ----------------------------------------- */
+.saldos-vencida { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px var(--space-3); padding-block: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.saldos-vencida > :is(span, strong) { font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-body); color: var(--color-ink-primary); }
+.saldos-vencida > strong { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+.saldos-vencida > small { grid-column: 1 / -1; font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.saldos-vencida > .scope-chips { grid-column: 1 / -1; margin-block-start: var(--space-2); }
+.saldos-despues { padding-block: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+:is(.saldos-despues, .prestamo-pagos) dt > small { display: block; font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); color: var(--color-ink-muted); }
+.prestamo-pagos > .button-secondary { justify-self: start; }
+
+/* ---- 12. Conciliar por moneda ----------------------------------------------- */
+.conciliar-monedas { display: grid; gap: var(--space-6); align-items: start; }

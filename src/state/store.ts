@@ -52,7 +52,7 @@ import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migra
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { devolucionesConSuGasto } from "./storeRules";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { accountBalance, nextLoanDueDate, overdueStatement, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { currentCycleKey, scheduledLimit, scheduleGroupLimit } from "../data/limits";
@@ -891,6 +891,13 @@ export class FlowStore {
     const toAccountId = input.toAccountId
       ?? householdCommonAccountId(target, [...new Set(targetProfile?.linkedProfileIds ?? [])]);
     if (!toAccountId) return this.reject("La casa necesita una cuenta común con todos sus integrantes como titulares.");
+    /* Las dos piernas llevan el mismo monto: con monedas distintas, US$ 100.00
+       entraban a la casa como S/ 100.00 (CUE-20). */
+    const fromCurrency = payerBase?.accounts.find((account) => account.id === input.fromAccountId)?.currency;
+    const toCurrency = target.accounts.find((account) => account.id === toAccountId)?.currency;
+    if (fromCurrency && toCurrency && fromCurrency !== toCurrency) {
+      return this.reject("Elige una cuenta en la moneda de la cuenta común. Para usar otra moneda, primero mueve el dinero entre tus cuentas.");
+    }
 
     const linkId = uid("lnk");
     const t = now();
@@ -1641,7 +1648,11 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const existing = doc.movements.find((m) => m.id === id);
     if (!existing) return false;
-    const res = validateMovement(input, doc, { movementId: id, preservedIds: idsQueUsa(existing) });
+    /* Un pago ya guardado que pasó de la deuda se sigue pudiendo corregir (la
+       nota, la cuenta, la fecha) mientras el monto no suba. */
+    const samePayment = existing.kind === "transfer" && input.kind === "transfer" && existing.to.id === input.to.id && existing.to.currency === input.to.currency
+      && (input.amountToMinor ?? input.amountMinor) <= (existing.amountToMinor ?? existing.amountMinor);
+    const res = validateMovement(input, doc, { movementId: id, preservedIds: idsQueUsa(existing), acceptOverpayment: samePayment });
     if (!res.ok) return this.reject(res.errors[0]);
     /* Los campos que describen el HECHO, no el movimiento, sobreviven a la edición:
      * el formulario no los conoce y `{ ...input }` los borraba. Perder `paidBy`
@@ -2238,14 +2249,45 @@ export class FlowStore {
   }
 
   // Accounts referenced by any live movement are archive-only, never hard-deleted.
-  removeAccount(id: string): boolean {
-    const doc = this.snapshot.document;
+  /* El saldo va primero a cero (DEC-09): archivar una cuenta con dinero lo
+     quitaba del total sin decirlo (CUE-21). `transferTo` lo mueve a otra cuenta
+     y `emptied` declara que el banco ya la tiene en cero; las dos cosas van en
+     el mismo guardado, así que «Deshacer» las devuelve juntas. */
+  removeAccount(id: string, settle?: { transferTo: string } | { emptied: true }): boolean {
+    let doc = this.snapshot.document;
     const usada = dependientesVivos(doc, { account: id });
     if (usada) return this.reject(usada, "blocked");
+    const today = todayISO();
+    const balanceMinor = accountBalance(doc, id);
+    if (balanceMinor !== 0) {
+      const t = now();
+      if (!settle) return this.reject("Esta cuenta tiene saldo. Elige su destino antes de archivarla.", "blocked");
+      if ("transferTo" in settle) {
+        const name = doc.accounts.find((account) => account.id === id)?.name ?? "";
+        const target = doc.accounts.find((account) => account.id === settle.transferTo);
+        const currency = doc.accounts.find((account) => account.id === id)?.currency;
+        if (balanceMinor < 0) return this.reject("El saldo es negativo. Corrígelo antes de archivar la cuenta.", "blocked");
+        if (!target || target.currency !== currency) return this.reject("Elige una cuenta de la misma moneda.");
+        const input: MovementInput = { kind: "transfer", amountMinor: balanceMinor, date: today, note: `Saldo de ${name}`, from: { kind: "account", id }, to: { kind: "account", id: target.id } };
+        const check = validateMovement(input, doc);
+        if (!check.ok) return this.reject(check.errors[0]);
+        doc = { ...doc, movements: [{ ...input, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...doc.movements] };
+      } else {
+        doc = { ...doc, accounts: doc.accounts.map((account) => account.id === id ? { ...account, checkpoints: [...(account.checkpoints ?? []), { id: uid("cp"), date: today, at: t, balanceMinor: 0 }], updatedAt: t } : account) };
+      }
+      return this.commit({ ...doc, accounts: doc.accounts.map((a) => (a.id === id ? { ...a, archived: true, updatedAt: t } : a)) });
+    }
     if (accountInUse(doc, id)) {
       return this.commit({ ...doc, accounts: doc.accounts.map((a) => (a.id === id ? { ...a, archived: true, updatedAt: now() } : a)) }, { notice: { kind: "blocked", message: "La cuenta tiene movimientos y se archivó." } });
     }
     return this.commit({ ...doc, accounts: tombstone(doc.accounts, id) });
+  }
+
+  /** Devuelve una cuenta archivada a la lista, con su historial. */
+  restoreAccount(id: string): boolean {
+    const doc = this.snapshot.document;
+    if (!doc.accounts.some((account) => account.id === id && account.deletedAt == null && account.archived)) return this.reject("Esa cuenta ya no está archivada.");
+    return this.commit({ ...doc, accounts: doc.accounts.map((account) => account.id === id ? { ...account, archived: false, updatedAt: now() } : account) });
   }
 
   /* Retomar desde hoy (2026-12-12). Declara el saldo de una o varias cuentas
@@ -2254,7 +2296,9 @@ export class FlowStore {
   retakeFrom(input: {
     date?: string;
     accounts?: { id: string; balanceMinor: Minor }[];
-    cards?: { id: string; debtMinorByCurrency: Record<string, Minor>; statementMinorByCurrency?: Record<string, Minor> }[];
+    cards?: { id: string; debtMinorByCurrency: Record<string, Minor>; statementMinorByCurrency?: Record<string, Minor>;
+      /** Monedas cuya deuda vencida ya se pagó. Lo que no se dice sigue vencido. */
+      paidOverdue?: string[] }[];
     /** Fechas de fijos que quedaron sin confirmar durante la pausa: se omiten
      *  (`skippedDates`), no se registran. */
     skipDues?: { ruleId: string; dates: string[] }[];
@@ -2303,7 +2347,7 @@ export class FlowStore {
       creditCards: doc.creditCards.map((card) => {
         const entry = byCard.get(card.id);
         return entry
-          ? { ...card, checkpoints: [...(card.checkpoints ?? []), { id: uid("cp"), date, at: t, debtMinorByCurrency: { ...entry.debtMinorByCurrency }, statementMinorByCurrency: entry.statementMinorByCurrency ? { ...entry.statementMinorByCurrency } : undefined }], updatedAt: t }
+          ? { ...card, checkpoints: [...(card.checkpoints ?? []), { id: uid("cp"), date, at: t, debtMinorByCurrency: { ...entry.debtMinorByCurrency }, statementMinorByCurrency: entry.statementMinorByCurrency ? { ...entry.statementMinorByCurrency } : undefined, overdue: this.overdueKept(doc, card, date, entry) }], updatedAt: t }
           : card;
       }),
       recurringRules: doc.recurringRules.map((rule) => {
@@ -2312,6 +2356,18 @@ export class FlowStore {
         return { ...rule, skippedDates: [...new Set([...(rule.skippedDates ?? []), ...dates])].sort(), updatedAt: t };
       })
     });
+  }
+
+  /* Ajustar la deuda no paga lo vencido: sigue vencido desde su fecha, hasta
+     donde alcance el monto declarado (DEU-54 y DEU-61). */
+  private overdueKept(doc: ProfileDocument, card: CreditCard, date: string, entry: { debtMinorByCurrency: Record<string, Minor>; statementMinorByCurrency?: Record<string, Minor>; paidOverdue?: string[] }): OpeningOverdue | undefined {
+    const kept = Object.entries(entry.debtMinorByCurrency).flatMap(([currency, debtMinor]) => {
+      const late = entry.paidOverdue?.includes(currency) ? null : overdueStatement(doc, card.id, date, currency);
+      const minor = late ? Math.min(late.amountMinor, entry.statementMinorByCurrency?.[currency] ?? debtMinor) : 0;
+      return late && minor > 0 ? [{ currency, minor, dueOn: late.dueOn }] : [];
+    });
+    if (!kept.length) return undefined;
+    return { dueOn: kept.map((one) => one.dueOn).sort(compareISO)[0]!, minorByCurrency: Object.fromEntries(kept.map((one) => [one.currency, one.minor])) };
   }
 
   /* Primeros pasos (2026-12-21): cuánta plata hay hoy y si Yape o Plin salen de
@@ -2412,7 +2468,10 @@ export class FlowStore {
     return this.snapshot.registry.profiles.find((profile) => profile.id === this.snapshot.registry.activeProfileId)?.kind;
   }
 
-  upsertCard(input: Partial<CreditCard> & { name: string; currency: string; id?: string }): boolean {
+  /* `statement`, sólo al crear: qué parte de la deuda de hoy cobra el estado que
+     ya cerró y todavía no vence. Se guarda como punto de partida, que ya reparte
+     la deuda entre lo cerrado y lo abierto (DEU-31). */
+  upsertCard(input: Partial<CreditCard> & { name: string; currency: string; id?: string }, statement?: Record<string, Minor>): boolean {
     /* La abreviatura del distintivo: hasta tres letras, en mayúsculas; vacía
        vuelve a las iniciales del banco. Se normaliza aquí para que ningún
        formulario pueda guardar una de cuatro. */
@@ -2434,7 +2493,17 @@ export class FlowStore {
       return this.reject("Una casa no tiene tarjetas propias. Se registran en el perfil personal de cada integrante.");
     }
     if (card.id && doc.creditCards.some((c) => c.id === card.id)) {
-      return this.commit({ ...doc, creditCards: doc.creditCards.map((c) => (c.id === card.id ? { ...c, ...card, name: card.name.trim(), updatedAt: t } : c)) });
+      return this.commit({ ...doc, creditCards: doc.creditCards.map((c) => {
+        if (c.id !== card.id) return c;
+        const next: CreditCard = { ...c, ...card, name: card.name.trim(), updatedAt: t };
+        /* La deuda de una moneda que se habilita ahora va también al punto de
+           partida vigente: con uno, la inicial ya no cuenta. */
+        const latest = checkpointAt(c.checkpoints);
+        const added = latest && !card.checkpoints ? cardCurrencies(next).filter((currency) => !cardCurrencies(c).includes(currency) && cardOpeningDebtForCurrency(next, currency) > 0) : [];
+        if (latest && added.length) next.checkpoints = c.checkpoints!.map((cp) => cp.id !== latest.id ? cp
+          : { ...cp, debtMinorByCurrency: { ...cp.debtMinorByCurrency, ...Object.fromEntries(added.map((currency) => [currency, cardOpeningDebtForCurrency(next, currency)])) } });
+        return next;
+      }) });
     }
     const created: CreditCard = {
       id: card.id ?? uid("card"),
@@ -2467,6 +2536,15 @@ export class FlowStore {
       emoji: card.emoji,
       updatedAt: t
     };
+    if (statement) {
+      const debtMinorByCurrency = Object.fromEntries(cardCurrencies(created).map((currency) => [currency, cardOpeningDebtForCurrency(created, currency)]));
+      for (const [currency, minor] of Object.entries(statement)) {
+        if (!Number.isInteger(minor) || minor < 0) return this.reject("Revisa el pago de este mes.");
+        if (minor > (debtMinorByCurrency[currency] ?? 0)) return this.reject("El pago de este mes no puede ser mayor que la deuda de hoy.");
+        if (minor < (created.openingOverdue?.minorByCurrency[currency] ?? 0)) return this.reject("El pago de este mes debe incluir la deuda vencida.");
+      }
+      created.checkpoints = [{ id: uid("cp"), date: created.openingAsOf, at: t, debtMinorByCurrency, statementMinorByCurrency: { ...statement }, overdue: created.openingOverdue }];
+    }
     return this.commit({ ...doc, creditCards: [...doc.creditCards, created] });
   }
 
@@ -2630,8 +2708,10 @@ export class FlowStore {
   }
 
   /** Paga una tarjeta y, si el pago pasa de la deuda porque el banco cobró
-   *  intereses o comisiones, los registra en el mismo acto (un solo Deshacer). */
-  payCard(payment: Extract<MovementInput, { kind: "transfer" }>, charge?: { amountMinor: Minor; categoryId: string }): boolean {
+   *  intereses o comisiones, los registra en el mismo acto (un solo Deshacer).
+   *  `asCredit`: la persona eligió dejar el exceso como saldo a favor. Sin
+   *  elegirlo se rechaza, que protege de un cero de más. */
+  payCard(payment: Extract<MovementInput, { kind: "transfer" }>, charge?: { amountMinor: Minor; categoryId: string }, asCredit = false): boolean {
     const doc = this.snapshot.document;
     const t = now();
     const inputs: MovementInput[] = [];
@@ -2639,7 +2719,7 @@ export class FlowStore {
     inputs.push(payment);
     let next = doc;
     for (const input of inputs) {
-      const check = validateMovement(input, next);
+      const check = validateMovement(input, next, { acceptOverpayment: asCredit });
       if (!check.ok) return this.reject(check.errors[0]);
       next = { ...next, movements: [{ ...input, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...next.movements] };
     }
@@ -2815,6 +2895,47 @@ export class FlowStore {
       next = { ...next, movements: [{ ...move, id: `mov-acuerdo-${loan.id}-${cardId}`, createdAt, updatedAt: t } as Movement, ...next.movements] };
     }
     return this.commit(next);
+  }
+
+  /** Paga un préstamo en un solo guardado. `over` es lo que pasa del saldo y va
+   *  como gasto de intereses o comisiones, desde la misma cuenta. Con
+   *  `installmentMinor`, el pago anticipado cambió la cuota: rige después de la
+   *  del periodo y las anteriores conservan la suya. */
+  payLoan(payment: Extract<MovementInput, { kind: "transfer" }>, extra: { over?: { amountMinor: Minor; categoryId: string }; installmentMinor?: Minor } = {}): boolean {
+    const doc = this.snapshot.document;
+    const loan = (doc.loans ?? []).find((item) => item.id === payment.to.id && item.deletedAt == null);
+    if (!loan) return this.reject("Ese préstamo ya no existe.");
+    const t = now();
+    const inputs: MovementInput[] = [payment];
+    if (extra.over) inputs.push({ kind: "expense", amountMinor: extra.over.amountMinor, date: payment.date, paymentMethod: "debit", accountId: payment.from.id, categoryId: extra.over.categoryId, behavior: "flexible", note: `Intereses y comisiones de ${loan.name}` });
+    let next = doc;
+    for (const input of inputs) {
+      const check = validateMovement(input, next);
+      if (!check.ok) return this.reject(check.errors[0]);
+      next = { ...next, movements: [{ ...input, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...next.movements] };
+    }
+    if (extra.installmentMinor != null) {
+      const changed = this.withInstallment(next, loan, payment.date, extra.installmentMinor, t);
+      if (!changed) return this.reject("La nueva cuota debe ser mayor que cero y menor que la actual.");
+      next = changed;
+    }
+    return this.commit(next);
+  }
+
+  private withInstallment(doc: ProfileDocument, loan: Loan, paidOn: string, installmentMinor: Minor, t: number): ProfileDocument | null {
+    if (!Number.isInteger(installmentMinor) || installmentMinor <= 0 || installmentMinor >= loan.installmentMinor) return null;
+    const until = nextLoanDueDate(doc, loan.id, paidOn) ?? paidOn;
+    const past = loan.pastInstallments ?? [];
+    const pastInstallments = past.some((one) => compareISO(one.until, until) >= 0) ? past : [...past, { until, installmentMinor: loan.installmentMinor }];
+    return { ...doc, loans: doc.loans!.map((item) => item.id === loan.id ? { ...item, installmentMinor, pastInstallments, updatedAt: t } : item) };
+  }
+
+  /** Corrige qué hizo un pago con las cuotas, sin borrarlo. */
+  setLoanPaymentType(movementId: string, type: "anticipado" | "adelanto"): boolean {
+    const doc = this.snapshot.document;
+    const payment = doc.movements.find((m) => m.id === movementId && m.deletedAt == null && m.kind === "transfer" && m.to.kind === "loan");
+    if (!payment) return this.reject("Ese pago ya no existe.");
+    return this.commit({ ...doc, movements: doc.movements.map((m) => m.id === movementId ? { ...m, excessTo: type === "adelanto" ? "next" : undefined, updatedAt: now() } as Movement : m) });
   }
 
   /** Anula un acuerdo registrado por error: la deuda vuelve a sus tarjetas. Con

@@ -40,7 +40,7 @@ const gruposDeTarjeta = new Map<string, string>([
   ...["closingDay", "dueDay", "pastCycles"].map((campo) => [campo, "closingDay"] as const),
   ...["creditLimitMinor", "creditLineCurrency", "creditLimitsMinor"].map((campo) => [campo, "creditLimitMinor"] as const)
 ]);
-const gruposDePrestamo = new Map<string, string>([["openingOverdue", "openingBalanceMinor"]]);
+const gruposDePrestamo = new Map<string, string>([["openingOverdue", "openingBalanceMinor"], ["pastInstallments", "installmentMinor"]]);
 /** Los puntos de partida y los estados de cuenta de una tarjeta son hechos con
  *  id propio: cada uno lleva su marca (`checkpoints/<id>`). Así se conservan los
  *  dos si cada aparato agregó uno, y quitar uno lo quita en los dos. */

@@ -39,7 +39,7 @@ describe("guardar la edición conservando la cuenta archivada", () => {
     const s = new FlowStore(new MemoryAdapter());
     expect(s.addMovement({ kind: "expense", amountMinor: 1_000, date: "2026-07-03", paymentMethod: "debit", accountId: "acc-bank", categoryId: "food", behavior: "flexible" })).toBe(true);
     const id = s.getSnapshot().document.movements[0].id;
-    s.removeAccount("acc-bank"); // con movimientos, se archiva en vez de borrarse
+    s.removeAccount("acc-bank", { emptied: true }); // con movimientos, se archiva en vez de borrarse
     expect(s.getSnapshot().document.accounts.find((a) => a.id === "acc-bank")?.archived).toBe(true);
     expect(s.editMovement(id, { kind: "expense", amountMinor: 2_000, date: "2026-07-03", paymentMethod: "debit", accountId: "acc-bank", categoryId: "food", behavior: "flexible" })).toBe(true);
     expect(s.getSnapshot().document.movements.find((m) => m.id === id)).toMatchObject({ accountId: "acc-bank", amountMinor: 2_000 });
@@ -54,7 +54,7 @@ describe("la excepción es sólo para lo que el movimiento ya usaba", () => {
     const cuentas = s.getSnapshot().document.accounts.map((a) => a.id);
     const otra = cuentas.find((id) => id !== "acc-bank")!;
     s.addMovement({ kind: "expense", amountMinor: 500, date: "2026-07-02", paymentMethod: "debit", accountId: otra, categoryId: "food", behavior: "flexible" });
-    s.removeAccount(otra); // tiene un movimiento: queda archivada
+    s.removeAccount(otra, { emptied: true }); // tiene un movimiento: queda archivada
     s.addMovement({ kind: "expense", amountMinor: 1_000, date: "2026-07-03", paymentMethod: "debit", accountId: "acc-bank", categoryId: "food", behavior: "flexible" });
     const id = s.getSnapshot().document.movements.find((m) => m.amountMinor === 1_000)!.id;
     expect(s.editMovement(id, { kind: "expense", amountMinor: 1_000, date: "2026-07-03", paymentMethod: "debit", accountId: otra, categoryId: "food", behavior: "flexible" })).toBe(false);

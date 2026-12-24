@@ -28,6 +28,18 @@ describe("reconcile: leer el CSV del banco", () => {
     ]);
     expect(r.skipped).toBe(1);
   });
+  it("separa soles y dólares, y lee fechas con el mes en letras", () => {
+    const r = parseBankCsv("Fecha,Descripción,Moneda,Monto\n5 feb 2026,Hosting,US$,12.00\n06/02/2026,Mercado,S/,45.00");
+    expect(r.rows).toEqual([
+      { date: "2026-02-05", description: "Hosting", amountMinor: 1200, currency: "USD" },
+      { date: "2026-02-06", description: "Mercado", amountMinor: 4500, currency: "PEN" }
+    ]);
+  });
+  it("omite una fecha que no existe", () => {
+    const r = parseBankCsv("Fecha,Descripción,Monto\n31/02/2026,Mercado,45.00\n28/02/2026,Taxi,9.00");
+    expect(r.rows.map((row) => row.date)).toEqual(["2026-02-28"]);
+    expect(r.skipped).toBe(1);
+  });
   it("dice por qué no pudo leer", () => {
     expect(parseBankCsv("a,b,c\n1,2,3").error).toMatch(/cabecera/);
   });
