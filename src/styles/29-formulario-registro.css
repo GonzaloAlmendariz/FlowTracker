@@ -217,12 +217,14 @@
 
 /* El reparto entre categorías: con filas abiertas, cada una es un par parejo. */
 :root:root:root .registro.registro .category-split-field > .button-secondary { width: 100%; }
-:root:root:root .registro.registro :is(.category-split-field, .attachment-field, .paid-by-member) .button-secondary {
+:root:root:root .registro.registro :is(.category-split-field, .attachment-field) .button-secondary {
   min-height: var(--r-alto); border: 0; border-radius: var(--r-radio); background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); box-shadow: none; font: 600 var(--text-note)/1.2 var(--font-body);
 }
 :root:root:root .registro.registro .attachment-add { width: 100%; }
 :root:root:root .registro.registro .category-split-rest { font-size: var(--text-note); }
-.registro .paid-by-member { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+.registro .registro-deposito { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); color: var(--color-ink-muted); font: 500 var(--text-note)/1.35 var(--font-body); }
+.registro .registro-deposito-cambio { font-family: var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.registro .registro-deposito-cambio > b { color: var(--color-ink-primary); font-weight: 600; }
 
 /* ---- La franja: el efecto del gasto, sobre «Guardar gasto» --------------- */
 :root:root:root .registro.registro .franja { flex: none; margin: 0; padding: var(--space-2) var(--space-6) 0; border-top: 1px solid var(--color-line-subtle); background: transparent; animation: registro-franja var(--motion-base) var(--ease-out); }

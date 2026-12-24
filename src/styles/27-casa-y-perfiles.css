@@ -521,3 +521,46 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
   :root:root:not(#x) .movement-summary > .movement-tally:has(> .is-house-total) { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
   :root:root:not(#x) .movement-summary > .movement-tally > .is-house-total + div { display: flex; align-items: baseline; gap: var(--space-2); padding-left: 0; border-left: 0; }
 }
+
+/* --------------- 2026-12-24 · próximo depósito, sin registrar y empezar de cero -------------- */
+.house-tabla { width: 100%; border-collapse: collapse; font: 500 var(--text-note)/1.35 var(--font-body); font-variant-numeric: tabular-nums; }
+.house-tabla :is(th, td) { height: 40px; padding: var(--space-1) 0; text-align: end; font-weight: 500; }
+.house-tabla :is(th, td) + :is(th, td) { padding-inline-start: var(--space-3); }
+.house-tabla :is(th, td):first-child { text-align: start; color: var(--color-ink-muted); }
+.house-tabla thead th { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.house-tabla tbody tr { border-top: 1px solid var(--color-line-subtle); }
+.house-tabla td { font-family: var(--font-data); white-space: nowrap; }
+.house-tabla :is(.is-total, .is-changed) td:last-child, .house-tabla .is-total > * { color: var(--color-ink-primary); font-weight: 650; }
+.house-cuenta > .is-total { font-weight: 650; }
+.house-cuenta > .is-total dt { font-weight: 650; }
+.house-sin-registrar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-3) var(--space-4); border-radius: 14px; background: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); }
+.house-sin-registrar > span:first-child { display: grid; gap: 1px; min-width: 0; text-align: start; }
+:root:root .house-sin-registrar .house-actions > button { white-space: nowrap; }
+.house-sin-registrar strong { font: 600 var(--text-note)/1.35 var(--font-body); }
+.house-sin-registrar small { color: var(--color-ink-muted); font: 500 var(--text-foot)/1.35 var(--font-body); }
+:root:root .house-aportes > .house-aporte > .house-sin-registrar { grid-column: 1 / -1; }
+:root:root .money-path-note > .button-secondary { color: var(--color-ink-primary); }
+:root:root .money-path-note:has(> .button-secondary:only-child) { margin-top: var(--space-2); }
+.house-fresh-start { display: grid; gap: var(--space-4); }
+.house-fresh-start > .household-rule { margin: 0; text-align: center; }
+/* Dos montos de cuatro cifras no ensanchan la fila (CAS-29). */
+:root:root .house-aportes .house-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:root:root .house-aportes .house-tile > strong { white-space: nowrap; }
+@media (max-width: 480px) {
+  :root:root .house-aportes .house-tile { padding-inline: var(--space-3); }
+  :root:root .house-aportes .house-tile > strong { font-size: var(--text-section); }
+  .house-sin-registrar { grid-template-columns: minmax(0, 1fr); }
+  .house-tabla { font-size: var(--text-foot); }
+  .house-tabla :is(th, td) + :is(th, td) { padding-inline-start: var(--space-2); }
+}
+@media (max-width: 359px) {
+  :root:root .house-aportes-actions { flex-wrap: wrap; }
+  :root:root .house-aportes-actions > button { flex: 1 1 100%; }
+}
+@media (min-width: 1180px) {
+  :root:root .house-aportes > .house-tiles:has(> .house-aportes-actions) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 200px; }
+  /* Los aportes y la cuenta del próximo depósito, lado a lado y del mismo alto. */
+  :root:root .house-aportes:has(> .house-proximo) > .house-aporte { grid-column: span 3; grid-template-columns: minmax(0, 1fr); }
+  .house-aportes > .house-proximo { grid-column: span 3; display: flex; flex-direction: column; }
+  .house-proximo > .house-tabla { flex: 1; }
+}

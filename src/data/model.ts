@@ -293,7 +293,8 @@ export interface TransferMovement extends MovementBase {
   /** Pago de tarjeta que pasa de lo que se debía: qué hace el banco con lo de
    *  más. Sin el campo se aplica la regla de la SBS (quita cuotas del final si
    *  pasa de dos); `next` cuando la persona le pidió al banco dejarlo a favor
-   *  de los próximos estados. Opcional y sin migración. */
+   *  de los próximos estados. En un pago de préstamo que pasa de dos cuotas,
+   *  `next` adelanta cuotas en vez de bajar el capital. Opcional y sin migración. */
   excessTo?: "next";
   /** Sólo en un abono a la casa: el ciclo (`YYYY-MM`) al que corresponde, cuando
    *  no es el de su fecha. Quien deposita el 24 lo del ciclo que abre el 25 está
@@ -512,6 +513,9 @@ export interface Loan extends Versioned {
   openingAsOf: string;
   annualRatePercent?: number; // TEA; without it no interest accrues
   installmentMinor: Minor; // agreed monthly payment
+  /** Cuotas anteriores a un pago anticipado que bajó el monto: cada una rige los
+   *  vencimientos hasta `until`. Opcional y sin migración. */
+  pastInstallments?: { until: string; installmentMinor: Minor }[];
   dueDay: number; // 1..31
   termMonths?: number; // omitted for open-ended debt
   /** Presente si es un acuerdo por deuda vencida; entonces el saldo y las fechas
@@ -790,6 +794,9 @@ export interface Preferences {
    *  Σ posiciones = (común + caja hoy) − (común + caja la víspera del corte):
    *  lo que había en la cuenta ese día es reserva de la casa, no de alguien. */
   householdFreshStartOn?: string;
+  /** Sólo con corte: las compras de antes de ese día ya no se descuentan del
+   *  próximo depósito. Ausente, se siguen descontando. */
+  householdFreshStartForgive?: boolean;
   /** Marca de tiempo POR CLAVE.
    *
    *  `preferences` se fusionaba como un objeto entero por `updatedAt`: si dos
@@ -827,6 +834,8 @@ export interface HouseholdAgreement extends Versioned {
    *  siguiente vuelve el acuerdo de siempre sin que nadie tenga que acordarse. */
   capByCycle?: Record<string, Minor>;
   contributionDay?: number;
+  /** El último ciclo cerrado cuyo depósito esta persona dijo que no se hizo. */
+  depositSkippedFor?: string;
 }
 
 /** Un comentario sobre un gasto de la casa (Gonzalo, 2026-12-12: «Comentarios

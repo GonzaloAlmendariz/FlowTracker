@@ -25,6 +25,9 @@ paths:
 - Una devolución puede decir qué gasto devuelve (`returnOf`, el `linkId` del gasto). Si es una
   compra suelta, no paga la cuota pendiente y el siguiente depósito deja de descontarla. Se
   registra desde Transferencia, Cuentas o Aportes, y las tres escriben lo mismo.
+- «Pagado con» en la casa ofrece la cuenta común y los medios de quien registra, leídos de su
+  libro en ese aparato (`src/state/mediosPropios.ts`). El gasto se guarda como adelanto.
+- «Depósito previsto» sale siempre de `nextDeposits`, y lo de ciclos anteriores, de `houseFund`.
 - El tope de una persona es un techo, no una cuota.
 - Lo que a alguien le toca depositar se llama «Depósito previsto» y lleva su fecha. Nunca «Falta».
 - Lo nuevo del Ciclo entra en una de sus cuatro tarjetas o en una hoja, no como una tarjeta más.

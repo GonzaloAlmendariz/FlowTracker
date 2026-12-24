@@ -239,7 +239,8 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
       suggestedAccountId: (cardId) => (cardId ? suggestedPaymentAccount(doc, cardId, BASE) : undefined),
       takeOut: (amountMinor, accountId, note) => store.addHouseholdSettlement({
         sharedProfileId: casa.id, memberProfileId: me, amountMinor, date: today, note, target: { kind: "account", id: accountId }
-      })
+      }),
+      deposit: (amountMinor, accountId, date) => store.addContribution({ amountMinor, date, fromAccountId: accountId, toProfileId: casa.id, note: `Aporte a ${casa.name}` })
     };
   }, [doc, today]);
   const savings = useMemo(() => (outlook ? savingsRoom(doc, outlook) : null), [doc, outlook]);
