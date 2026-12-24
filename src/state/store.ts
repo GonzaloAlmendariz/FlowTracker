@@ -47,7 +47,7 @@ import {
   type SavingsGoal,
   type Split
 } from "../data/model";
-import { dueAmountOf } from "../data/selectors";
+import { dueAmountOf, groupLimitOn } from "../data/selectors";
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { withFreshStart, withoutFreshStart } from "../data/houseFreshStart";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
@@ -58,7 +58,7 @@ import { validateAccountHolders, validateDocumentIntegrity, validateMovement, ty
 import { absorbedBy, accountBalance, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, loanHasPayments, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
-import { currentCycleKey, scheduledLimit, scheduleGroupLimit, setCurrentGroupLimit } from "../data/limits";
+import { currentCycleKey, scheduledLimit, withGroupLimit, type LimitOptions } from "../data/limits";
 import { formatMoney, type Minor } from "../data/money";
 import { capturaDelGasto, idParaAnotar } from "../data/captures";
 import { dayMonthLabel, dayMonthMaybeYear, sinPuntoFinal } from "../data/format";
@@ -3423,7 +3423,7 @@ export class FlowStore {
   /** El monto de un grupo escrito en Plan, para el ciclo que se está viendo. Un
    *  grupo guarda un solo monto programado: otro ciclo futuro lo perdería. El del
    *  ciclo que corre no lo toca, tampoco al quitarlo. */
-  setPlanAmount(id: string, amountMinor: Minor, cycle: string, today = todayISO()): boolean {
+  setPlanAmount(id: string, amountMinor: Minor, cycle: string, today = todayISO(), options: LimitOptions = {}): boolean {
     const doc = this.snapshot.document;
     const group = doc.categoryGroups.find((g) => g.id === id && g.deletedAt == null);
     if (!group) return this.reject("Esa categoría ya no está.");
@@ -3431,11 +3431,30 @@ export class FlowStore {
     const future = cycle > currentCycleKey(doc, today);
     if (future && scheduled && scheduled.fromCycle !== cycle) {
       const start = financialMonthRange(scheduled.fromCycle, doc.preferences.startDayOfMonth ?? 1).startDate;
-      return this.reject(`${group.name} ya lleva un monto programado desde el ${dayMonthMaybeYear(start, today)}: ${formatMoney(scheduled.amountMinor, "PEN")}. Solo se programa un cambio a la vez.`);
+      return this.reject(`${group.name} ya lleva un límite programado desde el ${dayMonthMaybeYear(start, today)}: ${formatMoney(scheduled.amountMinor, "PEN")}. Solo se programa un cambio a la vez.`);
     }
-    if (future) return this.commit(scheduleGroupLimit(doc, id, { fromCycle: cycle, amountMinor }, today, now()));
-    if (amountMinor > 0 || scheduled?.amountMinor) return this.commit(setCurrentGroupLimit(doc, id, amountMinor, today, now()));
+    if (future || amountMinor > 0 || scheduled?.amountMinor || options.only) return this.commit(withGroupLimit(doc, id, { cycle, amountMinor, ...options }, today, now()));
     return this.clearGroupLimit(id);
+  }
+
+  /** Los límites de varias categorías para el ciclo que corre, en un solo cambio.
+   *  Lo programado y el aviso de cada una no se tocan. */
+  setPlanAmounts(entries: readonly { id: string; amountMinor: Minor }[], today = todayISO()): boolean {
+    const doc = this.snapshot.document;
+    if (entries.some(({ id }) => !doc.categoryGroups.some((g) => g.id === id && g.deletedAt == null))) return this.reject("Una de esas categorías ya no está.");
+    const updatedAt = now();
+    const cycle = currentCycleKey(doc, today);
+    return this.commit(entries.reduce((book, { id, amountMinor }) => withGroupLimit(book, id, { cycle, amountMinor }, today, updatedAt), doc));
+  }
+
+  /** Quita el límite programado: sigue el del ciclo que corre. */
+  dropScheduledLimit(id: string, today = todayISO()): boolean {
+    const doc = this.snapshot.document;
+    if (!scheduledLimit(doc, id, today)) return this.reject("Esa categoría no tiene un límite programado.");
+    const budgetMinor = groupLimitOn(doc, id, currentCycleKey(doc, today));
+    if (!budgetMinor) return this.clearGroupLimit(id);
+    const updatedAt = now();
+    return this.commit({ ...doc, categoryGroups: doc.categoryGroups.map((g) => (g.id === id ? { ...g, budgetMinor, budgetNext: undefined, updatedAt } : g)) });
   }
 
   /** Quita el límite de un grupo y los de sus categorías: si éstos quedaran, su
