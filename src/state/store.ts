@@ -683,7 +683,7 @@ export class FlowStore {
     const existing = base.find((row) => row.profileId === profileId && row.deletedAt == null);
     /* Sin ninguna fila viva la lectura vuelve al campo viejo, que traía de vuelta
        el acuerdo recién quitado. Se vacía en el mismo acto, así «Deshacer» lo repone. */
-    const sinCampoViejo = (next: HouseholdAgreement[]): Partial<ProfileDocument> => legacy.length === 0 || next.some((row) => row.deletedAt == null) ? {}
+    const sinCampoViejo = (next: HouseholdAgreement[]): Partial<ProfileDocument> => !doc.preferences.householdSplitRule?.length || next.some((row) => row.deletedAt == null) ? {}
       : { preferences: { ...doc.preferences, householdSplitRule: [], updatedAt: t, fieldUpdatedAt: { ...doc.preferences.fieldUpdatedAt, householdSplitRule: t } } };
     /* El porcentaje de los ciclos anteriores a `from` se guarda antes de cambiarlo. */
     const members = this.snapshot.registry.profiles.find((profile) => profile.id === doc.profileId)?.linkedProfileIds ?? [];
