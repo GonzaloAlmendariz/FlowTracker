@@ -3438,7 +3438,7 @@ const START_SLACK_DAYS = 5;
 
 /** Los días con algún registro, de cualquier tipo: anotar un ingreso también es usar la app. */
 export const recordDates = memoByDoc((doc: ProfileDocument, until: string): string[] =>
-  [...new Set(liveMovements(doc).filter((m) => compareISO(m.date, until) <= 0 && !spreadQuotas.has(m)).map((m) => m.date))].sort());
+  [...new Set(liveMovements(doc).map((m) => spreadQuotas.get(m) ?? m.date).filter((date) => compareISO(date, until) <= 0))].sort());
 
 /** Al poner el saldo del banco salió que faltaba anotar buena parte del ciclo: la
  *  diferencia supera la cuarta parte de lo gastado. Alcanza a todos los ciclos que

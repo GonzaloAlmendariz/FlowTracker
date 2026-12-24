@@ -92,8 +92,9 @@ export const depositsAsIncome = (doc: ProfileDocument): ProfileDocument => {
   return out;
 };
 
-/** Las cuotas que arma `spreadAsQuotas`. No son registros: no dicen que ese ciclo se anotó. */
-export const spreadQuotas = new WeakSet<Movement>();
+/** Las cuotas que arma `spreadAsQuotas`, con la fecha en que se registró la compra.
+ *  Una cuota no dice que su ciclo se anotó; la compra sí, en su propia fecha. */
+export const spreadQuotas = new WeakMap<Movement, string>();
 const spreadCache = new WeakMap<ProfileDocument, ProfileDocument>();
 
 /** El libro de la casa con cada compra repartida leída por su cuota en cada ciclo,
@@ -111,7 +112,7 @@ export const spreadAsQuotas = (doc: ProfileDocument): ProfileDocument => {
           const { householdSpread, splits: _splits, installments: _installments, ...rest } = m;
           const quota: ExpenseMovement = { ...rest, id: `${m.id}:${index + 1}`, amountMinor, behavior: "fixed",
             date: financialMonthRange(monthKeyOf(addMonths(`${householdSpread!.startCycle}-01`, index)), startDay).startDate };
-          spreadQuotas.add(quota);
+          spreadQuotas.set(quota, m.date);
           return quota;
         }))
   };

@@ -84,6 +84,10 @@ describe("la compra repartida de la casa", () => {
 
   it("una cuota no dice que el ciclo se registró, y sin compras repartidas el libro es el mismo", () => {
     expect(isCompleteCycle(spreadAsQuotas(doc), "2026-12")).toBe(isCompleteCycle(doc, "2026-12"));
+    // La compra repartida sí es un registro, en la fecha en que se hizo: empieza su ciclo.
+    const alInicio = libro([{ ...cama, date: "2026-11-01" }, gasto("2026-11-10", 1_000), gasto("2026-11-25", 1_000)]);
+    expect(isCompleteCycle(alInicio, "2026-11")).toBe(true);
+    expect(isCompleteCycle(spreadAsQuotas(alInicio), "2026-11")).toBe(true);
     const simple = libro([gasto("2026-12-12", 1_000)]);
     expect(spreadAsQuotas(simple)).toBe(simple);
   });
