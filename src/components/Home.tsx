@@ -29,6 +29,7 @@ import { IconOpen } from "../visual-kit/icons";
 import { categoryColor } from "../visual-kit/categoryVisual";
 import { HOUSE_GROUP_ID, UNGROUPED_ID, groupAmount, groupPlan } from "../data/groupPlan";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 import { Medidor } from "./Medidor";
 import { Vacio } from "./Vacio";
 
@@ -197,7 +198,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
         return (
           <li key={group.id}>
             <button type="button" className="plan-group-row" onClick={() => setOpenGroup(group.id)} aria-haspopup="dialog">
-              <span className="house-glyph" style={{ "--tono": color } as CSSProperties} aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
+              <span className="house-glyph" style={{ "--tono": color } as CSSProperties} aria-hidden="true"><MarcaCategoria color={color} /></span>
               <span className="plan-group-name"><b>{group.name}</b><small>{names || "Sin gastos aún"}</small></span>
               <span className="plan-group-figure">
                 <strong className={over ? "is-over" : undefined}>{group.spentMinor < 0 ? "−" : ""}{formatMoney(Math.abs(group.spentMinor), BASE)}</strong>

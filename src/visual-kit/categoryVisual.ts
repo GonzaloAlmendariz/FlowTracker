@@ -78,9 +78,18 @@ export const categoryColor = ({ id, emoji, colorRole }: Painted): string => {
   if (id && HOUSE.has(id)) return "var(--cat-casa, var(--color-data-housing))";
   const drawn = glyphOf(emoji)?.role;
   const stored = (colorRole ?? "other") as ColorRole;
+  /* De fábrica, Mascotas nace «custom» y Familia, «education»: con el mismo color
+   * serían la misma categoría. */
+  if (drawn === "familia" && stored === "custom") return colorVar("education");
   if ((drawn === "familia" || (id && PET_CARE.has(id))) && FAMILY_STORED.has(stored)) return FAMILY;
   return colorVar(stored === "other" && drawn && drawn !== "familia" ? drawn : stored);
 };
+
+/** El color de una subcategoría es el de su categoría (Gonzalo, 2026-12-24): el
+ *  color dice la categoría y el dibujo, la subcategoría. Se resuelve al pintar:
+ *  el color que una subcategoría tenga guardado sólo vale si no tiene categoría. */
+export const subcategoryColor = (category: Painted & { groupId?: string }, groups: readonly (Painted & { id: string; deletedAt?: number })[]): string =>
+  categoryColor(groups.find((group) => group.id === category.groupId && group.deletedAt == null) ?? category);
 
 /* Los colores que se pueden elegir. Se nombran por lo que representan y no por
  * su tinte: Comida es marrón en claro y ámbar en oscuro. */
@@ -98,26 +107,22 @@ export const colorChoices = (item: Painted): ColorChoice[] => {
   const roles = stored && !COLOR_CHOICES.some(([role]) => role === stored) ? [...COLOR_CHOICES, [stored, "Color actual"] as const] : COLOR_CHOICES;
   for (const [role, name] of roles) {
     const color = categoryColor({ ...item, colorRole: role });
-    if (!out.some((choice) => choice.color === color)) out.push({ role, name: color === FAMILY ? "Familia" : name, color });
+    if (!out.some((choice) => choice.color === color)) out.push({ role, name: color === FAMILY ? "Familia" : color === colorVar("education") ? "Educación" : name, color });
   }
   return out;
 };
 
-/* Dos categorías del mismo grupo comparten color. Donde van pegadas en una
- * misma barra o gráfico, la segunda toma un tono más oscuro y la tercera uno
- * más claro del MISMO color: se distinguen sin fingir que son de otro grupo. */
-const SHADES = [
-  (color: string) => color,
-  (color: string) => `color-mix(in srgb, ${color} 66%, var(--color-ink-primary))`,
-  (color: string) => `color-mix(in srgb, ${color} 62%, var(--color-surface-paper))`,
-  (color: string) => `color-mix(in srgb, ${color} 42%, var(--color-ink-primary))`
-];
-export const categoryShades = (rows: readonly (Painted & { id: string })[]): Map<string, string> => {
-  const seen = new Map<string, number>();
-  return new Map(rows.map((row) => {
-    const color = categoryColor(row);
-    const turn = seen.get(color) ?? 0;
-    seen.set(color, turn + 1);
-    return [row.id, SHADES[turn % SHADES.length](color)];
-  }));
+/** El primer color que ninguna categoría usa; si no queda ninguno, «Otros». */
+export const freeColorRole = (groups: readonly Painted[]): ColorRole => {
+  const used = new Set(groups.map(categoryColor));
+  return COLOR_CHOICES.find(([role]) => role !== "other" && !used.has(colorVar(role)))?.[0] ?? "other";
+};
+
+/** Las partes de una barra apilada, con las de un mismo color seguidas: así la
+ *  barra se lee por categoría aunque liste subcategorías. */
+export const stackByColor = <T>(rows: readonly T[], colorOf: (row: T) => string, amountOf: (row: T) => number): T[] => {
+  const totals = new Map<string, number>();
+  for (const row of rows) totals.set(colorOf(row), (totals.get(colorOf(row)) ?? 0) + amountOf(row));
+  const order = [...totals].sort((a, b) => b[1] - a[1]).map(([color]) => color);
+  return [...rows].sort((a, b) => order.indexOf(colorOf(a)) - order.indexOf(colorOf(b)) || amountOf(b) - amountOf(a));
 };

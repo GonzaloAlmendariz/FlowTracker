@@ -27,7 +27,7 @@ import { DateField } from "./DateField";
 import { PaymentCapacityPanel, stageName } from "./PaymentCapacity";
 import { Select } from "./Select";
 import { publishAviso } from "../account/session";
-import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 
 const LINE_COLOR: Record<string, string | undefined> = { house: MARK_COLOR.house, card: MARK_COLOR.card, fixed: MARK_COLOR.fixed, free: MARK_COLOR.income, reserved: "var(--color-line-strong)" };
 
@@ -413,7 +413,7 @@ function SimulateSpend({ view, doc, groups, cuotas }: { view: PersonalCycleView;
             {planned.map((candidate) => (
               <button key={candidate.id} type="button" role="radio" aria-checked={candidate.id === groupId}
                 className={`house-chip is-pick ${candidate.id === groupId ? "is-on" : ""}`.trim()}
-                onClick={() => setGroupId(candidate.id === groupId ? "" : candidate.id)}><Glifo emoji={candidate.emoji} antes />{candidate.name}</button>
+                onClick={() => setGroupId(candidate.id === groupId ? "" : candidate.id)}><MarcaCategoria color={categoryColor(candidate)} antes />{candidate.name}</button>
             ))}
           </div>
           {group && (() => {
