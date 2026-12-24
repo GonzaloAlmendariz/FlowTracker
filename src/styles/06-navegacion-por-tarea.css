@@ -128,6 +128,15 @@
 .lab-empty-note { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
 .detail-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: var(--space-5); padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom)); }
 
+/* Descartar lo escrito: la pregunta en el pie, siempre a la vista. */
+.detail-discard { border-top: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); }
+.detail-discard .inline-delete-confirm { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); width: 100%; max-width: none; margin: 0; padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); border: 0; border-radius: 0; background: none; box-shadow: none; }
+.detail-discard .inline-delete-confirm p { grid-column: 1 / -1; font-size: var(--text-body); }
+.detail-discard .inline-delete-confirm p span { font-size: var(--text-note); }
+.detail-discard .inline-delete-confirm button { min-height: var(--kit-touch-target); }
+/* En oscuro, el texto del botón salía negro sobre el rojo. */
+:root:root:root[data-theme="dark"] .detail-discard .inline-delete-confirm .confirm.confirm { color: var(--color-ink-primary); }
+
 @media (max-width: 760px) {
   .task-block, .debt-band { padding: var(--space-4); }
   .detail-scrim { display: none; }

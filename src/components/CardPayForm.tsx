@@ -14,6 +14,8 @@ import { accountViews, type CardView } from "../state/views";
 import { CardCrossPay } from "./CardCrossPay";
 import { CardPayCost } from "./CardPayCost";
 import { DateField } from "./DateField";
+import { SaldosDelPago } from "./SaldosDelPago";
+import { paymentDateFor, savedBalanceFor } from "../state/savedBalance";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Opcion } from "./HojaTarjeta";
 import { Select } from "./Select";
@@ -55,14 +57,17 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
     return usable.some((account) => account.id === suggested) ? suggested! : usable[0]?.id ?? allAccounts[0]?.id ?? "";
   };
   const [fromId, setFromId] = useState(() => proposedFrom(selectedLane?.currency ?? card.currency));
-  const [payDate, setPayDate] = useState(todayISO());
+  const [payDate, setPayDate] = useState(() => paymentDateFor(doc, { kind: "card", id: card.id }, selectedLane?.overdueOn));
+  /* El saldo del banco de ese día ya podía tener descontado el pago (DEU-60). */
+  const [inBalance, setInBalance] = useState(false);
+  const saved = savedBalanceFor(doc, { kind: "card", id: card.id }, fromId, payDate, inBalance);
   /* Con otra moneda no se supone un tipo de cambio: se escribe cuánto salió. */
   const [leftAccount, setLeftAccount] = useState("");
   /* Pagar más de lo que se debe: saldo a favor, o intereses que faltaba anotar. */
   const [overAs, setOverAs] = useState<"favor" | "gasto" | "">("");
   const [excessTo, setExcessTo] = useState<"quotas" | "next">("quotas");
   const paymentFormId = useId();
-  const [paymentErrors, setPaymentErrors] = useState<{ from?: string; amount?: string; left?: string; over?: string }>({});
+  const [paymentErrors, setPaymentErrors] = useState<{ from?: string; amount?: string; left?: string; over?: string; date?: string }>({});
   const payLane = selectedLane?.currency ?? card.currency;
   const costReading = creditCostReading(doc, card.id, payLane);
   /* Lo que falta del mínimo de este estado: el del banco si se anotó; si no,
@@ -74,10 +79,10 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
      quita cuotas del final, salvo que se le pida otra cosa. Se dice antes de
      registrar, porque cambia cuánto se paga el próximo mes. */
   const prepaidPlans = useMemo(
-    () => typedMinor > 0 && typedMinor < (selectedLane?.debtMinor ?? 0) ? previewPrepaidPlans(doc, card.id, payLane, typedMinor, payDate || todayISO()) : [],
-    [doc, card.id, payLane, typedMinor, payDate, selectedLane?.debtMinor]
+    () => !saved.debtKept && typedMinor > 0 && typedMinor < (selectedLane?.debtMinor ?? 0) ? previewPrepaidPlans(doc, card.id, payLane, typedMinor, payDate || todayISO()) : [],
+    [doc, card.id, payLane, typedMinor, payDate, selectedLane?.debtMinor, saved.debtKept]
   );
-  const overMinor = Math.max(0, typedMinor - Math.max(0, selectedLane?.debtMinor ?? 0));
+  const overMinor = saved.debtKept ? 0 : Math.max(0, typedMinor - Math.max(0, selectedLane?.debtMinor ?? 0));
   const fromCurrency = allAccounts.find((account) => account.id === fromId)?.currency ?? payLane;
   const crossCurrency = fromCurrency !== payLane;
   const leftMinor = crossCurrency ? parseMoneyToMinor(leftAccount, fromCurrency) : undefined;
@@ -95,16 +100,17 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
       from: fromId ? undefined : "Elige la cuenta desde la que pagarás.",
       amount: !minor || minor <= 0 ? "Ingresa un monto mayor que cero." : undefined,
       left: crossCurrency && !(leftMinor != null && leftMinor > 0) ? `Escribe el monto cargado en tu cuenta en ${fromCurrency === "USD" ? "dólares" : "soles"}.` : undefined,
-      over: overMinor > 0 && !overAs ? "Elige el destino del exceso." : undefined
+      over: overMinor > 0 && !overAs ? "Elige el destino del exceso." : undefined,
+      date: payDate ? undefined : "Elige la fecha del pago."
     };
-    if (nextErrors.from || nextErrors.amount || nextErrors.left || nextErrors.over) {
+    if (nextErrors.from || nextErrors.amount || nextErrors.left || nextErrors.over || nextErrors.date) {
       setPaymentErrors(nextErrors);
       focusFirstInvalid(event.currentTarget);
       return;
     }
     const validMinor = minor ?? 0;
-    const saved = store.payCard({ kind: "transfer", amountMinor: crossCurrency ? leftMinor! : validMinor, ...(crossCurrency ? { amountToMinor: validMinor } : {}), date: payDate || todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency }, ...(prepaidPlans.length > 0 && excessTo === "next" ? { excessTo } : {}) }, overMinor > 0 && overAs === "gasto" ? { amountMinor: overMinor, categoryId: feesCategoryId(doc) } : undefined, overMinor > 0 && overAs === "favor");
-    if (!saved) {
+    const done = store.payCard({ kind: "transfer", amountMinor: crossCurrency ? leftMinor! : validMinor, ...(crossCurrency ? { amountToMinor: validMinor } : {}), date: payDate || todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency }, ...(saved.sameDay && inBalance ? { inBalance: true } : {}), ...(prepaidPlans.length > 0 && excessTo === "next" ? { excessTo } : {}) }, overMinor > 0 && overAs === "gasto" ? { amountMinor: overMinor, categoryId: feesCategoryId(doc) } : undefined, overMinor > 0 && overAs === "favor");
+    if (!done) {
       setPaymentErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar el pago." });
       return;
     }
@@ -144,7 +150,7 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
         ))}
       </div>
 
-      {typedMinor > 0 && debtMinor > 0 && (
+      {typedMinor > 0 && debtMinor > 0 && !saved.debtKept && (
         <section className="hoja-efecto" aria-label="Deuda con el pago" aria-live="polite">
           <div className="hoja-efecto-fila"><span>{overMinor > 0 ? "Exceso" : "Deuda después"}</span><strong>{formatMoney(overMinor > 0 ? overMinor : debtMinor - typedMinor, payLane)}</strong></div>
           <div className="hoja-barra" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (typedMinor / debtMinor) * 100)}%` }} /></div>
@@ -176,12 +182,14 @@ export function CardPayForm({ doc, card, initialCurrency, onCurrency, onPaid }: 
 
       <div className={`hoja-par ${crossCurrency ? "is-apilado" : ""}`.trim()}>
         <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Cuenta de origen</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountOptions(accounts, payLane)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
-        <div className="field"><span>Fecha del pago</span><DateField value={payDate} onChange={setPayDate} ariaLabel="Fecha del pago" /></div>
+        <div className={`field ${paymentErrors.date ? "is-error" : ""}`.trim()}><span>Fecha del pago</span><DateField value={payDate} onChange={(value) => { setPayDate(value); setPaymentErrors((current) => ({ ...current, date: undefined })); }} ariaLabel="Fecha del pago" invalid={Boolean(paymentErrors.date)} describedBy={paymentErrors.date ? `${paymentFormId}-date-error` : undefined} /><FieldError id={`${paymentFormId}-date-error`}>{paymentErrors.date}</FieldError></div>
       </div>
       {crossCurrency && (
         <CardCrossPay fromCurrency={fromCurrency} debtCurrency={payLane} paidMinor={typedMinor} leftMinor={leftMinor ?? 0} value={leftAccount} usualRate={doc.preferences.manualFxRate}
           error={paymentErrors.left} onChange={(value) => { setLeftAccount(value); setPaymentErrors((current) => ({ ...current, left: undefined })); }} />
       )}
+      <SaldosDelPago saved={saved} inBalance={inBalance} onInBalance={setInBalance} account={allAccounts.find((account) => account.id === fromId)} leftMinor={crossCurrency ? leftMinor ?? 0 : typedMinor}
+        debt={{ name: `Deuda de ${card.name}`, minor: selectedLane?.debtMinor ?? 0, currency: payLane }} paidMinor={typedMinor} />
       <div className="hoja-pie"><button className="button-primary" type="submit">Registrar pago</button></div>
     </form>
   );

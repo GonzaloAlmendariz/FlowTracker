@@ -285,6 +285,18 @@ describe("lo que más repites", () => {
   });
 });
 
+describe("Frecuentes según la hora", () => {
+  const cat = { id: "comida", name: "Comida", emoji: "🍽️", colorRole: "food", iconKey: "food", updatedAt: 1 };
+  const uno = (note: string, veces: number, time?: string) => Array.from({ length: veces }, (_, i) => ({ ...gasto, id: `${note}${i}`, date: `2026-07-0${i + 1}`, categoryId: "comida", note, time, accountId: "a", createdAt: 1, updatedAt: 1 }));
+  const d = emptyDoc({ accounts: [account("a")], categories: [cat], movements: [...uno("Café", 6, "08:00"), ...uno("Menú", 5, "13:10"), ...uno("Fruta", 4), ...uno("Pan", 3, "19:40")] } as unknown as Partial<ProfileDocument>);
+  const a = (hora?: string) => gastosQueRepites(d, "2026-07-10", hora).map((g) => g.label);
+  it("ofrece los de esa hora, en el orden de siempre", () => {
+    expect(a()).toEqual(["Café", "Menú", "Fruta"]);
+    expect(a("19:30")).toEqual(["Menú", "Fruta", "Pan"]);
+    expect(a("07:30")).toContain("Café");
+  });
+});
+
 describe("el monto", () => {
   it("dice qué corregir: no es lo mismo cero que algo que no se entiende", () => {
     expect(errorDeMonto("12.50", "PEN")).toBeUndefined();

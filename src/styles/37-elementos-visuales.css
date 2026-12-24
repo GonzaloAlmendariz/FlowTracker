@@ -47,8 +47,6 @@
 :root:root .plan-cat-name:has(> .glifo) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; }
 .plan-cat-name > .glifo ~ small { grid-column: 2; }
 /* Dentro de un tramo de color manda el contraste con ese tramo. */
-.plan-reparto-bar .glifo { color: var(--color-surface-paper); width: 14px; height: 14px; vertical-align: middle; }
-.plan-reparto-bar .glifo-relleno { opacity: .4; }
 .cycle-timeline-event em { display: inline-flex; gap: 2px; }
 
 /* ---- Barra ------------------------------------------------------------------- */

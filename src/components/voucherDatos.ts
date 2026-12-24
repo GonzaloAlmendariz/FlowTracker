@@ -9,7 +9,7 @@ import { formatMoney } from "../data/money";
 import { peruDateOf } from "../data/dates";
 import { fechaLarga } from "../lib/cuando";
 import { store } from "../state/useStore";
-import { categoryColor } from "../visual-kit/categoryVisual";
+import { subcategoryColor } from "../visual-kit/categoryVisual";
 
 export interface DatosVoucher {
   titulo: string;
@@ -25,6 +25,26 @@ export interface DatosVoucher {
 /** Lo que el visor necesita: un archivo guardado o uno que espera a guardarse. */
 export interface Voucher { id: string; name: string; type: string; blob: Blob; datos: DatosVoucher }
 
+/** Dónde vive el voucher de un movimiento. El de un gasto de la casa que pagó
+ *  una persona se guarda con la salida de su libro, también si se abre desde la
+ *  casa: así es uno solo y se ve desde los dos. */
+export function sitioDelVoucher(profileId: string, movementId: string): { profileId: string; movementId: string } {
+  const linkId = store.documentOf(profileId)?.movements.find((m) => m.id === movementId)?.linkId;
+  const { profiles } = store.getSnapshot().registry;
+  if (linkId && profiles.find((p) => p.id === profileId)?.kind === "shared") {
+    for (const perfil of profiles) {
+      if (perfil.kind !== "personal") continue;
+      const pierna = store.documentOf(perfil.id)?.movements.find((m) => m.linkId === linkId && m.deletedAt == null);
+      if (pierna) return { profileId: perfil.id, movementId: pierna.id };
+    }
+  }
+  return { profileId, movementId };
+}
+
+/** ¿El movimiento de esta foto sigue en el libro? */
+export const sigueEnElLibro = (foto: Attachment): boolean =>
+  Boolean(store.documentOf(foto.profileId)?.movements.some((m) => m.id === foto.movementId && m.deletedAt == null));
+
 /** Si el movimiento ya se borró, queda la fecha en que se guardó la foto. */
 export function datosDe(foto: Attachment): DatosVoucher {
   const doc = store.documentOf(foto.profileId);
@@ -34,13 +54,13 @@ export function datosDe(foto: Attachment): DatosVoucher {
   const cuenta = "accountId" in mov ? doc.accounts.find((a) => a.id === mov.accountId) : undefined;
   const moneda = (mov.kind === "expense" && mov.paymentMethod === "credit" ? mov.cardCurrency : cuenta?.currency) ?? doc.preferences.preferredCurrency ?? "PEN";
   return {
-    titulo: mov.note?.trim() || categoria?.name || "Voucher",
+    titulo: mov.note?.trim() || categoria?.name || ("forHousehold" in mov && mov.forHousehold?.categoryLabel) || "Voucher",
     fecha: dayMonthMaybeYear(mov.date),
     mes: mov.date.slice(0, 7),
     monto: formatMoney(mov.amountMinor, moneda),
     categoria: categoria?.name,
     emoji: categoria?.emoji,
-    color: categoria ? categoryColor(categoria) : undefined
+    color: categoria ? subcategoryColor(categoria, doc.categoryGroups) : undefined
   };
 }
 

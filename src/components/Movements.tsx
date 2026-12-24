@@ -507,7 +507,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
           </form>
         )}
       </DetailSheet>
-      <DetailSheet open={filtersOpen} title="Filtros" onClose={() => setFiltersOpen(false)}>
+      <DetailSheet live open={filtersOpen} title="Filtros" onClose={() => setFiltersOpen(false)}>
         <div id={`${filterId}-filters`} className="panel-form movement-filter-sheet" role="group" aria-label="Filtros de movimientos">
               {phone && allTransactions && <div className="field movement-filter-scope"><span>Periodo</span>{scopeSwitch}</div>}
               {phone && sources.length > 1 && (

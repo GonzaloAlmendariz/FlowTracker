@@ -115,3 +115,16 @@
 /* 5. Conectar el teléfono: en escritorio la línea entre pasos cruzaba el
  *    texto («Escanea», «Listo») y se leía tachado. Con número y orden basta. */
 @media (min-width: 761px) { .settings-grid.is-backup .personal-sync-steps::before { display: none; } }
+
+/* 5. Todos los perfiles: qué trae el archivo, un perfil por fila. */
+.restore-review { display: grid; gap: var(--space-4); }
+.restore-review-rows { margin: 0; padding: 0 var(--space-4); list-style: none; border-radius: var(--radius-card); background: var(--color-surface-paper); }
+:root[data-theme="dark"] .restore-review-rows { background: var(--color-surface-deep); }
+.restore-review-rows > li { min-height: calc(var(--space-9) + var(--space-4)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding-block: var(--space-3); }
+.restore-review-rows > li + li { border-top: 1px solid var(--color-line-subtle); }
+.restore-review-rows strong { font: 600 var(--text-body)/1.3 var(--font-body); overflow-wrap: anywhere; }
+.restore-review-rows span { display: grid; gap: 2px; justify-items: end; text-align: right; }
+.restore-review-rows b { font: 500 var(--text-body)/1.3 var(--font-body); font-variant-numeric: tabular-nums; }
+.restore-review-rows small { color: var(--color-ink-muted); font-size: var(--text-foot); font-variant-numeric: tabular-nums; }
+.restore-review-actions { display: grid; gap: var(--space-2); }
+.restore-review-actions > button { width: 100%; justify-content: center; }

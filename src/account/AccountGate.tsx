@@ -15,11 +15,12 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Eye, EyeOff, LinkIcon, MailCheck } from "../vendor/lucide-react";
+import { Check, Eye, EyeOff, LinkIcon, Lock, MailCheck } from "../vendor/lucide-react";
 import { FtMark } from "../components/Brand";
 import { FieldError, focusFirstInvalid } from "../components/FormFeedback";
 import { ToqueIPhone } from "../components/ProductPrimitives";
 import { account } from "./controller";
+import { OtraCuentaSinCopia, duenoOculto, leerCierre, type SinCopia } from "./localWipe";
 import { abiertaComoApp, aparatoConocido, guardarVerificacion, olvidarVerificacion, puedeInstalarEnIphone, verificacionPendiente } from "./device";
 import { ArteFlujo, ArteUnion } from "./EntradaArte";
 import { InstallSteps } from "./InstallSteps";
@@ -105,18 +106,34 @@ export function AccountGate() {
     return () => window.removeEventListener(RESET_EVENT, alLlegar);
   }, []);
 
+  /* Por qué se cerró la sesión y qué falta subir. Se cuenta una vez: detrás de
+     la puerta nada cambia. */
+  const [cierre] = useState(() => {
+    const motivo = leerCierre();
+    const { registros = 0 } = account.sinSubirAqui();
+    const correo = duenoOculto();
+    if (!motivo && !(registros && correo)) return null;
+    return { titulo: motivo === "vencida" ? "Sesión vencida" : "Sesión cerrada", registros, correo };
+  });
+  /* Entró otra cuenta y aquí queda algo de la anterior que no está en otra parte. */
+  const [ajena, setAjena] = useState<OtraCuentaSinCopia | null>(null);
+
   const hacer = useCallback(async (accion: () => Promise<void>) => {
     if (ocupado) return;
     setOcupado(true); setError(""); setAviso(""); setFaltas({});
     try { await accion(); }
-    catch (causa) { setError(mensajeParaLaPersona(causa, "No se pudo completar.")); }
+    catch (causa) {
+      if (causa instanceof OtraCuentaSinCopia) { setPassword(""); setCodigo(""); olvidarVerificacion(); setAjena(causa); }
+      else setError(mensajeParaLaPersona(causa, "No se pudo completar."));
+    }
     finally { setOcupado(false); }
   }, [ocupado]);
 
   const reponiendo = Boolean(tokenDelCorreo);
   const claveNueva = reponiendo || modo === "crear";
   const mostrarInstalar = instalando && !reponiendo && modo !== "verificar";
-  const titulo = reponiendo ? "Nueva contraseña"
+  const titulo = ajena ? "Datos de otra cuenta"
+    : reponiendo ? "Nueva contraseña"
     : mostrarInstalar ? "Instalar en tu iPhone"
     : modo === "verificar" ? "Confirma tu correo"
     : invitacion && modo === "crear" ? "Crea tu cuenta"
@@ -127,7 +144,8 @@ export function AccountGate() {
      (ADR-0010), y a quien llega invitado también. Lo demás sobra: Gonzalo pidió
      etiquetas de banco, no frases que expliquen (2026-12-22). */
   const lectura = <>Tus datos se guardan en tu cuenta. <span className="acceso-junto">El servidor puede leerlos.</span></>;
-  const explicacion = reponiendo ? "Se cerrarán tus otras sesiones."
+  const explicacion = ajena ? "Este aparato guarda datos que no tienen copia."
+    : reponiendo ? "Se cerrarán tus otras sesiones."
     : mostrarInstalar ? "Si ya está instalada, ábrela desde su ícono."
     : modo === "verificar" ? <>Código de 6 cifras enviado a <strong>{email.trim() || "tu correo"}</strong></>
     : modo === "crear" ? (recienInstalada && !invitacion ? <>Si te invitaron, usa el correo de la invitación. {lectura}</> : lectura)
@@ -254,7 +272,14 @@ export function AccountGate() {
           </div>
           {invitacionFallida && !reponiendo && <p className="acceso-aviso es-neutro" role="alert"><LinkIcon size={18} strokeWidth={1.8} aria-hidden="true" /><span>{invitacionFallida}</span></p>}
 
-          {mostrarInstalar ? <InstallSteps email={invitacion?.inviteeEmail} onUseHere={() => setInstalando(false)} /> : <>
+          {ajena ? <OtraCuenta sinCopia={ajena.sinCopia} ocupado={ocupado} error={error}
+            onVolver={() => { void account.noAdoptar(ajena.sesion); setAjena(null); setEmail(""); cambiarModo("entrar"); }}
+            onBorrar={() => void hacer(() => account.adoptar(ajena.sesion, { borrarAjenos: true }))} />
+          : mostrarInstalar ? <InstallSteps email={invitacion?.inviteeEmail} onUseHere={() => setInstalando(false)} /> : <>
+          {cierre && modo === "entrar" && !reponiendo && !invitacion && (
+            <div className="acceso-aviso es-neutro" role="status"><Lock size={18} strokeWidth={1.8} aria-hidden="true" /><span><strong>{cierre.titulo}</strong>
+              {cierre.registros > 0 && <> {cierre.registros === 1 ? "1 registro sin subir en este aparato. Se sube" : `${cierre.registros} registros sin subir en este aparato. Se suben`} al entrar{cierre.correo ? ` con ${cierre.correo}` : ""}.</>}</span></div>
+          )}
           <form className="account-form acceso-form" noValidate onSubmit={alEnviar}>
             {modo === "verificar" && !reponiendo && (
               <label className={`acceso-codigo${(error || faltas.codigo) && !codigo ? " is-error" : ""}`}>
@@ -347,5 +372,24 @@ export function AccountGate() {
         )}
       </div>
     </main>
+  );
+}
+
+/** Lo que la otra cuenta tiene solo en este aparato: cuánto, y sin nombres ni montos. */
+export function OtraCuenta({ sinCopia, ocupado, error, onVolver, onBorrar }: { sinCopia: SinCopia; ocupado: boolean; error?: string; onVolver: () => void; onBorrar: () => void }) {
+  const { fotos, registros, cambios, deOtraCasa } = sinCopia;
+  const filas = [
+    registros ? ["Registros sin subir", registros] : cambios ? ["Cambios sin subir", registros === undefined ? "Por comprobar" : "Sí"] : null,
+    deOtraCasa ? ["Registros de una casa anterior", deOtraCasa] : null,
+    fotos ? ["Fotos de vouchers", fotos] : null
+  ].filter((fila): fila is [string, string | number] => fila != null);
+  return (
+    <div className="acceso-ajena">
+      <dl>{filas.map(([nombre, valor]) => <div key={nombre}><dt>{nombre}</dt><dd>{valor}</dd></div>)}</dl>
+      <p>Para conservarlos, la otra persona debe entrar primero en este aparato. Si continúas, se borran.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <button className="button-primary acceso-enviar" type="button" disabled={ocupado} onClick={onVolver}>Conservar y volver</button>
+      <button className="button-danger acceso-enviar" type="button" disabled={ocupado} onClick={onBorrar}>Borrar y entrar</button>
+    </div>
   );
 }
