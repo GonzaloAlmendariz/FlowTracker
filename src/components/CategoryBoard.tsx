@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { IconAdd, IconConfirmed } from "../visual-kit/icons";
 import type { ProfileDocument } from "../data/model";
 import { store, useStore } from "../state/useStore";
-import { categoryColor } from "../visual-kit/categoryVisual";
+import { categoryColor, subcategoryColor } from "../visual-kit/categoryVisual";
 import { DetailSheet } from "./TaskPrimitives";
 import { FieldError } from "./FormFeedback";
 import { suggestedCategories, type SuggestedGroup } from "../data/categorySeeds";
@@ -26,6 +26,7 @@ import { EstadoTag } from "./EstadoTag";
 import { FlowSearch } from "./FlowSearch";
 import { Vacio } from "./Vacio";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 import { Medidor } from "./Medidor";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
@@ -248,7 +249,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
             style={{ "--cols": columnsFor(rows.length, 4), "--cols-tableta": columnsFor(rows.length, 3) } as CSSProperties}>
             <div className="category-board-top">
               <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog" aria-label={`Editar la categoría ${group.name}`}>
-                <span className="house-glyph" style={{ "--tono": categoryColor(group) } as CSSProperties} aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
+                <span className="house-glyph" style={{ "--tono": categoryColor(group) } as CSSProperties} aria-hidden="true"><MarcaCategoria color={categoryColor(group)} /></span>
                 <span className="category-board-name"><b>{group.name}</b><small>{house ? "Aporte a la casa, fuera del reparto" : members.length === 0 ? "Sin subcategorías" : `${narrowed && shown.length < members.length ? `${shown.length} de ` : ""}${members.length} ${members.length === 1 ? "subcategoría" : "subcategorías"}`}</small></span>
               </button>
               {limitMinor > 0 && <div className="category-board-limit">
@@ -265,7 +266,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
                   return (
                     <Fragment key={category.id}>
                       {marker >= 0 && index === marker && <span className="category-drop-mark" aria-hidden="true" />}
-                      <button type="button" data-cat={category.id} className={`category-fila${drag?.id === category.id ? " is-lifted-source" : ""}`} style={{ "--tono": categoryColor(category) } as CSSProperties}
+                      <button type="button" data-cat={category.id} className={`category-fila${drag?.id === category.id ? " is-lifted-source" : ""}`} style={{ "--tono": subcategoryColor(category, doc.categoryGroups) } as CSSProperties}
                         onPointerDown={(event) => { if (!narrowed) start(event, category.id); }}
                         onClick={() => { if (!wasDrag()) setSheet({ kind: "category", id: category.id, groupId: group.id }); }}
                         onContextMenu={(event) => event.preventDefault()}
@@ -297,7 +298,7 @@ export function CategoryBoard({ doc, readDoc = doc, onNotify, currency = "PEN", 
           </header>
           <div className="category-board-chips">
             {orphans.filter(matches).map((category) => (
-              <button key={category.id} type="button" data-cat={category.id} className={`category-fila${drag?.id === category.id ? " is-lifted-source" : ""}`} style={{ "--tono": categoryColor(category) } as CSSProperties}
+              <button key={category.id} type="button" data-cat={category.id} className={`category-fila${drag?.id === category.id ? " is-lifted-source" : ""}`} style={{ "--tono": subcategoryColor(category, doc.categoryGroups) } as CSSProperties}
                 onPointerDown={(event) => { if (!narrowed) start(event, category.id); }}
                 onClick={() => { if (!wasDrag()) setSheet({ kind: "category", id: category.id, groupId: "" }); }}
                 data-name={category.name} aria-haspopup="dialog">{chipBody(category)}</button>
@@ -364,7 +365,7 @@ function SuggestedForm({ groups, onDone, onNotify }: { groups: SuggestedGroup[];
     <div className="panel-form house-detail category-suggested">
       {groups.map((group) => (
         <section key={group.id} aria-label={group.name}>
-          <header><h3><Glifo emoji={group.emoji} antes />{group.name}</h3>
+          <header><h3><MarcaCategoria color={categoryColor(group)} antes />{group.name}</h3>
             <button type="button" className="button-secondary" aria-label={`${whole(group) ? "Quitar" : "Elegir"} todas las de ${group.name}`} onClick={() => toggleAll(group)}>{whole(group) ? "Quitar todas" : "Elegir todas"}</button></header>
           <div className="category-board-chips">
             {group.categories.map((category) => (

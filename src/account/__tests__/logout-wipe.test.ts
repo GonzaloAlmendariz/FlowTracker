@@ -70,7 +70,7 @@ describe("cerrar sesión en este aparato", () => {
     localStorage.setItem("flowtracker.v3.profile.de-gonzalo", "{\"libro\":\"de Gonzalo\"}");
     subidas.length = 0;
 
-    await account.adoptar(sesion("rocco@ejemplo.pe"));
+    await account.adoptar(sesion("rocco@ejemplo.pe"), { borrarAjenos: true });
 
     expect(subidas).toEqual([]);
     expect(clavesDelLibro()).toEqual([]);

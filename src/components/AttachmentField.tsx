@@ -5,6 +5,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { addAttachment, esAdjuntable, removeAttachment } from "../data/attachments";
 import { IconAdd, IconClose, IconPhoto } from "../visual-kit/icons";
+import { nombreDelAparato } from "../account/device";
 import { MiniaturaVoucher, useUrlDe } from "./MiniaturaVoucher";
 import { VisorVouchers } from "./VisorVouchers";
 import { comoVoucher, useVouchersDe, type Voucher } from "./voucherDatos";
@@ -70,7 +71,7 @@ export function AttachmentField({ profileId, movementId, pending, onPendingChang
       onDragOver={(event) => { if ([...event.dataTransfer.types].includes("Files")) { event.preventDefault(); setEncima(true); } }}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setEncima(false); }}
       onDrop={(event) => { event.preventDefault(); setEncima(false); void onFiles(event.dataTransfer.files); }}>
-      <span id={`${inputId}-label`}>{label} <small>opcional, solo en este aparato</small></span>
+      <span id={`${inputId}-label`}>{label} <small>{count ? `solo en ${nombreDelAparato(true)}, sin copia` : `opcional, solo en ${nombreDelAparato(true)}`}</small></span>
       <ul className="attachment-list" aria-labelledby={`${inputId}-label`}>
         {vouchers.map((voucher, i) => <Thumb key={voucher.id} voucher={voucher} onOpen={() => setViendo(i)}
           onRemove={() => { if (i < saved.length) void removeAttachment(voucher.id); else onPendingChange(pending.filter((_, n) => n !== i - saved.length)); }} />)}

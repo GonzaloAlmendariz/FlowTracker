@@ -260,11 +260,10 @@ button.movement-breakdown-row { cursor: pointer; }
   :root:is([data-material], :not([data-material])) .readings-grid > .analysis-fixed-instrument > .panel-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   .readings-grid > .analysis-fixed-instrument .fixed-audit { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
   .readings-grid > .analysis-fixed-instrument .fixed-rows { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-  .readings-grid > .analysis-fixed-instrument .fixed-row { padding-block: var(--space-2); }
   .readings-grid > .analysis-fixed-instrument .fixed-total { padding-top: var(--space-3); }
 }
 
-.fixed-rows { display: grid; align-content: start; gap: var(--space-1); }
+.fixed-rows { align-content: start; }
 
 /* Los ingresos del gráfico en oscuro: el verde de estado no se leía. */
 :root[data-theme="dark"] .personal-chart-drop.is-in { fill: var(--color-data-income); }

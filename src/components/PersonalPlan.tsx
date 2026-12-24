@@ -26,6 +26,7 @@ import { DayTile, PartialBar, toneOfState } from "./FixedPieces";
 import { RuleForm } from "./Recurrences";
 import { FirstBalancesForm, useFirstStepsStage } from "./FirstSteps";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 import { Medidor } from "./Medidor";
 import { Vacio } from "./Vacio";
 
@@ -114,8 +115,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
           <span className="plan-reparto-bar" role="img"
             aria-label={`${shown.map((group) => `${group.name} ${m(group.committedMinor)}`).join(", ")}${!current ? "" : plan.freeMinor < 0 ? `, ${m(-plan.freeMinor)} asignado en exceso` : `, por asignar ${m(plan.freeMinor)}`}`}>
             {shown.map((group) => (
-              /* El emoji une el tramo con su fila de abajo; sin él, los colores pedían una leyenda. */
-              <i key={group.id} style={{ width: `${pct(group.committedMinor, barTotal)}%`, background: categoryColor(group) }}>{group.emoji && group.id !== UNGROUPED_ID && pct(group.committedMinor, barTotal) >= 9 && <span><Glifo emoji={group.emoji} /></span>}</i>
+              <i key={group.id} style={{ width: `${pct(group.committedMinor, barTotal)}%`, background: categoryColor(group) }}></i>
             ))}
             {current && plan.freeMinor > 0 && <i className="is-free" />}
             {current && plan.freeMinor < 0 && <b className="plan-reparto-over" style={{ left: `${pct(plan.baseMinor, plan.committedMinor)}%` }} />}
@@ -125,7 +125,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
           <dl className="plan-reparto-source">
             <div><dt>Disponible</dt><dd>{m(plan.availableMinor)}</dd></div>
             <div><dt>Gastado</dt><dd>{m(plan.spentMinor)}</dd></div>
-            {plan.pendingFixedMinor > 0 && <div><dt>Fijos por pagar</dt><dd>{m(plan.pendingFixedMinor)}</dd></div>}
+            {plan.pendingFixedMinor > 0 && <div><dt>Fijos desde tus cuentas</dt><dd>{m(plan.pendingFixedMinor)}</dd></div>}
           </dl>
         )}
         {current && (plan.savedMinor > 0 || plan.laterFixedMinor > 0) && (
@@ -156,7 +156,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
             return (
               <li key={group.id}>
                 <button type="button" className={`plan-group-row ${amount > 0 ? "" : "is-empty"}`.trim()} onClick={() => setOpen(group.id)} aria-haspopup="dialog">
-                  <span className="house-glyph" style={{ "--tono": color } as React.CSSProperties} aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
+                  <span className="house-glyph" style={{ "--tono": color } as React.CSSProperties} aria-hidden="true"><MarcaCategoria color={color} /></span>
                   <span className="plan-group-name"><b>{group.name}</b><small>{group.pendingFixedLabels.length > 0 ? `Por pagar: ${group.pendingFixedLabels.join(", ")}` : group.categories.map((category) => category.name).join(", ")}</small></span>
                   <span className="plan-group-figure">
                     {amount > 0

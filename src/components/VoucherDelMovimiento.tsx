@@ -5,10 +5,12 @@ import { store } from "../state/useStore";
 import { IconOpen } from "../visual-kit/icons";
 import { MiniaturaVoucher, useUrlDe } from "./MiniaturaVoucher";
 import { VisorVouchers } from "./VisorVouchers";
-import { comoVoucher, useVouchersDe } from "./voucherDatos";
+import { comoVoucher, sitioDelVoucher, useVouchersDe } from "./voucherDatos";
 
 export function VoucherDelMovimiento({ movementId }: { movementId: string }) {
-  const filas = useVouchersDe(store.getSnapshot().document.profileId, movementId);
+  const { profileId } = store.getSnapshot().document;
+  const sitio = useMemo(() => sitioDelVoucher(profileId, movementId), [profileId, movementId]);
+  const filas = useVouchersDe(sitio.profileId, sitio.movementId);
   const vouchers = useMemo(() => filas.map(comoVoucher), [filas]);
   const [abierto, setAbierto] = useState<number | null>(null);
   const primero = vouchers[0];

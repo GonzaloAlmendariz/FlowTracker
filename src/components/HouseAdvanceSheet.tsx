@@ -5,7 +5,7 @@
  * sola: aquí monto, fecha, hora y nota cambian en las tres a la vez
  * (`editHouseholdAdvance`). El medio y la categoría no se tocan aquí; borrar
  * retira las tres (`removeMovement`). */
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { store } from "../state/useStore";
 import { parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
@@ -13,6 +13,8 @@ import { DetailSheet } from "./TaskPrimitives";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
+import { AttachmentField } from "./AttachmentField";
+import { sitioDelVoucher } from "./voucherDatos";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 
 export function HouseAdvanceSheet({ movementId, currency = "PEN", onClose, onDone }: { movementId: string | null; currency?: string; onClose: () => void; onDone: (message: string) => void }) {
@@ -32,6 +34,7 @@ function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string
   const [note, setNote] = useState(leg?.note ?? "");
   const [error, setError] = useState<string>();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const sitio = useMemo(() => sitioDelVoucher(store.getSnapshot().document.profileId, movementId), [movementId]);
   if (!leg) return null;
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -60,6 +63,7 @@ function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string
         <span>Nota <small>opcional</small></span>
         <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={72} placeholder="Ej. mercado" />
       </label>
+      <AttachmentField profileId={sitio.profileId} movementId={sitio.movementId} pending={[]} onPendingChange={() => {}} />
       <FieldError id={`${formId}-error`}>{error}</FieldError>
       {confirmDelete ? (
         <InlineDeleteConfirmation ariaLabel="Confirmar borrado del gasto de la casa" title="¿Borrar este gasto de la casa?" detail="Se elimina de la casa y de tu perfil personal."

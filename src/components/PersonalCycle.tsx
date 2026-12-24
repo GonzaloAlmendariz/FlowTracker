@@ -27,7 +27,7 @@ import { DateField } from "./DateField";
 import { PaymentCapacityPanel, stageName } from "./PaymentCapacity";
 import { Select } from "./Select";
 import { publishAviso } from "../account/session";
-import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 
 const LINE_COLOR: Record<string, string | undefined> = { house: MARK_COLOR.house, card: MARK_COLOR.card, fixed: MARK_COLOR.fixed, free: MARK_COLOR.income, reserved: "var(--color-line-strong)" };
 
@@ -85,7 +85,7 @@ export const availableLines = (view: PersonalCycleView): AvailableLine[] => {
   const byDate = [
     ...(cards.length > CARD_ROWS ? [line("card", "card", "Compras con tarjeta por pagar", cards)] : cards.map((row) => line(row.id, "card", row.label.replace(/ \(vencido\)$/, ""), [row]))),
     line("house", "house", "Aporte a la casa", outgoing.filter((row) => row.kind === "house")),
-    line("fixed", "fixed", "Gastos fijos por pagar", outgoing.filter((row) => row.kind === "fixed"))
+    line("fixed", "fixed", "Gastos fijos y préstamos", outgoing.filter((row) => row.kind === "fixed"))
   ].filter((row) => row.amountMinor > 0).sort((a, b) => a.first.localeCompare(b.first)).map(({ first: _first, ...row }) => row);
   const out = byDate.reduce((sum, row) => sum + row.amountMinor, 0);
   const reserved = view.laterCardsMinor > 0 ? 0 : view.reservedMinor;
@@ -169,7 +169,7 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, childr
       <DetailSheet open={showingPath} title="Pagos por venir" onClose={() => setShowingPath(false)}>
         {path}
       </DetailSheet>
-      <DetailSheet open={simulating} title="Simular un gasto" onClose={() => setSimulating(false)}>
+      <DetailSheet live open={simulating} title="Simular un gasto" onClose={() => setSimulating(false)}>
         <SimulateSpend view={view} doc={doc} groups={groups} cuotas={cuotas} />
       </DetailSheet>
       {house && (
@@ -413,7 +413,7 @@ function SimulateSpend({ view, doc, groups, cuotas }: { view: PersonalCycleView;
             {planned.map((candidate) => (
               <button key={candidate.id} type="button" role="radio" aria-checked={candidate.id === groupId}
                 className={`house-chip is-pick ${candidate.id === groupId ? "is-on" : ""}`.trim()}
-                onClick={() => setGroupId(candidate.id === groupId ? "" : candidate.id)}><Glifo emoji={candidate.emoji} antes />{candidate.name}</button>
+                onClick={() => setGroupId(candidate.id === groupId ? "" : candidate.id)}><MarcaCategoria color={categoryColor(candidate)} antes />{candidate.name}</button>
             ))}
           </div>
           {group && (() => {

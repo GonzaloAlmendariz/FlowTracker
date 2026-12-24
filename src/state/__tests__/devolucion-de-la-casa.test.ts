@@ -77,6 +77,33 @@ describe("devolver una compra de la casa", () => {
     expect(enero().owedBackPendingMinor).toBe(antes - 5_000);
   });
 
+  it("con «Otro concepto», las compras que cubre dejan de ofrecerse", () => {
+    const { store, comprar, devolver, mine } = armar();
+    const ofrecidas = () => store.houseTransfer(mine)!.returns.map((item) => [item.label, item.amountMinor]);
+    comprar("Mercado", 12_000, "2026-12-20");
+    comprar("Farmacia", 5_000, "2026-12-21");
+    comprar("Ferretería", 6_000, "2026-12-22");
+    devolver(18_000);
+    expect(ofrecidas()).toEqual([["Farmacia", 5_000]]);
+    devolver(2_000);
+    expect(ofrecidas()).toEqual([["Farmacia", 3_000]]);
+    expect(store.undo()).toBe(true);
+    expect(store.undo()).toBe(true);
+    expect(ofrecidas()).toHaveLength(3);
+  });
+
+  it("lo que cubrió la cuota no cubre además una compra, ni una devolución anterior a la compra", () => {
+    const { store, cama, comprar, devolver, mine } = armar();
+    comprar("Cama", 200_000, "2026-10-17", cama);
+    const total = () => store.houseTransfer(mine)!.returns.reduce((sum, item) => sum + item.amountMinor, 0);
+    comprar("Mercado", COMPRA, "2026-12-22");
+    const antes = total();
+    devolver(5_000);
+    expect(total()).toBe(antes - 5_000);
+    devolver(5_000, undefined, "2026-12-01");
+    expect(store.houseTransfer(mine)!.returns.find((item) => item.label === "Mercado")!.amountMinor).toBe(COMPRA);
+  });
+
   it("una compra ya descontada de un depósito no se ofrece", () => {
     const { store, casa, comprar, mine, members } = armar();
     comprar("Mercado", COMPRA, "2026-12-22");

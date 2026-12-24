@@ -128,7 +128,7 @@ export interface PropuestaDeGasto {
    *  confirmada y deja de avisarse como pendiente. */
   fijo?: { ruleId: string; label: string; dueOn: string };
   /** Por qué se eligió el pago: «por la tarjeta que dijo Wallet». Para la fila. */
-  pagoPorque?: "recordado" | "tarjeta" | "medio" | "moneda";
+  pagoPorque?: "recordado" | "tarjeta" | "medio" | "unica";
   date: string;
   time?: string;
   note?: string;
@@ -298,8 +298,11 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
   /* 1. Lo que dijo Wallet: el nombre de la tarjeta. Puede ser de crédito o
         una de débito que en la app es su cuenta. */
   if (!pago && captura.tarjeta) {
-    const tarjeta = mejor(tarjetas, (c) => coincide(c.name, captura.tarjeta!));
-    const cuenta = mejor(cuentas, (a) => coincide(a.name, captura.tarjeta!));
+    /* «Interbank Amex» no es la cuenta Interbank, ni «Visa Débito» la Visa de crédito. */
+    const deCredito = /\b(amex|american express|diners|credito)\b/.test(normalizeForMatch(captura.tarjeta));
+    const deDebito = /\b(debito|debit)\b/.test(normalizeForMatch(captura.tarjeta));
+    const tarjeta = deDebito ? undefined : mejor(tarjetas, (c) => coincide(c.name, captura.tarjeta!));
+    const cuenta = deCredito ? undefined : mejor(cuentas, (a) => coincide(a.name, captura.tarjeta!));
     const pTarjeta = tarjeta ? coincide(tarjeta.name, captura.tarjeta) : 0;
     const pCuenta = cuenta ? coincide(cuenta.name, captura.tarjeta) : 0;
     if (tarjeta && pTarjeta >= pCuenta) pago = { key: `card:${tarjeta.id}`, method: "credit", cardId: tarjeta.id };
@@ -315,13 +318,16 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
       pagoPorque = "medio";
     }
   }
-  /* 3. Sin pista: la primera cuenta en la moneda del gasto, para que el toque
-        de «Anotar» tenga con qué. La fila lo dice y se cambia ahí mismo. Con
-        un Yape sin cuenta puesta no se adivina: se pregunta. */
-  if (!pago && !(declarado && !suCuenta)) {
-    const moneda = captura.moneda;
-    const cuenta = cuentas.find((a) => !moneda || a.currency === moneda);
-    if (cuenta) { pago = { key: `acc:${cuenta.id}`, method: "debit", accountId: cuenta.id }; pagoPorque = "moneda"; }
+  /* 3. Con una tarjeta o un medio que la app no reconoce no se adivina: se
+        pregunta una vez y se recuerda. Cargarlo a la primera cuenta descontaba
+        de la cuenta sueldo lo pagado con otra tarjeta. Sin nombre alguno sólo
+        se propone cuando hay una única forma de pagar. */
+  if (!pago && !captura.tarjeta && !captura.medio) {
+    const opciones = cuentas.filter((a) => !captura.moneda || a.currency === captura.moneda);
+    if (opciones.length === 1 && (captura.tipo || tarjetas.length === 0)) {
+      pago = { key: `acc:${opciones[0]!.id}`, method: "debit", accountId: opciones[0]!.id };
+      pagoPorque = "unica";
+    }
   }
 
   if (captura.tipo) {

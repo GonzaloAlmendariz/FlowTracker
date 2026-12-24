@@ -59,7 +59,7 @@
 }
 
 /* ---- 3. Préstamos --------------------------------------------------------- */
-.prestamo-acciones { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: var(--space-3); }
+.prestamo-acciones { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); gap: var(--space-3); }
 .prestamo-acciones > button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--kit-touch-target); white-space: nowrap; }
 .prestamo-acciones > .is-danger { color: var(--tone-bad-ink); }
 .loans-view .loan-detail > .detail-note { margin: 0; }
@@ -67,6 +67,7 @@
   /* Pagar arriba, a todo el ancho; retirar y editar, debajo y parejos. */
   .prestamo-acciones { grid-template-columns: 1fr 1fr; gap: var(--space-2); }
   .prestamo-acciones > .button-primary { grid-column: 1 / -1; order: -1; }
+  .prestamo-acciones > .is-danger { grid-column: 1 / -1; order: 1; }
   .prestamo-acciones > button { padding-inline: var(--space-2); }
 }
 @media (min-width: 1180px) {

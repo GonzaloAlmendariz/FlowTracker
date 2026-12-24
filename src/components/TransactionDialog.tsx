@@ -21,6 +21,7 @@ import type { HouseTransfer } from "../state/store";
 import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { categoriasALaVista, conMoneda, medioAlGuardar, paymentChoices, sugerirNombres, type GastoRepetido, type NombreUsado, type PaymentChoice } from "../state/paymentChoices";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 import { esMedioPropio, type MediosPropios } from "../state/mediosPropios";
 import type { DepositChange } from "../data/houseCycle";
 import { dayMonthLabel } from "../data/format";
@@ -187,7 +188,13 @@ export function TransactionDialog(props: TransactionDialogProps) {
   return <TransactionDialogBody {...props} />;
 }
 
-function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts: bookAccounts, cards: bookCards, instruments: bookInstruments, household, ownSources, depositChange, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, lectura, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
+function TransactionDialogBody({ leaving: closing = false, draft, open, categories, categoryGroups, accounts: bookAccounts, cards: bookCards, instruments: bookInstruments, household, ownSources, depositChange, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, lectura, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
+  /* Guardado: la hoja empieza a irse en el acto, sin esperar a que las
+     pantallas de atrás se recalculen. En cuanto el cierre de verdad llega, se
+     limpia, o la hoja siguiente nacería yéndose. */
+  const [saved, setSaved] = useState(false);
+  const leaving = closing || saved;
+  if (saved && (closing || !open)) setSaved(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const esperaAlEliminar = useEsperaAlConfirmar();
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
@@ -1017,6 +1024,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       const failure = onSubmitTransfer!({ amountMinor: minor!, amountToMinor: received ?? undefined, fromId, toId, date, time: time || undefined, note: description.trim() || undefined, returnOf: devuelto?.linkId });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
       setDescription(""); setAmount(""); setAmountTo(""); setReturnOf(""); setErrors({}); setSubmissionError(null);
+      setSaved(true);
       return;
     }
     if (asContribution) {
@@ -1032,6 +1040,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       const failure = onSubmitContribution!({ fromProfileId: contributor, amountMinor: minor!, date, note: description.trim() || undefined, fromAccountId: selectedContributionAccountId || undefined });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
       setDescription(""); setAmount(""); setErrors({}); setSubmissionError(null);
+      setSaved(true);
       return;
     }
     const nextErrors: FormErrors = {};
@@ -1079,12 +1088,13 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
       return;
     }
-    if (!initialMovement && pendingFiles.length && !(type === "expense" && pagoPropio)) onAttachPending?.(pendingFiles);
+    if (!initialMovement && pendingFiles.length) onAttachPending?.(pendingFiles);
     setPendingFiles([]);
     setDescription("");
     setAmount("");
     setErrors({});
     setSubmissionError(null);
+    setSaved(true);
   };
 
   const descripcion = (
@@ -1404,7 +1414,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                         aria-label={`${group.name}, ${count} ${count === 1 ? "subcategoría" : "subcategorías"}`}
                         aria-checked={selected}
                       >
-                        <span className="category-group-icon" aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
+                        <span className="category-group-icon" aria-hidden="true"><MarcaCategoria color={group.color} /></span>
                         <span className="category-group-copy"><strong>{group.name}</strong><small>{count} {count === 1 ? "subcategoría" : "subcategorías"}</small></span>
                       </button>
                     );
@@ -1657,7 +1667,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               <small id={`${titleId}-tags-hint`}>Separadas por comas.</small>
             </label>
           )}
-          {profileId && !asContribution && !(type === "expense" && pagoPropio) && (
+          {profileId && !asContribution && (
             <div className="is-extra"><AttachmentField profileId={profileId} movementId={initialMovement?.id} pending={pendingFiles} onPendingChange={setPendingFiles} /></div>
           )}
           {conAjustes && <div className="registro-lista">
@@ -1754,7 +1764,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               {!asContribution && !transferOn && (
                 <button type="button" className="registro-fila es-mas" onClick={() => setShowMore(true)} aria-expanded={false}>
                   <span>Más detalles</span>
-                  <small>{type === "income" ? "Hora, medio, etiquetas" : pagoPropio ? "Hora, tipo, reparto" : "Hora, etiquetas, voucher"}</small>
+                  <small>{type === "income" ? "Hora, medio, etiquetas" : pagoPropio ? "Hora, reparto, voucher" : "Hora, etiquetas, voucher"}</small>
                   <IconDisclosure size={16} aria-hidden="true" />
                 </button>
               )}

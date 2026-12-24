@@ -74,14 +74,18 @@ export interface DataResilienceWorkspaceProps<T> {
    *  volver— no decía nada de lo que estaba en juego. La asimetría iba al
    *  revés: más información en el acto menos peligroso. */
   movementCount: number;
-  onRestoreEverything: (file: File) => void;
+  /** Revisa el archivo y abre su contenido. Si no sirve, falla con el motivo. */
+  onRestoreEverything: (file: File) => Promise<void>;
+  /** Lo anterior a una restauración, mientras se conserva. Va bajo «Todos los perfiles». */
+  previousState?: ReactNode;
   /** Lo demás que se guarda en archivo, debajo de los respaldos. */
   children?: ReactNode;
   /** Lo que va entre los archivos y el restablecimiento: conectar el teléfono. */
   connections?: ReactNode;
   onInspectBackup: (file: File) => Promise<BackupInspection<T>>;
   onRestore: (data: T) => boolean;
-  onReset: () => boolean;
+  /** Sin él no hay fila: un perfil compartido no se restablece. */
+  onReset?: () => boolean;
   initialPreview?: { kind: "restore"; inspection: BackupInspection<T> } | { kind: "error"; message: string } | { kind: "reset" };
 }
 
@@ -419,13 +423,14 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
 }
 
 /** Complete local data-resilience workspace: export, inspected restore and safe reset. */
-export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount, children, connections }: DataResilienceWorkspaceProps<T>) {
+export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount, children, connections, previousState }: DataResilienceWorkspaceProps<T>) {
   const importInput = useRef<HTMLInputElement>(null);
   const fullInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
   const resetTrigger = useRef<HTMLButtonElement>(null);
   const [pendingBackup, setPendingBackup] = useState<BackupInspection<T> | null>(initialPreview?.kind === "restore" ? initialPreview.inspection : null);
   const [importError, setImportError] = useState<string | null>(initialPreview?.kind === "error" ? initialPreview.message : null);
+  const [fullError, setFullError] = useState<string | null>(null);
   const [pendingReset, setPendingReset] = useState(initialPreview?.kind === "reset");
 
   const inspectBackup = async (file?: File) => {
@@ -460,7 +465,7 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
     returnFocus(resetTrigger.current);
   };
   const confirmReset = () => {
-    if (!onReset()) return;
+    if (!onReset?.()) return;
     setPendingReset(false);
     returnFocus(resetTrigger.current);
   };
@@ -501,11 +506,19 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
             <div className="archivo-acciones">
               <button className="button-secondary" type="button" aria-label="Exportar todos los perfiles" onClick={onExportEverything}><IconExport aria-hidden="true" /> Exportar</button>
               <input ref={fullInput} className="sr-only" type="file" accept="application/json,.json"
-                onChange={(event) => { const file = event.target.files?.[0]; if (file) onRestoreEverything(file); event.target.value = ""; }}
+                onChange={(event) => { const file = event.target.files?.[0]; if (file) { setFullError(null); onRestoreEverything(file).catch((error: unknown) => setFullError(error instanceof Error ? error.message : "No se pudo leer el respaldo.")); } event.target.value = ""; }}
                 aria-label="Seleccionar respaldo completo JSON" />
               <button className="button-secondary" type="button" aria-label="Restaurar todos los perfiles" onClick={() => fullInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar</button>
             </div>
           </div>
+          {fullError && (
+            <div className="backup-error" role="alert">
+              <strong>No se pudo preparar el respaldo.</strong>
+              <span>{fullError}</span>
+              <button type="button" onClick={() => setFullError(null)}>Cerrar aviso</button>
+            </div>
+          )}
+          {previousState}
           {onExportCsv && (
             <div className="archivo-fila">
               <SettingRow icon={IconReports} title="Movimientos del ciclo" detail="CSV para Excel">{null}</SettingRow>
@@ -518,21 +531,21 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
         </section>
       </div>
       {connections}
-      <aside className="settings-aside">
+      {onReset && <aside className="settings-aside">
         <button id="reset-local-data" ref={resetTrigger} className="danger-row" type="button" onClick={() => setPendingReset(true)} aria-expanded={pendingReset}>
-          <IconDelete aria-hidden="true" /><span><strong>Restablecer datos locales</strong><small>Restaura los datos iniciales</small></span>
+          <IconDelete aria-hidden="true" /><span><strong>Restablecer perfil</strong><small>Vuelve a los datos iniciales</small></span>
         </button>
         {pendingReset && (
           <InlineDeleteConfirmation
-            ariaLabel="Confirmar restablecimiento local"
+            ariaLabel="Confirmar restablecimiento del perfil"
             title="¿Restablecer este perfil?"
-            detail={`Se sustituirán ${movementCount === 1 ? "su único movimiento" : `sus ${movementCount} movimientos`} y sus preferencias por los datos iniciales. No se puede deshacer sin un respaldo. Los demás perfiles no cambian.`}
+            detail={`Se eliminan ${movementCount === 1 ? "su único movimiento" : `sus ${movementCount} movimientos`}, cuentas, deudas y preferencias, también en tu cuenta y en tus otros aparatos. Los demás perfiles no cambian. Exporta un respaldo antes.`}
             confirmLabel="Restablecer perfil"
             onCancel={cancelReset}
             onConfirm={confirmReset}
           />
         )}
-      </aside>
+      </aside>}
     </div>
   );
 }

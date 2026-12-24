@@ -495,7 +495,7 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
   receivable?: { currency: string; minor: number; label: string };
   receivableCount: number;
 }) {
-  const ctx: ReadingContext = { book: doc, doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: Boolean(estimate), estimate, categories: [], houseDues: [] };
+  const ctx: ReadingContext = { book: doc, doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: Boolean(estimate), estimate, categories: [], houseDues: [], houseShareMinor: 0 };
   return (
     <section className="cost-detail">
       {!isShared && <NetWorthReading ctx={ctx} />}
@@ -759,10 +759,10 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
 
 // ---- Crédito -------------------------------------------------------------------
 
-export function CreditView({ doc, tab = "resumen", shared = false, monthKey, members = [], onNotify }: { doc: ProfileDocument; tab?: string; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
+export function CreditView({ doc, tab = "resumen", shared = false, monthKey, members = [], pay, onNotify }: { doc: ProfileDocument; tab?: string; /** El pago que se pidió desde un aviso. */ pay?: { kind: "card" | "loan"; id: string }; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
   if (tab === "compromisos") return <CreditCommitmentsView doc={doc} onNotify={onNotify} />;
-  if (tab === "prestamos") return <LoansView doc={doc} onNotify={onNotify} />;
-  return <CreditSummaryView doc={doc} shared={shared} monthKey={monthKey} members={members} onNotify={onNotify} />;
+  if (tab === "prestamos") return <LoansView key={pay?.id} doc={doc} payId={pay?.kind === "loan" ? pay.id : undefined} onNotify={onNotify} />;
+  return <CreditSummaryView key={pay?.id} payId={pay?.kind === "card" ? pay.id : undefined} doc={doc} shared={shared} monthKey={monthKey} members={members} onNotify={onNotify} />;
 }
 
 // Crédito › Compromisos — the forward half of the section. Resumen answers "what do I
@@ -1084,7 +1084,7 @@ function InstallmentPlanDetail({ doc, plan, household, onDone }: { doc: ProfileD
   );
 }
 
-function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNotify }: { doc: ProfileDocument; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
+function CreditSummaryView({ doc, payId, shared = false, monthKey, members = [], onNotify }: { doc: ProfileDocument; payId?: string; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
   const cards = cardViews(doc);
   // What Crédito answers in a house (ADR-0005 Enmienda 1): with which medium the
   // month's house spending was paid and whose it was — the question that decides which
@@ -1097,7 +1097,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
      tarjeta elegida, en vez de repetir todas apiladas debajo. Desde el
      2026-12-22 el teléfono hace lo mismo: elegir una fila muestra esa tarjeta. */
   const [elegida, setElegida] = useState<string | null>(null);
-  const [pagando, setPagando] = useState<string | null>(null);
+  const [pagando, setPagando] = useState<string | null>(payId ?? null);
   const listaDetalle = !shared && cards.length > 0;
   const elegidaId = cards.find((card) => card.id === elegida)?.id ?? cards[0]?.id;
   const currencies = [...new Set(cards.flatMap((card) => card.currencyLanes.map((lane) => lane.currency)))];
@@ -1504,7 +1504,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
       <DetailSheet open={Boolean(notingStatement)} title={`Estado de ${card.name}`} onClose={() => setNotingStatement(false)}>
         {notingStatement && <CardStatementForm doc={doc} card={card} initialClose={typeof notingStatement === "string" ? notingStatement : undefined} onDone={(message) => { setNotingStatement(false); onNotify?.(message, true); }} />}
       </DetailSheet>
-      <RetakeSheet doc={doc} open={retaking} only={{ kind: "card", id: card.id }} onClose={() => setRetaking(false)} />
+      <RetakeSheet doc={doc} open={retaking} only={{ kind: "card", id: card.id }} onClose={() => setRetaking(false)} onDone={(message) => onNotify?.(message, true)} />
       <DetailSheet open={reconciling} title={`Conciliar ${card.name}`} onClose={() => setReconciling(false)}>
         {reconciling && <CardReconcile doc={doc} cardId={card.id} cardName={card.name} currency={selectedLane?.currency ?? card.currency} currencies={card.currencyLanes.map((lane) => lane.currency)} />}
       </DetailSheet>

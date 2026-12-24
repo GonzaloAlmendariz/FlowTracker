@@ -11,11 +11,14 @@ import { useMaterial } from "../lib/material";
 const SelectVidrio = lazy(() => import("./SelectVidrio"));
 import { IconConfirmed, IconDisclosure } from "../visual-kit/icons";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 
 export interface SelectOption {
   value: string;
   label: string;
   emoji?: string;
+  /** El color de una categoría, que va en lugar del dibujo. */
+  color?: string;
 }
 export interface SelectGroup {
   label: string;
@@ -46,6 +49,7 @@ function Item({ opt }: { opt: SelectOption }) {
   return (
     <RSelect.Item value={toRadix(opt.value)} className="select-option">
       <RSelect.ItemText>
+        {opt.color && <MarcaCategoria color={opt.color} antes />}
         {opt.emoji && <span className="select-emoji" aria-hidden="true"><Glifo emoji={opt.emoji} /></span>}
         {opt.label}
       </RSelect.ItemText>
@@ -73,7 +77,7 @@ export function Select({ value, onChange, options, groups, ariaLabel, placeholde
   const hasNone = (groups ? groups.flatMap((group) => group.options) : options ?? []).some((option) => option.value === "");
   const radix = (
     <RSelect.Root value={value === "" && hasNone ? NONE : value} onValueChange={emit}>
-      <RSelect.Trigger ref={triggerRef} className={quiet ? "select-button is-quiet" : "select-button"} data-glass-host={quiet ? "" : undefined} aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
+      <RSelect.Trigger ref={triggerRef} data-valor={value} className={quiet ? "select-button is-quiet" : "select-button"} data-glass-host={quiet ? "" : undefined} aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
         <span className="select-value">
           <RSelect.Value placeholder={<span className="select-placeholder">{placeholder ?? "Elegir"}</span>} />
         </span>

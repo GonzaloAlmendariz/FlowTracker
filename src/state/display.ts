@@ -5,7 +5,7 @@
 // are shown in major units (display only); the store keeps integer-minor truth.
 
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
-import { categoryColor, colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
+import { categoryColor, colorVar, iconComponentFor, subcategoryColor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, LedgerRef, Movement, PaymentMedium, Profile, ProfileDocument, Registry, Split, TransferMovement } from "../data/model";
 import { normalizeTags } from "../data/model";
 import { houseOf } from "../data/ownership";
@@ -164,11 +164,11 @@ export interface TrendWindow {
 
 const liveVisible = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
 
-const toDisplayCategory = (c: Category): DisplayCategory => ({
+const toDisplayCategory = (c: Category, groups: readonly CategoryGroup[]): DisplayCategory => ({
   id: c.id,
   name: c.name,
   groupId: c.groupId,
-  color: categoryColor(c),
+  color: subcategoryColor(c, groups),
   icon: iconComponentFor(c.iconKey),
   emoji: c.emoji,
   budget: c.budgetMinor != null ? toMajor(c.budgetMinor, CUR) : undefined,
@@ -205,7 +205,7 @@ export const displayCategories = (doc: ProfileDocument, editando: readonly strin
     ...doc.categories
       .filter(entra)
       .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-      .map((c) => marcada(c, toDisplayCategory(c)))
+      .map((c) => marcada(c, toDisplayCategory(c, doc.categoryGroups)))
   ];
 };
 
@@ -229,7 +229,7 @@ export const HOUSE_SPEND_COLOR = "var(--cat-casa, var(--color-data-housing))";
 
 export const displayCategoriesForReading = (doc: ProfileDocument): DisplayCategory[] => [
   ...doc.incomeSources.map(sourceToDisplayCategory),
-  ...doc.categories.map((category) => category.id === HOUSE_SPEND_CATEGORY_ID ? { ...toDisplayCategory(category), color: HOUSE_SPEND_COLOR } : toDisplayCategory(category))
+  ...doc.categories.map((category) => category.id === HOUSE_SPEND_CATEGORY_ID ? { ...toDisplayCategory(category, doc.categoryGroups), color: HOUSE_SPEND_COLOR } : toDisplayCategory(category, doc.categoryGroups))
 ];
 
 export const displayCategoryGroups = (doc: ProfileDocument): DisplayCategoryGroup[] => doc.categoryGroups
@@ -310,7 +310,7 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
         const movementCur = ledgerCurrency(doc, m.from) ?? CUR;
         out.push({
           id: m.id, description: m.note ?? "Aporte a la casa", amount: toMajor(m.amountMinor, movementCur), currency: movementCur,
-          type: "household", categoryId: "", date: m.date, note: m.note, accountId: m.from.id,
+          type: "household", behavior: "fixed", categoryId: "", date: m.date, note: m.note, accountId: m.from.id,
           paymentLabel: accName.get(m.from.id), householdLabel: "Aporte", householdEmoji: "🏦"
         });
         continue;
