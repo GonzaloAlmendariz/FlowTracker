@@ -19,6 +19,7 @@ import { dayMonthMaybeYear } from "../data/format";
 import { todayISO } from "../data/dates";
 import { quickCaptureInbox, unrecordedGaps, type UnrecordedGap } from "../data/selectors";
 import type { DisplayCategory } from "../state/display";
+import { copyAttachments } from "../data/attachments";
 import { store } from "../state/useStore";
 import { Select } from "./Select";
 import { IconConfirmed } from "../visual-kit/icons";
@@ -95,7 +96,7 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
                     <Select value="" placeholder={`Subcategoría de ${household.name}`} ariaLabel={`Subcategoría de ${household.name} para ${title}`} options={houseOptions}
                       onChange={(value) => {
                         setError(null);
-                        if (store.moveExpenseToHousehold(m.id, { sharedProfileId: household.id, sharedCategoryId: value })) { setToHouse(null); onNotify?.(`${title} pasó a ${household.name}.`, true); }
+                        if (store.moveExpenseToHousehold(m.id, { sharedProfileId: household.id, sharedCategoryId: value })) { void copyAttachments(doc.profileId, [m.id], store.getSnapshot().document.movements[0]!.id); setToHouse(null); onNotify?.(`${title} pasó a ${household.name}.`, true); }
                         else fail();
                       }} />
                     <button type="button" className="button-secondary" onClick={() => setToHouse(null)}>Cancelar</button>

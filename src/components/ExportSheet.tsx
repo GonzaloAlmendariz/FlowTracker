@@ -9,11 +9,13 @@ import { DetailSheet } from "./TaskPrimitives";
 import { IconExport } from "../visual-kit/icons";
 import { MonthSelector } from "./MonthSelector";
 
-export function ExportSheet({ open, onClose, transactions, categories, monthKey, onMonth, cycleStartDay, onBackup }: {
+export function ExportSheet({ open, onClose, transactions, categories, archivedToo, monthKey, onMonth, cycleStartDay, onBackup }: {
   open: boolean;
   onClose: () => void;
   transactions: readonly DisplayTx[];
   categories: readonly DisplayCategory[];
+  /** Con las archivadas, para nombrar los gastos antiguos. */
+  archivedToo?: readonly DisplayCategory[];
   monthKey: string;
   onMonth: (monthKey: string) => void;
   cycleStartDay: number;
@@ -32,7 +34,7 @@ export function ExportSheet({ open, onClose, transactions, categories, monthKey,
           ])}
         </dl>
         <div className="detail-actions">
-          <button className="button-primary" type="button" disabled={!transactions.length} onClick={() => downloadMovementsCsv(transactions, categories, monthKey)}>
+          <button className="button-primary" type="button" disabled={!transactions.length} onClick={() => downloadMovementsCsv(transactions, categories, monthKey, archivedToo)}>
             <IconExport size={15} /> Descargar CSV del ciclo
           </button>
           <button className="button-secondary" type="button" onClick={onBackup}>Respaldo completo</button>

@@ -94,9 +94,17 @@ describe("proponerGasto", () => {
     expect(proponerGasto(doc, captura({ categoria: "Vieja" })).categoryId).toBeUndefined();
   });
 
-  it("sin pista, la primera cuenta en la moneda del gasto", () => {
-    expect(proponerGasto(doc, captura({ moneda: "USD" })).pago).toMatchObject({ accountId: "usd" });
-    expect(proponerGasto(doc, captura()).pago).toMatchObject({ accountId: "bcp" });
+  it("una tarjeta o un medio que no reconoce no se carga a otra cuenta: se pregunta", () => {
+    for (const over of [{ tarjeta: "Interbank Amex" }, { tarjeta: "Diners" }, { tarjeta: "Visa Débito Scotiabank" }, { medio: "Apple Cash" }, { medio: "Plin" }, { moneda: "USD" }, {}]) {
+      expect([over, proponerGasto(doc, captura(over)).pago?.key]).toEqual([over, undefined]);
+    }
+    expect(proponerGasto(doc, captura({ tarjeta: "Interbank Débito" })).pago?.key).toBe("acc:ibk");
+  });
+
+  it("sin pista, propone sólo si hay una única forma de pagar", () => {
+    const unaSola = emptyDoc({ accounts: [{ ...account("bcp"), name: "BCP Ahorros" }] });
+    expect(proponerGasto(unaSola, captura())).toMatchObject({ pagoPorque: "unica", pago: { accountId: "bcp" } });
+    expect(proponerGasto(unaSola, captura({ tarjeta: "Diners" })).pago).toBeUndefined();
   });
 
   it("la fecha que mandó el atajo gana a la de llegada, y entonces no hay hora", () => {

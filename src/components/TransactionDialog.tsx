@@ -1067,7 +1067,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
       return;
     }
-    if (!initialMovement && pendingFiles.length && !(type === "expense" && pagoPropio)) onAttachPending?.(pendingFiles);
+    if (!initialMovement && pendingFiles.length) onAttachPending?.(pendingFiles);
     setPendingFiles([]);
     setDescription("");
     setAmount("");
@@ -1644,7 +1644,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               <small id={`${titleId}-tags-hint`}>Separadas por comas.</small>
             </label>
           )}
-          {profileId && !asContribution && !(type === "expense" && pagoPropio) && (
+          {profileId && !asContribution && (
             <div className="is-extra"><AttachmentField profileId={profileId} movementId={initialMovement?.id} pending={pendingFiles} onPendingChange={setPendingFiles} /></div>
           )}
           {conAjustes && <div className="registro-lista">
@@ -1741,7 +1741,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
               {!asContribution && !transferOn && (
                 <button type="button" className="registro-fila es-mas" onClick={() => setShowMore(true)} aria-expanded={false}>
                   <span>Más detalles</span>
-                  <small>{type === "income" ? "Hora, medio, etiquetas" : pagoPropio ? "Hora, tipo, reparto" : "Hora, etiquetas, voucher"}</small>
+                  <small>{type === "income" ? "Hora, medio, etiquetas" : pagoPropio ? "Hora, reparto, voucher" : "Hora, etiquetas, voucher"}</small>
                   <IconDisclosure size={16} aria-hidden="true" />
                 </button>
               )}

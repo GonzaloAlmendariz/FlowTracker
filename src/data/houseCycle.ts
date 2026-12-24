@@ -131,6 +131,8 @@ export interface AbonoMember {
   /** Lo que la casa todavía le debe por esas cuotas, sumando ciclos
    *  anteriores y descontando lo que ya le devolvió. */
   owedBackPendingMinor: Minor;
+  /** Lo devuelto sin decir qué gasto era, ya sin la parte que cubrió cuotas. */
+  unlinkedReturns: { date: string; amountMinor: Minor }[];
   owedBackItems: { label: string; amountMinor: Minor }[];
   /** Pagó una cuota con su tarjeta y su propia parte va en su depósito. */
   ownInDeposit: boolean;
@@ -279,7 +281,8 @@ export const houseCycle = (
     let owedBackMinor = 0;
     let owedToDateMinor = 0;
     const owedBackItems: AbonoMember["owedBackItems"] = [];
-    const returns: { date: string; amountMinor: Minor; ofPurchase: boolean }[] = [];
+    const returns: { date: string; at: number; amountMinor: Minor; ofPurchase: boolean }[] = [];
+    const unlinkedReturns: AbonoMember["unlinkedReturns"] = [];
     for (const m of doc.movements) {
       if (!isLive(m)) continue;
       if (m.kind === "expense") {
@@ -318,7 +321,7 @@ export const houseCycle = (
         if (m.to.profileId !== profileId || m.from.profileId != null || compareISO(m.date, asOf) > 0) continue;
         if (restartFrom && compareISO(m.date, restartFrom) < 0) continue;
         if (forgivenBefore && (compareISO(m.date, forgivenBefore) < 0 || (m.returnOf && forgiven.has(m.returnOf)))) continue;
-        returns.push({ date: m.date, amountMinor: m.amountMinor, ofPurchase: m.returnOf != null && purchases.has(m.returnOf) });
+        returns.push({ date: m.date, at: m.createdAt, amountMinor: m.amountMinor, ofPurchase: m.returnOf != null && purchases.has(m.returnOf) });
       }
     }
 
@@ -327,11 +330,12 @@ export const houseCycle = (
     /* Lo que la casa le devuelve por esas cuotas no es plata que le «sobre»:
        paga lo que le debía. Sólo lo que pase de ahí vuelve a pedirse. */
     let owedBackPendingMinor = owedToDateMinor;
-    for (const ret of returns.sort((a, b) => compareISO(a.date, b.date))) {
+    for (const ret of returns.reverse().sort((a, b) => compareISO(a.date, b.date) || a.at - b.at)) {
       /* La devolución de una compra salda esa compra, no la cuota pendiente: lo
          que se descontaba del depósito deja de descontarse (Gonzalo, 2026-12-23). */
       const paysCuota = ret.ofPurchase ? 0 : Math.min(owedBackPendingMinor, ret.amountMinor);
       owedBackPendingMinor -= paysCuota;
+      if (!ret.ofPurchase && ret.amountMinor > paysCuota) unlinkedReturns.push({ date: ret.date, amountMinor: ret.amountMinor - paysCuota });
       if (inWindow(ret.date)) returnedMinor += ret.amountMinor - paysCuota;
       else if (ret.ofPurchase && dueOn && compareISO(ret.date, dueOn) > 0) nextCreditMinor -= ret.amountMinor;
     }
@@ -370,6 +374,7 @@ export const houseCycle = (
       nextCreditMinor,
       owedBackMinor,
       owedBackPendingMinor,
+      unlinkedReturns,
       owedBackItems,
       ownInDeposit: cuotas.some((cuota) => cuota.via === "deposito" && partidas.find((partida) => partida.key === cuota.key)?.line.payerProfileId === profileId),
       cuotas,
@@ -578,6 +583,26 @@ export const householdBackEvents = (
 /** Un gasto de la casa que alguien pagó y que la cuenta común le puede devolver. */
 export interface HouseReturnable { kind: "compra" | "cuota"; linkId: string; label: string; date: string; amountMinor: Minor }
 
+/** Cuáles gastos cubre un monto devuelto con «Otro concepto». Si coincide con
+ *  uno, o con la suma de varios, son esos; si no, desde el más antiguo. */
+const coveredBy = (amountMinor: Minor, items: readonly HouseReturnable[]): Map<string, Minor> => {
+  const few = items.slice(0, 12);
+  let match: HouseReturnable[] | undefined;
+  for (let mask = 1; mask < 2 ** few.length; mask += 1) {
+    const some = few.filter((_, index) => mask & (1 << index));
+    if ((!match || some.length < match.length) && some.reduce((sum, item) => sum + item.amountMinor, 0) === amountMinor) match = some;
+  }
+  if (match) return new Map(match.map((item) => [item.linkId, item.amountMinor]));
+  const covered = new Map<string, Minor>();
+  let rest = amountMinor;
+  for (const item of items) {
+    const part = Math.min(rest, item.amountMinor);
+    if (part > 0) covered.set(item.linkId, part);
+    rest -= part;
+  }
+  return covered;
+};
+
 /** Lo que la casa le puede devolver hoy a una persona: las compras que todavía
  *  no se descontaron de un depósito suyo, de la más nueva a la más antigua, y
  *  las cuotas pendientes. */
@@ -607,6 +632,13 @@ export const houseReturnables = (doc: ProfileDocument, profileId: string, member
     const amountMinor = m.amountMinor - refunds - (returned.get(m.linkId!) ?? 0);
     return amountMinor > 0 ? [{ kind: "compra", linkId: m.linkId!, label: m.note?.trim() || categories.get(m.categoryId) || "Gasto", date: m.date, amountMinor }] : [];
   }).sort((a, b) => compareISO(b.date, a.date));
+  /* Una devolución que no dice qué gasto era ya se descuenta del depósito: si
+     la compra se siguiera ofreciendo, la casa la devolvería dos veces. */
+  for (const ret of mine.unlinkedReturns) {
+    if (compareISO(ret.date, from) < 0) continue;
+    const covered = coveredBy(ret.amountMinor, loose.filter((item) => item.amountMinor > 0 && compareISO(item.date, ret.date) <= 0).reverse());
+    for (const item of loose) item.amountMinor -= covered.get(item.linkId) ?? 0;
+  }
   /* Las cuotas comparten un solo pendiente: se reparte en su orden. */
   let pending = mine.owedBackPendingMinor;
   const cuotas = doc.movements.flatMap((m): HouseReturnable[] => {
@@ -618,7 +650,7 @@ export const houseReturnables = (doc: ProfileDocument, profileId: string, member
     pending -= amountMinor;
     return [{ kind: "cuota", linkId: m.linkId, label: `Cuota de ${label}`, date: m.date, amountMinor }];
   });
-  return [...loose, ...cuotas];
+  return [...loose.filter((item) => item.amountMinor > 0), ...cuotas];
 };
 
 /** Cuántos días adelante mira «Próximos 30 días», igual que en Inicio. */
