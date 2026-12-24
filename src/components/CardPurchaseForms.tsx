@@ -110,7 +110,7 @@ function PurchasePicker({ doc, card, purchases, value, onChange }: { doc: Profil
         </section>
       ))}
       {found.length === 0 && <p className="compra-vacio">Sin resultados para "{query.trim()}".</p>}
-      {found.length > shown.length && <button type="button" className="button-secondary" onClick={() => setAll(true)}>Ver {found.length - shown.length} compras más</button>}
+      {found.length > shown.length && <button type="button" className="button-secondary" onClick={() => setAll(true)}>Ver {found.length - shown.length} {found.length - shown.length === 1 ? "compra" : "compras"} más</button>}
     </div>
   );
 }

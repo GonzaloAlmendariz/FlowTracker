@@ -312,7 +312,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
             </li>
           ))}
           {inspectedEmpty && <li className="is-empty">Sin movimientos ni pagos</li>}
-          {inspectedTransactions.length > 4 && <li className="is-more">+{inspectedTransactions.length - 4} movimientos más</li>}
+          {inspectedTransactions.length > 4 && <li className="is-more">+{inspectedTransactions.length - 4} {inspectedTransactions.length === 5 ? "movimiento" : "movimientos"} más</li>}
         </ul>
 
         {inspectedSpend > 0 && inspectedSpend >= strong && (
