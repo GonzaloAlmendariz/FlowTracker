@@ -10,6 +10,7 @@ import { dayMonthLabel, monthLabelLong } from "../data/format";
 import { addMonths, financialMonthRange, isWithinRange, sameDayWindows } from "../data/dates";
 import { displayTransactions, type DisplayTx } from "../state/display";
 import { isCompleteCycle } from "../data/selectors";
+import { comparisonHolds } from "../data/readings";
 import { netWorthView } from "../state/views";
 import { spreadAsQuotas } from "../data/houseSpending";
 import type { ReadingContext } from "./Readings";
@@ -31,7 +32,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
     const running = range.endDate >= ctx.today;
     const previousKey = addMonths(`${ctx.monthKey}-01`, -1).slice(0, 7);
     /* Contra un ciclo que no se registró entero, cada fila decía «nuevo». */
-    const comparable = isCompleteCycle(ctx.doc, previousKey);
+    const comparable = isCompleteCycle(ctx.doc, previousKey) && comparisonHolds(ctx.doc, ctx.monthKey, ctx.today);
     /* Una compra repartida de la casa pesa su cuota en cada ciclo, como en las demás pestañas. */
     const all = displayTransactions(spreadAsQuotas(ctx.doc)).filter((t) => t.currency === ctx.cur);
     const count = displayTransactions(ctx.doc).filter((t) => t.currency === ctx.cur && isWithinRange(t.date, range)).length;
@@ -72,6 +73,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
         <div>
           <p className="month-report-kicker">Informe del mes</p>
           <h2>{monthLabelLong(ctx.monthKey)}</h2>
+          {report.running && report.range.startDate <= ctx.today && <p className="month-report-cut">Registros al {dayMonthLabel(ctx.today)}</p>}
           <p className="month-report-range">Del {dayMonthLabel(report.range.startDate)} al {dayMonthLabel(report.range.endDate)}, {report.count} {report.count === 1 ? "movimiento" : "movimientos"}{ctx.estimate ? `. ${ctx.estimate}` : ""}</p>
         </div>
         <button type="button" className="pill-button month-report-print" onClick={() => window.print()}>Imprimir o guardar PDF</button>

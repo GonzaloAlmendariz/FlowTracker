@@ -74,7 +74,10 @@ export interface DataResilienceWorkspaceProps<T> {
    *  volver— no decía nada de lo que estaba en juego. La asimetría iba al
    *  revés: más información en el acto menos peligroso. */
   movementCount: number;
-  onRestoreEverything: (file: File) => void;
+  /** Revisa el archivo y abre su contenido. Si no sirve, falla con el motivo. */
+  onRestoreEverything: (file: File) => Promise<void>;
+  /** Lo anterior a una restauración, mientras se conserva. Va bajo «Todos los perfiles». */
+  previousState?: ReactNode;
   /** Lo demás que se guarda en archivo, debajo de los respaldos. */
   children?: ReactNode;
   /** Lo que va entre los archivos y el restablecimiento: conectar el teléfono. */
@@ -419,13 +422,14 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
 }
 
 /** Complete local data-resilience workspace: export, inspected restore and safe reset. */
-export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount, children, connections }: DataResilienceWorkspaceProps<T>) {
+export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount, children, connections, previousState }: DataResilienceWorkspaceProps<T>) {
   const importInput = useRef<HTMLInputElement>(null);
   const fullInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
   const resetTrigger = useRef<HTMLButtonElement>(null);
   const [pendingBackup, setPendingBackup] = useState<BackupInspection<T> | null>(initialPreview?.kind === "restore" ? initialPreview.inspection : null);
   const [importError, setImportError] = useState<string | null>(initialPreview?.kind === "error" ? initialPreview.message : null);
+  const [fullError, setFullError] = useState<string | null>(null);
   const [pendingReset, setPendingReset] = useState(initialPreview?.kind === "reset");
 
   const inspectBackup = async (file?: File) => {
@@ -501,11 +505,19 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
             <div className="archivo-acciones">
               <button className="button-secondary" type="button" aria-label="Exportar todos los perfiles" onClick={onExportEverything}><IconExport aria-hidden="true" /> Exportar</button>
               <input ref={fullInput} className="sr-only" type="file" accept="application/json,.json"
-                onChange={(event) => { const file = event.target.files?.[0]; if (file) onRestoreEverything(file); event.target.value = ""; }}
+                onChange={(event) => { const file = event.target.files?.[0]; if (file) { setFullError(null); onRestoreEverything(file).catch((error: unknown) => setFullError(error instanceof Error ? error.message : "No se pudo leer el respaldo.")); } event.target.value = ""; }}
                 aria-label="Seleccionar respaldo completo JSON" />
               <button className="button-secondary" type="button" aria-label="Restaurar todos los perfiles" onClick={() => fullInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar</button>
             </div>
           </div>
+          {fullError && (
+            <div className="backup-error" role="alert">
+              <strong>No se pudo preparar el respaldo.</strong>
+              <span>{fullError}</span>
+              <button type="button" onClick={() => setFullError(null)}>Cerrar aviso</button>
+            </div>
+          )}
+          {previousState}
           {onExportCsv && (
             <div className="archivo-fila">
               <SettingRow icon={IconReports} title="Movimientos del ciclo" detail="CSV para Excel">{null}</SettingRow>

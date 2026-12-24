@@ -21,7 +21,8 @@ export const nombreDelTipo = (transaction: { refund?: boolean; type: string }): 
 export const nombreDelComportamiento = (behavior?: string): string =>
   behavior === "fixed" ? "Fijo" : behavior === "flexible" ? "Variable" : "";
 
-export const movementsCsv = (transactions: readonly DisplayTx[], categories: readonly DisplayCategory[]): string => {
+/** `conArchivadas`: también las subcategorías archivadas, para nombrar cada parte de un gasto antiguo. */
+export const movementsCsv = (transactions: readonly DisplayTx[], categories: readonly DisplayCategory[], conArchivadas = categories): string => {
   const header = ["fecha", "descripcion", "tipo", "categoria", "comportamiento", "moneda", "monto"];
   // The export carries the ORIGINAL amounts in their own currency — never the
   // combined-view estimate. A file that silently held converted figures would
@@ -29,7 +30,7 @@ export const movementsCsv = (transactions: readonly DisplayTx[], categories: rea
   /* Un gasto repartido sale en una fila por subcategoría: entero en una sola,
      las sumas del archivo no coincidían con la app. */
   const partes = transactions.flatMap((transaction) => transaction.splits && transaction.splits.length >= 2
-    ? transaction.splits.map((parte) => ({ ...transaction, splits: undefined, categoryId: parte.categoryId, categoryName: undefined, amount: toMajor(parte.amountMinor, transaction.currency) }))
+    ? transaction.splits.map((parte) => ({ ...transaction, splits: undefined, categoryId: parte.categoryId, categoryName: conArchivadas.find((category) => category.id === parte.categoryId)?.name, amount: toMajor(parte.amountMinor, transaction.currency) }))
     : [transaction]);
   const rows = partes.map((transaction) => [
     transaction.date,
@@ -43,6 +44,6 @@ export const movementsCsv = (transactions: readonly DisplayTx[], categories: rea
   return [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
 };
 
-export const downloadMovementsCsv = (transactions: readonly DisplayTx[], categories: readonly DisplayCategory[], monthKey: string): void => {
-  descargarArchivo(`﻿${movementsCsv(transactions, categories)}`, `flowtracker-reporte-${monthKey}.csv`, "text/csv;charset=utf-8");
+export const downloadMovementsCsv = (transactions: readonly DisplayTx[], categories: readonly DisplayCategory[], monthKey: string, conArchivadas = categories): void => {
+  descargarArchivo(`﻿${movementsCsv(transactions, categories, conArchivadas)}`, `flowtracker-reporte-${monthKey}.csv`, "text/csv;charset=utf-8");
 };

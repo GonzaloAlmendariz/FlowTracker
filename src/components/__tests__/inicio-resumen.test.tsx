@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ProfileDocument, RecurringRule } from "../../data/model";
 import { outlookEvents } from "../../data/outlook";
-import { account, card, emptyDoc, expense } from "../../data/__tests__/helpers";
+import { account, card, emptyDoc, expense, registrado } from "../../data/__tests__/helpers";
 import type { DisplayTx } from "../../state/display";
 import { digestRows } from "../HomeDigest";
 import { HomeSummary } from "../HomeSummary";
@@ -32,6 +32,18 @@ describe("Inicio › Resumen", () => {
   it("dice cuando el saldo incluye dólares", () => {
     const doc = libro([], { accounts: [account("acc", "PEN", 50_000), account("usd", "USD", 10_000)] });
     expect(fila(doc, "cuentas")!.note).toBe("Soles y dólares");
+  });
+
+  it("compara con el ciclo anterior desde el día 10 y con registros recientes; antes cuenta las compras", () => {
+    const anterior = [...registrado("acc", "2026-11"), expense({ amountMinor: 10_000, date: "2026-11-02", accountId: "acc" })];
+    const nota = (today: string, dates: string[]) => {
+      const doc = libro([], { movements: [...anterior, ...dates.map((date) => expense({ amountMinor: 7_500, date, accountId: "acc" }))] });
+      return digestRows({ doc, spendDoc: doc, monthKey: "2026-12", today, currency: "PEN" }).find((row) => row.id === "gasto")!.note;
+    };
+    expect(nota("2026-12-09", ["2026-12-02", "2026-12-08"])).toBe("2 compras");
+    expect(nota("2026-12-10", ["2026-12-02", "2026-12-08"])).toBe("50% más");
+    expect(nota("2026-12-22", ["2026-12-02"])).toBe("1 compra");
+    expect(nota("2026-12-22", [])).toBe("Sin gastos");
   });
 
   it("próximos pagos suma lo que vence y deja lo vencido a los pendientes", () => {

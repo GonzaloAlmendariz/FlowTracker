@@ -20,6 +20,7 @@ import {
   cardCurrencies,
   currentStatementBalance,
   overdueStatement,
+  recordDates,
   skippedBy,
   futureInstallmentBalance,
   isCompleteCycle,
@@ -274,6 +275,20 @@ export const categoryReading = (
     daysInCycle: windows.daysInCycle,
     previousWindow: { startDate: windows.previous.startDate, endDate: windows.previous.endDate }
   };
+};
+
+/** Desde qué día del ciclo se compara con el anterior: antes, una sola compra
+ *  mueve el porcentaje y acierta apenas más que el azar. */
+const COMPARE_FROM_DAY = 10;
+/** Sin registros en una semana, «100% menos» solo dice que falta anotar. */
+const FRESH_DAYS = 7;
+
+/** ¿Un porcentaje frente al ciclo anterior ya dice algo? Vale para Inicio y Análisis. */
+export const comparisonHolds = (doc: ProfileDocument, monthKey: string, today = todayISO()): boolean => {
+  const range = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
+  if (compareISO(range.endDate, today) < 0) return true;
+  const last = recordDates(doc, today).at(-1);
+  return daysBetween(range.startDate, today) + 1 >= COMPARE_FROM_DAY && last != null && daysBetween(last, today) <= FRESH_DAYS;
 };
 
 // ---- qué toca pagar pronto --------------------------------------------------------
