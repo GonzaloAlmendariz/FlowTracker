@@ -21,7 +21,7 @@ import { SYNC_ARRAYS, type ProfileDocument, type SyncArrayKey, type Versioned } 
 
 export const TODO = "*";
 
-const DINERO = ["amountMinor", "amountToMinor", "splits", "from", "to"];
+const DINERO = ["amountMinor", "amountToMinor", "splits", "owedMinor", "from", "to"];
 const MEDIO = ["paymentMethod", "accountId", "cardId", "cardCurrency", "installments", "paymentMedium", "instrumentId"];
 const SALDO = ["openingBalanceMinor", "openingAsOf", "checkpoints", "currency"];
 const LIMITE = ["budgetMinor", "budgetNext"];

@@ -26,4 +26,9 @@ describe("correcciones cortas", () => {
     const r = afterExpense({ doc: { preferences: { startDayOfMonth: 1 } } as never, view: null, limits: usos, today: "2026-12-22", cycleOf: () => null }, { amountMinor: 30000, currency: "PEN", date: "2026-12-22", categoryId: "c1", groupId: "g1", parts: [{ groupId: "g1", amountMinor: 10000 }, { groupId: "g2", amountMinor: 20000 }] });
     expect([r.limit?.leftMinor, r.moreLimits?.map((l) => l.leftMinor)]).toEqual([67310, [-5060]]);
   });
+  it("con la mitad ya devuelta, cada categoría recibe solo su parte", () => {
+    const usos = [{ id: "g1", name: "Día a día", limitMinor: 10000, usedMinor: 0, alert: true, colorRole: "x" }, { id: "g2", name: "Cuidado personal", limitMinor: 10000, usedMinor: 0, alert: true, colorRole: "x" }];
+    const r = afterExpense({ doc: { preferences: { startDayOfMonth: 1 } } as never, view: null, limits: usos, today: "2026-12-22", cycleOf: () => null }, { amountMinor: 10001, currency: "PEN", date: "2026-12-22", categoryId: "c1", groupId: "g1", parts: [{ groupId: "g1", amountMinor: 3334 }, { groupId: "g2", amountMinor: 6667 }], returned: { accountId: "a", amountMinor: 5000 } });
+    expect([r.limit?.addMinor, r.moreLimits?.map((l) => l.addMinor)]).toEqual([1667, [3334]]);
+  });
 });

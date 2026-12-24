@@ -10,7 +10,7 @@ import { cyclePlan, groupAmount, groupPlan } from "../groupPlan";
 import { categoryExpenses, categoryHistory, groupAlert, groupLimitPatch, groupMembers, groupUsedMinor, limitPatch, limitsCrossed, limitUses, topSpending } from "../limits";
 import { paydayOutlook } from "../outlook";
 import { personalCycleView } from "../personalCycle";
-import { categoryLimitOn, groupLimitOn } from "../selectors";
+import { categoryLimitOn, groupLimitOn, type KnownCashEvent } from "../selectors";
 import type { Category, ExpenseMovement, ProfileDocument, RecurringRule } from "../model";
 import { account, card, emptyDoc, expense, registrado } from "./helpers";
 
@@ -222,6 +222,14 @@ describe("después de este gasto", () => {
     const fijo = libro([], { recurringRules: [sueldo, alquiler] });
     const result = afterExpense({ ...context, doc: fijo, view: vista(fijo) }, { amountMinor: 60_000, currency: "PEN", date: TODAY, categoryId: "libros", behavior: "fixed", source: { kind: "account", id: "acc" } });
     expect(result.available).toMatchObject({ availableMinor: 140_000, addMinor: 0, chargeMinor: 60_000, leftMinor: 140_000 });
+  });
+  it("con la devolución recibida pesa sólo tu parte, y la de la casa te deja igual", () => {
+    const aMedias = afterExpense(context, { ...gasto, source: { kind: "account", id: "acc" }, returned: { accountId: "acc", amountMinor: 3_000 } });
+    expect(aMedias.limit).toMatchObject({ leftMinor: 500 });
+    expect(aMedias.available).toMatchObject({ addMinor: 3_000 });
+    const conCasa = { ...context, cycleOf: (book: ProfileDocument, extra: KnownCashEvent[] = []) => personalCycleView(book, paydayOutlook(book, TODAY, "PEN", extra)) };
+    const casa = afterExpense(conCasa, { ...gasto, forHousehold: true, source: { kind: "account", id: "acc" }, returned: { accountId: "acc", amountMinor: 6_000 } });
+    expect(casa.available).toMatchObject({ addMinor: 0, leftMinor: context.view.marginMinor });
   });
   it("sin medio elegido lee sólo el límite, y vale para cualquier categoría del grupo", () => {
     expect(afterExpense(context, gasto).available).toBeUndefined();

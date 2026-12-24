@@ -115,7 +115,7 @@ export const pieces = (m: Movement, kind: CategoryKind): Array<{ id: string; amo
   return [{ id: m.categoryId, amount: m.amountMinor * sign, fixed }];
 };
 
-const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undefined =>
+export const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undefined =>
   doc.accounts.find((a) => a.id === rule.accountId)?.currency
   ?? (rule.cardId ? (rule.cardCurrency ?? doc.creditCards.find((c) => c.id === rule.cardId)?.currency) : undefined);
 

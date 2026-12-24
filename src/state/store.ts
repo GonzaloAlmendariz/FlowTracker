@@ -737,13 +737,20 @@ export class FlowStore {
    *  del buzón de Atajos, ADR-0012). Dos aparatos que anoten lo mismo escriben
    *  el MISMO id y la sincronización (LWW por id) deja uno solo. Si el libro ya
    *  tiene ese id, vivo o borrado, no se escribe otro. */
-  addMovement(input: MovementInput, opciones: { id?: string } = {}): boolean {
+  addMovement(input: MovementInput, opciones: { id?: string; /** Un gasto a medias cuya devolución ya llegó, y a qué cuenta: un solo acto. */ returnedTo?: string } = {}): boolean {
     const res = validateMovement(input, this.snapshot.document);
     if (!res.ok) return this.reject(res.errors[0]);
     if (opciones.id && this.snapshot.document.movements.some((m) => m.id === opciones.id)) return this.reject("Ese gasto ya está registrado.");
     const t = now();
     const doc = this.snapshot.document;
     const movement = { ...input, id: opciones.id ?? uid("mov"), createdAt: t, updatedAt: t } as Movement;
+    if (opciones.returnedTo && movement.kind === "expense") {
+      const conGasto = { ...doc, movements: [movement, ...doc.movements] };
+      const refund = this.receivableRefund(doc, movement, { accountId: opciones.returnedTo, amountMinor: movement.owedMinor ?? movement.amountMinor, date: movement.date });
+      const check = validateMovement(refund, conGasto);
+      if (!check.ok) return this.reject(check.errors[0]);
+      return this.commit({ ...doc, movements: [movement, { ...refund, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...doc.movements] });
+    }
     return this.commit({ ...doc, movements: [movement, ...doc.movements] });
   }
 
@@ -1335,6 +1342,9 @@ export class FlowStore {
      *  libros) y la pierna privada hereda su `createdAt`, para que un punto de
      *  partida declarado después la siga resumiendo igual que al original. */
     replaces?: { movementId: string; createdAt: number };
+    /** La casa ya devolvió la compra: la cuenta propia donde entró el dinero. La
+     *  devolución sale de la cuenta común y se guarda en el mismo acto. */
+    returnedTo?: string;
   }): boolean {
     const active = this.snapshot.document;
     if (input.sharedProfileId === input.payerProfileId) return this.reject("Un gasto de la casa debe registrarse en la casa.");
@@ -1352,6 +1362,12 @@ export class FlowStore {
     // The payer's book may simply not live on this device: with two people, only its
     // owner writes it. The shared pair alone already makes their position correct.
     const privateBase = active.profileId === input.payerProfileId ? active : this.repo.loadProfile(input.payerProfileId);
+
+    /* Pasar a la casa un gasto con devolución dejaba la devolución suelta en el
+       perfil personal, y la casa recibía el monto completo. */
+    if (input.replaces && privateBase?.movements.some((m) => m.deletedAt == null && m.kind === "expense" && m.refundOf === input.replaces!.movementId)) {
+      return this.reject("Este gasto tiene una devolución registrada. Elimina la devolución antes de pasarlo a la casa.", "blocked");
+    }
 
     const instrument = input.instrument;
     if (privateBase && cashBox) {
@@ -1447,13 +1463,28 @@ export class FlowStore {
       if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
     }
 
+    let returnLegs: { shared: Movement; private?: Movement } | undefined;
+    if (input.returnedTo) {
+      if (householdSpread) return this.reject("Una compra en cuotas se devuelve cuota por cuota.");
+      const legs = this.settlementLegs(sharedProfile, prepared.document, privateBase, {
+        memberProfileId: input.payerProfileId, amountMinor: input.amountMinor, date: input.date,
+        note: `Devolución de ${input.note?.trim() || houseCategoryLabel || "un gasto"}`,
+        target: { kind: "account", id: input.returnedTo }, returnOf: linkId
+      });
+      if ("error" in legs) return this.reject(legs.error);
+      const returnLink = uid("lnk");
+      const stampReturn = (leg: MovementInput): Movement => ({ ...stamp(leg), linkId: returnLink });
+      returnLegs = { shared: stampReturn(legs.shared), ...(legs.private ? { private: stampReturn(legs.private) } : {}) };
+    }
+
     const sharedDocument: ProfileDocument = {
       ...prepared.document,
-      movements: [stamp(sharedExpense), stamp(replenish), ...prepared.document.movements]
+      movements: [stamp(sharedExpense), stamp(replenish), ...(returnLegs ? [returnLegs.shared] : []), ...prepared.document.movements]
     };
     const privateDocument = privateBase && privateLeg
       ? { ...privateBase, categories: privateCategories ?? privateBase.categories, categoryGroups: privateGroups ?? privateBase.categoryGroups, movements: [
           input.replaces ? { ...stamp(privateLeg), createdAt: input.replaces.createdAt } : stamp(privateLeg),
+          ...(returnLegs?.private ? [returnLegs.private] : []),
           ...(input.replaces
             ? privateBase.movements.map((m) => (m.id === input.replaces!.movementId && m.deletedAt == null ? { ...m, deletedAt: t, updatedAt: t } : m))
             : privateBase.movements)
@@ -1588,19 +1619,45 @@ export class FlowStore {
 
     const sharedBase = active.profileId === input.sharedProfileId ? active : this.repo.loadProfile(input.sharedProfileId);
     if (!sharedBase) return this.reject("No se encontró la casa.");
-    // Same as `addContribution`: only this side has the house's book open, so it
-    // resolves the joint account instead of making every screen carry it.
-    const fromAccountId = input.fromAccountId
-      ?? householdCommonAccountId(sharedBase, [...new Set(sharedProfile.linkedProfileIds ?? [])]);
-    if (!fromAccountId) return this.reject("La casa necesita una cuenta común con todos sus integrantes como titulares.");
-    if (sharedBase.accounts.find((account) => account.id === fromAccountId)?.liquidity === "caja") {
-      return this.reject("La devolución se registra desde la cuenta común.");
-    }
     const privateBase = active.profileId === input.memberProfileId ? active : this.repo.loadProfile(input.memberProfileId);
+
+    const legs = this.settlementLegs(sharedProfile, sharedBase, privateBase, input);
+    if ("error" in legs) return this.reject(legs.error);
 
     const linkId = uid("lnk");
     const t = now();
     const stamp = <T extends object>(movement: T): Movement => ({ ...movement, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
+
+    const sharedDocument: ProfileDocument = { ...sharedBase, movements: [stamp(legs.shared), ...sharedBase.movements] };
+    const privateDocument = privateBase && legs.private
+      ? { ...privateBase, movements: [stamp(legs.private), ...privateBase.movements] }
+      : undefined;
+
+    if (active.profileId === input.memberProfileId) return this.commitAct(privateDocument!, { next: sharedDocument, base: sharedBase }, t);
+    return this.commitAct(sharedDocument, privateDocument && privateBase ? { next: privateDocument, base: privateBase } : undefined, t);
+  }
+
+  /** Las dos piernas de una devolución de la casa, revisadas y sin guardar. Las
+   *  usan la devolución suelta y la compra que se registra ya devuelta. */
+  private settlementLegs(sharedProfile: Profile, sharedBase: ProfileDocument, privateBase: ProfileDocument | null | undefined, input: {
+    memberProfileId: string;
+    amountMinor: Minor;
+    date: string;
+    note?: string;
+    fromAccountId?: string;
+    target: { kind: "account"; id: string } | { kind: "card"; id: string; currency?: string };
+    targetLabel?: string;
+    returnOf?: string;
+  }): { shared: MovementInput; private?: MovementInput } | { error: string } {
+    const fail = (error = "Revisa los datos de la devolución.") => ({ error });
+    // Same as `addContribution`: only this side has the house's book open, so it
+    // resolves the joint account instead of making every screen carry it.
+    const fromAccountId = input.fromAccountId
+      ?? householdCommonAccountId(sharedBase, [...new Set(sharedProfile.linkedProfileIds ?? [])]);
+    if (!fromAccountId) return fail("La casa necesita una cuenta común con todos sus integrantes como titulares.");
+    if (sharedBase.accounts.find((account) => account.id === fromAccountId)?.liquidity === "caja") {
+      return fail("La devolución se registra desde la cuenta común.");
+    }
 
     // The shared leg names the MEMBER, not the card or account the money lands on: that
     // destination is theirs, and ADR-0005 L46 keeps a personal account out of a shared
@@ -1622,27 +1679,21 @@ export class FlowStore {
       ...(targetLabel ? { paidWith: { ownerProfileId: input.memberProfileId, label: targetLabel, kind: "card" as const } } : {})
     };
     const sharedCheck = validateMovement(sharedLeg, sharedBase);
-    if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
+    if (!sharedCheck.ok) return fail(sharedCheck.errors[0]);
 
     let privateLeg: MovementInput | undefined;
     if (privateBase) {
       privateLeg = {
         kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
-        from: { kind: "account", id: fromAccountId, profileId: input.sharedProfileId },
+        from: { kind: "account", id: fromAccountId, profileId: sharedProfile.id },
         to: input.target,
         ...(input.returnOf ? { returnOf: input.returnOf } : {})
       };
       const privateCheck = validateMovement(privateLeg, privateBase);
-      if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
+      if (!privateCheck.ok) return fail(privateCheck.errors[0]);
     }
 
-    const sharedDocument: ProfileDocument = { ...sharedBase, movements: [stamp(sharedLeg), ...sharedBase.movements] };
-    const privateDocument = privateBase && privateLeg
-      ? { ...privateBase, movements: [stamp(privateLeg), ...privateBase.movements] }
-      : undefined;
-
-    if (active.profileId === input.memberProfileId) return this.commitAct(privateDocument!, { next: sharedDocument, base: sharedBase }, t);
-    return this.commitAct(sharedDocument, privateDocument && privateBase ? { next: privateDocument, base: privateBase } : undefined, t);
+    return { shared: sharedLeg, ...(privateLeg ? { private: privateLeg } : {}) };
   }
 
   editMovement(id: string, input: MovementInput): boolean {
@@ -2122,12 +2173,17 @@ export class FlowStore {
   settleReceivable(movementId: string, input: { accountId: string; amountMinor: number; date: string }): boolean {
     const original = this.snapshot.document.movements.find((m) => m.id === movementId && m.deletedAt == null);
     if (!original || original.kind !== "expense" || !original.reimbursable) return this.reject("Ese gasto ya no está por cobrar.");
+    return this.addMovement(this.receivableRefund(this.snapshot.document, original, input));
+  }
+
+  private receivableRefund(doc: ProfileDocument, original: ExpenseMovement, input: { accountId: string; amountMinor: Minor; date: string }): MovementInput {
     const who = original.owedBy?.trim();
-    return this.addMovement({
+    const splits = this.refundSplits(doc, original, input.amountMinor);
+    return {
       kind: "expense", amountMinor: input.amountMinor, date: input.date, paymentMethod: "debit", accountId: input.accountId,
-      categoryId: original.categoryId, behavior: original.behavior, refundOf: original.id,
+      categoryId: original.categoryId, behavior: original.behavior, refundOf: original.id, ...(splits ? { splits } : {}),
       note: who ? `Devolución de ${who}` : `Devolución: ${original.note?.trim() || "gasto por cobrar"}`
-    });
+    };
   }
 
   removeMovement(id: string): boolean {

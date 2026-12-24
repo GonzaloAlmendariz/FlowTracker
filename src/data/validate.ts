@@ -181,6 +181,7 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
       if (!Number.isInteger(count) || count < 2) errors.push("Repartir un gasto de la casa necesita dos ciclos o más.");
       if (!/^\d{4}-\d{2}$/.test(startCycle ?? "")) errors.push("El ciclo inicial del reparto no es válido.");
     }
+    if (input.owedMinor != null && (!Number.isInteger(input.owedMinor) || input.owedMinor <= 0)) errors.push("La parte por cobrar debe ser mayor que cero.");
     if (input.refundOf) {
       const original = doc.movements.find((movement): movement is ExpenseMovement => movement.id === input.refundOf && movement.deletedAt == null && movement.kind === "expense");
       if (!original) errors.push("El gasto original del reembolso no existe o fue retirado.");
