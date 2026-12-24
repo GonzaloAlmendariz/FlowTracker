@@ -11,10 +11,11 @@ export function Cifra({ texto }: { texto: string }) {
   const m = MONTO.exec(texto.trim());
   if (!m) return <>{texto}</>;
   const [, signo, simbolo, espacio, entero, decimales, codigo] = m;
+  /* `data-largo`: de cien mil en adelante, para achicarla donde comparte renglón. */
   /* El texto que se lee (y que copian las pruebas y el lector de pantalla)
      es EXACTAMENTE el de entrada: sólo cambia cómo se pinta cada pieza. */
   return (
-    <span className="cifra">
+    <span className="cifra" data-largo={entero.length > 6 || undefined}>
       {signo && <span className="cifra-signo">{signo}</span>}
       {simbolo && <span className="cifra-simbolo">{simbolo}{espacio}</span>}
       <span className="cifra-entero">{entero}</span>
