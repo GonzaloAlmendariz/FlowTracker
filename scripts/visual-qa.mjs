@@ -2170,8 +2170,8 @@ await runIteration({
   viewport: { width: 1440, height: 1000 },
   route: "credito",
   action: async (page) => {
-    await page.getByRole("button", { name: "Borrar Visa Signature" }).click();
-    await page.getByRole("group", { name: "Confirmar eliminación de Visa Signature" }).waitFor();
+    await page.getByRole("button", { name: "Retirar Visa Signature" }).click();
+    await page.getByRole("group", { name: "Confirmar retiro de Visa Signature" }).waitFor();
   }
 });
 await runIteration({ id: "08a", name: "overview-mobile", viewport: { width: 390, height: 844 } });

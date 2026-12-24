@@ -407,7 +407,7 @@ const editActions = page.locator('.transaction-actions button[aria-label^="Edita
 const adjacentEditLabel = await editActions.count() > 1 ? await editActions.nth(1).getAttribute("aria-label") : null;
 const recoveryLabel = adjacentEditLabel ?? "Añadir movimiento";
 await deleteOrigin.click();
-await page.getByRole("button", { name: "Confirmar eliminación" }).click();
+await page.getByRole("button", { name: "Eliminar", exact: true }).click();
 await page.waitForFunction((neighborLabel) => neighborLabel
   ? document.activeElement?.getAttribute("aria-label") === neighborLabel
   : document.activeElement?.matches(".empty-state .button-primary"), adjacentEditLabel);
@@ -544,11 +544,11 @@ const paymentAmountError = page.locator(".card-payment-form input").last();
 const paymentErrorId = await paymentAmountError.getAttribute("aria-describedby");
 record("payment-field-validation", await paymentAmountError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(paymentErrorId) && await page.locator(`[id="${paymentErrorId}"]`).filter({ hasText: "monto mayor que cero" }).count() === 1, { paymentErrorId });
 await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).first().click();
-/* Borrar vive en la hoja «Más acciones» de la tarjeta. */
+/* Retirar vive en la hoja «Más acciones» de la tarjeta. */
 await page.getByRole("button", { name: "Más acciones de Visa Signature" }).click();
-const cardRemovalOrigin = page.getByRole("button", { name: /^Borrar tarjeta/ });
+const cardRemovalOrigin = page.getByRole("button", { name: /^Retirar tarjeta/ });
 await cardRemovalOrigin.click();
-const preserveCard = page.getByRole("group", { name: "Confirmar eliminación de Visa Signature" }).getByRole("button", { name: "Conservar" });
+const preserveCard = page.getByRole("group", { name: "Confirmar retiro de Visa Signature" }).getByRole("button", { name: "Conservar" });
 record("card-removal-safe-focus", await preserveCard.evaluate((node) => node === document.activeElement), "Card removal focuses the safe action before deletion.");
 await preserveCard.click();
 await page.waitForFunction(() => document.activeElement?.id?.startsWith("delete-card-"));

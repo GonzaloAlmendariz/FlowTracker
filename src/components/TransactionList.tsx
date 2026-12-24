@@ -267,14 +267,14 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
             {pendingDelete && (
               <InlineDeleteConfirmation
                 ariaLabel={`Confirmar eliminación de ${transaction.description}`}
-                title={household ? "¿Retirar este gasto de la casa?" : "¿Retirar este movimiento?"}
+                title={household ? "¿Eliminar este gasto de la casa?" : "¿Eliminar este movimiento?"}
                 /* Se dice que son las dos mitades: quien borra desde su libro
                    está tocando también el de la casa, y eso no puede ser una
                    sorpresa. */
                 detail={household
-                  ? "Se retira de tu perfil y de la casa."
+                  ? "Se elimina de tu perfil y de la casa."
                   : "Se recalculan los saldos y las categorías."}
-                confirmLabel="Confirmar eliminación"
+                confirmLabel="Eliminar"
                 onCancel={() => cancelDelete(transaction.id)}
                 onConfirm={() => confirmDelete(transaction.id)}
               />
@@ -294,10 +294,10 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
             </dl>
             {viewing.type !== "transfer" && <p className="tx-detail-note">{viewing.refund ? "Devolución de la casa. Se descuenta de tus aportes." : "Gasto de la casa. Se corrige desde el perfil de la casa."}</p>}
             {confirmingView
-              ? <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${viewing.description}`} title={viewing.type === "transfer" ? "¿Eliminar este movimiento?" : viewing.refund ? "¿Retirar esta devolución de la casa?" : "¿Retirar este gasto de la casa?"}
-                  detail={viewing.type === "transfer" ? "Se recalculan los saldos y las deudas." : "Se retira de tu perfil y de la casa."} confirmLabel={viewing.type === "transfer" ? "Eliminar" : "Retirar"}
+              ? <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${viewing.description}`} title={viewing.type === "transfer" ? "¿Eliminar este movimiento?" : viewing.refund ? "¿Eliminar esta devolución de la casa?" : "¿Eliminar este gasto de la casa?"}
+                  detail={viewing.type === "transfer" ? "Se recalculan los saldos y las deudas." : "Se elimina de tu perfil y de la casa."} confirmLabel="Eliminar"
                   onCancel={() => setConfirmingView(false)} onConfirm={() => { if (onDelete?.(viewing.id)) setViewingId(null); }} />
-              : <button id={`delete-${viewing.id}`} type="button" className="button-secondary" onClick={() => setConfirmingView(true)}>{viewing.type === "transfer" ? "Eliminar" : viewing.refund ? "Retirar esta devolución" : "Retirar este gasto"}</button>}
+              : <button id={`delete-${viewing.id}`} type="button" className="button-secondary" onClick={() => setConfirmingView(true)}>{viewing.type === "transfer" ? "Eliminar" : viewing.refund ? "Eliminar devolución" : "Eliminar gasto"}</button>}
           </div>
         )}
       </DetailSheet>

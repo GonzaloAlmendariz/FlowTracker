@@ -93,9 +93,10 @@ const run = async (name, viewport, theme) => {
   const mine = await dialog.locator(".house-comment.is-mine").innerText();
   record(`${name}: editar cambia el texto y lo marca`, /lo pagué yo aparte/.test(mine) && /editado/.test(mine), mine.replace(/\s+/g, " "));
 
-  await dialog.getByRole("button", { name: "Borrar" }).click();
+  await dialog.getByRole("button", { name: "Eliminar" }).click();
   await page.screenshot({ path: `${out}/${name}-4-borrar.png` });
-  await dialog.getByRole("button", { name: "Borrar", exact: true }).last().click();
+  await page.waitForTimeout(700); // la confirmación ignora el segundo toque inmediato
+  await dialog.getByRole("button", { name: "Eliminar", exact: true }).last().click();
   await page.waitForTimeout(300);
   record(`${name}: borrar lo quita`, await dialog.locator(".house-comment.is-mine").count() === 0, "");
 

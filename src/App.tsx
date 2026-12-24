@@ -758,7 +758,7 @@ export default function App() {
     const movement = current.movements.find((candidate) => candidate.id === transaction.id);
     if (movement && isHouseAdvanceLeg(current, movement)) {
       const enCuotas = movement.kind === "expense" && (movement.installments || movement.householdSpread || (movement.splits?.length ?? 0) > 0);
-      if (enCuotas) { setToast({ message: "Este gasto de la casa va en cuotas o repartido: bórralo y vuelve a registrarlo.", tone: "info" }); return; }
+      if (enCuotas) { setToast({ message: "Este gasto de la casa va en cuotas o repartido: elimínalo y vuelve a registrarlo.", tone: "info" }); return; }
       setToast(null); setHouseAdvanceId(movement.id); return;
     }
     if (transaction.type === "household") return;
@@ -973,8 +973,8 @@ export default function App() {
   const bulkDelete = useCallback((ids: string[]) => {
     const result = store.removeMovements(ids);
     setToast(result
-      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `. ${result.skipped} de la casa o con reembolsos se retiran uno por uno` : ""}.`, action: deshacerAccion() }
-      : { message: store.getSnapshot().notice?.message ?? "No se pudieron retirar.", tone: "error" });
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `. ${result.skipped} de la casa o con reembolsos se eliminan uno por uno` : ""}.`, action: deshacerAccion() }
+      : { message: store.getSnapshot().notice?.message ?? "No se pudieron eliminar.", tone: "error" });
     return Boolean(result);
   }, [deshacerAccion]);
 
@@ -982,7 +982,7 @@ export default function App() {
     const removed = store.removeMovement(id);
     setToast(removed
       ? { message: "Movimiento eliminado.", action: deshacerAccion() }
-      : { message: store.getSnapshot().notice?.message ?? "No se pudo retirar el movimiento.", tone: "error" });
+      : { message: store.getSnapshot().notice?.message ?? "No se pudo eliminar el movimiento.", tone: "error" });
     return removed;
   }, [deshacerAccion]);
 

@@ -36,7 +36,7 @@ export const KIT_ICON_ROLES = [
   { key: "motion", label: "Animaciones", family: "Ajustes", icon: IconLibrary.IconMotion },
   { key: "add", label: "Añadir", family: "Acciones", icon: IconLibrary.IconAdd },
   { key: "edit", label: "Editar", family: "Acciones", icon: IconLibrary.IconEdit },
-  { key: "delete", label: "Retirar", family: "Acciones", icon: IconLibrary.IconDelete },
+  { key: "delete", label: "Eliminar", family: "Acciones", icon: IconLibrary.IconDelete },
   { key: "confirmed", label: "Confirmado", family: "Estado", icon: IconLibrary.IconConfirmed },
   { key: "close", label: "Cerrar", family: "Acciones", icon: IconLibrary.IconClose },
   { key: "continue", label: "Continuar", family: "Navegación", icon: IconLibrary.IconContinue },

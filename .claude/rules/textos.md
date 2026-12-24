@@ -40,6 +40,19 @@ de un banco: nombres cortos y exactos.
 | ¿Qué sabes del costo? (rótulo) | Dato del costo |
 | laptop | computadora |
 
+Cada acción tiene una sola palabra, y la pregunta usa la misma que el botón:
+
+| Acción | Cuándo | Ejemplos |
+| --- | --- | --- |
+| Eliminar | el registro deja de contar | gasto, ingreso, transferencia, aporte, comentario, ahorro |
+| Retirar | deja de usarse y su historial se conserva | tarjeta, préstamo, categoría, partida, gasto fijo, regla |
+| Quitar | sale de una selección, sin tocar registros | filtro, foto, límite, reparto |
+| Descartar | nunca llegó a registrarse | pago del iPhone, borrador |
+
+«Borrar» es solo de la cuenta de la persona y las copias de este aparato. Una cuenta de dinero se
+«archiva», porque se puede reabrir, y un acuerdo sin pagos se «anula». «Retirar» con un monto es sacar
+dinero, y por eso el ahorro se «elimina».
+
 - Una cifra lleva el nombre de `FIGURES` (`src/data/figures.ts`). Dos cifras distintas no
   comparten nombre: «De los ingresos al ahorro» (Análisis) no es «Capacidad de ahorro» (Inicio).
 - En el código los nombres son otros: `categoryGroups` es la categoría que ve la persona y `categories`,

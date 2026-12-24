@@ -84,7 +84,7 @@ export function HouseDuplicates({ doc, pares, members }: { doc: ProfileDocument;
             ))}
           </div>
           <FieldError id="house-duplicates-sheet-error">{error}</FieldError>
-          <button type="button" className="button-danger confirm" onClick={() => { if (store.removeMovement(sobra.id)) cerrar(); else fallo("No se pudo quitar el gasto."); }}><IconDelete /> Eliminar {deQuien(sobra)}</button>
+          <button type="button" className="button-danger confirm" onClick={() => { if (store.removeMovement(sobra.id)) cerrar(); else fallo("No se pudo eliminar el gasto."); }}><IconDelete /> Eliminar {deQuien(sobra)}</button>
         </section>
       </DetailSheet>
     </section>
