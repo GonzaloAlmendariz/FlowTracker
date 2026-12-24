@@ -37,6 +37,8 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { cycleChartScale } from "./CycleChart";
 import { HouseFlowChart } from "./HouseFlowChart";
 import { houseFlow } from "../data/houseFlow";
+import { houseSaldo } from "../data/houseSaldo";
+import { SaldoForm, SaldoLine } from "./HouseSaldo";
 import { houseAvailable, houseCategories, type HouseAvailable } from "../data/houseInsight";
 import { subcategoryColor } from "../visual-kit/categoryVisual";
 import { IconOpen } from "../visual-kit/icons";
@@ -213,6 +215,8 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
   const selected = openView.partidas.find((partida) => partida.key === open);
   const commonId = householdCommonAccountId(doc, memberIds);
   const upcoming = inside && commonId ? houseUpcoming(doc, memberIds, view.today, view.currency) : undefined;
+  const saldo = upcoming ? houseSaldo(doc, memberIds, view.today, view.currency) : undefined;
+  const [saldoOpen, setSaldoOpen] = useState(false);
   const span: HouseSpan = !upcoming || upcoming.rows.length === 0 ? "ciclo" : chosen ?? (daysBetween(view.today, view.range.endDate) < view.days / 2 ? "proximos" : "ciclo");
   const selector = upcoming && upcoming.rows.length > 0 ? <SpanSelector span={span} onChange={setChosen} /> : undefined;
 
@@ -265,7 +269,9 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
   return (
     <div className="domain-view house-cycle" data-tarjetas={tarjetas} id="household-panel" role="tabpanel" aria-label="Ciclo de la casa">
       <HouseDuplicates doc={doc} pares={gastosRepetidos(doc, view.range)} members={members} />
-      {upcoming && <HouseAvailableCard view={view} available={houseAvailable(upcoming)} hasBudget={partidas.some((partida) => partida.kind === "bolsa")} onOpenUpcoming={upcoming.rows.length > 0 ? () => setAhead(true) : undefined} />}
+      {upcoming && <HouseAvailableCard view={view} available={houseAvailable(upcoming)} hasBudget={partidas.some((partida) => partida.kind === "bolsa")} onOpenUpcoming={upcoming.rows.length > 0 ? () => setAhead(true) : undefined}>
+        {saldo && <SaldoLine saldo={saldo} currency={view.currency} onOpen={() => setSaldoOpen(true)} />}
+      </HouseAvailableCard>}
       {conAportes && <AbonoCard view={view} members={members} deposits={deposits} onPerson={setPerson} onOpen={onOpenAportes} onSetup={onOpenBudget}>
         <DepositoSinRegistrar doc={doc} view={view} you={you} onRegister={onRegister} onNotify={onNotify} />
       </AbonoCard>}
@@ -294,6 +300,10 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
           {calendario}
         </section>
       )}
+
+      <DetailSheet full open={saldoOpen && Boolean(saldo)} title={saldo ? `Saldo de ${monthName(saldo.cycle)}` : ""} onClose={() => setSaldoOpen(false)}>
+        {saldo && <SaldoForm saldo={saldo} members={members} currency={view.currency} onDone={() => setSaldoOpen(false)} />}
+      </DetailSheet>
 
       <DetailSheet open={ahead && Boolean(upcoming)} title="Pagos y depósitos" onClose={() => setAhead(false)}>
         {upcoming && (
@@ -372,7 +382,7 @@ function AporteDesglose({ row, next, currency }: { row: HouseCycle["members"][nu
     { key: "gastos", tone: "is-person-pale", name: row.gastosMinor < 0 ? "Devoluciones" : "Gastos pagados", note: "", minor: row.gastosMinor },
     { key: "previsto", tone: "is-expected", name: "Depósito previsto", note: previsto.row.dueOn ? dayMonthLabel(previsto.row.dueOn) : "", minor: previsto.amountMinor }
     // Un depósito en cero por su excedente se dice: sin la fila parecía que no había.
-  ].filter((line) => line.minor !== 0 || (line.key === "previsto" && previsto.row.carriedMinor > 0));
+  ].filter((line) => line.minor !== 0 || (line.key === "previsto" && previsto.row.carriedMinor + previsto.row.saldoMinor > 0));
   return (
     <span className="house-abono-lines">
       {lines.length === 0 && <span className="is-empty">Sin aportes</span>}
@@ -392,9 +402,11 @@ interface DepositLine { key: string; label: string; minors: number[]; total?: bo
 const depositLines = (deposits: NextDeposit[]): DepositLine[] => {
   const cuotas = (row: NextDeposit["row"]) => row.cuotas.filter((cuota) => cuota.via === "directo").reduce((sum, cuota) => sum + cuota.putMinor, 0);
   const cycle = new Set(deposits.map((entry) => entry.cycle)).size === 1 ? deposits[0]!.cycle : undefined;
+  const saldos = new Set(deposits.flatMap(({ row }) => row.saldoFrom));
   const parts: DepositLine[] = [
     { key: "parte", label: cycle ? `Parte de ${monthName(cycle)}` : "Parte del ciclo", minors: deposits.map(({ row }) => row.shareMinor) },
     { key: "anterior", label: cycle ? `Excedente de ${monthName(addMonths(`${cycle}-01`, -1).slice(0, 7))}` : "Excedente anterior", minors: deposits.map(({ row }) => -row.carriedMinor) },
+    { key: "saldo", label: saldos.size === 1 ? `Saldo de ${monthName([...saldos][0]!)}` : "Saldo de ciclos anteriores", minors: deposits.map(({ row }) => -row.saldoMinor) },
     { key: "cuotas", label: "Cuotas pagadas", minors: deposits.map(({ row }) => -cuotas(row)) },
     { key: "gastos", label: "Gastos por descontar", minors: deposits.map(({ row }) => cuotas(row) - row.advancedMinor) },
     { key: "devoluciones", label: "Devoluciones", minors: deposits.map(({ row }) => row.returnedMinor) },
@@ -1444,6 +1456,7 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
   const commonId = householdCommonAccountId(doc, members.map((member) => member.id));
   const common = live.find((account) => account.id === commonId) ?? live.find((account) => account.liquidity !== "caja");
   const caja = live.find((account) => account.liquidity === "caja");
+  const others = live.filter((account) => account.liquidity !== "caja" && account.id !== common?.id);
   const touches = (movement: ProfileDocument["movements"][number], id?: string) => {
     if (!id) return false;
     if (movement.kind === "transfer") return (movement.from.kind === "account" && movement.from.id === id) || (movement.to.kind === "account" && movement.to.id === id);
@@ -1551,6 +1564,23 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
                 </li>
               );
             })}
+          </ul>
+        </section>
+      )}
+
+      {others.length > 0 && (
+        <section className="house-card house-section" aria-label="Otras cuentas de la casa">
+          <header className="house-section-head"><h2>Otras cuentas</h2></header>
+          <ul className="house-list">
+            {others.map((account) => (
+              <li key={account.id}>
+                <button type="button" className="house-row" onClick={() => onOpenAccount(account.id)} aria-haspopup="dialog">
+                  <span className="house-glyph" aria-hidden="true"><Glifo emoji={account.emoji} fallback={<OtherIcon />} /></span>
+                  <span className="house-row-name">{account.name}{account.bankName && <small>{account.bankName}</small>}</span>
+                  <span className="house-row-figure"><strong>{formatMoney(accountBalance(doc, account.id, view.today), account.currency)}</strong></span>
+                </button>
+              </li>
+            ))}
           </ul>
         </section>
       )}
@@ -1869,7 +1899,7 @@ const UPCOMING_NAME: Record<HouseUpcomingRow["kind"], string> = { deposito: "Dep
 
 /** Cuánto de la cuenta común está libre: el saldo menos lo que sale antes de que
  *  vuelva a entrar dinero. */
-function HouseAvailableCard({ view, available, hasBudget, onOpenUpcoming }: { view: HouseCycle; available: HouseAvailable; hasBudget: boolean; onOpenUpcoming?: () => void }) {
+function HouseAvailableCard({ view, available, hasBudget, children, onOpenUpcoming }: { view: HouseCycle; available: HouseAvailable; hasBudget: boolean; children?: ReactNode; onOpenUpcoming?: () => void }) {
   const m = (minor: number) => money(minor, view.currency);
   const until = available.nextDepositOn;
   const over = available.availableMinor < 0;
@@ -1894,6 +1924,7 @@ function HouseAvailableCard({ view, available, hasBudget, onOpenUpcoming }: { vi
         <div><dt><i style={{ background: UPCOMING_COLOR.devolucion }} />Devoluciones pendientes</dt><dd>{available.returnsMinor > 0 ? "−" : ""}{m(available.returnsMinor)}</dd></div>
       </dl>
       {hasBudget && <p className="house-quiet house-balance-note">No descuenta los gastos de Presupuesto</p>}
+      {children}
       <div className="house-card-actions">
         <a className="button-secondary" href="#cuentas/resumen">Actualizar saldo</a>
         {onOpenUpcoming && <button type="button" className="button-secondary" onClick={onOpenUpcoming} aria-haspopup="dialog">Ver pagos</button>}
