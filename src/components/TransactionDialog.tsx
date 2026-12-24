@@ -1083,10 +1083,10 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     })
     : null;
   // Un gasto de la casa pagado con lo propio baja el próximo depósito: se ve antes de guardar.
-  const reparto = splitMode === "custom" ? customSplit(splitAmounts, selectedCurrency) : undefined;
-  const repartoCompleto = splitMode !== "custom" || Object.values(reparto?.shares ?? {}).reduce((sum, share) => sum + share, 0) === typedMinor;
-  const deposito = !initialMovement && pagoPropio && repartoCompleto && type === "expense" && !transferOn && typedMinor != null && typedMinor > 0
-    ? depositChange?.({ amountMinor: typedMinor, date, categoryId: selectedCategory || undefined, split: reparto, installmentCount: paymentMethod === "credit" ? installmentCount : 1 }) : undefined;
+  const entrePersonas = splitMode === "custom" ? customSplit(splitAmounts, selectedCurrency) : undefined;
+  const entrePersonasCompleto = splitMode !== "custom" || Object.values(entrePersonas?.shares ?? {}).reduce((sum, share) => sum + share, 0) === typedMinor;
+  const deposito = !initialMovement && pagoPropio && entrePersonasCompleto && type === "expense" && !transferOn && typedMinor != null && typedMinor > 0
+    ? depositChange?.({ amountMinor: typedMinor, date, categoryId: selectedCategory || undefined, split: entrePersonas, installmentCount: paymentMethod === "credit" ? installmentCount : 1 }) : undefined;
   const conTransferencia = Boolean(onSubmitTransfer) && accounts.filter((account) => !account.archived).length >= (houseAccount ? 1 : 2) && !initialMovement && !houseMembers;
   const nombreDelTipo = transferOn ? "transferencia" : type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto";
   const showsAfter = Boolean(after && (after.limit || after.capacity || after.available));
