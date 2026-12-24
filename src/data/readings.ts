@@ -89,6 +89,9 @@ export interface CategoryReading {
   currency: string;
   rows: CategoryReadingRow[];
   totalMinor: Minor;
+  /** De `totalMinor`, lo anotado con una fecha que todavía no llega. Frente al
+   *  ciclo pasado A ESTA ALTURA no se cuenta. */
+  aheadMinor: Minor;
   previousToDateMinor: Minor;
   pendingMinor: Minor;
   /** El ciclo pasado se registró entero. Sin eso, «vs. ciclo pasado S/ 0» diría
@@ -192,6 +195,7 @@ export const categoryReading = (
     return created;
   };
 
+  let aheadMinor = 0;
   for (const m of live(doc)) {
     if (movementCurrency(doc, m) !== currency || !movementInScope(m, scope)) continue;
     /* Un gasto repartido de la casa (la lavadora en tres) pesa SU CUOTA en cada
@@ -223,6 +227,7 @@ export const categoryReading = (
       const r = row(piece.id);
       if (current) {
         r.amount += piece.amount;
+        if (windows.daysElapsed > 0 && compareISO(m.date, windows.current.endDate) > 0) aheadMinor += piece.amount;
         if (piece.fixed) r.fixed += piece.amount;
         else if (piece.amount > 0) r.count += 1;
       }
@@ -268,6 +273,7 @@ export const categoryReading = (
     currency,
     rows: out,
     totalMinor: out.reduce((s, r) => s + r.amountMinor, 0),
+    aheadMinor,
     previousToDateMinor: out.reduce((s, r) => s + r.previousToDateMinor, 0),
     pendingMinor: out.reduce((s, r) => s + r.pendingMinor, 0),
     comparable: isCompleteCycle(doc, addMonths(`${monthKey}-01`, -1).slice(0, 7)) && live(doc).some((m) => compareISO(m.date, cycle.startDate) < 0 && movementInScope(m, scope)),
