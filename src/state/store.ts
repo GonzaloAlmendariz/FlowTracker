@@ -3501,10 +3501,21 @@ export class FlowStore {
     const existente = this.snapshot.registry.profiles.find(
       (profile) => profile.remote && profile.name.toLocaleLowerCase("es-PE") === name.toLocaleLowerCase("es-PE")
     );
-    if (existente) return existente.id;
     const casa = this.snapshot.registry.profiles.find((profile) => profile.id === sharedProfileId);
+    if (existente && (casa?.kind !== "shared" || casa.linkedProfileIds?.includes(existente.id))) return existente.id;
     if (casa?.kind !== "shared") return null;
     const t = now();
+    /* Ya se le conocía, pero de otra casa o de antes de salir de ésta: sin
+       enlazarla, lo que pagó quedaba a nombre de alguien que no es integrante. */
+    if (existente) {
+      const registry: Registry = {
+        ...this.snapshot.registry,
+        profiles: this.snapshot.registry.profiles.map((candidate) => (candidate.id === sharedProfileId
+          ? { ...candidate, linkedProfileIds: [...(candidate.linkedProfileIds ?? []), existente.id], updatedAt: t }
+          : candidate))
+      };
+      return this.commit(this.snapshot.document, { registry, pushUndo: false }) ? existente.id : null;
+    }
     const profile: Profile = { id: uid("p"), name, kind: "personal", remote: true, currency: casa.currency, locale: casa.locale, createdAt: t, updatedAt: t };
     const registry: Registry = {
       ...this.snapshot.registry,
