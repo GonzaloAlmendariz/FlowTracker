@@ -25,12 +25,27 @@ export function better<T extends Versioned>(x: T, y: T): T {
   return JSON.stringify(x) >= JSON.stringify(y) ? x : y;
 }
 
+/** Una lista con dos filas del mismo id, una viva y otra borrada, se queda con la
+ *  viva: es la que usan los movimientos. Así quedaba «Para la casa» al registrar,
+ *  deshacer y volver a registrar un gasto de la casa con tarjeta, y al juntar con
+ *  el otro aparato ganaba la borrada. */
+export function sinRepetir<T extends Versioned>(filas: T[]): T[] {
+  if (new Set(filas.map((fila) => fila.id)).size === filas.length) return filas;
+  const queda = new Map<string, T>();
+  for (const fila of filas) {
+    const otra = queda.get(fila.id);
+    const vivas = [otra, fila].filter((candidata): candidata is T => candidata != null && candidata.deletedAt == null);
+    queda.set(fila.id, !otra ? fila : vivas.length === 1 ? vivas[0] : better(otra, fila));
+  }
+  return [...queda.values()];
+}
+
 // Merge two lists of versioned records by id under the total order above — field by field
 // when the records say when each field was written (`camposMarcados.ts`). Tombstones
 // are retained (never resurrected) so a delete on one device propagates.
 export function mergeById<T extends Versioned>(local: T[], remote: T[]): T[] {
   const winner = new Map<string, T>();
-  for (const rec of [...local, ...remote]) {
+  for (const rec of [...sinRepetir(local), ...sinRepetir(remote)]) {
     const cur = winner.get(rec.id);
     winner.set(rec.id, cur ? fundirRegistro(cur, rec, better) : rec);
   }

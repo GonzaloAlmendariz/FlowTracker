@@ -8,13 +8,14 @@ import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from
 import * as Popover from "@radix-ui/react-popover";
 import type { ProfileChoice, ProfilePerson } from "../state/profileChoices";
 import { IconAdd, IconConfirmed, IconDisclosure, IconHousingCategory, IconSettings } from "../visual-kit/icons";
+import { primeraLetra } from "../lib/letras";
 
-export const iniciales = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toLocaleUpperCase("es-PE") || "P";
+export const iniciales = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(primeraLetra).join("").toLocaleUpperCase("es-PE") || "P";
 
 function Persona({ person, corta = false }: { person: ProfilePerson; corta?: boolean }) {
   return (
     <span className="cara-persona" style={{ "--person": `var(--house-person-${person.tone % 4})` } as CSSProperties}>
-      {person.avatar ? <img src={person.avatar} alt="" /> : corta ? iniciales(person.name).charAt(0) : iniciales(person.name)}
+      {person.avatar ? <img src={person.avatar} alt="" /> : corta ? primeraLetra(iniciales(person.name)) : iniciales(person.name)}
     </span>
   );
 }

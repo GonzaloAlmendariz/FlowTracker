@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frequentPaymentKeys, medioAlGuardar, paymentChoices } from "../paymentChoices";
+import { frequentPaymentKeys, medioAlGuardar, opcionesDeCuotas, paymentChoices } from "../paymentChoices";
 import type { Movement } from "../../data/model";
 
 const accounts = [
@@ -69,4 +69,11 @@ describe("con qué pagas más", () => {
   it("en ingresos cuenta la cuenta a la que entró", () => {
     expect(frequentPaymentKeys(movements, "income", "2026-08-01")).toEqual(["acc:a2"]);
   });
+});
+
+/* Desde la tarjeta una compra pasa a cualquier número de cuotas. Al corregirla
+   después, el campo sólo conocía los usuales y salía vacío. */
+it("una compra en 10 cuotas las ve en su campo al corregirla", () => {
+  expect(opcionesDeCuotas(10).map((o) => o.value)).toEqual(["1", "2", "3", "6", "9", "10", "12", "18", "24", "36"]);
+  expect(opcionesDeCuotas().map((o) => o.value)).toEqual(opcionesDeCuotas(12).map((o) => o.value));
 });

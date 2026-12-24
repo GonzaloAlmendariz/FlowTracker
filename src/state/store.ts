@@ -55,13 +55,13 @@ import { devolucionesConSuGasto } from "./storeRules";
 import { retakenDocument, type RetakeInput } from "./retake";
 import { planWithLine, withShareHistory } from "./houseVigencia";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { absorbedBy, accountBalance, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { absorbedBy, accountBalance, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, loanHasPayments, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { currentCycleKey, scheduledLimit, scheduleGroupLimit, setCurrentGroupLimit } from "../data/limits";
 import { formatMoney, type Minor } from "../data/money";
 import { capturaDelGasto, idParaAnotar } from "../data/captures";
-import { dayMonthLabel, dayMonthMaybeYear } from "../data/format";
+import { dayMonthLabel, dayMonthMaybeYear, sinPuntoFinal } from "../data/format";
 import { contenidoCompartido, mergeDocuments } from "../sync/merge";
 import { marcarCambios } from "../sync/camposMarcados";
 import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
@@ -83,6 +83,7 @@ import {
   editRecurringRule,
   goalBackingIntegrityError,
   goalReturnPlan,
+  conFilaFija,
   householdAdvanceCategory,
   householdAdvanceGroup,
   idsQueUsa,
@@ -92,6 +93,7 @@ import {
   sinNombreViejo,
   tombstone
 } from "./storeRules";
+import { recortar } from "../lib/letras";
 
 export interface StoreNotice {
   kind: "quota" | "quarantine" | "blocked" | "info";
@@ -319,13 +321,25 @@ export class FlowStore {
     if (data?.registry) {
       // Otra pestaña cambió el registro: se relee (perfiles nuevos, nombres, fotos).
       const registry = this.repo.loadRegistry();
-      if (registry && registry.activeProfileId === this.snapshot.registry.activeProfileId) {
-        this.snapshot = { ...this.snapshot, registry };
+      /* Cada pestaña sigue en su perfil. Sin leerlo cuando la otra estaba en
+         otro, al guardar aquí volvía el nombre o la foto de antes. */
+      const activeProfileId = this.snapshot.registry.activeProfileId;
+      if (registry?.profiles.some((profile) => profile.id === activeProfileId)) {
+        this.snapshot = { ...this.snapshot, registry: { ...registry, activeProfileId } };
         this.emit();
       }
       return;
     }
-    if (!data || data.profileId !== this.snapshot.document.profileId || data.updatedAt == null) return;
+    if (!data || data.updatedAt == null) return;
+    if (data.profileId !== this.snapshot.document.profileId) {
+      // Deshacer aquí un acto de la casa devolvería ese otro libro a su foto, sin lo que la otra pestaña acaba de guardar.
+      if (this.undoCompanions.some((document) => document?.profileId === data.profileId) || this.undoStack.some((document) => document.profileId === data.profileId)) {
+        this.clearUndoState();
+        this.snapshot = { ...this.snapshot, canUndo: false };
+        this.emit();
+      }
+      return;
+    }
     if (data.updatedAt <= this.snapshot.document.meta.updatedAt) return;
     const doc = this.repo.loadProfile(data.profileId);
     if (!doc) return;
@@ -370,7 +384,9 @@ export class FlowStore {
       }
     }
 
-    if (opts.remote) this.absorberEnFotos(antes, stamped);
+    /* Una preferencia (tema, día de inicio, tipo de cambio) no se deshace: entra
+       en las fotos, o deshacer un gasto la devolvía a la de antes. */
+    if (opts.remote || opts.pushUndo === false) this.absorberEnFotos(antes, stamped);
     if (opts.clearUndo) this.clearUndoState();
     else if (opts.pushUndo !== false) {
       this.undoStack.push(this.snapshot.document);
@@ -1233,14 +1249,14 @@ export class FlowStore {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note, from: leg.from, to: leg.to,
       houseCycle: elegido && elegido !== propio && elegido === siguiente ? elegido : undefined
     };
-    const sharedCheck = validateMovement(sharedInput, active, { movementId: leg.id });
+    const sharedCheck = validateMovement(sharedInput, active, { movementId: leg.id, preservedIds: idsQueUsa(leg) });
     if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
     const privateInput: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note,
       from: { kind: "account", id: input.fromAccountId },
       to: { kind: "account", id: leg.to.id, profileId: active.profileId }
     };
-    const privateCheck = validateMovement(privateInput, privateBase, existing ? { movementId: existing.id } : {});
+    const privateCheck = validateMovement(privateInput, privateBase, existing ? { movementId: existing.id, preservedIds: idsQueUsa(existing) } : {});
     if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
 
     const privateMovements = existing
@@ -1538,9 +1554,9 @@ export class FlowStore {
       if (live(input.sharedCategoryId)) return input.sharedCategoryId;
       const existing = privateBase.categories.find((c) => c.id === HOUSEHOLD_ADVANCE_CATEGORY_ID && c.deletedAt == null);
       if (existing) return existing.id;
-      privateCategories = [...privateBase.categories, householdAdvanceCategory(t)];
+      privateCategories = conFilaFija(privateBase.categories, householdAdvanceCategory(t));
       if (!privateBase.categoryGroups.some((group) => group.id === HOUSEHOLD_ADVANCE_GROUP_ID && group.deletedAt == null)) {
-        privateGroups = [...privateBase.categoryGroups, householdAdvanceGroup(t)];
+        privateGroups = conFilaFija(privateBase.categoryGroups, householdAdvanceGroup(t));
       }
       return HOUSEHOLD_ADVANCE_CATEGORY_ID;
     })();
@@ -1879,7 +1895,7 @@ export class FlowStore {
     const prospectiveDocument = { ...doc, movements: devolucionesConSuGasto(doc.movements.map((candidate) => (candidate.id === id ? movement : candidate)), new Set([id]), now()) };
     const dependentRefunds = prospectiveDocument.movements.filter((candidate) => candidate.deletedAt == null && candidate.kind === "expense" && candidate.refundOf === id);
     for (const refund of dependentRefunds) {
-      const dependentResult = validateMovement(refund, prospectiveDocument, { movementId: refund.id });
+      const dependentResult = validateMovement(refund, prospectiveDocument, { movementId: refund.id, preservedIds: idsQueUsa(refund) });
       if (!dependentResult.ok) return this.reject(`Este gasto tiene un reembolso y no se puede cambiar así: ${dependentResult.errors[0]}`, "blocked");
     }
     return this.commit(prospectiveDocument);
@@ -2050,7 +2066,7 @@ export class FlowStore {
       if (houseAdvance(m) && m.paidBy && m.categoryId !== categoryId) payers.add(m.paidBy);
       if (m.categoryId === categoryId) return m;
       const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = m;
-      const check = validateMovement({ ...rest, categoryId } as MovementInput, doc, { movementId: m.id, enforceCurrentFunds: false });
+      const check = validateMovement({ ...rest, categoryId } as MovementInput, doc, { movementId: m.id, preservedIds: idsQueUsa(m), enforceCurrentFunds: false });
       if (!check.ok) { skipped += 1; return m; }
       changed += 1;
       cambiados.add(m.id);
@@ -2194,7 +2210,7 @@ export class FlowStore {
        mismo día dejaba de resumirlo y el gasto se restaba otra vez. */
     const createdAt = Math.max(...expenses.filter((m) => m.date === last.date).map((m) => m.createdAt));
     const rest = doc.movements.map((m) => (wanted.has(m.id) && m.deletedAt == null ? { ...m, deletedAt: stamp, updatedAt: stamp } : m));
-    const check = validateMovement(input, { ...doc, movements: rest }, { enforceCurrentFunds: false });
+    const check = validateMovement(input, { ...doc, movements: rest }, { preservedIds: new Set(expenses.flatMap((m) => [...idsQueUsa(m)])), enforceCurrentFunds: false });
     if (!check.ok) { this.reject(check.errors[0]); return null; }
     const usados = new Set(doc.movements.map((m) => m.id));
     const id = idDerivado("fus", expenses.map((m) => m.id), (candidato) => usados.has(candidato));
@@ -2321,7 +2337,7 @@ export class FlowStore {
     const devoluciones = [...doc.movements.filter((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id), ...this.houseReturnsOf(doc, target?.linkId)];
     if (devoluciones.length) {
       const [primera] = devoluciones;
-      return this.reject(`Retira primero ${devoluciones.length === 1 ? "su devolución" : `sus ${devoluciones.length} devoluciones`}: "${primera!.note?.trim() || "Devolución"}", del ${dayMonthLabel(primera!.date)}${devoluciones.length > 1 ? ", y las demás" : ""}.`, "blocked");
+      return this.reject(`Retira primero ${devoluciones.length === 1 ? "su devolución" : `sus ${devoluciones.length} devoluciones`}: "${primera!.note?.trim() || "Devolución"}", del ${devoluciones.length > 1 ? `${dayMonthLabel(primera!.date)}, y las demás` : sinPuntoFinal(dayMonthLabel(primera!.date))}.`, "blocked");
     }
 
     /* Un adelanto de la casa NO es un movimiento: son tres piernas que describen un
@@ -2661,7 +2677,7 @@ export class FlowStore {
        vuelve a las iniciales del banco. Se normaliza aquí para que ningún
        formulario pueda guardar una de cuatro. */
     const card = "shortLabel" in input
-      ? { ...input, shortLabel: input.shortLabel?.trim().toLocaleUpperCase("es-PE").slice(0, 3) || undefined }
+      ? { ...input, shortLabel: recortar(input.shortLabel?.trim().toLocaleUpperCase("es-PE") ?? "", 3) || undefined }
       : input;
     const doc = this.snapshot.document;
     const t = now();
@@ -2749,7 +2765,7 @@ export class FlowStore {
     let next: CreditCard;
     if (cp) {
       const over = overdue && Object.entries(overdue.minorByCurrency).find(([currency, minor]) => minor > (cp.debtMinorByCurrency[currency] ?? 0));
-      if (over) return this.reject(`El monto vencido supera la deuda registrada el ${dayMonthLabel(cp.date)}. Corrígela primero en "Ajustar deuda a hoy".`);
+      if (over) return this.reject(`El monto vencido supera la deuda registrada el ${sinPuntoFinal(dayMonthLabel(cp.date))}. Corrígela primero en "Ajustar deuda a hoy".`);
       next = { ...card, checkpoints: card.checkpoints!.map((item) => item.id === cp.id ? { ...item, overdue } : item) };
     } else {
       const debts = Object.fromEntries(cardCurrencies(card).map((currency) => [currency, Math.max(cardOpeningDebtForCurrency(card, currency), overdue?.minorByCurrency[currency] ?? 0)]));
@@ -2957,6 +2973,11 @@ export class FlowStore {
     const t = now();
     const loans = doc.loans ?? [];
     const existingLoan = loan.id ? loans.find((l) => l.id === loan.id) : undefined;
+    /* Los pagos ya hechos salieron en la moneda de antes: cambiarla los leería
+       como dólares siendo soles, y el libro dejaría de sincronizarse. */
+    if (existingLoan && loan.currency !== existingLoan.currency && loanHasPayments(doc, existingLoan.id)) {
+      return this.reject("Este préstamo ya tiene pagos registrados. Su moneda no se puede cambiar.", "blocked");
+    }
     const saved: Loan = existingLoan
       ? { ...existingLoan, ...loan, id: existingLoan.id, name: loan.name.trim(), updatedAt: t }
       : this.newLoan(loan, t);
@@ -3063,7 +3084,7 @@ export class FlowStore {
       // Un ajuste de deuda posterior ya resume ese día: el traspaso no bajaría nada y la deuda quedaría en los dos lados.
       const adjusted = checkpointAt(card.checkpoints);
       if (adjusted && compareISO(stage.on, adjusted.date) < 0) {
-        return this.reject(`Ajustaste la deuda de ${card.name} el ${dayMonthLabel(adjusted.date)}. La fecha del acuerdo debe ser desde ese día.`);
+        return this.reject(`Ajustaste la deuda de ${card.name} el ${sinPuntoFinal(dayMonthLabel(adjusted.date))}. La fecha del acuerdo debe ser desde ese día.`);
       }
       // Lo pagado o devuelto después bajó la tarjeta, no el acuerdo: esa parte se debería otra vez.
       const later = doc.movements.filter((m) => m.deletedAt == null && compareISO(m.date, stage.on) > 0
@@ -3071,7 +3092,7 @@ export class FlowStore {
           : m.kind === "expense" && m.refundOf != null && m.cardId === cardId && (m.cardCurrency ?? card.currency) === input.currency))
         .sort((a, b) => compareISO(b.date, a.date))[0];
       if (later) {
-        return this.reject(`${card.name} tiene ${later.kind === "transfer" ? "un pago" : "una devolución"} del ${dayMonthLabel(later.date)}. La fecha del acuerdo debe ser desde ese día.`);
+        return this.reject(`${card.name} tiene ${later.kind === "transfer" ? "un pago" : "una devolución"} del ${sinPuntoFinal(dayMonthLabel(later.date))}. La fecha del acuerdo debe ser desde ese día.`);
       }
       const amountMinor = cardDebt(doc, cardId, stage.on, input.currency);
       if (amountMinor <= 0) return this.reject("La tarjeta no tenía deuda en la fecha del acuerdo.");
@@ -3131,7 +3152,7 @@ export class FlowStore {
    *  pagos registrados no: ese dinero salió de una cuenta y quedaría sin destino. */
   voidAgreement(id: string): boolean {
     const doc = this.snapshot.document;
-    if (doc.movements.some((m) => m.deletedAt == null && m.kind === "transfer" && m.to.kind === "loan" && m.to.id === id)) {
+    if (loanHasPayments(doc, id)) {
       return this.reject("Este acuerdo ya tiene pagos registrados y no se puede anular.", "blocked");
     }
     const t = now();
@@ -3140,7 +3161,7 @@ export class FlowStore {
     for (const move of agreementSources(doc, id)) {
       const card = doc.creditCards.find((item) => item.id === move.to.id);
       const adjusted = checkpointAt(card?.checkpoints);
-      if (card && adjusted && absorbedBy(move, adjusted)) return this.reject(`Ajustaste la deuda de ${card.name} el ${dayMonthLabel(adjusted.date)}. Quita ese ajuste antes de anular el acuerdo.`, "blocked");
+      if (card && adjusted && absorbedBy(move, adjusted)) return this.reject(`Ajustaste la deuda de ${card.name} el ${sinPuntoFinal(dayMonthLabel(adjusted.date))}. Quita ese ajuste antes de anular el acuerdo.`, "blocked");
     }
     const sources = new Set(agreementSources(doc, id).map((m) => m.id));
     return this.commit({

@@ -11,7 +11,7 @@ import type { ProfileDocument } from "../data/model";
 import type { CardView } from "../state/views";
 import { formatMoney } from "../data/money";
 import { daysBetween, financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
-import { dayMonthLabel } from "../data/format";
+import { dayMonthLabel, sinPuntoFinal } from "../data/format";
 import { IssuerBadge, issuerMonogram } from "./TaskPrimitives";
 import { cardTone } from "./CardCarousel";
 import { cardDuesInCycle, dueTotalsByCurrency } from "../state/cardDues";
@@ -22,6 +22,7 @@ import { DueLine } from "./DueLine";
 import { IconAdd } from "../visual-kit/icons";
 import { EstadoTag } from "./EstadoTag";
 import { Medidor } from "./Medidor";
+import { primeraLetra } from "../lib/letras";
 
 interface Due { cardId: string; label: string; color: string; ink: string; date: string; currency: string; amountMinor: number; overdue: boolean }
 
@@ -36,7 +37,7 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
     if (!cards.some((other) => other.id !== card.id && issuer(other) === issuer(card))) return issuer(card);
     const words = card.name.split(/\s+/).filter((word) => word && !/^tarjeta$/i.test(word));
     const caps = words.find((word) => word.length <= 4 && word === word.toLocaleUpperCase("es-PE") && /[A-ZÁÉÍÓÚÑ]/.test(word));
-    return caps ?? words.slice(0, 2).map((word) => word[0].toLocaleUpperCase("es-PE")).join("");
+    return caps ?? words.slice(0, 2).map((word) => primeraLetra(word).toLocaleUpperCase("es-PE")).join("");
   };
 
   // Cada vencimiento con monto del ciclo, de cualquier moneda, y los vencidos sin pagar.
@@ -126,7 +127,7 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
           const used = card.utilizationPercent;
           return (
             <li key={card.id}>
-              <button type="button" className={`cards-row ${selectedId === card.id ? "is-selected" : ""}`.trim()} aria-current={selectedId === card.id ? "true" : undefined} onClick={() => open(card.id)} aria-label={`${card.name}: ${shown.length ? shown.map((s) => formatMoney(s.amount, s.currency)).join(" y ") : "nada"} ${shown.length ? `${isLate ? "vencido desde el" : "el"} ${dayMonthLabel(when)}${after ? ` y ${after}` : ""}` : "por pagar"}. Ver detalle`}>
+              <button type="button" className={`cards-row ${selectedId === card.id ? "is-selected" : ""}`.trim()} aria-current={selectedId === card.id ? "true" : undefined} onClick={() => open(card.id)} aria-label={`${card.name}: ${shown.length ? shown.map((s) => formatMoney(s.amount, s.currency)).join(" y ") : "nada"} ${shown.length ? `${isLate ? "vencido desde el" : "el"} ${sinPuntoFinal(after ? `${dayMonthLabel(when)} y ${after}` : dayMonthLabel(when))}` : "por pagar"}. Ver detalle`}>
                 <IssuerBadge text={badge(card)} color={card.color} on={cardTone(card.colorRole).on} />
                 <span className="cards-row-name"><b>{card.name}</b><small>Cierre: {card.closingDay}. Pago: {card.dueDay}</small></span>
                 <span className="cards-row-figure">

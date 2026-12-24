@@ -132,6 +132,13 @@ export const movementMatcher = (
   };
 };
 
+/** Lo que deja pasar el filtro de categoría: una subcategoría o, con «g:<id>», todo un grupo. */
+export const categoryFilterMatcher = (filter: string, categories: readonly Pick<DisplayCategory, "id" | "groupId">[]): ((categoryId: string) => boolean) => {
+  if (!filter.startsWith("g:")) return (id) => id === filter;
+  const inGroup = new Set(categories.filter((category) => category.groupId === filter.slice(2)).map((category) => category.id));
+  return (id) => inGroup.has(id);
+};
+
 export interface MovementTotals {
   count: number;
   /** Lo que salió, por moneda: gastos y lo que pusiste para la casa, menos devoluciones. Primero los soles. */

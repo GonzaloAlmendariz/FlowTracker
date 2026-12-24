@@ -74,6 +74,11 @@ describe("lo que no es un gasto", () => {
 });
 
 describe("proponerGasto", () => {
+  it("un gasto que llega con el aparato en otro país lleva la fecha de Lima", () => {
+    // 1:00 a. m. del 25 en UTC son las 8:00 p. m. del 24 en Lima.
+    expect(proponerGasto(doc, captura({ receivedAt: Date.UTC(2026, 11, 25, 1) })).date).toBe("2026-12-24");
+  });
+
   it("la tarjeta que dijo Wallet, aunque las palabras vengan en otro orden", () => {
     const p = proponerGasto(doc, captura({ tarjeta: "BCP Visa", comercio: "Tambo Larco" }));
     expect(p.pago).toEqual({ key: "card:visa", method: "credit", cardId: "visa" });

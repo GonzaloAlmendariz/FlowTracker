@@ -524,7 +524,7 @@ export interface InstallmentPlanView {
   cardName: string;
   label: string;
   currency: string;
-  progressLabel: string; // "3 de 6 cuotas"
+  progressLabel: string; // "3 de 6 cuotas pagadas"
   paidCount: number;
   count: number;
   percent: number; // 0..100 de cuotas pagadas, adelantadas o devueltas
@@ -631,7 +631,7 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       cardName: plan.cardName,
       label: plan.label,
       currency: plan.currency,
-      progressLabel: `${settledCount} de ${plan.count} cuotas`,
+      progressLabel: `${settledCount} de ${plan.count} ${plan.count === 1 ? "cuota pagada" : "cuotas pagadas"}`,
       paidCount: settledCount,
       count: plan.count,
       percent: plan.count > 0 ? Math.round(((settledCount + plan.prepaidCount + plan.refundedCount) / plan.count) * 100) : 0,

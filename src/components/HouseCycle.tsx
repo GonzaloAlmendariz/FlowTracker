@@ -13,7 +13,7 @@
  * abono y la casa nunca paga tarjetas. */
 import { useCallback, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Category, CategoryGroup, ProfileDocument, Split } from "../data/model";
-import { formatMoney, parseMoneyToMinor, simboloDeMoneda, splitMinor } from "../data/money";
+import { formatMoney, parseMoneyToMinor, parsePercent, simboloDeMoneda, splitMinor } from "../data/money";
 import { monthLabelShort, dayMonthLabel, financialMonthLabel, monthLabelLong, monthName } from "../data/format";
 import { figureLabel } from "../data/figures";
 import { addDays, addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
@@ -862,8 +862,8 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
   const nextSplit = (): Split | undefined | null => {
     if (mode === "acuerdo") return undefined;
     if (mode === "mitad") return { mode: "even" };
-    const value = Number(firstPct.replace(",", ".").replace("%", "").trim());
-    if (!firstPct.trim() || !Number.isFinite(value) || value < 0 || value > 100) return null;
+    const value = parsePercent(firstPct);
+    if (value == null) return null;
     return { mode: "custom", shares: { [members[0].id]: value, [members[1].id]: Math.round((100 - value) * 10) / 10 } };
   };
 
@@ -920,7 +920,7 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
               <label className={`field ${error ? "is-error" : ""}`}>
                 <span>{first.name}</span>
                 <span className="input-affix"><b>%</b><input inputMode="decimal" value={firstPct} placeholder="50" onChange={(event) => { setFirstPct(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
-                <small className="field-hint">{(() => { const v = Number(firstPct.replace(",", ".")); return firstPct.trim() && Number.isFinite(v) && v >= 0 && v <= 100 ? `${members[1].name}: ${Math.round((100 - v) * 10) / 10}%` : `${members[1].name}: el resto`; })()}</small>
+                <small className="field-hint">{(() => { const v = parsePercent(firstPct); return v != null ? `${members[1].name}: ${Math.round((100 - v) * 10) / 10}%` : `${members[1].name}: el resto`; })()}</small>
               </label>
             )}
             {mode !== "acuerdo" && (rule || isCuota) && <small className="field-hint">{rule ? "Se aplica a todos los ciclos" : "Se aplica a todas las cuotas"}</small>}
@@ -1035,7 +1035,7 @@ function HouseCuotas({ doc, cuotas, members, currency, openable, onOpen }: { doc
                 const body = (
                   <>
                     <HouseGlyph groups={doc.categoryGroups} category={categoriaDe(item.movementId)} member={memberOf(members, item.payerProfileId)} fallback={<KindIcon kind="cuota" />} dice={pagadoPor(memberOf(members, item.payerProfileId))} />
-                    <span className="house-row-name">{item.label}<small>{[`${item.count} cuotas`, splitLabel(doc.movements.find((mv) => mv.id === item.movementId && mv.kind === "expense")?.split, members)].filter(Boolean).join(" · ")}</small></span>
+                    <span className="house-row-name">{item.label}<small>{[`${item.count} ${item.count === 1 ? "cuota" : "cuotas"}`, splitLabel(doc.movements.find((mv) => mv.id === item.movementId && mv.kind === "expense")?.split, members)].filter(Boolean).join(" · ")}</small></span>
                     <span className="house-row-figure"><strong>{m(item.amountMinor)}</strong><small>× {item.count}</small></span>
                     <span className="house-row-meta house-cuota-steps" aria-hidden="true">
                       {Array.from({ length: item.count }, (_, index) => <i key={index} className={index < item.index - 1 ? "is-done" : index === item.index - 1 ? "is-now" : undefined} />)}

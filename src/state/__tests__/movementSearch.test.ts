@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountsLabel, dayNet, highlightParts, highlightWords, movementMatcher, movementShares, movementTotals } from "../movementSearch";
+import { amountsLabel, categoryFilterMatcher, dayNet, highlightParts, highlightWords, movementMatcher, movementShares, movementTotals } from "../movementSearch";
 import type { DisplayTx } from "../display";
 
 const HOY = "2026-12-21";
@@ -106,5 +106,18 @@ describe("en qué se fue", () => {
 
   it("una devolución resta de su categoría", () => {
     expect(movementShares([tx({ amount: 50 }), tx({ amount: 20, refund: true })], "expense", "PEN")).toEqual([{ id: "food", minor: 3_000 }]);
+  });
+});
+
+describe("filtro de categoría", () => {
+  // Plan y Análisis suman el gasto de una subcategoría archivada en su grupo; el filtro lo dejaba fuera.
+  const todas = [{ id: "food", groupId: "g-comida" }, { id: "archivada", groupId: "g-comida" }, { id: "health", groupId: "g-salud" }];
+
+  it("el grupo entero incluye sus subcategorías archivadas", () => {
+    expect(["food", "archivada", "health", "otra"].filter(categoryFilterMatcher("g:g-comida", todas))).toEqual(["food", "archivada"]);
+  });
+
+  it("una sola subcategoría no trae las demás", () => {
+    expect(["food", "archivada"].filter(categoryFilterMatcher("archivada", todas))).toEqual(["archivada"]);
   });
 });

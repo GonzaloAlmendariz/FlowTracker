@@ -1,7 +1,7 @@
 /* Aportes y gastos de la casa (Gonzalo, 2026-12-23): dos escalones y, entre ellos,
    el saldo de la cuenta común. Donde el gasto supera a los aportes, el tramo se raya. */
 import { useId, useState, type ReactNode } from "react";
-import { dayMonthLabel } from "../data/format";
+import { dayMonthLabel, sinPuntoFinal } from "../data/format";
 import type { HouseFlow, HouseFlowEvent } from "../data/houseFlow";
 import { ticksFor, tickLabel } from "./chartTicks";
 import { useWidth } from "./Readings";
@@ -60,7 +60,7 @@ export function HouseFlowChart({ flow, targetMinor, money, eventLabel, selector,
   }
   const dates = [0, Math.round(last / 2), last].filter((index) => closed || Math.abs(x(index) - x(todayIndex)) > 52);
   const summary = [
-    `Gastos: ${money(flow.spentMinor)} al ${dayMonthLabel(days[todayIndex].date)}`,
+    `Gastos: ${money(flow.spentMinor)} al ${sinPuntoFinal(dayMonthLabel(days[todayIndex].date))}`,
     funded ? `Aportes${flow.openingMinor ? " y saldo inicial" : ""}: ${money(put[todayIndex])}` : `Presupuesto: ${money(targetMinor)}`,
     funded ? `Saldo de la cuenta común: ${money(put[todayIndex] - spent[todayIndex])}` : "",
     flow.projectedMinor > flow.spentMinor ? `Gasto previsto al cierre: ${money(flow.projectedMinor)}` : ""

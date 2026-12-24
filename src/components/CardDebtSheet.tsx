@@ -224,7 +224,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
                   </div>
                   <CuotasTira plan={{ count: plan.count, closedCount: plan.paidCount, billedQuotas: plan.billedQuotas, removedCount: plan.prepaidCount + plan.refundedCount }} />
                   <small>
-                    {plan.paidCount - plan.billedQuotas.length} de {plan.count} {plan.count === 1 ? "cuota pagada" : "cuotas pagadas"}, {formatMoney(plan.perInstallmentMinor, plan.currency)} cada una
+                    {plan.paidCount - plan.billedQuotas.length} de {plan.count} {plan.count === 1 ? "cuota pagada" : "cuotas pagadas"}, {formatMoney(plan.perInstallmentMinor, plan.currency)}{plan.count === 1 ? "" : " cada una"}
                     {removedQuotasLabel(plan) ? `, ${removedQuotasLabel(plan)}` : ""}
                     {!plan.nextPaidOn ? ", completa" : compareISO(plan.nextPaidOn, today) < 0 ? `, vencida desde el ${dayMonthMaybeYear(plan.nextPaidOn, today)}` : `, próxima el ${dayMonthMaybeYear(plan.nextPaidOn, today)}`}
                   </small>

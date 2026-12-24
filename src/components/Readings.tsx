@@ -572,6 +572,7 @@ function ConcentrationReading({ ctx }: { ctx: ReadingContext }) {
     <ChartPanel title="Concentración del gasto" periodo={v.periodo} conclusion={!k ? (v.ciclos === 1 ? "Sin gastos en este ciclo." : `Sin gastos en ${v.ciclos} ciclos.`) : aviso + (k === rows.length ? `Todo tu gasto ${delTramo} está en ${k === 1 ? "una subcategoría" : `${k} subcategorías`}.` : `${k === 1 ? "Tu primera subcategoría suma" : `Tus ${k} primeras subcategorías suman`} el ${pct(rows[k - 1].cumulativePercent)} del gasto ${delTramo}.`)}
       note={named < rows.length ? 'De mayor a menor. "Otros" agrupa el resto.' : "De mayor a menor."}>
       <CategoryConcentrationChart shares={rows.map((r) => r.sharePercent)} cumulative={rows.map((r) => r.cumulativePercent)}
+        restAt={rows.findIndex((r) => r.categoryId === "__other__")}
         labels={rows.map((r) => r.categoryId === "__other__" ? "Otros" : names.get(r.categoryId) ?? "Subcategoría")} amountLabels={rows.map((r) => m(r.amountMinor))}
         colors={rows.map((r) => colors.get(r.categoryId))} glyphs={rows.map((r) => ctx.categories.find((c) => c.id === r.categoryId)?.emoji)} />
     </ChartPanel>
@@ -584,10 +585,12 @@ function FixedVariableReading({ ctx }: { ctx: ReadingContext }) {
   const total = last ? last.fixedMinor + last.flexibleMinor : 0;
   /* A un ciclo abierto aún le entran pagos: se lee «hasta hoy», junto al último cerrado. */
   const open = last != null && last.month === ctx.monthKey && momento(ctx) === "actual" && last.fixedMinor >= 0 && last.flexibleMinor >= 0;
-  const closed = open ? lastWhere(rows, (r) => r.month < ctx.monthKey && r.fixedMinor + r.flexibleMinor > 0 && isCompleteCycle(ctx.doc, r.month)) : undefined;
+  const closed = open ? lastWhere(rows, (r) => r.month < ctx.monthKey && r.fixedMinor + r.flexibleMinor > 0 && r.fixedMinor >= 0 && r.flexibleMinor >= 0 && isCompleteCycle(ctx.doc, r.month)) : undefined;
+  /* Con más devoluciones que compras en un lado no hay partes de un total: el otro pasaba del 100 %. */
+  const refunded = last && (last.fixedMinor < 0 || last.flexibleMinor < 0) ? (last.fixedMinor < 0 ? { name: "variables", other: "fijos", minor: last.flexibleMinor } : { name: "fijos", other: "variables", minor: last.fixedMinor }) : undefined;
   const fixedShare = (r: { fixedMinor: number; flexibleMinor: number }) => pct((r.fixedMinor / (r.fixedMinor + r.flexibleMinor)) * 100);
   return (
-    <ChartPanel title="Gastos fijos y variables" periodo={periodoDeFilas(rows)} conclusion={!last ? `Sin gastos en ${cyclesLabel(rows.length)}.` : open ? `En ${cycleName(last.month)}, hasta hoy, el ${fixedShare(last)} del gasto es fijo.${closed ? ` En ${cycleName(closed.month)}, al cierre, fue el ${fixedShare(closed)}.` : ""}` : last.fixedMinor === 0 ? `En ${cycleName(last.month)} todo tu gasto fue variable.` : last.flexibleMinor === 0 ? `En ${cycleName(last.month)} todo tu gasto fue fijo.` : `En ${cycleName(last.month)}, el ${pct((last.fixedMinor / total) * 100)} fue gasto fijo y el ${pct((last.flexibleMinor / total) * 100)}, variable.`}
+    <ChartPanel title="Gastos fijos y variables" periodo={periodoDeFilas(rows)} conclusion={!last ? `Sin gastos en ${cyclesLabel(rows.length)}.` : refunded ? `En ${cycleName(last.month)}, los gastos ${refunded.name} suman ${formatMoney(refunded.minor, ctx.cur)}. En los ${refunded.other} hubo más devoluciones que compras.` : open ? `En ${cycleName(last.month)}, hasta hoy, el ${fixedShare(last)} del gasto es fijo.${closed ? ` En ${cycleName(closed.month)}, al cierre, fue el ${fixedShare(closed)}.` : ""}` : last.fixedMinor === 0 ? `En ${cycleName(last.month)} todo tu gasto fue variable.` : last.flexibleMinor === 0 ? `En ${cycleName(last.month)} todo tu gasto fue fijo.` : `En ${cycleName(last.month)}, el ${pct((last.fixedMinor / total) * 100)} fue gasto fijo y el ${pct((last.flexibleMinor / total) * 100)}, variable.`}
       >
       <StackedBarDuo unit={ctx.unit} a={rows.map((r) => r.fixedMinor / 100)} b={rows.map((r) => r.flexibleMinor / 100)} labels={rows.map((r) => monthLabelShort(r.month))} />
     </ChartPanel>
@@ -620,6 +623,7 @@ function WeekDeviationReading({ ctx }: { ctx: ReadingContext }) {
   const far = gaps.reduce((top, gap, index) => (Math.abs(gap) > Math.abs(gaps[top]!) ? index : top), 0);
   return (
     <ChartPanel title="Desviación del gasto por semana" periodo={delCiclo(ctx)} conclusion={weeks.length < 2 ? "Disponible desde la tercera semana del ciclo."
+      : weeks.every((amount) => amount === 0) ? "Sin gastos en las semanas cerradas de este ciclo."
       : gaps[far] ? `La semana ${far + 1} es la más alejada del promedio de ${m(average)}: ${m(Math.abs(gaps[far]!))} por ${gaps[far]! > 0 ? "encima" : "debajo"}.` : `Cada semana suma lo mismo, ${m(average)}.`}
       note="Sobre cero, gasto mayor que el promedio. Bajo cero, gasto menor.">
       <SpendingDeviationChart unit={ctx.unit} values={weeks.length < 2 ? [] : gaps.map((gap) => gap / 100)} labels={gaps.map((_, index) => `S${index + 1}`)} />
@@ -652,6 +656,7 @@ function SpendingDaysReading({ ctx }: { ctx: ReadingContext }) {
   return (
     <ChartPanel title="Días de mayor gasto" periodo={v.periodo} conclusion={days.length >= 2 && tied.length > 1 ? `${tied.length} días comparten el mayor gasto en ${cyclesLabel(v.ciclos)}, con ${m(top.amountMinor)} cada uno.` : days.length >= 2 && top ? `El ${dayMonthLabel(top.date)} fue tu día de más gasto en ${cyclesLabel(v.ciclos)}: ${m(top.amountMinor)}, el ${pct(top.sharePercent)} del total.` : "Disponible con dos días de gasto."}>
       <CategoryConcentrationChart shares={rows.map((r) => r.sharePercent)} cumulative={rows.map((r) => r.cumulativePercent)}
+        restAt={rows.findIndex((r) => r.date === "__other__")}
         labels={rows.map((r) => r.date === "__other__" ? "Otros días" : dayMonthLabel(r.date))} amountLabels={rows.map((r) => m(r.amountMinor))}
         colors={rows.map((r, i) => r.date === "__other__" ? "var(--color-data-other)" : DAY_COLORS[i % DAY_COLORS.length])}
         caption="Concentración del gasto por fecha" itemLabel="Fecha" description="Participación y participación acumulada del gasto por fecha." />
@@ -818,6 +823,7 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
       </ChartPanel>
       <ChartPanel title="Ingresos por fuente" periodo={periodoDeFilas(structure)} conclusion={topSource ? `${sourceName.get(topSource.sourceId) ?? "Tu fuente principal"} aporta el ${pct(topSource.sharePercent)} de tus ingresos de ${cyclesLabel(structure.length)}.` : "Aún no hay ingresos registrados."}>
         <CategoryConcentrationChart shares={sources.map((s) => s.sharePercent)} cumulative={sources.map((s) => s.cumulativePercent)}
+          restAt={sources.findIndex((s) => s.sourceId === "__other__")}
           labels={sources.map((s) => s.sourceId === "__other__" ? "Otros" : sourceName.get(s.sourceId) ?? "Fuente")} amountLabels={sources.map((s) => m(s.amountMinor))}
           colors={sources.map((s, i) => s.sourceId === "__other__" ? "var(--color-data-other)" : SOURCE_COLORS[i % SOURCE_COLORS.length])}
           glyphs={sources.map((s) => ctx.doc.incomeSources.find((source) => source.id === s.sourceId)?.emoji)}
@@ -862,7 +868,7 @@ function ExpenseReadings({ ctx, onEdit, onNotify }: { ctx: ReadingContext; onEdi
       </Group>}
       {view === "compras" && <Group ctx={ctx} titled={false} title="Hábitos de compra">
         <RepeatedReading ctx={ctx} />
-        <MediumReading ctx={ctx} />
+        <MediumReading ctx={quotas} />
         <PurchaseReadings ctx={ctx} />
       </Group>}
     </div>
@@ -983,12 +989,12 @@ export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
     <div className="readings">
       <Group ctx={ctx} title={ctx.shared ? "Evolución de la cuenta común" : "Evolución del saldo"}>
         {!ctx.shared && (
-          <ChartPanel className="reading-wide" title="Patrimonio neto" periodo={periodoDeFilas(worth)} conclusion={seen.length > 1 ? `Tu patrimonio ${worthDelta >= 0 ? "subió" : "bajó"} ${m(Math.abs(worthDelta))} en ${seen.length - 1} ${seen.length - 1 === 1 ? "ciclo" : "ciclos"}.` : "Disponible con dos ciclos registrados."}>
+          <ChartPanel className="reading-wide" title="Patrimonio neto" periodo={periodoDeFilas(worth)} conclusion={seen.length > 1 && worthDelta === 0 ? `Tu patrimonio es el mismo que en ${cycleName(seen[0].month)}: ${m(seen[0].netWorthMinor)}.` : seen.length > 1 ? `Tu patrimonio ${worthDelta > 0 ? "subió" : "bajó"} ${m(Math.abs(worthDelta))} en ${seen.length - 1} ${seen.length - 1 === 1 ? "ciclo" : "ciclos"}.` : "Disponible con dos ciclos registrados."}>
             <NetWorthHistoryChart unit={ctx.unit} holdings={worth.map((p) => p.observed ? p.holdingsMinor / 100 : null)} debt={worth.map((p) => p.observed ? p.debtMinor / 100 : null)}
               netWorth={worth.map((p) => p.observed ? p.netWorthMinor / 100 : null)} labels={worth.map((p) => monthLabelShort(p.month))} shared={ctx.shared} />
           </ChartPanel>
         )}
-        <ChartPanel title="Meses de gasto cubiertos" periodo={periodoDeFilas(coverage)} conclusion={nowCoverage == null ? "Disponible con una semana de gastos." : `Tu saldo equivale a ${nowCoverage.toLocaleString("es-PE", { maximumFractionDigits: 1 })} ${Math.round(nowCoverage * 10) === 10 ? "mes" : "meses"} de gasto al ritmo reciente.`}
+        <ChartPanel title="Meses de gasto cubiertos" periodo={coverage.some((p) => p.coverageMonths != null) ? periodoDeFilas(coverage) : undefined} conclusion={nowCoverage == null ? "Disponible con una semana de gastos." : `Tu saldo equivale a ${nowCoverage.toLocaleString("es-PE", { maximumFractionDigits: 1 })} ${Math.round(nowCoverage * 10) === 10 ? "mes" : "meses"} de gasto al ritmo reciente.`}
           note={parcial(ctx, 4) ? "Saldo en cuentas dividido entre el gasto del ciclo, llevado al ciclo completo al mismo ritmo." : "Saldo en cuentas dividido entre el gasto mensual reciente."}>
           <CoverageHistoryChart values={coverage.map((p) => p.coverageMonths)} labels={coverage.map((p) => monthLabelShort(p.month))} />
         </ChartPanel>
@@ -1222,7 +1228,7 @@ function DivergingBars(props: Parameters<typeof DivergingBarsFull>[0]) {
             <span className="compact-series-label">{p.detail}</span>
             <span className="compact-series-row"><span className="compact-series-name"><i style={{ background: "var(--color-data-income)" }} />{names.up}</span><span className="compact-series-bar"><i style={{ width: `${(p.income / top) * 100}%`, background: "var(--color-data-income)" }} /></span><b>{f(p.income)}</b></span>
             <span className="compact-series-row"><span className="compact-series-name"><i style={{ background: "var(--color-data-outflow)" }} />{names.down}</span><span className="compact-series-bar"><i style={{ width: `${(p.expense / top) * 100}%`, background: "var(--color-data-outflow)" }} /></span><b>{f(p.expense)}</b></span>
-            <span className={`house-account-net ${net >= 0 ? "is-in" : "is-out"}`}><span>{names.net}</span><b>{net >= 0 ? "+" : "−"}{f(Math.abs(net))}</b></span>
+            <span className={`house-account-net ${net >= 0 ? "is-in" : "is-out"}`}><span>{names.net}</span><b>{net === 0 ? "" : net > 0 ? "+" : "−"}{f(Math.abs(net))}</b></span>
           </li>
         );
       })}
@@ -1293,7 +1299,7 @@ function DivergingBarsFull({ series, currency, names = FLOW_NAMES, pickerLabel =
           <dl>
             <div><dt>{names.up}</dt><dd>{f(sel.income)}</dd></div>
             <div><dt>{names.down}</dt><dd>{f(sel.expense)}</dd></div>
-            <div><dt>{names.net}</dt><dd className={net >= 0 ? "tone-good" : "tone-bad"}>{net >= 0 ? "+" : "−"}{f(Math.abs(net))}</dd></div>
+            <div><dt>{names.net}</dt><dd className={net >= 0 ? "tone-good" : "tone-bad"}>{net === 0 ? "" : net > 0 ? "+" : "−"}{f(Math.abs(net))}</dd></div>
           </dl>
         </section>
       )}

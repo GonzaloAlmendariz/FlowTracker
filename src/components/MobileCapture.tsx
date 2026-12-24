@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { TransferMovement } from "../data/model";
 import { todayISO } from "../data/dates";
+import { dayMonthMaybeYear } from "../data/format";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import {
   accountOptions,
@@ -42,7 +43,7 @@ export function MobileCapture() {
   const [transferOpen, setTransferOpen] = useState(false);
   const [editingTransfer, setEditingTransfer] = useState<TransferMovement | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ message: string; token?: number | null }>();
+  const [toast, setToast] = useState<{ message: string; token?: number | null; tone?: "error" }>();
   const [pairingError, setPairingError] = useState<string>();
 
   useEffect(() => {
@@ -62,6 +63,9 @@ export function MobileCapture() {
   const editCards = useMemo(() => editing?.cardId ? cardOptions(doc, { cardId: editing.cardId }) : [], [doc, editing]);
   const groups = useMemo(() => displayCategoryGroups(doc), [doc]);
   const accounts = useMemo(() => accountOptions(doc), [doc]);
+  /* Las dos cuentas de la transferencia que se corrige, también si una ya está archivada:
+     sin ella su moneda se leía como soles. */
+  const transferAccounts = useMemo(() => editingTransfer ? accountOptions(doc, { transferEdit: { fromId: editingTransfer.from.id, toId: editingTransfer.to.id } }) : accounts, [doc, accounts, editingTransfer]);
   const transfers = useMemo(() => doc.movements
     .filter((movement): movement is TransferMovement => movement.kind === "transfer" && movement.deletedAt == null)
     .sort((left, right) => right.date.localeCompare(left.date) || right.updatedAt - left.updatedAt)
@@ -87,7 +91,7 @@ export function MobileCapture() {
 
   const remove = (id: string) => {
     if (!store.removeMovement(id)) {
-      setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo eliminar." });
+      setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo eliminar.", tone: "error" });
       return;
     }
     setPendingDelete(null);
@@ -126,7 +130,7 @@ export function MobileCapture() {
         <div className="mobile-capture-brand"><FtMark aria-hidden="true" /><span><strong>FlowTracker</strong><small>{sync.profileName ?? "Perfil personal"}</small></span></div>
         <button className="mobile-sync-button" type="button" disabled={sync.phase === "syncing"} onClick={() => void personalSync.syncNow().catch(() => {})} aria-label="Sincronizar cambios ahora">
           {sync.phase === "offline" ? <IconOffline /> : <IconSync />}
-          <span>{sync.phase === "syncing" ? "Enviando" : sync.pending ? `${sync.pending} pendientes` : "Al día"}</span>
+          <span>{sync.phase === "syncing" ? "Enviando" : sync.pending ? `${sync.pending} ${sync.pending === 1 ? "pendiente" : "pendientes"}` : "Al día"}</span>
         </button>
       </header>
 
@@ -156,7 +160,7 @@ export function MobileCapture() {
           {transactions.length ? transactions.map((transaction) => (
             <article className="mobile-ledger-row" key={transaction.id}>
               <span className={`mobile-ledger-icon ${transaction.type}`} aria-hidden="true">{transaction.type === "income" ? <IconInflow /> : <IconOutflow />}</span>
-              <div><strong>{transaction.description}</strong><small>{transaction.date} · {transaction.paymentLabel ?? "Perfil personal"}</small></div>
+              <div><strong>{transaction.description}</strong><small>{dayMonthMaybeYear(transaction.date)} · {transaction.paymentLabel ?? "Perfil personal"}</small></div>
               <strong className={transaction.type}>{transaction.type === "income" ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
               <div className="mobile-row-actions">
                 {/* La pierna de un gasto de la casa se corrige en la app entera, con las otras. */}
@@ -179,7 +183,7 @@ export function MobileCapture() {
           {transfers.length ? transfers.map((transfer) => (
             <article className="mobile-ledger-row transfer-row" key={transfer.id}>
               <span className="mobile-ledger-icon transfer" aria-hidden="true"><IconTransfer /></span>
-              <div><strong>{nameOf.get(transfer.from.id) ?? "Origen"} → {nameOf.get(transfer.to.id) ?? "Destino"}</strong><small>{transfer.date}{transfer.note ? ` · ${transfer.note}` : ""}</small></div>
+              <div><strong>{nameOf.get(transfer.from.id) ?? "Origen"} → {nameOf.get(transfer.to.id) ?? "Destino"}</strong><small>{dayMonthMaybeYear(transfer.date)}{transfer.note ? ` · ${transfer.note}` : ""}</small></div>
               <strong>{formatMoney(transfer.amountMinor, doc.accounts.find((account) => account.id === transfer.from.id)?.currency ?? "PEN")}</strong>
               <div className="mobile-row-actions">
                 {betweenAccounts(transfer) && <button type="button" onClick={() => { setEditingTransfer(transfer); setTransferOpen(true); }} aria-label="Editar transferencia"><IconEdit /></button>}
@@ -194,8 +198,8 @@ export function MobileCapture() {
       <footer className="mobile-capture-foot"><IconOffline aria-hidden="true" /> Los datos se guardan cifrados y se consultan sin conexión.</footer>
 
       <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={groups} accounts={editAccounts} cards={editCards} instruments={instrumentOptions(doc)} initialType={dialogType} initialMovement={editing} onClose={() => { setDialogOpen(false); setEditing(null); }} onSubmit={submitMovement} />
-      <TransferDialog open={transferOpen} accounts={accounts} initial={editingTransfer} onClose={() => { setTransferOpen(false); setEditingTransfer(null); }} onSaved={(message) => { setTransferOpen(false); setEditingTransfer(null); setToast({ message, token: store.undoToken() }); syncAfterChange(); }} />
-      {toast && <ToastNotice message={toast.message} action={toast.token != null ? { label: "Deshacer", onAction: () => undo(toast.token ?? null) } : undefined} onDismiss={() => setToast(undefined)} />}
+      <TransferDialog open={transferOpen} accounts={transferAccounts} initial={editingTransfer} onClose={() => { setTransferOpen(false); setEditingTransfer(null); }} onSaved={(message) => { setTransferOpen(false); setEditingTransfer(null); setToast({ message, token: store.undoToken() }); syncAfterChange(); }} />
+      {toast && <ToastNotice message={toast.message} tone={toast.tone} action={toast.token != null ? { label: "Deshacer", onAction: () => undo(toast.token ?? null) } : undefined} onDismiss={() => setToast(undefined)} />}
     </main>
   );
 }

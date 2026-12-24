@@ -108,6 +108,12 @@ describe("mayores gastos", () => {
     expect(top.rows.map((row) => [row.id, row.amountMinor, row.count])).toEqual([["delivery", 28_600, 2], ["libros", 16_500, 1]]);
     expect(top.totalMinor).toBe(45_100);
   });
+  it("un gasto anotado con fecha futura no cuenta al comparar con el mismo día del ciclo pasado", () => {
+    const base = { ...doc, movements: [...doc.movements, ...registrado("acc", "2026-10", "2026-11")] };
+    const futuro = topSpending({ ...base, movements: [...base.movements, compra(70_000, { date: "2026-12-24" })] }, "PEN", TODAY);
+    expect(futuro).toMatchObject({ totalMinor: 115_100, toDateMinor: 45_100 });
+    expect(futuro.rows[0]).toMatchObject({ id: "delivery", amountMinor: 98_600, toDateMinor: 28_600 });
+  });
   it("compara con el mismo día del ciclo pasado y nombra la que más subió en un grupo sin límite", () => {
     const enGrupos = (limite?: number) => ({
       ...doc,

@@ -12,6 +12,7 @@
 import { toMinor, type Minor } from "./money";
 import { addDays, addMonths } from "./dates";
 import { seedCategories, seedCategoryGroups, seedHouseholdCategories, seedHouseholdCategoryGroups } from "./categorySeeds";
+import { recortar } from "../lib/letras";
 
 export const SCHEMA_VERSION = 3 as const;
 
@@ -1243,7 +1244,7 @@ export const normalizeTags = (raw: string | readonly string[] | undefined): stri
   const parts = typeof raw === "string" ? raw.split(/[,#]/) : [...(raw ?? [])];
   const out: string[] = [];
   for (const part of parts) {
-    const tag = part.toLocaleLowerCase("es-PE").replace(/\s+/g, " ").trim().slice(0, 24);
+    const tag = recortar(part.toLocaleLowerCase("es-PE").replace(/\s+/g, " ").trim(), 24);
     if (tag && !out.includes(tag)) out.push(tag);
     if (out.length === 8) break;
   }

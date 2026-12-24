@@ -81,6 +81,8 @@ export interface CategoryReadingRow {
 export interface CategorySpendRow extends CategoryReadingRow {
   /** De lo gastado, lo que no es fijo, y lo mismo a esta altura del ciclo pasado. */
   flexibleMinor: Minor;
+  /** De `flexibleMinor`, lo anotado con una fecha que todavía no llega. */
+  aheadFlexibleMinor: Minor;
   previousFlexibleMinor: Minor;
   /** Cuántas compras no fijas hay en el ciclo (las devoluciones no cuentan). */
   count: number;
@@ -188,11 +190,11 @@ export const categoryReading = (
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const windows = sameDayWindows(monthKey, startDay, today);
   const cycle = financialMonthRange(monthKey, startDay);
-  const rows = new Map<string, { amount: Minor; fixed: Minor; previous: Minor; previousFixed: Minor; pending: Minor; count: number }>();
+  const rows = new Map<string, { amount: Minor; fixed: Minor; previous: Minor; previousFixed: Minor; pending: Minor; aheadFlexible: Minor; count: number }>();
   const row = (id: string) => {
     const existing = rows.get(id);
     if (existing) return existing;
-    const created = { amount: 0, fixed: 0, previous: 0, previousFixed: 0, pending: 0, count: 0 };
+    const created = { amount: 0, fixed: 0, previous: 0, previousFixed: 0, pending: 0, aheadFlexible: 0, count: 0 };
     rows.set(id, created);
     return created;
   };
@@ -229,7 +231,10 @@ export const categoryReading = (
       const r = row(piece.id);
       if (current) {
         r.amount += piece.amount;
-        if (windows.daysElapsed > 0 && compareISO(m.date, windows.current.endDate) > 0) aheadMinor += piece.amount;
+        if (windows.daysElapsed > 0 && compareISO(m.date, windows.current.endDate) > 0) {
+          aheadMinor += piece.amount;
+          if (!piece.fixed) r.aheadFlexible += piece.amount;
+        }
         if (piece.fixed) r.fixed += piece.amount;
         else if (piece.amount > 0) r.count += 1;
       }
@@ -263,6 +268,7 @@ export const categoryReading = (
       projectedMinor: projected,
       pendingMinor: r.pending,
       flexibleMinor: flexible,
+      aheadFlexibleMinor: r.aheadFlexible,
       previousFlexibleMinor: r.previous - r.previousFixed,
       count: r.count,
       pace: "sin-presupuesto" as const

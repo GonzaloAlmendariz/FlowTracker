@@ -105,6 +105,14 @@ export const errorDeMonto = (raw: string, currency: string): string | undefined 
   return minor == null || minor <= 0 ? "Ingresa un monto mayor que cero." : undefined;
 };
 
+/** Un porcentaje escrito a mano, de 0 a 100 y con un decimal, que es como se
+ *  muestra. `null` si no se entiende o está vacío. */
+export const parsePercent = (raw: string): number | null => {
+  const texto = raw.replace("%", "").replace(",", ".").trim();
+  const valor = Number(texto);
+  return texto && Number.isFinite(valor) && valor >= 0 && valor <= 100 ? Math.round(valor * 10) / 10 : null;
+};
+
 /** El monto guardado, como se escribe en un campo: 12.5 es «12.50» y 45 es «45». */
 export const montoEditable = (major: number | undefined): string =>
   major == null || !Number.isFinite(major) ? "" : Number.isInteger(major) ? String(major) : major.toFixed(2);

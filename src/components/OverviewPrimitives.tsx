@@ -1,5 +1,6 @@
 import { DayTile, PartialBar } from "./FixedPieces";
 import { useId, useRef, useState } from "react";
+import { parseMoneyToMinor } from "../data/money";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import { ProgressTrack } from "./ProgressTrack";
 import { SectionHeading } from "./ProductPrimitives";
@@ -531,7 +532,7 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
               {isAsking(row) && isOpen && (
                 <div className="due-partial" role="group" aria-label={`Pago parcial de ${row.label}`}>
                   <p><b>Monto menor al previsto.</b> Pendiente: {row.leftAfter?.(draftOf(row))}</p>
-                  <PartialBar paidMinor={Number(draftOf(row).replace(/,/g, ""))} totalMinor={Number(row.amountDraft)} />
+                  <PartialBar paidMinor={parseMoneyToMinor(draftOf(row), "PEN") ?? 0} totalMinor={parseMoneyToMinor(row.amountDraft, "PEN") ?? 0} />
                   <button type="button" className="button-secondary" onClick={() => post(row, true)}>Mantener pendiente</button>
                   <button type="button" className="button-secondary" onClick={() => post(row)}>Marcar como pagado</button>
                 </div>
