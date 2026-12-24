@@ -6,7 +6,7 @@
  * suyo. El límite sí cuenta la compra entera, por la fecha de la compra. */
 import type { Minor } from "./money";
 import { splitMinor } from "./money";
-import type { ExpenseBehavior, ExpenseMovement, ProfileDocument } from "./model";
+import type { ExpenseBehavior, ExpenseMovement, Movement, ProfileDocument } from "./model";
 import type { PersonalCycleView } from "./personalCycle";
 import { compareISO } from "./dates";
 import { capacityStageAt } from "./paymentCapacity";
@@ -28,6 +28,10 @@ export interface PlannedExpense {
   source?: { kind: "account"; id: string } | { kind: "card"; id: string };
   installments?: number;
   interestMinor?: Minor;
+  /** El gasto fijo que paga: su fecha deja de esperar, y no se descuenta dos veces. */
+  recurringRuleId?: string;
+  /** La devolución que ya llegó, y a qué cuenta (A medias, o de la casa). */
+  returned?: { accountId: string; amountMinor: Minor };
 }
 
 export interface AfterExpenseContext {
@@ -74,13 +78,23 @@ const draftOf = (doc: ProfileDocument, expense: PlannedExpense, count: number): 
   const card = expense.source?.kind === "card" ? doc.creditCards.find((candidate) => candidate.id === expense.source?.id) : undefined;
   return {
     kind: "expense", id: "gasto-en-curso", amountMinor: expense.amountMinor, date: expense.date,
-    categoryId: expense.categoryId ?? "", behavior: expense.behavior ?? "flexible", ...(expense.note ? { note: expense.note } : {}),
+    categoryId: expense.categoryId ?? "", behavior: expense.behavior ?? "flexible", ...(expense.note ? { note: expense.note } : {}), ...(expense.recurringRuleId ? { recurringRuleId: expense.recurringRuleId } : {}),
     ...(expense.source?.kind === "card"
       ? { paymentMethod: "credit" as const, cardId: expense.source.id, cardCurrency: expense.currency }
       : { paymentMethod: "debit" as const, accountId: expense.source?.id }),
     ...(count > 1 ? { installments: { count, startMonth: (card ? cardCloseOf(card, expense.date) : expense.date).slice(0, 7), ...(expense.interestMinor ? { interestMinor: expense.interestMinor } : {}) } } : {}),
     createdAt: Date.now(), updatedAt: Date.now()
   };
+};
+
+/** La devolución que entra a tu cuenta con el mismo guardado. */
+const returnOf = (expense: PlannedExpense): Movement[] => {
+  if (!expense.returned) return [];
+  const base = { id: "devolucion-en-curso", amountMinor: expense.returned.amountMinor, date: expense.date, createdAt: Date.now(), updatedAt: Date.now() };
+  const to = { kind: "account" as const, id: expense.returned.accountId };
+  return [expense.forHousehold
+    ? { ...base, kind: "transfer", from: { kind: "account", id: "casa", profileId: "casa" }, to }
+    : { ...base, kind: "expense", paymentMethod: "debit", accountId: to.id, categoryId: expense.categoryId ?? "", behavior: expense.behavior ?? "flexible", refundOf: "gasto-en-curso" }];
 };
 
 export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpense): AfterExpenseResult => {
@@ -96,7 +110,9 @@ export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpen
     const group = expense.categoryId && expense.groupId ? context.groups?.get(expense.groupId) : undefined;
     const use = own ?? (group && group.amountMinor > 0
       ? { name: group.name, emoji: group.emoji, colorRole: group.colorRole, limitMinor: group.amountMinor, usedMinor: Math.max(0, group.spentMinor) } : undefined);
-    if (use) out.limit = { name: use.name, emoji: use.emoji, colorRole: use.colorRole, limitMinor: use.limitMinor, usedMinor: use.usedMinor, addMinor: amount, leftMinor: use.limitMinor - use.usedMinor - amount };
+    /* Con la devolución ya recibida, al límite sólo le pesa tu parte. */
+    const netMinor = amount - Math.round((expense.returned?.amountMinor ?? 0) * rate);
+    if (use) out.limit = { name: use.name, emoji: use.emoji, colorRole: use.colorRole, limitMinor: use.limitMinor, usedMinor: use.usedMinor, addMinor: netMinor, leftMinor: use.limitMinor - use.usedMinor - netMinor };
   }
 
   if (!view || !expense.source) return out;
@@ -119,8 +135,8 @@ export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpen
      como transferencia, y aquí se resta en su fecha. */
   const payOn = dueOn ?? expense.date;
   const saved = expense.forHousehold && source.kind === "account"
-    ? context.cycleOf(doc, [{ id: "gasto-en-curso", date: compareISO(payOn, today) < 0 ? today : payOn, label: "Gasto", amountMinor: chargeMinor, kind: "expense" }])
-    : context.cycleOf({ ...doc, movements: [{ ...draftOf(doc, expense, count), ...(expense.forHousehold ? { advanceFor: "casa" } : {}) }, ...doc.movements] });
+    ? context.cycleOf({ ...doc, movements: [...returnOf(expense), ...doc.movements] }, [{ id: "gasto-en-curso", date: compareISO(payOn, today) < 0 ? today : payOn, label: "Gasto", amountMinor: chargeMinor, kind: "expense" }])
+    : context.cycleOf({ ...doc, movements: [...returnOf(expense), { ...draftOf(doc, expense, count), ...(expense.forHousehold ? { advanceFor: "casa" } : {}) }, ...doc.movements] });
   const leftMinor = saved?.marginMinor ?? view.marginMinor - chargeMinor;
   out.available = {
     untilDate: view.untilDate, availableMinor: view.availableMinor, addMinor: Math.max(0, view.marginMinor - leftMinor), chargeMinor, leftMinor,

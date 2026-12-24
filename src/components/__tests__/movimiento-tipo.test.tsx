@@ -98,3 +98,23 @@ describe("el formulario corto, a un toque", () => {
     expect(casa).toContain("Registrar en tu perfil</button>");
   });
 });
+
+/* Un solo control dice de quién es el gasto (REG-97). */
+describe("Personal, La casa, A medias", () => {
+  const conCasa = { ...base, profileId: "yo", household: { id: "casa", name: "La casa", members: [{ id: "yo", name: "Ana" }, { id: "rocco", name: "Rocco" }] } } as unknown as Parameters<typeof TransactionDialog>[0];
+  const opciones = (html: string) => [...html.matchAll(/role="radio" aria-checked="(true|false)"[^>]*><span>([^<]+)<\/span>/g)].map(([, on, nombre]) => `${nombre}${on === "true" ? "*" : ""}`);
+
+  it("abre en Personal, con las tres opciones y sin el interruptor de antes", () => {
+    const html = renderToStaticMarkup(<TransactionDialog {...conCasa} initialType="expense" />);
+    expect(opciones(html)).toEqual(["Personal*", "La casa", "A medias"]);
+    expect(html).not.toContain("Gasto de la casa");
+  });
+  it("sin casa, en un ingreso o en una devolución no sale", () => {
+    expect(opciones(renderToStaticMarkup(<TransactionDialog {...base} initialType="expense" />))).toEqual([]);
+    expect(opciones(renderToStaticMarkup(<TransactionDialog {...conCasa} initialType="income" />))).toEqual([]);
+  });
+  it("con tres integrantes no se ofrece A medias", () => {
+    const tres = { ...conCasa, household: { ...conCasa.household!, members: [...conCasa.household!.members, { id: "luz", name: "Luz" }] } };
+    expect(opciones(renderToStaticMarkup(<TransactionDialog {...tres} initialType="expense" />))).toEqual(["Personal*", "La casa"]);
+  });
+});

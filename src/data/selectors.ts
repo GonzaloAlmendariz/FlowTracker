@@ -1879,6 +1879,8 @@ export interface Receivable {
   owedBy?: string;
   currency: string;
   amountMinor: Minor; // what you fronted
+  /** Lo que le toca a la otra persona: el gasto entero, o su parte si fue a medias. */
+  owedMinor: Minor;
   repaidMinor: Minor; // refunds already received against it
   pendingMinor: Minor;
 }
@@ -1897,7 +1899,8 @@ export const receivables = (doc: ProfileDocument): Receivable[] => {
     const currency = movementCurrency(doc, m);
     if (!currency) continue;
     const repaidMinor = repaidByMovement.get(m.id) ?? 0;
-    const pendingMinor = Math.max(0, m.amountMinor - repaidMinor);
+    const owedMinor = Math.min(m.owedMinor ?? m.amountMinor, m.amountMinor);
+    const pendingMinor = Math.max(0, owedMinor - repaidMinor);
     out.push({
       movementId: m.id,
       date: m.date,
@@ -1905,6 +1908,7 @@ export const receivables = (doc: ProfileDocument): Receivable[] => {
       owedBy: m.owedBy?.trim() || undefined,
       currency,
       amountMinor: m.amountMinor,
+      owedMinor,
       repaidMinor,
       pendingMinor
     });
@@ -5259,6 +5263,7 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
         return {
           ...base,
           ...(splits ? { splits } : {}),
+          ...(movement.owedMinor != null ? { owedMinor: need(movement.owedMinor, from) } : {}),
           cardCurrency: movement.cardCurrency ? target : undefined,
           installments: movement.installments
             ? { ...movement.installments, interestMinor: movement.installments.interestMinor != null ? need(movement.installments.interestMinor, from) : undefined }
