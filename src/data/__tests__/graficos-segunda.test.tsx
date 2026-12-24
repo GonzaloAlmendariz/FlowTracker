@@ -111,7 +111,7 @@ describe("el calendario en dólares", () => {
     const doc = emptyDoc({ accounts: [account("usd", "USD")], movements: [expense({ date: "2026-05-01", amountMinor: 15_000, accountId: "usd" })] });
     doc.preferences.monthlyExpenseBudgetMinor = 310_000;
     const html = renderToStaticMarkup(<FinancialCalendar monthKey="2026-05" money="USD" doc={doc} />);
-    expect(html).toContain("gasto USD 150.00");
+    expect(html).toMatch(/gasto USD\s150\.00/);
     expect(html).not.toContain("presupuesto");
   });
 });
