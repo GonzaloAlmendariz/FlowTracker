@@ -569,6 +569,14 @@ export interface SavingsGoal extends Versioned {
   iconKey: IconKey;
   emoji?: string;
   archived?: boolean;
+  /** Lo que se paga en un mes, por línea incluida, el día en que se fijó el monto
+   *  de un ahorro de emergencia. El objetivo va aparte, ya calculado, en
+   *  `targetAmountMinor`: así no cambia solo al terminar un préstamo. */
+  monthlyPayments?: { personalMinor?: Minor; houseMinor?: Minor; loanMinor?: Minor };
+  /** Lo retirado para comprar aquello para lo que era. */
+  usedMinor?: Minor;
+  /** El día en que se usó completo. Sólo vale con el saldo en cero (`goalUsedOn`). */
+  usedAt?: string;
 }
 
 // Earmark goals only: reserves/releases part of a real account balance. Moves no money.

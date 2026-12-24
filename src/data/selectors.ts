@@ -4267,6 +4267,11 @@ export const goalProgress = (doc: ProfileDocument, goalId: string): GoalProgress
   return { reservedMinor: reserved, targetMinor: target, percent, currency: goal.currency };
 };
 
+/** El día en que un ahorro se usó completo. Con saldo otra vez, por un aporte o
+ *  porque se borró el retiro, vuelve a estar en curso. */
+export const goalUsedOn = (doc: ProfileDocument, goal: SavingsGoal): string | undefined =>
+  goal.usedAt != null && goalReserved(doc, goal.id) === 0 ? goal.usedAt : undefined;
+
 // ---- income / expense analytics ------------------------------------------------
 
 export const movementsForMonth = (doc: ProfileDocument, monthKey: string): Movement[] => {
@@ -5228,7 +5233,7 @@ export const goalFundingPace = (
   sampleMonths = 3
 ): GoalFundingPacePoint[] => {
   return doc.savingsGoals
-    .filter((goal) => isLive(goal) && goal.currency === currency && Boolean(goal.targetDate))
+    .filter((goal) => isLive(goal) && goal.currency === currency && Boolean(goal.targetDate) && goalUsedOn(doc, goal) == null)
     .flatMap((goal) => {
       const progress = goalProgress(doc, goal.id);
       if (!progress || !goal.targetDate || progress.targetMinor <= 0) return [];
@@ -5581,7 +5586,8 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
     savingsGoals: doc.savingsGoals.map((goal) => ({
       ...goal,
       currency: target,
-      targetAmountMinor: need(goal.targetAmountMinor, goal.currency)
+      targetAmountMinor: need(goal.targetAmountMinor, goal.currency),
+      ...(goal.usedMinor != null ? { usedMinor: need(goal.usedMinor, goal.currency) } : {})
     })),
     assets: (doc.assets ?? []).map((asset) => ({
       ...asset,

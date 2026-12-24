@@ -4,7 +4,7 @@ import { todayISO } from "../data/dates";
 import { dayMonthLabel } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
-import { accountBalance, goalProgress, recurringRuleCurrency, ruleState } from "../data/selectors";
+import { accountBalance, goalProgress, goalUsedOn, recurringRuleCurrency, ruleState } from "../data/selectors";
 import type { RouteId } from "../navigation";
 import { cardViews } from "./views";
 
@@ -49,7 +49,7 @@ export function conNombre(doc: ProfileDocument, compartido = false, today = toda
     ...doc.savingsGoals.filter(vivo).map((goal): ConNombre => {
       const avance = goalProgress(doc, goal.id);
       return {
-        id: goal.id, kind: "ahorro", nombre: goal.name, detalle: avance && avance.targetMinor > 0 ? `Ahorro, ${avance.percent} %` : "Ahorro",
+        id: goal.id, kind: "ahorro", nombre: goal.name, detalle: goalUsedOn(doc, goal) ? "Ahorro usado" : avance && avance.targetMinor > 0 ? `Ahorro, ${avance.percent} %` : "Ahorro",
         monto: avance ? formatMoney(avance.reservedMinor, avance.currency) : undefined, route: "plan", tab: "metas"
       };
     })

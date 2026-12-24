@@ -36,6 +36,7 @@ import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpen
   nextStatementAccruing,
   overcommittedSavings,
   goalProgress,
+  goalUsedOn,
   utilization
 } from "../data/selectors";
 
@@ -762,6 +763,10 @@ export interface GoalView {
      lo que gastes. La fila tiene que poder decirlo, o el objetivo parecería
      una cantidad acordada que cambió sola. */
   monthsOfExpenses?: number;
+  /** El día en que se usó completo; con él pasa a la lista «Usados». */
+  usedOn?: string;
+  /** Lo retirado para la compra. */
+  usedMinor: Minor;
   /* La fecha YA PASÓ y la meta sigue sin completarse. Sin esto, la pantalla
      decía «necesitas S/ 2,500.00/mes para el 15 jul. 2026» estando a 22 de
      setiembre: `monthsUntil` recorta a un mes cualquier fecha vencida, así
@@ -805,7 +810,9 @@ export const goalViews = (doc: ProfileDocument, today = todayISO()): GoalView[] 
       targetLabel: formatMoney(targetMinor, g.currency),
       monthlyNeededMinor,
       monthlyNeededLabel,
-      monthsOfExpenses: g.targetMode === "monthsOfExpenses" ? g.monthsOfExpenses : undefined,
+      monthsOfExpenses: g.targetMode === "monthsOfExpenses" || g.monthlyPayments ? g.monthsOfExpenses : undefined,
+      usedOn: goalUsedOn(doc, g),
+      usedMinor: g.usedMinor ?? 0,
       overdue,
       remainingMinor: remaining,
       remainingLabel: formatMoney(remaining, g.currency)
