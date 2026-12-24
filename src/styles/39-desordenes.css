@@ -115,3 +115,7 @@
 }
 /* Un nombre largo de subcategoría usa dos renglones de su ficha. */
 :root:not(#x) .category-board-chips .category-chip-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; line-height: 1.25; }
+/* «Registrar pago» llegaba a los bordes de su botón: a este ancho van en pares. */
+@media (min-width: 1180px) and (max-width: 1400px) {
+  :root:not(#x) .prestamo-acciones:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
