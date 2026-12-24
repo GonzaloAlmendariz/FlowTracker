@@ -250,7 +250,7 @@ export const balancesByCurrency = (doc: ProfileDocument, asOf: string = todayISO
 
 // Spendable account lanes only. CTS and detracciones remain part of net worth, but
 // they are not honest "cash on hand" because the user cannot freely use them.
-const isLiquid = (account: Account): boolean => account.liquidity !== "cts" && account.liquidity !== "detracciones";
+export const isLiquid = (account: Account): boolean => account.liquidity !== "cts" && account.liquidity !== "detracciones";
 
 export const liquidBalancesByCurrency = (doc: ProfileDocument, asOf: string = todayISO()): CurrencyTotals => {
   const totals: CurrencyTotals = {};
