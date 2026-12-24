@@ -25,6 +25,9 @@ paths:
 - Una devolución puede decir qué gasto devuelve (`returnOf`, el `linkId` del gasto). Si es una
   compra suelta, no paga la cuota pendiente y el siguiente depósito deja de descontarla. Se
   registra desde Transferencia, Cuentas o Aportes, y las tres escriben lo mismo.
+- Un reembolso de un contacto deja un aviso en `refundNotices` del libro de la casa: gasto, monto y
+  fecha, sin cuenta (ADR-0014). Quien devolvió lo acepta y recién ahí se escribe su gasto, en su
+  libro. Lo escribe solo el store, con los dos libros en un acto.
 - «Pagado con» en la casa ofrece la cuenta común y los medios de quien registra, leídos de su
   libro en ese aparato (`src/state/mediosPropios.ts`). El gasto se guarda como adelanto.
 - Lo que alguien paga en compras de la casa por encima de su parte pasa al depósito siguiente

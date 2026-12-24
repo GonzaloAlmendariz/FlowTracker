@@ -115,3 +115,10 @@
 :root:not(#x) .tx-meta-item:has(> .pay-badge.refund) { max-width: 100%; }
 /* El nombre dice de qué gasto es: no se corta. */
 :root:not(#x) .transaction-list.is-table .transaction-copy:has(.pay-badge.refund) > strong { white-space: normal; }
+
+/* ---- Devolución por aceptar: la hoja de quien recibe el aviso. */
+.refund-notice > .refund-notice-amount { margin: 0; font: 600 var(--text-title) var(--font-data); font-variant-numeric: tabular-nums; text-align: center; }
+.refund-notice > dl { margin: 0; }
+.refund-notice > dl > div { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.refund-notice dt { color: var(--color-ink-muted); }
+.refund-notice dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }

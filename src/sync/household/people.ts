@@ -66,6 +66,7 @@ export function translateHouseholdPeople(document: ProfileDocument, map: PersonM
     /* Quién escribió cada comentario. Sin traducirlo, el comentario de Rocco
        llegaría al teléfono de Gonzalo firmado por nadie que él conozca. */
     movementComments: (document.movementComments ?? []).map((comment) => ({ ...comment, authorProfileId: con(comment.authorProfileId) })),
+    refundNotices: (document.refundNotices ?? []).map((notice) => ({ ...notice, fromProfileId: con(notice.fromProfileId), toProfileId: con(notice.toProfileId) })),
     preferences: document.preferences.householdSplitRule
       ? { ...document.preferences, householdSplitRule: document.preferences.householdSplitRule.map((rule) => ({ ...rule, profileId: con(rule.profileId) })) }
       : document.preferences
