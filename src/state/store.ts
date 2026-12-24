@@ -1165,6 +1165,10 @@ export class FlowStore {
     if (legs.some((m) => m.kind === "expense" && (m.installments || m.householdSpread || (m.splits?.length ?? 0) > 0))) {
       return this.reject("Este gasto de la casa está en cuotas o repartido. Bórralo y regístralo de nuevo.");
     }
+    const returnedMinor = this.houseReturnsOf(active, linkId).reduce((total, m) => total + m.amountMinor, 0);
+    if (returnedMinor > input.amountMinor) {
+      return this.reject(`La casa ya devolvió ${formatMoney(returnedMinor, this.snapshot.registry.profiles.find((p) => p.id === active.profileId)?.currency ?? "PEN")} de este gasto. Retira primero esa devolución.`, "blocked");
+    }
     const t = now();
     const note = input.note?.trim() || undefined;
     const rewrite = (doc: ProfileDocument): ProfileDocument => ({
@@ -2283,7 +2287,8 @@ export class FlowStore {
   removeMovement(id: string): boolean {
     const doc = this.snapshot.document;
     /* Se dice cuál: «los reembolsos asociados» obligaba a buscarlos en la lista. */
-    const devoluciones = doc.movements.filter((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id);
+    const target = doc.movements.find((movement) => movement.id === id);
+    const devoluciones = [...doc.movements.filter((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id), ...this.houseReturnsOf(doc, target?.linkId)];
     if (devoluciones.length) {
       const [primera] = devoluciones;
       return this.reject(`Retira primero ${devoluciones.length === 1 ? "su devolución" : `sus ${devoluciones.length} devoluciones`}: "${primera!.note?.trim() || "Devolución"}", del ${dayMonthLabel(primera!.date)}${devoluciones.length > 1 ? ", y las demás" : ""}.`, "blocked");
@@ -2299,7 +2304,6 @@ export class FlowStore {
      * fueron recalculados»: tranquilizador y falso.
      *
      * Se borra el hecho entero o no se borra nada. */
-    const target = doc.movements.find((movement) => movement.id === id);
     if (target && isDebtMove(target)) return this.reject("Esta deuda pasó a un acuerdo. Anúlalo desde Deudas › Préstamos.", "blocked");
     const linkId = target?.linkId;
     if (!linkId) return this.commit({ ...doc, movements: tombstone(doc.movements, id) });
@@ -2330,6 +2334,14 @@ export class FlowStore {
     const t = now();
     return this.commit({ ...doc, movements: doc.movements.map((m) => (m.id === b && m.kind === "expense"
       ? { ...m, distinctFrom: [...new Set([...(m.distinctFrom ?? []), a])], updatedAt: t } : m)) });
+  }
+
+  /** Lo que la casa ya devolvió por esta compra. Sin la compra, o con un monto
+   *  menor, ese dinero volvía a pedirse en el depósito sin decir por qué. En
+   *  cuotas no cuenta: esa compra sólo se corrige borrándola. */
+  private houseReturnsOf(doc: ProfileDocument, linkId: string | undefined): Movement[] {
+    if (!linkId || doc.movements.some((m) => m.linkId === linkId && m.kind === "expense" && (m.installments || m.householdSpread))) return [];
+    return doc.movements.filter((m) => m.deletedAt == null && m.kind === "transfer" && m.returnOf === linkId);
   }
 
   /** El perfil al otro lado de un `linkId`: la casa nombra al miembro en la pierna de
