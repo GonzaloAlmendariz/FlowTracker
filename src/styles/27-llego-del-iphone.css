@@ -90,6 +90,14 @@
 }
 .llego-campo .select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .llego-campo .select-button > svg { flex: none; color: var(--color-ink-subtle); }
+/* El Tipo del registro a mano, dentro de la lista: la misma pastilla. */
+.llego-tipo { justify-self: end; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 2px; width: min(264px, 100%); margin: var(--space-1) 0; padding: 3px; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); }
+:root:is([data-material], :not([data-material])) .llego-tipo.llego-tipo > button {
+  display: grid; place-items: center; min-width: 0; min-height: var(--space-8); padding: 0 var(--space-1); border: 0; border-radius: var(--radius-round);
+  background: transparent; box-shadow: none; color: var(--color-ink-muted); font: 600 var(--text-note)/1.2 var(--font-body); white-space: nowrap; cursor: pointer;
+}
+:root:is([data-material], :not([data-material])) .llego-tipo.llego-tipo > button[aria-checked="true"] { background: var(--color-surface-paper); box-shadow: var(--altura-levantado); color: var(--color-ink-primary); }
+:root[data-theme="dark"][data-theme] .llego-tipo.llego-tipo > button[aria-checked="true"] { background: color-mix(in srgb, var(--color-ink-primary) 18%, var(--color-surface-sunken)); }
 .llego-monto { justify-self: end; display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; font-variant-numeric: tabular-nums; }
 .llego-monto b { font-weight: 600; }
 :root:is([data-material], :not([data-material])) .llego-monto.llego-monto > input {
@@ -113,6 +121,12 @@
   .llego-abrir { gap: var(--space-2); }
   .desde-atajos .llego-lista { --llego-sangria: calc(var(--llego-icono) + var(--space-2)); }
   :root:is([data-material], :not([data-material])) .llego-respuestas .chip { padding: 0 var(--space-2); gap: var(--space-1); }
+}
+
+/* Las tres opciones no caben junto al rótulo: van debajo, a todo el ancho. */
+@container llego (max-width: 280px) {
+  .llego-campo.es-tipo { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: var(--space-2); }
+  .llego-tipo { width: 100%; }
 }
 
 /* ---- Bandeja ancha: iPad y escritorio -------------------------------------- */
