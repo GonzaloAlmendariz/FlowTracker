@@ -53,10 +53,11 @@ import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/re
 import { devolucionesConSuGasto } from "./storeRules";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
 import { suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
-import { addDays, addMonths, compareISO, financialMonthKeyOf, isValidISODate, monthKeyOf, peruDateOf, todayISO } from "../data/dates";
+import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
-import type { Minor } from "../data/money";
-import { dayMonthLabel } from "../data/format";
+import { currentCycleKey, scheduledLimit, scheduleGroupLimit } from "../data/limits";
+import { formatMoney, type Minor } from "../data/money";
+import { dayMonthLabel, dayMonthMaybeYear } from "../data/format";
 import { contenidoCompartido, mergeDocuments } from "../sync/merge";
 import { marcarCambios } from "../sync/camposMarcados";
 import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
@@ -455,9 +456,11 @@ export class FlowStore {
   }
 
   /** Tu parte de la casa en los próximos ciclos de la casa, con lo que sea
-   *  cuota (la lavadora) aparte. Sólo lectura: lo usa Plan › Próximos. `fromDate`
-   *  escoge el primer ciclo; lo depositado y lo pendiente se miran a hoy. */
-  householdShareByCycle(fromDate: string, count: number, currency = "PEN", today = todayISO()): { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor }[] {
+   *  cuota (la lavadora) aparte. Sólo lectura: lo usa Plan › Próximos. `firstCycle`
+   *  (AAAA-MM) es el mes del primer ciclo: con una fecha, el 25 de diciembre caía
+   *  en el ciclo de la casa que cierra el 29. Lo depositado y lo pendiente se
+   *  miran a hoy. */
+  householdShareByCycle(firstCycle: string, count: number, currency = "PEN", today = todayISO()): { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor }[] {
     const registry = this.snapshot.registry;
     const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
     if (active?.kind !== "personal") return [];
@@ -467,7 +470,7 @@ export class FlowStore {
     const members = shared.linkedProfileIds ?? [];
     const startDay = sharedDoc.preferences.startDayOfMonth ?? 1;
     const out: { cycle: string; shareMinor: Minor; cuotasMinor: Minor; expectedMinor?: Minor }[] = [];
-    let cycle = financialMonthKeyOf(fromDate, startDay);
+    let cycle = firstCycle;
     for (let step = 0; step < count; step += 1) {
       const view = houseCycle(sharedDoc, cycle, members, today, currency);
       const mine = view.members.find((member) => member.profileId === active.id);
@@ -3040,6 +3043,22 @@ export class FlowStore {
       updatedAt: t
     };
     return this.commit({ ...doc, categoryGroups: [...doc.categoryGroups, created] });
+  }
+
+  /** El monto de un grupo escrito en Plan, para el ciclo que se está viendo. Un
+   *  grupo guarda un solo monto programado: otro ciclo futuro lo perdería. */
+  setPlanAmount(id: string, amountMinor: Minor, cycle: string, today = todayISO()): boolean {
+    const doc = this.snapshot.document;
+    const group = doc.categoryGroups.find((g) => g.id === id && g.deletedAt == null);
+    if (!group) return this.reject("Esa categoría ya no está.");
+    const scheduled = scheduledLimit(doc, id, today);
+    const future = cycle > currentCycleKey(doc, today);
+    if (future && scheduled && scheduled.fromCycle !== cycle) {
+      const start = financialMonthRange(scheduled.fromCycle, doc.preferences.startDayOfMonth ?? 1).startDate;
+      return this.reject(`${group.name} ya lleva un monto programado desde el ${dayMonthMaybeYear(start, today)}: ${formatMoney(scheduled.amountMinor, "PEN")}. Solo se programa un cambio a la vez.`);
+    }
+    if (future) return this.commit(scheduleGroupLimit(doc, id, { fromCycle: cycle, amountMinor }, today, now()));
+    return amountMinor > 0 ? this.upsertCategoryGroup({ id, name: group.name, budgetMinor: amountMinor }) : this.clearGroupLimit(id);
   }
 
   /** Quita el límite de un grupo y los de sus categorías: si éstos quedaran, su

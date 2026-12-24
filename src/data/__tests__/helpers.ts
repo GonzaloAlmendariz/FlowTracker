@@ -97,6 +97,8 @@ export const income = (o: Partial<IncomeMovement> & { amountMinor: number; accou
   accountId: o.accountId,
   sourceId: o.sourceId,
   categoryId: o.categoryId,
+  incomeKind: o.incomeKind,
+  extraordinary: o.extraordinary,
   recurringRuleId: o.recurringRuleId,
   createdAt: T0,
   updatedAt: o.updatedAt ?? T0,

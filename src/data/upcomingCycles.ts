@@ -6,12 +6,12 @@
  * semanal no aparecía nunca, y uno que sale de una cuenta en dólares se sumaba
  * como si fueran soles. Aquí cada ciclo se arma con las FECHAS de cada fijo. */
 import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
-import { groupAmount, type PlanGroup } from "./groupPlan";
+import { UNGROUPED_ID, type PlanGroup } from "./groupPlan";
 import { formatMoney, type Minor } from "./money";
 import { fixedCharges } from "./paymentCapacity";
 import type { ProfileDocument, RecurringRule } from "./model";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
-import { cardAllocation, cardCharges, cardDueForClose, convertMinor, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, movementCurrency, overdueInstallments, partialPayments, recurringRuleCurrency, recurrenceMatches, skippedBy } from "./selectors";
+import { cardAllocation, cardCharges, cardDueForClose, categoryLimitOn, convertMinor, groupLimitOn, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, movementCurrency, overdueInstallments, partialPayments, recurringRuleCurrency, recurrenceMatches, skippedBy } from "./selectors";
 
 export interface UpcomingFixedItem {
   id: string;
@@ -153,6 +153,11 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
   const installments = cardInstallments(doc, today);
   const groupOf = new Map(groups.flatMap((group) => group.categories.map((category) => [category.id, group.id] as const)));
 
+  /* Cada mes lleva SU monto: el de enero puede no ser el de diciembre. */
+  const amountIn = (group: PlanGroup, cycle: string): Minor => group.id === UNGROUPED_ID
+    ? group.categories.reduce((total, { id }) => total + categoryLimitOn(doc.categories.find((category) => category.id === id) ?? {}, cycle), 0)
+    : groupLimitOn(doc, group.id, cycle);
+
   /* Dice el monto en la moneda de la pantalla y, si no era ésa, cuánto es en la
      suya. Sin tipo de cambio no se inventa: suma 0 y la línea lo dice. */
   const stated = (minor: Minor, own: string, times: number, detail?: string): Pick<UpcomingFixedItem, "amountMinor" | "note" | "unconverted"> => {
@@ -221,7 +226,7 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
       fixedItems,
       cardMinor: cardItems.reduce((total, item) => total + item.amountMinor, 0),
       cardItems,
-      groupsMinor: groups.reduce((total, group) => total + Math.max(0, groupAmount(group) - (fixedByGroup.get(group.id) ?? 0)), 0)
+      groupsMinor: groups.reduce((total, group) => total + Math.max(0, amountIn(group, entry.cycle) - (fixedByGroup.get(group.id) ?? 0)), 0)
     };
   });
 };

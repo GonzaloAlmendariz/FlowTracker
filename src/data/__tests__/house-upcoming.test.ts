@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { houseCycle, houseUpcoming } from "../houseCycle";
 import { houseAvailable, houseCategories, houseSpendTotal } from "../houseInsight";
+import { addMonths, financialMonthKeyOf } from "../dates";
 import { profileKey, type ProfileDocument } from "../model";
 import { MemoryAdapter } from "../repository";
 import { FlowStore } from "../../state/store";
@@ -211,7 +212,19 @@ describe("tu parte de la casa en Plan › Próximos", () => {
     adapter.write(profileKey("g"), JSON.stringify({ ...emptyDoc({ profileId: "g" }), meta: { updatedAt: T, schemaVersion: 3 } }));
     adapter.write(profileKey("casa"), JSON.stringify(casa()));
     // Le tocaban S/ 740 y ya depositó S/ 700: pasado el día, no se le resta más.
-    const [dic] = new FlowStore(adapter).householdShareByCycle("2026-11-25", 1, "PEN", HOY);
+    const [dic] = new FlowStore(adapter).householdShareByCycle("2026-12", 1, "PEN", HOY);
     expect(dic).toMatchObject({ cycle: "2026-12", shareMinor: 74_000, expectedMinor: 70_000 });
+  });
+
+  it.each([[25, 30, "2026-12-26"], [25, 30, "2027-01-10"], [1, 30, "2027-01-10"], [25, 20, "2026-12-26"], [25, 25, "2026-12-26"], [25, 1, "2026-12-26"]])("con el ciclo personal del %i y el de la casa del %i, empieza en el de hoy (%s)", (personal, dela, hoy) => {
+    const adapter = new MemoryAdapter();
+    const perfil = (id: string, kind: string, extra = {}) => ({ id, name: id, kind, currency: "PEN", locale: "es-PE", createdAt: T, updatedAt: T, ...extra });
+    adapter.write("flowtracker.v3.registry", JSON.stringify({ schemaVersion: 3, activeProfileId: "g", profiles: [perfil("g", "personal"), perfil("casa", "shared", { linkedProfileIds: ["g", "r"] })] }));
+    adapter.write(profileKey("g"), JSON.stringify({ ...emptyDoc({ profileId: "g" }), meta: { updatedAt: T, schemaVersion: 3 } }));
+    const libro = casa();
+    adapter.write(profileKey("casa"), JSON.stringify({ ...libro, preferences: { ...libro.preferences, startDayOfMonth: dela } }));
+    const ciclo = financialMonthKeyOf(hoy, personal);
+    const rows = new FlowStore(adapter).householdShareByCycle(ciclo, 6, "PEN", hoy);
+    expect(rows.map((row) => row.cycle)).toEqual(Array.from({ length: 6 }, (_, i) => addMonths(`${ciclo}-01`, i).slice(0, 7)));
   });
 });

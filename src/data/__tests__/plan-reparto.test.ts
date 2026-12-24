@@ -214,6 +214,12 @@ describe("los ciclos que vienen", () => {
     const [row] = filas(doc, { groups: planDe(doc).groups });
     expect(row).toMatchObject({ fixedMinor: 90_000, groupsMinor: 30_000 });
   });
+
+  it("cada mes lleva el monto de su ciclo", () => {
+    const doc = conMonto(base(), { comer: 20_000 });
+    doc.categoryGroups = doc.categoryGroups.map((group) => (group.id === "comer" ? { ...group, budgetNext: { fromCycle: "2027-01", amountMinor: 50_000 } } : group));
+    expect(filas(doc, { groups: planDe(doc).groups }).slice(0, 2).map((row) => row.groupsMinor)).toEqual([20_000, 50_000]);
+  });
 });
 
 describe("la cuota de un préstamo en los ciclos que vienen", () => {
