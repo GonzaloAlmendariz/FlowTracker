@@ -27,6 +27,13 @@ export const puedeInstalarEnIphone = (v: Ventana = ventana()): boolean => {
   return esIos && /Safari\//.test(v.userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|DuckDuckGo|FBAN|FBAV|Instagram/.test(v.userAgent);
 };
 
+/** «iPhone», «iPad» o «aparato»: solo lo que se sabe con certeza. */
+export const nombreDelAparato = (conEste = false, v: Ventana = ventana()): string => {
+  const nombre = /iPhone|iPod/.test(v.userAgent) ? "iPhone"
+    : /iPad/.test(v.userAgent) || (v.platform === "MacIntel" && (v.maxTouchPoints ?? 0) > 1) ? "iPad" : "aparato";
+  return conEste ? `este ${nombre}` : nombre;
+};
+
 /* Fuera del prefijo `flowtracker.` a propósito: cerrar sesión borra lo de la
    cuenta, y esto no es de la cuenta, sólo dice que aquí ya entró alguien. */
 const CLAVE_CONOCIDO = "flowtracker-device.known";

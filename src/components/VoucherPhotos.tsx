@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { allAttachments, countAttachments, onAttachmentsChange, type Attachment } from "../data/attachments";
 import { archivoDeFotos, restaurarFotos } from "../data/attachmentsArchive";
 import { mensajeParaLaPersona } from "../account/session";
+import { abiertaComoApp } from "../account/device";
+import { almacenamientoConservado } from "../lib/deviceSafety";
 import { descargarArchivo } from "../lib/download";
 import { store } from "../state/useStore";
 import { IconExport, IconRestore } from "../visual-kit/icons";
@@ -80,6 +82,14 @@ export function VoucherPhotos({ inicial }: { inicial?: number } = {}) {
   const [galeria, setGaleria] = useState(false);
   const [viendo, setViendo] = useState<number | null>(null);
   const [visibles, setVisibles] = useState(PAGINA);
+  /* Sin esa promesa, Safari vacía lo de una página que no se abre en días. La
+     app de la pantalla de inicio queda fuera de esa regla. */
+  const [borrable, setBorrable] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    if (!abiertaComoApp()) void almacenamientoConservado().then((conservado) => { if (vivo) setBorrable(conservado === false); });
+    return () => { vivo = false; };
+  }, []);
   const hacer = async (accion: () => Promise<string>) => {
     setOcupado(true); setAviso(""); setError("");
     try { setAviso(await accion()); }
@@ -111,6 +121,7 @@ export function VoucherPhotos({ inicial }: { inicial?: number } = {}) {
           {vouchers.slice(0, FILA).map((voucher) => <li key={voucher.id}><Miniatura voucher={voucher} onOpen={() => ver(voucher)} /></li>)}
         </ul>
       )}
+      {borrable && cuantas > 0 && <p className="vouchers-aviso">El navegador puede borrarlas si pasan varios días sin abrir la app. Descárgalas para conservarlas.</p>}
       <div className="backup-actions">
         {cuantas > 0 && (
           <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => `Descargaste ${cuantasFotos(await descargarFotos())}.`)}>

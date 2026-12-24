@@ -3596,9 +3596,18 @@ export class FlowStore {
     return this.commit(prepared.document);
   }
 
-  // Reset the active profile to a fresh seeded document (demo / start over).
+  /** Volver el perfil abierto a sus datos iniciales.
+   *
+   *  Se escribe como un cambio, con lápidas y la marca de ahora: reemplazar el
+   *  documento sin más decía «restablecido», y al sincronizar volvía todo. En la
+   *  casa no se ofrece ni se acepta: borraría también lo de la otra persona. */
   resetActiveToSeed(): boolean {
-    return this.commit(seedDocument(this.snapshot.document.profileId, now(), todayISO()), { pushUndo: false, clearUndo: true });
+    const activo = this.snapshot.document;
+    if (this.snapshot.registry.profiles.find((profile) => profile.id === activo.profileId)?.kind === "shared") {
+      return this.reject("Un perfil compartido no se restablece.", "blocked");
+    }
+    const t = now();
+    return this.commit(invertirHacia(activo, seedDocument(activo.profileId, t, todayISO()), t));
   }
 
   // Explicit only: replaces the active profile with rich fictional data for review.

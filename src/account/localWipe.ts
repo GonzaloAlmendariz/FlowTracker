@@ -10,6 +10,8 @@
  * IndexedDB de la app (espejo, comprobantes, avisos, sync entre aparatos). La
  * sesión se conserva sólo cuando se borra para ENTRAR con otra cuenta. */
 
+import type { AccountSession } from "./session";
+
 /** Qué cuenta llenó el libro de este aparato. Se escribe tras cada
  *  sincronización buena; sin él (libro de antes de tener cuenta) el libro
  *  local se funde con la cuenta, que es lo que se quiere al crearla. */
@@ -48,7 +50,7 @@ const borrarBase = (nombre: string): Promise<void> => new Promise((resolve) => {
 
 /** `conservarFotos`: deja las fotos de los vouchers y a quién pertenecen. Es
  *  para cuando la MISMA persona va a volver a entrar (el enlace para elegir
- *  otra contraseña); si entra otra cuenta, `esDeOtraCuenta` las borra. */
+ *  otra contraseña); si entra otra cuenta, se pregunta antes (`OtraCuentaSinCopia`). */
 export async function borrarDatosLocales({ conservarSesion = false, conservarFotos = false } = {}): Promise<void> {
   const dueno = conservarFotos ? localStorage.getItem(CLAVE_DUENO) : null;
   for (const clave of clavesLocales(localStorage, { conservarSesion })) localStorage.removeItem(clave);
@@ -60,6 +62,63 @@ export async function borrarDatosLocales({ conservarSesion = false, conservarFot
 export function esDeOtraCuenta(email: string): boolean {
   const dueno = localStorage.getItem(CLAVE_DUENO);
   return Boolean(dueno) && dueno!.toLowerCase() !== email.trim().toLowerCase();
+}
+
+/** Qué versión de cada libro tiene ya la cuenta, y cuándo se comprobó. Se guarda
+ *  en el aparato: al vencer la sesión es la única forma de saber qué no subió. */
+const CLAVE_SUBIDO = "flowtracker.v3.subido";
+export interface Subido { at: number; docs: Record<string, number> }
+
+export function leerSubido(): Subido | undefined {
+  try {
+    const leido = JSON.parse(localStorage.getItem(CLAVE_SUBIDO) ?? "null") as Subido | null;
+    return leido && typeof leido.docs === "object" && leido.docs ? { at: Number(leido.at) || 0, docs: leido.docs } : undefined;
+  } catch { return undefined; }
+}
+
+/** `at` solo cuando todo quedó al día: es lo que se muestra como última revisión. */
+export function anotarSubido(docs: Iterable<[string, number]>, at?: number): void {
+  try {
+    const antes = leerSubido();
+    localStorage.setItem(CLAVE_SUBIDO, JSON.stringify({ at: at ?? antes?.at ?? 0, docs: { ...antes?.docs, ...Object.fromEntries(docs) } }));
+  } catch { /* sin espacio: se dirá que no consta */ }
+}
+
+/** Por qué se pide entrar otra vez. El servidor no dice quién cerró la sesión. */
+const CLAVE_CIERRE = "flowtracker.v3.cierre";
+export type Cierre = "vencida" | "cerrada";
+export const leerCierre = (): Cierre | undefined => {
+  const valor = localStorage.getItem(CLAVE_CIERRE);
+  return valor === "vencida" || valor === "cerrada" ? valor : undefined;
+};
+export const anotarCierre = (motivo?: Cierre): void => {
+  try { if (motivo) localStorage.setItem(CLAVE_CIERRE, motivo); else localStorage.removeItem(CLAVE_CIERRE); } catch { /* solo es un aviso */ }
+};
+
+/** El correo dueño de este aparato, oculto en parte: la entrada la ve cualquiera. */
+export function duenoOculto(): string | undefined {
+  const dueno = localStorage.getItem(CLAVE_DUENO);
+  const arroba = dueno?.lastIndexOf("@") ?? -1;
+  return dueno && arroba > 0 ? `${dueno[0]}***${dueno.slice(arroba)}` : undefined;
+}
+
+/** Lo que vive solo en este aparato y se perdería al borrarlo. */
+export interface SinCopia {
+  /** Registros que no llegaron a la cuenta. Sin constancia de la última subida, `undefined`. */
+  registros?: number;
+  /** Hay cambios sin subir, aunque ninguno sea un registro. */
+  cambios: boolean;
+  /** Registros de una casa de la que ya no se forma parte. */
+  deOtraCasa: number;
+  fotos: number;
+}
+
+/** Entró otra cuenta en un aparato donde queda algo sin copia. */
+export class OtraCuentaSinCopia extends Error {
+  constructor(readonly sesion: AccountSession, readonly sinCopia: SinCopia) {
+    super("Este aparato conserva datos de otra cuenta que no tienen copia.");
+    this.name = "OtraCuentaSinCopia";
+  }
 }
 
 export class CambiosSinSubir extends Error {

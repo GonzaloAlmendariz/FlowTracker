@@ -81,7 +81,8 @@ export interface DataResilienceWorkspaceProps<T> {
   connections?: ReactNode;
   onInspectBackup: (file: File) => Promise<BackupInspection<T>>;
   onRestore: (data: T) => boolean;
-  onReset: () => boolean;
+  /** Sin él no hay fila: un perfil compartido no se restablece. */
+  onReset?: () => boolean;
   initialPreview?: { kind: "restore"; inspection: BackupInspection<T> } | { kind: "error"; message: string } | { kind: "reset" };
 }
 
@@ -460,7 +461,7 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
     returnFocus(resetTrigger.current);
   };
   const confirmReset = () => {
-    if (!onReset()) return;
+    if (!onReset?.()) return;
     setPendingReset(false);
     returnFocus(resetTrigger.current);
   };
@@ -518,21 +519,21 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
         </section>
       </div>
       {connections}
-      <aside className="settings-aside">
+      {onReset && <aside className="settings-aside">
         <button id="reset-local-data" ref={resetTrigger} className="danger-row" type="button" onClick={() => setPendingReset(true)} aria-expanded={pendingReset}>
-          <IconDelete aria-hidden="true" /><span><strong>Restablecer datos locales</strong><small>Restaura los datos iniciales</small></span>
+          <IconDelete aria-hidden="true" /><span><strong>Restablecer perfil</strong><small>Vuelve a los datos iniciales</small></span>
         </button>
         {pendingReset && (
           <InlineDeleteConfirmation
-            ariaLabel="Confirmar restablecimiento local"
+            ariaLabel="Confirmar restablecimiento del perfil"
             title="¿Restablecer este perfil?"
-            detail={`Se sustituirán ${movementCount === 1 ? "su único movimiento" : `sus ${movementCount} movimientos`} y sus preferencias por los datos iniciales. No se puede deshacer sin un respaldo. Los demás perfiles no cambian.`}
+            detail={`Se eliminan ${movementCount === 1 ? "su único movimiento" : `sus ${movementCount} movimientos`}, cuentas, deudas y preferencias, también en tu cuenta y en tus otros aparatos. Los demás perfiles no cambian. Exporta un respaldo antes.`}
             confirmLabel="Restablecer perfil"
             onCancel={cancelReset}
             onConfirm={confirmReset}
           />
         )}
-      </aside>
+      </aside>}
     </div>
   );
 }

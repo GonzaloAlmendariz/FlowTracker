@@ -2325,9 +2325,9 @@ await runIteration({ id: "14n", name: "visual-kit-analysis-tabs-1366x641", viewp
 await runIteration({ id: "14o", name: "visual-kit-feedback-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "lab/kit-feedback", demo: false });
 await runIteration({ id: "14p", name: "visual-kit-feedback-1366x641", viewport: { width: 1366, height: 641 }, route: "lab/kit-feedback", demo: false });
 const openResetToast = async (page) => {
-  await page.getByRole("button", { name: "Restablecer datos locales" }).click();
+  await page.locator("#reset-local-data").click();
   await page.getByRole("button", { name: "Restablecer perfil", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "Datos y preferencias restablecidos" }).waitFor();
+  await page.getByRole("status").filter({ hasText: "Perfil restablecido" }).waitFor();
 };
 await runIteration({ id: "14q", name: "feedback-toast-consumer-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "settings/datos-respaldo", demo: false, action: openResetToast });
 await runIteration({ id: "14r", name: "feedback-toast-consumer-1366x641", viewport: { width: 1366, height: 641 }, route: "settings/datos-respaldo", demo: false, action: openResetToast });
@@ -2599,7 +2599,7 @@ await runIteration({
   name: "reset-replacement-confirmation",
   viewport: { width: 390, height: 844 },
   route: "settings/datos-respaldo",
-  action: async (page) => page.getByRole("button", { name: "Restablecer datos locales" }).click()
+  action: async (page) => page.locator("#reset-local-data").click()
 });
 
 await runIteration({

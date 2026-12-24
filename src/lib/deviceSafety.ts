@@ -45,6 +45,11 @@ export const markBackup = (at = Date.now()) => write(LAST_BACKUP, at);
 export const nudgeDismissedAt = () => read(DISMISSED);
 export const dismissNudge = (at = Date.now()) => write(DISMISSED, at);
 
+/** ¿Prometió el navegador no vaciar lo guardado? `null` si no lo dice. */
+export async function almacenamientoConservado(): Promise<boolean | null> {
+  try { return (await navigator.storage?.persisted?.()) ?? null; } catch { return null; }
+}
+
 /** Pide conservar el almacenamiento. Devuelve si quedó persistente (o null si el navegador no lo dice). */
 export async function requestPersistentStorage(): Promise<boolean | null> {
   const storage = typeof navigator !== "undefined" ? navigator.storage : undefined;

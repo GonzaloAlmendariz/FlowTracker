@@ -2028,9 +2028,9 @@ try {
     { filename: backupDownload.suggestedFilename(), schema: backupDocument.schema, schemaVersion: backupDocument.schemaVersion }
   );
 
-  await page.getByRole("button", { name: /Restablecer datos locales/ }).click();
+  await page.locator("#reset-local-data").click();
   await page.getByRole("button", { name: "Restablecer perfil", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "Datos y preferencias restablecidos" }).waitFor();
+  await page.getByRole("status").filter({ hasText: "Perfil restablecido" }).waitFor();
   await page.getByLabel("Seleccionar respaldo JSON").setInputFiles(backupPath);
   const keepCurrent = page.getByRole("button", { name: "Conservar datos actuales" });
   await keepCurrent.waitFor();
