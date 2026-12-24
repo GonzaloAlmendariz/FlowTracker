@@ -20,7 +20,7 @@ import { groupLimitOn } from "../data/selectors";
 import { pagosRecordados } from "../account/buzon";
 import type { DisplayTx } from "../state/display";
 import { store } from "../state/useStore";
-import { categoryColor, categoryShades } from "../visual-kit/categoryVisual";
+import { categoryColor, stackByColor, subcategoryColor } from "../visual-kit/categoryVisual";
 import { IconOpen } from "../visual-kit/icons";
 import { FieldError } from "./FormFeedback";
 import { LimitBar, LimitLegend } from "./LimitBar";
@@ -82,8 +82,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
   const [step, setStep] = useState<"expenses" | "limit">("expenses");
   const show = (id: string, next: "expenses" | "limit") => { setStep(next); setOpenId(id); };
   const top = useMemo(() => topSpending(readDoc, currency, today), [readDoc, currency, today]);
-  /* Cada categoría con su color de siempre; dos del mismo grupo, en dos tonos. */
-  const colors = useMemo(() => categoryShades(top.rows), [top]);
+  const colors = useMemo(() => new Map(readDoc.categories.map((category) => [category.id, subcategoryColor(category, readDoc.categoryGroups)])), [readDoc]);
   if (top.rows.length === 0) return null;
   const m = (minor: number) => formatMoney(minor, currency);
   const color = (row: SpendingRow) => colors.get(row.id) ?? "var(--color-data-other)";
@@ -104,7 +103,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
           {top.comparable && <span className={top.totalMinor > top.previousMinor ? "is-over" : undefined}>{againstPrevious(top.totalMinor, top.previousMinor, top.previousUntil, currency)}</span>}
         </div>
         <span className="personal-stack" role="img" aria-label={[...top.rows.map((row) => `${row.name} ${Math.round(share(row.amountMinor))} %`), ...(top.restMinor > 0 ? [`Otras ${Math.round(share(top.restMinor))} %`] : [])].join(", ")}>
-          {top.rows.map((row) => <i key={row.id} style={{ width: `${share(row.amountMinor)}%`, background: color(row) }} />)}
+          {stackByColor(top.rows, color, (row) => row.amountMinor).map((row) => <i key={row.id} style={{ width: `${share(row.amountMinor)}%`, background: color(row) }} />)}
           {top.restMinor > 0 && <i style={{ width: `${share(top.restMinor)}%`, background: "var(--color-line-strong)" }} />}
         </span>
         <ul className="top-spending-rows">
@@ -195,7 +194,7 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, groupId, curr
   const elapsedShare = Math.min(1, (daysBetween(cycle.startDate, today) + 1) / (daysBetween(cycle.startDate, cycle.endDate) + 1));
 
   return (
-    <div className="limit-sheet" ref={start} tabIndex={-1} style={{ "--tono": categoryColor(category) } as CSSProperties}>
+    <div className="limit-sheet" ref={start} tabIndex={-1} style={{ "--tono": subcategoryColor(category, doc.categoryGroups) } as CSSProperties}>
       <section className="limit-block">
         <div className="category-spent">
           <span><strong><RollingMoney text={m(usedMinor)} /></strong></span>

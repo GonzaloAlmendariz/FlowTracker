@@ -131,8 +131,8 @@ function IconGrid({ label, choices, value, onPick, scroll = false }: { label: st
   );
 }
 
-/** El color de una categoría o de un grupo, entre los de la paleta de gráficos. */
-export function ColorField({ item, onChange }: { item: { id?: string; emoji?: string; colorRole?: ColorRole }; onChange: (role: ColorRole) => void }) {
+/** El color de una categoría, entre los de la paleta de gráficos. */
+export function ColorField({ item, note, onChange }: { item: { id?: string; emoji?: string; colorRole?: ColorRole }; note?: string; onChange: (role: ColorRole) => void }) {
   const now = categoryColor(item);
   return (
     <div className="field color-field" role="group" aria-label="Color">
@@ -143,6 +143,7 @@ export function ColorField({ item, onChange }: { item: { id?: string; emoji?: st
             aria-label={`Color de ${choice.name}`} title={choice.name} onClick={() => onChange(choice.role)} />
         ))}
       </div>
+      {note && <small className="color-field-note" aria-live="polite">{note}</small>}
     </div>
   );
 }

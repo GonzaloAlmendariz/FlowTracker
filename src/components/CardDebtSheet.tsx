@@ -26,7 +26,7 @@ import { dateLong, dayMonthMaybeYear, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { cardDebtBreakdown, cardDebtTrend, cardHistory, installmentOutlook, type CardDebtBreakdown, type CardDebtPart } from "../data/selectors";
 import { removedQuotasLabel, type CardView } from "../state/views";
-import { categoryColor } from "../visual-kit/categoryVisual";
+import { subcategoryColor } from "../visual-kit/categoryVisual";
 import { changeSentence, TrendArea } from "./HomeSummary";
 import { CardDebt } from "./CardSummary";
 import { DetailSheet } from "./TaskPrimitives";
@@ -95,9 +95,9 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
     }
     return [...sums.entries()].filter(([, minor]) => minor > 0).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, minor]) => {
       const c = category.get(id);
-      return { id, name: c?.name ?? "Sin categoría", emoji: c?.emoji, color: c ? categoryColor(c) : "var(--color-data-other)", minor };
+      return { id, name: c?.name ?? "Sin categoría", emoji: c?.emoji, color: c ? subcategoryColor(c, doc.categoryGroups) : "var(--color-data-other)", minor };
     });
-  }, [doc.categories, primary]);
+  }, [doc.categories, doc.categoryGroups, primary]);
   const categoryScale = Math.max(1, ...byCategory.map((row) => row.minor));
 
   const history = useMemo(() => cardHistory(doc, card.id), [doc, card.id]);

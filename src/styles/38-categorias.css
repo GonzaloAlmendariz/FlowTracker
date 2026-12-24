@@ -149,3 +149,13 @@
 
 /* Lo que se arrastra es la misma ficha, no una pastilla. */
 :root:not(#x) .category-drag-ghost.category-drag-ghost { justify-content: flex-start; gap: var(--space-3); padding-inline: var(--space-4); border-radius: var(--radius-control); font-weight: var(--weight-strong, 600); font-size: var(--text-note); }
+
+/* ---- Marca de la categoría -------------------------------------------------- */
+/* La categoría se reconoce por su color y la subcategoría, por su dibujo. */
+.marca-categoria { display: inline-block; flex: none; box-sizing: border-box; width: 16px; height: 16px; border-radius: var(--radius-round); background: var(--marca, var(--color-ink-muted)); }
+.marca-categoria.is-antes { width: 12px; height: 12px; margin-inline-end: var(--space-2); vertical-align: -1px; }
+/* Sin el cuadro de la ficha: un punto dentro de un cuadro parecía una opción por marcar. */
+:root:root:root:root .house-glyph:has(> .marca-categoria) { background: none; }
+.house-glyph > .marca-categoria { width: 22px; height: 22px; }
+.color-field-note { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.meter-row-name > .marca-categoria { align-self: center; width: 12px; height: 12px; }

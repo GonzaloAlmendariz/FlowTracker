@@ -18,6 +18,7 @@ import type { HouseTransfer } from "../state/store";
 import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { categoriasALaVista, conMoneda, medioAlGuardar, paymentChoices, sugerirNombres, type GastoRepetido, type NombreUsado, type PaymentChoice } from "../state/paymentChoices";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -1221,7 +1222,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
                         aria-label={`${group.name}, ${count} ${count === 1 ? "subcategoría" : "subcategorías"}`}
                         aria-checked={selected}
                       >
-                        <span className="category-group-icon" aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
+                        <span className="category-group-icon" aria-hidden="true"><MarcaCategoria color={group.color} /></span>
                         <span className="category-group-copy"><strong>{group.name}</strong><small>{count} {count === 1 ? "subcategoría" : "subcategorías"}</small></span>
                       </button>
                     );

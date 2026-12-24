@@ -12,7 +12,7 @@ import { dateLong, dayMonthLabel, monthLabelShort } from "../data/format";
 import { formatMoney } from "../data/money";
 import { displayTransactions, type DisplayTx } from "../state/display";
 import { IconOpen } from "../visual-kit/icons";
-import { categoryShades } from "../visual-kit/categoryVisual";
+import { subcategoryColor } from "../visual-kit/categoryVisual";
 import { countNote, signed } from "./CategoryInsight";
 import { Cifra } from "./Cifra";
 import { Glifo } from "./Glifo";
@@ -524,11 +524,7 @@ export function AnalysisSummaryView({ ctx, onEdit, onNotify }: { ctx: ReadingCon
   const movements = useMemo(() => new Map(displayTransactions(ctx.book).map((transaction) => [transaction.id, transaction])), [ctx.book]);
   const names = useMemo(() => new Map(ctx.categories.map((category) => [category.id, category.name])), [ctx.categories]);
   const emojis = useMemo(() => new Map(ctx.categories.flatMap((category) => category.emoji ? [[category.id, category.emoji] as const] : [])), [ctx.categories]);
-  const colors = useMemo(() => {
-    const ids = [...new Set([...data.series.map((row) => row.id), ...(data.change?.rows ?? []).map((row) => row.id), ...data.unusual.map((row) => row.categoryId), ...data.largest.map((row) => row.categoryId), ...data.byCategory.map((row) => row.id)])].filter((id) => id !== FIXED && id !== REST);
-    const stored = new Map(ctx.doc.categories.map((category) => [category.id, category]));
-    return categoryShades(ids.map((id) => ({ emoji: stored.get(id)?.emoji, colorRole: stored.get(id)?.colorRole, id })));
-  }, [data, ctx.doc]);
+  const colors = useMemo(() => new Map(ctx.doc.categories.map((category) => [category.id, subcategoryColor(category, ctx.doc.categoryGroups)])), [ctx.doc]);
   const view: View = {
     ctx, data,
     m: (minor) => formatMoney(minor, ctx.cur),
