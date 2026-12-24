@@ -10,7 +10,7 @@ import { cyclePlan, groupAmount, groupPlan } from "../groupPlan";
 import { categoryExpenses, categoryHistory, groupAlert, groupLimitPatch, groupMembers, groupUsedMinor, limitPatch, limitsCrossed, limitUses, topSpending } from "../limits";
 import { paydayOutlook } from "../outlook";
 import { personalCycleView } from "../personalCycle";
-import { categoryLimitOn, groupLimitOn, type KnownCashEvent } from "../selectors";
+import { categoryLimitOn, groupLimitOn } from "../selectors";
 import type { Category, ExpenseMovement, ProfileDocument, RecurringRule } from "../model";
 import { account, card, emptyDoc, expense, registrado } from "./helpers";
 
@@ -227,8 +227,7 @@ describe("después de este gasto", () => {
     const aMedias = afterExpense(context, { ...gasto, source: { kind: "account", id: "acc" }, returned: { accountId: "acc", amountMinor: 3_000 } });
     expect(aMedias.limit).toMatchObject({ leftMinor: 500 });
     expect(aMedias.available).toMatchObject({ addMinor: 3_000 });
-    const conCasa = { ...context, cycleOf: (book: ProfileDocument, extra: KnownCashEvent[] = []) => personalCycleView(book, paydayOutlook(book, TODAY, "PEN", extra)) };
-    const casa = afterExpense(conCasa, { ...gasto, forHousehold: true, source: { kind: "account", id: "acc" }, returned: { accountId: "acc", amountMinor: 6_000 } });
+    const casa = afterExpense(context, { ...gasto, forHousehold: true, source: { kind: "account", id: "acc" }, returned: { accountId: "acc", amountMinor: 6_000 } });
     expect(casa.available).toMatchObject({ addMinor: 0, leftMinor: context.view.marginMinor });
   });
   it("sin medio elegido lee sólo el límite, y vale para cualquier categoría del grupo", () => {

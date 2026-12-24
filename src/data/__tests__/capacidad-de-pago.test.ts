@@ -148,7 +148,7 @@ describe("capacidad de pago", () => {
     for (const doc of [libro([], { recurringRules: [] }), libro()]) {
       for (const count of [1, 3]) {
         const cuotas = count > 1 ? { installments: { count, startMonth: "2027-01" } } : {};
-        const antes = afterExpense({ doc, view: vista(doc), limits: [], today: TODAY, cycleOf: (book, extra = []) => vista(book, TODAY, [...casa, ...extra]) },
+        const antes = afterExpense({ doc, view: vista(doc), limits: [], today: TODAY, cycleOf: (book) => vista(book, TODAY, casa) },
           { amountMinor: 12_000, currency: "PEN", date: TODAY, categoryId: "varios", forHousehold: true, source: { kind: "card", id: "norte" }, installments: count });
         const guardado = vista({ ...doc, movements: [compra(12_000, "norte", { advanceFor: "casa", ...cuotas })] });
         expect(antes.available?.leftMinor).toBe(guardado.marginMinor);

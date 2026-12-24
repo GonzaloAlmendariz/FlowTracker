@@ -399,7 +399,8 @@ export default function App() {
   /* «Después de este gasto», en el registro: el límite de la categoría y lo
      disponible, con el gasto que se está escribiendo encima. */
   const limits = useMemo(() => (personalActive ? limitUses(spendDoc, "PEN", hoy) : []), [personalActive, spendDoc, hoy]);
-  const previewExpense = useCallback((expense: PlannedExpense) => afterExpense({ doc, view: personalCycle, limits, groups: groupPulse, today: hoy, cycleOf: (book, extra = []) => personalCycleView(book, paydayOutlook(book, hoy, "PEN", [...outlookEventsOf(book), ...extra])) }, expense), [doc, personalCycle, limits, groupPulse, outlookEventsOf, hoy]);
+  const previewExpense = useCallback((expense: PlannedExpense) => afterExpense({ doc, view: personalCycle, limits, groups: groupPulse, today: hoy, cycleOf: (book, house) => personalCycleView(book, paydayOutlook(book, hoy, "PEN",
+    house ? outlookEvents(book, hoy, store.householdCashEvents(hoy, OUTLOOK_EVENT_DAYS, "PEN", house), "PEN") : outlookEventsOf(book))) }, expense), [doc, personalCycle, limits, groupPulse, outlookEventsOf, hoy]);
 
   /* La franja sobre «Guardar gasto». En tu perfil, una compra de la casa se lee
      contra el libro compartido; en el de la casa, contra el abierto. */

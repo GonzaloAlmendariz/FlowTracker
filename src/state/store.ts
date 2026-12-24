@@ -8,7 +8,7 @@
 import { seededBefore20261222, withSuggestedCategories } from "../data/categorySeeds";
 import { refreshHouseholdLabels } from "../data/householdLabels";
 import { deviceOwnerId, houseOf } from "../data/ownership";
-import { ciclosDelAbono, cicloSugeridoDelAbono, firstInstallmentCycle, houseCycle, householdBackEvents, houseReturnables, memberCuotasMinor, type HouseReturnable } from "../data/houseCycle";
+import { ciclosDelAbono, cicloSugeridoDelAbono, firstInstallmentCycle, houseCycle, householdBackEvents, houseReturnables, houseWithExpense, memberCuotasMinor, type HouseExpenseDraft, type HouseReturnable } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
   demoDocument,
@@ -447,15 +447,16 @@ export class FlowStore {
    *  ajenos, así que no abre nada que ADR-0005 cierre. */
   /** Tus abonos acordados a la casa como salidas conocidas de TU caja. El acuerdo
    *  vive en el libro compartido; sólo se lee de él el día y el monto. */
-  householdCashEvents(fromDate: string, horizonDays: number, currency: string): KnownCashEvent[] {
+  householdCashEvents(fromDate: string, horizonDays: number, currency: string, /** Con este gasto tuyo encima, antes de guardarlo. */ con?: HouseExpenseDraft): KnownCashEvent[] {
     const registry = this.snapshot.registry;
     const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
     if (active?.kind !== "personal") return [];
     const shared = houseOf(registry, active.id);
     if (!shared) return [];
-    const sharedDoc = this.repo.loadProfile(shared.id);
-    if (!sharedDoc) return [];
+    const guardada = this.repo.loadProfile(shared.id);
+    if (!guardada) return [];
     const members = shared.linkedProfileIds ?? [];
+    const sharedDoc = con ? houseWithExpense(guardada, active.id, members, con, currency) : guardada;
     const startDay = sharedDoc.preferences.startDayOfMonth ?? 1;
     /* El monto de cada abono sigue la regla de la casa (2026-09-26): su parte
        menos lo que ya puso de su bolsillo desde el abono anterior. Sin esto la

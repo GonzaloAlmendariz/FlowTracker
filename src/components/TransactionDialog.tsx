@@ -391,7 +391,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
      con sus valores iniciales, y ahí se guarda la huella. */
   const huella = JSON.stringify([type, description.trim(), parseMoneyToMinor(amount, selectedCurrency) ?? amount.trim(), categoryId, behavior, paymentMethod,
     paymentMethod === "credit" ? [cardId, cardCurrency, installmentCount, installmentInterest.trim()] : accountId, instrumentId, incomeKindChosen ? incomeKind : "", date, time,
-    tags.trim(), reimbursable, owedBy.trim(), alcance, recibida, cuentaDevolucion, categorySplits.map((row) => [row.categoryId, row.amount.trim()]), transferOn ? [fromId, toId, amountTo.trim(), returnOf] : ""]);
+    tags.trim(), reimbursable, owedBy.trim(), alcance, recibida, cuentaDevolucion, categorySplits.map((row) => [row.categoryId, row.amount.trim()]), splitMode, splitAmounts, transferOn ? [fromId, toId, amountTo.trim(), returnOf] : ""]);
   /* El efecto del gasto se lee cuando la persona deja de escribir. */
   const [asentada, setAsentada] = useState("");
   useEffect(() => {
@@ -980,6 +980,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
     const parts = !reparto ? undefined : "error" in reparto ? [] : reparto.map((parte) => ({ groupId: categories.find((category) => category.id === parte.categoryId)?.groupId, amountMinor: parte.amountMinor }));
     const after = previewExpense && (forHousehold || selectedCategory) ? previewExpense({
       amountMinor: gasto.amountMinor, currency: selectedCurrency, date, forHousehold, behavior: fijoEncendido ? "fixed" : behavior, note: gasto.note || undefined,
+      split: forHousehold && splitMode === "custom" ? customSplit(splitAmounts, selectedCurrency) : undefined,
       categoryId: gasto.categoryId, groupId: activeCategoryGroupId, parts, source: gasto.source,
       installments: paymentMethod === "credit" ? installmentCount : 1,
       interestMinor: parseMoneyToMinor(installmentInterest, selectedCurrency) ?? 0,
