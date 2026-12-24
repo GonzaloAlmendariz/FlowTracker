@@ -30,8 +30,6 @@ import { DetailSheet } from "./TaskPrimitives";
 import { Glifo } from "./Glifo";
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
-/** Una estimación se dice sin céntimos: no los tiene. */
-const units = (minor: number) => Math.round(minor / 100).toLocaleString("es-PE");
 const STEP_MINOR = 1000;
 /** Cuántos gastos de una categoría se ven antes de pedirlos todos. */
 const LARGEST = 5;
@@ -48,15 +46,14 @@ const groupNote = (limit: GroupLimit, currency: string): { name: string; text: s
   return { name: `${limit.name}:`, text: `${left < 0 ? "exceso" : "saldo"} ${formatMoney(Math.abs(left), currency)}`, over: left < 0 };
 };
 
-/** Lo que dice un grupo sobre su límite. */
-export const limitNote = (row: Pick<GroupLimit, "limitMinor" | "usedMinor"> & { projectedMinor?: number }, currency: string): { text: string; over: boolean } => {
+/** Lo que dice un grupo sobre su límite. Gastar más un día sube la proyección y no es
+ *  una falla: mientras el ciclo no pase del límite, se dice el saldo (Gonzalo, 2026-12-24). */
+export const limitNote = (row: Pick<GroupLimit, "limitMinor" | "usedMinor">, currency: string): { text: string; over: boolean } => {
   if (row.limitMinor <= 0) return { text: "Sin límite", over: false };
   const left = row.limitMinor - row.usedMinor;
   return left < 0
     ? { text: `Exceso: ${formatMoney(-left, currency)}`, over: true }
-    : (row.projectedMinor ?? 0) > row.limitMinor
-      ? { text: `Exceso previsto ${simboloDeMoneda(currency)} ${units(row.projectedMinor! - row.limitMinor)}`, over: true }
-      : { text: `Saldo: ${formatMoney(left, currency)} de ${formatMoney(row.limitMinor, currency).replace(/^\D+/, "")}`, over: false };
+    : { text: `Saldo: ${formatMoney(left, currency)} de ${formatMoney(row.limitMinor, currency).replace(/^\D+/, "")}`, over: false };
 };
 
 /** Filas a la vista en Inicio; las demás se abren ahí mismo. */
@@ -100,7 +97,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
       <div className="panel-body">
         <div className="top-spending-total">
           <strong><RollingMoney text={m(top.totalMinor)} /></strong>
-          {top.comparable && <span className={top.toDateMinor > top.previousMinor ? "is-over" : undefined}>{againstPrevious(top.toDateMinor, top.previousMinor, top.previousUntil, currency)}</span>}
+          {top.comparable && <span>{againstPrevious(top.toDateMinor, top.previousMinor, top.previousUntil, currency)}</span>}
         </div>
         <span className="personal-stack" role="img" aria-label={[...top.rows.map((row) => `${row.name} ${Math.round(share(row.amountMinor))}%`), ...(top.restMinor > 0 ? [`Otras ${Math.round(share(top.restMinor))}%`] : [])].join(", ")}>
           {stackByColor(top.rows, color, (row) => row.amountMinor).map((row) => <i key={row.id} style={{ width: `${share(row.amountMinor)}%`, background: color(row) }} />)}
@@ -205,7 +202,7 @@ export function CategoryExpenses({ doc, readDoc = doc, categoryId, groupId, curr
         <section className="limit-block" style={{ "--tono": categoryColor(group) } as CSSProperties}>
           <h3>Límite de {group.name}</h3>
           {limit && <>
-            <div className="category-spent"><span><b>{m(limit.usedMinor)}</b> de {m(limit.limitMinor)}</span></div>
+            <div className="category-spent"><span><b>{m(limit.usedMinor)}</b> de {m(limit.limitMinor)}</span>{limit.projectedMinor > limit.usedMinor && <span>Proyección: {m(limit.projectedMinor)}</span>}</div>
             <LimitBar usedMinor={limit.usedMinor} limitMinor={limit.limitMinor} projectedMinor={limit.projectedMinor} elapsedShare={elapsedShare} /><LimitLegend open={elapsedShare < 1} />
           </>}
           <div className="limit-row">

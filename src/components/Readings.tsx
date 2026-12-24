@@ -1068,7 +1068,6 @@ export function BudgetReadings({ ctx: whole }: { ctx: ReadingContext }) {
      de hoy: la misma barra y la misma cuenta que la ficha de la categoría. */
   const limits = momento(ctx) === "actual" ? groupLimits(ctx.doc, ctx.base, ctx.today) : undefined;
   const projected = (g: (typeof groups)[number]) => Math.max(g.usedMinor, limits?.get(g.id)?.projectedMinor ?? 0);
-  const ahead = groups.filter((g) => !g.over && projected(g) > g.budgetMinor);
   // Una sola escala para todas: la fecha de hoy cae en el mismo lugar.
   const scale = Math.max(1, ...groups.filter((g) => g.budgetMinor > 0).map((g) => projected(g) / g.budgetMinor));
   const named = (list: typeof groups) => list.map((g) => groupName.get(g.id) ?? "Una categoría").join(", ");
@@ -1087,13 +1086,13 @@ export function BudgetReadings({ ctx: whole }: { ctx: ReadingContext }) {
     <div className="readings">
       <Group ctx={ctx} title="Seguimiento del presupuesto">
         {groups.length > 0 && (
-          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${named(over)} ${over.length === 1 ? "superó su presupuesto" : "superaron su presupuesto"}.` : ahead.length ? `${named(ahead)} ${ahead.length === 1 ? "supera" : "superan"} su presupuesto en la proyección al cierre.` : "Todas las categorías están dentro de su presupuesto."}>
+          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${named(over)} ${over.length === 1 ? "superó su presupuesto" : "superaron su presupuesto"}.` : "Todas las categorías están dentro de su presupuesto."}>
             <MeterRows label="Gasto y presupuesto por categoría" rows={groups.map((g) => ({
               id: g.id, name: groupName.get(g.id) ?? "Categoría", color: categoryColor(groupOf.get(g.id) ?? {}),
               value: m(g.usedMinor), of: `de ${m(g.budgetMinor)}`, percent: g.budgetMinor > 0 ? (g.usedMinor / g.budgetMinor) * 100 : 0, over: g.over,
               note: g.over ? `Exceso: ${m(g.usedMinor - g.budgetMinor)}` : `Saldo: ${m(g.budgetMinor - g.usedMinor)}`,
               ...(limits ? { limit: { usedMinor: g.usedMinor, limitMinor: g.budgetMinor, projectedMinor: projected(g), elapsedShare: (daysBetween(startDate, ctx.today) + 1) / (daysBetween(startDate, endDate) + 1), scale },
-                ...(projected(g) > g.usedMinor ? { aheadNote: `${projected(g) > g.budgetMinor ? "Exceso previsto" : "Saldo previsto"}: ${m(Math.abs(g.budgetMinor - projected(g)))}` } : {}) } : {})
+                ...(projected(g) > g.usedMinor ? { aheadNote: `Proyección: ${m(projected(g))}` } : {}) } : {})
             }))} />
             {limits && <LimitLegend name="Presupuesto" />}
           </ChartPanel>
