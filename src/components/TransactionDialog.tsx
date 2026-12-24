@@ -1,10 +1,12 @@
-import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
-import { IconAdd, IconClose, IconDelete, IconDisclosure, IconInflow, IconMore, IconOutflow, IconRecurring, IconTransfer } from "../visual-kit/icons";
+import { IconAdd, IconClose, IconDelete, IconDisclosure, IconInflow, IconMore, IconOutflow, IconRecurring, IconRefund, IconTransfer } from "../visual-kit/icons";
 import { addDays, todayISO } from "../data/dates";
 import { buildCategorySplits, INCOME_KIND_OPTIONS, customSplit, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
-import type { IncomeKind, PaymentMedium, Split } from "../data/model";
+import type { ExpenseMovement, IncomeKind, PaymentMedium, ProfileDocument, Split } from "../data/model";
+import type { Refundable } from "../data/selectors";
+import { PurchasePicker } from "./PurchasePicker";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
 import { ToqueIPhone } from "./ProductPrimitives";
@@ -86,6 +88,11 @@ interface TransactionDialogProps {
   /** Con qué pagas más (y a qué cuenta te entra más), para ordenar la fila de la forma de pago. */
   frequentPaymentKeys?: { expense: string[]; income: string[] };
   initialType: "income" | "expense";
+  /** Abrir en «Reembolso», si hay algún gasto que lo admita. */
+  initialRefund?: boolean;
+  /** Los gastos que admiten un reembolso, con su libro. Sin ninguno no se ofrece. */
+  refunds?: { doc: ProfileDocument; items: Refundable[] };
+  onSubmitRefund?: (form: RefundForm) => string | null;
   initialMovement?: DisplayTx | null;
   /** Un registro nuevo que llega a medio llenar: la línea rápida de ⌘K
    *  («taxi 12.50 yape») o «Repetir el último». Sólo cuenta sin initialMovement. */
@@ -125,7 +132,12 @@ const SIN_GASTO = "sin-gasto";
 
 export interface TransferForm { amountMinor: number; amountToMinor?: number; fromId: string; toId: string; date: string; time?: string; note?: string; /** El gasto de la casa que se devuelve. */ returnOf?: string }
 
-type FieldErrorKey = "transferTo" | "amountTo" | "description" | "amount" | "date" | "category" | "funding" | "installments" | "householdInstallments" | "owedBy" | "returnedTo";
+/** `accountId` ausente: vuelve a la tarjeta con que se pagó. */
+export interface RefundForm { movementId: string; accountId?: string; amountMinor: number; date: string; time?: string; note?: string }
+/** El destino «la misma tarjeta», entre las cuentas. */
+const A_LA_TARJETA = "a-la-tarjeta";
+
+type FieldErrorKey = "refundOf" | "transferTo" | "amountTo" | "description" | "amount" | "date" | "category" | "funding" | "installments" | "householdInstallments" | "owedBy" | "returnedTo";
 type FormErrors = Partial<Record<FieldErrorKey, string>>;
 /** De quién es el gasto: tuyo, de la casa o a medias con la otra persona. */
 type Alcance = "personal" | "casa" | "medias";
@@ -188,7 +200,7 @@ export function TransactionDialog(props: TransactionDialogProps) {
   return <TransactionDialogBody {...props} />;
 }
 
-function TransactionDialogBody({ leaving: closing = false, draft, open, categories, categoryGroups, accounts: bookAccounts, cards: bookCards, instruments: bookInstruments, household, ownSources, depositChange, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, lectura, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
+function TransactionDialogBody({ leaving: closing = false, draft, open, categories, categoryGroups, accounts: bookAccounts, cards: bookCards, instruments: bookInstruments, household, ownSources, depositChange, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, lectura, profileId, onAttachPending, initialType, initialRefund = false, refunds, onSubmitRefund, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
   /* Guardado: la hoja empieza a irse en el acto, sin esperar a que las
      pantallas de atrás se recalculen. En cuanto el cierre de verdad llega, se
      limpia, o la hoja siguiente nacería yéndose. */
@@ -234,6 +246,10 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
      otros dos; lo suyo es de dónde sale y adónde llega. */
   const editsTransfer = initialMovement?.type === "transfer";
   const [transferOn, setTransferOn] = useState(false);
+  /* Reembolso: el cuarto tipo. Usa la misma hoja corta que Transferencia
+     (`transferOn` va encendido con él) y lo suyo es qué gasto y adónde llega. */
+  const [refundOn, setRefundOn] = useState(false);
+  const [refundOf, setRefundOf] = useState("");
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
   const [amountTo, setAmountTo] = useState("");
@@ -331,8 +347,14 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   const conLaCasa = Boolean(houseAccount && (desdeLaCasa || toId === houseAccount.id));
   const porDevolver = desdeLaCasa ? houseTransfer!.returns : [];
   const devuelto = porDevolver.find((item) => item.linkId === returnOf);
-  const crossCurrency = Boolean(!conLaCasa && fromAccount && toAccount && fromAccount.currency !== toAccount.currency);
-  const selectedCurrency = transferOn ? fromAccount?.currency ?? "PEN" : type === "expense" && paymentMethod === "credit"
+  const conReembolso = Boolean(onSubmitRefund && refunds?.items.length) && !initialMovement;
+  const gastosReembolsables = useMemo(() => {
+    const porId = new Map(refunds?.doc.movements.map((m) => [m.id, m]));
+    return (refunds?.items ?? []).flatMap((item) => { const m = porId.get(item.movementId); return m ? [m as ExpenseMovement] : []; });
+  }, [refunds]);
+  const reembolsado = refundOn ? refunds?.items.find((item) => item.movementId === refundOf) : undefined;
+  const crossCurrency = Boolean(!refundOn && !conLaCasa && fromAccount && toAccount && fromAccount.currency !== toAccount.currency);
+  const selectedCurrency = refundOn ? reembolsado?.currency ?? "PEN" : transferOn ? fromAccount?.currency ?? "PEN" : type === "expense" && paymentMethod === "credit"
     ? selectedCardCurrency
     : accounts.find((account) => account.id === selectedAccountId)?.currency ?? "PEN";
   const currencySymbol = simboloDeMoneda(selectedCurrency);
@@ -394,7 +416,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
      con sus valores iniciales, y ahí se guarda la huella. */
   const huella = JSON.stringify([type, description.trim(), parseMoneyToMinor(amount, selectedCurrency) ?? amount.trim(), categoryId, behavior, paymentMethod,
     paymentMethod === "credit" ? [cardId, cardCurrency, installmentCount, installmentInterest.trim()] : accountId, instrumentId, incomeKindChosen ? incomeKind : "", date, time,
-    tags.trim(), reimbursable, owedBy.trim(), alcance, recibida, cuentaDevolucion, categorySplits.map((row) => [row.categoryId, row.amount.trim()]), splitMode, splitAmounts, transferOn ? [fromId, toId, amountTo.trim(), returnOf] : ""]);
+    tags.trim(), reimbursable, owedBy.trim(), alcance, recibida, cuentaDevolucion, categorySplits.map((row) => [row.categoryId, row.amount.trim()]), splitMode, splitAmounts, transferOn ? [fromId, toId, amountTo.trim(), returnOf, refundOn, refundOf] : ""]);
   /* El efecto del gasto se lee cuando la persona deja de escribir. */
   const [asentada, setAsentada] = useState("");
   useEffect(() => {
@@ -423,7 +445,10 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
       initialMovement?.type === "household" || initialMovement?.type === "transfer" ? "expense" : initialMovement?.type ?? initialType;
     setType(startType);
     const traslado = initialMovement?.transferEdit;
-    setTransferOn(Boolean(traslado));
+    const abreReembolso = initialRefund && conReembolso && !draft;
+    setTransferOn(Boolean(traslado) || abreReembolso);
+    setRefundOn(abreReembolso);
+    setRefundOf("");
     setFromId(traslado?.fromId ?? "");
     setToId(traslado?.toId ?? "");
     setReturnOf("");
@@ -543,7 +568,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
       previous?.focus();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialType, initialMovement, draft]);
+  }, [open, initialType, initialRefund, initialMovement, draft]);
 
   if (!open) return null;
   /* U8.9: con algo escrito no se descarta sin preguntar. Vale para todas las
@@ -654,15 +679,17 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   };
   const elegirAlcance = (next: Alcance) => { setAlcanceElegido(true); setPorNombre(0); cambiarAlcance(next); };
 
-  const switchType = (next: "income" | "expense" | "transfer") => {
-    if (next === "transfer") {
-      if (transferOn) return;
+  const switchType = (next: "income" | "expense" | "transfer" | "refund") => {
+    if (next === "transfer" || next === "refund") {
+      if (transferOn && refundOn === (next === "refund")) return;
       setTransferOn(true);
+      setRefundOn(next === "refund");
+      setToId("");
       setErrors({});
       setSubmissionError(null);
       return;
     }
-    if (transferOn) { setTransferOn(false); setErrors({}); setSubmissionError(null); }
+    if (transferOn) { setTransferOn(false); setRefundOn(false); setErrors({}); setSubmissionError(null); }
     if (next === type) return; // tocar el que ya está no borra lo elegido
     setType(next);
     /* Al corregir, volver al tipo que tenía devuelve su categoría; pasar un
@@ -936,7 +963,8 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   };
 
   const handleMovementTypeKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const total = conTransferencia ? 3 : 2;
+    const tipos = ["income", "expense", ...(conTransferencia ? ["transfer"] as const : []), ...(conReembolso ? ["refund"] as const : [])] as const;
+    const total = tipos.length;
     let nextIndex: number | undefined;
     if (event.key === "ArrowRight" || event.key === "ArrowDown") nextIndex = (index + 1) % total;
     if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIndex = (index + total - 1) % total;
@@ -944,7 +972,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
     if (event.key === "End") nextIndex = total - 1;
     if (nextIndex === undefined) return;
     event.preventDefault();
-    switchType((["income", "expense", "transfer"] as const)[nextIndex]!);
+    switchType(tipos[nextIndex]!);
     movementTypeRefs.current[nextIndex]?.focus();
   };
 
@@ -1023,10 +1051,35 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   const { after, franja, fijoEncendido, cifras } = (gasto && lecturaHecha.current?.valor) || SIN_LECTURA;
   const showsAfter = Boolean(after && (after.limit || after.capacity || after.available));
 
+  const destinosDelReembolso = reembolsado ? [
+    ...(reembolsado.cardId ? [{ value: A_LA_TARJETA, label: refunds!.doc.creditCards.find((card) => card.id === reembolsado.cardId)?.name ?? "Tarjeta", emoji: "💳" }] : []),
+    ...accounts.filter((account) => !account.archived && account.currency === reembolsado.currency).map((account) => ({ value: account.id, label: conMoneda(account.name, account.currency), emoji: account.emoji }))
+  ] : [];
+  // Con un solo destino no hay qué elegir.
+  const destinoDelReembolso = destinosDelReembolso.some((option) => option.value === toId) ? toId : destinosDelReembolso.length === 1 ? destinosDelReembolso[0]!.value : "";
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     // Una hoja que sale ya se descartó: un Enter tardío no la guarda.
     if (leaving) return;
+    if (refundOn) {
+      const faltas: FormErrors = {};
+      const minor = parseMoneyToMinor(amount, selectedCurrency);
+      const montoMalo = errorDeMonto(amount, selectedCurrency);
+      if (montoMalo) faltas.amount = montoMalo;
+      else if (reembolsado && minor! > reembolsado.leftMinor) faltas.amount = `El máximo es ${formatMoney(reembolsado.leftMinor, reembolsado.currency)}.`;
+      if (!reembolsado) faltas.refundOf = "Elige el gasto reembolsado.";
+      else if (!destinoDelReembolso) faltas.transferTo = "Elige la cuenta de destino.";
+      if (!date) faltas.date = "Elige una fecha.";
+      else if (reembolsado && date < reembolsado.date) faltas.date = `El gasto es del ${dayMonthLabel(reembolsado.date)}. Elige esa fecha o una posterior.`;
+      setErrors(faltas);
+      if (faltas.date) setOtroDia(true);
+      if (Object.keys(faltas).length) { window.requestAnimationFrame(() => focusFirstInvalid(formRef.current)); return; }
+      const failure = onSubmitRefund!({ movementId: refundOf, accountId: destinoDelReembolso === A_LA_TARJETA ? undefined : destinoDelReembolso, amountMinor: minor!, date, time: time || undefined, note: description.trim() || undefined });
+      if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
+      setDescription(""); setAmount(""); setRefundOf(""); setErrors({}); setSubmissionError(null);
+      setSaved(true);
+      return;
+    }
     if (transferOn) {
       const faltas: FormErrors = {};
       const minor = parseMoneyToMinor(amount, selectedCurrency);
@@ -1250,6 +1303,32 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
       )}
     </>
   );
+  const montoDelReembolso = (item?: Refundable) => item ? montoEditable((item.pendingMinor ?? item.leftMinor) / 100) : "";
+  const reembolso = (
+    <>
+      <div className={`field registro-reembolso ${errors.refundOf ? "is-error" : ""}`.trim()} role="group" aria-labelledby={`${titleId}-refund-label`} tabIndex={errors.refundOf ? -1 : undefined} aria-invalid={Boolean(errors.refundOf) || undefined}
+        // Enter en el buscador busca; no guarda el formulario.
+        onKeyDown={(event) => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
+        <span id={`${titleId}-refund-label`}>Gasto reembolsado</span>
+        <FieldError id={`${titleId}-refund-error`}>{errors.refundOf}</FieldError>
+        {/* Al pasar de guardar uno a editar otro, el primer dibujo todavía trae `refundOn` y ya no trae `refunds`. */}
+        {refunds && <PurchasePicker de="gasto" doc={refunds.doc} purchases={gastosReembolsables} value={refundOf} onChange={(id) => {
+          /* Elegir el gasto propone su monto; uno escrito a mano se respeta. */
+          if (!amount.trim() || amount === montoDelReembolso(reembolsado)) setAmount(montoDelReembolso(refunds.items.find((item) => item.movementId === id)));
+          setRefundOf(id);
+          setToId("");
+          clearError("refundOf"); clearError("amount"); clearError("transferTo"); clearError("date");
+        }} />}
+      </div>
+      {reembolsado && (
+        <div className={`field ${errors.transferTo ? "is-error" : ""}`.trim()}>
+          <span>{reembolsado.cardId ? "Cuenta o tarjeta de destino" : "Cuenta de destino"}</span>
+          <Select value={destinoDelReembolso} onChange={(id) => { setToId(id); clearError("transferTo"); }} ariaLabel="Destino del reembolso" placeholder="Elegir" options={destinosDelReembolso} invalid={Boolean(errors.transferTo)} describedBy={errors.transferTo ? `${titleId}-refund-to-error` : undefined} />
+          <FieldError id={`${titleId}-refund-to-error`}>{errors.transferTo}</FieldError>
+        </div>
+      )}
+    </>
+  );
   /* Una pregunta de sí o no: la fila entera se aprieta y el interruptor de la
      app dice cómo quedó. */
   const interruptor = (texto: string, on: boolean, cambiar: () => void, describedBy?: string) => (
@@ -1266,7 +1345,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   const deposito = !initialMovement && pagoPropio && !(conDevolucion && recibida) && entrePersonasCompleto && type === "expense" && !transferOn && typedMinor != null && typedMinor > 0
     ? depositChange?.({ amountMinor: typedMinor, date, categoryId: selectedCategory || undefined, split: entrePersonas, installmentCount: paymentMethod === "credit" ? installmentCount : 1 }) : undefined;
   const conTransferencia = Boolean(onSubmitTransfer) && accounts.filter((account) => !account.archived).length >= (houseAccount ? 1 : 2) && !initialMovement && !houseMembers;
-  const nombreDelTipo = transferOn ? "transferencia" : type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto";
+  const nombreDelTipo = refundOn || initialMovement?.refund ? "reembolso" : transferOn ? "transferencia" : type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto";
 
   return (
     <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined} onMouseDown={(event) => {
@@ -1277,7 +1356,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
       <section className={`movement-dialog registro${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-hidden={leaving || undefined}>
         <span className="dialog-grabber" aria-hidden="true" onPointerDown={empezarArrastre}><i /></span>
         <header className="dialog-header" onPointerDown={empezarArrastre}>
-          <h2 id={titleId} ref={titleRef} tabIndex={-1}>{`${initialMovement ? "Editar" : transferOn ? "Nueva" : "Nuevo"} ${nombreDelTipo}`}</h2>
+          <h2 id={titleId} ref={titleRef} tabIndex={-1}>{`${initialMovement ? "Editar" : transferOn && !refundOn ? "Nueva" : "Nuevo"} ${nombreDelTipo}`}</h2>
           <button ref={closeRef} className="icon-button" onClick={pedirCierre} aria-label="Cerrar formulario"><IconClose size={19} /></button>
         </header>
         <form ref={formRef} className="dialog-form" onSubmit={submit} noValidate
@@ -1294,10 +1373,11 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
               quedaba sólo para gastos, y si se abría como ingreso, tocar Gasto
               hacía desaparecer el selector (Gonzalo, 2026-12-12: «asegúrate que
               el más sea para gasto o para ingreso»). */}
-          {!editsTransfer && <div className={`movement-switch ${conTransferencia ? "con-tres" : ""}`.trim()} role="radiogroup" aria-label="Tipo de movimiento">
+          {!editsTransfer && !initialMovement?.refund && <div className={`movement-switch ${conTransferencia && conReembolso ? "con-cuatro" : conTransferencia || conReembolso ? "con-tres" : ""}`.trim()} role="radiogroup" aria-label="Tipo de movimiento">
             <button ref={(node) => { movementTypeRefs.current[0] = node; }} type="button" role="radio" tabIndex={!transferOn && type === "income" ? 0 : -1} className={!transferOn && type === "income" ? "selected" : ""} onClick={() => switchType("income")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 0)} aria-checked={!transferOn && type === "income"}><IconInflow /> {houseMembers?.length && onSubmitContribution && !initialMovement ? "Aporte" : "Ingreso"}</button>
             <button ref={(node) => { movementTypeRefs.current[1] = node; }} type="button" role="radio" tabIndex={!transferOn && type === "expense" ? 0 : -1} className={!transferOn && type === "expense" ? "selected expense" : ""} onClick={() => switchType("expense")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 1)} aria-checked={!transferOn && type === "expense"}><IconOutflow /> Gasto</button>
-            {conTransferencia && <button ref={(node) => { movementTypeRefs.current[2] = node; }} type="button" role="radio" tabIndex={transferOn ? 0 : -1} className={transferOn ? "selected" : ""} onClick={() => switchType("transfer")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 2)} aria-checked={transferOn}><IconTransfer /> Transferencia</button>}
+            {conTransferencia && <button ref={(node) => { movementTypeRefs.current[2] = node; }} type="button" role="radio" tabIndex={transferOn && !refundOn ? 0 : -1} className={transferOn && !refundOn ? "selected" : ""} onClick={() => switchType("transfer")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 2)} aria-checked={transferOn && !refundOn}><IconTransfer /> Transferencia</button>}
+            {conReembolso && <button ref={(node) => { movementTypeRefs.current[conTransferencia ? 3 : 2] = node; }} type="button" role="radio" tabIndex={refundOn ? 0 : -1} className={refundOn ? "selected" : ""} onClick={() => switchType("refund")} onKeyDown={(event) => handleMovementTypeKeyDown(event, conTransferencia ? 3 : 2)} aria-checked={refundOn}><IconRefund /> Reembolso</button>}
           </div>}
 
           {submissionError && (
@@ -1321,7 +1401,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
             </label>
           {descripcion}
           {nombresSugeridos}
-          {transferOn && transferencia}
+          {refundOn ? reembolso : transferOn && transferencia}
           {conAlcance && (
             <div className="registro-lista">
               <div className="registro-fila es-segmento">
@@ -1533,11 +1613,11 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
           )}
           {type === "expense" && !paymentRow && (!short || showPaymentChoices) && (
             <div className={`field ${errors.funding ? "is-error" : ""}`}>
-              <span>Pagado con</span>
+              <span>{initialMovement?.refund ? "Destino" : "Pagado con"}</span>
               <Select
                 value={paymentMethod === "credit" ? `card:${encodeURIComponent(selectedCardId)}:${selectedCardCurrency}` : `acc:${selectedAccountId}`}
                 onChange={(value) => { clearError("funding"); if (value.startsWith("card:")) { const separator = value.lastIndexOf(":"); setPaymentMethod("credit"); setCardId(decodeURIComponent(value.slice(5, separator))); setCardCurrency(value.slice(separator + 1)); } else { setPaymentMethod("debit"); setAccountId(value.slice(4)); setInstrumentId((actual) => medioQueSigue(actual, value.slice(4), true)); if (instrumentId) setMedium(""); /* Debit money leaves the account once: drop any plan picked while a card was selected. */ setInstallmentCount(1); setInstallmentInterest(""); clearError("installments"); } }}
-                ariaLabel="Pagado con"
+                ariaLabel={initialMovement?.refund ? "Destino" : "Pagado con"}
                 groups={paymentSourceGroups}
                 invalid={Boolean(errors.funding)}
                 describedBy={errors.funding ? `${titleId}-funding-error` : undefined}
@@ -1808,7 +1888,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
             <footer className="dialog-actions registro-descartar">
               <InlineDeleteConfirmation
                 ariaLabel="Confirmar descartar lo escrito"
-                title={initialMovement ? "¿Descartar los cambios?" : transferOn ? "¿Descartar la transferencia?" : type === "income" ? "¿Descartar el ingreso?" : "¿Descartar el gasto?"}
+                title={initialMovement ? "¿Descartar los cambios?" : refundOn ? "¿Descartar el reembolso?" : transferOn ? "¿Descartar la transferencia?" : type === "income" ? "¿Descartar el ingreso?" : "¿Descartar el gasto?"}
                 detail={initialMovement ? "No se guardarán." : "No se guardará."}
                 confirmLabel="Descartar"
                 onCancel={() => setConfirmandoDescartar(false)}

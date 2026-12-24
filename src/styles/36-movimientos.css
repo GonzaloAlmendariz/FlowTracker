@@ -66,14 +66,18 @@
 /* ---- El registro --------------------------------------------------------- */
 :root:root:root .registro.registro > .dialog-header h2:focus { outline: none; }
 :root:root:root .registro.registro .movement-switch.con-tres { grid-auto-columns: auto; grid-template-columns: 1fr 1fr 1.35fr; }
+:root:root:root .registro.registro .movement-switch.con-cuatro { grid-auto-columns: auto; grid-template-columns: 1fr .85fr 1.4fr 1.2fr; }
+.registro .registro-reembolso .compra-elegir { gap: var(--space-3); }
+:root:root:root .registro.registro .registro-reembolso .flow-searchbar:not(#x) { margin: 0; }
+:root:root:root .registro.registro .registro-reembolso .flow-searchbar input:not(#x) { border: 0; background: transparent; box-shadow: none; }
 .registro .registro-sugeridos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
 :root:root:root .registro.registro .registro-monto:has(+ .field > .sr-only) { margin-bottom: calc(var(--space-2) * -1); }
 :root:root:root .registro.registro .registro-fila.es-cuotas { padding-right: 6px; }
 :root:root:root .registro.registro .registro-fila.es-cuotas .select-button { width: auto; min-height: 42px; padding-inline: var(--space-4) var(--space-3); border-radius: var(--radius-round); }
 :root:root:root .registro.registro .dialog-repeat { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--kit-touch-target); }
 @media (max-width: 760px) {
-  :root:root:root .registro.registro .movement-switch.con-tres button { padding-inline: var(--space-1); }
-  :root:root:root .registro.registro .movement-switch.con-tres svg { display: none; }
+  :root:root:root .registro.registro .movement-switch:is(.con-tres, .con-cuatro) button { padding-inline: var(--space-1); }
+  :root:root:root .registro.registro .movement-switch:is(.con-tres, .con-cuatro) svg { display: none; }
   .registro .registro-sugeridos { gap: 6px; }
   :root:root:root .registro.registro .registro-sugeridos .registro-opcion { padding-inline: var(--space-2); }
   :root:root:root .registro.registro .dialog-actions:has(> .dialog-repeat) > :is(.dialog-delete, .dialog-repeat) { grid-column: auto; order: 1; width: 100%; font: 600 var(--text-note)/1.2 var(--font-body); }
@@ -86,3 +90,26 @@
 /* La flecha no ocupa ancho al partir el renglón: sola caía debajo del nombre. */
 .llego-abrir .llego-copia strong { padding-right: var(--space-5); }
 .llego-abrir .llego-copia strong > svg { margin-right: calc(-1 * var(--space-5)); }
+
+/* ---- Reembolsos (Gonzalo, 2026-12-24: «debe estar más claro que es un
+   reembolso»): una pastilla en la fila y una marca sobre el ícono. */
+:root:not(#x) .pay-badge.refund {
+  display: inline-block; max-width: 100%; padding: 1px var(--space-2); overflow: hidden; border-radius: var(--radius-round); vertical-align: bottom;
+  background: color-mix(in srgb, var(--color-data-income) 14%, transparent); color: var(--color-data-income-ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap;
+}
+:root[data-theme="dark"]:not(#x) .pay-badge.refund { color: color-mix(in srgb, var(--color-data-income) 45%, var(--color-ink-primary)); }
+:root:not(#x) .movement-aside-head .pay-badge.refund { display: flex; align-items: center; width: max-content; margin-bottom: var(--space-1); }
+.pay-badge.refund > svg { width: var(--space-3); height: var(--space-3); margin-inline-end: var(--space-1); vertical-align: -1px; }
+.transaction-row .transaction-icon:has(> .tx-refund-mark) { position: relative; }
+.transaction-icon > .tx-refund-mark {
+  position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--color-data-income-ink); color: var(--color-surface-paper); box-shadow: 0 0 0 2px var(--color-surface-paper);
+}
+:root:root:root:root .transaction-icon > .tx-refund-mark > svg { width: 11px; height: 11px; stroke-width: 2.5; }
+/* Una sola línea: el dato que no entra completo no se muestra, en vez de cortarse a medias. */
+@media (min-width: 361px) {
+  :root:not(#x):not([data-text-zoom="high"]) .transaction-list .transaction-copy.transaction-copy > .tx-meta:has(.pay-badge.refund) {
+    display: flex; flex-wrap: wrap; column-gap: .3em; align-items: center; height: 1.7em; overflow: hidden; line-height: 1.7;
+  }
+}
+:root:not(#x) .tx-meta-item:has(> .pay-badge.refund) { max-width: 100%; }

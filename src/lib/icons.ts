@@ -59,6 +59,7 @@ export {
   Trash2 as IconDelete,
   TriangleAlert as IconWarning,
   Upload as IconRestore,
+  Undo2 as IconRefund,
   Utensils as IconFoodCategory,
   WalletCards as IconWallet,
   Wind as IconMotion,
