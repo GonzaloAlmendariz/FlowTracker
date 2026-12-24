@@ -108,6 +108,8 @@
 /* Un apellido ensanchaba su tarjeta: la barra y la flecha quedaban cortadas y la
    franja de color, más alta que la de al lado. */
 .house-plates > .house-plate.capacity-plate { grid-template-columns: minmax(0, 1fr); grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+/* Con las tarjetas altas, el alto que sobra va al detalle y no a la franja. */
+.house-plates { grid-template-rows: auto 1fr; }
 /* El nombre se cortaba a media letra. */
 :root .house-row-name.house-row-name { overflow-wrap: anywhere; }
 .house-budget-row .house-row-name { hyphens: auto; }
@@ -133,3 +135,45 @@
 @media (max-width: 760px) {
   :root:not(#x) .concentration-list .concentration-name { overflow-wrap: anywhere; white-space: normal; }
 }
+
+/* ---- 5. Hojas y formularios ------------------------------------------------ */
+/* El aviso de un pago por vencer tapaba «Guardar» y «Agregar»: espera a que la
+   hoja se cierre. Los de resultado y error sí se ven encima. */
+body:has(.detail-sheet, [role="dialog"]) .toast.info { visibility: hidden; }
+.category-now-figure > span, .category-now.is-row > button { white-space: nowrap; }
+.category-now.is-row { gap: var(--space-2); }
+.category-now.is-row > button { flex: none; }
+/* «Conciliar con el banco» en un renglón: cada botón mide lo que su texto pide. */
+.cuenta-acciones { grid-auto-columns: auto; gap: var(--space-2); }
+.cuenta-acciones > button { padding-inline: var(--space-2); white-space: nowrap; }
+ul.plan-month-lines > li:has(.glifo) { align-items: flex-start; }
+.plan-month-lines strong { flex: none; line-height: inherit; white-space: nowrap; }
+/* El nombre largo baja alineado con su texto, no con el dibujo. */
+.plan-month-lines li > span:has(> .glifo) { display: flex; align-items: flex-start; min-width: 0; }
+.plan-month-lines .glifo { flex: none; margin-block-start: .2em; color: var(--color-ink-muted); }
+/* Las sugeridas van en dos columnas: en tres, el «+» pisaba el nombre. */
+:root:not(#x) .category-suggested .category-board-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:root:not(#x) .category-suggested .house-chip.is-pick { height: auto; min-height: 36px; padding-block: var(--space-1); white-space: normal; line-height: 1.25; }
+@media (min-width: 761px) {
+  /* Un solo gasto en la hoja: el monto va al borde y a la altura del nombre. */
+  :root:not(#x) .detail-sheet .detail-body > .transaction-list .transaction-row { grid-template-columns: var(--space-9) auto minmax(0, 1fr) auto; }
+  :root:not(#x) .detail-sheet .detail-body > .transaction-list .transaction-row > .signed-amount { align-self: center; }
+}
+@media (max-width: 760px) {
+  /* Nueve colores en un renglón: el gris bajaba solo al segundo. */
+  .color-field-row:has(> :nth-child(9)) { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); justify-items: center; margin-inline: calc(-1 * var(--space-2)); }
+  .color-field-row > .color-dot:not(#x) { min-width: 0; }
+}
+
+/* ---- 6. Primer ciclo ------------------------------------------------------- */
+/* Un gráfico medido con la tarjeta a todo el ancho no volvía a encoger cuando
+   la tarjeta pasaba a media fila: su columna medía lo que el dibujo. */
+.chart { grid-template-columns: minmax(0, 1fr); }
+/* Una o dos barras a todo el ancho no llenan el alto de una lectura: sin
+   vecina a la que igualar, la tarjeta mide lo que muestra. */
+@media (min-width: 761px) {
+  :root:root:not(#x) .readings-grid > :is(.reading-wide, .is-sola):has(.compact-series) { height: auto; min-height: 0; }
+}
+/* Los tres montos del ciclo en teléfono: cada columna mide lo que su monto pide. */
+.diverging-readout dl { grid-template-columns: repeat(3, auto); justify-content: space-between; }
+.diverging-readout dd { overflow-wrap: normal; white-space: nowrap; }

@@ -165,7 +165,8 @@ export const formatMoney = (minor: Minor, currency: string, locale = "es-PE"): s
   // dice sin mentir.
   if (!Number.isFinite(minor)) return NO_FIGURE;
   try {
-    return formatoDe(locale, currency).format(toMajor(minor, currency));
+    /* `Intl` escribe el negativo con guion; la app, con el signo menos. */
+    return formatoDe(locale, currency).format(toMajor(minor, currency)).replace(/^-/, "−");
   } catch {
     // `Intl` ya rechaza lo que no es un código de moneda, así que comprobarlo
     // antes no añadía nada: el mutante que quitaba esa comprobación pasaba
