@@ -59,6 +59,23 @@ describe("los próximos días de la casa cruzan el cierre", () => {
   });
 });
 
+/* Con su pago o su depósito ya registrado para una fecha por venir, dejaba de
+   salir como pendiente y el saldo de hoy tampoco lo tenía. */
+describe("lo registrado con fecha por venir", () => {
+  it("un pago fijo sigue saliendo de «Disponible» y un depósito sigue entrando, una sola vez", () => {
+    const doc = casa();
+    const antes = houseUpcoming(doc, ["g", "r"], "2027-01-01");
+    const conPago = { ...doc, movements: [...doc.movements, pago("p3", "alq", 100_000, "2027-01-04")] } as ProfileDocument;
+    const despues = houseUpcoming(conPago, ["g", "r"], "2027-01-01");
+    expect(despues.rows.filter((row) => row.date === "2027-01-04" && row.kind === "pago").map((row) => row.amountMinor)).toEqual([-100_000]);
+    expect(despues.closingMinor).toBe(antes.closingMinor);
+    expect(houseAvailable(despues)).toEqual(houseAvailable(antes));
+
+    const conDeposito = { ...doc, movements: [...doc.movements, deposito("d3", "g", 74_000, "2026-12-30")] } as ProfileDocument;
+    expect(corto(conDeposito).sort()).toEqual(corto(doc).sort());
+  });
+});
+
 /* La luz del 20 sin registrar salía en la previsión el 24 y desaparecía el 25. */
 describe("un pago sin registrar cruza el cierre", () => {
   const sinLuz = (...extra: unknown[]) => { const doc = casa(); doc.movements = [...doc.movements.filter((movement) => movement.id !== "p2"), ...extra as never[]]; return doc; };

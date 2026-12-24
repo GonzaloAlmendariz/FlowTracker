@@ -271,6 +271,12 @@ const budgetRests = (doc: ProfileDocument, base: Base, monthKey: string, currenc
   return new Map([...houseBudgetsLeft(doc, monthKey, currency, base.until)].filter(([id]) => !bought.has(id)));
 };
 
+/** Lo ya registrado con una fecha de este ciclo que todavía no llega: no es
+ *  gasto de hoy, pero se espera entero. Su fijo ya no figura como pendiente, y
+ *  sin esto el alquiler anotado para el 30 bajaba lo previsto. */
+const registeredAhead = (base: Base, budgets: ReadonlyMap<string, Minor>): SpendEntry[] =>
+  base.daysElapsed > 0 ? between(base.entries, addDays(base.until, 1), base.range.endDate).filter((entry) => entry.fixed || !budgets.has(entry.categoryId)) : [];
+
 const projectionOf = (doc: ProfileDocument, base: Base, monthKey: string, currency: string, extra: readonly PendingFixed[]): SpendProjection | undefined => {
   const spentMinor = sum(between(base.entries, base.range.startDate, base.until));
   const left = base.daysInCycle - base.daysElapsed;
@@ -279,7 +285,9 @@ const projectionOf = (doc: ProfileDocument, base: Base, monthKey: string, curren
   const { values, daily } = restEstimates(base, (entry) => !budgets.has(entry.categoryId));
   if (!base.reference.length && daily.length < PROJECTION_DAYS) return undefined;
   const outside = extra.filter((due) => due.amountMinor > 0 && compareISO(due.date, base.range.endDate) <= 0);
-  const pending = [...pendingFixedExpenses(doc, monthKey, currency).filter((due) => !due.budget), ...outside];
+  const nameOf = (id: string) => doc.categories.find((category) => category.id === id)?.name ?? "Gasto";
+  const ahead = registeredAhead(base, budgets).map(({ date, note, categoryId, amountMinor }) => ({ date, label: note ?? nameOf(categoryId), categoryId, amountMinor }));
+  const pending = [...pendingFixedExpenses(doc, monthKey, currency).filter((due) => !due.budget), ...outside, ...ahead];
   const fixedPendingMinor = sum(pending);
   const budgeted = [...budgets.values()].reduce((total, minor) => total + minor, 0);
   const rest = Math.max(0, mean(values));
@@ -534,7 +542,9 @@ export const categoryInsight = (doc: ProfileDocument, categoryId: string, monthK
   const spentMinor = sum(current);
   const { values, daily } = restEstimates(base, (entry) => entry.categoryId === categoryId);
   const pending = sum(pendingFixedExpenses(doc, monthKey, currency).filter((due) => !due.budget && due.categoryId === categoryId));
-  const budget = budgetRests(doc, base, monthKey, currency).get(categoryId);
+  const budgets = budgetRests(doc, base, monthKey, currency);
+  const budget = budgets.get(categoryId);
+  const ahead = sum(registeredAhead(base, budgets).filter((entry) => entry.categoryId === categoryId));
   const open = base.daysElapsed > 0 && base.daysElapsed < base.daysInCycle;
   const change = changeOf(base, monthKey, Number.POSITIVE_INFINITY);
   const row = change?.rows.find((candidate) => candidate.id === categoryId);
@@ -551,7 +561,7 @@ export const categoryInsight = (doc: ProfileDocument, categoryId: string, monthK
   }
   return {
     spentMinor,
-    ...(open && (base.reference.length || daily.length >= PROJECTION_DAYS) ? { projectedMinor: spentMinor + pending + (budget ?? Math.max(0, Math.round(mean(values)))) } : {}),
+    ...(open && (base.reference.length || daily.length >= PROJECTION_DAYS) ? { projectedMinor: spentMinor + pending + ahead + (budget ?? Math.max(0, Math.round(mean(values)))) } : {}),
     ...(change && row ? { change: { basis: change.basis, previousKey: change.previousKey, row } } : {}),
     weekdays,
     places: [...places.values()].sort((a, b) => b.totalMinor - a.totalMinor || a.label.localeCompare(b.label, "es"))
@@ -568,8 +578,8 @@ export const categoryProjections = (doc: ProfileDocument, monthKey: string, curr
   const current = between(base.entries, base.range.startDate, base.until);
   // Terminado el ciclo ya no se espera nada: un fijo sin confirmar no es un gasto previsto.
   const open = base.daysElapsed < base.daysInCycle;
-  const pending = open ? pendingFixedExpenses(doc, monthKey, currency).filter((due) => !due.budget) : [];
   const budgets = open ? budgetRests(doc, base, monthKey, currency) : new Map<string, Minor>();
+  const pending = open ? [...pendingFixedExpenses(doc, monthKey, currency).filter((due) => !due.budget), ...registeredAhead(base, budgets)] : [];
   const ids = new Set([...[...current, ...pending].map((entry) => entry.categoryId), ...budgets.keys()]);
   return new Map([...ids].map((id) => {
     const own = current.filter((entry) => entry.categoryId === id);

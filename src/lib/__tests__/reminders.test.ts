@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { buildReminders } from "../reminders";
 import { account, card, emptyDoc, expense } from "../../data/__tests__/helpers";
 import type { RecurringRule } from "../../data/model";
-import type { KnownCashEvent } from "../../data/selectors";
+import { upcomingDues, type KnownCashEvent } from "../../data/selectors";
+import { reminderItems, reminderMessage } from "../dueReminder";
 
 const rule = (over: Partial<RecurringRule> & Pick<RecurringRule, "id" | "label" | "type" | "amountMinor">): RecurringRule => ({
   cadence: "monthly", accountId: "acc", startDate: "2026-09-01", updatedAt: 0, ...over
@@ -55,5 +56,12 @@ describe("buildReminders", () => {
     expect(off.some((reminder) => reminder.id.startsWith("due:") || reminder.id.startsWith("house:"))).toBe(false);
     expect(off.some((reminder) => reminder.id.startsWith("card:"))).toBe(true);
     expect(off.some((reminder) => reminder.id.startsWith("income:"))).toBe(true);
+  });
+
+  it("un gasto fijo en dólares se avisa en dólares, también al abrir la app", () => {
+    const usd = { ...doc, recurringRules: [rule({ id: "musica", label: "Música", type: "expense", amountMinor: 1_099, dueDay: 26, paymentMethod: "credit", cardId: "visa", cardCurrency: "USD", accountId: undefined, categoryId: "servicios" })] };
+    expect(buildReminders(usd, "2026-09-24", "PEN", [], 1).find((reminder) => reminder.id.startsWith("due:musica"))!.body).toMatch(/^USD.10\.99\./);
+    const items = reminderItems(upcomingDues(usd, "2026-09-25", 3), [], "2026-09-25", 3);
+    expect(reminderMessage(items, "2026-09-25", (minor) => `S/ ${minor / 100}`, (iso) => iso)).toBe("Mañana vence Música: USD\u00a010.99.");
   });
 });

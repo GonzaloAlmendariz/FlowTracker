@@ -3,6 +3,7 @@
  * en el mismo guardado que la archiva. Las archivadas quedan en su lista, con
  * «Recuperar». */
 import { useState } from "react";
+import { todayISO } from "../data/dates";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
 import { accountBalance } from "../data/selectors";
@@ -15,7 +16,7 @@ import { Opcion } from "./HojaTarjeta";
 
 export function ArchiveAccountForm({ doc, accountId, onCancel, onDone }: { doc: ProfileDocument; accountId: string; onCancel: () => void; onDone: () => void }) {
   const account = doc.accounts.find((item) => item.id === accountId);
-  const balanceMinor = accountBalance(doc, accountId);
+  const balanceMinor = accountBalance(doc, accountId, todayISO());
   const others = accountViews(doc).filter((item) => item.id !== accountId && item.currency === account?.currency);
   /* Un saldo negativo no se puede transferir. */
   const targets = balanceMinor > 0 ? others : [];

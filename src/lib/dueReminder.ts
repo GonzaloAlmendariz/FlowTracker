@@ -3,6 +3,7 @@
  * Pura a propósito: recibe lo que vence y cuántos días de anticipación pidió
  * la persona, y devuelve la frase —o nada—. Quién la muestra y cuándo lo
  * decide App. */
+import { formatMoney } from "../data/money";
 import type { UpcomingDue } from "../data/selectors";
 
 export interface ReminderItem { label: string; dueOn: string; amountMinor: number; overdue?: boolean; partlyPaid?: boolean; kind?: "tarjeta" | "prestamo";
@@ -20,7 +21,7 @@ export function reminderItems(dues: readonly UpcomingDue[], houseEvents: readonl
   debts: readonly ReminderItem[] = []): ReminderItem[] {
   if (days < 0) return [];
   const fixed = dues.filter((due) => due.overdue || (due.daysAway >= 0 && due.daysAway <= days))
-    .map((due) => ({ label: due.label, dueOn: due.dueOn, amountMinor: due.amountMinor, overdue: due.overdue }));
+    .map((due) => ({ label: due.label, dueOn: due.dueOn, amountMinor: due.amountMinor, ...(due.currency ? { amountLabel: formatMoney(due.amountMinor, due.currency) } : {}), overdue: due.overdue }));
   const house = houseEvents.filter((event) => { const d = daysBetween(today, event.date); return d >= 0 && d <= days; })
     .map((event) => ({ label: event.label, dueOn: event.dueOn ?? event.date, amountMinor: Math.abs(event.amountMinor), overdue: event.overdue }));
   const cards = overdueCards.map((card) => ({ ...card, overdue: true, kind: card.kind ?? "tarjeta" as const }));

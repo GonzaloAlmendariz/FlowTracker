@@ -103,3 +103,15 @@ describe("la evolución por categoría", () => {
     expect(series.find((entry) => entry.id === "leisure")!.projectedMinor).toBeUndefined();
   });
 });
+
+describe("el calendario en dólares", () => {
+  /* El límite del mes está en soles: S/ 3,100 al mes son S/ 100 al día, y un
+     día de $ 150 salía como «Supera el promedio diario del presupuesto (USD 100.00)». */
+  it("no compara el gasto con el límite en soles", () => {
+    const doc = emptyDoc({ accounts: [account("usd", "USD")], movements: [expense({ date: "2026-05-01", amountMinor: 15_000, accountId: "usd" })] });
+    doc.preferences.monthlyExpenseBudgetMinor = 310_000;
+    const html = renderToStaticMarkup(<FinancialCalendar monthKey="2026-05" money="USD" doc={doc} />);
+    expect(html).toMatch(/gasto USD\s150\.00/);
+    expect(html).not.toContain("presupuesto");
+  });
+});

@@ -122,6 +122,23 @@ describe("aportes y gastos de la casa", () => {
     expect(lastDay.projectedMinor).toBe(before.projectedMinor);
     expect(lastDay.projectedMinor).toBeGreaterThan(lastDay.spentMinor);
   });
+  it("lo registrado con fecha por venir está en el gráfico y en el saldo previsto, y los dólares no se suman como soles", () => {
+    const antes = flowOf(doc, "2026-12-10");
+    const con = { ...doc, accounts: [...doc.accounts, { ...doc.accounts[0]!, id: "usd", name: "Dólares", currency: "USD" }], movements: [...doc.movements,
+      paid("f1", 6_000, "2026-12-14"), paid("f2", 2_500, "2026-12-16", { accountId: "caja", paidBy: "a" }), paid("u1", 9_999, "2026-12-02", { accountId: "usd" })] } as unknown as ProfileDocument;
+    const flow = flowOf(con, "2026-12-10");
+    const day = (date: string) => flow.days.find((entry) => entry.date === date)!;
+    const before = (date: string) => antes.days.find((entry) => entry.date === date)!;
+    expect(flow.spentMinor).toBe(antes.spentMinor);
+    expect(flow.spentMinor + 8_500).toBe(houseCycle(con, "2026-12", ["a", "b"], "2026-12-10").spentMinor);
+    // Salen del presupuesto de comida: el cierre previsto no cambia.
+    expect(flow.projectedMinor).toBe(antes.projectedMinor);
+    expect(flow.days.at(-1)!.spentMinor).toBe(flow.projectedMinor);
+    expect(day("2026-12-14").events.map((event) => event.amountMinor)).toContain(6_000);
+    // El de la cuenta común no aporta; el que adelantó alguien, sí.
+    expect(day("2026-12-14").fundedMinor).toBe(before("2026-12-14").fundedMinor);
+    expect(day("2026-12-16").fundedMinor).toBe(before("2026-12-16").fundedMinor! + 2_500);
+  });
   it("un ciclo cerrado no prevé nada, y sin cuenta común sólo se lee el gasto", () => {
     const closed = flowOf(doc, "2027-01-10");
     expect(closed.days.every((day) => !day.ahead)).toBe(true);

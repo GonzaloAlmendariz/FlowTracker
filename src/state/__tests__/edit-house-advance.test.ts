@@ -45,6 +45,34 @@ describe("editar un gasto de la casa", () => {
     expect(caja()).toBe(0);
   });
 
+  it("con débito, la salida de la cuenta guarda la hora, y corregir sin ella no borra la de la casa", () => {
+    const { store, mine, privado, legs } = casa("debit");
+    expect(privado.time).toBe("05:40");
+    // Un registro de antes: la salida quedó sin hora.
+    const libro = store.documentOf(mine)!;
+    expect(store.replaceActive({ ...libro, movements: libro.movements.map((m) => (m.id === privado.id ? { ...m, time: undefined } : m)) })).toBe(true);
+    expect(store.editHouseholdAdvance({ movementId: privado.id, amountMinor: 7_000, date: "2026-09-27", note: "Comida" })).toBe(true);
+    expect(expense(legs()).map((m) => m.time)).toEqual(["05:40"]);
+    expect(store.editHouseholdAdvance({ movementId: privado.id, amountMinor: 7_000, date: "2026-09-27", time: "17:40", note: "Comida" })).toBe(true);
+    expect(store.getSnapshot().document.movements.find((m) => m.id === privado.id)!.time).toBe("17:40");
+    // Y quitarla a propósito, sí la quita.
+    expect(store.editHouseholdAdvance({ movementId: privado.id, amountMinor: 7_000, date: "2026-09-27", note: "Comida" })).toBe(true);
+    expect(expense(legs())[0]!.time).toBeUndefined();
+  });
+
+  it("con la subcategoría «Para la casa» archivada se sigue pagando la casa con tarjeta", () => {
+    const { store, mine, casaId, privado } = casa("credit");
+    const doc = store.getSnapshot().document;
+    store.switchProfile(casaId);
+    expect(store.upsertCategory({ id: "solo-casa", name: "Limpieza" } as never)).toBe(true);
+    store.switchProfile(mine);
+    const pagar = () => store.addHouseholdAdvance({ sharedProfileId: casaId, payerProfileId: mine, amountMinor: 1_000, date: "2026-09-28", sharedCategoryId: "solo-casa", behavior: "flexible", instrument: { method: "credit", cardId: doc.creditCards[0]!.id } });
+    expect(privado).toBeTruthy();
+    expect(pagar()).toBe(true);
+    expect(store.setCategoryArchived("para-la-casa", true)).toBe(true);
+    expect(pagar()).toBe(true);
+  });
+
   it("desde la casa, con débito: igual, y la cuenta de quien pagó baja lo nuevo", () => {
     const { store, mine, casaId, legs, caja } = casa("debit");
     const before = accountBalance(store.documentOf(mine)!, "acc-bank");

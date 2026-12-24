@@ -54,4 +54,14 @@ describe("el ciclo personal en Inicio", () => {
     expect(view.frequent[0]).toEqual({ label: "Taxi", amountMinor: 1100, count: 3 });
     expect(view.frequent[1]).toMatchObject({ label: "Makis", count: 1 });
   });
+
+  // El saldo de una categoría es del ciclo: con el sueldo a mitad de ciclo, «Por día» lo repartía hasta el sueldo.
+  it("los días que quedan son los del ciclo y no los que faltan para el sueldo", () => {
+    const d = doc();
+    d.preferences.startDayOfMonth = 1;
+    const view = personalCycleView(d, paydayOutlook(d, "2026-10-20", "PEN", []));
+    expect(view.untilDate).toBe("2026-10-24");
+    expect(view.daysLeft).toBe(12);
+    expect(personalCycleView(d, paydayOutlook(d, "2026-10-31", "PEN", [])).daysLeft).toBe(1);
+  });
 });

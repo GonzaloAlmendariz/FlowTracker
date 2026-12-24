@@ -32,7 +32,11 @@ export const cardDuesInCycle = (cards: readonly CardView[], cycle: { startDate: 
       const overdue = card.dueOfCurrent < today;
       // Vencido: cuenta aunque haya vencido en un ciclo anterior; lo que vence más
       // allá del fin del ciclo no es de este ciclo.
-      if (rest > 0 && (overdue || card.dueOfCurrent <= cycle.endDate)) dues.push({ cardId: card.id, date: card.dueOfCurrent, currency: lane.currency, amountMinor: rest, overdue });
+      // Dos estados cerrados sin vencer: el día en que uno cierra y el anterior vence.
+      const ahead = !overdue && lane.closedAhead?.length ? lane.closedAhead : [{ date: card.dueOfCurrent, amountMinor: rest }];
+      for (const { date, amountMinor } of ahead) {
+        if (amountMinor > 0 && (overdue || date <= cycle.endDate)) dues.push({ cardId: card.id, date, currency: lane.currency, amountMinor, overdue });
+      }
     }
     if (lane.nextMinor > 0 && card.dueOfNext >= today && card.dueOfNext >= cycle.startDate && card.dueOfNext <= cycle.endDate) {
       dues.push({ cardId: card.id, date: card.dueOfNext, currency: lane.currency, amountMinor: lane.nextMinor, overdue: false });

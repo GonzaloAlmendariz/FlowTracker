@@ -116,7 +116,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
     type Row = { id: string; date: string; label: string; amountMinor: number; currency: string; out: boolean; opening?: boolean };
     const opening: Row[] = [
       ...card.currencyLanes.filter((lane) => lane.openingMinor !== 0)
-        .map((lane) => ({ id: `apertura-${lane.currency}`, date: card.openingAsOf, label: "Deuda anterior al registro", amountMinor: lane.openingMinor, currency: lane.currency, out: true, opening: true })),
+        .map((lane) => ({ id: `apertura-${lane.currency}`, date: lane.openingDate, label: "Deuda anterior al registro", amountMinor: lane.openingMinor, currency: lane.currency, out: true, opening: true })),
       ...(card.openingInstallments ?? []).map((plan) => ({ id: `plan-${plan.id}`, date: card.openingAsOf, label: `${plan.label}, ${plan.count} cuotas, anterior al registro`, amountMinor: plan.amountMinor * plan.count, currency: plan.currency, out: true, opening: true }))
     ];
     const rows: Row[] = history.map((entry) => ({

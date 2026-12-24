@@ -2,12 +2,14 @@
 // meta. Las tres cosas se dicen en pantalla con palabras: un dato mal leído aquí
 // es una frase falsa allá.
 import { describe, expect, it } from "vitest";
+import { financialMonthKeyOf } from "../dates";
 import { cyclePlan } from "../groupPlan";
 import { paydayOutlook } from "../outlook";
 import { personalCycleView } from "../personalCycle";
 import { plannedInRange } from "../plannedDates";
+import { pendingFixedExpenses } from "../readings";
 import { schedulePreview } from "../recurrenceSchedule";
-import { goalFundingPace, goalProgress, ruleState, rulesByState } from "../selectors";
+import { goalFundingPace, goalProgress, ruleState, rulesByState, upcomingDues } from "../selectors";
 import { recurringTargetFor } from "../subcategoria";
 import { account, allocation, emptyDoc, expense, goal, income } from "./helpers";
 import type { Loan, Movement, RecurringRule } from "../model";
@@ -95,6 +97,18 @@ describe("lo que anuncia el calendario de Próximos", () => {
     expect(plannedInRange(doc(rules, alDia, [loan]), octubre, HOY).map((item) => [item.date.slice(8), item.label, item.kind])).toEqual([
       ["15", "Limpieza", "fijo"], ["22", "Limpieza", "fijo"], ["28", "Cuota Yape", "fijo"], ["29", "Limpieza", "fijo"], ["30", "Seguro", "fijo"], ["31", "Sueldo", "cobro"]
     ]);
+  });
+});
+
+describe("un pago tarde salda una sola fecha", () => {
+  /* Ciclo desde el 15: el alquiler del 5 de octubre se pagó el 19. */
+  const tarde = expense({ amountMinor: 150_000, date: "2026-10-19", accountId: "a", categoryId: "alq", recurringRuleId: "Alquiler" });
+  const base = doc([rule("Alquiler", { dueDay: 5, amountMinor: 150_000, startDate: "2026-10-05", categoryId: "alq" })], [tarde]);
+  const libro = { ...base, preferences: { ...base.preferences, startDayOfMonth: 15 } };
+  it("el del mes siguiente se sigue anunciando en el calendario y en lo que falta del ciclo", () => {
+    expect(upcomingDues(libro, "2026-10-20", 30).map((due) => due.dueOn)).toEqual(["2026-11-05"]);
+    expect(plannedInRange(libro, { startDate: "2026-10-15", endDate: "2026-11-14" }, "2026-10-20").map((item) => item.date)).toEqual(["2026-11-05"]);
+    expect(pendingFixedExpenses(libro, financialMonthKeyOf("2026-10-20", 15)).map((due) => due.date)).toEqual(["2026-11-05"]);
   });
 });
 

@@ -27,13 +27,14 @@ vi.stubGlobal("navigator", { onLine: true });
 const pagina = Object.assign(new EventTarget(), { visibilityState: "visible" });
 vi.stubGlobal("document", pagina);
 
+let soloVale: string | null = null;
 let modo: "normal" | "vencida" = "normal";
 let soltarSubida: (() => void) | null = null;
 let retenerSubida = false;
 const subidas: string[] = [];
 const respuesta = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { "Content-Type": "application/json" } });
 vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-  if (modo === "vencida") return respuesta({ error: { code: "invalid-session", message: "Token expirado." } }, 401);
+  if (modo === "vencida" || (soloVale && (init?.headers as Record<string, string>)?.Authorization !== `Bearer ${soloVale}`)) return respuesta({ error: { code: "invalid-session", message: "Token expirado." } }, 401);
   if (String(url).endsWith("/accounts/data") && (init?.method ?? "GET") === "GET") return respuesta({ registry: null, documents: [], houses: [] });
   if (String(url).endsWith("/accounts/data")) {
     subidas.push(String(init?.body));
@@ -105,6 +106,19 @@ describe("cuándo se sincroniza la cuenta", () => {
     await vi.waitFor(() => expect(subidas.length).toBeGreaterThan(0), { timeout: 2_500 });
     expect(subidas[0]).toContain("seguido uno");
     expect(subidas[0]).toContain("seguido dos");
+  });
+
+  it("cambiar la contraseña con una vuelta en camino, o en otra pestaña, no cierra la sesión nueva", async () => {
+    const { account } = await import("../controller");
+    const { loadSession, saveSession } = await import("../session");
+    const nueva = { token: "nuevo", email: "g@ejemplo.pe", expiresAt: Date.now() + 1e9, remember: true };
+    await account.adoptar({ ...nueva, token: "viejo" });
+    saveSession(nueva); // la guardó el cambio de contraseña de otra pestaña
+    soloVale = "nuevo";
+    await account.syncNow();
+    await vi.waitFor(() => expect(account.getSnapshot().phase).toBe("ready"));
+    expect(loadSession()?.token).toBe("nuevo");
+    soloVale = null;
   });
 
   it("una sesión vencida se reconoce por su código, diga lo que diga el texto", async () => {

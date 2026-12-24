@@ -525,6 +525,36 @@ export const firstInstallmentCycle = (doc: ProfileDocument, payerProfileId: stri
   return financialMonthKeyOf(addDays(financialMonthRange(cycle, startDay).endDate, 1), startDay);
 };
 
+/** Un gasto de la casa que todavía no se guarda. */
+export interface HouseExpenseDraft {
+  amountMinor: Minor;
+  date: string;
+  categoryId?: string;
+  split?: Split;
+  installmentCount?: number;
+  /** La casa ya devolvió el monto completo a quien pagó. */
+  returned?: boolean;
+}
+
+/** El libro de la casa como quedaría con ese gasto pagado por alguien. */
+export const houseWithExpense = (doc: ProfileDocument, payerProfileId: string, members: string[], expense: HouseExpenseDraft, currency = "PEN"): ProfileDocument => {
+  const cashBoxId = householdCashBoxId(doc) ?? "caja-vista";
+  const commonId = expense.returned ? householdCommonAccountId(doc, members) : undefined;
+  const base = { amountMinor: expense.amountMinor, date: expense.date, linkId: "vista", createdAt: Date.now(), updatedAt: Date.now() };
+  const count = expense.installmentCount ?? 1;
+  return {
+    ...doc,
+    accounts: householdCashBoxId(doc) ? doc.accounts : [...doc.accounts, { id: cashBoxId, name: "", kind: "cash", liquidity: "caja", currency, openingBalanceMinor: 0, openingAsOf: expense.date, holderProfileIds: members, colorRole: "other", iconKey: "wallet", updatedAt: 0 }],
+    movements: [
+      { ...base, id: "vista-gasto", kind: "expense", paymentMethod: "debit", accountId: cashBoxId, categoryId: expense.categoryId ?? "", behavior: "flexible", paidBy: payerProfileId, ...(expense.split ? { split: expense.split } : {}),
+        ...(count >= 2 ? { householdSpread: { count, startCycle: firstInstallmentCycle(doc, payerProfileId, expense.date) } } : {}) },
+      { ...base, id: "vista-aporte", kind: "transfer", from: { kind: "account", id: payerProfileId, profileId: payerProfileId }, to: { kind: "account", id: cashBoxId } },
+      ...(commonId ? [{ ...base, id: "vista-devuelve", linkId: "vista-devuelve", kind: "transfer" as const, from: { kind: "account" as const, id: commonId }, to: { kind: "account" as const, id: payerProfileId, profileId: payerProfileId }, returnOf: "vista" }] : []),
+      ...doc.movements
+    ]
+  };
+};
+
 /** El depósito que cambia si alguien paga este gasto de la casa con lo suyo, hoy
  *  y con el gasto encima. Es la misma cuenta que se verá al guardarlo: se hace
  *  sobre el libro con las dos piernas puestas. Ausente si ningún depósito cambia. */
@@ -532,24 +562,12 @@ export interface DepositChange { dueOn?: string; beforeMinor: Minor; afterMinor:
 
 export const depositAfterExpense = (
   doc: ProfileDocument, payerProfileId: string, members: string[],
-  expense: { amountMinor: Minor; date: string; categoryId?: string; split?: Split; installmentCount?: number },
+  expense: HouseExpenseDraft,
   asOf = todayISO(), currency = "PEN"
 ): DepositChange | undefined => {
   const next = nextDeposits(doc, members, asOf, currency).find((entry) => entry.row.profileId === payerProfileId);
   if (!next || expense.amountMinor <= 0) return undefined;
-  const cashBoxId = householdCashBoxId(doc) ?? "caja-vista";
-  const base = { amountMinor: expense.amountMinor, date: expense.date, linkId: "vista", createdAt: 0, updatedAt: 0 };
-  const count = expense.installmentCount ?? 1;
-  const then: ProfileDocument = {
-    ...doc,
-    accounts: householdCashBoxId(doc) ? doc.accounts : [...doc.accounts, { id: cashBoxId, name: "", kind: "cash", liquidity: "caja", currency, openingBalanceMinor: 0, openingAsOf: expense.date, holderProfileIds: members, colorRole: "other", iconKey: "wallet", updatedAt: 0 }],
-    movements: [
-      { ...base, id: "vista-gasto", kind: "expense", paymentMethod: "debit", accountId: cashBoxId, categoryId: expense.categoryId ?? "", behavior: "flexible", paidBy: payerProfileId, ...(expense.split ? { split: expense.split } : {}),
-        ...(count >= 2 ? { householdSpread: { count, startCycle: firstInstallmentCycle(doc, payerProfileId, expense.date) } } : {}) },
-      { ...base, id: "vista-aporte", kind: "transfer", from: { kind: "account", id: payerProfileId, profileId: payerProfileId }, to: { kind: "account", id: cashBoxId } },
-      ...doc.movements
-    ]
-  };
+  const then = houseWithExpense(doc, payerProfileId, members, expense, currency);
   const pendingIn = (book: ProfileDocument, cycle: string) => houseCycle(book, cycle, members, asOf, currency).members.find((row) => row.profileId === payerProfileId);
   /* Pagado después del día acordado, el que baja es el depósito siguiente. Con
      excedente de otra compra pueden estar cubiertos varios: baja el primero que no. */
@@ -826,6 +844,19 @@ export const houseUpcoming = (doc: ProfileDocument, members: string[], asOf = to
       const owed = stillDue.has(`${cycle}:${partida.key}`);
       const amountMinor = owed ? partida.plannedMinor : partida.paid ? 0 : partida.remainingMinor;
       if (amountMinor > 0) pay(view, partida, amountMinor, !owed && cycle === current);
+    }
+  }
+  /* Lo ya registrado con fecha por venir: el saldo de hoy no lo tiene y su pago o
+     su depósito ya no figura como pendiente, así que salía como disponible. */
+  const commonId = householdCommonAccountId(doc, members);
+  const categories = new Map(doc.categories.map((category) => [category.id, category]));
+  for (const m of doc.movements) {
+    if (!commonId || !isLive(m) || compareISO(m.date, asOf) <= 0 || compareISO(m.date, toDate) > 0) continue;
+    if (m.kind === "expense" && m.paymentMethod === "debit" && m.accountId === commonId) {
+      const category = categories.get(m.categoryId);
+      rows.push({ id: `registrado:${m.id}`, date: m.date, kind: "pago", label: m.note?.trim() || category?.name || "Gasto", amountMinor: m.refundOf ? m.amountMinor : -m.amountMinor, estimated: false, glyph: category?.emoji, categoryId: m.categoryId });
+    } else if (m.kind === "transfer" && m.to.kind === "account" && m.to.id === commonId && m.from.profileId && members.includes(m.from.profileId)) {
+      rows.push({ id: `registrado:${m.id}`, date: m.date, kind: "deposito", label: "Depósito", amountMinor: m.amountToMinor ?? m.amountMinor, estimated: false, profileId: m.from.profileId });
     }
   }
   // La misma lectura que usa el perfil personal, vista desde la cuenta común.
