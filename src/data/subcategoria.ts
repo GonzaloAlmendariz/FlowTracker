@@ -36,14 +36,15 @@ const usosDe = (doc: ProfileDocument): Uso[] => {
 };
 
 /** Dos de los tres últimos y, con uno solo, ese. Una excepción no cambia la
- *  costumbre, y dos seguidas sí. */
-const costumbre = (usos: readonly Uso[]): string | undefined => {
+ *  costumbre, y dos seguidas sí. `undefined` es que no hay registros y `null`,
+ *  que no coinciden: ahí tampoco vale la lista de comercios. */
+const costumbre = (usos: readonly Uso[]): string | null | undefined => {
   const [a, b, c] = usos.map((uso) => uso.categoryId);
   if (!b || a === b || a === c) return a;
-  return b === c ? b : undefined;
+  return b === c ? b : null;
 };
 
-function costumbreCon(doc: ProfileDocument, texto: string, fecha: string, conocido?: ComercioConocido): string | undefined {
+function costumbreCon(doc: ProfileDocument, texto: string, fecha: string, conocido?: ComercioConocido): string | null | undefined {
   /* Sin los números de la sucursal o del terminal: «TAMBO 0345 LARCO» y
      «Tambo Larco» son el mismo sitio. */
   const nombre = normalizar(texto).split(" ").filter((palabra) => !/\d/.test(palabra)).join(" ");
@@ -57,15 +58,16 @@ function costumbreCon(doc: ProfileDocument, texto: string, fecha: string, conoci
   const comun = esPalabraComun(nombre);
   /* Una marca vale para todas sus sucursales. */
   const marca = conocido && !esPalabraComun(conocido.patron) ? conocido.patron : undefined;
-  const deLaMarca = () => marca && con((uso) => ` ${uso.nombre} `.includes(` ${marca} `));
-  if (marca === nombre) return deLaMarca() || undefined;
-  const propio = con((uso) => uso.nombre === nombre) ?? (comun ? undefined : con((uso) => uso.nombre.startsWith(`${nombre} `)));
-  if (propio) return propio;
+  const deLaMarca = () => (marca ? con((uso) => ` ${uso.nombre} `.includes(` ${marca} `)) : undefined);
+  if (marca === nombre) return deLaMarca();
+  const exacto = con((uso) => uso.nombre === nombre);
+  const propio = exacto === undefined && !comun ? con((uso) => uso.nombre.startsWith(`${nombre} `)) : exacto;
+  if (propio !== undefined) return propio;
   /* «Bodega Rosita con Rocco» sigue siendo Bodega Rosita. */
   const inicio = usos.map((uso) => uso.nombre)
     .filter((usado) => usado.length >= 3 && usado !== marca && !esPalabraComun(usado) && nombre.startsWith(`${usado} `))
     .sort((a, b) => b.length - a.length)[0];
-  return (inicio && con((uso) => uso.nombre === inicio)) || deLaMarca() || undefined;
+  return inicio ? con((uso) => uso.nombre === inicio) : deLaMarca();
 }
 
 /** La marca que dice lo escrito a mano. Una de una sola palabra vale si el texto
@@ -82,6 +84,7 @@ export function proponerSubcategoria(doc: ProfileDocument, texto: string, fecha:
   if (regla) return { categoryId: regla.categoryId, porque: "regla", regla: regla.match };
   const antes = costumbreCon(doc, texto, fecha, conocido);
   if (antes) return { categoryId: antes, porque: "historial" };
+  if (antes === null) return undefined;
   const sugerida = conocido && categoriaParaTipo(doc.categories, conocido.tipo)?.id;
   return sugerida ? { categoryId: sugerida, porque: "comercio" } : undefined;
 }

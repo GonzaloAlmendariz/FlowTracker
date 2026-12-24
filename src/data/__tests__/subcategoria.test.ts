@@ -42,6 +42,11 @@ describe("la subcategoría que se propone", () => {
     expect(proponerSubcategoria(libro([]), "Wong", HOY)).toEqual({ categoryId: "mercado", porque: "comercio" });
     expect(propone(libro([]), "Carlos Wong")).toBeUndefined();
   });
+  it("si los registros de un comercio conocido no coinciden, la lista tampoco propone", () => {
+    const distintos = [g("Wong", "cafe", "2026-12-03"), g("Wong", "salidas", "2026-12-02"), g("Wong", "taxi", "2026-12-01")];
+    expect(propone(libro(distintos), "Wong")).toBeUndefined();
+    expect(propone(libro(distintos.slice(0, 2)), "Wong Óvalo")).toBeUndefined();
+  });
   it("la regla escrita manda, y una subcategoría archivada no se propone", () => {
     expect(proponerSubcategoria({ ...rosita, categoryRules: [{ id: "r", match: "rosita", type: "expense", categoryId: "salidas", updatedAt: 1 }] } as ProfileDocument, "Bodega Rosita", HOY)).toEqual({ categoryId: "salidas", porque: "regla", regla: "rosita" });
     expect(propone(libro([g("Quiosco Ana", "vieja", "2026-12-01")], { categories: [cat("vieja", "Vieja", { archived: true })] }), "Quiosco Ana")).toBeUndefined();
