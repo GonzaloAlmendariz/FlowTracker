@@ -3305,7 +3305,10 @@ export const upcomingDues = (
   graceDays = 3,
   /** Los gastos piden «Registrar este gasto»; los ingresos, «Llegó». La misma
    *  pregunta —¿ya ocurrió esta fecha?— con la misma vara. */
-  type: RecurringRule["type"] = "expense"
+  type: RecurringRule["type"] = "expense",
+  /** Cada fecha pendiente del plazo, no solo la primera de cada fijo: una fecha
+   *  atrasada no oculta la siguiente ni una semanal cuenta una sola vez. */
+  everyDate = false
 ): UpcomingDue[] => {
   const horizon = addDays(today, daysAhead);
   const floor = addDays(today, -DUES_LOOKBACK_DAYS);
@@ -3323,7 +3326,13 @@ export const upcomingDues = (
     const dueOn = missed[0] ?? dates.find((date) => compareISO(date, today) >= 0 && !confirmed.has(date));
     if (!dueOn) continue;
     const daysAway = Math.round((localNoon(dueOn).getTime() - localNoon(today).getTime()) / 86_400_000);
-    const part = partialPayments(doc, rule).get(dueOn);
+    const parts = partialPayments(doc, rule);
+    const part = parts.get(dueOn);
+    if (everyDate) for (const date of dates) {
+      if (compareISO(date, today) < 0 || date === dueOn || confirmed.has(date)) continue;
+      const paid = parts.get(date);
+      out.push({ ruleId: rule.id, label: rule.label, dueOn: date, amountMinor: paid?.leftMinor ?? rule.amountMinor, ...(paid?.paidMinor ? { paidMinor: paid.paidMinor } : {}), daysAway: daysBetween(today, date), overdue: false, missedCount: 0 });
+    }
     out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: part?.leftMinor ?? rule.amountMinor, ...(part?.paidMinor ? { paidMinor: part.paidMinor } : {}), daysAway, overdue: daysAway < 0, missedCount: missed.length });
   }
   return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));

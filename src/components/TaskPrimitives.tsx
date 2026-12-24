@@ -157,7 +157,8 @@ export function IssuerBadge({ text, color, on }: IssuerBadgeProps) {
 const KIND_LABEL: Record<UpcomingPayment["kind"], string> = {
   tarjeta: "Estado de cuenta",
   prestamo: "Cuota de préstamo",
-  recurrente: "Gasto fijo"
+  recurrente: "Gasto fijo",
+  casa: "Gasto fijo"
 };
 
 export const whenLabel = (daysAway: number, overdue: boolean): string =>
