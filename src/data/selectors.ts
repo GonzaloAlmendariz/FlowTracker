@@ -16,6 +16,7 @@ import type {
   AgreementDue,
   AgreementStage,
   Loan,
+  LoanCheckpoint,
   OpeningOverdue,
   Movement,
   PaidWith,
@@ -93,7 +94,7 @@ export const convertMinor = (minor: Minor, from: string, to: string, preferences
 /** Lo que suman las cuotas pendientes declaradas al abrir la tarjeta. */
 export const openingInstallmentsTotal = (card: CreditCard, currency: string): Minor =>
   (card.openingInstallments ?? [])
-    .filter((plan) => plan.currency === currency)
+    .filter((plan) => plan.currency === currency && !plan.checkpointId)
     .reduce((sum, plan) => sum + plan.amountMinor * plan.count, 0);
 
 export const cardOpeningDebtForCurrency = (card: CreditCard, currency: string): Minor =>
@@ -135,9 +136,10 @@ export const ledgerCurrency = (doc: ProfileDocument, ref: LedgerRef): string | u
 type Checkpoint = { date: string; at: number };
 
 /** Lo que un punto de partida ya resume: todo lo fechado antes, y lo del mismo
- *  día que se registró antes de declararlo. */
-export const absorbedBy = (m: Pick<Movement, "date" | "createdAt">, cp: Checkpoint): boolean =>
-  compareISO(m.date, cp.date) < 0 || (m.date === cp.date && (m.createdAt ?? 0) <= cp.at);
+ *  día que se registró antes de declararlo o que la persona dijo que ya estaba
+ *  descontado (`inBalance`). */
+export const absorbedBy = (m: Pick<Movement, "date" | "createdAt" | "inBalance">, cp: Checkpoint): boolean =>
+  compareISO(m.date, cp.date) < 0 || (m.date === cp.date && ((m.createdAt ?? 0) <= cp.at || m.inBalance === true));
 
 export const sortedCheckpoints = <T extends Checkpoint>(list: readonly T[] | undefined): T[] =>
   [...(list ?? [])].sort((a, b) => compareISO(a.date, b.date) || a.at - b.at);
@@ -483,6 +485,8 @@ const computeCardCharges = (doc: ProfileDocument, cardId: string, currency?: str
      current/next/future no tenga que saber de dónde salieron. */
   for (const plan of card.openingInstallments ?? []) {
     if (currency != null && plan.currency !== currency) continue;
+    // Las de un punto de partida que se quitó se van con él.
+    if (plan.checkpointId && !card.checkpoints?.some((one) => one.id === plan.checkpointId)) continue;
     for (let index = 0; index < plan.count; index += 1) {
       keep({
         movementId: `apertura:${plan.id}`,
@@ -1616,11 +1620,11 @@ export const instrumentAccount = (doc: ProfileDocument, instrumentId?: string): 
 
 const loanById = (doc: ProfileDocument, id: string): Loan | undefined => doc.loans?.find((l) => l.id === id);
 
-const paymentsToLoan = (doc: ProfileDocument, loanId: string): { id: string; date: string; amountMinor: Minor; createdAt: number; excessTo?: "next" }[] => {
-  const out: { id: string; date: string; amountMinor: Minor; createdAt: number; excessTo?: "next" }[] = [];
+const paymentsToLoan = (doc: ProfileDocument, loanId: string): { id: string; date: string; amountMinor: Minor; createdAt: number; excessTo?: "next"; inBalance?: boolean }[] => {
+  const out: { id: string; date: string; amountMinor: Minor; createdAt: number; excessTo?: "next"; inBalance?: boolean }[] = [];
   for (const m of liveMovements(doc)) {
     if (m.kind === "transfer" && legIs(m.to, "loan", loanId, doc)) {
-      out.push({ id: m.id, date: m.date, amountMinor: m.amountToMinor ?? m.amountMinor, createdAt: m.createdAt ?? 0, excessTo: m.excessTo });
+      out.push({ id: m.id, date: m.date, amountMinor: m.amountToMinor ?? m.amountMinor, createdAt: m.createdAt ?? 0, excessTo: m.excessTo, inBalance: m.inBalance });
     }
   }
   return out.sort((a, b) => compareISO(a.date, b.date));
@@ -1687,13 +1691,25 @@ export const loanDueLabel = (loan: Loan): string => loan.agreement ? loan.name :
 export const loanDisbursement = (doc: ProfileDocument, loanId: string): TransferMovement | undefined =>
   liveMovements(doc).find((m): m is TransferMovement => m.kind === "transfer" && m.to.kind !== "card" && legIs(m.from, "loan", loanId, doc));
 
+/** El préstamo visto desde su último saldo del banco: ese saldo, su fecha y lo
+ *  que seguía vencido ocupan el lugar de los de apertura. */
+type LoanFrom = Loan & { cp?: LoanCheckpoint };
+const loanFrom = (loan: Loan, asOf?: string): LoanFrom => {
+  const cp = loan.agreement ? undefined : checkpointAt(loan.checkpoints, asOf);
+  return cp ? { ...loan, openingBalanceMinor: cp.balanceMinor, openingAsOf: cp.date, openingOverdue: cp.overdue, cp } : loan;
+};
+/** Los pagos que ese saldo todavía no resume. */
+const countsFrom = (loan: LoanFrom) => (payment: Pick<Movement, "date" | "createdAt" | "inBalance">): boolean =>
+  loan.cp ? !absorbedBy(payment, loan.cp) : compareISO(payment.date, loan.openingAsOf) >= 0;
+
 // Outstanding balance, DERIVED (never stored): walk month by month from the opening
 // anchor, accruing interest on the running balance and subtracting the payments
 // actually recorded that month. Interest accrues on the BALANCE, not on a schedule —
 // so a missed payment grows the debt, which is the honest behaviour.
 export const loanBalance = (doc: ProfileDocument, loanId: string, asOf = todayISO()): Minor => {
-  const loan = loanById(doc, loanId);
-  if (!loan) return 0;
+  const base = loanById(doc, loanId);
+  if (!base) return 0;
+  const loan = loanFrom(base, asOf);
   if (loan.agreement) return agreementReading(doc, loanId, asOf)?.balanceMinor ?? 0;
   if (compareISO(asOf, loan.openingAsOf) < 0) return 0;
   const monthlyRate = loan.annualRatePercent != null && loan.annualRatePercent > 0
@@ -1701,7 +1717,7 @@ export const loanBalance = (doc: ProfileDocument, loanId: string, asOf = todayIS
     : 0;
   /* Un pago anterior al ancla ya está dentro del saldo de apertura: restarlo
      otra vez lo contaba dos veces (D14). El del mismo día del ancla sí cuenta. */
-  const payments = paymentsToLoan(doc, loanId).filter((p) => compareISO(p.date, asOf) <= 0 && compareISO(p.date, loan.openingAsOf) >= 0);
+  const payments = paymentsToLoan(doc, loanId).filter((p) => compareISO(p.date, asOf) <= 0 && countsFrom(loan)(p));
 
   let balance = loan.openingBalanceMinor;
   let cursor = loan.openingAsOf;
@@ -1772,7 +1788,11 @@ export interface OverdueInstallments {
 export const loanInstallmentOn = (loan: Loan, dueOn: string): Minor =>
   [...(loan.pastInstallments ?? [])].sort((a, b) => compareISO(a.until, b.until)).find((past) => compareISO(dueOn, past.until) <= 0)?.installmentMinor ?? loan.installmentMinor;
 
-const loanDuesBefore = (loan: Loan, today: string): { date: string; amountMinor: Minor }[] => {
+const loanDuesBefore = (base: Loan, today: string): { date: string; amountMinor: Minor }[] => {
+  const loan = loanFrom(base, today);
+  /* Desde un saldo del banco sí cuenta la del mismo día: si ya se pagó, está en
+     lo adelantado (`aheadMinor`). */
+  const after = loan.cp ? 0 : 1;
   const dues: { date: string; amountMinor: Minor }[] = [];
   /* Lo que ya venía vencido al registrarlo: una cuota por mes desde esa fecha
      hasta el día del saldo; si sobra, va con la última. */
@@ -1780,7 +1800,7 @@ const loanDuesBefore = (loan: Loan, today: string): { date: string; amountMinor:
   for (let index = 0; loan.openingOverdue && late > 0; index += 1) {
     const date = index === 0 ? loan.openingOverdue.dueOn : dayInMonthOf(addMonths(dayInMonthOf(loan.openingOverdue.dueOn, 1), index), loan.dueDay);
     const nextDate = dayInMonthOf(addMonths(dayInMonthOf(loan.openingOverdue.dueOn, 1), index + 1), loan.dueDay);
-    const last = loan.installmentMinor <= 0 || compareISO(nextDate, loan.openingAsOf) > 0;
+    const last = loan.installmentMinor <= 0 || compareISO(nextDate, loan.openingAsOf) >= after;
     const amountMinor = last ? late : Math.min(late, loan.installmentMinor);
     dues.push({ date, amountMinor });
     late -= amountMinor;
@@ -1790,7 +1810,7 @@ const loanDuesBefore = (loan: Loan, today: string): { date: string; amountMinor:
   for (let index = 0; index < 1200; index += 1) {
     const due = dayInMonthOf(addMonths(month, index), loan.dueDay);
     if (compareISO(due, today) >= 0) break;
-    if (compareISO(due, loan.openingAsOf) > 0) dues.push({ date: due, amountMinor: loanInstallmentOn(loan, due) });
+    if (compareISO(due, loan.openingAsOf) >= after) dues.push({ date: due, amountMinor: loanInstallmentOn(loan, due) });
   }
   return dues;
 };
@@ -1815,10 +1835,11 @@ export const splitLoanPayment = (doc: ProfileDocument, loanId: string, payment: 
 };
 
 /** Cada pago desde la apertura con lo que hizo, en el orden en que se pagó. */
-const loanPaymentWalk = (doc: ProfileDocument, loan: Loan, today: string): { id: string; amountMinor: Minor; split: LoanPaymentSplit }[] => {
-  let covered = 0;
+const loanPaymentWalk = (doc: ProfileDocument, base: Loan, today: string): { id: string; amountMinor: Minor; split: LoanPaymentSplit }[] => {
+  const loan = loanFrom(base, today);
+  let covered = loan.cp?.aheadMinor ?? 0;
   return paymentsToLoan(doc, loan.id)
-    .filter((payment) => compareISO(payment.date, loan.openingAsOf) >= 0 && compareISO(payment.date, today) <= 0)
+    .filter((payment) => countsFrom(loan)(payment) && compareISO(payment.date, today) <= 0)
     .sort((a, b) => compareISO(a.date, b.date) || a.createdAt - b.createdAt)
     .map((payment) => {
       const split = splitLoanPayment(doc, loan.id, payment, covered);
@@ -1828,7 +1849,7 @@ const loanPaymentWalk = (doc: ProfileDocument, loan: Loan, today: string): { id:
 };
 /** Cuánto de las cuotas cubren los pagos registrados. */
 const coveredByPayments = (doc: ProfileDocument, loan: Loan, today: string): Minor =>
-  loanPaymentWalk(doc, loan, today).reduce((sum, { split }) => sum + split.lateMinor + split.periodMinor, 0);
+  loanPaymentWalk(doc, loan, today).reduce((sum, { split }) => sum + split.lateMinor + split.periodMinor, loanFrom(loan, today).cp?.aheadMinor ?? 0);
 
 /** Los pagos que pasan de dos cuotas, y si bajaron el capital o adelantaron
  *  cuotas. Los demás no tienen tipo que elegir. */
@@ -5326,6 +5347,7 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
       currency: target,
       openingBalanceMinor: need(loan.openingBalanceMinor, loan.currency),
       installmentMinor: need(loan.installmentMinor, loan.currency),
+      checkpoints: loan.checkpoints?.map((cp) => ({ ...cp, balanceMinor: need(cp.balanceMinor, loan.currency), overdue: convertOverdue(cp.overdue), aheadMinor: cp.aheadMinor == null ? undefined : need(cp.aheadMinor, loan.currency) })),
       pastInstallments: loan.pastInstallments?.map((past) => ({ ...past, installmentMinor: need(past.installmentMinor, loan.currency) })),
       openingOverdue: convertOverdue(loan.openingOverdue),
       ...(loan.agreement ? { agreement: { ...loan.agreement, stages: loan.agreement.stages.map((stage) => ({

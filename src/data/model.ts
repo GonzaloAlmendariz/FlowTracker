@@ -119,6 +119,9 @@ export interface OpeningInstallmentPlan {
    *  en el libro COMPARTIDO, y esta marca guarda su `linkId` para no poder
    *  declararlo dos veces. */
   forHousehold?: { profileId: string; categoryLabel: string; linkId: string; declaredAt: number };
+  /** Se declaró al actualizar los saldos: forma parte de la deuda de ESE punto
+   *  de partida, no de la inicial, y desaparece si se quita. */
+  checkpointId?: string;
   /** Mes del ESTADO DE CUENTA que cobra la primera cuota pendiente (YYYY-MM).
    *  Es el mes del CIERRE, no el del pago: con cierre el 4 y pago el 1, una
    *  cuota que se paga el 1 de noviembre la cobra el estado de octubre. */
@@ -214,6 +217,8 @@ interface MovementBase extends Versioned {
    *  `linkId`, across documents and across kinds. Ids cannot serve for this, because two
    *  legs of an advance live in the same document and must stay distinct. */
   linkId?: string;
+  /** El pago ya estaba descontado en los saldos guardados ese mismo día. */
+  inBalance?: boolean;
   createdAt: number;
 }
 
@@ -360,6 +365,19 @@ export interface CardCheckpoint {
   overdue?: OpeningOverdue;
   /** Ver `AccountCheckpoint.gapSettledAt`. */
   gapSettledAt?: number;
+}
+
+/** El saldo de un préstamo según el banco. Mismo sentido que en una cuenta: lo
+ *  anterior ya está dentro. */
+export interface LoanCheckpoint {
+  id: string;
+  date: string;
+  at: number;
+  balanceMinor: Minor;
+  /** De ese saldo, lo que seguía vencido ese día. */
+  overdue?: OpeningOverdue;
+  /** Lo ya pagado de las cuotas que vienen: no se vuelve a pedir. */
+  aheadMinor?: Minor;
 }
 
 export interface Account extends Versioned {
@@ -514,6 +532,8 @@ export interface Loan extends Versioned {
    *  vencimientos hasta `until`. Opcional y sin migración. */
   pastInstallments?: { until: string; installmentMinor: Minor }[];
   dueDay: number; // 1..31
+  /** Saldos del banco declarados después de abrirlo. Ver `LoanCheckpoint`. */
+  checkpoints?: LoanCheckpoint[];
   termMonths?: number; // omitted for open-ended debt
   /** Presente si es un acuerdo por deuda vencida; entonces el saldo y las fechas
    *  salen de sus etapas y no de `openingBalanceMinor` ni de `dueDay`. */

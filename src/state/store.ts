@@ -52,8 +52,9 @@ import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migra
 import { withFreshStart, withoutFreshStart } from "../data/houseFreshStart";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { devolucionesConSuGasto } from "./storeRules";
+import { retakenDocument, type RetakeInput } from "./retake";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { accountBalance, nextLoanDueDate, overdueStatement, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { accountBalance, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { currentCycleKey, scheduledLimit, scheduleGroupLimit } from "../data/limits";
@@ -2294,16 +2295,7 @@ export class FlowStore {
   /* Retomar desde hoy (2026-12-12). Declara el saldo de una o varias cuentas
      y la deuda de una o varias tarjetas en un momento, en UN solo acto: un
      ⌘Z lo devuelve entero. No escribe movimientos; ver `AccountCheckpoint`. */
-  retakeFrom(input: {
-    date?: string;
-    accounts?: { id: string; balanceMinor: Minor }[];
-    cards?: { id: string; debtMinorByCurrency: Record<string, Minor>; statementMinorByCurrency?: Record<string, Minor>;
-      /** Monedas cuya deuda vencida ya se pagó. Lo que no se dice sigue vencido. */
-      paidOverdue?: string[] }[];
-    /** Fechas de fijos que quedaron sin confirmar durante la pausa: se omiten
-     *  (`skippedDates`), no se registran. */
-    skipDues?: { ruleId: string; dates: string[] }[];
-  }): boolean {
+  retakeFrom(input: RetakeInput & { date?: string }): boolean {
     const doc = this.snapshot.document;
     /* La casa SÍ retoma su cuenta común (Gonzalo, 2026-12-12: «la casa también
        está empezando de 0»). Lo que la casa lee por ciclo —el plan, los abonos,
@@ -2316,11 +2308,9 @@ export class FlowStore {
     const date = input.date ?? todayISO();
     if (!isValidISODate(date)) return this.reject("La fecha no es válida.");
     if (date > todayISO()) return this.reject("El punto de partida no puede ser una fecha futura.");
-    const accounts = input.accounts ?? [];
-    const cards = input.cards ?? [];
-    const skipDues = new Map((input.skipDues ?? []).map((entry) => [entry.ruleId, entry.dates.filter(isValidISODate)]));
-    if (!accounts.length && !cards.length && ![...skipDues.values()].some((dates) => dates.length)) return this.reject("No hay cambios en los saldos ni en las deudas.");
-    const t = now();
+    const { accounts = [], cards = [], loans = [] } = input;
+    const skipDues = (input.skipDues ?? []).map((entry) => ({ ...entry, dates: entry.dates.filter(isValidISODate) }));
+    if (!accounts.length && !cards.length && !loans.length && !skipDues.some((entry) => entry.dates.length)) return this.reject("No hay cambios en los saldos ni en las deudas.");
     for (const entry of accounts) {
       const account = doc.accounts.find((a) => a.id === entry.id && a.deletedAt == null);
       if (!account) return this.reject("Esa cuenta ya no existe.");
@@ -2330,45 +2320,29 @@ export class FlowStore {
     for (const entry of cards) {
       const card = doc.creditCards.find((c) => c.id === entry.id && c.deletedAt == null);
       if (!card) return this.reject("Esa tarjeta ya no existe.");
-      const amounts = [...Object.values(entry.debtMinorByCurrency), ...Object.values(entry.statementMinorByCurrency ?? {})];
-      if (amounts.some((minor) => !Number.isInteger(minor) || minor < 0)) return this.reject(`Revisa la deuda de ${card.name}: no puede ser negativa.`);
+      for (const [currency, debt] of Object.entries(entry.debtMinorByCurrency)) {
+        /* Un saldo a favor que la app ya conoce se conserva: rechazarlo dejaba
+           sin guardar también las cuentas (DEU-55). */
+        if (!Number.isInteger(debt) || (debt < 0 && debt !== cardDebt(doc, card.id, undefined, currency))) return this.reject(`Revisa la deuda de ${card.name}: no puede ser negativa.`);
+      }
       for (const [currency, statement] of Object.entries(entry.statementMinorByCurrency ?? {})) {
-        if (statement > (entry.debtMinorByCurrency[currency] ?? 0)) return this.reject(`En ${card.name}, el pago de este mes no puede ser mayor que la deuda total.`);
+        if (!Number.isInteger(statement) || statement < 0) return this.reject(`Revisa la deuda de ${card.name}: no puede ser negativa.`);
+        if (statement > Math.max(0, entry.debtMinorByCurrency[currency] ?? 0)) return this.reject(`En ${card.name}, el pago de este mes no puede ser mayor que la deuda total.`);
+      }
+      for (const plan of entry.plans ?? []) {
+        if (!Number.isInteger(plan.amountMinor) || plan.amountMinor <= 0 || !Number.isInteger(plan.count) || plan.count < 1 || plan.count > 120) return this.reject(`Revisa las cuotas de ${card.name}.`);
+        if (plan.amountMinor * plan.count > (entry.debtMinorByCurrency[plan.currency] ?? 0) - (entry.statementMinorByCurrency?.[plan.currency] ?? 0)) return this.reject(`En ${card.name}, las cuotas superan la deuda por facturar.`);
       }
       if (date < card.openingAsOf) return this.reject(`${card.name} empieza el ${card.openingAsOf}: el punto de partida debe ser posterior.`);
     }
-    const byAccount = new Map(accounts.map((entry) => [entry.id, entry]));
-    const byCard = new Map(cards.map((entry) => [entry.id, entry]));
-    return this.commit({
-      ...doc,
-      accounts: doc.accounts.map((account) => {
-        const entry = byAccount.get(account.id);
-        return entry ? { ...account, checkpoints: [...(account.checkpoints ?? []), { id: uid("cp"), date, at: t, balanceMinor: entry.balanceMinor }], updatedAt: t } : account;
-      }),
-      creditCards: doc.creditCards.map((card) => {
-        const entry = byCard.get(card.id);
-        return entry
-          ? { ...card, checkpoints: [...(card.checkpoints ?? []), { id: uid("cp"), date, at: t, debtMinorByCurrency: { ...entry.debtMinorByCurrency }, statementMinorByCurrency: entry.statementMinorByCurrency ? { ...entry.statementMinorByCurrency } : undefined, overdue: this.overdueKept(doc, card, date, entry) }], updatedAt: t }
-          : card;
-      }),
-      recurringRules: doc.recurringRules.map((rule) => {
-        const dates = skipDues.get(rule.id);
-        if (!dates?.length || rule.deletedAt != null) return rule;
-        return { ...rule, skippedDates: [...new Set([...(rule.skippedDates ?? []), ...dates])].sort(), updatedAt: t };
-      })
-    });
-  }
-
-  /* Ajustar la deuda no paga lo vencido: sigue vencido desde su fecha, hasta
-     donde alcance el monto declarado (DEU-54 y DEU-61). */
-  private overdueKept(doc: ProfileDocument, card: CreditCard, date: string, entry: { debtMinorByCurrency: Record<string, Minor>; statementMinorByCurrency?: Record<string, Minor>; paidOverdue?: string[] }): OpeningOverdue | undefined {
-    const kept = Object.entries(entry.debtMinorByCurrency).flatMap(([currency, debtMinor]) => {
-      const late = entry.paidOverdue?.includes(currency) ? null : overdueStatement(doc, card.id, date, currency);
-      const minor = late ? Math.min(late.amountMinor, entry.statementMinorByCurrency?.[currency] ?? debtMinor) : 0;
-      return late && minor > 0 ? [{ currency, minor, dueOn: late.dueOn }] : [];
-    });
-    if (!kept.length) return undefined;
-    return { dueOn: kept.map((one) => one.dueOn).sort(compareISO)[0]!, minorByCurrency: Object.fromEntries(kept.map((one) => [one.currency, one.minor])) };
+    for (const entry of loans) {
+      const loan = doc.loans?.find((item) => item.id === entry.id && item.deletedAt == null);
+      if (!loan) return this.reject("Ese préstamo ya no existe.");
+      if (loan.agreement) return this.reject("El saldo de un acuerdo se corrige en el acuerdo.");
+      if (!Number.isInteger(entry.balanceMinor) || entry.balanceMinor < 0) return this.reject(`Revisa el saldo de ${loan.name}.`);
+      if (date < loan.openingAsOf) return this.reject(`${loan.name} empieza el ${loan.openingAsOf}: el punto de partida debe ser posterior.`);
+    }
+    return this.commit(retakenDocument(doc, { accounts, cards, loans, skipDues }, date, now(), uid));
   }
 
   /* Primeros pasos (2026-12-21): cuánta plata hay hoy y si Yape o Plin salen de
@@ -2455,10 +2429,15 @@ export class FlowStore {
     const creditCards = doc.creditCards.map((card) => {
       if (!card.checkpoints?.some((cp) => cp.id === checkpointId)) return card;
       found = true;
-      return { ...card, checkpoints: card.checkpoints.filter((cp) => cp.id !== checkpointId), updatedAt: t };
+      return { ...card, checkpoints: card.checkpoints.filter((cp) => cp.id !== checkpointId), openingInstallments: card.openingInstallments?.filter((plan) => plan.checkpointId !== checkpointId), updatedAt: t };
+    });
+    const loans = doc.loans?.map((loan) => {
+      if (!loan.checkpoints?.some((cp) => cp.id === checkpointId)) return loan;
+      found = true;
+      return { ...loan, checkpoints: loan.checkpoints.filter((cp) => cp.id !== checkpointId), updatedAt: t };
     });
     if (!found) return this.reject("Ese punto de partida ya no existe.");
-    return this.commit({ ...doc, accounts, creditCards });
+    return this.commit({ ...doc, accounts, creditCards, loans });
   }
 
   // ---- credit cards ----
