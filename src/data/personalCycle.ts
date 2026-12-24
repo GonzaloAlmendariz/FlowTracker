@@ -97,7 +97,7 @@ export interface PersonalCycleView {
     dueNowMinor: Minor;
     /** Los demás pagos hasta `untilDate`. */
     laterMinor: Minor;
-    /** Con cuánto se dispone al registrarlo, sin recortar en cero. */
+    /** Con cuánto se dispone al registrarlo, sin los demás ingresos por confirmar ni recortar en cero. */
     withMinor: Minor;
   };
   /** Otros ingresos fijos cuya fecha llegó sin registrarse, como una quincena. */
@@ -289,9 +289,8 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const dueNowMinor = salary ? stage!.events.filter((event) => event.kind !== "income" && compareISO(event.date, today) <= 0).reduce((sum, event) => sum + event.amountMinor, 0) : 0;
   /* Hasta que el sueldo se registre, lo mismo que la víspera: el saldo menos lo
      vencido y lo de hoy. Lo demás del ciclo lo paga ese sueldo. */
-  const marginMinor = salary
-    ? Math.min(projectedMinor, outlook.openingMinor - dueNowMinor)
-    : projectedMinor - incomeToConfirm.reduce((sum, row) => sum + row.amountMinor, 0);
+  const withoutOthersMinor = projectedMinor - incomeToConfirm.reduce((sum, row) => sum + row.amountMinor, 0);
+  const marginMinor = salary ? Math.min(withoutOthersMinor, outlook.openingMinor - dueNowMinor) : withoutOthersMinor;
   const availableMinor = Math.max(0, marginMinor);
   const uncoveredCardsMinor = laterCardsMinor - Math.max(0, Math.min(laterCardsMinor, lowestMinor));
   const daysLeft = stage?.days ?? 1;
@@ -346,7 +345,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   return {
     range, today, days, availableMinor, availablePerDayMinor: stage && stage.days > 0 ? Math.floor(availableMinor / stage.days) : availableMinor, daysLeft, untilDate,
     openingMinor: outlook.openingMinor, shortfallMinor: stage ? Math.max(0, -lowestMinor) : 0, capacity, reservedMinor, laterCards, laterCardsMinor, uncoveredCardsMinor, marginMinor, slices, marks, points, history, frequent, path, pendingFixed, currency,
-    ...(salary ? { salaryToConfirm: { ...salary, dueNowMinor, laterMinor: stage!.outflowMinor - dueNowMinor, withMinor: projectedMinor } } : {}),
+    ...(salary ? { salaryToConfirm: { ...salary, dueNowMinor, laterMinor: stage!.outflowMinor - dueNowMinor, withMinor: withoutOthersMinor } } : {}),
     incomeToConfirm,
     upcoming: upcomingWindow(doc, outlook),
     forecast: outlook.points.filter((point) => compareISO(point.date, range.endDate) <= 0)

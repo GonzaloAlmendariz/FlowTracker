@@ -288,6 +288,15 @@ describe("el día del sueldo", () => {
     expect(view.incomeToConfirm).toEqual([{ ruleId: "quincena", label: "Quincena", dueOn: "2026-12-09", amountMinor: 100_000 }]);
     expect(view.availableMinor).toBe(40_000);
   });
+  it("con el sueldo y otro ingreso sin registrar, el recuadro del sueldo no cuenta el otro", () => {
+    const quincena = { ...sueldo, id: "quincena", label: "Quincena", amountMinor: 100_000, dueDay: 9, startDate: "2026-12-09" };
+    const doc = { ...libro, recurringRules: [...libro.recurringRules, quincena] };
+    const view = vista(doc);
+    expect(view.incomeToConfirm.map((row) => row.ruleId)).toEqual(["quincena"]);
+    expect(view.availableMinor).toBe(130_000);
+    expect(view.salaryToConfirm?.withMinor).toBe(330_000);
+    expect(vista({ ...doc, movements: [cobro] }).availableMinor).toBe(330_000);
+  });
   it("Plan reparte lo mismo que dice Inicio, sin contar los pagos que cubre el sueldo", () => {
     const plan = cyclePlan(libro, "2026-12", vista(libro), "PEN", HOY);
     expect(plan.availableMinor).toBe(130_000);
