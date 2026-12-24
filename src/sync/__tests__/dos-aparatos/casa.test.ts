@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { montarBanco, montarCasa, vivos, type Aparato } from "./banco";
 import { accountBalance, householdAgreementsOf, householdCashBoxId, householdCyclePlan, householdPositions } from "../../../data/selectors";
 import type { Category, ExpenseMovement, Movement, ProfileDocument, RecurringRule } from "../../../data/model";
+import { houseCycle } from "../../../data/houseCycle";
+import { houseSaldo } from "../../../data/houseSaldo";
 import { gastosRepetidos } from "../../../data/gastoRepetido";
 import { contenidoCompartido } from "../../merge";
 
@@ -66,6 +68,33 @@ describe("los dos escriben a la vez", () => {
     await banco.en(a, () => { a.store.setPlanLine({ cycle: "2026-12", ruleId: regla.id, label: regla.label, plannedMinor: 205_000, included: true }); });
     await banco.sincronizar(g, a, g, a);
     for (const x of [g, a]) expect(householdCyclePlan(documento(x), "2026-12").plannedMinor).toBe(205_000);
+  });
+
+  it.each([["ahorro", "ahorro"], ["ahorro", "descontar"], ["descontar", "descontar"]] as const)("eligen a la vez el destino del saldo de enero, %s y %s: vale uno solo", async (deG, deA) => {
+    const { banco, g, a, casa, documento, abrir } = await montar();
+    banco.reloj.avanzar(36 * 86_400_000);
+    await abrir(g, casa); await abrir(a, casa);
+    await banco.en(g, () => {
+      g.store.setPreference("startDayOfMonth", 1);
+      g.store.upsertRecurringRule({ ...fijo(documento(g), "Mercado", 200_000), dueDay: undefined, startDate: "2027-01-01" });
+      expect(g.store.recordHouseholdContribution({ fromProfileId: g.yo, amountMinor: 126_000, date: "2027-01-09" })).toBe(true);
+    });
+    banco.reloj.avanzar(26 * 86_400_000);
+    await banco.sincronizar(g, a);
+    await banco.en(g, () => { expect(g.store.setHouseSaldo(deG)).toBe(true); });
+    banco.reloj.avanzar();
+    await banco.en(a, () => { expect(a.store.setHouseSaldo(deA)).toBe(true); });
+    await banco.sincronizar(g, a, g, a);
+    const members = [g.yo, a.yo];
+    for (const x of [g, a]) {
+      const doc = banco.leer(x, () => documento(x));
+      const saldo = banco.leer(x, () => houseSaldo(doc, members))!;
+      const guardado = deG === "ahorro";
+      expect(saldo).toMatchObject({ cycle: "2027-01", amountMinor: 126_000, destino: guardado ? "ahorro" : "descontar" });
+      expect(vivos(doc.accounts).filter((cuenta) => cuenta.liquidity === "ahorro").map((cuenta) => accountBalance(doc, cuenta.id))).toEqual(guardado ? [126_000] : []);
+      expect(houseCycle(doc, "2027-02", members).members.reduce((total, row) => total + row.saldoMinor, 0)).toBe(guardado ? 0 : 126_000);
+    }
+    expect(contenidoCompartido(documento(g))).toBe(contenidoCompartido(documento(a)));
   });
 
   it("uno cambia el monto desde un ciclo y el otro lo apaga: valen las dos decisiones", async () => {
