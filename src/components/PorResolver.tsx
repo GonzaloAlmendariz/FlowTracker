@@ -31,8 +31,9 @@ const TOPE_VENCIDAS = 3;
 const TOPE_FIJOS = 3;
 
 /** Lo que espera una acción hoy, contado igual en el aviso y en la lista. */
-const pendientesDe = (doc: ProfileDocument, today: string) => {
-  const fijos = (type: "expense" | "income") => upcomingDues(doc, today, 0, 3, type).filter((due) => due.overdue || due.daysAway <= 0).length;
+const pendientesDe = (doc: ProfileDocument, today: string, alreadyShown: readonly { ruleId: string; dueOn: string }[] = []) => {
+  const fijos = (type: "expense" | "income") => upcomingDues(doc, today, 0, 3, type).filter((due) => (due.overdue || due.daysAway <= 0)
+    && !(due.missedCount <= 1 && alreadyShown.some((row) => row.ruleId === due.ruleId && row.dueOn === due.dueOn))).length;
   const vencidas = upcomingPayments(doc, today, 0).filter((payment) => payment.kind !== "recurrente" && payment.overdue);
   /* Una tarjeta con deuda en soles y en dólares es UNA fila con los dos montos. */
   const tarjetas = juntarMonedasDeTarjeta(vencidas.filter((payment) => payment.kind === "tarjeta"));
@@ -45,8 +46,8 @@ const pendientesDe = (doc: ProfileDocument, today: string) => {
 
 /** En Inicio, bajo lo disponible: cuántos pendientes hay y un botón que abre
  *  la lista en su hoja. Sin pendientes no está, como el aviso de «Por anotar». */
-export function PendientesAviso({ doc, today = todayISO(), onOpen }: { doc: ProfileDocument; today?: string; onOpen?: () => void }) {
-  const pendientes = useMemo(() => pendientesDe(doc, today), [doc, today]);
+export function PendientesAviso({ doc, today = todayISO(), alreadyShown, onOpen }: { doc: ProfileDocument; today?: string; /** Los ingresos que ya se registran en «Disponible hoy»: no se piden dos veces. */ alreadyShown?: readonly { ruleId: string; dueOn: string }[]; onOpen?: () => void }) {
+  const pendientes = useMemo(() => pendientesDe(doc, today, alreadyShown), [doc, today, alreadyShown]);
   if (pendientes.total === 0) return null;
   const vencido = new Map<string, number>();
   for (const payment of pendientes.vencidas) vencido.set(payment.currency, (vencido.get(payment.currency) ?? 0) + payment.amountMinor);

@@ -90,6 +90,18 @@ export interface PersonalCycleView {
   laterCardsMinor: Minor;
   /** De eso, lo que no cubre el dinero de hoy: lo paga el próximo sueldo. */
   uncoveredCardsMinor: Minor;
+  /** El sueldo cuya fecha ya llegó y no se registra. Lo disponible no lo cuenta
+   *  y lo que falta pagar del ciclo lo cubre ese sueldo (INI-01, 2026-12-23). */
+  salaryToConfirm?: IncomeToConfirm & {
+    /** Lo vencido y lo de hoy, que sí se resta del saldo. */
+    dueNowMinor: Minor;
+    /** Los demás pagos hasta `untilDate`. */
+    laterMinor: Minor;
+    /** Con cuánto se dispone al registrarlo, sin los demás ingresos por confirmar ni recortar en cero. */
+    withMinor: Minor;
+  };
+  /** Otros ingresos fijos cuya fecha llegó sin registrarse, como una quincena. */
+  incomeToConfirm: IncomeToConfirm[];
   /** Lo disponible sin recortar en cero: negativo es lo que ya se pasó. */
   marginMinor: Minor;
   /** Los fijos que ya están restados de `availableMinor` y todavía no se pagan.
@@ -98,6 +110,9 @@ export interface PersonalCycleView {
   pendingFixed: { ruleId: string; amountMinor: Minor; date: string }[];
   currency: string;
 }
+
+/** Un ingreso fijo por confirmar. */
+export interface IncomeToConfirm { ruleId: string; label: string; dueOn: string; amountMinor: Minor }
 
 /** El pago de una tarjeta que vence después del tramo. */
 export interface LaterCard { id: string; cardId: string; label: string; date: string; amountMinor: Minor }
@@ -244,6 +259,9 @@ const upcomingWindow = (doc: ProfileDocument, outlook: PaydayOutlook): CycleWind
   };
 };
 
+/** El fijo del que sale un pago o un cobro previsto. */
+const RULE_EVENT = /^(?:usd:)?rule:(.+):\d{4}-\d{2}-\d{2}$/;
+
 export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook): PersonalCycleView => {
   const { today, currency } = outlook;
   const startDay = doc.preferences.startDayOfMonth ?? 1;
@@ -259,9 +277,21 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const capacity = paymentCapacity(doc, outlook);
   const laterCards = outlook.salary ? [] : cardPaymentsAfter(doc, today, untilDate, currency);
   const laterCardsMinor = laterCards.reduce((total, row) => total + row.amountMinor, 0);
-  const marginMinor = Math.min(lowestMinor - laterCardsMinor, capacity?.lowestMinor ?? Number.POSITIVE_INFINITY);
+  /* Lo proyectado cuenta todos los ingresos previstos; lo disponible, solo los registrados. */
+  const projectedMinor = Math.min(lowestMinor - laterCardsMinor, capacity?.lowestMinor ?? Number.POSITIVE_INFINITY);
+  const reservedMinor = Math.max(0, lowestMinor) - Math.max(0, projectedMinor);
+  const lateIncomes = (stage?.events ?? []).flatMap((event): IncomeToConfirm[] => {
+    const ruleId = event.kind === "income" && compareISO(event.date, today) <= 0 ? RULE_EVENT.exec(event.id)?.[1] : undefined;
+    return ruleId ? [{ ruleId, label: event.label, dueOn: event.dueOn ?? event.date, amountMinor: event.amountMinor }] : [];
+  });
+  const salary = outlook.beforePayday ? undefined : lateIncomes.find((row) => row.ruleId === outlook.salary?.ruleId && row.dueOn === outlook.salary.dueOn);
+  const incomeToConfirm = lateIncomes.filter((row) => row !== salary);
+  const dueNowMinor = salary ? stage!.events.filter((event) => event.kind !== "income" && compareISO(event.date, today) <= 0).reduce((sum, event) => sum + event.amountMinor, 0) : 0;
+  /* Hasta que el sueldo se registre, lo mismo que la víspera: el saldo menos lo
+     vencido y lo de hoy. Lo demás del ciclo lo paga ese sueldo. */
+  const withoutOthersMinor = projectedMinor - incomeToConfirm.reduce((sum, row) => sum + row.amountMinor, 0);
+  const marginMinor = salary ? Math.min(withoutOthersMinor, outlook.openingMinor - dueNowMinor) : withoutOthersMinor;
   const availableMinor = Math.max(0, marginMinor);
-  const reservedMinor = Math.max(0, lowestMinor) - availableMinor;
   const uncoveredCardsMinor = laterCardsMinor - Math.max(0, Math.min(laterCardsMinor, lowestMinor));
   const daysLeft = stage?.days ?? 1;
 
@@ -306,8 +336,8 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
     .sort((a, b) => compareISO(a.date, b.date) || compareISO(a.dueOn ?? a.date, b.dueOn ?? b.date) || b.sign - a.sign);
 
   // `usd:` es la misma regla, convertida: sale de una cuenta en dólares.
-  const pendingFixed = pending.flatMap((event) => {
-    const ruleId = /^(?:usd:)?rule:(.+):\d{4}-\d{2}-\d{2}$/.exec(event.id)?.[1];
+  const pendingFixed = pending.filter((event) => !salary || compareISO(event.date, today) <= 0).flatMap((event) => {
+    const ruleId = RULE_EVENT.exec(event.id)?.[1];
     return ruleId ? [{ ruleId, amountMinor: event.amountMinor, date: event.dueOn ?? event.date }] : [];
   });
 
@@ -315,6 +345,8 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   return {
     range, today, days, availableMinor, availablePerDayMinor: stage && stage.days > 0 ? Math.floor(availableMinor / stage.days) : availableMinor, daysLeft, untilDate,
     openingMinor: outlook.openingMinor, shortfallMinor: stage ? Math.max(0, -lowestMinor) : 0, capacity, reservedMinor, laterCards, laterCardsMinor, uncoveredCardsMinor, marginMinor, slices, marks, points, history, frequent, path, pendingFixed, currency,
+    ...(salary ? { salaryToConfirm: { ...salary, dueNowMinor, laterMinor: stage!.outflowMinor - dueNowMinor, withMinor: withoutOthersMinor } } : {}),
+    incomeToConfirm,
     upcoming: upcomingWindow(doc, outlook),
     forecast: outlook.points.filter((point) => compareISO(point.date, range.endDate) <= 0)
   };
