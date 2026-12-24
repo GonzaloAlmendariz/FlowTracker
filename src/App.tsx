@@ -103,6 +103,8 @@ import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites, nombresUsa
 import { depositAfterExpense, houseCycle, nextDeposits } from "./data/houseCycle";
 import { idDelMedioPropio, mediosPropios } from "./state/mediosPropios";
 import { useHoy } from "./state/useHoy";
+import { conNombre } from "./state/conNombre";
+import { pedirFicha } from "./state/fichaPedida";
 import { houseSpendTotal } from "./data/houseInsight";
 import { proponerSubcategoria } from "./data/subcategoria";
 import { categoryRuleFor, isHouseAdvanceLeg, upcomingDues } from "./data/selectors";
@@ -1115,6 +1117,7 @@ export default function App() {
     label: `${lastExpense.description}, ${formatMoney(Math.round(lastExpense.amount * 100), lastExpense.currency)}`,
     draft: draftOf(lastExpense)
   } : undefined;
+  const leerConNombre = useCallback(() => conNombre(doc, !personalActive), [doc, personalActive]);
   const quickContext = useMemo(() => ({
     categories: categories.map((c) => ({ id: c.id, name: c.name, isIncome: c.isIncome })),
     instruments: instrumentOpts,
@@ -1546,7 +1549,8 @@ export default function App() {
 
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} archivedToo={exportOpen ? displayCategoriesForReading(doc) : undefined} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
-      <CommandPalette destinations={destinosDelPerfil(isSharedProfile)} transactions={ledgerRows} categories={categories} onOpenMovement={editMovement} onSeeMovements={(query) => seeMovements({ query, history: true })} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined}
+      <CommandPalette conNombre={leerConNombre} tituloConNombre={isSharedProfile ? `En ${snapshot.registry.profiles.find((profile) => profile.id === doc.profileId)?.name.trim() || "la casa"}` : undefined}
+        onOpenConNombre={(item) => { navigate(item.route, item.tab); pedirFicha(item.id); }} destinations={destinosDelPerfil(isSharedProfile)} transactions={ledgerRows} categories={categories} onOpenMovement={editMovement} onSeeMovements={(query) => seeMovements({ query, history: true })} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined}
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
       <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
