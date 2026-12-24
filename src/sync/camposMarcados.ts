@@ -25,7 +25,12 @@ const DINERO = ["amountMinor", "amountToMinor", "splits", "owedMinor", "from", "
 const MEDIO = ["paymentMethod", "accountId", "cardId", "cardCurrency", "installments", "paymentMedium", "instrumentId"];
 const SALDO = ["openingBalanceMinor", "openingAsOf", "checkpoints", "currency"];
 const LIMITE = ["budgetMinor", "budgetNext"];
+/* El monto de una partida de la casa con su vigencia, y el porcentaje de alguien con los anteriores. */
+const PARTIDA = ["plannedMinor", "onlyThisCycle", "onwardMinor"];
+const PARTE = ["sharePercent", "shareUntil"];
 const grupos = new Map<string, string>([
+  ...PARTIDA.map((campo) => [campo, "plannedMinor"] as const),
+  ...PARTE.map((campo) => [campo, "sharePercent"] as const),
   ...DINERO.map((campo) => [campo, "amountMinor"] as const),
   ...MEDIO.map((campo) => [campo, "paymentMethod"] as const),
   ...SALDO.map((campo) => [campo, "openingBalanceMinor"] as const),

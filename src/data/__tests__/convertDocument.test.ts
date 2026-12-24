@@ -146,7 +146,7 @@ describe("convertDocumentTo · ningún campo de dinero se escapa", () => {
   const CONVERTIDOS = ["aheadMinor", "amountMinor", "amountToMinor", "balanceMinor", "creditLimitMinor", "grossAmountMinor", "installmentMinor", "interestMinor", "openingBalanceMinor", "openingDebtMinor", "owedMinor", "targetAmountMinor", "valueMinor", "withholdingMinor"];
   /* Exentos: se expresan en la moneda base del perfil o de la casa, que es la
    * de destino de la vista combinada, o son formas antiguas que no se leen. */
-  const EXENTOS = ["budgetMinor", "capMinor", "creditLimitsMinor", "householdCuotaCapMinor", "monthlyExpenseBudgetMinor", "plannedMinor"];
+  const EXENTOS = ["budgetMinor", "capMinor", "creditLimitsMinor", "householdCuotaCapMinor", "monthlyExpenseBudgetMinor", "onwardMinor", "plannedMinor"];
   it("cada *Minor del modelo está convertido o declarado exento", () => {
     const fuente = readFileSync(new URL("../model.ts", import.meta.url), "utf8");
     const campos = [...new Set([...fuente.matchAll(/\b([a-zA-Z]+Minor)\??:/g)].map((m) => m[1]))].sort();
