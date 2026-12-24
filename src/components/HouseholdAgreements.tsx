@@ -17,8 +17,8 @@ import { DetailSheet } from "./TaskPrimitives";
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { dayMonthLabel, financialMonthLabel } from "../data/format";
-import { accountBalance, householdAgreementsOf, householdCommonAccountId, householdFunding } from "../data/selectors";
+import { dayMonthLabel, financialMonthLabel, monthName } from "../data/format";
+import { accountBalance, householdAgreementsOf, householdCommonAccountId, householdFunding, shareChangeCycle } from "../data/selectors";
 import { addDays, financialMonthKeyOf, financialMonthRange } from "../data/dates";
 import { todayISO } from "../data/dates";
 import { Select } from "./Select";
@@ -83,11 +83,18 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
 }
 
 /** Un porcentaje legible: entero si lo es, con un decimal si no. */
-const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })} %`;
+const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })}%`;
+
+/** El porcentaje de una persona. En una casa de dos, el de una es el resto de la otra. */
+const agreedIn = (rows: { profileId: string; sharePercent?: number }[], id: string, otherId?: string): number | undefined => {
+  const of = (profileId?: string) => rows.find((row) => row.profileId === profileId)?.sharePercent;
+  const rest = otherId ? of(otherId) : undefined;
+  return of(id) ?? (rest != null ? Math.max(0, 100 - rest) : undefined);
+};
 
 export function MemberAgreement({ doc, member, memberIds, others, currency, cycle: shownCycle, title }: { doc: ProfileDocument; member: { id: string; name: string }; memberIds: string[]; others?: { id: string; name: string }[]; currency: string; cycle?: string; /** Cómo se llama la fila; sin él, la persona. */ title?: string }) {
-  const rule = householdAgreementsOf(doc);
-  const mine = rule.find((entry) => entry.profileId === member.id);
+  const latest = householdAgreementsOf(doc);
+  const mine = latest.find((entry) => entry.profileId === member.id);
   /* Lo que pone en el ciclo en curso, ya con su porcentaje y los topes: la
      misma cifra que usan el abono de la casa y el «disponible» de su perfil. */
   /* El ciclo que se está mirando en el presupuesto, o el de hoy: un monto se
@@ -109,6 +116,11 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
   const cycleRange = financialMonthRange(cycle, doc.preferences.startDayOfMonth ?? 1);
   const [capScope, setCapScope] = useState<"siempre" | "ciclo">(cycleCapMinor != null ? "ciclo" : "siempre");
   const [cycleCap, setCycleCap] = useState(cycleCapMinor != null ? String(cycleCapMinor / 100) : "");
+  /* Desde qué ciclo vale la parte. Un cambio ya guardado para el siguiente se
+     puede volver a mover mientras el actual sea el de antes. */
+  const change = shareChangeCycle(doc, memberIds);
+  const pending = (doc.householdAgreements ?? []).some((row) => row.deletedAt == null && row.shareUntil && Object.keys(row.shareUntil).some((key) => key >= change.current));
+  const [from, setFrom] = useState(pending ? change.next : change.suggested);
   const [day, setDay] = useState(mine?.contributionDay != null ? String(mine.contributionDay) : "");
   const [errors, setErrors] = useState<{ part?: string; cap?: string; day?: string }>({});
   const formId = useId();
@@ -150,6 +162,10 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
     return [{ ...member, percent: value }, ...(other ? [{ ...other, percent: rest }] : [])];
   })();
 
+  const lastPct = agreedIn(latest, member.id, other?.id);
+  const typed = partPercent();
+  const showFrom = pending || (typed !== null && typed !== (lastPct == null ? undefined : Math.round(lastPct * 10) / 10));
+
   const save = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const capMinor = cap.trim() ? parseMoneyToMinor(cap, currency) : undefined;
@@ -174,7 +190,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
     /* Una sola escritura: el otro queda con lo que falta para 100 y su % propio
        se borra en el mismo acto. Eran dos, y si la segunda no entraba la casa
        se quedaba sumando 115 %. */
-    if (!store.setHouseholdAgreement(member.id, { sharePercent: sharePercent ?? undefined, capMinor: capMinor ?? undefined, capByCycle: Object.keys(nextByCycle).length > 0 ? nextByCycle : undefined, contributionDay: dayNumber }, { restTo: other?.id })) {
+    if (!store.setHouseholdAgreement(member.id, { sharePercent: sharePercent ?? undefined, capMinor: capMinor ?? undefined, capByCycle: Object.keys(nextByCycle).length > 0 ? nextByCycle : undefined, contributionDay: dayNumber }, { restTo: other?.id, from: showFrom ? from : undefined })) {
       setErrors({ part: store.getSnapshot().notice?.message ?? "No se pudo guardar. Inténtalo de nuevo." });
       return;
     }
@@ -184,13 +200,14 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
 
   /* En una casa de dos, el acuerdo de uno es el resto del otro: se dice igual
      en las dos filas. «Acuerdo 60 %» arriba y «41.3 %» abajo no cuadraban. */
-  const otherPct = mine?.sharePercent == null && other ? rule.find((entry) => entry.profileId === other.id)?.sharePercent : undefined;
-  const agreedPct = mine?.sharePercent ?? (otherPct != null ? Math.max(0, 100 - otherPct) : undefined);
+  const agreedPct = agreedIn(householdAgreementsOf(doc, cycle), member.id, other?.id);
+  const upcomingPct = pending && cycle <= change.current ? lastPct ?? 100 / memberIds.length : undefined;
   const parte = targetMinor > 0 && realPct != null
     ? pctLabel(realPct)
     : agreedPct != null ? `${pctLabel(agreedPct)} del ciclo` : "Partes iguales";
   const extras = [
     agreedPct != null && targetMinor > 0 && realPct != null ? `${title ? "" : "Acuerdo "}${pctLabel(agreedPct)}` : undefined,
+    upcomingPct != null ? `Desde ${monthName(change.next)}, ${pctLabel(upcomingPct)}` : undefined,
     cycleCapMinor != null ? `Tope ${formatMoney(cycleCapMinor, currency)}, solo este ciclo`
       : mine?.capMinor != null ? `Tope ${formatMoney(mine.capMinor, currency)}` : undefined,
     mine?.contributionDay ? `Día ${mine.contributionDay}` : undefined
@@ -235,13 +252,24 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
                 ))}
               </span>
             )}
-            {!preview && <small className="field-hint" id={`${formId}-part-hint`}>{(targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50 · 50 %` : "Vacío: 50 · 50 %")}</small>}
+            {!preview && <small className="field-hint" id={`${formId}-part-hint`}>{(targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50% y 50%` : "Vacío: 50% y 50%")}</small>}
             <FieldError id={`${formId}-part-error`}>{errors.part}</FieldError>
           </label>
-          <span className="house-seg household-part-mode" role="group" aria-label="Vigencia del tope">
-            <button type="button" aria-pressed={capScope === "siempre"} onClick={() => setCapScope("siempre")}>Todos los ciclos</button>
-            <button type="button" aria-pressed={capScope === "ciclo"} onClick={() => setCapScope("ciclo")}>Solo este ciclo</button>
-          </span>
+          {showFrom && (
+            <div className="field">
+              <span id={`${formId}-from`}>Vigencia</span>
+              <span className="house-seg household-part-mode" role="group" aria-labelledby={`${formId}-from`}>
+                {[change.current, change.next].map((key) => <button key={key} type="button" aria-pressed={from === key} onClick={() => setFrom(key)}>Desde {monthName(key)}</button>)}
+              </span>
+            </div>
+          )}
+          <div className="field">
+            <span id={`${formId}-cap-scope`}>Vigencia del tope</span>
+            <span className="house-seg household-part-mode" role="group" aria-labelledby={`${formId}-cap-scope`}>
+              <button type="button" aria-pressed={capScope === "siempre"} onClick={() => setCapScope("siempre")}>Todos los ciclos</button>
+              <button type="button" aria-pressed={capScope === "ciclo"} onClick={() => setCapScope("ciclo")}>Solo este ciclo</button>
+            </span>
+          </div>
           <label className={`field ${errors.cap ? "is-error" : ""}`}>
             <span>{capScope === "ciclo" ? `Tope del ${dayMonthLabel(cycleRange.startDate)} al ${dayMonthLabel(cycleRange.endDate)}` : "Tope"}</span>
             <input

@@ -68,6 +68,25 @@ describe("los dos escriben a la vez", () => {
     for (const x of [g, a]) expect(householdCyclePlan(documento(x), "2026-12").plannedMinor).toBe(205_000);
   });
 
+  it("uno cambia el monto desde un ciclo y el otro lo apaga: valen las dos decisiones", async () => {
+    const { banco, g, a, casa, documento, abrir } = await montar();
+    await abrir(g, casa); await abrir(a, casa);
+    await banco.en(g, () => { g.store.upsertRecurringRule(fijo(documento(g), "Alquiler", 200_000)); });
+    await banco.sincronizar(g, a);
+    const regla = vivos(documento(a).recurringRules)[0];
+    const base = { cycle: "2027-01", ruleId: regla.id, label: regla.label };
+    await banco.en(g, () => { g.store.setPlanLine({ ...base, plannedMinor: 200_000, included: true }); });
+    await banco.sincronizar(g, a);
+    await banco.en(g, () => { g.store.setPlanLine({ ...base, plannedMinor: 210_000, included: true }, "desde"); });
+    banco.reloj.avanzar();
+    await banco.en(a, () => { a.store.setPlanLine({ ...base, plannedMinor: 200_000, included: false }); });
+    await banco.sincronizar(g, a, g, a);
+    for (const x of [g, a]) {
+      expect(householdCyclePlan(documento(x), "2027-01").lines[0]).toMatchObject({ plannedMinor: 210_000, included: false });
+      expect(householdCyclePlan(documento(x), "2027-03").lines[0]).toMatchObject({ plannedMinor: 210_000, included: true });
+    }
+  });
+
   it("uno corrige el monto y el otro la categoría: valen las dos correcciones", async () => {
     const { banco, g, a, casa, documento, abrir } = await montar();
     await abrir(g, g.yo);

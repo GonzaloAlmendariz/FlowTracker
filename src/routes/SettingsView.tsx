@@ -180,7 +180,8 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
      maneras de escribir la misma fecha en la misma pantalla. Y el rango va
      SIEMPRE: con inicio el día 1 la etiqueta del ciclo es el nombre del mes y
      la fila decía «septiembre 2026: septiembre 2026». */
-  const preview = `${monthLabelLong(previewKey)}: ${dayMonthLabel(previewRange.startDate)} – ${dayMonthLabel(previewRange.endDate)}`;
+  const previewMonth = monthLabelLong(previewKey);
+  const preview = `${previewMonth.charAt(0).toUpperCase()}${previewMonth.slice(1)}: del ${dayMonthLabel(previewRange.startDate)} al ${dayMonthLabel(previewRange.endDate)}`;
   /* En el teléfono la lista y el detalle son dos pantallas; con más ancho van
      lado a lado y la lista sola no existe: abre Cuenta. */
   const angosto = useCoincide(NAVEGACION_DE_TELEFONO);

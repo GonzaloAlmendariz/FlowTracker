@@ -14,7 +14,7 @@ const casa = (movements: unknown[] = [], householdPlan: unknown[] = []) => ({
   categories: ["alquiler", "seguro", "curso", "limpieza", "gimnasio"].map((id) => ({ id: `c-${id}`, name: id, kind: "expense", colorRole: "housing", iconKey: "housing", updatedAt: T })),
   recurringRules: [
     regla("alquiler", 100_000, { dueDay: 4 }),
-    regla("seguro", 120_000, { cadence: "yearly", startDate: "2027-03-10" }),
+    regla("seguro", 120_000, { cadence: "yearly", startDate: "2026-03-10" }),
     regla("curso", 30_000, { dueDay: 4, endDate: "2026-12-31" }),
     regla("limpieza", 5_000, { cadence: "weekly", startDate: "2026-12-01" }),
     regla("gimnasio", 9_000, { dueDay: 10, startDate: "2027-02-01" })
@@ -38,12 +38,19 @@ describe("los fijos de la casa cuentan en el ciclo en que caen", () => {
     expect(rows.find((row) => row.label === "seguro")).toMatchObject({ date: "2027-03-10", amountMinor: -120_000 });
   });
 
-  it("el terminado desaparece; el anual y el que no empieza quedan apagados y se pueden encender", () => {
+  it("el terminado y el que no empieza no aparecen; el anual queda apagado y se puede encender", () => {
     const lineas = householdCyclePlan(casa(), "2027-01").lines;
-    expect(lineas.map((line) => [line.label, line.included])).toEqual([["alquiler", true], ["seguro", false], ["limpieza", true], ["gimnasio", false]]);
+    expect(lineas.map((line) => [line.label, line.included])).toEqual([["alquiler", true], ["seguro", false], ["limpieza", true]]);
     const encendido = casa([], [{ id: "l1", cycle: "2027-01", ruleId: "seguro", label: "seguro", plannedMinor: 120_000, included: true, updatedAt: T }]);
     expect(pedido(encendido, "2027-01").seguro).toBe(120_000);
     expect(pedido(encendido, "2027-02").seguro).toBeUndefined();
+  });
+
+  it("el semanal sigue a las semanas de cada ciclo, salvo que se haya decidido otro monto", () => {
+    const decidido = (plannedMinor: number) => casa([], [{ id: "l1", cycle: "2027-01", ruleId: "limpieza", label: "limpieza", plannedMinor, included: true, onlyThisCycle: false, updatedAt: T }]);
+    const montos = (doc: ProfileDocument) => ["2027-01", "2027-02", "2027-03"].map((cycle) => pedido(doc, cycle).limpieza);
+    expect(montos(decidido(20_000))).toEqual([20_000, 25_000, 20_000]);
+    expect(montos(decidido(18_000))).toEqual([18_000, 18_000, 18_000]);
   });
 
   it("un pago registrado fuera de su ciclo sigue en su partida, y la semana pagada no salda las demás", () => {

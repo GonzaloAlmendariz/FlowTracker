@@ -40,7 +40,7 @@ export function SavingsRoomPanel({ room, onOpenGoals }: { room: SavingsRoom; onO
         <section className="savings-room-card">
           <p className="savings-room-figure">
             <strong>{m(room.roomMinor)}</strong>
-            <span>{room.roomMinor > 0 ? `${Math.round(room.roomShare * 100)} % de tu sueldo de ${m(room.salaryMinor)}` : "al ciclo, después del gasto diario"}</span>
+            <span>{room.roomMinor > 0 ? `${Math.round(room.roomShare * 100)}% de tu sueldo de ${m(room.salaryMinor)}` : "al ciclo, después del gasto diario"}</span>
           </p>
           <span className="savings-room-bar" role="img" aria-label={slices.map((slice) => `${slice.label}: ${m(slice.amount)}`).join(", ")}>
             {slices.map((slice) => slice.amount > 0 && <i key={slice.key} style={{ width: pct(slice.amount), background: slice.tone }} />)}

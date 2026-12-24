@@ -189,7 +189,9 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
   const categories = new Map(doc.categories.filter((category) => category.deletedAt == null).map((category) => [category.id, category.name]));
 
   const ledgerName = (ref: LedgerRef): string => {
-    if (ref.kind === "account") return accounts.get(ref.id)?.name ?? "Cuenta archivada";
+    /* La que no figura en este libro ni siquiera archivada vive en el otro: la
+       caja de la casa, o la cuenta personal de quien depositó. */
+    if (ref.kind === "account") return accounts.get(ref.id)?.name ?? (doc.accounts.some((account) => account.id === ref.id) ? "Cuenta archivada" : "Cuenta de otro perfil");
     if (ref.kind === "card") return cards.get(ref.id)?.name ?? "Tarjeta archivada";
     if (ref.kind === "loan") return (doc.loans ?? []).find((loan) => loan.id === ref.id)?.name ?? "Préstamo retirado";
     return goals.get(ref.id)?.name ?? "Ahorro archivado";

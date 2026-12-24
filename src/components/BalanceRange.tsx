@@ -48,12 +48,14 @@ export function BalanceRangeChart({ points, currency, currentMonth }: { points: 
         {points.map((candidate, index) => {
           const labelled = roomy || index === lowest || index === active;
           const beside = roomy && index < points.length - 1;
+          /* Media cifra: con seis dígitos, 22 px dejaban la última fuera del dibujo. */
+          const half = Math.max(22, units(candidate.minimumMinor).length * 4);
           return (
             <g key={candidate.month}>
               <rect className={`balance-range-bar ${index === active ? "is-on" : ""}`.trim()} x={x(index) - bar / 2} width={bar} y={y(candidate.maximumMinor) - bar / 2} height={y(candidate.minimumMinor) - y(candidate.maximumMinor) + bar} rx={bar / 2} />
               <line className="balance-range-close" x1={x(index) - bar / 2 - 4} x2={x(index) + bar / 2 + 4} y1={y(candidate.closingMinor)} y2={y(candidate.closingMinor)} />
               <circle className={index === lowest ? "is-lowest" : undefined} cx={x(index)} cy={y(candidate.minimumMinor)} r={Math.min(5, bar / 2)} />
-              {labelled && <text className="is-strong cycle-chart-halo" x={beside ? x(index) + bar / 2 + 6 : Math.min(width - 22, Math.max(LEFT + 22, x(index)))} y={y(candidate.minimumMinor) + (beside ? 4 : y(candidate.minimumMinor) + 24 > bottom ? -14 : 20)} textAnchor={beside ? "start" : "middle"}>{units(candidate.minimumMinor)}</text>}
+              {labelled && <text className="is-strong cycle-chart-halo" x={beside ? x(index) + bar / 2 + 6 : Math.min(width - half, Math.max(LEFT + half, x(index)))} y={y(candidate.minimumMinor) + (beside ? 4 : y(candidate.minimumMinor) + 24 > bottom ? -14 : 20)} textAnchor={beside ? "start" : "middle"}>{units(candidate.minimumMinor)}</text>}
               {(slot >= 34 || (points.length - 1 - index) % 2 === 0) && <text className={index === active ? "is-strong" : undefined} x={x(index)} y={height - 6} textAnchor="middle">{monthLabelShort(candidate.month)}</text>}
             </g>
           );
