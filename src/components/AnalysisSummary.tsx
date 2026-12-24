@@ -155,7 +155,7 @@ function ProjectionCard({ ctx, data, m }: View) {
   const yearly = lastYear ? ` En ${monthName(lastYear.key)}: ${m(lastYear.amountMinor)}.` : "";
   const parts = projection && !closed ? [
     { label: "Gastado", minor: projection.spentMinor, color: NOW_COLOR },
-    { label: "Fijos pendientes", minor: projection.fixedPendingMinor, color: "var(--color-data-leisure)" },
+    { label: ctx.shared ? "Fijos pendientes" : "Fijos pendientes, con tarjeta", minor: projection.fixedPendingMinor, color: "var(--color-data-leisure)" },
     { label: "Variable estimado", minor: projection.variableRestMinor, color: "var(--color-data-transport)" }
   ] : [
     { label: "Fijos", minor: data.fixedMinor, color: "var(--color-data-leisure)" },
@@ -217,7 +217,7 @@ function SpendMixCard({ ctx, now, data, m }: Pick<View, "ctx" | "data" | "m"> & 
   const fixed = data.fixedMinor + (projection?.fixedPendingMinor ?? 0);
   const rows = [
     { label: "Fijos registrados", minor: data.fixedMinor, color: "var(--color-data-leisure)" },
-    { label: "Fijos pendientes", minor: projection?.fixedPendingMinor ?? 0, color: "var(--color-data-leisure)" },
+    { label: ctx.shared ? "Fijos pendientes" : "Fijos pendientes, con tarjeta", minor: projection?.fixedPendingMinor ?? 0, color: "var(--color-data-leisure)" },
     { label: "Variables registrados", minor: data.spentMinor - data.fixedMinor, color: "var(--color-data-transport)" },
     { label: "Variables estimados", minor: projection?.variableRestMinor ?? 0, color: "var(--color-data-transport)" }
   ].filter((_, index) => now.projected || index % 2 === 0);

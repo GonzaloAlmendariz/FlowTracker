@@ -19,12 +19,12 @@ import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } fro
 import { addDays, addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, monthKeyOf, todayISO } from "../data/dates";
 import {
   budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour,
-  fixedCommitments, goalFundingPace, hasMissingRecords, isCompleteCycle, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, type KnownCashEvent,
+  configuredFixed, fixedCommitments, goalFundingPace, hasMissingRecords, isCompleteCycle, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, type KnownCashEvent,
   monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding,
   monthlyIncomeFixedVariable, monthlyIncomeStructure, observedCompletedCycles, readableCycles, repeatedExpenses, weeklyCategorySpend, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
   weeklyCashFlowProfile
 } from "../data/selectors";
-import { depositsAsIncome, HOUSE_SPEND_CATEGORY_ID, householdAsSpending } from "../data/houseSpending";
+import { depositsAsIncome, HOUSE_SPEND_CATEGORY_ID, householdAsSpending, spreadAsQuotas } from "../data/houseSpending";
 import { displayCategoriesForReading, displayTransactions, displayTrendWindow, mediumKeyLabel, type DisplayCategory, type DisplayTx, type TrendHorizon } from "../state/display";
 import { cardViews } from "../state/views";
 import { KIT_MEDIUM_CHART_COLORS } from "../visual-kit/foundations";
@@ -86,6 +86,8 @@ export interface ReadingContext {
   categories: DisplayCategory[];
   /** Lo que falta depositar en la casa: sale de otro libro y es gasto de este ciclo. */
   houseDues: readonly PendingFixed[];
+  /** Tu parte del acuerdo de la casa en este ciclo. */
+  houseShareMinor: number;
 }
 
 /** Cada fuente de ingreso lleva su color: con uno solo, la barra apilada era un bloque. */
@@ -112,7 +114,7 @@ function MeterRows({ label, rows }: { label: string; rows: { id: string; name: s
 
 const NO_EVENTS: readonly KnownCashEvent[] = [];
 
-export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, baseCurrency: string, categories: DisplayCategory[], shared = false, houseEvents: readonly KnownCashEvent[] = NO_EVENTS): ReadingContext {
+export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, baseCurrency: string, categories: DisplayCategory[], shared = false, houseEvents: readonly KnownCashEvent[] = NO_EVENTS, houseShareMinor = 0): ReadingContext {
   return useMemo(() => {
     /* En un perfil personal, lo que pusiste para la casa se lee como gasto
        tuyo, lo pagues como lo pagues; en la casa, los aportes son su ingreso
@@ -131,11 +133,15 @@ export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, bas
       today: todayISO(), shared, combined, estimate,
       houseDues: shared || cur !== "PEN" ? [] : houseEvents.filter((event) => event.kind === "houseContribution")
         .map((event) => ({ date: event.date, label: event.label, categoryId: HOUSE_SPEND_CATEGORY_ID, amountMinor: event.amountMinor })),
+      houseShareMinor: shared || cur !== "PEN" ? 0 : houseShareMinor,
       // Las vigentes mandan (nombre y color de pantalla); las demás completan lo que ya se registró con ellas.
       categories: [...categories, ...displayCategoriesForReading(doc).filter((category) => !categories.some((known) => known.id === category.id))]
     };
-  }, [rawDoc, monthKey, baseCurrency, categories, shared, houseEvents]);
+  }, [rawDoc, monthKey, baseCurrency, categories, shared, houseEvents, houseShareMinor]);
 }
+
+/** El mismo contexto con las compras repartidas de la casa leídas por su cuota. */
+const useQuotaContext = (ctx: ReadingContext): ReadingContext => useMemo(() => ({ ...ctx, doc: spreadAsQuotas(ctx.doc) }), [ctx]);
 
 // ---- piezas ------------------------------------------------------------------------
 
@@ -330,13 +336,15 @@ const capitalizar = (texto: string) => texto.charAt(0).toUpperCase() + texto.sli
 
 // ---- Movimientos › Todos: el flujo ----------------------------------------------------
 
-function CashRouteReading({ ctx }: { ctx: ReadingContext }) {
+function CashRouteReading({ ctx, balanceDoc }: { ctx: ReadingContext;
+  /** El saldo sale de los movimientos enteros: una cuota no mueve la cuenta. */
+  balanceDoc: ProfileDocument }) {
   const [horizon, setHorizon] = useState<TrendHorizon>("month");
   const [table, setTable] = useState(false);
   const m = money(ctx);
   const window = displayTrendWindow(ctx.doc, ctx.monthKey, horizon, undefined, ctx.cur);
   const points = window.points;
-  const cash = cashTrajectory(ctx.doc, ctx.monthKey, ctx.cur);
+  const cash = cashTrajectory(balanceDoc, ctx.monthKey, ctx.cur);
   const income = points.reduce((s, p) => s + p.income, 0);
   const expense = points.reduce((s, p) => s + p.expense, 0);
   const margin = income - expense;
@@ -779,6 +787,7 @@ const EXPENSE_VIEWS = [["categorias", "Categorías"], ["fechas", "Fechas"], ["co
    muestra un grupo a la vez, y ninguno se retira (2026-12-23). */
 function ExpenseReadings({ ctx, onEdit, onNotify }: { ctx: ReadingContext; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
   const [view, setView] = useState<(typeof EXPENSE_VIEWS)[number][0]>("categorias");
+  const quotas = useQuotaContext(ctx);
   return (
     <div className="readings">
       <div className="house-seg readings-switch" role="group" aria-label="Lecturas del gasto">
@@ -786,9 +795,9 @@ function ExpenseReadings({ ctx, onEdit, onNotify }: { ctx: ReadingContext; onEdi
       </div>
       {view === "categorias" && <Group ctx={ctx} titled={false} title="Composición del gasto">
         <CompositionReading ctx={ctx} onEdit={onEdit} onNotify={onNotify} />
-        <ConcentrationReading ctx={ctx} />
-        <FixedVariableReading ctx={ctx} />
-        <DeviationReading ctx={ctx} />
+        <ConcentrationReading ctx={quotas} />
+        <FixedVariableReading ctx={quotas} />
+        <DeviationReading ctx={quotas} />
       </Group>}
       {view === "fechas" && <Group ctx={ctx} titled={false} title="Calendario del gasto">
         <CalendarReading ctx={ctx} />
@@ -805,14 +814,15 @@ function ExpenseReadings({ ctx, onEdit, onNotify }: { ctx: ReadingContext; onEdi
 }
 
 export function MovementReadings({ ctx, scope, onEdit, onNotify }: { ctx: ReadingContext; scope: "todos" | "gastos" | "ingresos"; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
+  const quotas = useQuotaContext(ctx);
   if (scope === "ingresos") return <div className="readings"><Group ctx={ctx} title="Ingresos"><IncomeReadings ctx={ctx} /></Group></div>;
   if (scope === "gastos") return <ExpenseReadings ctx={ctx} onEdit={onEdit} onNotify={onNotify} />;
   return (
     <div className="readings">
       <Group ctx={ctx} title="Ingresos, gastos y saldo">
-        <CashRouteReading ctx={ctx} />
-        <MarginReadings ctx={ctx} />
-        <WeeklyFlowReading ctx={ctx} />
+        <CashRouteReading ctx={quotas} balanceDoc={ctx.doc} />
+        <MarginReadings ctx={quotas} />
+        <WeeklyFlowReading ctx={quotas} />
       </Group>
     </div>
   );
@@ -979,16 +989,23 @@ export function CalendarReadings({ ctx, extraEvents = [] }: { ctx: ReadingContex
 
 // ---- Plan -----------------------------------------------------------------------------
 
-export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
+export function BudgetReadings({ ctx: whole }: { ctx: ReadingContext }) {
+  const ctx = useQuotaContext(whole);
   const m = (minor: number) => formatMoney(minor, ctx.base);
   const groups = budgetPulseByGroup(ctx.doc, ctx.monthKey, ctx.base);
   const groupName = new Map(ctx.doc.categoryGroups.map((g) => [g.id, g.name]));
   const groupOf = new Map(ctx.doc.categoryGroups.map((g) => [g.id, g]));
   const over = groups.filter((g) => g.over);
-  const fixed = fixedCommitments(ctx.doc, ctx.monthKey, ctx.cur);
+  /* Lo configurado, con lo que rige en el ciclo elegido. El aporte sale del acuerdo
+     de la casa o, si no hay acuerdo, del último ciclo que lo tiene. */
+  const { endDate } = financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1);
+  const deposited = (back: number) => fixedCommitments(ctx.doc, monthKeyOf(addMonths(`${ctx.monthKey}-01`, -back)), ctx.cur).find((f) => f.categoryId === HOUSE_SPEND_CATEGORY_ID)?.monthlyMinor ?? 0;
+  const houseShare = ctx.shared ? 0 : ctx.houseShareMinor || ([0, 1, 2, 3].map(deposited).find((minor) => minor > 0) ?? 0);
+  const fixed = [...configuredFixed(ctx.doc, ctx.cur, endDate < ctx.today ? endDate : ctx.today), ...(houseShare > 0 ? [{ categoryId: HOUSE_SPEND_CATEGORY_ID, monthlyMinor: houseShare, annualMinor: houseShare * 12 }] : [])]
+    .sort((a, b) => b.annualMinor - a.annualMinor);
   const fixedTotal = fixed.reduce((s, f) => s + f.monthlyMinor, 0);
   const catName = new Map(ctx.categories.map((c) => [c.id, c.name]));
-  const catColor = new Map(ctx.categories.map((c) => [c.id, c.color]));
+  const categoryOf = new Map(ctx.doc.categories.map((c) => [c.id, c]));
   const burden = sinceFirstRecord(ctx.doc, monthlyCommitmentBurden(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today));
   const lastBurden = lastWhere(burden, (p) => p.burdenPercent != null);
   return (
@@ -1006,14 +1023,15 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
         <AnalysisFixedCommitments
           rows={fixed.map((f) => ({
             id: f.categoryId,
-            label: catName.get(f.categoryId) ?? "Subcategoría",
+            label: f.categoryId === HOUSE_SPEND_CATEGORY_ID ? "Aporte a la casa" : catName.get(f.categoryId) ?? "Subcategoría",
+            emoji: f.categoryId === HOUSE_SPEND_CATEGORY_ID ? "🏠" : categoryOf.get(f.categoryId)?.emoji,
             monthlyLabel: formatMoney(f.monthlyMinor, ctx.cur),
-            annualLabel: formatMoney(f.monthlyMinor * 12, ctx.cur),
+            annualLabel: formatMoney(f.annualMinor, ctx.cur),
             share: fixedTotal > 0 ? Math.max(0, Math.round((f.monthlyMinor / fixedTotal) * 100)) : 0,
-            color: catColor.get(f.categoryId) ?? "var(--color-data-other)"
+            color: categoryColor(categoryOf.get(f.categoryId) ?? { id: f.categoryId })
           }))}
           monthlyTotal={formatMoney(fixedTotal, ctx.cur)}
-          annualTotal={formatMoney(fixedTotal * 12, ctx.cur)}
+          annualTotal={formatMoney(fixed.reduce((s, f) => s + f.annualMinor, 0), ctx.cur)}
         />
         <ChartPanel title="Gastos fijos frente a ingresos" periodo={parcial(ctx) ? delCiclo(ctx) : periodoDeFilas(burden)} conclusion={lastBurden && parcial(ctx) ? `${enParcial(ctx)}, tus gastos fijos son el ${pct(lastBurden.burdenPercent!)} de tus ingresos.` : lastBurden ? `En ${cycleName(lastBurden.month)}, tus gastos fijos fueron el ${pct(lastBurden.burdenPercent!)} de tus ingresos.` : "Aún no hay ingresos en este ciclo."}>
           <CommitmentBurdenChart values={burden.map((p) => p.burdenPercent)} labels={burden.map((p) => monthLabelShort(p.month))}

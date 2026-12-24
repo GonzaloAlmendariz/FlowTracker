@@ -34,6 +34,7 @@ import { addToTotals, splitMinor, type CurrencyTotals, type Minor } from "./mone
 import type { FinancialMonthRange } from "./dates";
 import { addDays, addMonths, compareISO, datesInRange, dayInMonthOf, dayOfMonth, daysBetween, financialMonthKeyOf, financialMonthRange, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "./dates";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
+import { spreadQuotas } from "./houseSpending";
 
 export const isLive = <T extends { deletedAt?: number }>(r: T): boolean => r.deletedAt == null;
 
@@ -3342,6 +3343,11 @@ const nextRuleOccurrence = (rule: RecurringRule, from: string): string | undefin
 export const isUndatedRule = (rule: Pick<RecurringRule, "cadence" | "dueDay">): boolean =>
   rule.cadence === "monthly" && rule.dueDay == null;
 
+/** En la casa, un gasto sin día es un presupuesto que se va usando (el mercado),
+ *  salvo que se haya declarado fijo mientras espera su fecha. */
+export const isHouseBudget = (doc: Pick<ProfileDocument, "householdAgreements" | "householdPlan">, rule: RecurringRule): boolean =>
+  rule.type === "expense" && isUndatedRule(rule) && !rule.fixedPayment && Boolean(doc.householdAgreements?.length || doc.householdPlan?.length);
+
 /** ¿Este fijo ya terminó? Con fecha, cuando no le queda ninguna por delante (la
  *  última cuota del 5 no espera al 31 para dejar de sumar); sin día, cuando
  *  pasó su fecha de fin. */
@@ -3432,7 +3438,7 @@ const START_SLACK_DAYS = 5;
 
 /** Los días con algún registro, de cualquier tipo: anotar un ingreso también es usar la app. */
 export const recordDates = memoByDoc((doc: ProfileDocument, until: string): string[] =>
-  [...new Set(liveMovements(doc).filter((m) => compareISO(m.date, until) <= 0).map((m) => m.date))].sort());
+  [...new Set(liveMovements(doc).map((m) => spreadQuotas.get(m) ?? m.date).filter((date) => compareISO(date, until) <= 0))].sort());
 
 /** Al poner el saldo del banco salió que faltaba anotar buena parte del ciclo: la
  *  diferencia supera la cuarta parte de lo gastado. Alcanza a todos los ciclos que
@@ -3473,7 +3479,7 @@ export const isCompleteCycle = memoByDoc((doc: ProfileDocument, monthKey: string
   const spent: CurrencyTotals = {};
   for (const m of movementsForMonth(doc, monthKey)) {
     // Una compra repartida entre ciclos (la cama en cinco) no dice que el resto esté anotado.
-    if (m.kind !== "expense" || (m.householdSpread?.count ?? 0) >= 2) continue;
+    if (m.kind !== "expense" || (m.householdSpread?.count ?? 0) >= 2 || spreadQuotas.has(m)) continue;
     const currency = movementCurrency(doc, m) ?? "PEN";
     spent[currency] = (spent[currency] ?? 0) + m.amountMinor * expenseSign(m);
   }
@@ -5482,6 +5488,23 @@ export const fixedCommitments = (doc: ProfileDocument, monthKey: string, currenc
     sums.set(m.categoryId, (sums.get(m.categoryId) ?? 0) + m.amountMinor * expenseSign(m));
   }
   return [...sums.entries()].map(([categoryId, monthlyMinor]) => ({ categoryId, monthlyMinor })).sort((a, b) => b.monthlyMinor - a.monthlyMinor);
+};
+
+/** Los gastos fijos configurados, al mes y al año, según su frecuencia. No parte de
+ *  lo registrado: al empezar el ciclo decía que no había ninguno, y un pago anual
+ *  se multiplicaba por doce. El presupuesto de compras de la casa no es un pago. */
+export const configuredFixed = (doc: ProfileDocument, currency = "PEN", on = todayISO()): { categoryId: string; monthlyMinor: Minor; annualMinor: Minor }[] => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const cycleEnd = financialMonthRange(financialMonthKeyOf(on, startDay), startDay).endDate;
+  const annual = new Map<string, Minor>();
+  for (const rule of (doc.recurringRules ?? []).filter(isLive)) {
+    if (rule.type !== "expense" || !rule.categoryId || rule.amountMinor <= 0 || compareISO(rule.startDate, cycleEnd) > 0 || ruleHasEnded(rule, on) || isHouseBudget(doc, rule)) continue;
+    if ((recurringRuleCurrency(doc, rule) ?? currency) !== currency) continue;
+    const times = rule.cadence === "weekly" ? 52 : rule.cadence === "yearly" ? 1 : 12;
+    annual.set(rule.categoryId, (annual.get(rule.categoryId) ?? 0) + rule.amountMinor * times);
+  }
+  return [...annual.entries()].map(([categoryId, annualMinor]) => ({ categoryId, annualMinor, monthlyMinor: Math.round(annualMinor / 12) }))
+    .sort((a, b) => b.annualMinor - a.annualMinor || a.categoryId.localeCompare(b.categoryId));
 };
 
 // Expense by payment medium this month: credit (card), or the debit instrument

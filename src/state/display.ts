@@ -310,7 +310,7 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
         const movementCur = ledgerCurrency(doc, m.from) ?? CUR;
         out.push({
           id: m.id, description: m.note ?? "Aporte a la casa", amount: toMajor(m.amountMinor, movementCur), currency: movementCur,
-          type: "household", categoryId: "", date: m.date, note: m.note, accountId: m.from.id,
+          type: "household", behavior: "fixed", categoryId: "", date: m.date, note: m.note, accountId: m.from.id,
           paymentLabel: accName.get(m.from.id), householdLabel: "Aporte", householdEmoji: "🏦"
         });
         continue;

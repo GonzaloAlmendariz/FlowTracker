@@ -78,12 +78,6 @@
 html[data-motion="off"] .ring-value { transition: none; }
 
 .fixed-audit { display: grid; gap: var(--space-1); }
-.fixed-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--space-3); row-gap: var(--space-1); align-items: baseline; padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
-.fixed-row strong { font-size: var(--text-foot); }
-.fixed-row > span { color: var(--color-ink-muted); font-size: var(--text-micro); }
-.fixed-row > .budget-track { grid-column: 1 / -1; width: 100%; margin: var(--space-1) 0 0; }
-.fixed-row > small { grid-column: 1 / -1; color: var(--color-ink-muted); font-size: var(--text-foot); }
-.fixed-annual { min-width: calc(var(--space-9) * 2); text-align: right; font-variant-numeric: tabular-nums; }
 .fixed-total { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); padding-top: var(--space-4); }
 .fixed-total > div { min-width: 0; display: grid; gap: var(--space-1); }
 .fixed-total > div:last-child { text-align: right; }
