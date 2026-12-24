@@ -15,13 +15,14 @@ import { dayMonthLabel } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { store } from "../state/useStore";
 import { displayCategories, displayTransactions } from "../state/display";
-import { categoryColor } from "../visual-kit/categoryVisual";
+import { categoryColor, subcategoryColor } from "../visual-kit/categoryVisual";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { TransactionList } from "./TransactionList";
 import { FieldError } from "./FormFeedback";
 import { Block, CategoryRow, DetailSheet, type FigureReference } from "./TaskPrimitives";
 import { financialMonthRange, isWithinRange, todayISO } from "../data/dates";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 import { Medidor } from "./Medidor";
 
 const BASE = "PEN";
@@ -58,7 +59,7 @@ export function PlanBudget({ doc, monthKey }: { doc: ProfileDocument; monthKey: 
   const list = (cats: typeof categories) => (
     <ul className="task-row-list">
       {cats.map((c) => (
-        <CategoryRow key={c.id} row={rowFor(c.id)} name={c.name} glyph={<Glifo emoji={c.emoji} fallback="•" />} color={categoryColor(c)} currency={BASE} scaleMinor={scale}
+        <CategoryRow key={c.id} row={rowFor(c.id)} name={c.name} glyph={<Glifo emoji={c.emoji} fallback="•" />} color={subcategoryColor(c, doc.categoryGroups)} currency={BASE} scaleMinor={scale}
           comparable={reading.comparable} previousLabel={previousLabel} hideComparison onOpen={() => setEditing({ kind: "category", id: c.id })} />
       ))}
     </ul>
@@ -74,7 +75,7 @@ export function PlanBudget({ doc, monthKey }: { doc: ProfileDocument; monthKey: 
         return (
           <DomainPanel key={group.id} className="plan-group" style={{ ["--group-hue" as string]: categoryColor(group) } as CSSProperties}>
             <button type="button" className="plan-group-head" onClick={() => setEditing({ kind: "group", id: group.id })}>
-              <span className="plan-group-name"><span aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>{group.name}</span>
+              <span className="plan-group-name"><MarcaCategoria color={categoryColor(group)} />{group.name}</span>
               <span className="plan-group-figure"><strong>{formatMoney(used, BASE)}</strong><small>{budget > 0 ? `de ${formatMoney(budget, BASE)}` : "sin presupuesto"}</small></span>
               {budget > 0 && <Medidor className="plan-group-bar" spent={used} total={budget} color={categoryColor(group)} label={`${Math.round((used / budget) * 100)}% del presupuesto de ${group.name}`} />}
             </button>

@@ -19,8 +19,9 @@ errores:
 - `src/generated/` sale de `identity.json` con `npm run identity:compile`. No se edita a mano.
 - Las duraciones y curvas de animación son tokens de `src/generated/tokens.css`.
 - Los datos guardan claves (`colorRole`, `iconKey`), nunca un color escrito.
-- El color de una categoría sale de `categoryColor` y su dibujo, de `Glifo`. Toda lista o gráfico
-  por categoría lleva los dos.
+- El color dice la categoría y el dibujo, la subcategoría. La categoría sale de `categoryColor` y
+  va con `MarcaCategoria`, sin dibujo; la subcategoría toma el color de su categoría con
+  `subcategoryColor` y lleva su `Glifo`. Toda lista o gráfico por categoría lleva su marca.
 - En PC se desplaza `.page-frame-body`; en el teléfono, la página entera.
 - Un gráfico que se recorre con el dedo usa `src/components/useScrub.ts` y lleva encima el renglón
   que dice qué punto se está leyendo.

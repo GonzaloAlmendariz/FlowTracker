@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ColorRole, ProfileDocument } from "../data/model";
 import { store } from "../state/useStore";
-import { categoryColor } from "../visual-kit/categoryVisual";
+import { categoryColor, freeColorRole, subcategoryColor } from "../visual-kit/categoryVisual";
 import { formatMoney } from "../data/money";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { FieldError } from "./FormFeedback";
@@ -18,9 +18,10 @@ const live = (item: { deletedAt?: number; archived?: boolean }) => item.deletedA
 export function GroupForm({ doc, id, currency, limit, onStep, onDone }: { doc: ProfileDocument; id?: string; currency: string; limit?: { limitMinor: number; usedMinor: number }; onStep: (step: "expenses" | "limit") => void; onDone: () => void }) {
   const group = id ? doc.categoryGroups.find((candidate) => candidate.id === id) : undefined;
   const [name, setName] = useState(group?.name ?? "");
-  const [emoji, setEmoji] = useState(group?.emoji ?? "");
-  const [colorRole, setColorRole] = useState<ColorRole>(group?.colorRole ?? "other");
-  const look = { id, emoji: emoji || undefined, colorRole };
+  /* La categoría se distingue sólo por su color: una nueva nace con el primero libre. */
+  const [colorRole, setColorRole] = useState<ColorRole>(() => group?.colorRole ?? freeColorRole(doc.categoryGroups.filter(live)));
+  const look = { id, emoji: group?.emoji, colorRole };
+  const sharing = doc.categoryGroups.filter(live).filter((candidate) => candidate.id !== id && categoryColor(candidate) === categoryColor(look)).map((candidate) => candidate.name);
   const order = doc.categoryGroups.filter(live).filter((candidate) => candidate.id !== HOUSE_GROUP_ID).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   const place = order.findIndex((candidate) => candidate.id === id);
   const [error, setError] = useState<string>();
@@ -35,7 +36,7 @@ export function GroupForm({ doc, id, currency, limit, onStep, onDone }: { doc: P
   const save = (event: React.FormEvent) => {
     event.preventDefault();
     if (!name.trim()) { setError("Escribe un nombre para la categoría."); return; }
-    const ok = store.upsertCategoryGroup({ id: id ?? `pg-${Date.now().toString(36)}`, name: name.trim(), emoji: emoji || undefined, colorRole });
+    const ok = store.upsertCategoryGroup({ id: id ?? `pg-${Date.now().toString(36)}`, name: name.trim(), emoji: group?.emoji, colorRole });
     if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
     onDone();
   };
@@ -54,14 +55,12 @@ export function GroupForm({ doc, id, currency, limit, onStep, onDone }: { doc: P
           </div>
         </section>
       )}
-      <IconField value={emoji} onChange={setEmoji} label="Ícono de la categoría" color={categoryColor(look)} name={name}>
       <label className={`field ${error ? "is-error" : ""}`}><span>Nombre de la categoría</span>
         <input ref={input} autoFocus={!id} value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Disfrutar"
           aria-invalid={Boolean(error)} aria-describedby={error ? "group-name-error" : undefined} />
         <FieldError id="group-name-error">{error}</FieldError>
       </label>
-      </IconField>
-      {id !== HOUSE_GROUP_ID && <ColorField item={look} onChange={setColorRole} />}
+      {id !== HOUSE_GROUP_ID && <ColorField item={look} onChange={setColorRole} note={sharing.length ? `Color en uso: ${sharing.join(", ")}` : undefined} />}
       <button className="button-primary" type="submit">Guardar</button>
       {place >= 0 && order.length > 1 && (
         <div className="group-order" role="group" aria-label="Orden de la categoría">
@@ -86,10 +85,8 @@ export function CategoryForm({ initialName = "", usedMinor, onExpenses, doc, id,
   const [name, setName] = useState(category?.name ?? initialName);
   const [emoji, setEmoji] = useState(category?.emoji ?? "");
   const [group, setGroup] = useState(category?.groupId ?? groupId);
-  /* Una nueva nace del color de su grupo hasta que se escoge otro. */
-  const [picked, setPicked] = useState<ColorRole>();
-  const colorRole = picked ?? category?.colorRole ?? doc.categoryGroups.find((candidate) => candidate.id === group)?.colorRole ?? "other";
-  const look = { id, emoji: emoji || undefined, colorRole };
+  const colorRole = category?.colorRole ?? doc.categoryGroups.find((candidate) => candidate.id === group)?.colorRole ?? "other";
+  const color = subcategoryColor({ id, emoji: emoji || undefined, colorRole, groupId: group }, doc.categoryGroups);
   const [error, setError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
   const [mergeInto, setMergeInto] = useState("");
@@ -125,16 +122,15 @@ export function CategoryForm({ initialName = "", usedMinor, onExpenses, doc, id,
           <button type="button" className="button-secondary" onClick={onExpenses}>Ver gastos</button>
         </section>
       )}
-      <IconField value={emoji} onChange={setEmoji} label="Ícono de la subcategoría" color={categoryColor(look)} name={name}>
+      <IconField value={emoji} onChange={setEmoji} label="Ícono de la subcategoría" color={color} name={name}>
       <label className={`field ${error ? "is-error" : ""}`}><span>Nombre</span>
         <input ref={input} autoFocus={!id} value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Comer fuera"
           aria-invalid={Boolean(error)} aria-describedby={error ? "category-name-error" : undefined} />
         <FieldError id="category-name-error">{error}</FieldError>
       </label>
       </IconField>
-      <ColorField item={look} onChange={setPicked} />
       <div className="field category-group-field"><span>Categoría</span>
-        <Select value={group} onChange={setGroup} ariaLabel="Categoría de la subcategoría" options={groups.map((candidate) => ({ value: candidate.id, label: candidate.name, emoji: candidate.emoji }))} />
+        <Select value={group} onChange={setGroup} ariaLabel="Categoría de la subcategoría" options={groups.map((candidate) => ({ value: candidate.id, label: candidate.name, color: categoryColor(candidate) }))} />
       </div>
       <button className="button-primary" type="submit">Guardar</button>
       {/* Fase 7: con movimientos ya no se queda trabada: se fusiona con otra y
