@@ -1,10 +1,11 @@
 /* El nombre sigue la versión de la app (`package.json`): subirla desaloja el
    shell viejo. Una prueba (`sw-version.test.ts`) cuida que no se desalineen. */
-const CACHE = "flowtracker-shell-3.21.4-v1";
+const CACHE = "flowtracker-shell-3.24.0-v1";
+/* Sin «/index.html»: la página la pone `prepararCopia`, al final. */
 const SHELL = [
   "/",
-  "/index.html",
   "/manifest.webmanifest",
+  "/apertura.js",
   "/generated/flowtracker-mark.svg",
   "/generated/ft-mark.svg",
   "/icons/ft-192.png",
@@ -50,30 +51,62 @@ async function cacheCompiledGraph(cache, seedPaths) {
   }
 }
 
+/* La copia completa de la versión publicada. La página entra AL FINAL: mientras
+   no esté, la copia no se usa, así que nunca se abre una versión a medias. */
+async function prepararCopia() {
+  const cache = await caches.open(CACHE);
+  const indexResponse = await sinRedireccion(await fetch("/", { cache: "reload" }));
+  if (!indexResponse.ok) throw new Error("No se pudo preparar FlowTracker para uso sin conexión.");
+  const html = await indexResponse.clone().text();
+  const compiledAssets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
+    .map((match) => new URL(match[1], self.location.origin))
+    .filter((url) => url.origin === self.location.origin && url.pathname.startsWith("/assets/"))
+    .map((url) => url.pathname);
+  await Promise.all(SHELL.map(async (path) => {
+    const response = await sinRedireccion(await fetch(path, { cache: "reload" }));
+    if (!response.ok) throw new Error(`No se pudo preparar ${path} para uso sin conexión.`);
+    await cache.put(path, response);
+  }));
+  await cacheCompiledGraph(cache, compiledAssets);
+  await cache.put("/index.html", indexResponse);
+}
+
+/* Si a la copia le falta algo (el aparato liberó espacio), se vuelve a bajar
+   entera. De a una: varios archivos pueden faltar a la vez. */
+let reparacion = null;
+function repararCopia() {
+  reparacion ??= prepararCopia().catch(() => {}).finally(() => { reparacion = null; });
+  return reparacion;
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    const indexResponse = await sinRedireccion(await fetch("/", { cache: "reload" }));
-    if (!indexResponse.ok) throw new Error("No se pudo preparar FlowTracker para uso sin conexión.");
-    const html = await indexResponse.clone().text();
-    const compiledAssets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
-      .map((match) => new URL(match[1], self.location.origin))
-      .filter((url) => url.origin === self.location.origin && url.pathname.startsWith("/assets/"))
-      .map((url) => url.pathname);
-    await cache.put("/index.html", indexResponse);
-    await cache.addAll([...new Set(SHELL.filter((path) => path !== "/index.html"))]);
-    await cacheCompiledGraph(cache, compiledAssets);
+    try {
+      await prepararCopia();
+    } catch (error) {
+      // Una descarga cortada no deja una copia a medias: se intenta en la próxima apertura.
+      if (!(await (await caches.open(CACHE)).match("/index.html"))) await caches.delete(CACHE);
+      throw error;
+    }
     await self.skipWaiting();
   })());
 });
 
+/* Se conserva también la copia anterior: la página que está abierta sigue
+   siendo de esa versión y pide sus archivos hasta que se recarga. */
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("flowtracker-shell-") && key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) => keys.filter((key) => key.startsWith("flowtracker-shell-") && key !== CACHE))
+      .then((anteriores) => Promise.all(anteriores.slice(0, -1).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
+
+/* Primero la copia de ESTA versión; `caches.match` a secas empieza por la más
+   antigua y devolvería el `/apertura.js` o el manifest de la anterior. */
+const guardado = async (request) =>
+  (await (await caches.open(CACHE)).match(request, { ignoreVary: true })) || caches.match(request, { ignoreVary: true });
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
@@ -82,35 +115,36 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/sync/")) return;
 
   if (request.mode === "navigate") {
-    /* Red primero, pero no sin límite: con señal débil, a los 3 s se abre la
-       copia guardada (si la hay) y la red sigue en segundo plano para dejar
-       la próxima al día. Y sólo una PÁGINA se guarda como la app: un SVG o el
-       manifest abiertos en una pestaña también son navegaciones. */
-    const desdeLaRed = fetch(request).then((response) => {
-      const esPagina = (response.headers.get("content-type") || "").includes("text/html");
-      if (response.ok && esPagina) void caches.open(CACHE).then((cache) => cache.put("/index.html", response.clone()));
-      return response;
-    });
-    const guardada = async () => sinRedireccion(await caches.match("/index.html"));
-    event.respondWith(new Promise((resolve) => {
-      let resuelto = false;
-      const entregar = (response) => { if (!resuelto && response) { resuelto = true; resolve(response); } };
-      const espera = setTimeout(async () => { entregar(await guardada()); }, 3000);
-      desdeLaRed
-        .then((response) => { clearTimeout(espera); entregar(response); })
-        .catch(async () => { clearTimeout(espera); entregar((await guardada()) || Response.error()); });
-    }));
+    /* La app abre SIEMPRE desde la copia completa, sin preguntar a la red: con
+       señal débil la red tardaba, o entregaba la página nueva y se cortaba
+       antes de sus archivos, y la app se quedaba en el logo. La versión nueva
+       se baja por detrás y entra cuando está entera (src/lib/appVersion.ts).
+       Un SVG o el manifest abiertos en una pestaña también son navegaciones:
+       esos van a la red. */
+    const esLaApp = url.pathname === "/" || url.pathname === "/index.html";
+    event.respondWith((async () => {
+      const copia = async () => sinRedireccion(await (await caches.open(CACHE)).match("/index.html"));
+      if (esLaApp) {
+        const pagina = await copia();
+        if (pagina) return pagina;
+        event.waitUntil(repararCopia());
+      }
+      try {
+        return await fetch(request);
+      } catch {
+        return (await copia()) || (await sinRedireccion(await caches.match("/index.html"))) || Response.error();
+      }
+    })());
     return;
   }
 
-  event.respondWith(
-    caches.match(request, { ignoreVary: true }).then((cached) => cached || fetch(request).then((response) => {
-      if (response.ok && ["script", "style", "font", "image"].includes(request.destination)) {
-        void caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
-      }
-      return response;
-    }))
-  );
+  event.respondWith((async () => {
+    const cached = await guardado(request);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response.status === 404 && url.pathname.startsWith("/assets/")) event.waitUntil(repararCopia());
+    return response;
+  })());
 });
 
 /* Avisos (src/lib/reminders.ts): la app deja la agenda en IndexedDB y aquí se

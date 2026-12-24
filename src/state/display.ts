@@ -126,6 +126,8 @@ export interface DisplayTx {
   recurringCadence?: Cadence;
   reimbursable?: boolean;
   owedBy?: string;
+  /** A medias: la parte de la otra persona. */
+  owedMinor?: Minor;
   /** Una línea de banco dividida entre varias categorías: los selectores de
    *  análisis la reparten, así que la fila tiene que decir en cuánto. */
   splits?: Array<{ categoryId: string; amountMinor: Minor }>;
@@ -341,7 +343,7 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
          con QUÉ pagó (su Visa, su Plin) y la lista pone QUIÉN. */
       const paymentLabel = m.paidWith?.label ?? (m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta");
       const paymentMedium = m.paymentMethod === "debit" ? m.paymentMedium : undefined;
-      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, categoryName: catName.get(m.categoryId), date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(paymentMedium), instrumentId: instrumentOf(doc, m)?.id ?? m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, refund: Boolean(m.refundOf), refundOf: m.refundOf, reimbursable: m.reimbursable, owedBy: m.owedBy, splits: m.splits?.length ? m.splits.map((x) => ({ categoryId: x.categoryId, amountMinor: x.amountMinor })) : undefined, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined,
+      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, categoryName: catName.get(m.categoryId), date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(paymentMedium), instrumentId: instrumentOf(doc, m)?.id ?? m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, refund: Boolean(m.refundOf), refundOf: m.refundOf, reimbursable: m.reimbursable, owedBy: m.owedBy, owedMinor: m.owedMinor, splits: m.splits?.length ? m.splits.map((x) => ({ categoryId: x.categoryId, amountMinor: x.amountMinor })) : undefined, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined,
         /* Un adelanto con TARJETA es un gasto de este libro, no una transferencia,
          * así que no lleva `type: "household"` — y sin esta etiqueta la fila
          * mostraba la categoría de respaldo «Para la casa» donde el dato dice
@@ -521,6 +523,10 @@ export interface MovementForm {
   reimbursable?: boolean;
   /** Who pays it back (free text). Only with `reimbursable`. */
   owedBy?: string;
+  /** A medias: la parte de la otra persona, en la moneda del gasto. */
+  owedMinor?: Minor;
+  /** La devolución ya llegó: la cuenta donde entró. Se guarda en el mismo acto. */
+  returnedTo?: string;
   recurrence: "none" | Cadence;
   recurringRuleId?: string;
   /** Credit expenses only. 0/1 means a single charge; ≥2 splits it into quotas. */
@@ -596,6 +602,16 @@ export const buildCategorySplits = (form: Pick<MovementForm, "categorySplits">, 
     return { error: "El reparto entre subcategorías debe sumar el total del gasto." };
   }
   return splits;
+};
+
+/** El reparto por montos de un gasto de la casa, como se guarda. Ausente si no hay montos. */
+export const customSplit = (amounts: Record<string, string> | undefined, currency: string): Split | undefined => {
+  const shares: Record<string, Minor> = {};
+  for (const [profileId, raw] of Object.entries(amounts ?? {})) {
+    const minor = raw?.trim() ? parseMoneyToMinor(raw, currency) : null;
+    if (minor != null && minor > 0) shares[profileId] = minor;
+  }
+  return Object.keys(shares).length ? { mode: "custom", shares } : undefined;
 };
 
 const buildSplit = (form: MovementForm, amountMinor: Minor, currency: string): Split | { error: string } | undefined => {
@@ -677,14 +693,14 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument, edi
     if (creditSplit && "error" in creditSplit) return creditSplit;
     const creditCategories = buildCategorySplits(form, amountMinor, selectedCurrency ?? CUR);
     if (creditCategories && "error" in creditCategories) return creditCategories;
-    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, splits: creditCategories, reimbursable: form.reimbursable || undefined, owedBy: form.reimbursable ? form.owedBy?.trim() || undefined : undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: creditSplit, tags, ...(form.quickCapture ? { quickCapture: true } : {}) };
+    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, splits: creditCategories, reimbursable: form.reimbursable || undefined, owedBy: form.reimbursable ? form.owedBy?.trim() || undefined : undefined, owedMinor: form.reimbursable ? form.owedMinor : undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: creditSplit, tags, ...(form.quickCapture ? { quickCapture: true } : {}) };
   }
   if (!form.accountId) return { error: "Elige la cuenta de débito." };
   const debitSplit = buildSplit(form, amountMinor, selectedCurrency ?? CUR);
   if (debitSplit && "error" in debitSplit) return debitSplit;
   const debitCategories = buildCategorySplits(form, amountMinor, selectedCurrency ?? CUR);
   if (debitCategories && "error" in debitCategories) return debitCategories;
-  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, splits: debitCategories, reimbursable: form.reimbursable || undefined, owedBy: form.reimbursable ? form.owedBy?.trim() || undefined : undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: debitSplit, tags, ...(form.quickCapture ? { quickCapture: true } : {}) };
+  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, splits: debitCategories, reimbursable: form.reimbursable || undefined, owedBy: form.reimbursable ? form.owedBy?.trim() || undefined : undefined, owedMinor: form.reimbursable ? form.owedMinor : undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: debitSplit, tags, ...(form.quickCapture ? { quickCapture: true } : {}) };
 };
 
 /* Cómo se llama la cifra que la casa reparte en un ciclo.

@@ -1,10 +1,11 @@
 /* El service worker, ejecutado de verdad (en un contexto aislado con cachés y
  * red falsas).
- * - Guardaba como «/index.html» CUALQUIER navegación que respondiera bien: un
- *   SVG o el manifest abiertos en una pestaña pasaban a ser la app sin
- *   conexión.
- * - La red iba primero y sin límite: con señal débil, abrir la app esperaba al
- *   tiempo de espera del navegador aunque hubiera una copia guardada.
+ * - Un SVG o el manifest abiertos en una pestaña no pasan a ser la app.
+ * - La app abre desde su copia completa, sin esperar a la red. Con la red
+ *   primero, la señal débil la dejaba en blanco, y una señal cortada tras
+ *   publicar entregaba la página nueva sin sus archivos.
+ * - `/apertura.js`, que `index.html` pide antes de pintar, no estaba en la
+ *   lista: sin él la copia guardada tampoco pintaba.
  * - La copia sin conexión se instalaba desde «/index.html», que Cloudflare
  *   redirige a «/». Safari no abre una página servida con una respuesta
  *   redirigida: con la red lenta, la app no abría en el iPhone. */
@@ -44,15 +45,23 @@ function montar(red: (url: string) => Promise<Response>) {
   vm.runInNewContext(codigo, { self, caches, fetch: (r: string | { url: string }) => red(typeof r === "string" ? r : r.url), Response, URL, setTimeout, clearTimeout, Promise, Intl, console });
   const navegar = async (url: string) => {
     let respuesta: Promise<Response> | undefined;
-    oyentes.fetch({ request: { method: "GET", url, mode: "navigate", destination: "document" }, respondWith: (p: Promise<Response>) => { respuesta = p; } });
+    oyentes.fetch({ request: { method: "GET", url, mode: "navigate", destination: "document" }, respondWith: (p: Promise<Response>) => { respuesta = p; }, waitUntil: () => {} });
     return respuesta!;
   };
-  const instalar = async () => {
+  const pedir = async (ruta: string) => {
+    let respuesta: Promise<Response> | undefined;
+    const pendientes: Promise<unknown>[] = [];
+    oyentes.fetch({ request: { method: "GET", url: `https://ft.example${ruta}`, mode: "cors", destination: "script" }, respondWith: (p: Promise<Response>) => { respuesta = p; }, waitUntil: (p: Promise<unknown>) => { pendientes.push(p); } });
+    const r = await respuesta!;
+    await Promise.all(pendientes);
+    return r;
+  };
+  const evento = (nombre: "install" | "activate") => async () => {
     let listo: Promise<unknown> | undefined;
-    oyentes.install({ waitUntil: (p: Promise<unknown>) => { listo = p; } });
+    oyentes[nombre]({ waitUntil: (p: Promise<unknown>) => { listo = p; } });
     await listo;
   };
-  return { navegar, instalar, caches, cajas };
+  return { navegar, pedir, instalar: evento("install"), activar: evento("activate"), caches, cajas };
 }
 
 describe("service worker", () => {
@@ -64,21 +73,74 @@ describe("service worker", () => {
     expect(guardado).toBeUndefined();
   });
 
-  it("una página de la app sí se guarda para abrir sin conexión", async () => {
-    const sw = montar(async () => new Response("<!doctype html>app", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }));
-    await (await sw.navegar("https://ft.example/")).text();
-    await new Promise((r) => setTimeout(r, 10));
-    expect(await (await sw.caches.match("/index.html"))?.text()).toContain("app");
+  /** Un servidor con una versión publicada: su página pide `/assets/index-<v>.js`. */
+  const publicada = (v: string) => async (url: string) => {
+    const ruta = new URL(url, "https://ft.example").pathname;
+    if (ruta === "/") return new Response(`<!doctype html>${v}<script src="/assets/index-${v}.js"></script>`, { headers: { "content-type": "text/html" } });
+    if (ruta.startsWith("/assets/") && ruta !== `/assets/index-${v}.js`) return new Response("", { status: 404 });
+    return new Response(`${ruta} de ${v}`, { headers: { "content-type": "text/javascript" } });
+  };
+  const NOMBRE = codigo.match(/const CACHE = "([^"]+)"/)![1];
+
+  it("todo lo que la página pide antes de pintar está en la copia", async () => {
+    const sw = montar(publicada("uno"));
+    await sw.instalar();
+    const html = readFileSync(resolve(__dirname, "../../../index.html"), "utf8");
+    const pedidos = [...html.matchAll(/<(?:script|link)[^>]+(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1]).filter((r) => !r.startsWith("/src/"));
+    expect(pedidos).toContain("/apertura.js");
+    for (const ruta of pedidos) expect([...sw.cajas.get(NOMBRE)!.keys()], ruta).toContain(ruta);
   });
 
-  it("con la red colgada, en pocos segundos abre la copia guardada", async () => {
-    const sw = montar(() => new Promise<Response>(() => {}));
-    await (await sw.caches.open("flowtracker-shell-x")).put("/index.html", new Response("<!doctype html>copia", { headers: { "content-type": "text/html" } }));
+  it("con la red colgada abre al momento desde la copia", async () => {
+    let red = publicada("uno");
+    const sw = montar((url) => red(url));
+    await sw.instalar();
+    red = () => new Promise<Response>(() => {});
     const inicio = Date.now();
-    const texto = await (await sw.navegar("https://ft.example/")).text();
-    expect(texto).toContain("copia");
-    expect(Date.now() - inicio).toBeLessThan(4_500);
-  }, 10_000);
+    expect(await (await sw.navegar("https://ft.example/")).text()).toContain("uno");
+    expect((await sw.pedir("/apertura.js")).status).toBe(200);
+    expect(Date.now() - inicio).toBeLessThan(500);
+  });
+
+  it("recién publicada otra versión, abre la que está completa y no una mezcla", async () => {
+    let red = publicada("uno");
+    const sw = montar((url) => red(url));
+    await sw.instalar();
+    red = publicada("dos");
+    expect(await (await sw.navegar("https://ft.example/")).text()).toContain("uno");
+    expect(await (await sw.pedir("/assets/index-uno.js")).text()).toContain("de uno");
+  });
+
+  it("una descarga cortada no deja una copia a medias", async () => {
+    const buena = publicada("uno");
+    const sw = montar(async (url) => { if (url.includes("/assets/")) throw new TypeError("sin red"); return buena(url); });
+    await expect(sw.instalar()).rejects.toThrow();
+    expect(sw.cajas.has(NOMBRE)).toBe(false);
+  });
+
+  it("conserva la copia anterior para la página abierta y sirve primero la suya", async () => {
+    const sw = montar(publicada("dos"));
+    for (const v of ["muy-vieja", "anterior"]) {
+      const caja = await sw.caches.open(`flowtracker-shell-${v}`);
+      await caja.put("/apertura.js", new Response(v));
+      await caja.put(`/assets/index-${v}.js`, new Response(v));
+    }
+    await sw.instalar();
+    await sw.activar();
+    expect([...sw.cajas.keys()]).toEqual(["flowtracker-shell-anterior", NOMBRE]);
+    expect(await (await sw.pedir("/assets/index-anterior.js")).text()).toBe("anterior");
+    expect(await (await sw.pedir("/apertura.js")).text()).toContain("de dos");
+  });
+
+  it("si a la copia le falta un archivo que ya no se publica, se rehace entera", async () => {
+    let red = publicada("uno");
+    const sw = montar((url) => red(url));
+    await sw.instalar();
+    sw.cajas.get(NOMBRE)!.delete("/assets/index-uno.js");
+    red = publicada("dos");
+    expect((await sw.pedir("/assets/index-uno.js")).status).toBe(404);
+    expect(await (await sw.navegar("https://ft.example/")).text()).toContain("dos");
+  });
 
   it("la copia sin conexión nunca se entrega como respuesta redirigida", async () => {
     let colgar = false;

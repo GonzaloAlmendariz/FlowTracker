@@ -19,7 +19,7 @@
 import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import { splitMinor } from "./money";
-import type { ExpenseMovement, Movement, ProfileDocument } from "./model";
+import type { ExpenseMovement, Movement, ProfileDocument, Split } from "./model";
 import {
   householdAgreementsOf,
   householdCashBoxId,
@@ -27,7 +27,6 @@ import {
   householdContributions,
   householdCyclePlan,
   householdDueInCycle,
-  householdFund,
   householdFunding,
   isLive,
   shareOut,
@@ -167,8 +166,6 @@ export interface HouseCycle {
   /** El último día en que la cuenta común tuvo un movimiento anotado o se
    *  cuadró con el banco. Sin cuenta común, ausente. */
   commonLastActivity?: string;
-  /** Lo que sobró de ciclos anteriores y ya no tiene destino. */
-  fundMinor: Minor;
   currency: string;
 }
 
@@ -262,6 +259,12 @@ export const houseCycle = (
     - plan.lines.filter((line) => line.included && line.split && line.plannedMinor !== 0)
       .reduce((total, line) => total + (shareOut(line.plannedMinor, splitWeights(line.split!, members))[index] ?? 0), 0)));
 
+  /* «Empezar de cero» sin descontar las compras anteriores: desde el ciclo del
+     corte, lo que alguien pagó antes de ese día ya no baja su depósito. */
+  const cut = doc.preferences.householdFreshStartForgive ? doc.preferences.householdFreshStartOn : undefined;
+  const forgivenBefore = cut && compareISO(range.endDate, cut) >= 0 ? cut : undefined;
+  const forgiven = new Set(forgivenBefore ? doc.movements.filter((m) => isLive(m) && isLoosePurchase(m, cashBoxId) && compareISO(m.date, forgivenBefore) < 0).map((m) => m.linkId) : []);
+
   /* Los gastos sueltos que alguien adelantó, por su enlace entre los dos libros. */
   const purchases = new Set(doc.movements.filter((m) => isLive(m) && isLoosePurchase(m, cashBoxId)).map((m) => m.linkId));
 
@@ -310,13 +313,14 @@ export const houseCycle = (
           }
           continue;
         }
-        if (compareISO(m.date, asOf) > 0) continue;
+        if (compareISO(m.date, asOf) > 0 || (forgivenBefore && compareISO(m.date, forgivenBefore) < 0)) continue;
         if (inWindow(m.date)) advancedMinor += signed(m);
         else if (dueOn && compareISO(m.date, dueOn) > 0) nextCreditMinor += signed(m);
       } else if (m.kind === "transfer") {
         // La casa devolviéndole: sale de una cuenta de la casa hacia su perfil.
         if (m.to.profileId !== profileId || m.from.profileId != null || compareISO(m.date, asOf) > 0) continue;
         if (restartFrom && compareISO(m.date, restartFrom) < 0) continue;
+        if (forgivenBefore && (compareISO(m.date, forgivenBefore) < 0 || (m.returnOf && forgiven.has(m.returnOf)))) continue;
         returns.push({ date: m.date, at: m.createdAt, amountMinor: m.amountMinor, ofPurchase: m.returnOf != null && purchases.has(m.returnOf) });
       }
     }
@@ -412,9 +416,59 @@ export const houseCycle = (
     members: memberRows,
     commonBalanceMinor: commonId ? accountBalance(doc, commonId, asOf) : 0,
     commonLastActivity: commonId ? lastActivityOf(doc, commonId, asOf) : undefined,
-    fundMinor: householdFund(doc, cycle, members, asOf, currency).fundMinor,
     currency
   };
+};
+
+/** Lo próximo que deposita cada persona, con el ciclo del que sale: el de este
+ *  ciclo mientras siga pendiente y, ya hecho, el del siguiente. Es la única
+ *  cuenta de «Depósito previsto»: el menú, Ciclo, Aportes y el registro la leen. */
+export interface NextDeposit { cycle: string; row: AbonoMember; amountMinor: Minor }
+
+export const nextDeposits = (doc: ProfileDocument, members: string[], asOf = todayISO(), currency = "PEN"): NextDeposit[] => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const view = houseCycle(doc, financialMonthKeyOf(asOf, startDay), members, asOf, currency);
+  let after: HouseCycle | undefined;
+  return view.members.flatMap((row): NextDeposit[] => {
+    if (row.pendingMinor > 0) return [{ cycle: view.cycle, row, amountMinor: row.pendingMinor }];
+    after ??= houseCycle(doc, financialMonthKeyOf(addDays(view.range.endDate, 1), startDay), members, asOf, currency);
+    const next = after.members.find((entry) => entry.profileId === row.profileId);
+    return next && next.shareMinor > 0 ? [{ cycle: after.cycle, row: next, amountMinor: next.pendingMinor }] : [];
+  });
+};
+
+/** El depósito del ciclo anterior que nadie registró. Un ciclo cerrado no
+ *  reclama (Gonzalo, 2026-12-22): se pregunta una vez, y «No se hizo» lo cierra.
+ *  Con la cuenta común retomada desde el banco después de ese día, el saldo ya
+ *  lo cuenta y no hay nada que preguntar. */
+export const unrecordedDeposit = (doc: ProfileDocument, profileId: string, members: string[], asOf = todayISO(), currency = "PEN"): { cycle: string; dueOn: string; amountMinor: Minor } | undefined => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const current = financialMonthRange(financialMonthKeyOf(asOf, startDay), startDay);
+  const cycle = financialMonthKeyOf(addDays(current.startDate, -1), startDay);
+  if ((doc.householdAgreements ?? []).some((row) => isLive(row) && row.profileId === profileId && row.depositSkippedFor === cycle)) return undefined;
+  const mine = houseCycle(doc, cycle, members, asOf, currency).members.find((row) => row.profileId === profileId);
+  const common = doc.accounts.find((account) => account.id === householdCommonAccountId(doc, members));
+  if (!mine?.dueOn || !common || mine.depositedMinor > 0 || mine.toDepositMinor <= 0) return undefined;
+  const since = [common.openingAsOf, checkpointAt(common.checkpoints, asOf)?.date, doc.preferences.householdFreshStartOn].filter((date): date is string => Boolean(date));
+  if (since.some((date) => compareISO(date, mine.dueOn!) > 0)) return undefined;
+  return { cycle, dueOn: mine.dueOn, amountMinor: mine.toDepositMinor };
+};
+
+/** Lo que la cuenta común guarda de ciclos anteriores: su saldo, más lo que falta
+ *  depositar, menos todo lo que ya tiene destino. Restaba cada gasto que alguien
+ *  pagó desde el primer día, aunque un depósito ya lo hubiera descontado, y con
+ *  los meses llegaba a cero (2026-12-23). */
+export const houseFund = (doc: ProfileDocument, members: string[], asOf = todayISO(), currency = "PEN"): Minor => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const view = houseCycle(doc, financialMonthKeyOf(asOf, startDay), members, asOf, currency);
+  const nextCycle = financialMonthKeyOf(addDays(view.range.endDate, 1), startDay);
+  // Un aporte adelantado para el ciclo que viene ya está en la cuenta, y es de ese ciclo.
+  const earlyMinor = householdContributions(doc, nextCycle, members, currency).reduce((total, entry) => compareISO(entry.date, asOf) <= 0 ? total + entry.amountMinor : total, 0);
+  const owedMinor = view.members.reduce((total, row) => total + Math.max(0, row.nextCreditMinor) + Math.max(0, row.owedBackPendingMinor)
+    // Lo pagado por encima de su parte tampoco es de la casa todavía.
+    + Math.min(row.overMinor, Math.max(0, row.advancedMinor - row.returnedMinor)), 0);
+  const incomingMinor = view.members.reduce((total, row) => total + row.pendingMinor, 0);
+  return Math.max(0, view.commonBalanceMinor + incomingMinor - Math.max(0, view.plannedMinor - view.spentMinor) - earlyMinor - owedMinor);
 };
 
 /** El ciclo de la primera cuota de una compra que alguien adelanta en cuotas. Si
@@ -426,6 +480,42 @@ export const firstInstallmentCycle = (doc: ProfileDocument, payerProfileId: stri
   const day = householdAgreementsOf(doc).find((entry) => entry.profileId === payerProfileId)?.contributionDay;
   if (!day || compareISO(date, householdDueInCycle(cycle, day, startDay)) <= 0) return cycle;
   return financialMonthKeyOf(addDays(financialMonthRange(cycle, startDay).endDate, 1), startDay);
+};
+
+/** El depósito que cambia si alguien paga este gasto de la casa con lo suyo, hoy
+ *  y con el gasto encima. Es la misma cuenta que se verá al guardarlo: se hace
+ *  sobre el libro con las dos piernas puestas. Ausente si ningún depósito cambia. */
+export interface DepositChange { dueOn?: string; beforeMinor: Minor; afterMinor: Minor }
+
+export const depositAfterExpense = (
+  doc: ProfileDocument, payerProfileId: string, members: string[],
+  expense: { amountMinor: Minor; date: string; categoryId?: string; split?: Split; installmentCount?: number },
+  asOf = todayISO(), currency = "PEN"
+): DepositChange | undefined => {
+  const next = nextDeposits(doc, members, asOf, currency).find((entry) => entry.row.profileId === payerProfileId);
+  if (!next || expense.amountMinor <= 0) return undefined;
+  const cashBoxId = householdCashBoxId(doc) ?? "caja-vista";
+  const base = { amountMinor: expense.amountMinor, date: expense.date, linkId: "vista", createdAt: 0, updatedAt: 0 };
+  const count = expense.installmentCount ?? 1;
+  const then: ProfileDocument = {
+    ...doc,
+    accounts: householdCashBoxId(doc) ? doc.accounts : [...doc.accounts, { id: cashBoxId, name: "", kind: "cash", liquidity: "caja", currency, openingBalanceMinor: 0, openingAsOf: expense.date, holderProfileIds: members, colorRole: "other", iconKey: "wallet", updatedAt: 0 }],
+    movements: [
+      { ...base, id: "vista-gasto", kind: "expense", paymentMethod: "debit", accountId: cashBoxId, categoryId: expense.categoryId ?? "", behavior: "flexible", paidBy: payerProfileId, ...(expense.split ? { split: expense.split } : {}),
+        ...(count >= 2 ? { householdSpread: { count, startCycle: firstInstallmentCycle(doc, payerProfileId, expense.date) } } : {}) },
+      { ...base, id: "vista-aporte", kind: "transfer", from: { kind: "account", id: payerProfileId, profileId: payerProfileId }, to: { kind: "account", id: cashBoxId } },
+      ...doc.movements
+    ]
+  };
+  const pendingIn = (book: ProfileDocument, cycle: string) => houseCycle(book, cycle, members, asOf, currency).members.find((row) => row.profileId === payerProfileId);
+  // Pagado después del día acordado, el que baja es el depósito siguiente.
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  for (const cycle of [next.cycle, financialMonthKeyOf(addDays(financialMonthRange(next.cycle, startDay).endDate, 1), startDay)]) {
+    const before = pendingIn(doc, cycle);
+    const after = pendingIn(then, cycle);
+    if (before && after && before.pendingMinor !== after.pendingMinor) return { dueOn: before.dueOn, beforeMinor: before.pendingMinor, afterMinor: after.pendingMinor };
+  }
+  return undefined;
 };
 
 /** Lo que la casa te devuelve por las cuotas con reparto propio (la cama), como
@@ -529,6 +619,7 @@ export const houseReturnables = (doc: ProfileDocument, profileId: string, member
   const from = closed ? addDays(closed, 1)
     : agreed ? addDays(householdDueInCycle(financialMonthKeyOf(addDays(view.range.startDate, -1), startDay), agreed, startDay), 1) : view.range.startDate;
   const cashBoxId = householdCashBoxId(doc);
+  const cut = doc.preferences.householdFreshStartForgive ? doc.preferences.householdFreshStartOn : undefined;
   const returned = new Map<string, Minor>();
   for (const m of doc.movements) {
     if (isLive(m) && m.kind === "transfer" && m.returnOf && m.to.profileId === profileId) returned.set(m.returnOf, (returned.get(m.returnOf) ?? 0) + m.amountMinor);
@@ -536,7 +627,7 @@ export const houseReturnables = (doc: ProfileDocument, profileId: string, member
   const categories = new Map(doc.categories.map((category) => [category.id, category.name]));
   const loose = doc.movements.flatMap((m): HouseReturnable[] => {
     if (!isLive(m) || !isLoosePurchase(m, cashBoxId) || m.paidBy !== profileId || movementCurrency(doc, m) !== currency) return [];
-    if (compareISO(m.date, from) < 0 || compareISO(m.date, asOf) > 0) return [];
+    if (compareISO(m.date, from) < 0 || compareISO(m.date, asOf) > 0 || (cut && compareISO(m.date, cut) < 0)) return [];
     const refunds = doc.movements.reduce((sum, other) => isLive(other) && other.kind === "expense" && other.refundOf === m.id ? sum + other.amountMinor : sum, 0);
     const amountMinor = m.amountMinor - refunds - (returned.get(m.linkId!) ?? 0);
     return amountMinor > 0 ? [{ kind: "compra", linkId: m.linkId!, label: m.note?.trim() || categories.get(m.categoryId) || "Gasto", date: m.date, amountMinor }] : [];

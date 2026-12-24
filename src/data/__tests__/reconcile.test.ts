@@ -28,6 +28,18 @@ describe("reconcile: leer el CSV del banco", () => {
     ]);
     expect(r.skipped).toBe(1);
   });
+  it("separa soles y dólares, y lee fechas con el mes en letras", () => {
+    const r = parseBankCsv("Fecha,Descripción,Moneda,Monto\n5 feb 2026,Hosting,US$,12.00\n06/02/2026,Mercado,S/,45.00");
+    expect(r.rows).toEqual([
+      { date: "2026-02-05", description: "Hosting", amountMinor: 1200, currency: "USD" },
+      { date: "2026-02-06", description: "Mercado", amountMinor: 4500, currency: "PEN" }
+    ]);
+  });
+  it("omite una fecha que no existe", () => {
+    const r = parseBankCsv("Fecha,Descripción,Monto\n31/02/2026,Mercado,45.00\n28/02/2026,Taxi,9.00");
+    expect(r.rows.map((row) => row.date)).toEqual(["2026-02-28"]);
+    expect(r.skipped).toBe(1);
+  });
   it("dice por qué no pudo leer", () => {
     expect(parseBankCsv("a,b,c\n1,2,3").error).toMatch(/cabecera/);
   });
@@ -51,4 +63,10 @@ describe("reconcile: cruzar con el libro", () => {
     expect(r.onlyInBank).toHaveLength(1);
     expect(r.onlyInApp.map((l) => l.id)).toEqual(["c"]);
   });
+});
+
+it("con cargos y abonos por moneda, los abonos bajan la deuda y no se pierden", () => {
+  const { rows, skipped } = parseBankCsv("Fecha;Descripción;Cargo S/;Abono S/;Cargo US$;Abono US$\n02/12/2026;Tienda;120.00;;;\n03/12/2026;Pago;;80.00;;\n04/12/2026;Servicio;;;15.00;\n05/12/2026;Devolución;;;;-5.00");
+  expect(skipped).toBe(0);
+  expect(rows.map((row) => [row.currency, row.amountMinor])).toEqual([["PEN", 12_000], ["PEN", -8_000], ["USD", 1_500], ["USD", -500]]);
 });

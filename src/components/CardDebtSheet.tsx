@@ -19,13 +19,14 @@
  * la banda «Cuánto debes» y la fila de Deudas. */
 
 import { useMemo } from "react";
-import { financialMonthKeyOf, todayISO } from "../data/dates";
+import { compareISO, financialMonthKeyOf, todayISO } from "../data/dates";
 import { formatMoney } from "../data/money";
 import { BankStatementSection } from "./BankStatement";
 import { dateLong, dayMonthMaybeYear, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { cardDebtBreakdown, cardDebtTrend, cardHistory, installmentOutlook, type CardDebtBreakdown, type CardDebtPart } from "../data/selectors";
 import { removedQuotasLabel, type CardView } from "../state/views";
+import { CuotasTira } from "./CuotasTira";
 import { categoryColor } from "../visual-kit/categoryVisual";
 import { changeSentence, TrendArea } from "./HomeSummary";
 import { CardDebt } from "./CardSummary";
@@ -103,7 +104,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
   const history = useMemo(() => cardHistory(doc, card.id), [doc, card.id]);
   const plans = useMemo(
     () => installmentOutlook(doc, today.slice(0, 7), 12, today).plans.filter((plan) => plan.cardId === card.id)
-      .sort((a, b) => (a.remainingMinor === 0 ? 1 : 0) - (b.remainingMinor === 0 ? 1 : 0) || b.purchaseDate.localeCompare(a.purchaseDate)),
+      .sort((a, b) => (a.remainingMinor + a.billedMinor === 0 ? 1 : 0) - (b.remainingMinor + b.billedMinor === 0 ? 1 : 0) || b.purchaseDate.localeCompare(a.purchaseDate)),
     [doc, card.id, today]
   );
   /* Lo que la tarjeta ya debía cuando la registraste: no hay movimientos
@@ -213,21 +214,19 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
 
         {plans.length > 0 && (
           <section className="statement-section" aria-label="Compras en cuotas">
-            <header className="statement-section-head"><h3>Compras en cuotas</h3><span>{plans.filter((plan) => plan.remainingMinor !== 0).length} con cuotas pendientes</span></header>
+            <header className="statement-section-head"><h3>Compras en cuotas</h3><span>{plans.filter((plan) => plan.remainingMinor + plan.billedMinor !== 0).length} con cuotas pendientes</span></header>
             <ul className="statement-plans">
               {plans.map((plan) => (
                 <li key={plan.movementId}>
                   <div className="statement-plan-head">
                     <strong>{plan.label}</strong>
-                    <span>{formatMoney(plan.remainingMinor, plan.currency)} por facturar</span>
+                    <span>{formatMoney(plan.remainingMinor + plan.billedMinor, plan.currency)} pendiente</span>
                   </div>
-                  <div className="statement-plan-track" role="img" aria-label={`${plan.paidCount} de ${plan.count} cuotas facturadas`}>
-                    {Array.from({ length: plan.count }, (_, index) => <span key={index} className={index < plan.paidCount ? "is-billed" : ""} />)}
-                  </div>
+                  <CuotasTira plan={{ count: plan.count, closedCount: plan.paidCount, billedQuotas: plan.billedQuotas, removedCount: plan.prepaidCount + plan.refundedCount }} />
                   <small>
-                    {plan.paidCount} de {plan.count} cuotas facturadas · {formatMoney(plan.perInstallmentMinor, plan.currency)} cada una
-                    {removedQuotasLabel(plan) ? ` · ${removedQuotasLabel(plan)}` : ""}
-                    {plan.nextPaidOn ? `, la siguiente se paga el ${dayMonthMaybeYear(plan.nextPaidOn, today)}` : ", completa"}
+                    {plan.paidCount - plan.billedQuotas.length} de {plan.count} cuotas pagadas, {formatMoney(plan.perInstallmentMinor, plan.currency)} cada una
+                    {removedQuotasLabel(plan) ? `, ${removedQuotasLabel(plan)}` : ""}
+                    {!plan.nextPaidOn ? ", completa" : compareISO(plan.nextPaidOn, today) < 0 ? `, vencida desde el ${dayMonthMaybeYear(plan.nextPaidOn, today)}` : `, próxima el ${dayMonthMaybeYear(plan.nextPaidOn, today)}`}
                   </small>
                 </li>
               ))}
