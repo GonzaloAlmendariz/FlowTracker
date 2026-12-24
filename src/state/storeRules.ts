@@ -118,15 +118,20 @@ export function goalBackingIntegrityError(goal: SavingsGoal, doc: ProfileDocumen
 }
 
 export function goalReturnPlan(doc: ProfileDocument, goalId: string, reservedMinor: number, fallbackAccountId?: string): Array<{ accountId: string; amountMinor: number }> {
-  const liveAccountIds = new Set(doc.accounts.filter((account) => account.deletedAt == null && !account.archived).map((account) => account.id));
+  /* Vuelve en la moneda del ahorro: una cuenta en otra moneda no lo recibe tal cual. */
+  const currency = doc.savingsGoals.find((goal) => goal.id === goalId)?.currency;
+  const liveAccountIds = new Set(doc.accounts.filter((account) => account.deletedAt == null && !account.archived && account.currency === currency).map((account) => account.id));
+  /* Neto por cuenta: lo aportado menos lo que ya volvió. Los movimientos van del
+     más nuevo al más viejo, así que cortar en cero a cada paso olvidaba el
+     retiro que se lee antes que su aporte. */
   const byAccount = new Map<string, number>();
   for (const movement of doc.movements) {
     if (movement.deletedAt != null || movement.kind !== "transfer") continue;
     if (movement.to.kind === "savings" && movement.to.id === goalId && movement.from.kind === "account" && liveAccountIds.has(movement.from.id)) {
       byAccount.set(movement.from.id, (byAccount.get(movement.from.id) ?? 0) + (movement.amountToMinor ?? movement.amountMinor));
     }
-    if (movement.from.kind === "savings" && movement.from.id === goalId && movement.to.kind === "account") {
-      byAccount.set(movement.to.id, Math.max(0, (byAccount.get(movement.to.id) ?? 0) - (movement.amountToMinor ?? movement.amountMinor)));
+    if (movement.from.kind === "savings" && movement.from.id === goalId && movement.to.kind === "account" && liveAccountIds.has(movement.to.id)) {
+      byAccount.set(movement.to.id, (byAccount.get(movement.to.id) ?? 0) - movement.amountMinor);
     }
   }
 

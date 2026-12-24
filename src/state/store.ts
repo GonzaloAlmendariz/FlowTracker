@@ -2428,6 +2428,9 @@ export class FlowStore {
     const usada = dependientesVivos(doc, { account: id });
     if (usada) return this.reject(usada, "blocked");
     const today = todayISO();
+    /* Lo que tiene fecha futura movería el saldo de una cuenta que ya no se ve. */
+    const later = doc.movements.filter((m) => m.deletedAt == null && compareISO(m.date, today) > 0 && (m.kind === "transfer" ? [m.from, m.to].some((side) => side.kind === "account" && side.id === id && (side.profileId == null || side.profileId === doc.profileId)) : m.accountId === id)).length;
+    if (later) return this.reject(`Esta cuenta tiene ${later === 1 ? "1 movimiento" : `${later} movimientos`} con fecha futura. ${later === 1 ? "Pásalo a otra cuenta o elimínalo" : "Pásalos a otra cuenta o elimínalos"} antes de archivarla.`, "blocked");
     const balanceMinor = accountBalance(doc, id);
     if (balanceMinor !== 0) {
       const t = now();
