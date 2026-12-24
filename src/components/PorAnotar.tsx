@@ -12,8 +12,9 @@ import { dayMonthMaybeYear } from "../data/format";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import { pagosRecordados, type BuzonSnapshot } from "../account/buzon";
 import { DesdeAtajos } from "./DesdeAtajos";
-import { IconConfirmed, IconTransfer } from "../visual-kit/icons";
+import { IconTransfer } from "../visual-kit/icons";
 import { Glifo } from "./Glifo";
+import { Vacio } from "./Vacio";
 
 /** Cuántos días se listan los que ya quedaron registrados, y cuántos como mucho. */
 const DIAS_REGISTRADOS = 7;
@@ -61,7 +62,7 @@ export function PorAnotarView({ doc, categories, estado, transactions, onEdit, o
     <div className="por-anotar" id="movimientos-panel" role="tabpanel" aria-label="Por anotar">
       {estado.items.length > 0
         ? <DesdeAtajos doc={doc} categories={categories} estado={estado} onNotify={onNotify} />
-        : <section className="paper-section por-anotar-vacio"><IconConfirmed size={20} aria-hidden="true" /><h2>Sin movimientos por anotar</h2><p>Los movimientos que envíes desde el iPhone aparecen aquí.</p></section>}
+        : <section className="paper-section por-anotar-vacio"><Vacio dibujo="lista" title="Sin movimientos por anotar" detail="Los movimientos que envíes desde el iPhone aparecen aquí." /></section>}
       {registrados.length > 0 && (
         <section className="paper-section desde-atajos" aria-labelledby="por-anotar-registrados">
           <header className="section-heading"><h2 id="por-anotar-registrados">Registrados</h2><span className="por-anotar-lapso">Últimos {DIAS_REGISTRADOS} días</span></header>

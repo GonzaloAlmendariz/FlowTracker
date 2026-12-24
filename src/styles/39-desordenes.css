@@ -1,0 +1,117 @@
+/* 39 · Desórdenes (2026-12-24). Lo que se rompía con nombres largos y montos de
+ * cinco o seis cifras, y los espacios que no seguían «Ordenado» (37-margenes).
+ * Cada regla corrige un caso visto en captura; no cambia el aspecto aprobado. */
+
+/* ---- 1. Textos y cifras que se cortaban o se encimaban ------------------- */
+/* «Aportar a» con el nombre de la casa: dos renglones dentro de su botón. */
+:root:not(#x) .accounts-panel .panel-actions > .pill-button { min-width: 0; overflow-wrap: anywhere; line-height: 1.2; text-align: center; }
+@media (max-width: 760px) {
+  :root:not(#x) .accounts-panel .panel-actions > .pill-button { height: auto; min-height: var(--kit-touch-target); padding-block: var(--space-1); white-space: normal; }
+}
+/* Un nombre largo empujaba la deuda y las fechas fuera de la tarjeta. */
+.card-cara > * { min-width: 0; }
+.card-cara h3 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.card-cara h3.is-largo { font-size: var(--text-section); }
+/* El dibujo y el nombre van en columnas: el nombre ya no baja solo. */
+.category-share-row > span { display: flex; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+/* Sin esto la categoría se cortaba a media letra, sin puntos suspensivos. */
+:root:is([data-material], :not([data-material])) .transaction-list .transaction-copy .tx-category.tx-category { display: inline; }
+:root:not(#x) .transaction-list:not(.is-table) .transaction-copy > .tx-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-card-name > strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }
+.debt-planner-compare li small { white-space: nowrap; }
+.household-empty { max-width: none; text-wrap: pretty; }
+.meter-row-value { text-align: end; }
+@media (max-width: 760px) {
+  .meter-rows > li { grid-template-columns: minmax(8.5rem, 1fr) auto; }
+  .cuotas-proxima { flex: 1 0 auto; }
+  .cuotas-proxima > strong { font-size: var(--text-section); }
+  .goal-card-figure[data-largo] > strong { font-size: var(--text-section); }
+  :root:not(#x) .plan-reparto-top:has(> .pill-button) .cifra[data-largo] { font-size: .72em; }
+  .debt-planner-prepay-fields { grid-template-columns: minmax(0, 1fr); }
+  /* Un sueldo de cinco cifras entra completo junto a sus dos botones. */
+  .confirmar-acciones > .confirmar-monto + button, .confirmar-acciones > .confirmar-monto + button + button { padding-inline: var(--space-3); }
+  :root:root:root .confirmar-monto input { padding-inline: 34px var(--space-2); }
+}
+@media (max-width: 760px) {
+  .category-share-row { column-gap: var(--space-2); }
+  /* El monto se lee en el mismo renglón que el nombre. */
+  .transaction-list.is-by-day .transaction-row:not(:has(> .tx-comments)) > .signed-amount { line-height: 1.55; }
+}
+@media (max-width: 400px) {
+  /* «Ingresos fijos» y su botón caben en un renglón. */
+  .domain-view .panel-head:has(> .panel-actions > .pill-button.primary) { column-gap: var(--space-2); }
+  .panel-head > .panel-actions > .pill-button.primary { padding-inline: 10px; gap: var(--space-1); }
+  :root:not(#x) .house-plate > .capacity-plate-band { gap: var(--space-1); font-size: var(--text-foot); }
+  .house-plate > .capacity-plate-band > span { overflow-wrap: anywhere; hyphens: auto; }
+  .tema-opcion { padding-inline: var(--space-1); }
+  .tema-opcion > span:last-child { font-size: var(--text-foot); }
+}
+
+/* ---- 2. Espacios: 16 entre tarjetas y el mismo comienzo en cada vista ---- */
+:is(.page-frame-body, .analysis-stack) > .readings:first-child { margin-top: 0; }
+/* «Calendario» medía 60 px más que su contenedor y pisaba el margen del pie. */
+.page-frame-body > .personal-plan + .home-view { flex: none; height: auto; min-height: 0; }
+.plan-stack, .home-calendar-view, .settings-grid, :root .ajustes > .settings-grid, .settings-main { gap: var(--space-4); }
+.flow-taxonomy.flow-taxonomy { margin-top: 0; }
+:root:not(#x) .ajustes :is(.settings-section, .previous-days, .backup-section).paper-section { padding-inline: var(--margen-tarjeta); }
+:root:not(#x) .ajustes :is(.settings-section, .previous-days, .backup-section).paper-section:not(.account-goodbye) { padding-top: var(--margen-tarjeta); }
+:root:not(#x) .ajustes .danger-row { padding: var(--space-3) var(--margen-tarjeta); }
+/* Las causas miden lo que dicen: en una sola columna quedaban filas de 90 px. */
+.summary-change { grid-auto-rows: auto; }
+.summary-change > li > :is(button, div) { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) auto 14px; }
+@media (max-width: 760px) {
+  .summary-change { flex: none; }
+  .chart-series-controls { justify-content: center; }
+  .chart-legendbar .chart-legend-toggle { padding-inline: var(--space-1); }
+}
+@media (min-width: 761px) {
+  /* Ajustes empieza a la altura de las demás vistas y a ras del título: la barra
+     de desplazamiento se reserva a los dos lados y se descuenta entera. */
+  .app-shell[data-domain="settings"] .main-content > .page-frame-header { margin-bottom: var(--space-3); }
+  .app-shell[data-domain="settings"] .page-frame-body { margin-inline: calc(var(--barra-ancho, 0px) * -1); }
+}
+@media (min-width: 1180px) {
+  .commitments-view > :is(.commitments-plans, .commitments-cost) { align-self: stretch; }
+  /* Una sola cuenta con medios ocupa el panel entero, con sus medios en pares. */
+  .medios-grupos > .cuenta-grupo:only-child { grid-column: 1 / -1; }
+  :root:root .medios-grupos > .cuenta-grupo:only-child .instrument-list.task-row-list:has(> :nth-child(2)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-8); }
+}
+
+/* ---- 3. Centro y lectura -------------------------------------------------- */
+/* La barra plegada mide 38 px por dentro y sus botones 44: sin centrar la
+   columna, el «+» y la foto quedaban 3 px a la derecha de los iconos. */
+.app-shell.rail-collapsed .sidebar-foot { justify-content: center; }
+
+/* «Casa», «Cobro» y «Cierra» medían 9 px. */
+.ov-calendar .ov-cal-event { font-size: var(--text-micro); }
+.ov-cal-event.is-closing { color: var(--color-ink-primary); }
+.summary-trends > li { display: grid; align-content: space-between; gap: var(--space-1); }
+.summary-trends > li:has(> button) { align-content: stretch; }
+.summary-trends > li > button { padding: 0; }
+/* Una cuenta de color claro («Efectivo») dejaba su dibujo casi invisible. */
+@supports (color: oklch(from white l c h)) {
+  .task-row-glyph.task-row-glyph.task-row-glyph.task-row-glyph.task-row-glyph.task-row-glyph[style*="color"] > .glifo { color: oklch(from currentColor min(l, .52) c h); }
+  :root[data-theme="dark"] .task-row-glyph.task-row-glyph.task-row-glyph.task-row-glyph.task-row-glyph[style*="color"] > .glifo { color: oklch(from currentColor max(l, .74) c h); }
+}
+
+/* ---- 4. Libro de la casa --------------------------------------------------- */
+/* Un apellido ensanchaba su tarjeta: la barra y la flecha quedaban cortadas y la
+   franja de color, más alta que la de al lado. */
+.house-plates > .house-plate.capacity-plate { grid-template-columns: minmax(0, 1fr); grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+/* El nombre se cortaba a media letra. */
+:root .house-row-name.house-row-name { overflow-wrap: anywhere; }
+.house-budget-row .house-row-name { hyphens: auto; }
+/* La fecha va como texto: su fondo gris no tenía margen. */
+:root:root .house-mes .house-row-meta > .house-chip { background: none; }
+/* Una lectura sin pareja en su fila la ocupa entera. */
+@media (min-width: 761px) {
+  .analysis-summary > .summary-card:not(.is-wide):nth-child(odd of :not(.readings-estimate)):has(+ .is-wide) { grid-column: 1 / -1; }
+  /* Sin subpestañas también quedan 28 px entre el título y la primera tarjeta. */
+  .app-shell:not([data-domain="overview"]) .main-content > .page-frame-header:not(:has(+ .compact-subtabs)) { margin-bottom: var(--space-3); }
+}
+@media (min-width: 1180px) {
+  /* El último renglón se desvanece: así se ve que la lista sigue. */
+  .house-mes > .house-mes-list { padding-bottom: var(--space-6); mask-image: linear-gradient(black calc(100% - var(--space-6)), transparent); }
+}
+/* Un nombre largo de subcategoría usa dos renglones de su ficha. */
+:root:not(#x) .category-board-chips .category-chip-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; line-height: 1.25; }

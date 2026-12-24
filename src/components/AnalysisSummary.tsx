@@ -402,7 +402,8 @@ function EvolutionCard({ data, m, name, color: colorOf, emoji }: View) {
   /* Con columnas angostas la cifra se abrevia («2.4k») y, si ni así cabe, se
      escribe sólo la del mayor y la del ciclo en curso. */
   const short = (minor: number) => slot >= 46 || minor < 100000 ? whole(minor) : `${(minor / 100000).toLocaleString("es-PE", { maximumFractionDigits: 1 })}k`;
-  const figures = slot >= 30 ? null : new Set([values.indexOf(Math.max(...values)), last]);
+  const widest = Math.max(...heights.map((minor) => short(minor).length)) * 7.5;
+  const figures = slot >= Math.max(30, widest) ? null : new Set([values.indexOf(Math.max(...values)), last]);
   const pick = (option: string) => {
     setChosen(option);
     const track = chips.current;
@@ -473,6 +474,9 @@ function TrendLine({ data, values, tone, label }: { data: AnalysisSummary; value
   const closed = open ? values.slice(0, -1) : values;
   const line = closed.map((value, index) => `${index ? "L" : "M"}${x(index).toFixed(1)} ${y(value).toFixed(1)}`).join("");
   const labelled = [...new Set([0, closed.length - 1, values.length - 1])].filter((index, position, all) => position === 0 || x(index) - x(all[position - 1]) > 34);
+  /* El último ciclo cerrado y el que está en curso van seguidos: si sus cifras no
+     caben una al lado de la otra, la del cerrado termina en su punto. */
+  const crowded = open && (whole(values[closed.length - 1]).length + whole(values.at(-1)!).length) * 3.8 + 6 > x(values.length - 1) - x(closed.length - 1);
   return (
     <div ref={ref} className="summary-chart">
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}: ${values.map((value, index) => `${bucketLabel(data, index)} ${whole(value)}`).join(", ")}`}>
@@ -480,7 +484,7 @@ function TrendLine({ data, values, tone, label }: { data: AnalysisSummary; value
         <line className="summary-grid-line" x1={8} x2={width - 8} y1={height - 24} y2={height - 24} />
         <path d={line} fill="none" stroke={tone} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
         {values.map((value, index) => <circle key={index} cx={x(index)} cy={y(value)} r={index === closed.length - 1 || index === values.length - 1 ? 4.5 : 2.5} fill={index < closed.length ? tone : "var(--color-surface-paper)"} stroke={tone} strokeWidth={2} />)}
-        {labelled.map((index) => <g key={index}><text className="is-strong" x={x(index)} y={y(values[index]) - 9} textAnchor="middle">{whole(values[index])}</text><text x={x(index)} y={height - 7} textAnchor="middle">{bucketLabel(data, index)}</text></g>)}
+        {labelled.map((index) => <g key={index}><text className="is-strong is-halo" x={x(index) + (crowded && index === closed.length - 1 ? 6 : 0)} y={y(values[index]) - 9} textAnchor={crowded && index === closed.length - 1 ? "end" : "middle"}>{whole(values[index])}</text><text x={x(index)} y={height - 7} textAnchor="middle">{bucketLabel(data, index)}</text></g>)}
       </svg>
     </div>
   );
