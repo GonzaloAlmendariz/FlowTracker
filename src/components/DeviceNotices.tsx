@@ -1,17 +1,16 @@
 /* Plan 2027, fase 4: los avisos del aparato, arriba de Inicio.
- *  · «Hay una versión nueva»: la app recarga sola al volver a primer plano,
- *    salvo con un formulario abierto; entonces lo dice y espera el toque.
+ *  · «Hay una versión nueva»: entra sola al volver a la app; si llegó mientras
+ *    se usaba, o hay un formulario abierto, lo dice y espera el toque.
  *  · «Guarda un respaldo»: cuando tus datos sólo viven en este teléfono.
  *  · Un perfil que no cabe en la cuenta: no se guarda allá y hay que saberlo. */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { account, mensajeSinSubir } from "../account/controller";
+import { hayVersionLista, UPDATE_READY_EVENT } from "../lib/appVersion";
 import { backupNudge, dismissNudge, lastBackupAt, nudgeDismissedAt, requestPersistentStorage } from "../lib/deviceSafety";
-
-export const UPDATE_READY_EVENT = "flowtracker:update-ready";
 
 export function DeviceNotices({ movements, onBackup }: { movements: number; onBackup: () => void }) {
   const estado = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
-  const [updateReady, setUpdateReady] = useState(false);
+  const [updateReady, setUpdateReady] = useState(hayVersionLista);
   const [tick, setTick] = useState(0);
   useEffect(() => { void requestPersistentStorage(); }, []);
   useEffect(() => {
