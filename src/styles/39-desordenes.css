@@ -127,9 +127,11 @@
 }
 /* Un nombre largo de subcategoría usa dos renglones de su ficha. */
 :root:not(#x) .category-board-chips .category-chip-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; line-height: 1.25; }
-/* «Registrar pago» llegaba a los bordes de su botón: a este ancho van en pares. */
+/* «Registrar pago» llegaba a los bordes de su botón: cada uno mide lo que su
+   texto pide, en un solo renglón, para no alargar la tarjeta. */
 @media (min-width: 1180px) and (max-width: 1400px) {
-  :root:not(#x) .prestamo-acciones:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :root:not(#x) .prestamo-acciones:has(> :nth-child(4)) { grid-template-columns: auto auto auto 1fr; gap: var(--space-1); }
+  .prestamo-acciones > button:not(#x) { padding-inline: var(--space-2); gap: var(--space-1); white-space: nowrap; }
 }
 /* «Herramientas de trabajo» no cabía con su monto: baja a un segundo renglón. */
 @media (max-width: 760px) {
