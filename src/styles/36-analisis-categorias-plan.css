@@ -164,7 +164,24 @@ button.category-share-row:focus-visible { outline: 2px solid var(--color-ink-pri
 .meter-row-value b { color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); }
 .meter-rows .top-spending-bar { grid-column: 1 / -1; }
 .meter-rows small { grid-column: 1 / -1; }
+.meter-rows .limit-meter { grid-column: 1 / -1; }
+.meter-rows small:has(+ .meter-row-ahead) { grid-column: 1; }
+.meter-rows small.meter-row-ahead { grid-column: 2; text-align: end; }
 .meter-rows small.is-over { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+
+/* El cierre previsto en Flujo: el contorno punteado dice que aún no es un registro. */
+.flow-closing { display: grid; margin: 0; padding-inline: var(--space-4); border: 1px dashed color-mix(in srgb, var(--color-ink-primary) 32%, transparent); border-radius: var(--radius-lg, 16px); }
+.flow-closing > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; padding-block: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.flow-closing > div:first-child { border-top: 0; }
+.flow-closing dt { display: grid; color: var(--color-ink-primary); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
+.flow-closing small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); }
+.flow-closing dd { margin: 0; color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flow-closing .is-ahead dd { color: var(--color-ink-muted); }
+@media (min-width: 1024px) {
+  .flow-closing { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-inline: 0; }
+  .flow-closing > div { padding-inline: var(--space-4); border-top: 0; }
+  .flow-closing > div + div { border-inline-start: 1px solid var(--color-line-subtle); }
+}
 
 /* ---- Riel plegado: las pestañas de la sección, a la vista ---------------- */
 /* Con el riel en íconos no había forma de pasar de «Este ciclo» a «Ahorro». */
