@@ -10,6 +10,7 @@ import type {
   Split,
   Account,
   CreditCard,
+  HouseholdPlanLine,
   ExpenseMovement,
   IncomeMovement,
   LedgerRef,
@@ -2769,11 +2770,15 @@ export const householdCyclePlan = (
 
   /* El semanal se va pagando de a pocos: con el primer pago no está pagado. */
   const claseDe = (regla: RecurringRule) => esFijo(regla) && regla.cadence !== "weekly" ? "fecha" as const : "asignado" as const;
+  const reglaDe = (line: HouseholdPlanLine) => line.ruleId ? (doc.recurringRules ?? []).find((rule) => rule.id === line.ruleId && isLive(rule)) : undefined;
   const lines: HouseholdPlanReading[] = saved.filter((line) => !terminada(line.ruleId)).map((line) => ({
     lineId: line.id,
     ruleId: line.ruleId,
-    label: line.label,
-    categoryId: line.categoryId,
+    /* El nombre y la subcategoría son del fijo: con la partida ya tocada este
+       ciclo, renombrarla no se veía y fusionar su subcategoría la dejaba en una
+       retirada. */
+    label: reglaDe(line)?.label ?? line.label,
+    categoryId: reglaDe(line)?.categoryId ?? line.categoryId,
     plannedMinor: line.plannedMinor,
     included: line.included,
     actualMinor: line.ruleId ? spentByRule.get(line.ruleId) ?? 0 : 0,

@@ -5,7 +5,7 @@
 import { useId, useMemo, useState } from "react";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { agreementReading, creditCostReading, loanReading } from "../data/selectors";
-import { planDebts, prepayment, type DebtInput, type PrepaymentResult } from "../data/debtStrategy";
+import { planDebts, prepayment, type DebtInput, type DebtPlanResult, type PrepaymentResult } from "../data/debtStrategy";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { Select } from "./Select";
 import type { ReadingContext } from "./Readings";
@@ -20,6 +20,15 @@ export const prepayText = (name: string, installment: string, pre: PrepaymentRes
   if (withoutMonths == null) return `Con la misma cuota de ${installment}, ${name} termina en ${monthsLabel(withMonths)}. Sin el prepago, la cuota no cubre los intereses.`;
   const saved = pre.withoutInterestMinor - pre.withInterestMinor;
   return `Con la misma cuota de ${installment}, ${name} termina en ${monthsLabel(withMonths)} en lugar de ${monthsLabel(withoutMonths)}${saved > 0 ? `, con ${m(saved)} menos de intereses` : ""}.`;
+};
+
+/** Qué cambia entre los dos órdenes. Un orden que no termina no tiene intereses que restar. */
+export const orderText = (avalancha: DebtPlanResult, bola: DebtPlanResult, m: (minor: number) => string): string => {
+  if (avalancha.months == null) return "El monto no cubre las cuotas y los intereses de todas las deudas.";
+  if (bola.months == null) return "Con ese monto, solo pagar primero la mayor tasa termina con todas las deudas.";
+  const saved = bola.totalInterestMinor - avalancha.totalInterestMinor;
+  return saved > 0 ? `Pagar primero la mayor tasa cuesta ${m(saved)} menos en intereses. Pagar primero el menor saldo termina antes "${bola.payoffs[0]?.name}".`
+    : "Los dos órdenes cuestan lo mismo.";
 };
 
 export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
@@ -57,7 +66,6 @@ export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
 
   if (debts.length === 0) return null;
   const sinTasa = debts.filter((d) => !d.annualRatePercent);
-  const ahorro = bola.totalInterestMinor - avalancha.totalInterestMinor;
 
   return (
     <DomainPanel className="debt-planner">
@@ -83,9 +91,7 @@ export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
           ))}
         </div>
         <p className="chart-conclusion">
-          {avalancha.months == null ? "El monto no cubre las cuotas y los intereses de todas las deudas."
-            : ahorro > 0 ? `Pagar primero la mayor tasa cuesta ${m(ahorro)} menos en intereses. Pagar primero el menor saldo termina antes "${bola.payoffs[0]?.name}".`
-            : "Los dos órdenes cuestan lo mismo."}
+          {orderText(avalancha, bola, m)}
         </p>
         {sinTasa.length > 0 && <p className="chart-note">El cálculo no incluye compras nuevas, comisiones ni seguros. Tampoco intereses de {sinTasa.map((d) => d.name).join(", ")}, sin TEA registrada.</p>}
 

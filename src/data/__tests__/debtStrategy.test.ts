@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { orderDebts, planDebts, prepayment, type DebtInput } from "../debtStrategy";
-import { prepayText } from "../../components/DebtPlanner";
+import { orderText, prepayText } from "../../components/DebtPlanner";
 
 const debts: DebtInput[] = [
   { id: "a", name: "Tarjeta cara", balanceMinor: 500000, annualRatePercent: 90, minimumMinor: 25000 },
@@ -39,5 +39,13 @@ describe("debtStrategy", () => {
     expect(texto(1_000_000, 100, 1_000, 10_000)).toBe("La cuota de S/ 10.00 no cubre los intereses de Auto, tampoco con el prepago.");
     expect(texto(1_000_000, 100, 10_000, 990_000)).toMatch(/termina en 2 meses\. Sin el prepago, la cuota no cubre los intereses\.$/);
     expect(texto(100_000, 0, 10_000, 50_000)).toContain("termina en 5 meses en lugar de 10 meses");
+  });
+  it("no resta intereses contra un orden que nunca termina", () => {
+    const m = (minor: number) => `S/ ${(minor / 100).toFixed(2)}`;
+    const dos: DebtInput[] = [{ id: "v", name: "Visa", balanceMinor: 500_000, annualRatePercent: 89.9, minimumMinor: 13_900 }, { id: "p", name: "Préstamo", balanceMinor: 100_000, minimumMinor: 0 }];
+    const texto = (monto: number) => orderText(planDebts(dos, monto, "avalancha"), planDebts(dos, monto, "bola-de-nieve"), m);
+    expect(texto(30_000)).toBe("Con ese monto, solo pagar primero la mayor tasa termina con todas las deudas.");
+    expect(texto(40_000)).toContain("S/ 2634.41 menos en intereses");
+    expect(texto(10_000)).toBe("El monto no cubre las cuotas y los intereses de todas las deudas.");
   });
 });

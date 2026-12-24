@@ -106,7 +106,9 @@ export function CategoryForm({ initialName = "", usedMinor, onExpenses, doc, id,
     onDone();
   };
   // Cuántas veces se usó: antes de renombrarla o retirarla, se sabe qué toca.
-  const uses = id ? doc.movements.filter((movement) => movement.deletedAt == null && "categoryId" in movement && movement.categoryId === id).length : 0;
+  // Un gasto repartido también la usa: sin contarlo se ofrecía retirarla, y no se podía ni eso ni fusionarla.
+  const uses = id ? doc.movements.filter((movement) => movement.deletedAt == null && "categoryId" in movement
+    && (movement.categoryId === id || (movement.kind === "expense" && movement.splits?.some((part) => part.categoryId === id)))).length : 0;
   const save = (event: React.FormEvent) => {
     event.preventDefault();
     if (!name.trim()) { setError("Escribe un nombre para la subcategoría."); return; }
