@@ -29,6 +29,7 @@ await preserveBeforeDemo.click();
 await page.waitForFunction(() => document.activeElement?.id === "load-demo-data");
 record("demo-replacement-return", await loadDemoTrigger.evaluate((node) => node === document.activeElement), "Cancelling demo replacement returns focus to its trigger.");
 await loadDemoTrigger.click();
+await page.waitForTimeout(800); // una confirmación no se acepta antes de 700 ms
 await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
 await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
 await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });

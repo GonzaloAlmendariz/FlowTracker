@@ -39,7 +39,7 @@ const RESPUESTAS = 3;
 /** La fila siguiente sube bajo el mismo dedo: hasta que pase este tiempo, el
  *  segundo toque de un doble toque no la anota. */
 const ENTRE_FILAS_MS = 1000;
-const ultimaAnotada = { at: 0 };
+const ultimaAnotada = { at: -Infinity };
 /** Lo que tarda la fila en irse (--motion-fast): el gasto se anota después. */
 const SALIDA_MS = 160;
 const MONEDA_EN_PALABRAS: Record<string, string> = { PEN: "soles", USD: "dólares", EUR: "euros" };
@@ -313,14 +313,14 @@ function FilaDeAtajo({ doc, captura, propuesta, eleccion, repetido, categories, 
   };
 
   const anotar = async () => {
-    if (saliendo || Date.now() - ultimaAnotada.at < ENTRE_FILAS_MS) return;
+    if (saliendo || performance.now() - ultimaAnotada.at < ENTRE_FILAS_MS) return;
     setError(null);
     const montoFinal = guardarMonto();
     if (montoFinal === false) return;
     if (falta) { setError(`${falta === "que" ? faltaQue : faltaCuenta}.`); return; }
-    ultimaAnotada.at = Date.now();
+    ultimaAnotada.at = performance.now();
     await salir();
-    ultimaAnotada.at = Date.now();
+    ultimaAnotada.at = performance.now();
     const fallo = await buzon.anotar(store.getSnapshot().document.profileId === doc.profileId ? store.getSnapshot().document : doc, captura, { ...eleccion, monto: montoFinal, recordar: puedeRecordar && eleccion.recordar });
     if (fallo) { setSaliendo(false); setError(fallo); return; }
     /* Si se cambió de perfil mientras se anotaba, el gasto se escribió en el

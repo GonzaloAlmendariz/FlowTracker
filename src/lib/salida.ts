@@ -47,8 +47,9 @@ export const ESPERA_AL_CONFIRMAR_MS = 700;
  *  o, si el botón cambia en su sitio, desde `pedir`. */
 export function useEsperaAlConfirmar(): { pedir: () => void; lista: () => boolean } {
   const [espera] = useState(() => {
-    let desde = Date.now();
-    return { pedir: () => { desde = Date.now(); }, lista: () => Date.now() - desde >= ESPERA_AL_CONFIRMAR_MS };
+    /* El tiempo transcurrido, no la hora: si el aparato corrige su reloj, la espera no cambia. */
+    let desde = performance.now();
+    return { pedir: () => { desde = performance.now(); }, lista: () => performance.now() - desde >= ESPERA_AL_CONFIRMAR_MS };
   });
   return espera;
 }
