@@ -1499,7 +1499,7 @@ export default function App() {
                   <RecurrencesView doc={doc} type="expense" onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                   <RecurrencesView doc={doc} type="income" onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                 </div>
-              ) : subTab === "metas" ? <><SavingsView doc={doc} room={personalOutlook ? savingsRoom(doc, personalOutlook) : null} />{liveCount(doc.savingsGoals) > 0 && <LecturasLink to="metas" onNavigate={navigate} />}</>
+              ) : subTab === "metas" ? <><SavingsView doc={doc} room={personalOutlook ? savingsRoom(doc, personalOutlook) : null} houseShareMinor={houseShareMinor} onDraft={openDraft} />{liveCount(doc.savingsGoals) > 0 && <LecturasLink to="metas" onNavigate={navigate} />}</>
                 : subTab === "proximos" ? <><PlanUpcoming rows={cycleRows} currency="PEN" startDay={startDayOfMonth} doc={doc} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                   {/* El Calendario de Inicio vive aquí desde el 2026-12-12: «qué viene» es una sola pregunta. */}
                   <Overview tab="calendario" calendarEvents={isSharedProfile ? undefined : householdCashEvents.map((event) => ({ date: event.date, label: event.label, kind: event.kind === "income" ? "cobro" as const : "casa" as const, amountMinor: event.amountMinor }))} doc={spendDoc} monthKey={monthKey} transactions={spendTransactions} categories={categories} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />

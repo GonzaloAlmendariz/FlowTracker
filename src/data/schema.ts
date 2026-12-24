@@ -148,6 +148,9 @@ const savingsGoal = z.looseObject({
   targetDate: iso.optional(),
   funding: z.enum(["earmark", "backed"]),
   backingAccountId: id.optional(),
+  monthlyPayments: z.looseObject({ personalMinor: minor.nonnegative().optional(), houseMinor: minor.nonnegative().optional(), loanMinor: minor.nonnegative().optional() }).optional(),
+  usedMinor: minor.nonnegative().optional(),
+  usedAt: iso.optional(),
   updatedAt: z.number()
 });
 

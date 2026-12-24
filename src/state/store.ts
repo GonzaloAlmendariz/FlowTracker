@@ -3224,6 +3224,7 @@ export class FlowStore {
       colorRole: goal.colorRole ?? "savings",
       iconKey: goal.iconKey ?? "goal",
       emoji: goal.emoji,
+      monthlyPayments: goal.monthlyPayments,
       updatedAt: t
     }, doc.profileId);
     const integrityError = goalBackingIntegrityError(created, doc);
@@ -3251,6 +3252,42 @@ export class FlowStore {
     }
     const alloc: SavingsAllocation = { id: uid("alloc"), goalId, accountId: goal.backingAccountId, amountMinor, date, updatedAt: now() };
     return this.commit({ ...doc, savingsAllocations: [alloc, ...doc.savingsAllocations] });
+  }
+
+  /** Retira dinero de un ahorro en un solo acto. Si era para la compra y el saldo
+   *  llega a cero, el ahorro pasa a «Usados» y deja de pedir aportes. */
+  withdrawSavings(goalId: string, amountMinor: number, { accountId, date, purchase }: { accountId: string; date: string; purchase: boolean }): boolean {
+    const doc = this.snapshot.document;
+    const goal = doc.savingsGoals.find((g) => g.id === goalId && g.deletedAt == null);
+    if (!goal) return false;
+    if (!Number.isInteger(amountMinor) || amountMinor <= 0) return this.reject("Ingresa un monto mayor que cero.");
+    const reservedMinor = goalReserved(doc, goalId);
+    if (amountMinor > reservedMinor) return this.reject("El monto supera lo apartado.", "blocked");
+    const t = now();
+    let next = doc;
+    if (goal.funding === "earmark") {
+      if (!goal.backingAccountId) return this.reject("El ahorro necesita una cuenta.", "blocked");
+      const release: SavingsAllocation = { id: uid("alloc"), goalId, accountId: goal.backingAccountId, amountMinor: -amountMinor, date, updatedAt: t };
+      next = { ...doc, savingsAllocations: [release, ...doc.savingsAllocations] };
+    } else {
+      const input: MovementInput = { kind: "transfer", amountMinor, date, from: { kind: "savings", id: goalId }, to: { kind: "account", id: accountId }, goalId };
+      const check = validateMovement(input, doc);
+      if (!check.ok) return this.reject(check.errors[0]);
+      next = { ...doc, movements: [{ ...input, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...doc.movements] };
+    }
+    if (purchase) {
+      const used = { ...goal, usedMinor: (goal.usedMinor ?? 0) + amountMinor, usedAt: amountMinor === reservedMinor ? date : undefined, updatedAt: t };
+      next = { ...next, savingsGoals: doc.savingsGoals.map((candidate) => (candidate.id === goalId ? used : candidate)) };
+    }
+    return this.commit(next);
+  }
+
+  /** Un ahorro usado vuelve a pedir aportes. Lo ya usado se conserva. */
+  reopenGoal(id: string): boolean {
+    const doc = this.snapshot.document;
+    const goal = doc.savingsGoals.find((candidate) => candidate.id === id && candidate.deletedAt == null);
+    if (!goal) return false;
+    return this.commit({ ...doc, savingsGoals: doc.savingsGoals.map((candidate) => (candidate.id === id ? { ...goal, usedAt: undefined, updatedAt: now() } : candidate)) });
   }
 
   removeGoal(id: string, options: { forceUntraceable?: boolean } = {}): boolean {

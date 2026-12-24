@@ -10,7 +10,7 @@ import { compareISO, cyclesUntil } from "./dates";
 import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
-import { goalProgress, isLive } from "./selectors";
+import { goalProgress, goalUsedOn, isLive } from "./selectors";
 
 export interface SavingsGoalPlan {
   goalId: string;
@@ -45,7 +45,7 @@ export const savingsRoom = (doc: ProfileDocument, outlook: PaydayOutlook): Savin
   const roomMinor = Math.max(0, stage.freeMinor - (habitualCycleMinor ?? 0));
   const salaryMinor = outlook.salary.amountMinor;
   const goals = doc.savingsGoals
-    .filter((goal) => isLive(goal) && goal.currency === outlook.currency && !goal.archived)
+    .filter((goal) => isLive(goal) && goal.currency === outlook.currency && !goal.archived && goalUsedOn(doc, goal) == null)
     .flatMap((goal): SavingsGoalPlan[] => {
       const progress = goalProgress(doc, goal.id);
       if (!progress || progress.targetMinor <= 0) return [];
