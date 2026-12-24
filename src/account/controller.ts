@@ -181,7 +181,8 @@ class AccountController {
       if (!documento) continue;
       const vivos = documento.movements.filter((m) => m.deletedAt == null).length;
       if (perfil.detachedAt != null) { deOtraCasa += vivos; continue; }
-      if (!subido) { cambios ||= vivos > 0; continue; }
+      // Sin constancia de la última subida, todo lo que alguien haya escrito cuenta.
+      if (!subido) { cambios ||= !store.isUntouched(perfil.id); continue; }
       const enLaCuenta = subido.docs[perfil.id] ?? 0;
       if (enLaCuenta === documento.meta.updatedAt) continue;
       cambios = true;

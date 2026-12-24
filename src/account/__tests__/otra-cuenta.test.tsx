@@ -94,6 +94,22 @@ describe("entrar con otra cuenta en un aparato con datos sin copia", () => {
     expect(localStorage.getItem("flowtracker.v3.account")).toContain("rocco@ejemplo.pe");
   });
 
+  it("sin constancia de la última subida, un saldo sin movimientos también se pregunta", async () => {
+    const { account } = await import("../controller");
+    const { store } = await import("../../state/useStore");
+    const { FlowStore } = await import("../../state/store");
+    const { MemoryAdapter } = await import("../../data/repository");
+    localStorage.removeItem("flowtracker.v3.subido");
+    const nuevo = new FlowStore(new MemoryAdapter());
+    const mirar = vi.spyOn(store, "getSnapshot").mockImplementation(nuevo.getSnapshot);
+    const leer = vi.spyOn(store, "documentOf").mockImplementation((id) => nuevo.documentOf(id));
+    const estrenado = vi.spyOn(store, "isUntouched").mockImplementation((id) => nuevo.isUntouched(id));
+    expect(account.sinSubirAqui()).toEqual({ registros: undefined, cambios: false, deOtraCasa: 0 });
+    nuevo.declareFirstBalances({ balances: [{ id: "acc-bank", balanceMinor: 45_000 }] });
+    expect(account.sinSubirAqui()).toMatchObject({ registros: undefined, cambios: true });
+    [mirar, leer, estrenado].forEach((espia) => espia.mockRestore());
+  });
+
   it("la pantalla dice cuánto hay, sin nombres ni correos", async () => {
     const { OtraCuenta } = await import("../AccountGate");
     const dibujar = (sinCopia: Parameters<typeof OtraCuenta>[0]["sinCopia"]) => renderToStaticMarkup(<OtraCuenta sinCopia={sinCopia} ocupado={false} onVolver={() => {}} onBorrar={() => {}} />);

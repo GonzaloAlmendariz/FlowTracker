@@ -3277,6 +3277,13 @@ export class FlowStore {
    *  La cuenta sincroniza TODOS los perfiles, no sólo el abierto: si sólo
    *  subiera el activo, la casa se quedaría atrás cada vez que mires tu libro
    *  personal (ADR-0010). */
+  /** ¿Sigue el perfil como nació, sin nada escrito por la persona? */
+  isUntouched(profileId: string): boolean {
+    const profile = this.snapshot.registry.profiles.find((row) => row.id === profileId);
+    const document = this.documentOf(profileId);
+    return Boolean(profile && document && sinEstrenar(profile, document));
+  }
+
   documentOf(profileId: string): ProfileDocument | null {
     if (profileId === this.snapshot.document.profileId) return this.snapshot.document;
     return this.repo.loadProfile(profileId);

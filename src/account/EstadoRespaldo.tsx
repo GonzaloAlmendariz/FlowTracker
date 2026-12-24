@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import { SectionHeading, SettingRow } from "../components/ProductPrimitives";
 import { useCuantasFotos } from "../components/VoucherPhotos";
 import { diaYHora } from "../lib/cuando";
-import { lastBackupAt } from "../lib/deviceSafety";
+import { lastBackupAt, onBackup } from "../lib/deviceSafety";
 import { IconDocument, IconPhoto, IconSync } from "../visual-kit/icons";
 import { account } from "./controller";
 import { nombreDelAparato } from "./device";
@@ -26,10 +26,11 @@ export const detalleDeLaCuenta = ({ alDia, revisado }: HechosDelRespaldo, ahora 
 export function useRespaldo(): HechosDelRespaldo & { conCuenta: boolean } {
   const estado = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
   const fotos = useCuantasFotos();
+  const archivo = useSyncExternalStore(onBackup, lastBackupAt, lastBackupAt);
   const guardado = leerSubido()?.at || undefined;
   /* Mientras sincroniza vale lo último comprobado: si no, parpadeaba. */
   const alDia = estado.phase === "ready" || (estado.phase === "working" && estado.lastSyncedAt != null);
-  return { conCuenta: estado.phase !== "anonymous", alDia, revisado: estado.lastSyncedAt ?? guardado, archivo: lastBackupAt(), fotos };
+  return { conCuenta: estado.phase !== "anonymous", alDia, revisado: estado.lastSyncedAt ?? guardado, archivo, fotos };
 }
 
 export function EstadoRespaldo({ hechos }: { hechos: HechosDelRespaldo & { conCuenta: boolean } }) {

@@ -41,7 +41,12 @@ const read = (key: string) => {
 const write = (key: string, value: number) => { try { localStorage.setItem(key, String(value)); } catch { /* sin almacenamiento, sin recuerdo */ } };
 
 export const lastBackupAt = () => read(LAST_BACKUP);
-export const markBackup = (at = Date.now()) => write(LAST_BACKUP, at);
+const alRespaldar = new Set<() => void>();
+export const onBackup = (listener: () => void): (() => void) => {
+  alRespaldar.add(listener);
+  return () => { alRespaldar.delete(listener); };
+};
+export const markBackup = (at = Date.now()) => { write(LAST_BACKUP, at); alRespaldar.forEach((listener) => listener()); };
 export const nudgeDismissedAt = () => read(DISMISSED);
 export const dismissNudge = (at = Date.now()) => write(DISMISSED, at);
 
