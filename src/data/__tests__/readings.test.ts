@@ -2,6 +2,7 @@
 // referencia, qué toca pagar pronto, y cuánto se debe.
 import { describe, expect, it } from "vitest";
 import { sameDayWindows } from "../dates";
+import { cycleReference } from "../../components/Home";
 import { categoryReading, debtReading, upcomingPayments } from "../readings";
 import { cardDebt, totals } from "../selectors";
 import type { Loan, RecurringRule } from "../model";
@@ -62,6 +63,21 @@ describe("categoryReading — cuánto va por categoría y contra qué", () => {
     expect(food.amountMinor).toBe(sol(80));
     expect(food.previousToDateMinor).toBe(sol(50));
     expect(reading.comparable).toBe(true);
+  });
+
+  it("lo anotado para después de hoy no cuenta frente al ciclo pasado a la misma fecha", () => {
+    const doc = { ...base(), movements: [
+      expense({ amountMinor: sol(100), date: "2026-08-03", accountId: "a1", categoryId: "food" }),
+      expense({ amountMinor: sol(1_500), date: "2026-08-30", accountId: "a1", categoryId: "housing" }),
+      ...registrado("a1", "2026-08"),
+      expense({ amountMinor: sol(100), date: "2026-09-04", accountId: "a1", categoryId: "food" }),
+      expense({ amountMinor: sol(1_500), date: "2026-09-30", accountId: "a1", categoryId: "housing" })
+    ] };
+    const reading = categoryReading(doc, "2026-09", "expense", "PEN", "2026-09-10");
+    expect(reading).toMatchObject({ totalMinor: sol(1_600), aheadMinor: sol(1_500), comparable: true });
+    expect(cycleReference(reading)).toMatchObject({ direction: "flat" });
+    // Con el ciclo cerrado se compara entero.
+    expect(categoryReading(doc, "2026-09", "expense", "PEN", "2026-10-10").aheadMinor).toBe(0);
   });
 
   it("proyecta el cierre y no juzga a la categoría: el límite es de su grupo", () => {

@@ -75,7 +75,7 @@ const BASE = "PEN";
 export const cycleReference = (reading: CategoryReading): FigureReference => {
   if (!reading.comparable) return { missing: "sin ciclo anterior con qué comparar" };
   const when = `al ${dayMonthLabel(reading.previousWindow.endDate)}`;
-  const now = reading.totalMinor;
+  const now = reading.totalMinor - reading.aheadMinor;
   const before = reading.previousToDateMinor;
   const gasto = reading.kind === "expense";
   if (before === 0) {

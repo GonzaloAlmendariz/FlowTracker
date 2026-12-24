@@ -492,7 +492,7 @@ function CuotaCompare({ amountMinor, context, currency }: { amountMinor: number;
   const m = (minor: number) => formatMoney(minor, currency);
   const tea = withInterest ? card.teaPercent : undefined;
   const options = cuotaOptions(amountMinor, tea, context.freeMonthlyMinor);
-  const pctText = (share?: number) => (share == null ? "—" : `${Math.round(share * 100)} %`);
+  const pctText = (share?: number) => (share == null ? "—" : `${Math.round(share * 100)}%`);
   const showFree = context.freeMonthlyMinor != null && context.freeMonthlyMinor > 0;
   return (
     <div className="personal-simulate-groups cuota-compare">
@@ -528,7 +528,7 @@ function CuotaCompare({ amountMinor, context, currency }: { amountMinor: number;
         {!withInterest
           ? "Sin intereses, el total es el mismo con cualquier número de cuotas."
           : card.teaPercent != null
-            ? `Con la TEA de ${card.name} (${card.teaPercent} %), sin seguros ni comisiones.`
+            ? `Con la TEA de ${card.name} (${card.teaPercent}%), sin seguros ni comisiones.`
             : `${card.name} no tiene TEA registrada. Regístrala en Tarjetas para calcular los intereses.`}
         {showFree ? ` "Del saldo" es la proporción de la cuota sobre los ${m(context.freeMonthlyMinor as number)} de saldo del ciclo.` : ""}
       </small>

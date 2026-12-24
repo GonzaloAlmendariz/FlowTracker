@@ -1,7 +1,7 @@
 /* Análisis › Resumen: las cifras deben sumar, y el análisis debe existir desde el
    primer ciclo. Todos los datos son inventados. */
 import { describe, expect, it } from "vitest";
-import { analysisSummary, categoryInsight, readTrend, splitChange } from "../analytics";
+import { analysisSummary, categoryInsight, categoryProjections, readTrend, splitChange } from "../analytics";
 import { addDays, compareISO } from "../dates";
 import type { ProfileDocument } from "../model";
 import { account, emptyDoc, expense, income } from "./helpers";
@@ -155,5 +155,22 @@ describe("piezas", () => {
   });
   it("un libro vacío no falla", () => {
     expect(analyse(emptyDoc(), "2026-06", "2026-06-10")).toMatchObject({ spentMinor: 0, unusual: [], largest: [] });
+  });
+});
+
+describe("un gasto ya registrado con una fecha que todavía no llega", () => {
+  const before = book(salary("2026-06-01"), ...daily("2026-06-01", "2026-06-20", (date) => buy(date, 2_000)));
+  const after = { ...before, movements: [...before.movements, fixed("2026-06-28", 100_000, "Alquiler")] };
+  const [sin, con] = [analyse(before, "2026-06", "2026-06-20").projection!, analyse(after, "2026-06", "2026-06-20").projection!];
+
+  it("se suma entero a lo previsto y sube el día que le toca, no antes", () => {
+    expect(con.spentMinor).toBe(sin.spentMinor);
+    expect(con.projectedMinor - sin.projectedMinor).toBe(100_000);
+    expect(con.path.find((day) => day.fixed.length)).toMatchObject({ date: "2026-06-28", fixed: [{ label: "Alquiler", amountMinor: 100_000 }] });
+    expect(con.path.at(-1)!.projectedMinor).toBe(con.projectedMinor);
+  });
+  it("también en lo previsto de su categoría", () => {
+    expect(categoryProjections(after, "2026-06", "PEN", "2026-06-20").get("home")).toBe(100_000);
+    expect(categoryInsight(after, "home", "2026-06", "PEN", "2026-06-20").projectedMinor).toBe(100_000);
   });
 });

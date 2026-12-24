@@ -8,6 +8,9 @@ describe("reconcile: leer el CSV del banco", () => {
     expect(parseBankAmount("(45.90)")).toBe(-4590);
     expect(parseBankAmount("1.234,50")).toBe(123450);
     expect(parseBankAmount("abc")).toBeNull();
+    expect(["S/. 1,234.50", "-S/. 45.90", "S/. 45.90-", "\u221245.90", "45.9000"].map(parseBankAmount)).toEqual([123_450, -4_590, -4_590, -4_590, 4_590]);
+    // Sin decimales, los miles son miles: antes «1,500» se leía S/ 1.50.
+    expect(["1,500", "1.500", "S/ 12,000"].map(parseBankAmount)).toEqual([150_000, 150_000, 1_200_000]);
     expect(parseBankDate("05/12/2026")).toBe("2026-12-05");
     expect(parseBankDate("5-12-26")).toBe("2026-12-05");
     expect(parseBankDate("2026-12-05")).toBe("2026-12-05");
@@ -62,6 +65,14 @@ describe("reconcile: cruzar con el libro", () => {
     expect(r.matched.map((m) => m.ledger.id).sort()).toEqual(["a", "b"]);
     expect(r.onlyInBank).toHaveLength(1);
     expect(r.onlyInApp.map((l) => l.id)).toEqual(["c"]);
+    // De las dos, queda sola la que no tiene una compra de su día.
+    expect(r.onlyInBank[0]!.date).toBe("2026-12-04");
+  });
+  it("dos compras del mismo monto en la semana encuentran cada una la suya", () => {
+    const pago = (date: string) => ({ date, description: "Taxi", amountMinor: 1200 });
+    const r = reconcile([pago("2026-12-10"), pago("2026-12-12")], [{ id: "antes", ...pago("2026-12-08") }, { id: "despues", ...pago("2026-12-11") }]);
+    expect(r.matched.map((m) => [m.bank.date, m.ledger.id])).toEqual([["2026-12-10", "antes"], ["2026-12-12", "despues"]]);
+    expect([r.onlyInBank, r.onlyInApp]).toEqual([[], []]);
   });
 });
 

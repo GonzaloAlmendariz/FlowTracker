@@ -7,7 +7,7 @@ import { addDays, compareISO, daysBetween } from "./dates";
 import type { HouseCycle, HouseUpcomingRow } from "./houseCycle";
 import type { ProfileDocument } from "./model";
 import type { Minor } from "./money";
-import { accountBalance } from "./selectors";
+import { accountBalance, movementCurrency } from "./selectors";
 
 export interface HouseFlowEvent { kind: "deposito" | "devolucion" | "gasto"; label: string; amountMinor: Minor; profileId?: string; glyph?: string; categoryId?: string }
 
@@ -51,15 +51,23 @@ export const houseFlow = (doc: ProfileDocument, view: HouseCycle, accountId?: st
     events[0].push({ kind: "gasto", label: `Cuota de ${partida.label}`, amountMinor: partida.spentMinor, glyph: partida.glyph, categoryId: partida.categoryId });
   }
   const categories = new Map(doc.categories.map((category) => [category.id, category]));
+  /* Lo registrado con fecha por venir ya cuenta en «Gasto total» y ya bajó su
+     presupuesto. Lo que adelanta alguien, además, se aporta ese mismo día. */
+  const registered: { date: string; amountMinor: Minor; fundsMinor: Minor; event: HouseFlowEvent }[] = [];
   for (const movement of doc.movements) {
-    if (movement.deletedAt != null || compareISO(movement.date, startDate) < 0 || compareISO(movement.date, until) > 0) continue;
+    if (movement.deletedAt != null || compareISO(movement.date, startDate) < 0 || compareISO(movement.date, endDate) > 0) continue;
+    const ahead = compareISO(movement.date, until) > 0;
+    if (ahead && movement.kind !== "expense") continue; // un depósito registrado llega por `upcoming`
     const index = at(movement.date);
     if (movement.kind === "expense") {
       if (movement.householdSpread && movement.householdSpread.count > 1) continue; // en cuotas: cuenta en sus ciclos
+      if (movementCurrency(doc, movement) !== view.currency) continue;
       const amountMinor = movement.refundOf ? -movement.amountMinor : movement.amountMinor;
       const category = categories.get(movement.categoryId);
+      const event: HouseFlowEvent = { kind: "gasto", label: movement.note?.trim() || category?.name || "Gasto", amountMinor, glyph: category?.emoji, categoryId: movement.categoryId };
+      if (ahead) { registered.push({ date: movement.date, amountMinor, fundsMinor: movement.accountId === accountId ? 0 : amountMinor, event }); continue; }
       spend[index] += amountMinor;
-      events[index].push({ kind: "gasto", label: movement.note?.trim() || category?.name || "Gasto", amountMinor, glyph: category?.emoji, categoryId: movement.categoryId });
+      events[index].push(event);
     } else if (movement.kind === "transfer" && accountId) {
       const minor = movement.amountToMinor ?? movement.amountMinor;
       if (movement.to.kind === "account" && movement.to.id === accountId) events[index].push({ kind: "deposito", label: "Depósito", amountMinor: minor, profileId: movement.from.profileId });
@@ -81,7 +89,7 @@ export const houseFlow = (doc: ProfileDocument, view: HouseCycle, accountId?: st
   const pendingOf = (partida: (typeof due)[number]) => partida.remainingMinor > 0 ? partida.remainingMinor : partida.plannedMinor;
   /* Lo que un ciclo anterior dejó sin pagar, o el pago de éste que saldó aquel: sale igual de la cuenta. */
   const own = new Set(due.map((partida) => `pago:${view.cycle}:${partida.key}`));
-  const carried = open ? upcoming.filter((row) => row.kind === "pago" && !own.has(row.id) && compareISO(row.date, endDate) <= 0) : [];
+  const carried = open ? upcoming.filter((row) => row.kind === "pago" && !own.has(row.id) && !row.id.startsWith("registrado:") && compareISO(row.date, endDate) <= 0) : [];
   const nextDay = (date: string) => Math.min(last, Math.max(todayIndex + 1, at(date)));
   let fixedMinor = 0;
   let fundedMinor = days.at(-1)!.fundedMinor;
@@ -98,6 +106,12 @@ export const houseFlow = (doc: ProfileDocument, view: HouseCycle, accountId?: st
       fixedMinor -= row.amountMinor;
       list.push({ kind: "gasto", label: row.label, amountMinor: -row.amountMinor, glyph: row.glyph, categoryId: row.categoryId });
     }
+    for (const entry of registered) {
+      if (nextDay(entry.date) !== index) continue;
+      fixedMinor += entry.amountMinor;
+      if (fundedMinor !== undefined) fundedMinor += entry.fundsMinor;
+      list.push(entry.event);
+    }
     for (const row of upcoming) {
       if (row.kind === "pago" || compareISO(row.date, endDate) > 0 || nextDay(row.date) !== index) continue;
       if (fundedMinor !== undefined) fundedMinor += row.amountMinor;
@@ -110,6 +124,7 @@ export const houseFlow = (doc: ProfileDocument, view: HouseCycle, accountId?: st
     });
   }
   // De los pendientes y no del último punto: el último día ya no hay días por delante.
-  const projectedMinor = spentMinor + bagsMinor + due.reduce((sum, partida) => sum + pendingOf(partida), 0) - carried.reduce((sum, row) => sum + row.amountMinor, 0);
+  const projectedMinor = spentMinor + bagsMinor + due.reduce((sum, partida) => sum + pendingOf(partida), 0) - carried.reduce((sum, row) => sum + row.amountMinor, 0)
+    + registered.reduce((sum, entry) => sum + entry.amountMinor, 0);
   return { days, todayIndex, open, spentMinor, projectedMinor, openingMinor: accountId ? accountBalance(doc, accountId, addDays(startDate, -1)) : 0 };
 };

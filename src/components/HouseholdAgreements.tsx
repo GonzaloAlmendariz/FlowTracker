@@ -83,7 +83,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
 }
 
 /** Un porcentaje legible: entero si lo es, con un decimal si no. */
-const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })} %`;
+const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })}%`;
 
 /** El porcentaje de una persona. En una casa de dos, el de una es el resto de la otra. */
 const agreedIn = (rows: { profileId: string; sharePercent?: number }[], id: string, otherId?: string): number | undefined => {
@@ -124,6 +124,19 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
   const [day, setDay] = useState(mine?.contributionDay != null ? String(mine.contributionDay) : "");
   const [errors, setErrors] = useState<{ part?: string; cap?: string; day?: string }>({});
   const formId = useId();
+  /* Cada vez que se abre parte de lo guardado: el acuerdo pudo cambiar desde la
+     fila del otro, en otro aparato o al pasar de ciclo, y guardar con lo de antes
+     lo devolvía. */
+  const open = () => {
+    setMode("pct");
+    setPart(mine?.sharePercent != null ? String(Math.round(mine.sharePercent * 10) / 10) : "");
+    setCap(mine?.capMinor != null ? String(mine.capMinor / 100) : "");
+    setCapScope(cycleCapMinor != null ? "ciclo" : "siempre");
+    setCycleCap(cycleCapMinor != null ? String(cycleCapMinor / 100) : "");
+    setDay(mine?.contributionDay != null ? String(mine.contributionDay) : "");
+    setErrors({});
+    setEditing(true);
+  };
 
   /* Se escribe como se piensa —«pongo 1,600» o «pongo 60 %»— y se guarda
      siempre el porcentaje: el monto cambia con el plan de cada ciclo, la
@@ -204,7 +217,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
 
   return (
     <li className="task-row-item household-agreement">
-      <button type="button" className="task-row category-row" onClick={() => setEditing(true)} aria-haspopup="dialog">
+      <button type="button" className="task-row category-row" onClick={open} aria-haspopup="dialog">
         <span className="task-row-glyph" aria-hidden="true"><span className="member-initials" data-tone={Math.max(0, memberIds.indexOf(member.id)) % 4}>{member.name.slice(0, 1).toUpperCase()}</span></span>
         <span className="task-row-name">{title ?? member.name}<small>{resumen}</small></span>
         <span className="household-agreement-end">{targetMinor > 0 && <b>{formatMoney(dueMinor, currency)}</b>}<i aria-hidden="true">›</i></span>
@@ -239,7 +252,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
                 ))}
               </span>
             )}
-            {!preview && <small className="field-hint" id={`${formId}-part-hint`}>{(targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50 · 50 %` : "Vacío: 50 · 50 %")}</small>}
+            {!preview && <small className="field-hint" id={`${formId}-part-hint`}>{(targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50% y 50%` : "Vacío: 50% y 50%")}</small>}
             <FieldError id={`${formId}-part-error`}>{errors.part}</FieldError>
           </label>
           {showFrom && (

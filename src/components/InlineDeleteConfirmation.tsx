@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useEsperaAlConfirmar } from "../lib/salida";
 import { useMaterial } from "../lib/material";
 
@@ -11,17 +11,23 @@ interface InlineDeleteConfirmationProps {
   detail: string;
   confirmLabel: string;
   onCancel: () => void;
-  onConfirm: () => void;
+  /** Si no se pudo, devuelve el motivo y se dice aquí mismo. */
+  onConfirm: () => string | void;
   autoFocusSafe?: boolean;
 }
 
 export function InlineDeleteConfirmation(props: InlineDeleteConfirmationProps) {
   const material = useMaterial();
-  if (material === "motor") {
-    const { autoFocusSafe: _, ...rest } = props;
-    return <Suspense fallback={<InlineDeleteConfirmationPlain {...props} />}><ConfirmVidrio {...rest} /></Suspense>;
-  }
-  return <InlineDeleteConfirmationPlain {...props} />;
+  const [motivo, setMotivo] = useState<string>();
+  const { autoFocusSafe: _, ...rest } = props;
+  const onConfirm = () => setMotivo(props.onConfirm() || undefined);
+  const plain = <InlineDeleteConfirmationPlain {...props} onConfirm={onConfirm} />;
+  return (
+    <>
+      {material === "motor" ? <Suspense fallback={plain}><ConfirmVidrio {...rest} onConfirm={onConfirm} /></Suspense> : plain}
+      {motivo && <p className="form-error" role="alert">{motivo}</p>}
+    </>
+  );
 }
 
 function InlineDeleteConfirmationPlain({

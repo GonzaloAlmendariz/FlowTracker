@@ -239,7 +239,7 @@ export const capacityBreakdown = (doc: ProfileDocument, stage: CapacityStage, cu
     const cardId = /^(?:usd:)?card:([^:]+):/.exec(event.id)?.[1];
     if (cardId) { rows.push(...cardRows(doc, event, cardId, currency)); continue; }
     const rule = /^(?:usd:)?cardrule:(.+):([^:]+):\d{4}-\d{2}-\d{2}$/.exec(event.id);
-    const concept: CapacityConcept = event.id.startsWith("house") ? "house" : event.kind === "income" ? "income" : "fixed";
+    const concept: CapacityConcept = event.kind === "houseContribution" || event.id.startsWith("house") ? "house" : event.kind === "income" ? "income" : "fixed";
     rows.push({
       id: event.id, concept, date: event.date, amountMinor: event.kind === "income" ? event.amountMinor : -event.amountMinor,
       label: rule ? doc.recurringRules.find((candidate) => candidate.id === rule[1])?.label ?? event.label : event.label.replace(/ \(US\$\)$/, ""),

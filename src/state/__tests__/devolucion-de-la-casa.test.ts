@@ -153,4 +153,32 @@ describe("devolver una compra de la casa", () => {
     expect(accountBalance(store.documentOf(mine)!, "acc-bank")).toBe(saldo);
     expect(store.houseTransfer(mine)!.returns).toHaveLength(1);
   });
+
+  it("la compra ya devuelta no se borra ni baja de lo devuelto, en los dos libros", () => {
+    const { store, casa, mine, comprar, enero } = armar();
+    const antes = enero().toDepositMinor;
+    comprar("Mercado", COMPRA, "2026-12-22", { returnedTo: "acc-bank" });
+    expect(enero().toDepositMinor).toBe(antes);
+    for (const libro of [mine, casa]) {
+      store.switchProfile(libro);
+      const compra = store.getSnapshot().document.movements.find((m) => m.linkId && m.note === "Mercado")!;
+      expect(store.removeMovement(compra.id)).toBe(false);
+      expect(store.getSnapshot().notice?.message).toMatch(/^Retira primero su devolución: "Devolución de Mercado", del 22/);
+      expect(store.editHouseholdAdvance({ movementId: compra.id, amountMinor: COMPRA - 1, date: compra.date })).toBe(false);
+      expect(store.getSnapshot().notice?.message).toMatch(/^La casa ya devolvió S\/\s150\.00 de este gasto/);
+      expect(store.editHouseholdAdvance({ movementId: compra.id, amountMinor: COMPRA, date: compra.date, note: "Mercado" })).toBe(true);
+    }
+    const devolucion = store.getSnapshot().document.movements.find((m) => m.kind === "transfer" && m.returnOf)!;
+    expect(store.removeMovement(devolucion.id)).toBe(true);
+    expect(store.removeMovement(store.getSnapshot().document.movements.find((m) => m.kind === "expense" && m.note === "Mercado")!.id)).toBe(true);
+    expect(enero().toDepositMinor).toBe(antes);
+  });
+
+  it("una compra en cuotas sí se borra: es su única forma de corregirla", () => {
+    const { store, cama, casa, comprar, devolver, mine } = armar();
+    comprar("Cama", 200_000, "2026-10-17", cama);
+    devolver(20_000, store.houseTransfer(mine)!.returns[0]!.linkId);
+    store.switchProfile(casa);
+    expect(store.removeMovement(store.getSnapshot().document.movements.find((m) => m.note === "Cama")!.id)).toBe(true);
+  });
 });

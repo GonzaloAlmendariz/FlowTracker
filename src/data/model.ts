@@ -452,6 +452,9 @@ export interface CreditCard extends Versioned {
   openingDebtMinor: Minor; // >= 0
   openingDebtMinorByCurrency?: Record<string, Minor>;
   openingAsOf: string;
+  /** Desde cuándo se debe lo de una moneda que se habilitó después de registrar
+   *  la tarjeta. Opcional y sin migración; sin él, vale `openingAsOf`. */
+  openingDebtSince?: Record<string, string>;
   openingOverdue?: OpeningOverdue;
   /** Compras en cuotas que YA venían con la tarjeta cuando se empezó a
    *  registrarla. Son parte de la deuda de apertura, pero no vencen de golpe:

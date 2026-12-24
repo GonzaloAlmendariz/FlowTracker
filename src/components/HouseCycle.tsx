@@ -481,7 +481,7 @@ function AbonoCard({ view, members, deposits, children, onPerson, onOpen, onSetu
           const put = putOf(row);
           return (
             <button type="button" key={row.profileId} className="capacity-plate house-plate" style={personStyle(member?.tone)} onClick={() => onPerson(row.profileId)} aria-haspopup="dialog">
-              <span className="capacity-plate-band"><span>{member?.name ?? "Integrante"}</span>{totalPut > 0 && <b>{Math.round((put / totalPut) * 100)} %</b>}<IconOpen aria-hidden="true" /></span>
+              <span className="capacity-plate-band"><span>{member?.name ?? "Integrante"}</span>{totalPut > 0 && <b>{Math.round((put / totalPut) * 100)}%</b>}<IconOpen aria-hidden="true" /></span>
               <span className="capacity-plate-sum">
                 <strong className="capacity-plate-figure">{m(put)}</strong>
                 <AporteBar row={row} name={member?.name} currency={view.currency} />
@@ -722,8 +722,8 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
      ciclo («60 · 40 %») cuando alguien declaró el suyo. */
   const declaredPct = householdAgreementsOf(doc, view.cycle).some((entry) => entry.sharePercent != null && members.some((member) => member.id === entry.profileId));
   const splitChip = declaredPct && view.targetMinor > 0
-    ? `${view.members.map((row) => Math.round((row.shareMinor / view.targetMinor) * 100)).join(" · ")} %`
-    : "50 · 50 %";
+    ? `${view.members.map((row) => Math.round((row.shareMinor / view.targetMinor) * 100)).join("% y ")}%`
+    : "50% y 50%";
 
   const categoryOf = new Map(doc.categories.map((category) => [category.id, category]));
   const colorOf = (partida: Partida) => {
@@ -818,10 +818,10 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
 /** El reparto propio de una partida, dicho corto: «50 · 50 %» o «70 · 30 %». */
 const splitLabel = (split: Split | undefined, members: HouseMember[]): string | null => {
   if (!split) return null;
-  if (split.mode !== "custom" || !split.shares) return "50 · 50 %";
+  if (split.mode !== "custom" || !split.shares) return "50% y 50%";
   const weights = members.map((member) => Math.max(0, split.shares?.[member.id] ?? 0));
   const total = weights.reduce((sum, weight) => sum + weight, 0);
-  return total > 0 ? `${weights.map((weight) => Math.round((weight / total) * 100)).join(" · ")} %` : "50 · 50 %";
+  return total > 0 ? `${weights.map((weight) => Math.round((weight / total) * 100)).join("% y ")}%` : "50% y 50%";
 };
 
 function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc: ProfileDocument; partida: Partida; cycle: string; currency: string; members: HouseMember[]; onDone: () => void }) {
@@ -909,14 +909,14 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
             <span>Reparto</span>
             <span className="house-seg household-part-mode" role="group" aria-label="Reparto de la partida">
               <button type="button" aria-pressed={mode === "acuerdo"} onClick={() => { setMode("acuerdo"); setError(undefined); }}>General</button>
-              <button type="button" aria-pressed={mode === "mitad"} onClick={() => { setMode("mitad"); setError(undefined); }}>50 · 50 %</button>
+              <button type="button" aria-pressed={mode === "mitad"} onClick={() => { setMode("mitad"); setError(undefined); }}>50% y 50%</button>
               <button type="button" aria-pressed={mode === "otro"} onClick={() => { setMode("otro"); setError(undefined); }}>Otro %</button>
             </span>
             {mode === "otro" && first && (
               <label className={`field ${error ? "is-error" : ""}`}>
                 <span>{first.name}</span>
                 <span className="input-affix"><b>%</b><input inputMode="decimal" value={firstPct} placeholder="50" onChange={(event) => { setFirstPct(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
-                <small className="field-hint">{(() => { const v = Number(firstPct.replace(",", ".")); return firstPct.trim() && Number.isFinite(v) && v >= 0 && v <= 100 ? `${members[1].name}: ${Math.round((100 - v) * 10) / 10} %` : `${members[1].name}: el resto`; })()}</small>
+                <small className="field-hint">{(() => { const v = Number(firstPct.replace(",", ".")); return firstPct.trim() && Number.isFinite(v) && v >= 0 && v <= 100 ? `${members[1].name}: ${Math.round((100 - v) * 10) / 10}%` : `${members[1].name}: el resto`; })()}</small>
               </label>
             )}
             {mode !== "acuerdo" && (rule || isCuota) && <small className="field-hint">{rule ? "Se aplica a todos los ciclos" : "Se aplica a todas las cuotas"}</small>}
@@ -1478,7 +1478,7 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
   const scale = Math.max(inMinor + expected, outMinor, 1);
   // Lo último de la cuenta y de la caja, sin la pierna espejo de un adelanto.
   const recent = doc.movements
-    .filter((movement) => movement.deletedAt == null && (touches(movement, common?.id) || (movement.kind === "expense" && touches(movement, caja?.id))))
+    .filter((movement) => movement.deletedAt == null && movement.date <= view.today && (touches(movement, common?.id) || (movement.kind === "expense" && touches(movement, caja?.id))))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
     .slice(0, 5);
   const categoryName = new Map(doc.categories.map((category) => [category.id, category]));
@@ -1528,7 +1528,8 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
         {recent.length ? (
           <ul className="house-list">
             {recent.map((movement) => {
-              const incoming = movement.kind === "income" || (movement.kind === "transfer" && movement.to.kind === "account" && movement.to.id === common?.id);
+              // Una devolución de una compra entra a la cuenta, aunque se guarde como gasto.
+              const incoming = movement.kind === "income" || (movement.kind === "expense" && Boolean(movement.refundOf)) || (movement.kind === "transfer" && movement.to.kind === "account" && movement.to.id === common?.id);
               const pocket = movement.kind === "expense" && movement.accountId === caja?.id;
               // Un aporte es una transferencia desde el libro de quien lo puso.
               const who = memberOf(members, movement.kind === "expense" ? movement.paidBy : movement.kind === "transfer" ? movement.from.profileId : undefined);
@@ -1958,11 +1959,11 @@ function HouseCategories({ doc, view }: { doc: ProfileDocument; view: HouseCycle
             <span className="house-glyph" aria-hidden="true"><Glifo emoji={row.emoji} fallback={<OtherIcon />} /></span>
             <span className="house-row-name">{row.name}</span>
             <strong>{m(row.now)}</strong>
-            <span className="house-categories-bar" role="img" aria-label={`${pct(row.now, reading.totalMinor).toFixed(0)} % del gasto${row.before === undefined ? "" : `, ciclo anterior ${m(row.before)}`}`}>
+            <span className="house-categories-bar" role="img" aria-label={`${pct(row.now, reading.totalMinor).toFixed(0)}% del gasto${row.before === undefined ? "" : `, ciclo anterior ${m(row.before)}`}`}>
               <i style={{ width: `${pct(row.now, top)}%` }} />
               {row.before !== undefined && row.before > 0 && <b style={{ left: `${pct(row.before, top)}%` }} />}
             </span>
-            <small>{row.before === undefined ? `${pct(row.now, reading.totalMinor).toFixed(0)} %` : row.before === 0 ? "Sin gasto anterior" : `Anterior ${m(row.before)}`}</small>
+            <small>{row.before === undefined ? `${pct(row.now, reading.totalMinor).toFixed(0)}%` : row.before === 0 ? "Sin gasto anterior" : `Anterior ${m(row.before)}`}</small>
           </li>
         ))}
       </ul>
