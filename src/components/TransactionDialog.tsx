@@ -3,7 +3,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
 import { IconAdd, IconClose, IconDelete, IconDisclosure, IconInflow, IconMore, IconOutflow, IconRecurring, IconTransfer } from "../visual-kit/icons";
 import { addDays, todayISO } from "../data/dates";
-import { INCOME_KIND_OPTIONS, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import { buildCategorySplits, INCOME_KIND_OPTIONS, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, notaPropia, restoDelReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
@@ -11,7 +11,7 @@ import { ToqueIPhone } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
-import { SALIDA_MS, sinMovimiento } from "../lib/salida";
+import { SALIDA_MS, sinMovimiento, useEsperaAlConfirmar } from "../lib/salida";
 import { AfterExpense } from "./SpendLimits";
 import { FranjaDelGasto, type CifraDespues } from "./FranjaDelGasto";
 import type { afterExpense, PlannedExpense } from "../data/afterExpense";
@@ -191,6 +191,7 @@ export function TransactionDialog(props: TransactionDialogProps) {
 
 function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, lectura, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const esperaAlEliminar = useEsperaAlConfirmar();
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { setConfirmingDelete(false); setConfirmandoDescartar(false); }, [open, initialMovement]);
   const members = household?.members ?? [];
@@ -948,17 +949,23 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     if (!gasto || initialMovement) return SIN_LECTURA;
     const franja = lectura?.franja(gasto, descartados) ?? null;
     const fijoEncendido = franja?.tipo === "fijo" && estaEncendido(franja);
+    /* Repartido, cada categoría recibe su parte. A medio llenar todavía no se
+       sabe cuánto va a cada una, y no se muestra ningún límite. */
+    const reparto = !forHousehold && categorySplits.length > 0 ? buildCategorySplits({ categorySplits }, gasto.amountMinor, selectedCurrency) : undefined;
+    const parts = !reparto ? undefined : "error" in reparto ? [] : reparto.map((parte) => ({ groupId: categories.find((category) => category.id === parte.categoryId)?.groupId, amountMinor: parte.amountMinor }));
     const after = previewExpense && (forHousehold || selectedCategory) ? previewExpense({
       amountMinor: gasto.amountMinor, currency: selectedCurrency, date, forHousehold, behavior: fijoEncendido ? "fixed" : behavior, note: gasto.note || undefined,
-      categoryId: gasto.categoryId, groupId: activeCategoryGroupId, source: gasto.source,
+      categoryId: gasto.categoryId, groupId: activeCategoryGroupId, parts, source: gasto.source,
       installments: paymentMethod === "credit" ? installmentCount : 1,
       interestMinor: parseMoneyToMinor(installmentInterest, selectedCurrency) ?? 0,
       ...(franja?.tipo === "fijo" && fijoEncendido ? { recurringRuleId: franja.ruleId } : {}),
       ...(conDevolucion && recibida && cuentaRecibida ? { returned: { accountId: cuentaRecibida, amountMinor: forHousehold ? gasto.amountMinor : parteDelOtro ?? 0 } } : {})
     }) : null;
     const casa = lectura?.enCasa?.(gasto);
+    /* La franja tiene lugar para un límite: el que queda con menos. */
+    const limite = [after?.limit, ...(after?.moreLimits ?? [])].reduce((menor, uno) => (uno && (!menor || uno.leftMinor < menor.leftMinor) ? uno : menor), undefined);
     const cifras: CifraDespues[] = [
-      ...(after?.limit ? [{ key: "limite", label: after.limit.name, leftMinor: after.limit.leftMinor, totalMinor: after.limit.limitMinor }] : []),
+      ...(limite ? [{ key: "limite", label: limite.name, leftMinor: limite.leftMinor, totalMinor: limite.limitMinor }] : []),
       ...(casa?.partida ? [{ key: "partida", label: casa.partida.name, leftMinor: casa.partida.leftMinor, totalMinor: casa.partida.plannedMinor }] : []),
       ...(casa?.comun ? [{ key: "comun", label: "Cuenta común", leftMinor: casa.comun.leftMinor, totalMinor: casa.comun.beforeMinor }] : []),
       ...(after?.available ? [{ key: "disponible", label: FIGURES.disponible.label, leftMinor: after.available.leftMinor, totalMinor: after.available.availableMinor }] : [])
@@ -1756,7 +1763,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
           <footer className={`dialog-actions ${!initialMovement && showsAfter ? "con-no-comprar" : ""}`.trim()}>
             {initialMovement && onDelete
               ? <button type="button" className={`button-danger dialog-delete ${confirmingDelete ? "is-confirming" : ""}`.trim()}
-                  onClick={() => { if (!confirmingDelete) { setConfirmingDelete(true); return; } if (onDelete()) onClose(); }}>
+                  onClick={() => { if (!confirmingDelete) { esperaAlEliminar.pedir(); setConfirmingDelete(true); return; } if (!esperaAlEliminar.lista()) return; if (onDelete()) onClose(); }}>
                   {confirmingDelete ? "Confirmar eliminación" : "Eliminar"}
                 </button>
               /* Con cuenta (ADR-0010) lo guardado viaja a la cuenta: sólo se

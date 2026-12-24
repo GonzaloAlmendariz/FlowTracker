@@ -197,6 +197,7 @@ await sembrarSesion(context);
 const page = await context.newPage();
 await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+await page.waitForTimeout(800); // una confirmación no se acepta antes de 700 ms
 await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
 await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
 await page.goto(`${baseUrl}/#inicio`, { waitUntil: "networkidle" });

@@ -53,7 +53,7 @@ import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/re
 import { devolucionesConSuGasto } from "./storeRules";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
 import { suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
-import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, todayISO } from "../data/dates";
+import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { currentCycleKey, scheduledLimit, scheduleGroupLimit } from "../data/limits";
 import { formatMoney, type Minor } from "../data/money";
@@ -2033,7 +2033,7 @@ export class FlowStore {
     const accountId = expenses[0]!.accountId!;
     if (expenses.some((m) => m.accountId !== accountId)) { this.reject("Solo se fusionan gastos de una misma cuenta."); return null; }
 
-    const byDate = [...expenses].sort((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`));
+    const byDate = [...expenses].sort(porMomento);
     const last = byDate[byDate.length - 1]!;
     const common = <T,>(pick: (m: ExpenseMovement) => T | undefined): T | undefined => {
       const first = pick(expenses[0]!);

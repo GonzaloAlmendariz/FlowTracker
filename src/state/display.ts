@@ -577,7 +577,7 @@ export interface MovementForm {
  * sin monto se ignoraba y, si quedaba una sola, el gasto entero iba a su
  * categoría sin avisar: lo repartido a mano se perdía. Y la última parte no
  * hace falta calcularla: la única fila sin monto se lleva lo que resta. */
-const buildCategorySplits = (form: MovementForm, amountMinor: Minor, currency: string): CategorySplit[] | { error: string } | undefined => {
+export const buildCategorySplits = (form: Pick<MovementForm, "categorySplits">, amountMinor: Minor, currency: string): CategorySplit[] | { error: string } | undefined => {
   const rows = (form.categorySplits ?? []).filter((row) => row.categoryId || row.amount.trim());
   const sinMonto = rows.filter((row) => !row.amount.trim());
   // Abierto y sin llenar (una fila con la categoría del gasto, ningún monto): no hay reparto.
