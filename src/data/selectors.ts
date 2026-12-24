@@ -45,7 +45,7 @@ const upTo = (asOf?: string) => (date: string) => (asOf ? compareISO(date, asOf)
    los vivos, y cada llamada creaba un arreglo nuevo del tamaño del libro. Nadie lo
    muta (se comparte). */
 const liveCache = new WeakMap<ProfileDocument, Movement[]>();
-const liveMovements = (doc: ProfileDocument): Movement[] => {
+export const liveMovements = (doc: ProfileDocument): Movement[] => {
   let live = liveCache.get(doc);
   if (!live) { live = doc.movements.filter(isLive); liveCache.set(doc, live); }
   return live;
@@ -6299,27 +6299,6 @@ export const categoryRuleFor = (doc: ProfileDocument, description: string, type:
     .filter((rule) => rule.deletedAt == null && rule.type === type && alive(rule.categoryId))
     .filter((rule) => coincideConRegla(text, rule.match))
     .sort((a, b) => normalizeForMatch(b.match).length - normalizeForMatch(a.match).length)[0];
-};
-
-/** La categoría (o la fuente) que le toca a un fijo nuevo por su nombre: la
- *  regla que él puso, la que se llama igual o la del último movimiento con ese
- *  nombre. Vacío si nada lo dice: el formulario elegía la primera de la lista y
- *  «Netflix» quedaba en Alquiler sin que nadie lo notara. */
-export const recurringTargetFor = (doc: ProfileDocument, label: string, type: RecurringRule["type"]): string => {
-  const options = (type === "expense" ? doc.categories : doc.incomeSources).filter((item) => isLive(item) && !item.archived);
-  if (options.length === 1) return options[0].id;
-  const name = normalizeForMatch(label);
-  if (!name) return "";
-  const byRule = categoryRuleFor(doc, label, type)?.categoryId;
-  if (byRule) return byRule;
-  const same = options.find((item) => normalizeForMatch(item.name) === name);
-  if (same) return same.id;
-  const last = liveMovements(doc)
-    .filter((m) => m.kind === type && normalizeForMatch(m.note ?? "") === name)
-    .sort((a, b) => compareISO(b.date, a.date))
-    .map((m) => (m.kind === "expense" ? m.categoryId : m.kind === "income" ? m.sourceId : undefined))
-    .find((id) => options.some((item) => item.id === id));
-  return last ?? "";
 };
 
 /* U8.5: la moneda en que se escribe el monto de una recurrente. Es la de la

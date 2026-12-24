@@ -104,6 +104,7 @@ import { depositAfterExpense, houseCycle, nextDeposits } from "./data/houseCycle
 import { idDelMedioPropio, mediosPropios } from "./state/mediosPropios";
 import { useHoy } from "./state/useHoy";
 import { houseSpendTotal } from "./data/houseInsight";
+import { proponerSubcategoria } from "./data/subcategoria";
 import { categoryRuleFor, isHouseAdvanceLeg, upcomingDues } from "./data/selectors";
 import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { OUTLOOK_EVENT_DAYS, outlookEvents, paydayOutlook, salaryRulesOf } from "./data/outlook";
@@ -200,6 +201,12 @@ const CREDIT_TAB: Record<string, string> = { tarjetas: "resumen", cuotas: "compr
 /** `ms`: cuánto queda a la vista. Con acción y sin `ms`, hasta que se cierre. */
 interface ToastState { message: string; tone?: "success" | "error" | "info"; action?: { label: string; run: () => void }; ms?: number }
 
+
+/* El aviso nombra la subcategoría: una propuesta marcada se puede guardar sin mirarla. */
+const enSubcategoria = (categorias: readonly { id: string; name: string }[], form: { categoryId: string; categorySplits?: readonly unknown[] }) => {
+  const nombre = form.categorySplits?.length ? undefined : categorias.find((categoria) => categoria.id === form.categoryId)?.name;
+  return nombre ? ` en ${nombre}` : "";
+};
 
 export default function App() {
   useLargeTextMode();
@@ -344,7 +351,10 @@ export default function App() {
   /* Las categorías de gasto que más usas en los últimos cuatro meses, para el registro rápido. */
   const frequentCategoryIds = useMemo(() => categoriasFrecuentes(doc.movements, addMonths(todayISO(), -4)), [doc.movements]);
   const usedNames = useMemo(() => nombresUsados(doc.movements), [doc.movements]);
-  const repetidos = useMemo(() => gastosQueRepites(doc, todayISO()), [doc]);
+  /* La hora se lee al abrir el formulario: con él abierto, nada cambia de lugar. */
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const horaAlAbrir = useMemo(() => new Date().toTimeString().slice(0, 5), [dialogOpen]);
+  const repetidos = useMemo(() => gastosQueRepites(doc, todayISO(), horaAlAbrir), [doc, horaAlAbrir]);
   /* Con qué pagas más y a qué cuenta te entra más, en los mismos 120 días: ordena la fila de la forma de pago. */
   const frequentPayments = useMemo(() => {
     const since = addMonths(todayISO(), -4);
@@ -407,6 +417,22 @@ export default function App() {
       comprasDeLaCasa: (nombre: string) => compras?.get(claveDeCompra(nombre)) ?? 0
     };
   }, [doc, snapshot.registry, personalActive, sharedProfileForCategories, hoy]);
+
+  /* La misma propuesta que «Por anotar» y los pagos fijos, leída del libro donde
+     se clasifica: un gasto de la casa, con lo que registraron en ella. */
+  const sugerirSubcategoria = useCallback((texto: string, type: "income" | "expense", enLaCasa: boolean) => {
+    const libro = enLaCasa && sharedProfileForCategories ? store.documentOf(sharedProfileForCategories) : doc;
+    if (!libro) return undefined;
+    if (type === "income") {
+      const regla = categoryRuleFor(libro, texto, type);
+      return regla && { categoryId: regla.categoryId, porque: `Regla "${regla.match}"` };
+    }
+    const propuesta = proponerSubcategoria(libro, texto, hoy);
+    return propuesta && {
+      categoryId: propuesta.categoryId,
+      porque: propuesta.porque === "regla" ? `Regla "${propuesta.regla}"` : propuesta.porque === "historial" ? "Últimos registros" : "Comercio conocido"
+    };
+  }, [doc, sharedProfileForCategories, hoy]);
 
   const queryState = new URLSearchParams(window.location.search).get("state");
   // Flow views share the selected financial month and never treat future days as actuals.
@@ -850,7 +876,7 @@ export default function App() {
         const house = store.documentOf(household.id);
         const members = registry.profiles.find((profile) => profile.id === household.id)?.linkedProfileIds ?? [];
         const next = house && !form.returnedTo ? nextDeposits(house, members, todayISO(), currency).find((entry) => entry.row.profileId === payerProfileId) : undefined;
-        return `Gasto de ${household.name} guardado.${next?.row.dueOn ? ` Tu depósito del ${dayMonthLabel(next.row.dueOn)}: ${formatMoney(next.amountMinor, currency)}` : ""}`;
+        return `Gasto de ${household.name} guardado${enSubcategoria(store.householdCategories(household.id), form)}.${next?.row.dueOn ? ` Tu depósito del ${dayMonthLabel(next.row.dueOn)}: ${formatMoney(next.amountMinor, currency)}` : ""}`;
       });
       if (!advanced) return store.getSnapshot().notice?.message ?? "No se pudo guardar el gasto de la casa.";
       if (original) {
@@ -873,7 +899,7 @@ export default function App() {
       return (editing
         ? revisado ? "Gasto completo y revisado." : "Movimiento actualizado."
         /* Con otra fecha puede no salir en la lista que se está viendo: se dice. */
-        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.date === todayISO() ? "" : ` con fecha ${dayMonthLabel(form.date)}`}.`) + limitText;
+        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.type === "expense" ? enSubcategoria(saved.categories, form) : ""}${form.date === todayISO() ? "" : ` con fecha ${dayMonthLabel(form.date)}`}.`) + limitText;
     });
     return ok ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
   }, [doc, editing, completando, guardarDesdeLaHoja, personalActive, limits]);
@@ -1529,7 +1555,7 @@ export default function App() {
             if (failed && !failed.ok) despuesDePintar(() => setToast({ message: `El movimiento se guardó, pero el voucher no: ${failed.error}`, tone: "error" }));
           });
         }}
-        suggestCategory={(description, type) => { const rule = categoryRuleFor(doc, description, type); return rule ? { categoryId: rule.categoryId, match: rule.match } : undefined; }}
+        suggestCategory={sugerirSubcategoria}
         onCreateCategory={(name, groupId) => {
           /* El id se decide AQUÍ para poder devolverlo y dejar seleccionada
              la categoría recién creada; `upsertCategory` sólo dice si pudo. */
