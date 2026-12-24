@@ -58,6 +58,18 @@ export const reconcileCard = (doc: ProfileDocument, cardId: string, currency: st
   };
 };
 
+/** Cada fila con una clave que no depende de su lugar: al registrar una, las
+ *  de abajo suben y con el lugar en la clave perdían la subcategoría elegida. */
+export const conClave = (missing: readonly MissingRow[]): Array<MissingRow & { key: string }> => {
+  const seen = new Map<string, number>();
+  return missing.map((item) => {
+    const base = `${item.row.date}-${item.row.amountMinor}-${item.row.description}`;
+    const nth = (seen.get(base) ?? 0) + 1;
+    seen.set(base, nth);
+    return { ...item, key: `${base}-${nth}` };
+  });
+};
+
 const asCapture = (row: BankRow, cardName: string, currency: string): CapturaDelAtajo => ({
   id: "conciliar", receivedAt: Date.parse(`${row.date}T12:00:00`), fecha: row.date,
   monto: (row.amountMinor / 100).toFixed(2), moneda: currency, comercio: row.description || undefined, tarjeta: cardName
@@ -133,7 +145,7 @@ function ResultadoDeMoneda({ doc, cardId, cardName, currency, rows, named }: { d
       {result.onlyInBank.length > 0 && (
         <section className="conciliar-grupo" aria-label="Solo en el banco">
           <h3>Solo en el banco <b>{result.onlyInBank.length}</b></h3>
-          <ul>{result.onlyInBank.map(({ row, plan }, i) => <BankOnlyRow key={`${row.date}-${row.amountMinor}-${row.description}-${i}`} doc={doc} row={row} cardId={cardId} cardName={cardName} currency={currency} plan={plan} absorbed={isInOpeningDebt(doc, cardId, row.date, currency)} amount={amount(row.amountMinor)} />)}</ul>
+          <ul>{conClave(result.onlyInBank).map(({ row, plan, key }) => <BankOnlyRow key={key} doc={doc} row={row} cardId={cardId} cardName={cardName} currency={currency} plan={plan} absorbed={isInOpeningDebt(doc, cardId, row.date, currency)} amount={amount(row.amountMinor)} />)}</ul>
         </section>
       )}
       {result.onlyInApp.length > 0 && (

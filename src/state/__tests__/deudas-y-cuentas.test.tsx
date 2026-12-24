@@ -8,7 +8,7 @@ import { installmentOutlook, netWorthByCurrency } from "../../data/selectors";
 import { cardViews, commitmentsView, netWorthParts } from "../views";
 import { debtParts, notYetDueMinor } from "../debtParts";
 import { CardPayForm } from "../../components/CardPayForm";
-import { isInOpeningDebt, reconcileCard } from "../../components/CardReconcile";
+import { conClave, isInOpeningDebt, reconcileCard } from "../../components/CardReconcile";
 import { LoansView } from "../../components/Loans";
 import { InstrumentsView } from "../../components/Instruments";
 
@@ -96,6 +96,14 @@ describe("conciliar", () => {
     expect(entera.onlyInApp).toEqual([]);
     const cuota = reconcileCard(doc(s), "visa", "PEN", [fila(20_000, "2026-12-15"), fila(7_700, "2026-12-15")]);
     expect(cuota.onlyInBank.map((item) => Boolean(item.plan))).toEqual([true, false]);
+  });
+  /* Al registrar una fila, las de abajo perdían la subcategoría ya elegida. */
+  it("cada fila que falta conserva su clave cuando se registra otra", () => {
+    const { s } = preparado();
+    const rows = [fila(1_100, "2026-10-01"), fila(2_200, "2026-10-02"), fila(2_200, "2026-10-02"), fila(3_300, "2026-10-03")];
+    const keys = (from: number) => conClave(reconcileCard(doc(s), "visa", "PEN", rows.slice(from)).onlyInBank).map((item) => item.key);
+    expect(new Set(keys(0)).size).toBe(4);
+    expect(keys(1)).toEqual(keys(0).slice(1));
   });
 });
 
