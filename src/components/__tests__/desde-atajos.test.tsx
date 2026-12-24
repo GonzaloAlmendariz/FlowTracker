@@ -69,6 +69,15 @@ describe("Por anotar", () => {
     const dos = con([compra("a", "2026-12-12"), compra("b", "2026-12-05")]);
     expect(dos).toMatch(/aria-checked="true"[^>]*><span>Personal/);
     expect(dos).toContain("A medias");
+    // Con qué se pagó: como en su último gasto de la casa.
+    const medio = (paidWith?: object) => {
+      const suya = { ...(compra("t1", "2026-09-10") as object), linkId: "l1" } as never;
+      const libro = { ...casa.doc, movements: [{ id: "g1", kind: "expense", linkId: "l1", ...(paidWith ? { paidWith } : {}) }] } as never;
+      const html = renderToStaticMarkup(<DesdeAtajos doc={{ ...doc, movements: [suya, compra("t2", "2026-09-09"), compra("t3", "2026-09-08")] }} casa={{ ...casa, doc: libro }} categories={categories} estado={{ items: [captura({ comercio: "Plaza Vea", tarjeta: "Visa" })], ocupados: new Set() }} abiertas />);
+      return html.match(/<button[^>]*Mostrar a la casa el medio[^>]*>/)?.[0].match(/aria-checked="(\w+)"/)?.[1];
+    };
+    expect(medio({ kind: "card", label: "Visa", ownerProfileId: "ana" })).toBe("true");
+    expect(medio()).toBe("false");
     // Sin casa, el control no existe.
     expect(abiertas([captura({ comercio: "Plaza Vea" })])).not.toContain("A medias");
   });

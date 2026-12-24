@@ -68,6 +68,8 @@ export interface Eleccion {
   tipo?: TipoDeGasto;
   casaId?: string;
   conQuien?: string;
+  /** En «casa», si su libro nombra la tarjeta o cuenta con que se pagó. */
+  mostrarMedio?: boolean;
 }
 
 /** Las mismas opciones de cuotas que el registro a mano (TransactionDialog). */
@@ -233,7 +235,7 @@ class BuzonDeAtajos {
       ? store.addHouseholdAdvance({
         sharedProfileId: elegido.casaId!, payerProfileId: doc.profileId, movementId: id,
         amountMinor: deLaCasa.amountMinor, date: deLaCasa.date, time: deLaCasa.time, note: deLaCasa.note,
-        sharedCategoryId: deLaCasa.categoryId, behavior: deLaCasa.behavior, shareMedium: true, installments: deLaCasa.installments,
+        sharedCategoryId: deLaCasa.categoryId, behavior: deLaCasa.behavior, shareMedium: elegido.mostrarMedio === true, installments: deLaCasa.installments,
         instrument: deLaCasa.paymentMethod === "credit"
           ? { method: "credit", cardId: deLaCasa.cardId!, cardCurrency: deLaCasa.cardCurrency }
           : { method: "debit", accountId: deLaCasa.accountId!, instrumentId: deLaCasa.instrumentId }

@@ -53,6 +53,14 @@ describe("anotar en la casa un gasto del buzón", () => {
     expect(vivos(store.documentOf(casa)!.movements, "c2")).toHaveLength(2);
   });
 
+  it("la casa ve con qué se pagó solo si se eligió mostrarlo", async () => {
+    const gasto = (id: string) => vivos(store.documentOf(casa)!.movements, id).find((m) => m.kind === "expense");
+    await buzon.anotar(doc(), captura("m1"), { ...enLaCasa, mostrarMedio: true });
+    await buzon.anotar(doc(), captura("m2", { monto: "31.20" }), { ...enLaCasa, mostrarMedio: false });
+    expect(gasto("m1")).toMatchObject({ paidWith: { ownerProfileId: mine } });
+    expect(gasto("m2")).not.toHaveProperty("paidWith.label");
+  });
+
   it("una subcategoría que no es de la casa no se anota", async () => {
     expect(await buzon.anotar(doc(), captura("c3"), { ...enLaCasa, categoryId: "no-existe" })).toBeTruthy();
     expect(vivos(doc().movements, "c3")).toEqual([]);

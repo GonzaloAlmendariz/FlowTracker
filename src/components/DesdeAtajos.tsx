@@ -85,6 +85,16 @@ export interface CasaPorAnotar { id: string; name: string; doc: ProfileDocument;
  *  guardan aparte: al volver de un tipo a otro, cada una sigue ahí. */
 type Cambio = Partial<Eleccion> & { categoriaDeLaCasa?: string };
 
+/** Si la casa ve con qué se pagó (ADR-0005, enmienda 1): como en su último gasto
+ *  de la casa, y sin ninguno anterior, encendido como en el registro a mano. */
+const muestraElMedio = (doc: ProfileDocument, casa: CasaPorAnotar): boolean => {
+  const ultimo = doc.movements
+    .filter((m) => m.deletedAt == null && m.linkId && m.kind === "transfer" && m.forHousehold?.profileId === casa.id)
+    .reduce<ProfileDocument["movements"][number] | undefined>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), undefined);
+  const gasto = ultimo && casa.doc.movements.find((m) => m.kind === "expense" && m.linkId === ultimo.linkId);
+  return !gasto || (gasto.kind === "expense" && Boolean(gasto.paidWith));
+};
+
 const opcionDe = (c: DisplayCategory): Opcion => ({ value: c.id, label: c.name, emoji: c.emoji });
 /** Las que más usa ese libro primero, para responder de un toque. */
 const masUsadas = (doc: ProfileDocument, gastables: readonly DisplayCategory[]): Opcion[] => {
@@ -119,6 +129,7 @@ export function DesdeAtajos({ doc, casa, categories, estado, onNotify, abiertas 
 
   const recordados = useMemo(() => pagosRecordados(), [estado.items]);
   const compras = useMemo(() => (casa ? comprasDeLaCasa(doc) : undefined), [casa, doc]);
+  const medioALaVista = useMemo(() => (casa ? muestraElMedio(doc, casa) : false), [casa, doc]);
   const filas = useMemo(() => estado.items.map((captura) => {
     const cambio = cambios[captura.id] ?? {};
     /* Tres compras seguidas para la casa en el mismo comercio: llega marcado. */
@@ -133,7 +144,7 @@ export function DesdeAtajos({ doc, casa, categories, estado, onNotify, abiertas 
     const eleccion: Eleccion = {
       pagoKey: cambio.pagoKey ?? propuesta.pago?.key ?? "",
       categoryId: tipo === "casa" ? cambio.categoriaDeLaCasa ?? enLaCasa(propuesta.date) : cambio.categoryId ?? propuesta.categoryId ?? "",
-      ...(tipo === "casa" ? { tipo, casaId: casa?.id } : tipo === "medias" ? { tipo, conQuien: casa?.otro } : {}),
+      ...(tipo === "casa" ? { tipo, casaId: casa?.id, mostrarMedio: cambio.mostrarMedio ?? medioALaVista } : tipo === "medias" ? { tipo, conQuien: casa?.otro } : {}),
       sourceId: cambio.sourceId,
       destinoKey: cambio.destinoKey,
       recordar: cambio.recordar,
@@ -149,7 +160,7 @@ export function DesdeAtajos({ doc, casa, categories, estado, onNotify, abiertas 
     const inicial: Eleccion = { pagoKey: alLlegar.pago?.key ?? "", categoryId: anteriores ? enLaCasa(alLlegar.date) : alLlegar.categoryId ?? "" };
     const grupo: Grupo = posibleRepetido(doc, captura, { pagoKey: inicial.pagoKey }) ? "repetidos" : loQueFalta(captura, inicial) ? "faltan" : "listos";
     return { captura, propuesta, eleccion, repetido, grupo, tipo, anteriores };
-  }), [doc, casa, compras, estado.items, cambios, recordados]);
+  }), [doc, casa, compras, medioALaVista, estado.items, cambios, recordados]);
 
   const probables = useMemo(() => masUsadas(doc, categories.filter((c) => !c.isIncome)), [doc, categories]);
   const probablesDeLaCasa = useMemo(() => (casa ? masUsadas(casa.doc, casa.categories) : []), [casa]);
@@ -485,6 +496,13 @@ function FilaDeAtajo({ doc, casa, alcance, anteriores, captura, propuesta, elecc
                 <span>Cuotas</span>
                 <Select quiet value={String(cuotas)} ariaLabel={`Número de cuotas de ${titulo}`} options={OPCIONES_DE_CUOTAS}
                   onChange={(value) => { onCambio({ cuotas: Number(value) > 1 ? Number(value) : undefined }); setError(null); }} />
+              </div>
+            )}
+            {alcance === "casa" && (
+              <div className="llego-campo">
+                <span>Mostrar medio de pago a la casa</span>
+                <Toggle checked={eleccion.mostrarMedio === true} disabled={ocupado} onChange={(valor) => onCambio({ mostrarMedio: valor })}
+                  label={`Mostrar a la casa el medio de pago de ${titulo}`} />
               </div>
             )}
             {/* Las opciones con el interruptor de la app (Toggle), como en Plan y
