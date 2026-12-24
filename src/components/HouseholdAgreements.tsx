@@ -83,7 +83,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
 }
 
 /** Un porcentaje legible: entero si lo es, con un decimal si no. */
-const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })} %`;
+const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })}%`;
 
 /** El porcentaje de una persona. En una casa de dos, el de una es el resto de la otra. */
 const agreedIn = (rows: { profileId: string; sharePercent?: number }[], id: string, otherId?: string): number | undefined => {
@@ -239,7 +239,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
                 ))}
               </span>
             )}
-            {!preview && <small className="field-hint" id={`${formId}-part-hint`}>{(targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50 · 50 %` : "Vacío: 50 · 50 %")}</small>}
+            {!preview && <small className="field-hint" id={`${formId}-part-hint`}>{(targetMinor > 0 ? `Total del ciclo: ${formatMoney(targetMinor, currency)}. Vacío: 50% y 50%` : "Vacío: 50% y 50%")}</small>}
             <FieldError id={`${formId}-part-error`}>{errors.part}</FieldError>
           </label>
           {showFrom && (

@@ -102,7 +102,7 @@ export function TopSpendingPanel({ doc, readDoc = doc, currency = "PEN", today =
           <strong><RollingMoney text={m(top.totalMinor)} /></strong>
           {top.comparable && <span className={top.totalMinor > top.previousMinor ? "is-over" : undefined}>{againstPrevious(top.totalMinor, top.previousMinor, top.previousUntil, currency)}</span>}
         </div>
-        <span className="personal-stack" role="img" aria-label={[...top.rows.map((row) => `${row.name} ${Math.round(share(row.amountMinor))} %`), ...(top.restMinor > 0 ? [`Otras ${Math.round(share(top.restMinor))} %`] : [])].join(", ")}>
+        <span className="personal-stack" role="img" aria-label={[...top.rows.map((row) => `${row.name} ${Math.round(share(row.amountMinor))}%`), ...(top.restMinor > 0 ? [`Otras ${Math.round(share(top.restMinor))}%`] : [])].join(", ")}>
           {stackByColor(top.rows, color, (row) => row.amountMinor).map((row) => <i key={row.id} style={{ width: `${share(row.amountMinor)}%`, background: color(row) }} />)}
           {top.restMinor > 0 && <i style={{ width: `${share(top.restMinor)}%`, background: "var(--color-line-strong)" }} />}
         </span>
@@ -379,7 +379,7 @@ export function GroupLimitForm({ doc, readDoc = doc, groupId, currency = "PEN", 
           {from === "current" && waiting && waiting.amountMinor > 0 && <div><dt>Límite programado</dt><dd>{m(waiting.amountMinor)} desde el {dayMonthLabel(financialMonthRange(waiting.fromCycle, doc.preferences.startDayOfMonth ?? 1).startDate)}</dd></div>}
           {phone.count > 0 && <div><dt>Por confirmar del iPhone</dt><dd>{m(phone.amountMinor)}, {phone.count} {phone.count === 1 ? "compra" : "compras"}</dd></div>}
         </dl>
-        <SwitchRow checked={alert} onChange={setAlert} label="Aviso al 80 % del límite" />
+        <SwitchRow checked={alert} onChange={setAlert} label="Aviso al 80% del límite" />
       </section>
 
       <div className="detail-actions limit-actions">

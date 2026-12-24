@@ -32,7 +32,7 @@ const fmtValue = (n: number) => VALUE_FORMAT.format(n);
    decimales en vez de redondearse a escondidas. */
 const COUNT_FORMAT = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 0 });
 const fmtSerie = (n: number, unit: string, suffix = "") =>
-  unit === "" && suffix === "" && Number.isInteger(n) ? COUNT_FORMAT.format(n) : `${unit ? `${unit} ` : ""}${fmtValue(n)}${suffix}`;
+  unit === "" && suffix === "" && Number.isInteger(n) ? COUNT_FORMAT.format(n) : `${n < 0 ? "−" : ""}${unit ? `${unit} ` : ""}${fmtValue(Math.abs(n))}${suffix}`;
 /* En el eje, «abr» y no «abr.»: el punto de la abreviatura, repetido doce
    veces, es ruido. Sólo se quita en rótulos cortos que terminan en punto. */
 /* Curvas RECTAS entre puntos (24-sep): con datos mensuales ralos, `monotone`
@@ -215,7 +215,7 @@ function CompactSeries({ labels, series, unit, stacked = false, caption }: { lab
   const top = Math.max(1, ...rows.map((row) => stacked ? row.values.reduce<number>((sum, value) => sum + Math.max(0, value ?? 0), 0) : Math.max(...row.values.map((value) => Math.abs(value ?? 0)))));
   // «%» y «meses» van detrás de la cifra, no delante como la moneda.
   const fmt = (value: number | null) => value == null ? "Sin dato"
-    : unit === "%" ? `${fmtValue(value)}%` : unit === "meses" ? `${fmtValue(value)} meses` : fmtSerie(value, unit);
+    : unit === "%" ? fmtSerie(value, "", "%") : unit === "meses" ? `${fmtValue(value)} meses` : fmtSerie(value, unit);
   return (
     <Frame label={`${caption}. ${rows.length} ${rows.length === 1 ? "periodo" : "periodos"}.`}>
       <ol className="compact-series" aria-hidden="true">

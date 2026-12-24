@@ -448,16 +448,16 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
           const q = free(selected);
           return (
             <section className="house-detail">
-              <span className="house-chip">{`${range.startDate.slice(8)}/${range.startDate.slice(5, 7)} – ${range.endDate.slice(8)}/${range.endDate.slice(5, 7)}`}</span>
+              <span className="house-chip">Del {dayMonthLabel(range.startDate)} al {dayMonthLabel(range.endDate)}</span>
               <ul className="house-card house-list plan-month-lines">
-                {!paymentsOnly && (selected.salaryMinor > 0 || !(selected.otherIncomeMinor || selected.incomeItems)) && <li><span>💼 Sueldo{selected.salaryOn ? ` (recibido el ${dayMonthLabel(selected.salaryOn).replace(/\.$/, "")})` : ""}</span><strong className="is-in">+{m(selected.salaryMinor)}</strong></li>}
-                {(selected.incomeItems ?? []).map((item) => <li key={item.id}><span>💵 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong className="is-in">{item.unconverted ? "Sin sumar" : `+${m(item.amountMinor)}`}</strong></li>)}
-                {!paymentsOnly && selected.otherIncomeMinor != null && <li><span>💵 Otros ingresos recibidos</span><strong className="is-in">+{m(selected.otherIncomeMinor)}</strong></li>}
-                {hasHouse && <li><span>🏡 Tu parte de la casa</span><strong>−{m(selected.houseMinor - selected.cuotasMinor)}</strong></li>}
-                {selected.cuotasMinor > 0 && <li><span>🏡 Tus cuotas de la casa</span><strong>−{m(selected.cuotasMinor)}</strong></li>}
-                {(selected.fixedItems ?? []).map((item) => <li key={item.id}><span>🧾 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
-                {(selected.cardItems ?? []).map((item) => <li key={item.id}><span>💳 {item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
-                <li className="is-total"><span>{paymentsOnly ? "Pagos previstos" : "Saldo para tus categorías"}</span><strong className={paymentsOnly || q < 0 ? "is-neg" : undefined}>{m(figure(selected))}</strong></li>
+                {!paymentsOnly && (selected.salaryMinor > 0 || !(selected.otherIncomeMinor || selected.incomeItems)) && <li><span><Glifo emoji="💼" antes />Sueldo{selected.salaryOn ? ` (recibido el ${dayMonthLabel(selected.salaryOn).replace(/\.$/, "")})` : ""}</span><strong className="is-in">+{m(selected.salaryMinor)}</strong></li>}
+                {(selected.incomeItems ?? []).map((item) => <li key={item.id}><span><Glifo emoji="💵" antes />{item.label}{item.note ? ` (${item.note})` : ""}</span><strong className="is-in">{item.unconverted ? "Sin sumar" : `+${m(item.amountMinor)}`}</strong></li>)}
+                {!paymentsOnly && selected.otherIncomeMinor != null && <li><span><Glifo emoji="💵" antes />Otros ingresos recibidos</span><strong className="is-in">+{m(selected.otherIncomeMinor)}</strong></li>}
+                {hasHouse && <li><span><Glifo emoji="🏠" antes />Tu parte de la casa</span><strong>−{m(selected.houseMinor - selected.cuotasMinor)}</strong></li>}
+                {selected.cuotasMinor > 0 && <li><span><Glifo emoji="🏠" antes />Tus cuotas de la casa</span><strong>−{m(selected.cuotasMinor)}</strong></li>}
+                {(selected.fixedItems ?? []).map((item) => <li key={item.id}><span><Glifo emoji="🧾" antes />{item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
+                {(selected.cardItems ?? []).map((item) => <li key={item.id}><span><Glifo emoji="💳" antes />{item.label}{item.note ? ` (${item.note})` : ""}</span><strong>{item.unconverted ? "Sin sumar" : `−${m(item.amountMinor)}`}</strong></li>)}
+                <li className="is-total"><span>{paymentsOnly ? "Pagos previstos" : "Saldo para tus categorías"}</span><strong className={paymentsOnly || q < 0 ? "is-neg" : undefined}>{!paymentsOnly && q < 0 ? `−${m(-q)}` : m(figure(selected))}</strong></li>
               </ul>
               <span className="personal-stack is-gauge" aria-hidden="true">
                 {segments(selected).map((segment, index) => segment.value > 0 && <i key={index} style={{ width: `${pct(segment.value, Math.max(income(selected), committedOfRow(selected)))}%`, background: segment.color }} />)}
@@ -465,7 +465,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
               {!paymentsOnly && selected.groupsMinor != null && selected.groupsMinor > 0 && (
                 <ul className="house-card house-list plan-month-lines">
                   <li><span>Montos de tus categorías, sin sus fijos</span><strong>−{m(selected.groupsMinor)}</strong></li>
-                  <li className="is-total"><span>Saldo después de tus categorías</span><strong className={selected.groupsMinor > q ? "is-neg" : undefined}>{m(q - selected.groupsMinor)}</strong></li>
+                  <li className="is-total"><span>Saldo después de tus categorías</span><strong className={selected.groupsMinor > q ? "is-neg" : undefined}>{q < selected.groupsMinor ? `−${m(selected.groupsMinor - q)}` : m(q - selected.groupsMinor)}</strong></li>
                 </ul>
               )}
             </section>
