@@ -10,8 +10,8 @@ import { dayMonthLabel, sharePercentLabel } from "../data/format";
 import type { HouseSpendTotal } from "../data/houseInsight";
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { movementShares, movementTotals, type MovementShare, type MovementTotals } from "../state/movementSearch";
-import { categoriaDeLaFila, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
-import { IconClose, IconDelete, IconEdit, IconRecurring, IconTransfer } from "../visual-kit/icons";
+import { categoriaDeLaFila, estaPorCobrar, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
+import { IconClose, IconDelete, IconEdit, IconRecurring, IconRefund, IconTransfer } from "../visual-kit/icons";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { VoucherDelMovimiento } from "./VoucherDelMovimiento";
 import { Cifra } from "./Cifra";
@@ -78,11 +78,12 @@ export function MovementsTableHead({ sort, onSort, selecting }: { sort: { key: S
 /** Cuántos son y cuánto suman, como cifras y no como una línea de letra chica:
  *  es la respuesta a «¿cuánto llevo en taxis?». El lector de pantalla ya la oye
  *  en el resumen del buscador. */
-export function MovementTally({ count, of, spent, earned, houseMinor = 0, houseTotal }: {
+export function MovementTally({ count, of, spent, spentLabel = "Gastos", earned, houseMinor = 0, houseTotal }: {
   count: number;
   /** Con un filtro puesto: de cuántos salen. */
   of?: number;
   spent?: MovementTotals["spent"];
+  spentLabel?: string;
   earned?: MovementTotals["earned"];
   houseMinor?: number;
   /** En el libro de la casa, el gasto del ciclo con sus cuotas. */
@@ -100,12 +101,14 @@ export function MovementTally({ count, of, spent, earned, houseMinor = 0, houseT
           {spent.filter((amount) => amount.currency !== houseTotal.currency).map((amount) => <b key={amount.currency}>{formatMoney(amount.minor, amount.currency)}</b>)}
           {houseTotal.cuotasMinor > 0 && <small>Incluye {formatMoney(houseTotal.cuotasMinor, houseTotal.currency)} en cuotas</small>}
         </div>
-      ) : spent && (of == null || spent.length > 0) && <div><span>Gastos</span>{figures(spent)}{houseMinor > 0 && <small>{formatMoney(houseMinor, "PEN")} para la casa</small>}</div>}
+      ) : spent && (of == null || spent.length > 0) && <div><span>{spentLabel}</span>{figures(spent)}{houseMinor > 0 && <small>{formatMoney(houseMinor, "PEN")} para la casa</small>}</div>}
       {earned && (of == null || earned.length > 0) && <div><span>Ingresos</span>{figures(earned)}</div>}
     </div>
   );
 }
 
+type BreakdownKind = "expense" | "income" | "refund";
+const BREAKDOWN_TITLE: Record<BreakdownKind, string> = { expense: "Gastos por subcategoría", income: "Ingresos por fuente", refund: "Reembolsos por subcategoría" };
 const SHARES_SHOWN = 6;
 const CUOTAS_ID = "cuotas-de-la-casa";
 
@@ -114,7 +117,7 @@ const CUOTAS_ID = "cuotas-de-la-casa";
 function MovementBreakdown({ rows, currency, kind, categories, picked, onPick }: {
   rows: MovementShare[];
   currency: string;
-  kind: "expense" | "income";
+  kind: BreakdownKind;
   categories: DisplayCategory[];
   picked?: string;
   onPick: (categoryId: string) => void;
@@ -132,7 +135,7 @@ function MovementBreakdown({ rows, currency, kind, categories, picked, onPick }:
   const share = (minor: number) => sharePercentLabel((minor / total) * 100);
   return (
     <div className="movement-breakdown">
-      <h3>{kind === "income" ? "Ingresos por fuente" : "Gastos por subcategoría"}</h3>
+      <h3>{BREAKDOWN_TITLE[kind]}</h3>
       <span className="movement-breakdown-bar" aria-hidden="true">
         {shown.map((row) => <i key={row.id} style={{ flexGrow: row.minor, background: lookOf(row.id).color }} />)}
         {rest.length > 0 && <i style={{ flexGrow: restMinor, background: "var(--color-data-other)" }} />}
@@ -160,7 +163,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
   /** Lo que muestra la lista: con nada elegido, se reparte por categoría. */
   visible?: readonly DisplayTx[];
   counts?: (categoryId: string) => boolean;
-  kind?: "expense" | "income";
+  kind?: BreakdownKind;
   shared?: boolean;
   houseTotal?: HouseSpendTotal;
   pickedCategory?: string;
@@ -178,14 +181,14 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
   // Los ingresos de la casa son depósitos de sus integrantes: no tienen fuente que comparar.
   const shares = useMemo(() => {
     if (!currency || (shared && kind === "income")) return [];
-    if (!houseTotal || houseTotal.currency !== currency) return movementShares(visible, kind, currency, counts, shared);
+    if (!houseTotal || houseTotal.currency !== currency) return movementShares(visible, kind === "income" ? "income" : "expense", currency, counts, shared);
     // Las mismas partes que suma el total: la cuota del ciclo y no la compra entera.
-    const rows = movementShares(visible.filter((row) => !houseTotal.spreadIds.has(row.id)), kind, currency, counts, shared);
+    const rows = movementShares(visible.filter((row) => !houseTotal.spreadIds.has(row.id)), kind === "income" ? "income" : "expense", currency, counts, shared);
     return houseTotal.cuotasMinor > 0 ? [...rows, { id: CUOTAS_ID, minor: houseTotal.cuotasMinor }].sort((a, b) => b.minor - a.minor) : rows;
   }, [visible, kind, currency, counts, shared, houseTotal]);
   if (!tx) {
     if (currency && shares.length && onPickCategory) return (
-      <aside className="movement-aside" aria-label={kind === "income" ? "Ingresos por fuente" : "Gastos por subcategoría"}>
+      <aside className="movement-aside" aria-label={BREAKDOWN_TITLE[kind]}>
         <MovementBreakdown rows={shares} currency={currency} kind={kind} categories={categories} picked={pickedCategory} onPick={onPickCategory} />
         <p className="movement-aside-hint"><kbd>J</kbd> <kbd>K</kbd> Siguiente y anterior <kbd>E</kbd> Editar</p>
       </aside>
@@ -206,12 +209,15 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
       ? tx.splits.map((part) => `${categories.find((c) => c.id === part.categoryId)?.name ?? "Sin categoría"} ${formatMoney(part.amountMinor, tx.currency)}`).join(" · ")
       : category?.name ?? tx.categoryName],
     [transfer ? "Origen" : tx.paymentMethod === "credit" ? "Tarjeta" : tx.type === "income" || tx.refund ? "Entró a" : "Salió de", tx.paymentLabel],
+    ["Reembolso de", tx.refundOfLabel],
+    ["Origen", tx.refundBy],
+    ["Reembolsado", tx.refundedMinor ? formatMoney(tx.refundedMinor, tx.currency) : undefined],
     ["Destino", tx.transferTo],
     ["Recibido", tx.transferEdit?.amountToMinor != null ? formatMoney(tx.transferEdit.amountToMinor, tx.transferEdit.currencyTo) : undefined],
     ["Medio", tx.mediumLabel && tx.mediumLabel !== tx.paymentLabel ? tx.mediumLabel : undefined],
-    ["Tipo", tx.behavior ? (tx.behavior === "fixed" ? "Fijo" : "Variable") : undefined],
+    ["Tipo", tx.behavior && !tx.refund ? (tx.behavior === "fixed" ? "Fijo" : "Variable") : undefined],
     ["Cuotas", (tx.installmentCount ?? 0) >= 2 ? `${tx.installmentCount} cuotas` : undefined],
-    ["Por cobrar", tx.reimbursable ? (tx.owedBy ?? "Sí") : undefined],
+    ["Por cobrar", estaPorCobrar(tx) ? (tx.owedBy ?? "Sí") : undefined],
     ["Etiquetas", tx.tags?.length ? tx.tags.map((tag) => `#${tag}`).join(" ") : undefined],
     ["Nota", tx.note?.trim() === tx.description.trim() ? undefined : tx.note]
   ];
@@ -221,6 +227,7 @@ export function MovementAside({ tx, visible = [], counts, kind = "expense", shar
         <span className="movement-aside-icon" style={category ? { "--tono": category.color } as CSSProperties : undefined} aria-hidden="true">{transfer ? <IconTransfer size={18} /> : <Glifo emoji={category?.emoji ?? tx.householdEmoji} />}</span>
         <div>
           <h3>{tx.description}</h3>
+          {tx.refund && <span className="pay-badge refund"><IconRefund aria-hidden="true" />Reembolso</span>}
           <strong className={`signed-amount ${transfer ? "is-transfer" : positive ? "income" : "expense"}`}>{transfer ? "" : positive ? "+" : "−"}{formatMoney(Math.round(tx.amount * 100), tx.currency).replace("-", "")}</strong>
         </div>
         <button type="button" className="icon-button movement-aside-close" onClick={onClose} aria-label="Cerrar el detalle"><IconClose size={16} /></button>

@@ -274,6 +274,8 @@ export interface ExpenseMovement extends MovementBase {
   quotaInDeposit?: { from: string; on: boolean }[];
   splits?: CategorySplit[];
   refundOf?: string; // nets against the original expense id; NOT income
+  /** En un reembolso: QUIÉN devolvió el dinero. Un nombre libre, como `owedBy`. */
+  refundBy?: string;
   reimbursable?: boolean; // "por cobrar" — a receivable, not net spend until repaid
   /** Por cobrar: A QUIÉN se le cobra. Un nombre libre —no es un perfil—, porque
    *  quien te debe el taxi no tiene por qué usar la app. */

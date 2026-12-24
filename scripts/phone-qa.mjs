@@ -58,7 +58,7 @@ const PHONES = [320, 390, 430]; // SE, 15, 15 Pro Max
    barrido recorre los de ahora, uno por pestaña, para que ninguna quede sin
    vigilancia (scripts/cobertura.mjs). */
 const ROUTES = ["#inicio/resumen",
-  "#movimientos/todos", "#movimientos/gastos", "#movimientos/ingresos", "#movimientos/por-anotar",
+  "#movimientos/todos", "#movimientos/gastos", "#movimientos/ingresos", "#movimientos/reembolsos", "#movimientos/por-anotar",
   "#plan/presupuesto", "#categorias", "#plan/fijos", "#plan/metas", "#plan/ciclo",
   "#deudas/tarjetas", "#deudas/cuotas", "#deudas/prestamos", "#plan/proximos",
   "#cuentas/resumen", "#cuentas/medios",

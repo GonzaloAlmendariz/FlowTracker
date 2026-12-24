@@ -27,7 +27,7 @@ import { dayMonthLabel } from "../data/format";
 import { useCoincide } from "../lib/viewport";
 import { MovementAside, MovementTally, type SortKey, sortMovements, MovementsTableHead } from "./MovementsDesk";
 
-export type MovementsTab = "todos" | "gastos" | "ingresos";
+export type MovementsTab = "todos" | "gastos" | "ingresos" | "reembolsos";
 
 /** Con qué filtros se abre la lista cuando se llega desde otra pantalla. */
 export interface MovementsFilter { categoryId?: string; source?: string; history?: boolean; query?: string }
@@ -116,6 +116,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const [mergeOpen, setMergeOpen] = useState(false);
   const [taggingOpen, setTaggingOpen] = useState(false);
   const [mergeNote, setMergeNote] = useState("");
+  /* Un reembolso es de un gasto: se filtra por las mismas categorías. */
+  const deGastos = tab === "gastos" || tab === "reembolsos";
   const q = query.trim();
   const min = parseAmount(minAmount);
   const max = parseAmount(maxAmount);
@@ -124,7 +126,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const pool = history ? allTransactions : transactions;
 
   const ofTab = useMemo(() => (tx: DisplayTx) =>
-    tab === "gastos" ? tx.type !== "income" && tx.type !== "transfer" : tab === "ingresos" ? tx.type === "income"
+    tab === "reembolsos" ? Boolean(tx.refund) : tab === "gastos" ? tx.type !== "income" && tx.type !== "transfer" : tab === "ingresos" ? tx.type === "income"
       /* Una transferencia no se clasifica ni se junta: al elegir varios no está. */
       : !(selecting && tx.type === "transfer"), [tab, selecting]);
   const ofType = useMemo(() => pool.filter(ofTab), [pool, ofTab]);
@@ -195,8 +197,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const seeElsewhere = elsewhere > 0 ? (visible.length ? `Ver ${elsewhere} más en todo el historial` : `Ver ${elsewhere} en todo el historial`) : "";
   const categoryOptions = useMemo(() => [
     { value: "all", label: "Todas las categorías" },
-    ...categories.filter((c) => (tab === "ingresos" ? c.isIncome : tab === "gastos" ? !c.isIncome : true)).map((c) => ({ value: c.id, label: c.name, emoji: c.emoji }))
-  ], [categories, tab]);
+    ...categories.filter((c) => (tab === "ingresos" ? c.isIncome : deGastos ? !c.isIncome : true)).map((c) => ({ value: c.id, label: c.name, emoji: c.emoji }))
+  ], [categories, tab, deGastos]);
   /* Por GRUPO (maqueta v2): el mismo mapa que Plan. Cada grupo ofrece «todo el
      grupo» y luego sus categorías; las fuentes de ingreso van aparte. */
   const categorySelectGroups = useMemo(() => {
@@ -211,7 +213,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     })).filter((group) => group.options.length > 1);
     const known = new Set(categoryGroups.map((group) => group.id));
     const loose = tab === "ingresos" ? [] : categories.filter((c) => !c.isIncome && (!c.groupId || !known.has(c.groupId)));
-    const sources = tab === "gastos" ? [] : categories.filter((c) => c.isIncome);
+    const sources = deGastos ? [] : categories.filter((c) => c.isIncome);
     return [
       { label: "Todo", options: [{ value: "all", label: "Todas las categorías" }] },
       ...expenses,
@@ -219,7 +221,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
       ...(loose.length ? [{ label: "Sin categoría", options: loose.map(option) }] : []),
       ...(sources.length ? [{ label: "Ingresos", options: sources.map(option) }] : [])
     ];
-  }, [categories, categoryGroups, tab, offersHouse]);
+  }, [categories, categoryGroups, tab, deGastos, offersHouse]);
   /* Lo elegido que ya no se ve (otro filtro, otro alcance) deja de estar
      elegido: una acción masiva nunca toca filas que la pantalla no muestra. */
   useEffect(() => {
@@ -325,14 +327,16 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   /* Cuántos son y cuánto suman, también al buscar o filtrar: «¿cuánto llevo en
      taxis?» se responde justo ahí. Cada moneda dice la suya; antes un gasto en
      dólares estaba en la lista y no en la suma. */
-  const totals = movementTotals(visible, inFilter);
-  const wholeHouse = !history && !filtering && tab !== "ingresos" && houseTotal && houseTotal.totalMinor > 0 ? houseTotal : undefined;
+  /* En «Reembolsos» lo que se suma es lo que volvió, en positivo. */
+  const leidos = useMemo(() => (tab === "reembolsos" ? visible.map((tx) => ({ ...tx, refund: false })) : visible), [tab, visible]);
+  const totals = movementTotals(leidos, inFilter);
+  const wholeHouse = !history && !filtering && tab !== "ingresos" && tab !== "reembolsos" && houseTotal && houseTotal.totalMinor > 0 ? houseTotal : undefined;
   const summary = [
     filtering ? `${visible.length} de ${ofType.length}` : `${visible.length} ${visible.length === 1 ? "movimiento" : "movimientos"}`,
-    wholeHouse ? `gasto total de la casa ${amountsLabel([{ currency: wholeHouse.currency, minor: wholeHouse.totalMinor }, ...totals.spent.filter((amount) => amount.currency !== wholeHouse.currency)])}` : tab !== "ingresos" && totals.spent.length ? `gastos ${amountsLabel(totals.spent)}` : "",
-    tab !== "gastos" && totals.earned.length ? `ingresos ${amountsLabel(totals.earned)}` : ""
+    wholeHouse ? `gasto total de la casa ${amountsLabel([{ currency: wholeHouse.currency, minor: wholeHouse.totalMinor }, ...totals.spent.filter((amount) => amount.currency !== wholeHouse.currency)])}` : tab !== "ingresos" && totals.spent.length ? `${tab === "reembolsos" ? "reembolsos" : "gastos"} ${amountsLabel(totals.spent)}` : "",
+    !deGastos && totals.earned.length ? `ingresos ${amountsLabel(totals.earned)}` : ""
   ].filter(Boolean).join(" · ");
-  const houseMinor = shared || tab === "ingresos" || categoryFilter ? 0 : movementTotals(visible.filter((tx) => tx.currency === "PEN" && (tx.type === "household" || tx.householdLabel))).spent[0]?.minor ?? 0;
+  const houseMinor = shared || tab === "ingresos" || tab === "reembolsos" || categoryFilter ? 0 : movementTotals(visible.filter((tx) => tx.currency === "PEN" && (tx.type === "household" || tx.householdLabel))).spent[0]?.minor ?? 0;
   const words = useMemo(() => highlightWords(q), [q]);
   const sourceOptions = [{ value: "all", label: "Todas las cuentas y tarjetas" }, ...sources.map((label) => ({ value: label, label }))];
   const filtersButton = (
@@ -356,7 +360,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const showsTally = !selecting && (visible.length > 0 || filtering);
   const tally = (
     <MovementTally count={visible.length} of={filtering ? ofType.length : undefined}
-      spent={tab !== "ingresos" ? totals.spent : undefined} earned={tab !== "gastos" ? totals.earned : undefined} houseMinor={houseMinor} houseTotal={wholeHouse} />
+      spent={tab !== "ingresos" ? totals.spent : undefined} spentLabel={tab === "reembolsos" ? "Reembolsos" : undefined} earned={!deGastos ? totals.earned : undefined} houseMinor={houseMinor} houseTotal={wholeHouse} />
   );
   const showsScope = !phone || filtering || history;
   /* Las acciones sobre los elegidos. En el teléfono la barra ocupa el sitio de
@@ -381,7 +385,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
       {phone && <button type="button" className="button-secondary" onClick={stopSelecting}>Listo</button>}
       {phoneTagging && tagForm}
       {!phoneTagging && !(phone && confirmBulkDelete) && <>
-        {onBulkRecategorize && tab !== "ingresos" && (
+        {onBulkRecategorize && tab !== "ingresos" && tab !== "reembolsos" && (
           <div className="bulk-bar-field">
             <Select value="" onChange={(categoryId) => { if (selected.size && onBulkRecategorize([...selected], categoryId)) stopSelecting(); }}
               ariaLabel="Cambiar la subcategoría de los seleccionados" placeholder={phone ? "Subcategoría" : "Cambiar subcategoría a"} options={expenseCategoryOptions} />
@@ -390,7 +394,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
         {phone
           ? onBulkTag && <button type="button" className="button-secondary" disabled={!selected.size} onClick={() => setTaggingOpen(true)}>Etiquetar</button>
           : tagForm}
-        {onBulkMerge && tab !== "ingresos" && (
+        {onBulkMerge && tab !== "ingresos" && tab !== "reembolsos" && (
           <button type="button" className="button-secondary" disabled={selected.size < 2} onClick={openMerge}>Fusionar en uno</button>
         )}
       </>}
@@ -412,8 +416,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
         {/* La página ya dice «Movimientos» y el mes, y añadir está en la barra
             lateral o en el «+»: el título solo se anuncia (2026-12-23). */}
         <h2 className="sr-only">{history
-          ? (tab === "ingresos" ? "Historial de ingresos" : tab === "gastos" ? (shared ? "Historial de gastos de la casa" : "Historial de gastos") : "Historial de movimientos")
-          : tab === "ingresos" ? "Ingresos del ciclo mensual" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo mensual") : "Movimientos del ciclo mensual"}</h2>
+          ? (tab === "ingresos" ? "Historial de ingresos" : tab === "reembolsos" ? "Historial de reembolsos" : tab === "gastos" ? (shared ? "Historial de gastos de la casa" : "Historial de gastos") : "Historial de movimientos")
+          : tab === "ingresos" ? "Ingresos del ciclo mensual" : tab === "reembolsos" ? "Reembolsos del ciclo mensual" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo mensual") : "Movimientos del ciclo mensual"}</h2>
         <div className="panel-body">
           <div className="movement-search">
           <FlowSearch id="transaction-search" value={query} onChange={setQuery} label={history ? "Buscar en todo el historial" : "Buscar en los movimientos del ciclo"}
@@ -464,7 +468,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             /* Sin acción en el vacío: añadir está siempre a la vista en la barra
                lateral, o en el «+» del teléfono. */
             emptyKind={filtering ? "search" : addType === "income" ? "income" : "movements"}
-            emptyLabel={filtering ? "Sin resultados" : history ? "Aún no hay movimientos" : "Aún no hay movimientos en este ciclo"}
+            emptyLabel={filtering ? "Sin resultados" : tab === "reembolsos" ? (history ? "Sin reembolsos" : "Sin reembolsos en este ciclo") : history ? "Aún no hay movimientos" : "Aún no hay movimientos en este ciclo"}
             emptyDetail={filtering ? (elsewhere > 0 ? "Hay resultados en otros ciclos." : "La búsqueda acepta nombres, fechas (20 dic) y montos (45.90).") : undefined}
             onEdit={onEdit}
             onDelete={onDelete}
@@ -483,7 +487,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
         </div>
       </DomainPanel>
       {/* Sin nada en la lista no hay qué elegir: la lista ocupa todo el ancho. */}
-      {aside && <MovementAside tx={active} visible={visible} counts={inFilter} kind={tab === "ingresos" ? "income" : "expense"} shared={shared} houseTotal={wholeHouse} onPickCategory={(id) => setCategoryFilter((current) => (current === id ? "" : id))} pickedCategory={categoryFilter} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onRepeat={active && canRepeat?.(active) ? onRepeat : undefined} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
+      {aside && <MovementAside tx={active} visible={leidos} counts={inFilter} kind={tab === "ingresos" ? "income" : tab === "reembolsos" ? "refund" : "expense"} shared={shared} houseTotal={wholeHouse} onPickCategory={(id) => setCategoryFilter((current) => (current === id ? "" : id))} pickedCategory={categoryFilter} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onRepeat={active && canRepeat?.(active) ? onRepeat : undefined} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
       <DetailSheet open={mergeOpen && mergePicked.length >= 2} title="Fusionar en uno" onClose={() => setMergeOpen(false)}>
         {mergePicked.length >= 2 && (
           <form className="panel-form" onSubmit={(event) => { event.preventDefault(); if (onBulkMerge?.(mergePicked.map((tx) => tx.id), mergeNote)) stopSelecting(); }}>

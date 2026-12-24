@@ -2199,6 +2199,44 @@ export const receivables = (doc: ProfileDocument): Receivable[] => {
   return out.sort((a, b) => compareISO(b.date, a.date));
 };
 
+/** Los gastos que aún admiten un reembolso, del más nuevo al más viejo, en el
+ *  último año. Lo de la casa que alguien adelantó vive en dos libros y se
+ *  devuelve desde Transferencia o Aportes: aquí no entra. */
+export interface Refundable {
+  movementId: string;
+  date: string;
+  currency: string;
+  /** Lo que todavía no se ha devuelto. */
+  leftMinor: Minor;
+  /** De eso, lo que debe otra persona; sin deudor no va. */
+  pendingMinor?: Minor;
+  owedBy?: string;
+  /** La tarjeta con que se pagó: el reembolso también puede volver a ella. */
+  cardId?: string;
+  /** Un gasto de la casa que pagó esta persona: lo devuelve la cuenta común, con
+   *  una transferencia, y no se guarda como reembolso. */
+  house?: { linkId: string; label: string; emoji?: string; paidWith?: string; accountId?: string };
+}
+
+export const refundables = (doc: ProfileDocument, today: string): Refundable[] => {
+  const from = addDays(today, -365);
+  const cash = new Set(doc.accounts.filter((account) => account.liquidity === "caja").map((account) => account.id));
+  const refunded = new Map<string, Minor>();
+  for (const m of liveMovements(doc)) if (m.kind === "expense" && m.refundOf) refunded.set(m.refundOf, (refunded.get(m.refundOf) ?? 0) + m.amountMinor);
+  const pending = new Map(receivables(doc).map((item) => [item.movementId, item.pendingMinor]));
+  const out: Array<Refundable & { createdAt: number }> = [];
+  for (const m of liveMovements(doc)) {
+    if (m.kind !== "expense" || m.refundOf || m.linkId || m.advanceFor || m.paidBy || m.householdSpread || (m.accountId && cash.has(m.accountId))) continue;
+    if (compareISO(m.date, from) < 0 || compareISO(m.date, today) > 0) continue;
+    const currency = movementCurrency(doc, m);
+    const leftMinor = m.amountMinor - (refunded.get(m.id) ?? 0);
+    if (!currency || leftMinor <= 0) continue;
+    out.push({ movementId: m.id, date: m.date, currency, leftMinor, pendingMinor: pending.get(m.id) || undefined, owedBy: m.reimbursable ? m.owedBy?.trim() || undefined : undefined,
+      cardId: m.paymentMethod === "credit" ? m.cardId : undefined, createdAt: m.createdAt });
+  }
+  return out.sort((a, b) => compareISO(b.date, a.date) || b.createdAt - a.createdAt).map(({ createdAt: _, ...item }) => item);
+};
+
 // ---- household (shared profile) -------------------------------------------------
 
 export interface HouseholdMemberPosition {
