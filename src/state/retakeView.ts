@@ -1,7 +1,7 @@
 /* Lo que lee «Actualizar saldos»: qué calcula la app hoy de cada cuenta,
  * tarjeta y préstamo, y los pagos que resultan después de guardar. */
 import type { ProfileDocument } from "../data/model";
-import type { Minor } from "../data/money";
+import { formatMoney, type Minor } from "../data/money";
 import { accountBalance, cardCloseOf, cardCurrencies, cardDebt, cardDueForClose, cardLastClose, currentStatementBalance, loanReading, nextStatementAccruing, overdueInstallments, overdueStatement } from "../data/selectors";
 import { addDays, compareISO } from "../data/dates";
 
@@ -44,6 +44,10 @@ export function retakeRows(doc: ProfileDocument, only: RetakeTarget | undefined,
     })
   };
 }
+
+/** Lo que suman unos fijos sin confirmar, un monto por moneda. */
+export const missedTotals = (list: readonly { amountMinor: Minor; currency: string }[]): string[] =>
+  [...new Set(list.map((due) => due.currency))].map((currency) => formatMoney(list.filter((due) => due.currency === currency).reduce((sum, due) => sum + due.amountMinor, 0), currency));
 
 export interface DebtPayment { key: string; name: string; id: string; kind: "card" | "loan"; state: "vencido" | "pago" | "estimado"; partlyPaid?: boolean; date: string; amountMinor: Minor; currency: string }
 /** Los próximos pagos de tarjetas y préstamos: lo vencido primero, luego por fecha. */

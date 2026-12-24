@@ -1834,6 +1834,13 @@ export const splitLoanPayment = (doc: ProfileDocument, loanId: string, payment: 
   return { kind: "anticipado", lateMinor, periodMinor, capitalMinor: rest - periodMinor };
 };
 
+/** Cómo quedaría un préstamo con un pago más. Se registra ahora: uno del mismo
+ *  día que el último saldo guardado va después de él, como al guardarlo. */
+export const loanReadingWithPayment = (doc: ProfileDocument, loanId: string, payment: { amountMinor: Minor; date: string; accountId: string }): LoanReading | null => {
+  const t = Date.now();
+  return loanReading({ ...doc, movements: [...doc.movements, { id: "pago-previsto", kind: "transfer", amountMinor: payment.amountMinor, date: payment.date, from: { kind: "account", id: payment.accountId }, to: { kind: "loan", id: loanId }, createdAt: t, updatedAt: t }] }, loanId);
+};
+
 /** Cada pago desde la apertura con lo que hizo, en el orden en que se pagó. */
 const loanPaymentWalk = (doc: ProfileDocument, base: Loan, today: string): { id: string; amountMinor: Minor; split: LoanPaymentSplit }[] => {
   const loan = loanFrom(base, today);
@@ -3426,7 +3433,7 @@ export const rulesByState = (doc: ProfileDocument, rules: readonly RecurringRule
  *  `today`, con la misma vara y la misma ventana que `upcomingDues`. Al volver
  *  de una pausa son ruido: el saldo declarado ya resume lo que pasó, y pedir
  *  «registrar» un alquiler de octubre lo contaría dos veces. */
-export interface MissedDue { ruleId: string; label: string; type: RecurringRule["type"]; dates: string[]; amountMinor: Minor }
+export interface MissedDue { ruleId: string; label: string; type: RecurringRule["type"]; dates: string[]; amountMinor: Minor; currency: string }
 export const missedDuesBefore = (doc: ProfileDocument, today = todayISO(), graceDays = 3): MissedDue[] => {
   const floor = addDays(today, -DUES_LOOKBACK_DAYS);
   const out: MissedDue[] = [];
@@ -3435,7 +3442,7 @@ export const missedDuesBefore = (doc: ProfileDocument, today = todayISO(), grace
     const dates = recurringOccurrenceDates(rule, addDays(today, -1)).filter((date) => compareISO(date, floor) >= 0 && compareISO(date, today) < 0);
     const confirmed = confirmedRecurrenceDates(doc, rule, dates, graceDays);
     const missed = dates.filter((date) => !confirmed.has(date));
-    if (missed.length) out.push({ ruleId: rule.id, label: rule.label, type: rule.type, dates: missed, amountMinor: missed.reduce((sum, date) => sum + dueAmountOf(doc, rule)(date), 0) });
+    if (missed.length) out.push({ ruleId: rule.id, label: rule.label, type: rule.type, dates: missed, amountMinor: missed.reduce((sum, date) => sum + dueAmountOf(doc, rule)(date), 0), currency: recurringRuleCurrency(doc, rule) ?? "PEN" });
   }
   return out;
 };

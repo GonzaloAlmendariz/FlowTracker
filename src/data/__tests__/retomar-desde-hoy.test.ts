@@ -200,7 +200,7 @@ describe("volver después de una pausa", () => {
   it("lista los fijos sin confirmar de la pausa, y omitirlos los quita de «por confirmar»", () => {
     const doc = emptyDoc({ accounts: [account("bcp")], recurringRules: [alquiler] });
     // La misma ventana que «Por confirmar»: dos ciclos hacia atrás.
-    expect(missedDuesBefore(doc, HOY)).toEqual([{ ruleId: "r1", label: "Alquiler", type: "expense", dates: ["2026-11-05", "2026-12-05"], amountMinor: 2 * alquiler.amountMinor }]);
+    expect(missedDuesBefore(doc, HOY)).toEqual([{ ruleId: "r1", label: "Alquiler", type: "expense", dates: ["2026-11-05", "2026-12-05"], amountMinor: 2 * alquiler.amountMinor, currency: "PEN" }]);
     const omitido = emptyDoc({ ...doc, recurringRules: [{ ...alquiler, skippedDates: ["2026-11-05", "2026-12-05"] }] });
     expect(missedDuesBefore(omitido, HOY)).toEqual([]);
     expect(upcomingDues(omitido, HOY, 0).filter((due) => due.overdue)).toEqual([]);

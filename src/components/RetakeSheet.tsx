@@ -18,7 +18,7 @@ import { cardCheckpointViews, missedDuesBefore, nextStatementAccruing, sortedChe
 import { todayISO } from "../data/dates";
 import { dateLong, dayMonthLabel } from "../data/format";
 import { retakenDocument, type RetakeCard, type RetakeInput } from "../state/retake";
-import { nextDebtPayments, retakeRows, type CardRow, type LoanRow, type RetakeTarget } from "../state/retakeView";
+import { missedTotals, nextDebtPayments, retakeRows, type CardRow, type LoanRow, type RetakeTarget } from "../state/retakeView";
 import { buzon } from "../account/buzon";
 import { horaDe } from "../lib/cuando";
 import { store } from "../state/useStore";
@@ -33,7 +33,7 @@ export type { RetakeTarget };
 type Valores = Record<string, string>;
 interface Compra { amountMinor: number; count: number }
 /** Lo guardado, para el resultado. */
-interface Guardado { at: number; diferencias: { key: string; name: string; minor: number; currency: string }[]; fijos: { key: string; title: string; names: string[]; amount: string }[] }
+interface Guardado { at: number; diferencias: { key: string; name: string; minor: number; currency: string }[]; fijos: { key: string; title: string; names: string[]; amounts: string[] }[] }
 
 const signed = (minor: number, currency: string) => `${minor > 0 ? "+" : minor < 0 ? "−" : ""}${formatMoney(Math.abs(minor), currency)}`;
 const EN_MONEDA: Record<string, string> = { PEN: "soles", USD: "dólares" };
@@ -166,7 +166,7 @@ function Resultado({ doc, saved, today, onUndo, onDone, onAnotar }: { doc: Profi
           )}
           {saved.fijos.length > 0 && (
             <Grupo title="Fijos">
-              <div className="saldos-tarjeta">{saved.fijos.map((one) => <Dato key={one.key} name={one.title} note={enLista(one.names)} figure={one.amount} />)}</div>
+              <div className="saldos-tarjeta">{saved.fijos.map((one) => <Dato key={one.key} name={one.title} note={enLista(one.names)} figure={one.amounts.map((amount) => <span key={amount}>{amount}</span>)} />)}</div>
             </Grupo>
           )}
           <PorAnotar onOpen={onAnotar} />
@@ -302,7 +302,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
     if (!only) {
       const fijos = (["expense", "income"] as const).flatMap((type) => {
         const list = missed.filter((due) => due.type === type);
-        return list.length ? [{ key: type, title: `${type === "income" ? "Ingresos" : "Gastos"} ${skipping ? "omitidos" : "sin confirmar"}`, names: list.map((due) => due.label), amount: formatMoney(list.reduce((sum, due) => sum + due.amountMinor, 0), "PEN") }] : [];
+        return list.length ? [{ key: type, title: `${type === "income" ? "Ingresos" : "Gastos"} ${skipping ? "omitidos" : "sin confirmar"}`, names: list.map((due) => due.label), amounts: missedTotals(list) }] : [];
       });
       setSaved({ at: Date.now(), diferencias, fijos });
       return;
@@ -389,7 +389,7 @@ export function RetakeSheet({ doc, open, only, onClose, onDone }: {
                   <Grupo title="Fijos">
                     <SwitchRow className="retake-check" checked={skipMissed} onChange={setSkipMissed}
                       label={`Omitir ${missedCount === 1 ? "1 fijo" : `${missedCount} fijos`} sin confirmar`}
-                      detail={<>{missed.map((due) => <span key={due.ruleId}>{due.label}, {due.type === "income" ? "+" : ""}{formatMoney(due.amountMinor, "PEN")}</span>)}</>} />
+                      detail={<>{missed.map((due) => <span key={due.ruleId}>{due.label}, {due.type === "income" ? "+" : ""}{formatMoney(due.amountMinor, due.currency)}</span>)}</>} />
                   </Grupo>
                 )}
               </div>

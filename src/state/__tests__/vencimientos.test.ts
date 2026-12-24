@@ -3,9 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter } from "../../data/repository";
-import { accountBalance, cardDebt, loanBalance } from "../../data/selectors";
+import { accountBalance, cardDebt, loanBalance, loanReading, loanReadingWithPayment } from "../../data/selectors";
 import { alertAmount, debtAlerts, markAlertsSeen, unseenAlerts } from "../debtAlerts";
-import { nextDebtPayments, retakeRows } from "../retakeView";
+import { missedTotals, nextDebtPayments, retakeRows } from "../retakeView";
 import { paymentDateFor, savedBalanceFor } from "../savedBalance";
 import { buildReminders } from "../../lib/reminders";
 import { reminderItems, reminderMessage } from "../../lib/dueReminder";
@@ -125,4 +125,19 @@ it("los próximos pagos suman la deuda de cada tarjeta, sin contar cuotas por ve
     const pagos = nextDebtPayments(d, "2026-12-31").filter((one) => one.id === row.id && one.currency === row.currency);
     expect(pagos.reduce((sum, one) => sum + one.amountMinor, 0)).toBe(row.appMinor);
   }
+});
+
+it("la última cuota que anuncia un pago del mismo día del saldo es la que queda al guardarlo", () => {
+  const s = libro();
+  s.retakeFrom({ loans: [{ id: "auto", balanceMinor: 800_000 }] });
+  vi.advanceTimersByTime(60_000);
+  const antes = loanReading(doc(s), "auto")!.monthsRemaining!;
+  const previsto = loanReadingWithPayment(doc(s), "auto", { amountMinor: 200_000, date: "2026-12-22", accountId: "sueldo" })!;
+  expect(previsto.monthsRemaining).toBeLessThan(antes);
+  expect(s.payLoan({ kind: "transfer", amountMinor: 200_000, date: "2026-12-22", from: { kind: "account", id: "sueldo" }, to: { kind: "loan", id: "auto" } })).toBe(true);
+  expect(loanReading(doc(s), "auto")).toMatchObject({ monthsRemaining: previsto.monthsRemaining, nextDueDate: previsto.nextDueDate, balanceMinor: previsto.balanceMinor });
+});
+
+it("los fijos en dólares no se suman con los de soles", () => {
+  expect(plano(missedTotals([{ amountMinor: 10_000, currency: "PEN" }, { amountMinor: 10_000, currency: "USD" }, { amountMinor: 500, currency: "PEN" }]))).toEqual(["S/ 105.00", "USD 100.00"]);
 });

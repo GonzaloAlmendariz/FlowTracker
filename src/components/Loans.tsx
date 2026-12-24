@@ -8,7 +8,7 @@ import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { addMonths, compareISO, todayISO } from "../data/dates";
 import { dateLabel } from "../state/display";
-import { agreementReading, loanDisbursement, loanPrepayments, loanReading, splitLoanPayment, type OverdueInstallments } from "../data/selectors";
+import { agreementReading, loanDisbursement, loanPrepayments, loanReading, loanReadingWithPayment, splitLoanPayment, type OverdueInstallments } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { ProfileDocument } from "../data/model";
 import { IconAdd, IconDebt, IconDelete } from "../visual-kit/icons";
@@ -383,7 +383,7 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
   const endBefore = reading.monthsRemaining ? lastInstallmentMonth(reading.nextDueDate, reading.monthsRemaining) : undefined;
   const endAfter = useMemo(() => {
     if (!prepays || !fromId) return undefined;
-    const after = loanReading({ ...doc, movements: [...doc.movements, { id: "pago-previsto", kind: "transfer", amountMinor: typedMinor, date, from: { kind: "account", id: fromId }, to: { kind: "loan", id: loan.id }, createdAt: 0, updatedAt: 0 }] }, loan.id);
+    const after = loanReadingWithPayment(doc, loan.id, { amountMinor: typedMinor, date, accountId: fromId });
     return after?.monthsRemaining ? lastInstallmentMonth(after.nextDueDate, after.monthsRemaining) : undefined;
   }, [prepays, fromId, doc, typedMinor, date, loan.id]);
   const changesInstallment = prepays && type === "anticipado" && schedule === "monto";
