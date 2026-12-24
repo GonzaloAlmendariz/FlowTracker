@@ -125,7 +125,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
           <dl className="plan-reparto-source">
             <div><dt>Disponible</dt><dd>{m(plan.availableMinor)}</dd></div>
             <div><dt>Gastado</dt><dd>{m(plan.spentMinor)}</dd></div>
-            {plan.pendingFixedMinor > 0 && <div><dt>Fijos por pagar</dt><dd>{m(plan.pendingFixedMinor)}</dd></div>}
+            {plan.pendingFixedMinor > 0 && <div><dt>Fijos desde tus cuentas</dt><dd>{m(plan.pendingFixedMinor)}</dd></div>}
           </dl>
         )}
         {current && (plan.savedMinor > 0 || plan.laterFixedMinor > 0) && (

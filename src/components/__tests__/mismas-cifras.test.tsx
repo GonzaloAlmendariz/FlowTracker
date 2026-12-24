@@ -112,8 +112,26 @@ describe("el informe del mes", () => {
     expect(html).toContain("Total S/ 2,970.50");
   });
   it("con el ciclo a medias compara con el anterior hasta el mismo día, y lo dice", async () => {
-    expect(await render(h(Report, { month: MES }))).toContain("respecto al 21 nov.");
+    vi.setSystemTime(new Date("2026-12-18T12:00:00"));
+    expect(await render(h(Report, { month: MES }))).toContain("respecto al 18 nov.");
+    // El último registro es del 13: con más de una semana sin registrar, no compara.
+    vi.setSystemTime(new Date("2026-12-21T12:00:00"));
+    expect(await render(h(Report, { month: MES }))).not.toContain("respecto a");
     expect(await render(h(Report, { month: "2026-11" }))).toContain("respecto a octubre");
+  });
+});
+
+describe("el cierre previsto", () => {
+  it("lo registrado y lo previsto suman el ahorro proyectado que dice la tarjeta", async () => {
+    const html = await readings(MES, "todos");
+    const minor = (label: string) => {
+      const [, sign, amount] = html.match(new RegExp(`${label}[^+−]*?([+−])S/ ([\\d,.]+)`)) ?? [];
+      return amount ? (sign === "−" ? -1 : 1) * Math.round(Number(amount.replaceAll(",", "")) * 100) : 0;
+    };
+    const [, word, saved] = html.match(/(Ahorro|Faltante) proyectado al cierre: S\/ ([\d,]+\.\d\d)/)!;
+    const parts = ["Ingreso registrado", "Gasto registrado", "Gasto previsto"].map(minor);
+    expect(parts.slice(0, 2)).toEqual([700_000, -TOTAL]);
+    expect(parts.reduce((sum, part) => sum + part, 0)).toBe((word === "Faltante" ? -1 : 1) * Math.round(Number(saved.replaceAll(",", "")) * 100));
   });
 });
 

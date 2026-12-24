@@ -1000,7 +1000,8 @@ export default function App() {
     const income = baseTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
     // Lo que pusiste para la casa cuenta como gasto tuyo, lo pagues como lo pagues.
     const expense = baseTransactions.filter((item) => item.type === "expense" || item.type === "household").reduce((sum, item) => sum + expenseEffect(item), 0);
-    const fixed = baseTransactions.filter((item) => item.type === "expense" && item.behavior === "fixed").reduce((sum, item) => sum + expenseEffect(item), 0);
+    // El aporte acordado es un gasto fijo en toda la app; lo que adelantaste para la casa, no.
+    const fixed = baseTransactions.filter((item) => (item.type === "expense" || item.type === "household") && item.behavior === "fixed").reduce((sum, item) => sum + expenseEffect(item), 0);
     return { income, expense, fixed, flexible: expense - fixed, balance: income - expense };
   }, [spendTransactions]);
 
@@ -1104,7 +1105,8 @@ export default function App() {
      va siempre en soles y dejaría sin gasto a un perfil en dólares. */
   const categoryDoc = useMemo(() => activeProfileCurrency === "PEN" ? spendDoc
     : doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? convertDocumentTo(doc, activeProfileCurrency) ?? doc : doc, [doc, spendDoc, activeProfileCurrency]);
-  const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0, householdCashEvents);
+  const houseShareMinor = useMemo(() => (sharedProfileForCategories ? store.householdShareByCycle(monthKey, 1, "PEN")[0]?.shareMinor ?? 0 : 0), [sharedProfileForCategories, monthKey, doc, hoy]);
+  const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0, householdCashEvents, houseShareMinor);
   /* El buzón de Atajos (ADR-0012): lo que dejó un atajo del iPhone, en
      Inicio. También es un hook: va antes de los `return` tempranos. */
   const buzonDeAtajos = useBuzonDeAtajos(doc, activeProfile?.kind !== "shared");
@@ -1470,7 +1472,7 @@ export default function App() {
                 {subTab === "deudas" && <><DebtReadings ctx={readingCtx} /><DebtPlanner ctx={readingCtx} /></>}
                 {subTab === "metas" && <GoalReadings ctx={readingCtx} onCreate={() => navigate("plan", "metas")} />}
                 {subTab === "informe" && <MonthReport ctx={readingCtx} />}
-                {subTab === "fechas" && <CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? (isSharedProfile ? householdCashEvents : personalOutlookEvents) : []} />}
+                {subTab === "fechas" && <CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? (isSharedProfile ? householdCashEvents : readingCtx.combined ? outlookEventsOf(readingCtx.doc) : personalOutlookEvents) : []} />}
               </div>
             )}
             {/* Categorías: su propia sección (Gonzalo, 2026-09-26). */}

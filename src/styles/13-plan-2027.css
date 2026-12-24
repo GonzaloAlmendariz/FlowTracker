@@ -425,7 +425,7 @@ html { background-color: var(--color-surface-canvas); }
 .month-report-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
 .month-report-head h2 { margin: 2px 0 4px; font-size: 28px; font-weight: 590; letter-spacing: -0.01em; }
 .month-report-head h2::first-letter { text-transform: uppercase; }
-.month-report-kicker, .month-report-range, .month-report-note, .month-report-foot { margin: 0; font-size: 13px; color: var(--color-ink-subtle); }
+.month-report-kicker, .month-report-cut, .month-report-range, .month-report-note, .month-report-foot { margin: 0; font-size: 13px; color: var(--color-ink-subtle); }
 .month-report-figures { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-4); padding-block: var(--space-4); border-block: 0.5px solid var(--color-line-subtle); }
 .month-report-figures div { display: grid; gap: 2px; align-content: start; }
 .month-report-figures dt { font-size: 13px; color: var(--color-ink-subtle); }
