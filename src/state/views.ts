@@ -8,7 +8,7 @@ import type { AccountKind, ColorRole, CreditCard, LedgerRef, Liquidity, OpeningI
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
-import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpeningDebtForCurrency,
+import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpeningDate, cardOpeningDebtForCurrency,
   accountBalance,
   assetsByCurrency,
   balancesByCurrency,
@@ -25,6 +25,7 @@ import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpen
   creditCostReading,
   statementMinimumParts,
   type MinimumSource,
+  closedPaymentsAhead,
   currentStatementBalance,
   futureInstallmentBalance,
   installmentOutlook,
@@ -343,11 +344,15 @@ export interface CardCurrencyView {
    *  poder corregirla: sólo se podía escribir al crear la tarjeta, y un saldo
    *  de arranque es justo lo que uno afina un par de veces. */
   openingMinor: Minor;
+  /** Desde cuándo se debe esa deuda inicial. */
+  openingDate: string;
   currentMinor: Minor;
   /** La parte de `currentMinor` que ya venció sin pagarse (`overdueStatement`). */
   overdueMinor: Minor;
   /** Desde cuándo está vencida ESTA moneda; ausente si va al día. */
   overdueOn?: string;
+  /** Lo cerrado que todavía no vence, cada estado en su fecha de pago. */
+  closedAhead?: { date: string; amountMinor: number }[];
   nextMinor: Minor;
   futureMinor: Minor;
   debtTrend: Minor[];
@@ -370,9 +375,11 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
         currency,
         debtMinor,
         openingMinor: cardOpeningDebtForCurrency(c, currency),
+        openingDate: cardOpeningDate(c, currency),
         currentMinor,
         overdueMinor: late.get(currency)?.amountMinor ?? 0,
         overdueOn: late.get(currency)?.dueOn,
+        closedAhead: closedPaymentsAhead(doc, c, today, currency),
         nextMinor,
         futureMinor,
         debtTrend: cardDebtTrend(doc, c.id, 6, today, currency).map((v) => v.minor),
@@ -428,8 +435,8 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       openingInstallments: c.openingInstallments ?? [],
       /* Sin nada que pagar en el estado cerrado, el próximo pago es el del que
          está abierto: «1 ene.» con S/ 0 por pagar anunciaba un pago que no hay. */
-      dueDate: cardCurrencies(c).some((lane) => currentStatementBalance(doc, c.id, today, lane) > 0) || !cardCurrencies(c).some((lane) => nextStatementAccruing(doc, c.id, today, lane) > 0)
-        ? nextDueDate(doc, c.id, today) : cardDueForClose(c, cardCloseOf(c, today)),
+      dueDate: cardCurrencies(c).flatMap((lane) => closedPaymentsAhead(doc, c, today, lane)).map((payment) => payment.date).sort()[0] ?? (cardCurrencies(c).some((lane) => currentStatementBalance(doc, c.id, today, lane) > 0) || !cardCurrencies(c).some((lane) => nextStatementAccruing(doc, c.id, today, lane) > 0)
+        ? nextDueDate(doc, c.id, today) : cardDueForClose(c, cardCloseOf(c, today))),
       debtTrend: primary?.debtTrend ?? [],
       debtLabel: currencyLanes.map((lane) => lane.debtLabel).join(" · "),
       currentLabel: currencyLanes.map((lane) => lane.currentLabel).join(" · "),

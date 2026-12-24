@@ -400,7 +400,8 @@ export default function App() {
   /* «Después de este gasto», en el registro: el límite de la categoría y lo
      disponible, con el gasto que se está escribiendo encima. */
   const limits = useMemo(() => (personalActive ? limitUses(spendDoc, "PEN", hoy) : []), [personalActive, spendDoc, hoy]);
-  const previewExpense = useCallback((expense: PlannedExpense) => afterExpense({ doc, view: personalCycle, limits, groups: groupPulse, today: hoy, cycleOf: (book, extra = []) => personalCycleView(book, paydayOutlook(book, hoy, "PEN", [...outlookEventsOf(book), ...extra])) }, expense), [doc, personalCycle, limits, groupPulse, outlookEventsOf, hoy]);
+  const previewExpense = useCallback((expense: PlannedExpense) => afterExpense({ doc, view: personalCycle, limits, groups: groupPulse, today: hoy, cycleOf: (book, house) => personalCycleView(book, paydayOutlook(book, hoy, "PEN",
+    house ? outlookEvents(book, hoy, store.householdCashEvents(hoy, OUTLOOK_EVENT_DAYS, "PEN", house), "PEN") : outlookEventsOf(book))) }, expense), [doc, personalCycle, limits, groupPulse, outlookEventsOf, hoy]);
 
   /* La franja sobre «Guardar gasto». En tu perfil, una compra de la casa se lee
      contra el libro compartido; en el de la casa, contra el abierto. */
@@ -470,7 +471,6 @@ export default function App() {
     reminderShown.current = true;
     const today = todayISO();
     const days = doc.preferences.dueReminderDays ?? 3;
-    const currency = doc.accounts.find((account) => !account.deletedAt)?.currency ?? "PEN";
     const shared = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.kind === "shared";
     const debts = debtAlerts(doc, today, days);
     const asItem = (alert: DebtAlert) => ({ label: alert.name, dueOn: alert.date, amountMinor: alert.amounts[0]!.amountMinor, amountLabel: alertAmount(alert), partlyPaid: alert.partlyPaid, kind: alert.kind === "loan" ? "prestamo" as const : "tarjeta" as const });
@@ -480,7 +480,7 @@ export default function App() {
     const inSheet = due.length > 1 && !document.querySelector('[role="dialog"], [role="alertdialog"]');
     // Lo que la casa te DEVUELVE no vence: no es un pago que avisar.
     const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents.filter((event) => event.kind !== "income"), today, days, debts.late.map(asItem), inSheet ? [] : due.map(asItem));
-    const message = reminderMessage(items, today, (minor) => formatMoney(minor, currency), dayMonthLabel);
+    const message = reminderMessage(items, today, (minor) => formatMoney(minor, "PEN"), dayMonthLabel);
     /* Corto y con a dónde ir: tapaba media pantalla con seis renglones y no
        había qué tocar. Se va solo, porque Próximos lo sigue diciendo. */
     const only = items.length === 1 && due.length === 1 && !inSheet ? due[0]! : undefined;
@@ -1091,11 +1091,12 @@ export default function App() {
   const lastExpense = useMemo(() => {
     let best: DisplayTx | undefined;
     for (const tx of transactions) {
-      if (tx.type !== "expense" || tx.refund || tx.householdLabel) continue;
+      // Un gasto con fecha futura todavía no es «el último».
+      if (tx.type !== "expense" || tx.refund || tx.householdLabel || tx.date > hoy) continue;
       if (!best || `${tx.date}${tx.time ?? ""}` > `${best.date}${best.time ?? ""}`) best = tx;
     }
     return best;
-  }, [transactions]);
+  }, [transactions, hoy]);
   /* Lo mismo que ese movimiento, para anotarlo otra vez hoy. */
   const draftOf = (tx: DisplayTx): MovementDraft => ({
     type: tx.type === "income" ? "income" : "expense", description: notaPropia(tx.note, tx.categoryName) || undefined, amount: montoEditable(tx.amount), categoryId: tx.splits?.length ? undefined : tx.categoryId,
@@ -1333,7 +1334,8 @@ export default function App() {
      fila —cuántas cuentas y cuánto hay, cuántas reglas—, y el tema al pie. */
   const drawerAccounts = accountViews(doc);
   const drawerBase = activeProfileCurrency;
-  const drawerCash = drawerAccounts.filter((account) => account.currency === drawerBase).reduce((sum, account) => sum + account.balanceMinor, 0);
+  // La misma cifra de «En tus cuentas»: sin CTS ni detracciones.
+  const drawerCash = liquidBalancesByCurrency(doc, todayISO())[drawerBase] ?? 0;
   const drawerDebt = debtReading(doc).byCurrency.find((entry) => entry.currency === drawerBase)?.totalMinor ?? 0;
   const liveCount = <T extends { deletedAt?: number; archived?: boolean }>(rows: readonly T[] | undefined) => (rows ?? []).filter((row) => row.deletedAt == null && !row.archived).length;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -1346,7 +1348,7 @@ export default function App() {
      no descontaba lo pagado y cambiaba con el mes que se miraba. */
   const houseDeposit = isSharedProfile ? nextDeposits(doc, householdMembers.map((member) => member.id), todayISO(), drawerBase).find((entry) => entry.row.profileId === deviceOwnerId(snapshot.registry)) : undefined;
   const drawerStats = isSharedProfile ? [
-    { value: formatMoney(liquidBalancesByCurrency(doc, todayISO())[drawerBase] ?? 0, drawerBase), label: "En la cuenta común" },
+    { value: formatMoney(drawerCash, drawerBase), label: "En la cuenta común" },
     { value: houseDeposit ? formatMoney(houseDeposit.amountMinor, drawerBase) : "Sin definir", label: houseDeposit?.row.dueOn ? `Depósito previsto, ${dayMonthLabel(houseDeposit.row.dueOn)}` : "Depósito previsto" }
   ] : [
     { value: formatMoney(drawerCash, drawerBase), label: "En cuentas" },

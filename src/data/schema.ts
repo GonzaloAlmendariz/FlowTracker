@@ -48,6 +48,7 @@ const creditCard = z.looseObject({
   creditLimitMinor: minor,
   creditLimitsMinor: z.record(z.string(), minor.nonnegative()).optional(),
   openingDebtMinorByCurrency: z.record(z.string(), minor.nonnegative()).optional(),
+  openingDebtSince: z.record(z.string(), iso).optional(),
   // Un día fuera del mes rompía el calendario de la tarjeta entero (D15).
   closingDay: z.number().int().min(1).max(31),
   dueDay: z.number().int().min(1).max(31),

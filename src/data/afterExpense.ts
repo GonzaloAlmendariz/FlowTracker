@@ -6,12 +6,12 @@
  * suyo. El límite sí cuenta la compra entera, por la fecha de la compra. */
 import type { Minor } from "./money";
 import { splitMinor } from "./money";
-import type { ExpenseBehavior, ExpenseMovement, Movement, ProfileDocument } from "./model";
+import type { ExpenseBehavior, ExpenseMovement, Movement, ProfileDocument, Split } from "./model";
+import type { HouseExpenseDraft } from "./houseCycle";
 import type { PersonalCycleView } from "./personalCycle";
-import { compareISO } from "./dates";
 import { capacityStageAt } from "./paymentCapacity";
 import { inCurrentCycle, type LimitUse } from "./limits";
-import { cardCloseOf, cardDueForClose, isLive, type KnownCashEvent } from "./selectors";
+import { cardCloseOf, cardDueForClose, isLive } from "./selectors";
 
 export interface PlannedExpense {
   amountMinor: Minor;
@@ -32,6 +32,8 @@ export interface PlannedExpense {
   interestMinor?: Minor;
   /** El gasto fijo que paga: su fecha deja de esperar, y no se descuenta dos veces. */
   recurringRuleId?: string;
+  /** Cómo se reparte entre las personas de la casa; sin él, como el ciclo. */
+  split?: Split;
   /** La devolución que ya llegó, y a qué cuenta (A medias, o de la casa). */
   returned?: { accountId: string; amountMinor: Minor };
 }
@@ -45,7 +47,7 @@ export interface AfterExpenseContext {
   today: string;
   /** El ciclo leído sobre otro libro: lo disponible se compara con el libro como
    *  quedaría, porque un gasto fijo que esperaba su fecha ya estaba descontado. */
-  cycleOf: (doc: ProfileDocument, extra?: KnownCashEvent[]) => PersonalCycleView | null;
+  cycleOf: (doc: ProfileDocument, /** Un gasto de la casa cambia también tu depósito. */ house?: HouseExpenseDraft) => PersonalCycleView | null;
 }
 
 export interface AfterLimit { name: string; emoji?: string; colorRole?: string; limitMinor: Minor; usedMinor: Minor; addMinor: Minor; leftMinor: Minor }
@@ -161,12 +163,16 @@ export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpen
     if (!account || account.currency !== base || account.liquidity === "cts" || account.liquidity === "detracciones") return out;
   }
   /* Se lee del libro como quedaría al guardarlo. Un gasto de la casa con
-     tarjeta deja en el tuyo ese mismo consumo, como adelanto; con cuenta sale
-     como transferencia, y aquí se resta en su fecha. */
+     tarjeta deja en el tuyo ese mismo consumo, como adelanto; con cuenta, una
+     transferencia a la casa. Y cambia tu depósito. */
   const payOn = dueOn ?? expense.date;
-  const saved = expense.forHousehold && source.kind === "account"
-    ? context.cycleOf({ ...doc, movements: [...returnOf(expense), ...doc.movements] }, [{ id: "gasto-en-curso", date: compareISO(payOn, today) < 0 ? today : payOn, label: "Gasto", amountMinor: chargeMinor, kind: "expense" }])
-    : context.cycleOf({ ...doc, movements: [...returnOf(expense), { ...draftOf(doc, expense, count), ...(expense.forHousehold ? { advanceFor: "casa" } : {}) }, ...doc.movements] });
+  const house: HouseExpenseDraft | undefined = expense.forHousehold ? {
+    amountMinor: expense.amountMinor, date: expense.date, categoryId: expense.categoryId, split: expense.split, installmentCount: count, returned: Boolean(expense.returned)
+  } : undefined;
+  const draft: Movement = expense.forHousehold && source.kind === "account"
+    ? { kind: "transfer", id: "gasto-en-curso", amountMinor: expense.amountMinor, date: expense.date, from: { kind: "account", id: source.id }, to: { kind: "account", id: "casa", profileId: "casa" }, createdAt: Date.now(), updatedAt: Date.now() }
+    : { ...draftOf(doc, expense, count), ...(expense.forHousehold ? { advanceFor: "casa" } : {}) };
+  const saved = context.cycleOf({ ...doc, movements: [...returnOf(expense), draft, ...doc.movements] }, house);
   const leftMinor = saved?.marginMinor ?? view.marginMinor - chargeMinor;
   out.available = {
     untilDate: view.untilDate, availableMinor: view.availableMinor, addMinor: Math.max(0, view.marginMinor - leftMinor), chargeMinor, leftMinor,

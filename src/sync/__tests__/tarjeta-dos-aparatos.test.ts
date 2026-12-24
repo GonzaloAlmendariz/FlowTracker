@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../../state/store";
 import { MemoryAdapter } from "../../data/repository";
-import { cardDebt, loanBalance } from "../../data/selectors";
+import { accountBalance, cardDebt, loanBalance } from "../../data/selectors";
 import { contenidoCompartido } from "../merge";
 import type { ProfileDocument } from "../../data/model";
 
@@ -126,4 +126,60 @@ it("un préstamo conserva el saldo corregido en uno y el nombre cambiado en el o
   unir();
   expect(libro(a).loans!.find((loan) => loan.id === auto)!.name).toBe("Auto rojo");
   expect(loanBalance(libro(a), auto)).toBe(400_000);
+});
+
+describe("la misma cuenta en dos aparatos", () => {
+  const cuenta = (store: FlowStore) => libro(store).accounts.find((item) => item.id === "acc-bank")!;
+  const saldo = (store: FlowStore) => accountBalance(libro(store), "acc-bank");
+  const armar = () => {
+    const { a, b } = dos();
+    const abierta = { ...cuenta(a), openingAsOf: "2026-06-01", openingBalanceMinor: 100_000 };
+    expect(a.upsertAccount(abierta)).toBe(true);
+    const ajustar = (store: FlowStore, date: string, balanceMinor: number) => { despues(); expect(store.retakeFrom({ date, accounts: [{ id: "acc-bank", balanceMinor }] })).toBe(true); };
+    const unir = () => {
+      const [deA, deB] = [libro(a), libro(b)];
+      expect(a.mergeRemote(deB)).toBe(true);
+      expect(b.mergeRemote(deA)).toBe(true);
+      expect(contenidoCompartido(libro(a))).toBe(contenidoCompartido(libro(b)));
+    };
+    return { a, b, ajustar, unir };
+  };
+
+  it("cerrar una diferencia anterior en uno no pierde el saldo actualizado en el otro", () => {
+    const { a, b, ajustar, unir } = armar();
+    ajustar(a, "2026-12-10", 90_000);
+    unir();
+    ajustar(a, "2026-12-25", 40_000);
+    despues();
+    expect(b.settleUnrecorded(cuenta(b).checkpoints![0].id)).toBe(true);
+    unir();
+    expect(saldo(a)).toBe(40_000);
+    expect(cuenta(a).checkpoints).toHaveLength(2);
+    expect(cuenta(a).checkpoints![0].gapSettledAt).toBeDefined();
+  });
+
+  it("dos ajustes a la vez dejan una marca mayor que las dos, para que la tome también un aparato sin actualizar", () => {
+    const { a, b, ajustar, unir } = armar();
+    unir();
+    ajustar(a, "2026-12-10", 90_000);
+    ajustar(b, "2026-12-25", 40_000);
+    const ultima = cuenta(b).updatedAt;
+    unir();
+    expect(cuenta(a).checkpoints).toHaveLength(2);
+    expect(cuenta(a).updatedAt).toBe(ultima + 1);
+    unir();
+    expect(cuenta(a).updatedAt).toBe(ultima + 1);
+  });
+
+  it("un ajuste quitado no vuelve", () => {
+    const { a, b, ajustar, unir } = armar();
+    ajustar(a, "2026-12-10", 90_000);
+    unir();
+    despues();
+    expect(b.removeCheckpoint(cuenta(b).checkpoints![0].id)).toBe(true);
+    ajustar(a, "2026-12-25", 40_000);
+    unir();
+    expect(cuenta(a).checkpoints!.map((item) => item.date)).toEqual(["2026-12-25"]);
+    expect(saldo(b)).toBe(40_000);
+  });
 });

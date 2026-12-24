@@ -279,6 +279,21 @@ describe("«Empezar de cero» en la casa, con su resultado", () => {
     expect(visto.find((row) => row.profileId === ana)).toMatchObject({ beforeMinor: 0, afterMinor: 100_000 });
   });
 
+  it("el día en que abre la cuenta, lo ya registrado se suma al saldo escrito", () => {
+    const { store, casa, comun } = armar();
+    store.switchProfile(casa);
+    const abre = store.getSnapshot().document.accounts.find((cuenta) => cuenta.id === comun)!.openingAsOf;
+    hoy(abre);
+    expect(store.addMovement({ kind: "expense", amountMinor: 10_000, date: abre, paymentMethod: "debit", accountId: comun, categoryId: store.householdCategories(casa)[0].id, behavior: "flexible" })).toBe(true);
+    const corte = (minor: number) => expect(store.setHouseholdFreshStart({ date: abre, commonAccountId: comun, commonBalanceMinor: minor })).toBe(true);
+    corte(45_000);
+    expect(accountBalance(store.getSnapshot().document, comun)).toBe(35_000);
+    corte(50_000);
+    expect(accountBalance(store.getSnapshot().document, comun)).toBe(40_000);
+    store.setHouseholdFreshStart({});
+    expect(accountBalance(store.getSnapshot().document, comun)).toBe(50_000);
+  });
+
   it("quitarlo, deshacer y quitarlo otra vez también devuelve el saldo", async () => {
     const { store, casa, comun } = armar();
     store.switchProfile(casa);

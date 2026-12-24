@@ -6,7 +6,7 @@ import { DetailSheet } from "./TaskPrimitives";
 // account, and every breakdown reads that relation instead of assuming it.
 
 import { useId, useState } from "react";
-import { store } from "../state/useStore";
+import { motivoDelRechazo, store } from "../state/useStore";
 import { accountViews } from "../state/views";
 import type { InstrumentKind, PaymentInstrument, ProfileDocument } from "../data/model";
 import { IconAdd, IconDelete, IconOpen, IconWallet } from "../visual-kit/icons";
@@ -98,7 +98,7 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
                 detail="Solo puede retirarse si no tiene movimientos."
                 confirmLabel="Retirar medio"
                 onCancel={() => setScreen({ id: open.id, confirming: false })}
-                onConfirm={() => { if (store.removeInstrument(open.id)) setScreen(null); }}
+                onConfirm={() => { if (store.removeInstrument(open.id)) setScreen(null); else return motivoDelRechazo("No se pudo retirar el medio."); }}
               />
             ) : (
               <div className="detail-actions">

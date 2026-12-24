@@ -18,6 +18,7 @@ import { formatMoney, splitMinor, type Minor } from "./money";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 import {
   cardCurrencies,
+  closedPaymentsAhead,
   currentStatementBalance,
   overdueStatement,
   recordDates,
@@ -29,10 +30,9 @@ import {
   isOwnSpend,
   loanReading,
   movementCurrency,
-  confirmedRecurrenceDates,
   dueAmountOf,
   monthsBetweenKeys,
-  nextDueDate,
+  matchesInRange,
   nextStatementAccruing,
   plannedAmountOf,
   upcomingDues,
@@ -91,6 +91,9 @@ export interface CategoryReading {
   currency: string;
   rows: CategoryReadingRow[];
   totalMinor: Minor;
+  /** De `totalMinor`, lo anotado con una fecha que todavía no llega. Frente al
+   *  ciclo pasado A ESTA ALTURA no se cuenta. */
+  aheadMinor: Minor;
   previousToDateMinor: Minor;
   pendingMinor: Minor;
   /** El ciclo pasado se registró entero. Sin eso, «vs. ciclo pasado S/ 0» diría
@@ -132,7 +135,7 @@ const startedHouseBudget = (doc: ProfileDocument, rule: RecurringRule, cycle: { 
 
 /* Lo que una regla anuncia en el ciclo y todavía no se registró.
  *
- * X2: con la MISMA vara que los avisos y la proyección, `confirmedRecurrenceDates`
+ * X2: con la MISMA vara que los avisos y la proyección, `matchesInRange`
  * (fechas omitidas, ingresos confirmados con «Llegó», ±20 % en un recibo que
  * varía, la llegada unos días antes, y cada pago confirma una sola fecha).
  * Antes usaba `movementsMeetingRule` —monto exacto, ciclo exacto— y la luz de
@@ -140,7 +143,7 @@ const startedHouseBudget = (doc: ProfileDocument, rule: RecurringRule, cycle: { 
 const pendingDatesOfRule = (doc: ProfileDocument, rule: RecurringRule, cycle: { startDate: string; endDate: string }): { date: string; amountMinor: Minor }[] => {
   const dates = recurringOccurrenceDates(rule, cycle.endDate).filter((d) => isWithinRange(d, cycle));
   if (!dates.length || startedHouseBudget(doc, rule, cycle)) return [];
-  const confirmadas = confirmedRecurrenceDates(doc, rule, dates);
+  const confirmadas = matchesInRange(doc, rule, dates);
   const falta = dueAmountOf(doc, rule);
   return dates.filter((d) => !confirmadas.has(d)).map((date) => ({ date, amountMinor: falta(date) }));
 };
@@ -194,6 +197,7 @@ export const categoryReading = (
     return created;
   };
 
+  let aheadMinor = 0;
   for (const m of live(doc)) {
     if (movementCurrency(doc, m) !== currency || !movementInScope(m, scope)) continue;
     /* Un gasto repartido de la casa (la lavadora en tres) pesa SU CUOTA en cada
@@ -225,6 +229,7 @@ export const categoryReading = (
       const r = row(piece.id);
       if (current) {
         r.amount += piece.amount;
+        if (windows.daysElapsed > 0 && compareISO(m.date, windows.current.endDate) > 0) aheadMinor += piece.amount;
         if (piece.fixed) r.fixed += piece.amount;
         else if (piece.amount > 0) r.count += 1;
       }
@@ -270,6 +275,7 @@ export const categoryReading = (
     currency,
     rows: out,
     totalMinor: out.reduce((s, r) => s + r.amountMinor, 0),
+    aheadMinor,
     previousToDateMinor: out.reduce((s, r) => s + r.previousToDateMinor, 0),
     pendingMinor: out.reduce((s, r) => s + r.pendingMinor, 0),
     comparable: isCompleteCycle(doc, addMonths(`${monthKey}-01`, -1).slice(0, 7)) && live(doc).some((m) => compareISO(m.date, cycle.startDate) < 0 && movementInScope(m, scope)),
@@ -365,7 +371,6 @@ const computeUpcomingPayments = (doc: ProfileDocument, today = todayISO(), days 
   const out: UpcomingPayment[] = [];
 
   for (const card of doc.creditCards.filter(isLive)) {
-    const due = nextDueDate(doc, card.id, today);
     for (const currency of cardCurrencies(card)) {
       /* El estado vencido e impago se queda en su fecha, que ya pasó, y lo
          dice. Antes viajaba al próximo vencimiento con `overdue: false`: la
@@ -377,14 +382,14 @@ const computeUpcomingPayments = (doc: ProfileDocument, today = todayISO(), days 
           label: card.name, date: vencido.dueOn, amountMinor: vencido.amountMinor, count: vencido.statements, currency, daysAway: daysBetween(today, vencido.dueOn), overdue: true
         });
       }
-      if (!due || !inHorizon(due)) continue;
       // Lo cerrado que todavía no vence; lo vencido ya va en su fila.
-      const amountMinor = currentStatementBalance(doc, card.id, today, currency) - (vencido?.amountMinor ?? 0);
-      if (amountMinor <= 0) continue;
-      out.push({
-        id: `tarjeta:${card.id}:${currency}:${due}`, kind: "tarjeta", sourceId: card.id,
-        label: card.name, date: due, amountMinor, currency, daysAway: daysBetween(today, due), overdue: false
-      });
+      for (const { date, amountMinor } of closedPaymentsAhead(doc, card, today, currency)) {
+        if (!inHorizon(date)) continue;
+        out.push({
+          id: `tarjeta:${card.id}:${currency}:${date}`, kind: "tarjeta", sourceId: card.id,
+          label: card.name, date, amountMinor, currency, daysAway: daysBetween(today, date), overdue: false
+        });
+      }
     }
   }
 

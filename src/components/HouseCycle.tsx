@@ -1466,7 +1466,7 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
   const scale = Math.max(inMinor + expected, outMinor, 1);
   // Lo último de la cuenta y de la caja, sin la pierna espejo de un adelanto.
   const recent = doc.movements
-    .filter((movement) => movement.deletedAt == null && (touches(movement, common?.id) || (movement.kind === "expense" && touches(movement, caja?.id))))
+    .filter((movement) => movement.deletedAt == null && movement.date <= view.today && (touches(movement, common?.id) || (movement.kind === "expense" && touches(movement, caja?.id))))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
     .slice(0, 5);
   const categoryName = new Map(doc.categories.map((category) => [category.id, category]));
@@ -1516,7 +1516,8 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
         {recent.length ? (
           <ul className="house-list">
             {recent.map((movement) => {
-              const incoming = movement.kind === "income" || (movement.kind === "transfer" && movement.to.kind === "account" && movement.to.id === common?.id);
+              // Una devolución de una compra entra a la cuenta, aunque se guarde como gasto.
+              const incoming = movement.kind === "income" || (movement.kind === "expense" && Boolean(movement.refundOf)) || (movement.kind === "transfer" && movement.to.kind === "account" && movement.to.id === common?.id);
               const pocket = movement.kind === "expense" && movement.accountId === caja?.id;
               // Un aporte es una transferencia desde el libro de quien lo puso.
               const who = memberOf(members, movement.kind === "expense" ? movement.paidBy : movement.kind === "transfer" ? movement.from.profileId : undefined);

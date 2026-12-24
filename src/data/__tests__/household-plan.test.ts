@@ -32,6 +32,16 @@ const gasto = (id: string, amountMinor: number, date: string, recurringRuleId?: 
 });
 
 describe("el plan del ciclo", () => {
+  it("una partida ya tocada este ciclo lleva el nombre y la subcategoría de su fijo", () => {
+    const doc = casa({
+      recurringRules: [{ ...regla("r-luz", "Luz del Sur", 12000, 20), categoryId: "h-servicios" }],
+      householdPlan: [linea({ ruleId: "r-luz", label: "Luz", categoryId: "h-alq", plannedMinor: 12500 }), linea({ label: "Pintura", categoryId: "h-alq", plannedMinor: 8000 })]
+    } as never);
+    const lineas = householdCyclePlan(doc, "2026-09").lines;
+    expect(lineas.find((line) => line.ruleId === "r-luz")).toMatchObject({ label: "Luz del Sur", categoryId: "h-servicios", plannedMinor: 12500 });
+    expect(lineas.find((line) => !line.ruleId)).toMatchObject({ label: "Pintura", categoryId: "h-alq" });
+  });
+
   /* El catálogo de fijos ya existe. Lo que el plan añade es proponerlos sin
      escribir nada: la app propone, la persona confirma. */
   it("propone cada fijo sin haber escrito una sola línea", () => {

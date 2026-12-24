@@ -4,7 +4,7 @@
 // the correction that motivated the ADR.
 
 import { useId, useMemo, useState, type CSSProperties } from "react";
-import { store } from "../state/useStore";
+import { motivoDelRechazo, store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { addMonths, compareISO, todayISO } from "../data/dates";
 import { dateLabel } from "../state/display";
@@ -276,7 +276,7 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onRetake, o
             : "El préstamo está pagado. Su historial se conserva."}
           confirmLabel="Retirar préstamo"
           onCancel={onCancelRemove}
-          onConfirm={() => { if (store.removeLoan(loan.id)) onRemoved(); }}
+          onConfirm={() => { if (store.removeLoan(loan.id)) onRemoved(); else return motivoDelRechazo("No se pudo retirar el préstamo."); }}
         />
       ) : (
         /* Las tres acciones en una fila: con «Retirar» aparte, la lista de al
