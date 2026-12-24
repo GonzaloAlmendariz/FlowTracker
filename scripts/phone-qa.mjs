@@ -372,6 +372,7 @@ for (const ancho of [390, 600]) {
   page.on("pageerror", (error) => runtimeErrors.push(error.message));
   await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.waitForTimeout(800); // una confirmación no se acepta antes de 700 ms
   await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
   /* El visor salió de Inicio (2026-12-12, Inicio de una sola página) y vive
@@ -430,6 +431,7 @@ for (const ancho of [390, 600]) {
   page.on("pageerror", (error) => runtimeErrors.push(error.message));
   await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.waitForTimeout(800); // una confirmación no se acepta antes de 700 ms
   await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
   const rutas = ["#inicio/tarjetas", "#inicio/calendario", "#ingresos/movimientos", "#gastos/movimientos", "#cuentas/resumen",
@@ -481,6 +483,7 @@ for (const ancho of [390, 600]) {
   page.on("pageerror", (error) => runtimeErrors.push(error.message));
   await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.waitForTimeout(800); // una confirmación no se acepta antes de 700 ms
   await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
   await page.goto(`${baseUrl}/#analisis/tendencias`, { waitUntil: "networkidle" });
@@ -568,6 +571,7 @@ for (const ancho of [390, 600]) {
   page.on("pageerror", (error) => runtimeErrors.push(error.message));
   await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.waitForTimeout(800); // una confirmación no se acepta antes de 700 ms
   await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
   const tiras = [];
@@ -721,6 +725,7 @@ for (const tema of ["light", "dark"]) {
      vacío y las dos comprobaciones medirían la nada. */
   await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.waitForTimeout(800); // una confirmación no se acepta antes de 700 ms
   await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
   await page.waitForTimeout(900);
   // El visor vive en el kit desde el 2026-12-12 (Inicio de una sola página).

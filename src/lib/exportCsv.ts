@@ -1,10 +1,17 @@
 /* El CSV del ciclo. Vivía como un cierre dentro de Análisis › Reportes; desde
  * el revamp F6 Exportar es un lugar propio del panel lateral, y los dos lo
  * escriben igual desde aquí. */
+import { toMajor } from "../data/money";
 import { descargarArchivo } from "./download";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 
 export const expenseEffect = (transaction: DisplayTx): number => transaction.refund ? -transaction.amount : transaction.amount;
+
+/** Lo que suma el archivo en una moneda. Lo pagado para la casa desde una
+ *  cuenta sale como gasto, y como gasto se suma. */
+export const exportedMinor = (transactions: readonly DisplayTx[], currency: string, type: "income" | "expense"): number => Math.round(transactions
+  .filter((transaction) => transaction.currency === currency && (transaction.type === "income") === (type === "income"))
+  .reduce((total, transaction) => total + (type === "expense" ? expenseEffect(transaction) : transaction.amount), 0) * 100);
 
 export const nombreDelTipo = (transaction: { refund?: boolean; type: string }): string =>
   transaction.refund ? "Reembolso" : transaction.type === "income" ? "Ingreso" : "Gasto";
@@ -19,7 +26,12 @@ export const movementsCsv = (transactions: readonly DisplayTx[], categories: rea
   // The export carries the ORIGINAL amounts in their own currency — never the
   // combined-view estimate. A file that silently held converted figures would
   // lose the only record of what was actually spent.
-  const rows = transactions.map((transaction) => [
+  /* Un gasto repartido sale en una fila por subcategoría: entero en una sola,
+     las sumas del archivo no coincidían con la app. */
+  const partes = transactions.flatMap((transaction) => transaction.splits && transaction.splits.length >= 2
+    ? transaction.splits.map((parte) => ({ ...transaction, splits: undefined, categoryId: parte.categoryId, categoryName: undefined, amount: toMajor(parte.amountMinor, transaction.currency) }))
+    : [transaction]);
+  const rows = partes.map((transaction) => [
     transaction.date,
     transaction.description,
     nombreDelTipo(transaction),
