@@ -817,7 +817,7 @@ const allocatePayments = (doc: ProfileDocument, card: CreditCard, lane: string, 
     return movementCurrency(doc, plan) === lane ? list.filter((refund) => compareISO(refund.date, today) <= 0).map((refund) => ({ plan, refund, list, last: refund === list.at(-1) })) : [];
   });
   const none: CardAllocation = { charges: all.filter((charge) => counts(charge) && charge.amountMinor !== 0), prepaidMinor: 0, cuts: new Map(), refundCuts: new Map(), refundedToQuotas: new Map() };
-  const canPrepay = payments.length > 0 && all.some((charge) => counts(charge) && charge.installment && charge.amountMinor > 0 && compareISO(charge.billedOn, payments[0]!.date) > 0);
+  const canPrepay = payments.length > 0 && all.some((charge) => charge.installment && charge.amountMinor > 0 && compareISO(charge.billedOn, payments[0]!.date) > 0);
   // Lo que ya les había pasado a las cuotas el día del último punto de partida.
   const past = quotasAtCheckpoint(doc, card, lane);
   if (refunds.length === 0 && !canPrepay && !past) return none;
@@ -880,7 +880,7 @@ const allocatePayments = (doc: ProfileDocument, card: CreditCard, lane: string, 
     const pending = owed - (paidMinor - prepaidMinor);
     paidMinor += payment.minor;
     let excess = Math.min(payment.minor, payment.minor - pending);
-    if (excess <= 0 || payment.excessTo === "next") return;
+    if (excess < 0 || payment.excessTo === "next") return;
     const plans = new Map<string, number[]>();
     all.forEach((charge, i) => {
       if (!counts(charge) || !charge.installment || amounts[i]! <= 0 || compareISO(charge.purchaseDate, payment.date) > 0 || compareISO(charge.billedOn, payment.date) <= 0) return;
@@ -888,8 +888,16 @@ const allocatePayments = (doc: ProfileDocument, card: CreditCard, lane: string, 
     });
     const order = [...plans].sort(([a, ai], [b, bi]) => (interestRate.get(b) ?? 0) - (interestRate.get(a) ?? 0)
       || compareISO(all[ai[0]!]!.purchaseDate, all[bi[0]!]!.purchaseDate) || a.localeCompare(b));
+    // Si con el saldo a favor de antes alcanza para todas, la deuda quedó en cero: no hay cuota que esperar.
+    const unbilled = order.reduce((sum, [, indexes]) => sum + indexes.reduce((own, i) => own + amounts[i]!, 0), 0);
+    const paidInFull = payment.minor - pending >= unbilled;
+    if (paidInFull) {
+      excess = unbilled;
+      // La del estado abierto que un punto de partida ya resume también quedó pagada.
+      all.forEach((charge, i) => { if (!counts(charge) && charge.installment && amounts[i]! > 0 && compareISO(charge.billedOn, payment.date) > 0) amounts[i] = 0; });
+    }
     for (const [, indexes] of order) {
-      if (excess <= 2 * amounts[indexes[0]!]!) break;
+      if (!paidInFull && excess <= 2 * amounts[indexes[0]!]!) break;
       const own = new Set(indexes);
       const left = cutFromEnd(amounts, excess, (i) => own.has(i));
       prepaidMinor += excess - left;

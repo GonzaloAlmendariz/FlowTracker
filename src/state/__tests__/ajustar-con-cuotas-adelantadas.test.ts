@@ -44,3 +44,25 @@ describe("ajustar la deuda de una tarjeta con cuotas adelantadas", () => {
     expect(calendario(doc)).toEqual([10_000, 10_000, 10_000, 10_000, 0, 0, 0, 0, 0, 0]);
   });
 });
+
+/* Con menos de dos cuotas por facturar, el exceso queda a favor en vez de quitar
+ * cuotas. Pero si el pago cancela la tarjeta, no queda ninguna por pagar. */
+describe("pagar toda la deuda de una tarjeta", () => {
+  const pagarTodo = (doc: ProfileDocument): ProfileDocument => ({
+    ...doc, movements: [...doc.movements, { kind: "transfer", id: "todo", amountMinor: cardDebt(doc, "visa"), date: HOY, from: { kind: "account", id: "banco" }, to: { kind: "card", id: "visa" }, createdAt: Date.parse(`${HOY}T18:00:00Z`), updatedAt: 1 }]
+  });
+  const pendientes = (doc: ProfileDocument) => installmentOutlook(doc, "2027-01", 12, HOY).plans.reduce((sum, plan) => sum + plan.remainingMinor + plan.billedMinor, 0);
+
+  it("con dos cuotas por facturar no deja ninguna pendiente", () => {
+    const doc = pagarTodo(libro(80_000));
+    expect(cardDebt(doc, "visa")).toBe(0);
+    expect(pendientes(libro(80_000))).toBe(20_000);
+    expect(pendientes(doc)).toBe(0);
+  });
+
+  it("tampoco la del estado abierto cuando la deuda se había ajustado", () => {
+    const antes = ajustado(libro(80_000), 20_000);
+    expect(pendientes(antes)).toBe(20_000);
+    expect(pendientes(pagarTodo(antes))).toBe(0);
+  });
+});
