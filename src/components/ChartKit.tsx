@@ -10,6 +10,7 @@ import { HBars } from "./motor/HBars";
 import { Plot, type PlotProps, type PlotSerie, type PlotTipRow } from "./motor/Plot";
 import { sharePercentLabel } from "../data/format";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 
 /* Miles del eje, a mano. El compacto de `es-PE` mezcla mayúscula y minúscula
    según la cifra —«1 K», «4 K» pero «10 k», «30 k»— y dos gráficos vecinos
@@ -27,18 +28,17 @@ const fmtValue = (n: number) => VALUE_FORMAT.format(n);
 /* Un conteo no tiene céntimos. `fmtValue` lleva dos decimales porque casi
    toda serie es dinero, y así la tabla para lector de pantalla y el globo
    decían «11.00 compras» y «9.00 días con gasto». Una serie sin unidad y sin
-   sufijo es un conteo; con «%» o « meses» los decimales sí dicen algo, y por
-   eso el sufijo entra en la condición. Un valor no entero conserva sus
+   sufijo es un conteo; con « meses» los decimales sí dicen algo, y por eso el
+   sufijo entra en la condición. El porcentaje va entero, como en el resto de la app. Un valor no entero conserva sus
    decimales en vez de redondearse a escondidas. */
 const COUNT_FORMAT = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 0 });
 const fmtSerie = (n: number, unit: string, suffix = "") =>
-  unit === "" && suffix === "" && Number.isInteger(n) ? COUNT_FORMAT.format(n) : `${n < 0 ? "−" : ""}${unit ? `${unit} ` : ""}${fmtValue(Math.abs(n))}${suffix}`;
-/* En el eje, «abr» y no «abr.»: el punto de la abreviatura, repetido doce
-   veces, es ruido. Sólo se quita en rótulos cortos que terminan en punto. */
+  suffix === "%" ? `${n < 0 ? "−" : ""}${Math.round(Math.abs(n))}%` : unit === "" && suffix === "" && Number.isInteger(n) ? COUNT_FORMAT.format(n) : `${n < 0 ? "−" : ""}${unit ? `${unit} ` : ""}${fmtValue(Math.abs(n))}${suffix}`;
+/* En el eje caben «22» y «S4»; el globo los nombra completos. */
+const tipLabel = (label: string) => label.replace(/^(\d{1,2})$/, "Día $1").replace(/^S(\d)$/, "Semana $1");
 /* Curvas RECTAS entre puntos (24-sep): con datos mensuales ralos, `monotone`
    inventaba valores entre dos meses —«Total reservado» subía desde mediados de
    agosto cuando los S/ 3,900 se apartaron en septiembre—. */
-const axisLabel = (label: string) => /(^|\s)[a-zé]{3,4}\.$/.test(label) ? label.slice(0, -1) : label;
 
 interface TTPayload { name?: string; value?: number; color?: string; stroke?: string; fill?: string; payload?: { fill?: string } }
 export function ChartTip({ active, payload, label, unit = "S/", suffix = "", absoluteNames = [] }: { active?: boolean; payload?: TTPayload[]; label?: string | number; unit?: string; suffix?: string; absoluteNames?: string[] }) {
@@ -153,12 +153,12 @@ type TraceProps = Pick<PlotProps, "label" | "labels" | "ticks" | "xTicks" | "zer
   /** Serie que se dibuja bajo cero pero se nombra en positivo («Debes»). */
   absolute?: string;
 };
-function Trace({ unit, suffix = "", absolute, formatY = fmtAxis, formatX = axisLabel, ...plot }: TraceProps) {
+function Trace({ unit, suffix = "", absolute, formatY = fmtAxis, formatX, ...plot }: TraceProps) {
   const absoluteNames = absolute ? [absolute] : [];
   const exact = (row: PlotTipRow) => fmtSerie(row.name === absolute ? Math.abs(row.value) : row.value, unit, suffix);
   return (
     <Plot {...plot} formatY={formatY} formatX={formatX}
-      tip={(label, rows) => <ChartTip active label={label} payload={rows} unit={unit} suffix={suffix} absoluteNames={absoluteNames} />}
+      tip={(label, rows) => <ChartTip active label={tipLabel(label)} payload={rows} unit={unit} suffix={suffix} absoluteNames={absoluteNames} />}
       tipText={(label, rows) => `${label}. ${rows.length ? rows.map((row) => `${row.name}: ${exact(row)}`).join(", ") : "Sin dato"}`} />
   );
 }
@@ -215,13 +215,13 @@ function CompactSeries({ labels, series, unit, stacked = false, caption }: { lab
   const top = Math.max(1, ...rows.map((row) => stacked ? row.values.reduce<number>((sum, value) => sum + Math.max(0, value ?? 0), 0) : Math.max(...row.values.map((value) => Math.abs(value ?? 0)))));
   // «%» y «meses» van detrás de la cifra, no delante como la moneda.
   const fmt = (value: number | null) => value == null ? "Sin dato"
-    : unit === "%" ? fmtSerie(value, "", "%") : unit === "meses" ? `${fmtValue(value)} meses` : fmtSerie(value, unit);
+    : unit === "%" ? `${value < 0 ? "−" : ""}${Math.round(Math.abs(value))}%` : unit === "meses" ? `${fmtValue(value)} meses` : fmtSerie(value, unit);
   return (
     <Frame label={`${caption}. ${rows.length} ${rows.length === 1 ? "periodo" : "periodos"}.`}>
       <ol className="compact-series" aria-hidden="true">
         {rows.map((row) => (
           <li key={row.label}>
-            <span className="compact-series-label">{axisLabel(row.label)}</span>
+            <span className="compact-series-label">{row.label}</span>
             {stacked ? (
               <>
                 <span className="compact-series-stack">
@@ -565,7 +565,7 @@ export function KnownCashForecastChart({ values, labels, unit = "S/" }: { values
 
 // ——— Shared credit line occupation by card ———
 export function DebtUtilizationChart({ values, labels, debtLabels, limitLabels }: { values: Array<number | null>; labels: string[]; debtLabels?: string[]; limitLabels?: string[] }) {
-  const data = values.flatMap((value, index) => value == null ? [] : [{ x: labels[index] ?? String(index + 1), value }]);
+  const data = values.flatMap((value, index) => value == null ? [] : [{ x: labels[index] ?? String(index + 1), value: Math.max(0, value), index }]);
   const upper = Math.max(100, ...data.map((row) => row.value));
   const tickStep = upper > 100 ? 50 : 25;
   const ticks = Array.from({ length: Math.floor(upper / tickStep) + 1 }, (_, index) => index * tickStep);
@@ -576,8 +576,7 @@ export function DebtUtilizationChart({ values, labels, debtLabels, limitLabels }
       <HBars label={data.map((row) => `${row.x}: ${Math.round(row.value)}%`).join(". ")} ticks={ticks} limit={100} format={(value) => `${value}%`}
         rows={data.map((row) => ({ name: row.x, value: row.value, color: row.value > 100 ? "var(--color-data-outflow)" : "var(--color-data-income)" }))} />
       <SrTable caption="Uso de líneas de crédito" cols={["Tarjeta", "Uso", "Deuda", "Línea"]} rows={data.map((row) => {
-        const originalIndex = labels.indexOf(row.x);
-        return [row.x, `${fmtValue(row.value)}%`, debtLabels?.[originalIndex] ?? "—", limitLabels?.[originalIndex] ?? "—"];
+        return [row.x, `${fmtValue(row.value)}%`, debtLabels?.[row.index] ?? "—", limitLabels?.[row.index] ?? "—"];
       })} />
     </Frame>
   );
@@ -601,10 +600,10 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
      sin barras no lo dice — lo dice una frase. */
   if (allComparableMonthsMatch) return <Frame label="Desviación del gasto. Todos los ciclos en su promedio."><EmptyChart title="Sin desviación" message="Todos los ciclos completos son iguales al promedio." /></Frame>;
   return (
-    <Frame label="Diferencia de cada ciclo mensual frente al promedio de los ciclos completos.">
+    <Frame label="Diferencia de cada periodo frente al promedio.">
       <Trace label="Diferencia frente al promedio" labels={data.map((row) => row.x)} unit={unit} domain={[-upper, upper]} ticks={ticks} zero="firm"
         series={[{ name: "Diferencia frente al promedio", values, kind: "bar", color: (index) => (values[index] ?? 0) > 0 ? "var(--color-data-outflow)" : "var(--color-data-income)" }]} />
-      <SrTable caption="Desviación mensual del gasto" cols={["Mes", "Diferencia frente al promedio"]} rows={data.map((row) => [row.x, row.value == null ? "Sin mes completo" : `${row.value > 0 ? "+" : ""}${unit} ${fmtValue(row.value)}`])} />
+      <SrTable caption="Desviación del gasto" cols={["Periodo", "Diferencia frente al promedio"]} rows={data.map((row) => [row.x, row.value == null ? "Sin periodo completo" : `${row.value > 0 ? "+" : ""}${unit} ${fmtValue(row.value)}`])} />
     </Frame>
   );
 }
@@ -617,11 +616,13 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
    una fila por categoría con su nombre entero, su monto, su parte y una
    barra que se lee de un vistazo. Lo acumulado sigue en la frase de arriba
    y en la tabla para lectores de pantalla. */
-export function CategoryConcentrationChart({ shares, cumulative, labels, amountLabels, colors, caption = "Concentración por subcategoría", itemLabel = "Subcategoría", description = "Participación del gasto por subcategoría, de mayor a menor." }: { shares: number[]; cumulative: number[]; labels: string[]; amountLabels?: string[]; colors?: Array<string | undefined>; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
+export function CategoryConcentrationChart({ shares, cumulative, labels, restAt, amountLabels, colors, glyphs, caption = "Concentración por subcategoría", itemLabel = "Subcategoría", description = "Participación del gasto por subcategoría, de mayor a menor." }: { shares: number[]; cumulative: number[]; labels: string[]; restAt?: number; amountLabels?: string[]; colors?: Array<string | undefined>; glyphs?: Array<string | undefined>; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
   if (!shares.length) return <Frame label="Concentración por subcategoría. Sin datos."><EmptyChart message="Registra gastos con subcategoría para ver la concentración." /></Frame>;
   const top = Math.max(1, ...shares);
-  const isOther = (label: string) => /^Otr[oa]s/.test(label);
-  const colorAt = (index: number) => isOther(labels[index] ?? "") ? "var(--color-data-other)" : colors?.[index] ?? "var(--color-data-outflow)";
+  /* La fila que junta el resto la dice quien arma la lista: por el nombre, la
+     subcategoría «Otros» de una persona perdía su número y su color. */
+  const isOther = (index: number) => index === restAt;
+  const colorAt = (index: number) => isOther(index) ? "var(--color-data-other)" : colors?.[index] ?? "var(--color-data-outflow)";
   return (
     <Frame label={description}>
       <div className="concentration">
@@ -630,8 +631,10 @@ export function CategoryConcentrationChart({ shares, cumulative, labels, amountL
         </span>
         <ol className="concentration-list is-inline" aria-hidden="true">
           {shares.map((share, index) => (
-            <li key={index} className={isOther(labels[index] ?? "") ? "is-other" : undefined}>
-              <span className="concentration-rank">{isOther(labels[index] ?? "") ? "·" : index + 1}</span>
+            <li key={index} className={isOther(index) ? "is-other" : undefined}>
+              <span className={glyphs ? "concentration-rank is-glyph" : "concentration-rank"} style={glyphs ? { "--tono": colorAt(index) } as CSSProperties : undefined}>
+                {glyphs ? <Glifo emoji={glyphs[index]} fallback={<MarcaCategoria color={colorAt(index)} />} /> : isOther(index) ? "" : index + 1}
+              </span>
               <span className="concentration-name">{labels[index]}</span>
               <span className="concentration-share">{share > 0 && share < 1 ? "<1" : Math.round(share)}%</span>
               <span className="concentration-bar"><i style={{ width: `${(share / top) * 100}%`, background: colorAt(index) }} /></span>
@@ -731,7 +734,7 @@ export function SpendingPressureHeatmap({ cells, observedMonths }: { cells: Arra
               data-refund={cell.value < 0 || undefined}
               data-empty={cell.movementCount === 0 || undefined}
               style={{ "--pressure-mix": `${Math.round(8 + intensity * 72)}%` } as CSSProperties}
-              title={`${weekdays[weekdayIndex]} · semana ${weekIndex + 1}: ${cell.amountLabel} · ${cell.movementCount} movimientos`}
+              title={`${weekdays[weekdayIndex]} · semana ${weekIndex + 1}: ${cell.amountLabel} · ${cell.movementCount} ${cell.movementCount === 1 ? "movimiento" : "movimientos"}`}
               aria-hidden="true"
             >{cell.movementCount === 0 ? "" : fmtAxis(cell.value)}</span>;
           })}

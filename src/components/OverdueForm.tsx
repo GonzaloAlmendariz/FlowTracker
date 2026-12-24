@@ -10,6 +10,7 @@ import type { CardView } from "../state/views";
 import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { SwitchRow } from "./ProductPrimitives";
+import { HojaPie } from "./HojaPie";
 
 export interface OverdueDraft { on: boolean; since: string; amounts: Record<string, string> }
 export const overdueDraft = (saved?: { dueOn: string; minorByCurrency: Record<string, number> }): OverdueDraft => ({
@@ -109,7 +110,7 @@ export function CardOverdueForm({ doc, card, onDone }: { doc: ProfileDocument; c
       <p className="card-ledger-hint">Solo la deuda anterior a tu registro. Las compras registradas vencen según su fecha.</p>
       <FieldError id={`${formId}-error`}>{error}</FieldError>
       {saved && <button type="button" className="button-secondary" onClick={() => save(undefined, "La deuda inicial ya no figura vencida.")}>Quitar vencimiento</button>}
-      <div className="hoja-pie"><button className="button-primary" type="submit">Guardar</button></div>
+      <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
     </form>
   );
 }

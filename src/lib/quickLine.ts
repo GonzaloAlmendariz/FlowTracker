@@ -36,6 +36,8 @@ const DIAS = new Map([["hoy", 0], ["ayer", -1], ["anteayer", -2]]);
 const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-PE").trim();
 const FILLER = new Set(["nuevo", "nueva", "registrar", "anotar", "gasto", "gaste", "pague", "de", "en", "con", "por", "s/", "s/.", "soles"]);
 const INCOME_WORDS = new Set(["ingreso", "cobre", "recibi", "llego"]);
+/* Las que unen dos palabras del nombre («pan de yema»). Fuera del nombre son relleno. */
+const ENLACES = new Set(["de", "en", "con", "por"]);
 /* Un monto: 12 · 12.5 · 12.50 · 12,50 · 1,500 · 1,500.00 · S/12. */
 const AMOUNT = /^\+?(?:s\/\.?)?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)$/i;
 
@@ -72,11 +74,17 @@ export function parseQuickLine(text: string, ctx: QuickLineContext): QuickLine |
   let amount: string | null = null;
   const rest: string[] = [];
   const out: Partial<QuickLine> = {};
+  /* Un enlace espera a la palabra que sigue: «café con leche» lo conserva y
+     «taxi con yape» no. */
+  let enlace: string | undefined;
   for (let i = 0; i < words.length; i++) {
     const word = words[i];
+    const pendiente = enlace;
+    enlace = undefined;
     const money: string | null = amount == null ? readAmount(word) : null;
     if (money) { amount = money; continue; }
     if (INCOME_WORDS.has(word)) { type = "income"; continue; }
+    if (ENLACES.has(word) && rest.length) { enlace = original[i]; continue; }
     if (FILLER.has(word)) continue;
     const dias = DIAS.get(word);
     if (dias != null) { if (dias) out.date = addDays(todayISO(), dias); continue; }
@@ -91,6 +99,7 @@ export function parseQuickLine(text: string, ctx: QuickLineContext): QuickLine |
     if (card) { out.cardId = card.item.id; out.cardCurrency = card.item.currency; i += card.length - 1; continue; }
     const account = !out.accountId && matchName(words, i, ctx.accounts, (x) => x.name);
     if (account) { out.accountId = account.item.id; i += account.length - 1; continue; }
+    if (pendiente) rest.push(pendiente);
     rest.push(original[i] ?? word);
   }
   if (amount == null) return null;
@@ -102,7 +111,11 @@ export function parseQuickLine(text: string, ctx: QuickLineContext): QuickLine |
     if (hit) {
       out.categoryId = hit.item.id;
       /* Si la categoría era toda la línea, también es la descripción. */
-      if (rest.length > hit.length) rest.splice(i, hit.length);
+      if (rest.length > hit.length) {
+        rest.splice(i, hit.length);
+        while (ENLACES.has(fold(rest[0] ?? ""))) rest.shift();
+        while (ENLACES.has(fold(rest.at(-1) ?? ""))) rest.pop();
+      }
     }
   }
   const description = rest.join(" ").replace(/^\+/, "").trim();

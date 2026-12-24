@@ -44,6 +44,8 @@ const borrarBase = (nombre: string): Promise<void> => new Promise((resolve) => {
     // `blocked`: otra conexión sigue abierta; el borrado se completa en
     // cuanto se cierre (la recarga que sigue la cierra). No se espera más.
     pedido.onsuccess = pedido.onerror = pedido.onblocked = () => resolve();
+    // El motor de Safari a veces no contesta: cerrar sesión no se queda esperando.
+    setTimeout(resolve, 3_000);
   } catch {
     resolve();
   }

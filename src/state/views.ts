@@ -3,7 +3,7 @@
 // are computed here from the store document — nothing is stored.
 
 import { memoByDoc } from "../data/memo";
-import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
+import { colorVar, iconComponentFor, subcategoryColor } from "../visual-kit/categoryVisual";
 import type { AccountKind, ColorRole, CreditCard, LedgerRef, Liquidity, OpeningInstallmentPlan, ProfileDocument } from "../data/model";
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
@@ -36,6 +36,7 @@ import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpen
   nextStatementAccruing,
   overcommittedSavings,
   goalProgress,
+  goalUsedOn,
   utilization
 } from "../data/selectors";
 
@@ -174,6 +175,9 @@ export interface AccountActivityView {
   detail: string;
   accountIds: string[];
   legs: AccountActivityLegView[];
+  /** El dibujo y el color de su subcategoría o fuente; una transferencia no lleva. */
+  emoji?: string;
+  color?: string;
 }
 
 /**
@@ -185,8 +189,8 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
   const accounts = new Map(doc.accounts.filter((account) => account.deletedAt == null).map((account) => [account.id, account]));
   const cards = new Map(doc.creditCards.filter((card) => card.deletedAt == null).map((card) => [card.id, card]));
   const goals = new Map(doc.savingsGoals.filter((goal) => goal.deletedAt == null).map((goal) => [goal.id, goal]));
-  const sources = new Map(doc.incomeSources.filter((source) => source.deletedAt == null).map((source) => [source.id, source.name]));
-  const categories = new Map(doc.categories.filter((category) => category.deletedAt == null).map((category) => [category.id, category.name]));
+  const sources = new Map(doc.incomeSources.filter((source) => source.deletedAt == null).map((source) => [source.id, source]));
+  const categories = new Map(doc.categories.filter((category) => category.deletedAt == null).map((category) => [category.id, category]));
 
   const ledgerName = (ref: LedgerRef): string => {
     /* La que no figura en este libro ni siquiera archivada vive en el otro: la
@@ -216,7 +220,8 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
       if (movement.kind === "income") {
         const leg = accountLeg(movement.accountId, "in", movement.amountMinor);
         if (!leg) return [];
-        const source = sources.get(movement.sourceId) ?? "Ingreso";
+        const own = sources.get(movement.sourceId);
+        const source = own?.name ?? "Ingreso";
         return [{
           id: movement.id,
           kind: "income",
@@ -225,7 +230,9 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
           title: movement.note?.trim() || source,
           detail: source,
           accountIds: [leg.accountId],
-          legs: [leg]
+          legs: [leg],
+          emoji: own?.emoji,
+          color: own && colorVar(own.colorRole ?? "income")
         }];
       }
 
@@ -233,7 +240,8 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
         if (movement.paymentMethod !== "debit" || !movement.accountId) return [];
         const leg = accountLeg(movement.accountId, "out", movement.amountMinor);
         if (!leg) return [];
-        const category = categories.get(movement.categoryId) ?? "Gasto";
+        const own = categories.get(movement.categoryId);
+        const category = own?.name ?? "Gasto";
         return [{
           id: movement.id,
           kind: "expense",
@@ -242,7 +250,9 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
           title: movement.note?.trim() || category,
           detail: category,
           accountIds: [leg.accountId],
-          legs: [leg]
+          legs: [leg],
+          emoji: own?.emoji,
+          color: own && subcategoryColor(own, doc.categoryGroups ?? [])
         }];
       }
 
@@ -514,7 +524,7 @@ export interface InstallmentPlanView {
   cardName: string;
   label: string;
   currency: string;
-  progressLabel: string; // "3 de 6 cuotas"
+  progressLabel: string; // "3 de 6 cuotas pagadas"
   paidCount: number;
   count: number;
   percent: number; // 0..100 de cuotas pagadas, adelantadas o devueltas
@@ -621,7 +631,7 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       cardName: plan.cardName,
       label: plan.label,
       currency: plan.currency,
-      progressLabel: `${settledCount} de ${plan.count} cuotas`,
+      progressLabel: `${settledCount} de ${plan.count} ${plan.count === 1 ? "cuota pagada" : "cuotas pagadas"}`,
       paidCount: settledCount,
       count: plan.count,
       percent: plan.count > 0 ? Math.round(((settledCount + plan.prepaidCount + plan.refundedCount) / plan.count) * 100) : 0,
@@ -762,6 +772,10 @@ export interface GoalView {
      lo que gastes. La fila tiene que poder decirlo, o el objetivo parecería
      una cantidad acordada que cambió sola. */
   monthsOfExpenses?: number;
+  /** El día en que se usó completo; con él pasa a la lista «Usados». */
+  usedOn?: string;
+  /** Lo retirado para la compra. */
+  usedMinor: Minor;
   /* La fecha YA PASÓ y la meta sigue sin completarse. Sin esto, la pantalla
      decía «necesitas S/ 2,500.00/mes para el 15 jul. 2026» estando a 22 de
      setiembre: `monthsUntil` recorta a un mes cualquier fecha vencida, así
@@ -805,7 +819,9 @@ export const goalViews = (doc: ProfileDocument, today = todayISO()): GoalView[] 
       targetLabel: formatMoney(targetMinor, g.currency),
       monthlyNeededMinor,
       monthlyNeededLabel,
-      monthsOfExpenses: g.targetMode === "monthsOfExpenses" ? g.monthsOfExpenses : undefined,
+      monthsOfExpenses: g.targetMode === "monthsOfExpenses" || g.monthlyPayments ? g.monthsOfExpenses : undefined,
+      usedOn: goalUsedOn(doc, g),
+      usedMinor: g.usedMinor ?? 0,
       overdue,
       remainingMinor: remaining,
       remainingLabel: formatMoney(remaining, g.currency)

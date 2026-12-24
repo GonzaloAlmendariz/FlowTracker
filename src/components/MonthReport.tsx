@@ -7,6 +7,7 @@ import { useMemo } from "react";
 import { formatMoney } from "../data/money";
 import { FIGURES } from "../data/figures";
 import { dayMonthLabel, monthLabelLong } from "../data/format";
+import { Glifo } from "./Glifo";
 import { addMonths, financialMonthRange, isWithinRange, sameDayWindows } from "../data/dates";
 import { displayTransactions, type DisplayTx } from "../state/display";
 import { isCompleteCycle } from "../data/selectors";
@@ -35,7 +36,10 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
     const comparable = isCompleteCycle(ctx.doc, previousKey) && comparisonHolds(ctx.doc, ctx.monthKey, ctx.today);
     /* Una compra repartida de la casa pesa su cuota en cada ciclo, como en las demás pestañas. */
     const all = displayTransactions(spreadAsQuotas(ctx.doc)).filter((t) => t.currency === ctx.cur);
-    const count = displayTransactions(ctx.doc).filter((t) => t.currency === ctx.cur && isWithinRange(t.date, range)).length;
+    /* Un gasto de la casa pagado de su bolsillo entra también como aporte por la caja:
+       se cuenta una vez, igual que en Movimientos. Una devolución de la casa no está en esa lista. */
+    const cajas = new Set(ctx.shared ? ctx.doc.accounts.filter((a) => a.liquidity === "caja").map((a) => a.id) : []);
+    const count = displayTransactions(ctx.doc).filter((t) => t.currency === ctx.cur && isWithinRange(t.date, range) && !(t.type === "income" && (t.amount < 0 || (t.accountId && cajas.has(t.accountId))))).length;
     const now = all.filter((t) => isWithinRange(t.date, range));
     const before = windows.daysElapsed > 0 ? all.filter((t) => isWithinRange(t.date, windows.previous)) : [];
     const sum = (rows: DisplayTx[], type: DisplayTx["type"]) => rows.filter((t) => t.type === type).reduce((acc, t) => acc + signed(t), 0);
@@ -65,7 +69,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
   const diff = report.income - report.expense;
   const change = (now: number, before: number) => {
     // Contra cero o contra una devolución no hay porcentaje que signifique algo.
-    if (before <= 0) return now === before ? "—" : before === 0 ? "nuevo" : "—";
+    if (before <= 0 || now < 0) return now > 0 && before === 0 ? "nuevo" : "—";
     const delta = Math.round(((now - before) / before) * 100);
     return delta === 0 ? "igual" : `${delta > 0 ? "+" : "−"}${Math.abs(delta)}%`;
   };
@@ -84,7 +88,7 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
 
       <dl className="month-report-figures">
         <div><dt>Ingresos</dt><dd>{m(report.income)}</dd></div>
-        <div><dt>Gastos</dt><dd>{m(report.expense)}</dd>{report.comparable && <small>{change(report.expense - report.aheadExpense, report.previousExpense)} respecto {report.running ? `al ${dayMonthLabel(report.previousEnd)}` : `a ${monthLabelLong(report.previousKey).split(" ")[0]}`}</small>}</div>
+        <div><dt>Gastos</dt><dd>{m(report.expense)}</dd>{report.comparable && change(report.expense - report.aheadExpense, report.previousExpense) !== "—" && <small>{change(report.expense - report.aheadExpense, report.previousExpense)} respecto {report.running ? `al ${dayMonthLabel(report.previousEnd)}` : `a ${monthLabelLong(report.previousKey).split(" ")[0]}`}</small>}</div>
         <div><dt>{FIGURES.diferencia.label}</dt><dd className={diff > 0 ? "is-in" : undefined}>{diff > 0 ? "+" : diff < 0 ? "−" : ""}{m(Math.abs(diff))}</dd></div>
         {report.worth && <div><dt>{FIGURES.patrimonioNeto.label}</dt><dd>{report.worth.label}</dd><small>al {dayMonthLabel(report.range.endDate < ctx.today ? report.range.endDate : ctx.today)}</small></div>}
       </dl>
@@ -100,9 +104,9 @@ export function MonthReport({ ctx }: { ctx: ReadingContext }) {
               <tbody>
                 {report.categories.map((row) => (
                   <tr key={row.id}>
-                    <th scope="row">{row.name}</th>
+                    <th scope="row"><Glifo emoji={ctx.categories.find((c) => c.id === row.id)?.emoji} antes />{row.name}</th>
                     <td>{row.now === 0 ? "—" : m(row.now)}</td>
-                    <td>{report.expense > 0 && row.now !== 0 ? `${Math.round((row.now / report.expense) * 100)}%` : "—"}</td>
+                    <td>{report.expense > 0 && row.now > 0 ? `${Math.round((row.now / report.expense) * 100)}%` : "—"}</td>
                     {report.comparable && <><td>{row.before === 0 ? "—" : m(row.before)}</td><td>{change(row.now - row.ahead, row.before)}</td></>}
                   </tr>
                 ))}

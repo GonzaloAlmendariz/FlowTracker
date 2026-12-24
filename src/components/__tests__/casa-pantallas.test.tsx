@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ProfilesPanel } from "../ProfilesPanel";
 import { HouseDuplicates } from "../HouseDuplicates";
 import { HouseCycleHome } from "../HouseCycle";
+import { RuleForm } from "../Recurrences";
 import { houseCycle } from "../../data/houseCycle";
 import { houseDepositTransactions } from "../../state/display";
 import { type ExpenseMovement, type ProfileDocument } from "../../data/model";
@@ -72,5 +73,34 @@ describe("el gasto del ciclo", () => {
     const pierna = (id: string, to: string, extra = {}) => ({ id, kind: "transfer", amountMinor: 80_000, date: "2026-12-01", from: { kind: "account", id: "r", profileId: "r" }, to: { kind: "account", id: to }, createdAt: 1, updatedAt: 1, ...extra });
     const libro = { ...doc, accounts: [...doc.accounts, { ...doc.accounts[0], id: "caja", liquidity: "caja" }], movements: [pierna("d1", "comun", { tags: ["mudanza"] }), pierna("d2", "caja"), pierna("d3", "comun", { deletedAt: 2 }), gas] } as unknown as ProfileDocument;
     expect(houseDepositTransactions(libro, members)).toMatchObject([{ id: "d1", type: "income", amount: 800, description: "Depósito de Rocco", paidBy: "r", tags: ["mudanza"] }]);
+  });
+});
+
+describe("la partida nueva es del tipo del botón que se tocó", () => {
+  const doc = {
+    profileId: "casa", creditCards: [], incomeSources: [], recurringRules: [], movements: [], savingsGoals: [], savingsAllocations: [], preferences: {},
+    categories: [{ id: "mercado", name: "Mercado" }],
+    accounts: [
+      { id: "caja", name: "Caja de la casa", kind: "cash", liquidity: "caja", currency: "PEN", openingBalanceMinor: 0, openingAsOf: "2026-12-01", updatedAt: 1 },
+      { id: "comun", name: "Común", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: 0, openingAsOf: "2026-12-01", updatedAt: 1 }
+    ]
+  } as unknown as ProfileDocument;
+  const hoja = (kind?: "bolsa" | "fecha", initialLabel = "") => renderToStaticMarkup(<RuleForm doc={doc} type="expense" initialLabel={initialLabel} onDone={nada} house={{ kind, taken: new Map([["mercado", "S/ 800.00"]]) }} />);
+
+  it("desde Presupuesto es una partida, y desde Gastos fijos, un pago con su día", () => {
+    expect(hoja("bolsa")).toContain("Crear partida");
+    expect(hoja("bolsa")).not.toContain("Día de pago");
+    expect(hoja("fecha")).toContain("Crear gasto fijo");
+    expect(hoja("fecha")).toContain("Día de pago");
+  });
+  it("sin tipo elegido no pide día ni frecuencia", () => {
+    expect(hoja()).toContain("Varias compras en el ciclo");
+    expect(hoja()).not.toMatch(/Día de pago|Frecuencia|aria-checked="true" class="scope-chip is-on">(Varias|Un solo)/);
+  });
+  it("no escoge la caja como medio de pago", () => {
+    expect(hoja("fecha")).toContain('data-valor="account:comun"');
+  });
+  it("avisa que la subcategoría ya tiene una partida", () => {
+    expect(hoja("bolsa", "Mercado")).toContain("Mercado ya tiene una partida de S/ 800.00.");
   });
 });

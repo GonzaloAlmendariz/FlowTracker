@@ -3,10 +3,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const caja = vi.hoisted(() => ({ store: undefined as unknown }));
 vi.mock("../../state/useStore", () => ({ get store() { return caja.store; } }));
+const { formatMoney } = await import("../../data/money");
 const { MemoryAdapter } = await import("../../data/repository");
 const { FlowStore } = await import("../../state/store");
 const { withoutCopies } = await import("../../data/attachments");
-const { sitioDelVoucher, sigueEnElLibro } = await import("../voucherDatos");
+const { datosDe, sitioDelVoucher, sigueEnElLibro } = await import("../voucherDatos");
 type Foto = Parameters<typeof sigueEnElLibro>[0];
 
 let store: InstanceType<typeof FlowStore>;
@@ -38,4 +39,13 @@ it("desde la casa o desde lo personal, el voucher está en el mismo sitio; la co
   expect(withoutCopies(fotos, sigueEnElLibro).map((f) => f.id)).toEqual(["b"]);
   expect(store.undo()).toBe(true);
   expect(withoutCopies(fotos, sigueEnElLibro).map((f) => f.id)).toEqual(["a"]);
+});
+
+it("el voucher de una transferencia en dólares lleva su monto en dólares, y el documento de un préstamo su nombre", () => {
+  const cuenta = (name: string) => { expect(store.upsertAccount({ name, currency: "USD", openingBalanceMinor: 50_000, openingAsOf: "2026-12-01" } as never)).toBe(true); return store.documentOf(ana)!.accounts.find((a) => a.name === name)!.id; };
+  const de = cuenta("Dólares A"), a = cuenta("Dólares B");
+  expect(store.addMovement({ kind: "transfer", amountMinor: 4_500, date: "2026-12-05", from: { kind: "account", id: de }, to: { kind: "account", id: a } })).toBe(true);
+  expect(datosDe(foto("t", vivos(ana)[0].id)).monto).toBe(formatMoney(4_500, "USD"));
+  expect(store.upsertLoan({ name: "Banco", currency: "PEN", openingBalanceMinor: 100_000, installmentMinor: 10_000, dueDay: 5, openingAsOf: "2026-12-01" })).toBeTruthy();
+  expect(datosDe(foto("p", store.documentOf(ana)!.loans![0].id)).titulo).toBe("Banco");
 });

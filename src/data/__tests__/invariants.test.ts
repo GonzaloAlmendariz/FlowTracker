@@ -176,7 +176,7 @@ function buildScenario(seed: number): Scenario {
       categories,
       categoryGroups: [],
       recurringRules: [],
-  householdPlan: [], householdAgreements: [], categoryRules: [], assets: [], movementComments: [],
+  householdPlan: [], householdAgreements: [], categoryRules: [], assets: [], movementComments: [], refundNotices: [],
       preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: T0 },
       meta: { updatedAt: T0, schemaVersion: SCHEMA_VERSION }
     },

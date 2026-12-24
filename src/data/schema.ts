@@ -148,6 +148,9 @@ const savingsGoal = z.looseObject({
   targetDate: iso.optional(),
   funding: z.enum(["earmark", "backed"]),
   backingAccountId: id.optional(),
+  monthlyPayments: z.looseObject({ personalMinor: minor.nonnegative().optional(), houseMinor: minor.nonnegative().optional(), loanMinor: minor.nonnegative().optional() }).optional(),
+  usedMinor: minor.nonnegative().optional(),
+  usedAt: iso.optional(),
   updatedAt: z.number()
 });
 
@@ -160,6 +163,7 @@ const householdAgreement = z.looseObject({
   sharePercent: z.number().min(0).max(100).optional(),
   shareUntil: z.record(z.string(), z.number().min(0).max(100)).optional(),
   contributionDay: z.number().int().min(1).max(31).optional(),
+  saldoCredit: z.record(z.string(), z.looseObject({ cycle: z.string().regex(/^\d{4}-\d{2}$/), amountMinor: minor.nonnegative() })).optional(),
   updatedAt: z.number()
 });
 
@@ -201,6 +205,7 @@ export const documentSchema = z.looseObject({
   categoryRules: z.array(z.looseObject({ id, match: z.string().min(1), type: z.enum(["income", "expense"]), categoryId: id, updatedAt: z.number() })).optional().default([]),
   assets: z.array(z.looseObject({ id, name: z.string(), kind: z.enum(["inversion", "inmueble", "vehiculo", "otro"]), currency: z.string().min(3), valuations: z.array(z.looseObject({ date: iso, valueMinor: minor })), updatedAt: z.number() })).optional().default([]),
   movementComments: z.array(z.looseObject({ id, movementId: id, authorProfileId: id, text: z.string().trim().min(1).max(MOVEMENT_COMMENT_MAX), createdAt: z.number(), editedAt: z.number().optional(), updatedAt: z.number(), deletedAt: z.number().optional() })).optional().default([]),
+  refundNotices: z.array(z.looseObject({ id, fromProfileId: id, toProfileId: id, label: z.string(), amountMinor: minor, currency: z.string().min(3), date: iso, createdAt: z.number(), answer: z.enum(["aceptado", "rechazado"]).optional(), answeredAt: z.number().optional(), closedAt: z.number().optional(), updatedAt: z.number(), deletedAt: z.number().optional() })).optional().default([]),
   preferences,
   meta: z.looseObject({ updatedAt: z.number(), schemaVersion: z.literal(SCHEMA_VERSION) })
 });

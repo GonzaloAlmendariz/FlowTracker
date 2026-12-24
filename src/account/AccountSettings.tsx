@@ -26,6 +26,10 @@ import { mensajeParaLaPersona } from "./session";
 
 type Zona = "cuenta" | "borrar";
 
+/* Lo que se abre al tocar un botón quedaba debajo de la barra del teléfono:
+   al aparecer, se acerca lo justo para leerse. */
+const aLaVista = (bloque: HTMLElement | null) => bloque?.scrollIntoView?.({ block: "nearest" });
+
 export function AccountSettings() {
   const estado = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
   const [cambiando, setCambiando] = useState(false);
@@ -97,7 +101,7 @@ export function AccountSettings() {
           {!cambiando && <button className="button-secondary" type="button" aria-label="Cambiar contraseña" disabled={ocupado} onClick={() => { setCambiando(true); setAviso(""); setError(""); }}>Cambiar</button>}
         </SettingRow>
         {cambiando && (
-        <form className="account-form" onSubmit={(e) => { e.preventDefault(); void hacer(async () => {
+        <form ref={aLaVista} className="account-form" onSubmit={(e) => { e.preventDefault(); void hacer(async () => {
           await account.changePassword(actual, nueva);
           setActual(""); setNueva(""); setCambiando(false);
           setVersionAparatos((n) => n + 1);
@@ -118,7 +122,7 @@ export function AccountSettings() {
       </div>
 
       {fotosSinCopia > 0 && (
-        <div className="account-form" role="alert">
+        <div ref={aLaVista} className="account-form" role="alert">
           <p className="form-error">{fotosSinCopia === 1 ? "Hay 1 foto de voucher que está" : `Hay ${fotosSinCopia} fotos de vouchers que están`} solo en este aparato. Si cierras sesión sin descargarlas, no se pueden recuperar.</p>
           <div className="panel-actions">
             <button className="button-primary" type="button" disabled={ocupado} onClick={() => void hacer(async () => { setAviso(`Descargaste ${cuantasFotos(await descargarFotos())}. Revisa que el archivo esté guardado antes de cerrar sesión.`); })}>Descargar fotos</button>
@@ -129,7 +133,7 @@ export function AccountSettings() {
       )}
 
       {casaSoloAqui && (
-        <div className="account-form" role="alert">
+        <div ref={aLaVista} className="account-form" role="alert">
           <p className="form-error">{casaSoloAqui}</p>
           <div className="panel-actions">
             <a className="button-primary" href="#settings/perfiles">Abrir Perfiles</a>
@@ -140,7 +144,7 @@ export function AccountSettings() {
       )}
 
       {sinSubir && (
-        <div className="account-form" role="alert">
+        <div ref={aLaVista} className="account-form" role="alert">
           <p className="form-error">Hay cambios que todavía no subieron a tu cuenta (sin conexión o con un problema). Si cierras sesión ahora, se pierden en este aparato.</p>
           <div className="panel-actions">
             <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setSinSubir(false); void hacer(() => account.syncNow()); }}>Intentar subirlos</button>
@@ -161,7 +165,7 @@ export function AccountSettings() {
           {!borrando && <button className="button-danger" type="button" disabled={ocupado} onClick={() => { setBorrando(true); setAviso(""); setError(""); }}>Borrar mi cuenta</button>}
         </SettingRow>
         {borrando && (
-        <form className="account-form" onSubmit={(e) => { e.preventDefault(); void hacer(() => account.deleteAccount(claveBorrar), "borrar"); }}>
+        <form ref={aLaVista} className="account-form" onSubmit={(e) => { e.preventDefault(); void hacer(() => account.deleteAccount(claveBorrar), "borrar"); }}>
           <p className="account-note">
             Se borra tu cuenta del servidor con todo lo que guardaba: tus perfiles, las casas que creaste (quienes entraron dejan de verlas)
             y tus invitaciones. También se borra lo que haya en este aparato. Escribe tu contraseña para confirmar.

@@ -23,7 +23,7 @@ import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthMaybeYear } from "../data/format";
 import { todayISO } from "../data/dates";
 import { categoryRuleFor } from "../data/selectors";
-import { posibleRepetido, proponerGasto, seBorraPronto, type CapturaDelAtajo, type PropuestaDeGasto, type TipoDeGasto } from "../data/captures";
+import { enLaMonedaDelPago, posibleRepetido, proponerGasto, seBorraPronto, type CapturaDelAtajo, type PropuestaDeGasto, type TipoDeGasto } from "../data/captures";
 import { claveDeCompra, comprasDeLaCasa } from "../data/franja";
 import { proponerSubcategoria } from "../data/subcategoria";
 import { nombreDeComercio } from "../data/comercios";
@@ -140,7 +140,7 @@ export function DesdeAtajos({ doc, casa, categories, estado, onNotify, abiertas 
     /* Con el monto corregido se busca otra vez el fijo y el repetido: el
        reconocimiento de texto pudo leer 25 donde decía 2.50. */
     const efectiva = cambio.monto ? { ...captura, monto: cambio.monto } : captura;
-    const propuesta = proponerGasto(doc, efectiva, recordados);
+    const propuesta = proponerGasto(doc, enLaMonedaDelPago(doc, efectiva, cambio.pagoKey), recordados);
     const eleccion: Eleccion = {
       pagoKey: cambio.pagoKey ?? propuesta.pago?.key ?? "",
       categoryId: tipo === "casa" ? cambio.categoriaDeLaCasa ?? enLaCasa(propuesta.date) : cambio.categoryId ?? propuesta.categoryId ?? "",
@@ -287,8 +287,8 @@ function FilaDeAtajo({ doc, casa, alcance, anteriores, captura, propuesta, elecc
       ? { rotulo: "Cuenta de destino", valor: eleccion.destinoKey ?? "", opciones: pagoOptions.filter((o) => o.value !== pagoKey), parte: (v: string): Cambio => ({ destinoKey: v }) }
       : { rotulo: "Subcategoría", valor: categoryId, opciones: categoryOptions, parte: (v: string): Cambio => (alcance === "casa" ? { categoriaDeLaCasa: v } : { categoryId: v }) };
   const rotuloCuenta = tipo === "ingreso" ? "Cuenta de destino" : tipo === "traslado" ? "Cuenta de origen" : "Pagado con";
-  const faltaQue = tipo === "ingreso" ? "Falta la fuente" : tipo === "traslado" ? "Falta la cuenta de destino" : "Falta la subcategoría";
-  const faltaCuenta = tipo === "ingreso" ? "Falta la cuenta de destino" : tipo === "traslado" ? "Falta la cuenta de origen" : "Falta el medio de pago";
+  const faltaQue = tipo === "ingreso" ? "Falta la fuente" : tipo === "traslado" ? "Falta el destino" : "Falta la subcategoría";
+  const faltaCuenta = tipo === "ingreso" ? "Falta la cuenta de destino" : tipo === "traslado" ? "Falta el origen" : "Falta el medio de pago";
   const pago = pagoKey.startsWith("acc:")
     ? doc.accounts.find((a) => `acc:${a.id}` === pagoKey)
     : doc.creditCards.find((c) => `card:${c.id}` === pagoKey);

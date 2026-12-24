@@ -6,8 +6,7 @@
 
 /* ---- Próximos: columna de cuotas --------------------------------------- */
 
-/* ---- Próximos: ingresos y gastos, y el calendario ----------------------- */
-.calendar-flow-title { margin: 0; color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-display); }
+/* ---- Próximos: el calendario -------------------------------------- */
 .ov-calendar .ov-cal-inspector-head { align-items: baseline; }
 .ov-calendar .ov-cal-inspector-head h3 { margin: 0; }
 .ov-calendar .ov-cal-ledger .is-empty { align-items: center; justify-content: center; min-height: var(--space-9); }
@@ -78,11 +77,22 @@
 .fondo-form, .fondo-detalle { display: grid; gap: var(--space-4); }
 .fondo-form > *, .fondo-detalle > * { min-width: 0; }
 .fondo-form > .button-primary { width: 100%; justify-content: center; }
-:root:root .fondo-form > .scope-chips.rule-when { margin-inline: 0; }
+:root:root .fondo-form .scope-chips.rule-when { margin-inline: 0; }
 @media (max-width: 760px) {
   :root:root:root .fondo-form > .button-primary { min-height: 52px; font-size: var(--text-body); }
   :root:root:root .fondo-form .field :is(.select-button, .datefield-trigger, .select-trigger, input) { min-height: 48px; }
 }
+.fondo-form > .button-secondary { width: 100%; justify-content: center; }
+.fondo-pagos { display: grid; }
+.fondo-pagos > h3, .fondos-usados > h2 { margin: 0 0 var(--space-2); font: var(--weight-strong, 600) var(--text-body)/1.3 var(--font-display); }
+.fondo-pagos > .switch-row { border-top: 1px solid var(--color-line-subtle); }
+.fondos-usados { padding: var(--space-5); }
+.fondos-usados > ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.fondos-usados li { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-2); }
+.fondos-usados li:last-child { padding-bottom: 0; }
+.fondos-usados li + li { border-top: 1px solid var(--color-line-subtle); }
+.fondos-usados li > .goal-card-name { flex: 1; }
+.fondos-usados li > .goal-card-name > strong { white-space: normal; overflow-wrap: anywhere; }
 .fondo-detalle-cifra { display: grid; justify-items: center; gap: var(--space-1); }
 .fondo-detalle-cifra > strong { font: var(--weight-strong, 600) var(--text-display)/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
 .fondo-detalle-cifra > span:not(.medidor, .estado-tag) { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.3 var(--font-body); }
@@ -107,7 +117,7 @@
 .fondo-destino.is-on { background: var(--color-ink-primary); color: var(--color-surface-paper); }
 .fondo-destino:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
 @media (max-width: 760px) {
-  .goals-head, .goal-cards > .goal-card { padding: var(--space-4); }
+  .goals-head, .goal-cards > .goal-card, .fondos-usados { padding: var(--space-4); }
   .goals-head .plan-reparto-top { flex-wrap: wrap; }
 }
 

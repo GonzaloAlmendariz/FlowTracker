@@ -16,8 +16,9 @@ import { DetailSheet } from "./TaskPrimitives";
 
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
-import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
+import { formatMoney, parseMoneyToMinor, parsePercent, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel, financialMonthLabel, monthName } from "../data/format";
+import { IconOpen } from "../visual-kit/icons";
 import { accountBalance, householdAgreementsOf, householdCommonAccountId, householdFunding, shareChangeCycle } from "../data/selectors";
 import { addDays, financialMonthKeyOf, financialMonthRange } from "../data/dates";
 import { todayISO } from "../data/dates";
@@ -29,6 +30,8 @@ import { discountBefore, freshStartResult, withFreshStart, withoutFreshStart } f
 import { publishAviso } from "../account/session";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import type { ProfileDocument } from "../data/model";
+import { primeraLetra } from "../lib/letras";
+import { HojaPie } from "./HojaPie";
 
 export interface HouseholdAgreementsProps {
   doc: ProfileDocument;
@@ -143,10 +146,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
      proporción es lo que acordaron. */
   const partPercent = (): number | undefined | null => {
     if (!part.trim()) return undefined;
-    if (mode === "pct") {
-      const value = Number(part.replace(",", ".").replace("%", "").trim());
-      return Number.isFinite(value) && value >= 0 && value <= 100 ? Math.round(value * 10) / 10 : null;
-    }
+    if (mode === "pct") return parsePercent(part);
     const minor = parseMoneyToMinor(part, currency);
     if (minor == null || minor < 0 || targetMinor <= 0 || minor > targetMinor) return null;
     return Math.round((minor / targetMinor) * 1000) / 10;
@@ -207,20 +207,21 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
     : agreedPct != null ? `${pctLabel(agreedPct)} del ciclo` : "Partes iguales";
   const extras = [
     agreedPct != null && targetMinor > 0 && realPct != null ? `${title ? "" : "Acuerdo "}${pctLabel(agreedPct)}` : undefined,
-    upcomingPct != null ? `Desde ${monthName(change.next)}, ${pctLabel(upcomingPct)}` : undefined,
-    cycleCapMinor != null ? `Tope ${formatMoney(cycleCapMinor, currency)}, solo este ciclo`
-      : mine?.capMinor != null ? `Tope ${formatMoney(mine.capMinor, currency)}` : undefined,
-    mine?.contributionDay ? `Día ${mine.contributionDay}` : undefined
+    upcomingPct != null ? `${pctLabel(upcomingPct)} desde ${monthName(change.next).toLowerCase()}` : undefined,
+    cycleCapMinor != null ? `tope ${formatMoney(cycleCapMinor, currency)} solo este ciclo`
+      : mine?.capMinor != null ? `tope ${formatMoney(mine.capMinor, currency)}` : undefined,
+    mine?.contributionDay ? `día\u00a0${mine.contributionDay}` : undefined
   ].filter(Boolean);
   // El monto ya va a la derecha: con un acuerdo dicho, el % real sobra.
-  const resumen = agreedPct != null && targetMinor > 0 && extras.length > 0 ? extras.join(" · ") : [parte, ...extras].join(" · ");
+  // Con coma y no con «·»: al partirse en el teléfono, el punto quedaba suelto al final.
+  const resumen = (agreedPct != null && targetMinor > 0 && extras.length > 0 ? extras : [parte, ...extras]).join(", ").replace(/^./, (letra) => letra.toUpperCase());
 
   return (
     <li className="task-row-item household-agreement">
       <button type="button" className="task-row category-row" onClick={open} aria-haspopup="dialog">
-        <span className="task-row-glyph" aria-hidden="true"><span className="member-initials" data-tone={Math.max(0, memberIds.indexOf(member.id)) % 4}>{member.name.slice(0, 1).toUpperCase()}</span></span>
+        <span className="task-row-glyph" aria-hidden="true"><span className="member-initials" data-tone={Math.max(0, memberIds.indexOf(member.id)) % 4}>{primeraLetra(member.name).toUpperCase()}</span></span>
         <span className="task-row-name">{title ?? member.name}<small>{resumen}</small></span>
-        <span className="household-agreement-end">{targetMinor > 0 && <b>{formatMoney(dueMinor, currency)}</b>}<i aria-hidden="true">›</i></span>
+        <span className="household-agreement-end">{targetMinor > 0 && <b>{formatMoney(dueMinor, currency)}</b>}<i aria-hidden="true"><IconOpen size={14} /></i></span>
       </button>
       <DetailSheet open={editing} title={`Acuerdo de ${member.name}`} onClose={() => setEditing(false)}>
         <form className="household-agreement-form" onSubmit={save}>
@@ -294,7 +295,7 @@ export function MemberAgreement({ doc, member, memberIds, others, currency, cycl
             />
             <FieldError id={`${formId}-day-error`}>{errors.day}</FieldError>
           </label>
-          <button className="button-primary" type="submit">Guardar</button>
+          <HojaPie><button className="button-primary" type="submit">Guardar</button></HojaPie>
         </form>
       </DetailSheet>
     </li>
@@ -378,7 +379,7 @@ export function HouseFreshStartSheet({ doc, memberIds, currency: fallbackCurrenc
             detail={`${formatMoney(earlierMinor, currency)} que ${discount ? "se descuentan" : "no se descuentan"} del próximo depósito`} />}
           <FreshStartTable before={doc} after={after} memberIds={memberIds} currency={currency} />
           <p className="household-rule">{alcance(memberIds)}</p>
-          <button className="button-primary" type="submit">Empezar desde el {dayMonthLabel(date)}</button>
+          <HojaPie><button className="button-primary" type="submit">Empezar desde el {dayMonthLabel(date)}</button></HojaPie>
         </form>
       </DetailSheet>
   );
@@ -399,10 +400,10 @@ export function HouseFreshStartRemoveSheet({ doc, memberIds, currency, open, onC
         {cut && <FreshStartTable before={doc} after={withoutFreshStart(doc, Date.now())} memberIds={memberIds} currency={currency} />}
         <p className="household-rule">{alcance(memberIds)}</p>
         <FieldError id="quitar-corte-error">{error}</FieldError>
-        <div className="house-actions is-split">
+        <HojaPie>
           <button type="button" className="button-secondary" onClick={onClose}>Cancelar</button>
           <button type="button" className="button-primary" onClick={remove}>Quitar el corte</button>
-        </div>
+        </HojaPie>
       </div>
     </DetailSheet>
   );

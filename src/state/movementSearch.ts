@@ -13,7 +13,7 @@
  * «hoy», «ayer». */
 import { addDays, compareISO, isValidISODate, todayISO } from "../data/dates";
 import { formatMoney, parseMoneyToMinor, toMinor } from "../data/money";
-import type { DisplayCategory, DisplayTx } from "./display";
+import { estaPorCobrar, type DisplayCategory, type DisplayTx } from "./display";
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 
 export const normalizeSearch = (value: string): string => value
@@ -112,8 +112,8 @@ export const movementMatcher = (
     const texto = normalizeSearch([
       tx.description, tx.note, names.get(tx.categoryId) ?? tx.categoryName, ...(tx.splits ?? []).map((part) => names.get(part.categoryId)),
       tx.householdLabel, tx.householdLabel || tx.type === "household" ? "para la casa" : undefined,
-      tx.type === "transfer" ? `transferencia ${tx.transferTo ?? ""}` : undefined, tx.paymentLabel, tx.paymentMethod === "credit" ? "credito tarjeta" : undefined, tx.mediumLabel, tx.owedBy, tx.paidBy ? people?.get(tx.paidBy) : undefined, tx.reimbursable ? "por cobrar" : undefined,
-      tx.refund ? "reembolso devolucion" : undefined, (tx.installmentCount ?? 0) >= 2 ? "cuotas" : undefined,
+      tx.type === "transfer" ? `transferencia ${tx.transferTo ?? ""}` : undefined, tx.paymentLabel, tx.paymentMethod === "credit" ? "credito tarjeta" : undefined, tx.mediumLabel, tx.owedBy, tx.paidBy ? people?.get(tx.paidBy) : undefined, estaPorCobrar(tx) ? "por cobrar" : undefined,
+      tx.refund ? `reembolso devolucion ${tx.refundOfLabel ?? ""}` : undefined, (tx.installmentCount ?? 0) >= 2 ? "cuotas" : undefined,
       ...(tx.tags ?? []).map((tag) => `#${tag}`)
     ].filter(Boolean).join(" "));
     const palabras = texto.split(/[^\p{L}\p{N}#]+/u);
@@ -130,6 +130,13 @@ export const movementMatcher = (
       return monto || (termino.moneda == null && palabras.some((palabra) => palabra.startsWith(termino.texto)));
     });
   };
+};
+
+/** Lo que deja pasar el filtro de categoría: una subcategoría o, con «g:<id>», todo un grupo. */
+export const categoryFilterMatcher = (filter: string, categories: readonly Pick<DisplayCategory, "id" | "groupId">[]): ((categoryId: string) => boolean) => {
+  if (!filter.startsWith("g:")) return (id) => id === filter;
+  const inGroup = new Set(categories.filter((category) => category.groupId === filter.slice(2)).map((category) => category.id));
+  return (id) => inGroup.has(id);
 };
 
 export interface MovementTotals {

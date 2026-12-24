@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseBankAmount, parseBankCsv, parseBankDate, reconcile } from "../reconcile";
+import { decodeBankFile, parseBankAmount, parseBankCsv, parseBankDate, reconcile } from "../reconcile";
 
 describe("reconcile: leer el CSV del banco", () => {
   it("entiende montos y fechas peruanas", () => {
@@ -80,4 +80,18 @@ it("con cargos y abonos por moneda, los abonos bajan la deuda y no se pierden", 
   const { rows, skipped } = parseBankCsv("Fecha;Descripción;Cargo S/;Abono S/;Cargo US$;Abono US$\n02/12/2026;Tienda;120.00;;;\n03/12/2026;Pago;;80.00;;\n04/12/2026;Servicio;;;15.00;\n05/12/2026;Devolución;;;;-5.00");
   expect(skipped).toBe(0);
   expect(rows.map((row) => [row.currency, row.amountMinor])).toEqual([["PEN", 12_000], ["PEN", -8_000], ["USD", 1_500], ["USD", -500]]);
+});
+
+it("lee un archivo que no está en UTF-8, como los guarda Excel", () => {
+  const texto = "Fecha;Descripción;Monto\n05/12/2026;Café;10.00";
+  const bytes = (valores: number[]) => new Uint8Array(valores).buffer;
+  const latin = bytes([...texto].map((letra) => letra.charCodeAt(0)));
+  const utf16 = bytes([0xff, 0xfe, ...[...texto].flatMap((letra) => [letra.charCodeAt(0) & 0xff, letra.charCodeAt(0) >> 8])]);
+  for (const archivo of [latin, utf16, new TextEncoder().encode(texto).buffer as ArrayBuffer]) expect(parseBankCsv(decodeBankFile(archivo)).rows).toEqual([{ date: "2026-12-05", description: "Café", amountMinor: 1_000 }]);
+});
+
+it("lee la fecha con hora y el monto con signo más, y prefiere la fecha del consumo", () => {
+  const { rows, skipped } = parseBankCsv("Fecha de proceso,Fecha de consumo,Descripción,Monto\n10/12/2026 00:00,05/12/2026 10:33:20 a. m.,Café,+10.00");
+  expect(skipped).toBe(0);
+  expect(rows).toEqual([{ date: "2026-12-05", description: "Café", amountMinor: 1_000 }]);
 });

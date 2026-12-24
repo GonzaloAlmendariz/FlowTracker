@@ -18,6 +18,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Select } from "./Select";
 import { dueCountdown } from "./BankStatement";
 import { IconConfirmed, IconDelete } from "../visual-kit/icons";
+import { HojaPie } from "./HojaPie";
 
 const NOTHING = "";
 /** «Deudas y comisiones» si sigue existiendo; si no, la que más se parezca.
@@ -193,10 +194,10 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
 
       {saved && <button type="button" className="button-danger bank-remove" onClick={() => { if (store.removeCardStatement(card.id, closeOn)) onDone("Estado del banco quitado."); }}><IconDelete size={16} aria-hidden="true" />Quitar estado del banco</button>}
 
-      <div className="hoja-pie">
+      <HojaPie>
         <FieldError id={`${formId}-error`}>{error}</FieldError>
         <button className="button-primary" type="submit">{saved ? "Guardar cambios" : "Guardar estado"}</button>
-      </div>
+      </HojaPie>
     </form>
   );
 }

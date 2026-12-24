@@ -13,6 +13,7 @@ import { IconDisclosure } from "../visual-kit/icons";
 import { FieldError } from "./FormFeedback";
 import { Glifo } from "./Glifo";
 import { Opcion } from "./HojaTarjeta";
+import { HojaPie } from "./HojaPie";
 
 export function ArchiveAccountForm({ doc, accountId, onCancel, onDone }: { doc: ProfileDocument; accountId: string; onCancel: () => void; onDone: () => void }) {
   const account = doc.accounts.find((item) => item.id === accountId);
@@ -42,10 +43,10 @@ export function ArchiveAccountForm({ doc, accountId, onCancel, onDone }: { doc: 
         </section>
       )}
       <FieldError id="archivar-error">{error}</FieldError>
-      <div className="archivar-acciones">
+      <HojaPie>
         <button type="button" className="button-secondary" onClick={onCancel}>Conservar cuenta</button>
         <button type="button" className="button-primary" onClick={archive}>{!settled && target ? "Transferir y archivar" : "Archivar cuenta"}</button>
-      </div>
+      </HojaPie>
     </div>
   );
 }

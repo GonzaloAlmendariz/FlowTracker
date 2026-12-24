@@ -9,7 +9,7 @@ import { categoryProjections } from "./analytics";
 import { addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./dates";
 import { HOUSE_GROUP_ID } from "./groupPlan";
 import type { Minor } from "./money";
-import type { Category, ProfileDocument } from "./model";
+import type { ProfileDocument } from "./model";
 import { categoryReading, pieces } from "./readings";
 import { categoryLimitOn, groupLimitOn, isLive, movementCurrency } from "./selectors";
 
@@ -27,6 +27,8 @@ export interface SpendingRow {
   emoji?: string;
   /** Lo gastado en el ciclo sin lo fijo. */
   amountMinor: Minor;
+  /** Lo mismo hasta hoy: es lo que se compara con el ciclo anterior. */
+  toDateMinor: Minor;
   previousMinor: Minor;
   count: number;
   /** El límite del grupo al que pertenece. Ausente si no tiene. */
@@ -48,6 +50,8 @@ export interface TopSpending {
   /** Lo de las categorías que no entran en `rows`. */
   restMinor: Minor;
   totalMinor: Minor;
+  /** Hasta hoy, sin lo anotado con fecha futura. */
+  toDateMinor: Minor;
   previousMinor: Minor;
   /** Hay un ciclo anterior contra el que comparar. */
   comparable: boolean;
@@ -90,7 +94,7 @@ export const topSpending = (doc: ProfileDocument, currency = "PEN", today = toda
       const category = categories.get(row.id);
       return {
         id: row.id, name: category?.name ?? "Sin categoría", emoji: category?.emoji,
-        amountMinor: row.flexibleMinor, previousMinor: Math.max(0, row.previousFlexibleMinor), count: row.count,
+        amountMinor: row.flexibleMinor, toDateMinor: row.flexibleMinor - row.aheadFlexibleMinor, previousMinor: Math.max(0, row.previousFlexibleMinor), count: row.count,
         ...(category?.groupId && limits.has(category.groupId) ? { limit: limits.get(category.groupId) } : {})
       };
     })
@@ -99,13 +103,14 @@ export const topSpending = (doc: ProfileDocument, currency = "PEN", today = toda
   const totalMinor = all.reduce((sum, row) => sum + row.amountMinor, 0);
   const known = new Set(limitGroups(doc).map((group) => group.id));
   const rise = reading.comparable
-    ? all.filter((row) => !row.limit && known.has(grouped(row.id) ?? "") && row.amountMinor > row.previousMinor)
-      .sort((a, b) => (b.amountMinor - b.previousMinor) - (a.amountMinor - a.previousMinor))[0]
+    ? all.filter((row) => !row.limit && known.has(grouped(row.id) ?? "") && row.toDateMinor > row.previousMinor)
+      .sort((a, b) => (b.toDateMinor - b.previousMinor) - (a.toDateMinor - a.previousMinor))[0]
     : undefined;
   return {
     rows,
     restMinor: totalMinor - rows.reduce((sum, row) => sum + row.amountMinor, 0),
     totalMinor,
+    toDateMinor: all.reduce((sum, row) => sum + row.toDateMinor, 0),
     previousMinor: reading.rows.reduce((sum, row) => sum + Math.max(0, row.previousFlexibleMinor), 0),
     comparable: reading.comparable,
     previousUntil: reading.previousWindow.endDate,
@@ -209,29 +214,6 @@ export const limitsCrossed = (before: readonly LimitUse[], after: readonly Limit
   });
 };
 
-/** El cambio que guarda un límite. Para el ciclo que viene, el que corre sigue
- *  con el suyo hasta que termine; para el que corre, el programado se conserva. */
-export const limitPatch = (
-  category: Pick<Category, "budgetMinor" | "budgetNext">,
-  input: { amountMinor: Minor; from: "current" | "next"; alert: boolean },
-  doc: ProfileDocument,
-  today = todayISO()
-): Pick<Category, "budgetMinor" | "budgetNext" | "budgetAlert"> => input.from === "current"
-  ? { budgetMinor: input.amountMinor || undefined, budgetNext: category.budgetNext && category.budgetNext.fromCycle > currentCycleKey(doc, today) ? category.budgetNext : undefined, budgetAlert: input.alert || undefined }
-  : {
-      budgetMinor: categoryLimitOn(category, currentCycleKey(doc, today)) || undefined,
-      budgetNext: { fromCycle: nextCycleKey(doc, today), amountMinor: input.amountMinor },
-      budgetAlert: input.alert || undefined
-    };
-
-/** Lo que guarda el límite de un grupo. El que venía de sumar sus categorías
- *  queda escrito como suyo si el nuevo empieza el ciclo que viene. */
-export const groupLimitPatch = (doc: ProfileDocument, groupId: string, input: { amountMinor: Minor; from: "current" | "next"; alert: boolean }, today = todayISO()) => ({
-  ...limitPatch({ budgetMinor: groupLimitOn(doc, groupId, currentCycleKey(doc, today)), budgetNext: scheduledLimit(doc, groupId, today) }, input, doc, today),
-  // El «no» queda escrito: sin él volvería a valer el aviso de una categoría.
-  budgetAlert: input.alert
-});
-
 /** El monto que un grupo ya lleva programado para un ciclo futuro, suyo o de la
  *  suma de sus categorías. */
 export const scheduledLimit = (doc: ProfileDocument, groupId: string, today = todayISO()): { fromCycle: string; amountMinor: Minor } | undefined => {
@@ -268,6 +250,28 @@ export const setCurrentGroupLimit = (doc: ProfileDocument, groupId: string, amou
     categories: amountMinor > 0 ? doc.categories : doc.categories.map((category) => (category.groupId === groupId && category.deletedAt == null && (category.budgetMinor != null || category.budgetNext != null)
       ? { ...category, budgetMinor: undefined, budgetNext: undefined, updatedAt } : category))
   };
+};
+
+/** Lo que se puede decir de un límite además de su monto. */
+export interface LimitOptions {
+  /** Vale solo en el ciclo que corre: desde el siguiente vuelve el de antes. */
+  only?: boolean;
+  /** El aviso al 80 %. Ausente, se queda como estaba. */
+  alert?: boolean;
+}
+
+/** El límite de un grupo desde un ciclo, el que corre o uno futuro. Con `only`, el
+ *  de hoy queda escrito para el siguiente, salvo que ya haya otro programado. */
+export const withGroupLimit = (doc: ProfileDocument, groupId: string, change: { cycle: string; amountMinor: Minor } & LimitOptions, today: string, updatedAt: number): ProfileDocument => {
+  const current = currentCycleKey(doc, today);
+  const { cycle, amountMinor, only, alert } = change;
+  const before = groupLimitOn(doc, groupId, current);
+  const back = only && !scheduledLimit(doc, groupId, today) ? { budgetNext: { fromCycle: nextCycleKey(doc, today), amountMinor: before } } : {};
+  const next = cycle > current
+    ? scheduleGroupLimit(doc, groupId, { fromCycle: cycle, amountMinor }, today, updatedAt)
+    : setCurrentGroupLimit(doc, groupId, amountMinor, today, updatedAt);
+  // El «no» del aviso queda escrito: sin él volvería a valer el de una subcategoría.
+  return { ...next, categoryGroups: next.categoryGroups.map((group) => (group.id === groupId ? { ...group, ...back, ...(alert === undefined ? {} : { budgetAlert: alert }) } : group)) };
 };
 
 /** ¿Una compra con esta fecha cuenta en el ciclo de hoy? */

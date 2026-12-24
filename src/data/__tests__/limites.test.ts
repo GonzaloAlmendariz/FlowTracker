@@ -7,10 +7,10 @@ import { marcarRegistro } from "../../sync/camposMarcados";
 import { buildReminders } from "../../lib/reminders";
 import { afterExpense } from "../afterExpense";
 import { cyclePlan, groupAmount, groupPlan } from "../groupPlan";
-import { categoryExpenses, categoryHistory, groupAlert, groupLimitPatch, groupMembers, groupUsedMinor, limitPatch, limitsCrossed, limitUses, topSpending } from "../limits";
+import { categoryExpenses, categoryHistory, groupAlert, groupMembers, groupUsedMinor, limitsCrossed, limitUses, topSpending, withGroupLimit } from "../limits";
 import { paydayOutlook } from "../outlook";
 import { personalCycleView } from "../personalCycle";
-import { categoryLimitOn, groupLimitOn } from "../selectors";
+import { groupLimitOn } from "../selectors";
 import type { Category, ExpenseMovement, ProfileDocument, RecurringRule } from "../model";
 import { account, card, emptyDoc, expense, registrado } from "./helpers";
 
@@ -108,6 +108,12 @@ describe("mayores gastos", () => {
     expect(top.rows.map((row) => [row.id, row.amountMinor, row.count])).toEqual([["delivery", 28_600, 2], ["libros", 16_500, 1]]);
     expect(top.totalMinor).toBe(45_100);
   });
+  it("un gasto anotado con fecha futura no cuenta al comparar con el mismo día del ciclo pasado", () => {
+    const base = { ...doc, movements: [...doc.movements, ...registrado("acc", "2026-10", "2026-11")] };
+    const futuro = topSpending({ ...base, movements: [...base.movements, compra(70_000, { date: "2026-12-24" })] }, "PEN", TODAY);
+    expect(futuro).toMatchObject({ totalMinor: 115_100, toDateMinor: 45_100 });
+    expect(futuro.rows[0]).toMatchObject({ id: "delivery", amountMinor: 98_600, toDateMinor: 28_600 });
+  });
   it("compara con el mismo día del ciclo pasado y nombra la que más subió en un grupo sin límite", () => {
     const enGrupos = (limite?: number) => ({
       ...doc,
@@ -131,7 +137,8 @@ describe("mayores gastos", () => {
   it("la nota dice lo que queda o por cuánto se pasó", () => {
     expect(nota(20_000, 16_500).text).toBe("Saldo: S/ 35.00 de 200.00");
     expect(nota(20_000, 28_600)).toEqual({ text: "Exceso: S/ 86.00", over: true });
-    expect(limitNote({ limitMinor: 20_000, usedMinor: 16_500, projectedMinor: 24_049 }, "PEN")).toEqual({ text: "Exceso previsto S/ 40", over: true });
+    // Una proyección mayor que el límite no es un exceso (Gonzalo, 2026-12-24).
+    expect(nota(20_000, 19_900).over).toBe(false);
     expect(nota(0, 1).text).toBe("Sin límite");
   });
   it("los gastos de una categoría suman lo que dice la fila, del más grande al más chico", () => {
@@ -156,16 +163,14 @@ describe("el límite guardado en una categoría vale para su grupo", () => {
   const base = category({ id: "delivery", name: "Delivery", groupId: "comida", budgetMinor: 30_000 });
   const sinMonto = { categoryGroups: [{ id: "comida", name: "Comida", colorRole: "food" as const, updatedAt: 0 }] };
   it("puede empezar en el ciclo que viene sin tocar el que corre", () => {
-    const next = { ...base, ...limitPatch(base, { amountMinor: 15_000, from: "next", alert: true }, libro(), TODAY) };
-    expect([categoryLimitOn(next, "2026-12"), categoryLimitOn(next, "2027-01"), categoryLimitOn(next, "2027-02")]).toEqual([30_000, 15_000, 15_000]);
-    const doc = libro([], { ...sinMonto, categories: [next] });
+    const doc = withGroupLimit(libro([], { ...sinMonto, categories: [base] }), "comida", { cycle: "2027-01", amountMinor: 15_000, alert: true }, TODAY, 1);
+    expect(["2026-12", "2027-01", "2027-02"].map((cycle) => groupLimitOn(doc, "comida", cycle))).toEqual([30_000, 15_000, 15_000]);
     expect(limitUses(doc, "PEN", TODAY)[0].limitMinor).toBe(30_000);
     expect(limitUses(doc, "PEN", "2027-01-02")[0].limitMinor).toBe(15_000);
   });
-  it("puesto para este ciclo, conserva el programado", () => {
-    const next = { ...base, budgetNext: { fromCycle: "2027-01", amountMinor: 15_000 } };
-    const now = { ...next, ...limitPatch(next, { amountMinor: 20_000, from: "current", alert: false }, libro(), TODAY) };
-    expect([categoryLimitOn(now, "2026-12"), categoryLimitOn(now, "2027-01")]).toEqual([20_000, 15_000]);
+  it("solo en este ciclo: desde el siguiente vuelve el de antes", () => {
+    const doc = withGroupLimit(libro([], { ...sinMonto, categories: [base] }), "comida", { cycle: "2026-12", amountMinor: 45_000, only: true }, TODAY, 1);
+    expect(["2026-12", "2027-01", "2027-02"].map((cycle) => groupLimitOn(doc, "comida", cycle))).toEqual([45_000, 30_000, 30_000]);
   });
   it("al sincronizar, los dos montos viajan juntos", () => {
     const marked = marcarRegistro({ ...base, updatedAt: 1 }, { ...base, budgetNext: { fromCycle: "2027-01", amountMinor: 1 }, updatedAt: 2 });
@@ -187,10 +192,7 @@ describe("el aviso y las devoluciones de un grupo", () => {
   const conAviso = libro([], { categoryGroups: [{ id: "comida", name: "Comida", colorRole: "food", updatedAt: 0 }], categories: [category({ id: "delivery", name: "Delivery", groupId: "comida", budgetMinor: 30_000, budgetAlert: true }), category({ id: "mercado", name: "Mercado", groupId: "comida" })] });
   it("apagado en el grupo, no vuelve por el de una categoría", () => {
     expect(groupAlert(conAviso, "comida")).toBe(true);
-    for (const from of ["current", "next"] as const) {
-      const patch = groupLimitPatch(conAviso, "comida", { amountMinor: 30_000, from, alert: false }, TODAY);
-      expect(groupAlert({ ...conAviso, categoryGroups: [{ ...conAviso.categoryGroups[0], ...patch }] }, "comida")).toBe(false);
-    }
+    for (const cycle of ["2026-12", "2027-01"]) expect(groupAlert(withGroupLimit(conAviso, "comida", { cycle, amountMinor: 30_000, alert: false }, TODAY, 1), "comida")).toBe(false);
   });
   it("lo devuelto en una categoría resta del gasto de su grupo", () => {
     const doc = { ...conAviso, movements: [compra(10_000), compra(5_000, { date: "2026-11-10", categoryId: "mercado", id: "vieja" }), compra(5_000, { categoryId: "mercado", refundOf: "vieja" })] };
@@ -253,8 +255,7 @@ describe("el límite de un grupo", () => {
 
   it("si el nuevo empieza el ciclo que viene, el de hoy no cambia", () => {
     const doc = libro([], { categoryGroups: grupo(), categories: categorias });
-    const patch = groupLimitPatch(doc, "comida", { amountMinor: 80_000, from: "next", alert: true }, TODAY);
-    const next = { ...doc, categoryGroups: grupo(patch) };
+    const next = withGroupLimit(doc, "comida", { cycle: "2027-01", amountMinor: 80_000, alert: true }, TODAY, 1);
     expect(groupLimitOn(next, "comida", "2026-12")).toBe(50_000);
     expect(groupLimitOn(next, "comida", "2027-01")).toBe(80_000);
   });

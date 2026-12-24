@@ -22,6 +22,12 @@ export function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd, o
 
   const register = (amountMinor?: number, date?: string) => amountMinor && onDraft ? onDraft({ type: "income", amount: montoEditable(amountMinor / 100), ...(date ? { date } : {}) }) : onAdd("income");
 
+  /* La caja no es una cuenta de donde salga dinero: el formulario ya no la ofrece. */
+  const paidWith = (ruleId?: string): Partial<MovementDraft> => {
+    const rule = doc.recurringRules.find((item) => item.id === ruleId);
+    return rule?.cardId ? { cardId: rule.cardId, cardCurrency: rule.cardCurrency } : rule?.accountId ? { accountId: rule.accountId } : {};
+  };
+
   if (active === "aportes") {
     const houseIncome = houseIncomeNotice(doc, monthKey);
     return (
@@ -44,10 +50,10 @@ export function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd, o
     <HouseCycleHome doc={doc} view={view} members={members}
       onOpenBudget={() => onNavigateTab("plan")} onOpenAportes={() => onNavigateTab("aportes")} onEdit={onEdit} onRegister={register} onNotify={onNotify}
       /* Un pago de la partida ya se sabe cuál es: sólo falta el monto si es
-         estimado (lo dice el recibo) y de dónde salió. */
+         estimado (lo dice el recibo). La cuenta es la que se escogió al crearla. */
       onAdd={(partida) => partida && onDraft ? onDraft({
         type: "expense", categoryId: partida.categoryId,
-        ...(partida.kind === "fecha" ? { description: partida.label, behavior: "fixed" as const, amount: partida.estimated ? undefined : montoEditable(partida.remainingMinor / 100) } : {})
+        ...(partida.kind === "fecha" ? { ...paidWith(partida.line.ruleId), description: partida.label, behavior: "fixed" as const, amount: partida.estimated ? undefined : montoEditable(partida.remainingMinor / 100) } : {})
       }) : onAdd("expense")} />
   );
 }

@@ -10,7 +10,7 @@ import { nombreDeComercio } from "../data/comercios";
 import { formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import { cardLedger, cardOpeningDate, cardOpeningDebtForCurrency, type CardEntry } from "../data/selectors";
-import { parseBankCsv, reconcile, type BankRow, type ParsedBankCsv } from "../data/reconcile";
+import { decodeBankFile, parseBankCsv, reconcile, type BankRow, type ParsedBankCsv } from "../data/reconcile";
 import { store } from "../state/useStore";
 import { accountViews } from "../state/views";
 import { IconConfirmed, IconDocument } from "../visual-kit/icons";
@@ -103,7 +103,7 @@ export function CardReconcile({ doc, cardId, cardName, currency: cardCurrency, c
           if (!file) return;
           setFileName(file.name);
           setChosen(undefined);
-          setParsed(parseBankCsv(await file.text()));
+          setParsed(parseBankCsv(decodeBankFile(await file.arrayBuffer())));
           event.target.value = "";
         }} />
         <button type="button" className={parsed ? "button-secondary" : "button-primary"} onClick={() => input.current?.click()}>{parsed ? "Cambiar archivo" : "Elegir archivo"}</button>

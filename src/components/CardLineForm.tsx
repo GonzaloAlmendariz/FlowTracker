@@ -12,6 +12,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Opcion } from "./HojaTarjeta";
 import { Select } from "./Select";
 import { IssuerBadge, issuerMonogram } from "./TaskPrimitives";
+import { HojaPie } from "./HojaPie";
 
 type Rule = "36" | "24" | "percent";
 const RULES: Array<{ key: Rule; label: string; hint: string }> = [
@@ -133,7 +134,7 @@ export function CardLineForm({ doc, card, onSaved }: { doc: ProfileDocument; car
           <label className="field"><span>Abreviatura <small>hasta 3 letras</small></span><input value={shortLabel} maxLength={3} autoCapitalize="characters" onChange={(event) => setShortLabel(event.target.value.toLocaleUpperCase("es-PE"))} placeholder={issuerMonogram(card.issuerName, card.name)} aria-label={`Abreviatura de ${card.name}, hasta tres letras`} /></label>
         </div>
       </section>
-      <div className="hoja-pie"><button className="button-primary" type="submit">Guardar línea</button></div>
+      <HojaPie><button className="button-primary" type="submit">Guardar línea</button></HojaPie>
     </form>
   );
 }

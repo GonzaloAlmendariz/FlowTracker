@@ -1,9 +1,10 @@
 import { Fragment, useState, type CSSProperties } from "react";
-import { IconConfirmed, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconReceipt, IconTransfer } from "../visual-kit/icons";
-import { categoriaDeLaFila, dateLabel, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
+import { IconConfirmed, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconReceipt, IconRefund, IconTransfer } from "../visual-kit/icons";
+import { categoriaDeLaFila, estaPorCobrar, dateLabel, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
 import { dayNet, highlightParts } from "../state/movementSearch";
 import { addDays, localNoon, todayISO } from "../data/dates";
+import { Cifra } from "./Cifra";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { dayMonthLabel, withDate } from "../data/format";
 import { DetailSheet } from "./TaskPrimitives";
@@ -45,10 +46,11 @@ interface TransactionListProps {
   byDay?: boolean;
 }
 
+const sinTildes = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-PE").trim();
 const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
-/** «Hoy», «Ayer» o «Domingo 20 dic»: un día se recuerda por su nombre antes que por su número. */
+/** «Hoy», «Ayer» o «Domingo 20 dic.»: un día se recuerda por su nombre antes que por su número. */
 export const dayHeading = (date: string, today: string = todayISO()): string => {
-  const label = dayMonthLabel(date).replace(/\.$/, "");
+  const label = dayMonthLabel(date);
   const name = date === today ? "Hoy" : date === addDays(today, -1) ? "Ayer" : WEEKDAYS[localNoon(date).getDay()];
   return `${name}${date === today || date === addDays(today, -1) ? "," : ""} ${label}${date.slice(0, 4) === today.slice(0, 4) ? "" : ` ${date.slice(0, 4)}`}`;
 };
@@ -155,14 +157,18 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         const commentNew = commentable && houseComments!.unseen(transaction.id);
         const commentButton = (commentCount > 0 || (commentable && canEdit)) && (
           <button type="button" className={`tx-comments ${commentCount === 0 ? "is-empty" : ""}`.trim()} onClick={() => setCommentingId(transaction.id)} aria-haspopup="dialog"
-            aria-label={`${commentCount > 0 ? commentCountLabel(commentCount) : "Comentar"}: ${transaction.description}`}>
+            aria-label={`${commentCount > 0 ? commentCountLabel(commentCount) : "Comentar"}${!table && commentNew ? ", nuevo" : ""}: ${transaction.description}`}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" /></svg>
-            {commentCount > 0 && <span>{commentCount}</span>}
+            {/* En el teléfono «Nuevo» va aquí: al final de la línea de datos se cortaba. */}
+            {!table && commentNew ? <span className="tx-comments-new">Nuevo</span> : commentCount > 0 && <span>{commentCount}</span>}
           </button>
         );
         const actionable = canEdit || canDelete || selecting || commentable;
         const selected = selectedIds?.has(transaction.id) ?? false;
         const positiveAmount = transaction.type === "income" || transaction.refund;
+        /* «Devolución de Taxi» ya dice de qué gasto es: no se repite. */
+        const refundFrom = transaction.refundOfLabel && !sinTildes(transaction.description).includes(sinTildes(transaction.refundOfLabel)) ? transaction.refundOfLabel : "";
+        const refundedLabel = !transaction.refundedMinor ? "" : transaction.refundedMinor >= Math.round(transaction.amount * 100) ? "Reembolsado" : `Reembolsado ${formatMoney(transaction.refundedMinor, transaction.currency)}`;
         const paymentPrefix = transaction.paymentMethod === "credit" ? "Crédito · " : "";
         // «Otro» no dice con qué se pagó: no gasta sitio en la fila.
         const distinctMedium = transaction.mediumLabel && transaction.mediumLabel !== "Otro" && transaction.mediumLabel !== transaction.paymentLabel ? transaction.mediumLabel : undefined;
@@ -193,6 +199,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                   : Icon ? <Icon aria-hidden="true" />
                   : household ? <IconHousingCategory aria-hidden="true" />
                   : null}
+                {transaction.refund && <span className="tx-refund-mark" aria-hidden="true"><IconRefund /></span>}
               </span>
               <div className="transaction-copy">
                 <strong>{highlight?.length ? highlightParts(transaction.description, highlight).map((part, index) => part.hit ? <mark key={index} className="tx-hit">{part.text}</mark> : part.text) : transaction.description}</strong>
@@ -201,6 +208,8 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     justo después del punto y lo dejaba colgando («Variable ·»). */}
                 <span className="tx-meta">
                   {[
+                    /* Va primero: en el teléfono la línea se corta por el final. */
+                    transaction.refund && <span key="refund" className="pay-badge refund">Reembolso{refundFrom && ` de ${refundFrom}`}</span>,
                     /* Si el movimiento se llama como su categoría («Comida» ·
                        [Comida]), el chip sólo repetía el título: se omite. */
                     (() => {
@@ -209,6 +218,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                       /* En la tabla la categoría tiene su columna. */
                       return same || table || transfer ? null : <span key="cat" className="tx-category">{label}</span>;
                     })(),
+                    refundedLabel && <span key="refunded" className="pay-badge refund">{refundedLabel}</span>,
                     transfer && table && <span key="to" className="pay-badge">A {transaction.transferTo}</span>,
                     transfer && !table && <span key="route" className="pay-badge tx-pay">{transaction.paymentLabel} → {transaction.transferTo}</span>,
                     household && <span key="casa" className="pay-badge household">Para la casa</span>,
@@ -227,11 +237,10 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                        único, y había que irse a Crédito › Compromisos para saberlo. */
                     (transaction.installmentCount ?? 0) >= 2 && <span key="cuotas" className="pay-badge">{transaction.installmentCount} cuotas</span>,
                     transaction.extraordinary && <span key="extra" className="pay-badge extra">Extraordinario</span>,
-                    transaction.refund && <span key="refund" className="pay-badge refund">Reembolso</span>,
-                    transaction.reimbursable && <span key="recv" className="pay-badge receivable">{transaction.owedBy ? `Por cobrar a ${transaction.owedBy}` : "Por cobrar"}</span>,
+                    estaPorCobrar(transaction) && <span key="recv" className="pay-badge receivable">{transaction.owedBy ? `Por cobrar a ${transaction.owedBy}` : "Por cobrar"}</span>,
                     ...(transaction.tags ?? []).map((tag) => <span key={`tag-${tag}`} className="pay-badge tag">#{tag}</span>),
                     attachedIds?.has(transaction.id) && <span key="voucher" className="pay-badge con-voucher"><IconReceipt aria-hidden="true" />Voucher</span>,
-                    commentNew && <span key="cmt-new" className="pay-badge comment-new">Nuevo</span>
+                    table && commentNew && <span key="cmt-new" className="pay-badge comment-new">Nuevo</span>
                   ].filter(Boolean).map((part, index) => (
                     /* El espacio va FUERA del trozo: es ahí donde la línea puede
                        partirse, y el texto que lee el lector de pantalla sigue
@@ -286,7 +295,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
       <DetailSheet open={Boolean(viewing)} title={viewing?.description ?? ""} onClose={() => setViewingId(null)}>
         {viewing && (
           <div className="panel-form house-detail tx-detail">
-            <p className="tx-detail-amount"><strong className={`signed-amount ${viewing.type === "transfer" ? "is-transfer" : viewing.type === "income" || viewing.refund ? "income" : "expense"}`}>{viewing.type === "transfer" ? "" : viewing.type === "income" || viewing.refund ? "+" : "−"}{formatMoney(Math.round(viewing.amount * 100), viewing.currency).replace("-", "")}</strong><span>{dayMonthLabel(viewing.date)}</span></p>
+            <p className="tx-detail-amount"><strong className={`signed-amount ${viewing.type === "transfer" ? "is-transfer" : viewing.type === "income" || viewing.refund ? "income" : "expense"}`}><Cifra texto={`${viewing.type === "transfer" ? "" : viewing.type === "income" || viewing.refund ? "+" : "−"}${formatMoney(Math.round(viewing.amount * 100), viewing.currency).replace("-", "")}`} /></strong><span>{dayMonthLabel(viewing.date)}</span></p>
             <dl className="tx-detail-facts">
               {viewing.householdLabel && <div><dt>Subcategoría de la casa</dt><dd>{viewing.householdLabel}</dd></div>}
               {viewing.paymentLabel && <div><dt>{viewing.refund ? "Entró a" : "Salió de"}</dt><dd>{viewing.paymentLabel}</dd></div>}
@@ -305,7 +314,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         <DetailSheet open={Boolean(commenting)} title={commenting?.description ?? ""} onClose={() => setCommentingId(null)}>
           {commenting && (
             <div className="panel-form house-detail tx-detail">
-              <p className="tx-detail-amount"><strong className={`signed-amount ${commenting.refund ? "income" : "expense"}`}>{commenting.refund ? "+" : "−"}{formatMoney(Math.round(commenting.amount * 100), commenting.currency).replace("-", "")}</strong><span>{dayMonthLabel(commenting.date)}</span></p>
+              <p className="tx-detail-amount"><strong className={`signed-amount ${commenting.refund ? "income" : "expense"}`}><Cifra texto={`${commenting.refund ? "+" : "−"}${formatMoney(Math.round(commenting.amount * 100), commenting.currency).replace("-", "")}`} /></strong><span>{dayMonthLabel(commenting.date)}</span></p>
               <dl className="tx-detail-facts">
                 {(commenting.householdLabel ?? commenting.categoryName) && <div><dt>Subcategoría</dt><dd>{commenting.householdLabel ?? commenting.categoryName}</dd></div>}
                 {commenting.paidBy && <div><dt>Pagó</dt><dd>{people?.get(commenting.paidBy) ?? houseComments.nameOf(commenting.paidBy)}</dd></div>}

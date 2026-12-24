@@ -8,6 +8,7 @@
 import { crearZip, leerZip, type EntradaZip } from "../lib/zip";
 import { allAttachments, esAdjuntable, putAttachments, type Attachment } from "./attachments";
 import type { ProfileDocument } from "./model";
+import { recortar } from "../lib/letras";
 
 const LISTA = "flowtracker-fotos.json";
 const ESQUEMA = "flowtracker.voucher-photos";
@@ -18,7 +19,7 @@ const EXTENSION: Record<string, string> = { "application/pdf": "pdf", "image/jpe
 /** Lo que se pudo adjuntar tiene que poder volver, también AVIF, BMP o TIFF. */
 const extensionDe = (type: string) => EXTENSION[type] ?? (/^image\/([a-z0-9]{2,5})$/i.exec(type)?.[1].toLowerCase() ?? "jpg");
 /** Un nombre de archivo que acepten Windows, macOS y el teléfono. */
-const limpio = (texto: string) => texto.replace(/[\u0000-\u001f<>:"/\\|?*]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+const limpio = (texto: string) => recortar(texto.replace(/[\u0000-\u001f<>:"/\\|?*]+/g, " ").replace(/\p{Surrogate}/gu, "").replace(/\s+/g, " ").trim(), 40);
 
 export async function archivoDeFotos(documentoDe: (profileId: string) => ProfileDocument | null): Promise<{ archivo: Blob; cuantas: number }> {
   const fotos = await allAttachments();
@@ -48,7 +49,8 @@ export async function restaurarFotos(archivo: Blob): Promise<{ puestas: number; 
   if (crudo?.schema !== ESQUEMA || !Array.isArray(crudo.fotos)) throw new Error("El archivo no contiene fotos de FlowTracker.");
   const filas: Attachment[] = [];
   for (const f of crudo.fotos as Partial<Fila>[]) {
-    const contenido = esTexto(f?.archivo) ? entradas.get(f.archivo) : undefined;
+    // Un archivo descargado antes puede traer un emoji cortado en el nombre: el ZIP lo guardó como «�».
+    const contenido = esTexto(f?.archivo) ? entradas.get(f.archivo.replace(/\p{Surrogate}/gu, "\ufffd")) : undefined;
     if (!contenido || !esTexto(f.id) || !esTexto(f.profileId) || !esTexto(f.movementId)) continue;
     /* Sólo los tipos que se pueden adjuntar: un archivo armado a mano no mete
        una página que después se abra dentro de la app. */
