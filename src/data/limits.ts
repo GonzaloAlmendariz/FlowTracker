@@ -211,14 +211,14 @@ export const limitsCrossed = (before: readonly LimitUse[], after: readonly Limit
 };
 
 /** El cambio que guarda un límite. Para el ciclo que viene, el que corre sigue
- *  con el suyo hasta que termine. */
+ *  con el suyo hasta que termine; para el que corre, el programado se conserva. */
 export const limitPatch = (
   category: Pick<Category, "budgetMinor" | "budgetNext">,
   input: { amountMinor: Minor; from: "current" | "next"; alert: boolean },
   doc: ProfileDocument,
   today = todayISO()
 ): Pick<Category, "budgetMinor" | "budgetNext" | "budgetAlert"> => input.from === "current"
-  ? { budgetMinor: input.amountMinor || undefined, budgetNext: undefined, budgetAlert: input.alert || undefined }
+  ? { budgetMinor: input.amountMinor || undefined, budgetNext: category.budgetNext && category.budgetNext.fromCycle > currentCycleKey(doc, today) ? category.budgetNext : undefined, budgetAlert: input.alert || undefined }
   : {
       budgetMinor: categoryLimitOn(category, currentCycleKey(doc, today)) || undefined,
       budgetNext: { fromCycle: nextCycleKey(doc, today), amountMinor: input.amountMinor },
@@ -228,7 +228,7 @@ export const limitPatch = (
 /** Lo que guarda el límite de un grupo. El que venía de sumar sus categorías
  *  queda escrito como suyo si el nuevo empieza el ciclo que viene. */
 export const groupLimitPatch = (doc: ProfileDocument, groupId: string, input: { amountMinor: Minor; from: "current" | "next"; alert: boolean }, today = todayISO()) => ({
-  ...limitPatch({ budgetMinor: groupLimitOn(doc, groupId, currentCycleKey(doc, today)) }, input, doc, today),
+  ...limitPatch({ budgetMinor: groupLimitOn(doc, groupId, currentCycleKey(doc, today)), budgetNext: scheduledLimit(doc, groupId, today) }, input, doc, today),
   // El «no» queda escrito: sin él volvería a valer el aviso de una categoría.
   budgetAlert: input.alert
 });
@@ -254,6 +254,19 @@ export const scheduleGroupLimit = (doc: ProfileDocument, groupId: string, next: 
     ...doc,
     categoryGroups: doc.categoryGroups.map((group) => (group.id === groupId ? { ...group, budgetMinor, budgetNext: next, updatedAt } : group)),
     categories: !absorb ? doc.categories : doc.categories.map((category) => (category.groupId === groupId && category.deletedAt == null && (category.budgetMinor != null || category.budgetNext != null)
+      ? { ...category, budgetMinor: undefined, budgetNext: undefined, updatedAt } : category))
+  };
+};
+
+/** El monto del ciclo que corre. Lo programado para uno futuro se conserva, y lo
+ *  que sus categorías guardaban se quita: sin monto propio, su suma volvería a
+ *  ser el límite. */
+export const setCurrentGroupLimit = (doc: ProfileDocument, groupId: string, amountMinor: Minor, today: string, updatedAt: number): ProfileDocument => {
+  const change = { budgetMinor: amountMinor || undefined, budgetNext: scheduledLimit(doc, groupId, today), updatedAt };
+  return {
+    ...doc,
+    categoryGroups: doc.categoryGroups.map((group) => (group.id === groupId ? { ...group, ...change } : group)),
+    categories: amountMinor > 0 ? doc.categories : doc.categories.map((category) => (category.groupId === groupId && category.deletedAt == null && (category.budgetMinor != null || category.budgetNext != null)
       ? { ...category, budgetMinor: undefined, budgetNext: undefined, updatedAt } : category))
   };
 };

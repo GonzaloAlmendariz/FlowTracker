@@ -9,7 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type R
 import type { afterExpense } from "../data/afterExpense";
 import { FIGURES } from "../data/figures";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
-import { categoryExpenses, categoryHistory, currentCycleKey, groupAlert, groupLimitPatch, groupLimits, groupMembers, nextCycleKey, topSpending, type GroupLimit, type SpendingRow } from "../data/limits";
+import { categoryExpenses, categoryHistory, currentCycleKey, groupAlert, groupLimitPatch, groupLimits, groupMembers, nextCycleKey, scheduledLimit, topSpending, type GroupLimit, type SpendingRow } from "../data/limits";
 import { proponerGasto, type CapturaDelAtajo } from "../data/captures";
 import { dayMonthLabel, monthLabelShort, monthName } from "../data/format";
 import { stageName } from "./PaymentCapacity";
@@ -280,11 +280,12 @@ export function GroupLimitForm({ doc, readDoc = doc, groupId, currency = "PEN", 
   const ids = useMemo(() => groupMembers(doc, groupId), [doc, groupId]);
   const currentKey = currentCycleKey(doc, today);
   const nextKey = nextCycleKey(doc, today);
-  const waiting = group?.budgetNext && group.budgetNext.fromCycle > currentKey ? group.budgetNext : undefined;
+  const waiting = scheduledLimit(doc, groupId, today);
   const nowLimit = groupLimitOn(doc, groupId, currentKey);
-  const saved = waiting ? waiting.amountMinor : nowLimit;
-  const [raw, setRaw] = useState(saved > 0 ? (saved / 100).toFixed(2) : "");
+  const savedFor = (when: "current" | "next") => (when === "next" && waiting ? waiting.amountMinor : nowLimit);
+  const textFor = (when: "current" | "next") => (savedFor(when) > 0 ? (savedFor(when) / 100).toFixed(2) : "");
   const [from, setFrom] = useState<"current" | "next">(waiting ? "next" : "current");
+  const [raw, setRaw] = useState(() => textFor(from));
   const [alert, setAlert] = useState(nowLimit === 0 || groupAlert(doc, groupId));
   const [error, setError] = useState<string>();
   const history = useMemo(() => categoryHistory(readDoc, ids, currency, today), [readDoc, ids, currency, today]);
@@ -298,6 +299,12 @@ export function GroupLimitForm({ doc, readDoc = doc, groupId, currency = "PEN", 
     const base = limit || history.previous?.amountMinor || history.usedMinor;
     write(Math.max(STEP_MINOR, (by > 0 ? Math.floor(base / STEP_MINOR) : Math.ceil(base / STEP_MINOR)) * STEP_MINOR + by * STEP_MINOR));
   };
+  // Cada vigencia muestra su monto; lo que la persona ya escribió se queda.
+  const choose = (when: "current" | "next") => {
+    if (raw === textFor(from)) setRaw(textFor(when));
+    setFrom(when);
+    setError(undefined);
+  };
   const top = Math.max(limit, ...history.cycles.map((cycle) => cycle.amountMinor), 1);
   const left = limit - history.usedMinor;
   const nextStart = financialMonthRange(nextKey, doc.preferences.startDayOfMonth ?? 1).startDate;
@@ -305,6 +312,11 @@ export function GroupLimitForm({ doc, readDoc = doc, groupId, currency = "PEN", 
     : from === "next" ? `${m(limit)} desde el ${dayMonthLabel(nextStart)}`
     : left < 0 ? `Límite superado por ${m(-left)}` : `Saldo: ${m(left)}`;
   const save = (amountMinor: number) => {
+    if (!amountMinor && from === "current" && waiting?.amountMinor) {
+      if (!store.setPlanAmount(group.id, 0, currentKey, today)) { setError(store.getSnapshot().notice?.message ?? "No se pudo quitar el límite."); return; }
+      onDone(`${group.name} no tiene límite en este ciclo.`);
+      return;
+    }
     const input = { amountMinor, from: amountMinor ? from : "current", alert: amountMinor > 0 && alert } as const;
     const ok = amountMinor ? store.upsertCategoryGroup({ id: group.id, name: group.name, ...groupLimitPatch(doc, group.id, input, today) }) : store.clearGroupLimit(group.id);
     if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar el límite."); return; }
@@ -359,19 +371,20 @@ export function GroupLimitForm({ doc, readDoc = doc, groupId, currency = "PEN", 
         <div className="limit-row">
           <span id={`${id}-from`}>Vigencia</span>
           <span className="house-seg" role="group" aria-labelledby={`${id}-from`}>
-            <button type="button" aria-pressed={from === "current"} onClick={() => setFrom("current")}>Este ciclo</button>
-            <button type="button" aria-pressed={from === "next"} onClick={() => setFrom("next")}>{monthName(nextKey).replace(/^./, (letter) => letter.toLocaleUpperCase("es-PE"))}</button>
+            <button type="button" aria-pressed={from === "current"} onClick={() => choose("current")}>Este ciclo</button>
+            <button type="button" aria-pressed={from === "next"} onClick={() => choose("next")}>{monthName(nextKey).replace(/^./, (letter) => letter.toLocaleUpperCase("es-PE"))}</button>
           </span>
         </div>
         <dl className="limit-facts">
           <div><dt>Estado</dt><dd className={limit > 0 && from === "current" && left < 0 ? "is-over" : undefined}>{state}</dd></div>
+          {from === "current" && waiting && waiting.amountMinor > 0 && <div><dt>Límite programado</dt><dd>{m(waiting.amountMinor)} desde el {dayMonthLabel(financialMonthRange(waiting.fromCycle, doc.preferences.startDayOfMonth ?? 1).startDate)}</dd></div>}
           {phone.count > 0 && <div><dt>Por confirmar del iPhone</dt><dd>{m(phone.amountMinor)}, {phone.count} {phone.count === 1 ? "compra" : "compras"}</dd></div>}
         </dl>
         <SwitchRow checked={alert} onChange={setAlert} label="Aviso al 80 % del límite" />
       </section>
 
       <div className="detail-actions limit-actions">
-        {saved > 0 && <button type="button" className="button-secondary" onClick={() => save(0)}>Quitar límite</button>}
+        {savedFor(from) > 0 && <button type="button" className="button-secondary" onClick={() => save(0)}>Quitar límite</button>}
         <button type="submit" className="button-primary">Guardar límite</button>
       </div>
     </form>

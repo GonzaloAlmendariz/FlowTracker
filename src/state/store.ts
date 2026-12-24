@@ -56,7 +56,7 @@ import { validateAccountHolders, validateDocumentIntegrity, validateMovement, ty
 import { accountBalance, nextLoanDueDate, overdueStatement, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
-import { currentCycleKey, scheduledLimit, scheduleGroupLimit } from "../data/limits";
+import { currentCycleKey, scheduledLimit, scheduleGroupLimit, setCurrentGroupLimit } from "../data/limits";
 import { formatMoney, type Minor } from "../data/money";
 import { dayMonthLabel, dayMonthMaybeYear } from "../data/format";
 import { contenidoCompartido, mergeDocuments } from "../sync/merge";
@@ -3293,7 +3293,8 @@ export class FlowStore {
   }
 
   /** El monto de un grupo escrito en Plan, para el ciclo que se está viendo. Un
-   *  grupo guarda un solo monto programado: otro ciclo futuro lo perdería. */
+   *  grupo guarda un solo monto programado: otro ciclo futuro lo perdería. El del
+   *  ciclo que corre no lo toca, tampoco al quitarlo. */
   setPlanAmount(id: string, amountMinor: Minor, cycle: string, today = todayISO()): boolean {
     const doc = this.snapshot.document;
     const group = doc.categoryGroups.find((g) => g.id === id && g.deletedAt == null);
@@ -3305,7 +3306,8 @@ export class FlowStore {
       return this.reject(`${group.name} ya lleva un monto programado desde el ${dayMonthMaybeYear(start, today)}: ${formatMoney(scheduled.amountMinor, "PEN")}. Solo se programa un cambio a la vez.`);
     }
     if (future) return this.commit(scheduleGroupLimit(doc, id, { fromCycle: cycle, amountMinor }, today, now()));
-    return amountMinor > 0 ? this.upsertCategoryGroup({ id, name: group.name, budgetMinor: amountMinor }) : this.clearGroupLimit(id);
+    if (amountMinor > 0 || scheduled?.amountMinor) return this.commit(setCurrentGroupLimit(doc, id, amountMinor, today, now()));
+    return this.clearGroupLimit(id);
   }
 
   /** Quita el límite de un grupo y los de sus categorías: si éstos quedaran, su

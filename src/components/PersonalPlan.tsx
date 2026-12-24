@@ -294,7 +294,9 @@ const amountNote = (doc: ProfileDocument, groupId: string, moment: CyclePlan["mo
   const startOf = (cycle: string) => dayMonthMaybeYear(financialMonthRange(cycle, doc.preferences.startDayOfMonth ?? 1).startDate, today);
   if (moment === "future") return `Vigente desde el ${startOf(monthKey)}. Los ciclos anteriores conservan su monto.`;
   const scheduled = moment === "current" ? scheduledLimit(doc, groupId, today) : undefined;
-  return scheduled && `Reemplaza el monto programado desde el ${startOf(scheduled.fromCycle)}: ${m(scheduled.amountMinor)}`;
+  return scheduled && (scheduled.amountMinor > 0
+    ? `Monto programado desde el ${startOf(scheduled.fromCycle)}: ${m(scheduled.amountMinor)}`
+    : `Sin monto desde el ${startOf(scheduled.fromCycle)}`);
 };
 
 function AmountForm({ initial, currency, room, note, onSave }: {
