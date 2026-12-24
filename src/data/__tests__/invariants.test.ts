@@ -27,6 +27,7 @@ import { SCHEMA_VERSION, type Loan, type Movement, type ProfileDocument } from "
 import { T0 } from "./helpers";
 import { categoryReading, debtReading } from "../readings";
 import { depositsAsIncome } from "../houseSpending";
+import { depositAfterExpense, houseFund, nextDeposits } from "../houseCycle";
 
 // ---- deterministic scenario generator ------------------------------------------
 
@@ -420,6 +421,27 @@ describe("accounting invariants over 200 generated scenarios", () => {
       const ingreso = (book: ProfileDocument) => totals(book, "2026-05").incomeMinor[cuenta.currency] ?? 0;
       expect(ingreso(leido) - ingreso(casa)).toBe(73_000);
       for (const account of doc.accounts) expect(accountBalance(leido, account.id)).toBe(accountBalance(casa, account.id));
+    }
+  });
+
+  it("I17 · un gasto de la casa pagado con lo propio baja el depósito en ese monto y nunca pasa de cero", () => {
+    let seed = 17;
+    const al = (max: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % max; };
+    for (let i = 0; i < 200; i += 1) {
+      const dia = 10 + al(15);
+      const casa = {
+        ...SCENARIOS[0]!.doc, creditCards: [], loans: [], recurringRules: [], movements: [],
+        accounts: [{ id: "comun", name: "Común", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: al(90_000), openingAsOf: "2026-01-01", colorRole: "savings", iconKey: "bank", holderProfileIds: ["a", "b"], updatedAt: T0 }],
+        householdPlan: [{ id: "p", cycle: "2026-05", label: "Mercado", plannedMinor: 50_000 + al(300_000), included: true, updatedAt: T0 }],
+        householdAgreements: ["a", "b"].map((id) => ({ id: `ac-${id}`, profileId: id, contributionDay: dia, updatedAt: T0 })),
+        preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: T0 }
+      } as unknown as ProfileDocument;
+      const [antes, otro] = nextDeposits(casa, ["a", "b"], "2026-05-05").map((entry) => entry.amountMinor);
+      const amountMinor = 1 + al(250_000);
+      const cambio = depositAfterExpense(casa, "a", ["a", "b"], { amountMinor, date: "2026-05-05" }, "2026-05-05")!;
+      expect(cambio.beforeMinor).toBe(antes);
+      expect(cambio.afterMinor).toBe(Math.max(0, antes! - amountMinor));
+      expect(houseFund(casa, ["a", "b"], "2026-05-05")).toBeLessThanOrEqual(accountBalance(casa, "comun") + antes! + otro!);
     }
   });
 });

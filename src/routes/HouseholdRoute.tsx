@@ -20,13 +20,15 @@ export function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd, o
   const view = houseCycle(doc, monthKey, ids, todayISO());
   const active = tab === "plan" || tab === "aportes" || tab === "acuerdos" ? tab : "resumen";
 
+  const register = (amountMinor?: number, date?: string) => amountMinor && onDraft ? onDraft({ type: "income", amount: montoEditable(amountMinor / 100), ...(date ? { date } : {}) }) : onAdd("income");
+
   if (active === "aportes") {
     const houseIncome = houseIncomeNotice(doc, monthKey);
     return (
       <HouseAportes doc={doc} view={view} members={members}
         contributions={householdContributions(doc, monthKey, ids)}
         unassigned={houseIncome.items.map((item) => ({ id: item.id, amountMinor: item.amountMinor, date: item.date }))}
-        onRegister={(amountMinor) => amountMinor && onDraft ? onDraft({ type: "income", amount: montoEditable(amountMinor / 100) }) : onAdd("income")} onNotify={onNotify} />
+        onRegister={register} onNotify={onNotify} />
     );
   }
   if (active === "plan") return (
@@ -40,7 +42,7 @@ export function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd, o
   );
   return (
     <HouseCycleHome doc={doc} view={view} members={members}
-      onOpenBudget={() => onNavigateTab("plan")} onOpenAportes={() => onNavigateTab("aportes")} onEdit={onEdit}
+      onOpenBudget={() => onNavigateTab("plan")} onOpenAportes={() => onNavigateTab("aportes")} onEdit={onEdit} onRegister={register} onNotify={onNotify}
       /* Un pago de la partida ya se sabe cuál es: sólo falta el monto si es
          estimado (lo dice el recibo) y de dónde salió. */
       onAdd={(partida) => partida && onDraft ? onDraft({
