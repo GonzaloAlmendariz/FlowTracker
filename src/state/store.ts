@@ -2896,7 +2896,7 @@ export class FlowStore {
   removeInstrument(id: string): boolean {
     const doc = this.snapshot.document;
     const used = doc.movements.some((m) => m.deletedAt == null && m.kind !== "transfer" && m.instrumentId === id);
-    if (used) return this.reject("Este medio tiene movimientos. Se puede renombrar o archivar.");
+    if (used) return this.reject("Este medio tiene movimientos. Puedes cambiarle el nombre.");
     return this.commit({ ...doc, paymentInstruments: tombstone(doc.paymentInstruments ?? [], id) });
   }
 

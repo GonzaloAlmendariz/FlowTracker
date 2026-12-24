@@ -7,7 +7,7 @@ import { MOVEMENT_COMMENT_MAX } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import { dayMonthLabel } from "../data/format";
 import { APP_TIME_ZONE, peruDateOf, todayISO } from "../data/dates";
-import { store, useStore } from "../state/useStore";
+import { motivoDelRechazo, store, useStore } from "../state/useStore";
 import { hasUnseen, markCommentsSeen, useCommentsSeen } from "../lib/commentsSeen";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 
@@ -107,7 +107,7 @@ export function CommentThread({ movementId, comments }: { movementId: string; co
                   {mine && editingId !== comment.id && (deletingId === comment.id
                     ? <InlineDeleteConfirmation ariaLabel="Confirmar que se borra el comentario" title="¿Borrar este comentario?"
                         detail="Se borra también en el teléfono de la otra persona." confirmLabel="Borrar"
-                        onCancel={() => setDeletingId(null)} onConfirm={() => { if (store.removeMovementComment(comment.id)) setDeletingId(null); }} />
+                        onCancel={() => setDeletingId(null)} onConfirm={() => { if (store.removeMovementComment(comment.id)) setDeletingId(null); else return motivoDelRechazo("No se pudo borrar el comentario."); }} />
                     : (
                       <div className="house-comment-tools">
                         <button type="button" className="button-secondary" onClick={() => { setDeletingId(null); setEditText(comment.text); setEditingId(comment.id); }}>Editar</button>
