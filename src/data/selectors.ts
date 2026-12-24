@@ -565,6 +565,70 @@ export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: str
 const checkpointOpenClose = (card: CreditCard, dateISO: string): string =>
   cardCloseOf(card, addDays(cardLastClose(card, dateISO), 1));
 
+/** Cómo estaban las cuotas de una tarjeta el día de su último punto de partida. */
+interface QuotasAtCheckpoint {
+  /** Lo que ya les habían quitado los pagos anticipados, por `movementId:índice`. */
+  cuts: Map<string, Minor>;
+  /** Lo que ya les habían quitado las devoluciones, con la misma clave. */
+  refundCuts: Map<string, Minor>;
+  refundedToQuotas: Map<string, Minor>;
+  /** Lo declarado para el estado abierto. Negativo si había saldo a favor. */
+  looseMinor: Minor;
+}
+const quotasAtCheckpointCache = new WeakMap<ProfileDocument, Map<string, QuotasAtCheckpoint | null>>();
+/** Un punto de partida declara cuánto se debe, no cómo quedaron las cuotas: eso
+ *  se lee del libro tal como estaba ESE día. Sin esto, las cuotas que un pago
+ *  anticipado ya había quitado volvían al ajustar la deuda y, como no cabían en
+ *  lo declarado, el próximo pago salía en cero. `null` si no arrastra cuotas. */
+const quotasAtCheckpoint = (doc: ProfileDocument, card: CreditCard, lane: string): QuotasAtCheckpoint | null => {
+  const cp = checkpointAt(card.checkpoints);
+  if (!cp) return null;
+  let byKey = quotasAtCheckpointCache.get(doc);
+  if (!byKey) { byKey = new Map(); quotasAtCheckpointCache.set(doc, byKey); }
+  const key = `${card.id}|${lane}`;
+  const known = byKey.get(key);
+  if (known !== undefined) return known;
+  const read = (): QuotasAtCheckpoint | null => {
+    const charges = cardCharges(doc, card.id, lane);
+    if (!charges.some((charge) => charge.carried)) return null;
+    const before: ProfileDocument = {
+      ...doc,
+      creditCards: doc.creditCards.map((item) => (item.id === card.id ? { ...item, checkpoints: item.checkpoints?.filter((one) => one.id !== cp.id) } : item)),
+      movements: doc.movements.filter((m) => absorbedBy(m, cp))
+    };
+    const past = cardAllocation(before, card.id, lane, cp.date);
+    const cuts = new Map(past.cuts);
+    const openClose = checkpointOpenClose(card, cp.date);
+    const lastClose = cardLastClose(card, cp.date);
+    const quotas = charges.filter((charge) => charge.absorbed && charge.installment).map((charge) => {
+      const id = `${charge.movementId}:${charge.installment!.index}`;
+      return { id, carried: charge.carried === true, open: compareISO(charge.billedOn, lastClose) > 0 && compareISO(charge.billedOn, openClose) <= 0, amountMinor: charge.amountMinor - (cuts.get(id) ?? 0) - (past.refundCuts.get(id) ?? 0) };
+    });
+    const sum = (pick: (quota: typeof quotas[number]) => boolean) => quotas.reduce((total, quota) => total + (pick(quota) ? quota.amountMinor : 0), 0);
+    const carriedMinor = sum((quota) => quota.carried);
+    const total = cp.debtMinorByCurrency[lane] ?? 0;
+    const statement = Math.max(0, Math.min(total, cp.statementMinorByCurrency?.[lane] ?? 0));
+    const rest = total - statement;
+    const openMinor = cardDebt(before, card.id, cp.date, lane) - currentStatementBalance(before, card.id, cp.date, lane) - past.charges.reduce((sum, charge) => sum + (compareISO(charge.billedOn, openClose) > 0 ? charge.amountMinor : 0), 0);
+    let looseMinor = rest - carriedMinor;
+    if (looseMinor < Math.min(0, openMinor)) {
+      /* Lo declarado no alcanza para las cuotas que faltaban: se adelantaron sin
+         registrarlo. Salen del final y la de este estado sigue por pagar. */
+      looseMinor = Math.max(0, Math.min(rest, openMinor, sum((quota) => quota.open)));
+      let excess = carriedMinor - (rest - looseMinor);
+      const carried = quotas.filter((quota) => quota.carried);
+      const amounts = carried.map((quota) => quota.amountMinor);
+      excess = cutFromEnd(amounts, excess, () => true);
+      carried.forEach((quota, i) => { if (amounts[i] !== quota.amountMinor) cuts.set(quota.id, (cuts.get(quota.id) ?? 0) + quota.amountMinor - amounts[i]!); });
+      looseMinor -= excess;
+    }
+    return { cuts, refundCuts: past.refundCuts, refundedToQuotas: past.refundedToQuotas, looseMinor };
+  };
+  const value = read();
+  byKey.set(key, value);
+  return value;
+};
+
 /** La deuda «suelta» con la que arranca la tarjeta: la de apertura, o la del
  *  último punto de partida repartida entre el estado ya cerrado y el abierto.
  *  Las cuotas pactadas van aparte, por `cardCharges`. */
@@ -598,18 +662,11 @@ export const cardOpeningParts = (doc: ProfileDocument, card: CreditCard, lane: s
   // Una moneda habilitada después de ese punto de partida se debe desde ese día.
   const from = compareISO(since, cp.date) > 0 ? since : cp.date;
   const statement = Math.max(0, Math.min(total, cp.statementMinorByCurrency?.[lane] ?? 0));
-  /* Las cuotas que arrastra, como estaban ESE día: una devolución posterior las
-     achica después, y restarla aquí la devolvía como deuda suelta. */
-  const before = new Map([...refundsByPlan(doc, card.id)].flatMap(([planId, refunds]) => {
-    const absorbed = refunds.filter((refund) => absorbedBy(refund, cp));
-    const plan = doc.movements.find((m): m is ExpenseMovement => m.id === planId && m.kind === "expense");
-    return plan && absorbed.length > 0 ? [[planId, applyPlanRefunds(plan, planCloses(plan, card), absorbed, card).shares] as const] : [];
-  }));
-  const carried = cardCharges(doc, card.id, lane).filter((charge) => charge.carried)
-    .reduce((sum, charge) => sum + (before.get(charge.movementId)?.[charge.installment!.index - 1] ?? charge.amountMinor), 0);
+  const quotas = quotasAtCheckpoint(doc, card, lane);
+  const loose = quotas ? quotas.looseMinor : Math.max(0, total - statement);
   return splitOverdue(card, [
     { amountMinor: statement, billedOn: cardLastClose(card, cp.date), date: cp.date, label: "Estado cerrado al retomar" },
-    { amountMinor: Math.max(0, total - statement - carried), billedOn: checkpointOpenClose(card, from), date: from, label: "Deuda al retomar" }
+    { amountMinor: loose, billedOn: checkpointOpenClose(card, from), date: from, label: "Deuda al retomar" }
   ].filter((part) => part.amountMinor !== 0), cp.overdue, lane);
 };
 
@@ -761,13 +818,16 @@ const allocatePayments = (doc: ProfileDocument, card: CreditCard, lane: string, 
   });
   const none: CardAllocation = { charges: all.filter((charge) => counts(charge) && charge.amountMinor !== 0), prepaidMinor: 0, cuts: new Map(), refundCuts: new Map(), refundedToQuotas: new Map() };
   const canPrepay = payments.length > 0 && all.some((charge) => counts(charge) && charge.installment && charge.amountMinor > 0 && compareISO(charge.billedOn, payments[0]!.date) > 0);
-  if (refunds.length === 0 && !canPrepay) return none;
+  // Lo que ya les había pasado a las cuotas el día del último punto de partida.
+  const past = quotasAtCheckpoint(doc, card, lane);
+  if (refunds.length === 0 && !canPrepay && !past) return none;
 
-  const amounts = all.map((charge) => charge.amountMinor);
-  const byRefund = all.map(() => 0);
+  const pastCut = (cuts: ReadonlyMap<string, Minor> | undefined, charge: CardCharge) => (charge.absorbed && charge.installment ? cuts?.get(`${charge.movementId}:${charge.installment.index}`) ?? 0 : 0);
+  const byRefund = all.map((charge) => pastCut(past?.refundCuts, charge));
+  const amounts = all.map((charge, i) => charge.amountMinor - byRefund[i]! - pastCut(past?.cuts, charge));
   /** Lo devuelto que no cupo en las cuotas: un abono suelto en su estado. */
   const loose: CardCharge[] = [];
-  const refundedToQuotas = new Map<string, Minor>();
+  const refundedToQuotas = new Map<string, Minor>(past?.refundedToQuotas);
   const cp = checkpointAt(card.checkpoints);
   const carryAfter = cp ? checkpointOpenClose(card, cp.date) : undefined;
   const parts = cardOpeningParts(doc, card, lane);
@@ -839,7 +899,7 @@ const allocatePayments = (doc: ProfileDocument, card: CreditCard, lane: string, 
 
   // En el orden en que pasaron: una devolución no cambia lo que un pago anterior ya hizo.
   [
-    ...refunds.map((entry) => ({ date: entry.refund.date, at: entry.refund.createdAt, apply: () => applyRefund(entry) })),
+    ...refunds.filter((entry) => !past || !absorbedBy(entry.refund, cp!)).map((entry) => ({ date: entry.refund.date, at: entry.refund.createdAt, apply: () => applyRefund(entry) })),
     ...payments.map((payment) => ({ date: payment.date, at: payment.createdAt, apply: () => applyPayment(payment) }))
   ].sort((a, b) => compareISO(a.date, b.date) || a.at - b.at).forEach((event) => event.apply());
 
