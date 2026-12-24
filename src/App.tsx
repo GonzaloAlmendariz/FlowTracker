@@ -118,7 +118,6 @@ import { claveDeCompra, comprasDeLaCasa, efectoEnCasa, franjaDelGasto, type Gast
 import { limitMessage, limitsCrossed, limitUses } from "./data/limits";
 import { deviceOwnerId, houseOf } from "./data/ownership";
 import { debtReading } from "./data/readings";
-import { expenseEffect } from "./lib/exportCsv";
 import { mustChooseProfile } from "./data/startProfile";
 import { activeChoice, profileChoices } from "./state/profileChoices";
 import { dayMonthLabel, monthName } from "./data/format";
@@ -151,7 +150,7 @@ import { alertAmount, debtAlerts, markAlertsSeen, unseenAlerts, type DebtAlert }
 import { PagosPorVencer } from "./components/PagosPorVencer";
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture } from "./sync/personal/surfaces";
-import { type MovementType, type Totals } from "./routes/appShared";
+import { type MovementType } from "./routes/appShared";
 import { Household } from "./routes/HouseholdRoute";
 import { Overview } from "./routes/OverviewRoute";
 import { SettingsView } from "./routes/SettingsView";
@@ -304,7 +303,7 @@ export default function App() {
   const houseTransfer = useMemo(() => (personalActive ? store.houseTransfer(doc.profileId) : undefined), [personalActive, doc, snapshot.registry]);
   const personalCycle = useMemo(() => (personalOutlook ? personalCycleView(doc, personalOutlook) : null), [doc, personalOutlook]);
   const cycleRows = useMemo<UpcomingCycleRow[]>(() => {
-    if (!personalOutlook?.salary || !personalCycle) return [];
+    if (!personalCycle) return [];
     // Desde el ciclo en curso: seis ciclos, del que vives al que viene.
     const from = personalCycle.range.startDate;
     return upcomingCycles(doc, {
@@ -313,7 +312,7 @@ export default function App() {
       shares: sharedProfileForCategories ? store.householdShareByCycle(personalCycle.range.monthKey, 6, "PEN") : [],
       groups: groupPlan(spendDoc, financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), "PEN")
     });
-  }, [doc, spendDoc, personalOutlook, personalCycle, sharedProfileForCategories, hoy]);
+  }, [doc, spendDoc, personalCycle, sharedProfileForCategories, hoy]);
   /* Avisos: con cada cambio del libro (y al encenderlos) se recalcula la agenda
      y se entrega lo que ya toca. Sólo en un libro personal: la casa no cobra
      sueldo ni tiene tarjetas propias. */
@@ -1052,15 +1051,6 @@ export default function App() {
      tipo de cambio. En soles sueltos, la suscripción en dólares no aparecía. */
   const spendTransactions = useMemo(() => (spendDoc === doc ? visibleTransactions : queryState === "empty" ? [] : displayTransactions(spendDoc).filter((item) => isWithinRange(item.date, selectedPeriod))),
     [spendDoc, doc, visibleTransactions, queryState, selectedPeriod]);
-  const totals = useMemo<Totals>(() => {
-    const baseTransactions = spendTransactions.filter((item) => item.currency === "PEN");
-    const income = baseTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
-    // Lo que pusiste para la casa cuenta como gasto tuyo, lo pagues como lo pagues.
-    const expense = baseTransactions.filter((item) => item.type === "expense" || item.type === "household").reduce((sum, item) => sum + expenseEffect(item), 0);
-    // El aporte acordado es un gasto fijo en toda la app; lo que adelantaste para la casa, no.
-    const fixed = baseTransactions.filter((item) => (item.type === "expense" || item.type === "household") && item.behavior === "fixed").reduce((sum, item) => sum + expenseEffect(item), 0);
-    return { income, expense, fixed, flexible: expense - fixed, balance: income - expense };
-  }, [spendTransactions]);
 
   const navigate = (id: RouteId, requestedTab?: string) => {
     const nextHash = serializeNavigation(id, requestedTab ?? tabMemory.current[id] ?? defaultTabForRoute(id));
@@ -1511,7 +1501,7 @@ export default function App() {
               ) : subTab === "metas" ? <><SavingsView doc={doc} room={personalOutlook ? savingsRoom(doc, personalOutlook) : null} />{liveCount(doc.savingsGoals) > 0 && <LecturasLink to="metas" onNavigate={navigate} />}</>
                 : subTab === "proximos" ? <><PlanUpcoming rows={cycleRows} currency="PEN" startDay={startDayOfMonth} doc={doc} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                   {/* El Calendario de Inicio vive aquí desde el 2026-12-12: «qué viene» es una sola pregunta. */}
-                  <Overview tab="calendario" calendarEvents={isSharedProfile ? undefined : householdCashEvents.map((event) => ({ date: event.date, label: event.label, kind: event.kind === "income" ? "cobro" as const : "casa" as const, amountMinor: event.amountMinor }))} doc={spendDoc} monthKey={monthKey} transactions={spendTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />
+                  <Overview tab="calendario" calendarEvents={isSharedProfile ? undefined : householdCashEvents.map((event) => ({ date: event.date, label: event.label, kind: event.kind === "income" ? "cobro" as const : "casa" as const, amountMinor: event.amountMinor }))} doc={spendDoc} monthKey={monthKey} transactions={spendTransactions} categories={categories} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />
                   <LecturasLink to="fechas" onNavigate={navigate} /></>
                 : <><PlanCycle doc={spendDoc} book={doc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} onManageGroups={() => navigate("categorias")} onNotify={(message) => setToast({ message, action: deshacerAccion() })} /><LecturasLink to="presupuesto" onNavigate={navigate} /></>
             )}

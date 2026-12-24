@@ -711,7 +711,7 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
 }) {
   const [tab, setTab] = useState<"partidas" | "cuotas">("partidas");
   const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<Partida["kind"] | "nueva" | null>(null);
   const [split, setSplit] = useState(false);
   const m = (minor: number) => money(minor, view.currency);
   const groups: Partida["kind"][] = ["bolsa", "fecha", "cuota"];
@@ -765,7 +765,7 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
                   <span className="house-figure">{m(total)}</span>
                 </header>
                 {rows.length === 0 ? (
-                  <button type="button" className="button-secondary house-add" onClick={() => setAdding(true)} aria-haspopup="dialog">
+                  <button type="button" className="button-secondary house-add" onClick={() => setAdding(kind)} aria-haspopup="dialog">
                     {kind === "bolsa" ? "Añadir partida" : "Añadir gasto fijo"}
                   </button>
                 ) : (
@@ -791,7 +791,7 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
             );
           })}
           <div className="house-budget-tools">
-            <button type="button" className="pill-button primary" onClick={() => setAdding(true)} aria-haspopup="dialog">Nueva partida</button>
+            <button type="button" className="pill-button primary" onClick={() => setAdding("nueva")} aria-haspopup="dialog">Nueva partida</button>
             <button type="button" className="pill-button" onClick={onOpenCategories}>Categorías</button>
           </div>
 
@@ -805,8 +805,9 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
       <DetailSheet open={Boolean(selected)} title={selected?.label ?? ""} onClose={() => setEditing(null)}>
         {selected && <PartidaEditor doc={doc} partida={selected} cycle={view.cycle} currency={view.currency} members={members} onDone={() => setEditing(null)} />}
       </DetailSheet>
-      <DetailSheet open={adding} title="Nueva partida" onClose={() => setAdding(false)}>
-        <RuleForm doc={doc} type="expense" onDone={() => setAdding(false)} />
+      <DetailSheet open={adding != null} title={adding === "fecha" ? "Nuevo gasto fijo" : "Nueva partida"} onClose={() => setAdding(null)}>
+        {adding && <RuleForm key={adding} doc={doc} type="expense" onDone={() => setAdding(null)}
+          house={{ kind: adding === "bolsa" || adding === "fecha" ? adding : undefined, taken: new Map(view.partidas.filter((partida) => partida.kind === "bolsa" && partida.categoryId).map((partida) => [partida.categoryId!, m(partida.plannedMinor)])) }} />}
       </DetailSheet>
       <DetailSheet open={split} title="Reparto" onClose={() => setSplit(false)}>
         <HouseSplit doc={doc} members={members} currency={view.currency} cycle={view.cycle} />

@@ -66,14 +66,15 @@
 .salary-months { display: grid; margin: 0; padding: 0; list-style: none; }
 .salary-months > li + li { border-top: 1px solid var(--color-line-subtle); }
 .salary-months .plan-month-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-3); min-height: var(--kit-touch-target); }
+:root:root .salary-months.is-payments .plan-month-row:not(#x) strong { color: var(--color-ink-primary); }
 .salary-months.salary-months .plan-month-row:not(#x) strong.is-low { margin: 0; padding: 0; background: none; }
 .salary-bar { grid-column: 1 / -1; display: block; height: var(--space-4); }
 .salary-bar > span { position: relative; display: flex; gap: 2px; height: 100%; overflow: hidden; border-radius: var(--radius-control); }
 .salary-bar i { flex-basis: 0; min-width: 2px; border-radius: 3px; }
 .salary-bar u { position: absolute; inset-block: 0; inset-inline-end: 0; background: repeating-linear-gradient(45deg, var(--color-data-outflow) 0 3px, var(--color-surface-paper) 3px 6px); }
-.salary-months .salary-parts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.salary-months .salary-parts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .salary-months .salary-parts > small { color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); font-variant-numeric: tabular-nums; text-transform: none; }
-.salary-months .salary-parts > small:last-child:not(:first-child) { margin-inline-start: auto; }
+.salary-months:not(.is-payments) .salary-parts > small:last-child:not(:first-child) { margin-inline-start: auto; }
 @media (min-width: 900px) {
   .salary-months .plan-month-row { grid-template-columns: calc(var(--space-10) * 2) minmax(0, 1fr) calc(var(--space-10) * 2); }
   .salary-months .plan-month-row > strong { grid-column: 3; grid-row: 1; }
