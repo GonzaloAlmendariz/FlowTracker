@@ -67,6 +67,8 @@ import { marcarCambios } from "../sync/camposMarcados";
 import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
 import { EMERGENCY_BACKUP_SCHEMA, type EmergencyBackup } from "../data/emergencyBackup";
 import { idDerivado } from "../data/derivedId";
+import { houseSaldo, type SaldoDestino } from "../data/houseSaldo";
+import { withSaldoDestino } from "./houseSaldo";
 import { leerArchivoDeEmergencia } from "../data/emergencyRestore";
 import { absorberCambios, invertirHacia } from "./undoInverse";
 import {
@@ -521,7 +523,7 @@ export class FlowStore {
       const view = houseCycle(sharedDoc, cycle, members, today, currency);
       const mine = view.members.find((member) => member.profileId === active.id);
       out.push({ cycle, shareMinor: mine?.shareMinor ?? 0, cuotasMinor: memberCuotasMinor(view, active.id, members),
-        ...(mine ? { expectedMinor: Math.max(0, mine.advancedMinor - mine.returnedMinor + mine.depositedMinor + mine.pendingMinor), carriedMinor: Math.min(mine.carriedMinor, mine.shareMinor) } : {}) });
+        ...(mine ? { expectedMinor: Math.max(0, mine.advancedMinor - mine.returnedMinor + mine.depositedMinor + mine.pendingMinor), carriedMinor: Math.min(mine.carriedMinor + mine.saldoMinor, mine.shareMinor) } : {}) });
       cycle = financialMonthKeyOf(addDays(view.range.endDate, 1), startDay);
     }
     return out;
@@ -646,6 +648,19 @@ export class FlowStore {
     return this.commit({ ...doc, householdPlan: tombstone(doc.householdPlan ?? [], id) });
   }
 
+  /** Las filas de los acuerdos. La primera escritura arrastra lo que hubiera en
+   *  el campo viejo, porque si no el resolutor dejaría de mirarlo en cuanto exista
+   *  una sola fila y los acuerdos de los demás se perderían de vista. */
+  private agreementRows(doc: ProfileDocument, t: number): HouseholdAgreement[] {
+    if (doc.householdAgreements?.length) return doc.householdAgreements;
+    /* Con la fecha del campo viejo, no la de hoy: si los dos arrastran a la vez,
+       la fila que nadie editó no le gana a la que el otro acaba de cambiar. */
+    const legacyAt = doc.preferences.fieldUpdatedAt?.householdSplitRule ?? Math.min(doc.preferences.updatedAt, t - 1);
+    return (doc.preferences.householdSplitRule ?? []).map((entry) => ({
+      id: uid("agree"), profileId: entry.profileId, capMinor: entry.capMinor, contributionDay: entry.contributionDay, sharePercent: entry.sharePercent, updatedAt: legacyAt
+    }));
+  }
+
   /** El acuerdo de una persona: su tope y el día en que abona.
    *
    *  Escribe una FILA, no un campo de `preferences`. Ahí vivía antes, y
@@ -659,17 +674,7 @@ export class FlowStore {
   setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; capByCycle?: Record<string, Minor>; contributionDay?: number; sharePercent?: number; depositSkippedFor?: string }, options: { restTo?: string; /** Desde qué ciclo vale el porcentaje. */ from?: string } = {}): boolean {
     const doc = this.snapshot.document;
     const t = now();
-    const rows = doc.householdAgreements ?? [];
-    const legacy = doc.preferences.householdSplitRule ?? [];
-    /* La primera escritura arrastra lo que hubiera en el campo viejo, porque si
-       no el resolutor dejaría de mirarlo en cuanto exista una sola fila y los
-       acuerdos de los demás se perderían de vista. */
-    /* Con la fecha del campo viejo, no la de hoy: si los dos arrastran a la vez,
-       la fila que nadie editó no le gana a la que el otro acaba de cambiar. */
-    const legacyAt = doc.preferences.fieldUpdatedAt?.householdSplitRule ?? Math.min(doc.preferences.updatedAt, t - 1);
-    const base: HouseholdAgreement[] = rows.length > 0 ? rows : legacy.map((entry) => ({
-      id: uid("agree"), profileId: entry.profileId, capMinor: entry.capMinor, contributionDay: entry.contributionDay, sharePercent: entry.sharePercent, updatedAt: legacyAt
-    }));
+    const base = this.agreementRows(doc, t);
     /* En una casa de dos, declarar la parte de uno deja al otro con lo que
        falta. En el mismo acto: en dos, un «Deshacer» dejaba la suma en otra
        cosa que 100. */
@@ -678,7 +683,7 @@ export class FlowStore {
     const existing = base.find((row) => row.profileId === profileId && row.deletedAt == null);
     /* Sin ninguna fila viva la lectura vuelve al campo viejo, que traía de vuelta
        el acuerdo recién quitado. Se vacía en el mismo acto, así «Deshacer» lo repone. */
-    const sinCampoViejo = (next: HouseholdAgreement[]): Partial<ProfileDocument> => legacy.length === 0 || next.some((row) => row.deletedAt == null) ? {}
+    const sinCampoViejo = (next: HouseholdAgreement[]): Partial<ProfileDocument> => !doc.preferences.householdSplitRule?.length || next.some((row) => row.deletedAt == null) ? {}
       : { preferences: { ...doc.preferences, householdSplitRule: [], updatedAt: t, fieldUpdatedAt: { ...doc.preferences.fieldUpdatedAt, householdSplitRule: t } } };
     /* El porcentaje de los ciclos anteriores a `from` se guarda antes de cambiarlo. */
     const members = this.snapshot.registry.profiles.find((profile) => profile.id === doc.profileId)?.linkedProfileIds ?? [];
@@ -687,8 +692,8 @@ export class FlowStore {
       return this.commit({ ...doc, householdAgreements: next, ...sinCampoViejo(next) });
     };
     const vacio = agreement.capMinor == null && agreement.capByCycle == null && agreement.contributionDay == null && agreement.sharePercent == null;
-    // Con porcentajes anteriores la fila se queda, vacía: los ciclos cerrados los leen de ella.
-    const empty = vacio && existing?.shareUntil == null;
+    // Con porcentajes anteriores o un saldo descontado la fila se queda, vacía: de ella los leen los ciclos.
+    const empty = vacio && existing?.shareUntil == null && existing?.saldoCredit == null;
     const sinNada = vacio ? { capMinor: undefined, capByCycle: undefined, contributionDay: undefined, sharePercent: undefined } : {};
     if (existing) {
       const next = libre.map((row) => (row.id === existing.id
@@ -2594,6 +2599,20 @@ export class FlowStore {
       balance = { accountId: account.id, minor: input.commonBalanceMinor };
     }
     return this.commit(withFreshStart(doc, { date: input.date, balance, forgive: input.forgive }, now(), uid("cp")));
+  }
+
+  /** Qué se hace con el saldo del ciclo que cerró. Conservarlo no guarda nada. */
+  setHouseSaldo(destino: SaldoDestino): boolean {
+    if (this.activeProfileKind() !== "shared") return this.reject("El saldo de la casa se cambia en el perfil de la casa.", "blocked");
+    const doc = this.snapshot.document;
+    const members = [...new Set(this.snapshot.registry.profiles.find((profile) => profile.id === doc.profileId)?.linkedProfileIds ?? [])];
+    const saldo = houseSaldo(doc, members);
+    if (!saldo) return this.reject("Ese ciclo ya no tiene saldo.");
+    if (saldo.locked) return this.reject("El saldo ya se descontó de un depósito.", "blocked");
+    if (destino === "ahorro" && !saldo.canSave) return this.reject("El saldo de la cuenta común es menor a ese monto.", "blocked");
+    if (saldo.destino === destino) return true;
+    const t = now();
+    return this.commit(withSaldoDestino({ ...doc, householdAgreements: this.agreementRows(doc, t) }, saldo, members, destino, t));
   }
 
   /** «No se hizo»: el depósito de un ciclo cerrado que nadie registró deja de preguntarse. */

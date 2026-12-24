@@ -9,16 +9,14 @@ import {
   OverviewBudgetInstrument,
   OverviewRecentActivity
 } from "../visual-kit/components";
-import { currency, type DisplayCategory, type DisplayTx, type OwnHousehold } from "../state/display";
+import { type DisplayCategory, type DisplayTx, type OwnHousehold } from "../state/display";
 import { budgetPulseByGroup, householdFunding, personalMargin, householdMonth, householdPositions } from "../data/selectors";
 import { factOr, formatMoney } from "../data/money";
-import { sharePercentLabel } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { type RouteId } from "../navigation";
-import { type MovementType, type Totals } from "./appShared";
-import { FIGURES } from "../data/figures";
+import { type MovementType } from "./appShared";
 
-export function Overview({ tab, doc, monthKey, transactions, categories, totals, household, members = [], onAdd, onNavigate, isSharedProfile = false, calendarEvents }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; household?: OwnHousehold; members?: { id: string; name: string }[]; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void; isSharedProfile?: boolean;
+export function Overview({ tab, doc, monthKey, transactions, categories, household, members = [], onAdd, onNavigate, isSharedProfile = false, calendarEvents }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; household?: OwnHousehold; members?: { id: string; name: string }[]; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void; isSharedProfile?: boolean;
   /** Fechas de otro libro que el calendario marca: el abono a la casa. */
   calendarEvents?: CalendarEvent[] }) {
   const active = tab || "tarjetas";
@@ -60,34 +58,6 @@ export function Overview({ tab, doc, monthKey, transactions, categories, totals,
     );
   })();
 
-  /* Del mismo modo que la cuenta común (2026-09-26): lo que entró y salió en
-     barras, y cuánto del gasto fue fijo y cuánto variable en una franja, en
-     vez de cuatro casillas de otro estilo. */
-  const flowScale = Math.max(totals.income, totals.expense, 1);
-  const pctOf = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
-  const calendarMetrics = (
-    <section className="house-card calendar-flow" aria-label="Resumen del ciclo">
-      <h2 className="calendar-flow-title">Ingresos y gastos del ciclo</h2>
-      <div className="house-account-flow">
-        <span className="house-account-flow-row"><span>Ingresos</span><span className="house-bar is-thick"><i style={{ width: `${pctOf(totals.income, flowScale)}%`, background: "var(--color-data-income)" }} /></span><b>{currency.format(totals.income)}</b></span>
-        <span className="house-account-flow-row"><span>Gastos</span><span className="house-bar is-thick"><i style={{ width: `${pctOf(totals.expense, flowScale)}%`, background: "var(--color-data-outflow)" }} /></span><b>{currency.format(totals.expense)}</b></span>
-        {/* El neto (Gonzalo, 2026-09-26: «falta el neto»): lo que quedó del ciclo. */}
-        <span className={`house-account-net ${totals.income > totals.expense ? "is-in" : totals.income < totals.expense ? "is-out" : ""}`}><span title={FIGURES.diferencia.definition}>{FIGURES.diferencia.label}</span><b>{totals.income === totals.expense ? "" : totals.income > totals.expense ? "+" : "−"}{currency.format(Math.abs(totals.income - totals.expense))}</b></span>
-      </div>
-      {totals.expense > 0 && (
-        <>
-                    <span className="calendar-flow-split" role="img" aria-label={`Del gasto, fijo ${currency.format(totals.fixed)} y variable ${currency.format(totals.flexible)}`}>
-            <i style={{ flexGrow: Math.max(totals.fixed, 0.001), background: "var(--color-data-leisure)" }} />
-            <i style={{ flexGrow: Math.max(totals.flexible, 0.001), background: "var(--color-data-food)" }} />
-          </span>
-          <span className="house-legend">
-            <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos {currency.format(totals.fixed)} ({sharePercentLabel((totals.fixed / totals.expense) * 100)})</span>
-            <span><i style={{ background: "var(--color-data-food)" }} />Variables {currency.format(totals.flexible)} ({sharePercentLabel((totals.flexible / totals.expense) * 100)})</span>
-          </span>
-        </>
-      )}
-    </section>
-  );
   return (
     <div className="home-view" id="home-panel" role="tabpanel" aria-label={`Inicio, ${active === "calendario" ? "Calendario" : "Tarjetas"}`}>
       {active === "tarjetas" && (
@@ -138,7 +108,6 @@ export function Overview({ tab, doc, monthKey, transactions, categories, totals,
 
       {active === "calendario" && (
         <div className="home-calendar-view">
-          {calendarMetrics}
           <FinancialCalendarInstrument doc={doc} monthKey={monthKey} movementCount={transactions.length} events={calendarEvents} />
         </div>
       )}

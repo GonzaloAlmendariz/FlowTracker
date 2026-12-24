@@ -78,7 +78,7 @@ describe("las devoluciones en el calendario", () => {
   });
 });
 
-describe("el saldo de tu sueldo", () => {
+describe("el saldo previsto", () => {
   const row = (cycle: string, fixedMinor: number) => ({ cycle, salaryMinor: 100_000, houseMinor: 0, cuotasMinor: 0, fixedMinor, cardMinor: 0 });
   const html = renderToStaticMarkup(<PlanUpcoming currency="PEN" startDay={1} rows={[row("2026-07", 40_000), row("2026-08", 125_000)]} />);
   it("una sola lista: cada mes sale una vez, con su saldo", () => {
@@ -89,6 +89,16 @@ describe("el saldo de tu sueldo", () => {
     expect(html).toContain("inline-size:20%");
     expect(html).toContain("Saldo negativo");
     expect(html).toContain("inline-size:80%");
+  });
+  it("con otro ingreso fijo el renglón dice «Ingresos», y sólo con sueldo, «Sueldo»", () => {
+    const dos = renderToStaticMarkup(<PlanUpcoming currency="PEN" startDay={1} rows={[row("2026-07", 40_000), { ...row("2026-08", 40_000), fixedIncomeMinor: 50_000 }]} />);
+    expect(dos).toMatch(/Sueldo 1,000[^]*Ingresos 1,500/);
+  });
+  it("sin ingresos previstos muestra los pagos, y ningún saldo negativo", () => {
+    const pagos = renderToStaticMarkup(<PlanUpcoming currency="PEN" startDay={1} rows={[{ ...row("2026-07", 40_000), salaryMinor: 0 }, { ...row("2026-08", 125_000), salaryMinor: 0 }]} />);
+    expect(pagos).toContain("Pagos previstos");
+    expect(pagos).toContain("en agosto, el más alto de 2 meses");
+    expect(pagos).not.toMatch(/[Nn]egativo|Saldo/);
   });
 });
 

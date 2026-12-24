@@ -552,8 +552,7 @@ body:has(.toast:not(.info, .is-leaving) .toast-action) .page-frame-body { paddin
 /* Un solo tamaño para el título de cada tarjeta (guía de diseño, sección 5). En el teléfono había de 17 y de 20 px
    en la misma pantalla, y en PC los de la casa y los del ciclo medían dos pasos menos que los demás. */
 :root[data-material][data-material][data-material] :is(.panel-head h2, .panel-title),
-:root:root:root .house-card > .house-section-head h2,
-:root:root .calendar-flow-title { font-size: var(--text-section); font-weight: var(--weight-strong, 600); line-height: 1.3; letter-spacing: -.012em; }
+:root:root:root .house-card > .house-section-head h2 { font-size: var(--text-section); font-weight: var(--weight-strong, 600); line-height: 1.3; letter-spacing: -.012em; }
 /* «Este ciclo / Próximos 30 días»: de lado a lado en el teléfono; quedaba corto y pegado a la izquierda. */
 @media (max-width: 760px) { :root:root:root .house-card > .personal-chart-range { width: 100%; max-width: none; } }
 /* Las filas de «Compras en cuotas» y «Costo del crédito» empiezan a ras del título; el fondo al tocarlas sale por fuera. */

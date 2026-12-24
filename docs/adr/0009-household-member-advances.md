@@ -120,6 +120,21 @@ cerrados. Gonzalo aprobó que lo decidido valga desde el ciclo elegido.
   reescribe nada guardado. Una versión anterior de la app los conserva sin usarlos.
 - Lo guardado antes vale en adelante desde el ciclo que abre el 25 de diciembre de 2026.
 
+### 9. El saldo de un ciclo cerrado tiene un destino (2026-12-24)
+
+El dinero que la casa no usó en un ciclo quedaba en la cuenta común sin que nadie lo decidiera.
+Gonzalo aprobó decirlo al cerrar el ciclo, con tres destinos, y lo llamó «Saldo de enero».
+
+- Es lo que entró a la cuenta común en ese ciclo menos lo que salió, sin los pagos pendientes ni
+  lo que falta descontar. Lo de ciclos anteriores no se ofrece otra vez.
+- «Conservar» es lo propuesto y no guarda nada. «Descontar del próximo depósito» lo reparte según
+  lo que le tocaba a cada persona en ese ciclo, y va en los depósitos del ciclo actual, o del
+  siguiente si alguien ya depositó. «Pasar a Ahorro» es una transferencia dentro de la casa.
+- El destino se cambia mientras el descuento no se haya usado en un depósito.
+- Se anuncia desde S/ 50.00 y desde el ciclo que abre el 25 de diciembre de 2026.
+- Los campos nuevos son opcionales (`saldoCredit`, `saldoOf`). Una versión anterior de la app los
+  conserva, pero muestra el depósito sin el descuento hasta que se actualiza.
+
 ## Consequences
 
 - Each act is recorded **from the book that knows the data that act needs**: the house expense
