@@ -333,7 +333,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
     const avisos = <div className="inicio-avisos">{porAnotar}{short && resolver && <PendientesAviso doc={doc} today={today} onOpen={() => setResolving(true)} />}</div>;
     /* Lo demás, una fila cada uno; tocarla abre la sección de siempre. */
     const resumen = (
-      <HomeDigest doc={doc} spendDoc={spendDoc ?? doc} monthKey={monthKey} today={today} currency={BASE} transactions={transactions} savings={savings}
+      <HomeDigest doc={doc} spendDoc={spendDoc ?? doc} monthKey={monthKey} today={today} currency={BASE} transactions={transactions} savings={savings} houseEvents={outlookEvents}
         actions={{
           movimientos: { label: "Ver todos", run: () => onNavigate("movimientos", "todos") },
           ahorro: { label: "Ver ahorro", run: () => onNavigate("plan", "metas") }
