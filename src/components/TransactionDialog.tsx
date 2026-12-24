@@ -381,7 +381,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
      con sus valores iniciales, y ahí se guarda la huella. */
   const huella = JSON.stringify([type, description.trim(), parseMoneyToMinor(amount, selectedCurrency) ?? amount.trim(), categoryId, behavior, paymentMethod,
     paymentMethod === "credit" ? [cardId, cardCurrency, installmentCount, installmentInterest.trim()] : accountId, instrumentId, incomeKindChosen ? incomeKind : "", date, time,
-    tags.trim(), reimbursable, owedBy.trim(), alcance, recibida ? cuentaDevolucion : "", categorySplits.map((row) => [row.categoryId, row.amount.trim()]), transferOn ? [fromId, toId, amountTo.trim(), returnOf] : ""]);
+    tags.trim(), reimbursable, owedBy.trim(), alcance, recibida, cuentaDevolucion, categorySplits.map((row) => [row.categoryId, row.amount.trim()]), transferOn ? [fromId, toId, amountTo.trim(), returnOf] : ""]);
   /* El efecto del gasto se lee cuando la persona deja de escribir. */
   const [asentada, setAsentada] = useState("");
   useEffect(() => {

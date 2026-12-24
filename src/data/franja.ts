@@ -132,9 +132,14 @@ export const efectoEnCasa = (house: ProfileDocument, members: string[], gasto: G
   const currency = house.accounts.find((account) => account.id === comunId)?.currency ?? "PEN";
   if (gasto.currency !== currency) return null;
   const out: EfectoEnCasa = {};
+  /* Lo que alguien paga con lo suyo entra al libro de la casa por la caja: el id
+     de su cuenta o tarjeta no existe ahí y el gasto quedaría sin moneda y sin contar. */
+  const accountId = gasto.forHousehold
+    ? house.accounts.find((account) => account.deletedAt == null && account.liquidity === "caja" && account.currency === currency)?.id ?? comunId
+    : gasto.source?.id ?? comunId;
   const compra: ExpenseMovement = {
     kind: "expense", id: "gasto-en-curso", amountMinor: gasto.amountMinor, date: gasto.date, categoryId: gasto.categoryId ?? "", behavior: "flexible",
-    paymentMethod: "debit", accountId: gasto.source?.id ?? comunId, createdAt: Date.now(), updatedAt: Date.now()
+    paymentMethod: "debit", accountId, createdAt: Date.now(), updatedAt: Date.now()
   };
   const despues: ProfileDocument = { ...house, movements: [compra, ...house.movements] };
   if (gasto.categoryId) {

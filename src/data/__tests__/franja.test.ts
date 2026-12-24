@@ -82,6 +82,13 @@ describe("efecto en la casa", () => {
     expect(partida(10_000)!.leftMinor - partida(15_000)!.leftMinor).toBe(5_000);
     expect(efectoEnCasa(casa, ["ana", "rocco"], { ...compra, forHousehold: true }, HOY)?.comun).toBeUndefined();
   });
+  it("cuenta la compra aunque se pague con una cuenta o tarjeta que solo existe en el libro personal", () => {
+    const con = (source: GastoEnCurso["source"], amountMinor: number) => efectoEnCasa(casa, ["ana", "rocco"], { ...compra, amountMinor, source, forHousehold: true }, HOY)!.partida!.leftMinor;
+    for (const source of [{ kind: "account", id: "sueldo" }, { kind: "card", id: "tarjeta-personal" }] as const) {
+      expect(con(source, 10_000)).toBe(partida(10_000)!.leftMinor);
+      expect(con(source, 10_000) - con(source, 15_000)).toBe(5_000);
+    }
+  });
   it("desde la cuenta común, también lo que queda en ella", () => {
     const { comun } = efectoEnCasa(casa, ["ana", "rocco"], { ...compra, source: { kind: "account", id: "comun" } }, HOY)!;
     expect(comun!.beforeMinor - comun!.leftMinor).toBe(10_000);
