@@ -103,8 +103,11 @@ import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites, nombresUsa
 import { depositAfterExpense, houseCycle, nextDeposits } from "./data/houseCycle";
 import { idDelMedioPropio, mediosPropios } from "./state/mediosPropios";
 import { useHoy } from "./state/useHoy";
+import { conNombre } from "./state/conNombre";
+import { pedirFicha } from "./state/fichaPedida";
 import { houseSpendTotal } from "./data/houseInsight";
-import { categoryRuleFor, isHouseAdvanceLeg, overdueInstallments, overdueStatement, upcomingDues } from "./data/selectors";
+import { proponerSubcategoria } from "./data/subcategoria";
+import { categoryRuleFor, isHouseAdvanceLeg, upcomingDues } from "./data/selectors";
 import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { OUTLOOK_EVENT_DAYS, outlookEvents, paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
@@ -144,6 +147,8 @@ import {
 import { AVISO_EVENT, peekAviso, takeAviso, takeInvitationToken } from "./account/session";
 import { useBuzonDeAtajos } from "./account/buzon";
 import { reminderItems, reminderMessage } from "./lib/dueReminder";
+import { alertAmount, debtAlerts, markAlertsSeen, unseenAlerts, type DebtAlert } from "./state/debtAlerts";
+import { PagosPorVencer } from "./components/PagosPorVencer";
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture } from "./sync/personal/surfaces";
 import { type MovementType, type Totals } from "./routes/appShared";
@@ -198,6 +203,12 @@ const CREDIT_TAB: Record<string, string> = { tarjetas: "resumen", cuotas: "compr
 /** `ms`: cuánto queda a la vista. Con acción y sin `ms`, hasta que se cierre. */
 interface ToastState { message: string; tone?: "success" | "error" | "info"; action?: { label: string; run: () => void }; ms?: number }
 
+
+/* El aviso nombra la subcategoría: una propuesta marcada se puede guardar sin mirarla. */
+const enSubcategoria = (categorias: readonly { id: string; name: string }[], form: { categoryId: string; categorySplits?: readonly unknown[] }) => {
+  const nombre = form.categorySplits?.length ? undefined : categorias.find((categoria) => categoria.id === form.categoryId)?.name;
+  return nombre ? ` en ${nombre}` : "";
+};
 
 export default function App() {
   useLargeTextMode();
@@ -342,7 +353,10 @@ export default function App() {
   /* Las categorías de gasto que más usas en los últimos cuatro meses, para el registro rápido. */
   const frequentCategoryIds = useMemo(() => categoriasFrecuentes(doc.movements, addMonths(todayISO(), -4)), [doc.movements]);
   const usedNames = useMemo(() => nombresUsados(doc.movements), [doc.movements]);
-  const repetidos = useMemo(() => gastosQueRepites(doc, todayISO()), [doc]);
+  /* La hora se lee al abrir el formulario: con él abierto, nada cambia de lugar. */
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const horaAlAbrir = useMemo(() => new Date().toTimeString().slice(0, 5), [dialogOpen]);
+  const repetidos = useMemo(() => gastosQueRepites(doc, todayISO(), horaAlAbrir), [doc, horaAlAbrir]);
   /* Con qué pagas más y a qué cuenta te entra más, en los mismos 120 días: ordena la fila de la forma de pago. */
   const frequentPayments = useMemo(() => {
     const since = addMonths(todayISO(), -4);
@@ -406,6 +420,31 @@ export default function App() {
     };
   }, [doc, snapshot.registry, personalActive, sharedProfileForCategories, hoy]);
 
+  /* Lo que llega del iPhone también puede ser de la casa o a medias. */
+  const casaPorAnotar = useMemo(() => {
+    const casa = personalActive && sharedProfileForCategories ? householdOf(snapshot.registry) : undefined;
+    const libro = casa && store.documentOf(casa.id);
+    if (!casa || !libro || !householdCategoryOptions) return undefined;
+    const demas = casa.members.filter((member) => member.id !== doc.profileId);
+    return { id: casa.id, name: casa.name, doc: libro, categories: householdCategoryOptions, otro: casa.members.length === 2 && demas.length === 1 ? demas[0]!.name : undefined };
+  }, [personalActive, sharedProfileForCategories, snapshot.registry, householdCategoryOptions, doc.profileId]);
+
+  /* La misma propuesta que «Por anotar» y los pagos fijos, leída del libro donde
+     se clasifica: un gasto de la casa, con lo que registraron en ella. */
+  const sugerirSubcategoria = useCallback((texto: string, type: "income" | "expense", enLaCasa: boolean) => {
+    const libro = enLaCasa && sharedProfileForCategories ? store.documentOf(sharedProfileForCategories) : doc;
+    if (!libro) return undefined;
+    if (type === "income") {
+      const regla = categoryRuleFor(libro, texto, type);
+      return regla && { categoryId: regla.categoryId, porque: `Regla "${regla.match}"` };
+    }
+    const propuesta = proponerSubcategoria(libro, texto, hoy);
+    return propuesta && {
+      categoryId: propuesta.categoryId,
+      porque: propuesta.porque === "regla" ? `Regla "${propuesta.regla}"` : propuesta.porque === "historial" ? "Últimos registros" : "Comercio conocido"
+    };
+  }, [doc, sharedProfileForCategories, hoy]);
+
   const queryState = new URLSearchParams(window.location.search).get("state");
   // Flow views share the selected financial month and never treat future days as actuals.
   const selectedPeriod = useMemo(() => financialMonthRange(monthKey, startDayOfMonth), [monthKey, startDayOfMonth]);
@@ -421,27 +460,37 @@ export default function App() {
      cuando la abres, que es cuando puedes hacer algo con él. */
   const reminderShown = useRef(false);
   const navigateRef = useRef<(id: RouteId, tab?: string) => void>(() => {});
+  /* Los pagos por vencer de hoy, y el aviso corto que espera a que se cierren. */
+  const [dueAlerts, setDueAlerts] = useState<{ items: DebtAlert[]; after: ToastState | null } | null>(null);
+  const [debtToPay, setDebtToPay] = useState<{ kind: "card" | "loan"; id: string } | undefined>();
+  const payDebtRef = useRef<(alert: Pick<DebtAlert, "kind" | "id">) => void>(() => {});
+  payDebtRef.current = (alert) => { setDebtToPay({ kind: alert.kind, id: alert.id }); navigateRef.current("tarjetas", alert.kind === "loan" ? "prestamos" : "tarjetas"); };
+  useEffect(() => { if (route !== "tarjetas") setDebtToPay(undefined); }, [route]);
   useEffect(() => {
     if (reminderShown.current || isLoading) return;
     reminderShown.current = true;
     const today = todayISO();
     const days = doc.preferences.dueReminderDays ?? 3;
     const currency = doc.accounts.find((account) => !account.deletedAt)?.currency ?? "PEN";
-    const overdueCards = doc.creditCards.filter((card) => card.deletedAt == null).flatMap((card) => {
-      const vencido = overdueStatement(doc, card.id, today, currency);
-      return vencido ? [{ label: card.name, dueOn: vencido.dueOn, amountMinor: vencido.amountMinor, partlyPaid: vencido.partlyPaid }] : [];
-    });
-    const overdueLoans = (doc.loans ?? []).filter((loan) => loan.deletedAt == null && !loan.archived && loan.currency === currency).flatMap((loan) => {
-      const vencida = overdueInstallments(doc, loan.id, today);
-      return vencida ? [{ label: loan.name, dueOn: vencida.dueOn, amountMinor: vencida.amountMinor, kind: "prestamo" as const }] : [];
-    });
+    const shared = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.kind === "shared";
+    const debts = debtAlerts(doc, today, days);
+    const asItem = (alert: DebtAlert) => ({ label: alert.name, dueOn: alert.date, amountMinor: alert.amounts[0]!.amountMinor, amountLabel: alertAmount(alert), partlyPaid: alert.partlyPaid, kind: alert.kind === "loan" ? "prestamo" as const : "tarjeta" as const });
+    // Dos veces por pago: al empezar la anticipación y el día en que vence.
+    const due = unseenAlerts(debts.due);
+    /* Varios pagos por vencer entran en una hoja, salvo que ya haya otra abierta. */
+    const inSheet = due.length > 1 && !document.querySelector('[role="dialog"], [role="alertdialog"]');
     // Lo que la casa te DEVUELVE no vence: no es un pago que avisar.
-    const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents.filter((event) => event.kind !== "income"), today, days, [...overdueCards, ...overdueLoans]);
+    const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents.filter((event) => event.kind !== "income"), today, days, debts.late.map(asItem), inSheet ? [] : due.map(asItem));
     const message = reminderMessage(items, today, (minor) => formatMoney(minor, currency), dayMonthLabel);
     /* Corto y con a dónde ir: tapaba media pantalla con seis renglones y no
        había qué tocar. Se va solo, porque Próximos lo sigue diciendo. */
-    const shared = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.kind === "shared";
-    if (message) setToast({ message, tone: "info", ms: 8000, action: { label: "Ver", run: () => { setToast(null); navigateRef.current("plan", shared ? "ciclo" : "proximos"); } } });
+    const only = items.length === 1 && due.length === 1 && !inSheet ? due[0]! : undefined;
+    const notice: ToastState | null = message ? { message, tone: "info", ms: 8000, action: only
+      ? { label: "Pagar", run: () => { setToast(null); payDebtRef.current(only); } }
+      : { label: "Ver", run: () => { setToast(null); navigateRef.current("plan", shared ? "ciclo" : "proximos"); } } } : null;
+    markAlertsSeen(due);
+    if (inSheet) setDueAlerts({ items: due, after: notice });
+    else if (notice) setToast(notice);
   }, [doc, isLoading, householdCashEvents]);
 
   /* Gonzalo, 2026-09-25: Apariencia se queda sólo con el tema («el único que
@@ -838,7 +887,7 @@ export default function App() {
         const house = store.documentOf(household.id);
         const members = registry.profiles.find((profile) => profile.id === household.id)?.linkedProfileIds ?? [];
         const next = house && !form.returnedTo ? nextDeposits(house, members, todayISO(), currency).find((entry) => entry.row.profileId === payerProfileId) : undefined;
-        return `Gasto de ${household.name} guardado.${next?.row.dueOn ? ` Tu depósito del ${dayMonthLabel(next.row.dueOn)}: ${formatMoney(next.amountMinor, currency)}` : ""}`;
+        return `Gasto de ${household.name} guardado${enSubcategoria(store.householdCategories(household.id), form)}.${next?.row.dueOn ? ` Tu depósito del ${dayMonthLabel(next.row.dueOn)}: ${formatMoney(next.amountMinor, currency)}` : ""}`;
       });
       if (!advanced) return store.getSnapshot().notice?.message ?? "No se pudo guardar el gasto de la casa.";
       if (original) {
@@ -861,7 +910,7 @@ export default function App() {
       return (editing
         ? revisado ? "Gasto completo y revisado." : "Movimiento actualizado."
         /* Con otra fecha puede no salir en la lista que se está viendo: se dice. */
-        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.date === todayISO() ? "" : ` con fecha ${dayMonthLabel(form.date)}`}.`) + limitText;
+        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.type === "expense" ? enSubcategoria(saved.categories, form) : ""}${form.date === todayISO() ? "" : ` con fecha ${dayMonthLabel(form.date)}`}.`) + limitText;
     });
     return ok ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
   }, [doc, editing, completando, guardarDesdeLaHoja, personalActive, limits]);
@@ -1068,6 +1117,7 @@ export default function App() {
     label: `${lastExpense.description}, ${formatMoney(Math.round(lastExpense.amount * 100), lastExpense.currency)}`,
     draft: draftOf(lastExpense)
   } : undefined;
+  const leerConNombre = useCallback(() => conNombre(doc, !personalActive), [doc, personalActive]);
   const quickContext = useMemo(() => ({
     categories: categories.map((c) => ({ id: c.id, name: c.name, isIncome: c.isIncome })),
     instruments: instrumentOpts,
@@ -1441,9 +1491,9 @@ export default function App() {
                   onIr: () => { if (store.switchProfile(perfilPersonalId)) navigate("movimientos", "por-anotar"); else setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo abrir tu perfil personal.", tone: "error" }); }
                 } : undefined} />}
               transactions={queryState === "empty" ? [] : transactions} onEdit={editMovement} onDelete={deleteMovement}
-              renderTask={(scopeKey, parte) => <Home parte={parte} lens="gasto" shared={isSharedProfile} scopeKey={scopeKey} hideRecent={scopeKey === "all"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onSeeMovements={seeMovements} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
+              renderTask={(scopeKey, parte) => <Home parte={parte} houseEvents={isSharedProfile ? undefined : householdCashEvents} lens="gasto" shared={isSharedProfile} scopeKey={scopeKey} hideRecent={scopeKey === "all"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onSeeMovements={seeMovements} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
             {/* La casa no tiene buzón: con ella abierta, ese hash muestra todos. */}
-            {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
+            {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} casa={casaPorAnotar} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
               onNotify={(message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })} />}
             {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={queryState === "empty" ? [] : (houseBook ?? ledgerRows).filter((transaction) => isWithinRange(transaction.date, selectedPeriod))} allTransactions={queryState === "empty" ? [] : houseBook ?? ledgerRows} categories={categories} categoryGroups={categoryGroups} onEdit={(tx) => { if (!openDeposit(tx.id)) editMovement(tx); }} onDelete={(id) => !openDeposit(id) && deleteMovement(id)} onRepeat={(tx) => openDraft(draftOf(tx))} canRepeat={(tx) => canRepeat(tx) && !deposits.some((entry) => entry.id === tx.id)} onBulkRecategorize={bulkRecategorize} onBulkDelete={(ids) => { const own = ids.filter((id) => !deposits.some((tx) => tx.id === id)); return own.length > 0 ? bulkDelete(own) : !openDeposit(ids[0]); }} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0} houseTotal={houseTotal}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
@@ -1466,7 +1516,7 @@ export default function App() {
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold}
               houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate}
               assets={isSharedProfile ? undefined : <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />} />{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <LecturasLink to="patrimonio" onNavigate={navigate} />}</>}
-            {route === "tarjetas" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}
+            {route === "tarjetas" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} pay={debtToPay} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}
             {/* Análisis (2026-12-12): las lecturas de cada pantalla, juntas y una
                 pregunta por pestaña. */}
             {route === "analisis" && (
@@ -1499,7 +1549,8 @@ export default function App() {
 
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} archivedToo={exportOpen ? displayCategoriesForReading(doc) : undefined} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
-      <CommandPalette destinations={destinosDelPerfil(isSharedProfile)} transactions={ledgerRows} categories={categories} onOpenMovement={editMovement} onSeeMovements={(query) => seeMovements({ query, history: true })} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined}
+      <CommandPalette conNombre={leerConNombre} tituloConNombre={isSharedProfile ? `En ${snapshot.registry.profiles.find((profile) => profile.id === doc.profileId)?.name.trim() || "la casa"}` : undefined}
+        onOpenConNombre={(item) => { navigate(item.route, item.tab); pedirFicha(item.id); }} destinations={destinosDelPerfil(isSharedProfile)} transactions={ledgerRows} categories={categories} onOpenMovement={editMovement} onSeeMovements={(query) => seeMovements({ query, history: true })} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined}
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
       <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
@@ -1517,7 +1568,7 @@ export default function App() {
             if (failed && !failed.ok) despuesDePintar(() => setToast({ message: `El movimiento se guardó, pero el voucher no: ${failed.error}`, tone: "error" }));
           });
         }}
-        suggestCategory={(description, type) => { const rule = categoryRuleFor(doc, description, type); return rule ? { categoryId: rule.categoryId, match: rule.match } : undefined; }}
+        suggestCategory={sugerirSubcategoria}
         onCreateCategory={(name, groupId) => {
           /* El id se decide AQUÍ para poder devolverlo y dejar seleccionada
              la categoría recién creada; `upsertCategory` sólo dice si pudo. */
@@ -1556,6 +1607,10 @@ export default function App() {
       <GlassAutoSlot />
       {/* Siempre montado: sin aviso no dibuja nada, y con «motor» la pila de
           vidrio sigue en su sitio para que el aviso se vaya con su animación. */}
+      <PagosPorVencer alerts={dueAlerts?.items ?? []}
+        onPay={(alert) => { setDueAlerts(null); payDebtRef.current(alert); }}
+        onSeeAll={() => { setDueAlerts(null); navigate("plan", "proximos"); }}
+        onClose={() => { setToast(dueAlerts?.after ?? null); setDueAlerts(null); }} />
       <ToastNotice
         message={toast?.message ?? ""}
         tone={toast?.tone}

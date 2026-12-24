@@ -11,11 +11,14 @@ import { useMaterial } from "../lib/material";
 const SelectVidrio = lazy(() => import("./SelectVidrio"));
 import { IconConfirmed, IconDisclosure } from "../visual-kit/icons";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 
 export interface SelectOption {
   value: string;
   label: string;
   emoji?: string;
+  /** El color de una categoría, que va en lugar del dibujo. */
+  color?: string;
 }
 export interface SelectGroup {
   label: string;
@@ -46,6 +49,7 @@ function Item({ opt }: { opt: SelectOption }) {
   return (
     <RSelect.Item value={toRadix(opt.value)} className="select-option">
       <RSelect.ItemText>
+        {opt.color && <MarcaCategoria color={opt.color} antes />}
         {opt.emoji && <span className="select-emoji" aria-hidden="true"><Glifo emoji={opt.emoji} /></span>}
         {opt.label}
       </RSelect.ItemText>

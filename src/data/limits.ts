@@ -25,7 +25,6 @@ export interface SpendingRow {
   id: string;
   name: string;
   emoji?: string;
-  colorRole: string;
   /** Lo gastado en el ciclo sin lo fijo. */
   amountMinor: Minor;
   previousMinor: Minor;
@@ -90,7 +89,7 @@ export const topSpending = (doc: ProfileDocument, currency = "PEN", today = toda
     .map((row): SpendingRow => {
       const category = categories.get(row.id);
       return {
-        id: row.id, name: category?.name ?? "Sin categoría", emoji: category?.emoji, colorRole: category?.colorRole ?? "other",
+        id: row.id, name: category?.name ?? "Sin categoría", emoji: category?.emoji,
         amountMinor: row.flexibleMinor, previousMinor: Math.max(0, row.previousFlexibleMinor), count: row.count,
         ...(category?.groupId && limits.has(category.groupId) ? { limit: limits.get(category.groupId) } : {})
       };

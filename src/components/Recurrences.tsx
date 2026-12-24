@@ -5,11 +5,13 @@ import { DetailSheet } from "./TaskPrimitives";
 // what you expect, and the ledger stays what happened.
 
 import { useId, useState } from "react";
+import { useFichaPedida } from "../state/fichaPedida";
 import { store } from "../state/useStore";
 import { factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
 import { schedulePreview } from "../data/recurrenceSchedule";
-import { cardCurrencies, isUndatedRule, ruleHasEnded, missedDuesBefore, monedaParaRegla, recurringMonthlySummary, recurringRuleCurrency, recurringTargetFor, rulesByState, upcomingDues, type RuleState } from "../data/selectors";
+import { recurringTargetFor } from "../data/subcategoria";
+import { cardCurrencies, isUndatedRule, ruleHasEnded, missedDuesBefore, monedaParaRegla, recurringMonthlySummary, recurringRuleCurrency, rulesByState, upcomingDues, type RuleState } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
@@ -231,6 +233,7 @@ const ruleStateText = (rule: RecurringRule, state: RuleState, today: string, mon
 function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; state: RuleState; doc: ProfileDocument; today: string; onNotify?: (message: string) => void }) {
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
+  useFichaPedida((id) => id === rule.id, () => setEditing(true));
   const accountName = doc.accounts.find((account) => account.id === rule.accountId)?.name;
   const cardName = doc.creditCards.find((card) => card.id === rule.cardId)?.name;
   const categoryName = rule.type === "expense"
@@ -317,7 +320,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "" }: { doc: 
   /* Mientras no la elija, la categoría sigue al nombre que va escribiendo. */
   const [chosenTarget, setTargetId] = useState<string | undefined>(rule ? (type === "income" ? rule.sourceId ?? "" : rule.categoryId ?? "") : undefined);
   const targets = type === "income" ? sources : categories;
-  const targetId = chosenTarget ?? recurringTargetFor(doc, label, type);
+  const targetId = chosenTarget ?? recurringTargetFor(doc, label, type, todayISO());
   const accounts = accountViews(doc);
   /* Cómo se paga: una cuenta o, en un gasto, una tarjeta EN UNA MONEDA. Antes
      sólo se podían elegir cuentas, así que un fijo pagado con la Visa Oro no

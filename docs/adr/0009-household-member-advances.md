@@ -96,6 +96,17 @@ Paying a member back is not the house spending again: it already spent when they
 "Pagamos la tarjeta con lo de la cuenta común" is one act with two legs, exactly ADR-0005 case
 4, and the month's spending must not move.
 
+### 7. Lo pagado por encima de la parte pasa al depósito siguiente (2026-12-24)
+
+Una compra de la casa mayor que la parte de quien la paga dejaba un excedente que se perdía de
+vista al cerrar el ciclo. Gonzalo escogió que se descuente de sus próximos depósitos, uno tras
+otro, hasta terminarse; quien lo prefiera registra la devolución.
+
+- Solo cuentan las compras. Un depósito mayor al previsto se queda en la cuenta común.
+- También pasa lo comprado entre el depósito y el día acordado.
+- Rige desde el ciclo que abre el 25 de diciembre de 2026: los anteriores tienen registros
+  incompletos. No se guarda ningún dato: se calcula de los movimientos.
+
 ## Consequences
 
 - Each act is recorded **from the book that knows the data that act needs**: the house expense

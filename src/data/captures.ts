@@ -17,7 +17,8 @@ import { cardCurrencies, categoryRuleFor, confirmedRecurrenceDates, isHouseAdvan
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 import { addDays, financialMonthKeyOf, financialMonthRange, todayISO } from "./dates";
 import type { ExpenseInput, IncomeInput, TransferInput } from "./validate";
-import { categoriaParaTipo, comercioConocido, nombreDeComercio, normalizar } from "./comercios";
+import { comercioConocido, nombreDeComercio, normalizar } from "./comercios";
+import { proponerSubcategoria } from "./subcategoria";
 import { householdAsSpending } from "./houseSpending";
 
 /** Un gasto que dejó el atajo, como lo devuelve el servidor. */
@@ -190,29 +191,6 @@ function categoriaNombrada(doc: ProfileDocument, dicha: string): string | undefi
 const esPersonaConApellidoDeComercio = (captura: CapturaDelAtajo, patron: string): boolean =>
   !captura.tarjeta && /yape|plin/i.test(captura.medio ?? "") && !patron.includes(" ") && normalizar(captura.comercio ?? "") !== patron;
 
-/** La categoría que la persona usó antes en ese mismo comercio, en el último
- *  año: la más repetida y, si empatan, la más reciente. Se busca el comercio
- *  en la nota de lo anotado, que es donde el buzón y la persona lo escriben. */
-function categoriaPorHistorial(doc: ProfileDocument, claves: readonly string[], fecha: string): string | undefined {
-  if (!claves.length) return undefined;
-  const desde = `${Number(fecha.slice(0, 4)) - 1}${fecha.slice(4)}`;
-  const vivas = new Set(doc.categories.filter(vivo).map((c) => c.id));
-  const cuenta = new Map<string, { n: number; ultimo: string }>();
-  for (const m of doc.movements) {
-    if (m.kind !== "expense" || m.deletedAt != null || !m.note || !m.categoryId || !vivas.has(m.categoryId) || m.date < desde) continue;
-    const nota = ` ${normalizar(m.note)} `;
-    if (!claves.some((clave) => nota.includes(` ${clave} `))) continue;
-    const previo = cuenta.get(m.categoryId) ?? { n: 0, ultimo: "" };
-    cuenta.set(m.categoryId, { n: previo.n + 1, ultimo: m.date > previo.ultimo ? m.date : previo.ultimo });
-  }
-  let elegida: string | undefined;
-  let tope = { n: 0, ultimo: "" };
-  for (const [id, dato] of cuenta) {
-    if (dato.n > tope.n || (dato.n === tope.n && dato.ultimo > tope.ultimo)) { elegida = id; tope = dato; }
-  }
-  return elegida;
-}
-
 /** La categoría propuesta, de lo más firme a lo más tentativo: la que eligió
  *  la persona en el atajo, la de una regla, la que usó antes en ese comercio
  *  y, por último, la que sugiere la base de comercios comunes. */
@@ -226,14 +204,8 @@ function categoriaPropuesta(doc: ProfileDocument, captura: CapturaDelAtajo, fech
   if (!captura.comercio) return {};
   const conocido = comercioConocido(captura.comercio);
   const util = conocido && !esPersonaConApellidoDeComercio(captura, conocido.patron) ? conocido : undefined;
-  /* Sin los números de la sucursal o del terminal: «TAMBO 0345 LARCO» y
-     «Tambo Larco» son el mismo sitio. */
-  const propio = normalizar(captura.comercio).split(" ").filter((p) => !/\d/.test(p)).join(" ");
-  const claves = [...new Set([propio.length >= 3 ? propio : "", util?.patron ?? ""].filter(Boolean))];
-  const antes = categoriaPorHistorial(doc, claves, fecha);
-  if (antes) return { categoryId: antes, categoriaPorque: "historial" };
-  const sugerida = util ? categoriaParaTipo(doc.categories, util.tipo)?.id : undefined;
-  return sugerida ? { categoryId: sugerida, categoriaPorque: "comercio" } : {};
+  const propuesta = proponerSubcategoria(doc, captura.comercio, fecha, util ?? null);
+  return propuesta ? { categoryId: propuesta.categoryId, categoriaPorque: propuesta.porque } : {};
 }
 
 /** El gasto fijo de Plan que este gasto paga, si lo hay: uno que vence en la
@@ -369,18 +341,24 @@ export function proponerGasto(doc: ProfileDocument, captura: CapturaDelAtajo, re
   return { pago, pagoPorque, categoryId, categoriaPorque, fijo, date, time, note };
 }
 
+/** De quién es un gasto: propio, de la casa o a medias con la otra persona. Es
+ *  el mismo control del registro a mano. */
+export type TipoDeGasto = "personal" | "casa" | "medias";
+
 /** El gasto que se anota al tocar «Anotar», con lo que la persona dejó
  *  elegido en la fila. Ya revisado: lo miró al anotarlo. */
 export function gastoDesdeCaptura(
   doc: ProfileDocument,
   captura: CapturaDelAtajo,
-  elegido: { pagoKey: string; categoryId: string; fijo?: boolean },
+  elegido: { pagoKey: string; categoryId: string; fijo?: boolean; tipo?: TipoDeGasto; conQuien?: string },
   ahora = Date.now()
 ): ExpenseInput | { error: string } {
   const propuesta = proponerGasto(doc, captura);
   /* El fijo se ata salvo que la persona diga que no es ése. */
-  const fijo = propuesta.fijo && elegido.fijo !== false ? doc.recurringRules?.find((r) => r.id === propuesta.fijo!.ruleId) : undefined;
-  if (!elegido.categoryId || !doc.categories.some((c) => c.id === elegido.categoryId && vivo(c))) return { error: "Elige una subcategoría." };
+  const deLaCasa = elegido.tipo === "casa";
+  const fijo = propuesta.fijo && elegido.fijo !== false && !deLaCasa ? doc.recurringRules?.find((r) => r.id === propuesta.fijo!.ruleId) : undefined;
+  /* La subcategoría de un gasto de la casa es del libro compartido: la valida quien lo escribe. */
+  if (!elegido.categoryId || (!deLaCasa && !doc.categories.some((c) => c.id === elegido.categoryId && vivo(c)))) return { error: "Elige una subcategoría." };
   const [tipo, id] = elegido.pagoKey.split(/:(.*)/s);
   const base = {
     kind: "expense" as const,
@@ -392,6 +370,8 @@ export function gastoDesdeCaptura(
     recurringRuleId: fijo?.id,
     reviewedAt: ahora
   };
+  const parte = (amountMinor: number) => (elegido.tipo === "medias" && elegido.conQuien
+    ? { reimbursable: true, owedBy: elegido.conQuien, owedMinor: Math.floor(amountMinor / 2) } : {});
 
   if (tipo === "card") {
     const tarjeta = doc.creditCards.find((c) => c.id === id && vivo(c));
@@ -401,7 +381,7 @@ export function gastoDesdeCaptura(
     if (!monedas.includes(moneda)) return { error: `Este gasto está en ${enPalabras(moneda)} y ${tarjeta.name} no tiene consumos en esa moneda. Elige otra tarjeta o cuenta.` };
     const amountMinor = parseMoneyToMinor(captura.monto, moneda);
     if (amountMinor == null || amountMinor <= 0) return { error: "Monto no válido. Descártalo y regístralo manualmente." };
-    return { ...base, amountMinor, paymentMethod: "credit", cardId: tarjeta.id, cardCurrency: monedas.length > 1 ? moneda : undefined };
+    return { ...base, ...parte(amountMinor), amountMinor, paymentMethod: "credit", cardId: tarjeta.id, cardCurrency: monedas.length > 1 ? moneda : undefined };
   }
 
   if (tipo === "acc") {
@@ -416,7 +396,7 @@ export function gastoDesdeCaptura(
       ? mejor((doc.paymentInstruments ?? []).filter((m) => vivo(m) && m.accountId === cuenta.id), (m) => coincide(m.name, captura.medio!))
       : undefined;
     const instrumentId = medio?.id ?? (propuesta.pago?.method === "debit" && propuesta.pago.accountId === cuenta.id ? propuesta.pago.instrumentId : undefined);
-    return { ...base, amountMinor, paymentMethod: "debit", accountId: cuenta.id, instrumentId };
+    return { ...base, ...parte(amountMinor), amountMinor, paymentMethod: "debit", accountId: cuenta.id, instrumentId };
   }
 
   return { error: "Elige el medio de pago." };

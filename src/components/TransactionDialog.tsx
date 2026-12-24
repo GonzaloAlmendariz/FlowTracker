@@ -21,6 +21,7 @@ import type { HouseTransfer } from "../state/store";
 import { errorDeMonto, formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { categoriasALaVista, conMoneda, medioAlGuardar, paymentChoices, sugerirNombres, type GastoRepetido, type NombreUsado, type PaymentChoice } from "../state/paymentChoices";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 import { esMedioPropio, type MediosPropios } from "../state/mediosPropios";
 import type { DepositChange } from "../data/houseCycle";
 import { dayMonthLabel } from "../data/format";
@@ -62,7 +63,7 @@ interface TransactionDialogProps {
   onCreateSource?: (name: string) => string | null;
   /** Reglas de autocategorización: la categoría (o fuente) que corresponde a una
    *  descripción, y el texto de la regla que la decidió. */
-  suggestCategory?: (description: string, type: "income" | "expense") => { categoryId: string; match: string } | undefined;
+  suggestCategory?: (description: string, type: "income" | "expense", enLaCasa: boolean) => { categoryId: string; porque: string } | undefined;
   /** Cómo quedan el límite de la categoría y lo disponible con el gasto que se
    *  está escribiendo. Sólo en el perfil personal. */
   afterExpense?: (expense: PlannedExpense) => ReturnType<typeof afterExpense>;
@@ -245,6 +246,9 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   /* El formulario corto (2026-12-12, «registrar en tres toques»): monto,
      categoría, guardar. La lista completa de categorías se abre con «Otra». */
   const [allCategories, setAllCategories] = useState(false);
+  /* Primero la categoría y después sus subcategorías (Gonzalo, 2026-12-24): las
+     segundas aparecen al elegir la primera. */
+  const [categoriaAbierta, setCategoriaAbierta] = useState(false);
   /* Con muchas formas de pago se ven las que más usas; el resto, a un toque. */
   const [allPayments, setAllPayments] = useState(false);
   const [otroDia, setOtroDia] = useState(false);
@@ -481,6 +485,10 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
         setCategoryId(draft.categoryId);
         setCategoryGroupId(groupIdForCategory(draft.categoryId) || selectableCategoryGroups[0]?.id || "");
         setCategoryChosen(true);
+      } else if (draft.description && draft.type === "expense") {
+        /* La línea rápida trae el nombre y no la subcategoría. */
+        const hit = suggestCategory?.(draft.description, "expense", false);
+        if (hit) { setCategoryId(hit.categoryId); setCategoryGroupId(""); setRuleHint(hit.porque); }
       }
       if (draft.cardId && cards.some((card) => card.id === draft.cardId)) {
         setPaymentMethod("credit");
@@ -590,21 +598,22 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   ];
 
   const applyRule = (text: string, forType: "income" | "expense" = type, elegida = categoryChosen, enLaCasa = forHousehold) => {
-    if (elegida || !suggestCategory || (forType === "expense" && enLaCasa)) return;
-    const hit = suggestCategory(text, forType);
-    const pool = forType === "income" ? incomeCategories : categories.filter((category) => !category.isIncome);
+    if (elegida || !suggestCategory) return;
+    const deLaCasa = forType === "expense" && enLaCasa;
+    const hit = suggestCategory(text, forType, deLaCasa);
+    const pool = forType === "income" ? incomeCategories : ((deLaCasa && householdCategories?.length ? householdCategories : categories) ?? []).filter((category) => !category.isIncome);
     if (!hit || !pool.some((item) => item.id === hit.categoryId)) {
       /* La puso la regla y el texto ya no la cumple: se va con ella. Quedaba
          marcada una categoría que nadie había elegido. */
       if (ruleHint && forType === type) { setRuleHint(null); setCategoryId(forType === "expense" ? "" : firstIncomeId); }
       return;
     }
-    if (hit.categoryId !== categoryId) {
-      setCategoryId(hit.categoryId);
-      if (forType === "expense") setCategoryGroupId(groupIdForCategory(hit.categoryId) || selectableCategoryGroups[0]?.id || "");
-      clearError("category");
-    }
-    setRuleHint(hit.match);
+    // Siempre se pone: al cambiar de libro, el mismo id se acababa de vaciar.
+    setCategoryId(hit.categoryId);
+    // Vacío, el grupo se resuelve al dibujar: el de la casa es de su libro.
+    if (forType === "expense") setCategoryGroupId("");
+    clearError("category");
+    setRuleHint(hit.porque);
   };
 
   const cambiarAlcance = (next: Alcance, texto = description) => {
@@ -621,6 +630,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
     setRuleHint(antes?.regla ?? null);
     // El grupo es de cada libro: se resuelve al dibujar, por la subcategoría.
     setCategoryGroupId("");
+    setCategoriaAbierta(false);
     setCategoryTransition("none");
     if (short) setAllCategories(false);
     clearError("category");
@@ -631,7 +641,11 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   const proponerAlcance = (texto: string): boolean => {
     if (alcanceElegido || !conAlcance || initialMovement) return false;
     const compras = lectura?.comprasDeLaCasa(texto) ?? 0;
-    if (compras) { setPorNombre(compras); cambiarAlcance("casa", texto); return true; }
+    if (compras) {
+      setPorNombre(compras);
+      if (forHousehold) applyRule(texto); else cambiarAlcance("casa", texto);
+      return true;
+    }
     if (porNombre) { setPorNombre(0); cambiarAlcance("personal", texto); }
     return false;
   };
@@ -732,10 +746,12 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
      tres y dos, a lo ancho: la cuadrícula nunca deja un hueco. */
   const fichas = availableCategories.length + (fichaNueva ? 1 : 0);
   const columnasDeFichas = fichas === 3 || fichas === 6 ? 3 : 4;
+  const columnasDeCategorias = selectableCategoryGroups.length === 2 ? 2 : [3, 6, 9].includes(selectableCategoryGroups.length) ? 3 : 4;
 
   const chooseCategoryGroup = (index: number, focus = false, transition: CategoryTransition = "pointer") => {
     const group = selectableCategoryGroups[index];
     if (!group) return;
+    setCategoriaAbierta(true);
     if (group.id !== activeCategoryGroupId) {
       setCategoryGroupId(group.id);
       setCategoryId("");
@@ -743,6 +759,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
       setCategoryTransition(transition);
     }
     if (focus) categoryGroupRefs.current[index]?.focus();
+    else window.requestAnimationFrame(() => formRef.current?.querySelector(".subcategory-panel")?.scrollIntoView({ block: "nearest" }));
   };
 
   const handleCategoryGroupKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -788,7 +805,20 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
      cuenta, descripción, cuotas, reparto— toma lo de siempre y se completa
      después en Inicio › Por revisar. */
   const short = !initialMovement && !asContribution && !transferOn && type === "expense" && !showMore;
+  /* Por qué está marcado, en la línea del rótulo: debajo empujaba el resto del
+     formulario mientras se escribía. */
+  const motivo = porNombre > 0 && forHousehold ? `${porNombre} compras anteriores` : ruleHint;
   const showTaxonomy = type === "expense" && (allCategories || quickCategories.length < 3);
+  const variasCategorias = selectableCategoryGroups.length > 1;
+  // Con una subcategoría puesta, su categoría ya está abierta.
+  const verSubcategorias = !variasCategorias || categoriaAbierta || selectedCategory !== "";
+  const abrirCategorias = () => {
+    setCategoriaAbierta(false);
+    setAllCategories(true);
+    window.requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>(".expense-taxonomy-field [role='radio'][tabindex='0']")?.focus());
+  };
+  const nombreDeCategoria = variasCategorias && selectedCategory && activeCategoryGroup
+    ? <small className="registro-categoria"><MarcaCategoria color={activeCategoryGroup.color} antes />{activeCategoryGroup.name}</small> : null;
   /* Todo movimiento nuevo sin «Más detalles» lleva la fecha en una fila: Hoy,
      Ayer u Otro día, que abre el calendario ahí mismo. */
   const fechaCorta = !initialMovement && (transferOn || !showMore);
@@ -1094,6 +1124,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
   /* Escribir «ube» ofrece «Uber al trabajo» con su categoría: un toque deja las
      dos cosas puestas. El monto y la forma de pago se siguen poniendo a mano. */
   const sugeridos = initialMovement || transferOn || asContribution || forHousehold ? [] : sugerirNombres(usedNames, description, type)
+    .map((name) => (type === "expense" ? { ...name, categoryId: suggestCategory?.(name.label, "expense", false)?.categoryId ?? name.categoryId } : name))
     .map((name) => ({ ...name, category: categories.find((category) => category.id === name.categoryId && Boolean(category.isIncome) === (type === "income")) }))
     .filter((name) => name.category);
   const nombresSugeridos = sugeridos.length > 0 && (
@@ -1332,7 +1363,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
             )}
             {type === "expense" && !showTaxonomy && (
               <div className={`field quick-categories ${errors.category ? "is-error" : ""}`.trim()}>
-                <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Subcategoría de ${household?.name ?? "la casa"}` : "Subcategoría"}{porNombre > 0 && forHousehold && <small className="registro-porque">{porNombre} compras anteriores</small>}</span>
+                <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Subcategoría de ${household?.name ?? "la casa"}` : "Subcategoría"}{motivo && <small className="registro-porque" aria-live="polite">{motivo}</small>}{nombreDeCategoria}</span>
                 <div className={`category-grid quick-category-grid ${fichasRapidas === 5 ? "van-cinco" : ""}`.trim()} role="group" aria-labelledby={`${titleId}-quick-label`} style={{ "--columnas": fichasRapidas === 3 || fichasRapidas === 6 ? 3 : 4 } as React.CSSProperties}>
                   {quickCategories.map((category, index) => {
                     const on = selectedCategory === category.id;
@@ -1344,7 +1375,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
                     );
                   })}
                   {conOtra && (
-                    <button type="button" className="quick-category-more" aria-expanded={false} onClick={() => setAllCategories(true)}>
+                    <button type="button" className="quick-category-more" aria-expanded={false} onClick={abrirCategorias}>
                       <span className="category-icon" aria-hidden="true"><IconMore /></span>
                       <span>Otra</span>
                     </button>
@@ -1353,7 +1384,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
                 <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
               </div>
             )}
-            {ruleHint && <p className="field-hint rule-hint" aria-live="polite">{type === "income" ? "Fuente" : "Subcategoría"} según tu regla "{ruleHint}".</p>}
+            {ruleHint && (type === "income" || showTaxonomy) && <p className="field-hint rule-hint" aria-live="polite">{ruleHint}</p>}
           {asContribution ? null : type === "income" ? (
             <fieldset className={`category-field ${errors.category ? "is-error" : ""}`} aria-invalid={Boolean(errors.category)} aria-describedby={errors.category ? `${titleId}-category-error` : undefined}>
               <legend id={`${titleId}-category-label`}>Fuente</legend>
@@ -1376,13 +1407,13 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
             <fieldset className={`category-field expense-taxonomy-field ${errors.category ? "is-error" : ""}`} aria-invalid={Boolean(errors.category)} aria-describedby={errors.category ? `${titleId}-category-error` : undefined}>
               <legend className="sr-only" id={`${titleId}-category-label`}>Clasificación</legend>
               {/* Con un solo grupo no hay nada que elegir. */}
-              {selectableCategoryGroups.length > 1 && <section className="taxonomy-level taxonomy-groups" aria-labelledby={`${titleId}-category-group-label`}>
+              {variasCategorias && <section className="taxonomy-level taxonomy-groups" aria-labelledby={`${titleId}-category-group-label`}>
                 <header className="taxonomy-level-head">
                   <span id={`${titleId}-category-group-label`}>Categoría</span>
                 </header>
-                <div className="category-group-grid" role="radiogroup" aria-labelledby={`${titleId}-category-group-label`}>
+                <div className={`category-group-grid ${selectableCategoryGroups.length === 5 ? "van-cinco" : ""}`.trim()} style={{ "--columnas": columnasDeCategorias, "--ultima": columnasDeCategorias - (selectableCategoryGroups.length - 1) % columnasDeCategorias } as React.CSSProperties} role="radiogroup" aria-labelledby={`${titleId}-category-group-label`}>
                   {selectableCategoryGroups.map((group, index) => {
-                    const selected = activeCategoryGroupId === group.id;
+                    const selected = verSubcategorias && activeCategoryGroupId === group.id;
                     const count = expenseCategories.filter((category) => group.id === UNGROUPED_CATEGORY_GROUP_ID
                       ? !category.groupId || !declaredGroupIds.has(category.groupId)
                       : category.groupId === group.id).length;
@@ -1392,7 +1423,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
                         role="radio"
                         key={group.id}
                         ref={(node) => { categoryGroupRefs.current[index] = node; }}
-                        tabIndex={selected ? 0 : -1}
+                        tabIndex={selected || (!verSubcategorias && index === 0) ? 0 : -1}
                         className={selected ? "selected" : ""}
                         style={{ "--category-accent": group.color } as React.CSSProperties}
                         onClick={() => chooseCategoryGroup(index)}
@@ -1400,15 +1431,15 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
                         aria-label={`${group.name}, ${count} ${count === 1 ? "subcategoría" : "subcategorías"}`}
                         aria-checked={selected}
                       >
-                        <span className="category-group-icon" aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
-                        <span className="category-group-copy"><strong>{group.name}</strong><small>{count} {count === 1 ? "subcategoría" : "subcategorías"}</small></span>
+                        <span className="category-group-icon" aria-hidden="true"><MarcaCategoria color={group.color} /></span>
+                        <span>{group.name}</span>
                       </button>
                     );
                   })}
                 </div>
               </section>}
 
-              <section
+              {verSubcategorias && <section
                 key={activeCategoryGroupId}
                 className="taxonomy-level subcategory-panel"
                 data-transition={categoryTransition}
@@ -1419,13 +1450,13 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
               >
                 <header className="taxonomy-level-head">
                   <span id={`${titleId}-subcategory-label`}>Subcategoría</span>
-                  <small>{activeCategoryGroup?.name}</small>
+                  {variasCategorias && activeCategoryGroup && <small><MarcaCategoria color={activeCategoryGroup.color} antes />{activeCategoryGroup.name}</small>}
                 </header>
                 <div className={`category-grid subcategory-grid ${fichas === 5 ? "van-cinco" : ""}`.trim()} style={{ "--columnas": columnasDeFichas } as React.CSSProperties} role="radiogroup" aria-labelledby={`${titleId}-subcategory-label`} tabIndex={errors.category ? -1 : undefined}>
                   {availableCategories.map((category, index) => {
                     const selected = selectedCategory === category.id;
                     return (
-                      <button type="button" role="radio" key={category.id} ref={(node) => { categoryRefs.current[index] = node; }} tabIndex={selected ? 0 : -1} className={selected ? "selected" : ""} onClick={() => chooseCategory(index)} onKeyDown={(event) => handleCategoryKeyDown(event, index)} aria-checked={selected}>
+                      <button type="button" role="radio" key={category.id} ref={(node) => { categoryRefs.current[index] = node; }} tabIndex={selected || (!selectedCategory && index === 0) ? 0 : -1} className={selected ? "selected" : ""} onClick={() => chooseCategory(index)} onKeyDown={(event) => handleCategoryKeyDown(event, index)} aria-checked={selected}>
                         {disco(category)}
                         <span>{category.name}</span>
                       </button>
@@ -1434,7 +1465,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
                   {fichaNueva}
                 </div>
                 {altaEnLinea}
-              </section>
+              </section>}
               <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
             </fieldset>
           )}

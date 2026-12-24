@@ -9,7 +9,7 @@ import { formatMoney } from "../data/money";
 import { peruDateOf } from "../data/dates";
 import { fechaLarga } from "../lib/cuando";
 import { store } from "../state/useStore";
-import { categoryColor } from "../visual-kit/categoryVisual";
+import { subcategoryColor } from "../visual-kit/categoryVisual";
 
 export interface DatosVoucher {
   titulo: string;
@@ -60,7 +60,7 @@ export function datosDe(foto: Attachment): DatosVoucher {
     monto: formatMoney(mov.amountMinor, moneda),
     categoria: categoria?.name,
     emoji: categoria?.emoji,
-    color: categoria ? categoryColor(categoria) : undefined
+    color: categoria ? subcategoryColor(categoria, doc.categoryGroups) : undefined
   };
 }
 

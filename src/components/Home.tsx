@@ -11,11 +11,13 @@
  * detalle; un pago lleva a su sección; la deuda, a Deudas. */
 
 import { useMemo, useState, type CSSProperties } from "react";
-import { categoryReading, debtReading, juntarMonedasDeTarjeta, upcomingPayments, type CategoryReading, type ReadingScope, type UpcomingPayment } from "../data/readings";
+import { categoryReading, debtReading, juntarMonedasDeTarjeta, notInPending, PAYMENT_DAYS, paymentsAhead, type CategoryReading, type ReadingScope, type UpcomingPayment } from "../data/readings";
 import { ScopeChips, paymentBadge, scopeOptions } from "./HomeSummary";
 import { factOr, formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
-import { financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
+import { addDays, financialMonthRange, todayISO } from "../data/dates";
+import { salaryRulesOf } from "../data/outlook";
+import { upcomingDues, type KnownCashEvent } from "../data/selectors";
 import type { ProfileDocument } from "../data/model";
 import { countsInCategory, HOUSE_SPEND_COLOR, type DisplayCategory, type DisplayTx } from "../state/display";
 import type { RouteId } from "../navigation";
@@ -29,6 +31,7 @@ import { IconOpen } from "../visual-kit/icons";
 import { categoryColor } from "../visual-kit/categoryVisual";
 import { HOUSE_GROUP_ID, UNGROUPED_ID, groupAmount, groupPlan } from "../data/groupPlan";
 import { Glifo } from "./Glifo";
+import { MarcaCategoria } from "./MarcaCategoria";
 import { Medidor } from "./Medidor";
 import { Vacio } from "./Vacio";
 
@@ -55,6 +58,8 @@ interface HomeProps {
   scopeKey?: string;
   /** El libro de la casa: allí lo de la casa ya es el gasto, no hay nada que traducir. */
   shared?: boolean;
+  /** Los aportes a la casa del perfil personal, que viven en otro libro. */
+  houseEvents?: readonly KnownCashEvent[];
   /** Con «Todas», Inicio ya muestra los últimos movimientos arriba (2026-12-13). */
   hideRecent?: boolean;
   /** Sólo esa parte, dentro de la hoja que abre su fila del «Resumen» de Inicio. */
@@ -89,7 +94,7 @@ export const cycleReference = (reading: CategoryReading): FigureReference => {
   };
 };
 
-export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, onSeeMovements, scopeKey: controlledScope, hideRecent = false, shared = false, parte }: HomeProps) {
+export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, onSeeMovements, scopeKey: controlledScope, hideRecent = false, shared = false, parte, houseEvents }: HomeProps) {
   const today = todayISO();
   const kind = lens === "ingreso" ? "income" : "expense";
   /* El visor de tarjetas filtra todo lo de abajo (Gonzalo, 2026-09-22): al
@@ -110,11 +115,8 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   const reading = useMemo(() => categoryReading(readDoc, monthKey, kind, BASE, today, scope), [readDoc, monthKey, kind, today, scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const houseMinor = kind === "expense" ? reading.rows.find((row) => row.id === HOUSE_SPEND_CATEGORY_ID)?.amountMinor ?? 0 : 0;
   const ownMinor = reading.totalMinor - houseMinor;
-  // Hasta el fin del ciclo mensual, no 30 días (2026-09-26).
-  const startDayOfCycle = doc.preferences.startDayOfMonth ?? 1;
-  const cycleEndDate = financialMonthRange(financialMonthKeyOf(today, startDayOfCycle), startDayOfCycle).endDate;
-  const horizonDays = Math.max(0, Math.round((Date.parse(`${cycleEndDate}T12:00:00`) - Date.parse(`${today}T12:00:00`)) / 86400000));
-  const allPayments = useMemo(() => upcomingPayments(doc, today, horizonDays), [doc, today, horizonDays]);
+  const paymentsUntil = dayMonthLabel(addDays(today, PAYMENT_DAYS));
+  const allPayments = useMemo(() => paymentsAhead(doc, today, houseEvents), [doc, today, houseEvents]);
   const payments = !scope ? allPayments : allPayments.filter((p) => "cardId" in scope
     ? p.kind === "tarjeta" && p.sourceId === scope.cardId
     : p.kind === "recurrente" && doc.recurringRules.find((r) => r.id === p.sourceId)?.accountId === scope.accountId);
@@ -124,8 +126,25 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   /* Con «Todas», lo vencido vive en Por resolver: ni las filas ni la frase
      de la hoja lo cuentan. La frase suma antes de juntar monedas, para que
      cada moneda dé su total. */
-  const pagosVisibles = useMemo(() => (scope ? payments : payments.filter((p) => !(p.overdue || p.daysAway < 0))), [payments, scope]);
+  const pagosVisibles = useMemo(() => (scope ? payments : payments.filter(notInPending)), [payments, scope]);
   const filasDePago = useMemo(() => juntarMonedasDeTarjeta(pagosVisibles), [pagosVisibles]);
+  /* Con el sueldo dentro del plazo, la hoja separa lo que se paga antes de recibirlo. */
+  const payday = useMemo(() => {
+    const rule = salaryRulesOf(doc, BASE, today)[0];
+    const due = rule && upcomingDues(doc, today, PAYMENT_DAYS, 3, "income").find((entry) => entry.ruleId === rule.id);
+    return due && due.dueOn > today ? due.dueOn : undefined;
+  }, [doc, today]);
+  const gruposDePago = payday
+    ? [{ title: "Antes del sueldo", rows: filasDePago.filter((p) => p.date < payday) }, { title: "Después del sueldo", rows: filasDePago.filter((p) => p.date >= payday) }].filter((group) => group.rows.length > 0)
+    : [{ title: "", rows: filasDePago }];
+  const listaDePagos = (rows: UpcomingPayment[], open: (payment: UpcomingPayment) => void) =>
+    <ul className="task-row-list">{rows.map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => open(p)} />)}</ul>;
+  const pagosAgrupados = (open: (payment: UpcomingPayment) => void) => gruposDePago.map((group) => (
+    <section key={group.title} className="payment-group">
+      {group.title && <header><h3>{group.title}</h3>{group.rows.length > 1 && <b>{sumaPorMoneda(group.rows).join(" y ")}</b>}</header>}
+      {listaDePagos(group.rows, open)}
+    </section>
+  ));
   const debtAll = useMemo(() => debtReading(doc, today), [doc, today]);
   const debt = scope && "cardId" in scope ? debtReading(doc, today, scope.cardId) : scope ? { byCurrency: [], cards: 0, loans: 0 } : debtAll;
   const inScope = (tx: DisplayTx) => !scope ? true : "cardId" in scope
@@ -160,6 +179,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   const onPayment = (payment: UpcomingPayment) => {
     if (payment.kind === "tarjeta") onNavigate("tarjetas", "tarjetas");
     else if (payment.kind === "prestamo") onNavigate("tarjetas", "prestamos");
+    else if (payment.kind === "casa") onNavigate("plan", "proximos");
     else onNavigate("plan", "fijos");
   };
 
@@ -197,7 +217,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
         return (
           <li key={group.id}>
             <button type="button" className="plan-group-row" onClick={() => setOpenGroup(group.id)} aria-haspopup="dialog">
-              <span className="house-glyph" style={{ "--tono": color } as CSSProperties} aria-hidden="true"><Glifo emoji={group.emoji} fallback="•" /></span>
+              <span className="house-glyph" style={{ "--tono": color } as CSSProperties} aria-hidden="true"><MarcaCategoria color={color} /></span>
               <span className="plan-group-name"><b>{group.name}</b><small>{names || "Sin gastos aún"}</small></span>
               <span className="plan-group-figure">
                 <strong className={over ? "is-over" : undefined}>{group.spentMinor < 0 ? "−" : ""}{formatMoney(Math.abs(group.spentMinor), BASE)}</strong>
@@ -265,10 +285,10 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
             </PanelHeading>
             <div className="panel-body">
               {filasDePago.length
-                ? <ul className="task-row-list">{(parte ? filasDePago : filasDePago.slice(0, 4)).map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onPayment(p)} />)}</ul>
+                ? parte ? pagosAgrupados(onPayment) : listaDePagos(filasDePago.slice(0, 4), onPayment)
                 : <p className="home-task-note">{filasDePago.length === 0 && payments.length > 0
-                    ? `Sin más pagos hasta el ${dayMonthLabel(cycleEndDate).replace(/\.$/, "")}. Los vencidos están en Por resolver.`
-                    : `Sin pagos hasta el ${dayMonthLabel(cycleEndDate).replace(/\.$/, "")}.`}</p>}
+                    ? `Sin más pagos hasta el ${paymentsUntil.replace(/\.$/, "")}. Los vencidos están en Por resolver.`
+                    : `Sin pagos hasta el ${paymentsUntil.replace(/\.$/, "")}.`}</p>}
             </div>
           </DomainPanel>}
           {parte === "pagos" ? null : debt.byCurrency.length > 0
@@ -316,8 +336,8 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
       </DetailSheet>
 
       <DetailSheet open={paymentsOpen} title="Próximos pagos" onClose={() => setPaymentsOpen(false)}>
-        <p className="detail-conclusion">{paymentsConclusion(pagosVisibles, dayMonthLabel(cycleEndDate))}</p>
-        <ul className="task-row-list">{filasDePago.map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => { setPaymentsOpen(false); onPayment(p); }} />)}</ul>
+        <p className="detail-conclusion">{paymentsConclusion(pagosVisibles, paymentsUntil)}</p>
+        {pagosAgrupados((p) => { setPaymentsOpen(false); onPayment(p); })}
       </DetailSheet>
     </div>
   );
@@ -346,14 +366,18 @@ const rowConclusion = (row: CategoryReading["rows"][number], reading: CategoryRe
   return reading.kind === "income" ? `${name}: ingresos de ${amount} en este ciclo.` : `${name}: ${amount} en este ciclo.`;
 };
 
+const sumaPorMoneda = (payments: readonly UpcomingPayment[]): string[] => {
+  const byCurrency = new Map<string, number>();
+  for (const p of payments.flatMap((payment) => [payment, ...(payment.otrasMonedas ?? [])])) byCurrency.set(p.currency, (byCurrency.get(p.currency) ?? 0) + p.amountMinor);
+  return [...byCurrency.entries()].map(([c, m]) => formatMoney(m, c));
+};
+
 const paymentsConclusion = (payments: UpcomingPayment[], until: string): string => {
   if (!payments.length) return `Sin pagos hasta el ${until.replace(/\.$/, "")}.`;
   // Se cuentan PAGOS: una tarjeta en soles y dólares es uno; los montos se suman por moneda.
   const pagos = juntarMonedasDeTarjeta(payments);
   const late = pagos.filter((p) => p.overdue || p.daysAway < 0).length;
-  const byCurrency = new Map<string, number>();
-  for (const p of payments) byCurrency.set(p.currency, (byCurrency.get(p.currency) ?? 0) + p.amountMinor);
-  const totals = [...byCurrency.entries()].map(([c, m]) => formatMoney(m, c)).join(" y ");
+  const totals = sumaPorMoneda(pagos).join(" y ");
   return `${pagos.length} ${pagos.length === 1 ? "pago" : "pagos"} hasta el ${until} por ${totals}${late ? `, ${late} ${late === 1 ? "vencido" : "vencidos"}` : ""}.`;
 };
 
