@@ -9,7 +9,7 @@
  *
  * Nada de aquí propone montos: los atajos de «Simular un gasto» son gastos que
  * él ya registró, en su propio orden de frecuencia. */
-import { addDays, compareISO, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
+import { addDays, compareISO, datesInRange, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import type { CreditCard, ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
@@ -49,6 +49,8 @@ export interface PersonalCycleView {
   /** Lo que se puede gastar hasta el día anterior al sueldo, y por día. */
   availableMinor: Minor;
   availablePerDayMinor: Minor;
+  /** Días que quedan del ciclo, con hoy: los montos por categoría son del ciclo,
+   *  no del tramo hasta el sueldo. */
   daysLeft: number;
   /** Hasta cuándo vale la cifra: el día anterior al sueldo, o el fin del ciclo. */
   untilDate: string;
@@ -263,7 +265,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const availableMinor = Math.max(0, marginMinor);
   const reservedMinor = Math.max(0, lowestMinor) - availableMinor;
   const uncoveredCardsMinor = laterCardsMinor - Math.max(0, Math.min(laterCardsMinor, lowestMinor));
-  const daysLeft = stage?.days ?? 1;
+  const daysLeft = datesInRange(today, range.endDate).length;
 
   // Lo que sale con fecha antes del sueldo, agrupado.
   const pending = (stage?.events ?? []).filter((event) => event.kind !== "income");
