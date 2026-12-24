@@ -7,29 +7,46 @@
  *
  * «Próximos» muestra el sueldo de los ciclos que vienen contra lo que ya tiene
  * dueño: la parte de la casa (con las cuotas de la lavadora) y los fijos. */
-import { useMemo, useState } from "react";
-import { dayMonthLabel, dayMonthMaybeYear, sinPuntoFinal } from "../data/format";
+import { useMemo, useState, type FormEvent } from "react";
+import { dayMonthLabel, dayMonthMaybeYear, monthName as fullMonthName } from "../data/format";
 import type { ProfileDocument, RecurringRule } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { financialMonthRange, todayISO } from "../data/dates";
+import { addMonths, financialMonthRange, todayISO } from "../data/dates";
 import { cyclePlan, groupAmount, UNGROUPED_ID, type CyclePlan, type CyclePlanGroup } from "../data/groupPlan";
-import { scheduledLimit } from "../data/limits";
-import { recurringRuleCurrency, rulesByState, type RuleState } from "../data/selectors";
+import { withGroupLimit } from "../data/limits";
+import { isCompleteCycle, recurringRuleCurrency, rulesByState, type RuleState } from "../data/selectors";
 import { committedOfRow, incomeOfRow, lowestIncomeCycle, type UpcomingCycleRow } from "../data/upcomingCycles";
 import { categoryColor } from "../visual-kit/categoryVisual";
 import { IconOpen } from "../visual-kit/icons";
 import type { PersonalCycleView } from "../data/personalCycle";
+import type { DisplayTx } from "../state/display";
 import { store } from "../state/useStore";
 import { DetailSheet } from "./TaskPrimitives";
-import { FieldError } from "./FormFeedback";
+import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Cifra } from "./Cifra";
 import { DayTile, PartialBar, toneOfState } from "./FixedPieces";
 import { RuleForm } from "./Recurrences";
+import { CategoryExpenses, GroupLimitForm } from "./SpendLimits";
 import { FirstBalancesForm, useFirstStepsStage } from "./FirstSteps";
 import { Glifo } from "./Glifo";
 import { MarcaCategoria } from "./MarcaCategoria";
 import { Medidor } from "./Medidor";
 import { Vacio } from "./Vacio";
+
+/** La hoja de una categoría: su detalle, su límite o sus gastos. */
+type PlanSheet = { groupId: string; step: "detail" | "limit" } | { groupId: string; step: "expenses"; categoryId?: string };
+
+const amountText = (minor: number) => (minor > 0 ? (minor / 100).toFixed(2) : "");
+/** Lo escrito en un campo: vacío es cero, y lo que no es un monto, nada. */
+const amountOf = (raw: string, currency: string): number | null => {
+  const minor = raw.trim() ? parseMoneyToMinor(raw, currency) : 0;
+  return minor == null || minor < 0 ? null : minor;
+};
+const draftNote = (group: CyclePlanGroup, m: (minor: number) => string): string => {
+  if (groupAmount(group) > 0 && group.leftMinor < 0) return `Exceso: ${m(-group.leftMinor)}`;
+  if (groupAmount(group) > 0) return group.spentMinor > 0 ? `Gastado ${m(group.spentMinor)}, saldo ${m(group.leftMinor)}` : "Sin gastos";
+  return group.spentMinor > 0 ? `Gastado ${m(group.spentMinor)}` : "Sin gastos";
+};
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
@@ -57,7 +74,7 @@ const headline = (plan: CyclePlan, m: (minor: number) => string): { figure: stri
   if (plan.moment === "past") return { figure: m(plan.spentMinor), text: plan.assignedMinor > 0 ? `gastado en este ciclo, de ${m(plan.assignedMinor)} asignados hoy` : "gastado en este ciclo", tone: "" };
   if (plan.moment === "future") return plan.assignedMinor > 0
     ? { figure: m(plan.assignedMinor), text: "asignado a tus categorías en cada ciclo", tone: "" }
-    : { figure: "Sin asignar", text: "tus categorías aún no tienen monto", tone: "" };
+    : { figure: "Sin asignar", text: "tus categorías aún no tienen límite", tone: "" };
   if (plan.freeMinor < 0) return { figure: m(-plan.freeMinor), text: `asignado en exceso, de ${m(plan.baseMinor)}`, tone: "is-over" };
   if (plan.assignedMinor === 0) return { figure: m(plan.freeMinor), text: "para repartir entre tus categorías", tone: "" };
   if (plan.freeMinor === 0) return { figure: m(0), text: `por asignar, de ${m(plan.baseMinor)}`, tone: "is-done" };
@@ -66,17 +83,29 @@ const headline = (plan: CyclePlan, m: (minor: number) => string): { figure: stri
 
 /** `doc` puede venir convertido a soles; `book` es el libro tal como está
  *  guardado, y es el que se edita. */
-export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onManageGroups, onNotify }: {
-  doc: ProfileDocument; book?: ProfileDocument; monthKey: string; view: PersonalCycleView | null; onManageFixed: () => void; onManageGroups?: () => void; onNotify?: (message: string) => void;
+export function PlanCycle({ doc, book = doc, monthKey, view, transactions, onEdit, onManageFixed, onManageGroups, onNotify }: {
+  doc: ProfileDocument; book?: ProfileDocument; monthKey: string; view: PersonalCycleView | null;
+  /** Los movimientos como se muestran, para nombrar cada gasto y abrirlo. */
+  transactions?: readonly DisplayTx[]; onEdit?: (transaction: DisplayTx) => void;
+  onManageFixed: () => void; onManageGroups?: () => void; onNotify?: (message: string) => void;
 }) {
   const today = todayISO();
   const currency = view?.currency ?? "PEN";
   const m = (minor: number) => formatMoney(minor, currency);
-  const plan = useMemo(() => cyclePlan(doc, monthKey, view, currency, today), [doc, monthKey, view, currency, today]);
+  /* Lo que se escribe en «Editar límites» se ve en el reparto antes de guardarlo. */
+  const [draft, setDraft] = useState<Record<string, string> | null>(null);
+  const [draftError, setDraftError] = useState<string>();
+  const savedPlan = useMemo(() => cyclePlan(doc, monthKey, view, currency, today), [doc, monthKey, view, currency, today]);
+  const changes = useMemo(() => !draft ? [] : savedPlan.groups.flatMap((group) => {
+    const amountMinor = group.id in draft ? amountOf(draft[group.id], currency) : null;
+    return amountMinor == null || amountMinor === groupAmount(group) ? [] : [{ id: group.id, amountMinor }];
+  }), [draft, savedPlan, currency]);
+  const plan = useMemo(() => changes.length === 0 ? savedPlan
+    : cyclePlan(changes.reduce((next, change) => withGroupLimit(next, change.id, { cycle: monthKey, amountMinor: change.amountMinor }, today, 0), doc), monthKey, view, currency, today),
+  [changes, savedPlan, doc, monthKey, view, currency, today]);
   const { groups } = plan;
   const current = plan.moment === "current";
-  const [open, setOpen] = useState<string | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [open, setOpen] = useState<PlanSheet | null>(null);
   const [editingRule, setEditingRule] = useState<RecurringRule | null>(null);
   const [addingRule, setAddingRule] = useState(false);
   /* Sin un saldo anotado, «S/ 0.00 para repartir» es un cero que nadie dijo. */
@@ -84,15 +113,30 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
   const [declaring, setDeclaring] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState<string>();
-  const selected = groups.find((group) => group.id === open);
+  const selected = groups.find((group) => group.id === open?.groupId);
   const fixed = useMemo(() => fixedRows(book, today), [book, today]);
   const head = headline(plan, m);
   const barTotal = current ? Math.max(plan.baseMinor, plan.committedMinor) : plan.committedMinor;
   const shown = groups.filter((group) => group.committedMinor > 0);
 
-  const save = (minor: number): string | undefined => editing && store.setPlanAmount(editing, minor, monthKey, today)
-    ? undefined : store.getSnapshot().notice?.message ?? "No se pudo guardar el monto.";
-  const editGroup = groups.find((group) => group.id === editing);
+  const previousKey = addMonths(`${monthKey}-01`, -1).slice(0, 7);
+  /* El gasto de un ciclo a medio registrar no sirve de referencia. */
+  const fillable = draft && isCompleteCycle(doc, previousKey) ? groups.filter((group) => draft[group.id] === "" && group.previousMinor > 0) : [];
+  const startDraft = () => {
+    setDraftError(undefined);
+    setDraft(Object.fromEntries(groups.filter((group) => group.id !== UNGROUPED_ID).map((group) => [group.id, amountText(groupAmount(group))])));
+  };
+  const saveDraft = (event: FormEvent) => {
+    event.preventDefault();
+    if (!draft) return;
+    const wrong = groups.find((group) => group.id in draft && amountOf(draft[group.id], currency) == null);
+    if (wrong) { focusFirstInvalid(event.currentTarget as HTMLFormElement); return; }
+    if (changes.length > 0 && !store.setPlanAmounts(changes, today)) { setDraftError(store.getSnapshot().notice?.message ?? "No se pudieron guardar los límites."); return; }
+    setDraft(null);
+    if (changes.length > 0) onNotify?.(changes.length === 1 ? `Límite de ${groups.find((group) => group.id === changes[0].id)?.name}: ${m(changes[0].amountMinor)}.` : `${changes.length} límites guardados.`);
+  };
+  const expenseDay = current ? today : financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1).endDate;
+  const openCategory = open?.step === "expenses" && open.categoryId ? selected?.categories.find((category) => category.id === open.categoryId) : undefined;
 
   return (
     <div className="domain-view personal-plan" id="plan-panel" role="tabpanel" aria-label="Plan, este ciclo">
@@ -142,13 +186,42 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
       </DetailSheet>
 
       <section className="house-section plan-column" aria-label="Categorías">
-        <header className="house-section-head"><h2>Categorías</h2></header>
+        <header className="house-section-head"><h2>Categorías</h2>
+          {current && !draft && groups.filter((group) => group.id !== UNGROUPED_ID).length > 1 && <button type="button" className="pill-button plan-limits-open" onClick={startDraft}>Editar límites</button>}
+          {fillable.length > 0 && <button type="button" className="pill-button" onClick={() => setDraft({ ...draft, ...Object.fromEntries(fillable.map((group) => [group.id, amountText(group.previousMinor)])) })}>Usar gasto de {fullMonthName(previousKey)}</button>}
+        </header>
         {groups.length === 0 && (
           <div className="house-card">
             <Vacio dibujo="barras" title="Sin categorías" detail="Las categorías agrupan subcategorías, como Casa o Comida." actionLabel="Nueva categoría" onAction={onManageGroups} />
           </div>
         )}
-        {groups.length > 0 && <ul className="house-card house-list plan-groups">
+        {draft && (
+          <form className="house-card plan-limits" noValidate onSubmit={saveDraft} onKeyDown={(event) => { if (event.key === "Escape") setDraft(null); }}>
+            <ul className="house-list">
+              {groups.filter((group) => group.id in draft).map((group, index) => {
+                const color = categoryColor(group);
+                // El error se lee en su propia fila, en lugar de un saldo que ya no corresponde.
+                const invalid = amountOf(draft[group.id], currency) == null;
+                return (
+                  <li key={group.id} className="plan-limits-row">
+                    <span className="house-glyph" style={{ "--tono": color } as React.CSSProperties} aria-hidden="true"><MarcaCategoria color={color} /></span>
+                    <span className="plan-group-name"><b>{group.name}</b><small id={`plan-limit-${group.id}`} className={invalid || (groupAmount(group) > 0 && group.leftMinor < 0) ? "is-over" : undefined}>{invalid ? "Monto no válido" : draftNote(group, m)}</small></span>
+                    <span className={`field ${invalid ? "is-error" : ""}`.trim()}><span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input aria-label={`Límite de ${group.name}`} inputMode="decimal" autoFocus={index === 0} value={draft[group.id]} placeholder="0.00"
+                      aria-invalid={invalid} aria-describedby={`plan-limit-${group.id}`}
+                      onFocus={(event) => event.currentTarget.select()} onChange={(event) => { setDraft({ ...draft, [group.id]: event.target.value }); setDraftError(undefined); }} /></span></span>
+                  </li>
+                );
+              })}
+            </ul>
+            <FieldError id="plan-limits-error">{draftError}</FieldError>
+            <footer className="plan-limits-foot">
+              <span>Vigencia: desde {fullMonthName(monthKey)}</span>
+              <button type="button" className="button-secondary" onClick={() => setDraft(null)}>Cancelar</button>
+              <button type="submit" className="button-primary">Guardar límites</button>
+            </footer>
+          </form>
+        )}
+        {!draft && groups.length > 0 && <ul className="house-card house-list plan-groups">
           {groups.map((group) => {
             const amount = groupAmount(group);
             const left = group.leftMinor;
@@ -156,7 +229,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
             const untouched = group.spentMinor <= 0 && group.pendingFixedMinor === 0;
             return (
               <li key={group.id}>
-                <button type="button" className={`plan-group-row ${amount > 0 ? "" : "is-empty"}`.trim()} onClick={() => setOpen(group.id)} aria-haspopup="dialog">
+                <button type="button" className={`plan-group-row ${amount > 0 ? "" : "is-empty"}`.trim()} onClick={() => setOpen({ groupId: group.id, step: "detail" })} aria-haspopup="dialog">
                   <span className="house-glyph" style={{ "--tono": color } as React.CSSProperties} aria-hidden="true"><MarcaCategoria color={color} /></span>
                   <span className="plan-group-name"><b>{group.name}</b><small>{group.pendingFixedLabels.length > 0 ? `Por pagar: ${group.pendingFixedLabels.join(", ")}` : group.categories.map((category) => category.name).join(", ")}</small></span>
                   <span className="plan-group-figure">
@@ -220,17 +293,19 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
       <DetailSheet open={Boolean(editingRule)} title={editingRule ? `Editar ${editingRule.label}` : ""} onClose={() => setEditingRule(null)}>
         {editingRule && <RuleForm key={editingRule.id} doc={book} type="expense" rule={editingRule} onDone={() => { onNotify?.(`${editingRule.label}: cambios guardados.`); setEditingRule(null); }} />}
       </DetailSheet>
-      <DetailSheet open={Boolean(selected) && !editing} title={selected?.name ?? ""} onClose={() => setOpen(null)}>
-        {selected && <GroupDetail group={selected} currency={currency} daysLeft={current ? view?.daysLeft : undefined}
-          onEditGroup={selected.id === UNGROUPED_ID ? undefined : () => setEditing(selected.id)} />}
-      </DetailSheet>
-      <DetailSheet open={Boolean(editGroup)} title={editGroup ? `Monto de ${editGroup.name}` : ""} onClose={() => setEditing(null)}>
-        {editGroup && (
-          <AmountForm initial={groupAmount(editGroup)} currency={currency}
-            room={current ? { totalMinor: plan.freeMinor + editGroup.committedMinor, takenMinor: Math.max(0, editGroup.spentMinor) + editGroup.pendingFixedMinor } : undefined}
-            note={amountNote(book, editGroup.id, plan.moment, monthKey, today, m)}
-            onSave={(minor) => { const failure = save(minor); if (!failure) setEditing(null); return failure; }} />
-        )}
+      <DetailSheet open={Boolean(selected)} full={open?.step !== "detail"} onClose={() => setOpen(null)}
+        title={!selected ? "" : open?.step === "limit" ? `Límite de ${selected.name}` : openCategory?.name ?? selected.name}
+        action={open && open.step !== "detail" ? <button type="button" className="button-secondary limit-back" onClick={() => setOpen({ groupId: open.groupId, step: "detail" })}>Ver categoría</button> : undefined}>
+        {selected && open?.step === "detail" && <GroupDetail group={selected} currency={currency}
+          onLimit={selected.id === UNGROUPED_ID || plan.moment === "past" ? undefined : () => setOpen({ groupId: selected.id, step: "limit" })}
+          onExpenses={plan.moment === "future" ? undefined : (categoryId) => setOpen({ groupId: selected.id, categoryId, step: "expenses" })} />}
+        {selected && open?.step === "limit" && <GroupLimitForm doc={book} readDoc={doc} groupId={selected.id} currency={currency} today={today} cycle={monthKey}
+          room={current ? { totalMinor: plan.freeMinor + selected.committedMinor, takenMinor: Math.max(0, selected.spentMinor) + selected.pendingFixedMinor } : undefined}
+          onDone={(message) => { setOpen(null); onNotify?.(message); }} />}
+        {selected && open?.step === "expenses" && <CategoryExpenses key={open.categoryId ?? selected.id} doc={book} readDoc={doc} {...(open.categoryId ? { categoryId: open.categoryId } : { groupId: selected.id })}
+          currency={currency} today={expenseDay} transactions={transactions}
+          onEdit={onEdit ? (transaction) => { setOpen(null); onEdit(transaction); } : undefined}
+          onLimit={current && selected.id !== UNGROUPED_ID ? () => setOpen({ groupId: selected.id, step: "limit" }) : undefined} />}
       </DetailSheet>
       <DetailSheet open={resetting} title="Empezar de cero" onClose={() => setResetting(false)}>
         <section className="house-detail">
@@ -239,9 +314,9 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
           <div className="house-actions">
             <button type="button" className="button-secondary" onClick={() => setResetting(false)}>Cancelar</button>
             <button type="button" className="button-primary" onClick={() => {
-              if (!store.resetPlanAmounts()) { setResetError(store.getSnapshot().notice?.message ?? "No se pudieron restablecer los montos."); return; }
+              if (!store.resetPlanAmounts()) { setResetError(store.getSnapshot().notice?.message ?? "No se pudieron restablecer los límites."); return; }
               setResetting(false);
-              onNotify?.("Montos en 0.");
+              onNotify?.("Límites en 0.");
             }}>Poner todo en 0</button>
           </div>
         </section>
@@ -252,7 +327,13 @@ export function PlanCycle({ doc, book = doc, monthKey, view, onManageFixed, onMa
 
 /** El detalle de un grupo: cuánto le queda, su monto, el ciclo pasado y lo
  *  gastado en cada categoría. El monto es sólo del grupo. */
-function GroupDetail({ group, currency, daysLeft, onEditGroup }: { group: CyclePlanGroup; currency: string; daysLeft?: number; onEditGroup?: () => void }) {
+function GroupDetail({ group, currency, onLimit, onExpenses }: {
+  group: CyclePlanGroup; currency: string;
+  /** Ausente en un ciclo cerrado: su límite ya no se cambia. */
+  onLimit?: () => void;
+  /** Los gastos de la categoría, o los de una subcategoría. */
+  onExpenses?: (categoryId?: string) => void;
+}) {
   const m = (minor: number) => formatMoney(minor, currency);
   const amount = groupAmount(group);
   const left = group.leftMinor;
@@ -270,63 +351,29 @@ function GroupDetail({ group, currency, daysLeft, onEditGroup }: { group: CycleP
           <div className="house-ring-center"><strong data-largo={amount > 0 && m(Math.abs(left)).length > 11 ? "" : undefined}>{amount > 0 ? m(Math.abs(left)) : "—"}</strong><small>{amount === 0 ? "sin asignar" : left < 0 ? "exceso" : "saldo"}</small></div>
         </div>
         <dl className="plan-group-side">
-          <div><dt>Asignado a la categoría</dt><dd>{onEditGroup ? <button type="button" className="plan-edit" onClick={onEditGroup} aria-haspopup="dialog">{amount > 0 ? m(amount) : "Asignar"}</button> : m(amount)}</dd></div>
+          <div><dt>Límite</dt><dd>{amount > 0 ? m(amount) : "Sin asignar"}</dd></div>
           <div><dt>Gastado</dt><dd>{m(group.spentMinor)}</dd></div>
           {group.pendingFixedMinor > 0 && <div><dt>Por pagar</dt><dd>{m(group.pendingFixedMinor)}</dd></div>}
           <div><dt>Ciclo pasado</dt><dd>{m(group.previousMinor)}</dd></div>
-          {amount > 0 && left > 0 && daysLeft != null && <div><dt>Por día</dt><dd>{m(Math.floor(left / Math.max(1, daysLeft)))}</dd></div>}
         </dl>
       </div>
+      {(onLimit || (onExpenses && group.id !== UNGROUPED_ID)) && <div className="house-actions">
+        {onExpenses && group.id !== UNGROUPED_ID && <button type="button" className="button-secondary" onClick={() => onExpenses()}>Ver gastos</button>}
+        {onLimit && <button type="button" className="button-secondary" onClick={onLimit}>{amount > 0 ? "Editar límite" : "Asignar límite"}</button>}
+      </div>}
       <header className="house-section-head"><h2>Subcategorías</h2><span className="house-eyebrow">Gastado</span></header>
       <ul className="house-card house-list">
-        {group.categories.map((category) => (
-          <li key={category.id} className="plan-cat-row">
+        {group.categories.map((category) => {
+          const inside = <>
             <span className="plan-cat-name" style={{ "--tono": color } as React.CSSProperties}><Glifo emoji={category.emoji} antes />{category.name}<small>Ciclo pasado: {m(category.previousMinor)}</small></span>
             <b className="plan-cat-spent">{m(category.spentMinor)}</b>
-          </li>
-        ))}
+          </>;
+          return <li key={category.id}>{onExpenses && category.spentMinor !== 0
+            ? <button type="button" className="plan-cat-row" onClick={() => onExpenses(category.id)}>{inside}<IconOpen size={14} aria-hidden="true" /></button>
+            : <div className="plan-cat-row">{inside}</div>}</li>;
+        })}
       </ul>
     </section>
-  );
-}
-
-/** Desde cuándo vale el monto, sólo si no es lo mismo en todos los ciclos. */
-const amountNote = (doc: ProfileDocument, groupId: string, moment: CyclePlan["moment"], monthKey: string, today: string, m: (minor: number) => string): string | undefined => {
-  const startOf = (cycle: string) => dayMonthMaybeYear(financialMonthRange(cycle, doc.preferences.startDayOfMonth ?? 1).startDate, today);
-  if (moment === "future") return `Vigente desde el ${sinPuntoFinal(startOf(monthKey))}. Los ciclos anteriores conservan su monto.`;
-  const scheduled = moment === "current" ? scheduledLimit(doc, groupId, today) : undefined;
-  return scheduled && (scheduled.amountMinor > 0
-    ? `Monto programado desde el ${startOf(scheduled.fromCycle)}: ${m(scheduled.amountMinor)}`
-    : `Sin monto desde el ${startOf(scheduled.fromCycle)}`);
-};
-
-function AmountForm({ initial, currency, room, note, onSave }: {
-  initial: number; currency: string;
-  /** Lo que este grupo podría ocupar y lo que ya ocupa sin que nadie lo asigne. */
-  room?: { totalMinor: number; takenMinor: number };
-  note?: string;
-  /** Devuelve por qué no se pudo guardar, o nada. */
-  onSave: (minor: number) => string | undefined;
-}) {
-  const [value, setValue] = useState(initial > 0 ? (initial / 100).toFixed(2) : "");
-  const [error, setError] = useState<string>();
-  const minor = value.trim() ? parseMoneyToMinor(value, currency) : 0;
-  const after = room ? room.totalMinor - Math.max(minor ?? 0, room.takenMinor) : 0;
-  return (
-    <form className="panel-form house-detail" onSubmit={(event) => {
-      event.preventDefault();
-      if (minor == null || minor < 0) { setError("Escribe un monto válido."); return; }
-      setError(onSave(minor));
-    }}>
-      <label className={`field ${error ? "is-error" : ""}`}>
-        <span>Monto del ciclo</span>
-        <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={value} placeholder="0.00" onChange={(event) => { setValue(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? "plan-amount-error" : undefined} /></span>
-        <FieldError id="plan-amount-error">{error}</FieldError>
-        {room && <small className="field-hint">{after < 0 ? `Supera el monto disponible por ${formatMoney(-after, currency)}` : `Por asignar: ${formatMoney(after, currency)}`}</small>}
-        {note && <small className="field-hint">{note}</small>}
-      </label>
-      <button className="button-primary" type="submit">Guardar</button>
-    </form>
   );
 }
 

@@ -1920,9 +1920,9 @@ try {
     await groupRow.first().click();
     const detail = page.getByRole("dialog", { name: "Estilo de vida" });
     await detail.waitFor({ state: "visible", timeout: 4_000 });
-    await detail.getByRole("button", { name: /^Mascotas: / }).click();
-    const sheet = page.getByRole("dialog", { name: "Monto de Mascotas" });
-    const amount = sheet.getByLabel("Monto del ciclo");
+    await detail.getByRole("button", { name: /^(Editar|Asignar) límite$/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Límite de Estilo de vida" });
+    const amount = sheet.getByLabel("Límite por ciclo");
     const opened = await amount.waitFor({ state: "visible", timeout: 4_000 }).then(() => true, () => false);
     if (!opened) return { opened: false, rowCount, dialogs: await page.getByRole("dialog").evaluateAll((ds) => ds.map((d) => d.innerText.slice(0, 60))), reason: "la hoja del monto no se abrió" };
     await amount.fill("260");
@@ -1934,7 +1934,7 @@ try {
   record("category-budget-inline-edit", inlineEdit.opened, inlineEdit);
   const categorized = await readActive();
   const customCategory = categorized.document.categories.find((category) => category.name === "Mascotas");
-  record("category-create-v3", customCategory?.id.startsWith("cat-") && customCategory.groupId === "g-lifestyle" && customCategory.budgetMinor === 26000 && customCategory.colorRole === "custom", customCategory);
+  record("category-create-v3", customCategory?.id.startsWith("cat-") && customCategory.groupId === "g-lifestyle" && categorized.document.categoryGroups.find((group) => group.id === "g-lifestyle")?.budgetMinor === 26000 && customCategory.colorRole === "custom", customCategory);
 
   await page.locator(".riel-buscar").click();
   await page.getByRole("option", { name: "Buscar movimientos" }).click();
