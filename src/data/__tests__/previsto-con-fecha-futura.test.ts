@@ -60,7 +60,8 @@ describe("lo previsto con registros de fecha futura", () => {
     expect(alFinal()).toBe(70_000);
     expect(store.payCard({ kind: "transfer", amountMinor: 30_000, date: "2026-12-18", from: { kind: "account", id: "acc-bank" }, to: { kind: "card", id: card.id, currency: "PEN" } } as never)).toBe(true);
     expect(alFinal()).toBe(70_000);
-    expect(cardPaymentsAhead(doc(), doc().creditCards.find((c) => c.id === card.id)!, HOY, "PEN")).toMatchObject([{ date: "2026-12-20", amountMinor: 30_000 }]);
+    // Sale el día en que se anotó, no el del vencimiento: sigue siendo un solo pago.
+    expect(cardPaymentsAhead(doc(), doc().creditCards.find((c) => c.id === card.id)!, HOY, "PEN")).toMatchObject([{ date: "2026-12-18", amountMinor: 30_000 }]);
   });
 
   it("el ingreso fijo que entra a la CTS no sube lo previsto", () => {

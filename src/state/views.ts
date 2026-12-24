@@ -25,6 +25,7 @@ import { cardCloseOf, cardDueForClose, cardLastClose, overdueStatement, cardOpen
   creditCostReading,
   statementMinimumParts,
   type MinimumSource,
+  closedPaymentsAhead,
   currentStatementBalance,
   futureInstallmentBalance,
   installmentOutlook,
@@ -426,8 +427,8 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       openingInstallments: c.openingInstallments ?? [],
       /* Sin nada que pagar en el estado cerrado, el próximo pago es el del que
          está abierto: «1 ene.» con S/ 0 por pagar anunciaba un pago que no hay. */
-      dueDate: cardCurrencies(c).some((lane) => currentStatementBalance(doc, c.id, today, lane) > 0) || !cardCurrencies(c).some((lane) => nextStatementAccruing(doc, c.id, today, lane) > 0)
-        ? nextDueDate(doc, c.id, today) : cardDueForClose(c, cardCloseOf(c, today)),
+      dueDate: cardCurrencies(c).flatMap((lane) => closedPaymentsAhead(doc, c, today, lane)).map((payment) => payment.date).sort()[0] ?? (cardCurrencies(c).some((lane) => currentStatementBalance(doc, c.id, today, lane) > 0) || !cardCurrencies(c).some((lane) => nextStatementAccruing(doc, c.id, today, lane) > 0)
+        ? nextDueDate(doc, c.id, today) : cardDueForClose(c, cardCloseOf(c, today))),
       debtTrend: primary?.debtTrend ?? [],
       debtLabel: currencyLanes.map((lane) => lane.debtLabel).join(" · "),
       currentLabel: currencyLanes.map((lane) => lane.currentLabel).join(" · "),

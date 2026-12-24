@@ -5766,29 +5766,83 @@ export interface KnownCashForecast {
  *  plata por llegar. Pasado eso, lo honesto es no prometerla. */
 const LATE_INCOME_DAYS = 7;
 
+/** Lo cerrado que todavía no vence, cada estado en su fecha de pago. Casi siempre
+ *  es uno solo. Son dos cuando el último cerró antes de que venciera el anterior,
+ *  como en una tarjeta que cierra y se paga el mismo día del mes: ese día el
+ *  estado recién cerrado salía «por pagar hoy» y al siguiente saltaba un mes. */
+export const closedPaymentsAhead = (doc: ProfileDocument, card: CreditCard, today: string, currency: string): { date: string; amountMinor: Minor }[] => {
+  const overdueMinor = overdueStatement(doc, card.id, today, currency)?.amountMinor ?? 0;
+  const totalMinor = Math.max(0, currentStatementBalance(doc, card.id, today, currency) - overdueMinor);
+  if (totalMinor === 0) return [];
+  const last = cardLastClose(card, today);
+  const previous = cardLastClose(card, addDays(last, -1));
+  const [lastDue, previousDue] = [cardDueForClose(card, last), cardDueForClose(card, previous)];
+  const inTime = (due: string) => compareISO(due, today) >= 0;
+  if (!inTime(lastDue)) return [{ date: nextDueDate(doc, card.id, today) ?? lastDue, amountMinor: totalMinor }];
+  if (!inTime(previousDue) || previousDue === lastDue) return [{ date: lastDue, amountMinor: totalMinor }];
+  // Los pagos van primero a lo más viejo: lo que falta del anterior es lo cobrado hasta su cierre menos todo lo pagado.
+  const { charges, paidMinor } = cardAllocation(doc, card.id, currency, today);
+  const billedMinor = [...cardOpeningParts(doc, card, currency), ...charges]
+    .reduce((sum, part) => compareISO(part.billedOn, previous) <= 0 ? sum + part.amountMinor : sum, 0);
+  const previousMinor = Math.min(totalMinor, Math.max(0, billedMinor - paidMinor - overdueMinor));
+  return [{ date: previousDue, amountMinor: previousMinor }, { date: lastDue, amountMinor: totalMinor - previousMinor }]
+    .filter((payment) => payment.amountMinor > 0).sort((a, b) => compareISO(a.date, b.date));
+};
+
+/** El libro sin los pagos de una tarjeta anotados con fecha que todavía no llega:
+ *  ese dinero no salió de la cuenta y hasta ese día el estado se sigue debiendo.
+ *  Si no, dejar anotado hoy el pago del 28 subía lo disponible en ese monto. */
+const withoutScheduledPayments = (doc: ProfileDocument, cardId: string, today: string): ProfileDocument => {
+  const scheduled = (m: Movement) => m.kind === "transfer" && isLive(m) && compareISO(m.date, today) > 0 && legIs(m.to, "card", cardId, doc);
+  return doc.movements.some(scheduled) ? { ...doc, movements: doc.movements.filter((m) => !scheduled(m)) } : doc;
+};
+
+/** Los pagos de una deuda anotados para después, desde una cuenta de `currency`. */
+const scheduledPayments = (doc: ProfileDocument, kind: "card" | "loan", id: string, today: string, currency: string): { date: string; amountMinor: Minor }[] =>
+  liveMovements(doc).filter((m): m is TransferMovement => m.kind === "transfer" && compareISO(m.date, today) > 0 && legIs(m.to, kind, id, doc) && ledgerCurrency(doc, m.to) === currency
+    && m.from.kind === "account" && ledgerCurrency(doc, m.from) === currency)
+    .map(({ date, amountMinor }) => ({ date, amountMinor })).sort((a, b) => compareISO(a.date, b.date));
+
+/** Lo que un pago anotado para después pasa de lo que ya se debe ese día. También
+ *  sale de la cuenta, y baja lo que se debía después: sin esto, el saldo previsto
+ *  caía recién el día del pago. */
+const paymentsBeyondDues = <T extends { date: string; amountMinor: Minor }>(dues: readonly T[], payments: readonly { date: string; amountMinor: Minor }[]): { dues: T[]; beyond: { date: string; amountMinor: Minor }[] } => {
+  const left = dues.map((due) => due.amountMinor);
+  const order = dues.map((_, index) => index).sort((a, b) => compareISO(dues[a]!.date, dues[b]!.date));
+  const cut = dues.map(() => 0);
+  const beyond = payments.flatMap(({ date, amountMinor }) => {
+    let rest = amountMinor;
+    let extra = 0;
+    for (const index of order) {
+      const used = Math.min(rest, left[index]!);
+      left[index]! -= used;
+      rest -= used;
+      if (compareISO(dues[index]!.date, date) <= 0) continue;
+      cut[index]! += used;
+      extra += used;
+    }
+    return extra + rest > 0 ? [{ date, amountMinor: extra + rest }] : [];
+  });
+  return { dues: dues.map((due, index) => cut[index] ? { ...due, amountMinor: due.amountMinor - cut[index]! } : due).filter((due) => due.amountMinor > 0), beyond };
+};
+
 /** Los pagos que ya tiene una tarjeta: el estado cerrado que todavía no vence y
  *  el abierto, con los consumos anotados hasta hoy. De una compra en cuotas
  *  entra sólo la que trae cada estado. Lo vencido va aparte
  *  (`overdueStatement`). Una sola cuenta para la proyección y lo disponible. */
 export interface CardPaymentAhead { date: string; amountMinor: Minor; open: boolean }
 export const cardPaymentsAhead = (book: ProfileDocument, card: CreditCard, fromDate: string, currency: string): CardPaymentAhead[] => {
-  /* Un pago anotado con fecha que todavía no llega no salió de la cuenta: hasta
-     ese día el estado se sigue debiendo. Si no, dejar anotado hoy el pago del 28
-     subía lo disponible en ese monto. */
-  const scheduled = (m: Movement) => m.kind === "transfer" && isLive(m) && compareISO(m.date, fromDate) > 0 && legIs(m.to, "card", card.id, book);
-  const doc = book.movements.some(scheduled) ? { ...book, movements: book.movements.filter((m) => !scheduled(m)) } : book;
-  const firstDue = nextDueDate(doc, card.id, fromDate);
-  if (!firstDue) return [];
+  const doc = withoutScheduledPayments(book, card.id, fromDate);
+  if (!nextDueDate(doc, card.id, fromDate)) return [];
   const openClose = compareISO(cardCloseOf(card, fromDate), fromDate) > 0
     ? cardCloseOf(card, fromDate)
     : cardCloseOf(card, addDays(fromDate, 1));
   const openDue = cardDueForClose(card, openClose);
   const openMinor = nextStatementAccruing(doc, card.id, fromDate, currency);
-  // Lo cerrado que todavía no vence: el estado cerrado menos lo que ya está vencido.
-  const closedRest = Math.max(0, currentStatementBalance(doc, card.id, fromDate, currency) - (overdueStatement(doc, card.id, fromDate, currency)?.amountMinor ?? 0));
-  const payments = openDue === firstDue
-    ? [{ date: firstDue, amountMinor: closedRest + openMinor, open: closedRest === 0 }]
-    : [{ date: firstDue, amountMinor: closedRest, open: false }, { date: openDue, amountMinor: openMinor, open: true }];
+  const payments: CardPaymentAhead[] = closedPaymentsAhead(doc, card, fromDate, currency).map((payment) => ({ ...payment, open: false }));
+  const shared = payments.find((payment) => payment.date === openDue);
+  if (shared) shared.amountMinor += openMinor;
+  else payments.push({ date: openDue, amountMinor: openMinor, open: true });
   /* Las cuotas que vienen después: una por estado. Sin ellas, de una compra en
      seis cuotas sólo se veían las dos primeras y el resto del año parecía
      libre. Son las mismas líneas de `futureInstallmentBalance`, por fecha. */
@@ -5807,7 +5861,17 @@ export const cardPaymentsAhead = (book: ProfileDocument, card: CreditCard, fromD
     if (same) same.amountMinor += amountMinor;
     else payments.push({ date, amountMinor, open: false });
   }
-  return payments.filter((payment) => payment.amountMinor > 0);
+  const scheduled = scheduledPayments(book, "card", card.id, fromDate, currency);
+  if (scheduled.length === 0) return payments.filter((payment) => payment.amountMinor > 0);
+  const late = { date: fromDate, amountMinor: overdueStatement(doc, card.id, fromDate, currency)?.amountMinor ?? 0, open: false };
+  const { dues, beyond } = paymentsBeyondDues([late, ...payments], scheduled);
+  const ahead = dues.filter((due) => due !== late);
+  for (const { date, amountMinor } of beyond) {
+    const same = ahead.findIndex((payment) => payment.date === date);
+    if (same >= 0) ahead[same] = { ...ahead[same]!, amountMinor: ahead[same]!.amountMinor + amountMinor, open: false };
+    else ahead.push({ date, amountMinor, open: false });
+  }
+  return ahead;
 };
 
 /** Los fijos que se cobran a una tarjeta y todavía no tienen su consumo: cada
@@ -5839,7 +5903,7 @@ export const knownCashForecast = (
   extraEvents: KnownCashEvent[] = []
 ): KnownCashForecast => {
   const toDate = addDays(fromDate, horizonDays);
-  const events: KnownCashEvent[] = extraEvents.filter((event) => compareISO(event.date, fromDate) >= 0 && compareISO(event.date, toDate) <= 0);
+  let events: KnownCashEvent[] = extraEvents.filter((event) => compareISO(event.date, fromDate) >= 0 && compareISO(event.date, toDate) <= 0);
 
   /* Lo que vence HOY también cuenta: el saldo de hoy todavía no lo tiene.
    *
@@ -5854,7 +5918,7 @@ export const knownCashForecast = (
     /* El estado ya cerrado cuyo vencimiento PASÓ sin pagarse se debe hoy: es
        atrasado, igual que un fijo atrasado. Antes viajaba al próximo
        vencimiento y la proyección lo daba por pagable el mes siguiente (D11). */
-    const vencido = overdueStatement(doc, card.id, fromDate, currency);
+    const vencido = overdueStatement(withoutScheduledPayments(doc, card.id, fromDate), card.id, fromDate, currency);
     if (vencido) {
       events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: vencido.dueOn, lastDueOn: vencido.lastDueOn, overdueCount: vencido.statements, debt: "card", overdue: true, ...(vencido.partlyPaid ? { partlyPaid: true } : {}), label: `Pago ${card.name} (vencido)`, amountMinor: vencido.amountMinor, kind: "cardDue" });
     }
@@ -5898,6 +5962,16 @@ export const knownCashForecast = (
         remaining -= amountMinor;
       }
     }
+  }
+
+  // Un pago de préstamo anotado para después que pasa de lo que se debe ese día.
+  for (const loan of (doc.loans ?? []).filter(isLive)) {
+    const scheduled = scheduledPayments(doc, "loan", loan.id, fromDate, currency).filter((payment) => compareISO(payment.date, toDate) <= 0);
+    if (scheduled.length === 0) continue;
+    const isDue = (event: KnownCashEvent) => event.id.startsWith(`loan:${loan.id}:`);
+    const { dues, beyond } = paymentsBeyondDues(events.filter(isDue), scheduled);
+    events = [...events.filter((event) => !isDue(event)), ...dues,
+      ...beyond.map(({ date, amountMinor }, index) => ({ id: `loan:${loan.id}:${date}:pago${index}`, date, label: `Pago ${loan.name}`, amountMinor, kind: "expense" as const }))];
   }
 
   // Recurring rules. An expense rule paid by CARD is skipped: its money leaves the
