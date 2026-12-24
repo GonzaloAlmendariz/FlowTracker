@@ -21,9 +21,12 @@ export function haceCuanto(ms: number, ahora = Date.now()): string {
   return fechaLarga(ms, ahora);
 }
 
+/** «12:04 p. m.», sin que la hora se parta en dos renglones. */
+export const horaDe = (ms: number): string => new Date(ms).toLocaleTimeString("es-PE", { hour: "numeric", minute: "2-digit" }).replace(/\s/g, "\u00a0");
+
 /** Con la hora: «hoy, 6:40 a. m.», «ayer, 9:12 p. m.», «3 de diciembre, 8:00 a. m.». */
 export function diaYHora(ms: number, ahora = Date.now()): string {
-  const hora = new Date(ms).toLocaleTimeString("es-PE", { hour: "numeric", minute: "2-digit" }).replace(/\s/g, "\u00a0");
+  const hora = horaDe(ms);
   const dias = diasDesde(ms, ahora);
   return `${dias === 0 ? "hoy" : dias === 1 ? "ayer" : fechaLarga(ms, ahora)}, ${hora}`;
 }

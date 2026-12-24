@@ -15,7 +15,7 @@ import { addDays, compareISO, daysBetween } from "../data/dates";
 import { formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { ProfileDocument } from "../data/model";
-import { knownCashForecast, upcomingDues, type KnownCashEvent } from "../data/selectors";
+import { cardCurrencies, knownCashForecast, upcomingDues, type KnownCashEvent } from "../data/selectors";
 import { paydayOutlook } from "../data/outlook";
 import { currentCycleKey, limitLevel, limitMessage, limitUses } from "../data/limits";
 
@@ -44,9 +44,19 @@ export const buildReminders = (
   const m = (minor: number) => formatMoney(minor, currency);
   const out: Reminder[] = [];
   const forecast = knownCashForecast(doc, today, HORIZON_DAYS, currency, extraEvents);
+  /* Las deudas en otra moneda se avisan igual (DEU-21): la proyección es de una
+     sola, y una tarjeta en dólares no aparecía ni vencida. */
+  const isLoanDue = (event: KnownCashEvent) => event.id.startsWith("loan:");
+  const otherCurrencies = [...new Set([...doc.creditCards.filter((card) => card.deletedAt == null).flatMap(cardCurrencies), ...(doc.loans ?? []).filter((loan) => loan.deletedAt == null).map((loan) => loan.currency)])].filter((one) => one !== currency);
+  const debtEvents = [
+    ...forecast.events.map((event) => ({ event, lane: currency })),
+    ...otherCurrencies.flatMap((lane) => knownCashForecast(doc, today, HORIZON_DAYS, lane, []).events
+      .filter((event) => event.kind === "cardDue" || isLoanDue(event)).map((event) => ({ event, lane })))
+  ];
 
-  // Tarjetas: la víspera. El abono a la casa: con la anticipación elegida.
-  for (const event of forecast.events) {
+  // Tarjetas y cuotas de préstamo: la víspera. El abono a la casa: con la anticipación elegida.
+  for (const { event, lane } of debtEvents) {
+    const m = (minor: number) => formatMoney(minor, lane);
     /* Una tarjeta o una cuota de préstamo vencida se avisa HOY, una vez por vencimiento (el id
        lleva la fecha del último vencimiento, no la de hoy). Antes lo vencido se saltaba
        entero y el 1 oct. pasó sin que nada lo dijera. */
@@ -56,7 +66,7 @@ export const buildReminders = (
       const loan = event.debt === "loan";
       out.push({
         // La fecha del último: con cada estado o cuota nueva se avisa otra vez.
-        id: `vencido:${pago}:${event.lastDueOn ?? event.dueOn}`,
+        id: `vencido:${pago}:${event.lastDueOn ?? event.dueOn}${lane === currency ? "" : `:${lane}`}`,
         date: today,
         title: `${pago} ${event.label.endsWith("(vencida)") ? "vencida" : "vencido"}`,
         body: count > 1
@@ -66,18 +76,19 @@ export const buildReminders = (
       continue;
     }
     if (event.overdue) continue;
-    if (event.kind !== "cardDue" && event.kind !== "houseContribution") continue;
+    if (event.kind !== "cardDue" && event.kind !== "houseContribution" && !isLoanDue(event)) continue;
     if (event.kind === "houseContribution" && leadDays < 0) continue;
-    const when = event.kind === "cardDue" ? addDays(event.date, -1) : ahead(event.date);
+    const when = event.kind !== "houseContribution" ? addDays(event.date, -1) : ahead(event.date);
     // Relativo al día en que llega el aviso, no a hoy.
     const daysAway = daysBetween(compareISO(when, today) < 0 ? today : when, event.date);
     out.push({
       id: `${event.id}:vispera`,
       date: compareISO(when, today) < 0 ? today : when,
-      title: event.kind === "cardDue"
+      title: event.kind !== "houseContribution"
         ? `${event.label}: vence ${event.date === today ? "hoy" : "mañana"}`
         : `${event.label}: ${daysAway <= 0 ? "hoy" : daysAway === 1 ? "mañana" : `el ${dayMonthLabel(event.date)}`}`,
-      body: `${m(event.amountMinor)} el ${dayMonthLabel(event.date)}.`
+      // La fecha corta ya termina en punto.
+      body: `${m(event.amountMinor)} el ${dayMonthLabel(event.date)}`
     });
   }
 

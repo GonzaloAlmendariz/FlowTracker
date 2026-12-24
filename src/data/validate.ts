@@ -7,7 +7,7 @@
 
 import { formatMoney, isPositiveMinor, isValidMinor } from "./money";
 import { compareISO, isValidISODate } from "./dates";
-import { accountBalance, availableReal, cardCurrencies, cardDebt, goalReserved, ledgerCurrency, loanBalance } from "./selectors";
+import { absorbedBy, accountBalance, availableReal, cardCurrencies, cardDebt, checkpointAt, goalReserved, ledgerCurrency, loanBalance, type Checkpoint } from "./selectors";
 import type {
   ExpenseMovement,
   IncomeMovement,
@@ -265,20 +265,26 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
         errors.push("El aporte supera el dinero disponible real de la cuenta de origen.");
       }
     }
+    /* Un pago anterior al último saldo guardado, o ya incluido en él, no baja la
+       deuda: no se compara con ella (DEU-60). */
+    const yaIncluido = (checkpoints: readonly Checkpoint[] | undefined): boolean => {
+      const last = checkpointAt(checkpoints);
+      return last != null && absorbedBy({ date: input.date, createdAt: Date.now(), inBalance: input.inBalance }, last);
+    };
     if (input.to.kind === "card" && (input.to.profileId == null || input.to.profileId === doc.profileId)) {
       const card = referencedCard(input.to.id);
       const currencies = card ? cardCurrencies(card) : [];
       const paymentCurrency = input.to.currency ?? card?.currency;
       if (card && paymentCurrency && !currencies.includes(paymentCurrency)) errors.push("La moneda elegida no está habilitada en esta tarjeta.");
       const paymentMinor = input.amountToMinor ?? input.amountMinor;
-      if (context.enforceCurrentFunds !== false && !context.acceptOverpayment && paymentCurrency && paymentMinor > cardDebt(aggregateDoc(), input.to.id, undefined, paymentCurrency)) errors.push(`El pago no puede superar la deuda actual en ${paymentCurrency}.`);
+      if (context.enforceCurrentFunds !== false && !context.acceptOverpayment && paymentCurrency && !yaIncluido(card?.checkpoints) && paymentMinor > cardDebt(aggregateDoc(), input.to.id, undefined, paymentCurrency)) errors.push(`El pago no puede superar la deuda actual en ${paymentCurrency}.`);
     }
     /* Lo que pasa del saldo de un préstamo no es de nadie: salía de la cuenta y
        dejaba de figurar (DEU-22). La hoja de pagar lo registra como intereses. */
     if (input.to.kind === "loan" && (input.to.profileId == null || input.to.profileId === doc.profileId) && context.enforceCurrentFunds !== false && !context.acceptOverpayment) {
       const loan = (doc.loans ?? []).find((item) => item.id === input.to.id);
       const balanceMinor = loan ? loanBalance(aggregateDoc(), loan.id) : 0;
-      if (loan && (input.amountToMinor ?? input.amountMinor) > balanceMinor) errors.push(`El pago supera el saldo del préstamo: ${formatMoney(balanceMinor, loan.currency)}.`);
+      if (loan && !yaIncluido(loan.checkpoints) && (input.amountToMinor ?? input.amountMinor) > balanceMinor) errors.push(`El pago supera el saldo del préstamo: ${formatMoney(balanceMinor, loan.currency)}.`);
     }
   } else {
     errors.push("Tipo de movimiento desconocido.");

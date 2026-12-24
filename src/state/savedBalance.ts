@@ -1,0 +1,34 @@
+/* Un pago frente al último saldo del banco que se guardó (DEU-60): si es de
+ * antes, ese saldo ya lo incluye; si es del mismo día, lo dice la persona. */
+import type { ProfileDocument } from "../data/model";
+import { compareISO, todayISO } from "../data/dates";
+import { checkpointAt, type Checkpoint } from "../data/selectors";
+
+export interface DebtRef { kind: "card" | "loan"; id: string }
+const debtCheckpoint = (doc: ProfileDocument, debt: DebtRef): Checkpoint | undefined =>
+  checkpointAt<Checkpoint>(debt.kind === "card" ? doc.creditCards.find((card) => card.id === debt.id)?.checkpoints : doc.loans?.find((loan) => loan.id === debt.id)?.checkpoints);
+
+export interface SavedBalance {
+  /** El último saldo guardado que alcanza a esta fecha; sin él no hay nada que decir. */
+  at?: number;
+  date?: string;
+  sameDay: boolean;
+  accountKept: boolean;
+  debtKept: boolean;
+}
+
+export function savedBalanceFor(doc: ProfileDocument, debt: DebtRef, accountId: string, date: string, inBalance: boolean): SavedBalance {
+  const reaches = (cp: Checkpoint | undefined) => (cp && date && compareISO(date, cp.date) <= 0 ? cp : undefined);
+  const account = reaches(checkpointAt(doc.accounts.find((item) => item.id === accountId)?.checkpoints));
+  const owed = reaches(debtCheckpoint(doc, debt));
+  const last = [account, owed].filter((cp) => cp != null).sort((a, b) => compareISO(b.date, a.date) || b.at - a.at)[0];
+  const kept = (cp: Checkpoint | undefined) => cp != null && (compareISO(date, cp.date) < 0 || inBalance);
+  return { at: last?.at, date: last?.date, sameDay: account?.date === date || owed?.date === date, accountKept: kept(account), debtKept: kept(owed) };
+}
+
+/** Hoy, salvo que se pague algo vencido antes del último saldo guardado: ese
+ *  pago pudo hacerse antes y hay que elegir su fecha. */
+export function paymentDateFor(doc: ProfileDocument, debt: DebtRef, overdueOn: string | undefined, today = todayISO()): string {
+  const cp = debtCheckpoint(doc, debt);
+  return cp && overdueOn && compareISO(overdueOn, cp.date) < 0 ? "" : today;
+}
