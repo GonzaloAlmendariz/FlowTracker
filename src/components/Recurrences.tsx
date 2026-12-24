@@ -14,7 +14,7 @@ import { recurringTargetFor } from "../data/subcategoria";
 import { cardCurrencies, isUndatedRule, ruleHasEnded, missedDuesBefore, monedaParaRegla, recurringMonthlySummary, recurringRuleCurrency, rulesByState, upcomingDues, type RuleState } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
-import { IconAdd, IconDelete } from "../visual-kit/icons";
+import { IconAdd, IconDelete, IconOpen } from "../visual-kit/icons";
 import { KpiTile } from "./KpiTile";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
@@ -25,6 +25,7 @@ import { UpcomingDues } from "./OverviewPrimitives";
 import { DayTile, PartialBar, toneOfState } from "./FixedPieces";
 import { dayMonthMaybeYear } from "../data/format";
 import { remindersEnabled } from "../lib/reminders";
+import { conMoneda } from "../state/paymentChoices";
 
 /* Vivo = ni retirado ni archivado. Ofrecer una categoría o cuenta archivada
    en el formulario de un fijo dejaba guardar una regla que el documento no
@@ -211,7 +212,6 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
   );
 }
 
-const monthOf = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-PE", { month: "long" }).toLocaleLowerCase("es-PE");
 
 /** «5 nov.» sin que el renglón la parta. */
 const dayInWords = (iso: string, today: string) => dayMonthMaybeYear(iso, today).replace(/ /g, "\u00a0");
@@ -226,8 +226,9 @@ const ruleStateText = (rule: RecurringRule, state: RuleState, today: string, mon
   if (state.kind === "atrasado") return `Sin registrar desde el ${day(state.date)}`;
   if (state.kind === "terminado") return `Terminó el ${day(state.date)}`;
   if (state.kind === "pendiente") return state.date === today ? (rule.type === "income" ? "Llega hoy" : "Vence hoy") : `Próxima fecha: ${day(state.date)}`;
-  const done = `${state.kind === "omitido" ? "Omitido" : rule.type === "income" ? "Registrado" : "Pagado"} en ${monthOf(state.date)}`;
-  return state.next ? `${done}. Próxima fecha: ${day(state.next)}` : done;
+  /* El mes ya está en la fecha del costado. */
+  const done = state.kind === "omitido" ? "Omitido" : rule.type === "income" ? "Registrado" : "Pagado";
+  return state.next ? `${done}, sigue el ${day(state.next)}` : done;
 };
 
 function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; state: RuleState; doc: ProfileDocument; today: string; onNotify?: (message: string) => void }) {
@@ -267,7 +268,7 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
         </span>
         <span className={`rule-amount ${rule.amountVaries ? "is-estimate" : ""}`.trim()}>{rule.amountVaries ? "~" : ""}{money(rule.amountMinor)}</span>
         {state.leftMinor && <PartialBar paidMinor={rule.amountMinor - state.leftMinor} totalMinor={rule.amountMinor} />}
-        <span className="rule-chev" aria-hidden="true">›</span>
+        <span className="rule-chev" aria-hidden="true"><IconOpen size={14} /></span>
       </button>
       <DetailSheet open={editing} title={`Editar ${rule.label}`} onClose={close}>
         {editing && <>
@@ -301,7 +302,10 @@ function RuleRow({ rule, state, doc, today, onNotify }: { rule: RecurringRule; s
 
 /* Con `rule` edita esa regla en su lugar (revamp F4: antes sólo se podía
    retirar, y para corregir un monto había que borrarla y crearla de nuevo). */
-export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAmount = false }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule; initialLabel?: string; /** El monto se edita en otra parte: en la casa, con su vigencia. */ withoutAmount?: boolean }) {
+export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAmount = false, house }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule; initialLabel?: string; /** El monto se edita en otra parte: en la casa, con su vigencia. */ withoutAmount?: boolean;
+  /** Una partida nueva de la casa: de qué tipo es según el botón que se tocó, o
+   *  sin elegir, y cuánto suma ya cada subcategoría que tiene partida. */
+  house?: { kind?: "bolsa" | "fecha"; taken: ReadonlyMap<string, string> } }) {
   const formId = useId();
   const categories = doc.categories.filter(live);
   const sources = doc.incomeSources.filter(live);
@@ -313,7 +317,10 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
      tiene una fecha y sin embargo me pide una fecha de pago»). Antes era un
      campo que había que dejar vacío a propósito, y nadie lo lee así. Sin
      fecha, la partida es el presupuesto del mes para su categoría. */
-  const [conFecha, setConFecha] = useState(rule ? rule.dueDay != null || Boolean(rule.fixedPayment) : true);
+  const [conFecha, setConFecha] = useState(rule ? rule.dueDay != null || Boolean(rule.fixedPayment) : house?.kind !== "bolsa");
+  const [kindChosen, setKindChosen] = useState(!house || house.kind != null);
+  const chooseKind = (dated: boolean) => { setKindChosen(true); setConFecha(dated); if (!dated) setCadence("monthly"); setErrors({}); };
+  const bolsa = Boolean(house) && !conFecha;
   /* La luz y el agua «tienen una fecha pero no vienen igual»: el monto es una
      estimación y la cifra real la pone el recibo. */
   const [varia, setVaria] = useState(Boolean(rule?.amountVaries));
@@ -321,14 +328,16 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
   const [chosenTarget, setTargetId] = useState<string | undefined>(rule ? (type === "income" ? rule.sourceId ?? "" : rule.categoryId ?? "") : undefined);
   const targets = type === "income" ? sources : categories;
   const targetId = chosenTarget ?? recurringTargetFor(doc, label, type, todayISO());
-  const accounts = accountViews(doc);
+  /* La caja de la casa es interna y siempre queda en cero: de ahí no sale ningún pago. */
+  const boxes = new Set(doc.accounts.filter((account) => account.liquidity === "caja" && account.id !== rule?.accountId).map((account) => account.id));
+  const accounts = accountViews(doc).filter((account) => !boxes.has(account.id));
   /* Cómo se paga: una cuenta o, en un gasto, una tarjeta EN UNA MONEDA. Antes
      sólo se podían elegir cuentas, así que un fijo pagado con la Visa Oro no
      se podía pasar a dólares ni cambiar de tarjeta (Gonzalo, 2026-12-12: «no
      tengo forma de editar la moneda ni los dólares de los fijos»). */
   const cards = type === "expense" ? doc.creditCards.filter((card) => card.deletedAt == null && !card.archived) : [];
   const payOptions = [
-    ...accounts.map((account) => ({ value: `account:${account.id}`, label: `${account.name} (${account.currency})`, emoji: account.emoji })),
+    ...accounts.map((account) => ({ value: `account:${account.id}`, label: conMoneda(account.name, account.currency), emoji: account.emoji })),
     ...cards.flatMap((card) => cardCurrencies(card).map((currency) => ({ value: `card:${card.id}:${currency}`, label: `${card.name} (${currency === "USD" ? "dólares" : currency === "PEN" ? "soles" : currency})` })))
   ];
   const initialPay = rule
@@ -346,7 +355,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
   const [endDate, setEndDate] = useState(rule?.endDate ?? "");
   // U8.5: el monto se escribe en la moneda de la cuenta o tarjeta elegida, no siempre en soles.
   const moneda = payKind === "card" ? payCurrency : monedaParaRegla(doc, accountId, rule);
-  const [errors, setErrors] = useState<{ label?: string; amount?: string; target?: string; dueDay?: string; startDate?: string; endDate?: string }>({});
+  const [errors, setErrors] = useState<{ kind?: string; label?: string; amount?: string; target?: string; dueDay?: string; startDate?: string; endDate?: string }>({});
   const typedDay = Number(dueDay);
   const draft = {
     cadence,
@@ -364,6 +373,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
     // still a commitment, just without a slot.
     const day = conFecha && dueDay.trim() ? Number(dueDay) : undefined;
     const next = {
+      kind: kindChosen ? undefined : "Elige el tipo.",
       label: label.trim() ? undefined : "Escribe un nombre.",
       amount: amountMinor != null && amountMinor > 0 ? undefined : "Ingresa un monto mayor que cero.",
       /* Un gasto fijo puede esperar su día («luego les pongo la fecha de
@@ -372,7 +382,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
       dueDay: cadence !== "monthly" || !conFecha ? undefined
         : day == null ? (type === "expense" ? undefined : "Escribe el día del mes en que llega.")
         : Number.isInteger(day) && day >= 1 && day <= 31 ? undefined : "Usa un día del 1 al 31.",
-      target: targetId || targets.length === 0 ? undefined : type === "income" ? "Elige una fuente." : "Elige una subcategoría.",
+      target: targetId || (targets.length === 0 && !bolsa) ? undefined : type === "income" ? "Elige una fuente." : "Elige una subcategoría.",
       startDate: startDate ? undefined : "Elige la fecha de inicio.",
       endDate: !termina ? undefined
         : !endDate ? "Elige la fecha de fin."
@@ -414,13 +424,24 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
 
   return (
     <form className="inline-category-form panel-form rule-form" onSubmit={submit}>
+      {house && (
+        <div className={`field ${errors.kind ? "is-error" : ""}`.trim()}>
+          <span id={`${formId}-kind`}>Tipo</span>
+          <div className="scope-chips rule-when" role="radiogroup" tabIndex={-1} aria-labelledby={`${formId}-kind`} aria-invalid={Boolean(errors.kind)} aria-describedby={errors.kind ? `${formId}-kind-error` : undefined}>
+            <button type="button" role="radio" aria-checked={kindChosen && bolsa} className={`scope-chip ${kindChosen && bolsa ? "is-on" : ""}`.trim()} onClick={() => chooseKind(false)}>Varias compras en el ciclo</button>
+            <button type="button" role="radio" aria-checked={kindChosen && !bolsa} className={`scope-chip ${kindChosen && !bolsa ? "is-on" : ""}`.trim()} onClick={() => chooseKind(true)}>Un solo pago</button>
+          </div>
+          {kindChosen && bolsa && <small className="field-hint">Cada compra de la subcategoría se descuenta de este monto.</small>}
+          <FieldError id={`${formId}-kind-error`}>{errors.kind}</FieldError>
+        </div>
+      )}
       <label className={`field ${errors.label ? "is-error" : ""}`}>
         <span>Nombre</span>
         <input
-          autoFocus
+          autoFocus={!house}
           value={label}
           onChange={(event) => { setLabel(event.target.value); setErrors((current) => ({ ...current, label: undefined })); }}
-          placeholder={type === "income" ? "Ej. Sueldo" : "Ej. Alquiler"}
+          placeholder={type === "income" ? "Ej. Sueldo" : bolsa ? "Ej. Mercado" : "Ej. Alquiler"}
           aria-invalid={Boolean(errors.label)}
           aria-describedby={errors.label ? `${formId}-label-error` : undefined}
         />
@@ -442,11 +463,11 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
         </span>
         <FieldError id={`${formId}-amount-error`}>{errors.amount}</FieldError>
       </label>}
-      <label className="field">
+      {kindChosen && !bolsa && <label className="field">
         <span>Frecuencia</span>
         <Select value={cadence} onChange={(value) => setCadence(value as Cadence)} ariaLabel="Frecuencia" options={CADENCE_OPTIONS} />
-      </label>
-      {cadence === "monthly" && (
+      </label>}
+      {cadence === "monthly" && !house && (
         <div className="field">
           <span id={`${formId}-when`}>Fecha</span>
           <div className="scope-chips rule-when" role="radiogroup" aria-labelledby={`${formId}-when`}>
@@ -460,7 +481,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
           )}
         </div>
       )}
-      {cadence === "monthly" && conFecha && type === "expense" && (
+      {kindChosen && cadence === "monthly" && conFecha && type === "expense" && (
         <div className="field">
           <span id={`${formId}-varia`}>Tipo de monto</span>
           <div className="scope-chips rule-when" role="radiogroup" aria-labelledby={`${formId}-varia`}>
@@ -469,7 +490,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
           </div>
         </div>
       )}
-      {cadence === "monthly" && conFecha && (
+      {kindChosen && cadence === "monthly" && conFecha && (
         <label className={`field ${errors.dueDay ? "is-error" : ""}`}>
           <span>Día de pago</span>
           <input
@@ -495,6 +516,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
           ariaLabel={type === "income" ? "Fuente del ingreso fijo" : "Subcategoría del gasto fijo"}
           options={targets.map((item) => ({ value: item.id, label: item.name, emoji: item.emoji }))}
         />
+        {bolsa && house?.taken.has(targetId) && <small className="field-hint">{targets.find((item) => item.id === targetId)?.name} ya tiene una partida de {house.taken.get(targetId)}.</small>}
         <FieldError id={`${formId}-target-error`}>{errors.target}</FieldError>
       </label>
       {payOptions.length > 0 ? (
@@ -506,7 +528,7 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
             ariaLabel={type === "income" ? "Cuenta donde entra el ingreso fijo" : "Cuenta o tarjeta con que se paga el gasto fijo"}
             options={payOptions}
           />
-          {payKind === "card" && <small className="field-hint">Con tarjeta, el monto se registra en la moneda del cobro ({moneda === "USD" ? "dólares" : moneda}) y se descuenta de tu cuenta al pagar el estado.</small>}
+          {payKind === "card" && <small className="field-hint">Con tarjeta, el monto se registra en la moneda del cobro ({moneda === "USD" ? "dólares" : moneda === "PEN" ? "soles" : moneda}) y se descuenta de tu cuenta al pagar el estado.</small>}
         </label>
       ) : (
         /* Sin cuentas, el selector abría una lista vacía y no decía por qué
@@ -536,14 +558,14 @@ export function RuleForm({ doc, type, onDone, rule, initialLabel = "", withoutAm
           <FieldError id={`${formId}-end-error`}>{errors.endDate}</FieldError>
         </div>
       )}
-      {preview.next.length > 0 && (
+      {kindChosen && !bolsa && preview.next.length > 0 && (
         <p className="field-hint rule-preview">
           {preview.next.length === 1 ? "Próxima fecha: " : "Próximas fechas: "}{preview.next.map((date) => dayMonthMaybeYear(date, todayISO())).join(", ").replace(/([^.])$/, "$1.")}
           {preview.left != null && ` ${preview.left === 1 ? "1 fecha pendiente" : `${preview.left} fechas pendientes`}${typedMinor && typedMinor > 0 ? `, ${formatMoney(typedMinor * preview.left, moneda)} en total` : ""}.`}
         </p>
       )}
       {termina && endDate && preview.left === 0 && <p className="field-hint rule-preview">No hay fechas pendientes antes de ese día.</p>}
-      <button className="button-primary" type="submit">{rule ? "Guardar" : type === "income" ? "Crear ingreso fijo" : "Crear gasto fijo"}</button>
+      <button className="button-primary" type="submit">{rule ? "Guardar" : type === "income" ? "Crear ingreso fijo" : bolsa || !kindChosen ? "Crear partida" : "Crear gasto fijo"}</button>
     </form>
   );
 }

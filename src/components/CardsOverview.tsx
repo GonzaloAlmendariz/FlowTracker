@@ -145,7 +145,7 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
                 )}
                 {(fixed.length > 0 || houseInstallments.length > 0) && (
                   <span className="cards-row-chips">
-                    {fixed.map((rule) => <span key={rule.id} className="house-chip">{rule.label}, {formatMoney(rule.amountMinor, rule.cardCurrency ?? card.currency)}{rule.dueDay ? ` cada día ${rule.dueDay}` : " al mes"}</span>)}
+                    {fixed.map((rule) => <span key={rule.id} className="house-chip">{rule.label}, {formatMoney(rule.amountMinor, rule.cardCurrency ?? card.currency)}{rule.dueDay ? ` cada día\u00a0${rule.dueDay}` : " al mes"}</span>)}
                     {houseInstallments.map((plan) => <span key={plan.id} className="house-chip">{plan.label}: {plan.count} {plan.count === 1 ? "cuota" : "cuotas"} de {formatMoney(plan.amountMinor, plan.currency)}{plan.forHousehold ? ", de la casa" : ""}</span>)}
                   </span>
                 )}

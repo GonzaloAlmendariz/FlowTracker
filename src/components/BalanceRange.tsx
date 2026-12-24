@@ -36,6 +36,19 @@ export function BalanceRangeChart({ points, currency, currentMonth }: { points: 
   const bar = Math.max(8, Math.min(18, slot * 0.32));
   /* Junto a su punto si hay lugar; si no, sólo el más bajo de todos y el escogido. */
   const roomy = slot >= 72;
+  const topOf = (index: number) => y(points[index].maximumMinor) - bar / 2;
+  const bottomOf = (index: number) => y(points[index].minimumMinor) + bar / 2;
+  /* La cifra va bajo su punto. Si ahí taparía a un ciclo vecino o a la cifra del más bajo, va encima de su barra. */
+  const labelY = (index: number, half: number) => {
+    const under = Math.max(y(points[index].minimumMinor) + 20, bottomOf(index) + 16);
+    const over = topOf(index) - 8;
+    const center = Math.min(width - half, Math.max(LEFT + half, x(index)));
+    const near = points.map((_, other) => other).filter((other) => other !== index && Math.abs(x(other) - center) < half + bar / 2 + 4);
+    const covers = near.some((other) => bottomOf(other) > under - 14 && topOf(other) < under + 4);
+    const overLowest = index !== lowest && Math.abs(x(lowest) - center) < half * 2;
+    if (under + 4 > bottom) return over;
+    return (covers || overLowest) && over - 12 > 0 ? over : under;
+  };
   return (
     <div ref={ref} className="balance-range">
       <p className="chart-readout" aria-hidden="true">
@@ -55,7 +68,7 @@ export function BalanceRangeChart({ points, currency, currentMonth }: { points: 
               <rect className={`balance-range-bar ${index === active ? "is-on" : ""}`.trim()} x={x(index) - bar / 2} width={bar} y={y(candidate.maximumMinor) - bar / 2} height={y(candidate.minimumMinor) - y(candidate.maximumMinor) + bar} rx={bar / 2} />
               <line className="balance-range-close" x1={x(index) - bar / 2 - 4} x2={x(index) + bar / 2 + 4} y1={y(candidate.closingMinor)} y2={y(candidate.closingMinor)} />
               <circle className={index === lowest ? "is-lowest" : undefined} cx={x(index)} cy={y(candidate.minimumMinor)} r={Math.min(5, bar / 2)} />
-              {labelled && <text className="is-strong cycle-chart-halo" x={beside ? x(index) + bar / 2 + 6 : Math.min(width - half, Math.max(LEFT + half, x(index)))} y={y(candidate.minimumMinor) + (beside ? 4 : y(candidate.minimumMinor) + 24 > bottom ? -14 : 20)} textAnchor={beside ? "start" : "middle"}>{units(candidate.minimumMinor)}</text>}
+              {labelled && <text className="is-strong cycle-chart-halo" x={beside ? x(index) + bar / 2 + 6 : Math.min(width - half, Math.max(LEFT + half, x(index)))} y={beside ? y(candidate.minimumMinor) + 4 : labelY(index, half)} textAnchor={beside ? "start" : "middle"}>{units(candidate.minimumMinor)}</text>}
               {(slot >= 34 || (points.length - 1 - index) % 2 === 0) && <text className={index === active ? "is-strong" : undefined} x={x(index)} y={height - 6} textAnchor="middle">{monthLabelShort(candidate.month)}</text>}
             </g>
           );

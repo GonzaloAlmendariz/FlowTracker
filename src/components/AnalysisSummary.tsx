@@ -8,7 +8,7 @@ import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "r
 import { analysisSummary, type AnalysisSummary, type ChangeRow, type TrendReading, type UnusualSpend } from "../data/analytics";
 import { addDays, compareISO, daysBetween } from "../data/dates";
 import { savingsRoute } from "../data/savingsRoute";
-import { dateLong, dayMonthLabel, monthLabelShort, sinPuntoFinal } from "../data/format";
+import { fechasEnteras, dateLong, dayMonthLabel, monthLabelShort, sinPuntoFinal } from "../data/format";
 import { formatMoney } from "../data/money";
 import { comparisonHolds } from "../data/readings";
 import { displayTransactions, type DisplayTx } from "../state/display";
@@ -52,7 +52,7 @@ function Card({ title, period, figure, figureNote, conclusion, wide = false, chi
       <div className="panel-body">
         {period && <p className="reading-periodo">{period}</p>}
         {figure && <p className="summary-figure"><strong><Cifra texto={figure} /></strong>{figureNote && <span>{figureNote}</span>}</p>}
-        {conclusion && <p className="chart-conclusion">{conclusion}</p>}
+        {conclusion && <p className="chart-conclusion">{fechasEnteras(conclusion)}</p>}
         {children}
       </div>
     </DomainPanel>
@@ -113,7 +113,7 @@ function ProjectionChart({ data, m }: Pick<View, "data" | "m">) {
     ends[0].y = middle - 17;
     ends[1].y = middle + 17;
   }
-  const dates = [0, Math.round(last / 2), last].filter((day) => !open || Math.abs(x(day) - x(today)) > 56);
+  const dates = [0, Math.round(last / 2), last].filter((day) => !open || Math.abs(x(day) - x(today)) > 64);
   return (
     <div ref={ref} className="summary-chart">
       <p className="chart-readout" aria-hidden="true">
@@ -272,7 +272,7 @@ function ChangeCard({ ctx, data, m, name, color, emoji, openCategory }: View) {
         {change.rows.map((row) => {
           const open = openCategory?.(row.id);
           const inside = <>
-            <span className="summary-change-name"><b>{name(row.id)}</b><small>{row.id === FIXED ? fixedNote(row) : countNote(row)}</small></span>
+            <span className="summary-change-name"><b><Dibujo id={row.id} color={color} emoji={emoji} />{name(row.id)}</b><small>{row.id === FIXED ? fixedNote(row) : countNote(row)}</small></span>
             <span className="summary-change-bar" aria-hidden="true"><i className={row.deltaMinor < 0 ? "is-down" : undefined} style={{ width: `${(Math.abs(row.deltaMinor) / most) * 50}%`, background: color(row.id) }} /></span>
             <b className="summary-change-amount">{signed(row.deltaMinor, ctx.cur)}</b>
           </>;
@@ -283,8 +283,13 @@ function ChangeCard({ ctx, data, m, name, color, emoji, openCategory }: View) {
   );
 }
 
+/** El dibujo de la subcategoría, en su color, delante del nombre. */
+function Dibujo({ id, color, emoji }: { id: string } & Pick<View, "color" | "emoji">) {
+  return <span className="summary-glyph" style={{ "--tono": color(id) } as CSSProperties} aria-hidden="true"><Glifo emoji={id === FIXED ? "🧾" : emoji(id)} /></span>;
+}
+
 /** Los primeros días todavía no hay dos semanas que comparar: qué compone el gasto. */
-function CompositionCard({ ctx, data, m, name, color, openCategory }: View) {
+function CompositionCard({ ctx, data, m, name, color, emoji, openCategory }: View) {
   const rows = [...data.composition, ...(data.fixedMinor > 0 ? [{ id: FIXED, minor: data.fixedMinor }] : [])].sort((a, b) => b.minor - a.minor).slice(0, 6);
   if (rows.length === 0) return null;
   return (
@@ -292,7 +297,7 @@ function CompositionCard({ ctx, data, m, name, color, openCategory }: View) {
       <ul className="summary-bars is-tall">
         {rows.map((row) => {
           const open = openCategory?.(row.id);
-          const inside = <><span>{name(row.id)}</span><b>{m(row.minor)}</b><i aria-hidden="true"><i style={{ width: `${(row.minor / rows[0].minor) * 100}%`, background: color(row.id) }} /></i></>;
+          const inside = <><span><Dibujo id={row.id} color={color} emoji={emoji} />{name(row.id)}</span><b>{m(row.minor)}</b><i aria-hidden="true"><i style={{ width: `${(row.minor / rows[0].minor) * 100}%`, background: color(row.id) }} /></i></>;
           return <li key={row.id}>{open ? <button type="button" onClick={open} aria-haspopup="dialog">{inside}</button> : inside}</li>;
         })}
       </ul>
@@ -493,7 +498,7 @@ function TrendLine({ data, values, tone, label }: { data: AnalysisSummary; value
   );
 }
 
-function TrendsCard({ data, name, color, openCategory }: View) {
+function TrendsCard({ data, name, color, emoji, openCategory }: View) {
   const byCycle = data.trendBasis === "cycle";
   if (data.trendBasis === "day" || data.buckets.length < 2 || data.series.length === 0) return null;
   const shown = data.series.slice(0, byCycle ? 6 : 3);
@@ -503,7 +508,7 @@ function TrendsCard({ data, name, color, openCategory }: View) {
       <ul className="summary-trends">
         {shown.map((row) => {
           const open = openCategory?.(row.id);
-          const inside = <><span className="summary-trend-name"><b>{name(row.id)}</b><small>{trendText(row.reading, byCycle)}</small></span><TrendLine data={data} values={row.values} tone={color(row.id)} label={name(row.id)} /></>;
+          const inside = <><span className="summary-trend-name"><b><Dibujo id={row.id} color={color} emoji={emoji} />{name(row.id)}</b><small>{trendText(row.reading, byCycle)}</small></span><TrendLine data={data} values={row.values} tone={color(row.id)} label={name(row.id)} /></>;
           return <li key={row.id}>{open ? <button type="button" onClick={open} aria-haspopup="dialog">{inside}</button> : inside}</li>;
         })}
       </ul>

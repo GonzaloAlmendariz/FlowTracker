@@ -45,7 +45,7 @@ export function cycleChartScale(values: number[]): { step: number; top: number; 
   return { step, top, bottom, ticks };
 }
 
-export const axisLabel = (minor: number) => minor === 0 ? "0" : Math.abs(minor) >= 100000 ? `${(minor / 100000).toLocaleString("es-PE", { maximumFractionDigits: 1 })}k` : `${Math.round(minor / 100)}`;
+export const axisLabel = (minor: number) => (minor === 0 ? "0" : Math.abs(minor) >= 100_000_000 ? `${(minor / 100_000_000).toLocaleString("es-PE", { maximumFractionDigits: 1 })}M` : Math.abs(minor) >= 100000 ? `${(minor / 100000).toLocaleString("es-PE", { maximumFractionDigits: 1 })}k` : `${Math.round(minor / 100)}`).replace("-", "−");
 
 const LANE = 18;
 const LANES = 3;
@@ -176,6 +176,8 @@ export function CycleChart({ view: cycle, doc }: { view: PersonalCycleView; doc?
   const dates: string[] = [];
   for (let offset = 0; offset < span; offset += 7) dates.push(dateAt(offset));
   if (settledX(last) - settledX(dates.at(-1)!) < 64) dates.pop();
+  /* «28 ene.» y «4 feb.» llevan los dos el mes y no caben a siete días. */
+  if (dates.length > 1 && Number(dates[1]!.slice(8)) <= 7 && settledX(dates[1]!) - settledX(dates[0]!) < 72) dates.splice(1, 1);
   dates.push(last);
 
   /* El saldo más bajo de lo que viene. Con un saldo que no cambia no hay nada que señalar. */
@@ -237,6 +239,8 @@ export function CycleChart({ view: cycle, doc }: { view: PersonalCycleView; doc?
           {marked.map((entry) => <circle key={entry.date} cx={x(entry.date)} cy={y(levelAt(entry.date))} r={4.5} fill={entry.done ? entry.color : "var(--paper-solid, var(--color-surface-paper))"} stroke={entry.color} strokeWidth={2} />)}
           {showLowest && (
             <g className="cycle-chart-lowest">
+              {/* El fondo tapa la línea de «Hoy» y las guías que cruzaban las letras. */}
+              <rect x={lowestEnd ? lowestX - 108 : lowestX + 8} y={lowestTextY - 13} width={100} height={33} rx={6} />
               <circle cx={lowestX} cy={lowestY} r={7.5} />
               <text x={lowestEnd ? lowestX - 12 : lowestX + 12} y={lowestTextY} textAnchor={lowestEnd ? "end" : "start"}>Saldo más bajo<tspan x={lowestEnd ? lowestX - 12 : lowestX + 12} dy={15}>{m(lowest.balanceMinor)}</tspan></text>
             </g>

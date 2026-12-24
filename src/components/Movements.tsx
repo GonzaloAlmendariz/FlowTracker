@@ -287,8 +287,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const expenseCategoryOptions = useMemo(() => categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.name, emoji: c.emoji })), [categories]);
   /* Lo elegido también dice cuánto suma: es lo que se quiere saber antes de juntarlo o borrarlo. */
   const picked = movementTotals(shown.filter((tx) => selected.has(tx.id)));
-  const pickedSums = [picked.spent.length ? `gastos ${amountsLabel(picked.spent)}` : "", picked.earned.length ? `ingresos ${amountsLabel(picked.earned)}` : ""].filter(Boolean).join(" · ");
-  const pickedLabel = [`${selected.size} ${selected.size === 1 ? "elegido" : "elegidos"}`, pickedSums].filter(Boolean).join(" · ");
+  const pickedSums = [picked.spent.length ? `gastos ${amountsLabel(picked.spent)}` : "", picked.earned.length ? `ingresos ${amountsLabel(picked.earned)}` : ""].filter(Boolean).join(", ");
+  const pickedLabel = [`${selected.size} ${selected.size === 1 ? "elegido" : "elegidos"}`, pickedSums].filter(Boolean).join(", ");
   const canBulk = Boolean(onBulkRecategorize || onBulkDelete);
   /* Lo activo, dicho en palabras y quitable de a uno. */
   const categoryLabel = (() => {
@@ -373,8 +373,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const bulkBar = (
     <div className={`bulk-bar ${phone ? "is-docked" : ""}`.trim()} role="group" aria-label="Acciones sobre los seleccionados">
       {phone
-        ? <strong aria-live="polite">{selected.size === 0 ? "Ninguno seleccionado" : `${selected.size} ${selected.size === 1 ? "elegido" : "elegidos"}`}{pickedSums && <small>{pickedSums}</small>}</strong>
-        : <strong aria-live="polite">{selected.size === 0 ? "Ninguno seleccionado" : pickedLabel}</strong>}
+        ? <strong aria-live="polite">{selected.size === 0 ? "Ninguno elegido" : `${selected.size} ${selected.size === 1 ? "elegido" : "elegidos"}`}{pickedSums && <small>{pickedSums}</small>}</strong>
+        : <strong aria-live="polite">{selected.size === 0 ? "Ninguno elegido" : pickedLabel}</strong>}
       <button type="button" className="button-secondary" onClick={() => setSelected(allPicked ? new Set() : new Set(shown.map((tx) => tx.id)))}>
         {allPicked ? "Ninguno" : phone ? "Todos" : `Seleccionar los ${shown.length}`}
       </button>
@@ -465,7 +465,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
                lateral, o en el «+» del teléfono. */
             emptyKind={filtering ? "search" : addType === "income" ? "income" : "movements"}
             emptyLabel={filtering ? "Sin resultados" : history ? "Aún no hay movimientos" : "Aún no hay movimientos en este ciclo"}
-            emptyDetail={filtering ? (elsewhere > 0 ? "Hay resultados en otros ciclos." : "La búsqueda acepta nombres, fechas (20 dic) y montos (45.90).") : "Los movimientos se corrigen al tocarlos."}
+            emptyDetail={filtering ? (elsewhere > 0 ? "Hay resultados en otros ciclos." : "La búsqueda acepta nombres, fechas (20 dic) y montos (45.90).") : undefined}
             onEdit={onEdit}
             onDelete={onDelete}
             showDate

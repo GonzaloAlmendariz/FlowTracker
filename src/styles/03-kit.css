@@ -129,10 +129,13 @@
 .plot-zero { stroke-width: 1; }
 .plot-zero.is-firm { stroke: var(--color-line-strong); }
 .plot-zero.is-alert { stroke: var(--color-data-outflow); stroke-dasharray: 3 4; }
-.plot-tip { position: absolute; top: 0; z-index: var(--kit-layer-chart-tooltip); width: max-content; pointer-events: none; }
+/* El hueco de `::before` separa el globo del punto; si no queda sitio, el hueco cede antes que el texto. */
+.plot-tip { position: absolute; inset: 0 0 auto; z-index: var(--kit-layer-chart-tooltip); display: flex; pointer-events: none; }
+.plot-tip::before { content: ""; flex: 0 1 var(--plot-tip-aparte); }
+.plot-tip > * { flex: none; max-width: 100%; }
 /* Letra del eje: en el teléfono, con 14 px, el globo tapaba medio gráfico. */
 .plot-tip .chart-tt { font-size: var(--text-foot); }
-.plot-tip.is-left { transform: translateX(-100%); }
+.plot-tip.is-left { flex-direction: row-reverse; }
 .chart-tt { max-width: var(--kit-popover-body-max); padding: var(--space-2) var(--space-3); background: var(--color-surface-paper); border: 1px solid var(--color-line-strong); border-radius: var(--radius-control); box-shadow: var(--shadow-popover); font: var(--text-note) var(--font-display); display: grid; gap: var(--space-1); }
 .chart-tt strong { font-family: var(--font-display); font-size: var(--text-foot); color: var(--color-ink-muted); }
 .chart-tt-row { min-width: 0; display: inline-flex; align-items: center; gap: var(--space-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

@@ -18,7 +18,7 @@
  * La aritmética es `cardDebtBreakdown` y `cardViews`: las mismas cifras que
  * la banda «Cuánto debes» y la fila de Deudas. */
 
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { compareISO, financialMonthKeyOf, todayISO } from "../data/dates";
 import { formatMoney } from "../data/money";
 import { BankStatementSection } from "./BankStatement";
@@ -171,7 +171,7 @@ export function CardDebtSheet({ doc, card, open, onClose, onOpenDebts, onNoteSta
             <ul className="statement-categories">
               {byCategory.map((row) => (
                 <li key={row.id}>
-                  <span className="statement-category-name"><Glifo emoji={row.emoji} antes />{row.name}</span>
+                  <span className="statement-category-name" style={{ "--tono": row.color } as CSSProperties}><Glifo emoji={row.emoji} antes />{row.name}</span>
                   <span className="statement-category-bar"><span style={{ width: `${(row.minor / categoryScale) * 100}%`, background: row.color }} /></span>
                   <strong>{formatMoney(row.minor, primary!.currency)}</strong>
                 </li>

@@ -62,8 +62,11 @@ const loanPayments = (doc: ProfileDocument, loanId: string) => doc.movements
   .filter((m) => m.deletedAt == null && m.kind === "transfer" && m.to.kind === "loan" && m.to.id === loanId)
   .sort((x, y) => compareISO(y.date, x.date));
 
-const overdueLabel = (late: OverdueInstallments): string =>
-  late.installments > 1 ? `${late.installments} cuotas desde el ${withDate(dateLabel, late.dueOn)}` : `desde el ${withDate(dateLabel, late.dueOn)}`;
+/* El día y el mes no se separan al partir el renglón. */
+const overdueLabel = (late: OverdueInstallments): string => {
+  const since = `desde el ${withDate(dateLabel, late.dueOn).replaceAll(" ", "\u00a0")}`;
+  return late.installments > 1 ? `${late.installments} cuotas ${since}` : since;
+};
 
 type LoanOf = NonNullable<ProfileDocument["loans"]>[number];
 type LoanReadingOf = NonNullable<ReturnType<typeof loanReading>>;

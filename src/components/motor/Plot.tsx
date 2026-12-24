@@ -4,13 +4,14 @@
    cuando cambian los datos. El color, el rótulo y la tabla los pone quien
    llama (ChartKit). */
 
-import { useId, type ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import { useMotionReduced } from "../Motion";
 import { KIT_CHART_GEOMETRY } from "../../visual-kit/foundations";
 import { areaPath, barPath, everyTicks, withoutOverlap, fittingTicks, linePath, linear, segments, type Curve, type Domain, type Point } from "./escala";
 import { useGeometry } from "./useGeometry";
 import { useScrub } from "./useScrub";
 import { useWidth } from "./useWidth";
+import { useAltoDeGrafico } from "./alto";
 
 export interface PlotSerie {
   name: string;
@@ -51,9 +52,12 @@ const FIT_HEIGHT = 30;
 const SLANTED_HEIGHT = 58;
 /** Ancho de un rótulo a 12 px; basta para saber si dos se tocan. */
 const labelWidth = (text: string) => text.length * 6.6;
+/** Ancho de una cifra del eje: el punto ocupa la mitad y el «%», una y media. */
+const tickWidth = (text: string) => [...text].reduce((sum, letter) => sum + (letter === "." || letter === "," ? 4 : letter === "%" ? 12.5 : 8), 0);
 
 export function Plot({ label, labels, series, domain, ticks, formatY, formatX = (text) => text, xTicks = "fit", zero, tip, tipText }: PlotProps) {
   const [box, width] = useWidth<HTMLDivElement>();
+  const alto = useAltoDeGrafico();
   const uid = useId().replaceAll(":", "");
   const reduced = useMotionReduced();
   const bars = series.filter((serie) => serie.kind === "bar");
@@ -69,10 +73,11 @@ export function Plot({ label, labels, series, domain, ticks, formatY, formatX = 
   };
   const shape = useGeometry(target, reduced);
 
-  const left = G.axisWidth + G.margin.left;
+  /* «100%» o «−1.5k» no caben en el eje de siempre: el dibujo empieza donde termina la cifra más larga. */
+  const left = Math.max(G.axisWidth + G.margin.left, Math.ceil(Math.max(0, ...ticks.map((tick) => tickWidth(formatY(tick))))) + 8);
   const right = Math.max(left + 1, width - G.margin.right);
   const top = G.margin.top;
-  const bottom = G.height - (xTicks === "slanted" ? SLANTED_HEIGHT : FIT_HEIGHT);
+  const bottom = alto - (xTicks === "slanted" ? SLANTED_HEIGHT : FIT_HEIGHT);
   const x = linear(shape.window, [left, right]);
   const y = linear(shape.domain, [bottom, top]);
   const spacing = (right - left) / Math.max(shape.window[1] - shape.window[0], 0.01);
@@ -139,6 +144,8 @@ export function Plot({ label, labels, series, domain, ticks, formatY, formatX = 
           ? <circle key={part} cx={run[0].x} cy={run[0].y} r={G.activeDotRadius} fill={color} className="plot-dot" />
           : <g key={part}>
             {serie.kind === "area" && <path d={areaPath(run, base, curve)} fill={`url(#${uid}-${i})`} />}
+            {/* Sobre columnas de color, un borde del tono de la tarjeta separa la línea. */}
+            {hasBars && <path className="plot-line plot-line-halo" d={linePath(run, curve)} strokeWidth={G.seriesStroke + 3} />}
             <path className="plot-line" d={linePath(run, curve)} stroke={color} strokeWidth={G.seriesStroke} />
             {serie.dots && run.map((point) => <circle key={point.x} cx={point.x} cy={point.y} r={G.activeDotRadius} fill={color} className="plot-dot" />)}
           </g>)}
@@ -151,7 +158,7 @@ export function Plot({ label, labels, series, domain, ticks, formatY, formatX = 
     <div
       ref={box}
       className="plot"
-      style={{ height: G.height }}
+      style={{ height: alto }}
       role="slider"
       tabIndex={0}
       aria-label={label}
@@ -163,7 +170,7 @@ export function Plot({ label, labels, series, domain, ticks, formatY, formatX = 
       {...handlers}
     >
       {width > 0 && (
-        <svg className="plot-surface" width={width} height={G.height} aria-hidden="true">
+        <svg className="plot-surface" width={width} height={alto} aria-hidden="true">
           <defs>
             {series.map((serie, i) => serie.kind === "area" && (
               <linearGradient key={serie.name} id={`${uid}-${i}`} x1="0" y1="0" x2="0" y2="1">
@@ -210,7 +217,7 @@ export function Plot({ label, labels, series, domain, ticks, formatY, formatX = 
         </svg>
       )}
       {picked != null && rows.length > 0 && (
-        <div className={`plot-tip${tipLeft ? " is-left" : ""}`} style={{ left: pickedX + (tipLeft ? -12 : 12), maxWidth: Math.max(0, (tipLeft ? pickedX : width - pickedX) - 12) }}>
+        <div className={`plot-tip${tipLeft ? " is-left" : ""}`} style={{ "--plot-tip-aparte": `${(tipLeft ? width - pickedX : pickedX) + 12}px` } as CSSProperties}>
           {tip(labels[picked], rows)}
         </div>
       )}

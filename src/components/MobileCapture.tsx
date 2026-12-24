@@ -26,6 +26,7 @@ import { Select } from "./Select";
 import { StatusBanner, ToastNotice } from "./FeedbackPrimitives";
 import { TransactionDialog } from "./TransactionDialog";
 import { useSalida } from "../lib/salida";
+import { conMoneda } from "../state/paymentChoices";
 
 type CaptureTab = "movements" | "transfers";
 
@@ -255,7 +256,7 @@ function TransferDialog({ open, accounts, initial, onClose, onSaved }: {
     if (!saved) return setError(store.getSnapshot().notice?.message ?? "No se pudo guardar la transferencia.");
     onSaved(initial ? "Transferencia actualizada en este teléfono." : "Transferencia guardada en este teléfono.");
   };
-  const options = accounts.map((account) => ({ value: account.id, label: `${account.name} · ${account.currency}`, emoji: account.emoji }));
+  const options = accounts.map((account) => ({ value: account.id, label: conMoneda(account.name, account.currency), emoji: account.emoji }));
   return (
     <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined} onMouseDown={(event) => event.target === event.currentTarget && !leaving && onClose()}>
       <section className={`movement-dialog mobile-transfer-dialog${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-labelledby="mobile-transfer-title" aria-hidden={leaving || undefined}>

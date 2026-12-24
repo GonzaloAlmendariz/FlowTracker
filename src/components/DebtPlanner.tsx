@@ -65,11 +65,13 @@ export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
   const pre = loan && prepayMinor > 0 ? prepayment(loan.balanceMinor, loan.annualRatePercent, loan.installmentMinor ?? loan.minimumMinor, prepayMinor) : undefined;
 
   if (debts.length === 0) return null;
+  const unaSola = debts.length === 1;
   const sinTasa = debts.filter((d) => !d.annualRatePercent);
 
   return (
     <DomainPanel className="debt-planner">
-      <PanelHeading title="Orden de pago" />
+      {/* Con una sola deuda no hay orden que comparar. */}
+      <PanelHeading title={unaSola ? "Simulación de pago" : "Orden de pago"} />
       <div className="panel-body debt-planner-body">
         <label className="field debt-planner-budget" htmlFor={`${id}-budget`}>
           <span>Monto mensual para deudas</span>
@@ -77,22 +79,22 @@ export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
           <small>{minimums > 0 ? `Las cuotas y mínimos suman ${m(minimums)} al mes.` : "Sin mínimos registrados. El monto va a la primera deuda."}</small>
         </label>
         <div className="debt-planner-compare">
-          {[avalancha, bola].map((plan) => (
-            <section key={plan.order} aria-label={plan.order === "avalancha" ? "Mayor tasa primero" : "Menor saldo primero"}>
-              <h3>{plan.order === "avalancha" ? "Mayor tasa primero" : "Menor saldo primero"}</h3>
-              <p className="debt-planner-why">{plan.order === "avalancha" ? "Paga menos intereses en total." : "Reduce antes el número de deudas."}</p>
+          {(unaSola ? [avalancha] : [avalancha, bola]).map((plan) => (
+            <section key={plan.order} aria-label={unaSola ? debts[0]!.name : plan.order === "avalancha" ? "Mayor tasa primero" : "Menor saldo primero"}>
+              <h3>{unaSola ? debts[0]!.name : plan.order === "avalancha" ? "Mayor tasa primero" : "Menor saldo primero"}</h3>
+              {!unaSola && <p className="debt-planner-why">{plan.order === "avalancha" ? "Paga menos intereses en total." : "Reduce antes el número de deudas."}</p>}
               <dl>
                 <div><dt>Plazo</dt><dd>{monthsLabel(plan.months)}</dd></div>
                 {/* Sin final no hay un total: sumaba los intereses de cincuenta años. */}
                 {plan.months != null && <div><dt>Intereses</dt><dd>{m(plan.totalInterestMinor)}</dd></div>}
               </dl>
-              <ol>{plan.payoffs.map((p) => <li key={p.id}><span>{p.name}</span><small>mes {p.month}</small></li>)}</ol>
+              {!unaSola && <ol>{plan.payoffs.map((p) => <li key={p.id}><span>{p.name}</span><small>mes {p.month}</small></li>)}</ol>}
             </section>
           ))}
         </div>
-        <p className="chart-conclusion">
-          {orderText(avalancha, bola, m)}
-        </p>
+        {(!unaSola || avalancha.months == null) && <p className="chart-conclusion">
+          {unaSola ? "El monto no cubre la cuota y los intereses." : orderText(avalancha, bola, m)}
+        </p>}
         {sinTasa.length > 0 && <p className="chart-note">El cálculo no incluye compras nuevas, comisiones ni seguros. Tampoco intereses de {sinTasa.map((d) => d.name).join(", ")}, sin TEA registrada.</p>}
 
         {loans.length > 0 && (

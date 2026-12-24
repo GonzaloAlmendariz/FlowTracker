@@ -4,7 +4,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { IconContinue, IconPeriod } from "../visual-kit/icons";
+import { IconBack, IconContinue, IconOpen, IconPeriod } from "../visual-kit/icons";
 import { addMonths, financialMonthKeyOf, monthKeyOf, todayISO } from "../data/dates";
 import { financialMonthLabel, monthLabelLong, monthLabelShort, sinPuntoFinal } from "../data/format";
 
@@ -98,6 +98,7 @@ export function MonthSelector({ monthKey, onChange, cycleStartDay = 1 }: { month
             className="month-pop"
             align="center"
             sideOffset={6}
+            collisionPadding={16}
             role="dialog"
             aria-label="Elegir mes"
             onOpenAutoFocus={(event) => {
@@ -106,9 +107,9 @@ export function MonthSelector({ monthKey, onChange, cycleStartDay = 1 }: { month
             }}
           >
             <div className="month-pop-head">
-              <button type="button" className="row-action" aria-label={`Año anterior: ${year - 1}`} onClick={() => setYear((current) => current - 1)}>‹</button>
+              <button type="button" className="row-action" aria-label={`Año anterior: ${year - 1}`} onClick={() => setYear((current) => current - 1)}><IconBack size={16} aria-hidden="true" /></button>
               <strong id={yearLabelId} aria-live="polite">{year}</strong>
-              <button type="button" className="row-action" aria-label={`Año siguiente: ${year + 1}`} onClick={() => setYear((current) => current + 1)}>›</button>
+              <button type="button" className="row-action" aria-label={`Año siguiente: ${year + 1}`} onClick={() => setYear((current) => current + 1)}><IconOpen size={16} aria-hidden="true" /></button>
             </div>
             <div className="month-grid" role="grid" aria-labelledby={yearLabelId} ref={gridRef} onKeyDown={onGridKeyDown}>
               {MONTHS_ABBR.map((mn, i) => {

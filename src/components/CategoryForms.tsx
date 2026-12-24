@@ -6,6 +6,7 @@ import { motivoDelRechazo, store } from "../state/useStore";
 import { categoryColor, freeColorRole, subcategoryColor } from "../visual-kit/categoryVisual";
 import { formatMoney } from "../data/money";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
+import { Cifra } from "./Cifra";
 import { FieldError } from "./FormFeedback";
 import { ColorField, IconField } from "./IconField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
@@ -45,7 +46,7 @@ export function GroupForm({ doc, id, currency, limit, onStep, onDone }: { doc: P
       {group && limit && (
         <section className="category-now" aria-label="Límite de este ciclo">
           <div className="category-now-figure">
-            <span><strong>{formatMoney(limit.usedMinor, currency)}</strong> este ciclo</span>
+            <span><strong><Cifra texto={formatMoney(limit.usedMinor, currency)} /></strong> este ciclo</span>
             <span className={note.over ? "is-over" : undefined}>{note.text}</span>
           </div>
           {limit.limitMinor > 0 && <Medidor spent={limit.usedMinor} total={limit.limitMinor} color={categoryColor(look)} />}
@@ -120,7 +121,7 @@ export function CategoryForm({ initialName = "", usedMinor, onExpenses, doc, id,
     <form ref={form} className="panel-form house-detail" onSubmit={save} noValidate>
       {category && usedMinor > 0 && (
         <section className="category-now is-row" aria-label="Gasto de este ciclo">
-          <span className="category-now-figure"><span><strong>{formatMoney(usedMinor, currency)}</strong> este ciclo</span></span>
+          <span className="category-now-figure"><span><strong><Cifra texto={formatMoney(usedMinor, currency)} /></strong> este ciclo</span></span>
           <button type="button" className="button-secondary" onClick={onExpenses}>Ver gastos</button>
         </section>
       )}

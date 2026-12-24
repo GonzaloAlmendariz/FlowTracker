@@ -18,16 +18,15 @@ const conFecha = (iso: string, escribir: (fecha: Date) => string): string => {
   return Number.isNaN(fecha.getTime()) ? NO_DATE : escribir(fecha);
 };
 
-/* Mes largo y fecha larga con `Intl` en «es»: el mismo texto que daba date-fns
-   con su locale `es` («septiembre 2026», «5 de septiembre de 2026»), comprobado
-   mes por mes, sin cargar 100 kB de librería para dos llamadas. */
-const mesLargo = new Intl.DateTimeFormat("es", { month: "long" });
-const fechaLarga = new Intl.DateTimeFormat("es", { day: "numeric", month: "long", year: "numeric" });
-export const monthLabelLong = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => `${mesLargo.format(d)} ${d.getFullYear()}`);
+/* Mes largo y fecha larga con `Intl`, en peruano: «setiembre 2026», «5 de setiembre
+   de 2026». Con «es» salía «septiembre», y en la misma pantalla se leían las dos
+   formas junto a «5 set.». */
+const mesLargo = new Intl.DateTimeFormat("es-PE", { month: "long" });
+const fechaLarga = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "long", year: "numeric" });
+export const monthLabelLong = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => `${enMinuscula(mesLargo.format(d))} ${d.getFullYear()}`);
 /** Sólo el nombre del mes, para cuando el año ya se entiende. En peruano
  *  («setiembre»), porque se lee junto a fechas cortas que dicen «30 set.». */
-const mesLargoPE = new Intl.DateTimeFormat("es-PE", { month: "long" });
-export const monthName = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => enMinuscula(mesLargoPE.format(d)));
+export const monthName = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => enMinuscula(mesLargo.format(d)));
 /* El mes abreviado, en peruano.
  *
  * `date-fns` con la locale `es` abrevia setiembre como «sep», que es la forma
@@ -41,6 +40,8 @@ const diaYMesPE = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "sho
    eje de un gráfico va en minúscula. El punto se conserva: es la abreviatura
    de acá, y quitarlo sería inventar una tercera forma. */
 const enMinuscula = (texto: string) => texto.charAt(0).toLocaleLowerCase("es-PE") + texto.slice(1);
+/** Un nombre con artículo dentro de una frase: «Aporte a la casa», no «a La casa». */
+export const enFrase = (nombre: string) => /^(La|El|Los|Las)\s/.test(nombre) ? enMinuscula(nombre) : nombre;
 export const monthLabelShort = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => enMinuscula(mesCortoPE.format(d)));
 export const dayMonthLabel = (iso: string) => conFecha(iso, (d) => enMinuscula(diaYMesPE.format(d)));
 /** La fecha que cierra una oración: «3 dic.» más el punto final decía «3 dic..». */
@@ -53,6 +54,10 @@ export const sinPuntoFinal = (texto: string) => texto.replace(/\.$/, "");
 const diaMesAnioPE = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
 export const dayMonthMaybeYear = (iso: string, today = todayISO()): string =>
   conFecha(iso, (d) => enMinuscula(iso.slice(0, 4) === today.slice(0, 4) ? diaYMesPE.format(d) : diaMesAnioPE.format(d)));
+
+/** «21 ene.» no se parte entre dos renglones: el día y su mes quedan unidos dentro de una frase. */
+export const fechasEnteras = (texto: string): string =>
+  texto.replace(/(\d{1,2}) (?=(?:ene|feb|mar|abr|may|jun|jul|ago|set|oct|nov|dic)\b)/g, "$1\u00a0");
 
 export const dateLong = (iso: string) => conFecha(iso, (d) => fechaLarga.format(d));
 
