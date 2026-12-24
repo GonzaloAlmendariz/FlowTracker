@@ -18,7 +18,7 @@ import {
   IconRestore,
   IconSettings,
   IconTransactions,
-  IconWallet, IconHousingCategory, IconExport
+  IconWallet, IconHousingCategory, IconExport, IconRefund
 } from "./visual-kit/icons";
 import { Home, HomeSummary, CategoryBoard, PlanCycle, PlanUpcoming, type UpcomingCycleRow, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
 import { CategoryRulesPanel } from "./routes/CategoryRules";
@@ -98,7 +98,7 @@ import { MonthReport } from "./components/MonthReport";
 import type { MovementsFilter } from "./components/Movements";
 import { LecturasLink } from "./components/LecturasLink";
 import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
-import type { MovementDraft, TransferForm } from "./components/TransactionDialog";
+import type { MovementDraft, RefundForm, TransferForm } from "./components/TransactionDialog";
 import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites, nombresUsados } from "./state/paymentChoices";
 import { depositAfterExpense, houseCycle, nextDeposits } from "./data/houseCycle";
 import { idDelMedioPropio, mediosPropios } from "./state/mediosPropios";
@@ -107,8 +107,8 @@ import { conNombre } from "./state/conNombre";
 import { pedirFicha } from "./state/fichaPedida";
 import { houseSpendTotal } from "./data/houseInsight";
 import { proponerSubcategoria } from "./data/subcategoria";
-import { categoryRuleFor, isHouseAdvanceLeg, upcomingDues } from "./data/selectors";
-import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
+import { categoryRuleFor, isHouseAdvanceLeg, refundables, upcomingDues, type Refundable } from "./data/selectors";
+import { compareISO, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { OUTLOOK_EVENT_DAYS, outlookEvents, paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
 import { groupAmount, groupPlan } from "./data/groupPlan";
@@ -176,7 +176,7 @@ const navItems = NAVIGATION.map((item) => ({ ...item, icon: routeIcons[item.id] 
 const withIcons = (route: RouteId, icons: readonly (typeof IconOverview)[]) => tabsForRoute(route).map((tab, index) => ({ ...tab, icon: icons[index] ?? IconOverview }));
 const sectionTabs: Partial<Record<RouteId, readonly SectionTabDefinition[]>> = {
   overview: withIcons("overview", [IconCard, IconOutflow, IconInflow, IconPeriod]),
-  movimientos: withIcons("movimientos", [IconTransactions, IconOutflow, IconInflow, IconConfirmed]),
+  movimientos: withIcons("movimientos", [IconTransactions, IconOutflow, IconInflow, IconRefund, IconConfirmed]),
   plan: withIcons("plan", [IconPlan, IconFilter, IconRecurring, IconWallet]),
   tarjetas: withIcons("tarjetas", [IconCard, IconPeriod, IconDebt]),
   cuentas: withIcons("cuentas", [IconBalance, IconWallet]),
@@ -1004,6 +1004,27 @@ export default function App() {
     return ok ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar la transferencia.";
   }, [editing, guardarDesdeLaHoja]);
 
+  /* Los propios y los que pagó para la casa, que devuelve la cuenta común. */
+  const reembolsables = useMemo(() => {
+    if (!dialogOpen || editing) return undefined;
+    const deLaCasa = (houseTransfer?.returns ?? []).map((item): Refundable => ({ movementId: `casa:${item.linkId}`, date: item.date, currency: houseTransfer!.account.currency, leftMinor: item.amountMinor,
+      house: { linkId: item.linkId, label: item.label, emoji: item.emoji, paidWith: item.paidWith, accountId: item.accountId } }));
+    return { doc, items: [...refundables(doc, todayISO()), ...deLaCasa].sort((a, b) => compareISO(b.date, a.date)) };
+  }, [dialogOpen, editing, doc, houseTransfer]);
+  const submitRefund = useCallback((form: RefundForm) => {
+    const { movementId, returnOf, ...input } = form;
+    const casa = returnOf ? store.houseTransfer(store.getSnapshot().document.profileId) : undefined;
+    if (returnOf) {
+      const gasto = casa?.returns.find((item) => item.linkId === returnOf);
+      if (!casa || !gasto || !input.accountId) return "Ese gasto ya no está pendiente de devolución.";
+      return guardarDesdeLaHoja(() => store.addHouseholdSettlement({ sharedProfileId: casa.houseId, memberProfileId: store.getSnapshot().document.profileId, amountMinor: input.amountMinor, date: input.date,
+        note: input.note ?? `Devolución de ${gasto.label}`, target: { kind: "account", id: input.accountId! }, returnOf }), () => "Reembolso registrado en tu perfil y en la casa.")
+        ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el reembolso.";
+    }
+    return guardarDesdeLaHoja(() => store.registerRefund(movementId, input), () => "Reembolso guardado.")
+      ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el reembolso.";
+  }, [guardarDesdeLaHoja]);
+
   const exportBackup = useCallback(() => {
     const backup = { schema: "flowtracker.local-backup", schemaVersion: 3, exportedAt: new Date().toISOString(), data: doc };
     descargarArchivo(`${JSON.stringify(backup, null, 2)}\n`, "flowtracker-respaldo.json", "application/json");
@@ -1137,6 +1158,10 @@ export default function App() {
   // Who shares this ledger. Empty on a personal profile, which is what keeps the
   // "who paid / how it divides" question out of a dialog where it means nothing.
   const ownHousehold = householdOf(snapshot.registry);
+  /* Quién puede devolver un reembolso: con quien se comparte la casa y a quien ya se le cobró. */
+  const refundPeople = personalActive ? [...new Map([...(snapshot.registry.profiles.find((profile) => profile.id === ownHousehold?.id)?.linkedProfileIds ?? [])
+    .filter((id) => id !== doc.profileId).map((id) => snapshot.registry.profiles.find((profile) => profile.id === id)?.name.trim() ?? ""), ...receivableNames]
+    .filter(Boolean).map((name) => [name.toLocaleLowerCase("es-PE"), name] as const).reverse()).values()].reverse() : [];
 
   const householdMembers = (() => {
     const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
@@ -1194,6 +1219,9 @@ export default function App() {
   /* «Añadir» abre en lo que la pantalla pide: un ingreso en Aportes de la casa
      y en Movimientos › Ingresos; un gasto en el resto. */
   const addsIncome = (route === "movimientos" && subTab === "ingresos") || (isSharedProfile && route === "hogar" && subTab === "aportes");
+  const addType: MovementType = addsIncome ? "income" : route === "movimientos" && subTab === "reembolsos" ? "refund" : "expense";
+  /* La pestaña «Reembolsos» aparece con el primero: vacía no filtra nada. */
+  const sinReembolsos = !(route === "movimientos" && subTab === "reembolsos") && !ledgerRows.some((tx) => tx.refund);
   const visibleSectionTabs = (id: RouteId) => {
     const tabs = sectionTabs[id];
     if (!tabs) return tabs;
@@ -1202,13 +1230,13 @@ export default function App() {
     // «Plan del ciclo» es sólo de la casa.
     if (isSharedProfile) {
       // Una sola pestaña no es una elección: la casa no dibuja la franja.
-      const shared = sharedTabsFor(id, tabs);
+      const shared = sharedTabsFor(id, tabs).filter((tab) => !(id === "movimientos" && tab.id === "reembolsos" && sinReembolsos));
       return shared.length > 1 ? shared : undefined;
     }
     /* En el perfil personal, Plan son tres pestañas; Categorías es su propia
        sección. «Fijos» sólo aparece estando en ella: sin su pestaña, la franja
        marcaba «Este ciclo» sobre otra pantalla. */
-    const personal = tabs.filter((tab) => !(id === "plan" && (tab.id === "ciclo" || (tab.id === "fijos" && !(route === "plan" && subTab === "fijos")))))
+    const personal = tabs.filter((tab) => !(id === "movimientos" && tab.id === "reembolsos" && sinReembolsos) && !(id === "plan" && (tab.id === "ciclo" || (tab.id === "fijos" && !(route === "plan" && subTab === "fijos")))))
       .map((tab) => tab.id === "por-anotar" ? { ...tab, count: buzonDeAtajos.items.length } : tab);
     // Una sola pestaña no es una elección (Inicio, desde el 2026-12-12).
     return personal.length > 1 ? personal : undefined;
@@ -1419,15 +1447,15 @@ export default function App() {
         onNavigate={(id) => id === "aportes" ? navigate("hogar", "aportes") : isSharedProfile && id === "hogar" ? navigate("hogar", "resumen") : navigate(id)}
         onTabChange={navigateSectionTab}
         onToggle={toggleRail}
-        onAdd={() => openMovement(addsIncome ? "income" : "expense")}
+        onAdd={() => openMovement(addType)}
         onSearch={() => handleCommandOpenChange(true)}
         onSwitchProfile={openProfile}
         onManageProfiles={() => navigate("settings", "perfiles")}
       />
 
-      <DesktopAccessibilityToolbar profile={openChoice} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => handleCommandOpenChange(true)} onAdd={() => openMovement(addsIncome ? "income" : "expense")} onOpenMenu={() => setDrawerOpen(true)} />
+      <DesktopAccessibilityToolbar profile={openChoice} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => handleCommandOpenChange(true)} onAdd={() => openMovement(addType)} onOpenMenu={() => setDrawerOpen(true)} />
       <MobileTabBar items={touchItems} />
-      {!dialogOpen && <FloatingAdd onAdd={() => openMovement(addsIncome ? "income" : "expense")} />}
+      {!dialogOpen && <FloatingAdd onAdd={() => openMovement(addType)} />}
       <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} profile={openChoice} profiles={choices} onSwitchProfile={openProfile} onManageProfiles={() => navigate("settings", "perfiles")}
         groups={drawerGroups} stats={drawerStats} theme={{ value: theme, onChange: setTheme }} footer={[drawerRoute("settings", undefined, "menu")]} />
 
@@ -1489,7 +1517,7 @@ export default function App() {
             {route === "movimientos" && subTab === "por-anotar" && !isSharedProfile && <PorAnotarView doc={doc} casa={casaPorAnotar} categories={categories} estado={buzonDeAtajos} transactions={transactions} onEdit={editMovement}
               onNotify={(message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })} />}
             {route === "movimientos" && (subTab !== "por-anotar" || isSharedProfile) && <><MovementsView tab={subTab === "por-anotar" ? "todos" : subTab} transactions={queryState === "empty" ? [] : (houseBook ?? ledgerRows).filter((transaction) => isWithinRange(transaction.date, selectedPeriod))} allTransactions={queryState === "empty" ? [] : houseBook ?? ledgerRows} categories={categories} archivedToo={everyCategory} categoryGroups={categoryGroups} onEdit={(tx) => { if (!openDeposit(tx.id)) editMovement(tx); }} onDelete={(id) => !openDeposit(id) && deleteMovement(id)} onRepeat={(tx) => openDraft(draftOf(tx))} canRepeat={(tx) => canRepeat(tx) && !deposits.some((entry) => entry.id === tx.id)} onBulkRecategorize={bulkRecategorize} onBulkDelete={(ids) => { const own = ids.filter((id) => !deposits.some((tx) => tx.id === id)); return own.length > 0 ? bulkDelete(own) : !openDeposit(ids[0]); }} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} filterRequest={movementsFilter} shared={householdMembers.length > 0} houseTotal={houseTotal}
-              people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
+              people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" || subTab === "reembolsos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
             {route === "plan" && isSharedProfile && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />
             )}
@@ -1547,7 +1575,7 @@ export default function App() {
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
       <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <TransactionDialog open={dialogOpen} afterExpense={isSharedProfile ? undefined : previewExpense} lectura={lecturaDelGasto} repeated={repetidos} usedNames={usedNames} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} categories={dialogCategories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} receivableNames={receivableNames} ownSources={ownSources} depositChange={depositChange} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
+      <TransactionDialog open={dialogOpen} afterExpense={isSharedProfile ? undefined : previewExpense} lectura={lecturaDelGasto} repeated={repetidos} usedNames={usedNames} frequentCategoryIds={frequentCategoryIds} frequentPaymentKeys={frequentPayments} categories={dialogCategories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} receivableNames={receivableNames} ownSources={ownSources} depositChange={depositChange} initialType={dialogType === "refund" ? "expense" : dialogType} initialRefund={dialogType === "refund"} refunds={reembolsables} refundPeople={refundPeople} onSubmitRefund={submitRefund} initialMovement={editing} draft={dialogDraft}
         profileId={doc.profileId}
         onAttachPending={(files) => {
           /* El movimiento recién guardado es el primero del libro (`addMovement`

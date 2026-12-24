@@ -90,6 +90,16 @@ export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", m
     anotar(mios, al(cierre - 1, 5), { kind: "transfer", amountMinor: total, note: "Pago de Visa", from: { kind: "account", id: "sueldo" }, to: { kind: "card", id: "visa" } });
   }
 
+  /* Reembolsos: la parte de otra persona, uno entero y uno a la cuenta de una compra con tarjeta. */
+  const reembolso = (libro, fecha, amountMinor, note, pago) => {
+    const de = libro.at(-1);
+    anotar(libro, fecha, { kind: "expense", amountMinor, categoryId: de.categoryId, note, behavior: "flexible", ...pago, refundOf: de.id });
+  };
+  gasto(al(0, 9), 3400, "transporte", "Taxi al aeropuerto", debito("sueldo", "i-yape"), { reimbursable: true, owedBy: "Rocco", owedMinor: 1700 });
+  reembolso(mios, al(0, 10), 1700, "Devolución de Rocco", debito("sueldo", "i-yape"));
+  gasto(al(0, 18), 9600, "salidas", "Entradas al teatro", debito("sueldo", "i-debito"));
+  reembolso(mios, al(0, 20), 9600, "Función cancelada", debito("sueldo"));
+
   /* La casa. Su ciclo abre el 26, así que casi nunca coincide con el mes. */
   const cicloDe = (fecha) => (Number(fecha.slice(8)) >= 26 ? diaDe(fecha, -1, 1) : fecha).slice(0, 7);
   const comun = { paymentMethod: "debit", accountId: "comun" };
@@ -122,6 +132,9 @@ export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", m
     adelanto(al(atras - 1, 12), OTRO, entre(60, 190), "c-mercado", "Mercado", "Mercado");
     if (atras % 2 === 1) adelanto(al(atras - 1, 19), YO, entre(80, 160), "c-mascota", "Mascota", "Comida del gato");
   }
+
+  deLaComun(al(0, 17), 8900, "c-limpieza", "Aspiradora de mano");
+  reembolso(deCasa, al(0, 19), 8900, "Devolución de Aspiradora de mano", comun);
 
   const cuenta = (id, name, kind, liquidity, saldo, extra = {}) => fila(id, { name, kind, liquidity, currency: "PEN", openingBalanceMinor: saldo, openingAsOf: inicio, colorRole: "income", iconKey: "bank", ...extra });
   const grupo = (id, name, colorRole, emoji, sortOrder, budgetMinor) => fila(id, { name, colorRole, emoji, sortOrder, ...(budgetMinor ? { budgetMinor } : {}) });
