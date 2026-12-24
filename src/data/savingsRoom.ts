@@ -6,6 +6,7 @@
  * gasto habitual del día a día, medido en tu propio libro. Lo que queda es lo
  * que podrías apartar sin cambiar nada. Con eso, cada meta dice en cuántos
  * meses llega, y si tiene fecha, cuánto pediría al mes. */
+import { compareISO, cyclesUntil } from "./dates";
 import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
@@ -18,7 +19,7 @@ export interface SavingsGoalPlan {
   remainingMinor: Minor;
   /** Meses para llegar apartando todo lo que sobra. null si no sobra nada. */
   monthsAtRoom: number | null;
-  /** Con fecha: lo que pide al mes para llegar a tiempo. */
+  /** Con fecha por venir: lo que pide en cada ciclo para llegar a tiempo. */
   requiredMonthlyMinor?: Minor;
   targetDate?: string;
 }
@@ -37,12 +38,6 @@ export interface SavingsRoom {
   goals: SavingsGoalPlan[];
 }
 
-const monthsBetween = (from: string, to: string) => {
-  const [fy, fm] = from.split("-").map(Number);
-  const [ty, tm] = to.split("-").map(Number);
-  return (ty - fy) * 12 + tm - fm;
-};
-
 export const savingsRoom = (doc: ProfileDocument, outlook: PaydayOutlook): SavingsRoom | null => {
   const stage = outlook.salaryCycle;
   if (!outlook.salary || !stage) return null;
@@ -56,7 +51,8 @@ export const savingsRoom = (doc: ProfileDocument, outlook: PaydayOutlook): Savin
       if (!progress || progress.targetMinor <= 0) return [];
       const remainingMinor = Math.max(0, progress.targetMinor - progress.reservedMinor);
       if (remainingMinor === 0) return [];
-      const monthsLeft = goal.targetDate ? Math.max(1, monthsBetween(outlook.today, goal.targetDate)) : undefined;
+      const monthsLeft = goal.targetDate && compareISO(goal.targetDate, outlook.today) >= 0
+        ? cyclesUntil(goal.targetDate, outlook.today, doc.preferences.startDayOfMonth ?? 1) : undefined;
       return [{
         goalId: goal.id,
         name: goal.name,

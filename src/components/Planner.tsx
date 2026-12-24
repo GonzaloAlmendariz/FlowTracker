@@ -1,6 +1,6 @@
 import { DetailSheet } from "./TaskPrimitives";
 import { useId, useMemo, useState, type CSSProperties } from "react";
-import { store } from "../state/useStore";
+import { motivoDelRechazo, store } from "../state/useStore";
 import { categoryColor, iconComponentFor, subcategoryColor } from "../visual-kit/categoryVisual";
 import { factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { monthLabelLong } from "../data/format";
@@ -147,6 +147,7 @@ function ExpenseCategoryGroup({ group, groups, categories, usos }: { group: Cate
     const removed = store.removeCategoryGroup(group.id);
     if (removed) { setPendingRemoval(false); setEditing(false); }
     window.requestAnimationFrame(() => document.getElementById(removed ? "new-category-group" : `remove-group-${group.id}`)?.focus());
+    if (!removed) return motivoDelRechazo("No se pudo retirar la categoría.");
   };
   return (
     <div className="planner-group">
@@ -197,6 +198,7 @@ function ExpenseSubcategoryRow({ category, groups, usos }: { category: Category;
     const removed = store.removeCategory(category.id);
     if (removed) { setPendingRemoval(false); setEditing(false); }
     window.requestAnimationFrame(() => document.getElementById(removed ? "new-category" : `remove-category-${category.id}`)?.focus());
+    if (!removed) return motivoDelRechazo("No se pudo retirar la subcategoría.");
   };
   return (
     <div className="category-plan-group">

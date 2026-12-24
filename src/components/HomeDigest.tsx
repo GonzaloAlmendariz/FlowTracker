@@ -52,7 +52,7 @@ export function digestRows({ doc, spendDoc, monthKey, today, currency, transacti
   const reading = categoryReading(householdAsSpending(spendDoc), monthKey, "expense", currency, today);
   const purchases = reading.rows.reduce((total, row) => total + row.count, 0);
   const change = reading.comparable && reading.previousToDateMinor > 0 && comparisonHolds(doc, monthKey, today)
-    ? Math.round(((reading.totalMinor - reading.previousToDateMinor) / reading.previousToDateMinor) * 100) : null;
+    ? Math.round(((reading.totalMinor - reading.aheadMinor - reading.previousToDateMinor) / reading.previousToDateMinor) * 100) : null;
   rows.push({
     id: "gasto", name: "Gasto del ciclo", glyph: "🧾", tone: "var(--cat-food)",
     note: change == null ? purchases > 0 ? count(purchases, "compra", "compras") : reading.totalMinor > 0 ? "Por categoría" : "Sin gastos" : change === 0 ? "Igual que el anterior" : `${Math.abs(change)}% ${change > 0 ? "más" : "menos"}`,

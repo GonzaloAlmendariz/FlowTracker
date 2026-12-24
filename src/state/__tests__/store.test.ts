@@ -2403,3 +2403,20 @@ describe("etiquetas", () => {
     expect(store.getSnapshot().document.movements.find((m) => m.id === second.id)?.tags).toBeUndefined();
   });
 });
+
+/* La persona de otro aparato que ya se conocía por otra casa: entra también a
+   ésta, y no se duplica. */
+describe("la persona de otro aparato y su casa", () => {
+  it("la que ya existía queda como integrante de la casa que se pide", () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Casa", "shared", [mine]);
+    store.createProfile("Playa", "shared", [mine]);
+    const perfil = (name: string) => store.getSnapshot().registry.profiles.find((p) => p.name === name)!;
+    const rocco = store.createRemotePerson("Rocco", perfil("Casa").id);
+    expect(store.createRemotePerson("Rocco", perfil("Playa").id)).toBe(rocco);
+    expect(perfil("Playa").linkedProfileIds).toContain(rocco);
+    expect(perfil("Casa").linkedProfileIds).toContain(rocco);
+    expect(store.getSnapshot().registry.profiles.filter((p) => p.name === "Rocco")).toHaveLength(1);
+  });
+});

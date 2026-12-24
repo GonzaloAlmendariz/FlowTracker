@@ -8,7 +8,7 @@ import { addMonths, compareISO, dayInMonthOf, dayOfMonth, todayISO } from "../da
 import { dayMonthMaybeYear, withDate } from "../data/format";
 import { agreementReading, agreementSources, cardCurrencies, cardDebt, type AgreementDueState, type LoanReading } from "../data/selectors";
 import { dateLabel } from "../state/display";
-import { store } from "../state/useStore";
+import { motivoDelRechazo, store } from "../state/useStore";
 import { IconDelete } from "../visual-kit/icons";
 import { AttachmentField } from "./AttachmentField";
 import { DateField } from "./DateField";
@@ -296,10 +296,10 @@ export function AgreementDetail({ doc, loan, reading, confirming, onStep, onVoid
       <AttachmentField profileId={doc.profileId} movementId={loan.id} pending={[]} onPendingChange={() => {}} label="Documentos" />
       {confirming === "anular" ? (
         <InlineDeleteConfirmation ariaLabel={`Confirmar anulación de ${loan.name}`} title="¿Anular este acuerdo?" detail="La deuda vuelve a la tarjeta con el saldo anterior al acuerdo."
-          confirmLabel="Anular acuerdo" onCancel={() => onStep("detalle")} onConfirm={() => { if (store.voidAgreement(loan.id)) onVoided(); }} />
+          confirmLabel="Anular acuerdo" onCancel={() => onStep("detalle")} onConfirm={() => { if (store.voidAgreement(loan.id)) onVoided(); else return motivoDelRechazo("No se pudo anular el acuerdo."); }} />
       ) : confirming === "retirar" ? (
         <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${loan.name}`} title="¿Retirar este acuerdo?" detail="Está pagado. Sus pagos se conservan."
-          confirmLabel="Retirar acuerdo" onCancel={() => onStep("detalle")} onConfirm={() => { if (store.removeLoan(loan.id)) onRemoved(); }} />
+          confirmLabel="Retirar acuerdo" onCancel={() => onStep("detalle")} onConfirm={() => { if (store.removeLoan(loan.id)) onRemoved(); else return motivoDelRechazo("No se pudo retirar el acuerdo."); }} />
       ) : (
         <div className="detail-actions">
           {!completed && !broken && <button className="button-secondary" type="button" onClick={() => onStep("incumplido")}>Acuerdo incumplido</button>}

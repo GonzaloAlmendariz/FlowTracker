@@ -133,6 +133,15 @@ export const financialMonthKeyOf = (iso: string, startDay: number): string => {
   return monthKeyOf(compareISO(iso, boundary) >= 0 ? addMonths(iso, 1) : iso);
 };
 
+/** Los ciclos hasta la fecha, contados entre ciclos y no entre meses del
+ *  calendario: con el ciclo del 25, pasar de diciembre a enero a mitad de ciclo
+ *  subía el aporte y volvía a dejar pendiente uno ya cumplido. */
+export const cyclesUntil = (target: string, today: string, startDay: number) => {
+  const [ty, tm] = financialMonthKeyOf(today, startDay).split("-").map(Number);
+  const [gy, gm] = financialMonthKeyOf(target, startDay).split("-").map(Number);
+  return Math.max(1, (gy - ty) * 12 + gm - tm);
+};
+
 export const isWithinRange = (iso: string, range: Pick<FinancialMonthRange, "startDate" | "endDate">): boolean =>
   compareISO(iso, range.startDate) >= 0 && compareISO(iso, range.endDate) <= 0;
 

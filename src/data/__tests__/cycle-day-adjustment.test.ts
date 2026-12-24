@@ -54,4 +54,26 @@ describe("el ajuste al saldo del banco en la lista del día", () => {
     const v = personalCycleView(igual, paydayOutlook(igual, "2026-12-20", "PEN"));
     expect(cycleDayDetail(igual, v, "2026-12-12").rows.map((row) => row.id)).toEqual(["antes", "despues"]);
   });
+
+  it("cambiar dólares y mover dinero a la CTS también cuadran con la línea", () => {
+    const cuenta = (id: string, currency: string, liquidity: string) => ({ id, name: id, kind: "bank", liquidity, currency, openingBalanceMinor: 90000, openingAsOf: "2026-11-01", updatedAt: 1 });
+    const pasa = (id: string, date: string, from: string, to: string, amountMinor: number, amountToMinor?: number) =>
+      ({ kind: "transfer", id, date, amountMinor, ...(amountToMinor ? { amountToMinor } : {}), from: { kind: "account", id: from }, to: { kind: "account", id: to }, createdAt: at(`${date}T10:00`), updatedAt: 1 });
+    const libro = { ...doc, accounts: [cuenta("soles", "PEN", "sueldo"), cuenta("dolares", "USD", "sueldo"), cuenta("cts", "PEN", "cts")],
+      movements: [
+        pasa("vende", "2026-12-14", "dolares", "soles", 10000, 37500), pasa("compra", "2026-12-15", "soles", "dolares", 3800, 1000), pasa("guarda", "2026-12-16", "soles", "cts", 5000),
+        { kind: "income", id: "cts", amountMinor: 60000, date: "2026-12-17", accountId: "cts", sourceId: "s", createdAt: 1, updatedAt: 1 }
+      ] } as unknown as ProfileDocument;
+    const v = personalCycleView(libro, paydayOutlook(libro, "2026-12-20", "PEN"));
+    const filas = (date: string) => cycleDayDetail(libro, v, date).rows.map(({ id, sign, amountMinor }) => [id, sign, amountMinor]);
+    expect(filas("2026-12-14")).toEqual([["vende", 1, 37500]]);
+    expect(filas("2026-12-15")).toEqual([["compra", -1, 3800]]);
+    expect(filas("2026-12-16")).toEqual([["guarda", -1, 5000]]);
+    expect(filas("2026-12-17")).toEqual([["cts", 0, 60000]]);
+    for (const [vispera, date] of [["2026-12-13", "2026-12-14"], ["2026-12-14", "2026-12-15"], ["2026-12-15", "2026-12-16"], ["2026-12-16", "2026-12-17"]]) {
+      const hoy = cycleDayDetail(libro, v, date!);
+      const sum = hoy.rows.reduce((total, row) => total + row.sign * row.amountMinor, 0);
+      expect(cycleDayDetail(libro, v, vispera!).balanceMinor + sum, date).toBe(hoy.balanceMinor);
+    }
+  });
 });

@@ -2,7 +2,7 @@
  * tres cosas: cuánto toca aportar en este ciclo, cuándo se completaría al ritmo
  * de ahora y qué parte de cada cuenta ya tiene destino. Aquí se calculan las
  * tres; la pantalla sólo las pinta. */
-import { addMonths, compareISO, financialMonthKeyOf, financialMonthRange, todayISO } from "./dates";
+import { addMonths, compareISO, cyclesUntil, financialMonthKeyOf, financialMonthRange, todayISO } from "./dates";
 import type { ProfileDocument } from "./model";
 import type { Minor } from "./money";
 import { accountBalance, earmarkedForAccount, goalFundingForPeriod, goalProgress, isLive, recentGoalFunding } from "./selectors";
@@ -25,15 +25,6 @@ export interface GoalPlan {
 
 /** Más allá de esto, la estimación no dice nada útil. */
 const MAX_MONTHS = 600;
-
-/** Los ciclos hasta la fecha, contados entre ciclos y no entre meses del
- *  calendario: con el ciclo del 25, pasar de diciembre a enero a mitad de ciclo
- *  subía el aporte y volvía a dejar pendiente uno ya cumplido. */
-export const cyclesUntil = (target: string, today: string, startDay: number) => {
-  const [ty, tm] = financialMonthKeyOf(today, startDay).split("-").map(Number);
-  const [gy, gm] = financialMonthKeyOf(target, startDay).split("-").map(Number);
-  return Math.max(1, (gy - ty) * 12 + gm - tm);
-};
 
 export const goalPlan = (doc: ProfileDocument, goalId: string, today = todayISO()): GoalPlan | null => {
   const goal = doc.savingsGoals.find((candidate) => candidate.id === goalId && isLive(candidate));

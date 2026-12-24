@@ -92,7 +92,8 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
   const m = (major: number) => money === "PEN" ? currency.format(major) : formatMoney(Math.round(major * 100), money);
   // "desfase": a day that spends more than a full day's budget allowance
   // (monthly budget ÷ days in the financial period). Falls back to 1.8× its daily average.
-  const monthlyBudget = (doc.preferences.monthlyExpenseBudgetMinor ?? 0) / 100;
+  // El límite del mes está en soles: con el calendario en dólares no hay con qué comparar.
+  const monthlyBudget = money === "PEN" ? (doc.preferences.monthlyExpenseBudgetMinor ?? 0) / 100 : 0;
   const periodDates = datesInRange(period.startDate, period.endDate);
   const daysInMonth = periodDates.length;
   const dailyAllowance = monthlyBudget > 0 ? monthlyBudget / daysInMonth : 0;
@@ -312,7 +313,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false, events = []
             </li>
           ))}
           {inspectedEmpty && <li className="is-empty">Sin movimientos ni pagos</li>}
-          {inspectedTransactions.length > 4 && <li className="is-more">+{inspectedTransactions.length - 4} movimientos más</li>}
+          {inspectedTransactions.length > 4 && <li className="is-more">+{inspectedTransactions.length - 4} {inspectedTransactions.length === 5 ? "movimiento" : "movimientos"} más</li>}
         </ul>
 
         {inspectedSpend > 0 && inspectedSpend >= strong && (

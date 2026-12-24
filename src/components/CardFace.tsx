@@ -10,7 +10,7 @@ export function CardFace({ card, action }: { card: CardView; action?: ReactNode 
     <div className="card-cara" style={{ "--badge-bg": card.color } as CSSProperties}>
       <FtMark className="card-cara-trazo" />
       <div className="card-cara-alto"><span>{card.issuerName ?? "Tarjeta de crédito"}</span>{action}</div>
-      <h3>{card.name}</h3>
+      <h3 className={card.name.length > 18 ? "is-largo" : undefined}>{card.name}</h3>
       <dl>
         <div className="card-cara-deuda"><dt>Deuda total</dt>{card.currencyLanes.map((lane) => <dd key={lane.currency}>{lane.debtLabel}</dd>)}</div>
         <div><dt>Cierre</dt><dd>Día {card.closingDay}</dd></div>

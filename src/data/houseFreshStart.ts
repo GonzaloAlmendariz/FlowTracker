@@ -35,9 +35,12 @@ export const withFreshStart = (doc: ProfileDocument, start: FreshStart, at: numb
   /* El punto de partida es el saldo AL ABRIR el día del corte: se ancla la
      víspera, para que lo que se registre desde el corte se sume encima. */
   const eve = addDays(start.date, -1);
+  /* Una cuenta que abre el día del corte no tiene víspera: el saldo se ancla a las
+     cero horas de ese día, o lo ya registrado en él dejaba de contarse. */
+  const anchor = (openingAsOf: string) => (eve < openingAsOf ? { date: openingAsOf, at: Math.min(at, Date.parse(`${openingAsOf}T00:00:00-05:00`)) } : { date: eve, at });
   const accounts = !start.balance ? doc.accounts : doc.accounts.map((account) => account.id !== start.balance!.accountId ? account : {
     ...account, updatedAt: at,
-    checkpoints: [...(account.checkpoints ?? []), { id: `${delCorte(start.date)}${checkpointId}`, date: eve < account.openingAsOf ? account.openingAsOf : eve, at, balanceMinor: start.balance!.minor }]
+    checkpoints: [...(account.checkpoints ?? []).filter((cp) => !cp.id.startsWith(delCorte(start.date))), { id: `${delCorte(start.date)}${checkpointId}`, ...anchor(account.openingAsOf), balanceMinor: start.balance!.minor }]
   });
   return conPreferencias({ ...doc, accounts }, at, start.date, start.forgive);
 };

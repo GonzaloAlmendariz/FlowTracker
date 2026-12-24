@@ -43,11 +43,14 @@ export const groupPlan = (doc: ProfileDocument, monthKey: string, currency = "PE
   const groups = doc.categoryGroups.filter(live).filter((group) => group.id !== HOUSE_GROUP_ID)
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   const known = new Set(groups.map((group) => group.id));
-  const categories = doc.categories.filter(live).filter((category) => category.groupId !== HOUSE_GROUP_ID)
+  /* Una archivada entra mientras tenga gasto en el ciclo o en el anterior: Inicio y
+     Límites la cuentan, y sin ella el grupo decía haber gastado menos que allí. */
+  const categories = doc.categories.filter((category) => isLive(category) && (!category.archived || Boolean(spent.get(category.id)) || Boolean(previous.get(category.id))))
+    .filter((category) => category.groupId !== HOUSE_GROUP_ID)
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   const toPlan = (category: typeof categories[number]): PlanCategory => ({
     id: category.id, name: category.name, emoji: category.emoji,
-    budgetMinor: categoryLimitOn(category, monthKey) || null,
+    budgetMinor: (!category.archived && categoryLimitOn(category, monthKey)) || null,
     spentMinor: spent.get(category.id) ?? 0,
     previousMinor: previous.get(category.id) ?? 0
   });
