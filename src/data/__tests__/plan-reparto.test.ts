@@ -264,13 +264,38 @@ describe("el día del sueldo", () => {
   const libro = base({ recurringRules: [{ ...sueldo, dueDay: 10, startDate: "2026-12-10" }, rule("Alquiler", { amountMinor: 90_000 })] });
   const cobro = income({ amountMinor: 290_000, date: HOY, accountId: "a", sourceId: "s", recurringRuleId: "sueldo" });
   const vista = (doc: ProfileDocument) => personalCycleView(doc, paydayOutlook(doc, HOY));
-  it("lo que ya tenías sigue contando, y registrar el cobro no cambia lo disponible", () => {
-    expect(vista(libro).availableMinor).toBe(130_000 + 290_000 - 90_000);
-    expect(vista({ ...libro, movements: [cobro] }).availableMinor).toBe(vista(libro).availableMinor);
+  it("sin registrarlo, lo disponible es el saldo menos lo vencido; al registrarlo, lo que decía el recuadro", () => {
+    const view = vista(libro);
+    expect(view.availableMinor).toBe(130_000);
+    expect(view.salaryToConfirm).toMatchObject({ ruleId: "sueldo", dueOn: HOY, amountMinor: 290_000, dueNowMinor: 0, laterMinor: 90_000, withMinor: 330_000 });
+    const cobrado = vista({ ...libro, movements: [cobro] });
+    expect(cobrado.availableMinor).toBe(330_000);
+    expect(cobrado.salaryToConfirm).toBeUndefined();
+  });
+  it("un pago vencido sí se resta y el sueldo se espera hasta su siguiente fecha", () => {
+    const luz = rule("Luz", { amountMinor: 20_000, dueDay: 8 });
+    const doc = { ...libro, recurringRules: [...libro.recurringRules, { ...luz, startDate: "2026-12-08" }] };
+    expect(vista(doc)).toMatchObject({ availableMinor: 110_000, salaryToConfirm: { dueNowMinor: 20_000, laterMinor: 110_000, withMinor: 290_000 } });
+    const tarde = personalCycleView(libro, paydayOutlook(libro, "2027-01-09"));
+    expect(tarde.salaryToConfirm?.dueOn).toBe("2026-12-10");
+    expect(tarde.availableMinor).toBeLessThanOrEqual(130_000);
+  });
+  it("una quincena sin registrar tampoco cuenta y se registra aparte", () => {
+    const quincena = { ...sueldo, id: "quincena", label: "Quincena", amountMinor: 100_000, dueDay: 9, startDate: "2026-12-09" };
+    const doc = { ...libro, recurringRules: [{ ...sueldo, dueDay: 28, startDate: "2026-12-28" }, quincena, rule("Alquiler", { amountMinor: 90_000 })] };
+    const view = vista(doc);
+    expect(view.salaryToConfirm).toBeUndefined();
+    expect(view.incomeToConfirm).toEqual([{ ruleId: "quincena", label: "Quincena", dueOn: "2026-12-09", amountMinor: 100_000 }]);
+    expect(view.availableMinor).toBe(40_000);
+  });
+  it("Plan reparte lo mismo que dice Inicio, sin contar los pagos que cubre el sueldo", () => {
+    const plan = cyclePlan(libro, "2026-12", vista(libro), "PEN", HOY);
+    expect(plan.availableMinor).toBe(130_000);
+    expect(plan.baseMinor).toBe(130_000 + plan.spentMinor);
   });
   it("el recorrido suma lo mismo que la cifra: lo que tienes, el sueldo y lo que sale", () => {
-    const { path, openingMinor, availableMinor } = vista(libro);
+    const { path, openingMinor, salaryToConfirm } = vista(libro);
     expect(path.map((row) => [row.label, row.sign])).toEqual([["sueldo", 1], ["Alquiler", -1]]);
-    expect(path.reduce((sum, row) => sum + row.sign * row.amountMinor, openingMinor)).toBe(availableMinor);
+    expect(path.reduce((sum, row) => sum + row.sign * row.amountMinor, openingMinor)).toBe(salaryToConfirm!.withMinor);
   });
 });
