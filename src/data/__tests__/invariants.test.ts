@@ -29,6 +29,8 @@ import { SCHEMA_VERSION, type Loan, type Movement, type ProfileDocument } from "
 import { T0 } from "./helpers";
 import { debtCalendar } from "../../state/debtCalendar";
 import { categoryReading, debtReading } from "../readings";
+import { startedOver } from "../../state/startOver";
+import { retakeRows } from "../../state/retakeView";
 import { depositsAsIncome } from "../houseSpending";
 import { depositAfterExpense, houseFund, nextDeposits } from "../houseCycle";
 
@@ -497,5 +499,18 @@ describe("accounting invariants over 200 generated scenarios", () => {
       }
     }
     expect(probados).toBeGreaterThan(0);
+  });
+
+  it("I22 · empezar de nuevo borra los movimientos y no cambia ninguna deuda", () => {
+    for (const [seed, { doc, today }] of SCENARIOS.entries()) {
+      let n = 0;
+      const nuevo = startedOver(doc, today, T0 + 10 ** 12, (prefix) => `${prefix}-${n += 1}`);
+      const leer = (libro: ProfileDocument) => {
+        const { cards, loans } = retakeRows(libro, null, today);
+        return [...cards.map((row) => [row.key, row.appMinor, row.statementMinor, row.lateMinor]), ...loans.map((row) => [row.key, row.appMinor, row.lateMinor])];
+      };
+      expect(nuevo.movements.every((movement) => movement.deletedAt != null), `seed ${seed}`).toBe(true);
+      expect(leer(nuevo), `seed ${seed}`).toEqual(leer({ ...doc, movements: doc.movements.filter((movement) => movement.date <= today) }));
+    }
   });
 });

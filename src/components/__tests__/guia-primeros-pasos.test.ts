@@ -15,12 +15,12 @@ const doc = (s: FlowStore) => s.getSnapshot().document;
 const sueldo = { label: "Sueldo", type: "income", amountMinor: 320_000, dueDay: 31, accountId: "acc-bank" } as const;
 const alquiler = { label: "Alquiler", type: "expense", amountMinor: 90_000, accountId: "acc-bank", categoryId: "rent", fixedPayment: true } as const;
 
-it("sólo toca en un perfil en blanco que estrena la app", () => {
+it("sólo toca con la pregunta pendiente y sin movimientos", () => {
   const s = new FlowStore(new MemoryAdapter());
   expect(needsFirstStepsGuide(doc(s))).toBe(true);
   expect(needsFirstStepsGuide(seedHouseholdDocument("c", 1, "2026-12-21"))).toBe(false);
   expect(needsFirstStepsGuide(demoDocument("d", 1, "2026-12-21"))).toBe(false);
-  s.upsertRecurringRule(sueldo);
+  s.addMovement({ kind: "expense", paymentMethod: "debit", accountId: "acc-bank", categoryId: "food", behavior: "flexible", amountMinor: 1_500, date: todayISO() } as never);
   expect(needsFirstStepsGuide(doc(s))).toBe(false);
 });
 
@@ -45,10 +45,10 @@ it("todo omitido no afirma un saldo de cero ni vuelve a preguntar", () => {
   expect(firstStepsStage(doc(s))).toBe("spent");
 });
 
-it("restablecer el perfil la vuelve a ofrecer, y deshacerlo la quita", () => {
+it("empezar de nuevo la vuelve a ofrecer, y deshacerlo la quita", () => {
   const s = new FlowStore(new MemoryAdapter());
   s.completeFirstSteps({ balances: [{ id: "acc-bank", balanceMinor: 150_000 }], rules: [sueldo, alquiler] });
-  s.resetActiveToSeed();
+  s.startOver();
   expect(needsFirstStepsGuide(doc(s))).toBe(true);
   s.undo();
   expect(needsFirstStepsGuide(doc(s))).toBe(false);
@@ -64,7 +64,7 @@ it("cada gasto fijo que ofrece la guía tiene su subcategoría", () => {
   expect(recurringTargetFor(d, "Sueldo", "income", todayISO())).not.toBe("");
 });
 
-it("con casa: restablecer el perfil personal no la toca, el aporte sigue y sus gastos no se vuelven a pedir", () => {
+it("con casa: empezar de nuevo no la toca, el aporte sigue y sus gastos no se vuelven a pedir", () => {
   const guardado = new MemoryAdapter();
   for (const [clave, valor] of Object.entries(muestra({ perfil: "personal", ciclos: 3, hoy: todayISO() }))) guardado.write(clave, JSON.stringify(valor));
   const s = new FlowStore(guardado);
@@ -73,7 +73,7 @@ it("con casa: restablecer el perfil personal no la toca, el aporte sigue y sus g
   const antes = { casa: casa(), aportes: aportes() };
   expect(antes.aportes.length).toBeGreaterThan(0);
 
-  expect(s.resetActiveToSeed()).toBe(true);
+  expect(s.startOver()).toBe(true);
   expect(needsFirstStepsGuide(doc(s))).toBe(true);
   expect({ casa: casa(), aportes: aportes() }).toEqual(antes);
   const { labels, covered } = houseFixedExpenses(s.documentOf("casa")!);

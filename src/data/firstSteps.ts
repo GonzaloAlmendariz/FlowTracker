@@ -50,12 +50,10 @@ export const startingSteps = (doc: ProfileDocument): StartingSteps | null => {
   return { expense: countLive(doc.movements) > 0, salary: has("income"), fixed: has("expense") };
 };
 
-/** ¿Toca la guía? Sólo con la pregunta pendiente y el perfil en blanco: quien ya
- *  registró algo conserva su Inicio con las tarjetas de siempre. */
-export const needsFirstStepsGuide = (doc: ProfileDocument, today: string = todayISO()): boolean => {
-  const steps = startingSteps(doc);
-  return firstStepsStage(doc, today) === "ask" && steps != null && !steps.expense && !steps.salary && !steps.fixed;
-};
+/** ¿Toca la guía? Con la pregunta pendiente y sin ningún movimiento. Quien empieza
+ *  de nuevo conserva sus tarjetas y sus fijos, y la guía los muestra escritos. */
+export const needsFirstStepsGuide = (doc: ProfileDocument, today: string = todayISO()): boolean =>
+  firstStepsStage(doc, today) === "ask" && countLive(doc.movements) === 0;
 
 export interface FirstStepsForm {
   accounts: Account[];
@@ -104,6 +102,11 @@ export const houseFixedExpenses = (house: ProfileDocument, today: string = today
   const labels = house.recurringRules
     .filter((rule) => isLive(rule) && rule.type === "expense" && !ruleHasEnded(rule, today) && (rule.dueDay != null || rule.fixedPayment))
     .map((rule) => rule.label.trim()).filter(Boolean);
+  return { labels, covered: starterFixedIn(labels) };
+};
+
+/** Los gastos de la guía que ya están entre estos nombres. */
+export const starterFixedIn = (labels: readonly string[]): Set<string> => {
   const words = new Set(labels.flatMap(enPalabras));
-  return { labels, covered: new Set(STARTER_FIXED.filter((fixed) => words.has(fixed.id)).map((fixed) => fixed.id)) };
+  return new Set(STARTER_FIXED.filter((fixed) => words.has(fixed.id)).map((fixed) => fixed.id));
 };

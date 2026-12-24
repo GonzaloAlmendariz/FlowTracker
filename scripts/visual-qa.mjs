@@ -2326,8 +2326,8 @@ await runIteration({ id: "14o", name: "visual-kit-feedback-macbook-air-15", view
 await runIteration({ id: "14p", name: "visual-kit-feedback-1366x641", viewport: { width: 1366, height: 641 }, route: "lab/kit-feedback", demo: false });
 const openResetToast = async (page) => {
   await page.locator("#reset-local-data").click();
-  await page.getByRole("button", { name: "Restablecer perfil", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "Perfil restablecido" }).waitFor();
+  await page.getByRole("button", { name: "Empezar de nuevo", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Movimientos eliminados" }).waitFor();
 };
 await runIteration({ id: "14q", name: "feedback-toast-consumer-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "settings/datos-respaldo", demo: false, action: openResetToast });
 await runIteration({ id: "14r", name: "feedback-toast-consumer-1366x641", viewport: { width: 1366, height: 641 }, route: "settings/datos-respaldo", demo: false, action: openResetToast });

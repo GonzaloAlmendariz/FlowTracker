@@ -7,15 +7,17 @@
  * mientras tanto, vive en un borrador del aparato: buscar el saldo en la app del
  * banco puede cerrar ésta. Lo que se omite sigue en Inicio, en «Para empezar». */
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from "react";
 import { account } from "../account/controller";
 import { ArteFlujo } from "../account/EntradaArte";
-import { STARTER_FIXED, firstStepsForm, houseFixedExpenses, needsFirstStepsGuide } from "../data/firstSteps";
+import { STARTER_FIXED, firstStepsForm, houseFixedExpenses, needsFirstStepsGuide, starterFixedIn } from "../data/firstSteps";
 import { dayMonthLabel } from "../data/format";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import type { ProfileDocument } from "../data/model";
+import type { ProfileDocument, RecurringRule } from "../data/model";
+import { isLive, ruleHasEnded } from "../data/selectors";
 import { recurringTargetFor } from "../data/subcategoria";
 import { todayISO } from "../data/dates";
+import { retakeRows } from "../state/retakeView";
 import { store } from "../state/useStore";
 import { subcategoryColor } from "../visual-kit/categoryVisual";
 import { FtMark } from "./Brand";
@@ -23,9 +25,10 @@ import { BalanceRow, WalletSwitches } from "./FirstSteps";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Glifo } from "./Glifo";
 
-type Paso = "nombre" | "saldo" | "sueldo" | "fijos";
-const TITULO: Record<Paso, string> = { nombre: "Perfil", saldo: "Dinero disponible hoy", sueldo: "Sueldo", fijos: "Gastos fijos del mes" };
+type Paso = "nombre" | "saldo" | "deudas" | "sueldo" | "fijos";
+const TITULO: Record<Paso, string> = { nombre: "Perfil", saldo: "En tus cuentas hoy", deudas: "Deudas hoy", sueldo: "Sueldo", fijos: "Gastos fijos del mes" };
 const FIJOS_CON_CASA = "Gastos fijos personales";
+const INGRESOS = "Ingresos fijos";
 
 const DIAS = [["15", "Día 15"], ["30", "Día 30"], ["31", "Fin de mes"], ["otro", "Otro día"]] as const;
 
@@ -34,10 +37,13 @@ interface Borrador {
   saldos: Record<string, string>; medios: Record<string, boolean>;
   sueldo: string; dia: string; otroDia: string;
   fijos: Record<string, { monto?: string; dia?: string }>;
+  deudas: Record<string, string>;
 }
 /* Lleva el prefijo de la app: cerrar la sesión también lo borra. */
 const CLAVE = "flowtracker.primeros-pasos";
-const vacio = (perfil: string): Borrador => ({ perfil, paso: 0, nombre: "", saldos: {}, medios: {}, sueldo: "", dia: "", otroDia: "", fijos: {} });
+const vacio = (perfil: string): Borrador => ({ perfil, paso: 0, nombre: "", saldos: {}, medios: {}, sueldo: "", dia: "", otroDia: "", fijos: {}, deudas: {} });
+/** Empezar de nuevo deja atrás lo que quedó a medio escribir. */
+export const olvidarBorrador = () => localStorage.removeItem(CLAVE);
 const leerBorrador = (perfil: string): Borrador => {
   try {
     const leido = JSON.parse(localStorage.getItem(CLAVE) ?? "null") as Borrador | null;
@@ -66,11 +72,22 @@ export function usePrimerosPasos(doc: ProfileDocument, puede: boolean, conInvita
   return !toca ? null : esperando ? (vencida ? null : "espera") : alDia ? "guia" : null;
 }
 
+const sinSimbolo = (minor: number, moneda: string) => formatMoney(minor, moneda).replace(/^[^\d]+/, "");
+const colorDe = (doc: ProfileDocument, subcategoria: string) => {
+  const sub = doc.categories.find((categoria) => categoria.id === recurringTargetFor(doc, subcategoria, "expense", todayISO()));
+  return sub ? subcategoryColor(sub, doc.categoryGroups) : "var(--color-ink-muted)";
+};
+
 /** Al salir del campo, el monto queda escrito como en el banco: 1,500.00. */
 const conMiles = (texto: string, moneda: string) => {
   const minor = texto.trim() ? parseMoneyToMinor(texto, moneda) : null;
-  return minor == null || minor < 0 ? texto : formatMoney(minor, moneda).replace(/^[^\d]+/, "");
+  return minor == null || minor < 0 ? texto : sinSimbolo(minor, moneda);
 };
+
+const CADENCIA: Record<RecurringRule["cadence"], string> = { monthly: "", weekly: "Semanal", yearly: "Anual" };
+
+/** Una fila de monto y día: un gasto común por llenar, o un fijo que ya estaba. */
+interface Fila { id: string; label: string; emoji?: string; color: string; moneda: string; regla?: RecurringRule }
 
 const diaValido = (texto: string) => /^\d{1,2}$/.test(texto) && Number(texto) >= 1 && Number(texto) <= 31;
 
@@ -86,7 +103,10 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
   const form = useRef<HTMLFormElement>(null);
   const { accounts, wallets, bank } = firstStepsForm(doc);
   // Quien llegó invitado, o restableció su perfil, ya tiene nombre.
-  const [pasos] = useState<Paso[]>(() => (nombrePerfil === "Personal" ? ["nombre", "saldo", "sueldo", "fijos"] : ["saldo", "sueldo", "fijos"]));
+  const [pasos] = useState<Paso[]>(() => {
+    const filas = retakeRows(doc, null, todayISO());
+    return [...(nombrePerfil === "Personal" ? ["nombre" as const] : []), "saldo", ...(filas.cards.length + filas.loans.length > 0 ? ["deudas" as const] : []), "sueldo", "fijos"];
+  });
   const [b, setB] = useState(() => leerBorrador(doc.profileId));
   const [errores, setErrores] = useState<Record<string, string>>({});
   const poner = (cambio: Partial<Borrador>) => { setB((antes) => ({ ...antes, ...cambio })); setErrores({}); };
@@ -99,17 +119,47 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
   const ultimo = indice === pasos.length - 1;
   useEffect(() => { form.current?.querySelector<HTMLInputElement>("input:not([type=checkbox])")?.focus({ preventScroll: true }); window.scrollTo(0, 0); }, [paso]);
 
-  const moneda = accounts[0]?.currency ?? "PEN";
   const destino = bank ?? accounts[0];
   const monedaFija = destino?.currency ?? "PEN";
   const monto = (texto: string | undefined, en = monedaFija) => (texto?.trim() ? parseMoneyToMinor(texto, en) : undefined);
-  const totalSaldos = accounts.reduce((suma, fila) => suma + Math.max(0, monto(b.saldos[fila.id], fila.currency) ?? 0), 0);
-  // Lo que ya paga la casa entra en el aporte: aquí van sólo los de la persona.
-  const fijos = STARTER_FIXED.filter((fijo) => !casa?.fijos.covered.has(fijo.id));
-  const totalFijos = fijos.reduce((suma, fijo) => suma + Math.max(0, monto(b.fijos[fijo.id]?.monto) ?? 0), 0);
   const dia = b.dia === "otro" ? b.otroDia.trim() : b.dia;
 
-  const sinDia = fijos.some((fijo) => b.fijos[fijo.id]?.monto?.trim() && !b.fijos[fijo.id]?.dia?.trim());
+  // Las deudas vienen escritas con lo que la app calcula: se corrige lo que difiera.
+  const deudas = useMemo(() => {
+    const { cards, loans } = retakeRows(doc, null, todayISO());
+    const varias = (id: string) => cards.filter((row) => row.id === id).length > 1;
+    return [...cards.map((row) => ({ ...row, tipo: "card" as const, nombre: varias(row.id) ? `${row.name}, ${simboloDeMoneda(row.currency)}` : row.name })), ...loans.map((row) => ({ ...row, tipo: "loan" as const, nombre: row.name }))];
+  }, [doc]);
+  const deudaEscrita = (fila: (typeof deudas)[number]) => b.deudas[fila.key] ?? sinSimbolo(Math.max(0, fila.appMinor), fila.currency);
+
+  const filaDe = (regla: RecurringRule): Fila => {
+    const sub = doc.categories.find((categoria) => categoria.id === regla.categoryId);
+    return { id: regla.id, label: regla.label, regla, emoji: sub?.emoji ?? (regla.type === "income" ? "💼" : undefined), color: sub ? subcategoryColor(sub, doc.categoryGroups) : "var(--color-data-income)",
+      moneda: regla.cardCurrency ?? doc.accounts.find((cuenta) => cuenta.id === regla.accountId)?.currency ?? doc.creditCards.find((tarjeta) => tarjeta.id === regla.cardId)?.currency ?? monedaFija };
+  };
+  const reglas = doc.recurringRules.filter((regla) => isLive(regla) && !ruleHasEnded(regla));
+  const ingresos = reglas.filter((regla) => regla.type === "income").map(filaDe);
+  // Lo que ya paga la casa entra en el aporte: aquí van sólo los de la persona.
+  const propios = reglas.filter((regla) => regla.type === "expense").map(filaDe);
+  const yaEstan = starterFixedIn(propios.map((fila) => fila.label));
+  const comunes = STARTER_FIXED.filter((fijo) => !casa?.fijos.covered.has(fijo.id) && !yaEstan.has(fijo.id));
+  const gastos: Fila[] = [...propios, ...comunes.map((fijo) => ({ id: fijo.id, label: fijo.label, emoji: fijo.emoji, color: colorDe(doc, fijo.subcategory), moneda: monedaFija }))];
+  const montoDe = (fila: Fila) => b.fijos[fila.id]?.monto ?? (fila.regla ? sinSimbolo(fila.regla.amountMinor, fila.moneda) : "");
+  const diaDe = (fila: Fila) => b.fijos[fila.id]?.dia ?? (fila.regla?.cadence === "monthly" && fila.regla.dueDay != null ? String(fila.regla.dueDay) : "");
+
+  /** Un total sólo cuando todo se puede sumar: una moneda y un mismo plazo. */
+  const total = (filas: { moneda: string; texto: string; mensual?: boolean }[]) => {
+    const primera = filas[0]?.moneda ?? monedaFija;
+    return filas.every((fila) => fila.moneda === primera && fila.mensual !== false)
+      ? { minor: filas.reduce((suma, fila) => suma + Math.max(0, monto(fila.texto, fila.moneda) ?? 0), 0), moneda: primera } : null;
+  };
+  const totalDeFilas = (filas: Fila[]) => total(filas.map((fila) => ({ moneda: fila.moneda, texto: montoDe(fila), mensual: (fila.regla?.cadence ?? "monthly") === "monthly" })));
+  const cifra = paso === "saldo" ? total(accounts.map((fila) => ({ moneda: fila.currency, texto: b.saldos[fila.id] ?? "" })))
+    : paso === "deudas" ? total(deudas.map((fila) => ({ moneda: fila.currency, texto: deudaEscrita(fila) })))
+      : paso === "fijos" ? totalDeFilas(gastos) : paso === "sueldo" && ingresos.length ? totalDeFilas(ingresos) : null;
+
+  const filasDelPaso = paso === "fijos" ? gastos : paso === "sueldo" ? ingresos : [];
+  const sinDia = filasDelPaso.some((fila) => montoDe(fila).trim() && !diaDe(fila).trim() && (fila.regla?.cadence ?? "monthly") === "monthly");
 
   const revisar = (): boolean => {
     const faltas: Record<string, string> = {};
@@ -118,16 +168,20 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
       const valor = monto(b.saldos[fila.id], fila.currency);
       if (valor === null || (valor !== undefined && valor < 0)) faltas[fila.id] = NO_VALIDO;
     }
-    if (paso === "sueldo" && (b.sueldo.trim() || dia)) {
+    if (paso === "deudas") for (const fila of deudas) {
+      const valor = monto(deudaEscrita(fila), fila.currency);
+      if (valor === null || (valor !== undefined && valor < 0)) faltas[fila.key] = NO_VALIDO;
+    }
+    if (paso === "sueldo" && !ingresos.length && (b.sueldo.trim() || dia)) {
       if (!((monto(b.sueldo) ?? 0) > 0)) faltas.sueldo = b.sueldo.trim() ? NO_VALIDO : "Escribe el monto.";
       if (!dia) faltas.dia = b.dia === "otro" ? "Escribe el día." : "Elige el día de pago.";
       else if (!diaValido(dia)) faltas.dia = "Usa un día del 1 al 31.";
     }
-    if (paso === "fijos") for (const fijo of fijos) {
-      const fila = b.fijos[fijo.id];
-      if (!fila?.monto?.trim() && !fila?.dia?.trim()) continue;
-      if (!((monto(fila.monto) ?? 0) > 0)) faltas[fijo.id] = fila.monto?.trim() ? NO_VALIDO : "Escribe el monto.";
-      if (fila.dia?.trim() && !diaValido(fila.dia.trim())) faltas[`${fijo.id}-dia`] = "Usa un día del 1 al 31.";
+    for (const fila of filasDelPaso) {
+      const [escrito, vence] = [montoDe(fila).trim(), diaDe(fila).trim()];
+      if (!escrito && (!vence || fila.regla)) continue;
+      if (!((monto(escrito, fila.moneda) ?? 0) > 0)) faltas[fila.id] = escrito ? NO_VALIDO : "Escribe el monto.";
+      if (vence && !diaValido(vence)) faltas[`${fila.id}-dia`] = "Usa un día del 1 al 31.";
     }
     setErrores(faltas);
     if (!Object.keys(faltas).length) return true;
@@ -139,14 +193,20 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
     const hoy = todayISO();
     const medios = wallets.filter((medio) => b.medios[medio.id]).map((medio) => medio.id);
     const comun = { cadence: "monthly" as const, accountId: destino?.id, startDate: hoy };
-    const sueldo = monto(b.sueldo);
+    const sueldo = ingresos.length ? undefined : monto(b.sueldo);
+    const conRegla = [...ingresos, ...gastos].filter((fila): fila is Fila & { regla: RecurringRule } => fila.regla != null);
+    const corregidas = deudas.flatMap((fila) => {
+      const minor = b.deudas[fila.key] == null ? undefined : monto(b.deudas[fila.key], fila.currency) ?? 0;
+      return minor == null || minor === Math.max(0, fila.appMinor) ? [] : [{ fila, minor }];
+    });
+    const tarjetas = [...new Set(corregidas.filter(({ fila }) => fila.tipo === "card").map(({ fila }) => fila.id))];
     const guardado = store.completeFirstSteps({
       balances: accounts.some((fila) => b.saldos[fila.id]?.trim())
         ? accounts.map((fila) => ({ id: fila.id, balanceMinor: monto(b.saldos[fila.id], fila.currency) ?? 0 })) : [],
       wallets: bank && medios.length ? { instrumentIds: medios, accountId: bank.id } : undefined,
       rules: [
         ...(sueldo && diaValido(dia) ? [{ ...comun, label: "Sueldo", type: "income" as const, amountMinor: sueldo, dueDay: Number(dia), sourceId: recurringTargetFor(doc, "Sueldo", "income", hoy) || undefined }] : []),
-        ...fijos.flatMap((fijo) => {
+        ...comunes.flatMap((fijo) => {
           const fila = b.fijos[fijo.id];
           const valor = monto(fila?.monto);
           const vence = fila?.dia?.trim() ?? "";
@@ -154,11 +214,22 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
             categoryId: recurringTargetFor(doc, fijo.subcategory, "expense", hoy) || undefined, paymentMethod: "debit" as const, behavior: "fixed" as const,
             fixedPayment: true, amountVaries: fijo.varies }] : [];
         })
-      ]
+      ],
+      changedRules: conRegla.flatMap((fila) => {
+        const valor = monto(montoDe(fila), fila.moneda);
+        const vence = fila.regla.cadence === "monthly" && diaValido(diaDe(fila).trim()) ? Number(diaDe(fila)) : undefined;
+        const igual = valor === fila.regla.amountMinor && (fila.regla.cadence !== "monthly" || vence === fila.regla.dueDay);
+        return valor && !igual ? [{ id: fila.id, amountMinor: valor, dueDay: vence }] : [];
+      }),
+      removedRuleIds: conRegla.filter((fila) => !montoDe(fila).trim()).map((fila) => fila.id),
+      debts: {
+        cards: tarjetas.map((id) => ({ id, debtMinorByCurrency: Object.fromEntries(corregidas.filter(({ fila }) => fila.id === id).map(({ fila, minor }) => [fila.currency, minor])) })),
+        loans: corregidas.filter(({ fila }) => fila.tipo === "loan").map(({ fila, minor }) => ({ id: fila.id, balanceMinor: minor }))
+      }
     });
     if (!guardado) { setErrores({ general: store.getSnapshot().notice?.message ?? "No se pudo guardar." }); return; }
     if (b.nombre.trim()) store.upsertProfile({ id: doc.profileId, name: b.nombre.trim() });
-    localStorage.removeItem(CLAVE);
+    olvidarBorrador();
   };
 
   const seguir = (event: FormEvent) => {
@@ -168,10 +239,28 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
     if (ultimo) terminar(); else poner({ paso: indice + 1 });
   };
 
-  const colorDe = (subcategoria: string) => {
-    const sub = doc.categories.find((categoria) => categoria.id === recurringTargetFor(doc, subcategoria, "expense", todayISO()));
-    return sub ? subcategoryColor(sub, doc.categoryGroups) : "var(--color-ink-muted)";
+  const filaDeMonto = (fila: Fila) => {
+    const cambiar = (cambio: { monto?: string; dia?: string }) => poner({ fijos: { ...b.fijos, [fila.id]: { ...b.fijos[fila.id], ...cambio } } });
+    const falla = [errores[fila.id], errores[`${fila.id}-dia`]].filter(Boolean).join(" ");
+    const mensual = (fila.regla?.cadence ?? "monthly") === "monthly";
+    return (
+      <div key={fila.id} className="guia-fijo" role="group" aria-label={fila.label}>
+        <span className="guia-fijo-nombre"><span className="guia-fijo-icono" style={{ "--tone": fila.color } as CSSProperties} aria-hidden="true"><Glifo emoji={fila.emoji} /></span><span>{fila.label}</span></span>
+        <span className={`field ${errores[fila.id] ? "is-error" : ""}`.trim()}><span className="input-affix"><b>{simboloDeMoneda(fila.moneda)}</b>
+          <input inputMode="decimal" autoComplete="off" placeholder="0.00" aria-label={`Monto de ${fila.label}`} value={montoDe(fila)} aria-invalid={errores[fila.id] ? true : undefined}
+            aria-describedby={falla ? `${id}-${fila.id}` : undefined} onChange={(e) => cambiar({ monto: e.target.value })}
+            onBlur={() => ordenar({ fijos: { ...b.fijos, [fila.id]: { ...b.fijos[fila.id], monto: conMiles(montoDe(fila), fila.moneda) } } })} />
+        </span></span>
+        {mensual ? <span className={`field ${errores[`${fila.id}-dia`] ? "is-error" : ""}`.trim()}><input inputMode="numeric" autoComplete="off" maxLength={2} placeholder="1 a 31" aria-label={`Día de pago de ${fila.label}, opcional`} value={diaDe(fila)} aria-invalid={errores[`${fila.id}-dia`] ? true : undefined}
+          aria-describedby={falla ? `${id}-${fila.id}` : undefined} onChange={(e) => cambiar({ dia: e.target.value })} /></span>
+          : <span className="guia-fijo-plazo">{CADENCIA[fila.regla!.cadence]}</span>}
+        <FieldError id={`${id}-${fila.id}`}>{falla}</FieldError>
+        {fila.regla && !montoDe(fila).trim() && !falla && <small className="guia-nota guia-fijo-retiro" role="status">{fila.label} se retira de los {paso === "sueldo" ? "ingresos" : "gastos"} fijos.</small>}
+      </div>
+    );
   };
+  const cabeza = <div className="guia-fijos-cabeza" aria-hidden="true"><span /><span>Monto</span><span>Día</span></div>;
+  const notas = sinDia && <small className="guia-nota" role="status">Sin día de pago, {paso === "sueldo" ? "el ingreso" : "el gasto"} no entra en el pronóstico.</small>;
 
   return (
     <main className="acceso guia">
@@ -179,7 +268,7 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
         <header className="acceso-cara">
           <div className="acceso-marca"><FtMark aria-hidden="true" /><span>FlowTracker</span></div>
           <ArteFlujo />
-          <p className="acceso-lema">Primeros pasos</p>
+          <p className="acceso-lema">{doc.movements.length ? "Empezar de nuevo" : "Primeros pasos"}</p>
         </header>
         <section className="acceso-panel" aria-labelledby={`${id}-titulo`}>
           <div className="guia-avance">
@@ -189,9 +278,8 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
           <form ref={form} className="acceso-form guia-form" onSubmit={seguir} noValidate>
             <div className="guia-paso" key={paso}>
               <div className="acceso-titulo guia-titulo">
-                <h1 id={`${id}-titulo`} aria-live="polite">{paso === "fijos" && casa ? FIJOS_CON_CASA : TITULO[paso]}</h1>
-                {paso === "saldo" && <strong className="guia-total" data-empty={totalSaldos === 0 || undefined}>{formatMoney(totalSaldos, moneda)}</strong>}
-                {paso === "fijos" && <strong className="guia-total" data-empty={totalFijos === 0 || undefined}>{formatMoney(totalFijos, monedaFija)}</strong>}
+                <h1 id={`${id}-titulo`} aria-live="polite">{paso === "fijos" && casa ? FIJOS_CON_CASA : paso === "sueldo" && ingresos.length ? INGRESOS : TITULO[paso]}</h1>
+                {cifra && <strong className="guia-total" data-empty={cifra.minor === 0 || undefined}>{formatMoney(cifra.minor, cifra.moneda)}</strong>}
               </div>
 
               {paso === "nombre" && (
@@ -210,7 +298,24 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
                 <WalletSwitches wallets={wallets} linked={b.medios} onChange={(medio, si) => poner({ medios: { ...b.medios, [medio]: si } })} />
               </div>}
 
-              {paso === "sueldo" && <>
+              {paso === "deudas" && <div className="first-steps-form"><div className="first-steps-accounts">
+                {deudas.map((fila) => (
+                  <label key={fila.key} className={`field first-steps-account ${errores[fila.key] ? "is-error" : ""}`.trim()}>
+                    <span className="first-steps-account-name"><span className="guia-fijo-icono" style={{ "--tone": "var(--color-data-outflow)" } as CSSProperties} aria-hidden="true"><Glifo emoji={fila.emoji ?? (fila.tipo === "card" ? "💳" : "🏦")} /></span>{fila.nombre}</span>
+                    <span className="input-affix"><b>{simboloDeMoneda(fila.currency)}</b>
+                      <input inputMode="decimal" enterKeyHint="done" autoComplete="off" placeholder="0.00" value={deudaEscrita(fila)} aria-invalid={errores[fila.key] ? true : undefined} aria-describedby={errores[fila.key] ? `${id}-${fila.key}` : undefined}
+                        onChange={(e) => poner({ deudas: { ...b.deudas, [fila.key]: e.target.value } })} onBlur={() => ordenar({ deudas: { ...b.deudas, [fila.key]: conMiles(deudaEscrita(fila), fila.currency) } })} />
+                    </span>
+                    <FieldError id={`${id}-${fila.key}`}>{errores[fila.key]}</FieldError>
+                  </label>
+                ))}
+              </div>
+                <small className="guia-nota">Deuda total según los registros anteriores, con las cuotas por vencer.</small>
+              </div>}
+
+              {paso === "sueldo" && ingresos.length > 0 && <div className="guia-fijos">{cabeza}{ingresos.map(filaDeMonto)}{notas}</div>}
+
+              {paso === "sueldo" && !ingresos.length && <>
                 <label className={`field ${errores.sueldo ? "is-error" : ""}`.trim()}>
                   <span>Monto mensual</span>
                   <span className="input-affix"><b>{simboloDeMoneda(monedaFija)}</b>
@@ -235,24 +340,8 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
 
               {paso === "fijos" && (
                 <div className="guia-fijos">
-                  <div className="guia-fijos-cabeza" aria-hidden="true"><span /><span>Monto</span><span>Día</span></div>
-                  {fijos.map((fijo) => {
-                    const fila = b.fijos[fijo.id] ?? {};
-                    const cambiar = (cambio: { monto?: string; dia?: string }) => poner({ fijos: { ...b.fijos, [fijo.id]: { ...fila, ...cambio } } });
-                    const falla = [errores[fijo.id], errores[`${fijo.id}-dia`]].filter(Boolean).join(" ");
-                    return (
-                      <div key={fijo.id} className="guia-fijo" role="group" aria-label={fijo.label}>
-                        <span className="guia-fijo-nombre"><span className="guia-fijo-icono" style={{ "--tone": colorDe(fijo.subcategory) } as CSSProperties} aria-hidden="true"><Glifo emoji={fijo.emoji} /></span>{fijo.label}</span>
-                        <span className={`field ${errores[fijo.id] ? "is-error" : ""}`.trim()}><span className="input-affix"><b>{simboloDeMoneda(monedaFija)}</b>
-                          <input inputMode="decimal" autoComplete="off" placeholder="0.00" aria-label={`Monto de ${fijo.label}`} value={fila.monto ?? ""} aria-invalid={errores[fijo.id] ? true : undefined}
-                            aria-describedby={falla ? `${id}-${fijo.id}` : undefined} onChange={(e) => cambiar({ monto: e.target.value })} onBlur={() => ordenar({ fijos: { ...b.fijos, [fijo.id]: { ...fila, monto: conMiles(fila.monto ?? "", monedaFija) } } })} />
-                        </span></span>
-                        <span className={`field ${errores[`${fijo.id}-dia`] ? "is-error" : ""}`.trim()}><input inputMode="numeric" autoComplete="off" maxLength={2} placeholder="1 a 31" aria-label={`Día de pago de ${fijo.label}, opcional`} value={fila.dia ?? ""} aria-invalid={errores[`${fijo.id}-dia`] ? true : undefined}
-                          aria-describedby={falla ? `${id}-${fijo.id}` : undefined} onChange={(e) => cambiar({ dia: e.target.value })} /></span>
-                        <FieldError id={`${id}-${fijo.id}`}>{falla}</FieldError>
-                      </div>
-                    );
-                  })}
+                  {cabeza}
+                  {gastos.map(filaDeMonto)}
                   {casa && (casa.aporte || casa.fijos.labels.length > 0) && (
                     <section className="guia-casa" aria-labelledby={`${id}-casa`}>
                       <h2 id={`${id}-casa`}>{casa.nombre}</h2>
@@ -262,7 +351,7 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
                       </dl>
                     </section>
                   )}
-                  {sinDia && <small className="guia-nota" role="status">Sin día de pago, el gasto no entra en el pronóstico.</small>}
+                  {notas}
                 </div>
               )}
             </div>

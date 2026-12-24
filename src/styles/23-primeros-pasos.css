@@ -23,6 +23,8 @@
 .first-steps-account .input-affix input { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .first-steps-account .field-message { grid-column: 1 / -1; justify-self: end; text-align: right; }
 
+.guia .first-steps-account-name { overflow-wrap: anywhere; }
+
 /* Yape y Plin son un par: dos piezas iguales, y cada una se aprieta entera. */
 .first-steps-wallets { min-width: 0; margin: 0; padding: var(--space-4) 0 0; border: 0; border-top: 1px solid var(--color-line-subtle); }
 .first-steps-wallets legend { float: left; width: 100%; margin: 0 0 var(--space-3); padding: 0; color: var(--color-ink-muted); font: 500 var(--text-note)/1.35 var(--font-body); }
@@ -132,7 +134,10 @@
 .guia .guia-fijo .field input { min-width: 0; min-height: var(--kit-touch-target); font-variant-numeric: tabular-nums; }
 .guia .guia-fijo > .field > input { padding: 0 var(--space-1); text-align: center; }
 .guia .guia-fijo > .field > input::placeholder { font-size: var(--text-note); }
-.guia .guia-fijo .input-affix input { padding-right: var(--space-3); text-align: right; }
+.guia .guia-form .guia-fijo .input-affix input { padding-left: 2.125rem; padding-right: var(--space-2); text-align: right; }
+.guia-fijo-plazo { color: var(--color-ink-muted); font: 500 var(--text-foot)/1.2 var(--font-body); text-align: center; }
+.guia-fijo-nombre > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.guia-fijo-retiro { grid-column: 1 / -1; margin: 0; text-align: right; }
 .guia-fijo .field-message { grid-column: 1 / -1; justify-self: end; }
 
 /* Lo que la casa ya sabe: se lee, no se escribe. */
@@ -157,8 +162,10 @@
 /* iPhone SE: el nombre entero antes que el ícono. */
 @media (max-width: 23rem) {
   .guia-fijos-cabeza, .guia-fijo { grid-template-columns: minmax(0, 1fr) minmax(0, 6.75rem) 3.5rem; }
-  .guia-fijo-icono { display: none; }
-  .guia .guia-form .guia-fijo .input-affix input { padding-left: 2rem; padding-right: var(--space-2); }
+  .guia .guia-fijo-icono { display: none; }
+  .guia .guia-form .guia-fijo .input-affix input { padding-left: 1.75rem; padding-right: var(--space-1); }
+  .guia .guia-fijo .input-affix > b { left: var(--space-2); }
+  .guia-fijo-nombre { font-size: var(--text-foot); }
 }
 /* En el teléfono los botones siguen al último campo, por encima del teclado: el
    de montos no trae "Intro" y al pie de la pantalla quedarían tapados. */

@@ -132,7 +132,7 @@ describe("quien ya usaba la app", () => {
   it("borrar todo para empezar de cero vuelve a preguntar", () => {
     const s = freshStore();
     s.declareFirstBalances({ balances: [{ id: "acc-bank", balanceMinor: 100 }] });
-    s.resetActiveToSeed();
+    s.startOver();
     expect(firstStepsStage(doc(s))).toBe("ask");
   });
 });

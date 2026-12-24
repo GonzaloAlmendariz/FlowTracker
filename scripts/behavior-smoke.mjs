@@ -1124,7 +1124,7 @@ try {
   await page.waitForTimeout(200);
   record("the-reset-warning-names-what-is-lost",
     conteoReal > 0
-    && new RegExp(`sus ${conteoReal} movimientos`).test(avisoReset ?? "")
+    && new RegExp(`los ${conteoReal} movimientos`).test(avisoReset ?? "")
     && /Exporta un respaldo antes/.test(avisoReset ?? ""),
     { conteoReal, avisoReset });
 
@@ -2029,8 +2029,8 @@ try {
   );
 
   await page.locator("#reset-local-data").click();
-  await page.getByRole("button", { name: "Restablecer perfil", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "Perfil restablecido" }).waitFor();
+  await page.getByRole("button", { name: "Empezar de nuevo", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Movimientos eliminados" }).waitFor();
   await page.getByLabel("Seleccionar respaldo JSON").setInputFiles(backupPath);
   const keepCurrent = page.getByRole("button", { name: "Conservar datos actuales" });
   await keepCurrent.waitFor();

@@ -90,7 +90,7 @@ import { formatMoney, montoEditable, parseMoneyToMinor } from "./data/money";
 import { DeviceNotices } from "./components/DeviceNotices";
 import { Apertura } from "./components/Apertura";
 import { houseFixedExpenses } from "./data/firstSteps";
-import { PrimerosPasos, usePrimerosPasos, type CasaEnLaGuia } from "./components/PrimerosPasos";
+import { olvidarBorrador, PrimerosPasos, usePrimerosPasos, type CasaEnLaGuia } from "./components/PrimerosPasos";
 import { EnlaceDeAtajosVivo } from "./account/EnlaceDeAtajosVivo";
 import { LockGate } from "./components/PasskeyLock";
 import { markBackup } from "./lib/deviceSafety";
@@ -1263,7 +1263,7 @@ export default function App() {
   );
 
   if (primerosPasos && !profileHubOpen) return primerosPasos === "espera" ? <Apertura /> : (
-    // El aviso también va aquí: tras restablecer el perfil, «Deshacer» sigue a mano.
+    // El aviso también va aquí: al empezar de nuevo, «Deshacer» sigue a mano.
     <MotionConfig reducedMotion="user" skipAnimations={!motion}><PrimerosPasos key={doc.profileId} doc={doc} nombrePerfil={activeProfileName} casa={casaDeLaGuia} onAvance={() => setToast(null)} />{aviso}</MotionConfig>
   );
   if (profileHubOpen) return (
@@ -1568,7 +1568,7 @@ export default function App() {
                 <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
               </div>
             )}
-            {route === "settings" && <SettingsView tab={subTab} onTab={(tab) => navigate("settings", tab)} document={doc} theme={doc.preferences.theme} setTheme={setTheme} startDayOfMonth={startDayOfMonth} setStartDayOfMonth={setStartDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} onExportCsv={() => setExportOpen(true)} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReturnToDay={returnToDay} onReset={() => { const reset = store.resetActiveToSeed(); setToast(reset ? { message: "Perfil restablecido.", action: deshacerAccion() } : { message: store.getSnapshot().notice?.message ?? "No se pudo restablecer el perfil.", tone: "error" }); if (reset) navigate("overview"); return reset; }} houseName={nombreDeLaCasa} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} houseMemberIds={isSharedProfile ? householdMembers.map((member) => member.id) : undefined} />}
+            {route === "settings" && <SettingsView tab={subTab} onTab={(tab) => navigate("settings", tab)} document={doc} theme={doc.preferences.theme} setTheme={setTheme} startDayOfMonth={startDayOfMonth} setStartDayOfMonth={setStartDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} onExportCsv={() => setExportOpen(true)} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReturnToDay={returnToDay} onReset={() => { const reset = store.startOver(); if (reset) olvidarBorrador(); setToast(reset ? { message: "Movimientos eliminados.", action: deshacerAccion() } : { message: store.getSnapshot().notice?.message ?? "No se pudo empezar de nuevo.", tone: "error" }); if (reset) navigate("overview"); return reset; }} onAskReset={() => setToast(null)} houseName={nombreDeLaCasa} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} houseMemberIds={isSharedProfile ? householdMembers.map((member) => member.id) : undefined} />}
             </ErrorBoundary>
           </fx.div>
         )}
