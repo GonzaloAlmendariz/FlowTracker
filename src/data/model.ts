@@ -290,7 +290,8 @@ export interface TransferMovement extends MovementBase {
   /** Pago de tarjeta que pasa de lo que se debía: qué hace el banco con lo de
    *  más. Sin el campo se aplica la regla de la SBS (quita cuotas del final si
    *  pasa de dos); `next` cuando la persona le pidió al banco dejarlo a favor
-   *  de los próximos estados. Opcional y sin migración. */
+   *  de los próximos estados. En un pago de préstamo que pasa de dos cuotas,
+   *  `next` adelanta cuotas en vez de bajar el capital. Opcional y sin migración. */
   excessTo?: "next";
   /** Sólo en un abono a la casa: el ciclo (`YYYY-MM`) al que corresponde, cuando
    *  no es el de su fecha. Quien deposita el 24 lo del ciclo que abre el 25 está
@@ -509,6 +510,9 @@ export interface Loan extends Versioned {
   openingAsOf: string;
   annualRatePercent?: number; // TEA; without it no interest accrues
   installmentMinor: Minor; // agreed monthly payment
+  /** Cuotas anteriores a un pago anticipado que bajó el monto: cada una rige los
+   *  vencimientos hasta `until`. Opcional y sin migración. */
+  pastInstallments?: { until: string; installmentMinor: Minor }[];
   dueDay: number; // 1..31
   termMonths?: number; // omitted for open-ended debt
   /** Presente si es un acuerdo por deuda vencida; entonces el saldo y las fechas

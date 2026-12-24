@@ -243,8 +243,6 @@
 /* ---- 4. Estado de cuenta ------------------------------------------------ */
 /* La misma lectura que el detalle: cifra, barra y sus tres partes. */
 .statement-figures.statement-figures { gap: var(--space-3); padding: var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--hoja-superficie); box-shadow: var(--hoja-filo); }
-.statement-plan-track > span { height: var(--space-3); border-radius: 3px; background: var(--deuda-ahora); }
-.statement-plan-track > span.is-billed { background: color-mix(in srgb, var(--color-ink-primary) 24%, transparent); }
 
 /* Menú de la tarjeta: once acciones en tres grupos con nombre. */
 .hoja-grupo { display: grid; }

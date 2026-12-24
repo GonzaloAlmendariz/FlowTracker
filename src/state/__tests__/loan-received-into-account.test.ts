@@ -69,7 +69,7 @@ describe("el dinero de un préstamo entra a la cuenta elegida", () => {
   it("editar el préstamo no exige mover un desembolso hecho a una cuenta archivada", () => {
     const s = preparado();
     s.upsertLoan(prestamo, { accountId: "bcp", amountMinor: 35_000 });
-    s.removeAccount("bcp");
+    s.removeAccount("bcp", { emptied: true });
     expect(doc(s).accounts.find((a) => a.id === "bcp")?.archived).toBe(true);
     expect(s.upsertLoan({ ...prestamo, name: "Yape" }, { accountId: "bcp", amountMinor: 35_000 })).toBe(true);
     expect(s.upsertLoan({ ...prestamo, name: "Yape de nuevo" })).toBe(true);

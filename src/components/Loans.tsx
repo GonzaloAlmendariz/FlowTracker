@@ -3,12 +3,12 @@
 // actually recorded — never stored — and it is subtracted from net worth, which is
 // the correction that motivated the ADR.
 
-import { useId, useState, type CSSProperties } from "react";
+import { useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { addMonths, compareISO, todayISO } from "../data/dates";
 import { dateLabel } from "../state/display";
-import { agreementReading, loanDisbursement, loanReading, type OverdueInstallments } from "../data/selectors";
+import { agreementReading, loanDisbursement, loanPrepayments, loanReading, splitLoanPayment, type OverdueInstallments } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { ProfileDocument } from "../data/model";
 import { IconAdd, IconDebt, IconDelete } from "../visual-kit/icons";
@@ -21,6 +21,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { ProgressTrack } from "./ProgressTrack";
 import { Cifra } from "./Cifra";
 import { MontoQueCambia } from "./RollingMoney";
+import { categoryOptions, feesCategoryId } from "./CardStatementForm";
 import { Opcion } from "./HojaTarjeta";
 import { DetailSheet, ProgressRow } from "./TaskPrimitives";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
@@ -236,6 +237,10 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onRemove, o
   const receivedIn = received ? doc.accounts.find((account) => account.id === received.to.id)?.name : undefined;
   const money = (minor: number) => formatMoney(minor, loan.currency);
   const payments = loanPayments(doc, loan.id);
+  /* Los pagos de más de dos cuotas dicen qué hicieron, y el último se corrige. */
+  const prepayments = loanPrepayments(doc, loan.id);
+  const lastPrepayment = payments.slice(0, 6).find((payment) => prepayments.has(payment.id));
+  const [changingType, setChangingType] = useState(false);
   const endsOn = reading.monthsRemaining ? lastInstallmentMonth(reading.nextDueDate, reading.monthsRemaining) : undefined;
   return (
     <section className="loan-detail">
@@ -283,10 +288,49 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onRemove, o
       {payments.length > 0 && (
         <section className="prestamo-pagos" aria-label={`Últimos pagos de ${loan.name}`}>
           <h3>Últimos pagos</h3>
-          <dl className="cost-figures">{payments.slice(0, 6).map((payment) => <div key={payment.id}><dt>{withDate(dateLabel, payment.date)}</dt><dd>{money(payment.kind === "transfer" ? payment.amountToMinor ?? payment.amountMinor : payment.amountMinor)}</dd></div>)}</dl>
+          <dl className="cost-figures">{payments.slice(0, 6).map((payment) => <div key={payment.id}><dt>{withDate(dateLabel, payment.date)}{prepayments.has(payment.id) && <small>{prepayments.get(payment.id) === "anticipado" ? "Pago anticipado, reduce el capital" : "Adelanto de cuotas"}</small>}</dt><dd>{money(payment.kind === "transfer" ? payment.amountToMinor ?? payment.amountMinor : payment.amountMinor)}</dd></div>)}</dl>
+          {lastPrepayment && <button type="button" className="button-secondary" onClick={() => setChangingType(true)} aria-haspopup="dialog">Cambiar tipo de pago</button>}
+          <DetailSheet open={changingType} title="Cambiar tipo de pago" onClose={() => setChangingType(false)}>
+            {lastPrepayment && <LoanPaymentTypeForm doc={doc} loan={loan} payment={lastPrepayment} current={prepayments.get(lastPrepayment.id)!} onDone={() => setChangingType(false)} />}
+          </DetailSheet>
         </section>
       )}
     </section>
+  );
+}
+
+type LoanPaymentType = "anticipado" | "adelanto";
+
+/** Qué hace con las cuotas un pago de más de dos (DEU-15). */
+function LoanPaymentTypes({ doc, loan, amountMinor, date, value, onPick }: { doc: ProfileDocument; loan: LoanOf; amountMinor: number; date: string; value: LoanPaymentType; onPick: (value: LoanPaymentType) => void }) {
+  const id = useId();
+  const split = splitLoanPayment(doc, loan.id, { amountMinor, date });
+  const next = loanReading(doc, loan.id, date)?.nextDueDate;
+  const covers = [split.lateMinor > 0 ? "lo vencido" : "", split.periodMinor > 0 && next ? `la cuota del ${withDate(dateLabel, next)}` : split.periodMinor > 0 ? "la cuota del periodo" : ""].filter(Boolean).join(" y ");
+  const ahead = Math.floor((amountMinor - split.lateMinor) / loan.installmentMinor);
+  const restMinor = amountMinor - split.lateMinor - ahead * loan.installmentMinor;
+  return (
+    <section className="hoja-bloque">
+      <h3 id={id}>Tipo de pago</h3>
+      <div className="hoja-opciones" role="radiogroup" aria-labelledby={id}>
+        <Opcion on={value === "anticipado"} onPick={() => onPick("anticipado")} title="Pago anticipado" hint={covers ? `Cubre ${covers}, y el resto reduce el capital` : "Reduce el capital"} />
+        <Opcion on={value === "adelanto"} onPick={() => onPick("adelanto")} title="Adelanto de cuotas" hint={`Cubre ${split.lateMinor > 0 ? "lo vencido y " : ""}${ahead} cuotas siguientes${restMinor > 0 ? ` y ${formatMoney(restMinor, loan.currency)} de la próxima` : ""}`} />
+      </div>
+    </section>
+  );
+}
+
+function LoanPaymentTypeForm({ doc, loan, payment, current, onDone }: { doc: ProfileDocument; loan: LoanOf; payment: ProfileDocument["movements"][number]; current: LoanPaymentType; onDone: () => void }) {
+  const [value, setValue] = useState(current);
+  const amountMinor = payment.kind === "transfer" ? payment.amountToMinor ?? payment.amountMinor : payment.amountMinor;
+  /* Se lee sin este pago: con él, sus cuotas ya figuran cubiertas. */
+  const before = useMemo(() => ({ ...doc, movements: doc.movements.filter((m) => m.id !== payment.id) }), [doc, payment.id]);
+  return (
+    <form className="hoja-tarjeta" onSubmit={(event) => { event.preventDefault(); if (value === current || store.setLoanPaymentType(payment.id, value)) onDone(); }}>
+      <div className="hoja-efecto-fila"><span>Pago del {withDate(dateLabel, payment.date)}</span><strong>{formatMoney(amountMinor, loan.currency)}</strong></div>
+      <LoanPaymentTypes doc={before} loan={loan} amountMinor={amountMinor} date={payment.date} value={value} onPick={setValue} />
+      <div className="hoja-pie"><button className="button-primary" type="submit">Guardar</button></div>
+    </form>
   );
 }
 
@@ -313,6 +357,26 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
   const [date, setDate] = useState(todayISO());
   const [error, setError] = useState<string | undefined>(undefined);
   const typedMinor = parseMoneyToMinor(amount, loan.currency) ?? 0;
+  /* Más que el saldo no es deuda: o el monto está mal, o el banco cobró
+     intereses o comisiones, y entonces son un gasto (DEU-22). */
+  const overMinor = Math.max(0, typedMinor - reading.balanceMinor);
+  const [overAs, setOverAs] = useState<"gasto" | "">("");
+  const [overError, setOverError] = useState<string>();
+  /* De dos cuotas para arriba el banco lo toma como pago anticipado, salvo que
+     se le pida adelantar cuotas (DEU-15). */
+  const prepays = typedMinor > 0 && typedMinor < reading.balanceMinor && splitLoanPayment(doc, loan.id, { amountMinor: typedMinor, date }).kind === "anticipado";
+  const [type, setType] = useState<LoanPaymentType>("anticipado");
+  const [schedule, setSchedule] = useState<"numero" | "monto">("numero");
+  const [newInstallment, setNewInstallment] = useState("");
+  const [installmentError, setInstallmentError] = useState<string>();
+  /* La última cuota con el pago puesto y sin él: lo que decide cada cronograma. */
+  const endBefore = reading.monthsRemaining ? lastInstallmentMonth(reading.nextDueDate, reading.monthsRemaining) : undefined;
+  const endAfter = useMemo(() => {
+    if (!prepays || !fromId) return undefined;
+    const after = loanReading({ ...doc, movements: [...doc.movements, { id: "pago-previsto", kind: "transfer", amountMinor: typedMinor, date, from: { kind: "account", id: fromId }, to: { kind: "loan", id: loan.id }, createdAt: 0, updatedAt: 0 }] }, loan.id);
+    return after?.monthsRemaining ? lastInstallmentMonth(after.nextDueDate, after.monthsRemaining) : undefined;
+  }, [prepays, fromId, doc, typedMinor, date, loan.id]);
+  const changesInstallment = prepays && type === "anticipado" && schedule === "monto";
 
   const pick = (option: (typeof options)[number]) => {
     setChoice(option.key); setError(undefined);
@@ -323,15 +387,21 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
     event.preventDefault();
     if (!fromId) { setError(`No hay una cuenta en ${loan.currency === "USD" ? "dólares" : "soles"} desde la que pagar.`); return; }
     if (typedMinor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
+    if (overMinor > 0 && !overAs) { setOverError("Elige el destino del exceso."); focusFirstInvalid(event.currentTarget); return; }
+    const installmentMinor = changesInstallment ? parseMoneyToMinor(newInstallment, loan.currency) ?? 0 : undefined;
+    if (installmentMinor != null && (installmentMinor <= 0 || installmentMinor >= loan.installmentMinor)) {
+      setInstallmentError(`Ingresa una cuota menor que ${formatMoney(loan.installmentMinor, loan.currency)}.`); focusFirstInvalid(event.currentTarget); return;
+    }
     // A loan payment is an ordinary transfer, the same shape that pays a card.
-    const saved = store.addMovement({
+    const saved = store.payLoan({
       kind: "transfer",
-      amountMinor: typedMinor,
+      amountMinor: typedMinor - overMinor,
       date,
       note: `Pago ${loan.name}`,
       from: { kind: "account", id: fromId },
-      to: { kind: "loan", id: loan.id }
-    });
+      to: { kind: "loan", id: loan.id },
+      ...(prepays && type === "adelanto" ? { excessTo: "next" as const } : {})
+    }, { ...(overMinor > 0 ? { over: { amountMinor: overMinor, categoryId: feesCategoryId(doc) } } : {}), ...(installmentMinor != null ? { installmentMinor } : {}) });
     if (!saved) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar el pago."); return; }
     onDone(`Pagaste ${formatMoney(typedMinor, loan.currency)} de ${loan.name}.`);
   };
@@ -355,6 +425,33 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
         <section className="hoja-efecto" aria-label="Saldo con el pago" aria-live="polite">
           <div className="hoja-efecto-fila"><span>{typedMinor > reading.balanceMinor ? "Exceso" : "Saldo después"}</span><strong>{formatMoney(Math.abs(reading.balanceMinor - typedMinor), loan.currency)}</strong></div>
           <div className="hoja-barra" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (typedMinor / reading.balanceMinor) * 100)}%` }} /></div>
+        </section>
+      )}
+      {overMinor > 0 && (
+        <section className="hoja-bloque">
+          <h3 id={`${formId}-over`}>Destino del exceso</h3>
+          <div className="hoja-opciones" role="radiogroup" aria-labelledby={`${formId}-over`}>
+            <Opcion on={false} onPick={() => pick(options.find((option) => option.key === "all") ?? { key: "other", title: "", minor: reading.balanceMinor, hint: undefined })} title="Corregir al saldo total" figure={formatMoney(reading.balanceMinor, loan.currency)} />
+            <Opcion on={overAs === "gasto"} onPick={() => { setOverAs("gasto"); setOverError(undefined); }} title="Intereses o comisiones" hint={`Se registra como gasto en ${categoryOptions(doc).find((option) => option.value === feesCategoryId(doc))?.label ?? "gastos"}`} figure={formatMoney(overMinor, loan.currency)} />
+          </div>
+          <FieldError id={`${formId}-over-error`}>{overError}</FieldError>
+        </section>
+      )}
+      {prepays && <LoanPaymentTypes doc={doc} loan={loan} amountMinor={typedMinor} date={date} value={type} onPick={setType} />}
+      {prepays && type === "anticipado" && (
+        <section className="hoja-bloque">
+          <h3 id={`${formId}-schedule`}>Cambio en el cronograma</h3>
+          <div className="hoja-opciones" role="radiogroup" aria-labelledby={`${formId}-schedule`}>
+            <Opcion on={schedule === "numero"} onPick={() => setSchedule("numero")} title="Reducir el número de cuotas" hint={endAfter ? `Última cuota en ${endAfter}` : undefined} />
+            <Opcion on={schedule === "monto"} onPick={() => setSchedule("monto")} title="Reducir el monto de la cuota" hint={endBefore ? `Última cuota en ${endBefore}` : undefined} />
+          </div>
+          {changesInstallment && (
+            <label className={`field ${installmentError ? "is-error" : ""}`}><span>Nueva cuota mensual</span>
+              <span className="input-affix"><b>{simboloDeMoneda(loan.currency)}</b><input inputMode="decimal" autoComplete="off" value={newInstallment} placeholder="0.00" onChange={(event) => { setNewInstallment(event.target.value); setInstallmentError(undefined); }} aria-invalid={Boolean(installmentError)} aria-describedby={installmentError ? `${formId}-installment-error` : undefined} /></span>
+              <small className="field-hint">Figura en el nuevo cronograma del banco.</small>
+              <FieldError id={`${formId}-installment-error`}>{installmentError}</FieldError>
+            </label>
+          )}
         </section>
       )}
       <div className="hoja-par">
@@ -382,7 +479,7 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
   const [currency, setCurrency] = useState(loan?.currency ?? "PEN");
   const [balance, setBalance] = useState(loan ? (loan.openingBalanceMinor / 100).toFixed(2) : "");
   const [installment, setInstallment] = useState(loan ? (loan.installmentMinor / 100).toFixed(2) : "");
-  const [dueDay, setDueDay] = useState(String(loan?.dueDay ?? 10));
+  const [dueDay, setDueDay] = useState(loan ? String(loan.dueDay) : "");
   const [rate, setRate] = useState(loan?.annualRatePercent != null ? String(loan.annualRatePercent) : "");
   /* El costo se anota de UNA de dos maneras (Gonzalo, 2026-12-13: «a veces no
      tengo el interés, solo el monto que voy a tener que devolver»): con la
@@ -536,7 +633,7 @@ export function LoanForm({ doc, loan, onDone }: { doc: ProfileDocument; loan?: L
       </label>
       <label className={`field ${errors.dueDay ? "is-error" : ""}`}>
         <span>Día de pago</span>
-        <input inputMode="numeric" value={dueDay} onChange={(e) => { setDueDay(e.target.value); setErrors((c) => ({ ...c, dueDay: undefined })); }} aria-label="Día de pago del préstamo" aria-invalid={Boolean(errors.dueDay)} aria-describedby={errors.dueDay ? `${formId}-dueday-error` : undefined} />
+        <input inputMode="numeric" value={dueDay} placeholder="Día" onChange={(e) => { setDueDay(e.target.value); setErrors((c) => ({ ...c, dueDay: undefined })); }} aria-label="Día de pago del préstamo" aria-invalid={Boolean(errors.dueDay)} aria-describedby={errors.dueDay ? `${formId}-dueday-error` : undefined} />
         <FieldError id={`${formId}-dueday-error`}>{errors.dueDay}</FieldError>
       </label>
       <div className="field">
