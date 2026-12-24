@@ -64,7 +64,7 @@ describe("lo previsto con registros de fecha futura", () => {
   });
 
   it("el ingreso fijo que entra a la CTS no sube lo previsto", () => {
-    const { store, cuenta, alFinal } = libro();
+    const { store, doc, cuenta, alFinal } = libro();
     const cts = cuenta({ name: "CTS", liquidity: "cts" });
     expect(store.upsertRecurringRule({ label: "Depósito de CTS", type: "income", amountMinor: 90_000, cadence: "monthly", dueDay: 15, sourceId: doc().incomeSources[0]!.id, accountId: cts, startDate: "2026-12-01" } as never)).toBe(true);
     expect(alFinal()).toBe(100_000);
