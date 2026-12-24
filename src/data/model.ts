@@ -787,6 +787,9 @@ export interface Preferences {
    *  Σ posiciones = (común + caja hoy) − (común + caja la víspera del corte):
    *  lo que había en la cuenta ese día es reserva de la casa, no de alguien. */
   householdFreshStartOn?: string;
+  /** Sólo con corte: las compras de antes de ese día ya no se descuentan del
+   *  próximo depósito. Ausente, se siguen descontando. */
+  householdFreshStartForgive?: boolean;
   /** Marca de tiempo POR CLAVE.
    *
    *  `preferences` se fusionaba como un objeto entero por `updatedAt`: si dos
@@ -824,6 +827,8 @@ export interface HouseholdAgreement extends Versioned {
    *  siguiente vuelve el acuerdo de siempre sin que nadie tenga que acordarse. */
   capByCycle?: Record<string, Minor>;
   contributionDay?: number;
+  /** El último ciclo cerrado cuyo depósito esta persona dijo que no se hizo. */
+  depositSkippedFor?: string;
 }
 
 /** Un comentario sobre un gasto de la casa (Gonzalo, 2026-12-12: «Comentarios
