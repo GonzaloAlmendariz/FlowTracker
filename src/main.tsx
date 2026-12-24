@@ -5,6 +5,7 @@ import "./styles.css";
 import { hydrateFromDexie } from "./data/dexie";
 import { captureResetToken } from "./account/session";
 import { cargarRaiz } from "./bootRoot";
+import { vigilarVersion } from "./lib/appVersion";
 import { bootMaterial } from "./lib/material";
 import { VISTA_PREVIA, sembrarSesionDeVistaPrevia } from "./lib/preview";
 
@@ -74,39 +75,7 @@ void boot();
 // Installation is optional: the same capture surface works in a normal browser tab.
 // The worker keeps the shell available after the first successful visit; financial
 // writes remain in IndexedDB/outbox and never use the HTTP cache.
-/* La app instalada en el iPhone casi nunca se ABRE: iOS la deja en memoria y
-   al volver a ella sigue la versión con que arrancó, aunque haya una nueva
-   publicada (Gonzalo, 2026-09-26: «estoy en la app desde mi teléfono y estos
-   datos no los veo»). Al volver a primer plano se compara el guion principal
-   de la página publicada con el que está corriendo; si cambió, se recarga
-   —nunca con un formulario u hoja abiertos, para no perder lo escrito—. */
-const currentBuild = () => document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]')?.getAttribute("src") ?? null;
-let checkingBuild = false;
-const reloadIfNewBuild = async () => {
-  const running = currentBuild();
-  if (VISTA_PREVIA || !running || checkingBuild || document.visibilityState !== "visible") return;
-  checkingBuild = true;
-  try {
-    // Con un parámetro único: el service worker guarda «/» y devolvería la vieja.
-    const html = await (await fetch(`/?build=${Date.now()}`, { cache: "no-store" })).text();
-    const published = html.match(/src="(\/assets\/index-[^"]+\.js)"/)?.[1];
-    /* Ocupado = un diálogo abierto o alguien escribiendo en un campo en línea
-       (un formulario de Ajustes, la puerta): recargar se llevaba lo tecleado (E11). */
-    const escribiendo = document.activeElement?.matches?.("input, textarea, select, [contenteditable='true']") ?? false;
-    const busy = escribiendo || [...document.querySelectorAll('[role="dialog"]')].some((node) => !node.closest('[aria-hidden="true"]'));
-    if (published && published !== running) {
-      /* Ocupado: no se recarga por sorpresa; Inicio muestra «Actualizar» (fase 4). */
-      if (busy) window.dispatchEvent(new Event("flowtracker:update-ready"));
-      else location.reload();
-    }
-  } catch {
-    /* Sin red no hay versión nueva que traer: sigue la que hay. */
-  } finally {
-    checkingBuild = false;
-  }
-};
-document.addEventListener("visibilitychange", () => { void reloadIfNewBuild(); });
-window.addEventListener("pageshow", () => { void reloadIfNewBuild(); });
+if (!VISTA_PREVIA) vigilarVersion();
 
 /* La vista previa no instala el service worker: cambia con cada empuje a la
    rama, y una copia guardada enseñaría la versión anterior. */

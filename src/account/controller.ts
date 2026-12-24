@@ -39,7 +39,9 @@ import {
   type AccountSession, type AparatoConectado, type CopiaAnterior, type DatosInvitacion, type HouseInfo, type Invitacion, type InvitacionPendiente
 } from "./session";
 
-const RETARDO_SUBIDA = 4_000;
+/* Lo justo para juntar en un envío varios cambios seguidos. Con 4 s, registrar
+   un gasto y guardar el teléfono lo dejaba sin subir hasta volver a abrir. */
+const RETARDO_SUBIDA = 1_000;
 /** Con la app a la vista, cada cuánto se pregunta si el otro aparato escribió. */
 const CADA_CUANTO_MIRAR = 45_000;
 /** Tras un fallo, cuánto se espera antes de reintentar solo. */
@@ -420,10 +422,12 @@ class AccountController {
     const alStore = store.subscribe(() => this.programarSubida());
     /* También fuera de las ediciones (E8): al volver la red, al volver a la
        app (lo del otro aparato o de la pareja se baja al abrirla, como mucho
-       una vez cada 30 s) y, al irse, lo que esperaba su turno se manda. */
+       una vez cada 30 s) y, al irse, lo que esperaba su turno se manda. En el
+       teléfono, pasar a segundo plano es la única señal segura de que la
+       persona se fue: cerrar la app desde ahí ya no avisa. */
     const alVolverLaRed = () => { void this.syncNow(); };
     const alVolver = () => {
-      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") { alIrse(); return; }
       if (Date.now() - this.ultimoIntento < 30_000) return;
       void this.syncNow();
     };
@@ -479,7 +483,7 @@ class AccountController {
   private programarSubida(): void {
     if (!this.session || this.aplicandoRemoto) return;
     if (this.temporizador) clearTimeout(this.temporizador);
-    this.temporizador = setTimeout(() => { void this.syncNow(); }, RETARDO_SUBIDA);
+    this.temporizador = setTimeout(() => { this.temporizador = undefined; void this.syncNow(); }, RETARDO_SUBIDA);
   }
 
   async syncNow(): Promise<void> {
