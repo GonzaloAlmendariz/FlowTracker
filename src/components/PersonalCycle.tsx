@@ -53,6 +53,8 @@ export interface HomeHouseActions {
   /** La cuenta con la que sueles pagar esa tarjeta, si se sabe. */
   suggestedAccountId?: (cardId?: string) => string | undefined;
   takeOut: (amountMinor: number, accountId: string, note: string) => boolean;
+  /** Registrar el aporte que está por hacer o pendiente. */
+  deposit: (amountMinor: number, accountId: string, date: string) => boolean;
 }
 
 /** Hasta cuántos pagos de tarjeta van cada uno en su fila; con más, van juntos. */
@@ -102,6 +104,7 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, childr
   const [simulating, setSimulating] = useState(false);
   const [declaring, setDeclaring] = useState<CuotaPart | null>(null);
   const [takingOut, setTakingOut] = useState<PathRow | null>(null);
+  const [depositing, setDepositing] = useState<PathRow | null>(null);
   const m = (minor: number) => formatMoney(minor, view.currency);
   const lines = availableLines(view);
   /* La barra reparte lo mismo que dicen las filas, y en su mismo orden. */
@@ -110,7 +113,7 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, childr
   const comprometido = view.slices.filter((slice) => slice.kind !== "free").reduce((sum, slice) => sum + slice.amountMinor, 0);
   const faltan = view.shortfallMinor ?? 0;
   const path = <MoneyPath view={view} onlyOneCurrency={Boolean(doc?.accounts.some((account) => account.deletedAt == null && !account.archived && account.currency !== view.currency))} house={house}
-    onDeclare={(part) => { setShowingPath(false); setDeclaring(part); }} onTakeOut={(row) => { setShowingPath(false); setTakingOut(row); }} />;
+    onDeclare={(part) => { setShowingPath(false); setDeclaring(part); }} onTakeOut={(row) => { setShowingPath(false); setTakingOut(row); }} onDeposit={(row) => { setShowingPath(false); setDepositing(row); }} />;
 
   return (
     <section className="personal-cycle" aria-label="Tu ciclo">
@@ -184,6 +187,11 @@ export function PersonalCycleTop({ view, groups = [], cuotas, doc, house, childr
           {takingOut && <TakeOutForm row={takingOut} house={house} cardId={view.path.find((row) => row.kind === "card" && row.parts?.some((part) => part.house))?.cardId} currency={view.currency} onDone={() => setTakingOut(null)} />}
         </DetailSheet>
       )}
+      {house && (
+        <DetailSheet open={depositing != null} title="Aporte a la casa" onClose={() => setDepositing(null)}>
+          {depositing && <DepositForm row={depositing} house={house} today={view.today} currency={view.currency} onDone={() => setDepositing(null)} />}
+        </DetailSheet>
+      )}
     </section>
   );
 }
@@ -199,13 +207,15 @@ export function pathDateLabel(row: Pick<PathRow, "date" | "overdue" | "dueOn"> &
 /** «¿Cuánto me falta de verdad?» (Gonzalo, 2026-12-12). Lo que tienes hoy,
  *  y cada cosa con fecha hasta el día antes del sueldo, en orden, hasta el
  *  resultado. Es la misma cuenta que la cifra de arriba, escrita entera. */
-function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut }: { view: PersonalCycleView; /** Hay cuentas en otra moneda y aquí no entran: se dice, o la cifra no coincide con «En tus cuentas hoy». */ onlyOneCurrency?: boolean; house?: HomeHouseActions; onDeclare: (part: CuotaPart) => void; onTakeOut: (row: PathRow) => void }) {
+function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut, onDeposit }: { view: PersonalCycleView; /** Hay cuentas en otra moneda y aquí no entran: se dice, o la cifra no coincide con «En tus cuentas hoy». */ onlyOneCurrency?: boolean; house?: HomeHouseActions; onDeclare: (part: CuotaPart) => void; onTakeOut: (row: PathRow) => void; onDeposit: (row: PathRow) => void }) {
   const m = (minor: number) => formatMoney(minor, view.currency);
   /* Lo que se paga después del sueldo ya está descontado de lo disponible, así
      que también se ve aquí, con su fecha. Si falta dinero antes del sueldo la
      cuenta es otra: sólo lo que vence hasta ese día. */
   const later = view.shortfallMinor > 0 ? [] : view.laterCards;
   const end = view.path.reduce((sum, row) => sum + row.sign * row.amountMinor, view.openingMinor) - later.reduce((sum, row) => sum + row.amountMinor, 0);
+  // Sólo el primero: el siguiente se registra cuando éste ya está hecho.
+  const firstDeposit = house && house.accounts.length > 0 ? view.path.find((row) => row.kind === "house") : undefined;
   return (
     <div className="money-path">
       <span className="house-eyebrow">Saldo hasta el sueldo</span>
@@ -220,6 +230,9 @@ function MoneyPath({ view, onlyOneCurrency = false, house, onDeclare, onTakeOut 
             <span className="money-path-date">{pathDateLabel(row, view.today).map((part, index) => index ? <small key={index}>{part}</small> : part)}</span>
             <span className="money-path-label">{row.kind === "back" ? row.label.replace(/ te devuelve .*$/, " te devuelve") : row.label}</span>
             <b className="money-path-amount">{row.sign > 0 ? "+" : "−"}{m(row.amountMinor)}</b>
+            {row === firstDeposit && (
+              <span className="money-path-note"><button type="button" className="button-secondary" onClick={() => onDeposit(row)} aria-haspopup="dialog">Registrar aporte</button></span>
+            )}
             {row.kind === "back" && row.awaitsDeposit && (
               <span className="money-path-note">
                 <span>La otra parte de {row.label.replace(/^.* te devuelve /, "")}. Entra a la cuenta común con el aporte de ese día y se puede retirar desde esa fecha.</span>
@@ -296,6 +309,45 @@ function TakeOutForm({ row, house, cardId, currency, onDone }: { row: PathRow; h
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="detail-actions">
         <button type="submit" className="button-primary">Retirar {formatMoney(parseMoneyToMinor(amount, currency) ?? 0, currency)} a {accountName}</button>
+      </div>
+    </form>
+  );
+}
+
+/** El aporte a la casa desde Inicio, con el monto ya escrito. Se guarda en los dos perfiles. */
+function DepositForm({ row, house, today, currency, onDone }: { row: PathRow; house: HomeHouseActions; today: string; currency: string; onDone: () => void }) {
+  const [amount, setAmount] = useState((row.amountMinor / 100).toFixed(2));
+  const [accountId, setAccountId] = useState(house.accounts.length === 1 ? house.accounts[0]!.id : "");
+  const [date, setDate] = useState(today);
+  const [error, setError] = useState<string>();
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const minor = parseMoneyToMinor(amount, currency);
+    if (!minor || minor <= 0) { setError("Escribe un monto mayor que cero."); return; }
+    if (!accountId) { setError("Elige la cuenta de origen."); return; }
+    if (!house.deposit(minor, accountId, date)) { setError("No se pudo registrar. La casa necesita una cuenta común."); return; }
+    publishAviso({ message: `Aporte de ${formatMoney(minor, currency)} a ${house.name} registrado.`, undo: true });
+    onDone();
+  };
+  return (
+    <form className="house-detail take-out-form" onSubmit={submit}>
+      <label className={`field ${error ? "is-error" : ""}`}>
+        <span>Monto</span>
+        <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
+          <input inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} />
+        </span>
+      </label>
+      <div className="field">
+        <span>Cuenta de origen</span>
+        <Select value={accountId} onChange={(value) => { setAccountId(value); setError(undefined); }} ariaLabel="Cuenta de origen" placeholder="Elegir" options={house.accounts.map((account) => ({ value: account.id, label: account.name }))} />
+      </div>
+      <div className="field">
+        <span>Fecha</span>
+        <DateField value={date} onChange={setDate} ariaLabel="Fecha del aporte" />
+      </div>
+      {error && <p className="field-error" role="alert">{error}</p>}
+      <div className="detail-actions">
+        <button type="submit" className="button-primary">Guardar aporte</button>
       </div>
     </form>
   );
