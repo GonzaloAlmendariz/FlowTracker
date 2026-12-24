@@ -1,17 +1,34 @@
 /* Qué movimientos tienen voucher en ESTE dispositivo. El voucher vive en
    IndexedDB, fuera del libro (`data/attachments`); este hook sólo escucha. */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { movementsWithAttachments, onAttachmentsChange } from "../data/attachments";
+import type { ProfileDocument } from "../data/model";
+import { deviceOwnerId } from "../data/ownership";
+import { store } from "./useStore";
 
-export function useAttachedIds(profileId: string): ReadonlySet<string> {
+function useOwnAttachedIds(profileId: string | undefined): ReadonlySet<string> {
   const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
     let alive = true;
-    const load = () => { void movementsWithAttachments(profileId).then((next) => { if (alive) setIds(next); }); };
+    const load = () => { void (profileId ? movementsWithAttachments(profileId) : Promise.resolve(new Set<string>())).then((next) => { if (alive) setIds(next); }); };
     load();
     const off = onAttachmentsChange(load);
     return () => { alive = false; off(); };
   }, [profileId]);
   return ids;
+}
+
+/** En la casa, el voucher de lo que pagó una persona vive con la salida de su
+ *  libro (`sitioDelVoucher`): el mismo gasto también dice que lo tiene. */
+export function useAttachedIds(profileId: string, doc: ProfileDocument): ReadonlySet<string> {
+  const { registry } = store.getSnapshot();
+  const owner = registry.profiles.find((profile) => profile.id === profileId)?.kind === "shared" ? deviceOwnerId(registry) : undefined;
+  const own = useOwnAttachedIds(profileId);
+  const ownerIds = useOwnAttachedIds(owner);
+  return useMemo(() => {
+    if (!owner || !ownerIds.size) return own;
+    const links = new Set(store.documentOf(owner)?.movements.filter((m) => m.linkId && ownerIds.has(m.id)).map((m) => m.linkId));
+    return new Set([...own, ...doc.movements.filter((m) => m.linkId && links.has(m.linkId)).map((m) => m.id)]);
+  }, [doc, own, owner, ownerIds]);
 }

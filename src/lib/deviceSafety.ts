@@ -41,9 +41,19 @@ const read = (key: string) => {
 const write = (key: string, value: number) => { try { localStorage.setItem(key, String(value)); } catch { /* sin almacenamiento, sin recuerdo */ } };
 
 export const lastBackupAt = () => read(LAST_BACKUP);
-export const markBackup = (at = Date.now()) => write(LAST_BACKUP, at);
+const alRespaldar = new Set<() => void>();
+export const onBackup = (listener: () => void): (() => void) => {
+  alRespaldar.add(listener);
+  return () => { alRespaldar.delete(listener); };
+};
+export const markBackup = (at = Date.now()) => { write(LAST_BACKUP, at); alRespaldar.forEach((listener) => listener()); };
 export const nudgeDismissedAt = () => read(DISMISSED);
 export const dismissNudge = (at = Date.now()) => write(DISMISSED, at);
+
+/** ¿Prometió el navegador no vaciar lo guardado? `null` si no lo dice. */
+export async function almacenamientoConservado(): Promise<boolean | null> {
+  try { return (await navigator.storage?.persisted?.()) ?? null; } catch { return null; }
+}
 
 /** Pide conservar el almacenamiento. Devuelve si quedó persistente (o null si el navegador no lo dice). */
 export async function requestPersistentStorage(): Promise<boolean | null> {

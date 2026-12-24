@@ -277,6 +277,9 @@ export interface ExpenseMovement extends MovementBase {
   /** Por cobrar: A QUIÉN se le cobra. Un nombre libre —no es un perfil—, porque
    *  quien te debe el taxi no tiene por qué usar la app. */
   owedBy?: string;
+  /** Por cobrar: CUÁNTO de este gasto le toca a esa persona («A medias»). Sin él,
+   *  se cobra entero, que es lo que significaba «Por cobrar» antes. */
+  owedMinor?: Minor;
   /** PRIVATE book only: this expense was advanced for the named shared profile. It is
    *  the payer's own outflow, but not their own consumption, so the personal analysis
    *  can net it out without guessing. Never written into a shared document. */

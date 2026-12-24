@@ -75,6 +75,11 @@ export class MemoryAdapter implements StorageAdapter {
 }
 
 export class Repository {
+  /* El último texto leído de cada perfil con su lectura. Guardar un gasto
+     personal leía el libro de la casa siete veces, sin que hubiera cambiado.
+     Los documentos no se modifican: cada cambio crea otro. */
+  private read = new Map<string, { raw: string; doc: ProfileDocument }>();
+
   constructor(private adapter: StorageAdapter) {}
 
   loadRegistry(): Registry | null {
@@ -152,8 +157,12 @@ export class Repository {
   loadProfile(id: string): ProfileDocument | null {
     const raw = this.adapter.read(profileKey(id));
     if (!raw) return null;
+    const last = this.read.get(id);
+    if (last?.raw === raw) return last.doc;
     try {
-      return JSON.parse(raw) as ProfileDocument;
+      const doc = JSON.parse(raw) as ProfileDocument;
+      this.read.set(id, { raw, doc });
+      return doc;
     } catch {
       return null;
     }
@@ -164,6 +173,7 @@ export class Repository {
   }
 
   removeProfile(id: string): WriteResult {
+    this.read.delete(id);
     return this.adapter.remove(profileKey(id));
   }
 

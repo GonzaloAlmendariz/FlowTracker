@@ -19,6 +19,9 @@ import { IconClose, IconDeltaDown, IconDeltaFlat, IconDeltaUp, IconOpen, IconWar
 import { AnimatePresence, EASE_OUT, motion, MOTION_DURATION, useMotionReduced } from "./Motion";
 import { animate as animateValue, useDragControls, useMotionValue } from "motion/react";
 import { Cifra } from "./Cifra";
+import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { crearBorrador } from "../lib/borrador";
+import { store } from "../state/useStore";
 import { Medidor } from "./Medidor";
 import { EstadoTag, type Estado } from "./EstadoTag";
 
@@ -280,13 +283,16 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), selec
  * escritorio (§V3.17.5). Un solo scroller —su cuerpo—, foco atrapado, Esc y
  * «atrás» cierran, y el foco vuelve a quien lo abrió. El hash propio lo pone
  * el enrutador (fase F3); esta pieza sólo sabe abrirse y cerrarse. */
-export function DetailSheet({ open, title, onClose, action, full = false, wide = false, children }: {
+export function DetailSheet({ open, title, onClose, action, full = false, wide = false, live = false, children }: {
   open: boolean;
   /** En el teléfono abre entera: para una hoja sin campos de texto cuyo
    *  resultado y botón quedarían escondidos a media altura. */
   full?: boolean;
   /** Con dos columnas de contenido: en iPad y PC la hoja es más ancha. */
   wide?: boolean;
+  /** Lo que se escribe se aplica al momento o es solo una consulta (filtros,
+   *  simular un gasto): cerrar no pierde nada y no se pregunta. */
+  live?: boolean;
   title: string;
   onClose: () => void;
   action?: ReactNode;
@@ -296,8 +302,35 @@ export function DetailSheet({ open, title, onClose, action, full = false, wide =
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const closeRef = useRef<() => unknown>(onClose);
+  /* Un toque fuera, el arrastre, Escape o la ✕ no se llevan lo escrito: se
+     pregunta en el pie. Pedir cerrar otra vez es seguir escribiendo. Los
+     botones de cada formulario cierran sin pasar por aquí. */
+  const [borrador] = useState(crearBorrador);
+  const [descartando, setDescartando] = useState(false);
+  const enfocado = useRef<HTMLElement | null>(null);
+  if (!open && descartando) setDescartando(false);
+  const conservar = () => { setDescartando(false); enfocado.current?.focus({ preventScroll: true }); };
+  const pedirCierre = (): boolean => {
+    if (descartando) { conservar(); return false; }
+    if (live || !borrador.pendiente()) { onClose(); return true; }
+    enfocado.current = panelRef.current?.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    setDescartando(true);
+    return false;
+  };
+  useEffect(() => { if (!open) borrador.olvidar(); }, [open, borrador]);
+  /* Una hoja que guarda y sigue abierta: lo guardado es el punto de partida.
+     Se guardó si el libro cambió mientras el formulario se enviaba; un envío
+     rechazado no lo toca y lo escrito sigue pendiente. */
+  const antesDeEnviar = useRef<{ document: unknown; registry: unknown } | null>(null);
+  const alEnviar = () => { antesDeEnviar.current = store.getSnapshot(); };
+  const alGuardar = () => {
+    const antes = antesDeEnviar.current;
+    const ahora = store.getSnapshot();
+    if (antes && (antes.document !== ahora.document || antes.registry !== ahora.registry)) requestAnimationFrame(() => borrador.asentar());
+  };
+  const tocar = () => borrador.tocar(panelRef.current);
+  closeRef.current = pedirCierre;
   /* A quién devolver el foco se decide en el render que ABRE la hoja, no en el
      efecto: para cuando corre el efecto, un campo con autoFocus dentro de la
      hoja ya se quedó con el foco, y al cerrar se le devolvía a él —que ya no
@@ -389,7 +422,7 @@ export function DetailSheet({ open, title, onClose, action, full = false, wide =
       const down = info.offset.y > 90 || info.velocity.y > 650;
       const up = info.offset.y < -60 || info.velocity.y < -500;
       const current = y.get();
-      if (down && (!tall || mediumOffset.current === 0 || info.velocity.y > 1400 || current > mediumOffset.current + 160)) { onClose(); return; }
+      if (down && (!tall || mediumOffset.current === 0 || info.velocity.y > 1400 || current > mediumOffset.current + 160)) { if (!pedirCierre()) snapTo(tall ? "tall" : "medium"); return; }
       if (down) { snapTo("medium"); return; }
       if (up) { snapTo("tall"); return; }
       snapTo(tall ? "tall" : "medium");
@@ -403,13 +436,15 @@ export function DetailSheet({ open, title, onClose, action, full = false, wide =
     <AnimatePresence>
       {open && (
         <div className="detail-layer" key="detail">
-          <motion.div className="detail-scrim" onClick={onClose} aria-hidden="true"
+          <motion.div className="detail-scrim" onClick={pedirCierre} aria-hidden="true"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration, ease: EASE_OUT }} />
           <motion.div ref={panelRef} className={`detail-sheet ${phone ? "is-bottom" : ""} ${tall ? "is-tall" : ""} ${phone && withField ? "has-field" : ""} ${wide ? "is-ancha" : ""}`.replace(/\s+/g, " ").trim()} role="dialog" aria-modal="true" aria-labelledby={titleId}
+            onFocusCapture={(event) => borrador.entrar(event.target)} onPointerDownCapture={tocar} onKeyDownCapture={tocar} onClickCapture={tocar}
+            onSubmitCapture={alEnviar} onSubmit={alGuardar}
             {...(phone ? phoneSheet : { ...deskSlide, transition: { duration, ease: EASE_OUT } })}>
             {phone && <span className="detail-grabber" aria-hidden="true" onPointerDown={(event) => { event.preventDefault(); dragControls.start(event); }}><i /></span>}
             <header className="detail-head" onPointerDown={phone ? startDrag : undefined}>
-              <button type="button" className="detail-back" onClick={onClose} aria-label="Cerrar">
+              <button type="button" className="detail-back" onClick={pedirCierre} aria-label="Cerrar">
                 <IconClose size={18} aria-hidden="true" />
               </button>
               <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
@@ -420,6 +455,12 @@ export function DetailSheet({ open, title, onClose, action, full = false, wide =
                  al pintar, o la hoja no sube y lo último de la lista no se alcanza. */
               if (mediumOffset.current > 0 && (event.currentTarget as HTMLElement).scrollTop > 4) snapTo("tall");
             } : undefined}>{children}</div>
+            {descartando && (
+              <footer className="detail-discard">
+                <InlineDeleteConfirmation ariaLabel="Confirmar descartar lo escrito" title="¿Descartar lo escrito?" detail="No se guardará." confirmLabel="Descartar"
+                  onCancel={conservar} onConfirm={() => { setDescartando(false); onClose(); }} />
+              </footer>
+            )}
           </motion.div>
         </div>
       )}

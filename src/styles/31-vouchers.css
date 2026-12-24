@@ -41,6 +41,7 @@
 .vouchers-cabeza { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .vouchers-cabeza > div { min-width: 0; display: grid; gap: var(--space-1); }
 .vouchers-cabeza > .button-secondary { flex: 0 0 auto; }
+.vouchers-aviso { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); font: 500 var(--text-note)/1.4 var(--font-body); text-wrap: pretty; }
 .vouchers-tira { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
 .vouchers-tira > li:nth-child(n + 5) { display: none; }
 @container (min-width: 560px) {

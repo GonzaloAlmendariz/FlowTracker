@@ -5,10 +5,12 @@ import type { CSSProperties } from "react";
 
 const clamp = (value: number) => Math.max(0, Math.min(100, value));
 
-export function LimitBar({ usedMinor, limitMinor, projectedMinor = 0, elapsedShare }: { usedMinor: number; limitMinor: number; projectedMinor?: number; elapsedShare: number }) {
+export function LimitBar({ usedMinor, limitMinor, projectedMinor = 0, elapsedShare, scale = 1.2 }: { usedMinor: number; limitMinor: number; projectedMinor?: number; elapsedShare: number;
+  /** Hasta dónde llega la barra, en veces el límite. */
+  scale?: number }) {
   /* Un quinto de aire tras el límite, para que el exceso se vea; si lo gastado
      va más lejos, la barra entera se ajusta a lo gastado. */
-  const whole = Math.max(limitMinor * 1.2, usedMinor, 1);
+  const whole = Math.max(limitMinor * scale, usedMinor, 1);
   const at = (minor: number) => clamp((minor / whole) * 100);
   const limit = at(limitMinor);
   const style = (left: number, right: number): CSSProperties => ({ left: `${left}%`, width: `${Math.max(0, right - left)}%` });
@@ -24,11 +26,11 @@ export function LimitBar({ usedMinor, limitMinor, projectedMinor = 0, elapsedSha
 }
 
 /** Con el ciclo terminado (`open` falso) no hay proyección ni fecha de hoy que explicar. */
-export const LimitLegend = ({ open = true }: { open?: boolean }) => (
+export const LimitLegend = ({ open = true, name = "Límite" }: { open?: boolean; name?: string }) => (
   <p className="summary-legend limit-key">
     <span><i className="is-used" aria-hidden="true" />Gastado</span>
     {open && <span><i className="is-projected" aria-hidden="true" />Proyección al cierre</span>}
-    <span><i className="is-limit" aria-hidden="true" />Límite</span>
+    <span><i className="is-limit" aria-hidden="true" />{name}</span>
     {open && <span><i className="is-today" aria-hidden="true" />Fecha de hoy</span>}
   </p>
 );

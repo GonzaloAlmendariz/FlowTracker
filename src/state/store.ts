@@ -64,6 +64,7 @@ import { contenidoCompartido, mergeDocuments } from "../sync/merge";
 import { marcarCambios } from "../sync/camposMarcados";
 import { alinearConLaCasa, type CambioDeLaCasa } from "../sync/household/alinear";
 import { EMERGENCY_BACKUP_SCHEMA, type EmergencyBackup } from "../data/emergencyBackup";
+import { idDerivado } from "../data/derivedId";
 import { leerArchivoDeEmergencia } from "../data/emergencyRestore";
 import { absorberCambios, invertirHacia } from "./undoInverse";
 import {
@@ -114,6 +115,15 @@ export interface FullBackup {
   exportedAt: string;
   registry: Registry;
   profiles: Record<string, ProfileDocument>;
+}
+
+/** Un archivo ya revisado: se puede restaurar, y todavía no se ha escrito nada. */
+export interface RestorePlan {
+  backup: FullBackup;
+  /** Los libros que trae, listos para escribir. */
+  documents: ProfileDocument[];
+  /** Lo que no se pudo leer de un archivo de emergencia, en palabras. */
+  missing?: string;
 }
 
 const uid = (p: string) => `${p}-${now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
@@ -257,8 +267,38 @@ export class FlowStore {
 
   getSnapshot = (): StoreSnapshot => this.snapshot;
 
+  /* La pantalla escucha aparte: es lo único que puede esperar un cuadro. La
+     cuenta y lo demás se enteran siempre en el acto, así que un gasto guardado
+     justo antes de salir de la app sube igual. */
+  private screens = new Set<() => void>();
+  private holdingScreens = false;
+  private screensPending = false;
+
+  subscribeScreen = (listener: () => void): (() => void) => {
+    this.screens.add(listener);
+    return () => this.screens.delete(listener);
+  };
+
+  /** Escribe ya y deja el aviso a la pantalla para `releaseScreens()`: guardar
+   *  tarda 8 ms y recalcular las vistas, medio segundo (VEL-11). */
+  holdScreens<T>(write: () => T): T {
+    this.holdingScreens = true;
+    try { return write(); } finally { this.holdingScreens = false; }
+  }
+
+  releaseScreens(): void {
+    if (this.screensPending) this.emitScreens();
+  }
+
+  private emitScreens() {
+    this.screensPending = false;
+    for (const l of this.screens) l();
+  }
+
   private emit() {
     for (const l of this.listeners) l();
+    if (this.holdingScreens) this.screensPending = true;
+    else this.emitScreens();
   }
 
   private broadcast(profileId: string, updatedAt: number) {
@@ -738,13 +778,20 @@ export class FlowStore {
    *  del buzón de Atajos, ADR-0012). Dos aparatos que anoten lo mismo escriben
    *  el MISMO id y la sincronización (LWW por id) deja uno solo. Si el libro ya
    *  tiene ese id, vivo o borrado, no se escribe otro. */
-  addMovement(input: MovementInput, opciones: { id?: string } = {}): boolean {
+  addMovement(input: MovementInput, opciones: { id?: string; /** Un gasto a medias cuya devolución ya llegó, y a qué cuenta: un solo acto. */ returnedTo?: string } = {}): boolean {
     const res = validateMovement(input, this.snapshot.document);
     if (!res.ok) return this.reject(res.errors[0]);
     if (opciones.id && this.snapshot.document.movements.some((m) => m.id === opciones.id)) return this.reject("Ese gasto ya está registrado.");
     const t = now();
     const doc = this.snapshot.document;
     const movement = { ...input, id: opciones.id ?? uid("mov"), createdAt: t, updatedAt: t } as Movement;
+    if (opciones.returnedTo && movement.kind === "expense") {
+      const conGasto = { ...doc, movements: [movement, ...doc.movements] };
+      const refund = this.receivableRefund(doc, movement, { accountId: opciones.returnedTo, amountMinor: movement.owedMinor ?? movement.amountMinor, date: movement.date });
+      const check = validateMovement(refund, conGasto);
+      if (!check.ok) return this.reject(check.errors[0]);
+      return this.commit({ ...doc, movements: [movement, { ...refund, id: uid("mov"), createdAt: t, updatedAt: t } as Movement, ...doc.movements] });
+    }
     return this.commit({ ...doc, movements: [movement, ...doc.movements] });
   }
 
@@ -772,17 +819,17 @@ export class FlowStore {
     return { schema: FULL_BACKUP_SCHEMA, schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), registry, profiles };
   }
 
-  /** Cualquiera de los dos archivos con todos los perfiles: el que se exporta en
-   *  Ajustes o el de emergencia que ofrece la pantalla de error. */
-  restoreFile(file: FullBackup | EmergencyBackup): { message: string; partial: boolean } | null {
+  /** Revisa cualquiera de los dos archivos con todos los perfiles, el que se exporta
+   *  en Ajustes o el de emergencia que ofrece la pantalla de error, sin escribir nada:
+   *  la persona lee qué trae antes de reemplazar lo suyo. */
+  planRestore(file: FullBackup | EmergencyBackup): RestorePlan | { error: string } {
     if (file?.schema !== EMERGENCY_BACKUP_SCHEMA) {
       const backup = file as FullBackup;
-      if (!this.restoreEverything(backup)) return null;
-      const n = backup.registry.profiles.length;
-      return { message: n === 1 ? "Perfil restaurado." : `Restaurados ${n} perfiles con sus enlaces.`, partial: false };
+      const checked = this.checkBackup(backup);
+      return "error" in checked ? checked : { backup, documents: checked.documents };
     }
     const leido = leerArchivoDeEmergencia(file);
-    if (!leido.ok) { this.reject(leido.error); return null; }
+    if (!leido.ok) return { error: leido.error };
     /* Un perfil que venía roto no se borra de la lista: sigue como estaba aquí.
        El que la app siembra al abrir y nadie tocó sí se va: en un aparato nuevo
        quedaba un «Personal» vacío al lado del restaurado. */
@@ -792,43 +839,70 @@ export class FlowStore {
     });
     const registry: Registry = { ...leido.registry, profiles: [...leido.registry.profiles, ...quedan] };
     const profiles = { ...leido.profiles, ...Object.fromEntries(quedan.map((p) => [p.id, this.documentOf(p.id)!])) };
-    if (!this.restoreEverything({ schema: FULL_BACKUP_SCHEMA, schemaVersion: SCHEMA_VERSION, exportedAt: file.exportedAt, registry, profiles })) return null;
+    const backup: FullBackup = { schema: FULL_BACKUP_SCHEMA, schemaVersion: SCHEMA_VERSION, exportedAt: file.exportedAt, registry, profiles };
+    const checked = this.checkBackup(backup);
+    if ("error" in checked) return checked;
     const faltas = [
       leido.apartados ? `${leido.apartados === 1 ? "1 movimiento no se pudo leer" : `${leido.apartados} movimientos no se pudieron leer`}` : "",
       leido.sinLeer.length ? `no se pudo leer ${leido.sinLeer.map((n) => `"${n}"`).join(", ")}` : ""
     ].filter(Boolean);
-    return { message: faltas.length ? `Respaldo restaurado, pero ${faltas.join(" y ")}.` : "Respaldo restaurado.", partial: faltas.length > 0 };
+    return { backup, documents: checked.documents, ...(faltas.length ? { missing: faltas.join(" y ") } : {}) };
+  }
+
+  /** Revisar y restaurar en un paso. */
+  restoreFile(file: FullBackup | EmergencyBackup): { message: string; partial: boolean } | null {
+    const plan = this.planRestore(file);
+    if ("error" in plan) { this.reject(plan.error); return null; }
+    return this.restorePlan(plan);
+  }
+
+  restorePlan(plan: RestorePlan): { message: string; partial: boolean } | null {
+    if (!this.restoreEverything(plan.backup)) return null;
+    if (plan.missing) return { message: `Respaldo restaurado, pero ${plan.missing}.`, partial: true };
+    const n = plan.documents.length;
+    return { message: n === 1 ? "Perfil restaurado." : `Restaurados ${n} perfiles con sus enlaces.`, partial: false };
   }
 
   // Restoring replaces everything, so it validates everything FIRST and writes nothing
   // until every document has passed. A half-restored state is worse than a refused one:
   // the user would be left with some profiles from the backup and some from before, with
   // no way to tell which is which.
-  restoreEverything(backup: FullBackup): boolean {
-    if (backup?.schema !== FULL_BACKUP_SCHEMA) return this.reject("Ese archivo no es un respaldo completo de FlowTracker.");
-    const profiles = backup.registry?.profiles ?? [];
-    if (!profiles.length) return this.reject("El respaldo no contiene ningún perfil.");
+  private checkBackup(backup: FullBackup): { documents: ProfileDocument[] } | { error: string } {
+    if (backup?.schema !== FULL_BACKUP_SCHEMA) return { error: "Ese archivo no es un respaldo completo de FlowTracker." };
+    const profiles = Array.isArray(backup.registry?.profiles) ? backup.registry.profiles : [];
+    if (!profiles.length) return { error: "El respaldo no contiene ningún perfil." };
     /* El registro también se valida, no sólo los libros: un perfil sin id o sin
        nombre, o un perfil activo que no está en la lista, dejarían la app sin
        saber qué abrir después de restaurar. */
     const ids = new Set<string>();
     for (const profile of profiles) {
       if (typeof profile?.id !== "string" || !profile.id || typeof profile.name !== "string" || (profile.kind !== "personal" && profile.kind !== "shared") || ids.has(profile.id)) {
-        return this.reject("El respaldo contiene un perfil incompleto o repetido.");
+        return { error: "El respaldo contiene un perfil incompleto o repetido." };
       }
       ids.add(profile.id);
     }
-    if (!ids.has(backup.registry.activeProfileId)) return this.reject("El respaldo no indica el perfil activo.");
+    if (!ids.has(backup.registry.activeProfileId)) return { error: "El respaldo no indica el perfil activo." };
     const documents: ProfileDocument[] = [];
     for (const profile of profiles) {
       const document = backup.profiles?.[profile.id];
-      if (!document) return this.reject(`El respaldo no contiene los datos de "${profile.name}".`);
+      /* Quien comparte la casa desde su propio teléfono está en la lista, pero su
+         libro nunca estuvo aquí. Exigirlo dejaba sin restaurar todo respaldo de una
+         casa compartida. El perfil abierto sí tiene que venir. */
+      if (!document && profile.remote && profile.id !== backup.registry.activeProfileId) continue;
+      if (!document) return { error: `El respaldo no contiene los datos de "${profile.name}".` };
       const prepared = prepareDocument(backfillDocument(document, now()), profile.id, backup.registry);
-      if (prepared.error) return this.reject(`"${profile.name}": ${prepared.error}`);
+      if (prepared.error) return { error: `"${profile.name}": ${prepared.error}` };
       const check = validateDocumentIntegrity(prepared.document);
-      if (!check.ok) return this.reject(`"${profile.name}": ${check.errors[0]}`);
+      if (!check.ok) return { error: `"${profile.name}": ${check.errors[0]}` };
       documents.push(prepared.document);
     }
+    return { documents };
+  }
+
+  restoreEverything(backup: FullBackup): boolean {
+    const checked = this.checkBackup(backup);
+    if ("error" in checked) return this.reject(checked.error);
+    const { documents } = checked;
 
     /* Lo que había ANTES, leído antes de escribir nada. Deshacer leyendo el perfil
        después de sobrescribirlo —como hacía esto— devolvía el documento NUEVO: un
@@ -867,7 +941,7 @@ export class FlowStore {
     }
 
     const active = backup.registry.activeProfileId;
-    const document = escritos.get(active) ?? escritos.get(documents[0].profileId)!;
+    const document = escritos.get(active)!;
     /* Lo restaurado reemplaza todo: no queda nada que deshacer, y el botón no
        puede decir que sí (E6). Las otras pestañas se enteran. */
     this.clearUndoState();
@@ -1336,6 +1410,9 @@ export class FlowStore {
      *  libros) y la pierna privada hereda su `createdAt`, para que un punto de
      *  partida declarado después la siga resumiendo igual que al original. */
     replaces?: { movementId: string; createdAt: number };
+    /** La casa ya devolvió la compra: la cuenta propia donde entró el dinero. La
+     *  devolución sale de la cuenta común y se guarda en el mismo acto. */
+    returnedTo?: string;
   }): boolean {
     const active = this.snapshot.document;
     if (input.sharedProfileId === input.payerProfileId) return this.reject("Un gasto de la casa debe registrarse en la casa.");
@@ -1354,6 +1431,12 @@ export class FlowStore {
     // owner writes it. The shared pair alone already makes their position correct.
     const privateBase = active.profileId === input.payerProfileId ? active : this.repo.loadProfile(input.payerProfileId);
 
+    /* Pasar a la casa un gasto con devolución dejaba la devolución suelta en el
+       perfil personal, y la casa recibía el monto completo. */
+    if (input.replaces && privateBase?.movements.some((m) => m.deletedAt == null && m.kind === "expense" && m.refundOf === input.replaces!.movementId)) {
+      return this.reject("Este gasto tiene una devolución registrada. Elimina la devolución antes de pasarlo a la casa.", "blocked");
+    }
+
     const instrument = input.instrument;
     if (privateBase && cashBox) {
       const source = instrument.method === "debit"
@@ -1364,9 +1447,13 @@ export class FlowStore {
       if (source && source !== cashBox.currency) return this.reject("El gasto debe estar en la moneda de la casa.");
     }
 
-    const linkId = uid("lnk");
+    /* Un gasto que pasa a la casa deriva su enlace del original: si se pasa desde dos
+       aparatos sin conexión, los dos escriben las mismas piernas y cuenta una vez. */
+    const enlaces = new Set([...prepared.document.movements, ...(privateBase?.movements ?? [])].map((m) => m.linkId));
+    const linkId = input.replaces ? idDerivado("casa", [input.replaces.movementId], (id) => enlaces.has(id)) : uid("lnk");
     const t = now();
-    const stamp = <T extends object>(movement: T): Movement => ({ ...movement, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
+    const stamp = <T extends object>(movement: T, pierna: "gasto" | "repone" | "pago" | "devuelve"): Movement =>
+      ({ ...movement, id: input.replaces ? `${linkId}-${pierna}` : uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
 
     // Resolved from the PAYER's own book, which is the only place the medium has a
     // name. With that book absent — her phone recording what he paid — there is no
@@ -1448,13 +1535,28 @@ export class FlowStore {
       if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
     }
 
+    let returnLegs: { shared: Movement; private?: Movement } | undefined;
+    if (input.returnedTo) {
+      if (householdSpread) return this.reject("Una compra en cuotas se devuelve cuota por cuota.");
+      const legs = this.settlementLegs(sharedProfile, prepared.document, privateBase, {
+        memberProfileId: input.payerProfileId, amountMinor: input.amountMinor, date: input.date,
+        note: `Devolución de ${input.note?.trim() || houseCategoryLabel || "un gasto"}`,
+        target: { kind: "account", id: input.returnedTo }, returnOf: linkId
+      });
+      if ("error" in legs) return this.reject(legs.error);
+      const returnLink = input.replaces ? `${linkId}-devuelve` : uid("lnk");
+      const stampReturn = (leg: MovementInput): Movement => ({ ...stamp(leg, "devuelve"), linkId: returnLink });
+      returnLegs = { shared: stampReturn(legs.shared), ...(legs.private ? { private: stampReturn(legs.private) } : {}) };
+    }
+
     const sharedDocument: ProfileDocument = {
       ...prepared.document,
-      movements: [stamp(sharedExpense), stamp(replenish), ...prepared.document.movements]
+      movements: [stamp(sharedExpense, "gasto"), stamp(replenish, "repone"), ...(returnLegs ? [returnLegs.shared] : []), ...prepared.document.movements]
     };
     const privateDocument = privateBase && privateLeg
       ? { ...privateBase, categories: privateCategories ?? privateBase.categories, categoryGroups: privateGroups ?? privateBase.categoryGroups, movements: [
-          input.replaces ? { ...stamp(privateLeg), createdAt: input.replaces.createdAt } : stamp(privateLeg),
+          input.replaces ? { ...stamp(privateLeg, "pago"), createdAt: input.replaces.createdAt } : stamp(privateLeg, "pago"),
+          ...(returnLegs?.private ? [returnLegs.private] : []),
           ...(input.replaces
             ? privateBase.movements.map((m) => (m.id === input.replaces!.movementId && m.deletedAt == null ? { ...m, deletedAt: t, updatedAt: t } : m))
             : privateBase.movements)
@@ -1589,19 +1691,45 @@ export class FlowStore {
 
     const sharedBase = active.profileId === input.sharedProfileId ? active : this.repo.loadProfile(input.sharedProfileId);
     if (!sharedBase) return this.reject("No se encontró la casa.");
-    // Same as `addContribution`: only this side has the house's book open, so it
-    // resolves the joint account instead of making every screen carry it.
-    const fromAccountId = input.fromAccountId
-      ?? householdCommonAccountId(sharedBase, [...new Set(sharedProfile.linkedProfileIds ?? [])]);
-    if (!fromAccountId) return this.reject("La casa necesita una cuenta común con todos sus integrantes como titulares.");
-    if (sharedBase.accounts.find((account) => account.id === fromAccountId)?.liquidity === "caja") {
-      return this.reject("La devolución se registra desde la cuenta común.");
-    }
     const privateBase = active.profileId === input.memberProfileId ? active : this.repo.loadProfile(input.memberProfileId);
+
+    const legs = this.settlementLegs(sharedProfile, sharedBase, privateBase, input);
+    if ("error" in legs) return this.reject(legs.error);
 
     const linkId = uid("lnk");
     const t = now();
     const stamp = <T extends object>(movement: T): Movement => ({ ...movement, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
+
+    const sharedDocument: ProfileDocument = { ...sharedBase, movements: [stamp(legs.shared), ...sharedBase.movements] };
+    const privateDocument = privateBase && legs.private
+      ? { ...privateBase, movements: [stamp(legs.private), ...privateBase.movements] }
+      : undefined;
+
+    if (active.profileId === input.memberProfileId) return this.commitAct(privateDocument!, { next: sharedDocument, base: sharedBase }, t);
+    return this.commitAct(sharedDocument, privateDocument && privateBase ? { next: privateDocument, base: privateBase } : undefined, t);
+  }
+
+  /** Las dos piernas de una devolución de la casa, revisadas y sin guardar. Las
+   *  usan la devolución suelta y la compra que se registra ya devuelta. */
+  private settlementLegs(sharedProfile: Profile, sharedBase: ProfileDocument, privateBase: ProfileDocument | null | undefined, input: {
+    memberProfileId: string;
+    amountMinor: Minor;
+    date: string;
+    note?: string;
+    fromAccountId?: string;
+    target: { kind: "account"; id: string } | { kind: "card"; id: string; currency?: string };
+    targetLabel?: string;
+    returnOf?: string;
+  }): { shared: MovementInput; private?: MovementInput } | { error: string } {
+    const fail = (error = "Revisa los datos de la devolución.") => ({ error });
+    // Same as `addContribution`: only this side has the house's book open, so it
+    // resolves the joint account instead of making every screen carry it.
+    const fromAccountId = input.fromAccountId
+      ?? householdCommonAccountId(sharedBase, [...new Set(sharedProfile.linkedProfileIds ?? [])]);
+    if (!fromAccountId) return fail("La casa necesita una cuenta común con todos sus integrantes como titulares.");
+    if (sharedBase.accounts.find((account) => account.id === fromAccountId)?.liquidity === "caja") {
+      return fail("La devolución se registra desde la cuenta común.");
+    }
 
     // The shared leg names the MEMBER, not the card or account the money lands on: that
     // destination is theirs, and ADR-0005 L46 keeps a personal account out of a shared
@@ -1623,27 +1751,21 @@ export class FlowStore {
       ...(targetLabel ? { paidWith: { ownerProfileId: input.memberProfileId, label: targetLabel, kind: "card" as const } } : {})
     };
     const sharedCheck = validateMovement(sharedLeg, sharedBase);
-    if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
+    if (!sharedCheck.ok) return fail(sharedCheck.errors[0]);
 
     let privateLeg: MovementInput | undefined;
     if (privateBase) {
       privateLeg = {
         kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
-        from: { kind: "account", id: fromAccountId, profileId: input.sharedProfileId },
+        from: { kind: "account", id: fromAccountId, profileId: sharedProfile.id },
         to: input.target,
         ...(input.returnOf ? { returnOf: input.returnOf } : {})
       };
       const privateCheck = validateMovement(privateLeg, privateBase);
-      if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
+      if (!privateCheck.ok) return fail(privateCheck.errors[0]);
     }
 
-    const sharedDocument: ProfileDocument = { ...sharedBase, movements: [stamp(sharedLeg), ...sharedBase.movements] };
-    const privateDocument = privateBase && privateLeg
-      ? { ...privateBase, movements: [stamp(privateLeg), ...privateBase.movements] }
-      : undefined;
-
-    if (active.profileId === input.memberProfileId) return this.commitAct(privateDocument!, { next: sharedDocument, base: sharedBase }, t);
-    return this.commitAct(sharedDocument, privateDocument && privateBase ? { next: privateDocument, base: privateBase } : undefined, t);
+    return { shared: sharedLeg, ...(privateLeg ? { private: privateLeg } : {}) };
   }
 
   editMovement(id: string, input: MovementInput): boolean {
@@ -2019,7 +2141,8 @@ export class FlowStore {
     const rest = doc.movements.map((m) => (wanted.has(m.id) && m.deletedAt == null ? { ...m, deletedAt: stamp, updatedAt: stamp } : m));
     const check = validateMovement(input, { ...doc, movements: rest }, { enforceCurrentFunds: false });
     if (!check.ok) { this.reject(check.errors[0]); return null; }
-    const id = uid("mov");
+    const usados = new Set(doc.movements.map((m) => m.id));
+    const id = idDerivado("fus", expenses.map((m) => m.id), (candidato) => usados.has(candidato));
     return this.commit({ ...doc, movements: [{ ...input, id, createdAt: stamp, updatedAt: stamp } as Movement, ...rest] })
       ? { merged: expenses.length, id }
       : null;
@@ -2123,12 +2246,17 @@ export class FlowStore {
   settleReceivable(movementId: string, input: { accountId: string; amountMinor: number; date: string }): boolean {
     const original = this.snapshot.document.movements.find((m) => m.id === movementId && m.deletedAt == null);
     if (!original || original.kind !== "expense" || !original.reimbursable) return this.reject("Ese gasto ya no está por cobrar.");
+    return this.addMovement(this.receivableRefund(this.snapshot.document, original, input));
+  }
+
+  private receivableRefund(doc: ProfileDocument, original: ExpenseMovement, input: { accountId: string; amountMinor: Minor; date: string }): MovementInput {
     const who = original.owedBy?.trim();
-    return this.addMovement({
+    const splits = this.refundSplits(doc, original, input.amountMinor);
+    return {
       kind: "expense", amountMinor: input.amountMinor, date: input.date, paymentMethod: "debit", accountId: input.accountId,
-      categoryId: original.categoryId, behavior: original.behavior, refundOf: original.id,
+      categoryId: original.categoryId, behavior: original.behavior, refundOf: original.id, ...(splits ? { splits } : {}),
       note: who ? `Devolución de ${who}` : `Devolución: ${original.note?.trim() || "gasto por cobrar"}`
-    });
+    };
   }
 
   removeMovement(id: string): boolean {
@@ -3377,6 +3505,13 @@ export class FlowStore {
    *  La cuenta sincroniza TODOS los perfiles, no sólo el abierto: si sólo
    *  subiera el activo, la casa se quedaría atrás cada vez que mires tu libro
    *  personal (ADR-0010). */
+  /** ¿Sigue el perfil como nació, sin nada escrito por la persona? */
+  isUntouched(profileId: string): boolean {
+    const profile = this.snapshot.registry.profiles.find((row) => row.id === profileId);
+    const document = this.documentOf(profileId);
+    return Boolean(profile && document && sinEstrenar(profile, document));
+  }
+
   documentOf(profileId: string): ProfileDocument | null {
     if (profileId === this.snapshot.document.profileId) return this.snapshot.document;
     return this.repo.loadProfile(profileId);
@@ -3696,9 +3831,18 @@ export class FlowStore {
     return this.commit(prepared.document);
   }
 
-  // Reset the active profile to a fresh seeded document (demo / start over).
+  /** Volver el perfil abierto a sus datos iniciales.
+   *
+   *  Se escribe como un cambio, con lápidas y la marca de ahora: reemplazar el
+   *  documento sin más decía «restablecido», y al sincronizar volvía todo. En la
+   *  casa no se ofrece ni se acepta: borraría también lo de la otra persona. */
   resetActiveToSeed(): boolean {
-    return this.commit(seedDocument(this.snapshot.document.profileId, now(), todayISO()), { pushUndo: false, clearUndo: true });
+    const activo = this.snapshot.document;
+    if (this.snapshot.registry.profiles.find((profile) => profile.id === activo.profileId)?.kind === "shared") {
+      return this.reject("Un perfil compartido no se restablece.", "blocked");
+    }
+    const t = now();
+    return this.commit(invertirHacia(activo, seedDocument(activo.profileId, t, todayISO()), t));
   }
 
   // Explicit only: replaces the active profile with rich fictional data for review.

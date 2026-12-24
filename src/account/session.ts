@@ -260,6 +260,14 @@ export function loadSession(): AccountSession | undefined {
   }
 }
 
+/** ¿Hay una sesión guardada a la que se le acabó el plazo? */
+export function sesionVencida(): boolean {
+  try {
+    const raw = localStorage.getItem(CLAVE_SESION) ?? sessionStorage.getItem(CLAVE_SESION);
+    return Boolean(raw) && ((JSON.parse(raw!) as AccountSession).expiresAt ?? 0) < Date.now();
+  } catch { return false; }
+}
+
 export const saveSession = (sesion: AccountSession): void => {
   try {
     if (sesion.remember === false) {
