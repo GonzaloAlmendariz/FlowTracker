@@ -162,10 +162,10 @@ describe("el límite guardado en una categoría vale para su grupo", () => {
     expect(limitUses(doc, "PEN", TODAY)[0].limitMinor).toBe(30_000);
     expect(limitUses(doc, "PEN", "2027-01-02")[0].limitMinor).toBe(15_000);
   });
-  it("puesto para este ciclo, reemplaza al que esperaba", () => {
+  it("puesto para este ciclo, conserva el programado", () => {
     const next = { ...base, budgetNext: { fromCycle: "2027-01", amountMinor: 15_000 } };
     const now = { ...next, ...limitPatch(next, { amountMinor: 20_000, from: "current", alert: false }, libro(), TODAY) };
-    expect([categoryLimitOn(now, "2026-12"), categoryLimitOn(now, "2027-01")]).toEqual([20_000, 20_000]);
+    expect([categoryLimitOn(now, "2026-12"), categoryLimitOn(now, "2027-01")]).toEqual([20_000, 15_000]);
   });
   it("al sincronizar, los dos montos viajan juntos", () => {
     const marked = marcarRegistro({ ...base, updatedAt: 1 }, { ...base, budgetNext: { fromCycle: "2027-01", amountMinor: 1 }, updatedAt: 2 });
