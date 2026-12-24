@@ -5,12 +5,22 @@
 import { useId, useMemo, useState } from "react";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { agreementReading, creditCostReading, loanReading } from "../data/selectors";
-import { planDebts, prepayment, type DebtInput } from "../data/debtStrategy";
+import { planDebts, prepayment, type DebtInput, type PrepaymentResult } from "../data/debtStrategy";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { Select } from "./Select";
 import type { ReadingContext } from "./Readings";
 
 const monthsLabel = (months: number | null) => months == null ? "el monto no cubre la deuda" : months === 0 ? "sin deuda" : months < 12 ? `${months} ${months === 1 ? "mes" : "meses"}` : `${Math.floor(months / 12)} ${Math.floor(months / 12) === 1 ? "año" : "años"}${months % 12 ? ` y ${months % 12} ${months % 12 === 1 ? "mes" : "meses"}` : ""}`;
+
+/** Lo que cambia con el prepago. Un plazo que no existe no se compara. */
+export const prepayText = (name: string, installment: string, pre: PrepaymentResult, m: (minor: number) => string): string => {
+  const { withMonths, withoutMonths } = pre;
+  if (withMonths == null) return `La cuota de ${installment} no cubre los intereses de ${name}, tampoco con el prepago.`;
+  if (withMonths === 0) return `El prepago cancela ${name}${withoutMonths == null || pre.withoutInterestMinor === 0 ? "" : `, con ${m(pre.withoutInterestMinor)} menos de intereses`}.`;
+  if (withoutMonths == null) return `Con la misma cuota de ${installment}, ${name} termina en ${monthsLabel(withMonths)}. Sin el prepago, la cuota no cubre los intereses.`;
+  const saved = pre.withoutInterestMinor - pre.withInterestMinor;
+  return `Con la misma cuota de ${installment}, ${name} termina en ${monthsLabel(withMonths)} en lugar de ${monthsLabel(withoutMonths)}${saved > 0 ? `, con ${m(saved)} menos de intereses` : ""}.`;
+};
 
 export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
   const id = useId();
@@ -65,7 +75,8 @@ export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
               <p className="debt-planner-why">{plan.order === "avalancha" ? "Paga menos intereses en total." : "Reduce antes el número de deudas."}</p>
               <dl>
                 <div><dt>Plazo</dt><dd>{monthsLabel(plan.months)}</dd></div>
-                <div><dt>Intereses</dt><dd>{m(plan.totalInterestMinor)}</dd></div>
+                {/* Sin final no hay un total: sumaba los intereses de cincuenta años. */}
+                {plan.months != null && <div><dt>Intereses</dt><dd>{m(plan.totalInterestMinor)}</dd></div>}
               </dl>
               <ol>{plan.payoffs.map((p) => <li key={p.id}><span>{p.name}</span><small>mes {p.month}</small></li>)}</ol>
             </section>
@@ -86,7 +97,7 @@ export function DebtPlanner({ ctx }: { ctx: ReadingContext }) {
               <label className="field" htmlFor={`${id}-prepay`}><span>Monto del prepago</span><span className="input-affix"><b>{simboloDeMoneda(ctx.cur)}</b><input id={`${id}-prepay`} inputMode="decimal" value={prepay} placeholder="0.00" onChange={(e) => setPrepay(e.target.value)} /></span></label>
             </div>
             {pre
-              ? <p className="pay-cost" role="status">Con la misma cuota de {m(loan.installmentMinor ?? loan.minimumMinor)}, {loan.name} termina en {monthsLabel(pre.withMonths)} en lugar de {monthsLabel(pre.withoutMonths)}, con {m(Math.max(0, pre.withoutInterestMinor - pre.withInterestMinor))} menos de intereses.</p>
+              ? <p className="pay-cost" role="status">{prepayText(loan.name, m(loan.installmentMinor ?? loan.minimumMinor), pre, m)}</p>
               : <p className="chart-note">Escribe un monto para calcular el plazo y los intereses de {loan?.name ?? "el préstamo"}.</p>}
           </section>
         )}

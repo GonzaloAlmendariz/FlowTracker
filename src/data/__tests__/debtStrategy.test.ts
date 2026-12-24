@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { orderDebts, planDebts, prepayment, type DebtInput } from "../debtStrategy";
+import { prepayText } from "../../components/DebtPlanner";
 
 const debts: DebtInput[] = [
   { id: "a", name: "Tarjeta cara", balanceMinor: 500000, annualRatePercent: 90, minimumMinor: 25000 },
@@ -30,5 +31,13 @@ describe("debtStrategy", () => {
     const r = prepayment(1000000, 18, 50000, 200000);
     expect(r.withMonths!).toBeLessThan(r.withoutMonths!);
     expect(r.withInterestMinor).toBeLessThan(r.withoutInterestMinor);
+  });
+  it("el prepago se dice completo cuando cancela la deuda o la cuota no alcanza", () => {
+    const m = (minor: number) => `S/ ${(minor / 100).toFixed(2)}`;
+    const texto = (saldo: number, tasa: number, cuota: number, prepago: number) => prepayText("Auto", m(cuota), prepayment(saldo, tasa, cuota, prepago), m);
+    expect(texto(100_000, 0, 10_000, 100_000)).toBe("El prepago cancela Auto.");
+    expect(texto(1_000_000, 100, 1_000, 10_000)).toBe("La cuota de S/ 10.00 no cubre los intereses de Auto, tampoco con el prepago.");
+    expect(texto(1_000_000, 100, 10_000, 990_000)).toMatch(/termina en 2 meses\. Sin el prepago, la cuota no cubre los intereses\.$/);
+    expect(texto(100_000, 0, 10_000, 50_000)).toContain("termina en 5 meses en lugar de 10 meses");
   });
 });

@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter } from "../../data/repository";
+import { displayTransactions } from "../display";
 import { accountBalance, confirmedRecurrenceDates } from "../../data/selectors";
 
 const HOY = "2026-12-23";
@@ -97,6 +98,17 @@ describe("el pago de un fijo que pasa a la casa", () => {
     expect(store.undo()).toBe(true);
     expect(regla().skippedDates ?? []).toEqual([]);
     expect(pagadas()).toEqual(["2026-12-20"]);
+  });
+});
+
+describe("las etiquetas de un gasto que pasa a la casa", () => {
+  it("siguen en el libro personal, y la fila las muestra", () => {
+    const { store, mine, casa, gasto } = conCasa();
+    store.switchProfile(mine);
+    const id = gasto(HOY, { tags: ["viaje"] });
+    expect(store.moveExpenseToHousehold(id, { sharedProfileId: casa, sharedCategoryId: store.householdCategories(casa)[0]!.id })).toBe(true);
+    expect(displayTransactions(store.getSnapshot().document)[0]).toMatchObject({ type: "household", tags: ["viaje"] });
+    expect(store.documentOf(casa)!.movements.some((m) => m.tags?.length)).toBe(false);
   });
 });
 

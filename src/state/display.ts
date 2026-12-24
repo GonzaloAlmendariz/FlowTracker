@@ -290,7 +290,7 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
         out.push({
           id: m.id, description: m.note ?? "La casa te devolvió", amount: toMajor(m.amountToMinor ?? m.amountMinor, movementCur), currency: movementCur,
           type: "household", refund: true, categoryId: "", date: m.date, note: m.note, accountId: m.to.id,
-          paymentLabel: accName.get(m.to.id), householdLabel: "Devolución", householdEmoji: "🏦"
+          paymentLabel: accName.get(m.to.id), householdLabel: "Devolución", householdEmoji: "🏦", tags: m.tags?.length ? m.tags : undefined
         });
         continue;
       }
@@ -300,7 +300,7 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
         const vivas = m.from.kind === "account" && m.to.kind === "account" && !m.goalId && !m.linkId;
         out.push({
           id: m.id, description: transferName(m, toName), amount: toMajor(m.amountMinor, movementCur), currency: movementCur,
-          type: "transfer", categoryId: "", date: m.date, note: m.note, time: m.time, paymentLabel: nameOf(m.from), transferTo: toName,
+          type: "transfer", categoryId: "", date: m.date, note: m.note, time: m.time, paymentLabel: nameOf(m.from), transferTo: toName, tags: m.tags?.length ? m.tags : undefined,
           transferEdit: vivas ? { fromId: m.from.id, toId: m.to.id, amountToMinor: m.amountToMinor, currencyTo: ledgerCurrency(doc, m.to) ?? CUR } : undefined
         });
         continue;
@@ -311,7 +311,7 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
         out.push({
           id: m.id, description: m.note ?? "Aporte a la casa", amount: toMajor(m.amountMinor, movementCur), currency: movementCur,
           type: "household", behavior: "fixed", categoryId: "", date: m.date, note: m.note, accountId: m.from.id,
-          paymentLabel: accName.get(m.from.id), householdLabel: "Aporte", householdEmoji: "🏦"
+          paymentLabel: accName.get(m.from.id), householdLabel: "Aporte", householdEmoji: "🏦", tags: m.tags?.length ? m.tags : undefined
         });
         continue;
       }
@@ -330,6 +330,7 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
         paymentLabel: m.from.kind === "account" ? accName.get(m.from.id) : undefined,
         householdLabel: m.forHousehold.categoryLabel,
         householdEmoji: m.forHousehold.categoryEmoji,
+        tags: m.tags?.length ? m.tags : undefined,
         houseAdvance: Boolean(m.linkId)
       });
       continue;

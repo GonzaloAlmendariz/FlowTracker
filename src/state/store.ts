@@ -1532,19 +1532,21 @@ export class FlowStore {
 
     let privateLeg: MovementInput | undefined;
     if (privateBase) {
+      // Las etiquetas del gasto reemplazado siguen en el libro de quien las puso.
+      const tags = input.replaces && privateBase.movements.find((m) => m.id === input.replaces!.movementId)?.tags;
       privateLeg = instrument.method === "debit"
         ? {
             kind: "transfer", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,
             from: { kind: "account", id: instrument.accountId },
             to: { kind: "account", id: cashBoxId, profileId: input.sharedProfileId },
-            ...(forHousehold ? { forHousehold } : {})
+            ...(forHousehold ? { forHousehold } : {}), ...(tags?.length ? { tags } : {})
           }
         : {
             kind: "expense", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,
             paymentMethod: "credit", cardId: instrument.cardId, cardCurrency: instrument.cardCurrency,
             categoryId: privateCategoryId as string, behavior: input.behavior,
             ...(input.installments ? { installments: input.installments } : {}),
-            advanceFor: input.sharedProfileId, ...(forHousehold ? { forHousehold } : {})
+            advanceFor: input.sharedProfileId, ...(forHousehold ? { forHousehold } : {}), ...(tags?.length ? { tags } : {})
           };
       // Esa subcategoría sólo nombra la fila: archivarla no impide registrar otro gasto de la casa.
       const privateCheck = validateMovement(privateLeg, { ...privateBase, categories: privateCategories ?? privateBase.categories }, { preservedIds: new Set([HOUSEHOLD_ADVANCE_CATEGORY_ID]) });
