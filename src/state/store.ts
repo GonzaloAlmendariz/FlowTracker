@@ -8,7 +8,7 @@
 import { seededBefore20261222, withSuggestedCategories } from "../data/categorySeeds";
 import { refreshHouseholdLabels } from "../data/householdLabels";
 import { deviceOwnerId, houseOf } from "../data/ownership";
-import { ciclosDelAbono, cicloSugeridoDelAbono, houseCycle, householdBackEvents, houseReturnables, memberCuotasMinor, type HouseReturnable } from "../data/houseCycle";
+import { ciclosDelAbono, cicloSugeridoDelAbono, firstInstallmentCycle, houseCycle, householdBackEvents, houseReturnables, memberCuotasMinor, type HouseReturnable } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
   demoDocument,
@@ -420,7 +420,9 @@ export class FlowStore {
     const abonos = householdContributionCashEvents(sharedDoc, active.id, members, fromDate, horizonDays, currency, shared.name.trim() || "la casa")
       .map((event) => {
         const row = houseCycle(sharedDoc, financialMonthKeyOf(event.date, startDay), members, fromDate, currency).members.find((member) => member.profileId === active.id);
-        return row ? { ...event, amountMinor: row.toDepositMinor } : event;
+        /* `pendingMinor` y no `toDepositMinor`: pasado su día y ya con un depósito,
+           lo que se gaste de más va al ciclo siguiente, igual que en la casa. */
+        return row ? { ...event, amountMinor: row.pendingMinor } : event;
       })
       .filter((event) => event.amountMinor > 0);
     /* Lo que la casa te devuelve por una cuota con reparto propio (la cama): sin
@@ -1362,12 +1364,12 @@ export class FlowStore {
     // label to state, and inventing one would be worse than saying nothing.
     const paidWith = input.shareMedium ? mediumOf(input.instrument, input.payerProfileId, privateBase) : undefined;
     /* Si quien paga lo hace en cuotas, la CASA reparte el gasto en tantos
-       ciclos como cuotas, desde el ciclo de la compra. La pierna compartida
+       ciclos como cuotas, desde el primer depósito que la puede cubrir. La pierna compartida
        no nombra la tarjeta ni el estado de cuenta —no puede—: sólo declara
        en cuántas partes lo paga la casa. El libro guarda el gasto entero;
        lo que se reparte es la lectura del ciclo. */
     const householdSpread = input.installments && input.installments.count >= 2
-      ? { count: input.installments.count, startCycle: financialMonthKeyOf(input.date, prepared.document.preferences.startDayOfMonth ?? 1) }
+      ? { count: input.installments.count, startCycle: firstInstallmentCycle(prepared.document, input.payerProfileId, input.date) }
       : undefined;
     const sharedExpense: MovementInput = {
       kind: "expense", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,

@@ -74,6 +74,7 @@ import {
   householdOf,
   notaPropia,
   installmentPlanOf,
+  cambioDeCiclo,
   mesTrasCambioDeDia
 } from "./state/display";
 import { accountViews } from "./state/views";
@@ -94,6 +95,7 @@ import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
 import type { MovementDraft, TransferForm } from "./components/TransactionDialog";
 import { categoriasFrecuentes, frequentPaymentKeys, gastosQueRepites, nombresUsados } from "./state/paymentChoices";
 import { houseCycle } from "./data/houseCycle";
+import { useHoy } from "./state/useHoy";
 import { houseSpendTotal } from "./data/houseInsight";
 import { categoryRuleFor, householdFunding, isHouseAdvanceLeg, overdueInstallments, overdueStatement, upcomingDues } from "./data/selectors";
 import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
@@ -108,7 +110,7 @@ import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
 import { mustChooseProfile } from "./data/startProfile";
 import { activeChoice, profileChoices } from "./state/profileChoices";
-import { dayMonthLabel } from "./data/format";
+import { dayMonthLabel, monthName } from "./data/format";
 import type { Installments, ManualFxRate, ProfileDocument } from "./data/model";
 import {
   NAVIGATION,
@@ -195,6 +197,7 @@ export default function App() {
   const systemMotionReduced = useMotionReduced();
   const snapshot = useStore();
   const doc = snapshot.document;
+  const hoy = useHoy();
   /* Los dólares se leen en soles por defecto (Gonzalo, 2026-09-26), salvo que
      se apague en Ajustes › Moneda. Sólo para leer el GASTO: las deudas no se
      mezclan y lo que se edita sigue siendo el libro original. */
@@ -278,8 +281,8 @@ export default function App() {
   const householdCashEvents = useMemo(
     /* Hasta los sueldos que pagan lo que se compre ahora con tarjeta. Cada
        pantalla recorta a su propia ventana. */
-    () => (sharedProfileForCategories ? store.householdCashEvents(todayISO(), OUTLOOK_EVENT_DAYS, "PEN") : []),
-    [sharedProfileForCategories, doc]
+    () => (sharedProfileForCategories ? store.householdCashEvents(hoy, OUTLOOK_EVENT_DAYS, "PEN") : []),
+    [sharedProfileForCategories, doc, hoy]
   );
   /* Plan del perfil personal (2026-09-26): lo disponible del ciclo, para
      repartirlo, y el sueldo de los ciclos que vienen contra la casa y los
@@ -288,9 +291,9 @@ export default function App() {
   /* Lo que se paga en dólares (el estado en US$ de la Visa Oro) también sale
      de la cuenta en soles: con un tipo de cambio declarado entra convertido,
      para que lo disponible no lo ignore (Gonzalo, 2026-09-26). */
-  const outlookEventsOf = useCallback((book: ProfileDocument) => outlookEvents(book, todayISO(), householdCashEvents, "PEN"), [householdCashEvents]);
+  const outlookEventsOf = useCallback((book: ProfileDocument) => outlookEvents(book, hoy, householdCashEvents, "PEN"), [householdCashEvents, hoy]);
   const personalOutlookEvents = useMemo(() => (personalActive ? outlookEventsOf(doc) : householdCashEvents), [personalActive, doc, outlookEventsOf, householdCashEvents]);
-  const personalOutlook = useMemo(() => (personalActive ? paydayOutlook(doc, todayISO(), "PEN", personalOutlookEvents) : null), [personalActive, doc, personalOutlookEvents]);
+  const personalOutlook = useMemo(() => (personalActive ? paydayOutlook(doc, hoy, "PEN", personalOutlookEvents) : null), [personalActive, doc, personalOutlookEvents, hoy]);
   const houseTransfer = useMemo(() => (personalActive ? store.houseTransfer(doc.profileId) : undefined), [personalActive, doc, snapshot.registry]);
   const personalCycle = useMemo(() => (personalOutlook ? personalCycleView(doc, personalOutlook) : null), [doc, personalOutlook]);
   const cycleRows = useMemo<UpcomingCycleRow[]>(() => {
@@ -303,7 +306,7 @@ export default function App() {
       shares: sharedProfileForCategories ? store.householdShareByCycle(personalCycle.range.monthKey, 6, "PEN") : [],
       groups: groupPlan(spendDoc, financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), "PEN")
     });
-  }, [doc, spendDoc, personalOutlook, personalCycle, sharedProfileForCategories]);
+  }, [doc, spendDoc, personalOutlook, personalCycle, sharedProfileForCategories, hoy]);
   /* Avisos: con cada cambio del libro (y al encenderlos) se recalcula la agenda
      y se entrega lo que ya toca. Sólo en un libro personal: la casa no cobra
      sueldo ni tiene tarjetas propias. */
@@ -362,18 +365,33 @@ export default function App() {
     diaVisto.current = startDayOfMonth;
     setMonthKey((actual) => mesTrasCambioDeDia(actual, anterior, startDayOfMonth, todayISO()));
   }, [startDayOfMonth]);
+  /* Al volver en otro ciclo, quien miraba el ciclo en curso pasa al nuevo. Un mes
+     elegido a mano no se toca. */
+  const hoyVisto = useRef(hoy);
+  useEffect(() => {
+    const cambio = cambioDeCiclo(monthKey, hoyVisto.current, hoy, startDayOfMonth);
+    hoyVisto.current = hoy;
+    if (!cambio) return;
+    setMonthKey(cambio.nuevo);
+    const aviso: ToastState = {
+      message: `Ciclo de ${monthName(cambio.nuevo)}, desde el ${dayMonthLabel(financialMonthRange(cambio.nuevo, startDayOfMonth).startDate)}`, tone: "info", ms: 8000,
+      action: { label: `Ver ${monthName(cambio.anterior)}`, run: () => { setToast(null); setMonthKey(cambio.anterior); } }
+    };
+    // Un «Deshacer» a la vista no se reemplaza: el encabezado ya muestra el ciclo nuevo.
+    setToast((actual) => (actual?.action?.label === "Deshacer" ? actual : aviso));
+  }, [hoy, monthKey, startDayOfMonth]);
   /* Cada grupo contra su plan en el ciclo de HOY: lo leen el registro y
      Simular un gasto. Sólo el perfil personal reparte por grupo. */
   const groupPulse = useMemo(() => {
     if (snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.kind === "shared") return undefined;
-    const todayKey = financialMonthKeyOf(todayISO(), startDayOfMonth);
+    const todayKey = financialMonthKeyOf(hoy, startDayOfMonth);
     return new Map(groupPlan(spendDoc, todayKey, "PEN").map((group) => [group.id, { amountMinor: groupAmount(group), spentMinor: group.spentMinor, name: group.name, emoji: group.emoji, colorRole: group.colorRole }]));
-  }, [spendDoc, startDayOfMonth, snapshot.registry]);
+  }, [spendDoc, startDayOfMonth, snapshot.registry, hoy]);
 
   /* «Después de este gasto», en el registro: el límite de la categoría y lo
      disponible, con el gasto que se está escribiendo encima. */
-  const limits = useMemo(() => (personalActive ? limitUses(spendDoc, "PEN", todayISO()) : []), [personalActive, spendDoc]);
-  const previewExpense = useCallback((expense: PlannedExpense) => afterExpense({ doc, view: personalCycle, limits, groups: groupPulse, today: todayISO(), cycleOf: (book, extra = []) => personalCycleView(book, paydayOutlook(book, todayISO(), "PEN", [...outlookEventsOf(book), ...extra])) }, expense), [doc, personalCycle, limits, groupPulse, outlookEventsOf]);
+  const limits = useMemo(() => (personalActive ? limitUses(spendDoc, "PEN", hoy) : []), [personalActive, spendDoc, hoy]);
+  const previewExpense = useCallback((expense: PlannedExpense) => afterExpense({ doc, view: personalCycle, limits, groups: groupPulse, today: hoy, cycleOf: (book, extra = []) => personalCycleView(book, paydayOutlook(book, hoy, "PEN", [...outlookEventsOf(book), ...extra])) }, expense), [doc, personalCycle, limits, groupPulse, outlookEventsOf, hoy]);
 
   const queryState = new URLSearchParams(window.location.search).get("state");
   // Flow views share the selected financial month and never treat future days as actuals.

@@ -412,6 +412,17 @@ export const houseCycle = (
   };
 };
 
+/** El ciclo de la primera cuota de una compra que alguien adelanta en cuotas. Si
+ *  el día de su depósito ya pasó, este ciclo ya no la puede cubrir: empieza en el
+ *  siguiente, igual que una compra sin cuotas. */
+export const firstInstallmentCycle = (doc: ProfileDocument, payerProfileId: string, date: string): string => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const cycle = financialMonthKeyOf(date, startDay);
+  const day = householdAgreementsOf(doc).find((entry) => entry.profileId === payerProfileId)?.contributionDay;
+  if (!day || compareISO(date, householdDueInCycle(cycle, day, startDay)) <= 0) return cycle;
+  return financialMonthKeyOf(addDays(financialMonthRange(cycle, startDay).endDate, 1), startDay);
+};
+
 /** Lo que la casa te devuelve por las cuotas con reparto propio (la cama), como
  *  dinero que entra a TU caja, ciclo por ciclo hasta el final de la ventana.
  *

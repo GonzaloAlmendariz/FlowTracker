@@ -11,14 +11,14 @@ const when = (daysAway: number, dueLabel: string) => daysAway === 0 ? "hoy" : da
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /** Lo que conviene avisar: atrasados y lo que vence dentro de `days` días. */
-export function reminderItems(dues: readonly UpcomingDue[], houseEvents: readonly { date: string; label: string; amountMinor: number }[], today: string, days: number,
+export function reminderItems(dues: readonly UpcomingDue[], houseEvents: readonly { date: string; label: string; amountMinor: number; overdue?: boolean; dueOn?: string }[], today: string, days: number,
   /** Estados de tarjeta y cuotas de préstamo vencidos: se avisan siempre que haya avisos. */
   overdueCards: readonly ReminderItem[] = []): ReminderItem[] {
   if (days < 0) return [];
   const fixed = dues.filter((due) => due.overdue || (due.daysAway >= 0 && due.daysAway <= days))
     .map((due) => ({ label: due.label, dueOn: due.dueOn, amountMinor: due.amountMinor, overdue: due.overdue }));
   const house = houseEvents.filter((event) => { const d = daysBetween(today, event.date); return d >= 0 && d <= days; })
-    .map((event) => ({ label: event.label, dueOn: event.date, amountMinor: Math.abs(event.amountMinor) }));
+    .map((event) => ({ label: event.label, dueOn: event.dueOn ?? event.date, amountMinor: Math.abs(event.amountMinor), overdue: event.overdue }));
   const cards = overdueCards.map((card) => ({ ...card, overdue: true, kind: card.kind ?? "tarjeta" as const }));
   return ([...cards, ...fixed, ...house] as ReminderItem[]).sort((a, b) => Number(Boolean(b.overdue)) - Number(Boolean(a.overdue)) || a.dueOn.localeCompare(b.dueOn));
 }

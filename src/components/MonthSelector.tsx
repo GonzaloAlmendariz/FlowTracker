@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { IconContinue, IconPeriod } from "../visual-kit/icons";
-import { addMonths, monthKeyOf, todayISO } from "../data/dates";
+import { addMonths, financialMonthKeyOf, monthKeyOf, todayISO } from "../data/dates";
 import { financialMonthLabel, monthLabelLong, monthLabelShort } from "../data/format";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -22,7 +22,9 @@ export function MonthSelector({ monthKey, onChange, cycleStartDay = 1 }: { month
   const gridRef = useRef<HTMLDivElement>(null);
   const focusGridAfterChange = useRef(false);
   const yearLabelId = useId();
-  const nowMonth = monthKeyOf(todayISO());
+  /* El ciclo de hoy, no el mes del calendario: con el ciclo desde el 25, el 26
+     de diciembre ya es enero y «Hoy» llevaba al que acababa de cerrar. */
+  const nowMonth = financialMonthKeyOf(todayISO(), cycleStartDay);
   const [selY, selM] = [monthKey.slice(0, 4), Number(monthKey.slice(5, 7))];
   const previousMonth = monthKeyOf(addMonths(`${monthKey}-01`, -1));
   const nextMonth = monthKeyOf(addMonths(`${monthKey}-01`, 1));
