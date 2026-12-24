@@ -10,11 +10,12 @@
  * selectores de la vieja Análisis. */
 import { BalanceRangeChart } from "./BalanceRange";
 import { FinancialCalendar, spendingByDay } from "./OverviewCalendar";
-import { type CSSProperties, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { type ComponentProps, type CSSProperties, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
 import { categoryReading, composicionDelGasto, type PendingFixed } from "../data/readings";
 import { FIGURES, moneyLens } from "../data/figures";
+import { analysisSummary } from "../data/analytics";
 import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
 import { addDays, addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, monthKeyOf, todayISO } from "../data/dates";
 import {
@@ -40,6 +41,8 @@ import { CategoryExpenses, GroupLimitForm } from "./SpendLimits";
 import { CategoryInsightBlocks } from "./CategoryInsight";
 import { IconOpen } from "../visual-kit/icons";
 import { Glifo } from "./Glifo";
+import { LimitBar, LimitLegend } from "./LimitBar";
+import { groupLimits } from "../data/limits";
 import { Medidor } from "./Medidor";
 import { Vacio } from "./Vacio";
 import { UPCOMING_DAYS } from "../data/personalCycle";
@@ -97,15 +100,16 @@ const SOURCE_COLORS = ["income", "transport", "food", "leisure"].map((k) => `var
 const DAY_COLORS = ["food", "transport", "leisure", "income", "housing", "services", "education"].map((k) => `var(--color-data-${k})`);
 
 /** Filas con su barra contra un tope: el nombre se lee entero, sin girarlo bajo un eje. */
-function MeterRows({ label, rows }: { label: string; rows: { id: string; name: string; emoji?: string; value: string; of: string; percent: number; color: string; note?: string; over?: boolean }[] }) {
+function MeterRows({ label, rows }: { label: string; rows: { id: string; name: string; emoji?: string; value: string; of: string; percent: number; color: string; note?: string; over?: boolean; limit?: ComponentProps<typeof LimitBar>; aheadNote?: string }[] }) {
   return (
     <ul className="meter-rows" aria-label={label}>
       {rows.map((row) => (
         <li key={row.id} style={{ "--tono": row.color } as CSSProperties}>
           <span className="meter-row-name">{row.emoji && <span aria-hidden="true"><Glifo emoji={row.emoji} /></span>}{row.name}</span>
           <span className="meter-row-value"><b>{row.value}</b> {row.of}</span>
-          <Medidor className="meter-row-bar" spent={row.percent} total={100} color={row.color} />
+          {row.limit ? <LimitBar {...row.limit} /> : <Medidor className="meter-row-bar" spent={row.percent} total={100} color={row.color} />}
           {row.note && <small className={row.over ? "is-over" : undefined}>{row.note}</small>}
+          {row.aheadNote && <small className="meter-row-ahead">{row.aheadNote}</small>}
         </li>
       ))}
     </ul>
@@ -353,6 +357,22 @@ function CashRouteReading({ ctx, balanceDoc }: { ctx: ReadingContext;
   const conclusion = `En ${span} ingresaron ${m(Math.round(income * 100))} y se gastaron ${m(Math.round(expense * 100))}: un margen de ${margin < 0 ? "−" : ""}${m(Math.round(Math.abs(margin) * 100))}.`;
   const cumulative = points.reduce<number[]>((series, p) => { series.push((series.at(-1) ?? 0) + p.income - p.expense); return series; }, []);
   const grain = window.grain === "day" ? "día" : "ciclo";
+  /* Un ciclo abierto todavía no tiene margen: se dice el cierre previsto, con la
+     misma cuenta de Resumen, y de qué está hecho. En la casa lo previsto depende de los aportes. */
+  const current = horizon === "month" && momento(ctx) === "actual";
+  const closing = useMemo(() => {
+    if (ctx.shared || !current) return undefined;
+    const row = analysisSummary(ctx.doc, ctx.monthKey, ctx.cur, ctx.today, ctx.houseDues).balances.at(-1);
+    return row?.projected && row.incomeMinor > 0 ? row : undefined;
+  }, [ctx, current]);
+  const cut = `Al ${dayMonthLabel(ctx.today)}`;
+  const [incomeMinor, expenseMinor] = [Math.round(income * 100), Math.round(expense * 100)];
+  const closingRows = closing ? [
+    { label: "Ingreso registrado", when: cut, minor: incomeMinor },
+    { label: closing.usualIncome ? "Ingreso habitual" : "Ingreso previsto", when: "Por confirmar", minor: closing.incomeMinor - incomeMinor, ahead: true },
+    { label: "Gasto registrado", when: cut, minor: -expenseMinor },
+    { label: "Gasto previsto", when: `Al ${dayMonthLabel(financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1).endDate)}`, minor: expenseMinor - closing.expenseMinor, ahead: true }
+  ].filter((row) => row.minor !== 0) : [];
   const controls = {
     action: <TrendRangeControl value={horizon} onChange={setHorizon} />,
     note: <button type="button" className="button-secondary chart-note-action" onClick={() => setTable(true)}>Ver {grain} a {grain}</button>
@@ -366,7 +386,11 @@ function CashRouteReading({ ctx, balanceDoc }: { ctx: ReadingContext;
       </ChartPanel>}
       <ChartPanel {...(horizon === "month" ? { className: "reading-wide", ...controls } : {})} title={horizon === "month" ? "Margen acumulado del ciclo mensual" : "Margen acumulado"} periodo={periodo}
         conclusion={horizon === "month" && momento(ctx) === "futuro" ? "Este ciclo aún no empieza."
+          : closing ? `${closing.savedMinor >= 0 ? "Ahorro proyectado al cierre" : "Faltante proyectado al cierre"}: ${m(Math.abs(closing.savedMinor))}.`
+          : current && income === 0 && expense > 0 ? `Gasto registrado al ${dayMonthLabel(ctx.today).replace(/\.$/, "")}: ${m(expenseMinor)}.`
+          : current && (income || expense) ? `Al ${dayMonthLabel(ctx.today).replace(/\.$/, "")}, el margen del ciclo es de ${margin >= 0 ? "" : "−"}${m(Math.abs(incomeMinor - expenseMinor))}.`
           : income || expense ? `El margen ${horizon === "month" ? "del ciclo" : `de ${span}`} ${horizon === "month" && momento(ctx) === "pasado" ? "fue" : "es"} de ${margin >= 0 ? "" : "−"}${m(Math.round(Math.abs(margin) * 100))}.` : "Sin movimientos en el periodo."}>
+        {closingRows.length > 0 && <dl className="flow-closing">{closingRows.map((row) => <div key={row.label} className={row.ahead ? "is-ahead" : undefined}><dt>{row.label}<small>{row.when}</small></dt><dd>{row.minor > 0 ? "+" : "−"}{m(Math.abs(row.minor))}</dd></div>)}</dl>}
         <AreaChart unit={ctx.unit} values={cumulative} labels={points.map((p) => p.month)} label={horizon === "month" ? "Saldo acumulado por día" : "Margen acumulado"}
           color={margin < 0 ? "var(--color-data-outflow)" : "var(--color-data-inicio)"} curve={horizon === "month" ? "step" : "smooth"} />
       </ChartPanel>
@@ -531,8 +555,12 @@ function FixedVariableReading({ ctx }: { ctx: ReadingContext }) {
   const rows = sinceFirstRecord(ctx.doc, monthlyExpenseStructure(ctx.doc, ctx.monthKey, 6, ctx.cur));
   const last = lastWhere(rows, (r) => r.fixedMinor + r.flexibleMinor > 0);
   const total = last ? last.fixedMinor + last.flexibleMinor : 0;
+  /* A un ciclo abierto aún le entran pagos: se lee «hasta hoy», junto al último cerrado. */
+  const open = last != null && last.month === ctx.monthKey && momento(ctx) === "actual" && last.fixedMinor >= 0 && last.flexibleMinor >= 0;
+  const closed = open ? lastWhere(rows, (r) => r.month < ctx.monthKey && r.fixedMinor + r.flexibleMinor > 0 && isCompleteCycle(ctx.doc, r.month)) : undefined;
+  const fixedShare = (r: { fixedMinor: number; flexibleMinor: number }) => pct((r.fixedMinor / (r.fixedMinor + r.flexibleMinor)) * 100);
   return (
-    <ChartPanel title="Gastos fijos y variables" periodo={periodoDeFilas(rows)} conclusion={!last ? `Sin gastos en ${cyclesLabel(rows.length)}.` : last.fixedMinor === 0 ? `En ${cycleName(last.month)} todo tu gasto fue variable.` : last.flexibleMinor === 0 ? `En ${cycleName(last.month)} todo tu gasto fue fijo.` : `En ${cycleName(last.month)}, el ${pct((last.fixedMinor / total) * 100)} fue gasto fijo y el ${pct((last.flexibleMinor / total) * 100)}, variable.`}
+    <ChartPanel title="Gastos fijos y variables" periodo={periodoDeFilas(rows)} conclusion={!last ? `Sin gastos en ${cyclesLabel(rows.length)}.` : open ? `En ${cycleName(last.month)}, hasta hoy, el ${fixedShare(last)} del gasto es fijo.${closed ? ` En ${cycleName(closed.month)}, al cierre, fue el ${fixedShare(closed)}.` : ""}` : last.fixedMinor === 0 ? `En ${cycleName(last.month)} todo tu gasto fue variable.` : last.flexibleMinor === 0 ? `En ${cycleName(last.month)} todo tu gasto fue fijo.` : `En ${cycleName(last.month)}, el ${pct((last.fixedMinor / total) * 100)} fue gasto fijo y el ${pct((last.flexibleMinor / total) * 100)}, variable.`}
       >
       <StackedBarDuo unit={ctx.unit} a={rows.map((r) => r.fixedMinor / 100)} b={rows.map((r) => r.flexibleMinor / 100)} labels={rows.map((r) => monthLabelShort(r.month))} />
     </ChartPanel>
@@ -996,9 +1024,17 @@ export function BudgetReadings({ ctx: whole }: { ctx: ReadingContext }) {
   const groupName = new Map(ctx.doc.categoryGroups.map((g) => [g.id, g.name]));
   const groupOf = new Map(ctx.doc.categoryGroups.map((g) => [g.id, g]));
   const over = groups.filter((g) => g.over);
+  const { startDate, endDate } = financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1);
+  /* Con el ciclo abierto, el saldo va junto a lo previsto al cierre y a la fecha
+     de hoy: la misma barra y la misma cuenta que la ficha de la categoría. */
+  const limits = momento(ctx) === "actual" ? groupLimits(ctx.doc, ctx.base, ctx.today) : undefined;
+  const projected = (g: (typeof groups)[number]) => Math.max(g.usedMinor, limits?.get(g.id)?.projectedMinor ?? 0);
+  const ahead = groups.filter((g) => !g.over && projected(g) > g.budgetMinor);
+  // Una sola escala para todas: la fecha de hoy cae en el mismo lugar.
+  const scale = Math.max(1, ...groups.filter((g) => g.budgetMinor > 0).map((g) => projected(g) / g.budgetMinor));
+  const named = (list: typeof groups) => list.map((g) => groupName.get(g.id) ?? "Una categoría").join(", ");
   /* Lo configurado, con lo que rige en el ciclo elegido. El aporte sale del acuerdo
      de la casa o, si no hay acuerdo, del último ciclo que lo tiene. */
-  const { endDate } = financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1);
   const deposited = (back: number) => fixedCommitments(ctx.doc, monthKeyOf(addMonths(`${ctx.monthKey}-01`, -back)), ctx.cur).find((f) => f.categoryId === HOUSE_SPEND_CATEGORY_ID)?.monthlyMinor ?? 0;
   const houseShare = ctx.shared ? 0 : ctx.houseShareMinor || ([0, 1, 2, 3].map(deposited).find((minor) => minor > 0) ?? 0);
   const fixed = [...configuredFixed(ctx.doc, ctx.cur, endDate < ctx.today ? endDate : ctx.today), ...(houseShare > 0 ? [{ categoryId: HOUSE_SPEND_CATEGORY_ID, monthlyMinor: houseShare, annualMinor: houseShare * 12 }] : [])]
@@ -1012,12 +1048,15 @@ export function BudgetReadings({ ctx: whole }: { ctx: ReadingContext }) {
     <div className="readings">
       <Group ctx={ctx} title="Seguimiento del presupuesto">
         {groups.length > 0 && (
-          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Una categoría").join(", ")} ${over.length === 1 ? "superó su presupuesto" : "superaron su presupuesto"}.` : "Todas las categorías están dentro de su presupuesto."}>
+          <ChartPanel title="Gasto frente a presupuesto" periodo={delCiclo(ctx)} conclusion={over.length ? `${named(over)} ${over.length === 1 ? "superó su presupuesto" : "superaron su presupuesto"}.` : ahead.length ? `${named(ahead)} ${ahead.length === 1 ? "supera" : "superan"} su presupuesto en la proyección al cierre.` : "Todas las categorías están dentro de su presupuesto."}>
             <MeterRows label="Gasto y presupuesto por categoría" rows={groups.map((g) => ({
               id: g.id, name: groupName.get(g.id) ?? "Categoría", emoji: groupOf.get(g.id)?.emoji, color: categoryColor(groupOf.get(g.id) ?? {}),
               value: m(g.usedMinor), of: `de ${m(g.budgetMinor)}`, percent: g.budgetMinor > 0 ? (g.usedMinor / g.budgetMinor) * 100 : 0, over: g.over,
-              note: g.over ? `Exceso: ${m(g.usedMinor - g.budgetMinor)}` : `Saldo: ${m(g.budgetMinor - g.usedMinor)}`
+              note: g.over ? `Exceso: ${m(g.usedMinor - g.budgetMinor)}` : `Saldo: ${m(g.budgetMinor - g.usedMinor)}`,
+              ...(limits ? { limit: { usedMinor: g.usedMinor, limitMinor: g.budgetMinor, projectedMinor: projected(g), elapsedShare: (daysBetween(startDate, ctx.today) + 1) / (daysBetween(startDate, endDate) + 1), scale },
+                ...(projected(g) > g.usedMinor ? { aheadNote: `${projected(g) > g.budgetMinor ? "Exceso previsto" : "Saldo previsto"}: ${m(Math.abs(g.budgetMinor - projected(g)))}` } : {}) } : {})
             }))} />
+            {limits && <LimitLegend name="Presupuesto" />}
           </ChartPanel>
         )}
         <AnalysisFixedCommitments

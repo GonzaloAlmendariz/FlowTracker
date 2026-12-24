@@ -10,6 +10,7 @@ import { addDays, daysBetween } from "../data/dates";
 import { savingsRoute } from "../data/savingsRoute";
 import { dateLong, dayMonthLabel, monthLabelShort } from "../data/format";
 import { formatMoney } from "../data/money";
+import { comparisonHolds } from "../data/readings";
 import { displayTransactions, type DisplayTx } from "../state/display";
 import { IconOpen } from "../visual-kit/icons";
 import { categoryShades } from "../visual-kit/categoryVisual";
@@ -263,7 +264,7 @@ function ChangeCard({ ctx, data, m, name, color, emoji, openCategory }: View) {
   return (
     <Card title="Causas del cambio"
       period={byCycle ? `${monthName(ctx.monthKey).replace(/^./, (c) => c.toUpperCase())} frente a ${previous}${data.daysElapsed < data.daysInCycle ? `, ambos al día ${data.daysElapsed} del ciclo` : ""}` : "Gasto variable, últimos 7 días frente a los 7 anteriores"}
-      figure={signed(change.deltaMinor, ctx.cur)} figureNote={change.beforeMinor > 0 && change.deltaMinor !== 0 ? `${change.deltaMinor > 0 ? "un alza" : "una baja"} de ${percent}%` : undefined} conclusion={conclusion}>
+      figure={signed(change.deltaMinor, ctx.cur)} figureNote={change.beforeMinor > 0 && change.deltaMinor !== 0 && (!byCycle || comparisonHolds(ctx.doc, ctx.monthKey, ctx.today)) ? `${change.deltaMinor > 0 ? "un alza" : "una baja"} de ${percent}%` : undefined} conclusion={conclusion}>
       <ul className="summary-change">
         {change.rows.map((row) => {
           const open = openCategory?.(row.id);
