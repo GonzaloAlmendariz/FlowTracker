@@ -18,6 +18,7 @@ import { accountViews } from "../state/views";
 import { categoryOptions, feesCategoryId } from "./CardStatementForm";
 import { Cifra } from "./Cifra";
 import { DateField } from "./DateField";
+import { useEnElSaldo } from "./EnElSaldo";
 import { EstadoTag } from "./EstadoTag";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { Glifo } from "./Glifo";
@@ -361,6 +362,7 @@ function CuotaForm({ doc, reading, onDone }: { doc: ProfileDocument; reading: Ju
   const [date, setDate] = useState(todayISO());
   const [errors, setErrors] = useState<{ amount?: string; date?: string; form?: string }>({});
   const formId = useId();
+  const enSaldo = useEnElSaldo(doc, accountId, date);
   const cuota = cuotaDe(reading, due);
   const minor = parseMoneyToMinor(amount, junta.currency) ?? 0;
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -371,7 +373,7 @@ function CuotaForm({ doc, reading, onDone }: { doc: ProfileDocument; reading: Ju
       date: errorDeFecha(date), form: accountId ? undefined : faltaCuenta(junta)
     };
     if (next.amount || next.date || next.form) { setErrors(next); focusFirstInvalid(event.currentTarget); return; }
-    if (!store.payJunta({ juntaId: junta.id, due, amountMinor: minor, date, accountId })) { setErrors({ form: motivoDelRechazo("No se pudo registrar la cuota.") }); return; }
+    if (!store.payJunta({ juntaId: junta.id, due, amountMinor: minor, date, accountId, inBalance: enSaldo.inBalance })) { setErrors({ form: motivoDelRechazo("No se pudo registrar la cuota.") }); return; }
     onDone();
     avisar(`${junta.name}: cuota ${cuota.number} registrada.`);
   };
@@ -380,6 +382,7 @@ function CuotaForm({ doc, reading, onDone }: { doc: ProfileDocument; reading: Ju
       <label className="field"><span>Cuota</span><Select value={due} onChange={(value) => { setDue(value); setAmount(((cuotaDe(reading, value)?.pendingMinor ?? 0) / 100).toFixed(2)); setErrors({}); }} ariaLabel="Cuota" options={open.map((one) => ({ value: one.date, label: `Cuota ${one.number}, ${one.state === "pendiente" ? "pendiente del " : ""}${cuando(one.date)}` }))} /></label>
       <Monto label="Monto" currency={junta.currency} value={amount} onChange={(value) => { setAmount(value); setErrors({}); }} error={errors.amount} />
       <CuentaYFecha accounts={accounts} accountId={accountId} onAccount={(id) => { setAccountId(id); setErrors({}); }} date={date} onDate={(iso) => { setDate(iso); setErrors({}); }} error={errors.date} />
+      {enSaldo.campo}
       <FieldError id={`${formId}-form`}>{errors.form}</FieldError>
       <HojaPie><button type="submit" className="button-primary">Registrar cuota</button></HojaPie>
     </form>
@@ -406,6 +409,7 @@ function PozoForm({ doc, reading, onDone }: { doc: ProfileDocument; reading: Jun
   const [part, setPart] = useState("");
   const [errors, setErrors] = useState<{ date?: string; other?: string; part?: string; form?: string }>({});
   const formId = useId();
+  const enSaldo = useEnElSaldo(doc, accountId, date);
   const options = reading.cuotas.filter((cuota) => cuota.pendingMinor > 0 && (cuota.date === turnOn || cuota.state === "pendiente"))
     .sort((a, b) => Number(b.date === turnOn) - Number(a.date === turnOn));
   const isOn = (cuota: JuntaCuota) => touched[cuota.date] ?? (entrega === "completa" && cuota.date === turnOn && junta.turnPaid !== "aparte");
@@ -426,7 +430,7 @@ function PozoForm({ doc, reading, onDone }: { doc: ProfileDocument; reading: Jun
       form: accountId ? undefined : faltaCuenta(junta)
     };
     if (next.date || next.other || next.part || next.form) { setErrors(next); focusFirstInvalid(event.currentTarget); return; }
-    if (!store.receiveJuntaPot({ juntaId: junta.id, accountId, date, receivedMinor, feeMinor: otherMinor, categoryId, deducts: deducts.map((cuota) => cuota.date), turnOn })) { setErrors({ form: motivoDelRechazo("No se pudo registrar el pozo.") }); return; }
+    if (!store.receiveJuntaPot({ juntaId: junta.id, accountId, date, receivedMinor, feeMinor: otherMinor, categoryId, deducts: deducts.map((cuota) => cuota.date), turnOn, inBalance: enSaldo.inBalance })) { setErrors({ form: motivoDelRechazo("No se pudo registrar el pozo.") }); return; }
     onDone();
     avisar(`${junta.name}: ${m(receivedMinor)} del pozo registrados.`);
   };
@@ -435,6 +439,7 @@ function PozoForm({ doc, reading, onDone }: { doc: ProfileDocument; reading: Jun
       <Chips label="Entrega" value={entrega} options={[["completa", reading.receivedMinor > 0 ? "Todo el resto" : "Pozo completo"], ["parte", "Una parte"]]} onPick={(value) => { setEntrega(value); setErrors({}); }} />
       {!junta.turnOn && <label className="field"><span>Fecha de tu turno</span><Select value={turnOn} onChange={setTurnOn} ariaLabel="Fecha de tu turno" options={reading.cuotas.map((cuota) => ({ value: cuota.date, label: `${cuando(cuota.date)}, cuota ${cuota.number}` }))} /></label>}
       <CuentaYFecha accounts={accounts} accountId={accountId} onAccount={(id) => { setAccountId(id); setErrors({}); }} date={date} onDate={(iso) => { setDate(iso); setErrors({}); }} error={errors.date} />
+      {enSaldo.campo}
       {entrega === "parte" && <Monto label="Monto recibido" currency={junta.currency} value={part} onChange={(value) => { setPart(value); setErrors({}); }} error={errors.part} />}
       {options.length > 0 && (
         <section className="junta-descuentos" aria-label="Descuentos">

@@ -879,8 +879,16 @@ function ExpenseReadings({ ctx, onEdit, onNotify }: { ctx: ReadingContext; onEdi
   );
 }
 
+/** Sin un solo registro los gráficos salían con ejes de 0 a 1 y tablas de ceros. */
+const sinRegistros = (doc: ProfileDocument) => !doc.movements.some((movement) => movement.deletedAt == null);
+
+const SinAnalisis = ({ detail }: { detail: string }) => (
+  <div className="readings"><section className="house-card is-wide"><Vacio dibujo="barras" title="Sin análisis" detail={detail} /></section></div>
+);
+
 export function MovementReadings({ ctx, scope, onEdit, onNotify }: { ctx: ReadingContext; scope: "todos" | "gastos" | "ingresos"; onEdit?: (transaction: DisplayTx) => void; onNotify?: (message: string) => void }) {
   const quotas = useQuotaContext(ctx);
+  if (sinRegistros(ctx.doc)) return <SinAnalisis detail={`Los gráficos se muestran al registrar ${scope === "ingresos" ? "un ingreso" : scope === "gastos" ? "un gasto" : "un ingreso o un gasto"}.`} />;
   if (scope === "ingresos") return <div className="readings"><Group ctx={ctx} title="Ingresos"><IncomeReadings ctx={ctx} /></Group></div>;
   if (scope === "gastos") return <ExpenseReadings ctx={ctx} onEdit={onEdit} onNotify={onNotify} />;
   return (
@@ -988,6 +996,7 @@ export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
   const lowSeen = lowPoints.filter((p) => p.observed);
   const lowest = lowSeen.reduce<(typeof lowSeen)[number] | undefined>((top, p) => (!top || p.minimumMinor < top.minimumMinor ? p : top), undefined);
   const deepest = lowSeen.reduce<(typeof lowSeen)[number] | undefined>((top, p) => (!top || p.maxDrawdownMinor > top.maxDrawdownMinor ? p : top), undefined);
+  if (sinRegistros(ctx.doc) && seen.every((p) => p.holdingsMinor === 0 && p.debtMinor === 0)) return <SinAnalisis detail="Los gráficos se muestran al registrar un saldo, una deuda o un movimiento." />;
   const worthDelta = seen.length > 1 ? seen.at(-1)!.netWorthMinor - seen[0].netWorthMinor : 0;
   return (
     <div className="readings">
@@ -1025,6 +1034,7 @@ export function CalendarReadings({ ctx, extraEvents = [] }: { ctx: ReadingContex
   const upcoming = toClose < (daysBetween(cycleStart, cycleEnd) + 1) / 2;
   const horizon = upcoming ? UPCOMING_DAYS : toClose;
   const forecast = knownCashForecast(ctx.doc, ctx.today, horizon, ctx.cur, extraEvents);
+  if (sinRegistros(ctx.doc) && forecast.openingBalanceMinor === 0 && forecast.events.length === 0) return <SinAnalisis detail="La proyección se muestra al registrar un saldo, un sueldo o un gasto fijo." />;
   const until = dayMonthLabel(addDays(ctx.today, horizon));
   const closing = forecast.points.at(-1)?.balanceMinor ?? forecast.openingBalanceMinor;
   const outflows = forecast.events.filter((e) => e.kind !== "income");

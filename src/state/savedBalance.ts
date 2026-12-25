@@ -39,3 +39,14 @@ export function openingAlreadyHas(doc: ProfileDocument, accountId: string, date:
   const account = doc.accounts.find((item) => item.id === accountId);
   return account && !account.checkpoints?.length && account.openingBalanceMinor !== 0 && compareISO(date, account.openingAsOf) < 0 ? account : undefined;
 }
+
+export interface SavedAccount { name: string; date: string; at: number; sameDay: boolean }
+/** El último saldo guardado de una cuenta, si alcanza a un movimiento de esa fecha.
+ *  Con otra fecha posterior al saldo, o ya contado en él (`createdAt`), no hay nada que decir. */
+export function savedAccountFor(doc: ProfileDocument, accountId: string, date: string, createdAt?: number): SavedAccount | undefined {
+  const account = doc.accounts.find((item) => item.id === accountId);
+  const cp = checkpointAt(account?.checkpoints);
+  if (!account || !cp || !date || compareISO(date, cp.date) > 0) return undefined;
+  const sameDay = cp.date === date;
+  return sameDay && createdAt != null && createdAt <= cp.at ? undefined : { name: account.name, date: cp.date, at: cp.at, sameDay };
+}

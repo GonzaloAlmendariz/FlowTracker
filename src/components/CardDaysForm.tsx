@@ -56,7 +56,7 @@ export function CardDaysForm({ card, onDone }: { card: CardView; onDone: (messag
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!store.setCardCycle(card.id, { closingDay: days.closing, dueDay: days.due, fromMonth: from === "all" ? undefined : from })) {
-      setError(store.getSnapshot().notice?.message ?? "No se pudo guardar.");
+      setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez.");
       return;
     }
     onDone(`${card.name} cierra el ${days.closing} y se paga el ${days.due}.`);

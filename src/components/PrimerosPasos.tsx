@@ -230,7 +230,7 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
         loans: corregidas.filter(({ fila }) => fila.tipo === "loan").map(({ fila, minor }) => ({ id: fila.id, balanceMinor: minor }))
       }
     });
-    if (!guardado) { setErrores({ general: store.getSnapshot().notice?.message ?? "No se pudo guardar." }); return; }
+    if (!guardado) { setErrores({ general: store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez." }); return; }
     if (b.nombre.trim()) store.upsertProfile({ id: doc.profileId, name: b.nombre.trim() });
     olvidarBorrador();
   };

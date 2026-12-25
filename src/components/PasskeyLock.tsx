@@ -69,7 +69,7 @@ export function LockSetting() {
   const toggle = async () => {
     setError(null);
     if (on) { disableLock(); setOn(false); return; }
-    try { await enableLock(); setOn(true); } catch { setError("No se pudo activar"); }
+    try { await enableLock(); setOn(true); } catch { setError("No se activó. Inténtalo otra vez y confirma con Face ID, huella o código."); }
   };
   return (
     <>

@@ -10,6 +10,7 @@
  * (`zoom` y `offset`), así que lo que sale no puede diferir de lo que se vio.
  */
 
+import { mensajeParaLaPersona } from "../account/session";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { IconClose } from "../visual-kit/icons";
@@ -63,7 +64,7 @@ export function AvatarPicker({ name, current, onSave, onRemove, onClose, leaving
       setZoom(1);
       setOffset({ x: 0, y: 0 });
     } catch (causa) {
-      setError(causa instanceof Error ? causa.message : "No se pudo abrir la imagen.");
+      setError(mensajeParaLaPersona(causa, "No se pudo abrir la imagen."));
     }
   };
 

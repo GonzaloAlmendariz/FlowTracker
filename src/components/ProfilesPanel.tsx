@@ -7,6 +7,7 @@
  *
  * Y la regla del aparato (ver `data/ownership.ts`): el perfil personal de otra
  * persona de tu casa se ve, porque la casa lo nombra, pero no se abre. */
+import { mensajeParaLaPersona } from "../account/session";
 import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { AvatarPicker } from "./AvatarPicker";
 import { DetailSheet } from "./TaskPrimitives";
@@ -160,7 +161,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
         ...(slot !== OTRA ? { memberProfileId: slot } : {})
       }));
     } catch (cause) {
-      setLinkError(cause instanceof Error ? cause.message : "No se pudo crear la invitación.");
+      setLinkError(mensajeParaLaPersona(cause, "No se pudo crear la invitación."));
     } finally {
       setSending(false);
     }

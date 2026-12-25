@@ -182,7 +182,7 @@ export function CardInstallmentsForm({ doc, cardId, movementId, onDone }: {
     if (result && "shortMinor" in result) return fail(`Las cuotas suman ${formatMoney(result.shortMinor, currency)} menos que la compra.`);
     const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = purchase;
     const installments = count === 1 ? undefined : { count, startMonth: draft.start, interestMinor: result && "interestMinor" in result && result.interestMinor > 0 ? result.interestMinor : undefined };
-    if (!store.editMovement(purchase.id, { ...rest, installments })) return fail(store.getSnapshot().notice?.message ?? "No se pudo guardar.");
+    if (!store.editMovement(purchase.id, { ...rest, installments })) return fail(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez.");
     onDone(count === 1 ? `${labelOf(doc, purchase)}: un solo pago.` : `${labelOf(doc, purchase)}: ${count} cuotas.`);
   };
   return (

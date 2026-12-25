@@ -54,6 +54,8 @@ const parseAmount = (value: string): number | null => {
   return minor != null && minor >= 0 ? minor / 100 : null;
 };
 
+const VACIO: Record<string, string> = { gastos: "gastos", ingresos: "ingresos", reembolsos: "reembolsos" };
+
 export function MovementsView({ tab, transactions, allTransactions, categories, archivedToo = categories, categoryGroups = [], onEdit, onDelete, onRepeat, canRepeat, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, filterRequest, shared = false, houseTotal, people }: {
   tab: string;
   /** En la casa: quién es quién, para decir quién pagó cada gasto. */
@@ -477,8 +479,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             /* Sin acción en el vacío: añadir está siempre a la vista en la barra
                lateral, o en el «+» del teléfono. */
             emptyKind={filtering ? "search" : addType === "income" ? "income" : "movements"}
-            emptyLabel={filtering ? "Sin resultados" : tab === "reembolsos" ? (history ? "Sin reembolsos" : "Sin reembolsos en este ciclo") : history ? "Aún no hay movimientos" : "Aún no hay movimientos en este ciclo"}
-            emptyDetail={filtering ? (elsewhere > 0 ? "Hay resultados en otros ciclos." : "La búsqueda acepta nombres, fechas (20 dic) y montos (45.90).") : undefined}
+            emptyLabel={filtering ? "Sin resultados" : `Sin ${VACIO[tab] ?? "movimientos"}${history ? "" : " en este ciclo"}`}
+            emptyDetail={filtering ? (elsewhere > 0 ? "Hay resultados en otros ciclos." : "La búsqueda acepta nombres, fechas (20 dic) y montos (45.90).") : tab === "reembolsos" ? "Un reembolso se registra desde su gasto." : `Registra ${tab === "gastos" ? "un gasto" : tab === "ingresos" ? "un ingreso" : "un ingreso o un gasto"} para verlo aquí.`}
             onEdit={onEdit}
             onDelete={onDelete}
             showDate

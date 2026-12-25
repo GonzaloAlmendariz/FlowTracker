@@ -103,7 +103,7 @@ export function CardStatementForm({ doc, card, initialClose, onDone }: { doc: Pr
       minimumMinorByCurrency: Object.fromEntries(written.filter((lane) => lane.minimumMinor != null).map((lane) => [lane.currency, lane.minimumMinor!])),
       differenceCategoryId: categoryId || undefined
     });
-    if (!ok) return fail(store.getSnapshot().notice?.message ?? "No se pudo guardar.");
+    if (!ok) return fail(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez.");
     onDone(over.length > 0 && categoryId ? `Diferencia registrada: ${list(over)}.` : `Estado de ${card.name} guardado.`);
   };
 

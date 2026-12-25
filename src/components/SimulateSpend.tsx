@@ -16,6 +16,7 @@ import { dayMonthLabel } from "../data/format";
 import type { DepositChange, HouseExpenseDraft } from "../data/houseCycle";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, montoEditable, montoSimulado, simboloDeMoneda, splitMinor } from "../data/money";
+import { availableRoute } from "../data/availableRoute";
 import { capacityOnDate } from "../data/paymentCapacity";
 import type { PersonalCycleView } from "../data/personalCycle";
 import { cardCurrencies } from "../data/selectors";
@@ -26,6 +27,7 @@ import { accountViews, cardViews } from "../state/views";
 import { categoryColor } from "../visual-kit/categoryVisual";
 import { cardTone } from "./CardCarousel";
 import { CardRoute, type RouteMonth } from "./CardRoute";
+import { AvailableRoute } from "./AvailableRoute";
 import { DateField } from "./DateField";
 import { DESTINOS, GoalCreateForm } from "./Goals";
 import { MarcaCategoria } from "./MarcaCategoria";
@@ -92,7 +94,7 @@ export function SimulateSpend({ open, onClose, view, doc, groups, context, onNot
   const card = doc?.creditCards.find((candidate) => candidate.id === now.source);
 
   return (
-    <DetailSheet live={step === "simular"} wide={step === "simular" && card != null && now.mode === "once"} open={open} onClose={close}
+    <DetailSheet live={step === "simular"} wide={step === "simular" && now.mode === "once"} open={open} onClose={close}
       title={step === "ahorro" ? "Nuevo ahorro" : step === "fijo" ? "Nuevo gasto fijo" : "Simular un gasto"}
       action={step === "simular" ? undefined : <button type="button" className="button-secondary limit-back" onClick={() => setStep("simular")}>Ver simulación</button>}>
       {step === "simular" && <SimulateBody sim={now} onChange={(patch) => setSim({ ...now, ...patch })} amount={amount} view={view} doc={doc} groups={groups} cycles={cycles} startDay={startDay} context={context}
@@ -159,7 +161,7 @@ function SimulateBody({ sim, onChange, amount, view, doc, groups, cycles, startD
   ) : cards.length > 0 && doc && <SourcePicker doc={doc} value={card ? sim.source : "debito"} date={sim.date} onPick={(next) => onChange({ source: next })} />;
 
   return (
-    <section className={`house-detail personal-simulate ${route ? "is-route" : ""}`.trim()}>
+    <section className={`house-detail personal-simulate ${route ? "is-route" : monthly ? "" : "is-route is-debit"}`.trim()}>
       <div className="simulate-start">
         {cycles.length > 0 && (
           <span className="house-seg simulate-mode" role="group" aria-label="Frecuencia del gasto">
@@ -231,20 +233,23 @@ function SourcePicker({ doc, value, date, onPick }: { doc: ProfileDocument; valu
   return <div className="field simulate-source"><span>Pagado con</span><Choices title="Pagado con" options={options} value={value} onPick={onPick} /></div>;
 }
 
-/** Una vez, con débito: contra lo disponible. */
+/** Una vez, con débito: contra lo disponible, con los pagos que lo reducen. */
 function DebitAnswer({ amount, view, m }: { amount: number; view: PersonalCycleView; m: (minor: number) => string }) {
-  const total = view.availableMinor;
-  const left = total - amount;
-  const fits = left >= 0;
+  const { openingMinor, incomeMinor, steps, endMinor } = availableRoute(view);
+  const payments = steps.reduce((sum, step) => sum + step.amountMinor, 0);
+  const left = endMinor - amount;
+  const over = left < 0;
+  const signed = (minor: number) => `${minor < 0 ? "−" : ""}${m(Math.abs(minor))}`;
   return (
     <>
-      <span className="personal-stack is-gauge" role="img" aria-label={`Gasto ${m(amount)}, disponible ${m(total)}`}>
-        {amount > 0 && <i style={{ width: `${pct(amount, Math.max(total, amount))}%`, background: fits ? "var(--color-ink-primary)" : "var(--color-data-outflow)" }} />}
-        <i style={{ flex: 1, background: "var(--color-data-income)" }} />
-      </span>
-      <div className={`personal-answer ${amount === 0 ? "" : fits ? "is-ok" : "is-over"}`.trim()} aria-live="polite">
-        <strong>{amount === 0 ? `Disponible: ${m(total)}` : fits ? "Dentro de tu disponible" : `Supera tu disponible por ${m(-left)}`}</strong>
-        {amount > 0 && fits && <span>Saldo después del gasto: {m(left)}</span>}
+      <AvailableRoute view={view} spendMinor={amount} />
+      <div className={`simulate-result ${over ? "is-over" : amount > 0 ? "is-ok" : ""}`.trim()} aria-live="polite">
+        <strong>{endMinor < 0 ? `Faltante: ${m(-left)}` : amount === 0 ? `Disponible: ${m(endMinor)}` : over ? `Supera tu disponible por ${m(-left)}` : "Dentro de tu disponible"}</strong>
+        <p><span>En tus cuentas hoy</span><b>{signed(openingMinor)}</b></p>
+        {incomeMinor > 0 && <p><span>Ingresos por llegar</span><b>{m(incomeMinor)}</b></p>}
+        {payments > 0 && <p><span>{view.salaryToConfirm && endMinor >= 0 ? "Pagos vencidos o de hoy" : "Pagos por venir"}</span><b>−{m(payments)}</b></p>}
+        {amount > 0 && <p><span>Gasto simulado</span><b>−{m(amount)}</b></p>}
+        <p><span>{amount > 0 ? "Saldo después del gasto" : over ? "Faltante" : "Disponible"}</span><b className={over ? "is-neg" : undefined}>{signed(left)}</b></p>
       </div>
     </>
   );
