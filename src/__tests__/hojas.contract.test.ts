@@ -10,6 +10,7 @@ const FUERA_DE_UNA_HOJA = new Set([
   "components/PersonalPlan.tsx", // la lista de límites de Plan, en iPad y PC
   "components/HouseComments.tsx", // escribir un comentario no cierra la hoja
   "components/MobileCapture.tsx", // la captura del laboratorio
+  "components/PrimerosPasos.tsx", // la guía de quien empieza, a pantalla completa
   "components/TransactionDialog.tsx" // el registro tiene su propio pie
 ]);
 const raiz = new URL("../", import.meta.url);

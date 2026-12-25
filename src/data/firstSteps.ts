@@ -8,7 +8,7 @@
 
 import type { Account, PaymentInstrument, ProfileDocument } from "./model";
 import type { Minor } from "./money";
-import { isLive, movementCurrency } from "./selectors";
+import { isLive, movementCurrency, ruleHasEnded } from "./selectors";
 import { todayISO } from "./dates";
 
 /** "ask": preguntar cuánto tiene. "spent": dijo "Ahora no", así que Inicio dice
@@ -50,6 +50,11 @@ export const startingSteps = (doc: ProfileDocument): StartingSteps | null => {
   return { expense: countLive(doc.movements) > 0, salary: has("income"), fixed: has("expense") };
 };
 
+/** ¿Toca la guía? Con la pregunta pendiente y sin ningún movimiento. Quien empieza
+ *  de nuevo conserva sus tarjetas y sus fijos, y la guía los muestra escritos. */
+export const needsFirstStepsGuide = (doc: ProfileDocument, today: string = todayISO()): boolean =>
+  firstStepsStage(doc, today) === "ask" && countLive(doc.movements) === 0;
+
 export interface FirstStepsForm {
   accounts: Account[];
   /** Yape y Plin que aún no dicen de qué cuenta salen. */
@@ -76,3 +81,32 @@ export const spentToday = (doc: ProfileDocument, currency: string, today: string
   doc.movements.reduce((sum, movement) => (movement.deletedAt == null && movement.kind === "expense" && movement.date === today && movementCurrency(doc, movement) === currency
     ? sum + (movement.refundOf ? -movement.amountMinor : movement.amountMinor)
     : sum), 0);
+
+/** Los gastos fijos que ofrece la guía, con la subcategoría de fábrica en que caen.
+ *  La luz y el agua cambian con cada recibo: su monto es una estimación. */
+export const STARTER_FIXED = [
+  { id: "alquiler", label: "Alquiler", subcategory: "Alquiler", emoji: "🔑", varies: false },
+  { id: "luz", label: "Luz", subcategory: "Luz y agua", emoji: "💡", varies: true },
+  { id: "agua", label: "Agua", subcategory: "Luz y agua", emoji: "🚰", varies: true },
+  { id: "internet", label: "Internet", subcategory: "Internet y cable", emoji: "📶", varies: false },
+  { id: "celular", label: "Celular", subcategory: "Celular", emoji: "📱", varies: false },
+  { id: "suscripciones", label: "Suscripciones", subcategory: "Suscripciones", emoji: "📺", varies: false }
+] as const;
+
+const enPalabras = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/);
+
+/** Los gastos fijos que ya paga la casa (Gonzalo, 2026-12-24: quien empieza de nuevo
+ *  puede tener casa). `labels` son los suyos, con su nombre. `covered`, los de la guía
+ *  que coinciden: preguntarlos los contaría dos veces, en la persona y en su aporte. */
+export const houseFixedExpenses = (house: ProfileDocument, today: string = todayISO()): { labels: string[]; covered: Set<string> } => {
+  const labels = house.recurringRules
+    .filter((rule) => isLive(rule) && rule.type === "expense" && !ruleHasEnded(rule, today) && (rule.dueDay != null || rule.fixedPayment))
+    .map((rule) => rule.label.trim()).filter(Boolean);
+  return { labels, covered: starterFixedIn(labels) };
+};
+
+/** Los gastos de la guía que ya están entre estos nombres. */
+export const starterFixedIn = (labels: readonly string[]): Set<string> => {
+  const words = new Set(labels.flatMap(enPalabras));
+  return new Set(STARTER_FIXED.filter((fixed) => words.has(fixed.id)).map((fixed) => fixed.id));
+};

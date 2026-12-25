@@ -160,8 +160,11 @@ export interface SettingsViewProps {
   onRestore: (data: ProfileDocument) => boolean;
   onReturnToDay: (data: ProfileDocument, message: string) => boolean;
   onReset: () => boolean;
+  onAskReset?: () => void;
   profiles: Profile[];
   activeProfileId: string;
+  /** La casa de la que forma parte el perfil personal abierto. */
+  houseName?: string;
   houseMemberIds?: string[];
 }
 
@@ -169,7 +172,7 @@ const DUE_OPTIONS = [{ value: "0", label: "El mismo día" }, { value: "1", label
 const THEME_OPTIONS = [["auto", "Automático"], ["light", "Claro"], ["dark", "Oscuro"]] as const;
 const PHASE_LABEL: Record<string, string> = { anonymous: "Sin cuenta", working: "Sincronizando", offline: "Sin conexión", error: "Con un problema", ready: "Al día" };
 
-export function SettingsView({ tab: requested, onTab, document, theme, setTheme, startDayOfMonth, setStartDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, dueReminderDays, setDueReminderDays, onExport, onExportCsv, onExportEverything, onRestoreEverything, onRestore, onReturnToDay, onReset, profiles, activeProfileId, houseMemberIds }: SettingsViewProps) {
+export function SettingsView({ tab: requested, onTab, document, theme, setTheme, startDayOfMonth, setStartDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, dueReminderDays, setDueReminderDays, onExport, onExportCsv, onExportEverything, onRestoreEverything, onRestore, onReturnToDay, onReset, onAskReset, profiles, activeProfileId, houseMemberIds, houseName }: SettingsViewProps) {
   const [restoring, setRestoring] = useState<RestoreRequest | null>(null);
   /* Con cuenta hay dónde alojar un espacio compartido; sin ella, invitar no
      tendría a qué apuntar, así que el botón ni siquiera aparece. */
@@ -291,6 +294,8 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
             }}
             onRestore={onRestore}
             onReset={houseMemberIds ? undefined : onReset}
+            onAskReset={onAskReset}
+            houseName={houseName}
             profileCount={propios}
             movementCount={document.movements.filter((movement) => movement.deletedAt == null).length}
             connections={
