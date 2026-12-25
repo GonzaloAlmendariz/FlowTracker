@@ -93,8 +93,8 @@ const loan = z.looseObject({
   firstDueOn: iso.optional(),
   variable: z.literal(true).optional(),
   scheduleBaseMinor: minor.nonnegative().optional(),
-  installmentsOn: z.array(z.looseObject({ month: z.string().regex(/^\d{4}-\d{2}$/), amountMinor: minor.positive() })).max(1200).optional(),
-  schedule: z.array(z.looseObject({ date: iso, amountMinor: minor.positive().optional(), open: z.literal(true).optional() })).max(361).optional(),
+  installmentsOn: z.array(z.looseObject({ month: z.string().regex(/^\d{4}-\d{2}$/), amountMinor: minor.positive(), open: z.literal(true).optional(), paidBy: z.string().optional() })).max(1200).optional(),
+  schedule: z.array(z.looseObject({ date: iso, amountMinor: minor.positive().optional(), open: z.literal(true).optional(), paidBy: z.string().optional() })).max(361).optional(),
   checkpoints: z.array(z.looseObject({ id, date: iso, at: z.number(), balanceMinor: minor.nonnegative(), overdue: openingOverdue, aheadMinor: minor.nonnegative().optional() })).optional(),
   termMonths: z.number().int().positive().optional(),
   agreement: z.looseObject({

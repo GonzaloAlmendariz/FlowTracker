@@ -74,7 +74,7 @@ export interface DueRow { key: number; date: string; amount: string }
 let nextKey = 0;
 const newRow = (date = "", amount = ""): DueRow => ({ key: nextKey++, date, amount });
 export const dueRows = (schedule: readonly LoanDue[] | undefined): DueRow[] =>
-  schedule?.length ? [...schedule].sort((a, b) => compareISO(a.date, b.date)).map((due) => newRow(due.date, due.amountMinor == null ? "" : (due.amountMinor / 100).toFixed(2))) : [newRow()];
+  schedule?.length ? [...schedule].sort((a, b) => compareISO(a.date, b.date)).map((due) => newRow(due.date, due.open || due.amountMinor == null ? "" : (due.amountMinor / 100).toFixed(2))) : [newRow()];
 
 /** Lo que va en cada fila sin monto: lo que falta del total, en partes iguales. */
 const blankShares = (rows: readonly DueRow[], totalMinor: Minor, currency: string): Map<number, Minor> => {
@@ -163,7 +163,7 @@ export function LoanScheduleForm({ doc, loan, onDone }: { doc: ProfileDocument; 
 /** Las cuotas de los próximos meses, cuando el banco ya las informó. En blanco,
  *  la cuota sigue siendo la estimada. */
 export function LoanInstallmentsForm({ loan, dates, onDone }: { loan: LoanOf; dates: string[]; onDone: () => void }) {
-  const known = (date: string) => loan.installmentsOn?.find((one) => one.month === date.slice(0, 7));
+  const known = (date: string) => loan.installmentsOn?.find((one) => one.month === date.slice(0, 7) && !one.open);
   const [amounts, setAmounts] = useState(() => dates.map((date) => { const one = known(date); return one ? (one.amountMinor / 100).toFixed(2) : ""; }));
   const [error, setError] = useState<{ index: number; text: string }>();
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -173,7 +173,7 @@ export function LoanInstallmentsForm({ loan, dates, onDone }: { loan: LoanOf; da
     if (bad >= 0) { setError({ index: bad, text: "Ingresa un monto mayor que cero." }); focusFirstInvalid(event.currentTarget); return; }
     const shown = new Set(dates.map((date) => date.slice(0, 7)));
     const installmentsOn = [...(loan.installmentsOn ?? []).filter((one) => !shown.has(one.month)),
-      ...dates.flatMap((date, index) => read[index] ? [{ month: date.slice(0, 7), amountMinor: read[index]! }] : [])].sort((a, b) => a.month.localeCompare(b.month));
+      ...dates.flatMap((date, index) => read[index] ? [known(date)?.amountMinor === read[index] ? known(date)! : { month: date.slice(0, 7), amountMinor: read[index]! }] : [])].sort((a, b) => a.month.localeCompare(b.month));
     if (store.upsertLoan({ id: loan.id, name: loan.name, currency: loan.currency, installmentsOn })) onDone();
     else setError({ index: 0, text: store.getSnapshot().notice?.message ?? "No se pudieron guardar los montos." });
   };

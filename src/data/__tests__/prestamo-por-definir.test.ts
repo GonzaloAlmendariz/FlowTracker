@@ -33,7 +33,7 @@ describe("un día con el monto por definir", () => {
   });
   it("lo pagado queda como su monto y no cubre el día siguiente", () => {
     expect(loanOpenPayment(doc, doc.loans[0]!, HOY)).toEqual({ date: "2026-12-26", coveredMinor: 0 });
-    const pagado = libro({ lenderKind: "person", ...definedPayment(doc.loans[0]!, { date: "2026-12-26", amountMinor: 7_000 }) }, [[HOY, 7_000]]);
+    const pagado = libro({ lenderKind: "person", ...definedPayment(doc.loans[0]!, { date: "2026-12-26", amountMinor: 7_000, paidBy: "p" }) }, [[HOY, 7_000]]);
     expect(loanSchedule(pagado, pagado.loans[0]!, HOY).map((d) => [d.amountMinor, d.pendingMinor])).toEqual([[7_000, 0], [20_000, 20_000]]);
     expect(loanReading(pagado, "l", HOY)!.balanceMinor).toBe(83_000);
   });
@@ -62,9 +62,14 @@ describe("una cuota que cambia cada mes", () => {
     expect(overdueInstallments(sin, "l", HOY)).toMatchObject({ installments: 1, amountMinor: 30_000 });
     const abierta = loanOpenPayment(sin, loan, HOY)!;
     expect(abierta).toEqual({ date: "2026-12-15", coveredMinor: 0 });
-    const doc = libro({ ...variable, ...definedPayment(loan, { date: abierta.date, amountMinor: monto }) }, [[HOY, monto]]);
+    const doc = libro({ ...variable, ...definedPayment(loan, { date: abierta.date, amountMinor: monto, paidBy: "p" }) }, [[HOY, monto]]);
     expect(overdueInstallments(doc, "l", HOY)).toBeNull();
     expect(loanReading(doc, "l", HOY)).toMatchObject({ nextDueDate: "2027-01-15", nextDueMinor: 30_000, balanceMinor: 90_000 - monto });
+  });
+  it("un mes ya confirmado y pagado en parte conserva lo que falta", () => {
+    const doc = libro({ ...variable, openingAsOf: "2026-12-20", installmentsOn: [{ month: "2027-01", amountMinor: 11_000 }] }, [[HOY, 6_000]]);
+    expect(loanOpenPayment(doc, doc.loans[0]!, HOY)).toBeUndefined();
+    expect(loanReading(doc, "l", HOY)).toMatchObject({ nextDueDate: "2027-01-15", nextDueMinor: 5_000 });
   });
   it("completa una cuota pagada en parte", () => {
     const doc = libro({ ...variable, openingAsOf: "2026-12-20" }, [["2026-12-22", 10_000]]);

@@ -164,4 +164,7 @@ the app shows how much is paid and how much is pending. Scheduled days are an op
   is then the estimate, labelled as such, and the known months win.
 - Paying an open day or a variable installment defines its amount (`definedPayment`), so the difference
   from the estimate is neither overdue nor paid ahead. *Otro monto* stays a partial payment.
+  Once a month's amount is known, paying less is a partial payment too.
+- `paidBy` names the payment that defined an amount. Deleting that payment leaves the day *Por definir* or the
+  month estimated again, restoring it defines it again, and editing it changes the amount (`withPaymentsDefined`).
 - All fields are optional and `SCHEMA_VERSION` stays at 3. They sync in one group with the installment.

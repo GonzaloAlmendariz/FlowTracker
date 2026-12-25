@@ -533,7 +533,8 @@ export interface DebtAgreement {
 }
 
 /** Un día de pago de un préstamo sin cuota mensual. Sin monto, es todo el saldo. */
-export interface LoanDue { date: string; amountMinor?: Minor; /** El monto está por definir. */ open?: true }
+/** `paidBy`: el pago que definió el monto. Si ese pago se borra, `open` lo devuelve a por definir. */
+export interface LoanDue { date: string; amountMinor?: Minor; /** El monto está por definir. */ open?: true; paidBy?: string }
 
 export interface Loan extends Versioned {
   name: string;
@@ -557,7 +558,7 @@ export interface Loan extends Versioned {
   /** La cuota cambia de un mes a otro: `installmentMinor` es la estimada y
    *  `installmentsOn`, las que ya se conocen, por mes de vencimiento (AAAA-MM). */
   variable?: true;
-  installmentsOn?: { month: string; amountMinor: Minor }[];
+  installmentsOn?: { month: string; amountMinor: Minor; open?: true; paidBy?: string }[];
   /** Presente si no se paga con una cuota mensual: un solo pago o los días que
    *  eligió la persona. Vacío, sin fecha todavía. `installmentMinor` va en cero. */
   schedule?: LoanDue[];

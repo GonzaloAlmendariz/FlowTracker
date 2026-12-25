@@ -22,6 +22,7 @@ describe("préstamo recibido antes", () => {
     const s = preparado();
     expect(s.upsertLoan(prestamo, { accountId: "bcp", amountMinor: 20_000, date: HOY })).toBe(true);
     expect(accountBalance(doc(s), "bcp")).toBe(100_000);
+    expect(doc(s).movements[0]!.note).toBe("Préstamo de Rocco");
     expect(s.upsertLoan(prestamo, null)).toBe(true);
     expect(accountBalance(doc(s), "bcp")).toBe(80_000);
     expect(loanBalance(doc(s), "p")).toBe(20_000);

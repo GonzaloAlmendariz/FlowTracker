@@ -1916,17 +1916,55 @@ export const nextLoanDueDate = (doc: ProfileDocument, loanId: string, today = to
   return compareISO(thisMonth, from) >= 0 ? thisMonth : dayInMonthOf(addMonths(from, 1), loan.dueDay);
 };
 
+/** El monto ya conocido de la cuota de ese mes. */
+const knownInstallment = (loan: Loan, dueOn: string) => loan.installmentsOn?.find((one) => one.month === monthKeyOf(dueOn) && !one.open);
+
 /** ¿La cuota de esa fecha es solo una estimación? */
-export const isEstimatedInstallment = (loan: Loan, dueOn: string): boolean => Boolean(loan.variable) && !loan.installmentsOn?.some((one) => one.month === monthKeyOf(dueOn));
+export const isEstimatedInstallment = (loan: Loan, dueOn: string): boolean => Boolean(loan.variable) && !knownInstallment(loan, dueOn);
 
 /** Ese pago, ya con su monto. Lo demás del cronograma no cambia. */
-export const definedPayment = (loan: Loan, paid: { date: string; amountMinor: Minor }): Pick<Loan, "schedule" | "installmentsOn"> => loan.schedule
-  ? { schedule: loan.schedule.map((due) => due.date === paid.date ? { date: due.date, amountMinor: paid.amountMinor } : due) }
-  : { installmentsOn: [...(loan.installmentsOn ?? []).filter((one) => one.month !== monthKeyOf(paid.date)), { month: monthKeyOf(paid.date), amountMinor: paid.amountMinor }].sort((a, b) => a.month.localeCompare(b.month)) };
+export const definedPayment = (loan: Loan, paid: { date: string; amountMinor: Minor; paidBy: string }): Pick<Loan, "schedule" | "installmentsOn"> => loan.schedule
+  ? { schedule: loan.schedule.map((due) => due.date === paid.date ? { ...paid } : due) }
+  : { installmentsOn: [...(loan.installmentsOn ?? []).filter((one) => one.month !== monthKeyOf(paid.date)), { month: monthKeyOf(paid.date), amountMinor: paid.amountMinor, paidBy: paid.paidBy }].sort((a, b) => a.month.localeCompare(b.month)) };
+
+/** Borrar, reponer o corregir el pago que definió un monto cambia también ese
+ *  monto: sin su pago vuelve a estar por definir. */
+export const withPaymentsDefined = (before: ProfileDocument, after: ProfileDocument, t: number): ProfileDocument => {
+  if (before.movements === after.movements || !after.loans?.some((loan) => loan.schedule?.some((due) => due.paidBy) || loan.installmentsOn?.some((one) => one.paidBy))) return after;
+  const paidIn = (doc: ProfileDocument, loan: Loan, id: string): Minor => {
+    const move = doc.movements.find((m) => m.id === id && isLive(m));
+    return move?.kind === "transfer" && move.to.kind === "loan" && move.to.id === loan.id ? move.amountMinor : 0;
+  };
+  let changed = false;
+  const loans = after.loans.map((loan) => {
+    const was = before.loans?.find((one) => one.id === loan.id);
+    // El mismo guardado ya reescribió el préstamo: vale lo que dejó.
+    if (!was || was.schedule !== loan.schedule || was.installmentsOn !== loan.installmentsOn || was.checkpoints !== loan.checkpoints || was.openingAsOf !== loan.openingAsOf) return loan;
+    let touched = false;
+    const redefined = <T extends { amountMinor?: Minor; open?: true; paidBy?: string }>(entry: T): T => {
+      if (!entry.paidBy) return entry;
+      const had = paidIn(before, loan, entry.paidBy);
+      const has = paidIn(after, loan, entry.paidBy);
+      if (had === has) return entry;
+      const move = before.movements.find((m) => m.id === entry.paidBy);
+      const point = checkpointAt(loan.checkpoints);
+      // Un ajuste posterior del saldo ya contaba este pago: la deuda no cambia.
+      if (move && point && absorbedBy(move, point)) return entry;
+      touched = true;
+      return { ...entry, open: has ? undefined : true, ...(had && has ? { amountMinor: (entry.amountMinor ?? 0) + has - had } : {}) };
+    };
+    const schedule = loan.schedule?.map(redefined);
+    const installmentsOn = loan.installmentsOn?.map(redefined);
+    if (!touched) return loan;
+    changed = true;
+    return { ...loan, ...(schedule ? { schedule } : {}), ...(installmentsOn ? { installmentsOn } : {}), updatedAt: t };
+  });
+  return changed ? { ...after, loans } : after;
+};
 
 /** El pago que un abono completa cuando su monto no estaba cerrado: el primer día
- *  por definir, o la cuota variable más antigua sin pagar. Con lo pagado queda
- *  definido, y así ni sobra ni falta frente a una estimación. */
+ *  por definir, o la cuota variable más antigua sin pagar si es estimada. Con lo
+ *  pagado queda definido, y así ni sobra ni falta frente a una estimación. */
 export const loanOpenPayment = (doc: ProfileDocument, loan: Loan, today = todayISO()): { date: string; /** Lo ya cubierto de esa fecha. */ coveredMinor: Minor } | undefined => {
   if (loan.agreement || loanBalance(doc, loan.id, today) <= 0) return undefined;
   if (loan.schedule) {
@@ -1936,11 +1974,11 @@ export const loanOpenPayment = (doc: ProfileDocument, loan: Loan, today = todayI
   if (!loan.variable || loan.installmentMinor <= 0) return undefined;
   let paid = coveredByPayments(doc, loan, today);
   for (const due of loanDuesBefore(loan, today)) {
-    if (paid < due.amountMinor) return { date: due.date, coveredMinor: paid };
+    if (paid < due.amountMinor) return isEstimatedInstallment(loan, due.date) ? { date: due.date, coveredMinor: paid } : undefined;
     paid -= due.amountMinor;
   }
   const next = nextPendingLoanDue(doc, loan, today);
-  return next && { date: next.date, coveredMinor: loanInstallmentOn(loan, next.date) - next.pendingMinor };
+  return next && isEstimatedInstallment(loan, next.date) ? { date: next.date, coveredMinor: loanInstallmentOn(loan, next.date) - next.pendingMinor } : undefined;
 };
 
 export interface OverdueInstallments {
@@ -1956,7 +1994,7 @@ export interface OverdueInstallments {
 /** La cuota que regía en esa fecha: un pago anticipado puede bajar la de las
  *  siguientes, y las anteriores se pagaron con la de entonces. */
 export const loanInstallmentOn = (loan: Loan, dueOn: string): Minor =>
-  loan.installmentsOn?.find((one) => one.month === monthKeyOf(dueOn))?.amountMinor ?? [...(loan.pastInstallments ?? [])].sort((a, b) => compareISO(a.until, b.until)).find((past) => compareISO(dueOn, past.until) <= 0)?.installmentMinor ?? loan.installmentMinor;
+  knownInstallment(loan, dueOn)?.amountMinor ?? [...(loan.pastInstallments ?? [])].sort((a, b) => compareISO(a.until, b.until)).find((past) => compareISO(dueOn, past.until) <= 0)?.installmentMinor ?? loan.installmentMinor;
 
 const loanDuesBefore = (base: Loan, today: string): { date: string; amountMinor: Minor }[] => {
   const loan = loanFrom(base, today);
