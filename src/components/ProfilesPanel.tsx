@@ -42,7 +42,7 @@ function Accion({ icon: Icon, label, ariaLabel, onClick }: { icon: typeof IconAd
 const OTRA = "__otra__";
 const fechaCorta = (ms: number) => new Date(ms).toLocaleDateString("es-PE", { day: "numeric", month: "long" });
 
-export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onSwitch, onRename, onSetAvatar, onInvite, ownerId, housemates, onSetOwner, joined, onForgetHouse, onKeepHouse }: Omit<ProfilesInstrumentProps, "onInvite"> & {
+export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onSwitch, onRename, onSetAvatar, onInvite, ownerId, housemates, onSetOwner, joined, onForgetHouse, onKeepHouse, onRemoveProfile, removable }: Omit<ProfilesInstrumentProps, "onInvite"> & {
   /** Todos los perfiles del registro, también los de otras personas que no
    *  se abren aquí: hacen falta para nombrar a quién vive en cada casa. */
   people: readonly HousePerson[];
@@ -55,6 +55,9 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
   joined?: ReadonlyMap<string, ReadonlySet<string>>;
   /** Quitar de este aparato una casa de la que ya no formas parte. */
   onForgetHouse?: (profileId: string) => boolean;
+  /** Eliminar un perfil sin registros. `removable` dice cuál se puede. */
+  onRemoveProfile?: (profileId: string) => boolean;
+  removable?: (profileId: string) => boolean;
   /** Seguir con ella por tu cuenta, como una casa nueva y tuya. */
   onKeepHouse?: (profileId: string) => boolean;
 }) {
@@ -234,6 +237,9 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
                 {open.detachedAt != null && onKeepHouse && <Accion icon={IconHousingCategory} label="Seguir por mi cuenta" onClick={() => { if (onKeepHouse(open.id)) setScreen(null); }} />}
               </div>
             )}
+            {onRemoveProfile && removable?.(open.id) && (forgetting
+              ? <InlineDeleteConfirmation ariaLabel={`Confirmar que eliminas ${open.name}`} title={`¿Eliminar ${open.name}?`} detail="No tiene registros. Se elimina también en tus otros aparatos." confirmLabel="Eliminar perfil" onCancel={() => setForgetting(false)} onConfirm={() => { if (onRemoveProfile(open.id)) setScreen(null); }} />
+              : <button type="button" className="button-danger" onClick={() => setForgetting(true)}><IconDelete /> Eliminar perfil</button>)}
             {open.detachedAt != null && onForgetHouse && !forgetting && (
               <button type="button" className="button-danger" onClick={() => setForgetting(true)}><IconDelete /> Quitar de este aparato</button>
             )}

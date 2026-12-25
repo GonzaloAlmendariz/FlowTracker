@@ -83,6 +83,7 @@ import {
   HOUSEHOLD_ADVANCE_GROUP_ID,
   accountInUse,
   instrumentInUse,
+  isBlankProfile,
   categoryInUse,
   clearPlanAmounts,
   mergeCategoryDoc,
@@ -4451,6 +4452,26 @@ export class FlowStore {
     }
     const actual = this.snapshot.registry;
     if (!this.adoptRegistry({ ...actual, profiles: actual.profiles.filter((profile) => profile.id !== id) })) return false;
+    this.repo.removeProfile(id);
+    return true;
+  }
+
+  /** ¿Se puede eliminar este perfil? Solo uno personal, propio, vacío y que no es
+   *  el principal ni participa en una casa. */
+  canRemoveProfile(id: string): boolean {
+    const { registry } = this.snapshot;
+    const profile = registry.profiles.find((one) => one.id === id);
+    const doc = profile && this.documentOf(id);
+    return Boolean(doc && profile.kind === "personal" && !profile.remote && id !== deviceOwnerId(registry)
+      && !registry.profiles.some((one) => one.linkedProfileIds?.includes(id)) && isBlankProfile(doc));
+  }
+
+  /** Eliminar un perfil creado por error, aquí y en los demás aparatos. */
+  removeBlankProfile(id: string): boolean {
+    if (!this.canRemoveProfile(id)) return this.reject("Solo se puede eliminar un perfil sin registros.", "blocked");
+    if (this.snapshot.registry.activeProfileId === id && !this.switchProfile(deviceOwnerId(this.snapshot.registry)!)) return this.reject("No se pudo abrir tu perfil personal.");
+    const actual = this.snapshot.registry;
+    if (!this.adoptRegistry({ ...actual, profiles: actual.profiles.filter((profile) => profile.id !== id), removedProfileIds: [...(actual.removedProfileIds ?? []), id] })) return false;
     this.repo.removeProfile(id);
     return true;
   }

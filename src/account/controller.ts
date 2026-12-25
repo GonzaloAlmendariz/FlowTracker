@@ -18,6 +18,7 @@ import { ahora as horaComun } from "../lib/reloj";
 import { marcarAparatoConocido } from "./device";
 import { listReceivedInvitations, type InvitacionRecibida } from "./session";
 import { store } from "../state/useStore";
+import { isBlankProfile } from "../state/storeRules";
 import { contenidoCompartido, mergeRegistries } from "../sync/merge";
 import { countAttachments } from "../data/attachments";
 import type { ProfileDocument, Registry } from "../data/model";
@@ -618,7 +619,8 @@ class AccountController {
          todavía —el nombre de un perfil, su foto— y así fue como «Gonzalo»
          volvió a llamarse «Personal» al reentrar. */
       const fundidoSinCompartidos = remoto.registry
-        ? mergeRegistries(store.getSnapshot().registry, remoto.registry)
+        ? mergeRegistries(store.getSnapshot().registry, remoto.registry, (id) => [store.documentOf(id), remoto.documents.find((d) => d.profileId === id)?.document]
+          .some((documento) => documento && !isBlankProfile(documento)))
         : store.getSnapshot().registry;
       // Lo compartido con esta cuenta, y quién vive en cada casa, lo dice el servidor.
       const { registry: conMembresia, left } = reconcileMembership(ensureSharedProfiles(fundidoSinCompartidos, remoto.documents), remoto.documents);
@@ -634,7 +636,10 @@ class AccountController {
       }
       /* Una casa a la que entraste por invitación llega con los nombres del
          libro; se traduce a los de este aparato ANTES de fundir. */
-      const entrantes = remoto.documents.map((d) => (d.sharedFrom ? { ...d, document: translateSharedIn(d.document, perfilDe(d.profileId), "local") } : d));
+      const eliminados = new Set(registroVigente.removedProfileIds);
+      // Otro aparato eliminó un perfil que sí tiene registros: hay que volver a subir la lista que lo nombra.
+      if (remoto.registry?.removedProfileIds?.some((id) => !eliminados.has(id))) this.ultimaSubida = "";
+      const entrantes = remoto.documents.filter((d) => !eliminados.has(d.profileId)).map((d) => (d.sharedFrom ? { ...d, document: translateSharedIn(d.document, perfilDe(d.profileId), "local") } : d));
       const ahora = horaComun();
       const fundidos = mergeRemoteIntoLocal(locales, entrantes, ahora);
       const enServidor = new Map(entrantes.map((d) => [d.profileId, { updatedAt: d.updatedAt, contenido: contenidoCompartido(conMarcasAcotadas(d.document, ahora)) }]));

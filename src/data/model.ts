@@ -1085,6 +1085,9 @@ export interface Registry {
    *  Sin él, el primero creado. Los perfiles personales de las otras personas
    *  de su casa no se ofrecen para abrir. */
   ownerProfileId?: string;
+  /** Los perfiles vacíos que se eliminaron. La lista de perfiles se funde sumando,
+   *  así que sin esto otro aparato los devolvía. */
+  removedProfileIds?: string[];
 }
 
 // ---- storage keys --------------------------------------------------------------
