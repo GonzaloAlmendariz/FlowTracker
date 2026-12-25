@@ -2,7 +2,7 @@
    IndexedDB, fuera del libro (`data/attachments`); este hook sólo escucha. */
 
 import { useEffect, useMemo, useState } from "react";
-import { movementsWithAttachments, onAttachmentsChange } from "../data/attachments";
+import { followMovedAttachments, movementsWithAttachments, onAttachmentsChange } from "../data/attachments";
 import type { ProfileDocument } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import { store } from "./useStore";
@@ -26,6 +26,12 @@ export function useAttachedIds(profileId: string, doc: ProfileDocument): Readonl
   const owner = registry.profiles.find((profile) => profile.id === profileId)?.kind === "shared" ? deviceOwnerId(registry) : undefined;
   const own = useOwnAttachedIds(profileId);
   const ownerIds = useOwnAttachedIds(owner);
+  const hasPhotos = own.size + ownerIds.size > 0;
+  useEffect(() => {
+    if (!hasPhotos) return;
+    const book = owner ? store.documentOf(owner) : doc;
+    if (book) void followMovedAttachments(book.profileId, book.movements);
+  }, [doc, owner, hasPhotos]);
   return useMemo(() => {
     if (!owner || !ownerIds.size) return own;
     const links = new Set(store.documentOf(owner)?.movements.filter((m) => m.linkId && ownerIds.has(m.id)).map((m) => m.linkId));
