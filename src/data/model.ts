@@ -80,7 +80,7 @@ export interface Versioned {
 
 // ---- ledger references ---------------------------------------------------------
 
-export type LedgerRefKind = "account" | "card" | "savings" | "loan";
+export type LedgerRefKind = "account" | "card" | "savings" | "loan" | "junta";
 
 // A transfer leg points at one ledger. `profileId` is set only for cross-profile
 // (shared) legs; omitted means "this profile".
@@ -295,6 +295,9 @@ export interface ExpenseMovement extends MovementBase {
   /** Sólo en la casa: gastos con los que se parecía y alguien dijo que son otros.
    *  Viaja con el libro, así que la pregunta se contesta una vez entre los dos. */
   distinctFrom?: string[];
+  /** El otro descuento de un pozo: el id de la transferencia con la que entró.
+   *  Se registra y se elimina junto con ella. Opcional y sin migración. */
+  juntaFeeOf?: string;
 }
 
 export interface TransferMovement extends MovementBase {
@@ -320,6 +323,10 @@ export interface TransferMovement extends MovementBase {
   /** Sólo en la casa: el ciclo cerrado cuyo saldo se pasó a Ahorro. Es dinero
    *  guardado, no un gasto del ciclo de su fecha. Opcional y sin migración. */
   saldoOf?: string;
+  /** Pago de una junta: la fecha de la cuota que cubre. Opcional y sin migración. */
+  juntaDue?: string;
+  /** Pozo de una junta: las cuotas que se descontaron de él y cuánto de cada una. */
+  juntaDeducts?: JuntaDeduct[];
 }
 
 export type Movement = IncomeMovement | ExpenseMovement | TransferMovement;
@@ -961,6 +968,32 @@ export interface RefundNotice extends Versioned {
   closedAt?: number;
 }
 
+/** Lo que se descontó de una cuota, que puede ser solo el resto de una pagada en parte. */
+export interface JuntaDeduct { date: string; amountMinor: Minor }
+
+/** Una junta o pandero (ADR-0017). El saldo no se guarda: sale de las
+ *  transferencias hacia ella (cuotas) y desde ella (pozo). Ver `data/juntas.ts`. */
+export interface Junta extends Versioned {
+  name: string;
+  currency: string;
+  quotaMinor: Minor;
+  /** Las fechas de las cuotas, ordenadas y sin repetir. El pozo son todas. */
+  dates: string[];
+  /** La fecha de tu turno, una de `dates`. Sin ella, por definir. */
+  turnOn?: string;
+  /** La cuota de tu turno se paga aparte. Sin el campo, se descuenta del pozo. */
+  turnPaid?: "aparte";
+  /** Lo que ya había pasado cuando se registró. No toca el saldo de las cuentas. */
+  openingAsOf: string;
+  openingPaid?: { date: string; amountMinor: Minor }[];
+  openingPot?: { on: string; amountMinor: Minor; deducts?: JuntaDeduct[] };
+  /** Se cerró sin recibir el pozo: lo no recuperado quedó como gasto. */
+  closedOn?: string;
+  colorRole: ColorRole;
+  iconKey: IconKey;
+  emoji?: string;
+}
+
 export interface ProfileDocument {
   profileId: string;
   movements: Movement[];
@@ -992,6 +1025,8 @@ export interface ProfileDocument {
   movementComments: MovementComment[];
   /** Sólo el libro de la casa los escribe. Rellenado por `backfillDocument`. */
   refundNotices: RefundNotice[];
+  /** Sólo el libro personal las escribe. Rellenado por `backfillDocument`. */
+  juntas: Junta[];
   preferences: Preferences;
   meta: { updatedAt: number; schemaVersion: typeof SCHEMA_VERSION };
 }
@@ -1017,7 +1052,8 @@ export const SYNC_ARRAYS = [
   "categoryRules",
   "assets",
   "movementComments",
-  "refundNotices"
+  "refundNotices",
+  "juntas"
 ] as const;
 export type SyncArrayKey = (typeof SYNC_ARRAYS)[number];
 
@@ -1143,6 +1179,7 @@ export const seedDocument = (profileId: string, now: number, today: string): Pro
   assets: [],
   movementComments: [],
   refundNotices: [],
+  juntas: [],
   preferences: defaultPreferences(now),
   meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
 });
@@ -1285,6 +1322,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     assets: [],
     movementComments: [],
     refundNotices: [],
+    juntas: [],
     preferences: {
       ...defaultPreferences(now),
       startDayOfMonth: 1,

@@ -12,7 +12,7 @@ const minor = z.number().int();
 const posMinor = z.number().int().positive();
 const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "fecha ISO YYYY-MM-DD");
 
-const ledgerRef = z.looseObject({ kind: z.enum(["account", "card", "savings", "loan"]), id, profileId: z.string().optional(), currency: z.string().optional() });
+const ledgerRef = z.looseObject({ kind: z.enum(["account", "card", "savings", "loan", "junta"]), id, profileId: z.string().optional(), currency: z.string().optional() });
 
 const incomeMv = z.looseObject({ kind: z.literal("income"), id, amountMinor: posMinor, date: iso, accountId: id, sourceId: id });
 const expenseMv = z.looseObject({ kind: z.literal("expense"), id, amountMinor: posMinor, date: iso, paymentMethod: z.enum(["debit", "credit"]), cardCurrency: z.string().optional(), categoryId: id, behavior: z.enum(["fixed", "flexible"]) });
@@ -161,6 +161,21 @@ const savingsGoal = z.looseObject({
   updatedAt: z.number()
 });
 
+const junta = z.looseObject({
+  id,
+  name: z.string().min(1),
+  currency: z.string(),
+  quotaMinor: minor.positive(),
+  dates: z.array(iso).min(1).max(121),
+  turnOn: iso.optional(),
+  turnPaid: z.enum(["aparte"]).optional(),
+  openingAsOf: iso,
+  openingPaid: z.array(z.looseObject({ date: iso, amountMinor: minor.positive() })).optional(),
+  openingPot: z.looseObject({ on: iso, amountMinor: minor.nonnegative(), deducts: z.array(z.looseObject({ date: iso, amountMinor: minor.nonnegative() })).optional() }).optional(),
+  closedOn: iso.optional(),
+  updatedAt: z.number()
+});
+
 const householdAgreement = z.looseObject({
   id,
   profileId: id,
@@ -212,6 +227,7 @@ export const documentSchema = z.looseObject({
   categoryRules: z.array(z.looseObject({ id, match: z.string().min(1), type: z.enum(["income", "expense"]), categoryId: id, updatedAt: z.number() })).optional().default([]),
   assets: z.array(z.looseObject({ id, name: z.string(), kind: z.enum(["inversion", "inmueble", "vehiculo", "otro"]), currency: z.string().min(3), valuations: z.array(z.looseObject({ date: iso, valueMinor: minor })), updatedAt: z.number() })).optional().default([]),
   movementComments: z.array(z.looseObject({ id, movementId: id, authorProfileId: id, text: z.string().trim().min(1).max(MOVEMENT_COMMENT_MAX), createdAt: z.number(), editedAt: z.number().optional(), updatedAt: z.number(), deletedAt: z.number().optional() })).optional().default([]),
+  juntas: z.array(junta).optional().default([]),
   refundNotices: z.array(z.looseObject({ id, fromProfileId: id, toProfileId: id, label: z.string(), amountMinor: minor, currency: z.string().min(3), date: iso, createdAt: z.number(), answer: z.enum(["aceptado", "rechazado"]).optional(), answeredAt: z.number().optional(), closedAt: z.number().optional(), updatedAt: z.number(), deletedAt: z.number().optional() })).optional().default([]),
   preferences,
   meta: z.looseObject({ updatedAt: z.number(), schemaVersion: z.literal(SCHEMA_VERSION) })

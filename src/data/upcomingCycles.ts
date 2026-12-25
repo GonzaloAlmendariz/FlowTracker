@@ -9,6 +9,7 @@
 import { addDays, addMonths, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
 import { dayMonthLabel } from "./format";
 import { UNGROUPED_ID, type PlanGroup } from "./groupPlan";
+import { juntaCuotaLabel, juntaDues } from "./juntas";
 import { formatMoney, type Minor } from "./money";
 import { cardRows, fixedCharges } from "./paymentCapacity";
 import type { ProfileDocument, RecurringRule } from "./model";
@@ -262,6 +263,11 @@ export const upcomingCycles = (doc: ProfileDocument, input: UpcomingCyclesInput)
       if (dueMinor > 0) fixedItems.push({ id: `loan:${loan.id}`, label: loanDueLabel(loan), ...stated(dueMinor, loan.currency, 1) });
     }
     const current = isWithinRange(today, range);
+    // Las cuotas de junta por pagar. Las pendientes de antes, en el ciclo en curso.
+    for (const { junta, cuota } of juntaDues(doc, today, range.endDate)) {
+      const due = compareISO(cuota.date, today) < 0 ? today : cuota.date;
+      if (isWithinRange(due, range)) fixedItems.push({ id: `junta:${junta.id}:${cuota.date}`, label: juntaCuotaLabel(junta, cuota), ...stated(cuota.pendingMinor, junta.currency, 1) });
+    }
     const cardItems = (current ? cardLinesInCycle(doc, range, today) : aheadLines.filter((line) => isWithinRange(line.dueOn, range)))
       .map((line): UpcomingFixedItem => ({ id: line.id, label: line.label, ...stated(line.amountMinor, line.currency, 1, line.detail) }));
     /* El sueldo del ciclo: el que manda entre los que de verdad caen en él. Al

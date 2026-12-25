@@ -50,6 +50,7 @@ import type { DisplayTx } from "../state/display";
 import type { CapturaDelAtajo } from "../data/captures";
 import { PendientesAviso } from "./PorResolver";
 import { HomeDigest } from "./HomeDigest";
+import { JuntasResumen } from "./Juntas";
 import type { ParteDelTablero } from "./Home";
 import { TopSpendingPanel } from "./SpendLimits";
 
@@ -346,12 +347,14 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
       <HomeDigest doc={doc} spendDoc={spendDoc ?? doc} monthKey={monthKey} today={today} currency={BASE} transactions={transactions} savings={savings} houseEvents={outlookEvents}
         actions={{
           movimientos: { label: "Ver todos", run: () => onNavigate("movimientos", "todos") },
-          ahorro: { label: "Ver ahorro", run: () => onNavigate("plan", "metas") }
+          ahorro: { label: "Ver ahorro", run: () => onNavigate("plan", "metas") },
+          junta: { label: "Ver en Ahorro", run: () => onNavigate("plan", "metas") }
         }}
         detail={(id, close) => id === "cuentas" ? <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(account) => { close(); openAccount(account); }} onAdjust={(account) => { close(); setAjustando(account); }} />
           : id === "movimientos" ? <RecentMovesPanel transactions={transactions ?? []} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
             onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />
           : id === "ahorro" ? savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />
+          : id === "junta" ? <JuntasResumen doc={doc} />
           : renderTask?.("all", id)} />
     );
     body = (

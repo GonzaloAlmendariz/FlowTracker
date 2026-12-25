@@ -31,6 +31,7 @@ import { Select } from "./Select";
 import { DetailSheet } from "./TaskPrimitives";
 import { Vacio } from "./Vacio";
 import { HojaPie } from "./HojaPie";
+import { JuntasSection, NuevaJunta } from "./Juntas";
 
 const fecha = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
 const dateText = (iso: string) => fecha.format(new Date(`${iso}T12:00:00`));
@@ -79,6 +80,7 @@ export function SavingsView({ doc, room = null, houseShareMinor = 0, onDraft }: 
   /* Dos ahorros pueden guardar el mismo color: en la barra se confundirían. */
   const colors = accountColors(doc.savingsGoals.filter((goal) => goals.some((view) => view.id === goal.id)));
   const [adding, setAdding] = useState<Destino | "libre" | null>(null);
+  const [newJunta, setNewJunta] = useState(false);
 
   const cycle = summaries.map(({ currency }) => {
     const rows = goals.filter((goal) => goal.currency === currency).flatMap((goal) => plans.get(goal.id) ?? []).filter((plan) => plan.dueMinor != null);
@@ -89,16 +91,23 @@ export function SavingsView({ doc, room = null, houseShareMinor = 0, onDraft }: 
   const own = room && cycle.find((row) => row.currency === room.currency);
   const excess = own && room ? own.dueMinor - room.roomMinor : 0;
 
+  const juntaButton = <button id="new-junta" type="button" className="button-secondary" aria-haspopup="dialog" onClick={() => setNewJunta(true)}><IconAdd size={15} aria-hidden="true" /> Nueva junta</button>;
   const sheet = (
+    <>
     <DetailSheet open={adding != null} title="Nuevo ahorro" onClose={() => setAdding(null)}>
       {adding != null && <GoalCreateForm doc={doc} houseShareMinor={houseShareMinor} accounts={accounts} inicial={adding === "libre" ? undefined : adding} onDone={() => setAdding(null)} />}
     </DetailSheet>
+    <NuevaJunta doc={doc} open={newJunta} onClose={() => setNewJunta(false)} />
+    </>
   );
 
   if (goals.length === 0) return (
     <div className="domain-view">
+      <div className="fondos">
+      <JuntasSection doc={doc} solo="abiertas" />
       <section className="house-card fondos-vacio">
         <Vacio dibujo="meta" title="Dinero apartado para un fin" detail="Una parte del dinero de tus cuentas, separada para un viaje, una compra o una emergencia." actionId="new-goal" actionLabel="Nuevo ahorro" popup onAction={() => setAdding("libre")} />
+        <div className="fondos-otra">{juntaButton}</div>
         <div className="fondos-ejemplo">
           <h3>Ejemplo: viaje en junio</h3>
           <ol className="fondos-pasos">
@@ -108,7 +117,9 @@ export function SavingsView({ doc, room = null, houseShareMinor = 0, onDraft }: 
           </ol>
         </div>
       </section>
+      <JuntasSection doc={doc} solo="completas" />
       <UsedGoals goals={used} />
+      </div>
       {sheet}
     </div>
   );
@@ -126,7 +137,7 @@ export function SavingsView({ doc, room = null, houseShareMinor = 0, onDraft }: 
                 </div>
               ))}
             </div>
-            <button id="new-goal" type="button" className="button-secondary" aria-haspopup="dialog" onClick={() => setAdding("libre")}><IconAdd size={15} aria-hidden="true" /> Nuevo ahorro</button>
+            <div className="goals-nuevo"><button id="new-goal" type="button" className="button-secondary" aria-haspopup="dialog" onClick={() => setAdding("libre")}><IconAdd size={15} aria-hidden="true" /> Nuevo ahorro</button>{juntaButton}</div>
           </div>
           {splits.length > 0 && <div className="fondos-cuentas">{splits.map((split) => <AccountBar key={split.accountId} split={split} goals={goals} colors={colors} />)}</div>}
           {(cycle.length > 0 || room) && (
@@ -143,6 +154,7 @@ export function SavingsView({ doc, room = null, houseShareMinor = 0, onDraft }: 
         <div className="goal-cards">
           {goals.map((goal) => <GoalCard key={goal.id} doc={doc} goal={goal} plan={plans.get(goal.id) ?? null} color={colors.get(goal.id) ?? goal.color} accounts={accounts} houseShareMinor={houseShareMinor} onDraft={onDraft} />)}
         </div>
+        <JuntasSection doc={doc} />
         <UsedGoals goals={used} />
       </div>
       {sheet}

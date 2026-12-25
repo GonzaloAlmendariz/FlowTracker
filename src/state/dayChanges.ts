@@ -40,7 +40,8 @@ const NOMBRES: Record<Exclude<SyncArrayKey, "movements">, string> = {
   categoryRules: "reglas automáticas",
   assets: "inversiones y bienes",
   movementComments: "comentarios",
-  refundNotices: "avisos de devolución"
+  refundNotices: "avisos de devolución",
+  juntas: "juntas"
 };
 
 const vivos = <T extends Versioned>(lista: readonly T[] | undefined) => new Map((lista ?? []).filter((r) => r.deletedAt == null).map((r) => [r.id, r]));

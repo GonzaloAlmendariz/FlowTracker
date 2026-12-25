@@ -36,6 +36,7 @@ export const emptyDoc = (over: Partial<ProfileDocument> = {}): ProfileDocument =
   assets: [],
   movementComments: [],
   refundNotices: [],
+  juntas: [],
   preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: T0 },
   meta: { updatedAt: T0, schemaVersion: SCHEMA_VERSION },
   ...over

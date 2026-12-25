@@ -38,6 +38,7 @@ import { addDays, addMonths, compareISO, cyclesUntil, datesInRange, dayInMonthOf
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 import { enFrase } from "./format";
 import { spreadQuotas } from "./houseSpending";
+import { juntaBalance, juntaCuotaLabel, juntaDues, juntaPayments, juntaReceipts, juntasOf, juntaTotals } from "./juntas";
 
 export const isLive = <T extends { deletedAt?: number }>(r: T): boolean => r.deletedAt == null;
 
@@ -133,6 +134,7 @@ export const ledgerCurrency = (doc: ProfileDocument, ref: LedgerRef): string | u
   if (ref.kind === "account") return accountById(doc, ref.id)?.currency;
   if (ref.kind === "card") return ref.currency ?? cardById(doc, ref.id)?.currency;
   if (ref.kind === "loan") return doc.loans?.find((l) => l.id === ref.id)?.currency;
+  if (ref.kind === "junta") return doc.juntas?.find((junta) => junta.id === ref.id)?.currency;
   return goalById(doc, ref.id)?.currency;
 };
 
@@ -4773,6 +4775,8 @@ export interface MonthlyCardFlowPoint {
    *  "how much do I owe" — a loan holder's debt is not just their cards. */
   debtMinor: Minor;
   loanDebtMinor: Minor;
+  /** Lo que se debe a las juntas cuyo pozo ya se recibió. */
+  juntaDebtMinor: Minor;
   totalDebtMinor: Minor;
 }
 
@@ -5408,7 +5412,13 @@ export const monthlyCardFlow = (
       paymentsMinor += movement.amountToMinor ?? movement.amountMinor;
     }
   }
-  return { month, chargesMinor, paymentsMinor, debtMinor, loanDebtMinor, totalDebtMinor: debtMinor + loanDebtMinor };
+  /* Una junta es deuda desde que se recibió el pozo: antes, la cuota es dinero a favor. */
+  for (const junta of juntasOf(doc).filter((one) => one.currency === currency)) {
+    const potOn = juntaReceipts(doc, junta.id, asOf).map((receipt) => receipt.date).concat(junta.openingPot?.on ?? []).sort(compareISO)[0];
+    if (potOn) for (const payment of juntaPayments(doc, junta.id, asOf)) if (compareISO(payment.date, potOn) >= 0 && isWithinRange(payment.date, period)) paymentsMinor += payment.amountMinor;
+  }
+  const juntaDebtMinor = juntaTotals(doc, currency, asOf).owedMinor;
+  return { month, chargesMinor, paymentsMinor, debtMinor, loanDebtMinor, juntaDebtMinor, totalDebtMinor: debtMinor + loanDebtMinor + juntaDebtMinor };
 });
 
 export const goalFundingForPeriod = (
@@ -5738,6 +5748,8 @@ export const netWorthByCurrency = (doc: ProfileDocument, asOf: string = todayISO
   for (const loan of (doc.loans ?? []).filter(isLive)) {
     addToTotals(totals, loan.currency, -loanBalance(doc, loan.id, asOf));
   }
+  // Una junta suma lo aportado hasta recibir el pozo y resta lo que falta después.
+  for (const junta of juntasOf(doc)) addToTotals(totals, junta.currency, juntaBalance(doc, junta.id, asOf));
   // Inversiones y bienes: por su última anotación de valor (ver `assetValue`).
   for (const [currency, value] of Object.entries(assetsByCurrency(doc, asOf))) addToTotals(totals, currency, value);
   return totals;
@@ -5770,11 +5782,13 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
   const cardById = new Map(doc.creditCards.map((card) => [card.id, card]));
   const loanCurrency = new Map((doc.loans ?? []).map((loan) => [loan.id, loan.currency]));
   const goalCurrency = new Map(doc.savingsGoals.map((goal) => [goal.id, goal.currency]));
+  const juntaCurrency = new Map((doc.juntas ?? []).map((junta) => [junta.id, junta.currency]));
 
   const ledgerCurrencyOf = (ref: LedgerRef): string | undefined => {
     if (ref.kind === "account") return accountCurrency.get(ref.id);
     if (ref.kind === "card") return ref.currency ?? cardById.get(ref.id)?.currency;
     if (ref.kind === "loan") return loanCurrency.get(ref.id);
+    if (ref.kind === "junta") return juntaCurrency.get(ref.id);
     return goalCurrency.get(ref.id);
   };
 
@@ -5857,6 +5871,13 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
       targetAmountMinor: need(goal.targetAmountMinor, goal.currency),
       ...(goal.usedMinor != null ? { usedMinor: need(goal.usedMinor, goal.currency) } : {})
     })),
+    juntas: (doc.juntas ?? []).map((junta) => ({
+      ...junta,
+      currency: target,
+      quotaMinor: need(junta.quotaMinor, junta.currency),
+      openingPaid: junta.openingPaid?.map((one) => ({ ...one, amountMinor: need(one.amountMinor, junta.currency) })),
+      ...(junta.openingPot ? { openingPot: { ...junta.openingPot, amountMinor: need(junta.openingPot.amountMinor, junta.currency), deducts: junta.openingPot.deducts?.map((one) => ({ ...one, amountMinor: need(one.amountMinor, junta.currency) })) } } : {})
+    })),
     assets: (doc.assets ?? []).map((asset) => ({
       ...asset,
       currency: target,
@@ -5879,7 +5900,8 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
           to: { ...movement.to, currency: movement.to.currency ? target : undefined },
           // A cross-currency transfer collapses into one currency, so the separate
           // received amount is no longer a different number.
-          amountToMinor: movement.amountToMinor != null ? need(movement.amountToMinor, toCurrency) : undefined
+          amountToMinor: movement.amountToMinor != null ? need(movement.amountToMinor, toCurrency) : undefined,
+          ...(movement.juntaDeducts ? { juntaDeducts: movement.juntaDeducts.map((one) => ({ ...one, amountMinor: need(one.amountMinor, from) })) } : {})
         } as Movement;
       }
       if (movement.kind === "expense") {
@@ -5946,6 +5968,7 @@ export const activeCurrencies = (doc: ProfileDocument): string[] => {
   for (const account of doc.accounts.filter(isLive)) set.add(account.currency);
   for (const card of doc.creditCards.filter(isLive)) for (const currency of cardCurrencies(card)) set.add(currency);
   for (const loan of (doc.loans ?? []).filter(isLive)) set.add(loan.currency);
+  for (const junta of juntasOf(doc)) set.add(junta.currency);
   for (const asset of (doc.assets ?? []).filter(isLive)) set.add(asset.currency);
   return [...set].sort();
 };
@@ -6091,9 +6114,10 @@ export const netWorthCompositionTrend = (
   const loanDebtMinor = (doc.loans ?? [])
     .filter((loan) => isLive(loan) && loan.currency === currency)
     .reduce((sum, loan) => sum + loanBalance(doc, loan.id, asOf), 0);
-  const debtMinor = cardDebtMinor + loanDebtMinor;
+  const juntas = juntaTotals(doc, currency, asOf);
+  const debtMinor = cardDebtMinor + loanDebtMinor + juntas.owedMinor;
   const assetMinor = assetsByCurrency(doc, asOf)[currency] ?? 0;
-  const holdingsMinor = accountMinor + backedSavingsMinor + assetMinor;
+  const holdingsMinor = accountMinor + backedSavingsMinor + assetMinor + juntas.favorMinor;
   /* Antes de que exista el primer instrumento no había un patrimonio de cero:
      no había balance. Con el libro de prueba de la demo, cuyas cuentas y tarjetas
      arrancan el 20 de setiembre, la serie dibujaba once meses planos en
@@ -6103,6 +6127,7 @@ export const netWorthCompositionTrend = (
     ...doc.accounts.filter((account) => isLive(account) && account.currency === currency).map((account) => account.openingAsOf),
     ...doc.creditCards.filter(isLive).map((card) => card.openingAsOf),
     ...(doc.loans ?? []).filter((loan) => isLive(loan) && loan.currency === currency).map((loan) => loan.openingAsOf),
+    ...juntasOf(doc).filter((junta) => junta.currency === currency).map((junta) => junta.openingAsOf),
     ...(doc.assets ?? []).filter((asset) => isLive(asset) && asset.currency === currency).map((asset) => asset.valuations[0]?.date)
   ].filter(Boolean).sort(compareISO)[0];
   return {
@@ -6493,6 +6518,14 @@ export const knownCashForecast = (
     const { dues, beyond } = paymentsBeyondDues(events.filter(isDue), scheduled);
     events = [...events.filter((event) => !isDue(event)), ...dues,
       ...beyond.map(({ date, amountMinor }, index) => ({ id: `loan:${loan.id}:${date}:pago${index}`, date, label: `Pago ${loan.name}`, amountMinor, kind: "expense" as const }))];
+  }
+
+  /* Cuotas de una junta: la pendiente se resta hoy, hasta pagarla o descontarla
+     del pozo. El pozo no entra: no es seguro cuándo llega ni cuánto. */
+  for (const { junta, cuota } of juntaDues(doc, fromDate, toDate)) {
+    if (junta.currency !== currency) continue;
+    const late = compareISO(cuota.date, fromDate) < 0;
+    events.push({ id: `junta:${junta.id}:${cuota.date}`, date: late ? fromDate : cuota.date, ...(late ? { dueOn: cuota.date } : {}), label: juntaCuotaLabel(junta, cuota), amountMinor: cuota.pendingMinor, kind: "expense", flexible: true });
   }
 
   // Recurring rules. An expense rule paid by CARD is skipped: its money leaves the
