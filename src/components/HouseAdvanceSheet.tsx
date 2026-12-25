@@ -18,7 +18,7 @@ import { sitioDelVoucher } from "./voucherDatos";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { HojaPie } from "./HojaPie";
 
-export function HouseAdvanceSheet({ movementId, currency = "PEN", onClose, onDone }: { movementId: string | null; currency?: string; onClose: () => void; onDone: (message: string) => void }) {
+export function HouseAdvanceSheet({ movementId, currency = "PEN", onClose, onDone }: { movementId: string | null; currency?: string; onClose: () => void; onDone: (message: string, removedVouchers?: readonly string[]) => void }) {
   return (
     <DetailSheet open={Boolean(movementId)} title="Gasto de la casa" onClose={onClose}>
       {movementId && <HouseAdvanceForm key={movementId} movementId={movementId} currency={currency} onDone={onDone} />}
@@ -26,7 +26,7 @@ export function HouseAdvanceSheet({ movementId, currency = "PEN", onClose, onDon
   );
 }
 
-function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string; currency: string; onDone: (message: string) => void }) {
+function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string; currency: string; onDone: (message: string, removedVouchers?: readonly string[]) => void }) {
   const formId = useId();
   const leg = store.getSnapshot().document.movements.find((movement) => movement.id === movementId);
   const [amount, setAmount] = useState(leg ? (leg.amountMinor / 100).toFixed(2) : "");
@@ -34,6 +34,7 @@ function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string
   const [time, setTime] = useState(leg?.time ?? "");
   const [note, setNote] = useState(leg?.note ?? "");
   const [error, setError] = useState<string>();
+  const [removed, setRemoved] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const sitio = useMemo(() => sitioDelVoucher(store.getSnapshot().document.profileId, movementId), [movementId]);
   if (!leg) return null;
@@ -42,7 +43,7 @@ function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, currency);
     if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
-    if (store.editHouseholdAdvance({ movementId, amountMinor: minor, date, time: time || undefined, note })) onDone("Gasto de la casa actualizado en los dos perfiles.");
+    if (store.editHouseholdAdvance({ movementId, amountMinor: minor, date, time: time || undefined, note })) onDone("Gasto de la casa actualizado en los dos perfiles.", removed);
     else setError(store.getSnapshot().notice?.message ?? "No se pudo guardar el gasto.");
   };
 
@@ -64,7 +65,7 @@ function HouseAdvanceForm({ movementId, currency, onDone }: { movementId: string
         <span>Nota <small>opcional</small></span>
         <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={72} placeholder="Ej. mercado" />
       </label>
-      <AttachmentField profileId={sitio.profileId} movementId={sitio.movementId} pending={[]} onPendingChange={() => {}} />
+      <AttachmentField profileId={sitio.profileId} movementId={sitio.movementId} pending={[]} onPendingChange={() => {}} removed={removed} onRemove={(id) => setRemoved((ids) => [...ids, id])} />
       <FieldError id={`${formId}-error`}>{error}</FieldError>
       {confirmDelete ? (
         <InlineDeleteConfirmation ariaLabel="Confirmar eliminación del gasto de la casa" title="¿Eliminar este gasto de la casa?" detail="Se elimina de la casa y de tu perfil personal."

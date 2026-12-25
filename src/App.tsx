@@ -29,7 +29,7 @@ import { NAVEGACION_DE_TELEFONO, TABLETA_VERTICAL, useCoincide } from "./lib/vie
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { sitioDelVoucher } from "./components/voucherDatos";
 import { useAttachedIds } from "./state/useAttachedIds";
-import { addAttachment, copyAttachments } from "./data/attachments";
+import { addAttachment, copyAttachments, putAttachments, takeOutAttachments, type Attachment } from "./data/attachments";
 import { despuesDePintar } from "./lib/pintar";
 import { ErrorBoundary, ExportSheet, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext, AnalysisSummaryView } from "./visual-kit/components";
 const VidrioLab = lazy(() => import("./routes/VidrioLab").then((m) => ({ default: m.VidrioLab })));
@@ -801,19 +801,32 @@ export default function App() {
      acaba de pasar y sólo actúa si sigue siendo lo último. Antes deshacía lo
      que hubiera arriba —un «revisado», una fecha omitida— y el gasto que el
      aviso nombraba seguía ahí (E7). ⌘Z sigue siendo «lo más reciente». */
+  /* Un voucher no vive en el libro: si guardar quitó alguno, vuelve al deshacer
+     ese mismo guardado, desde el aviso o con ⌘Z. */
+  const vouchersQuitados = useRef<{ token: number | null; rows: Promise<Attachment[]> } | null>(null);
+  const quitarVouchers = useCallback((ids?: readonly string[]) => {
+    if (ids?.length) vouchersQuitados.current = { token: store.undoToken(), rows: takeOutAttachments(ids) };
+  }, []);
+  const reponerVouchers = useCallback((token: number | null) => {
+    const quitados = vouchersQuitados.current;
+    if (!quitados || token == null || quitados.token !== token) return;
+    vouchersQuitados.current = null;
+    void quitados.rows.then(putAttachments);
+  }, []);
   const deshacerAccion = useCallback(() => {
     const token = store.undoToken();
     return {
       label: "Deshacer",
       run: () => {
         const undone = store.undoIf(token);
+        if (undone) reponerVouchers(token);
         setToast(undone
           ? { message: "Se deshizo." }
           : { message: store.getSnapshot().notice?.message ?? "No hay nada que deshacer.", tone: "info" as const });
         return undone;
       }
     };
-  }, []);
+  }, [reponerVouchers]);
 
   /* Guardar desde la hoja de registro: se escribe YA, la hoja empieza a irse y
      recién después se recalculan las pantallas, en un solo dibujo. Si no se
@@ -835,7 +848,7 @@ export default function App() {
       const aviso = takeAviso();
       if (!aviso) return;
       if (aviso.enterProfile) setProfileHubOpen(false);
-      setToast({ message: aviso.message, ...(aviso.tone ? { tone: aviso.tone } : {}), ...(aviso.undo ? { action: deshacerAccion() } : {}) });
+      setToast({ message: aviso.message, ...(aviso.tone ? { tone: aviso.tone } : {}), ...(aviso.undo ? { action: deshacerAccion() } : {}), ...(aviso.onUndo ? { action: { label: "Deshacer", run: () => { aviso.onUndo!(); setToast({ message: "Se deshizo." }); return true; } } } : {}) });
     };
     alAviso();
     window.addEventListener(AVISO_EVENT, alAviso);
@@ -900,7 +913,7 @@ export default function App() {
         const { document: libro } = store.getSnapshot();
         const nuevo = libro.movements[0]!.id;
         /* Copia y no traslado: «Deshacer» devuelve el gasto con lo suyo. */
-        void copyAttachments(libro.profileId, [original.id], nuevo)
+        void copyAttachments(libro.profileId, [original.id], nuevo, form.removedVouchers)
           .then((copied) => { if (!copied) despuesDePintar(() => setToast({ message: "El gasto se guardó, pero su voucher no se copió.", tone: "error" })); });
       }
       return null;
@@ -918,19 +931,22 @@ export default function App() {
         /* Con otra fecha puede no salir en la lista que se está viendo: se dice. */
         : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.type === "expense" ? enSubcategoria(saved.categories, form) : ""}${form.date === todayISO() ? "" : ` con fecha ${sinPuntoFinal(dayMonthLabel(form.date))}`}.`) + limitText;
     });
+    if (ok) quitarVouchers(form.removedVouchers);
     return ok ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
-  }, [doc, editing, completando, guardarDesdeLaHoja, personalActive, limits]);
+  }, [doc, editing, quitarVouchers, completando, guardarDesdeLaHoja, personalActive, limits]);
 
   /* Deshacer es uno solo para toda la app: lo que el store guardó como último
      acto —un gasto guardado, una edición, varios recategorizados, una regla
      borrada— vuelve con el mismo gesto (el botón del aviso o ⌘Z / Ctrl+Z). */
   const undoLast = useCallback(() => {
+    const token = store.undoToken();
     const undone = store.undo();
+    if (undone) reponerVouchers(token);
     setToast(undone
       ? { message: "Se deshizo el último cambio." }
       : { message: store.getSnapshot().notice?.message ?? "No hay nada que deshacer.", tone: "info" });
     return undone;
-  }, []);
+  }, [reponerVouchers]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1634,7 +1650,7 @@ export default function App() {
             ? null : store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte.";
         } : undefined} />
       <HouseAdvanceSheet movementId={houseAdvanceId} currency={activeProfileCurrency} onClose={() => setHouseAdvanceId(null)}
-        onDone={(message) => { setHouseAdvanceId(null); setToast({ message, action: deshacerAccion() }); }} />
+        onDone={(message, removedVouchers) => { setHouseAdvanceId(null); quitarVouchers(removedVouchers); setToast({ message, action: deshacerAccion() }); }} />
       <FluidezMeter />
       <GlassAutoSlot />
       <PagosPorVencer alerts={dueAlerts?.items ?? []}
