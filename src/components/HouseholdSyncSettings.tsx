@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { SectionHeading } from "./ProductPrimitives";
 import { householdSync } from "../sync/household/session";
-import { loadSession } from "../account/session";
+import { loadSession, mensajeParaLaPersona } from "../account/session";
 import type { Profile, ProfileDocument } from "../data/model";
 
 const copiar = (value: string) => { void navigator.clipboard?.writeText(value); };
@@ -91,7 +91,7 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
     if (busy) return;
     setBusy(true); setError("");
     try { await accion(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo completar el paso."); }
+    catch (cause) { setError(mensajeParaLaPersona(cause, "No se pudo completar el paso.")); }
     finally { setBusy(false); }
   };
 

@@ -344,7 +344,7 @@ export function HouseFreshStartSheet({ doc, memberIds, currency: fallbackCurrenc
     event.preventDefault();
     if (common && past && balance.trim() && minor == null) { setError("Escribe un monto válido."); return; }
     const ok = store.setHouseholdFreshStart({ date, commonAccountId: common?.id, commonBalanceMinor: minor ?? undefined, forgive });
-    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez."); return; }
     publishAviso({ message: `La casa empieza de cero desde el ${dayMonthLabel(date)}`, undo: true });
     setError(undefined); setBalance(""); setDiscount(true); onClose();
   };
@@ -383,19 +383,19 @@ export function HouseFreshStartRemoveSheet({ doc, memberIds, currency, open, onC
   const [error, setError] = useState<string>();
   const cut = doc.preferences.householdFreshStartOn;
   const remove = () => {
-    if (!store.setHouseholdFreshStart({})) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
-    publishAviso({ message: "Se quitó el corte de la casa.", undo: true });
+    if (!store.setHouseholdFreshStart({})) { setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez."); return; }
+    publishAviso({ message: "La casa vuelve a contar los ciclos anteriores.", undo: true });
     onClose();
   };
   return (
-    <DetailSheet open={open} title="Quitar el corte" onClose={onClose}>
+    <DetailSheet open={open} title={'Quitar "Empezar de cero"'} onClose={onClose}>
       <div className="panel-form house-fresh-start">
         {cut && <FreshStartTable before={doc} after={withoutFreshStart(doc, Date.now())} memberIds={memberIds} currency={currency} />}
         <p className="household-rule">{alcance(memberIds)}</p>
         <FieldError id="quitar-corte-error">{error}</FieldError>
         <HojaPie>
           <button type="button" className="button-secondary" onClick={onClose}>Cancelar</button>
-          <button type="button" className="button-primary" onClick={remove}>Quitar el corte</button>
+          <button type="button" className="button-primary" onClick={remove}>Quitar</button>
         </HojaPie>
       </div>
     </DetailSheet>

@@ -288,21 +288,21 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
     } else if (input.goalId != null && savingsRefs.length === 0) {
       errors.push("La transferencia menciona un ahorro sin incluir su cuenta.");
     }
+    /* Un pago anterior al último saldo guardado, o ya incluido en él, no baja la
+       deuda ni la cuenta: no se compara con ellas (DEU-60). */
+    const yaIncluido = (checkpoints: readonly Checkpoint[] | undefined): boolean => {
+      const last = checkpointAt(checkpoints);
+      return last != null && absorbedBy({ date: input.date, createdAt: Date.now(), inBalance: input.inBalance }, last);
+    };
     if (input.to.kind === "savings" && (input.to.profileId == null || input.to.profileId === doc.profileId)) {
       const goal = allowHistorical ? doc.savingsGoals.find((item) => item.id === input.to.id) : liveGoal(doc, input.to.id);
       if (goal?.funding !== "backed") errors.push("Este ahorro no recibe aportes mediante transferencias.");
       if (context.enforceCurrentFunds !== false && (input.from.kind !== "account" || (input.from.profileId != null && input.from.profileId !== doc.profileId))) {
         errors.push("El aporte debe salir de una cuenta real de este perfil.");
-      } else if (context.enforceCurrentFunds !== false && input.amountMinor > availableReal(aggregateDoc(), input.from.id)) {
+      } else if (context.enforceCurrentFunds !== false && !yaIncluido(referencedAccount(input.from.id)?.checkpoints) && input.amountMinor > availableReal(aggregateDoc(), input.from.id)) {
         errors.push("El aporte supera el dinero disponible real de la cuenta de origen.");
       }
     }
-    /* Un pago anterior al último saldo guardado, o ya incluido en él, no baja la
-       deuda: no se compara con ella (DEU-60). */
-    const yaIncluido = (checkpoints: readonly Checkpoint[] | undefined): boolean => {
-      const last = checkpointAt(checkpoints);
-      return last != null && absorbedBy({ date: input.date, createdAt: Date.now(), inBalance: input.inBalance }, last);
-    };
     if (input.to.kind === "card" && (input.to.profileId == null || input.to.profileId === doc.profileId)) {
       const card = referencedCard(input.to.id);
       const currencies = card ? cardCurrencies(card) : [];

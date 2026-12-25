@@ -232,7 +232,7 @@ function PlanLine({ line, cycle, currency, memberName, categoryName, glyph }: { 
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, currency);
     if (minor == null || minor < 0) { setError("Escribe un monto válido."); focusFirstInvalid(event.currentTarget); return; }
-    if (!guardar({ plannedMinor: minor })) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+    if (!guardar({ plannedMinor: minor })) { setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez."); return; }
     setError(undefined); setEditing(false);
   };
 

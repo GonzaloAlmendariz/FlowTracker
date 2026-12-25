@@ -326,10 +326,10 @@ export function RetakeSheet({ doc, open, only, onClose, onDone, onPay }: {
     const malo = campos.find(([key, currency]) => parse(values, key, currency) === null);
     const bajoCero = accounts.find((row) => enEfectivo(row.id) && (parse(values, row.key, row.currency) ?? 0) < 0);
     if (bajoCero) { setError("El efectivo no puede ser negativo."); document.getElementById(`${formId}-${bajoCero.key}`)?.focus(); return; }
-    if (malo) { setError("Hay un monto no válido."); document.getElementById(`${formId}-${malo[0]}`)?.focus(); return; }
+    if (malo) { const fila = [...accounts, ...loans].find((r) => r.key === malo[0])?.name ?? cards.filter((r) => r.key === malo[0] || mes(r) === malo[0]).map(nombre)[0]; setError(`Corrige el monto de ${fila}. Usa solo números, por ejemplo 45.90.`); document.getElementById(`${formId}-${malo[0]}`)?.focus(); return; }
     const { input, diferencias, count } = leer(values);
     if (count === 0 && !skipping) { setError("No hay cambios por guardar."); return; }
-    if (!store.retakeFrom(input)) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); store.clearNotice(); return; }
+    if (!store.retakeFrom(input)) { setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez."); store.clearNotice(); return; }
     if (!only) {
       const fijos = (["expense", "income"] as const).flatMap((type) => {
         const list = missed.filter((due) => due.type === type);
