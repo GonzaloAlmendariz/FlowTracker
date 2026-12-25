@@ -51,6 +51,19 @@ describe("eliminar un pago con lo que se registró con él", () => {
     expect(cifras()).toEqual(antes);
   });
 
+  it("al eliminar varios, un pago que se omite conserva sus intereses", () => {
+    const { s, doc, vivos, pago, cifras, cat, de } = abrir();
+    expect(s.payCard(de("card", "visa", 80_000), { amountMinor: 20_000, categoryId: cat })).toBe(true);
+    const interes = vivos().find((m) => m.kind === "expense")!.id;
+    expect(s.registerRefund(interes, { amountMinor: 5_000, date: "2027-01-10" })).toBe(true);
+    const antes = cifras();
+    expect(s.addMovement({ kind: "expense", amountMinor: 1_000, date: "2027-01-10", paymentMethod: "debit", accountId: "bcp", categoryId: cat, behavior: "flexible" })).toBe(true);
+    const suelto = doc().movements[0]!.id;
+    expect(s.removeMovements([pago(), suelto])).toEqual({ changed: 1, skipped: 1 });
+    expect(vivos().some((m) => m.id === interes)).toBe(true);
+    expect(cifras()).toEqual(antes);
+  });
+
   it("eliminar solo los intereses conserva el pago", () => {
     const { s, vivos, cat, de } = abrir();
     s.payLoan(de("loan", "p", 20_000), { over: { amountMinor: 1_000, categoryId: cat } });

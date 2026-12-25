@@ -2224,22 +2224,22 @@ export class FlowStore {
     // Un pago cuyos intereses tienen una devolución tampoco se quita de aquí: la dejaría suelta.
     for (const m of doc.movements) if (m.deletedAt == null && m.kind === "expense" && m.chargeOf && refunded.has(m.id)) refunded.add(m.chargeOf);
     const stamp = now();
-    let changed = 0;
+    const removed = new Set<string>();
     let skipped = 0;
     const movements = doc.movements.map((m) => {
       if (!wanted.has(m.id) || m.deletedAt != null) return m;
       if (m.linkId || refunded.has(m.id) || isDebtMove(m) || (m.kind === "transfer" && isJuntaLeg(doc, m.from)) || (m.kind === "expense" && (m.refundNoticeId || m.juntaFeeOf))) { skipped += 1; return m; }
-      changed += 1;
+      removed.add(m.id);
       return { ...m, deletedAt: stamp, updatedAt: stamp };
     });
-    if (changed === 0) {
+    if (removed.size === 0) {
       this.reject("Los gastos de la casa, los que tienen reembolsos y el pozo de una junta se eliminan uno por uno.", "blocked");
       return null;
     }
     const enNegativo = this.ahorroEnNegativo(doc, { ...doc, movements }) ?? this.yaEnAcuerdo(doc, { ...doc, movements });
     if (enNegativo) { this.reject(enNegativo, "blocked"); return null; }
-    // Los intereses y la cuota que dejó cada pago se van con él. Los que ya se eligieron no se cuentan otra vez.
-    return this.commit(this.withoutPaymentExtras({ ...doc, movements }, wanted, stamp)) ? { changed, skipped } : null;
+    // Los intereses y la cuota que dejó cada pago eliminado se van con él. Los que ya se eligieron no se cuentan otra vez.
+    return this.commit(this.withoutPaymentExtras({ ...doc, movements }, removed, stamp)) ? { changed: removed.size, skipped } : null;
   }
 
   /** Lo que un pago dejó además de sí mismo: sus intereses, como gasto, y la cuota
