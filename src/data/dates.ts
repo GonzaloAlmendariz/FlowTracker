@@ -31,9 +31,17 @@ export const todayISO = (): string => peruDateFmt.format(new Date()); // en-CA �
  *  de las 19:00 en Perú ya es el día siguiente. */
 export const peruDateOf = (ms: number): string => peruDateFmt.format(new Date(ms));
 
-// Current Peru wall-clock time as "HH:MM" (24h), for defaults and display.
+/** La hora en Lima de un instante, «HH:MM» en 24 h. Va con `peruDateOf`: con la
+ *  hora del aparato, un gasto hecho en otro país juntaba el día de Lima con la
+ *  hora del lugar. */
 const peruTimeFmt = new Intl.DateTimeFormat("es-PE", { timeZone: APP_TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false });
-export const nowTimeHM = (): string => peruTimeFmt.format(new Date()).replace(/\./g, "").padStart(5, "0");
+export const peruTimeOf = (ms: number): string => peruTimeFmt.format(new Date(ms)).replace(/\./g, "").padStart(5, "0");
+export const nowTimeHM = (): string => peruTimeOf(Date.now());
+/** La de ahora en pasos de 5 minutos, como la ofrece el selector. */
+export const nowTimeStep = (): string => {
+  const [hh, mm] = nowTimeHM().split(":");
+  return `${hh}:${String(Math.floor(Number(mm) / 5) * 5).padStart(2, "0")}`;
+};
 
 export const monthKeyOf = (iso: string): string => iso.slice(0, 7); // YYYY-MM
 
