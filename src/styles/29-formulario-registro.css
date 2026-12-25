@@ -149,10 +149,10 @@
   display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: center; column-gap: var(--space-2); row-gap: 1px;
   min-height: 54px; padding: var(--space-2) var(--space-3); font: 600 var(--text-note)/1.25 var(--font-body); text-align: left;
 }
-:root:root:root .registro.registro .registro-opcion > * { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root:root:root .registro.registro .registro-opcion > * { grid-column: var(--registro-opcion-texto, 2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root:root:root .registro.registro .registro-opcion > .registro-opcion-emoji { grid-column: 1; grid-row: 1 / span 2; overflow: visible; font-size: var(--text-section); line-height: 1; }
 :root:root:root .registro.registro .registro-opcion > .registro-opcion-emoji:not(:has(~ small)) { grid-row: 1; }
-:root:root:root .registro.registro .registro-opcion:not(:has(.registro-opcion-emoji)) > * { grid-column: 1 / -1; }
+:root:root:root .registro.registro .registro-opcion:not(:has(.registro-opcion-emoji)) { --registro-opcion-texto: 1 / -1; }
 :root:root:root .registro.registro .registro-opcion small { color: var(--color-ink-muted); font: 400 var(--text-foot)/1.25 var(--font-body); font-variant-numeric: tabular-nums; }
 :root:root:root .registro.registro .registro-opcion.es-otra { justify-items: center; color: var(--color-ink-muted); }
 /* La categoría va sin dibujo: un punto de su color y el nombre. La última llena su fila. */

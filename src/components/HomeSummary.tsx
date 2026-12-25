@@ -383,6 +383,9 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
     );
   }
 
+  /* Una clase y no `:has(.personal-available) > *`: con ese destino, Chromium recalcula
+     el estilo de toda la página cada vez que entra un nodo. */
+  const conCiclo = !card && !acct && projectable && cycleView != null;
   const options = scopeOptions(doc, false);
   return (
     <div className="domain-view home-summary is-single" id="home-panel" role="region" aria-label="Inicio">
@@ -392,7 +395,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
             options={options.map((option) => ({ value: option.key, label: option.kind === "all" ? "Todas las cuentas y tarjetas" : option.label }))} />
         </div>
       )}
-      <div className="home-summary-body">{body}</div>
+      <div className={`home-summary-body ${conCiclo ? "con-ciclo" : ""}`.trim()}>{body}</div>
       <RetakeSheet doc={doc} open={ajustando != null} only={ajustando ? { kind: "account", id: ajustando } : null} onClose={() => setAjustando(null)} onDone={onNotify} />
       {!starting && !(short && key === "all") && renderTask?.(key)}
     </div>

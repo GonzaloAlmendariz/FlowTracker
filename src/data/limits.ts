@@ -5,6 +5,7 @@
  * categorías, no sobre las subcategorías») y es el mismo monto que se asigna en
  * Plan: aquí sólo se lee desde otra parte. Cuenta por la fecha de la COMPRA y con
  * cualquier medio; pagar después la tarjeta no vuelve a contar. */
+import { memoLibro } from "./memo";
 import { categoryProjections } from "./analytics";
 import { addMonths, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./dates";
 import { HOUSE_GROUP_ID } from "./groupPlan";
@@ -69,7 +70,7 @@ export const groupUsedMinor = (doc: Pick<ProfileDocument, "categories">, groupId
   Math.max(0, groupMembers(doc, groupId).reduce((total, id) => total + (spent.get(id) ?? 0), 0));
 
 /** Los grupos con límite en el ciclo de `today`, con lo que llevan y lo esperado. */
-export const groupLimits = (doc: ProfileDocument, currency = "PEN", today = todayISO()): Map<string, GroupLimit> => {
+export const groupLimits = memoLibro((doc: ProfileDocument, currency = "PEN", today = todayISO()): Map<string, GroupLimit> => {
   const key = currentCycleKey(doc, today);
   const spent = new Map(categoryReading(doc, key, "expense", currency, today).rows.map((row) => [row.id, row.amountMinor]));
   const projections = categoryProjections(doc, key, currency, today);
@@ -79,7 +80,7 @@ export const groupLimits = (doc: ProfileDocument, currency = "PEN", today = toda
     const usedMinor = groupUsedMinor(doc, group.id, spent);
     return [[group.id, { groupId: group.id, name: group.name, limitMinor, usedMinor, projectedMinor: Math.max(usedMinor, groupUsedMinor(doc, group.id, projections)) }] as const];
   }));
-};
+});
 
 /** Las categorías que más se llevaron en el ciclo de hoy, sin gastos fijos. */
 export const topSpending = (doc: ProfileDocument, currency = "PEN", today = todayISO(), visible = 5): TopSpending => {
@@ -187,13 +188,13 @@ export interface LimitUse { id: string; name: string; emoji?: string; colorRole:
 
 /** Los grupos con límite en el ciclo de hoy y cuánto llevan. Un aviso puesto en
  *  una categoría, de cuando el límite era suyo, vale para su grupo. */
-export const limitUses = (doc: ProfileDocument, currency = "PEN", today = todayISO()): LimitUse[] => {
+export const limitUses = memoLibro((doc: ProfileDocument, currency = "PEN", today = todayISO()): LimitUse[] => {
   const limits = groupLimits(doc, currency, today);
   return limitGroups(doc).flatMap((group) => {
     const limit = limits.get(group.id);
     return limit ? [{ id: group.id, name: group.name, emoji: group.emoji, colorRole: group.colorRole, limitMinor: limit.limitMinor, usedMinor: limit.usedMinor, alert: groupAlert(doc, group.id) }] : [];
   });
-};
+});
 
 /** ¿Avisa este grupo al 80 %? */
 export const groupAlert = (doc: ProfileDocument, groupId: string): boolean =>

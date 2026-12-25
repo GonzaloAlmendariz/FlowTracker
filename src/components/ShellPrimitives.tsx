@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { escribirVisor } from "../lib/raiz";
 import { GlassSlot, glassHost } from "./GlassSlot";
 import { useMaterial } from "../lib/material";
 import type { IconOverview } from "../visual-kit/icons";
@@ -194,14 +195,7 @@ export function MobileTabBar({ items, preview = false }: MobileTabBarProps) {
     const viewport = window.visualViewport;
     if (preview || !viewport) return;
     const root = document.documentElement;
-    const sync = () => {
-      const hidden = Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
-      root.style.setProperty("--visual-bottom", `${hidden}px`);
-      root.style.setProperty("--visual-height", `${Math.round(viewport.height)}px`);
-      // Un recorte grande sólo lo produce el teclado; la barra del navegador es
-      // mucho más baja que esto.
-      root.dataset.keyboard = hidden > 150 ? "open" : "closed";
-    };
+    const sync = () => escribirVisor(window, viewport, root);
     sync();
     viewport.addEventListener("resize", sync);
     viewport.addEventListener("scroll", sync);

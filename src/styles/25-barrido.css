@@ -155,7 +155,7 @@
     gap: var(--space-2) var(--space-4);
   }
   /* El control se queda al costado si al texto le quedan 9rem; si no, baja. */
-  :root .setting-row:has(> :is(.button-secondary, .setting-period-select)) > div:not(.setting-period-select) { flex: 1 1 9rem; min-width: 0; }
+  :root .setting-row:has(> :is(.button-secondary, .setting-period-select)) > :where(.setting-copy):not(.setting-period-select):not(x) { flex: 1 1 9rem; min-width: 0; }
   :root .setting-row:has(> :is(.button-secondary, .setting-period-select)) > .setting-icon { flex: 0 0 auto; }
   :root .setting-row > :is(.button-secondary, .setting-period-select) { flex: 0 0 auto; width: auto; margin-left: auto; }
 }

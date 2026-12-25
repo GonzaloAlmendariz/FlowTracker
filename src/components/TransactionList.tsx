@@ -202,7 +202,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                 {transaction.refund && <span className="tx-refund-mark" aria-hidden="true"><IconRefund /></span>}
               </span>
               <div className="transaction-copy">
-                <strong>{highlight?.length ? highlightParts(transaction.description, highlight).map((part, index) => part.hit ? <mark key={index} className="tx-hit">{part.text}</mark> : part.text) : transaction.description}</strong>
+                <strong className="tx-nombre">{highlight?.length ? highlightParts(transaction.description, highlight).map((part, index) => part.hit ? <mark key={index} className="tx-hit">{part.text}</mark> : part.text) : transaction.description}</strong>
                 {/* Cada dato va con su «·» delante en un solo trozo que no se parte:
                     con los puntos sueltos entre spans, el teléfono cortaba la línea
                     justo después del punto y lo dejaba colgando («Variable ·»). */}
