@@ -359,6 +359,10 @@ export interface AccountCheckpoint {
    *  partida («dejarlo así»): Por revisar deja de pedirle que lo reparta. No
    *  cambia la diferencia, que sigue derivándose. */
   gapSettledAt?: number;
+  /** Corrige el saldo al del banco y nada más: en la casa no es «empezar de
+   *  cero», así que lo pendiente entre sus personas sigue igual. Los guardados
+   *  antes de este campo no lo llevan y conservan su efecto. */
+  adjust?: true;
 }
 
 /** Deuda que ya estaba vencida al registrarla: desde qué fecha de pago y cuánto.
