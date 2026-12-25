@@ -20,6 +20,9 @@ export function DebtsAside({ doc, today, from }: { doc: ProfileDocument; today: 
         ))}
       </dl>
       <p>No se resta de {from}.</p>
+      {debts.map((debt) => debt.recent && (
+        <p key={`${debt.cardId}:${debt.currency}`}>El pago de {formatMoney(debt.recent.amountMinor, debt.currency)} que venció el {dayMonthMaybeYear(debt.recent.dueOn, today)} pasó a la negociación y dejó de restarse.</p>
+      ))}
     </section>
   );
 }

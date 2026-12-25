@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { descargarArchivo } from "../lib/download";
+import { useAtras } from "../lib/atras";
 import { SALIDA_MS, sinMovimiento } from "../lib/salida";
 import { IconBack, IconClose, IconExport, IconOpen } from "../visual-kit/icons";
 import { MiniaturaVoucher, SelloVoucher, useUrlDe } from "./MiniaturaVoucher";
@@ -92,6 +93,7 @@ function Visor({ vouchers, inicial, onClose }: { vouchers: readonly Voucher[]; i
     window.addEventListener("resize", alMedir);
     return () => window.removeEventListener("resize", alMedir);
   }, [ir]);
+  useAtras(!saliendo, cerrar);
   /* Las teclas se quedan aquí: Escape cerraba también la hoja de abajo. */
   useEffect(() => {
     const d = dialogo.current;

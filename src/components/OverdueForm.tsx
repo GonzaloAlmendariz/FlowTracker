@@ -103,7 +103,7 @@ export function CardOverdueForm({ doc, card, onDone }: { doc: ProfileDocument; c
     <form className="inline-category-form hoja-tarjeta acuerdo-form" onSubmit={submit}>
       <div className="field"><span>Fecha de vencimiento</span><DateField value={since} onChange={(value) => { setSince(value); setError(undefined); }} ariaLabel="Fecha del primer pago vencido" /></div>
       {card.currencyLanes.map((lane) => (
-        <label className="field" key={lane.currency}><span>Monto vencido ({lane.currency})</span>
+        <label className="field" key={lane.currency}><span>Monto vencido en {lane.currency === "PEN" ? "soles" : lane.currency === "USD" ? "dólares" : lane.currency}</span>
           <span className="input-affix"><b>{simboloDeMoneda(lane.currency)}</b><input inputMode="decimal" autoComplete="off" value={amounts[lane.currency] ?? ""} placeholder="0.00" aria-label={`Monto vencido en ${lane.currency}`}
             aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} onChange={(event) => { setAmounts((current) => ({ ...current, [lane.currency]: event.target.value })); setError(undefined); }} /></span>
           <small className="field-hint" aria-live="polite">{effect(lane.currency)}</small>

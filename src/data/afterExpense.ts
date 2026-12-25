@@ -121,6 +121,23 @@ const netOfReturn = (parts: NonNullable<PlannedExpense["parts"]>, returnedMinor:
   });
 };
 
+/** El libro como quedaría al guardar el gasto, y lo que cambia en el de la casa.
+ *  Un gasto de la casa con tarjeta deja en el tuyo ese mismo consumo, como
+ *  adelanto; con cuenta, una transferencia a la casa. Y cambia tu depósito. */
+export const bookWithExpense = (doc: ProfileDocument, expense: PlannedExpense): { book: ProfileDocument; house?: HouseExpenseDraft } => {
+  const { source } = expense;
+  const count = source?.kind === "card" ? Math.max(1, Math.trunc(expense.installments ?? 1)) : 1;
+  const draft: Movement = expense.forHousehold && source?.kind === "account"
+    ? { kind: "transfer", id: "gasto-en-curso", amountMinor: expense.amountMinor, date: expense.date, from: { kind: "account", id: source.id }, to: { kind: "account", id: "casa", profileId: "casa" }, createdAt: Date.now(), updatedAt: Date.now() }
+    : { ...draftOf(doc, expense, count), ...(expense.forHousehold ? { advanceFor: "casa" } : {}) };
+  return {
+    book: { ...doc, movements: [...returnOf(expense), draft, ...doc.movements] },
+    ...(expense.forHousehold ? { house: {
+      amountMinor: expense.amountMinor, date: expense.date, categoryId: expense.categoryId, split: expense.split, installmentCount: count, returned: Boolean(expense.returned)
+    } } : {})
+  };
+};
+
 export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpense): AfterExpenseResult => {
   const { doc, view, today } = context;
   const base = view?.currency ?? "PEN";
@@ -162,17 +179,10 @@ export const afterExpense = (context: AfterExpenseContext, expense: PlannedExpen
     // Lo disponible se cuenta en una moneda y sin CTS ni detracciones: de ahí no baja.
     if (!account || account.currency !== base || account.liquidity === "cts" || account.liquidity === "detracciones") return out;
   }
-  /* Se lee del libro como quedaría al guardarlo. Un gasto de la casa con
-     tarjeta deja en el tuyo ese mismo consumo, como adelanto; con cuenta, una
-     transferencia a la casa. Y cambia tu depósito. */
+  /* Se lee del libro como quedaría al guardarlo. */
   const payOn = dueOn ?? expense.date;
-  const house: HouseExpenseDraft | undefined = expense.forHousehold ? {
-    amountMinor: expense.amountMinor, date: expense.date, categoryId: expense.categoryId, split: expense.split, installmentCount: count, returned: Boolean(expense.returned)
-  } : undefined;
-  const draft: Movement = expense.forHousehold && source.kind === "account"
-    ? { kind: "transfer", id: "gasto-en-curso", amountMinor: expense.amountMinor, date: expense.date, from: { kind: "account", id: source.id }, to: { kind: "account", id: "casa", profileId: "casa" }, createdAt: Date.now(), updatedAt: Date.now() }
-    : { ...draftOf(doc, expense, count), ...(expense.forHousehold ? { advanceFor: "casa" } : {}) };
-  const saved = context.cycleOf({ ...doc, movements: [...returnOf(expense), draft, ...doc.movements] }, house);
+  const { book, house } = bookWithExpense(doc, expense);
+  const saved = context.cycleOf(book, house);
   const leftMinor = saved?.marginMinor ?? view.marginMinor - chargeMinor;
   out.available = {
     untilDate: view.untilDate, availableMinor: view.availableMinor, addMinor: Math.max(0, view.marginMinor - leftMinor), chargeMinor, leftMinor,

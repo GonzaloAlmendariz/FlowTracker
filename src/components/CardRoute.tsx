@@ -183,16 +183,19 @@ export function CardRoute({ today, dates, reachDays, axisDays, onDate, cardId, c
     const start = () => { seen.current.played = true; playRef.current(whole); };
     if (!whole) { const now = window.setTimeout(start, 0); return () => window.clearTimeout(now); }
     /* En el teléfono el teclado tapa el recorrido: espera a que se cierre, y
-       entonces lo trae a la vista. */
+       entonces lo trae a la vista. Sale del campo quien toca otro control: el
+       desplazamiento espera a que ese toque termine, o el control se iba de
+       debajo del dedo y no se elegía. Sin animación no hay nada que mostrar. */
     let timer = 0;
     const show = () => {
-      if (phone) scene.current?.scrollIntoView?.({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+      if (phone && !reduced) scene.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
       timer = window.setTimeout(start, 450);
     };
     const phone = window.matchMedia("(max-width: 760px)").matches;
     const field = phone && document.activeElement instanceof HTMLInputElement && document.activeElement.inputMode === "decimal" ? document.activeElement : null;
-    if (field) field.addEventListener("blur", show, { once: true }); else show();
-    return () => { window.clearTimeout(timer); field?.removeEventListener("blur", show); };
+    const leave = () => { timer = window.setTimeout(show, 350); };
+    if (field) field.addEventListener("blur", leave, { once: true }); else show();
+    return () => { window.clearTimeout(timer); field?.removeEventListener("blur", leave); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardId, key, amountMinor, dates.purchaseOn, width, reduced]);
   useEffect(() => () => { flights.current.forEach((flight) => flight.cancel()); timers.current.forEach(window.clearTimeout); }, []);
@@ -265,7 +268,8 @@ export function CardRoute({ today, dates, reachDays, axisDays, onDate, cardId, c
       <div className="ruta-meses" ref={columns} role="group" aria-label="Saldo de tu sueldo por mes">
         {months.map((month) => {
           const order = month.dueOn ? paying.indexOf(month) : -1;
-          const placed = order >= 0 && order < landed;
+          // Tu parte de la casa puede salir de un mes sin pago de tarjeta: baja con la última cuota.
+          const placed = order >= 0 ? order < landed : landed >= paying.length;
           const left = month.beforeMinor - month.mineMinor;
           const value = placed ? left : month.beforeMinor;
           const style = {

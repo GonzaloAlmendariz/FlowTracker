@@ -14,6 +14,7 @@
 .available-lines dd { flex: none; margin: 0; font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .available-lines.is-uncovered { padding-top: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
 .available-lines.is-uncovered dd { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+.available-lines.is-undated dd { color: var(--color-ink-primary); }
 .personal-available > .house-actions { flex-wrap: wrap; }
 .personal-available > .house-actions > button { flex: 1 1 auto; white-space: nowrap; }
 

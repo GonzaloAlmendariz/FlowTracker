@@ -10,6 +10,7 @@
  *    juicio, color como tercer canal.
  * La aritmética es de `src/data/readings.ts`; aquí sólo se compone. */
 
+import { useFocoPerdido } from "./focoPerdido";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { formatMoney, NO_FIGURE } from "../data/money";
@@ -21,6 +22,7 @@ import { animate as animateValue, useDragControls, useMotionValue } from "motion
 import { Cifra } from "./Cifra";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { PieDeLaHoja } from "./HojaPie";
+import { useAtras } from "../lib/atras";
 import { useAnotarHoja } from "../lib/hojaAbierta";
 import { crearBorrador } from "../lib/borrador";
 import { useToquesDeLaHoja } from "../lib/salida";
@@ -348,6 +350,7 @@ export function DetailSheet({ open, title, onClose, action, wide = false, live =
   };
   const tocar = () => borrador.tocar(panelRef.current);
   closeRef.current = pedirCierre;
+  useAtras(open, () => closeRef.current());
   /* A quién devolver el foco se decide en el render que ABRE la hoja, no en el
      efecto: para cuando corre el efecto, un campo con autoFocus dentro de la
      hoja ya se quedó con el foco, y al cerrar se le devolvía a él —que ya no
@@ -395,6 +398,7 @@ export function DetailSheet({ open, title, onClose, action, wide = false, live =
   useEffect(() => {
     if (open && (document.activeElement == null || document.activeElement === document.body)) headingRef.current?.focus({ preventScroll: true });
   }, [open, title]);
+  useFocoPerdido(open, () => panelRef.current, headingRef);
 
   /* En el teléfono es una hoja inferior, como las de iOS: mide lo que trae,
      hasta el 90 % de la pantalla, y se arrastra hacia abajo para cerrarla. Entra

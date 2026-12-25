@@ -9,6 +9,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Command } from "cmdk";
 import { parseQuickLine, type QuickLineContext } from "../lib/quickLine";
+import { useAtras } from "../lib/atras";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { MovementDraft } from "./TransactionDialog";
@@ -122,6 +123,7 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
     setWasOpen(open);
     if (open) setSearch("");
   }
+  useAtras(open, () => onOpenChange(false));
   const run = (fn: () => void) => { onOpenChange(false); fn(); };
   /* «taxi 12.50 yape»: si lo escrito trae un monto, la primera opción es
      registrarlo tal cual, con lo reconocido ya puesto. */
