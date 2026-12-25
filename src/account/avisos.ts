@@ -64,7 +64,8 @@ export async function cambiarAvisos(on: boolean): Promise<{ ok: boolean; message
       const inscripcion = await (await swListo())?.pushManager.getSubscription();
       if (inscripcion) {
         // Primero en el aparato: sin red, el servidor se entera con el próximo envío.
-        await inscripcion.unsubscribe();
+        await inscripcion.unsubscribe().catch(() => false);
+        // Aunque el navegador falle: sin esto, los avisos seguían llegando con el interruptor apagado.
         await deletePush(token, inscripcion.endpoint);
       }
     } catch { /* ya no llegan avisos aquí */ }
@@ -86,8 +87,9 @@ export async function cambiarAvisos(on: boolean): Promise<{ ok: boolean; message
 // ---- la lista de próximos pagos ------------------------------------------------------
 
 let ultimaAgenda = "";
-/** Hasta cuándo no insistir: ningún aparato de la cuenta tiene avisos. */
+/** Hasta cuándo no insistir con la misma lista: ningún aparato de la cuenta tiene avisos. */
 let sinAparatosHasta = 0;
+let sinAparatosCon = "";
 const olvidarAgenda = () => { ultimaAgenda = ""; sinAparatosHasta = 0; };
 
 async function subirAgenda(): Promise<void> {
@@ -98,15 +100,16 @@ async function subirAgenda(): Promise<void> {
   const libro = persona ? store.documentOf(persona) : undefined;
   if (!persona || !libro) return;
   if (avisosPorServidor() && inscritoCon !== token) await inscribir(token, false);
-  if (Date.now() < sinAparatosHasta) return;
   const hoy = todayISO();
   const casa = store.householdCashEvents(hoy, OUTLOOK_EVENT_DAYS, "PEN", undefined, persona);
   const items = agendaDeAvisos(libro, hoy, casa, libro.preferences.dueReminderDays ?? 3);
   const clave = `${token}|${JSON.stringify(items)}`;
   if (clave === ultimaAgenda) return;
+  // Con otra lista se pregunta de nuevo: los avisos pudieron activarse recién en el teléfono.
+  if (clave === sinAparatosCon && Date.now() < sinAparatosHasta) return;
   const { stored } = await pushAgenda(token, items);
   if (stored) ultimaAgenda = clave;
-  else sinAparatosHasta = Date.now() + 3_600_000;
+  else { sinAparatosHasta = Date.now() + 3_600_000; sinAparatosCon = clave; }
 }
 
 const ESPERA_MS = 2_500;

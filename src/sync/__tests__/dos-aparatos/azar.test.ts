@@ -78,6 +78,7 @@ async function secuencia(semilla: number) {
       const armado = [
         s.upsertAccount({ id: `sueldo-${x.yo}`, name: "Sueldo", currency: "PEN", kind: "bank", openingBalanceMinor: 900_000, openingAsOf: APERTURA }),
         s.upsertAccount({ id: `ahorros-${x.yo}`, name: "Ahorros", currency: "PEN", kind: "bank", openingBalanceMinor: 300_000, openingAsOf: APERTURA }),
+        s.upsertAccount({ id: `caja-${x.yo}`, name: "Caja", currency: "PEN", kind: "bank", openingBalanceMinor: 50_000, openingAsOf: APERTURA }),
         s.upsertCard({ id: `visa-${x.yo}`, name: "Visa", currency: "PEN", creditLimitMinor: 900_000, closingDay: 15, dueDay: 5, openingDebtMinor: 100_000, openingAsOf: APERTURA }),
         s.upsertLoan({ id: `auto-${x.yo}`, name: "Auto", currency: "PEN", openingBalanceMinor: 900_000, openingAsOf: APERTURA }),
         s.upsertLoan({ id: `persona-${x.yo}`, name: "Rocco", lenderKind: "person", currency: "PEN", openingBalanceMinor: 400_000, openingAsOf: APERTURA, installmentMinor: 0, dueDay: 1, scheduleBaseMinor: 400_000, schedule: ["2026-12-20", "2027-01-20", "2027-02-20"].map((date) => ({ date, open: true as const })) }),
@@ -97,6 +98,8 @@ async function secuencia(semilla: number) {
   /* Lo que cada acto creó y quitó, visto en el aparato que lo hizo. Un enlace
      entre la casa y un libro personal se sigue por los dos lados. */
   const creados = new Set<string>(), quitados = new Set<string>(), corregidos = new Set<string>(), dudosos = new Set<string>();
+  // Quitados por la persona, no por fusionar ni pasar a la casa.
+  const sacados = new Set<string>();
   const enlaces = new Map<string, Set<string>>();
   const fechasUsadas = new Map<string, string[]>();
   /* Al fusionar o pasar a la casa, un movimiento ocupa el lugar de otros. */
@@ -111,7 +114,15 @@ async function secuencia(semilla: number) {
   const deBanco = (x: Aparato) => uno([`sueldo-${x.yo}`, `ahorros-${x.yo}`]);
   const nota = () => `n${historia.length}`;
 
+  /* Como «Volver a un día anterior»: la copia de un libro de antes, tomada en cualquiera de los aparatos. */
+  const copias: ProfileDocument[] = [];
+  const respaldos: { de: string; archivo: ReturnType<FlowStore["exportEverything"]> }[] = [];
   const enCualquiera: Acto[] = [
+    ["vuelve a un día anterior", (_x, s, d) => { const suyas = copias.filter((c) => c.profileId === d.profileId); return suyas.length > 0 && s.restoreActive(structuredClone(uno(suyas))); }],
+    ["restaura un respaldo", (x, s) => { const suyos = respaldos.filter((q) => q.de === x.yo); return n(3) === 0 && suyos.length > 0 && s.restoreEverything(structuredClone(uno(suyos).archivo)); }],
+    ["repone un eliminado", (_x, s, d) => { const l = d.movements.filter((m) => m.deletedAt != null && !reemplazos.some((q) => q.eran.some((era) => era.endsWith(`/${m.id}`)))); return l.length > 0 && s.restoreMovement(uno(l).id); }],
+    ["cambia un límite", (_x, s, d) => s.setPlanAmount(uno(vivos(d.categoryGroups)).id, monto(), "2026-12", HOY)],
+    ["reúne subcategorías", (_x, s, d) => n(3) === 0 && s.mergeCategory(categoria(d), categoria(d))],
     ["corrige monto", (_x, s, d) => { const m = movimiento(d); return m && s.editMovement(m.id, { ...m, amountMinor: monto() } as never); }],
     ["corrige nota", (_x, s, d) => { const m = movimiento(d); return m && s.editMovement(m.id, { ...m, note: nota() } as never); }],
     ["elimina", (_x, s, d) => { const m = movimiento(d); return m && s.removeMovement(m.id); }],
@@ -120,13 +131,19 @@ async function secuencia(semilla: number) {
     ["etiqueta", (_x, s, d) => { const m = movimiento(d); return m && s.tagMovements([m.id], `e${n(5)}`); }],
     ["reembolso", (_x, s, d) => { const m = gasto(d, (q) => !q.linkId && Boolean(q.accountId)); return m && s.registerRefund(m.id, { accountId: m.accountId, amountMinor: Math.max(1, m.amountMinor >> n(3)), date: HOY }); }]
   ];
+  const fusiona: Acto = ["fusiona", (_x, s, d) => {
+    const sirve = (m: ExpenseMovement) => Boolean(m.accountId) && !m.linkId && !m.refundOf && !m.juntaFeeOf;
+    const m = gasto(d, sirve), otro = m && gasto(d, (q) => sirve(q) && q.id !== m.id && q.accountId === m.accountId);
+    return m && otro && s.mergeMovements([m.id, otro.id]);
+  }];
   const enLoPersonal: Acto[] = [
+    fusiona, fusiona,
     ["gasto", (x, s, d) => s.addMovement({ kind: "expense", amountMinor: monto(), date: HOY, paymentMethod: "debit", accountId: deBanco(x), categoryId: categoria(d), behavior: "flexible", note: nota() } as never)],
     ["ingreso", (x, s, d) => s.addMovement({ kind: "income", amountMinor: monto(), date: HOY, accountId: deBanco(x), sourceId: vivos(d.incomeSources)[0]?.id, note: nota() } as never)],
     ["compra con Visa", (x, s, d) => s.addMovement({ kind: "expense", amountMinor: monto(), date: HOY, paymentMethod: "credit", cardId: `visa-${x.yo}`, cardCurrency: "PEN", categoryId: categoria(d), behavior: "flexible", note: nota(), ...(n(2) ? { installments: { count: 2 + n(6), startMonth: "2026-12" } } : {}) } as never)],
     ["paga Visa", (x, s) => s.payCard({ kind: "transfer", amountMinor: monto(), date: HOY, from: cuenta(`sueldo-${x.yo}`), to: { kind: "card", id: `visa-${x.yo}`, currency: "PEN" } } as never)],
     ["paga préstamo", (x, s) => s.payLoan({ kind: "transfer", amountMinor: monto(), date: HOY, from: cuenta(`sueldo-${x.yo}`), to: { kind: "loan", id: `${uno(["auto", "persona"])}-${x.yo}` } } as never)],
-    ["entre cuentas", (x, s) => s.addMovement({ kind: "transfer", amountMinor: monto(), date: HOY, from: cuenta(`sueldo-${x.yo}`), to: cuenta(`ahorros-${x.yo}`) } as never)],
+    ["entre cuentas", (x, s) => s.addMovement({ kind: "transfer", amountMinor: monto(), date: HOY, from: cuenta(`sueldo-${x.yo}`), to: cuenta(uno([`ahorros-${x.yo}`, `caja-${x.yo}`])) } as never)],
     ["aporta al ahorro", (x, s) => s.allocateSavings(`viaje-${x.yo}`, monto(), HOY)],
     ["retira del ahorro", (x, s) => s.withdrawSavings(`viaje-${x.yo}`, monto(), { accountId: `ahorros-${x.yo}`, date: HOY, purchase: Boolean(n(2)) })],
     ["omite alquiler", (x, s) => {
@@ -137,6 +154,12 @@ async function secuencia(semilla: number) {
       omitidas.push([x, date]);
       return true;
     }],
+    ["confirma alquiler", (x, s) => s.postRecurrence({ ruleId: `alquiler-${x.yo}`, date: uno(["2026-11-20", "2026-12-20"]), amountMinor: 50_000 + monto(), partial: Boolean(n(2)) })],
+    ["ajusta un saldo", (x, s) => n(3) === 0 && s.retakeFrom({ accounts: [{ id: deBanco(x), balanceMinor: monto() * 20 }] })],
+    ["archiva Caja", (x, s) => s.removeAccount(`caja-${x.yo}`, { transferTo: `sueldo-${x.yo}` })],
+    ["recupera Caja", (x, s) => s.restoreAccount(`caja-${x.yo}`)],
+    ["reembolso de compra", (_x, s, d) => { const m = gasto(d, (q) => q.paymentMethod === "credit" && !q.linkId); return m && s.refundCardPurchase(m.id, { amountMinor: Math.max(1, m.amountMinor >> n(3)), date: HOY }); }],
+    ["corrige un aporte", (x, s, d) => { const m = vivos(d.movements).filter((q) => q.kind === "transfer" && q.to.profileId === casa); return m.length > 0 && s.editHouseholdContribution({ movementId: uno(m).id, fromAccountId: `sueldo-${x.yo}`, amountMinor: monto(), date: HOY }); }],
     ["cuota de junta", (x, s, d) => {
       const junta = vivos(d.juntas).find((j) => j.id === `junta-${x.yo}`);
       const debe = junta ? juntaReading(d, junta.id, HOY, true)?.cuotas.filter((c) => c.pendingMinor > 0) ?? [] : [];
@@ -148,11 +171,7 @@ async function secuencia(semilla: number) {
       const queda = vivos(d.juntas).length ? juntaReading(d, `junta-${x.yo}`, HOY, true)?.potLeftMinor ?? 0 : 0;
       return queda > 1_000 && s.receiveJuntaPot({ juntaId: `junta-${x.yo}`, accountId: `sueldo-${x.yo}`, date: HOY, receivedMinor: (queda >> n(2)) - 500, feeMinor: 500, categoryId: categoria(d) });
     }],
-    ["fusiona", (_x, s, d) => {
-      const sirve = (m: ExpenseMovement) => Boolean(m.accountId) && !m.linkId && !m.refundOf && !m.juntaFeeOf;
-      const m = gasto(d, sirve), otro = m && gasto(d, (q) => sirve(q) && q.id !== m.id && q.accountId === m.accountId);
-      return m && otro && s.mergeMovements([m.id, otro.id]);
-    }],
+    fusiona,
     ["pasa a la casa", (x, s, d) => { const m = gasto(d, (q) => !q.linkId); return m && s.moveExpenseToHousehold(m.id, { sharedProfileId: casa, sharedCategoryId: categoria(x.store.documentOf(casa)!) }); }],
     ["aporta a la casa", (x, s) => s.addContribution({ amountMinor: monto(), date: HOY, fromAccountId: `sueldo-${x.yo}`, toProfileId: casa })]
   ];
@@ -161,6 +180,7 @@ async function secuencia(semilla: number) {
     ["gasto de la cuenta común", (_x, s, d) => s.addMovement({ kind: "expense", amountMinor: monto(), date: HOY, paymentMethod: "debit", accountId: vivos(d.accounts).find((c) => c.name === "Cuenta común")!.id, categoryId: categoria(d), behavior: "flexible", note: nota() } as never)],
     ["corrige un adelanto", (_x, s, d) => { const m = gasto(d, (q) => Boolean(q.linkId)); return m && s.editHouseholdAdvance({ movementId: m.id, amountMinor: monto(), date: HOY, note: nota() } as never); }],
     ["la casa devuelve", (x, s) => s.addHouseholdSettlement({ sharedProfileId: casa, memberProfileId: x.yo, amountMinor: monto(), date: HOY, target: cuenta(`sueldo-${x.yo}`) } as never)],
+    ["comenta", (_x, s, d) => { const m = movimiento(d); return m && s.addMovementComment(m.id, nota()); }],
     ["cambia el reparto", (x, s) => s.setHouseholdAgreement(x.yo, { sharePercent: 30 + n(5) * 10 })],
     adelanta
   ];
@@ -171,15 +191,17 @@ async function secuencia(semilla: number) {
   const vivo = (foto: Map<string, Movement>, clave: string) => foto.has(clave) && foto.get(clave)!.deletedAt == null;
   const fechasDe = (x: Aparato) => libro(x).recurringRules.find((r) => r.id === `alquiler-${x.yo}`)?.skippedDates ?? [];
 
-  const actuar = async (x: Aparato) => {
+  const actuar = async (x: Aparato): Promise<boolean> => {
     const enCasa = libro(x, casa) === banco.leer(x, () => x.store.getSnapshot().document);
     const [que, hacer] = azar() < 0.1 ? ["deshace", (_x: Aparato, s: FlowStore) => s.undo()] as Acto : uno([...enCualquiera, ...(enCasa ? [...enLaCasa, ...enLaCasa] : [...enLoPersonal, adelanta])]);
     const antes: Map<string, Movement> = fotoDe(x), fechasAntes = fechasDe(x);
     const salio = await banco.en(x, () => Boolean(hacer(x, x.store, x.store.getSnapshot().document)));
-    if (!salio) return;
+    if (!salio) return false;
     historia.push(`${nombre.get(x)}: ${que}${enCasa ? " (casa)" : ""}${x.sinSenal ? " sin señal" : ""}`);
     const despues: Map<string, Movement> = fotoDe(x), fechas = fechasDe(x);
     // Deshacer también puede devolver una fecha omitida.
+    // Volver a una copia manda sobre lo que otro aparato todavía no subió.
+    if (que === "vuelve a un día anterior" || que === "restaura un respaldo") omitidas = omitidas.filter(([quien]) => quien.yo !== x.yo);
     omitidas = omitidas.filter(([quien, date]) => quien.yo !== x.yo || fechas.includes(date) || !fechasAntes.includes(date));
     if (que === "fusiona" || que === "pasa a la casa") {
       const eran = [...antes.keys()].filter((clave) => vivo(antes, clave) && !vivo(despues, clave));
@@ -194,16 +216,19 @@ async function secuencia(semilla: number) {
       if (enlace.linkId) enlaces.set(enlace.linkId, (enlaces.get(enlace.linkId) ?? new Set()).add(clave));
       if (!vivia && vive) { if (quitados.has(clave) || creados.has(clave)) dudosos.add(clave); creados.add(clave); }
       if (vivia && !vive) quitados.add(clave);
+      if (vivia && !vive && que !== "fusiona" && que !== "pasa a la casa") sacados.add(clave);
       // Corregido en un aparato y eliminado en otro: gana el último, y aquí no se juzga.
       if (vivia && vive && era!.updatedAt !== es!.updatedAt) corregidos.add(clave);
     }
+    return true;
   };
   const revisar = (x: Aparato) => {
     for (const id of [x.yo, casa]) {
       const doc = libro(x, id);
       const { ok, errors } = validateDocumentIntegrity(doc);
       if (!ok) throw falla(`libro inválido en ${nombre.get(x)}:`, errors);
-      for (const c of doc.accounts) if (accountBalance(doc, c.id) !== saldoAMano(doc, c.id)) throw falla(`el saldo de ${c.name} no sale de sus movimientos en ${nombre.get(x)}:`, [accountBalance(doc, c.id), saldoAMano(doc, c.id)]);
+      // Con un saldo ajustado, lo anterior a ese día ya no suma.
+      for (const c of doc.accounts) if (!c.checkpoints?.length && accountBalance(doc, c.id) !== saldoAMano(doc, c.id)) throw falla(`el saldo de ${c.name} no sale de sus movimientos en ${nombre.get(x)}:`, [accountBalance(doc, c.id), saldoAMano(doc, c.id)]);
     }
   };
 
@@ -223,7 +248,22 @@ async function secuencia(semilla: number) {
     iguales(g, g2, g.yo); iguales(a, a2, a.yo);
     for (const x of [g2, a, a2]) iguales(g, x, casa);
     for (const x of aparatos) revisar(x);
-    for (const x of [g, a]) respaldar(x);
+    for (const x of [g, a]) { dosMitades(x); respaldar(x); }
+  };
+
+  /* Un aporte o un gasto de la casa está en los dos libros o en ninguno, y por el mismo monto. */
+  const dosMitades = (x: Aparato) => {
+    const mio = vivos(libro(x).movements), suyo = vivos(libro(x, casa).movements);
+    const mitad = (lista: Movement[], linkId: string) => lista.find((m) => m.linkId === linkId);
+    for (const m of suyo) {
+      if (!m.linkId || !(m.kind === "transfer" && m.from.profileId === x.yo)) continue;
+      const otra = mitad(mio, m.linkId);
+      if (otra?.amountMinor !== m.amountMinor) throw falla(`la casa cuenta algo que el libro de ${nombre.get(x)} no tiene igual:`, [m, otra]);
+    }
+    for (const m of mio) {
+      const enCasa = m.linkId && (m.kind === "transfer" ? [m.from.profileId, m.to.profileId].includes(casa) : m.kind === "expense" && (m.advanceFor === casa || m.forHousehold?.profileId === casa));
+      if (enCasa && !mitad(suyo, m.linkId!)) throw falla(`el libro de ${nombre.get(x)} cuenta algo que la casa ya no tiene:`, m);
+    }
   };
 
   const respaldar = (x: Aparato) => {
@@ -251,21 +291,27 @@ async function secuencia(semilla: number) {
       return corregidos.has(original) || [...estan].some(([otra, q]) => quitados.has(otra) && esGasto(q) && q.refundOf === m.refundOf) || devoluciones(original).reduce((suma, uno_) => suma + uno_, m.amountMinor) > ((estan.get(original) as ExpenseMovement | undefined)?.amountMinor ?? 0);
     };
     /* Lo que ocupaba el lugar de otros puede deshacerse al juntar los aparatos, si
-       cada uno de esos gastos sigue contando en otra parte. */
+       cada uno de esos gastos sigue contando en otra parte o la persona lo quitó después. */
     const seDeshizo = (clave: string) => {
       const suyos = reemplazos.filter((r) => r.es === clave || [...enlaces.values()].some((grupo) => grupo.has(clave) && grupo.has(r.es)));
-      return suyos.length > 0 && suyos.every((r) => r.eran.every((era) => vivo(estan, era) || reemplazos.some((otro) => !suyos.includes(otro) && otro.eran.includes(era) && (vivo(estan, otro.es) || seToco(otro.es, quitados)))));
+      return suyos.length > 0 && suyos.every((r) => r.eran.every((era) => vivo(estan, era) || sacados.has(era) || reemplazos.some((otro) => !suyos.includes(otro) && otro.eran.includes(era) && (vivo(estan, otro.es) || seToco(otro.es, quitados)))));
     };
+    /* Fusionado en un aparato y, en el otro, uno de esos gastos pasó a la casa: la
+       fusión se deshace y los demás vuelven a su libro. */
+    const volvioDeLaFusion = (clave: string) => reemplazos.some((r) => r.eran.includes(clave) && !vivo(estan, r.es));
     for (const clave of creados) {
       const vive = estan.get(clave) != null && estan.get(clave)!.deletedAt == null;
       if (!vive && !seToco(clave, quitados) && !yaNoCabe(clave) && !seDeshizo(clave)) throw falla("se perdió un movimiento que nadie eliminó:", estan.get(clave) ?? clave);
       // Un gasto eliminado vuelve si en otro aparato se registró su reembolso.
-      if (vive && quitados.has(clave) && !seToco(clave, dudosos) && !seToco(clave, corregidos) && !reembolsado(clave)) throw falla("volvió un movimiento eliminado:", estan.get(clave));
+      if (vive && quitados.has(clave) && !seToco(clave, dudosos) && !seToco(clave, corregidos) && !reembolsado(clave) && !volvioDeLaFusion(clave)) throw falla("volvió un movimiento eliminado:", estan.get(clave));
     }
     // Un gasto fusionado o de la casa está en un solo lugar, aunque a la vez se cambie en otro aparato.
     const lugar = new Map<string, string>();
     for (const { eran, es } of reemplazos) for (const era of vivo(estan, es) ? eran : []) {
-      if (vivo(estan, era) || (lugar.has(era) && lugar.get(era) !== es)) throw falla("un gasto cuenta dos veces:", [era, es, lugar.get(era)]);
+      /* Pasado dos veces a la casa, y repuesto el primero desde una copia de la casa: se
+         ven los dos, y esa vuelta la pidió la persona. */
+      const dosVeces = lugar.has(era) && [lugar.get(era)!, es].some((q) => q.includes("~2-"));
+      if (vivo(estan, era) || (lugar.has(era) && lugar.get(era) !== es && !dosVeces)) throw falla("un gasto cuenta dos veces:", [era, es, lugar.get(era)]);
       lugar.set(era, es);
     }
     for (const [x, date] of omitidas) {
@@ -280,8 +326,13 @@ async function secuencia(semilla: number) {
     if (dado < 0.12) x.sinSenal = !x.sinSenal;
     else if (dado < 0.22) await banco.en(x, () => { x.store.switchProfile(n(3) ? x.yo : casa); });
     else if (dado < 0.4) await banco.sincronizar(x);
-    else await actuar(x);
+    // El acto que no se puede hacer deja su turno a otro.
+    else for (let intento = 0; intento < 4 && !await actuar(x); intento += 1);
     revisar(x);
+    if (paso % 15 === 0) {
+      copias.push(structuredClone(libro(x)), structuredClone(libro(x, casa)));
+      respaldos.push({ de: x.yo, archivo: structuredClone(banco.leer(x, () => x.store.exportEverything())) });
+    }
     if (paso % 30 === 0) await todosAlDia();
   }
   await todosAlDia();

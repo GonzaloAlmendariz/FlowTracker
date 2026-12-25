@@ -311,6 +311,14 @@ export function mensajeParaLaPersona(causa: unknown, cuandoNoSeSabe: string): st
   return cuandoNoSeSabe;
 }
 
+/** Cuánto se espera una respuesta. Sin límite, una conexión que se abre y no
+ *  contesta dejaba la app en «Sincronizando» sin subir nada más. Un libro grande
+ *  por una señal lenta dispone de más tiempo: 1 s por cada 10 KB. */
+const ESPERA_MS = 30_000;
+export const limiteDe = (cuerpo: unknown): number => ESPERA_MS + (typeof cuerpo === "string" ? Math.ceil(cuerpo.length / 10) : 0);
+const seAgoto = (causa: unknown): boolean => causa instanceof Error && (causa.name === "TimeoutError" || causa.name === "AbortError");
+const sinConexion = () => Object.assign(new Error("No hay conexión con tu cuenta en este momento."), { code: "offline" });
+
 /** En la app de escritorio la ventana no tiene API en su propio origen: la
  *  petición la lleva el proceso principal al relay publicado. */
 async function enviar(ruta: string, init: RequestInit, token?: string): Promise<Response> {
@@ -321,6 +329,8 @@ async function enviar(ruta: string, init: RequestInit, token?: string): Promise<
   }
   return fetch(`${base()}${ruta}`, {
     ...init,
+    // Un navegador anterior a 2022 no la conoce: ahí sigue sin límite.
+    signal: AbortSignal.timeout?.(limiteDe(init.body)),
     headers: {
       ...(init.body ? { "Content-Type": "application/json" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -339,7 +349,7 @@ async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): P
     /* Con la señal a medias el navegador dice que hay red y la petición muere
        igual. No es un problema de la cuenta: lo registrado está guardado aquí. */
     console.warn("sin respuesta del servidor", causa);
-    throw Object.assign(new Error("No hay conexión con tu cuenta en este momento."), { code: "offline" });
+    throw sinConexion();
   }
   if (response.status === 204) return undefined as T;
   /* Un 200 que NO trae JSON no es una respuesta vacía: es que no se habló
@@ -353,7 +363,9 @@ async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): P
   let cuerpo: unknown;
   try {
     cuerpo = await response.json();
-  } catch {
+  } catch (causa) {
+    // La respuesta empezó y se quedó a medias.
+    if (seAgoto(causa)) throw sinConexion();
     throw new Error(response.ok
       /* En palabras de todos los días: «API» no le dice nada a nadie. */
       ? "No se pudo conectar con FlowTracker. Revisa tu internet e inténtalo de nuevo."

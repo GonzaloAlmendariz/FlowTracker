@@ -1106,7 +1106,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .toast .toast-action { width: auto; min-width: var(--control-height); min-height: var(--space-8); padding-inline: var(--space-3); border-radius: var(--radius-round); background: var(--color-surface-sunken); color: var(--color-ink-primary); font-weight: 600; }
 /* U8: el aviso no es interactivo salvo sus botones; antes tapaba la fila recién
    guardada y en el teléfono no se podía tocar «Editar» durante unos segundos. */
-.toast { pointer-events: none; }
+.toast { pointer-events: none; overflow-wrap: anywhere; }
 .toast button, .toast a { pointer-events: auto; }
 
 .loading-layout { display: grid; gap: var(--space-5); }.skeleton { min-height: var(--kit-empty-surface-height); overflow: hidden; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); background: linear-gradient(100deg, var(--color-surface-paper) 20%, var(--color-surface-olive-tint) 40%, var(--color-surface-paper) 60%) 0 0 / 240% 100%; animation: shimmer var(--motion-slow) infinite linear; }.skeleton-hero { min-height: var(--kit-skeleton-hero-height); }.skeleton-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-5); }.skeleton-grid .skeleton { min-height: var(--kit-kpi-track-lg); }

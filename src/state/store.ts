@@ -77,6 +77,7 @@ import { withSaldoDestino } from "./houseSaldo";
 import { leerArchivoDeEmergencia } from "../data/emergencyRestore";
 import { anchoredDebts, startedOver, type Debts } from "./startOver";
 import { absorberCambios, invertirHacia } from "./undoInverse";
+import { volverSinTocarLaCasa } from "../sync/household/volverSinCasa";
 import {
   HOUSEHOLD_ADVANCE_CATEGORY_ID,
   HOUSEHOLD_ADVANCE_GROUP_ID,
@@ -97,7 +98,8 @@ import {
   normalizeGoalOwnership,
   prepareDocument,
   sinNombreViejo,
-  tombstone
+  tombstone,
+  yaEliminado
 } from "./storeRules";
 import { recortar } from "../lib/letras";
 import { conLoQueLlegoTarde, llegoTarde, type LlegoTarde } from "../data/llegoTarde";
@@ -324,7 +326,7 @@ export class FlowStore {
   }
 
   // Another tab wrote the active profile: reload from storage if it's newer.
-  private onRemoteChange(data: { profileId?: string; updatedAt?: number; registry?: boolean }) {
+  private onRemoteChange(data: { profileId?: string; updatedAt?: number; registry?: boolean }, intento = 0) {
     if (data?.registry) {
       // Otra pestaña cambió el registro: se relee (perfiles nuevos, nombres, fotos).
       const registry = this.repo.loadRegistry();
@@ -349,7 +351,10 @@ export class FlowStore {
     }
     if (data.updatedAt <= this.snapshot.document.meta.updatedAt) return;
     const doc = this.repo.loadProfile(data.profileId);
-    if (!doc) return;
+    /* El aviso puede llegar antes que el dato: el navegador tarda en mostrarle a
+       esta ventana lo que guardó la otra. Se vuelve a leer, y no siempre. */
+    if ((!doc || doc.meta.updatedAt < data.updatedAt) && intento < 3) setTimeout(() => this.onRemoteChange(data, intento + 1), 60 * 4 ** intento);
+    if (!doc || doc.meta.updatedAt <= this.snapshot.document.meta.updatedAt) return;
     this.clearUndoState();
     this.snapshot = { ...this.snapshot, document: doc, canUndo: false };
     this.emit();
@@ -795,11 +800,21 @@ export class FlowStore {
     /* Lo que llegó de otro aparato después del acto no está en la foto: un
        reembolso, un retiro. Se cuadra igual que al sincronizar; si no, el libro
        queda inválido y su respaldo no se puede restaurar. */
-    const prev = repararDocumento(this.fundirConDisco(marcarCambios(actual, invertirHacia(actual, foto, t))));
     const fotoCompanera = this.undoCompanions.at(-1);
     const actualCompanero = fotoCompanera ? this.repo.loadProfile(fotoCompanera.profileId) : null;
-    const companion = fotoCompanera
-      ? repararDocumento(marcarCambios(actualCompanero ?? fotoCompanera, invertirHacia(actualCompanero ?? fotoCompanera, fotoCompanera, t))) : undefined;
+    const activoVuelto = (hacia: ProfileDocument) => repararDocumento(this.fundirConDisco(marcarCambios(actual, invertirHacia(actual, hacia, t))));
+    const companeroVuelto = (hacia: ProfileDocument) => repararDocumento(marcarCambios(actualCompanero ?? hacia, invertirHacia(actualCompanero ?? hacia, hacia, t)));
+    /* La foto personal puede ser de antes de que la casa eliminara otro gasto: sin
+       cuadrarla con ella, deshacer lo devolvía sólo a la cuenta de la persona. */
+    const activoEsCasa = this.activeProfileKind() === "shared";
+    let prev: ProfileDocument, companion: ProfileDocument | undefined;
+    if (fotoCompanera && !activoEsCasa) {
+      companion = companeroVuelto(fotoCompanera);
+      prev = activoVuelto(alinearConLaCasa(foto, companion).document);
+    } else {
+      prev = activoVuelto(foto);
+      companion = fotoCompanera && companeroVuelto(alinearConLaCasa(fotoCompanera, prev).document);
+    }
     const write = this.repo.saveProfile(prev);
     if (!write.ok) return this.reportWriteFailure(write);
     /* El otro libro del mismo acto. Si su escritura falla se revierte la
@@ -950,7 +965,10 @@ export class FlowStore {
   restoreEverything(backup: FullBackup): boolean {
     const checked = this.checkBackup(backup);
     if ("error" in checked) return this.reject(checked.error);
-    const { documents } = checked;
+    /* Un respaldo hecho entre un cambio de la casa y su sincronización trae las dos
+       mitades distintas. Se restauran ya cuadradas, como lo haría la sincronización. */
+    const casas = checked.documents.filter((d) => backup.registry.profiles.some((p) => p.id === d.profileId && p.kind === "shared"));
+    const documents = checked.documents.map((d) => casas.includes(d) ? d : casas.reduce((mio, casa) => alinearConLaCasa(mio, casa).document, d));
 
     /* Lo que había ANTES, leído antes de escribir nada. Deshacer leyendo el perfil
        después de sobrescribirlo —como hacía esto— devolvía el documento NUEVO: un
@@ -2644,8 +2662,9 @@ export class FlowStore {
         const check = validateMovement(input, { ...doc, accounts: doc.accounts.map((account) => (account.id === id ? { ...account, archived: false } : account)) });
         if (!check.ok) return this.reject(check.errors[0]);
         // El mismo id en dos aparatos que archivan a la vez: el saldo se traslada una sola vez.
-        const transferId = idDerivado("archivo", [id], (used) => doc.movements.some((m) => m.id === used));
-        doc = { ...doc, movements: [{ ...input, id: transferId, createdAt: t, updatedAt: t } as Movement, ...doc.movements] };
+        const transferId = idDerivado("archivo", [id], (used) => doc.movements.some((m) => m.id === used && m.deletedAt == null));
+        // También después de «Deshacer»: se reutiliza el traslado eliminado, o el otro aparato sumaba uno más.
+        doc = { ...doc, movements: [{ ...input, id: transferId, createdAt: t, updatedAt: t } as Movement, ...doc.movements.filter((m) => m.id !== transferId)] };
       } else {
         doc = { ...doc, accounts: doc.accounts.map((account) => account.id === id ? { ...account, checkpoints: [...(account.checkpoints ?? []), { id: uid("cp"), date: today, at: t, balanceMinor: 0 }], updatedAt: t } : account) };
       }
@@ -3175,6 +3194,7 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const t = now();
     const list = doc.paymentInstruments ?? [];
+    if (yaEliminado(list, instrument.id)) return this.reject("Este medio de pago ya se eliminó. Regístralo de nuevo.", "blocked");
     if (instrument.id && list.some((i) => i.id === instrument.id)) {
       return this.commit({ ...doc, paymentInstruments: list.map((i) => (i.id === instrument.id ? { ...i, ...instrument, name: instrument.name.trim(), updatedAt: t } : i)) });
     }
@@ -3212,6 +3232,7 @@ export class FlowStore {
     const t = now();
     const loans = doc.loans ?? [];
     const existingLoan = loan.id ? loans.find((l) => l.id === loan.id) : undefined;
+    if (yaEliminado(loans, loan.id)) return this.reject("Este préstamo ya se eliminó. Regístralo de nuevo.", "blocked");
     /* Los pagos ya hechos salieron en la moneda de antes: cambiarla los leería
        como dólares siendo soles, y el libro dejaría de sincronizarse. */
     if (existingLoan && loan.currency !== existingLoan.currency && loanHasPayments(doc, existingLoan.id)) {
@@ -3580,6 +3601,7 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const t = now();
     const existing = goal.id ? doc.savingsGoals.find((candidate) => candidate.id === goal.id) : undefined;
+    if (yaEliminado(doc.savingsGoals, goal.id)) return this.reject("Este ahorro ya se eliminó. Regístralo de nuevo.", "blocked");
     if (existing) {
       const updated = normalizeGoalOwnership({ ...existing, ...goal, name: goal.name.trim(), updatedAt: t }, doc.profileId);
       const integrityError = goalBackingIntegrityError(updated, doc);
@@ -3722,6 +3744,7 @@ export class FlowStore {
   upsertCategory(category: Partial<Category> & { name: string; id?: string }): boolean {
     const doc = this.snapshot.document;
     const t = now();
+    if (yaEliminado(doc.categories, category.id)) return this.reject("Esta subcategoría ya se eliminó. Créala de nuevo.", "blocked");
     if (category.id && doc.categories.some((c) => c.id === category.id)) {
       // Un monto nuevo manda sobre el que esperaba al ciclo siguiente.
       const next = "budgetMinor" in category && !("budgetNext" in category) ? { budgetNext: undefined } : {};
@@ -3784,6 +3807,7 @@ export class FlowStore {
   upsertCategoryGroup(group: Partial<CategoryGroup> & { name: string; id?: string }): boolean {
     const doc = this.snapshot.document;
     const t = now();
+    if (yaEliminado(doc.categoryGroups, group.id)) return this.reject("Esta categoría ya se eliminó. Créala de nuevo.", "blocked");
     if (group.id && doc.categoryGroups.some((g) => g.id === group.id)) {
       const next = "budgetMinor" in group && !("budgetNext" in group) ? { budgetNext: undefined } : {};
       return this.commit({ ...doc, categoryGroups: doc.categoryGroups.map((g) => (g.id === group.id ? { ...g, ...next, ...group, name: group.name.trim(), updatedAt: t } : g)) });
@@ -3884,6 +3908,7 @@ export class FlowStore {
   upsertIncomeSource(source: Partial<IncomeSource> & { name: string; id?: string }): boolean {
     const doc = this.snapshot.document;
     const t = now();
+    if (yaEliminado(doc.incomeSources, source.id)) return this.reject("Esta categoría ya se eliminó. Créala de nuevo.", "blocked");
     if (source.id && doc.incomeSources.some((s) => s.id === source.id)) {
       return this.commit({ ...doc, incomeSources: doc.incomeSources.map((s) => (s.id === source.id ? { ...s, ...source, name: source.name.trim(), updatedAt: t } : s)) });
     }
@@ -3934,6 +3959,7 @@ export class FlowStore {
   upsertRecurringRule(rule: Partial<RecurringRule> & { label: string; type: RecurringRule["type"]; id?: string }): boolean {
     const doc = this.snapshot.document;
     const t = now();
+    if (yaEliminado(doc.recurringRules, rule.id)) return this.reject("Este fijo ya se eliminó. Regístralo de nuevo.", "blocked");
     if (rule.id && doc.recurringRules.some((r) => r.id === rule.id)) {
       return this.commit(editRecurringRule(doc, rule.id, { ...rule, label: rule.label.trim() }, t, todayISO()));
     }
@@ -4390,9 +4416,18 @@ export class FlowStore {
        libro por el otro. Si el perfil del archivo existe aquí, se dice cuál es. */
     const suyo = document.profileId !== activo.profileId ? this.snapshot.registry.profiles.find((p) => p.id === document.profileId) : undefined;
     if (suyo) return this.reject(`Ese respaldo es de "${suyo.name}". Abre ese perfil y restáuralo ahí.`, "blocked");
-    const prepared = prepareDocument({ ...document, profileId: activo.profileId }, activo.profileId, this.snapshot.registry);
+    const prepared = prepareDocument({ ...this.afterRestoring(document).document, profileId: activo.profileId }, activo.profileId, this.snapshot.registry);
     if (prepared.error) return this.reject(prepared.error, "blocked");
     return this.commit(invertirHacia(activo, prepared.document, now()));
+  }
+
+  /** Cómo queda el libro abierto al volver a `document`, y qué registros de la
+   *  casa siguen como están hoy: sólo cambian desde la casa (R-44). */
+  afterRestoring(document: ProfileDocument): { document: ProfileDocument; conservados: Movement[] } {
+    const activo = this.snapshot.document;
+    if (this.activeProfileKind() === "shared") return { document, conservados: [] };
+    const casas = this.snapshot.registry.profiles.filter((p) => p.kind === "shared").flatMap((p) => this.repo.loadProfile(p.id) ?? []);
+    return volverSinTocarLaCasa(document, activo, casas);
   }
 
   replaceActive(document: ProfileDocument): boolean {
