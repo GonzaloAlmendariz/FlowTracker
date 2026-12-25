@@ -243,6 +243,8 @@ describe("sin señal", () => {
   it("un corte a mitad de camino se reintenta solo, sin tocar nada", async () => {
     const { banco, g, casa, documento, abrir, a } = await montar();
     await abrir(g, g.yo);
+    // El reloj es de los dos aparatos: los avisos del otro correrían con el almacenamiento de éste.
+    vi.clearAllTimers();
     // Con señal según el navegador, pero la petición muere.
     const pedirDeVerdad = globalThis.fetch;
     vi.stubGlobal("fetch", async () => { throw new TypeError("Failed to fetch"); });

@@ -35,7 +35,7 @@ import { pedirRevisarEnlace } from "./enlaceVivo";
 import { CLAVE_DUENO, OtraCuentaSinCopia, anotarCierre, anotarSubido, leerSubido, type SinCopia, CambiosSinSubir, CasaSoloAqui, FotosSinCopia, SalirSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
 import {
   acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, listSessions, listCopies, fetchCopy, closeSession, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, fetchRevisions, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
-  mensajeParaLaPersona, mergeRemoteIntoLocal, publishAviso, pushRemote, reconcileHouses, reconcileMembership, registerAccount, resendVerification, saveSession, sesionVencida, translateSharedIn, verifyEmail,
+  mensajeParaLaPersona, mergeRemoteIntoLocal, publishAviso, pushRemote, reconcileHouses, reconcileMembership, registerAccount, resendVerification, olvidarSesionDeLaVentana, saveSession, sesionVencida, translateSharedIn, verifyEmail,
   type AccountSession, type AparatoConectado, type CopiaAnterior, type DatosInvitacion, type HouseInfo, type Invitacion, type InvitacionPendiente
 } from "./session";
 
@@ -97,6 +97,8 @@ class AccountController {
   private reintento?: ReturnType<typeof setTimeout>;
   private fallosSeguidos = 0;
   private choquesSeguidos = 0;
+  /** Otra ventana borró el libro guardado y ésta conserva el anterior en memoria. */
+  private libroBorrado = false;
   /** Una casa de la que esta persona está saliendo a propósito: no se le avisa. */
   private saliendoDe = new Set<string>();
   /* Mientras se aplica lo que bajó, los avisos del store NO programan una
@@ -203,8 +205,18 @@ class AccountController {
         const sinCopia: SinCopia = { ...this.sinSubirAqui(), fotos: await countAttachments() };
         if (sinCopia.cambios || sinCopia.deOtraCasa || sinCopia.fotos) throw new OtraCuentaSinCopia(sesion, sinCopia);
       }
-      saveSession(sesion);
+      /* La sesión nueva se guarda al final: otra ventana que la viera antes
+         abriría con ella el libro que se está borrando. */
+      clearSession();
       await borrarDatosLocales({ conservarSesion: true });
+      saveSession(sesion);
+      recargar();
+      return;
+    }
+    /* El libro que esta ventana tiene en memoria ya no existe y puede ser de otra
+       cuenta: fundirlo con ésta los mezclaría. Se arranca de cero. */
+    if (this.libroBorrado) {
+      saveSession(sesion);
       recargar();
       return;
     }
@@ -407,6 +419,37 @@ class AccountController {
     recargar();
   }
 
+  /** ¿El libro guardado es ahora de otra cuenta, que entró en otra ventana de
+   *  este navegador? Hay un solo libro: seguir aquí mezclaba los dos y subía
+   *  cada uno a la cuenta ajena. Esta ventana suelta lo suyo y se recarga. */
+  cedioElAparato(): boolean {
+    if (!this.session || !esDeOtraCuenta(this.session.email)) return false;
+    this.cederSesion();
+    recargar();
+    return true;
+  }
+
+  /** Otra ventana borró el libro, para salir o para entrar con otra cuenta. */
+  seBorroElLibro(): void {
+    this.libroBorrado = true;
+    this.cederSesion();
+  }
+
+  /** Deja de sincronizar sin borrar ni escribir nada del libro. */
+  cederSesion(): void {
+    const sesion = this.session;
+    if (!sesion) return;
+    if (this.temporizador) { clearTimeout(this.temporizador); this.temporizador = undefined; }
+    // Si la sesión guardada es la nueva, se respeta. Si es ésta, abrir con ella volvería aquí.
+    if (loadSession()?.email === sesion.email) clearSession();
+    else olvidarSesionDeLaVentana();
+    if (this.reintento) { clearTimeout(this.reintento); this.reintento = undefined; }
+    this.desuscribir?.();
+    this.desuscribir = undefined;
+    this.session = undefined;
+    this.emit({ phase: "anonymous", email: undefined, message: undefined });
+  }
+
   /** Soltar la sesión en este aparato, sin hablar con el servidor. */
   private soltarSesion(): void {
     if (this.reintento) { clearTimeout(this.reintento); this.reintento = undefined; }
@@ -542,7 +585,10 @@ class AccountController {
 
   private async ejecutar(): Promise<void> {
     const sesion = this.session;
-    if (!sesion) return;
+    if (!sesion || this.cedioElAparato()) return;
+    /* Antes de bajar nada, no al terminar: si la primera corrida se cortaba a la
+       mitad, el libro quedaba aquí sin dueño y la siguiente cuenta lo subía como suyo. */
+    try { localStorage.setItem(CLAVE_DUENO, sesion.email.trim().toLowerCase()); } catch { /* sin espacio: se sincroniza igual */ }
     if (navigator.onLine === false) {
       this.emit({ phase: "offline", message: "Sin conexión. Lo registrado aquí subirá al recuperarla." });
       return;
@@ -551,6 +597,8 @@ class AccountController {
     try {
       // 1 · Bajar y fundir. Siempre antes de subir.
       const remoto = await fetchRemote(sesion.token);
+      // Sin sesión: esta ventana la soltó mientras bajaba.
+      if (!this.session || this.cedioElAparato()) return;
       /* Y9: un documento de un esquema más nuevo no se puede fundir aquí, y
          subir después lo pisaría con la versión vieja. No se toca nada. */
       if (remoto.documents.some((d) => ((d.document as { meta?: { schemaVersion?: number } })?.meta?.schemaVersion ?? 0) > SCHEMA_VERSION)) {
@@ -688,9 +736,9 @@ class AccountController {
         this.ultimaSubida = huella;
       }
 
+      // Se soltó mientras subía: lo guardado ya no es de esta cuenta y no se marca como suyo.
+      if (!this.session) return;
       anotarSubido(this.subidos);
-      // El libro de este aparato es ahora de esta cuenta (ver `esDeOtraCuenta`).
-      localStorage.setItem(CLAVE_DUENO, sesion.email.trim().toLowerCase());
 
       if (sinAplicar.size || problemas.size) {
         const nombres = [...sinAplicar].map(([id, reparo]) => `${registro.profiles.find((p) => p.id === id)?.name.trim() || "Un perfil"} no se pudo actualizar. Los datos de este aparato se conservan${reparo ? `. ${reparo}` : "."}`);
@@ -716,6 +764,8 @@ class AccountController {
         ? { phase: "working", message: "Combinando los datos de tus aparatos" }
         : { phase: "ready", message: "Tus datos están al día.", lastSyncedAt: Date.now(), sinSubir: undefined });
     } catch (error) {
+      // Un fallo de la sesión soltada no puede cerrar la que acaba de entrar en la otra ventana.
+      if (!this.session) return;
       const mensaje = mensajeParaLaPersona(error, "No se pudo sincronizar. Vuelve a intentarlo en un momento.");
       /* Una sesión caducada no es un error que el usuario pueda arreglar
          reintentando: se sale y se le pide entrar otra vez. */
@@ -746,10 +796,22 @@ class AccountController {
 
 export const account = new AccountController();
 
-/* Otra pestaña cerró sesión (y borró el libro): ésta todavía lo tiene en
-   memoria y lo volvería a escribir con su próxima acción. Se recarga. */
+/* Otra ventana cerró sesión (y borró el libro) o entró con otra cuenta: ésta
+   todavía tiene el libro anterior en memoria y lo volvería a escribir con su
+   próxima acción. Al borrarse el libro suelta la sesión, y se recarga cuando la
+   cuenta nueva empieza a sincronizar (CLAVE_DUENO): antes, las dos ventanas
+   estrenaban cada una su perfil vacío. */
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("storage", (evento) => {
-    if (evento.key === "flowtracker.v3.account" && evento.newValue === null && account.getSnapshot().phase !== "anonymous") recargar();
+    const { phase, email } = account.getSnapshot();
+    if (evento.key === "flowtracker.v3.account") {
+      if (phase === "anonymous") return;
+      if (evento.newValue === null) recargar();
+      else if (loadSession()?.email !== email) account.cederSesion();
+    } else if (evento.key === CLAVE_DUENO) {
+      if (evento.newValue === null) account.seBorroElLibro();
+      else if (phase === "anonymous") recargar();
+      else account.cedioElAparato();
+    }
   });
 }
