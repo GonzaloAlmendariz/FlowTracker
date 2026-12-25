@@ -87,6 +87,10 @@ export interface DataResilienceWorkspaceProps<T> {
   onRestore: (data: T) => boolean;
   /** Sin él no hay fila: un perfil compartido no se restablece. */
   onReset?: () => boolean;
+  /** Al abrir la confirmación: un aviso flotante no puede taparla. */
+  onAskReset?: () => void;
+  /** La casa de quien restablece, para decir que no cambia. */
+  houseName?: string;
   initialPreview?: { kind: "restore"; inspection: BackupInspection<T> } | { kind: "error"; message: string } | { kind: "reset" };
 }
 
@@ -424,7 +428,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
 }
 
 /** Complete local data-resilience workspace: export, inspected restore and safe reset. */
-export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount, children, connections, previousState }: DataResilienceWorkspaceProps<T>) {
+export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, onAskReset, houseName, initialPreview, profileCount, movementCount, children, connections, previousState }: DataResilienceWorkspaceProps<T>) {
   const importInput = useRef<HTMLInputElement>(null);
   const fullInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
@@ -433,6 +437,8 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
   const [importError, setImportError] = useState<string | null>(initialPreview?.kind === "error" ? initialPreview.message : null);
   const [fullError, setFullError] = useState<string | null>(null);
   const [pendingReset, setPendingReset] = useState(initialPreview?.kind === "reset");
+  // En el teléfono la barra de abajo tapaba los botones de la confirmación.
+  useEffect(() => { if (pendingReset) resetTrigger.current?.parentElement?.scrollIntoView({ block: "center" }); }, [pendingReset]);
 
   const inspectBackup = async (file?: File) => {
     if (!file) return;
@@ -533,15 +539,15 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
       </div>
       {connections}
       {onReset && <aside className="settings-aside">
-        <button id="reset-local-data" ref={resetTrigger} className="danger-row" type="button" onClick={() => setPendingReset(true)} aria-expanded={pendingReset}>
-          <IconDelete aria-hidden="true" /><span><strong>Restablecer perfil</strong><small>Vuelve a los datos iniciales</small></span>
+        <button id="reset-local-data" ref={resetTrigger} className="danger-row" type="button" onClick={() => { onAskReset?.(); setPendingReset(true); }} aria-expanded={pendingReset}>
+          <IconDelete aria-hidden="true" /><span><strong>Empezar de nuevo</strong><small>Elimina solo los movimientos</small></span>
         </button>
         {pendingReset && (
           <InlineDeleteConfirmation
-            ariaLabel="Confirmar restablecimiento del perfil"
-            title="¿Restablecer este perfil?"
-            detail={`Se eliminan ${movementCount === 1 ? "su único movimiento" : `sus ${movementCount} movimientos`}, cuentas, deudas y preferencias, también en tu cuenta y en tus otros aparatos. Los demás perfiles no cambian. Exporta un respaldo antes.`}
-            confirmLabel="Restablecer perfil"
+            ariaLabel="Confirmar un nuevo inicio"
+            title="¿Empezar de nuevo?"
+            detail={`${movementCount === 1 ? "Se elimina el único movimiento" : `Se eliminan los ${movementCount} movimientos`} de este perfil en todos tus aparatos. Se conservan cuentas, tarjetas, préstamos, ahorro, categorías y gastos fijos. ${houseName ? `${houseName} conserva sus movimientos, aportes y presupuesto.` : "Los demás perfiles no cambian."} Exporta un respaldo antes.`}
+            confirmLabel="Empezar de nuevo"
             onCancel={cancelReset}
             onConfirm={confirmReset}
           />

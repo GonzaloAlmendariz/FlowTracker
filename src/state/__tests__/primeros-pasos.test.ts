@@ -129,11 +129,11 @@ describe("quien ya usaba la app", () => {
     expect(mergeRegistries(nuevo, suya).profiles.map((p) => p.id)).toEqual(["p-viejo"]);
   });
 
-  it("borrar todo para empezar de cero no reabre la pregunta", () => {
+  it("borrar todo para empezar de cero vuelve a preguntar", () => {
     const s = freshStore();
     s.declareFirstBalances({ balances: [{ id: "acc-bank", balanceMinor: 100 }] });
-    s.resetActiveToSeed();
-    expect(firstStepsStage(doc(s))).toBeNull();
+    s.startOver();
+    expect(firstStepsStage(doc(s))).toBe("ask");
   });
 });
 
