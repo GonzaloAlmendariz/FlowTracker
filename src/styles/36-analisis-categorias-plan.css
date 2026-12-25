@@ -25,9 +25,10 @@
 }
 .fondos-cuentas { margin-top: var(--space-2); display: grid; gap: var(--space-4) var(--space-7); }
 @media (min-width: 1101px) { .fondos:not(.is-single) .fondos-cuentas { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); } }
-.fondos-cuenta { align-content: start; display: grid; gap: var(--space-2); }
+/* Un nombre largo de una sola palabra baja de renglón en vez de ensanchar la tarjeta. */
+.fondos-cuenta { align-content: start; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
 .fondos-cuenta > p { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
-.fondos-cuenta b { color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; }
+.fondos-cuenta b { flex: none; white-space: nowrap; color: var(--color-ink-primary); font: var(--weight-strong, 600) var(--text-note)/1.35 var(--font-data); font-variant-numeric: tabular-nums; }
 .fondos-leyenda { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1) var(--space-5); margin: 0; padding: 0; list-style: none; color: var(--color-ink-muted); font: var(--weight-regular, 400) var(--text-foot)/1.35 var(--font-body); }
 .fondos-leyenda > li { display: inline-flex; align-items: center; gap: var(--space-2); }
 .fondos-leyenda b { font-size: var(--text-foot); }

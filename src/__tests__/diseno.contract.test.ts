@@ -120,3 +120,12 @@ describe("las opciones de sí o no usan el interruptor (guía de diseño, secci�
     expect(conCasilla).toEqual([]);
   });
 });
+
+describe("el visor de vouchers es oscuro en los dos temas", () => {
+  /* Es un `role="dialog"`: el papel claro de las hojas lo dejaba con texto blanco sobre fondo claro. */
+  it("las reglas que dan papel a las hojas lo dejan fuera", () => {
+    const reglas = readFileSync(resolve(carpeta, "37-alturas.css"), "utf8").split("\n").filter((linea) => linea.includes('[role="dialog"]'));
+    expect(reglas.length).toBeGreaterThan(0);
+    for (const regla of reglas) expect(regla).toContain('[role="dialog"]:not(.cmdk-overlay, .voucher-visor)');
+  });
+});

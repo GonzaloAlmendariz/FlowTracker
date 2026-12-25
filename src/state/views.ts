@@ -170,6 +170,8 @@ export interface AccountActivityLegView {
 export interface AccountActivityView {
   id: string;
   kind: AccountActivityKind;
+  /** Un reembolso es un gasto que resta: a la cuenta le entra dinero. */
+  refund?: boolean;
   date: string;
   time?: string;
   title: string;
@@ -240,13 +242,14 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
 
       if (movement.kind === "expense") {
         if (movement.paymentMethod !== "debit" || !movement.accountId) return [];
-        const leg = accountLeg(movement.accountId, "out", movement.amountMinor);
+        const leg = accountLeg(movement.accountId, movement.refundOf ? "in" : "out", movement.amountMinor);
         if (!leg) return [];
         const own = categories.get(movement.categoryId);
         const category = own?.name ?? "Gasto";
         return [{
           id: movement.id,
           kind: "expense",
+          refund: Boolean(movement.refundOf),
           date: movement.date,
           time: movement.time,
           title: movement.note?.trim() || category,

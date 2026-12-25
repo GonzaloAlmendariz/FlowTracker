@@ -1954,6 +1954,13 @@ export const loanBalance = (doc: ProfileDocument, loanId: string, asOf = todayIS
   return Math.max(0, balance);
 };
 
+/** Con ese saldo inicial, los pagos ya hechos superan la deuda y el saldo, que no baja de
+ *  cero, escondería la diferencia. Con un ajuste de saldo decide el ajuste. Se prueba con un
+ *  céntimo más porque quedar justo en cero sí es posible. */
+export const loanOverpaidBy = (doc: ProfileDocument, loan: Loan, asOf = todayISO()): boolean =>
+  !loan.agreement && !checkpointAt(loan.checkpoints, asOf)
+  && loanBalance({ ...doc, loans: [{ ...loan, openingBalanceMinor: loan.openingBalanceMinor + 1 }] }, loan.id, asOf) === 0;
+
 export interface LoanDueState { date: string; amountMinor: Minor; pendingMinor: Minor; /** Por definir: hay un día, pero todavía no un monto. No suma en ninguna cuenta. */ open?: true }
 /** Los días de pago de un préstamo sin cuota mensual, con lo pendiente de cada
  *  uno. Lo ya pagado se lee del saldo, no de los pagos: así también cuenta lo que
