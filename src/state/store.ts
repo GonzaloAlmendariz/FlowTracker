@@ -2190,8 +2190,8 @@ export class FlowStore {
       if (m.kind !== "expense") { this.reject("Solo se fusionan gastos."); return null; }
       if (m.paymentMethod !== "debit" || !m.accountId) { this.reject("Solo se fusionan gastos pagados desde una cuenta, no con tarjeta."); return null; }
       if (m.linkId || m.advanceFor || m.forHousehold || m.paidBy || m.installments || m.recurringRuleId || m.householdSpread
-        || (m.splits?.length ?? 0) > 0 || m.refundOf || m.reimbursable || refunded.has(m.id)) {
-        this.reject(`"${m.note?.trim() || "Un gasto"}" no se puede fusionar. Es de la casa, en cuotas, fijo, repartido o por cobrar.`);
+        || (m.splits?.length ?? 0) > 0 || m.refundOf || m.reimbursable || m.juntaFeeOf || refunded.has(m.id)) {
+        this.reject(`"${m.note?.trim() || "Un gasto"}" no se puede fusionar. Es de la casa, en cuotas, fijo, repartido, por cobrar o parte de un pozo.`);
         return null;
       }
       expenses.push(m);
@@ -2314,6 +2314,7 @@ export class FlowStore {
     const m = doc.movements.find((candidate) => candidate.id === movementId && candidate.deletedAt == null);
     if (!m || m.kind !== "expense") return this.reject("Ese gasto ya no está.");
     if (isHouseAdvanceLeg(doc, m) || m.advanceFor || m.forHousehold) return this.reject("Ese gasto ya es de la casa.");
+    if (m.juntaFeeOf) return this.reject("Este descuento es parte de un pozo y no puede pasar a la casa.", "blocked");
     if (m.splits?.length || m.refundOf || m.reimbursable) return this.reject("Este gasto está repartido o por cobrar. Regístralo de nuevo como gasto de la casa.", "blocked");
     const ok = this.addHouseholdAdvance({
       sharedProfileId: input.sharedProfileId,
@@ -2465,7 +2466,9 @@ export class FlowStore {
     const doc = this.snapshot.document;
     /* Se dice cuál: «los reembolsos asociados» obligaba a buscarlos en la lista. */
     const target = doc.movements.find((movement) => movement.id === id);
-    const devoluciones = [...doc.movements.filter((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id), ...this.houseReturnsOf(doc, target?.linkId)];
+    /* El pozo se elimina con su descuento: una devolución de ese gasto también lo detiene. */
+    const descuento = doc.movements.find((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.juntaFeeOf === id)?.id;
+    const devoluciones = [...doc.movements.filter((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf && (movement.refundOf === id || movement.refundOf === descuento)), ...this.houseReturnsOf(doc, target?.linkId)];
     if (devoluciones.length) {
       const [primera] = devoluciones;
       return this.reject(`Elimina primero ${devoluciones.length === 1 ? "su devolución" : `sus ${devoluciones.length} devoluciones`}: "${primera!.note?.trim() || "Devolución"}", del ${devoluciones.length > 1 ? `${dayMonthLabel(primera!.date)}, y las demás` : sinPuntoFinal(dayMonthLabel(primera!.date))}.`, "blocked");
@@ -2482,7 +2485,7 @@ export class FlowStore {
      *
      * Se borra el hecho entero o no se borra nada. */
     if (target && isDebtMove(target)) return this.reject("Esta deuda pasó a un acuerdo. Anúlalo desde Deudas › Préstamos.", "blocked");
-    if (target?.kind === "expense" && target.juntaFeeOf) return this.reject("Este descuento es parte de un pozo. Elimina el pozo para corregirlo.", "blocked");
+    if (target?.kind === "expense" && doc.movements.some((movement) => movement.deletedAt == null && movement.id === target.juntaFeeOf)) return this.reject("Este descuento es parte de un pozo. Elimina el pozo para corregirlo.", "blocked");
     const linkId = target?.linkId;
     const t = now();
     const pot = target?.kind === "transfer" && isJuntaLeg(doc, target.from) ? this.withoutPot(doc, target, t) : undefined;
