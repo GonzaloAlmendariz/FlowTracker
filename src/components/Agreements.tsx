@@ -17,6 +17,7 @@ import { Opcion } from "./HojaTarjeta";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { SwitchRow } from "./ProductPrimitives";
 import { Cifra } from "./Cifra";
+import { AgreementRoute } from "./DebtPieces";
 import { ProgressTrack } from "./ProgressTrack";
 import { Select } from "./Select";
 import { HojaPie } from "./HojaPie";
@@ -175,6 +176,8 @@ export function AgreementForm({ doc, cardId, loan, onDone }: { doc: ProfileDocum
       </div>
       {totalMinor > 0 && (
         <section className="hoja-efecto" aria-label="Resumen del acuerdo" aria-live="polite">
+          {quotas <= MAX_CUOTAS && <AgreementRoute fromLabel="Saldo según el banco" owedMinor={owedMinor} m={(minor) => formatMoney(minor, currency)}
+            dues={form === "pago-unico" ? [{ amountMinor }] : [...(initialMinor > 0 ? [{ amountMinor: initialMinor }] : []), ...Array.from({ length: installmentMinor > 0 ? quotas : 0 }, () => ({ amountMinor: installmentMinor }))]} />}
           <div className="hoja-efecto-fila"><span>Total a pagar</span><strong>{formatMoney(totalMinor, currency)}</strong></div>
           {differenceMinor !== 0 && owedMinor > 0 && (
             <div className="hoja-efecto-fila"><span>{differenceMinor > 0 ? "Intereses y cargos" : "Descuento del banco"}</span><b>{formatMoney(Math.abs(differenceMinor), currency)}</b></div>
@@ -293,6 +296,7 @@ export function AgreementDetail({ doc, loan, reading, confirming, onStep, onVoid
       </dl>
       {completed && !received && <p className="detail-note">Solicítala al acreedor: tiene 7 días hábiles para entregarla.</p>}
       {!completed && !broken && reading.overdue && <p className="detail-note">{stage.form === "pago-unico" ? "Confirma con el acreedor si el monto acordado sigue vigente." : "Según tus pagos registrados."}</p>}
+      {!broken && !completed && <AgreementRoute fromLabel="Saldo según el banco" owedMinor={stage.owedMinor} m={money} dues={state.dues.map((due) => ({ amountMinor: due.amountMinor, paid: due.pendingMinor === 0 }))} />}
       {!broken && <Schedule dues={state.dues} currency={loan.currency} single={stage.form === "pago-unico"} />}
       <AttachmentField profileId={doc.profileId} movementId={loan.id} pending={[]} onPendingChange={() => {}} label="Documentos" />
       {confirming === "anular" ? (

@@ -22,6 +22,7 @@ import { SaldosDelPago } from "./SaldosDelPago";
 import { paymentDateFor, savedBalanceFor } from "../state/savedBalance";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { DebtFill } from "./DebtPieces";
 import { ProgressTrack } from "./ProgressTrack";
 import { Cifra } from "./Cifra";
 import { MontoQueCambia } from "./RollingMoney";
@@ -277,7 +278,9 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onDues, onR
       <div className="prestamo-saldo">
         <span>{byPerson(loan) ? "Pendiente" : "Saldo"}</span>
         <strong><MontoQueCambia text={money(reading.balanceMinor)} cifra /></strong>
-        <ProgressTrack label={`Avance de ${loan.name}`} percent={percent} color="var(--color-data-income)" valueText={`${percent}% pagado`} />
+        {byPerson(loan) && loan.openingBalanceMinor > 0
+          ? <DebtFill name={loan.name} percent={percent} totalMinor={loan.openingBalanceMinor} paidMinor={paidOf(loan, reading)} payments={payments.map((payment) => ({ id: payment.id, amountMinor: paymentMinor(payment) })).reverse()} />
+          : <ProgressTrack label={`Avance de ${loan.name}`} percent={percent} color="var(--color-data-income)" valueText={`${percent}% pagado`} />}
         <small><b>{percent}% pagado</b>{byPerson(loan) ? `, ${money(paidOf(loan, reading))} de ${money(loan.openingBalanceMinor)}` : reading.paidMinor > 0 ? `, ${money(reading.paidMinor)}` : ""}</small>
       </div>
       <dl className="prestamo-cifras">

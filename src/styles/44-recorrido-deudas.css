@@ -1,0 +1,47 @@
+/* 44 · Los recorridos de Deudas (2026-12-25): el préstamo que baja columna por
+ * columna, la deuda con una persona que se llena con cada pago y la deuda vencida
+ * que pasa a un acuerdo. La deuda va en terracota y lo pagado, en verde. Solo se
+ * mueven `transform` y `opacity`. */
+.deuda-ruta { display: grid; gap: var(--space-3); min-width: 0; }
+.deuda-columnas { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 220px; border-radius: var(--radius-control); font: var(--text-foot)/1.25 var(--font-body); color: var(--color-ink-muted); user-select: none; -webkit-user-select: none; touch-action: pan-y; cursor: pointer; }
+.deuda-columnas:focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 4px; }
+.deuda-columna { display: grid; grid-template-rows: minmax(0, 1fr) 36px; min-width: 0; padding-top: 2px; border-radius: var(--radius-control) var(--radius-control) 0 0; text-align: center; }
+.deuda-columna.is-read { background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--color-ink-primary); }
+.deuda-columna > span:last-child { padding-top: var(--space-1); white-space: nowrap; }
+.deuda-columna small { display: block; font: inherit; }
+.deuda-tubo { position: relative; overflow: hidden; border-bottom: 1px solid var(--color-line-strong, var(--color-line-subtle)); }
+.deuda-tubo > i { position: absolute; inset: 0 14%; border-radius: 4px 4px 0 0; transition: transform 420ms var(--ease-sheet); }
+.deuda-tubo > .is-saldo { background: var(--data-alert); }
+.deuda-tubo > .is-pago { background: color-mix(in srgb, var(--data-in) 32%, var(--color-surface-paper)); box-shadow: inset 0 0 0 1px var(--data-in); }
+.deuda-tubo > .is-usual { border: 1.5px solid color-mix(in srgb, var(--color-ink-primary) 55%, transparent); border-bottom: 0; transition: none; }
+.ruta-leyenda .is-debe { background: var(--data-alert); }
+.ruta-leyenda .is-abono { background: color-mix(in srgb, var(--data-in) 32%, var(--color-surface-paper)); box-shadow: inset 0 0 0 1px var(--data-in); }
+.ruta-leyenda .is-contorno { background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-ink-primary) 55%, transparent); }
+.ruta-leyenda .is-pagado { background: var(--data-in); }
+.deuda-ruta > .ruta-leyenda, .acuerdo-ruta > .ruta-leyenda { flex-wrap: wrap; margin: 0; }
+.deuda-ruta > .ciclo-repetir { justify-self: center; }
+
+/* ---- Una deuda con una persona ------------------------------------------- */
+.deuda-vaso { position: relative; width: 100%; height: 56px; margin-block: var(--space-2); border-radius: var(--radius-card); overflow: hidden; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--data-alert) 34%, transparent) 0 2px, color-mix(in srgb, var(--data-alert) 10%, transparent) 2px 7px); }
+.deuda-vaso > i { position: absolute; top: 0; bottom: 0; background: var(--data-in); box-shadow: inset -2px 0 0 var(--color-surface-paper); animation: deuda-cae 520ms calc(var(--orden) * 130ms) var(--ease-sheet) backwards; }
+@keyframes deuda-cae { from { transform: translateY(-101%); } }
+
+/* ---- El acuerdo ----------------------------------------------------------- */
+.acuerdo-ruta { display: grid; gap: var(--space-2); margin: 0; min-width: 0; color: var(--color-ink-muted); font: var(--text-note)/1.35 var(--font-body); }
+.acuerdo-ruta > :is(figcaption, p:not(.ruta-leyenda)) { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; }
+.acuerdo-ruta b { color: var(--color-ink-primary); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acuerdo-bandeja { position: relative; height: 44px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+.acuerdo-bandeja > i { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: var(--data-alert); background-clip: content-box; padding-inline: 1px; box-sizing: border-box; }
+.acuerdo-bandeja:not(.is-antes) > i:not(.is-descuento) { animation: acuerdo-baja 620ms calc(500ms + var(--orden) * 45ms) var(--ease-sheet) backwards; }
+[data-muchos] .acuerdo-bandeja > i { padding-inline: 0; border-radius: 0; }
+.acuerdo-bandeja > .is-paid { background-color: var(--data-in); }
+/* La deuda deja su lugar vacío en la tarjeta. */
+.acuerdo-bandeja.is-antes > i { left: 0; padding: 0; background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--data-alert) 55%, transparent); }
+.acuerdo-bandeja > .is-descuento, .ruta-leyenda .is-descuento { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--data-in) 55%, transparent) 0 2px, transparent 2px 6px); }
+.acuerdo-bandeja > .is-descuento { animation: acuerdo-aparece 400ms 1200ms backwards; }
+@keyframes acuerdo-baja { from { transform: translateY(calc(-44px - 2 * var(--space-2) - 1.35 * var(--text-note))); } }
+@keyframes acuerdo-aparece { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .deuda-tubo > i { transition-duration: 0s; }
+  .deuda-vaso > i, .acuerdo-bandeja > i.is-descuento, .acuerdo-bandeja:not(.is-antes) > i:not(.is-descuento) { animation: none; }
+}
