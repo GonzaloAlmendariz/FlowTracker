@@ -276,3 +276,35 @@ describe("dos aparatos", () => {
     expect(mergeDocuments(uno.doc(), viejo as ProfileDocument).juntas).toHaveLength(1);
   });
 });
+
+describe("la devolución de un descuento del pozo", () => {
+  const conDevolucion = () => {
+    const una = abrir();
+    una.pagar(FECHAS[0]!);
+    expect(una.pozo("2027-03-15", { receivedMinor: 100_000, feeMinor: 5_000 })).toBe(true);
+    const descuento = una.doc().movements.find((m) => m.kind === "expense" && m.juntaFeeOf)!;
+    const recibo = una.doc().movements.find((m) => m.kind === "transfer" && m.from.kind === "junta")!;
+    expect(una.s.registerRefund(descuento.id, { accountId: "bcp", amountMinor: 5_000, date: "2027-03-15" })).toBe(true);
+    const devolucion = una.doc().movements.find((m) => m.kind === "expense" && m.refundOf)!;
+    return { ...una, descuento, recibo, devolucion };
+  };
+  it("detiene la eliminación del pozo hasta que se elimina", () => {
+    const { s, doc, motivo, recibo, devolucion } = conDevolucion();
+    expect(s.removeMovement(recibo.id)).toBe(false);
+    expect(motivo()).toContain("Elimina primero su devolución");
+    expect(validateDocumentIntegrity(doc()).ok).toBe(true);
+    expect(s.removeMovement(devolucion.id)).toBe(true);
+    expect(s.removeMovement(recibo.id)).toBe(true);
+    expect(accountBalance(doc(), "bcp")).toBe(185_000);
+    expect(validateDocumentIntegrity(doc()).ok).toBe(true);
+  });
+  it("si otro aparato eliminó el pozo, el descuento que quedó se puede eliminar", () => {
+    const { s: uno, doc, descuento, recibo, devolucion } = conDevolucion();
+    const sinPozo = { ...doc(), movements: doc().movements.map((m) => (m.id === recibo.id || m.id === devolucion.id ? { ...m, deletedAt: Date.now() } : m)) };
+    const guardado = new MemoryAdapter();
+    guardado.write("flowtracker.v3.registry", JSON.stringify(uno.getSnapshot().registry));
+    guardado.write(`flowtracker.v3.profile.${sinPozo.profileId}`, JSON.stringify(sinPozo));
+    const s = new FlowStore(guardado);
+    expect(s.removeMovement(descuento.id)).toBe(true);
+  });
+});
