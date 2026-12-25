@@ -6,15 +6,15 @@
 import { useId, useMemo, useState, type CSSProperties } from "react";
 import { motivoDelRechazo, store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { compareISO, todayISO } from "../data/dates";
+import { addMonths, compareISO, dayInMonthOf, todayISO } from "../data/dates";
 import { dateLabel } from "../state/display";
-import { agreementReading, loanDisbursement, loanPrepayments, loanReading, loanReadingWithPayment, monthlyRateFromAnnual, splitLoanPayment, type OverdueInstallments } from "../data/selectors";
+import { agreementReading, isEstimatedInstallment, loanDisbursement, loanInstallmentOn, loanOpenPayment, loanPrepayments, loanReading, loanReadingWithPayment, monthlyRateFromAnnual, splitLoanPayment, type OverdueInstallments } from "../data/selectors";
 import { loanPlan } from "../data/loanPlan";
 import { accountViews } from "../state/views";
 import type { ProfileDocument } from "../data/model";
 import { IconAdd, IconDebt, IconDelete } from "../visual-kit/icons";
 import { AgreementBreakForm, AgreementDetail, AgreementForm } from "./Agreements";
-import { CuentaQueFalta, LoanForm, LoanScheduleForm, lastInstallmentMonth } from "./LoanForm";
+import { CuentaQueFalta, LoanForm, LoanInstallmentsForm, LoanScheduleForm, lastInstallmentMonth } from "./LoanForm";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
 import { RetakeSheet } from "./RetakeSheet";
@@ -54,6 +54,12 @@ const loanPayments = (doc: ProfileDocument, loanId: string) => doc.movements
   .filter((m) => m.deletedAt == null && m.kind === "transfer" && m.to.kind === "loan" && m.to.id === loanId)
   .sort((x, y) => compareISO(y.date, x.date));
 
+const paymentMinor = (payment: ProfileDocument["movements"][number]) => payment.kind === "transfer" ? payment.amountToMinor ?? payment.amountMinor : payment.amountMinor;
+
+/** Las próximas cuotas, hasta la que termina de pagar el préstamo. */
+const nextInstallmentDates = (loan: LoanOf, reading: LoanReadingOf, count: number): string[] => reading.nextDueDate
+  ? Array.from({ length: Math.min(count, reading.monthsRemaining || count) }, (_, index) => dayInMonthOf(addMonths(dayInMonthOf(reading.nextDueDate!, 1), index), loan.dueDay)) : [];
+
 /* El día y el mes no se separan al partir el renglón. */
 const overdueLabel = (late: OverdueInstallments): string => {
   const since = `desde el ${withDate(dateLabel, late.dueOn).replaceAll(" ", "\u00a0")}`;
@@ -67,7 +73,10 @@ type LoanScreen = { id: string; step: "detalle" | "pagar" | "editar" | "retirar"
 /** Quién prestó; si el nombre del préstamo ya lo dice, solo que es una persona. */
 const lenderNote = (loan: LoanOf): string | undefined => loan.lenderKind === "person" && loan.lenderName && loan.name.endsWith(loan.lenderName) ? "Persona" : loan.lenderName;
 /** El primer día de pago pendiente, también uno que ya pasó. */
-const pendingDue = (reading: LoanReadingOf) => reading.schedule?.find((due) => due.pendingMinor > 0);
+const pendingDue = (reading: LoanReadingOf) => reading.schedule?.find((due) => due.open || due.pendingMinor > 0);
+/** Una deuda con una persona se lee como un ahorro: cuánto se pagó y cuánto falta. */
+const byPerson = (loan: LoanOf) => loan.lenderKind === "person" && !loan.agreement;
+const paidOf = (loan: LoanOf, reading: LoanReadingOf) => Math.max(0, loan.openingBalanceMinor - reading.balanceMinor);
 const nextPay = (reading: LoanReadingOf): number => reading.schedule ? pendingDue(reading)?.pendingMinor ?? 0 : Math.min(reading.balanceMinor, reading.nextDueMinor ?? reading.installmentMinor);
 
 /* Deudas › Préstamos. La misma forma que Tarjetas (2026-12-23): arriba cuánto
@@ -133,9 +142,10 @@ export function LoansView({ doc, payId, onNotify }: { doc: ProfileDocument; /** 
             {(() => {
               /* La próxima fecha, también la de un préstamo con atraso: el
                  atraso no la cancela. */
-              const coming = pending.filter((item) => item.reading.nextDueDate).sort((x, y) => compareISO(x.reading.nextDueDate!, y.reading.nextDueDate!));
-              const on = coming[0]?.reading.nextDueDate;
-              return on ? <div><dt>Próximo pago</dt><dd>{sumBy(coming.filter((item) => item.reading.nextDueDate === on), (reading) => Math.min(reading.balanceMinor, reading.nextDueMinor ?? reading.installmentMinor))}</dd><dd className="is-nota">el {withDate(dateLabel, on)}</dd></div>
+              const nextOn = (reading: LoanReadingOf) => reading.schedule?.find((one) => (one.open || one.pendingMinor > 0) && compareISO(one.date, today) >= 0)?.date ?? reading.nextDueDate;
+              const coming = pending.filter((item) => nextOn(item.reading)).sort((x, y) => compareISO(nextOn(x.reading)!, nextOn(y.reading)!));
+              const on = coming[0] && nextOn(coming[0].reading);
+              return on ? <div><dt>Próximo pago</dt><dd>{sumBy(coming.filter((item) => item.reading.nextDueDate === on), (reading) => Math.min(reading.balanceMinor, reading.nextDueMinor ?? reading.installmentMinor)) || "Por definir"}</dd><dd className="is-nota">el {withDate(dateLabel, on)}</dd></div>
                 : late.length === 0 ? <div><dt>Próximo pago</dt><dd className="is-nota">{pending.length > 0 ? "Sin fecha programada" : "Todo pagado"}</dd></div> : null;
             })()}
           </dl>
@@ -160,9 +170,10 @@ export function LoansView({ doc, payId, onNotify }: { doc: ProfileDocument; /** 
                 meta={loan.agreement ? agreementMeta(doc, loan, reading, today)
                   : reading.balanceMinor <= 0 ? ["pagado"]
                   : reading.overdue ? [<><EstadoTag estado="vencido" /> {overdueLabel(reading.overdue)}</>]
-                  : pendingDue(reading) ? [`${formatMoney(nextPay(reading), loan.currency)} ${compareISO(pendingDue(reading)!.date, today) < 0 ? "pendiente del" : "el"} ${withDate(dateLabel, pendingDue(reading)!.date)}`]
+                  : pendingDue(reading) ? [...(byPerson(loan) && paidOf(loan, reading) > 0 ? [`${formatMoney(paidOf(loan, reading), loan.currency)} de ${formatMoney(loan.openingBalanceMinor, loan.currency)}`] : []), `${pendingDue(reading)!.open ? "Por definir," : formatMoney(nextPay(reading), loan.currency)} ${compareISO(pendingDue(reading)!.date, today) < 0 ? "pendiente del" : "el"} ${withDate(dateLabel, pendingDue(reading)!.date)}`]
+                  : byPerson(loan) ? [`Pagado ${formatMoney(paidOf(loan, reading), loan.currency)} de ${formatMoney(loan.openingBalanceMinor, loan.currency)}`]
                   : reading.schedule ? ["Sin fecha de pago"]
-                  : reading.nextDueDate ? [`${formatMoney(nextPay(reading), loan.currency)} el ${withDate(dateLabel, reading.nextDueDate)}`] : []}
+                  : reading.nextDueDate ? [`${formatMoney(nextPay(reading), loan.currency)} el ${withDate(dateLabel, reading.nextDueDate)}${isEstimatedInstallment(loan, reading.nextDueDate) ? ", estimada" : ""}`] : []}
                 onOpen={() => select(loan.id)} />
             ))}
           </ul>
@@ -194,7 +205,7 @@ export function LoansView({ doc, payId, onNotify }: { doc: ProfileDocument; /** 
         </DomainPanel>
       )}
 
-      {shown && !shown.loan.agreement && !shown.loan.schedule && shown.reading.nextDueDate && (
+      {shown && !shown.loan.agreement && !shown.loan.schedule && !shown.loan.variable && shown.reading.nextDueDate && (
         <LoanPlanChart key={`plan-${shown.loan.id}`} name={shown.loan.name} currency={shown.loan.currency} balanceMinor={shown.reading.balanceMinor} installmentMinor={shown.reading.installmentMinor}
           annualRatePercent={shown.reading.annualRatePercent} nextDueDate={shown.reading.nextDueDate} />
       )}
@@ -204,10 +215,10 @@ export function LoansView({ doc, payId, onNotify }: { doc: ProfileDocument; /** 
       <RetakeSheet doc={doc} open={Boolean(onSheet) && step === "ajustar"} only={onSheet ? { kind: "loan", id: onSheet.loan.id } : null} onClose={close} onDone={(message) => onNotify?.(message, true)} />
 
       <DetailSheet open={Boolean(onSheet && inSheet)} onClose={close}
-        title={!onSheet ? "" : step === "acuerdo" ? "Nuevo acuerdo" : step === "incumplido" ? "Acuerdo incumplido" : step === "dias" ? "Días de pago" : step === "editar" ? `Editar ${onSheet.loan.name}` : `Pagar ${onSheet.loan.name}`}>
+        title={!onSheet ? "" : step === "acuerdo" ? "Nuevo acuerdo" : step === "incumplido" ? "Acuerdo incumplido" : step === "dias" ? (onSheet.loan.schedule ? "Días de pago" : "Montos de las cuotas") : step === "editar" ? `Editar ${onSheet.loan.name}` : `Pagar ${onSheet.loan.name}`}>
         {onSheet && step === "pagar" && <LoanPaymentForm key={onSheet.loan.id} doc={doc} loan={onSheet.loan} reading={onSheet.reading} onDone={(message) => { close(); onNotify?.(message, true); }} />}
         {onSheet && step === "editar" && <LoanForm doc={doc} loan={onSheet.loan} onDone={close} />}
-        {onSheet && step === "dias" && <LoanScheduleForm doc={doc} loan={onSheet.loan} onDone={close} />}
+        {onSheet && step === "dias" && (onSheet.loan.schedule ? <LoanScheduleForm doc={doc} loan={onSheet.loan} onDone={close} /> : <LoanInstallmentsForm loan={onSheet.loan} dates={nextInstallmentDates(onSheet.loan, onSheet.reading, 6)} onDone={close} />)}
         {onSheet && step === "acuerdo" && <AgreementForm doc={doc} loan={onSheet.loan} onDone={(message) => { close(); onNotify?.(message, true); }} />}
         {onSheet && step === "incumplido" && <AgreementBreakForm loan={onSheet.loan} balanceMinor={onSheet.reading.balanceMinor} onDone={(message) => { close(); onNotify?.(message, true); }} />}
       </DetailSheet>
@@ -259,18 +270,22 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onDues, onR
     <section className="loan-detail">
       <LoanHead loan={loan} />
       <div className="prestamo-saldo">
-        <span>Saldo</span>
+        <span>{byPerson(loan) ? "Pendiente" : "Saldo"}</span>
         <strong><MontoQueCambia text={money(reading.balanceMinor)} cifra /></strong>
         <ProgressTrack label={`Avance de ${loan.name}`} percent={percent} color="var(--color-data-income)" valueText={`${percent}% pagado`} />
-        <small><b>{percent}% pagado</b>{reading.paidMinor > 0 ? `, ${money(reading.paidMinor)}` : ""}</small>
+        <small><b>{percent}% pagado</b>{byPerson(loan) ? `, ${money(paidOf(loan, reading))} de ${money(loan.openingBalanceMinor)}` : reading.paidMinor > 0 ? `, ${money(reading.paidMinor)}` : ""}</small>
       </div>
       <dl className="prestamo-cifras">
         {reading.overdue && <div className="is-overdue"><dt>Vencido</dt><dd>{money(reading.overdue.amountMinor)}</dd><dd className="is-nota">{loan.schedule ? "" : `${reading.overdue.installments} ${reading.overdue.installments === 1 ? "cuota" : "cuotas"} `}desde el {withDate(dateLabel, reading.overdue.dueOn)}</dd></div>}
         {loan.schedule ? <>
-          <div><dt>Forma de pago</dt><dd>{loan.schedule.length > 1 ? `${loan.schedule.length} pagos` : "Un solo pago"}</dd></div>
-          {!reading.overdue && reading.balanceMinor > 0 && <div><dt>{due && compareISO(due.date, today) < 0 ? "Pago pendiente" : "Próximo pago"}</dt><dd>{due ? money(due.pendingMinor) : "Sin fecha"}</dd>{due && <dd className="is-nota">{compareISO(due.date, today) < 0 ? "del" : "el"} {withDate(dateLabel, due.date)}</dd>}</div>}
+          {byPerson(loan)
+            ? <div><dt>Último pago</dt><dd>{payments[0] ? money(paymentMinor(payments[0])) : "Ninguno"}</dd>{payments[0] && <dd className="is-nota">el {withDate(dateLabel, payments[0].date)}</dd>}</div>
+            : <div><dt>Forma de pago</dt><dd>{loan.schedule.length > 1 ? `${loan.schedule.length} pagos` : "Un solo pago"}</dd></div>}
+          {!reading.overdue && reading.balanceMinor > 0 && <div><dt>{due && compareISO(due.date, today) < 0 ? "Pago pendiente" : "Próximo pago"}</dt><dd>{due?.open ? "Por definir" : due ? money(due.pendingMinor) : byPerson(loan) ? "Por definir" : "Sin fecha"}</dd>{due && <dd className="is-nota">{compareISO(due.date, today) < 0 ? "del" : "el"} {withDate(dateLabel, due.date)}</dd>}</div>}
         </> : <>
-        <div><dt>Cuota mensual</dt><dd>{money(reading.installmentMinor)}</dd><dd className="is-nota">{reading.nextDueDate && reading.balanceMinor > 0 ? `próxima el ${withDate(dateLabel, reading.nextDueDate)}` : "sin pagos pendientes"}</dd></div>
+        {loan.variable && reading.nextDueDate && reading.balanceMinor > 0
+          ? <div><dt>Próxima cuota</dt><dd>{money(nextPay(reading))}</dd><dd className="is-nota">{isEstimatedInstallment(loan, reading.nextDueDate) ? "estimada, " : ""}el {withDate(dateLabel, reading.nextDueDate)}</dd></div>
+          : <div><dt>Cuota mensual</dt><dd>{money(reading.installmentMinor)}</dd><dd className="is-nota">{reading.nextDueDate && reading.balanceMinor > 0 ? `próxima el ${withDate(dateLabel, reading.nextDueDate)}` : "sin pagos pendientes"}</dd></div>}
         {/* Cuando no se amortiza, se dice POR QUÉ con los dos números que lo
             explican: el interés de un mes al lado de la cuota. */}
         <div className={reading.monthsRemaining == null ? "is-overdue" : undefined}><dt>Plazo restante</dt><dd>{monthsLabel(reading.monthsRemaining)}</dd>
@@ -303,11 +318,18 @@ function LoanDetail({ doc, loan, reading, confirming, onPay, onEdit, onDues, onR
       {reading.schedule && (loan.lenderKind === "person" || reading.schedule.length > 1) && !confirming && (
         <section className="prestamo-pagos" aria-label={`Días de pago de ${loan.name}`}>
           <h3>Días de pago</h3>
-          {(reading.schedule.length > 0 || undatedMinor > 0) && <dl className="cost-figures">
-            {reading.schedule.map((one) => <div key={one.date}><dt>{withDate(dateLabel, one.date)}<small>{one.pendingMinor <= 0 ? "Pagado" : one.pendingMinor < one.amountMinor ? `Pendiente ${money(one.pendingMinor)}` : compareISO(one.date, today) < 0 ? "Pendiente" : "Programado"}</small></dt><dd>{money(one.amountMinor)}</dd></div>)}
-            {undatedMinor > 0 && <div><dt>Sin fecha</dt><dd>{money(undatedMinor)}</dd></div>}
+          {reading.schedule.length > 0 && <dl className="cost-figures">
+            {reading.schedule.map((one) => <div key={one.date}><dt>{withDate(dateLabel, one.date)}<small>{one.open ? (compareISO(one.date, today) < 0 ? "Pendiente" : "Programado") : one.pendingMinor <= 0 ? "Pagado" : one.pendingMinor < one.amountMinor ? `Pendiente ${money(one.pendingMinor)}` : compareISO(one.date, today) < 0 ? "Pendiente" : "Programado"}</small></dt><dd>{one.open ? "Por definir" : money(one.amountMinor)}</dd></div>)}
+            {undatedMinor > 0 && reading.schedule.length > 0 && !reading.schedule.some((one) => one.open) && <div><dt>Sin fecha</dt><dd>{money(undatedMinor)}</dd></div>}
           </dl>}
           {reading.balanceMinor > 0 && <button type="button" className="button-secondary" onClick={onDues} aria-haspopup="dialog">{reading.schedule.length ? "Cambiar días de pago" : "Agregar días de pago"}</button>}
+        </section>
+      )}
+      {loan.variable && !loan.schedule && reading.balanceMinor > 0 && !confirming && (
+        <section className="prestamo-pagos" aria-label={`Próximas cuotas de ${loan.name}`}>
+          <h3>Próximas cuotas</h3>
+          <dl className="cost-figures">{nextInstallmentDates(loan, reading, 3).map((date) => <div key={date}><dt>{withDate(dateLabel, date)}<small>{isEstimatedInstallment(loan, date) ? "Estimada" : "Confirmada"}</small></dt><dd>{money(loanInstallmentOn(loan, date))}</dd></div>)}</dl>
+          <button type="button" className="button-secondary" onClick={onDues} aria-haspopup="dialog">Cambiar montos</button>
         </section>
       )}
       {received && <dl className="cost-figures">
@@ -377,13 +399,19 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
   const lastFrom = payments.map((payment) => payment.kind === "transfer" && payment.from.kind === "account" ? payment.from.id : "").find(Boolean);
   const [fromId, setFromId] = useState(accounts.find((account) => account.id === lastFrom)?.id ?? accounts[0]?.id ?? "");
   const due = pendingDue(reading);
+  const openPayment = loanOpenPayment(doc, loan);
+  const freely = byPerson(loan) && !due;
   const options = [
+    ...(freely ? [{ key: "other" as LoanPayChoice, title: "Pago parcial", minor: undefined, hint: "Reduce el saldo" }] : []),
+    ...(due?.open ? [{ key: "next" as LoanPayChoice, title: "Pago programado", minor: undefined, hint: `${compareISO(due.date, todayISO()) < 0 ? "Del" : "Para el"} ${withDate(dateLabel, due.date)}, monto por definir` }] : []),
     ...(reading.overdue ? [{ key: "late" as LoanPayChoice, title: "Pagar lo vencido", minor: Math.min(reading.overdue.amountMinor, reading.balanceMinor), hint: `${loan.schedule ? "" : `${reading.overdue.installments} ${reading.overdue.installments === 1 ? "cuota" : "cuotas"} `}desde el ${withDate(dateLabel, reading.overdue.dueOn)}` }] : []),
-    ...(nextPay(reading) > 0 && !(due && (reading.overdue || nextPay(reading) === reading.balanceMinor)) ? [{ key: "next" as LoanPayChoice, title: loan.schedule ? "Pago programado" : loan.agreement ? "Próximo pago" : "Una cuota", minor: nextPay(reading), hint: due ? `${compareISO(due.date, todayISO()) < 0 ? "Del" : "Para el"} ${withDate(dateLabel, due.date)}` : reading.overdue && !loan.agreement ? "Cubre la más antigua" : reading.nextDueDate ? `Vence el ${withDate(dateLabel, reading.nextDueDate)}` : undefined }] : []),
+    ...(nextPay(reading) > 0 && !(due && (reading.overdue || nextPay(reading) === reading.balanceMinor)) ? [{ key: "next" as LoanPayChoice, title: loan.schedule ? "Pago programado" : loan.agreement ? "Próximo pago" : "Una cuota", minor: nextPay(reading), hint: due ? `${compareISO(due.date, todayISO()) < 0 ? "Del" : "Para el"} ${withDate(dateLabel, due.date)}` : reading.overdue && !loan.agreement ? "Cubre la más antigua" : reading.nextDueDate ? `${openPayment && isEstimatedInstallment(loan, reading.nextDueDate) ? "Estimada, vence" : "Vence"} el ${withDate(dateLabel, reading.nextDueDate)}` : undefined }] : []),
     ...(loan.agreement ? [] : [{ key: "all" as LoanPayChoice, title: "Saldo total", minor: reading.balanceMinor, hint: due && nextPay(reading) === reading.balanceMinor ? `Programado para el ${withDate(dateLabel, due.date)}` : "Cancela el préstamo" }]),
-    { key: "other" as LoanPayChoice, title: "Otro monto", minor: undefined, hint: undefined }
+    ...(freely ? [] : [{ key: "other" as LoanPayChoice, title: "Otro monto", minor: undefined, hint: openPayment ? "Pago parcial" : undefined }])
   ];
   const [choice, setChoice] = useState<LoanPayChoice>(options[0]!.key);
+  /* Con el monto por definir, lo que se escribe es el pago completo de esa fecha. */
+  const defines = Boolean(openPayment) && (choice === "next" || (choice === "late" && reading.overdue?.installments === 1));
   const [amount, setAmount] = useState(options[0]!.minor != null ? (options[0]!.minor / 100).toFixed(2) : "");
   const [date, setDate] = useState(() => paymentDateFor(doc, { kind: "loan", id: loan.id }, reading.overdue?.dueOn));
   const [dateError, setDateError] = useState<string>();
@@ -398,7 +426,7 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
   const [overError, setOverError] = useState<string>();
   /* De dos cuotas para arriba el banco lo toma como pago anticipado, salvo que
      se le pida adelantar cuotas (DEU-15). */
-  const prepays = !saved.debtKept && Boolean(date) && typedMinor > 0 && typedMinor < reading.balanceMinor && splitLoanPayment(doc, loan.id, { amountMinor: typedMinor, date }).kind === "anticipado";
+  const prepays = !defines && !saved.debtKept && Boolean(date) && typedMinor > 0 && typedMinor < reading.balanceMinor && splitLoanPayment(doc, loan.id, { amountMinor: typedMinor, date }).kind === "anticipado";
   const [type, setType] = useState<LoanPaymentType>("anticipado");
   const [schedule, setSchedule] = useState<"numero" | "monto">("numero");
   const [newInstallment, setNewInstallment] = useState("");
@@ -439,7 +467,8 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
       to: { kind: "loan", id: loan.id },
       ...(saved.sameDay && inBalance ? { inBalance: true } : {}),
       ...(prepays && type === "adelanto" ? { excessTo: "next" as const } : {})
-    }, { ...(overMinor > 0 ? { over: { amountMinor: overMinor, categoryId: feesCategoryId(doc) } } : {}), ...(installmentMinor != null ? { installmentMinor } : {}) });
+    }, { ...(overMinor > 0 ? { over: { amountMinor: overMinor, categoryId: feesCategoryId(doc) } } : {}), ...(installmentMinor != null ? { installmentMinor } : {}),
+      ...(defines && openPayment && !saved.debtKept && typedMinor < reading.balanceMinor ? { settles: { date: openPayment.date, amountMinor: openPayment.coveredMinor + typedMinor } } : {}) });
     if (!done) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar el pago."); return; }
     onDone(`Pagaste ${formatMoney(typedMinor, loan.currency)} de ${loan.name}.`);
   };
@@ -451,7 +480,7 @@ export function LoanPaymentForm({ doc, loan, reading, onDone }: { doc: ProfileDo
         <span className="hoja-monto-cifra">
           <b aria-hidden="true">{simboloDeMoneda(loan.currency)}</b>
           <input id={amountId} inputMode="decimal" autoComplete="off" value={amount} style={{ "--largo": `${Math.max(4, amount.length)}ch` } as CSSProperties} placeholder="0.00"
-            onChange={(event) => { setAmount(event.target.value); setChoice("other"); setError(undefined); }}
+            onChange={(event) => { setAmount(event.target.value); if (!defines) setChoice("other"); setError(undefined); }}
             aria-label={`Monto del pago de ${loan.name}`} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} />
         </span>
         <FieldError id={`${formId}-error`}>{error}</FieldError>
