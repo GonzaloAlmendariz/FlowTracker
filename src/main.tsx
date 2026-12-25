@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./generated/tokens.css";
 import "./styles.css";
 import { hydrateFromDexie } from "./data/dexie";
-import { captureResetToken } from "./account/session";
+import { captureResetToken, loadSession } from "./account/session";
 import { cargarRaiz } from "./bootRoot";
 import { vigilarVersion } from "./lib/appVersion";
 import { bootMaterial } from "./lib/material";
@@ -72,7 +72,7 @@ async function boot() {
   );
 }
 
-void boot();
+const abierta = boot();
 
 // Installation is optional: the same capture surface works in a normal browser tab.
 // The worker keeps the shell available after the first successful visit; financial
@@ -82,9 +82,13 @@ if (!VISTA_PREVIA) vigilarVersion();
 /* La vista previa no instala el service worker: cambia con cada empuje a la
    rama, y una copia guardada enseñaría la versión anterior. */
 if (!VISTA_PREVIA && "serviceWorker" in navigator && (window.isSecureContext || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-  window.addEventListener("load", () => {
-    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
+  /* La copia sin conexión baja la app entera. Empezaba con `load`, cuando
+     todavía faltaba la mitad de lo que dibuja la primera pantalla, y con señal
+     lenta le quitaba la línea: espera a que la pantalla que toca haya llegado. */
+  void abierta.catch(() => {})
+    .then(() => (loadSession() ? import("./App").then(() => {}, () => {}) : undefined))
+    .then(() => navigator.serviceWorker.register("/sw.js", { scope: "/" }))
+    .catch(() => {
       /* Offline shell is progressive enhancement; local capture still persists. */
     });
-  });
 }
