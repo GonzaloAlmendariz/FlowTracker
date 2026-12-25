@@ -1,4 +1,4 @@
-/* Recorrer un gráfico: tocar, arrastrar, pasar el puntero o usar las flechas.
+/* Recorrer un gráfico: tocar, arrastrar, pasar el puntero o usar las flechas, Inicio y Fin.
  *
  * El gesto se decide en los primeros píxeles: si va hacia arriba o abajo, es la
  * página la que se desplaza (Gonzalo, 2026-12-22: «día por día en celular es
@@ -59,6 +59,7 @@ export function useScrub<E extends Element = SVGSVGElement>({ count, index, at, 
       onKeyDown: (event: KeyboardEvent<E>) => {
         const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
         if (step) { event.preventDefault(); onHover?.(null); onPick(keep(index + step)); }
+        else if (event.key === "Home" || event.key === "End") { event.preventDefault(); onHover?.(null); onPick(event.key === "Home" ? 0 : keep(count - 1)); }
         else if (event.key === "Escape") onClear?.();
       }
     }

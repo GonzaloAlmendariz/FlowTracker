@@ -15,7 +15,7 @@
 .ciclo-saldo { left: 0; background: var(--data-in); }
 /* Lo que todavía no llega se ve distinto de lo que ya está. */
 .ciclo-llega { left: 0; background: repeating-linear-gradient(135deg, var(--data-in) 0 3px, color-mix(in srgb, var(--data-in) 35%, var(--color-surface-paper)) 3px 8px); }
-.ciclo-pago { display: grid; align-content: center; justify-items: center; gap: var(--space-1); overflow: hidden; box-shadow: inset -2px 0 0 var(--color-surface-paper); background: var(--ruta-tinta); color: color-mix(in srgb, var(--data-alert) 55%, var(--color-ink-primary)); transition: transform 450ms var(--ease-sheet); }
+.ciclo-pago { box-sizing: border-box; display: grid; align-content: center; justify-items: center; gap: var(--space-1); overflow: hidden; box-shadow: inset -2px 0 0 var(--color-surface-paper); background: var(--ruta-tinta); color: color-mix(in srgb, var(--data-alert) 55%, var(--color-ink-primary)); transition: transform 450ms var(--ease-sheet); }
 .ciclo-pago > em { font: 620 var(--text-note)/1.2 var(--font-body); font-variant-numeric: tabular-nums; }
 .ciclo-pago.is-spend { box-shadow: none; background: var(--color-ink-primary); color: var(--color-surface-paper); }
 .ciclo-pago.is-read:not(.is-spend) { background: var(--data-alert); color: var(--color-surface-paper); }
@@ -38,9 +38,11 @@
 .pagos-por-venir { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 @media (min-width: 761px) {
   .pagos-por-venir.is-route { grid-template-columns: minmax(280px, 42%) minmax(0, 1fr); column-gap: var(--space-5); }
-  .pagos-por-venir.is-route > .ruta { grid-area: 1 / 2; }
+  /* Con muchos pagos la lista se desplaza y el recorrido sigue a la vista. */
+  .pagos-por-venir.is-route > .ruta { grid-area: 1 / 2; position: sticky; top: 0; align-self: start; }
   .pagos-por-venir.is-route > .money-path { grid-area: 1 / 1; margin-top: 0; }
   .ciclo-caja { height: auto; min-height: 200px; }
+  .pagos-por-venir .ciclo-caja { flex: none; height: 240px; }
   .is-route.is-debit > .simulate-result { grid-area: 2 / 1; }
 }
 @media (prefers-reduced-motion: reduce) { .money-path-row { transition-duration: 0s; } }

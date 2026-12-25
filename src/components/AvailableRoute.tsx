@@ -114,7 +114,7 @@ export function AvailableRoute({ view, spendMinor = 0, autoPlay = false, onRead 
   const pillWidth = Math.min(width, pill.length * 7.6 + 24);
   const takenX = pieces.slice(0, read ?? placed).reduce((sum, step) => sum + step.amountMinor, 0) * scale;
   const pillX = Math.max(0, Math.min(width - pillWidth, (balance < 0 ? (limit + takenX) / 2 : (takenX + limit) / 2) - pillWidth / 2));
-  const limitText = `${route.incomeMinor > 0 ? "Cuentas e ingresos" : FIGURES.enCuentas.label}: ${m(total)}`;
+  const limitText = `${route.incomeMinor > 0 ? "Cuentas e ingresos" : FIGURES.enCuentas.label}: ${signed(route.openingMinor + route.incomeMinor)}`;
   const limitWidth = Math.min(width, limitText.length * 6.6 + 8);
   const kinds = new Set(pieces.map((step) => step.kind));
   const reads = piece ? `${piece.label}, ${m(piece.amountMinor)}. ${heading.note}: ${signed(heading.value)}` : `${heading.label}: ${m(heading.value)}`;
@@ -133,13 +133,14 @@ export function AvailableRoute({ view, spendMinor = 0, autoPlay = false, onRead 
           {pieces.map((step, index) => {
             const wide = step.amountMinor * scale;
             const Icon = step.kind === "spend" ? undefined : ICON[step.kind];
-            // Sobre las rayas del exceso no se leería.
-            const named = starts[index]! + wide / 2 < limit;
+            /* Sobre las rayas del exceso no se leería, ni con la línea del límite
+               encima: el rótulo va centrado en la parte que cubre el dinero. */
+            const clear = Math.min(wide, Math.max(0, limit - starts[index]!));
             return (
               <span key={step.id} className={`ciclo-pago is-${step.kind} ${read === index + 1 ? "is-read" : ""}`.replace(/\s+/g, " ").trim()}
-                style={{ left: starts[index], width: wide, transform: index < placed ? undefined : "translateY(-101%)" }}>
-                {named && Icon && wide >= 26 && <Icon size={wide >= 40 ? 20 : 16} aria-hidden="true" />}
-                {named && wide >= 52 && <em>{Math.round(step.amountMinor / 100).toLocaleString("en-US")}</em>}
+                style={{ left: starts[index], width: wide, paddingRight: wide - clear, transform: index < placed ? undefined : "translateY(-101%)" }}>
+                {Icon && clear >= 26 && <Icon size={clear >= 40 ? 20 : 16} aria-hidden="true" />}
+                {clear >= 52 && <em>{Math.round(step.amountMinor / 100).toLocaleString("en-US")}</em>}
               </span>
             );
           })}
