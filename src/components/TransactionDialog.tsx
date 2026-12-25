@@ -198,8 +198,12 @@ export function TransactionDialog(props: TransactionDialogProps) {
   if (props.open) ultimo.current = props;
   const [abiertoAntes, setAbiertoAntes] = useState(props.open);
   const [saliendo, setSaliendo] = useState(false);
+  /* Cada apertura cuenta: quien vuelve a abrir mientras la hoja sale la encuentra
+     vacía, no con lo que acaba de guardar. */
+  const [vez, setVez] = useState(0);
   if (abiertoAntes !== props.open) {
     setAbiertoAntes(props.open);
+    if (props.open) setVez(vez + 1);
     setSaliendo(!props.open && !sinMovimiento());
   }
   useEffect(() => {
@@ -207,13 +211,14 @@ export function TransactionDialog(props: TransactionDialogProps) {
     const t = window.setTimeout(() => setSaliendo(false), SALIDA_MS);
     return () => window.clearTimeout(t);
   }, [saliendo]);
-  if (saliendo && !props.open) return <TransactionDialogBody {...ultimo.current} leaving />;
-  return <TransactionDialogBody {...props} />;
+  if (saliendo && !props.open) return <TransactionDialogBody {...ultimo.current} vez={vez} leaving />;
+  return <TransactionDialogBody {...props} vez={vez} />;
 }
 
-function TransactionDialogBody({ leaving: closing = false, draft, open, categories, categoryGroups, accounts: bookAccounts, cards: bookCards, instruments: bookInstruments, household, ownSources, depositChange, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, lectura, profileId, onAttachPending, initialType, initialRefund = false, refunds, refundPeople, onSubmitRefund, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean }) {
+function TransactionDialogBody({ leaving: closing = false, vez, draft, open, categories, categoryGroups, accounts: bookAccounts, cards: bookCards, instruments: bookInstruments, household, ownSources, depositChange, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, afterExpense: previewExpense, lectura, profileId, onAttachPending, initialType, initialRefund = false, refunds, refundPeople, onSubmitRefund, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, onSubmitTransfer, houseTransfer, onRepeat, frequentCategoryIds = [], repeated = [], usedNames = [], frequentPaymentKeys }: TransactionDialogProps & { leaving?: boolean; /** Qué apertura es: una nueva vuelve a los valores iniciales. */ vez: number }) {
   /* Guardado: la hoja empieza a irse en el acto, sin esperar a que las
-     pantallas de atrás se recalculen. En cuanto el cierre de verdad llega, se
+     pantallas de atrás se recalculen, y con lo escrito a la vista: se vacía al
+     volver a abrir. En cuanto el cierre de verdad llega, se
      limpia, o la hoja siguiente nacería yéndose. */
   const [saved, setSaved] = useState(false);
   const leaving = closing || saved;
@@ -594,7 +599,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
       previous?.focus();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialType, initialRefund, initialMovement, draft]);
+  }, [open, vez, initialType, initialRefund, initialMovement, draft]);
 
   if (!open) return null;
   /* U8.9: con algo escrito no se descarta sin preguntar. Vale para todas las
@@ -1111,7 +1116,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
       const failure = onSubmitRefund!({ movementId: refundOf, accountId: destinoDelReembolso === A_LA_TARJETA ? undefined : destinoDelReembolso, amountMinor: minor!, date, time: time || undefined, note: description.trim() || undefined,
         ...(reembolsado!.house ? { returnOf: reembolsado!.house.linkId } : { refundBy: (origen === OTRO_ORIGEN ? origenOtro.trim() : origen) || undefined, noticeTo: avisar ? contacto?.id : undefined }) });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
-      setDescription(""); setAmount(""); setRefundOf(""); setErrors({}); setSubmissionError(null);
+      setErrors({}); setSubmissionError(null);
       setSaved(true);
       return;
     }
@@ -1132,7 +1137,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
       if (Object.keys(faltas).length) { focusFirstInvalid(formRef.current); return; }
       const failure = onSubmitTransfer!({ amountMinor: minor!, amountToMinor: received ?? undefined, fromId, toId, date, time: time || undefined, note: description.trim() || undefined, returnOf: devuelto?.linkId });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
-      setDescription(""); setAmount(""); setAmountTo(""); setReturnOf(""); setErrors({}); setSubmissionError(null);
+      setErrors({}); setSubmissionError(null);
       setSaved(true);
       return;
     }
@@ -1148,7 +1153,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
       if (Object.keys(contributionErrors).length) { focusFirstInvalid(formRef.current); return; }
       const failure = onSubmitContribution!({ fromProfileId: contributor, amountMinor: minor!, date, note: description.trim() || undefined, fromAccountId: selectedContributionAccountId || undefined });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
-      setDescription(""); setAmount(""); setErrors({}); setSubmissionError(null);
+      setErrors({}); setSubmissionError(null);
       setSaved(true);
       return;
     }
@@ -1199,8 +1204,6 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
     }
     if (!initialMovement && pendingFiles.length) onAttachPending?.(pendingFiles);
     setPendingFiles([]);
-    setDescription("");
-    setAmount("");
     setErrors({});
     setSubmissionError(null);
     setSaved(true);
