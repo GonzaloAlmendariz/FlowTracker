@@ -218,6 +218,10 @@ interface MovementBase extends Versioned {
    *  `linkId`, across documents and across kinds. Ids cannot serve for this, because two
    *  legs of an advance live in the same document and must stay distinct. */
   linkId?: string;
+  /** Los gastos cuyo lugar ocupa: los que se fusionaron en este, o el que pasó a la
+   *  casa y se paga con esta pierna. Con esto, si en otro aparato se cambió uno de
+   *  ellos a la vez, cada gasto cuenta una sola vez (`sync/reparar.ts`). */
+  insteadOf?: string[];
   /** El pago ya estaba descontado en los saldos guardados ese mismo día. */
   inBalance?: boolean;
   createdAt: number;

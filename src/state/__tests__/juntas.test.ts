@@ -316,7 +316,14 @@ describe("el descuento de un pozo", () => {
     const otro = una.doc().movements.find((m) => m.kind === "expense" && !m.juntaFeeOf)!;
     expect(una.s.mergeMovements([descuento.id, otro.id])).toBeNull();
     expect(una.motivo()).toContain("parte de un pozo");
-    expect(una.s.moveExpenseToHousehold(descuento.id, { sharedProfileId: "casa", sharedCategoryId: "x" })).toBe(false);
+    // El formulario llama a addHouseholdAdvance directamente, no a moveExpenseToHousehold.
+    const yo = una.doc().profileId;
+    const casa = una.s.createProfile("Casa", "shared", [yo])!.id;
+    const sharedCategoryId = una.s.documentOf(casa)!.categories[0]!.id;
+    una.s.switchProfile(yo);
+    expect(una.s.addHouseholdAdvance({ sharedProfileId: casa, payerProfileId: yo, amountMinor: 5_000, date: descuento.date, sharedCategoryId, behavior: "flexible", instrument: { method: "debit", accountId: "bcp" }, replaces: { movementId: descuento.id, createdAt: descuento.createdAt } })).toBe(false);
+    expect(una.motivo()).toContain("parte de un pozo");
+    expect(una.s.moveExpenseToHousehold(descuento.id, { sharedProfileId: casa, sharedCategoryId })).toBe(false);
     expect(una.motivo()).toContain("parte de un pozo");
   });
 });
