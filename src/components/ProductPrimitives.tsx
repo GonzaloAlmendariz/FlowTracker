@@ -140,7 +140,7 @@ type SemanticIcon = ComponentType<{ className?: string; size?: number; "aria-hid
 
 /** Settings row whose icon, copy and trailing control preserve one governed alignment. */
 export function SettingRow({ icon: Icon, title, detail, children }: { icon: SemanticIcon; title: string; detail: string; children: ReactNode }) {
-  return <div className="setting-row"><span className="setting-icon"><Icon aria-hidden={true} /></span><div><strong>{title}</strong><span>{detail}</span></div>{children}</div>;
+  return <div className="setting-row"><span className="setting-icon"><Icon aria-hidden={true} /></span><div className="setting-copy"><strong>{title}</strong><span>{detail}</span></div>{children}</div>;
 }
 
 /** Accessible binary control used by preferences and the Living Kit. */

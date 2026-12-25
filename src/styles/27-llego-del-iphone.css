@@ -79,10 +79,10 @@
 .llego-campos { display: grid; min-width: 0; padding: var(--space-1) var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-sunken); }
 .llego-campo { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); min-height: 48px; color: var(--color-ink-primary); font-size: var(--text-note); }
 .llego-campo + .llego-campo { border-top: 1px solid var(--color-line-subtle); }
-.llego-campo > span:first-child { color: var(--color-ink-muted); }
+.llego-campo > span:first-child { color: var(--llego-rotulo, var(--color-ink-muted)); }
 .llego-fijo { min-width: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .llego-campo:has(> .toggle) { grid-template-columns: minmax(0, 1fr) auto; padding-block: var(--space-2); line-height: 1.4; }
-.llego-campo:has(> .toggle) > span:first-child { color: var(--color-ink-primary); }
+.llego-campo:has(> .toggle) { --llego-rotulo: var(--color-ink-primary); }
 /* El valor a la derecha, sin caja propia: la caja es la lista. */
 :root:is([data-material], :not([data-material])) .llego-campo.llego-campo > .select-button {
   justify-self: end; width: auto; max-width: 100%; min-width: 0; min-height: var(--kit-touch-target); height: auto; gap: var(--space-1); padding: 0 var(--space-2); margin-right: calc(var(--space-2) * -1);

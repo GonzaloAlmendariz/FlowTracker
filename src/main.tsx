@@ -7,6 +7,7 @@ import { captureResetToken } from "./account/session";
 import { cargarRaiz } from "./bootRoot";
 import { vigilarVersion } from "./lib/appVersion";
 import { bootMaterial } from "./lib/material";
+import { prepararRaiz } from "./lib/raiz";
 import { VISTA_PREVIA, sembrarSesionDeVistaPrevia } from "./lib/preview";
 
 /* LO PRIMERO, antes de cualquier espera: el enlace del correo apunta a
@@ -18,6 +19,7 @@ captureResetToken();
 /* El material del laboratorio de vidrio se pone en <html> antes de pintar,
    para que la primera vista ya salga con el que eligió este aparato. */
 bootMaterial();
+prepararRaiz();
 
 /* Vista previa: entra sin cuenta (ver lib/preview.ts). */
 if (VISTA_PREVIA) sembrarSesionDeVistaPrevia();

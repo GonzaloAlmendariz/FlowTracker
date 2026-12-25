@@ -632,7 +632,7 @@
   /* Tres casillas en dos columnas dejaban la tercera sola, a media anchura,
      con un hueco al lado (Plan › Fijos a 390). La primera —la cifra de la
      ruta— toma la fila entera y las otras dos comparten la de abajo. */
-  .domain-kpis:has(> :nth-child(3):last-child) > :first-child { grid-column: 1 / -1; }
+  .domain-kpis:has(> :nth-child(3):last-child) > :first-child:where(.kpi-tile) { grid-column: 1 / -1; }
 
   /* Y la de CUATRO casillas también, que se escapaba por especificidad.
      `.domain-kpis:has(> :nth-child(4))` vale (0,2,0) y la regla de arriba

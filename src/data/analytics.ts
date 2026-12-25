@@ -9,6 +9,7 @@
  *     anterior, y cada compra con las demás de su categoría.
  *  3. La proyección de cada categoría y la del total usan la misma cuenta, así
  *     que las partes suman el total. */
+import { memoLibro } from "./memo";
 import { addDays, addMonths, compareISO, daysBetween, financialMonthRange, monthKeyOf, todayISO } from "./dates";
 import { HOUSE_SPEND_CATEGORY_ID, spreadAsQuotas } from "./houseSpending";
 import type { ExpenseMovement, ProfileDocument } from "./model";
@@ -575,7 +576,7 @@ export const categoryInsight = (doc: ProfileDocument, categoryId: string, monthK
 const PACE_PURCHASES = 3;
 
 /** Lo esperado al cierre en cada categoría con gasto o con fijos pendientes. */
-export const categoryProjections = (doc: ProfileDocument, monthKey: string, currency = "PEN", today = todayISO()): Map<string, Minor> => {
+export const categoryProjections = memoLibro((doc: ProfileDocument, monthKey: string, currency = "PEN", today = todayISO()): Map<string, Minor> => {
   const base = baseOf(doc, monthKey, currency, today);
   const current = between(base.entries, base.range.startDate, base.until);
   // Terminado el ciclo ya no se espera nada: un fijo sin confirmar no es un gasto previsto.
@@ -590,4 +591,4 @@ export const categoryProjections = (doc: ProfileDocument, monthKey: string, curr
     const paced = own.filter((entry) => entry.purchase).length >= PACE_PURCHASES && (base.reference.length > 0 || daily.length >= PROJECTION_DAYS);
     return [id, known + (budgets.get(id) ?? (paced ? Math.max(0, Math.round(mean(values))) : 0))];
   }));
-};
+});
