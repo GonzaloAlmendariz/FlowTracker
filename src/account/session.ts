@@ -16,6 +16,7 @@
  * aparatos.
  */
 
+import { ajustarReloj } from "../lib/reloj";
 import type { ResumenDelMes } from "../data/captures";
 import type { Profile, ProfileDocument, Registry } from "../data/model";
 import type { AvisoDePago } from "../lib/reminders";
@@ -330,8 +331,10 @@ async function enviar(ruta: string, init: RequestInit, token?: string): Promise<
 
 async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): Promise<T> {
   let response: Response;
+  const pedido = Date.now();
   try {
     response = await enviar(ruta, init, token);
+    ajustarReloj(response, pedido);
   } catch (causa) {
     /* Con la señal a medias el navegador dice que hay red y la petición muere
        igual. No es un problema de la cuenta: lo registrado está guardado aquí. */
