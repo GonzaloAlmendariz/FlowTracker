@@ -10,7 +10,7 @@
  * Una falla dice su semilla y los últimos actos; con esa semilla se repite igual. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryAdapter } from "../../../data/repository";
-import { accountBalance, cardDebt, goalReserved, loanBalance } from "../../../data/selectors";
+import { accountBalance, cardDebt, goalReserved, loanBalance, loanSchedule, overdueStatement } from "../../../data/selectors";
 import { juntaBalance, juntaReading } from "../../../data/juntas";
 import { validateDocumentIntegrity } from "../../../data/validate";
 import type { ExpenseMovement, Movement, ProfileDocument } from "../../../data/model";
@@ -52,10 +52,10 @@ const saldoAMano = (doc: ProfileDocument, id: string): number =>
 /** Lo que una persona ve de un libro, para comparar dos aparatos. */
 const loQueSeVe = (doc: ProfileDocument): Record<string, unknown> => ({
   ...Object.fromEntries(vivos(doc.accounts).map((a) => [`cuenta ${a.name}`, accountBalance(doc, a.id)])),
-  ...Object.fromEntries(vivos(doc.creditCards).map((c) => [`tarjeta ${c.name}`, cardDebt(doc, c.id)])),
-  ...Object.fromEntries(vivos(doc.loans).map((l) => [`préstamo ${l.id}`, [l.name, loanBalance(doc, l.id), l.schedule]])),
+  ...Object.fromEntries(vivos(doc.creditCards).map((c) => [`tarjeta ${c.name}`, [cardDebt(doc, c.id), c.negotiatingSince, overdueStatement(doc, c.id, HOY, "PEN")?.amountMinor]])),
+  ...Object.fromEntries(vivos(doc.loans).map((l) => [`préstamo ${l.id}`, [l.name, loanBalance(doc, l.id), l.schedule, l.installmentMinor, l.dueDay, l.installmentsOn, loanSchedule(doc, l, HOY).map((q) => [q.date, q.pendingMinor])]])),
   ...Object.fromEntries(vivos(doc.savingsGoals).map((g) => [`ahorro ${g.id}`, [g.name, goalReserved(doc, g.id), g.usedMinor ?? 0]])),
-  ...Object.fromEntries(vivos(doc.juntas).map((j) => [`junta ${j.id}`, [j.name, j.turnOn, j.closedOn, juntaBalance(doc, j.id)]])),
+  ...Object.fromEntries(vivos(doc.juntas).map((j) => [`junta ${j.id}`, [j.name, j.turnOn, j.closedOn, j.dates, juntaBalance(doc, j.id), juntaReading(doc, j.id, HOY, true)?.potLeftMinor]])),
   ...Object.fromEntries(vivos(doc.recurringRules).map((r) => [`fijo ${r.id}`, [r.amountMinor, [...(r.skippedDates ?? [])].sort(), [...(r.partialDates ?? [])].sort()]])),
   acuerdos: vivos(doc.householdAgreements).map((a) => [a.profileId, a.sharePercent].join(" ")).sort(),
   movimientos: vivos(doc.movements).map((m) => [m.id, m.amountMinor, m.date, m.note, "categoryId" in m ? m.categoryId : "", (m.tags ?? []).join("+")].join(" · ")).sort()
@@ -80,6 +80,8 @@ async function secuencia(semilla: number) {
         s.upsertAccount({ id: `ahorros-${x.yo}`, name: "Ahorros", currency: "PEN", kind: "bank", openingBalanceMinor: 300_000, openingAsOf: APERTURA }),
         s.upsertAccount({ id: `caja-${x.yo}`, name: "Caja", currency: "PEN", kind: "bank", openingBalanceMinor: 50_000, openingAsOf: APERTURA }),
         s.upsertCard({ id: `visa-${x.yo}`, name: "Visa", currency: "PEN", creditLimitMinor: 900_000, closingDay: 15, dueDay: 5, openingDebtMinor: 100_000, openingAsOf: APERTURA }),
+        s.upsertCard({ id: `oro-${x.yo}`, name: "Oro", currency: "PEN", creditLimitMinor: 900_000, closingDay: 5, dueDay: 28, openingDebtMinor: 150_000, openingAsOf: "2026-12-01", openingOverdue: { dueOn: "2026-10-28", minorByCurrency: { PEN: 90_000 } } }),
+        s.upsertLoan({ id: `variable-${x.yo}`, name: "Variable", lenderKind: "bank", currency: "PEN", openingBalanceMinor: 500_000, openingAsOf: APERTURA, firstDueOn: "2026-12-28", installmentMinor: 30_000, dueDay: 28, variable: true }),
         s.upsertLoan({ id: `auto-${x.yo}`, name: "Auto", currency: "PEN", openingBalanceMinor: 900_000, openingAsOf: APERTURA }),
         s.upsertLoan({ id: `persona-${x.yo}`, name: "Rocco", lenderKind: "person", currency: "PEN", openingBalanceMinor: 400_000, openingAsOf: APERTURA, installmentMinor: 0, dueDay: 1, scheduleBaseMinor: 400_000, schedule: ["2026-12-20", "2027-01-20", "2027-02-20"].map((date) => ({ date, open: true as const })) }),
         s.upsertGoal({ id: `viaje-${x.yo}`, name: "Viaje", currency: "PEN", funding: "earmark", targetAmountMinor: 200_000, backingAccountId: `ahorros-${x.yo}` }),
@@ -143,6 +145,21 @@ async function secuencia(semilla: number) {
     ["compra con Visa", (x, s, d) => s.addMovement({ kind: "expense", amountMinor: monto(), date: HOY, paymentMethod: "credit", cardId: `visa-${x.yo}`, cardCurrency: "PEN", categoryId: categoria(d), behavior: "flexible", note: nota(), ...(n(2) ? { installments: { count: 2 + n(6), startMonth: "2026-12" } } : {}) } as never)],
     ["paga Visa", (x, s) => s.payCard({ kind: "transfer", amountMinor: monto(), date: HOY, from: cuenta(`sueldo-${x.yo}`), to: { kind: "card", id: `visa-${x.yo}`, currency: "PEN" } } as never)],
     ["paga préstamo", (x, s) => s.payLoan({ kind: "transfer", amountMinor: monto(), date: HOY, from: cuenta(`sueldo-${x.yo}`), to: { kind: "loan", id: `${uno(["auto", "persona"])}-${x.yo}` } } as never)],
+    ["registra un préstamo", (x, s) => s.upsertLoan({ id: `chico-${x.yo}`, name: "Chico", currency: "PEN", openingBalanceMinor: 30_000, openingAsOf: APERTURA })],
+    ["paga ese préstamo", (x, s, d) => vivos(d.loans).some((l) => l.id === `chico-${x.yo}`) && s.payLoan({ kind: "transfer", amountMinor: 1_000 + n(500), date: HOY, from: cuenta(`sueldo-${x.yo}`), to: { kind: "loan", id: `chico-${x.yo}` } } as never)],
+    ["define un día", (x, s, d) => { const l = vivos(d.loans).find((q) => q.id === `persona-${x.yo}`), dia = l?.schedule?.filter((q) => q.open)[0]; const m = 1_000 + monto(); return dia && s.payLoan({ kind: "transfer", amountMinor: m, date: HOY, from: cuenta(`sueldo-${x.yo}`), to: { kind: "loan", id: l!.id } } as never, { settles: { date: dia.date, amountMinor: m } }); }],
+    ["agrega un día por definir", (x, s, d) => { const l = vivos(d.loans).find((q) => q.id === `persona-${x.yo}`); const date = `2027-${String(3 + n(9)).padStart(2, "0")}-20`; return l?.schedule && !l.schedule.some((q) => q.date === date) && s.upsertLoan({ id: l.id, name: l.name, currency: l.currency, schedule: [...l.schedule, { date, open: true as const }].sort((p, q) => p.date.localeCompare(q.date)), scheduleBaseMinor: l.scheduleBaseMinor }); }],
+    ["quita un día", (x, s, d) => { const l = vivos(d.loans).find((q) => q.id === `persona-${x.yo}`), dia = l?.schedule?.filter((q) => q.open).at(-1); return dia && l!.schedule!.length > 1 && s.upsertLoan({ id: l!.id, name: l!.name, currency: l!.currency, schedule: l!.schedule!.filter((q) => q !== dia), scheduleBaseMinor: l!.scheduleBaseMinor }); }],
+    ["paga la cuota variable", (x, s) => { const m = 25_000 + n(100) * 100; return s.payLoan({ kind: "transfer", amountMinor: m, date: HOY, from: cuenta(`sueldo-${x.yo}`), to: { kind: "loan", id: `variable-${x.yo}` } } as never, { settles: { date: "2026-12-28", amountMinor: m } }); }],
+    ["cambia la cuota estimada", (x, s, d) => { const l = vivos(d.loans).find((q) => q.id === `variable-${x.yo}`); return l && s.upsertLoan({ ...l, installmentMinor: 30_000 + n(50) * 100 }); }],
+    ["negociación", (x, s) => s.setCardNegotiating(`oro-${x.yo}`, Boolean(n(2)))],
+    ["paga Oro", (x, s) => s.payCard({ kind: "transfer", amountMinor: monto(), date: HOY, from: cuenta(`sueldo-${x.yo}`), to: { kind: "card", id: `oro-${x.yo}`, currency: "PEN" } } as never)],
+    ["ajusta la deuda de Oro", (x, s) => n(3) === 0 && s.retakeFrom({ cards: [{ id: `oro-${x.yo}`, debtMinorByCurrency: { PEN: 100_000 + monto() } }] })],
+    ["ajusta la deuda con Rocco", (x, s) => n(3) === 0 && s.retakeFrom({ loans: [{ id: `persona-${x.yo}`, balanceMinor: 100_000 + monto() }] })],
+    ["quita un ajuste", (_x, s, d) => { const l = vivos(d.accounts).flatMap((c) => c.checkpoints ?? []); return l.length > 0 && s.removeCheckpoint(uno(l).id); }],
+    ["cambia el turno de la junta", (x, s, d) => { const j = vivos(d.juntas).find((q) => q.id === `junta-${x.yo}`); return j && s.upsertJunta({ ...j, turnOn: uno(FECHAS_JUNTA.slice(3)) }); }],
+    ["agrega una fecha a la junta", (x, s, d) => { const j = vivos(d.juntas).find((q) => q.id === `junta-${x.yo}`); return j && s.upsertJunta({ ...j, dates: [...new Set([...j.dates, uno(["2027-02-15", "2027-02-28", "2027-03-15"])])].sort() }); }],
+    ["cierra la junta", (x, s, d) => n(4) === 0 && s.closeJunta({ juntaId: `junta-${x.yo}`, accountId: `sueldo-${x.yo}`, date: HOY, categoryId: categoria(d) })],
     ["entre cuentas", (x, s) => s.addMovement({ kind: "transfer", amountMinor: monto(), date: HOY, from: cuenta(`sueldo-${x.yo}`), to: cuenta(uno([`ahorros-${x.yo}`, `caja-${x.yo}`])) } as never)],
     ["aporta al ahorro", (x, s) => s.allocateSavings(`viaje-${x.yo}`, monto(), HOY)],
     ["retira del ahorro", (x, s) => s.withdrawSavings(`viaje-${x.yo}`, monto(), { accountId: `ahorros-${x.yo}`, date: HOY, purchase: Boolean(n(2)) })],
@@ -238,6 +255,7 @@ async function secuencia(semilla: number) {
       return k === "movimientos" ? `movimientos: ${[...(p as string[]).filter((m) => !(q as string[]).includes(m)), "contra", ...(q as string[]).filter((m) => !(p as string[]).includes(m))].join(" | ")}` : `${k}: ${JSON.stringify(p)} contra ${JSON.stringify(q)}`;
     });
 
+
   const todosAlDia = async () => {
     for (const x of aparatos) x.sinSenal = false;
     for (let vuelta = 0; vuelta < 3; vuelta += 1) await banco.sincronizar(...aparatos);
@@ -299,9 +317,16 @@ async function secuencia(semilla: number) {
     /* Fusionado en un aparato y, en el otro, uno de esos gastos pasó a la casa: la
        fusión se deshace y los demás vuelven a su libro. */
     const volvioDeLaFusion = (clave: string) => reemplazos.some((r) => r.eran.includes(clave) && !vivo(estan, r.es));
+    /* Un movimiento de la junta en otro aparato retira el cierre, con su gasto, y la
+       junta queda abierta. */
+    const cierreRetirado = (clave: string) => {
+      const m = estan.get(clave);
+      const cierre = m && esGasto(m) ? m.juntaFeeOf : m?.id;
+      return !vivo(estan, cierre ?? "") && aparatos.some((x) => vivos(libro(x, x.yo).juntas).some((q) => cierre === `mov-cierre-${q.id}` && !q.closedOn));
+    };
     for (const clave of creados) {
       const vive = estan.get(clave) != null && estan.get(clave)!.deletedAt == null;
-      if (!vive && !seToco(clave, quitados) && !yaNoCabe(clave) && !seDeshizo(clave)) throw falla("se perdió un movimiento que nadie eliminó:", estan.get(clave) ?? clave);
+      if (!vive && !seToco(clave, quitados) && !yaNoCabe(clave) && !seDeshizo(clave) && !cierreRetirado(clave)) throw falla("se perdió un movimiento que nadie eliminó:", estan.get(clave) ?? clave);
       // Un gasto eliminado vuelve si en otro aparato se registró su reembolso.
       if (vive && quitados.has(clave) && !seToco(clave, dudosos) && !seToco(clave, corregidos) && !reembolsado(clave) && !volvioDeLaFusion(clave)) throw falla("volvió un movimiento eliminado:", estan.get(clave));
     }
