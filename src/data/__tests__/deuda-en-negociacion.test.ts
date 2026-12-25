@@ -13,7 +13,7 @@ import { personalCycleView } from "../personalCycle";
 import { upcomingPayments } from "../readings";
 import { MemoryAdapter } from "../repository";
 import { documentSchema } from "../schema";
-import { cardDebt, debtsAside, knownCashForecast, netWorthByCurrency, overdueStatement } from "../selectors";
+import { cardDebt, debtsAside, knownCashForecast, negotiationEndedMinor, netWorthByCurrency, overdueStatement } from "../selectors";
 import { upcomingCycles } from "../upcomingCycles";
 import type { CreditCard, Movement, ProfileDocument, RecurringRule } from "../model";
 import { account, card, emptyDoc, expense, ref, transfer } from "./helpers";
@@ -130,5 +130,14 @@ describe("el interruptor", () => {
     expect(registrar({ PEN: 440_000 }).creditCards[0]!.negotiatingSince).toBeUndefined();
     const conDolares = registrar({ PEN: 440_000, USD: 20_000 });
     expect(debtsAside(conDolares, HOY)).toMatchObject([{ currency: "USD", amountMinor: 20_000 }]);
+  });
+
+  it("un pago que cubre lo negociado dice cuánto se vuelve a restar", () => {
+    const compra = expense({ amountMinor: 9_000, date: "2027-02-01", paymentMethod: "credit", accountId: undefined, cardId: "norte", cardCurrency: "PEN" });
+    const [hoy, antes] = ["2027-03-10", libro(enNegociacion, [compra], 900_000)];
+    const tras = (...pagos: Movement[]) => negotiationEndedMinor(antes, { ...antes, movements: [compra, ...pagos] }, "norte", "PEN", hoy);
+    expect(tras(pago(10_000, hoy))).toBe(0);
+    expect(tras(pago(509_000, hoy))).toBe(0);
+    expect(tras(pago(500_000, hoy))).toBe(9_000);
   });
 });

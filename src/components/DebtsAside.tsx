@@ -3,7 +3,7 @@
  * Próximos y Análisis › Fechas. */
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
-import { dayMonthMaybeYear, sinPuntoFinal } from "../data/format";
+import { dayMonthMaybeYear } from "../data/format";
 import { debtsAside } from "../data/selectors";
 
 export function DebtsAside({ doc, today, from }: { doc: ProfileDocument; today: string; /** La cifra de la pantalla que no la resta. */ from: string }) {
@@ -14,7 +14,7 @@ export function DebtsAside({ doc, today, from }: { doc: ProfileDocument; today: 
       <dl>
         {debts.map((debt) => (
           <div key={`${debt.cardId}:${debt.currency}`}>
-            <dt>{debt.name}<small>Vencida desde el {sinPuntoFinal(dayMonthMaybeYear(debt.dueOn, today))}, en negociación</small></dt>
+            <dt>{debt.name}<small>Vencida desde el {dayMonthMaybeYear(debt.dueOn, today)}, en negociación</small></dt>
             <dd>{formatMoney(debt.amountMinor, debt.currency)}</dd>
           </div>
         ))}

@@ -138,7 +138,7 @@ export function CardsOverview({ doc, cards, today = todayISO(), selectedId, onSe
                   {shown.length
                     ? <strong>{list(shown)}</strong>
                     : <strong className="is-zero">{formatMoney(0, card.currency)}</strong>}
-                  <small>{shown.length > 0 && (isLate ? <EstadoTag estado="vencido" /> : due.length > 0 && daysBetween(today, when) <= 7 ? <EstadoTag estado="por-vencer" /> : null)}<span>{shown.length ? isLate ? `desde el ${card.negotiating ? `${sinPuntoFinal(dayMonthLabel(when))}, en negociación` : dayMonthLabel(when)}` : `se paga el ${dayMonthLabel(when)}` : "sin saldo"}</span></small>
+                  <small>{shown.length > 0 && (isLate ? <EstadoTag estado="vencido" /> : due.length > 0 && daysBetween(today, when) <= 7 ? <EstadoTag estado="por-vencer" /> : null)}<span>{shown.length ? isLate ? `desde el ${card.negotiating ? `${dayMonthLabel(when)}, en negociación` : dayMonthLabel(when)}` : `se paga el ${dayMonthLabel(when)}` : "sin saldo"}</span></small>
                   {after && <small>{after}</small>}
                 </span>
                 {used != null && (

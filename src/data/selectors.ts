@@ -1403,6 +1403,13 @@ export const debtsAside = (doc: ProfileDocument, today = todayISO()): DebtAside[
     return late?.aside ? [{ cardId: card.id, name: card.name, currency, amountMinor: late.amountMinor, dueOn: late.dueOn }] : [];
   }));
 
+/** Lo vencido que un pago devuelve a lo disponible: cubrió lo que se negociaba y queda un
+ *  atraso posterior. Cero si la negociación sigue o si ya no queda nada vencido. */
+export const negotiationEndedMinor = (before: ProfileDocument, after: ProfileDocument, cardId: string, currency: string, today = todayISO()): Minor => {
+  const late = overdueStatement(after, cardId, today, currency);
+  return late && !late.aside && overdueStatement(before, cardId, today, currency)?.aside ? late.amountMinor : 0;
+};
+
 /** La cuenta que «Pagar tarjeta» propone (2026-10-03). No supone: lee.
  *
  *  Primero, la cuenta del último pago registrado a ESA tarjeta. Si nunca se
