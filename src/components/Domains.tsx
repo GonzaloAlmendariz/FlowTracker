@@ -154,6 +154,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const [opening, setOpening] = useState("");
   const [accountScreen, setAccountScreen] = useState<{ id: string; step: "detalle" | "editar" | "retirar" } | null>(null);
   useFichaPedida((id) => doc.accounts.some((account) => account.id === id && account.deletedAt == null), (id) => setAccountScreen({ id, step: "detalle" }));
+  const [ajustando, setAjustando] = useState<string | null>(null);
   const [worthOpen, setWorthOpen] = useState<string | null>(null);
   /* Una sola cifra de patrimonio con su moneda dentro (referentes: Revolut;
      distribución: «cada cifra una vez»). Antes eran tres bandas seguidas
@@ -217,6 +218,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const openAccount = accounts.find((account) => account.id === accountScreen?.id);
   const archivedAccount = doc.accounts.find((account) => account.id === accountScreen?.id && account.deletedAt == null && account.archived);
   const [leftArchive, setLeftArchive] = useState(false);
+  const ajuste = <RetakeSheet doc={doc} open={ajustando != null} only={ajustando ? { kind: "account", id: ajustando } : null} onClose={() => setAjustando(null)} onDone={(message) => publishAviso({ message, undo: true })} />;
   const closeAccount = () => { setLeftArchive(false); setAccountScreen(null); };
 
   return (
@@ -228,7 +230,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       {isShared && houseMembers ? (
         <HouseAccount doc={doc} view={houseCycle(doc, currentCycle, houseMembers.map((member) => member.id))} members={houseMembers}
           onMove={accounts.length >= 2 ? () => setMoving(true) : undefined} onAddAccount={openAccountForm}
-          onOpenAccount={(id) => setAccountScreen({ id, step: "detalle" })}
+          onOpenAccount={(id) => setAccountScreen({ id, step: "detalle" })} onAdjust={setAjustando}
           onOpenMovements={() => onNavigate?.("movimientos", "todos")} onOpenAportes={() => onNavigate?.("hogar", "aportes")} />
       ) : <>
       {/* Con «Todo en PEN» el patrimonio de cabecera es el mismo que dibuja la
@@ -312,6 +314,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       {!isShared && assets}
 
       <RetakeSheet doc={doc} open={retaking} onClose={() => setRetaking(false)} />
+      {ajuste}
 
       <DetailSheet open={adding} title="Nueva cuenta" onClose={() => setAdding(false)}>
         <form className="inline-category-form panel-form account-create-form" onSubmit={submitAccount}>
@@ -367,7 +370,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         ) : openAccount && accountScreen?.step !== "editar" && (
           <AccountDetail doc={doc} account={openAccount} activity={activity} returned={leftArchive}
             canMove={accounts.length >= 2}
-            canRetake
+            onAdjust={() => { closeAccount(); setAjustando(openAccount.id); }}
             onMove={() => { closeAccount(); setMoving(true); }}
             onEdit={() => setAccountScreen({ id: openAccount.id, step: "editar" })}
             onRemove={() => setAccountScreen({ id: openAccount.id, step: "retirar" })}
@@ -526,16 +529,14 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
   );
 }
 
-function AccountDetail({ doc, account, activity, returned = false, canMove, canRetake = false, onMove, onEdit, onRemove }: {
+function AccountDetail({ doc, account, activity, returned = false, canMove, onAdjust, onMove, onEdit, onRemove }: {
   doc: ProfileDocument;
   account: ReturnType<typeof accountViews>[number];
   activity: AccountActivityView[];
   /** Vuelve de «Archivar»: el foco va al botón que la abrió. */
   returned?: boolean;
   canMove: boolean;
-  /** Sólo en un libro personal: ver `store.retakeFrom`. */
-  canRetake?: boolean;
-  onMove: () => void; onEdit: () => void; onRemove: () => void;
+  onAdjust: () => void; onMove: () => void; onEdit: () => void; onRemove: () => void;
 }) {
   const today = todayISO();
   const points = monthEnds(today, 6, doc.preferences.startDayOfMonth ?? 1).filter((m) => m.asOf >= account.openingAsOf).map((m) => ({ label: m.label, minor: accountBalance(doc, account.id, m.asOf) }));
@@ -546,22 +547,7 @@ function AccountDetail({ doc, account, activity, returned = false, canMove, canR
      el foco, y el foco caía al <body>: con teclado o lector de pantalla había que
      volver a recorrer la hoja desde arriba. Vuelve al botón que la abrió. */
   const archiveButton = useRef<HTMLButtonElement>(null);
-  /* Conciliar con el banco (Gonzalo, 2026-09-26): un descuadre de S/ 610.00 se
-     encontró a mano, comparando capturas. Aquí se escribe el saldo que muestra
-     el banco y la app dice la diferencia, hacia qué lado, y deja a la vista
-     los movimientos de esta cuenta para buscarla. No registra ningún ajuste
-     por su cuenta: la diferencia es un dato a revisar. Si la persona decide que
-     el banco manda (2026-12-12, «retomar desde hoy»), «Guardar saldo»
-     guarda un punto de partida, nunca un gasto o ingreso inventado. */
-  const [reconciling, setReconciling] = useState(false);
-  const [bankText, setBankText] = useState("");
-  const bankMinor = parseMoneyToMinor(bankText, account.currency);
-  const gap = bankMinor == null ? null : bankMinor - account.balanceMinor;
   const checkpoints = accountCheckpointViews(doc, account.id).slice().reverse();
-  const useBankBalance = () => {
-    if (bankMinor == null) return;
-    if (store.retakeFrom({ accounts: [{ id: account.id, balanceMinor: bankMinor }] })) { setReconciling(false); setBankText(""); }
-  };
   useEffect(() => { if (returned) archiveButton.current?.focus(); }, [returned]);
   return (
     <section className="account-detail">
@@ -573,50 +559,24 @@ function AccountDetail({ doc, account, activity, returned = false, canMove, canR
       {account.strandedBeforeOpening > 0 && (
         <p className="detail-note tone-bad">{account.strandedBeforeOpening === 1 ? "1 movimiento es anterior" : `${account.strandedBeforeOpening} movimientos son anteriores`} al {withDate(dateLabel, account.openingAsOf)}, la fecha de su saldo inicial: {account.strandedBeforeOpening === 1 ? "no entra" : "no entran"} en ningún saldo anterior a esa fecha.</p>
       )}
-      {!reconciling && (
-        <HojaPie>
-          <button className="button-secondary" type="button" onClick={() => setReconciling(true)}>Conciliar con el banco</button>
-          {canMove && <button className="button-primary" type="button" onClick={onMove}>Mover dinero</button>}
-        </HojaPie>
-      )}
-      {reconciling && (
-        <div className="reconcile" role="group" aria-label={`Conciliar ${account.name} con el banco`}>
-          <label className="field"><span>Saldo de hoy en el banco</span>
-            <span className="input-affix"><b>{simboloDeMoneda(account.currency)}</b><input autoFocus inputMode="decimal" value={bankText} onChange={(event) => setBankText(event.target.value)} placeholder="0.00" /></span>
-          </label>
-          {gap != null && (
-            <div className={`reconcile-result ${gap === 0 ? "is-ok" : "is-off"}`} aria-live="polite">
-              <dl>
-                <div><dt>FlowTracker</dt><dd>{account.balanceLabel}</dd></div>
-                <div><dt>Banco</dt><dd>{formatMoney(bankMinor!, account.currency)}</dd></div>
-                <div><dt>Diferencia</dt><dd>{gap === 0 ? "Sin diferencia" : `${gap > 0 ? "+" : "−"}${formatMoney(Math.abs(gap), account.currency)}`}</dd></div>
-              </dl>
-              <p>{gap === 0 ? "Tus registros coinciden con el banco."
-                : gap > 0 ? "El saldo del banco es mayor. Puede haber un gasto que el banco aún no carga o un ingreso sin registrar."
-                : "El saldo del banco es menor. Puede haber un gasto sin registrar o con un monto distinto."}</p>
-            </div>
-          )}
-          <HojaPie>
-            {canRetake && gap != null && gap !== 0 && <button className="button-primary" type="button" onClick={useBankBalance}>Guardar saldo</button>}
-            <button className="button-secondary" type="button" onClick={() => { setReconciling(false); setBankText(""); }}>{gap != null && gap !== 0 ? "Revisar después" : "Cerrar"}</button>
-          </HojaPie>
-          {canRetake && gap != null && gap !== 0 && <p className="detail-note">La diferencia no se registra como gasto ni ingreso.</p>}
-        </div>
-      )}
+      <HojaPie>
+        <button className="button-secondary" type="button" onClick={onAdjust} aria-haspopup="dialog">Ajustar saldo</button>
+        {canMove && <button className="button-primary" type="button" onClick={onMove}>Mover dinero</button>}
+      </HojaPie>
       <div className="credit-trend">
         <p className="credit-trend-conclusion">{change.text}</p>
         <TrendArea points={points} tone={change.tone} currency={account.currency} label={`Saldo de ${account.name} en los últimos 6 meses. ${change.text}`} />
       </div>
       {checkpoints.length > 0 && (
-        <section className="account-detail-activity" aria-label={`Puntos de partida de ${account.name}`}>
-          <h3 className="task-block-label">Puntos de partida</h3>
+        <section className="account-detail-activity" aria-label={`Ajustes de saldo de ${account.name}`}>
+          <h3 className="task-block-label">Ajustes de saldo</h3>
           <ul className="task-row-list">
             {checkpoints.map((cp) => (
               <li key={cp.id} className="task-row-item">
                 <div className="task-row checkpoint-row">
-                  <span className="task-row-name">Saldo desde el {withDate(dateLabel, cp.date)}<small>{cp.gapMinor === 0 ? "Coincide con lo registrado" : `Diferencia sin registrar: ${cp.gapMinor > 0 ? "+" : "−"}${formatMoney(Math.abs(cp.gapMinor), account.currency)}. No cuenta como gasto ni ingreso`}</small></span>
+                  <span className="task-row-name">Saldo al {withDate(dateLabel, cp.date)}<small>{cp.gapMinor === 0 ? "Sin diferencia" : `Diferencia: ${cp.gapMinor > 0 ? "+" : "−"}${formatMoney(Math.abs(cp.gapMinor), account.currency)}`}</small></span>
                   <strong className="task-row-amount">{formatMoney(cp.balanceMinor, account.currency)}</strong>
-                  <button type="button" className="button-secondary" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el punto de partida del ${withDate(dateLabel, cp.date)}`}>Quitar</button>
+                  <button type="button" className="button-secondary" onClick={() => { store.removeCheckpoint(cp.id); publishAviso({ message: "Ajuste retirado.", undo: true }); }} aria-label={`Quitar el ajuste del ${withDate(dateLabel, cp.date)}`}>Quitar</button>
                 </div>
               </li>
             ))}
@@ -1326,7 +1286,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
       {/* Las acciones de la tarjeta viven en «⋯» (Gonzalo, 2026-09-22: «un
           montón de botones abajo que podrían verse más ordenados, quizás
           con unos tres puntos en la esquina»). Afuera queda sólo Pagar. */}
-      <CardFace card={card} action={<button type="button" className="card-menu-button" onClick={() => setMenuOpen(true)} aria-haspopup="dialog" aria-label={`Más acciones de ${card.name}`}><IconMore size={20} aria-hidden="true" /></button>} />
+      <CardFace card={card} action={<button type="button" className="card-menu-button" onClick={() => setMenuOpen(true)} aria-haspopup="dialog" aria-label={`Más acciones de ${card.name}`}><IconMore size={20} aria-hidden="true" /></button>} onAdjust={() => setRetaking(true)} />
       {(card.overdue || card.dueDate) && <p className="card-cara-pie">{card.overdue
         ? <><EstadoTag estado="vencido" /><span>{card.overdueStatements > 1 ? `${card.overdueStatements} estados de cuenta` : `desde el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}`}</span></>
         : <span>Próximo pago: {withDate(dateLabel, card.dueDate!)}</span>}</p>}
@@ -1358,7 +1318,7 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
             </p>
           </div>
           {retaken && (
-            <p className="detail-note">Esta tarjeta tiene un punto de partida. La deuda inicial solo cambia los estados anteriores a esa fecha. Para corregir la deuda actual, usa "Ajustar deuda a hoy".</p>
+            <p className="detail-note">Esta tarjeta tiene un ajuste de saldo. La deuda inicial solo cambia los estados anteriores a esa fecha. Para corregir la deuda actual, usa "Ajustar deuda a hoy".</p>
           )}
           {card.currencyLanes.map((lane) => (
             <label className="field" key={lane.currency}>
