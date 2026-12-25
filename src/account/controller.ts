@@ -81,6 +81,11 @@ export function mensajeSinSubir(nombres: string[]): string {
     : `${quienes.slice(0, -1).join(", ")} y ${quienes.at(-1)} superan el tamaño máximo de tu cuenta. Los cambios nuevos se guardan solo en este aparato. Descarga un respaldo.`;
 }
 
+/** Deja pasar un toque y el dibujo pendiente antes de seguir calculando. Con la app oculta
+ *  no se espera: ahí el sistema puede detenerla con el libro sin subir. */
+const respiro = (): Promise<void> => typeof document !== "undefined" && document.visibilityState === "visible"
+  ? new Promise((listo) => { setTimeout(listo); }) : Promise.resolve();
+
 class AccountController {
   private listeners = new Set<() => void>();
   /* El estado inicial se decide con la sesión guardada, que es una lectura
@@ -613,6 +618,8 @@ class AccountController {
         throw new Error(MENSAJE_ESQUEMA_NUEVO);
       }
       this.emit({ houses: remoto.houses ?? [] });
+      await respiro();
+      if (!this.session || this.cedioElAparato()) return;
       /* El registro se FUNDE, no se impone. Reemplazarlo entero borraba en
          silencio cualquier cambio de este aparato que no hubiera subido
          todavía —el nombre de un perfil, su foto— y así fue como «Gonzalo»
@@ -637,7 +644,7 @@ class AccountController {
       const entrantes = remoto.documents.map((d) => (d.sharedFrom ? { ...d, document: translateSharedIn(d.document, perfilDe(d.profileId), "local") } : d));
       const ahora = horaComun();
       const fundidos = mergeRemoteIntoLocal(locales, entrantes, ahora);
-      const enServidor = new Map(entrantes.map((d) => [d.profileId, { updatedAt: d.updatedAt, contenido: contenidoCompartido(conMarcasAcotadas(d.document, ahora)) }]));
+      const enServidor = new Map(entrantes.map((d) => [d.profileId, { updatedAt: d.updatedAt, contenido: () => contenidoCompartido(conMarcasAcotadas(d.document, ahora)) }]));
       /* Lo que el servidor tiene HOY, no lo que tuvo alguna vez: una revisión
          vieja de algo que ya no está ahí daba conflicto en cada vuelta. */
       this.revisiones = new Map(remoto.documents.map((d) => [d.profileId, d.revision]));
@@ -648,7 +655,8 @@ class AccountController {
       const sinAplicar = new Map<string, string>();
       let avisos: ReturnType<typeof store.alignOwnBooks> = [];
       this.aplicandoRemoto = true;
-      try {
+      /* La pantalla se entera después: fundir y dibujar en un solo paso la detenía. */
+      try { store.holdScreens(() => {
         for (const { profileId, document } of fundidos) {
           /* Si lo fundido es idéntico a lo que ya hay, no se toca nada: volver
              a aplicarlo avisaba al store, y eso era otra vuelta del bucle. */
@@ -674,8 +682,10 @@ class AccountController {
         for (const { houseId, memberId, on, at } of ingresosPendientes()) {
           if (enServidor.has(houseId) && !sinAplicar.has(houseId) && store.recordHouseJoin(houseId, memberId, { on, at })) olvidarIngreso(houseId);
         }
-      } finally {
+      }); } finally {
         this.aplicandoRemoto = false;
+        await respiro();
+        store.releaseScreens();
       }
 
       /* En un solo aviso: dos seguidos se tapan y sólo se leía el último. */
@@ -704,11 +714,13 @@ class AccountController {
       };
       for (const perfil of registro.profiles) {
         if (perfil.detachedAt != null || sinAplicar.has(perfil.id)) continue;
+        await respiro();
+        if (!this.session || this.cedioElAparato()) return;
         const documento = store.documentOf(perfil.id);
         if (!documento) continue;
         const updatedAt = documento.meta.updatedAt;
         const remota = enServidor.get(perfil.id);
-        const yaEsta = remota && (remota.contenido === contenidoCompartido(documento)
+        const yaEsta = remota && (remota.contenido() === contenidoCompartido(documento)
           // En un libro propio también viajan las preferencias del aparato, para estrenar otro con ellas.
           && (perfil.kind === "shared" || remota.updatedAt === updatedAt || this.subidos.get(perfil.id) === updatedAt));
         if (yaEsta) { this.subidos.set(perfil.id, updatedAt); continue; }
