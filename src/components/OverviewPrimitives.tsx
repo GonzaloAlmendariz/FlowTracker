@@ -445,7 +445,7 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
   const [asking, setAsking] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const listId = useId();
-  const postedAt = useRef(0);
+  const postedAt = useRef(-Infinity);
   if (rows.length === 0) return null;
   /* La elegida puede haberse registrado ya: entonces se abre la primera que queda. */
   const openId = !active ? null : rows.some((row) => row.id === chosen) ? chosen : rows[0].id;
@@ -460,11 +460,11 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
   const post = (row: DueRow, partial?: boolean) => {
     /* Al registrar u omitir, la fila siguiente sube y queda bajo el mismo dedo: un
        doble toque alcanzaría dos pagos distintos. */
-    if (!onPost || Date.now() - postedAt.current < DOUBLE_TAP_MS) return;
+    if (!onPost || performance.now() - postedAt.current < DOUBLE_TAP_MS) return;
     const failure = onPost(row.id, draftOf(row), partial);
     setAsking(null);
     if (failure) { fail(row, failure); return; }
-    postedAt.current = Date.now();
+    postedAt.current = performance.now();
     setErrors(drop(row.id));
     setDrafts(drop(row.id));
     /* Un fijo mensual reaparece con su fecha siguiente: se abre el primero de la
@@ -472,10 +472,10 @@ export function UpcomingDues({ rows, ariaLabel, title, active = true, onOpen, on
     setChosen(null);
   };
   const skip = (row: DueRow, act: (ruleId: string) => string | undefined) => {
-    if (Date.now() - postedAt.current < DOUBLE_TAP_MS) return;
+    if (performance.now() - postedAt.current < DOUBLE_TAP_MS) return;
     const failure = act(row.id);
     if (failure) { fail(row, failure); return; }
-    postedAt.current = Date.now();
+    postedAt.current = performance.now();
     setChosen(null);
   };
   return (
