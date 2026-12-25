@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { mensajeParaLaPersona } from "../account/session";
 import * as Popover from "@radix-ui/react-popover";
 import { useEsTelefono } from "../lib/viewport";
 import { IconAdd, IconDelete, IconDocument, IconExport, IconWallet, IconOpen, IconReports, IconRestore, IconTune } from "../visual-kit/icons";
@@ -385,7 +386,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
                   if (invitando === profile.id) { setInvitando(null); return; }
                   setInvitando(profile.id); setEnlace(""); setErrorInvitacion(undefined); setCopiado(false);
                   try { setEnlace(await onInvite(profile.id, profile.name)); }
-                  catch (causa) { setErrorInvitacion(causa instanceof Error ? causa.message : "No se pudo crear la invitación."); }
+                  catch (causa) { setErrorInvitacion(mensajeParaLaPersona(causa, "No se pudo crear la invitación.")); }
                 }}
               >
                 <IconAdd aria-hidden="true" />
@@ -447,7 +448,7 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
       setImportError(null);
     } catch (error) {
       setPendingBackup(null);
-      setImportError(error instanceof Error ? error.message : "No se pudo leer el respaldo.");
+      setImportError(mensajeParaLaPersona(error, "No se pudo leer el archivo. Elige un respaldo exportado desde la app."));
     } finally {
       if (importInput.current) importInput.current.value = "";
     }
@@ -513,7 +514,7 @@ export function DataResilienceWorkspace<T>({ onExport, onExportCsv, onExportEver
             <div className="archivo-acciones">
               <button className="button-secondary" type="button" aria-label="Exportar todos los perfiles" onClick={onExportEverything}><IconExport aria-hidden="true" /> Exportar</button>
               <input ref={fullInput} className="sr-only" type="file" accept="application/json,.json"
-                onChange={(event) => { const file = event.target.files?.[0]; if (file) { setFullError(null); onRestoreEverything(file).catch((error: unknown) => setFullError(error instanceof Error ? error.message : "No se pudo leer el respaldo.")); } event.target.value = ""; }}
+                onChange={(event) => { const file = event.target.files?.[0]; if (file) { setFullError(null); onRestoreEverything(file).catch((error: unknown) => setFullError(mensajeParaLaPersona(error, "No se pudo leer el archivo. Elige un respaldo exportado desde la app."))); } event.target.value = ""; }}
                 aria-label="Seleccionar respaldo completo JSON" />
               <button className="button-secondary" type="button" aria-label="Restaurar todos los perfiles" onClick={() => fullInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar</button>
             </div>

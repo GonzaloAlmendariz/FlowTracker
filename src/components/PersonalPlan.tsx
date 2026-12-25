@@ -79,6 +79,7 @@ const headline = (plan: CyclePlan, m: (minor: number) => string): { figure: stri
   if (plan.moment === "future") return plan.assignedMinor > 0
     ? { figure: m(plan.assignedMinor), text: "asignado a tus categorías en cada ciclo", tone: "" }
     : { figure: "Sin asignar", text: "tus categorías aún no tienen límite", tone: "" };
+  if (plan.freeMinor < 0 && plan.baseMinor <= 0) return { figure: m(plan.committedMinor), text: "asignado a tus categorías, sin dinero disponible en este ciclo", tone: "is-over" };
   if (plan.freeMinor < 0) return { figure: m(-plan.freeMinor), text: `asignado en exceso, de ${m(plan.baseMinor)}`, tone: "is-over" };
   if (plan.assignedMinor === 0) return { figure: m(plan.freeMinor), text: "para repartir entre tus categorías", tone: "" };
   if (plan.freeMinor === 0) return { figure: m(0), text: `por asignar, de ${m(plan.baseMinor)}`, tone: "is-done" };

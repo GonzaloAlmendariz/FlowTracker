@@ -198,7 +198,7 @@ export function AgreementBreakForm({ loan, balanceMinor, onDone }: { loan: Loan;
     const owedMinor = parseMoneyToMinor(owed, loan.currency) ?? 0;
     if (owedMinor <= 0) { setError("Ingresa el saldo que indica el banco."); focusFirstInvalid(event.currentTarget); return; }
     if (!store.recordAgreement({ loanId: loan.id, name: loan.name, lenderName: loan.lenderName, currency: loan.currency, stage: { on, form: "roto", owedMinor, dues: [{ date: on, amountMinor: owedMinor }] } })) {
-      setError(noticeOr("No se pudo guardar."));
+      setError(noticeOr("No se guardó el cambio. Inténtalo otra vez."));
       return;
     }
     onDone("Acuerdo marcado como incumplido.");

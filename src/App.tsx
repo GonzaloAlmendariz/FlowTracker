@@ -907,7 +907,7 @@ export default function App() {
       /* Un gasto ya guardado que pasa a la casa: las piernas nuevas lo reemplazan
          en el mismo acto, y sus vouchers van con él. */
       const original = editing ? store.getSnapshot().document.movements.find((movement) => movement.id === editing.id) : undefined;
-      if (editing && !original) return "Ese gasto ya no está.";
+      if (editing && !original) return "Ese gasto ya no existe. Pudo eliminarse en otro aparato.";
       const amountMinor = parseMoneyToMinor(form.amount, currency);
       if (amountMinor == null || amountMinor <= 0) return "Ingresa un monto mayor que cero.";
       /* La lavadora de la casa se paga en doce igual que cualquier compra.

@@ -85,7 +85,7 @@ export function CardOverdueForm({ doc, card, onDone }: { doc: ProfileDocument; c
   };
   const save = (overdue: Parameters<typeof store.setCardOverdue>[1], message: string) => {
     if (store.setCardOverdue(card.id, overdue)) onDone(message);
-    else setError(store.getSnapshot().notice?.message ?? "No se pudo guardar.");
+    else setError(store.getSnapshot().notice?.message ?? "No se guardó el cambio. Inténtalo otra vez.");
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
