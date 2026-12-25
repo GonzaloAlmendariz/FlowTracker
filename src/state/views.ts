@@ -333,6 +333,8 @@ export interface CardView {
   overdueOn?: string;
   /** Estados seguidos sin pagar, en la moneda que más debe. */
   overdueStatements: number;
+  /** Lo vencido está en negociación con el banco y no se resta de lo disponible. */
+  negotiating: boolean;
   /** Compras en cuotas que ya venían con la tarjeta. */
   openingInstallments: OpeningInstallmentPlan[];
   dueDay: number;
@@ -359,6 +361,8 @@ export interface CardCurrencyView {
   currentMinor: Minor;
   /** La parte de `currentMinor` que ya venció sin pagarse (`overdueStatement`). */
   overdueMinor: Minor;
+  /** Esa parte está en negociación: va aparte de lo que toca pagar. */
+  overdueAside?: boolean;
   /** Desde cuándo está vencida ESTA moneda; ausente si va al día. */
   overdueOn?: string;
   /** Lo cerrado que todavía no vence, cada estado en su fecha de pago. */
@@ -389,6 +393,7 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
         currentMinor,
         overdueMinor: late.get(currency)?.amountMinor ?? 0,
         overdueOn: late.get(currency)?.dueOn,
+        overdueAside: late.get(currency)?.aside,
         closedAhead: closedPaymentsAhead(doc, c, today, currency),
         nextMinor,
         futureMinor,
@@ -442,6 +447,7 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       overdue: lates.length > 0,
       overdueOn: lates.map((entry) => entry.dueOn).sort()[0],
       overdueStatements: Math.max(0, ...lates.map((entry) => entry.statements)),
+      negotiating: lates.some((entry) => entry.aside),
       openingInstallments: c.openingInstallments ?? [],
       /* Sin nada que pagar en el estado cerrado, el próximo pago es el del que
          está abierto: «1 ene.» con S/ 0 por pagar anunciaba un pago que no hay. */
@@ -452,7 +458,7 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       currentLabel: currencyLanes.map((lane) => lane.currentLabel).join(" · "),
       nextLabel: currencyLanes.map((lane) => lane.nextLabel).join(" · "),
       futureLabel: currencyLanes.map((lane) => lane.futureLabel).join(" · "),
-      availableLabel: availableMinor == null ? "Sin tipo de cambio" : formatMoney(availableMinor, lineCurrency),
+      availableLabel: c.creditLimitMinor <= 0 ? "Sin línea registrada" : availableMinor == null ? "Sin tipo de cambio" : formatMoney(availableMinor, lineCurrency),
       limitLabel: formatMoney(c.creditLimitMinor, lineCurrency),
       currencyLanes
     };

@@ -47,7 +47,7 @@ import { CardInstallmentsForm, CardRefundForm } from "./CardPurchaseForms";
 import { CardStatementForm } from "./CardStatementForm";
 import { PartialPaymentNotice } from "./BankStatement";
 import { InstrumentsView } from "./Instruments";
-import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
+import { DomainPanel, PanelEmpty, PanelHeading, SwitchRow } from "./ProductPrimitives";
 import { monthLabelLong, dateLong, dayMonthLabel, enFrase, monthName, withDate } from "../data/format";
 import { Glifo } from "./Glifo";
 import { EstadoTag } from "./EstadoTag";
@@ -1458,6 +1458,8 @@ function CreditCardRow({ doc, card, paying, onPaying: setPaying, onNotify }: { d
         <button className="button-primary credit-pay" onClick={() => setPaying(true)} aria-haspopup="dialog" disabled={allAccounts.length === 0}>Pagar tarjeta</button>
         {card.overdue && <button type="button" className="button-secondary credit-agreement" onClick={() => setAgreeing(true)} aria-haspopup="dialog">Registrar acuerdo</button>}
       </div>
+      {card.overdue && <SwitchRow label="En negociación" detail={`La deuda vencida no se resta de ${FIGURES.disponible.label}`} checked={card.negotiating}
+        onChange={(on) => { if (store.setCardNegotiating(card.id, on)) onNotify?.(on ? "Deuda vencida en negociación." : "La deuda vencida se resta de lo disponible.", true); }} />}
       {/* Un pago parcial puede ser el mínimo, y entonces lo que falta no está
           vencido: sólo el estado del banco lo dice. */}
       <PartialPaymentNotice doc={doc} card={card} today={todayISO()} onNote={setNotingStatement} />

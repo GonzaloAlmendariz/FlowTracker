@@ -15,6 +15,7 @@ import { addMonths, financialMonthRange, todayISO } from "../data/dates";
 import { cyclePlan, groupAmount, UNGROUPED_ID, type CyclePlan, type CyclePlanGroup } from "../data/groupPlan";
 import { withGroupLimit } from "../data/limits";
 import { isCompleteCycle, recurringRuleCurrency, rulesByState, type RuleState } from "../data/selectors";
+import { DebtsAside } from "./DebtsAside";
 import { committedOfRow, cycleMonthName as monthName, incomeOfRow, lowestIncomeCycle, type UpcomingCycleRow } from "../data/upcomingCycles";
 import { categoryColor } from "../visual-kit/categoryVisual";
 import { IconOpen } from "../visual-kit/icons";
@@ -486,6 +487,7 @@ export function PlanUpcoming({ rows, currency, startDay, doc, onNotify }: {
           {rows.some((row) => row.fixedMinor > 0) && <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos</span>}
           {!paymentsOnly && rows.some((row) => free(row) < 0) && <span><i className="plan-falta-chip" />Saldo negativo</span>}
         </span>
+        {doc && <DebtsAside doc={doc} today={todayISO()} from="estos saldos" />}
       </section>
 
       <DetailSheet open={Boolean(selected)} title={selected ? monthName(selected.cycle, startDay, "long").replace(/^./, (c) => c.toUpperCase()) : ""} onClose={() => setOpen(null)}>
