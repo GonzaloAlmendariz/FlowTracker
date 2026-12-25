@@ -1790,7 +1790,7 @@ export const agreementReading = (doc: ProfileDocument, loanId: string, asOf = to
 };
 
 /** Cómo se llama lo que toca pagar: un acuerdo no siempre tiene cuotas. */
-export const loanDueLabel = (loan: Loan): string => loan.agreement ? loan.name : `Cuota ${loan.name}`;
+export const loanDueLabel = (loan: Loan): string => loan.agreement ? loan.name : loan.schedule ? `Pago ${loan.name}` : `Cuota ${loan.name}`;
 
 export const loanHasPayments = (doc: ProfileDocument, loanId: string): boolean => paymentsToLoan(doc, loanId).length > 0;
 
@@ -1866,6 +1866,36 @@ export const loanBalance = (doc: ProfileDocument, loanId: string, asOf = todayIS
   return Math.max(0, balance);
 };
 
+export interface LoanDueState { date: string; amountMinor: Minor; pendingMinor: Minor }
+/** Los días de pago de un préstamo sin cuota mensual, con lo pendiente de cada
+ *  uno. Lo ya pagado se lee del saldo, no de los pagos: así también cuenta lo que
+ *  bajó con «Ajustar saldo». Cubre primero la fecha más antigua. */
+export const loanSchedule = (doc: ProfileDocument, loan: Loan, today = todayISO()): LoanDueState[] => {
+  if (!loan.schedule || loan.agreement) return [];
+  let left = loanBalance(doc, loan.id, today);
+  let covered = Math.max(0, loan.openingBalanceMinor - left);
+  return [...loan.schedule].sort((a, b) => compareISO(a.date, b.date)).map((due) => {
+    if (due.amountMinor == null) {
+      const paid = covered;
+      // Con tasa, el saldo sigue creciendo hasta el día del pago.
+      const pendingMinor = left > 0 && loan.annualRatePercent && compareISO(due.date, today) > 0
+        ? left + loanBalance({ ...doc, movements: doc.movements.filter((m) => compareISO(m.date, today) <= 0) }, loan.id, due.date) - loanBalance(doc, loan.id, today)
+        : left;
+      covered = 0;
+      left = 0;
+      return { date: due.date, amountMinor: paid + pendingMinor, pendingMinor };
+    }
+    const paid = Math.min(covered, due.amountMinor);
+    covered -= paid;
+    const pendingMinor = Math.min(due.amountMinor - paid, left);
+    left -= pendingMinor;
+    return { date: due.date, amountMinor: due.amountMinor, pendingMinor };
+  });
+};
+/** Con una persona no hay vencimientos: un día que pasó sin pago sigue pendiente
+ *  y se cuenta hoy, sin darlo por vencido. */
+const isFlexible = (loan: Loan): boolean => loan.schedule != null && loan.lenderKind === "person";
+
 export const loanBalancesByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
   const totals: CurrencyTotals = {};
   for (const loan of (doc.loans ?? []).filter(isLive)) {
@@ -1878,8 +1908,10 @@ export const nextLoanDueDate = (doc: ProfileDocument, loanId: string, today = to
   const loan = loanById(doc, loanId);
   if (!loan) return undefined;
   if (loan.agreement) return agreementReading(doc, loanId, today)?.dues.find((due) => due.pendingMinor > 0 && compareISO(due.date, today) >= 0)?.date;
-  const thisMonth = dayInMonthOf(today, loan.dueDay);
-  return compareISO(thisMonth, today) >= 0 ? thisMonth : dayInMonthOf(addMonths(today, 1), loan.dueDay);
+  if (loan.schedule) return loanSchedule(doc, loan, today).find((due) => due.pendingMinor > 0 && compareISO(due.date, today) >= 0)?.date;
+  const from = loan.firstDueOn && compareISO(loan.firstDueOn, today) > 0 ? loan.firstDueOn : today;
+  const thisMonth = dayInMonthOf(from, loan.dueDay);
+  return compareISO(thisMonth, from) >= 0 ? thisMonth : dayInMonthOf(addMonths(from, 1), loan.dueDay);
 };
 
 export interface OverdueInstallments {
@@ -1919,6 +1951,7 @@ const loanDuesBefore = (base: Loan, today: string): { date: string; amountMinor:
   for (let index = 0; index < 1200; index += 1) {
     const due = dayInMonthOf(addMonths(month, index), loan.dueDay);
     if (compareISO(due, today) >= 0) break;
+    if (loan.firstDueOn && compareISO(due, loan.firstDueOn) < 0) continue;
     if (compareISO(due, loan.openingAsOf) >= after) dues.push({ date: due, amountMinor: loanInstallmentOn(loan, due) });
   }
   return dues;
@@ -1987,6 +2020,10 @@ export const overdueInstallments = (doc: ProfileDocument, loanId: string, today 
     return { dueOn: late[0]!.date, lastDueOn: late.at(-1)!.date, installments: late.length, amountMinor: late.reduce((sum, due) => sum + due.pendingMinor, 0) };
   }
   if (!loan) return null;
+  if (loan.schedule) {
+    const late = isFlexible(loan) ? [] : loanSchedule(doc, loan, today).filter((due) => due.pendingMinor > 0 && compareISO(due.date, today) < 0);
+    return late.length ? { dueOn: late[0]!.date, lastDueOn: late.at(-1)!.date, installments: late.length, amountMinor: late.reduce((sum, due) => sum + due.pendingMinor, 0) } : null;
+  }
   let paid = coveredByPayments(doc, loan, today);
   // La última cuota puede ser menor, y después de ella ya no vence ninguna.
   let owed = loanBalance(doc, loanId, today);
@@ -2025,6 +2062,8 @@ export interface LoanReading {
      teniendo el número a mano. Saber que el interés del mes es S/ 711 y la
      cuota S/ 200 dice además cuánto hay que subirla. */
   monthlyInterestMinor?: Minor;
+  /** Los días de pago, si no se paga con una cuota mensual. */
+  schedule?: LoanDueState[];
   /** Progress 0..1 against the opening anchor, for a track. */
   progress: number;
 }
@@ -2049,6 +2088,19 @@ export const loanReading = (doc: ProfileDocument, loanId: string, today = todayI
       annualRatePercent: state?.stage.ratePercent,
       monthsRemaining: state?.dues.filter((due) => due.pendingMinor > 0).length ?? 0,
       progress: state && state.agreedMinor > 0 ? Math.min(1, state.paidMinor / state.agreedMinor) : 0
+    };
+  }
+  if (loan.schedule) {
+    const schedule = loanSchedule(doc, loan, today);
+    const next = schedule.find((due) => due.pendingMinor > 0 && compareISO(due.date, today) >= 0);
+    return {
+      loanId, currency: loan.currency, balanceMinor, paidMinor, installmentMinor: 0,
+      nextDueMinor: next?.pendingMinor ?? 0,
+      nextDueDate: next?.date,
+      overdue, schedule,
+      annualRatePercent: loan.annualRatePercent,
+      monthsRemaining: schedule.filter((due) => due.pendingMinor > 0).length,
+      progress: loan.openingBalanceMinor > 0 ? Math.min(1, Math.max(0, 1 - balanceMinor / loan.openingBalanceMinor)) : 0
     };
   }
   const monthlyRate = loan.annualRatePercent != null && loan.annualRatePercent > 0
@@ -2122,6 +2174,15 @@ export const loanDuesInRange = (doc: ProfileDocument, loanId: string, range: { s
     return (agreementReading(doc, loanId, today)?.dues ?? [])
       .filter((due) => compareISO(due.date, range.startDate) >= 0 && compareISO(due.date, range.endDate) <= 0)
       .reduce((sum, due) => sum + due.amountMinor - (compareISO(due.date, today) < 0 ? due.pendingMinor : 0), 0);
+  }
+  if (loan?.schedule) {
+    const inRange = (date: string) => compareISO(date, range.startDate) >= 0 && compareISO(date, range.endDate) <= 0;
+    return loanSchedule(doc, loan, today).reduce((sum, due) => {
+      const past = compareISO(due.date, today) < 0;
+      // Lo vencido con un banco se suma aparte; lo que quedó de un día con una persona se cuenta hoy.
+      const pendingOn = past ? (isFlexible(loan) ? today : undefined) : due.date;
+      return sum + (inRange(due.date) ? due.amountMinor - due.pendingMinor : 0) + (pendingOn && inRange(pendingOn) ? due.pendingMinor : 0);
+    }, 0);
   }
   if (!loan || loan.installmentMinor <= 0) return 0;
   const paidIn = (from: string, to: string) => paymentsToLoan(doc, loanId)
@@ -5652,6 +5713,7 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
       checkpoints: loan.checkpoints?.map((cp) => ({ ...cp, balanceMinor: need(cp.balanceMinor, loan.currency), overdue: convertOverdue(cp.overdue), aheadMinor: cp.aheadMinor == null ? undefined : need(cp.aheadMinor, loan.currency) })),
       pastInstallments: loan.pastInstallments?.map((past) => ({ ...past, installmentMinor: need(past.installmentMinor, loan.currency) })),
       openingOverdue: convertOverdue(loan.openingOverdue),
+      ...(loan.schedule ? { schedule: loan.schedule.map((due) => ({ ...due, amountMinor: due.amountMinor == null ? undefined : need(due.amountMinor, loan.currency) })) } : {}),
       ...(loan.agreement ? { agreement: { ...loan.agreement, stages: loan.agreement.stages.map((stage) => ({
         ...stage, owedMinor: need(stage.owedMinor, loan.currency),
         dues: stage.dues.map((due) => ({ ...due, amountMinor: need(due.amountMinor, loan.currency) }))
@@ -5975,6 +6037,8 @@ export interface KnownCashEvent {
   lastDueOn?: string;
   /** La tarjeta o el préstamo de una deuda vencida. */
   debt?: "card" | "loan";
+  /** Un pago a una persona: tiene día, pero no vence. */
+  flexible?: boolean;
   /** Una tarjeta vencida con algún pago después del cierre, pero no entero. */
   partlyPaid?: boolean;
   /** Depende de que otra persona ponga su parte ese día: todavía no está en la
@@ -6246,19 +6310,27 @@ export const knownCashForecast = (
   // Loan installments: dated, agreed, and not optional. What was paid ahead of the next
   // due date is this installment paid early, not an extra payment.
   for (const loan of (doc.loans ?? []).filter(isLive)) {
-    if (loan.currency !== currency || (loan.installmentMinor <= 0 && !loan.openingOverdue)) continue;
+    if (loan.currency !== currency || (loan.installmentMinor <= 0 && !loan.openingOverdue && !loan.schedule)) continue;
     let remaining = loanBalance(doc, loan.id, fromDate);
     /* Las cuotas que ya vencieron sin pago se deben hoy, como la tarjeta
        vencida: antes la proyección empezaba en la próxima y las perdía. */
     const vencidas = overdueInstallments(doc, loan.id, fromDate);
     if (vencidas) {
-      events.push({ id: `loan:${loan.id}:${fromDate}:atrasado`, date: fromDate, dueOn: vencidas.dueOn, lastDueOn: vencidas.lastDueOn, overdueCount: vencidas.installments, debt: "loan", overdue: true, label: loan.agreement ? `${loan.name} (vencido)` : `Cuota ${loan.name} (vencida)`, amountMinor: vencidas.amountMinor, kind: "expense" });
+      events.push({ id: `loan:${loan.id}:${fromDate}:atrasado`, date: fromDate, dueOn: vencidas.dueOn, lastDueOn: vencidas.lastDueOn, overdueCount: vencidas.installments, debt: "loan", overdue: true, label: loan.agreement || loan.schedule ? `${loanDueLabel(loan)} (vencido)` : `Cuota ${loan.name} (vencida)`, amountMinor: vencidas.amountMinor, kind: "expense" });
       remaining -= vencidas.amountMinor;
     }
     if (loan.agreement) {
       for (const due of agreementReading(doc, loan.id, fromDate)?.dues ?? []) {
         if (due.pendingMinor <= 0 || compareISO(due.date, fromDate) < 0 || compareISO(due.date, toDate) > 0) continue;
         events.push({ id: `loan:${loan.id}:${due.date}`, date: due.date, label: loanDueLabel(loan), amountMinor: due.pendingMinor, kind: "expense" });
+      }
+      continue;
+    }
+    if (loan.schedule) {
+      for (const due of loanSchedule(doc, loan, fromDate)) {
+        const past = compareISO(due.date, fromDate) < 0;
+        if (due.pendingMinor <= 0 || (past && !isFlexible(loan)) || compareISO(due.date, toDate) > 0) continue;
+        events.push({ id: `loan:${loan.id}:${due.date}`, date: past ? fromDate : due.date, label: loanDueLabel(loan), amountMinor: due.pendingMinor, kind: "expense", ...(isFlexible(loan) ? { flexible: true } : {}) });
       }
       continue;
     }

@@ -10,23 +10,24 @@ const loan = { id: "yape", name: "Préstamo yape", currency: "PEN", openingBalan
 const base = emptyDoc({ accounts: [account("bcp", "PEN", 50_000)], loans: [loan as never] });
 
 describe("dónde entró el dinero del préstamo", () => {
-  it("se pregunta al crear, sin cuenta marcada", () => {
+  it("al crear se elige si es reciente o de antes, sin ninguna marcada", () => {
     const html = renderToStaticMarkup(<LoanForm doc={base} onDone={() => {}} />);
-    expect(html).toContain("Cuenta de destino");
-    expect(html).toContain("Elige una cuenta");
-    expect(html).not.toContain("Monto que recibiste");
+    expect(html).toMatch(/aria-checked="false"[^>]*>Recién recibido/);
+    expect(html).toMatch(/aria-checked="false"[^>]*>Recibido antes/);
+    expect(html).not.toContain("Cuenta de destino");
   });
 
-  it("un préstamo guardado sin cuenta se puede corregir al editarlo", () => {
+  it("un préstamo guardado sin cuenta figura como recibido antes", () => {
     const html = renderToStaticMarkup(<LoanForm doc={base} loan={loan as never} onDone={() => {}} />);
-    expect(html).toContain("Cuenta de destino");
-    expect(html).not.toContain("Monto que recibiste");
+    expect(html).toMatch(/aria-checked="true"[^>]*>Recibido antes/);
+    expect(html).not.toContain("Monto recibido");
   });
 
   it("con su cuenta ya elegida, muestra cuánto recibió", () => {
     const conDesembolso = { ...base, movements: [{ id: "d1", kind: "transfer", amountMinor: 30_000, date: "2026-12-13", from: { kind: "loan", id: "yape" }, to: { kind: "account", id: "bcp" }, createdAt: 0, updatedAt: 0 }] } as never;
     const html = renderToStaticMarkup(<LoanForm doc={conDesembolso} loan={loan as never} onDone={() => {}} />);
-    expect(html).toContain("Monto que recibiste");
+    expect(html).toContain("Cuenta de destino");
+    expect(html).toContain("Fecha de recepción");
     expect(html).toContain('value="300.00"');
   });
 });
