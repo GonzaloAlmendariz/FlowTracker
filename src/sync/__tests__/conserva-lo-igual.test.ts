@@ -3,7 +3,7 @@ import { mergeById } from "../merge";
 
 /* La pantalla recalcula lo que cambió de identidad: si al llegar un gasto del otro
    aparato cambiara el libro entero, recalcularía todo. */
-const fila = (id: string, nota: string, updatedAt = 1) => ({ id, nota, updatedAt, createdAt: 1, deletedAt: null });
+const fila = (id: string, nota: string, updatedAt = 1) => ({ id, nota, updatedAt, createdAt: 1 });
 
 describe("fundir conserva lo que no cambió", () => {
   it("la lista entera, si del otro aparato llega lo mismo", () => {
