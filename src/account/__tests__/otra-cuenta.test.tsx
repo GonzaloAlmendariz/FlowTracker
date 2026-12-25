@@ -94,6 +94,70 @@ describe("entrar con otra cuenta en un aparato con datos sin copia", () => {
     expect(localStorage.getItem("flowtracker.v3.account")).toContain("rocco@ejemplo.pe");
   });
 
+  it("si en otra ventana entró otra cuenta, ésta no mezcla ni sube nada y se recarga", async () => {
+    const { account } = await import("../controller");
+    const { store } = await import("../../state/useStore");
+    const { borrarDatosLocales } = await import("../localWipe");
+    await borrarDatosLocales();
+    await account.adoptar(sesion("ana@ejemplo.pe"));
+    expect(account.getSnapshot().phase).toBe("ready");
+    recargar.mockClear();
+    // La otra ventana: el libro guardado y la sesión son ahora de Rocco.
+    localStorage.setItem("flowtracker.v3.owner", "rocco@ejemplo.pe");
+    localStorage.setItem("flowtracker.v3.account", JSON.stringify(sesion("rocco@ejemplo.pe")));
+    const antes = JSON.stringify([...documentos]);
+    store.addMovement(gasto("de Ana, en la ventana vieja") as never);
+    await account.syncNow();
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify([...documentos])).toBe(antes);
+    expect(localStorage.getItem("flowtracker.v3.account")).toContain("rocco@ejemplo.pe");
+    expect(localStorage.getItem("flowtracker.v3.owner")).toBe("rocco@ejemplo.pe");
+    await account.syncNow();
+    expect(recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("si otra cuenta entra mientras ésta baja lo suyo, no funde, no sube y no marca el libro como propio", async () => {
+    const { account } = await import("../controller");
+    const { borrarDatosLocales } = await import("../localWipe");
+    const { store } = await import("../../state/useStore");
+    account.cederSesion();
+    await borrarDatosLocales();
+    await account.adoptar(sesion("ana@ejemplo.pe"));
+    expect(account.getSnapshot().phase).toBe("ready");
+    store.addMovement(gasto("de Ana, a medio subir") as never);
+    const enCamino = account.syncNow();
+    // La otra ventana borra el libro y guarda la sesión de Rocco.
+    localStorage.removeItem("flowtracker.v3.owner");
+    localStorage.setItem("flowtracker.v3.account", JSON.stringify(sesion("rocco@ejemplo.pe")));
+    account.seBorroElLibro();
+    const antes = JSON.stringify([...documentos]);
+    await enCamino;
+    expect(JSON.stringify([...documentos])).toBe(antes);
+    expect(localStorage.getItem("flowtracker.v3.owner")).toBeNull();
+    expect(localStorage.getItem("flowtracker.v3.account")).toContain("rocco@ejemplo.pe");
+    expect(account.getSnapshot().phase).toBe("anonymous");
+
+    // Rocco entra después en esta ventana, que aún tiene en memoria el libro de Ana.
+    recargar.mockClear();
+    await account.adoptar(sesion("rocco@ejemplo.pe"));
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify([...documentos])).toBe(antes);
+    await borrarDatosLocales();
+  });
+
+  it("una sesión que no es la del libro guardado se cierra: la recarga no se repite", async () => {
+    const { account } = await import("../controller");
+    const { borrarDatosLocales } = await import("../localWipe");
+    await borrarDatosLocales();
+    localStorage.setItem("flowtracker.v3.owner", "rocco@ejemplo.pe");
+    localStorage.setItem("flowtracker.v3.account", JSON.stringify(sesion("ana@ejemplo.pe")));
+    recargar.mockClear();
+    await account.boot();
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("flowtracker.v3.account")).toBeNull();
+    await borrarDatosLocales();
+  });
+
   it("sin constancia de la última subida, un saldo sin movimientos también se pregunta", async () => {
     const { account } = await import("../controller");
     const { store } = await import("../../state/useStore");
