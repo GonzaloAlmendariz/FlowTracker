@@ -16,8 +16,9 @@ préstamo no guarda lo aportado antes y los fijos no tienen frecuencia quincenal
   recibido. A favor suma en el patrimonio y por pagar suma en la deuda.
 - Cuotas y pozo son transferencias con una cuenta (`LedgerRef` «junta»). Ni gasto ni ingreso. Solo es
   gasto otro descuento del grupo, o lo aportado y no recuperado al cerrar la junta.
-- Una cuota descontada del pozo se marca en la entrega (`juntaDeducts`). No pasó por ninguna cuenta y
-  no crea un movimiento.
+- Una cuota descontada del pozo se anota en la entrega con su monto (`juntaDeducts`). No pasó por
+  ninguna cuenta y no crea un movimiento. El monto se guarda porque puede ser solo el resto de una cuota
+  pagada en parte: si se elimina ese pago, vuelve a estar pendiente.
 - «Disponible» resta la cuota pendiente hasta pagarla o descontarla. El pozo no suma hasta registrarlo.
 - «Monto por recibir» descuenta solo la cuota del turno. La pendiente ya se resta en «Disponible», y
   descontarla en los dos sitios la contaba dos veces.
@@ -29,7 +30,7 @@ préstamo no guarda lo aportado antes y los fijos no tienen frecuencia quincenal
 
 - Lista nueva `juntas` en el libro, con `SCHEMA_VERSION` en 3. No cambia ningún dato guardado ni hay
   migración de D1.
-- Un aparato con una versión anterior no conoce la lista ni sus movimientos y muestra otro saldo hasta
-  actualizarse. Al juntarse con uno actualizado no se pierde nada. Conviene actualizar todos antes de
-  registrar la primera.
+- Un aparato con una versión anterior rechaza el libro personal desde la primera cuota o pozo: avisa que
+  no se pudo actualizar, conserva lo suyo y deja de recibir y enviar ese libro. Al actualizarse se pone
+  al día sin perder nada. Hay que actualizar todos antes de registrar la primera junta.
 - Con cuotas o pozo registrados, la cuota y las fechas ya no cambian. Se corrige eliminando el registro.

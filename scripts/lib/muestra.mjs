@@ -175,7 +175,7 @@ export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", m
   if (fechas.length) for (const i of [0, 1, 2]) cuotaDeJunta(i);
   if (junta === "recibida" || junta === "completa") {
     const llega = junta === "recibida" ? hoy : fechas[5];
-    anotar(mios, llega, { kind: "transfer", amountMinor: 90000, note: "Pozo de Junta del trabajo", from: { kind: "junta", id: "junta" }, to: { kind: "account", id: "sueldo" }, juntaDeducts: [fechas[3], fechas[4]] });
+    anotar(mios, llega, { kind: "transfer", amountMinor: 90000, note: "Pozo de Junta del trabajo", from: { kind: "junta", id: "junta" }, to: { kind: "account", id: "sueldo" }, juntaDeducts: [fechas[3], fechas[4]].map((date) => ({ date, amountMinor: 15000 })) });
   }
   if (junta === "completa") for (const i of [5, 6, 7]) cuotaDeJunta(i);
 

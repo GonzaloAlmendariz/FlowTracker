@@ -170,7 +170,7 @@ const junta = z.looseObject({
   turnPaid: z.enum(["aparte"]).optional(),
   openingAsOf: iso,
   openingPaid: z.array(z.looseObject({ date: iso, amountMinor: minor.positive() })).optional(),
-  openingPot: z.looseObject({ on: iso, amountMinor: minor.nonnegative(), deducts: z.array(iso).optional() }).optional(),
+  openingPot: z.looseObject({ on: iso, amountMinor: minor.nonnegative(), deducts: z.array(z.looseObject({ date: iso, amountMinor: minor.nonnegative() })).optional() }).optional(),
   closedOn: iso.optional(),
   updatedAt: z.number()
 });

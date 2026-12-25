@@ -384,6 +384,12 @@ export function DetailSheet({ open, title, onClose, action, wide = false, live =
     };
   }, [open]);
 
+  /* Una hoja que cambia de paso quita el botón que se tocó y el foco caía al
+     <body>: sin este relevo, un lector de pantalla no anuncia el paso nuevo. */
+  useEffect(() => {
+    if (open && (document.activeElement == null || document.activeElement === document.body)) headingRef.current?.focus({ preventScroll: true });
+  }, [open, title]);
+
   /* En el teléfono es una hoja inferior, como las de iOS: mide lo que trae,
      hasta el 90 % de la pantalla, y se arrastra hacia abajo para cerrarla. Entra
      entera: a media altura el pie quedaba fuera de la vista. En iPad y PC es una

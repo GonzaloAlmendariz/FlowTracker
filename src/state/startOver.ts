@@ -117,7 +117,7 @@ function anchoredLoan(doc: ProfileDocument, loan: Loan, today: string, t: number
 function anchoredJunta(doc: ProfileDocument, junta: Junta, today: string, t: number): Junta {
   const reading = juntaReading(doc, junta.id, today)!;
   const openingPaid = reading.cuotas.filter((cuota) => cuota.paidMinor > 0).map((cuota) => ({ date: cuota.date, amountMinor: cuota.paidMinor }));
-  const deducts = reading.cuotas.filter((cuota) => cuota.deductedMinor > 0).map((cuota) => cuota.date);
+  const deducts = reading.cuotas.filter((cuota) => cuota.deductedMinor > 0).map((cuota) => ({ date: cuota.date, amountMinor: cuota.deductedMinor }));
   return { ...junta, openingAsOf: today, openingPaid, ...(reading.receivedOn ? { openingPot: { on: reading.receivedOn, amountMinor: reading.receivedMinor, deducts } } : {}), updatedAt: t };
 }
 

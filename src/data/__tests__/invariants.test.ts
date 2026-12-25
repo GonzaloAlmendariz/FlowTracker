@@ -532,7 +532,7 @@ describe("juntas", () => {
         ...emptyDoc({ accounts: [account("a", "PEN", 500_000)], juntas: [junta] }),
         movements: [
           ...paid.map((date, i) => move(`c${i}`, { amountMinor: quotaMinor, date, juntaDue: date, from: { kind: "account", id: "a" }, to: { kind: "junta", id: "j" } })),
-          ...(paid.length ? [move("pozo", { amountMinor: quotaMinor * paid.length, date: turnOn ?? dates.at(-1)!, juntaDeducts: deducts, from: { kind: "junta", id: "j" }, to: { kind: "account", id: "a" } })] : [])
+          ...(paid.length ? [move("pozo", { amountMinor: quotaMinor * paid.length, date: turnOn ?? dates.at(-1)!, juntaDeducts: deducts.map((date) => ({ date, amountMinor: quotaMinor })), from: { kind: "junta", id: "j" }, to: { kind: "account", id: "a" } })] : [])
         ]
       };
       for (const asOf of dates) {

@@ -5813,7 +5813,7 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
       currency: target,
       quotaMinor: need(junta.quotaMinor, junta.currency),
       openingPaid: junta.openingPaid?.map((one) => ({ ...one, amountMinor: need(one.amountMinor, junta.currency) })),
-      ...(junta.openingPot ? { openingPot: { ...junta.openingPot, amountMinor: need(junta.openingPot.amountMinor, junta.currency) } } : {})
+      ...(junta.openingPot ? { openingPot: { ...junta.openingPot, amountMinor: need(junta.openingPot.amountMinor, junta.currency), deducts: junta.openingPot.deducts?.map((one) => ({ ...one, amountMinor: need(one.amountMinor, junta.currency) })) } } : {})
     })),
     assets: (doc.assets ?? []).map((asset) => ({
       ...asset,
@@ -5837,7 +5837,8 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
           to: { ...movement.to, currency: movement.to.currency ? target : undefined },
           // A cross-currency transfer collapses into one currency, so the separate
           // received amount is no longer a different number.
-          amountToMinor: movement.amountToMinor != null ? need(movement.amountToMinor, toCurrency) : undefined
+          amountToMinor: movement.amountToMinor != null ? need(movement.amountToMinor, toCurrency) : undefined,
+          ...(movement.juntaDeducts ? { juntaDeducts: movement.juntaDeducts.map((one) => ({ ...one, amountMinor: need(one.amountMinor, from) })) } : {})
         } as Movement;
       }
       if (movement.kind === "expense") {

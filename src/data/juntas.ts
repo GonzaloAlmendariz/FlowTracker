@@ -112,11 +112,15 @@ export const juntaReading = (doc: ProfileDocument, id: string, today: string = t
   for (const one of junta.openingPaid ?? []) addPaid(one.date, one.amountMinor);
   for (const payment of juntaPayments(doc, id, asOf)) if (payment.juntaDue) addPaid(payment.juntaDue, payment.amountToMinor ?? payment.amountMinor);
   const receipts = juntaReceipts(doc, id, asOf);
-  const deducted = new Set([...(junta.openingPot?.deducts ?? []), ...receipts.flatMap((m) => m.juntaDeducts ?? [])]);
+  const deducted = new Map<string, Minor>();
+  for (const one of [...(junta.openingPot?.deducts ?? []), ...receipts.flatMap((m) => m.juntaDeducts ?? [])]) deducted.set(one.date, (deducted.get(one.date) ?? 0) + one.amountMinor);
 
   const potMinor = juntaPot(junta);
   const receivedMinor = (junta.openingPot?.amountMinor ?? 0) + receipts.reduce((sum, m) => sum + m.amountMinor, 0);
-  const deductedOf = (date: string) => deducted.has(date) ? Math.max(0, junta.quotaMinor - (paidOn.get(date) ?? 0)) : 0;
+  /* Lo descontado es lo que se anotó en la entrega: si se elimina un pago de la misma
+   * cuota, ese monto vuelve a estar pendiente. El tope es por dos aparatos que la
+   * pagan y la descuentan sin verse. */
+  const deductedOf = (date: string) => Math.min(deducted.get(date) ?? 0, Math.max(0, junta.quotaMinor - (paidOn.get(date) ?? 0)));
   const potLeftMinor = Math.max(0, potMinor - receivedMinor - junta.dates.reduce((sum, date) => sum + deductedOf(date), 0));
   const potDone = junta.closedOn != null || potLeftMinor === 0;
 

@@ -325,8 +325,8 @@ export interface TransferMovement extends MovementBase {
   saldoOf?: string;
   /** Pago de una junta: la fecha de la cuota que cubre. Opcional y sin migración. */
   juntaDue?: string;
-  /** Pozo de una junta: las fechas de las cuotas que se descontaron de él. */
-  juntaDeducts?: string[];
+  /** Pozo de una junta: las cuotas que se descontaron de él y cuánto de cada una. */
+  juntaDeducts?: JuntaDeduct[];
 }
 
 export type Movement = IncomeMovement | ExpenseMovement | TransferMovement;
@@ -959,6 +959,9 @@ export interface RefundNotice extends Versioned {
   closedAt?: number;
 }
 
+/** Lo que se descontó de una cuota, que puede ser solo el resto de una pagada en parte. */
+export interface JuntaDeduct { date: string; amountMinor: Minor }
+
 /** Una junta o pandero (ADR-0017). El saldo no se guarda: sale de las
  *  transferencias hacia ella (cuotas) y desde ella (pozo). Ver `data/juntas.ts`. */
 export interface Junta extends Versioned {
@@ -974,7 +977,7 @@ export interface Junta extends Versioned {
   /** Lo que ya había pasado cuando se registró. No toca el saldo de las cuentas. */
   openingAsOf: string;
   openingPaid?: { date: string; amountMinor: Minor }[];
-  openingPot?: { on: string; amountMinor: Minor; deducts?: string[] };
+  openingPot?: { on: string; amountMinor: Minor; deducts?: JuntaDeduct[] };
   /** Se cerró sin recibir el pozo: lo no recuperado quedó como gasto. */
   closedOn?: string;
   colorRole: ColorRole;

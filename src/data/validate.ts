@@ -141,9 +141,10 @@ const juntaErrors = (input: TransferInput, doc: ProfileDocument, others: () => P
     if (cuota.pendingMinor === 0) return [`La cuota ${cuota.number} ya está ${cuota.state}.`];
     return input.amountMinor > cuota.pendingMinor ? [`El monto supera el saldo de la cuota: ${formatMoney(cuota.pendingMinor, junta.currency)}.`] : [];
   }
-  const deducts = [...new Set(input.juntaDeducts ?? [])].map((date) => reading.cuotas.find((one) => one.date === date));
-  if (deducts.some((cuota) => !cuota || cuota.pendingMinor === 0)) return ["Una de las cuotas descontadas ya está cubierta."];
-  const total = input.amountMinor + deducts.reduce((sum, cuota) => sum + cuota!.pendingMinor, 0);
+  const deducts = input.juntaDeducts ?? [];
+  const pendingOf = (date: string) => reading.cuotas.find((one) => one.date === date)?.pendingMinor ?? 0;
+  if (new Set(deducts.map((one) => one.date)).size < deducts.length || deducts.some((one) => one.amountMinor <= 0 || one.amountMinor > pendingOf(one.date))) return ["Una de las cuotas descontadas ya está cubierta."];
+  const total = input.amountMinor + deducts.reduce((sum, one) => sum + one.amountMinor, 0);
   return total > reading.potLeftMinor ? [`El monto supera el saldo del pozo: ${formatMoney(reading.potLeftMinor, junta.currency)}.`] : [];
 };
 

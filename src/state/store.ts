@@ -3471,9 +3471,11 @@ export class FlowStore {
     const counted = this.juntaAccount(doc, input.accountId, input.date);
     if (counted) return this.reject(counted);
     const t = now();
+    const cuotas = juntaReading(doc, junta.id, input.date, true)?.cuotas ?? [];
+    const juntaDeducts = [...new Set(input.deducts ?? [])].map((date) => ({ date, amountMinor: cuotas.find((cuota) => cuota.date === date)?.pendingMinor ?? 0 }));
     const receipt: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
-      from: { kind: "junta", id: junta.id }, to: { kind: "account", id: input.accountId }, ...(input.deducts?.length ? { juntaDeducts: input.deducts } : {})
+      from: { kind: "junta", id: junta.id }, to: { kind: "account", id: input.accountId }, ...(juntaDeducts.length ? { juntaDeducts } : {})
     };
     const check = validateMovement(receipt, doc);
     if (!check.ok) return this.reject(check.errors[0]);

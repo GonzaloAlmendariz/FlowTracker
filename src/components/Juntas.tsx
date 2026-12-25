@@ -8,7 +8,7 @@ import { Fragment, useId, useMemo, useState, type CSSProperties, type FormEvent 
 import { compareISO, isValidISODate, todayISO } from "../data/dates";
 import { dayMonthLabel, sinPuntoFinal } from "../data/format";
 import { JUNTA_MAX_CUOTAS, juntaDates, juntaDays, juntaHasMovements, juntaPayments, juntaReading, juntaReceipts, juntasOf, type JuntaCuota, type JuntaReading } from "../data/juntas";
-import type { Junta, ProfileDocument } from "../data/model";
+import type { Junta, JuntaDeduct, ProfileDocument } from "../data/model";
 import { formatMoney, montoEditable, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { IconDelete, IconOpen } from "../visual-kit/icons";
 import { publishAviso } from "../account/session";
@@ -263,19 +263,19 @@ function Historial({ doc, reading }: { doc: ProfileDocument; reading: JuntaReadi
   const nameOf = (id: string) => accounts.find((account) => account.id === id)?.name ?? "otra cuenta";
   const numberOf = (date?: string) => cuotaDe(reading, date)?.number;
   const m = (minor: number) => formatMoney(minor, junta.currency);
-  const sinLasCuotas = (dates: string[]) => {
-    const numbers = dates.flatMap((date) => numberOf(date) ?? []).sort((a, b) => a - b);
+  const sinLasCuotas = (deducts: JuntaDeduct[] = []) => {
+    const numbers = deducts.flatMap((one) => numberOf(one.date) ?? []).sort((a, b) => a - b);
     return numbers.length === 0 ? "" : numbers.length === 1 ? `, menos la cuota ${numbers[0]}` : `, menos las cuotas ${numbers.slice(0, -1).join(", ")} y ${numbers.at(-1)}`;
   };
   const entries = useMemo(() => {
     const fees = new Map(doc.movements.flatMap((move) => move.deletedAt == null && move.kind === "expense" && move.juntaFeeOf ? [[move.juntaFeeOf, move.amountMinor] as const] : []));
     return [
       ...(junta.openingPaid ?? []).map((one) => ({ id: "", key: `antes-${one.date}`, date: one.date, title: `Cuota ${numberOf(one.date)}`, detail: "Antes de registrar la junta", minor: one.amountMinor, inn: false })),
-      ...(junta.openingPot ? [{ id: "", key: "antes-pozo", date: junta.openingPot.on, title: "Pozo", detail: `Antes de registrar la junta${sinLasCuotas(junta.openingPot.deducts ?? [])}`, minor: junta.openingPot.amountMinor, inn: true }] : []),
+      ...(junta.openingPot ? [{ id: "", key: "antes-pozo", date: junta.openingPot.on, title: "Pozo", detail: `Antes de registrar la junta${sinLasCuotas(junta.openingPot.deducts)}`, minor: junta.openingPot.amountMinor, inn: true }] : []),
       ...juntaPayments(doc, junta.id).map((move) => ({ id: move.id, key: move.id, date: move.date, title: `Cuota ${numberOf(move.juntaDue)}`, detail: `De ${nameOf(move.from.id)}`, minor: move.amountMinor, inn: false })),
       ...juntaReceipts(doc, junta.id).map((move) => {
         const fee = fees.get(move.id) ?? 0;
-        return { id: move.id, key: move.id, date: move.date, title: junta.closedOn && fee === move.amountMinor ? "Cierre" : "Pozo", detail: fee === move.amountMinor ? `Gasto en ${nameOf(move.to.id)}` : `A ${nameOf(move.to.id)}${sinLasCuotas(move.juntaDeducts ?? [])}${fee > 0 ? `, descuento de ${m(fee)}` : ""}`, minor: move.amountMinor - (fee < move.amountMinor ? fee : 0), inn: true };
+        return { id: move.id, key: move.id, date: move.date, title: junta.closedOn && fee === move.amountMinor ? "Cierre" : "Pozo", detail: fee === move.amountMinor ? `Gasto en ${nameOf(move.to.id)}` : `A ${nameOf(move.to.id)}${sinLasCuotas(move.juntaDeducts)}${fee > 0 ? `, descuento de ${m(fee)}` : ""}`, minor: move.amountMinor - (fee < move.amountMinor ? fee : 0), inn: true };
       })
     ].sort((a, b) => compareISO(b.date, a.date) || b.key.localeCompare(a.key));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -509,7 +509,7 @@ export function JuntaForm({ doc, junta, onDone, onRemoved }: { doc: ProfileDocum
   const [potOn, setPotOn] = useState(junta?.openingPot?.on ?? today);
   const [potAmount, setPotAmount] = useState(junta?.openingPot ? montoEditable(junta.openingPot.amountMinor / 100) : "");
   const [potTyped, setPotTyped] = useState(junta?.openingPot != null);
-  const [discounted, setDiscounted] = useState<Record<string, boolean>>(() => Object.fromEntries((junta?.openingPot?.deducts ?? []).map((date) => [date, true])));
+  const [discounted, setDiscounted] = useState<Record<string, boolean>>(() => Object.fromEntries((junta?.openingPot?.deducts ?? []).map((one) => [one.date, true])));
   const [removing, setRemoving] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; quota?: string; first?: string; last?: string; pot?: string; potOn?: string; form?: string }>({});
   const formId = useId();
@@ -535,7 +535,9 @@ export function JuntaForm({ doc, junta, onDone, onRemoved }: { doc: ProfileDocum
   const hadPot = canHavePot && potBefore;
   const couldDiscount = hadPot ? before.filter((date) => unpaid.has(date)) : [];
   const deducts = hadPot ? [...(turnPaid === "pozo" ? [turn] : []), ...couldDiscount.filter((date) => discounted[date] ?? false)] : [];
-  const potRoomMinor = potMinor - deducts.length * quotaMinor;
+  /* «Empezar de nuevo» puede dejar aquí una cuota pagada en parte y descontada en el resto. */
+  const deductMinorOf = (date: string) => junta?.openingPot?.deducts?.find((one) => one.date === date)?.amountMinor ?? quotaMinor;
+  const potRoomMinor = potMinor - deducts.reduce((sum, date) => sum + deductMinorOf(date), 0);
   const potReceivedMinor = potTyped ? parseMoneyToMinor(potAmount, currency) ?? 0 : potRoomMinor;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -553,7 +555,7 @@ export function JuntaForm({ doc, junta, onDone, onRemoved }: { doc: ProfileDocum
     const saved = store.upsertJunta({
       ...(junta ? { id: junta.id } : {}), name: name.trim(), currency, quotaMinor, dates, turnOn: turn || undefined, turnPaid: turnPaid === "aparte" ? "aparte" : undefined,
       openingPaid: openingPaid.length ? openingPaid : undefined,
-      openingPot: hadPot ? { on: potOn, amountMinor: potReceivedMinor, ...(deducts.length ? { deducts } : {}) } : junta?.openingPot && !canHavePot ? junta.openingPot : undefined
+      openingPot: hadPot ? { on: potOn, amountMinor: potReceivedMinor, ...(deducts.length ? { deducts: deducts.map((date) => ({ date, amountMinor: deductMinorOf(date) })) } : {}) } : junta?.openingPot && !canHavePot ? junta.openingPot : undefined
     });
     if (!saved) { setErrors({ form: motivoDelRechazo("No se pudo guardar la junta.") }); return; }
     onDone();

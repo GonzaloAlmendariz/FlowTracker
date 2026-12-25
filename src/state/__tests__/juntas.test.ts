@@ -129,6 +129,30 @@ describe("casos de una junta", () => {
     expect(juntaBalance(doc(), "j")).toBe(15_000);
   });
 
+  it("eliminar un pago parcial de una cuota descontada la deja otra vez pendiente", () => {
+    const { s, doc, pagar, pozo, leer } = abrir();
+    const cuota = FECHAS[4]!;
+    for (const due of FECHAS.slice(0, 4)) pagar(due);
+    pagar(cuota, cuota, 6_000);
+    expect(pozo("2027-03-16", { receivedMinor: 111_000, deducts: [cuota] })).toBe(true);
+    expect(leer("2027-03-16").cuotas[4]).toMatchObject({ state: "descontada", paidMinor: 6_000, deductedMinor: 9_000, pendingMinor: 0 });
+    const usd = convertDocumentTo({ ...doc(), preferences: { ...doc().preferences, manualFxRate: { base: "PEN", rates: { USD: 4 }, asOf: "2027-01-10" } } }, "USD")!;
+    expect(juntaReading(usd, "j", "2027-03-16")!.cuotas[4]).toMatchObject({ deductedMinor: 2_250, pendingMinor: 0 });
+
+    const pago = doc().movements.find((m) => m.kind === "transfer" && m.juntaDue === cuota)!;
+    expect(s.removeMovement(pago.id)).toBe(true);
+    const reading = leer("2027-03-16");
+    expect(reading.cuotas[4]).toMatchObject({ state: "pendiente", deductedMinor: 9_000, pendingMinor: 6_000 });
+    expect(reading).toMatchObject({ balanceMinor: -51_000, potLeftMinor: 0 });
+    // Lo que se debe es justo lo que se pide.
+    expect(reading.cuotas.reduce((sum, one) => sum + one.pendingMinor, 0)).toBe(51_000);
+    const id = (prefix: string) => `${prefix}-x`;
+    expect(juntaReading(startedOver(doc(), "2027-03-16", Date.now(), id), "j", "2027-03-16")!.cuotas[4]).toMatchObject({ pendingMinor: 6_000 });
+
+    expect(pagar(cuota, "2027-03-17", 6_000)).toBe(true);
+    expect(leer("2027-03-17").cuotas[4]).toMatchObject({ state: "descontada", pendingMinor: 0 });
+  });
+
   it("el pozo por partes sigue por recibir hasta completarse", () => {
     const { pozo, leer, motivo } = abrir();
     expect(pozo("2027-03-15", { receivedMinor: 50_000, deducts: ["2027-03-15"] })).toBe(true);
@@ -177,7 +201,7 @@ describe("casos de una junta", () => {
   });
 
   it("una junta ya empezada no toca las cuentas", () => {
-    const { doc, leer } = abrir({ openingPaid: FECHAS.slice(0, 3).map((date) => ({ date, amountMinor: 15_000 })), openingAsOf: "2027-01-10", openingPot: { on: "2027-01-05", amountMinor: 105_000, deducts: ["2027-02-28"] } });
+    const { doc, leer } = abrir({ openingPaid: FECHAS.slice(0, 3).map((date) => ({ date, amountMinor: 15_000 })), openingAsOf: "2027-01-10", openingPot: { on: "2027-01-05", amountMinor: 105_000, deducts: [{ date: "2027-02-28", amountMinor: 15_000 }] } });
     expect(accountBalance(doc(), "bcp")).toBe(200_000);
     expect(leer("2027-01-10")).toMatchObject({ balanceMinor: -60_000, coveredCount: 4, status: "recibida" });
   });
