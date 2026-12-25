@@ -31,7 +31,7 @@ const diaDe = (hoy, atras, d) => {
   return `${primero.getUTCFullYear()}-${dos(primero.getUTCMonth() + 1)}-${dos(Math.min(d, ultimo))}`;
 };
 
-export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", metas = 1, devoluciones = false, junta = "" } = {}) {
+export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", metas = 1, devoluciones = false, ingreso, junta = "" } = {}) {
   const sello = (iso) => Date.parse(`${iso}T12:00:00Z`);
   const ahora = sello(hoy);
   const al = (atras, d) => diaDe(hoy, atras, d);
@@ -230,7 +230,7 @@ export function muestra({ perfil = "personal", ciclos = 8, hoy = "2026-12-22", m
     ],
     recurringRules: [["r-alquiler", "Alquiler", 3, 165000, "c-alquiler"], ["r-internet", "Internet", 9, 9990, "c-servicios"], ["r-luz", "Luz", 16, 14000, "c-servicios"], ["r-agua", "Agua", 24, 6500, "c-servicios"]]
       .map(([id, label, dueDay, monto, categoryId]) => fijo(id, label, dueDay, monto, { categoryId, paymentMethod: "debit", accountId: "comun" })),
-    householdAgreements: [fila("ac-1", { profileId: YO, sharePercent: 60, contributionDay: 27 }), fila("ac-2", { profileId: OTRO, sharePercent: 40, contributionDay: 30 })],
+    householdAgreements: [fila("ac-1", { profileId: YO, sharePercent: 60, contributionDay: 27 }), fila("ac-2", { profileId: OTRO, sharePercent: 40, contributionDay: 30, ...(ingreso ? { joinedOn: ingreso } : {}) })],
     householdPlan: planes,
     // Una devolución de cada lado: la que espera respuesta y la que se rechazó.
     refundNotices: devoluciones ? [

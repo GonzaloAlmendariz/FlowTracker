@@ -81,3 +81,19 @@ export function absorberCambios(foto: ProfileDocument, antes: ProfileDocument, d
   if (cambiadas.length) salida.preferences = { ...foto.preferences, ...Object.fromEntries(cambiadas.map((k) => [k, b[k]])) };
   return salida as unknown as ProfileDocument;
 }
+
+/** Volver a una copia de antes del ingreso de alguien no cambia desde cuándo
+ *  participa: sin su fecha se le repartiría todo lo anterior. */
+export function conservarIngresos(actual: ProfileDocument, foto: ProfileDocument): ProfileDocument {
+  const ingresos = (actual.householdAgreements ?? []).filter((row) => row.deletedAt == null && row.joinedOn);
+  if (ingresos.length === 0) return foto;
+  const filas = foto.householdAgreements ?? [];
+  return { ...foto, householdAgreements: [
+    ...filas.map((row) => {
+      const suyo = row.deletedAt == null ? ingresos.find((entry) => entry.profileId === row.profileId) : undefined;
+      return suyo ? { ...row, joinedOn: suyo.joinedOn, joinedAt: suyo.joinedAt } : row;
+    }),
+    ...ingresos.filter((suyo) => !filas.some((row) => row.deletedAt == null && row.profileId === suyo.profileId))
+      .map(({ id, profileId, joinedOn, joinedAt, updatedAt }) => ({ id, profileId, joinedOn, joinedAt, updatedAt }))
+  ] };
+}

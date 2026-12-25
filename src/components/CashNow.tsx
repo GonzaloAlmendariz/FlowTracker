@@ -70,7 +70,7 @@ export function CashNowCard({ doc, baseCurrency, onOpenAccount, onAdjust, today 
     <section className="house-card cash-now" aria-label={`${FIGURES.enCuentas.label} hoy`}>
       <span className="house-eyebrow">{FIGURES.enCuentas.label} hoy</span>
       <div className="personal-available-figure">
-        <strong><RollingMoney text={m(now.totalMinor)} /></strong>
+        <strong><RollingMoney rueda="cuentas" text={m(now.totalMinor)} /></strong>
       </div>
       {foreignLine && <span className="cash-now-note">y {foreignLine}</span>}
       {lens.combined && lens.estimateShort && <span className="cash-now-note">{lens.estimateShort}</span>}

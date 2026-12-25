@@ -5,9 +5,11 @@
 import { useSyncExternalStore } from "react";
 import { FlowStore } from "./store";
 import { DurableLocalAdapter } from "../data/dexie";
+import { conMovimiento } from "../lib/movimiento";
 
 // localStorage (sync source of truth) mirrored to a durable Dexie/IndexedDB store.
 export const store = new FlowStore(new DurableLocalAdapter());
+store.alCambiarAqui = conMovimiento;
 
 /** Por qué no se guardó lo último, para decirlo donde se está mirando: el aviso
  *  general sale en la página, y dentro de una hoja queda detrás y no se ve. */

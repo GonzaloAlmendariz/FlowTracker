@@ -23,7 +23,7 @@ import { HouseDuplicates } from "./HouseDuplicates";
 import { HOUSE_UPCOMING_DAYS, ciclosDelAbono, houseCycle, houseFund, houseUpcoming, nextDeposits, unrecordedDeposit, type NextDeposit, type HouseUpcoming, type HouseUpcomingRow, type CuotaCycle, type CycleEvent, type HouseCycle, type Partida } from "../data/houseCycle";
 import { accountOptions, displayCategories, displayTransactions, type DisplayTx } from "../state/display";
 import { store } from "../state/useStore";
-import { accountBalance, householdAgreementsOf, householdCommonAccountId, inheritedPlanAmount, quotaInDepositOn } from "../data/selectors";
+import { accountBalance, householdAgreementsOf, householdCommonAccountId, houseJoinsOf, inheritedPlanAmount, quotaInDepositOn } from "../data/selectors";
 import { publishAviso } from "../account/session";
 import { DetailSheet } from "./TaskPrimitives";
 import { SwitchRow, Toggle } from "./ProductPrimitives";
@@ -764,7 +764,8 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
   /* Cómo se reparte, en una ficha: «50 · 50 %» parejo, o los porcentajes del
      ciclo («60 · 40 %») cuando alguien declaró el suyo. */
   const declaredPct = householdAgreementsOf(doc, view.cycle).some((entry) => entry.sharePercent != null && members.some((member) => member.id === entry.profileId));
-  const splitChip = declaredPct && view.targetMinor > 0
+  const joining = [...houseJoinsOf(doc, members.map((member) => member.id)).values()].some((join) => join.on >= view.range.startDate);
+  const splitChip = (declaredPct || joining) && view.targetMinor > 0
     ? `${view.members.map((row) => Math.round((row.shareMinor / view.targetMinor) * 100)).join("% y ")}%`
     : "50% y 50%";
 
@@ -1729,7 +1730,7 @@ function MonthCard({ doc, view, partidas, cycleName, lists }: { doc: ProfileDocu
         <h2>Gasto total de {cycleName}</h2>
         {inside && <span className="house-chip">Día {view.day} de {view.days}</span>}
       </header>
-      <p className="house-mes-figure"><strong><Cifra texto={m(spent)} /></strong>{byKind.length > 0 && <span>de {m(need)}{spent > need ? `, ${m(spent - need)} de exceso` : ""}</span>}</p>
+      <p className="house-mes-figure"><strong><Cifra rueda="gasto" texto={m(spent)} /></strong>{byKind.length > 0 && <span>de {m(need)}{spent > need ? `, ${m(spent - need)} de exceso` : ""}</span>}</p>
       {parts.length > 0 && (
         <>
           <span className="house-need-bar" role="img" aria-label={parts.map((entry) => `${entry.label} ${m(entry.planned)}, gastado ${m(entry.spent)}`).join("; ")}>
@@ -1965,7 +1966,7 @@ function HouseAvailableCard({ view, available, hasBudget, children, onOpenUpcomi
         <h2>Disponible en la cuenta común</h2>
         {until && <span className="house-chip is-date"><KindIcon kind="fecha" />Hasta el {dayMonthLabel(until)}</span>}
       </header>
-      <p className="house-mes-figure"><strong className={over ? "is-over" : undefined}><Cifra texto={`${over ? "−" : ""}${m(Math.abs(available.availableMinor))}`} /></strong></p>
+      <p className="house-mes-figure"><strong className={over ? "is-over" : undefined}><Cifra rueda="disponible" texto={`${over ? "−" : ""}${m(Math.abs(available.availableMinor))}`} /></strong></p>
       <Bar thick label={`Saldo de ${m(available.balanceMinor)}: ${m(available.paymentsMinor)} en pagos y ${m(available.returnsMinor)} en devoluciones pendientes`}
         segments={[
           { value: pct(Math.max(0, available.availableMinor), total), style: { background: UPCOMING_COLOR.deposito } },

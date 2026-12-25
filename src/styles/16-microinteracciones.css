@@ -123,3 +123,9 @@ html[data-motion="off"] :is(.toast.is-leaving, .cmdk-content[data-state="closed"
 @media (hover: hover) and (pointer: fine) {
   :root:root:root .category-suggested .house-chip.house-chip.is-pick[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--color-ink-primary) 88%, var(--color-surface-paper)); }
 }
+
+/* ---- La cifra que pasa del valor anterior al nuevo (lib/movimiento.ts) ---- */
+/* El texto definitivo sigue ahí, transparente, para el lector de pantalla. */
+.cifra[data-rodando] { position: relative; display: inline-block; }
+.cifra[data-rodando] > :not(.cifra-rueda) { opacity: 0; }
+.cifra-rueda { position: absolute; inset-block-start: 0; inset-inline-start: 0; white-space: nowrap; pointer-events: none; }
