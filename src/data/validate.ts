@@ -309,7 +309,8 @@ const validateRecurringRule = (rule: RecurringRule, doc: ProfileDocument): strin
   }
 
   if (rule.categoryId != null && !liveCategory(doc, rule.categoryId)) return "un gasto fijo con una subcategoría que no existe o está archivada";
-  if (rule.paymentMethod === "debit" && !liveAccount(doc, rule.accountId)) return "un gasto fijo con una cuenta que no existe o está archivada";
+  // Sin cuenta todavía sí vale: la hoja deja elegirla después, y registrar el pago la pide.
+  if (rule.paymentMethod === "debit" && rule.accountId != null && !liveAccount(doc, rule.accountId)) return "un gasto fijo con una cuenta que no existe o está archivada";
   if (rule.paymentMethod === "credit") {
     const card = liveCard(doc, rule.cardId);
     if (!card) return "un gasto fijo con una tarjeta que no existe o está archivada";
