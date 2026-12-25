@@ -310,17 +310,19 @@ export default function App() {
   const personalOutlook = useMemo(() => (personalActive ? paydayOutlook(doc, hoy, "PEN", personalOutlookEvents) : null), [personalActive, doc, personalOutlookEvents, hoy]);
   const houseTransfer = useMemo(() => (personalActive ? store.houseTransfer(doc.profileId) : undefined), [personalActive, doc, snapshot.registry]);
   const personalCycle = useMemo(() => (personalOutlook ? personalCycleView(doc, personalOutlook) : null), [doc, personalOutlook]);
-  const cycleRows = useMemo<UpcomingCycleRow[]>(() => {
+  const cyclesAhead = useCallback((count: number): UpcomingCycleRow[] => {
     if (!personalCycle) return [];
-    // Desde el ciclo en curso: seis ciclos, del que vives al que viene.
     const from = personalCycle.range.startDate;
     return upcomingCycles(doc, {
       salaryRules: salaryRulesOf(doc, "PEN", todayISO()),
       from, today: todayISO(),
-      shares: sharedProfileForCategories ? store.householdShareByCycle(personalCycle.range.monthKey, 6, "PEN") : [],
+      shares: sharedProfileForCategories ? store.householdShareByCycle(personalCycle.range.monthKey, count, "PEN") : [],
+      count,
       groups: groupPlan(spendDoc, financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), "PEN")
     });
   }, [doc, spendDoc, personalCycle, sharedProfileForCategories, hoy]);
+  // Desde el ciclo en curso: seis ciclos, del que vives al que viene.
+  const cycleRows = useMemo(() => cyclesAhead(6), [cyclesAhead]);
   /* Avisos: con cada cambio del libro (y al encenderlos) se recalcula la agenda
      y se entrega lo que ya toca. Sólo en un libro personal: la casa no cobra
      sueldo ni tiene tarjetas propias. */
@@ -1189,6 +1191,8 @@ export default function App() {
   // Who shares this ledger. Empty on a personal profile, which is what keeps the
   // "who paid / how it divides" question out of a dialog where it means nothing.
   const ownHousehold = householdOf(snapshot.registry);
+  const libroDeLaCasa = ownHousehold && personalActive ? store.documentOf(ownHousehold.id) : undefined;
+  const casaParaSimular = ownHousehold && libroDeLaCasa ? { doc: libroDeLaCasa, me: doc.profileId, members: ownHousehold.members } : undefined;
   /* Quién puede devolver un reembolso: los contactos, con quienes se comparte la casa, y a quien ya se le cobró. */
   const contacts = personalActive ? (snapshot.registry.profiles.find((profile) => profile.id === ownHousehold?.id)?.linkedProfileIds ?? [])
     .flatMap((id) => { const profile = id === doc.profileId ? undefined : snapshot.registry.profiles.find((candidate) => candidate.id === id); return profile?.name.trim() ? [{ id, name: profile.name.trim() }] : []; }) : [];
@@ -1534,7 +1538,7 @@ export default function App() {
             {route === "overview" && <EnlaceDeAtajosVivo onRevisar={() => navigate("settings", "iphone")} />}
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
             {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} onNotify={(message) => setToast({ message, action: deshacerAccion() })} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
-              simulation={personalCycle ? { cycles: cycleRows, houseShareMinor, onRegister: openDraft } : undefined}
+              simulation={personalCycle ? { cycles: cycleRows, cyclesAhead, houseShareMinor, onRegister: openDraft, preview: previewExpense, house: casaParaSimular } : undefined}
               spendDoc={spendDoc} captures={buzonDeAtajos.items}
               porAnotar={isSharedProfile ? undefined : <><RefundNotices onNotify={(message) => setToast({ message, action: deshacerAccion() })} onOpenRefund={(id) => { const tx = transactions.find((candidate) => candidate.id === id); if (tx) editMovement(tx); }} /><PorAnotarAviso doc={doc} estado={buzonDeAtajos} onOpen={() => navigate("movimientos", "por-anotar")} /></>}
               resolver={(parte) => <PorResolver parte={parte} doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })}
