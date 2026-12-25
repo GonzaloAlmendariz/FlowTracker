@@ -884,7 +884,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
   /* El botón que confirma va lleno: con el fondo pálido de los demás su letra clara no se leía. */
   .inline-delete-confirm .confirm:hover { background: color-mix(in srgb, var(--color-status-danger) 88%, var(--color-ink-primary)); }
 }
-.button-danger:disabled { opacity: .5; cursor: not-allowed; }
+.button-danger:disabled, :is(.button-danger, .confirm-vidrio-danger)[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .button-danger svg { width: var(--kit-icon-sm); }
 .report-panel .panel-heading { align-items: center; }
 .report-download { min-height: var(--kit-touch-target); display: inline-flex; align-items: center; gap: var(--space-2); }

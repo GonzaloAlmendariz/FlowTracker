@@ -45,7 +45,7 @@ import { CardDebtSheet } from "./CardDebtSheet";
 import { RetakeSheet } from "./RetakeSheet";
 import { CashNowCard, RecentMovesPanel } from "./CashNow";
 import { FirstActions, FirstSteps, useFirstStepsStage } from "./FirstSteps";
-import { startingSteps } from "../data/firstSteps";
+import { pendingSteps, startingSteps } from "../data/firstSteps";
 import type { DisplayTx } from "../state/display";
 import type { CapturaDelAtajo } from "../data/captures";
 import { PendientesAviso } from "./PorResolver";
@@ -198,8 +198,10 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
      «nada» cuatro veces, así que en su lugar va «Para empezar». Con un abono
      pendiente a la casa sí hay qué proyectar, y los pasos que faltan siguen a la vista. */
   const starting = key === "all" && outlookEvents ? startingSteps(doc) : null;
-  const projectable = !starting || starting.salary || starting.fixed || (outlookEvents?.length ?? 0) > 0;
-  const blank = starting != null && !starting.expense && !projectable;
+  const undatedMinor = useMemo(() => store.undatedHouseDeposit(today, BASE), [doc, today, outlookEvents]);
+  const pending = starting ?? (key === "all" && outlookEvents ? pendingSteps(doc) : null);
+  const projectable = !starting || starting.salary || starting.fixed || (outlookEvents?.length ?? 0) > 0 || undatedMinor > 0;
+  const blank = starting != null && doc.movements.every((movement) => movement.deletedAt != null) && !projectable;
   const [explainingDebt, setExplainingDebt] = useState(false);
   const [resolving, setResolving] = useState(false);
   const cards = useMemo(() => cardViews(doc), [doc]);
@@ -240,6 +242,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
       .map((account) => ({ id: account.id, name: account.name }));
     return {
       name: casa.name,
+      undatedMinor,
       declaration: {
         name: casa.name,
         categories: store.householdCategories(casa.id).map((category) => ({ id: category.id, name: category.name })),
@@ -253,7 +256,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
       }),
       deposit: (amountMinor, accountId, date) => store.addContribution({ amountMinor, date, fromAccountId: accountId, toProfileId: casa.id, note: `Aporte a ${enFrase(casa.name)}` })
     };
-  }, [doc, today]);
+  }, [doc, today, undatedMinor]);
   const savings = useMemo(() => (outlook ? savingsRoom(doc, outlook) : null), [doc, outlook]);
 
   /* La casa y los primeros pasos conservan sus secciones abiertas; el Inicio personal es corto. */
@@ -369,7 +372,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         {projectable && cycleView
           ? <PersonalCycleTop view={cycleView} onNotify={onNotify} onReviewIncome={short && resolver ? () => setResolving(true) : undefined} doc={doc} house={house} groups={planGroups} simulation={simulation}>{avisos}{spending}</PersonalCycleTop>
           : <>{avisos}{spending}</>}
-        {short ? <>{resolver?.("resto")}{resumen}</> : <>{firstSteps
+        {short ? <>{resolver?.("resto")}{resumen}{pending && <FirstActions doc={doc} steps={pending} hasHouse={house != null} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}</> : <>{firstSteps
           ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
           : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={openAccount} onAdjust={setAjustando} />}
         {starting && blank && <FirstActions doc={doc} steps={starting} hasHouse={house != null} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}

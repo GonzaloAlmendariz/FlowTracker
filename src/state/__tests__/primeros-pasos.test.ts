@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { bootstrap } from "../../data/migrate";
-import { balanceDeclared, firstStepsForm, firstStepsStage, spentToday } from "../../data/firstSteps";
+import { balanceDeclared, firstStepsForm, firstStepsStage, pendingSteps, spentToday, startingSteps } from "../../data/firstSteps";
 import { MemoryAdapter, Repository } from "../../data/repository";
 import { demoDocument, seedDocument, seedHouseholdDocument, type ProfileDocument } from "../../data/model";
 import { accountBalance } from "../../data/selectors";
@@ -148,4 +148,26 @@ it("lo respondido en un aparato vale en el otro, se funda en el orden que sea", 
     expect(fundido.preferences.firstSteps).toBe("done");
     expect(accountBalance(fundido, "acc-bank", todayISO())).toBe(45_000);
   }
+});
+
+describe("los pasos que faltan", () => {
+  it("un préstamo llena el tablero, pero no da por hecho el primer gasto", () => {
+    const s = freshStore();
+    expect(startingSteps(doc(s))).not.toBeNull();
+    s.upsertLoan({ name: "Préstamo de Rocco", currency: "PEN", openingBalanceMinor: 60_000 }, { accountId: "acc-bank", amountMinor: 60_000 });
+    expect(startingSteps(doc(s))).toBeNull();
+    expect(pendingSteps(doc(s))).toEqual({ expense: false, salary: false, fixed: false });
+    expect(s.addMovement({ ...gastoDeHoy, date: todayISO() })).toBe(true);
+    expect(pendingSteps(doc(s))?.expense).toBe(true);
+  });
+
+  it("deshacer desde un aviso viejo no toca el cambio más reciente", () => {
+    const s = freshStore();
+    s.upsertLoan({ name: "Uno", currency: "PEN", openingBalanceMinor: 100 });
+    const token = s.undoToken();
+    s.upsertLoan({ name: "Dos", currency: "PEN", openingBalanceMinor: 100 });
+    expect(s.undoToken()).not.toBe(token);
+    expect(s.undoIf(token)).toBe(false);
+    expect(doc(s).loans).toHaveLength(2);
+  });
 });

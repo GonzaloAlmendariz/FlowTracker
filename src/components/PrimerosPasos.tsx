@@ -263,7 +263,7 @@ export function PrimerosPasos({ doc, nombrePerfil, casa, onAvance }: {
     );
   };
   const cabeza = <div className="guia-fijos-cabeza" aria-hidden="true"><span /><span>Monto</span><span>Día</span></div>;
-  const notas = sinDia && <small className="guia-nota" role="status">Sin día de pago, {paso === "sueldo" ? "el ingreso" : "el gasto"} no entra en el pronóstico.</small>;
+  const notas = sinDia && <small className="guia-nota" role="status">{paso === "sueldo" ? "Sin día de pago, el ingreso se cuenta por mes y no aparece en el calendario." : "Sin día de pago, el gasto se cuenta por mes y no se resta de tu dinero disponible."}</small>;
 
   return (
     <main className="acceso guia">

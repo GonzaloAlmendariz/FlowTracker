@@ -13,13 +13,14 @@ import { useDeferredValue, useEffect, useId, useMemo, useState, type KeyboardEve
 import type { AfterExpenseResult, PlannedExpense } from "../data/afterExpense";
 import { cuotaOptions } from "../data/cuotas";
 import { dayMonthLabel } from "../data/format";
+import type { DepositChange, HouseExpenseDraft } from "../data/houseCycle";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, montoEditable, montoSimulado, simboloDeMoneda, splitMinor } from "../data/money";
 import { capacityOnDate } from "../data/paymentCapacity";
 import type { PersonalCycleView } from "../data/personalCycle";
 import { cardCurrencies } from "../data/selectors";
 import { financialMonthKeyOf } from "../data/dates";
-import { cardCreditOf, cardPaymentsOf, cardRouteOf, coveredByCredit, cyclesWithMonthly, cyclesWithPayments, firstDayIn, routeSpan, sharedPayments, type SimulatedCycle, type SimulatedScope } from "../data/simulateSpend";
+import { cardCreditOf, cardPaymentsOf, cardRouteOf, coveredByCredit, cyclesBetween, cyclesWithMonthly, cyclesWithPayments, firstDayIn, routeSpan, sharedPayments, type SimulatedCycle, type SimulatedScope } from "../data/simulateSpend";
 import { cycleMonthName, type UpcomingCycleRow } from "../data/upcomingCycles";
 import { accountViews, cardViews } from "../state/views";
 import { categoryColor } from "../visual-kit/categoryVisual";
@@ -48,11 +49,13 @@ export interface SimulateContext {
   /** Los ciclos de Próximos, desde el que está en curso. */
   cycles: UpcomingCycleRow[];
   /** Los mismos ciclos más lejos: doce cuotas pasan de los seis de Próximos. */
-  cyclesAhead?: (count: number) => UpcomingCycleRow[];
+  cyclesAhead?: (count: number, expense?: PlannedExpense) => UpcomingCycleRow[];
   /** Lo mismo que se lee al registrar un gasto: cuánto baja lo disponible. */
   preview?: (expense: PlannedExpense) => AfterExpenseResult;
   /** La casa que compartes, para simular un gasto de la casa o a medias. */
   house?: { doc: ProfileDocument; me: string; members: { id: string; name: string }[] };
+  /** El depósito a la casa que cambia con ese gasto, como al registrarlo. */
+  depositChange?: (expense: HouseExpenseDraft) => DepositChange | undefined;
   /** Tu parte de la casa en el ciclo, para «Crear ahorro». */
   houseShareMinor: number;
   onRegister: (draft: MovementDraft) => void;
@@ -282,7 +285,19 @@ function CardAnswer({ sim, onChange, amount, view, doc, card, context, startDay,
   const covered = Math.min(credit, amount + interestMinor);
   const mineMinor = charged[0]?.mineMinor ?? 0;
 
-  const simulated = cyclesWithPayments(rows, charged.map(({ dueOn, mineMinor: own }) => ({ dueOn, amountMinor: own })), startDay);
+  /* Un gasto de la casa se lee como quedaría al registrarlo, con la devolución en tu
+     depósito: es lo que el formulario trae marcado. Espera a que se suelte la fecha. */
+  const inHouse = sim.scope === "casa";
+  const houseAmount = useDeferredValue(amount);
+  const houseDate = useDeferredValue(sim.date);
+  const houseExpense = useMemo((): PlannedExpense | undefined => (inHouse && houseAmount > 0
+    ? { amountMinor: houseAmount, interestMinor, currency: view.currency, date: houseDate, forHousehold: true, source: { kind: "card", id: card.id }, installments: sim.count } : undefined),
+  [inHouse, houseAmount, interestMinor, view.currency, houseDate, card.id, sim.count]);
+  const deposit = useMemo(() => (houseExpense ? context?.depositChange?.({ amountMinor: houseExpense.amountMinor, date: houseExpense.date, installmentCount: sim.count }) : undefined), [context?.depositChange, houseExpense, sim.count]);
+  const houseRows = useMemo(() => (houseExpense ? context?.cyclesAhead?.(CICLOS_A_LA_VISTA, houseExpense) : undefined), [context?.cyclesAhead, houseExpense]);
+
+  const simulated = houseRows ? cyclesBetween(rows, houseRows)
+    : cyclesWithPayments(rows, charged.map(({ dueOn, mineMinor: own }) => ({ dueOn, amountMinor: own })), startDay);
   const dueBy = new Map(parts.map((part) => [financialMonthKeyOf(part.dueOn, startDay), part.dueOn]));
   const name = (cycle: string) => cycleMonthName(cycle, startDay, "long").toLowerCase();
   // El ciclo en curso solo sale si el gasto se paga en él.
@@ -305,9 +320,9 @@ function CardAnswer({ sim, onChange, amount, view, doc, card, context, startDay,
   const ask = useDeferredValue(mineTotal);
   const askDate = useDeferredValue(sim.date);
   const preview = context?.preview;
-  const after = useMemo(() => (ask > 0
+  const after = useMemo(() => (houseExpense ? preview?.(houseExpense) : ask > 0
     ? preview?.({ amountMinor: ask, currency: view.currency, date: askDate, source: { kind: "card", id: card.id }, installments: sim.count }) : undefined),
-  [preview, ask, askDate, card.id, sim.count, view.currency]);
+  [preview, houseExpense, ask, askDate, card.id, sim.count, view.currency]);
   // Redondeado donde el renglón o el botón no dan para los céntimos.
   const enSoles = (minor: number) => m(Math.round(minor / 100) * 100).replace(/\.\d{2}$/, "");
   const available = after?.available;
@@ -317,8 +332,9 @@ function CardAnswer({ sim, onChange, amount, view, doc, card, context, startDay,
   const total = paid ? (paid.current ? view.marginMinor : paid.marginMinor) : view.availableMinor;
   const left = (paid?.current ? available?.leftMinor : after?.capacity?.leftMinor) ?? total - mineMinor;
   const over = left < 0;
-  // Como lo diría Inicio con la compra registrada: lo disponible no baja de cero.
-  const availableAfter = available ? Math.max(0, Math.min(available.availableMinor, available.leftMinor)) : view.availableMinor;
+  /* Como lo diría Inicio con la compra registrada: lo disponible no baja de cero, y
+     con un gasto de la casa puede subir, porque baja el depósito que restaba. */
+  const availableAfter = !available ? view.availableMinor : Math.max(0, inHouse ? available.leftMinor : Math.min(available.availableMinor, available.leftMinor));
 
   return (
     <>
@@ -351,7 +367,9 @@ function CardAnswer({ sim, onChange, amount, view, doc, card, context, startDay,
         {interestMinor > 0 && <><p><span>Intereses</span><b>{m(interestMinor)}</b></p><p><span>Total de la compra</span><b>{m(amount + interestMinor)}</b></p></>}
         {short && <p><span>Saldo de tu sueldo en {name(short.cycle)}</span><b className="is-neg">{m(short.afterMinor)}</b></p>}
         {laneOf(card, view.currency) !== view.currency && <small>{card.name} cobra en dólares. La simulación está en soles.</small>}
-        {first && first.otherMinor > 0 && <small>{others.length === 1 ? `La tarjeta cobra ${m(first.amountMinor)}. Los saldos cuentan la devolución de ${otherName}.` : `La tarjeta cobra ${m(first.amountMinor)}. Los saldos cuentan la devolución de la casa.`}</small>}
+        {deposit && <p><span>Tu depósito{deposit.dueOn ? ` del ${dayMonthLabel(deposit.dueOn)}` : ""}</span><span>{enSoles(deposit.beforeMinor)} → <b>{m(deposit.afterMinor)}</b></span></p>}
+        {inHouse && first && <small>La tarjeta cobra {m(first.amountMinor)}.{availableAfter > view.availableMinor && " Disponible hoy sube porque tu depósito a la casa baja."}</small>}
+        {!inHouse && first && first.otherMinor > 0 && <small>{`La tarjeta cobra ${m(first.amountMinor)}. Los saldos cuentan la devolución de ${otherName}.`}</small>}
       </div>
     </>
   );

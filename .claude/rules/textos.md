@@ -51,7 +51,8 @@ Cada acción tiene una sola palabra, y la pregunta usa la misma que el botón:
 | Descartar | nunca llegó a registrarse | pago del iPhone, borrador |
 
 «Borrar» es solo de la cuenta de la persona y las copias de este aparato. Una cuenta de dinero se
-«archiva», porque se puede reabrir, y ya archivada se «elimina» si no tiene movimientos. Un acuerdo sin pagos se «anula». «Retirar» con un monto es sacar
+«archiva», porque se puede reabrir, y ya archivada se «elimina» si no tiene movimientos. Un acuerdo sin pagos se «anula».
+Un préstamo sin pagos se «elimina»; uno pagado se «retira». «Retirar» con un monto es sacar
 dinero, y por eso el ahorro se «elimina».
 
 - Una cifra lleva el nombre de `FIGURES` (`src/data/figures.ts`). Dos cifras distintas no

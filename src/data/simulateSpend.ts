@@ -119,6 +119,15 @@ export const cyclesWithPayments = (rows: readonly UpcomingCycleRow[], payments: 
   return rows.map((row) => simulated(row, charged.get(row.cycle) ?? 0));
 };
 
+/** Los ciclos leídos en dos libros: sin el gasto y con él ya guardado. */
+export const cyclesBetween = (rows: readonly UpcomingCycleRow[], saved: readonly UpcomingCycleRow[]): SimulatedCycle[] => {
+  const after = new Map(saved.map((row) => [row.cycle, simulated(row, 0).beforeMinor]));
+  return rows.map((row) => {
+    const { beforeMinor } = simulated(row, 0);
+    return simulated(row, beforeMinor - (after.get(row.cycle) ?? beforeMinor));
+  });
+};
+
 /** Lo mismo con un gasto que se repite en cada ciclo desde `from`. */
 export const cyclesWithMonthly = (rows: readonly UpcomingCycleRow[], amountMinor: Minor, from: string): SimulatedCycle[] =>
   rows.map((row) => simulated(row, row.cycle >= from ? amountMinor : 0));

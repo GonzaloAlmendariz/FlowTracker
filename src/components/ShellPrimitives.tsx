@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject }
 import { escribirVisor } from "../lib/raiz";
 import { GlassSlot, glassHost } from "./GlassSlot";
 import { useMaterial } from "../lib/material";
+import { useAtras } from "../lib/atras";
 import type { IconOverview } from "../visual-kit/icons";
 import { IconAdd, IconCollapseRail, IconExpandRail, IconSearch } from "../visual-kit/icons";
 import { FtMark } from "./Brand";
@@ -318,6 +319,7 @@ export function NavDrawer({ open, onClose, profile, profiles, onSwitchProfile, o
   const nameRef = useRef<HTMLHeadingElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useAtras(open, onClose);
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
