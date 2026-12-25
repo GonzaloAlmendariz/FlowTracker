@@ -59,7 +59,7 @@ import { validateAccountHolders, validateDocumentIntegrity, validateMovement, ty
 import { openingAlreadyHas } from "./savedBalance";
 import { absorbedBy, accountBalance, definedPayment, withPaymentsDefined, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, loanHasPayments, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, movementCurrency, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
-import { JUNTA_MAX_CUOTAS, isJuntaLeg, juntaBalance, juntaById, juntaCuotaLabel, juntaHasMovements, juntaReading, juntaReceipts } from "../data/juntas";
+import { JUNTA_MAX_CUOTAS, isJuntaLeg, juntaBalance, juntaById, juntaCloseId, juntaCuotaLabel, juntaHasMovements, juntaReading, juntaReceipts } from "../data/juntas";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { currentCycleKey, scheduledLimit, withGroupLimit, type LimitOptions } from "../data/limits";
 import { formatMoney, type Minor } from "../data/money";
@@ -3416,7 +3416,8 @@ export class FlowStore {
   }
 
   /** Agrega un movimiento de una junta con un id propio del hecho: si dos aparatos
-   *  anotan la misma cuota sin verse, al juntarse queda una sola. */
+   *  anotan la misma cuota sin verse, al juntarse queda una sola. Una parte lleva su
+   *  fecha, su cuenta y su monto en el id: dos partes distintas quedan las dos. */
   private withJuntaMove(doc: ProfileDocument, id: string, input: MovementInput, t: number): ProfileDocument {
     const previous = doc.movements.find((m) => m.id === id);
     const free = !previous || previous.deletedAt != null;
@@ -3442,7 +3443,7 @@ export class FlowStore {
     };
     const check = validateMovement(move, doc);
     if (!check.ok) return this.reject(check.errors[0]);
-    return this.commit(this.withJuntaMove(doc, `mov-junta-${input.juntaId}-${input.due}`, move, now()));
+    return this.commit(this.withJuntaMove(doc, `mov-junta-${input.juntaId}-${input.due}${input.amountMinor === cuota.pendingMinor && cuota.paidMinor === 0 ? "" : `-${input.date}-${input.accountId}-${input.amountMinor}`}`, move, now()));
   }
 
   /** Registra una entrega del pozo. `receivedMinor` es lo que entró a la cuenta y
@@ -3471,15 +3472,18 @@ export class FlowStore {
     const counted = this.juntaAccount(doc, input.accountId, input.date);
     if (counted) return this.reject(counted);
     const t = now();
-    const cuotas = juntaReading(doc, junta.id, input.date, true)?.cuotas ?? [];
-    const juntaDeducts = [...new Set(input.deducts ?? [])].map((date) => ({ date, amountMinor: cuotas.find((cuota) => cuota.date === date)?.pendingMinor ?? 0 }));
+    const reading = juntaReading(doc, junta.id, input.date, true)!;
+    const juntaDeducts = [...new Set(input.deducts ?? [])].map((date) => ({ date, amountMinor: reading.cuotas.find((cuota) => cuota.date === date)?.pendingMinor ?? 0 }));
     const receipt: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
       from: { kind: "junta", id: junta.id }, to: { kind: "account", id: input.accountId }, ...(juntaDeducts.length ? { juntaDeducts } : {})
     };
     const check = validateMovement(receipt, doc);
     if (!check.ok) return this.reject(check.errors[0]);
-    let next = this.withJuntaMove(doc, `mov-pozo-${junta.id}-${juntaReceipts(doc, junta.id).length + 1}`, receipt, t);
+    const deducted = juntaDeducts.reduce((sum, one) => sum + one.amountMinor, 0);
+    const whole = input.amountMinor + deducted === reading.potLeftMinor && juntaReceipts(doc, junta.id).length === 0;
+    const id = input.closes ? juntaCloseId(junta.id) : `mov-pozo-${junta.id}${whole ? "" : `-${input.date}-${input.accountId}-${input.amountMinor}`}`;
+    let next = this.withJuntaMove(doc, id, receipt, t);
     const receiptId = next.movements[0]!.id;
     if (input.feeMinor > 0) {
       const fee: MovementInput = { kind: "expense", amountMinor: input.feeMinor, date: input.date, paymentMethod: "debit", accountId: input.accountId, categoryId: input.categoryId ?? "", behavior: "flexible", note: input.feeNote, juntaFeeOf: receiptId };

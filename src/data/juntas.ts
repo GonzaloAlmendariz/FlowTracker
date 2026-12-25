@@ -46,6 +46,8 @@ const transfersOf = (doc: ProfileDocument, id: string, asOf?: string): TransferM
 
 export const juntaPayments = (doc: ProfileDocument, id: string, asOf?: string): TransferMovement[] => transfersOf(doc, id, asOf).filter((m) => isJuntaLeg(doc, m.to, id));
 export const juntaReceipts = (doc: ProfileDocument, id: string, asOf?: string): TransferMovement[] => transfersOf(doc, id, asOf).filter((m) => isJuntaLeg(doc, m.from, id));
+/** El movimiento con que se cierra una junta que no entregó el pozo. */
+export const juntaCloseId = (id: string): string => `mov-cierre-${id}`;
 export const juntaHasMovements = (doc: ProfileDocument, id: string): boolean => transfersOf(doc, id).length > 0;
 
 /** Lo aportado menos lo recibido. Positivo: a favor. Negativo: por pagar. Una

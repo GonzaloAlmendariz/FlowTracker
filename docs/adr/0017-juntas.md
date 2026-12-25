@@ -32,5 +32,10 @@ préstamo no guarda lo aportado antes y los fijos no tienen frecuencia quincenal
   migración de D1.
 - Un aparato con una versión anterior rechaza el libro personal desde la primera cuota o pozo: avisa que
   no se pudo actualizar, conserva lo suyo y deja de recibir y enviar ese libro. Al actualizarse se pone
-  al día sin perder nada. Hay que actualizar todos antes de registrar la primera junta.
+  al día sin perder nada. Una junta que todavía no tiene cuotas ni pozo no lo detiene, pero ese aparato
+  la quita de la cuenta al enviar: el actualizado la repone, salvo que cierre sesión antes. Hay que
+  actualizar todos antes de registrar la primera junta.
+- Dos aparatos sin conexión: la misma cuota o el mismo pozo anotado en los dos queda una vez, y dos partes
+  distintas quedan las dos. Si uno cierra o retira la junta mientras el otro registra un movimiento, la
+  junta queda abierta con su saldo (`src/sync/reparar.ts`).
 - Con cuotas o pozo registrados, la cuota y las fechas ya no cambian. Se corrige eliminando el registro.
