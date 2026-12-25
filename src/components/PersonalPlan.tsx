@@ -183,7 +183,7 @@ export function PlanCycle({ doc, book = doc, monthKey, view, transactions, onEdi
             plan.laterFixedMinor > 0 ? `${m(plan.laterFixedMinor)} de fijos del próximo ciclo que vencen antes de tu sueldo` : ""
           ].filter(Boolean).join(" ni ")}.</p>
         )}
-        {current && view && view.shortfallMinor > 0 && <p className="plan-reparto-sentence is-over">Pagos sin cubrir hasta el {dayMonthMaybeYear(view.untilDate, today)}: {m(view.shortfallMinor)}</p>}
+        {current && view && view.shortfallMinor > 0 && <p className="plan-reparto-sentence is-over">Pagos sin cubrir {view.shortfallUntil === today ? "hoy" : `hasta el ${dayMonthMaybeYear(view.shortfallUntil, today)}`}: {m(view.shortfallMinor)}</p>}
       </section>}
       <DetailSheet open={declaring} title="Dinero disponible hoy" onClose={() => setDeclaring(false)}>
         {declaring && <FirstBalancesForm doc={book} onLater={() => setDeclaring(false)} onSaved={() => { onNotify?.("Saldo registrado."); setDeclaring(false); }} />}
