@@ -5,12 +5,13 @@
  * anual ni el sueldo salían nunca. Ahora usa las mismas fechas que los avisos y
  * la proyección. */
 import { compareISO, dayInMonthOf, isWithinRange, monthKeyOf } from "./dates";
+import { juntaCuotaLabel, juntaDues, juntaPotsAhead } from "./juntas";
 import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 import { agreementReading, matchesInRange, dueAmountOf, isEstimatedInstallment, isLive, isUndatedRule, loanDueLabel, loanDuesInRange, loanSchedule, recurringRuleCurrency } from "./selectors";
 
-export interface PlannedDate { date: string; label: string; kind: "fijo" | "cobro"; amountMinor: Minor; currency: string; /** El monto está por definir. */ open?: true }
+export interface PlannedDate { date: string; label: string; kind: "fijo" | "cobro" | "junta"; amountMinor: Minor; currency: string; /** El monto está por definir. */ open?: true }
 
 export const plannedInRange = (doc: ProfileDocument, range: { startDate: string; endDate: string }, today: string): PlannedDate[] => {
   const out: PlannedDate[] = [];
@@ -43,6 +44,13 @@ export const plannedInRange = (doc: ProfileDocument, range: { startDate: string;
       const amountMinor = loanDuesInRange(doc, loan.id, { startDate: date, endDate: date }, today);
       if (amountMinor > 0) out.push({ date, label: `Cuota ${loan.name}${isEstimatedInstallment(loan, date) ? " (estimada)" : ""}`, kind: "fijo", amountMinor, currency: loan.currency });
     }
+  }
+  for (const { junta, cuota } of juntaDues(doc, today, range.endDate)) {
+    if (isWithinRange(cuota.date, range) && compareISO(cuota.date, today) >= 0) out.push({ date: cuota.date, label: juntaCuotaLabel(junta, cuota), kind: "junta", amountMinor: cuota.pendingMinor, currency: junta.currency });
+  }
+  /* El pozo, en su fecha: un cobro previsto. Pasada la fecha ya no se sabe cuándo llega. */
+  for (const { junta, expectedMinor } of juntaPotsAhead(doc, today)) {
+    if (junta.turnOn && isWithinRange(junta.turnOn, range) && compareISO(junta.turnOn, today) >= 0) out.push({ date: junta.turnOn, label: `Pozo de ${junta.name}`, kind: "cobro", amountMinor: expectedMinor, currency: junta.currency });
   }
   return out.sort((a, b) => compareISO(a.date, b.date) || a.label.localeCompare(b.label, "es"));
 };

@@ -165,7 +165,8 @@ const KIND_LABEL: Record<UpcomingPayment["kind"], string> = {
   tarjeta: "Estado de cuenta",
   prestamo: "Pago de préstamo",
   recurrente: "Gasto fijo",
-  casa: "Gasto fijo"
+  casa: "Gasto fijo",
+  junta: "Junta"
 };
 
 export const whenLabel = (daysAway: number, overdue: boolean): string =>
@@ -175,7 +176,9 @@ export const whenLabel = (daysAway: number, overdue: boolean): string =>
     : `en ${daysAway} días`;
 
 export function PaymentRow({ payment, onOpen, badge }: { payment: UpcomingPayment; onOpen: () => void; badge?: IssuerBadgeProps }) {
-  const late = payment.overdue || payment.daysAway < 0;
+  /* Una cuota de junta pasada de fecha está pendiente: el grupo no cobra mora. */
+  const waiting = payment.kind === "junta" && payment.daysAway < 0;
+  const late = !waiting && (payment.overdue || payment.daysAway < 0);
   return (
     <li className="task-row-item">
       <button type="button" className={`task-row payment-row ${late ? "is-late" : ""} ${badge ? "has-badge" : ""}`.trim()} onClick={onOpen}>
@@ -183,7 +186,7 @@ export function PaymentRow({ payment, onOpen, badge }: { payment: UpcomingPaymen
           <strong>{dayMonthLabel(payment.date)}</strong>
           {/* En el riel de 56 px cabe una palabra; lo vencido dice «vencido» ahí
               y el «hace N días» baja junto al tipo, donde hay ancho. */}
-          <small className={late ? "tone-bad" : undefined}>{late && <IconWarning size={12} aria-hidden="true" />}{late ? "vencido" : whenLabel(payment.daysAway, payment.overdue)}</small>
+          <small className={late ? "tone-bad" : undefined}>{late && <IconWarning size={12} aria-hidden="true" />}{waiting ? "pendiente" : late ? "vencido" : whenLabel(payment.daysAway, payment.overdue)}</small>
         </span>
         {badge && <IssuerBadge {...badge} />}
         <span className="task-row-name">{payment.label}<small>{payment.estimated ? "Cuota estimada" : KIND_LABEL[payment.kind]}{late ? ` · ${whenLabel(payment.daysAway, payment.overdue)}` : ""}</small></span>
@@ -242,7 +245,11 @@ export function DebtBands({ debts, onOpen, openLabel = "Ver deudas" }: { debts: 
     ["Próximo mes", juntar((debt) => debt.nextMonthMinor)],
     ["Más adelante", juntar((debt) => debt.laterMinor)]
   ];
-  const prestamos = debts.filter((debt) => debt.loansMinor > 0).map((debt) => formatMoney(debt.loansMinor, debt.currency)).join(" y ");
+  const incluye = [["loansMinor", "en préstamos"], ["juntasMinor", "en juntas"]] as const;
+  const partes = incluye.flatMap(([key, label]) => {
+    const con = debts.filter((debt) => debt[key] > 0).map((debt) => formatMoney(debt[key], debt.currency));
+    return con.length ? [`${con.join(" y ")} ${label}`] : [];
+  });
   return (
     <button type="button" className="debt-band is-multi" onClick={onOpen}>
       <span className="task-block-label">Deuda total</span>
@@ -252,7 +259,7 @@ export function DebtBands({ debts, onOpen, openLabel = "Ver deudas" }: { debts: 
       <span className="debt-band-parts">
         {parts.map(([label, value]) => <span key={label}><small>{label}</small><strong>{value}</strong></span>)}
       </span>
-      {prestamos && <span className="ref-line tone-neutral">Incluye {prestamos} en préstamos</span>}
+      {partes.length > 0 && <span className="ref-line tone-neutral">Incluye {partes.join(", ")}</span>}
       <span className="task-block-open" aria-hidden="true">{openLabel} <IconOpen size={14} /></span>
     </button>
   );
@@ -274,7 +281,7 @@ export function DebtBand({ debt, onOpen, openLabel = "Ver deudas" }: { debt: Deb
           <span key={label}><small>{label}</small><strong>{formatMoney(minor, debt.currency)}</strong></span>
         ))}
       </span>
-      {debt.loansMinor > 0 && <span className="ref-line tone-neutral">Incluye {formatMoney(debt.loansMinor, debt.currency)} en préstamos</span>}
+      {debt.loansMinor + debt.juntasMinor > 0 && <span className="ref-line tone-neutral">Incluye {[...(debt.loansMinor > 0 ? [`${formatMoney(debt.loansMinor, debt.currency)} en préstamos`] : []), ...(debt.juntasMinor > 0 ? [`${formatMoney(debt.juntasMinor, debt.currency)} en juntas`] : [])].join(" y ")}</span>}
       <span className="task-block-open" aria-hidden="true">{openLabel} <IconOpen size={14} /></span>
     </button>
   );
@@ -288,13 +295,16 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), selec
  * escritorio (§V3.17.5). Un solo scroller —su cuerpo—, foco atrapado, Esc y
  * «atrás» cierran, y el foco vuelve a quien lo abrió. El hash propio lo pone
  * el enrutador (fase F3); esta pieza sólo sabe abrirse y cerrarse. */
-export function DetailSheet({ open, title, onClose, action, wide = false, live = false, children }: {
+export function DetailSheet({ open, title, onClose, action, wide = false, live = false, focusField = false, children }: {
   open: boolean;
   /** Con dos columnas de contenido: en iPad y PC la hoja es más ancha. */
   wide?: boolean;
   /** Lo que se escribe se aplica al momento o es solo una consulta (filtros,
    *  simular un gasto): cerrar no pierde nada y no se pregunta. */
   live?: boolean;
+  /** Abre con el primer campo listo para escribir, no en el título. Solo
+   *  para una hoja de un dato. */
+  focusField?: boolean;
   title: string;
   onClose: () => void;
   action?: ReactNode;
@@ -350,7 +360,10 @@ export function DetailSheet({ open, title, onClose, action, wide = false, live =
   useEffect(() => {
     if (!open) return;
     const previous = returnTo.current;
-    const frame = requestAnimationFrame(() => headingRef.current?.focus());
+    /* En el acto, dentro del toque que abrió la hoja: así el iPhone muestra el
+       teclado. Si venía de otra hoja, ésa acaba de devolver el foco a su botón. */
+    if (focusField) panelRef.current?.querySelector("input")?.focus();
+    const frame = requestAnimationFrame(() => { if (!focusField || !panelRef.current?.contains(document.activeElement)) headingRef.current?.focus(); });
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
@@ -376,6 +389,12 @@ export function DetailSheet({ open, title, onClose, action, wide = false, live =
       if (previous && previous.isConnected) previous.focus();
     };
   }, [open]);
+
+  /* Una hoja que cambia de paso quita el botón que se tocó y el foco caía al
+     <body>: sin este relevo, un lector de pantalla no anuncia el paso nuevo. */
+  useEffect(() => {
+    if (open && (document.activeElement == null || document.activeElement === document.body)) headingRef.current?.focus({ preventScroll: true });
+  }, [open, title]);
 
   /* En el teléfono es una hoja inferior, como las de iOS: mide lo que trae,
      hasta el 90 % de la pantalla, y se arrastra hacia abajo para cerrarla. Entra

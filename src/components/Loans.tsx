@@ -34,6 +34,7 @@ import { Glifo } from "./Glifo";
 import { EstadoTag } from "./EstadoTag";
 import { LoanPlanChart } from "./LoanPlanChart";
 import { HojaPie } from "./HojaPie";
+import { JuntasPorPagar } from "./Juntas";
 
 export { LoanForm };
 
@@ -123,6 +124,7 @@ export function LoansView({ doc, payId, onNotify }: { doc: ProfileDocument; /** 
             <PanelEmpty dibujo="barras" title="Sin préstamos" detail="Vehicular, hipotecario o personal: saldo, cuotas y fechas de pago." actionLabel="Nuevo préstamo" onAction={() => setAdding(true)} />
           </div>
         </DomainPanel>
+        <JuntasPorPagar doc={doc} />
         <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm doc={doc} onDone={() => setAdding(false)} /></DetailSheet>
       </div>
     );
@@ -178,6 +180,7 @@ export function LoansView({ doc, payId, onNotify }: { doc: ProfileDocument; /** 
             ))}
           </ul>
         </div>
+        <JuntasPorPagar doc={doc} />
       </section>
 
       {shown && (

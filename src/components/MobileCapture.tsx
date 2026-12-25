@@ -119,7 +119,7 @@ export function MobileCapture() {
     );
   }
 
-  const nameOf = new Map([...doc.accounts, ...doc.creditCards, ...(doc.loans ?? []), ...doc.savingsGoals].map((place) => [place.id, place.name]));
+  const nameOf = new Map([...doc.accounts, ...doc.creditCards, ...(doc.loans ?? []), ...(doc.juntas ?? []), ...doc.savingsGoals].map((place) => [place.id, place.name]));
   /* Aquí sólo se corrige lo que pasó entre cuentas propias: el pago de una
      tarjeta o el aporte a la casa se abrían como una transferencia entre dos
      cuentas y no se podían guardar. */

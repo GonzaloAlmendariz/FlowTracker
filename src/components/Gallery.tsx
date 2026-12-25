@@ -399,7 +399,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           <Cell label="Bloque · referencia mala" wide><Block label="Ingreso del ciclo" value="S/ 500.00" reference={{ direction: "down", tone: "bad", text: "S/ 2,600 menos que al día 28 de agosto" }} onOpen={() => setTaskDetailOpen(true)} /></Cell>
           <Cell label="Bloque · sin referencia" wide><Block label="Gasto del ciclo" value="S/ 22.70" reference={{ missing: "sin ciclo anterior con qué comparar" }} onOpen={() => setTaskDetailOpen(true)} /></Cell>
           <Cell label="Bloque · cifra larga" wide><Block label="Patrimonio neto · USD" value="USD 12,345,678.90" reference={{ direction: "flat", tone: "neutral", text: "igual que al día 28 de agosto" }} onOpen={() => setTaskDetailOpen(true)} /></Cell>
-          <Cell label="Banda de deuda" wide><DebtBand debt={{ currency: "PEN", thisMonthMinor: 90_452, nextMonthMinor: 1_600, laterMinor: 151_934, cardsMinor: 243_986, loansMinor: 0, totalMinor: 243_986 }} onOpen={() => setTaskDetailOpen(true)} /></Cell>
+          <Cell label="Banda de deuda" wide><DebtBand debt={{ currency: "PEN", thisMonthMinor: 90_452, nextMonthMinor: 1_600, laterMinor: 151_934, cardsMinor: 243_986, loansMinor: 0, juntasMinor: 0, totalMinor: 243_986 }} onOpen={() => setTaskDetailOpen(true)} /></Cell>
           {([0, 1, 3, 8] as const).map((count) => (
             <Cell key={count} label={`Por categoría · ${count === 0 ? "0" : count === 1 ? "1" : count === 3 ? "pocos" : "muchos"}`} wide>
               {count === 0

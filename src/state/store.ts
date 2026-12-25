@@ -36,6 +36,7 @@ import {
   type Installments,
   type AgreementStage,
   type OpeningOverdue,
+  type Junta,
   type Loan,
   type CardStatementRecord,
   type CategorySplit,
@@ -58,6 +59,7 @@ import { validateAccountHolders, validateDocumentIntegrity, validateMovement, ty
 import { openingAlreadyHas } from "./savedBalance";
 import { absorbedBy, accountBalance, overdueStatement, definedPayment, withPaymentsDefined, nextLoanDueDate, suggestedPaymentAccount, availableReal, cardCloseOf, cardCurrencies, cardDaysIn, cardDebt, cardStatementOf, dueDateForClose, statementGap, statementTotalAt, goalReserved, unrecordedGaps, householdAgreementsOf, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, loanDisbursement, loanHasPayments, agreementReading, agreementSources, isDebtMove, cardOpeningDebtForCurrency, checkpointAt, movementCurrency, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, addMonths, compareISO, financialMonthKeyOf, financialMonthRange, isValidISODate, monthKeyOf, peruDateOf, porMomento, todayISO } from "../data/dates";
+import { JUNTA_MAX_CUOTAS, isJuntaLeg, juntaBalance, juntaById, juntaCloseId, juntaCuotaLabel, juntaHasMovements, juntaReading, juntaReceipts } from "../data/juntas";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 import { currentCycleKey, scheduledLimit, withGroupLimit, type LimitOptions } from "../data/limits";
 import { formatMoney, type Minor } from "../data/money";
@@ -1845,6 +1847,9 @@ export class FlowStore {
     if (existing.deletedAt != null) return this.reject("Este movimiento ya se eliminó. Regístralo de nuevo.", "blocked");
     /* Un pago ya guardado que pasó de la deuda se sigue pudiendo corregir (la
        nota, la cuenta, la fecha) mientras el monto no suba. */
+    if (existing.kind === "expense" && existing.juntaFeeOf && (input.kind !== "expense" || input.amountMinor !== existing.amountMinor || input.date !== existing.date || input.accountId !== existing.accountId)) {
+      return this.reject("Este descuento es parte de un pozo. Elimina el pozo para corregirlo.", "blocked");
+    }
     const samePayment = existing.kind === "transfer" && input.kind === "transfer" && existing.to.id === input.to.id && existing.to.currency === input.to.currency
       && (input.amountToMinor ?? input.amountMinor) <= (existing.amountToMinor ?? existing.amountMinor);
     const res = validateMovement(input, doc, { movementId: id, preservedIds: idsQueUsa(existing), acceptOverpayment: samePayment });
@@ -2151,12 +2156,12 @@ export class FlowStore {
     let skipped = 0;
     const movements = doc.movements.map((m) => {
       if (!wanted.has(m.id) || m.deletedAt != null) return m;
-      if (m.linkId || refunded.has(m.id) || isDebtMove(m) || (m.kind === "expense" && m.refundNoticeId)) { skipped += 1; return m; }
+      if (m.linkId || refunded.has(m.id) || isDebtMove(m) || (m.kind === "transfer" && isJuntaLeg(doc, m.from)) || (m.kind === "expense" && (m.refundNoticeId || m.juntaFeeOf))) { skipped += 1; return m; }
       changed += 1;
       return { ...m, deletedAt: stamp, updatedAt: stamp };
     });
     if (changed === 0) {
-      this.reject("Los gastos de la casa o con reembolsos se eliminan uno por uno.", "blocked");
+      this.reject("Los gastos de la casa, los que tienen reembolsos y el pozo de una junta se eliminan uno por uno.", "blocked");
       return null;
     }
     const enNegativo = this.ahorroEnNegativo(doc, { ...doc, movements });
@@ -2477,10 +2482,13 @@ export class FlowStore {
      *
      * Se borra el hecho entero o no se borra nada. */
     if (target && isDebtMove(target)) return this.reject("Esta deuda pasó a un acuerdo. Anúlalo desde Deudas › Préstamos.", "blocked");
+    if (target?.kind === "expense" && target.juntaFeeOf) return this.reject("Este descuento es parte de un pozo. Elimina el pozo para corregirlo.", "blocked");
     const linkId = target?.linkId;
     const t = now();
-    const enNegativo = this.ahorroEnNegativo(doc, { ...doc, movements: tombstone(doc.movements, id) });
+    const pot = target?.kind === "transfer" && isJuntaLeg(doc, target.from) ? this.withoutPot(doc, target, t) : undefined;
+    const enNegativo = this.ahorroEnNegativo(doc, pot ?? { ...doc, movements: tombstone(doc.movements, id) });
     if (enNegativo) return this.reject(enNegativo, "blocked");
+    if (pot) return this.commit(pot);
     if (!linkId) return this.commitAct({ ...doc, movements: tombstone(doc.movements, id) }, this.noticeOf(doc, target, (notice, at) => ({ ...notice, deletedAt: at, updatedAt: at }), t), t);
 
     const drop = (list: Movement[]): Movement[] => list.map((movement) =>
@@ -2543,7 +2551,7 @@ export class FlowStore {
     const t = now();
     const reponer = (list: Movement[]): Movement[] => list.map((movement) =>
       // Un ingreso que se convirtió en aporte dejó su lápida con el mismo `linkId`: ésa no vuelve.
-      (movement.id === id || (linkId && movement.linkId === linkId && movement.kind !== "income")) && movement.deletedAt != null ? { ...movement, deletedAt: undefined, updatedAt: t } : movement);
+      (movement.id === id || (movement.kind === "expense" && movement.juntaFeeOf === id) || (linkId && movement.linkId === linkId && movement.kind !== "income")) && movement.deletedAt != null ? { ...movement, deletedAt: undefined, updatedAt: t } : movement);
     const prepared = prepareDocument({ ...doc, movements: reponer(doc.movements) }, doc.profileId, this.snapshot.registry);
     if (prepared.error) return this.reject(prepared.error, "blocked");
     const otherId = linkId ? this.linkedProfileIdFor(doc, linkId) : undefined;
@@ -3397,6 +3405,127 @@ export class FlowStore {
     const doc = this.snapshot.document;
     if (loanBalance(doc, id) > 0) return this.reject("Este préstamo aún tiene saldo. Registra los pagos antes de retirarlo.");
     return this.commit({ ...doc, loans: tombstone(doc.loans ?? [], id) });
+  }
+
+  // ---- juntas (ADR-0017) ----
+  /** Crea o corrige una junta. Con cuotas o pozo registrados, la cuota, las fechas
+   *  y la moneda ya no cambian: el saldo dejaría de cuadrar con lo pagado. */
+  upsertJunta(input: Omit<Partial<Junta>, "updatedAt"> & Pick<Junta, "name" | "currency" | "quotaMinor" | "dates">): boolean {
+    const doc = this.snapshot.document;
+    if (this.activeProfileKind() === "shared") return this.reject("Las juntas se registran en tu perfil personal.", "blocked");
+    const existing = input.id ? juntaById(doc, input.id) : undefined;
+    const name = input.name.trim();
+    const dates = [...new Set(input.dates)].sort(compareISO);
+    if (!name) return this.reject("Escribe el nombre de la junta.");
+    if (!Number.isInteger(input.quotaMinor) || input.quotaMinor <= 0) return this.reject("La cuota debe ser mayor que cero.");
+    if (dates.length < 2 || dates.length > JUNTA_MAX_CUOTAS || !dates.every(isValidISODate)) return this.reject(`Una junta tiene entre 2 y ${JUNTA_MAX_CUOTAS} cuotas.`);
+    if (input.turnOn && !dates.includes(input.turnOn)) return this.reject("Selecciona una de las fechas de la junta para tu turno.");
+    if (existing && juntaHasMovements(doc, existing.id) && (existing.quotaMinor !== input.quotaMinor || existing.currency !== input.currency || dates.join() !== existing.dates.join())) {
+      return this.reject("Esta junta ya tiene movimientos. La cuota y las fechas no se pueden cambiar.", "blocked");
+    }
+    const t = now();
+    const saved: Junta = {
+      ...(existing ?? { openingAsOf: todayISO(), colorRole: "savings", iconKey: "goal" }),
+      ...input,
+      id: input.id ?? uid("junta"), name, dates, updatedAt: t
+    };
+    return this.commit({ ...doc, juntas: existing ? doc.juntas.map((one) => (one.id === saved.id ? saved : one)) : [...doc.juntas, saved] });
+  }
+
+  /** Agrega un movimiento de una junta con un id propio del hecho: si dos aparatos
+   *  anotan la misma cuota sin verse, al juntarse queda una sola. Una parte lleva su
+   *  fecha, su cuenta y su monto en el id: dos partes distintas quedan las dos. */
+  private withJuntaMove(doc: ProfileDocument, id: string, input: MovementInput, t: number): ProfileDocument {
+    const previous = doc.movements.find((m) => m.id === id);
+    const free = !previous || previous.deletedAt != null;
+    const saved = { ...input, id: free ? id : uid("mov"), createdAt: t, updatedAt: t } as Movement;
+    return { ...doc, movements: [saved, ...doc.movements.filter((m) => m.id !== saved.id)] };
+  }
+
+  private juntaAccount(doc: ProfileDocument, accountId: string, date: string): string | undefined {
+    const counted = openingAlreadyHas(doc, accountId, date);
+    return counted && `El saldo inicial de ${counted.name}, del ${sinPuntoFinal(dayMonthLabel(counted.openingAsOf))}, ya incluye este movimiento. Indícalo al editar la junta.`;
+  }
+
+  payJunta(input: { juntaId: string; due: string; amountMinor: Minor; date: string; accountId: string }): boolean {
+    const doc = this.snapshot.document;
+    const reading = juntaReading(doc, input.juntaId, input.date, true);
+    const cuota = reading?.cuotas.find((one) => one.date === input.due);
+    if (!reading || !cuota) return this.reject("Esa cuota ya no está.");
+    const counted = this.juntaAccount(doc, input.accountId, input.date);
+    if (counted) return this.reject(counted);
+    const move: MovementInput = {
+      kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: juntaCuotaLabel(reading.junta, cuota),
+      from: { kind: "account", id: input.accountId }, to: { kind: "junta", id: input.juntaId }, juntaDue: input.due
+    };
+    const check = validateMovement(move, doc);
+    if (!check.ok) return this.reject(check.errors[0]);
+    return this.commit(this.withJuntaMove(doc, `mov-junta-${input.juntaId}-${input.due}${input.amountMinor === cuota.pendingMinor && cuota.paidMinor === 0 ? "" : `-${input.date}-${input.accountId}-${input.amountMinor}`}`, move, now()));
+  }
+
+  /** Registra una entrega del pozo. `receivedMinor` es lo que entró a la cuenta y
+   *  `feeMinor`, el otro descuento: la transferencia lleva los dos y el descuento
+   *  sale como gasto el mismo día, así la cuenta queda con lo recibido. */
+  receiveJuntaPot(input: { juntaId: string; accountId: string; date: string; receivedMinor: Minor; feeMinor?: Minor; categoryId?: string; deducts?: string[]; /** La fecha del turno, si estaba por definir. */ turnOn?: string }): boolean {
+    const doc = this.snapshot.document;
+    const junta = juntaById(doc, input.juntaId);
+    if (!junta) return this.reject("Esa junta ya no está.");
+    const feeMinor = input.feeMinor ?? 0;
+    if (input.receivedMinor <= 0 || feeMinor < 0) return this.reject("El monto recibido debe ser mayor que cero.");
+    return this.potMove(doc, junta, { ...input, amountMinor: input.receivedMinor + feeMinor, feeMinor, feeNote: `Descuento de ${junta.name}`, note: `Pozo de ${junta.name}` });
+  }
+
+  /** Cierra una junta que no entregó el pozo: lo aportado queda como gasto, sin
+   *  mover el saldo de la cuenta. */
+  closeJunta(input: { juntaId: string; accountId: string; date: string; categoryId: string }): boolean {
+    const doc = this.snapshot.document;
+    const reading = juntaReading(doc, input.juntaId, input.date);
+    if (!reading) return this.reject("Esa junta ya no está.");
+    if (reading.potDone || reading.balanceMinor <= 0) return this.reject("Solo se cierra una junta con dinero a favor.", "blocked");
+    return this.potMove(doc, reading.junta, { ...input, amountMinor: reading.balanceMinor, feeMinor: reading.balanceMinor, feeNote: `Aporte no recuperado de ${reading.junta.name}`, note: `Cierre de ${reading.junta.name}`, closes: true });
+  }
+
+  private potMove(doc: ProfileDocument, junta: Junta, input: { accountId: string; date: string; amountMinor: Minor; feeMinor: Minor; categoryId?: string; deducts?: string[]; note: string; feeNote: string; closes?: boolean; turnOn?: string }): boolean {
+    const counted = this.juntaAccount(doc, input.accountId, input.date);
+    if (counted) return this.reject(counted);
+    const t = now();
+    const reading = juntaReading(doc, junta.id, input.date, true)!;
+    const juntaDeducts = [...new Set(input.deducts ?? [])].map((date) => ({ date, amountMinor: reading.cuotas.find((cuota) => cuota.date === date)?.pendingMinor ?? 0 }));
+    const receipt: MovementInput = {
+      kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
+      from: { kind: "junta", id: junta.id }, to: { kind: "account", id: input.accountId }, ...(juntaDeducts.length ? { juntaDeducts } : {})
+    };
+    const check = validateMovement(receipt, doc);
+    if (!check.ok) return this.reject(check.errors[0]);
+    const deducted = juntaDeducts.reduce((sum, one) => sum + one.amountMinor, 0);
+    const whole = input.amountMinor + deducted === reading.potLeftMinor && juntaReceipts(doc, junta.id).length === 0;
+    const id = input.closes ? juntaCloseId(junta.id) : `mov-pozo-${junta.id}${whole ? "" : `-${input.date}-${input.accountId}-${input.amountMinor}`}`;
+    let next = this.withJuntaMove(doc, id, receipt, t);
+    const receiptId = next.movements[0]!.id;
+    if (input.feeMinor > 0) {
+      const fee: MovementInput = { kind: "expense", amountMinor: input.feeMinor, date: input.date, paymentMethod: "debit", accountId: input.accountId, categoryId: input.categoryId ?? "", behavior: "flexible", note: input.feeNote, juntaFeeOf: receiptId };
+      const feeCheck = validateMovement(fee, next);
+      if (!feeCheck.ok) return this.reject(feeCheck.errors[0]);
+      next = this.withJuntaMove(next, `${receiptId}-gasto`, fee, t);
+    }
+    const turnOn = !junta.turnOn && input.turnOn && junta.dates.includes(input.turnOn) ? input.turnOn : undefined;
+    if (input.closes || turnOn) next = { ...next, juntas: next.juntas.map((one) => (one.id === junta.id ? { ...one, ...(input.closes ? { closedOn: input.date } : {}), ...(turnOn ? { turnOn } : {}), updatedAt: t } : one)) };
+    return this.commit(next);
+  }
+
+  /** El pozo se elimina con su descuento. Quitar el cierre vuelve a abrir la junta. */
+  private withoutPot(doc: ProfileDocument, receipt: Extract<Movement, { kind: "transfer" }>, t: number): ProfileDocument {
+    return {
+      ...doc,
+      movements: doc.movements.map((m) => (m.deletedAt == null && (m.id === receipt.id || (m.kind === "expense" && m.juntaFeeOf === receipt.id)) ? { ...m, deletedAt: t, updatedAt: t } : m)),
+      juntas: doc.juntas.map((junta) => (junta.id === receipt.from.id && junta.closedOn ? { ...junta, closedOn: undefined, updatedAt: t } : junta))
+    };
+  }
+
+  removeJunta(id: string): boolean {
+    const doc = this.snapshot.document;
+    if (juntaBalance(doc, id) !== 0) return this.reject("Esta junta aún tiene saldo. Registra lo que falta antes de retirarla.", "blocked");
+    return this.commit({ ...doc, juntas: tombstone(doc.juntas, id) });
   }
 
   // A card with non-zero debt cannot be deleted (its debt would silently vanish).

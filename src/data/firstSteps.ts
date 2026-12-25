@@ -44,7 +44,7 @@ export interface StartingSteps { expense: boolean; salary: boolean; fixed: boole
 
 export const startingSteps = (doc: ProfileDocument): StartingSteps | null => {
   if (doc.preferences.firstSteps == null) return null;
-  if ([doc.creditCards, doc.loans, doc.savingsGoals, doc.assets].some((rows: Rows) => countLive(rows) > 0)) return null;
+  if ([doc.creditCards, doc.loans, doc.savingsGoals, doc.assets, doc.juntas].some((rows: Rows) => countLive(rows) > 0)) return null;
   if (countLive(doc.movements) >= ENOUGH_MOVEMENTS) return null;
   const has = (type: "income" | "expense") => doc.recurringRules.some((rule) => rule.deletedAt == null && rule.type === type);
   return { expense: countLive(doc.movements) > 0, salary: has("income"), fixed: has("expense") };

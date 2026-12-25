@@ -359,9 +359,9 @@ describe("time-series & pace selectors", () => {
     });
 
     expect(monthlyCardFlow(creditDoc, "2026-07", 3, "PEN", "2026-07-19")).toEqual([
-      { month: "2026-05", chargesMinor: 20_000, paymentsMinor: 0, debtMinor: 70_000, loanDebtMinor: 0, totalDebtMinor: 70_000 },
-      { month: "2026-06", chargesMinor: 0, paymentsMinor: 10_000, debtMinor: 60_000, loanDebtMinor: 0, totalDebtMinor: 60_000 },
-      { month: "2026-07", chargesMinor: 30_000, paymentsMinor: 0, debtMinor: 90_000, loanDebtMinor: 0, totalDebtMinor: 90_000 }
+      { month: "2026-05", chargesMinor: 20_000, paymentsMinor: 0, debtMinor: 70_000, loanDebtMinor: 0, juntaDebtMinor: 0, totalDebtMinor: 70_000 },
+      { month: "2026-06", chargesMinor: 0, paymentsMinor: 10_000, debtMinor: 60_000, loanDebtMinor: 0, juntaDebtMinor: 0, totalDebtMinor: 60_000 },
+      { month: "2026-07", chargesMinor: 30_000, paymentsMinor: 0, debtMinor: 90_000, loanDebtMinor: 0, juntaDebtMinor: 0, totalDebtMinor: 90_000 }
     ]);
   });
 

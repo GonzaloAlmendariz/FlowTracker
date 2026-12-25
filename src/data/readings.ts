@@ -14,6 +14,7 @@
 import { memoByDoc } from "./memo";
 import { addDays, addMonths, compareISO, daysBetween, financialMonthRange, isWithinRange, sameDayWindows, todayISO } from "./dates";
 import type { CreditCard, Movement, ProfileDocument, RecurringRule } from "./model";
+import { juntaBalance, juntaCuotaLabel, juntaDues, juntasOf } from "./juntas";
 import { formatMoney, splitMinor, type Minor } from "./money";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 import {
@@ -308,7 +309,7 @@ export const comparisonHolds = (doc: ProfileDocument, monthKey: string, today = 
 
 // ---- qué toca pagar pronto --------------------------------------------------------
 
-export type UpcomingPaymentKind = "tarjeta" | "prestamo" | "recurrente" | "casa";
+export type UpcomingPaymentKind = "tarjeta" | "prestamo" | "recurrente" | "casa" | "junta";
 
 export interface UpcomingPayment {
   id: string;
@@ -427,6 +428,14 @@ const computeUpcomingPayments = (doc: ProfileDocument, today = todayISO(), days 
     });
   }
 
+  // Una cuota de junta sin pagar está pendiente, no vencida: conserva su fecha.
+  for (const { junta, cuota } of juntaDues(doc, today, horizon)) {
+    out.push({
+      id: `junta:${junta.id}:${cuota.date}`, kind: "junta", sourceId: junta.id, label: juntaCuotaLabel(junta, cuota), date: cuota.date,
+      amountMinor: cuota.pendingMinor, currency: junta.currency, daysAway: daysBetween(today, cuota.date), overdue: false
+    });
+  }
+
   const rules = new Map((doc.recurringRules ?? []).map((r) => [r.id, r]));
   for (const due of upcomingDues(doc, today, days, 3, "expense", true)) {
     const rule = rules.get(due.ruleId);
@@ -455,6 +464,8 @@ export interface DebtByCurrency {
   laterMinor: Minor;
   cardsMinor: Minor;
   loansMinor: Minor;
+  /** Lo que falta pagar de las juntas cuyo pozo ya se recibió. */
+  juntasMinor: Minor;
   totalMinor: Minor;
 }
 
@@ -462,6 +473,7 @@ export interface DebtReading {
   byCurrency: DebtByCurrency[];
   cards: number;
   loans: number;
+  juntas: number;
 }
 
 /* La deuda en las tres partes que ya usa Crédito —este mes, el próximo, más
@@ -472,7 +484,7 @@ const computeDebtReading = (doc: ProfileDocument, today = todayISO(), cardId?: s
   const slot = (currency: string) => {
     const existing = byCurrency.get(currency);
     if (existing) return existing;
-    const created: DebtByCurrency = { currency, thisMonthMinor: 0, nextMonthMinor: 0, laterMinor: 0, cardsMinor: 0, loansMinor: 0, totalMinor: 0 };
+    const created: DebtByCurrency = { currency, thisMonthMinor: 0, nextMonthMinor: 0, laterMinor: 0, cardsMinor: 0, loansMinor: 0, juntasMinor: 0, totalMinor: 0 };
     byCurrency.set(currency, created);
     return created;
   };
@@ -504,10 +516,18 @@ const computeDebtReading = (doc: ProfileDocument, today = todayISO(), cardId?: s
     s.loansMinor += reading.balanceMinor;
     s.totalMinor += reading.balanceMinor;
   }
+  const juntas = cardId ? [] : juntasOf(doc).filter((junta) => juntaBalance(doc, junta.id, today) < 0);
+  for (const junta of juntas) {
+    const s = slot(junta.currency);
+    const owedMinor = -juntaBalance(doc, junta.id, today);
+    s.juntasMinor += owedMinor;
+    s.totalMinor += owedMinor;
+  }
   return {
     byCurrency: [...byCurrency.values()].sort((a, b) => b.totalMinor - a.totalMinor),
     cards: owing.cards.size,
-    loans: owing.loans
+    loans: owing.loans,
+    juntas: juntas.length
   };
 };
 
@@ -531,8 +551,8 @@ export const paymentsAhead = (doc: ProfileDocument, today: string, houseEvents: 
 };
 
 /** Con todas las cuentas a la vista, lo vencido vive en Por resolver; el aporte
- *  a la casa no pasa por ahí y se queda en la lista. */
-export const notInPending = (payment: UpcomingPayment): boolean => payment.kind === "casa" || !(payment.overdue || payment.daysAway < 0);
+ *  a la casa y la cuota de una junta no pasan por ahí y se quedan en la lista. */
+export const notInPending = (payment: UpcomingPayment): boolean => payment.kind === "casa" || payment.kind === "junta" || !(payment.overdue || payment.daysAway < 0);
 
 /* X2: la composición del gasto de un ciclo, con la MISMA respuesta que la
    lectura por categoría: sin lo adelantado para la casa (no es consumo propio)
