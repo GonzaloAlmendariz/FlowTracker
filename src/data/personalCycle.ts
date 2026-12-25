@@ -9,6 +9,7 @@
  *
  * Nada de aquí propone montos: los atajos de «Simular un gasto» son gastos que
  * él ya registró, en su propio orden de frecuencia. */
+import { memoLibro } from "./memo";
 import { addDays, compareISO, datesInRange, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import type { CreditCard, ProfileDocument } from "./model";
@@ -231,7 +232,7 @@ const marksIn = (doc: ProfileDocument, events: readonly KnownCashEvent[], range:
 };
 
 /** El saldo real de cada día ya pasado del tramo, hasta ayer. */
-const historyIn = (doc: ProfileDocument, range: CycleWindow["range"], today: string, currency: string): CycleWindow["history"] => {
+const historyIn = memoLibro((doc: ProfileDocument, range: CycleWindow["range"], today: string, currency: string): CycleWindow["history"] => {
   /* El primer punto es el cierre del día ANTERIOR al tramo, puesto en su
      primer día: así el sueldo del 25 se ve como el escalón que sube. */
   const history: { date: string; balanceMinor: Minor }[] = [
@@ -245,7 +246,7 @@ const historyIn = (doc: ProfileDocument, range: CycleWindow["range"], today: str
     history.push({ date, balanceMinor: liquidBalancesByCurrency(doc, date)[currency] ?? 0 });
   }
   return history;
-};
+});
 
 /** La misma proyección de `paydayOutlook`, con sus mismas salidas, sin parar en
  *  el cierre del ciclo ni en la víspera del segundo sueldo. */
@@ -264,7 +265,7 @@ const upcomingWindow = (doc: ProfileDocument, outlook: PaydayOutlook): CycleWind
 /** El fijo del que sale un pago o un cobro previsto. */
 const RULE_EVENT = /^(?:usd:)?rule:(.+):\d{4}-\d{2}-\d{2}$/;
 
-export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook): PersonalCycleView => {
+export const personalCycleView = memoLibro((doc: ProfileDocument, outlook: PaydayOutlook): PersonalCycleView => {
   const { today, currency } = outlook;
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const range = financialMonthRange(financialMonthKeyOf(today, startDay), startDay);
@@ -354,7 +355,7 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
     upcoming: upcomingWindow(doc, outlook),
     forecast: outlook.points.filter((point) => compareISO(point.date, range.endDate) <= 0)
   };
-};
+});
 
 /** Un día del ciclo, tocado en el gráfico: qué pasó (o qué viene) y con
  *  cuánto quedaste. Lo ocurrido sale del libro; lo que viene, de las fechas

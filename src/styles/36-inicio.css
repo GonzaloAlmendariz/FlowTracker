@@ -92,7 +92,7 @@
 /* ---- Escritorio: seis columnas, en este orden ----------------------------
  * Un tercio para lo disponible y un tercio para cada sueldo; después, mitades. */
 @media (min-width: 1180px) {
-  :root:root:root .home-summary.is-single > .home-summary-body.home-summary-body:has(.personal-available) {
+  :root:root:root .home-summary.is-single > .home-summary-body.home-summary-body.con-ciclo {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     > *, > .personal-cycle > * { grid-area: auto / 1 / auto / -1; align-self: stretch; margin: 0; min-width: 0; }
     > .personal-cycle > :is(.personal-available, .payment-capacity), > :is(.cash-now, .cash-now-recent) { grid-area: auto / span 3; }
@@ -139,3 +139,7 @@
 .income-to-confirm > p { margin: 0; color: var(--tone-bad-ink, var(--color-data-outflow)); font: var(--weight-regular, 400) var(--text-note)/1.35 var(--font-body); }
 .income-to-confirm .is-total :is(dt, dd) { font-weight: var(--weight-strong, 600); }
 .income-to-confirm-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--space-2); }
+
+/* Al recorrer el gráfico cambian la cifra y el día, y el motor de Safari volvía a dibujar
+   la sombra de todas las tarjetas en cada cuadro. Cada una en su propia capa no se repite. */
+.home-summary.is-single :is(.house-card, .domain-panel) { will-change: transform; }

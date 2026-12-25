@@ -67,7 +67,7 @@
    tabla va en la línea de datos, junto a «Variable». */
 .transaction-list:not(.is-table) .transaction-row:has(> .tx-comments) > .signed-amount { align-self: start; margin-top: var(--space-2); }
 .transaction-list.is-table .transaction-copy:has(> .tx-comments) { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-2); align-items: center; }
-.transaction-list.is-table .transaction-copy:has(> .tx-comments) > :is(strong, .tx-split) { grid-column: 1 / -1; }
+.transaction-list.is-table .transaction-copy:has(> .tx-comments) > :is(:where(.tx-nombre):not(x), .tx-split) { grid-column: 1 / -1; }
 .transaction-list.is-table .transaction-row .tx-comments { position: relative; bottom: auto; justify-self: start; padding-block: 0; }
 
 /* En el teléfono y en la tableta táctil el botón de editar se estira sobre la

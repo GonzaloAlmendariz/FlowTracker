@@ -5,7 +5,7 @@
 // as income or expense (they move money, they don't create or destroy it). Balances
 // are always derived here, never stored.
 
-import { memoByDoc } from "./memo";
+import { memoByDoc, memoLibro } from "./memo";
 import type {
   Split,
   Account,
@@ -198,28 +198,47 @@ export const accountCheckpointViews = (doc: ProfileDocument, accountId: string):
   });
 };
 
+/* Lo que mueve cada cuenta, sumado día por día, una vez por versión del libro y por
+   punto de partida. Un saldo a una fecha se busca aquí en vez de recorrer otra vez
+   todos los movimientos: un gráfico pide cientos de fechas del mismo libro. */
+interface RunningBalance { dates: string[]; totals: Minor[] }
+const runningCache = new WeakMap<ProfileDocument, Map<string, RunningBalance>>();
+const runningBalance = (doc: ProfileDocument, accountId: string, cp: Checkpoint | undefined): RunningBalance => {
+  let byAccount = runningCache.get(doc);
+  if (!byAccount) { byAccount = new Map(); runningCache.set(doc, byAccount); }
+  const key = cp ? `${accountId}|${cp.date}|${cp.at}` : accountId;
+  let running = byAccount.get(key);
+  if (!running) {
+    const byDate = new Map<string, Minor>();
+    for (const m of liveMovements(doc)) {
+      if (cp && absorbedBy(m, cp)) continue;
+      const delta = accountDelta(doc, m, accountId);
+      if (delta !== 0) byDate.set(m.date, (byDate.get(m.date) ?? 0) + delta);
+    }
+    const dates = [...byDate.keys()].sort(compareISO);
+    let total = 0;
+    running = { dates, totals: dates.map((date) => (total += byDate.get(date)!)) };
+    byAccount.set(key, running);
+  }
+  return running;
+};
+
 // Derived current balance of one account at `asOf` (default: all time). Single currency.
 // Desde un punto de partida, el saldo arranca en lo declarado y sólo suma lo
 // que vino después (ver `AccountCheckpoint`).
-export const accountBalance = (doc: ProfileDocument, accountId: string, asOf?: string): Minor => {
+export const accountBalance = memoLibro((doc: ProfileDocument, accountId: string, asOf?: string): Minor => {
   const acc = accountById(doc, accountId);
   if (!acc) return 0;
   if (asOf && compareISO(asOf, acc.openingAsOf) < 0) return 0;
-  const within = upTo(asOf);
   const cp = checkpointAt(acc.checkpoints, asOf);
-  let bal = cp ? cp.balanceMinor : acc.openingBalanceMinor;
-  for (const m of liveMovements(doc)) {
-    if (!within(m.date)) continue;
-    if (cp && absorbedBy(m, cp)) continue;
-    if (m.kind === "income" && m.accountId === accountId) bal += m.amountMinor;
-    else if (m.kind === "expense" && m.paymentMethod === "debit" && m.accountId === accountId) bal -= m.amountMinor * expenseSign(m);
-    else if (m.kind === "transfer") {
-      if (legIs(m.from, "account", accountId, doc)) bal -= m.amountMinor;
-      if (legIs(m.to, "account", accountId, doc)) bal += m.amountToMinor ?? m.amountMinor;
-    }
+  const { dates, totals } = runningBalance(doc, accountId, cp);
+  let low = 0, high = dates.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (!asOf || compareISO(dates[middle]!, asOf) <= 0) low = middle + 1; else high = middle;
   }
-  return bal;
-};
+  return (cp ? cp.balanceMinor : acc.openingBalanceMinor) + (low > 0 ? totals[low - 1]! : 0);
+});
 
 /* Movimientos fechados ANTES de que la cuenta declare que empieza.
  *
@@ -261,13 +280,13 @@ export const balancesByCurrency = (doc: ProfileDocument, asOf: string = todayISO
 // they are not honest "cash on hand" because the user cannot freely use them.
 export const isLiquid = (account: Account): boolean => account.liquidity !== "cts" && account.liquidity !== "detracciones";
 
-export const liquidBalancesByCurrency = (doc: ProfileDocument, asOf: string = todayISO()): CurrencyTotals => {
+export const liquidBalancesByCurrency = memoLibro((doc: ProfileDocument, asOf: string = todayISO()): CurrencyTotals => {
   const totals: CurrencyTotals = {};
   for (const acc of doc.accounts.filter((account) => isLive(account) && isLiquid(account))) {
     addToTotals(totals, acc.currency, accountBalance(doc, acc.id, asOf));
   }
   return totals;
-};
+});
 
 // Sum of earmark reservations sitting in a given account (integrity: must not exceed balance).
 export const earmarkedForAccount = (doc: ProfileDocument, accountId: string): Minor => {
@@ -726,7 +745,7 @@ export const cardCheckpointViews = (doc: ProfileDocument, cardId: string): CardC
 // card), at `asOf`. An installment purchase consumes the whole line on its purchase
 // date (that is how the issuer reserves it), so debt is NOT amortized here — only the
 // statement split below is.
-export const cardDebt = (doc: ProfileDocument, cardId: string, asOf?: string, currency?: string): Minor => {
+export const cardDebt = memoLibro((doc: ProfileDocument, cardId: string, asOf?: string, currency?: string): Minor => {
   const card = cardById(doc, cardId);
   if (!card) return 0;
   if (asOf && compareISO(asOf, card.openingAsOf) < 0) return 0;
@@ -749,7 +768,7 @@ export const cardDebt = (doc: ProfileDocument, cardId: string, asOf?: string, cu
     else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane) debt -= m.amountToMinor ?? m.amountMinor;
   }
   return debt;
-};
+});
 
 export const cardDebtByCurrency = (doc: ProfileDocument, cardId: string, asOf?: string): CurrencyTotals => {
   const card = cardById(doc, cardId);
@@ -2024,7 +2043,18 @@ export interface OverdueInstallments {
 export const loanInstallmentOn = (loan: Loan, dueOn: string): Minor =>
   knownInstallment(loan, dueOn)?.amountMinor ?? [...(loan.pastInstallments ?? [])].sort((a, b) => compareISO(a.until, b.until)).find((past) => compareISO(dueOn, past.until) <= 0)?.installmentMinor ?? loan.installmentMinor;
 
+/* Un pago pregunta por todas las cuotas anteriores, y cada lectura recorre todos
+   los pagos: con cinco años de cuotas eran miles de vueltas por dibujo. Mientras
+   sean el mismo préstamo y el mismo libro, la respuesta no cambia. */
+const duesByLoan = new WeakMap<Loan, Map<string, { date: string; amountMinor: Minor }[]>>();
 const loanDuesBefore = (base: Loan, today: string): { date: string; amountMinor: Minor }[] => {
+  let byDay = duesByLoan.get(base);
+  if (!byDay) { byDay = new Map(); duesByLoan.set(base, byDay); }
+  let dues = byDay.get(today);
+  if (!dues) { dues = readLoanDuesBefore(base, today); byDay.set(today, dues); }
+  return dues;
+};
+const readLoanDuesBefore = (base: Loan, today: string): { date: string; amountMinor: Minor }[] => {
   const loan = loanFrom(base, today);
   /* Desde un saldo del banco sí cuenta la del mismo día: si ya se pagó, está en
      lo adelantado (`aheadMinor`). */
@@ -2079,7 +2109,18 @@ export const loanReadingWithPayment = (doc: ProfileDocument, loanId: string, pay
 };
 
 /** Cada pago desde la apertura con lo que hizo, en el orden en que se pagó. */
-const loanPaymentWalk = (doc: ProfileDocument, base: Loan, today: string): { id: string; amountMinor: Minor; split: LoanPaymentSplit }[] => {
+type LoanWalk = { id: string; amountMinor: Minor; split: LoanPaymentSplit }[];
+const walkByDoc = new WeakMap<ProfileDocument, WeakMap<Loan, Map<string, LoanWalk>>>();
+const loanPaymentWalk = (doc: ProfileDocument, base: Loan, today: string): LoanWalk => {
+  let byLoan = walkByDoc.get(doc);
+  if (!byLoan) { byLoan = new WeakMap(); walkByDoc.set(doc, byLoan); }
+  let byDay = byLoan.get(base);
+  if (!byDay) { byDay = new Map(); byLoan.set(base, byDay); }
+  let walk = byDay.get(today);
+  if (!walk) { walk = readLoanPaymentWalk(doc, base, today); byDay.set(today, walk); }
+  return walk;
+};
+const readLoanPaymentWalk = (doc: ProfileDocument, base: Loan, today: string): LoanWalk => {
   const loan = loanFrom(base, today);
   let covered = loan.cp?.aheadMinor ?? 0;
   return paymentsToLoan(doc, loan.id)
@@ -3730,7 +3771,7 @@ export const movementsMeetingRule = (
   return Boolean(rule.categoryId) && m.categoryId === rule.categoryId && m.amountMinor === rule.amountMinor;
 });
 
-export const upcomingDues = (
+export const upcomingDues = memoLibro((
   doc: ProfileDocument,
   today = todayISO(),
   daysAhead = 7,
@@ -3769,7 +3810,7 @@ export const upcomingDues = (
     out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: part?.leftMinor ?? rule.amountMinor, ...(part?.paidMinor ? { paidMinor: part.paidMinor } : {}), ...(currency ? { currency } : {}), daysAway, overdue: daysAway < 0, missedCount: missed.length });
   }
   return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));
-};
+});
 
 /** La próxima fecha de una regla tal como la lee Plan › Fijos, con la MISMA
  *  asignación que `upcomingDues`: se pregunta por todas las fechas desde el
@@ -4175,7 +4216,21 @@ const matchDates = (
   return paidAfterSkipping(settleLate(new Set(mine.filter((dueOn) => settled.has(`${rule.id}|${dueOn}`)))));
 };
 
+/* El mismo libro, la misma regla y las mismas fechas dan lo mismo, y cada pantalla lo
+   vuelve a preguntar. La llave es el libro entero: el nombre de una categoría y el día
+   en que empieza el ciclo también deciden. */
+const emparejados = new WeakMap<ProfileDocument, WeakMap<RecurringRule, Map<string, Map<string, RecurrenceMatch>>>>();
 export const recurrenceMatches = (doc: ProfileDocument, rule: RecurringRule, dates: readonly string[], graceDays = 3): Map<string, RecurrenceMatch> => {
+  let porRegla = emparejados.get(doc);
+  if (!porRegla) { porRegla = new WeakMap(); emparejados.set(doc, porRegla); }
+  let porFechas = porRegla.get(rule);
+  if (!porFechas) { porFechas = new Map(); porRegla.set(rule, porFechas); }
+  const clave = `${graceDays}|${dates.join()}`;
+  let hecho = porFechas.get(clave);
+  if (!hecho) { hecho = emparejar(doc, rule, dates, graceDays); porFechas.set(clave, hecho); }
+  return new Map(hecho);
+};
+const emparejar = (doc: ProfileDocument, rule: RecurringRule, dates: readonly string[], graceDays: number): Map<string, RecurrenceMatch> => {
   const parts = partialPayments(doc, rule);
   if (parts.size === 0) return matchDates(doc, rule, dates, graceDays);
   /* Lo pagado en partes ya tiene fecha: no sirve de prueba para otra. */
@@ -6319,7 +6374,7 @@ export const stillAwaited = (doc: ProfileDocument, rule: RecurringRule, date: st
  *  entra sólo la que trae cada estado. Lo vencido va aparte
  *  (`overdueStatement`). Una sola cuenta para la proyección y lo disponible. */
 export interface CardPaymentAhead { date: string; amountMinor: Minor; open: boolean }
-export const cardPaymentsAhead = (book: ProfileDocument, card: CreditCard, fromDate: string, currency: string): CardPaymentAhead[] => {
+export const cardPaymentsAhead = memoLibro((book: ProfileDocument, card: CreditCard, fromDate: string, currency: string): CardPaymentAhead[] => {
   const doc = withoutScheduledPayments(book, card.id, fromDate);
   if (!nextDueDate(doc, card.id, fromDate)) return [];
   const openClose = compareISO(cardCloseOf(card, fromDate), fromDate) > 0
@@ -6364,7 +6419,7 @@ export const cardPaymentsAhead = (book: ProfileDocument, card: CreditCard, fromD
     else ahead.push({ date, amountMinor, open: false });
   }
   return ahead;
-};
+});
 
 /** Los fijos que se cobran a una tarjeta y todavía no tienen su consumo: cada
  *  uno saldrá de la cuenta el día en que se paga el estado que lo cobre. Cuando
@@ -6394,7 +6449,7 @@ export const cardRuleEvents = (doc: ProfileDocument, fromDate: string, horizonDa
   });
 };
 
-export const knownCashForecast = (
+export const knownCashForecast = memoLibro((
   doc: ProfileDocument,
   fromDate = todayISO(),
   horizonDays = 30,
@@ -6574,7 +6629,7 @@ export const knownCashForecast = (
   }
 
   return { fromDate, toDate, openingBalanceMinor, points, events };
-};
+});
 
 /* El «mes» de la app es el CICLO que el usuario declara (`startDayOfMonth`),
  * no el mes calendario (Gonzalo, 2026-09-22). Cada punto es el cierre de un

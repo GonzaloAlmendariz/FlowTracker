@@ -612,12 +612,21 @@ export default function App() {
   }, [theme, material]);
 
   /* Con muchas pestañas (Análisis) la franja del teléfono se desplaza de lado:
-     la pestaña elegida se centra para que no quede fuera de la vista. */
+     la pestaña elegida se centra para que no quede fuera de la vista. También al
+     cambiar de ancho: tras girar el teléfono y volver, quedaba corrida. */
   useEffect(() => {
     const strip = document.querySelector<HTMLElement>(".main-content > .compact-subtabs");
     const current = strip?.querySelector<HTMLElement>(".current, [aria-selected=\"true\"]");
-    if (!strip || !current || strip.scrollWidth <= strip.clientWidth) return;
-    strip.scrollLeft = current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2;
+    if (!strip || !current) return;
+    const center = () => {
+      if (strip.scrollWidth > strip.clientWidth) strip.scrollLeft = current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2;
+    };
+    center();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(center);
+    observer.observe(strip);
+    observer.observe(current);
+    return () => observer.disconnect();
   }, [route, subTab]);
 
   /* Borde de desplazamiento (vidrio): marca cuándo las pestañas del teléfono
