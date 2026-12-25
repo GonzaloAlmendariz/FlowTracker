@@ -23,7 +23,7 @@ import { HouseDuplicates } from "./HouseDuplicates";
 import { HOUSE_UPCOMING_DAYS, ciclosDelAbono, houseCycle, houseFund, houseUpcoming, nextDeposits, unrecordedDeposit, type NextDeposit, type HouseUpcoming, type HouseUpcomingRow, type CuotaCycle, type CycleEvent, type HouseCycle, type Partida } from "../data/houseCycle";
 import { accountOptions, displayCategories, displayTransactions, type DisplayTx } from "../state/display";
 import { store } from "../state/useStore";
-import { accountBalance, householdAgreementsOf, householdCommonAccountId, inheritedPlanAmount, quotaInDepositOn } from "../data/selectors";
+import { accountBalance, householdAgreementsOf, householdCommonAccountId, houseJoinsOf, inheritedPlanAmount, quotaInDepositOn } from "../data/selectors";
 import { publishAviso } from "../account/session";
 import { DetailSheet } from "./TaskPrimitives";
 import { SwitchRow, Toggle } from "./ProductPrimitives";
@@ -763,7 +763,8 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
   /* Cómo se reparte, en una ficha: «50 · 50 %» parejo, o los porcentajes del
      ciclo («60 · 40 %») cuando alguien declaró el suyo. */
   const declaredPct = householdAgreementsOf(doc, view.cycle).some((entry) => entry.sharePercent != null && members.some((member) => member.id === entry.profileId));
-  const splitChip = declaredPct && view.targetMinor > 0
+  const joining = [...houseJoinsOf(doc, members.map((member) => member.id)).values()].some((join) => join.on >= view.range.startDate);
+  const splitChip = (declaredPct || joining) && view.targetMinor > 0
     ? `${view.members.map((row) => Math.round((row.shareMinor / view.targetMinor) * 100)).join("% y ")}%`
     : "50% y 50%";
 

@@ -43,6 +43,8 @@ paths:
   transferencia con `saldoOf`, que manda si dos aparatos eligieron distinto. Lo escribe solo
   `src/state/houseSaldo.ts`. «Excedente» es lo que una persona pagó de más, no el saldo de la casa.
 - El tope de una persona es un techo, no una cuota.
+- Quien acepta una invitación participa desde ese momento (`joinedOn`, `joinedAt` en su acuerdo).
+  Quiénes participan de un gasto sale de `presentIn` y de una cuota, de `cuotaPeople`. Sin fecha, desde el inicio.
 - Lo que a alguien le toca depositar se llama «Depósito previsto» y lleva su fecha. Nunca «Falta».
 - Lo nuevo del Ciclo entra en una de sus cuatro tarjetas o en una hoja, no como una tarjeta más.
 - En «Aportes y gastos» (`src/data/houseFlow.ts`), el espacio entre las dos líneas es siempre el
