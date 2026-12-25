@@ -24,6 +24,7 @@ import { store } from "../state/useStore";
 import { householdOf } from "../state/display";
 import { debtReading, juntarMonedasDeTarjeta, upcomingPayments } from "../data/readings";
 import { accountViews, cardViews } from "../state/views";
+import { pedirFicha } from "../state/fichaPedida";
 import type { DisplayCategory } from "../state/display";
 import type { RouteId } from "../navigation";
 import { cardTone } from "./CardCarousel";
@@ -205,6 +206,9 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   const card = key.startsWith("card:") ? cards.find((c) => c.id === key.slice(5)) : undefined;
   const acct = key.startsWith("account:") ? accounts.find((a) => a.id === key.slice(8)) : undefined;
 
+  // Una archivada con saldo no está entre las de Inicio: se abre en Cuentas.
+  const openAccount = (id: string) => { if (accounts.some((account) => account.id === id)) setKey(`account:${id}`); else { onNavigate("cuentas", "resumen"); pedirFicha(id); } };
+
   /* Las cifras de cabecera leen con el mismo lente que las lecturas de abajo
      y que el Calendario: con «Todo en PEN», los dólares entran convertidos y
      la fila lo dice (data/figures). Antes Inicio decía S/ 24,264.90 y el
@@ -342,7 +346,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
           movimientos: { label: "Ver todos", run: () => onNavigate("movimientos", "todos") },
           ahorro: { label: "Ver ahorro", run: () => onNavigate("plan", "metas") }
         }}
-        detail={(id, close) => id === "cuentas" ? <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(account) => { close(); setKey(`account:${account}`); }} />
+        detail={(id, close) => id === "cuentas" ? <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(account) => { close(); openAccount(account); }} />
           : id === "movimientos" ? <RecentMovesPanel transactions={transactions ?? []} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
             onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />
           : id === "ahorro" ? savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />
@@ -362,7 +366,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
           : <>{avisos}{spending}</>}
         {short ? <>{resolver?.("resto")}{resumen}</> : <>{firstSteps
           ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
-          : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(id) => setKey(`account:${id}`)} />}
+          : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={openAccount} />}
         {starting && blank && <FirstActions doc={doc} steps={starting} hasHouse={house != null} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
         {!blank && transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
           onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />}

@@ -165,7 +165,11 @@ export function traerCambios<T extends Versioned>(registro: T, antes: T | undefi
   const a = suelto(antes);
   const b = suelto(despues);
   const campos = [...new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(registro)])].filter((campo) => !SIN_CAMPO.has(campo));
-  const cambiados = new Set(campos.filter((campo) => !igual(a[campo], b[campo])).map((campo) => grupoDe(campo, registro)));
+  /* La fusión no guarda una lista vacía de hechos: la quita. Que falte no es un cambio.
+     Leído como tal, el grupo entero entraba en la foto y «Deshacer», después de
+     «Empezar de nuevo», devolvía las cuentas con el saldo inicial en cero. */
+  const sinHechos = (campo: string) => HECHOS.has(campo) && [a, b].every((r) => !hechosDe(r[campo]).size);
+  const cambiados = new Set(campos.filter((campo) => !sinHechos(campo) && !igual(a[campo], b[campo])).map((campo) => grupoDe(campo, registro)));
   if (!cambiados.size) return registro;
   const salida: Suelto = { ...suelto(registro) };
   for (const campo of campos) {
