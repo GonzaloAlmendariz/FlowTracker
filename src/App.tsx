@@ -113,6 +113,7 @@ import { pedirFicha } from "./state/fichaPedida";
 import { houseSpendTotal } from "./data/houseInsight";
 import { proponerSubcategoria } from "./data/subcategoria";
 import { categoryRuleFor, isHouseAdvanceLeg, refundables, upcomingDues, type Refundable } from "./data/selectors";
+import { avisoDeArchivadas } from "./data/archivadas";
 import { compareISO, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { OUTLOOK_EVENT_DAYS, outlookEvents, paydayOutlook, salaryRulesOf } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
@@ -967,7 +968,7 @@ export default function App() {
       return (editing
         ? revisado ? "Gasto completo y revisado." : "Movimiento actualizado."
         /* Con otra fecha puede no salir en la lista que se está viendo: se dice. */
-        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.type === "expense" ? enSubcategoria(saved.categories, form) : ""}${form.date === todayISO() ? "" : ` con fecha ${sinPuntoFinal(dayMonthLabel(form.date))}`}.`) + limitText;
+        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado${form.type === "expense" ? enSubcategoria(saved.categories, form) : ""}${form.date === todayISO() ? "" : ` con fecha ${sinPuntoFinal(dayMonthLabel(form.date))}`}.`) + (editing ? avisoDeArchivadas(doc, saved) : "") + limitText;
     });
     if (ok) quitarVouchers(form.removedVouchers);
     return ok ? null : store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
@@ -1031,17 +1032,19 @@ export default function App() {
   }, [deshacerAccion]);
 
   const bulkDelete = useCallback((ids: string[]) => {
+    const antes = store.getSnapshot().document;
     const result = store.removeMovements(ids);
     setToast(result
-      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `. ${result.skipped} de la casa o con reembolsos se eliminan uno por uno` : ""}.`, action: deshacerAccion() }
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `. ${result.skipped} de la casa o con reembolsos se eliminan uno por uno` : ""}.${avisoDeArchivadas(antes, store.getSnapshot().document)}`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudieron eliminar.", tone: "error" });
     return Boolean(result);
   }, [deshacerAccion]);
 
   const deleteMovement = useCallback((id: string) => {
+    const antes = store.getSnapshot().document;
     const removed = store.removeMovement(id);
     setToast(removed
-      ? { message: "Movimiento eliminado.", action: deshacerAccion() }
+      ? { message: `Movimiento eliminado.${avisoDeArchivadas(antes, store.getSnapshot().document)}`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudo eliminar el movimiento.", tone: "error" });
     return removed;
   }, [deshacerAccion]);
