@@ -589,7 +589,7 @@ function AccountDetail({ doc, account, activity, returned = false, canMove, onAd
           <ul className="task-row-list">
             {recent.map((item) => {
               const incoming = item.legs.every((leg) => leg.direction === "in");
-              const kindLabel = item.kind === "income" ? "Ingreso" : item.kind === "expense" ? "Gasto" : "Transferencia";
+              const kindLabel = item.kind === "income" ? "Ingreso" : item.kind === "expense" ? (item.refund ? "Reembolso" : "Gasto") : "Transferencia";
               return (
                 <li key={item.id} className="task-row-item">
                   <div className="task-row account-move-row">
