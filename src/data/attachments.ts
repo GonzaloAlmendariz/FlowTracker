@@ -11,6 +11,7 @@
  * boleta se lee igual y pesa una fracción. */
 
 import Dexie, { type Table } from "dexie";
+import type { Movement } from "./model";
 
 export interface Attachment {
   id: string;
@@ -23,6 +24,8 @@ export interface Attachment {
   createdAt: number;
   /** La foto de la que es copia, si el movimiento pasó a ser otro (fusionado, o de la casa). */
   copyOf?: string;
+  /** Los movimientos que ya la recibieron: quitarla de uno no la vuelve a traer. */
+  pasoA?: string[];
 }
 
 class AttachmentDB extends Dexie {
@@ -141,10 +144,30 @@ export async function takeOutAttachments(ids: readonly string[]): Promise<Attach
  *  gasto con la suya. Dice si se pudo; si no, las originales siguen donde estaban. */
 export async function copyAttachments(profileId: string, from: readonly string[], to: string, except: readonly string[] = []): Promise<boolean> {
   try {
-    const rows = (await open().attachments.where("[profileId+movementId]").anyOf(from.map((id) => [profileId, id])).toArray()).filter((row) => !except.includes(row.id));
-    if (rows.length) await putAttachments(rows.map((row) => ({ ...row, id: `${row.id}-${to}`, movementId: to, copyOf: row.copyOf ?? row.id })));
+    const { attachments } = open();
+    const copied = await attachments.db.transaction("rw", attachments, async () => {
+      const rows = (await attachments.where("[profileId+movementId]").anyOf(from.map((id) => [profileId, id])).toArray()).filter((row) => !row.pasoA?.includes(to));
+      if (!rows.length) return 0;
+      await attachments.bulkPut([
+        ...rows.map((row) => ({ ...row, pasoA: [...(row.pasoA ?? []), to] })),
+        ...rows.filter((row) => !except.includes(row.id)).map(({ pasoA: _, ...row }) => ({ ...row, id: `${row.id}-${to}`, movementId: to, copyOf: row.copyOf ?? row.id }))
+      ]);
+      return rows.length;
+    });
+    if (copied) changed();
     return true;
   } catch { return false; }
+}
+
+/** Un gasto fusionado o pasado a la casa en otro aparato llega aquí ya como otro
+ *  movimiento, y la foto solo está en éste: se copia al que ocupó su lugar. */
+export async function followMovedAttachments(profileId: string, movements: readonly Pick<Movement, "id" | "deletedAt" | "insteadOf">[]): Promise<void> {
+  const live = new Set(movements.filter((m) => m.deletedAt == null).map((m) => m.id));
+  for (const m of movements) {
+    if (!live.has(m.id) || !m.insteadOf?.length) continue;
+    const gone = m.insteadOf.filter((id) => !live.has(id));
+    if (gone.length) await copyAttachments(profileId, gone, m.id);
+  }
 }
 
 /** Una sola por foto: la del movimiento que sigue en el libro. Las copias de un
