@@ -22,6 +22,7 @@ import {
   derivePassword, deviceLabel, emailIsValid, hashToken, newReset, newSession, newVerification,
   normalizeEmail, passwordMatches, passwordProblem, verificationMatches
 } from "./accounts.js";
+import { avisarDevoluciones, handleAvisosRoute } from "./avisos.js";
 import { handleCaptureAccountRoute } from "./capture.js";
 import { sendAccountExistsEmail, sendInvitationEmail, sendResetEmail, sendVerificationEmail } from "./mail.js";
 
@@ -348,13 +349,14 @@ async function revisiones(request, env, store) {
   return jsonResponse(request, env, { revisions: await store.visibleRevisions(sesion.accountId) });
 }
 
-async function subir(request, env, store) {
+async function subir(request, env, store, ctx) {
   const sesion = await sesionDe(request, store);
   const body = await readJson(request, LIMITS.documentRequestBytes);
   if (!Array.isArray(body.documents)) throw fallo(400, "invalid-payload", "Falta la lista de documentos.");
   if (body.registry && !registroValido(body.registry)) throw fallo(400, "invalid-registry", "La lista de perfiles no es válida.");
 
   const guardados = [];
+  const conDevoluciones = [];
   const conflictos = [];
   for (const entrada of body.documents) {
     if (typeof entrada?.profileId !== "string" || !entrada.profileId) throw fallo(400, "invalid-payload", "Un documento no indica su perfil.");
@@ -376,9 +378,17 @@ async function subir(request, env, store) {
     /* Alguien escribió desde lo que este aparato leyó: no se pisa. El cliente
        baja, funde y vuelve a subir con la revisión nueva (Y4). */
     if (revision == null) conflictos.push({ profileId: entrada.profileId, revision: (await store.revisionOf(dueno, entrada.profileId)) ?? 0 });
-    else guardados.push({ profileId: entrada.profileId, revision });
+    else {
+      guardados.push({ profileId: entrada.profileId, revision });
+      if (entrada.document?.refundNotices?.length) conDevoluciones.push({ duenoId: dueno, profileId: entrada.profileId, documento: entrada.document, subidoPor: sesion.accountId });
+    }
   }
   if (body.registry) await store.putRegistry(sesion.accountId, JSON.stringify(body.registry), ahora());
+  /* El aviso va aparte: que tarde o falle no cambia lo que ya se guardó. */
+  if (conDevoluciones.length) {
+    const avisos = Promise.all(conDevoluciones.map((uno) => avisarDevoluciones(store, uno, ahora()))).catch((error) => console.error("aviso de devolución", error?.message));
+    if (ctx?.waitUntil) ctx.waitUntil(avisos); else await avisos;
+  }
   return jsonResponse(request, env, { saved: guardados, conflicts: conflictos });
 }
 
@@ -750,11 +760,13 @@ async function salirDeCasa(request, env, store, profileId) {
   return jsonResponse(request, env, { ok: true });
 }
 
-export async function handleAccountRoute(request, env, store, parts) {
+export async function handleAccountRoute(request, env, store, parts, ctx) {
   if (parts[0] !== "accounts") return null;
   /* El buzón de Atajos (ADR-0012): la clave y lo que llegó, vistos desde la cuenta. */
   const delBuzon = await handleCaptureAccountRoute(request, env, store, parts, sesionDe);
   if (delBuzon) return delBuzon;
+  const deAvisos = await handleAvisosRoute(request, env, store, parts, sesionDe);
+  if (deAvisos) return deAvisos;
   const m = request.method;
   if (m === "POST" && parts[1] === "register" && parts.length === 2) return await registrar(request, env, store);
   if (m === "POST" && parts[1] === "login" && parts.length === 2) return await entrar(request, env, store);
@@ -764,7 +776,7 @@ export async function handleAccountRoute(request, env, store, parts) {
   if (m === "GET" && parts[1] === "me" && parts.length === 2) return await quienSoy(request, env, store);
   if (m === "GET" && parts[1] === "data" && parts.length === 2) return await bajar(request, env, store);
   if (m === "GET" && parts[1] === "revisions" && parts.length === 2) return await revisiones(request, env, store);
-  if (m === "POST" && parts[1] === "data" && parts.length === 2) return await subir(request, env, store);
+  if (m === "POST" && parts[1] === "data" && parts.length === 2) return await subir(request, env, store, ctx);
   if (m === "GET" && parts[1] === "copies" && parts.length === 3) return await verCopias(request, env, store, parts[2]);
   if (m === "GET" && parts[1] === "copies" && parts.length === 4) return await verCopia(request, env, store, parts[2], parts[3]);
   if (m === "POST" && parts[1] === "me" && parts[2] === "delete" && parts.length === 3) return await borrarCuenta(request, env, store);

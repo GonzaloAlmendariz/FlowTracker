@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { completarCrons } from "../completar-crons.mjs";
 import { parseJsonc, problemasDeLaConfig } from "../check-wrangler-config.mjs";
 
 const plantilla = readFileSync(new URL("../../worker/wrangler.example.jsonc", import.meta.url), "utf8");
@@ -34,5 +35,15 @@ describe("la config que el deploy publica", () => {
 
   it("un texto ilegible se dice, no revienta", () => {
     expect(problemasDeLaConfig("{ roto").join()).toMatch(/no se puede leer/);
+  });
+
+  it("una copia anterior recibe las tareas que le faltan y conserva las suyas", () => {
+    const vieja = JSON.stringify({ ...parseJsonc(lista), triggers: { crons: ["17 9 * * *", "5 5 * * *"] } });
+    expect(problemasDeLaConfig(vieja).join()).toMatch(/aviso diario/);
+    const { texto, faltan } = completarCrons(vieja, plantilla);
+    expect(faltan).toEqual(["0 14 * * *"]);
+    expect(problemasDeLaConfig(texto)).toEqual([]);
+    expect(parseJsonc(texto)).toEqual({ ...parseJsonc(vieja), triggers: { crons: ["17 9 * * *", "5 5 * * *", "0 14 * * *"] } });
+    expect(completarCrons(lista, plantilla).texto).toBe(lista);
   });
 });

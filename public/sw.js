@@ -1,6 +1,6 @@
 /* El nombre sigue la versión de la app (`package.json`): subirla desaloja el
    shell viejo. Una prueba (`sw-version.test.ts`) cuida que no se desalineen. */
-const CACHE = "flowtracker-shell-3.48.0-v1";
+const CACHE = "flowtracker-shell-3.49.0-v1";
 /* Sin «/index.html»: la página la pone `prepararCopia`, al final. */
 const SHELL = [
   "/",
@@ -184,6 +184,16 @@ async function deliverReminders() {
 
 self.addEventListener("periodicsync", (event) => {
   if (event.tag === "flowtracker-reminders") event.waitUntil(deliverReminders().catch(() => {}));
+});
+
+/* Avisos que manda el servidor (ADR-0015). Siempre se muestra algo: si no, el
+   iPhone retira el permiso. */
+self.addEventListener("push", (event) => {
+  let aviso = {};
+  try { aviso = event.data.json().notification || {}; } catch { /* llegó sin texto legible */ }
+  event.waitUntil(self.registration.showNotification(aviso.title || "FlowTracker", {
+    body: aviso.body || "Hay un aviso por revisar.", tag: aviso.tag, lang: "es-PE", icon: "/icons/ft-192.png", data: { url: aviso.navigate || "/" }
+  }));
 });
 
 self.addEventListener("notificationclick", (event) => {

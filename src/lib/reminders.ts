@@ -1,8 +1,8 @@
 /* Avisos en este dispositivo: lo que vence, dicho antes de que venza.
  *
  * Hasta hoy la app sólo avisaba cuando la abrías («la app no te avisa por su
- * cuenta si está cerrada»). Sin servidor de notificaciones —la app es local y
- * el relay no ve el libro—, el camino honesto es éste: la app, al abrirse,
+ * cuenta si está cerrada»). Con cuenta, los pagos los avisa el servidor
+ * (ADR-0015, `src/account/avisos.ts`). Lo demás, y todo sin cuenta, va así: la app, al abrirse,
  * calcula la agenda de avisos de las próximas dos semanas y la deja en
  * IndexedDB; el service worker la entrega aunque la app esté cerrada donde el
  * navegador lo permite (Periodic Background Sync, en Chrome/Edge con la app
@@ -26,6 +26,8 @@ export interface Reminder {
   date: string;
   title: string;
   body: string;
+  /** Un pago con fecha. Es lo que también avisa el servidor (`agendaDeAvisos`). */
+  pago?: { label: string; dueOn: string };
 }
 
 const HORIZON_DAYS = 14;
@@ -38,19 +40,20 @@ export const buildReminders = (
   /** La anticipación que la persona eligió en Ajustes › Avisos
    *  para lo fijo y el abono a la casa (`dueReminderDays`): 0 el mismo día,
    *  1/3/7 antes, −1 no avisar. La misma que usa el aviso al abrir la app. */
-  leadDays = 3
+  leadDays = 3,
+  horizonDays = HORIZON_DAYS
 ): Reminder[] => {
   const ahead = (date: string) => { const when = addDays(date, -Math.max(0, leadDays)); return compareISO(when, today) < 0 ? today : when; };
   const m = (minor: number) => formatMoney(minor, currency);
   const out: Reminder[] = [];
-  const forecast = knownCashForecast(doc, today, HORIZON_DAYS, currency, extraEvents);
+  const forecast = knownCashForecast(doc, today, horizonDays, currency, extraEvents);
   /* Las deudas en otra moneda se avisan igual (DEU-21): la proyección es de una
      sola, y una tarjeta en dólares no aparecía ni vencida. */
   const isLoanDue = (event: KnownCashEvent) => event.id.startsWith("loan:");
   const otherCurrencies = [...new Set([...doc.creditCards.filter((card) => card.deletedAt == null).flatMap(cardCurrencies), ...(doc.loans ?? []).filter((loan) => loan.deletedAt == null).map((loan) => loan.currency)])].filter((one) => one !== currency);
   const debtEvents = [
     ...forecast.events.map((event) => ({ event, lane: currency })),
-    ...otherCurrencies.flatMap((lane) => knownCashForecast(doc, today, HORIZON_DAYS, lane, []).events
+    ...otherCurrencies.flatMap((lane) => knownCashForecast(doc, today, horizonDays, lane, []).events
       .filter((event) => event.kind === "cardDue" || isLoanDue(event)).map((event) => ({ event, lane })))
   ];
 
@@ -68,6 +71,7 @@ export const buildReminders = (
         // La fecha del último: con cada estado o cuota nueva se avisa otra vez.
         id: `vencido:${pago}:${event.lastDueOn ?? event.dueOn}${lane === currency ? "" : `:${lane}`}`,
         date: today,
+        pago: { label: pago, dueOn: event.dueOn },
         title: `${pago} ${event.label.endsWith("(vencida)") ? "vencida" : "vencido"}`,
         body: count > 1
           ? `${count} ${loan ? "cuotas vencidas" : "estados vencidos"} desde el ${dayMonthLabel(event.dueOn)}: ${m(event.amountMinor)}.`
@@ -84,6 +88,7 @@ export const buildReminders = (
     out.push({
       id: `${event.id}:vispera`,
       date: compareISO(when, today) < 0 ? today : when,
+      pago: { label: event.label, dueOn: event.date },
       title: event.kind !== "houseContribution"
         ? `${event.label}: vence ${event.date === today ? "hoy" : "mañana"}`
         : `${event.label}: ${daysAway <= 0 ? "hoy" : daysAway === 1 ? "mañana" : `el ${dayMonthLabel(event.date)}`}`,
@@ -93,12 +98,13 @@ export const buildReminders = (
   }
 
   // Gastos fijos: con la anticipación elegida, y hoy si ya se atrasaron.
-  for (const due of leadDays < 0 ? [] : upcomingDues(doc, today, HORIZON_DAYS)) {
+  for (const due of leadDays < 0 ? [] : upcomingDues(doc, today, horizonDays)) {
     // Una suscripción en dólares se avisaba en soles.
     const amount = formatMoney(due.amountMinor, due.currency ?? currency);
     out.push({
       id: `due:${due.ruleId}:${due.dueOn}`,
       date: due.overdue ? today : ahead(due.dueOn),
+      pago: { label: due.label, dueOn: due.dueOn },
       title: due.overdue ? `${due.label}: sin registrar` : `${due.label}: vence ${leadDays === 0 ? "hoy" : `el ${dayMonthLabel(due.dueOn)}`}`,
       body: due.overdue
         ? `Venció el ${dayMonthLabel(due.dueOn)} (${amount}). Se registra u omite en Plan › Fijos.`
@@ -107,7 +113,7 @@ export const buildReminders = (
   }
 
   // El sueldo: el día que llega, para confirmarlo y que la proyección no lo cuente dos veces.
-  for (const due of upcomingDues(doc, today, HORIZON_DAYS, 3, "income")) {
+  for (const due of upcomingDues(doc, today, horizonDays, 3, "income")) {
     out.push({
       id: `income:${due.ruleId}:${due.dueOn}`,
       date: due.overdue ? today : due.dueOn,
@@ -141,9 +147,22 @@ export const buildReminders = (
   }
 
   return out
-    .filter((reminder) => daysBetween(today, reminder.date) <= HORIZON_DAYS)
+    .filter((reminder) => daysBetween(today, reminder.date) <= horizonDays)
     .sort((a, b) => compareISO(a.date, b.date) || a.id.localeCompare(b.id));
 };
+
+/** Cuántos días cubre la lista que guarda el servidor: lo que puede pasar sin
+ *  abrir la app y seguir recibiendo avisos. */
+const AGENDA_DAYS = 35;
+
+export interface AvisoDePago { id: string; date: string; label: string; dueOn: string }
+
+/** Los pagos que avisa el servidor con la app cerrada: nombre y fechas, nunca el
+ *  monto, porque el aviso se lee con el teléfono bloqueado. Con «No avisar»,
+ *  ninguno. */
+export const agendaDeAvisos = (doc: ProfileDocument, today: string, houseEvents: KnownCashEvent[] = [], leadDays = 3): AvisoDePago[] =>
+  leadDays < 0 ? [] : buildReminders(doc, today, "PEN", houseEvents, leadDays, AGENDA_DAYS)
+    .flatMap(({ id, date, pago }) => pago ? [{ id, date, label: pago.label.replace(/ \(estimado\)$/, ""), dueOn: pago.dueOn }] : []);
 
 // ---- entrega (navegador) --------------------------------------------------------
 
@@ -175,7 +194,7 @@ const openDB = (): Promise<IDBDatabase> => {
 
 /** `serviceWorker.ready` no se resuelve nunca si no hay service worker
  *  registrado: se espera un rato y se sigue sin él. */
-const swListo = (ms = 5_000): Promise<ServiceWorkerRegistration | null> =>
+export const swListo = (ms = 5_000): Promise<ServiceWorkerRegistration | null> =>
   Promise.race([navigator.serviceWorker.ready, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 
 const idb = async <T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest): Promise<T | undefined> => {
@@ -187,11 +206,18 @@ const idb = async <T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => 
   });
 };
 
-/** Enciende o apaga los avisos EN ESTE DISPOSITIVO. Encender pide permiso al
+/** Pide el permiso y recuerda la elección. Va antes de cualquier otra espera: el
+ *  iPhone sólo lo pregunta como respuesta directa a un toque. */
+export async function pedirPermiso(): Promise<boolean> {
+  return (Notification.permission === "granted" ? "granted" : await Notification.requestPermission()) === "granted";
+}
+export const recordarEncendido = (on: boolean): void => { try { localStorage.setItem(PREF_KEY, on ? "on" : "off"); } catch { /* sin almacenamiento */ } };
+
+/** Enciende o apaga los avisos EN ESTE DISPOSITIVO, sin servidor. Encender pide permiso al
  *  navegador; si lo niega, queda apagado y se dice por qué. */
 export async function setRemindersEnabled(on: boolean): Promise<{ ok: boolean; message?: string }> {
   if (!on) {
-    try { localStorage.setItem(PREF_KEY, "off"); } catch { /* sin almacenamiento */ }
+    recordarEncendido(false);
     try {
       const registration = await swListo();
       await (registration as (ServiceWorkerRegistration & { periodicSync?: { unregister: (tag: string) => Promise<void> } }) | null)?.periodicSync?.unregister(REMINDER_SYNC_TAG);
@@ -199,9 +225,8 @@ export async function setRemindersEnabled(on: boolean): Promise<{ ok: boolean; m
     return { ok: true };
   }
   if (!remindersSupported()) return { ok: false, message: "Este navegador no permite avisos." };
-  const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-  if (permission !== "granted") return { ok: false, message: "Avisos sin permiso. Se activan en los ajustes del sitio, en el navegador." };
-  try { localStorage.setItem(PREF_KEY, "on"); } catch { /* sin almacenamiento */ }
+  if (!await pedirPermiso()) return { ok: false, message: "Avisos sin permiso. Se activan en los ajustes del sitio, en el navegador." };
+  recordarEncendido(true);
   return { ok: true };
 }
 

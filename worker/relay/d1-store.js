@@ -344,6 +344,7 @@ Object.assign(D1RelayStore.prototype, {
       this.db.prepare("DELETE FROM account_invitations WHERE owner_account_id = ?").bind(accountId),
       this.db.prepare("DELETE FROM capture_items WHERE account_id = ?").bind(accountId),
       this.db.prepare("DELETE FROM capture_keys WHERE account_id = ?").bind(accountId),
+      ...["push_subscriptions", "push_agendas", "push_sent"].map((tabla) => this.db.prepare(`DELETE FROM ${tabla} WHERE account_id = ?`).bind(accountId)),
       this.db.prepare("DELETE FROM account_attempts WHERE email IN (?, ?)").bind(cuenta?.email ?? "", `dentro:${accountId}`),
       this.db.prepare("DELETE FROM accounts WHERE account_id = ?").bind(accountId)
     ]);
@@ -370,6 +371,10 @@ Object.assign(D1RelayStore.prototype, {
       this.db.prepare("DELETE FROM account_invitations WHERE expires_at <= ?").bind(now - 30 * 86_400_000),
       // Lo del buzón de Atajos que nadie miró a tiempo (ADR-0012).
       this.db.prepare("DELETE FROM capture_items WHERE received_at < ?").bind(now - CAPTURE_RETENTION_DAYS * 86_400_000),
+      // Avisos: aparatos sin sesión, listas sin aparato y lo avisado hace medio año.
+      this.db.prepare("DELETE FROM push_subscriptions WHERE session_hash NOT IN (SELECT token_hash FROM account_sessions)"),
+      this.db.prepare("DELETE FROM push_agendas WHERE account_id NOT IN (SELECT account_id FROM push_subscriptions)"),
+      this.db.prepare("DELETE FROM push_sent WHERE sent_at < ?").bind(now - 180 * 86_400_000),
       this.db.prepare("DELETE FROM accounts WHERE email_verified_at IS NULL AND created_at < ?").bind(semana)
     ]);
   },
@@ -749,5 +754,62 @@ Object.assign(D1RelayStore.prototype, {
 
   async purgeCaptures(now, retentionDays) {
     await this.db.prepare("DELETE FROM capture_items WHERE received_at < ?").bind(now - retentionDays * 86_400_000).run();
+  }
+});
+
+/* Avisos con la app cerrada (ADR-0015). */
+const agendaDe = (texto) => {
+  try { const lista = JSON.parse(texto); return Array.isArray(lista) ? lista : []; } catch { return []; }
+};
+
+Object.assign(D1RelayStore.prototype, {
+  async pushKeys() {
+    const row = await this.db.prepare("SELECT public_key, private_jwk FROM push_keys WHERE id = 1").first();
+    return row ? { publicKey: row.public_key, privateJwk: row.private_jwk } : null;
+  },
+  async addPushKeys(llaves, now) {
+    await this.db.prepare("INSERT OR IGNORE INTO push_keys (id, public_key, private_jwk, created_at) VALUES (1, ?, ?, ?)").bind(llaves.publicKey, llaves.privateJwk, now).run();
+  },
+  /** El mismo aparato con otra cuenta o con una sesión nueva reemplaza al anterior. */
+  async putPushSubscription(accountId, sessionHash, s, now) {
+    await this.db.prepare(`INSERT INTO push_subscriptions (endpoint, account_id, session_hash, p256dh, auth, origin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(endpoint) DO UPDATE SET account_id = excluded.account_id, session_hash = excluded.session_hash, p256dh = excluded.p256dh, auth = excluded.auth, origin = excluded.origin`)
+      .bind(s.endpoint, accountId, sessionHash, s.p256dh, s.auth, s.origin, now).run();
+  },
+  /** Sólo las de una sesión viva. */
+  async pushSubscriptionsOf(accountId, now) {
+    const { results } = await this.db.prepare(`SELECT p.* FROM push_subscriptions p JOIN account_sessions s ON s.token_hash = p.session_hash AND s.account_id = p.account_id
+      WHERE p.account_id = ? AND s.expires_at > ?`).bind(accountId, now).all();
+    return (results ?? []).map((row) => ({ endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth, origin: row.origin }));
+  },
+  async deletePushSubscription(accountId, endpoint) {
+    await this.db.prepare("DELETE FROM push_subscriptions WHERE account_id = ? AND endpoint = ?").bind(accountId, endpoint).run();
+  },
+  async putPushAgenda(accountId, items, now) {
+    await this.db.prepare(`INSERT INTO push_agendas (account_id, items, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(account_id) DO UPDATE SET items = excluded.items, updated_at = excluded.updated_at`).bind(accountId, JSON.stringify(items), now).run();
+  },
+  async deletePushAgenda(accountId) {
+    await this.db.prepare("DELETE FROM push_agendas WHERE account_id = ?").bind(accountId).run();
+  },
+  async pushAgendas(now) {
+    const { results } = await this.db.prepare(`SELECT account_id, items FROM push_agendas WHERE account_id IN (
+      SELECT p.account_id FROM push_subscriptions p JOIN account_sessions s ON s.token_hash = p.session_hash WHERE s.expires_at > ?)`).bind(now).all();
+    return (results ?? []).map((row) => ({ accountId: row.account_id, items: agendaDe(row.items) }));
+  },
+  /** Reserva un aviso antes de mandarlo: dos envíos a la vez no lo repiten. */
+  async claimPushSent(accountId, key, now) {
+    const r = await this.db.prepare("INSERT OR IGNORE INTO push_sent (account_id, key, sent_at) VALUES (?, ?, ?)").bind(accountId, key, now).run();
+    return Number(r.meta?.changes ?? 0) === 1;
+  },
+  async releasePushSent(accountId, key) {
+    await this.db.prepare("DELETE FROM push_sent WHERE account_id = ? AND key = ?").bind(accountId, key).run();
+  },
+  async markPushSent(accountId, keys, now) {
+    if (keys.length) await this.db.batch(keys.map((key) => this.db.prepare("INSERT OR IGNORE INTO push_sent (account_id, key, sent_at) VALUES (?, ?, ?)").bind(accountId, key, now)));
+  },
+  async pushSentAmong(accountId, keys) {
+    const { results } = await this.db.prepare("SELECT key FROM push_sent WHERE account_id = ? AND key IN (SELECT value FROM json_each(?))").bind(accountId, JSON.stringify(keys)).all();
+    return new Set((results ?? []).map((row) => row.key));
   }
 });

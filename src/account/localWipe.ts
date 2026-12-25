@@ -51,10 +51,18 @@ const borrarBase = (nombre: string): Promise<void> => new Promise((resolve) => {
   }
 });
 
+async function dejarDeRecibirAvisos(): Promise<void> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  await (await (await navigator.serviceWorker.getRegistration())?.pushManager?.getSubscription())?.unsubscribe();
+}
+
 /** `conservarFotos`: deja las fotos de los vouchers y a quién pertenecen. Es
  *  para cuando la MISMA persona va a volver a entrar (el enlace para elegir
  *  otra contraseña); si entra otra cuenta, se pregunta antes (`OtraCuentaSinCopia`). */
 export async function borrarDatosLocales({ conservarSesion = false, conservarFotos = false } = {}): Promise<void> {
+  /* Los avisos de esta cuenta dejan de llegar a este aparato, aunque no haya red
+     para decírselo al servidor. */
+  await Promise.race([dejarDeRecibirAvisos().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 3_000))]);
   const dueno = conservarFotos ? localStorage.getItem(CLAVE_DUENO) : null;
   for (const clave of clavesLocales(localStorage, { conservarSesion })) localStorage.removeItem(clave);
   if (dueno) localStorage.setItem(CLAVE_DUENO, dueno);

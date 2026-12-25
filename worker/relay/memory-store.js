@@ -182,6 +182,9 @@ Object.assign(MemoryRelayStore.prototype, {
     for (const k of [...this.copias().keys()]) if (k.startsWith(`${accountId}::`)) this.copias().delete(k);
     this.registros().delete(accountId);
     this._captureKeys?.delete(accountId);
+    for (const [k, v] of this.aparatosConAvisos()) if (v.accountId === accountId) this.aparatosConAvisos().delete(k);
+    this.agendas().delete(accountId);
+    for (const k of [...this.avisados().keys()]) if (k.startsWith(`${accountId}::`)) this.avisados().delete(k);
     this._captureItems = (this._captureItems ?? []).filter((i) => i.accountId !== accountId);
     this._shares = this.comparticiones().filter((s) => s.ownerAccountId !== accountId && s.memberAccountId !== accountId);
     for (const [k, v] of this.invitaciones()) if (v.ownerAccountId === accountId) this.invitaciones().delete(k);
@@ -421,4 +424,36 @@ Object.assign(MemoryRelayStore.prototype, {
     this._captureItems = this.itemsBuzon().filter((i) => i.receivedAt >= limite && this.cuentas().has(i.accountId));
     for (const accountId of [...this.clavesBuzon().keys()]) if (!this.cuentas().has(accountId)) this.clavesBuzon().delete(accountId);
   }
+});
+
+/* Avisos con la app cerrada (ADR-0015), en memoria: mismo contrato que D1. */
+Object.assign(MemoryRelayStore.prototype, {
+  aparatosConAvisos() { return (this._pushSubs ??= new Map()); },
+  agendas() { return (this._pushAgendas ??= new Map()); },
+  avisados() { return (this._pushSent ??= new Map()); },
+  async pushKeys() { return this._pushKeys ?? null; },
+  async addPushKeys(llaves) { this._pushKeys ??= { ...llaves }; },
+  async putPushSubscription(accountId, sessionHash, s) { this.aparatosConAvisos().set(s.endpoint, { ...s, accountId, sessionHash }); },
+  async pushSubscriptionsOf(accountId, now) {
+    return [...this.aparatosConAvisos().values()]
+      .filter((s) => { const sesion = this.sesiones().get(s.sessionHash); return s.accountId === accountId && sesion?.accountId === accountId && sesion.expiresAt > now; })
+      .map(({ endpoint, p256dh, auth, origin }) => ({ endpoint, p256dh, auth, origin }));
+  },
+  async deletePushSubscription(accountId, endpoint) { if (this.aparatosConAvisos().get(endpoint)?.accountId === accountId) this.aparatosConAvisos().delete(endpoint); },
+  async putPushAgenda(accountId, items) { this.agendas().set(accountId, structuredClone(items)); },
+  async deletePushAgenda(accountId) { this.agendas().delete(accountId); },
+  async pushAgendas(now) {
+    const salida = [];
+    for (const [accountId, items] of this.agendas()) if ((await this.pushSubscriptionsOf(accountId, now)).length) salida.push({ accountId, items: structuredClone(items) });
+    return salida;
+  },
+  async claimPushSent(accountId, key, now) {
+    const clave = `${accountId}::${key}`;
+    if (this.avisados().has(clave)) return false;
+    this.avisados().set(clave, now);
+    return true;
+  },
+  async releasePushSent(accountId, key) { this.avisados().delete(`${accountId}::${key}`); },
+  async markPushSent(accountId, keys, now) { for (const key of keys) await this.claimPushSent(accountId, key, now); },
+  async pushSentAmong(accountId, keys) { return new Set(keys.filter((key) => this.avisados().has(`${accountId}::${key}`))); }
 });

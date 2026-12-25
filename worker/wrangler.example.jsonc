@@ -9,7 +9,7 @@
     "run_worker_first": ["/api/sync/*"]
   },
   "triggers": {
-    "crons": ["17 9 * * *"]
+    "crons": ["17 9 * * *", "0 14 * * *"]
   },
   "vars": {
     "SYNC_ALLOWED_ORIGINS": "flowtracker://app"

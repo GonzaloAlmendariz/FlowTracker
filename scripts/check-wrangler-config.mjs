@@ -7,6 +7,7 @@
  * publicar. Uso: node scripts/check-wrangler-config.mjs wrangler.jsonc */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { CRON_DE_AVISOS } from "../worker/relay/avisos.js";
 
 /** Quita comentarios // y /* *\/ y comas finales, respetando las cadenas. */
 export function parseJsonc(text) {
@@ -45,6 +46,7 @@ export function problemasDeLaConfig(text) {
   if (!Array.isArray(crons) || crons.length === 0) {
     problemas.push('Falta "triggers": { "crons": [...] }: sin él la limpieza diaria (purgeExpired) nunca corre. Copia el de worker/wrangler.example.jsonc.');
   }
+  else if (!crons.includes(CRON_DE_AVISOS)) problemas.push(`Falta "${CRON_DE_AVISOS}" en "crons": sin él no sale el aviso diario de pagos. Corre "node scripts/completar-crons.mjs wrangler.jsonc".`);
   const d1 = (config?.d1_databases ?? []).find((db) => db?.binding === "SYNC_DB");
   if (!d1) problemas.push('Falta la base D1 con "binding": "SYNC_DB".');
   else {

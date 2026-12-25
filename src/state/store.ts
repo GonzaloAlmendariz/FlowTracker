@@ -468,13 +468,14 @@ export class FlowStore {
    *  ajenos, así que no abre nada que ADR-0005 cierre. */
   /** Tus abonos acordados a la casa como salidas conocidas de TU caja. El acuerdo
    *  vive en el libro compartido; sólo se lee de él el día y el monto. */
-  householdCashEvents(fromDate: string, horizonDays: number, currency: string, /** Con este gasto tuyo encima, antes de guardarlo. */ con?: HouseExpenseDraft): KnownCashEvent[] {
+  householdCashEvents(fromDate: string, horizonDays: number, currency: string, /** Con este gasto tuyo encima, antes de guardarlo. */ con?: HouseExpenseDraft,
+    /** De quién. Sin decirlo, del perfil personal abierto. */ personId?: string): KnownCashEvent[] {
     const registry = this.snapshot.registry;
-    const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
+    const active = registry.profiles.find((profile) => profile.id === (personId ?? registry.activeProfileId));
     if (active?.kind !== "personal") return [];
     const shared = houseOf(registry, active.id);
     if (!shared) return [];
-    const guardada = this.repo.loadProfile(shared.id);
+    const guardada = this.snapshot.document.profileId === shared.id ? this.snapshot.document : this.repo.loadProfile(shared.id);
     if (!guardada) return [];
     const members = shared.linkedProfileIds ?? [];
     const sharedDoc = con ? houseWithExpense(guardada, active.id, members, con, currency) : guardada;

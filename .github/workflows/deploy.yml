@@ -93,6 +93,8 @@ jobs:
             echo "::error::WRANGLER_JSONC todavía trae el database_id de la plantilla."
             exit 1
           fi
+          # Las tareas diarias que pide el código, aunque la copia del secreto sea anterior.
+          node scripts/completar-crons.mjs wrangler.jsonc
           # Sin cron la limpieza diaria (purgeExpired) nunca corre; sin D1 no hay relay.
           node scripts/check-wrangler-config.mjs wrangler.jsonc
 

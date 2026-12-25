@@ -234,12 +234,9 @@ export function SettingsView({ tab: requested, onTab, document, theme, setTheme,
           <SettingRow icon={IconPeriod} title="Al abrir la app" detail={houseMemberIds ? "Pagos fijos y tu aporte a la casa." : "Pagos fijos, tarjetas y tu aporte a la casa."}>
             <Select value={String(dueReminderDays)} onChange={(value) => setDueReminderDays(Number(value))} ariaLabel="Anticipación del aviso" options={DUE_OPTIONS} />
           </SettingRow>
-          {/* Lo mismo, también con la app CERRADA: notificaciones del sistema
-              en este aparato (el permiso es del navegador, no del perfil).
-              Sólo en un libro personal: la casa no cobra sueldo ni tiene tarjetas. */}
-          {!houseMemberIds && (
-            <RemindersSetting disabled={dueReminderDays < 0} onChanged={() => window.dispatchEvent(new Event("flowtracker:reminders"))} />
-          )}
+          {/* También con la app CERRADA: notificaciones de este aparato. Son de la
+              persona, así que se ven igual en su perfil y en el de la casa. */}
+          <RemindersSetting onChanged={() => window.dispatchEvent(new Event("flowtracker:reminders"))} />
         </section>
       </div>}
       {tab === "apariencia" && <div className="settings-main">

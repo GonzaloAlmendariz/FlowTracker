@@ -67,5 +67,8 @@ paths:
   un teléfono sigue con ella hasta que la persona cierra y vuelve a abrir.
 - Antes de borrar lo de otra cuenta en un aparato se pregunta, si algo no tiene copia
   (`sinSubirAqui`, `OtraCuentaSinCopia`). La entrada nunca muestra el correo completo ni montos.
+- Los avisos con la app cerrada los manda el servidor (ADR-0015): sin montos, porque se leen con el
+  teléfono bloqueado, y sin repetirse. Un pago sale en el aviso único de las 9:00 a. m. y lo
+  calcula la app (`agendaDeAvisos`), no el servidor.
 - Las fotos de vouchers no se suben al servidor. La app solo indica que no tienen copia.
 - `wrangler.jsonc` y `.dev.vars` no van a Git.
