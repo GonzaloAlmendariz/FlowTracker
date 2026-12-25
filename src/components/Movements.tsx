@@ -7,7 +7,7 @@
  * Categorías y recurrentes se fueron a Plan. */
 
 import { useEsperaAlConfirmar } from "../lib/salida";
-import { useEffect, useId, useMemo, useState } from "react";
+import { startTransition, useEffect, useId, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { amountsLabel, categoryFilterMatcher, highlightWords, movementMatcher, movementTotals } from "../state/movementSearch";
@@ -44,6 +44,8 @@ const effect = (tx: DisplayTx) => (tx.refund ? -tx.amount : tx.amount);
 /** Cuántas filas se pintan buscando en todo el historial. Una lista de miles no
  *  se lee: se afina el filtro. */
 const HISTORY_ROW_CAP = 300;
+/** Las que se dibujan al entrar, antes que el resto. */
+const FIRST_ROWS = 20;
 
 /* El mismo lector que al registrar: «12,50» es doce con cincuenta y «1,500»
    mil quinientos. Antes borraba las comas y «12,50» filtraba desde 1 250. */
@@ -182,6 +184,12 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
      ordenaba sólo los 300 más recientes y el gasto más grande no aparecía. */
   const sorted = useMemo(() => (desk ? sortMovements(visible, sort.key, sort.dir, categories) : visible), [visible, desk, sort, categories]);
   const shown = useMemo(() => (history && sorted.length > HISTORY_ROW_CAP ? sorted.slice(0, HISTORY_ROW_CAP) : sorted), [history, sorted]);
+  /* Al entrar se dibujan primero las filas que llenan la pantalla; las demás,
+     enseguida y sin detener lo que se toque. Después la lista va siempre entera:
+     un gasto recién guardado no espera. */
+  const [entered, setEntered] = useState(false);
+  useEffect(() => startTransition(() => setEntered(true)), []);
+  const drawn = entered ? shown : shown.slice(0, FIRST_ROWS);
   const active = wide ? shown.find((tx) => tx.id === activeId) : undefined;
   const aside = wide && visible.length > 0;
   const filtering = Boolean(q || source || fineFilters);
@@ -463,7 +471,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             attachedIds={attachedIds}
             selectedIds={selecting ? selected : undefined}
             onToggleSelect={selecting ? toggle : undefined}
-            transactions={shown}
+            transactions={drawn}
             highlight={words}
             categories={categories}
             /* Sin acción en el vacío: añadir está siempre a la vista en la barra

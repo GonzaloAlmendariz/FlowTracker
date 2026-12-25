@@ -4,6 +4,7 @@
 // income/expense views (Phase C surfaces them in Crédito/Cuentas/Ahorros). Amounts
 // are shown in major units (display only); the store keeps integer-minor truth.
 
+import { memoLibro } from "../data/memo";
 import { HOUSE_SPEND_CATEGORY_ID } from "../data/houseSpending";
 import { categoryColor, colorVar, iconComponentFor, subcategoryColor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, LedgerRef, Movement, PaymentMedium, Profile, ProfileDocument, Registry, Split, TransferMovement } from "../data/model";
@@ -269,7 +270,7 @@ const newestFirst = (movements: readonly Movement[]): Movement[] => movements
 const transferName = (m: TransferMovement, toName: string): string =>
   m.note?.trim() || (m.to.kind === "card" || m.to.kind === "loan" || m.to.kind === "junta" ? `Pago de ${toName}` : m.goalId ? "Ahorro" : "Transferencia");
 
-export const displayTransactions = (doc: ProfileDocument, { transfers = false }: { transfers?: boolean } = {}): DisplayTx[] => {
+export const displayTransactions = memoLibro((doc: ProfileDocument, { transfers = false }: { transfers?: boolean } = {}): DisplayTx[] => {
   const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
   const srcName = new Map(doc.incomeSources.map((s) => [s.id, s.name]));
   const accName = new Map(doc.accounts.map((a) => [a.id, a.name]));
@@ -379,7 +380,7 @@ export const displayTransactions = (doc: ProfileDocument, { transfers = false }:
     }
   }
   return out;
-};
+});
 
 /* Lo que cada integrante deposita en la cuenta común, como entrada del libro de
  * la casa. Es una transferencia con la otra punta en el libro de alguien, así

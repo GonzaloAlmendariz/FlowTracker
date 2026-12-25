@@ -27,8 +27,8 @@
   .cuotas-proxima { flex: 1 0 auto; }
   .cuotas-proxima > strong { font-size: var(--text-section); }
   /* Las tarjetas de ahorro llevan la cifra del mismo tamaño: si una es larga, se achican todas. */
-  .goal-card-figure > strong { font-size: calc(var(--text-title) * .786); }
-  .goal-cards:has(.goal-card-figure[data-largo]) .goal-card-figure > strong { font-size: calc(var(--text-title) * .7); }
+  .goal-card-figure > strong { font-size: calc(var(--text-title) * var(--goal-cifra, .786)); }
+  .goal-cards:has(.goal-card-figure[data-largo]) { --goal-cifra: .7; }
   :root:not(#x) .plan-reparto-top:has(> .pill-button) .cifra[data-largo] { font-size: .72em; }
   .debt-planner-prepay-fields { grid-template-columns: minmax(0, 1fr); }
   /* Un sueldo de cinco cifras entra completo junto a sus dos botones. */
@@ -300,11 +300,11 @@ small.field-hint:not(#x) { color: var(--color-ink-muted); font: var(--weight-reg
   :root:not(#x) .transaction-list.is-by-day:not(.is-table) .transaction-row:not(:has(> .tx-comments, .tx-split)) > .transaction-copy { display: contents; }
   :root:not(#x) .transaction-list.is-by-day:not(.is-table) .transaction-row:not(:has(> .tx-comments, .tx-split)) { row-gap: 0; align-content: center; }
   :root:not(#x) .transaction-list.is-by-day:not(.is-table) .transaction-row:not(:has(> .tx-comments, .tx-split)) > .transaction-icon { grid-row: 1 / span 2; }
-  :root:not(#x) .transaction-list.is-by-day:not(.is-table) .transaction-row:not(:has(> .tx-comments, .tx-split)) > .transaction-copy > strong { grid-column: 2; grid-row: 1; }
+  :root:not(#x) .transaction-list.is-by-day:not(.is-table) .transaction-row:not(:has(> .tx-comments, .tx-split)) > .transaction-copy > :where(.tx-nombre):not(x) { grid-column: 2; grid-row: 1; }
   :root:not(#x) .transaction-list.is-by-day:not(.is-table) .transaction-row:not(:has(> .tx-comments, .tx-split)) > .transaction-copy > .tx-meta { grid-column: 2 / -1; grid-row: 2; min-width: 0; margin-top: 2px; }
 }
 /* Al elegir varios, la marca va encima del ícono, que asomaba por detrás. */
-@media (max-width: 760px) { .transaction-row:has(.tx-pick[aria-pressed="true"]) > .transaction-icon:not(#x) > * { visibility: hidden; } }
+@media (max-width: 760px) { .transaction-row:has(.tx-pick[aria-pressed="true"]) > .transaction-icon { --transaction-icon-marca: hidden; } .transaction-row > .transaction-icon:not(#x) > * { visibility: var(--transaction-icon-marca, inherit); } }
 /* El resumen de lo que se fusiona encabeza la hoja, sin aire de más. */
 .panel-form > .house-figure:first-child:not(#x) { margin: 0 0 var(--space-1); font-size: var(--text-note); }
 /* En el buscador, todos los dibujos ocupan la misma casilla. */
@@ -350,7 +350,7 @@ small.field-hint:not(#x) { color: var(--color-ink-muted); font: var(--weight-reg
     > .payment-capacity > ul { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
     > .payment-capacity > ul > li { grid-column: auto; }
     > .personal-available { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, auto) 1fr; column-gap: var(--space-7); }
-    > .personal-available > * { grid-column: 1; }
+    > .personal-available > :where(h2, .payment-capacity-source, .personal-available-figure, .personal-short, .money-path, .personal-stack, .available-lines, .income-to-confirm, .house-actions) { grid-column: 1; }
     > .personal-available > h2 { grid-column: 1 / -1; }
     > .personal-available > .available-lines { grid-column: 2; grid-row: 2 / -1; align-self: center; }
     > .personal-available > .house-actions { align-self: end; }

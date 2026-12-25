@@ -166,7 +166,7 @@ button.house-recibo[aria-checked="true"] .house-recibo-check { background: var(-
   .house-budget > :is(.house-total, .house-cuotas-chart, .house-card.house-row) { grid-column: 1 / -1; }
   .house-budget:has(> .house-budget-tools) > .house-budget-tools { grid-row: 1; grid-column: 2; justify-self: end; align-self: center; }
   .house-budget > .house-seg { justify-self: start; }
-  .house-budget:not(:has(> .house-budget-tools)) > * { grid-column: 1 / -1; }
+  .house-budget:not(:has(> .house-budget-tools)) > :where(.house-seg, .house-card, .domain-panel, .empty-state) { grid-column: 1 / -1; }
   .house-budget > .house-section[data-larga] { grid-row: span 2; grid-column: 2; }
 
   /* Aportes: saldos y acciones arriba; debajo, pares del mismo alto. */
