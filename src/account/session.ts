@@ -283,6 +283,11 @@ export const saveSession = (sesion: AccountSession): void => {
   } catch { /* sin sitio: se sigue sin sesión guardada */ }
 };
 
+/** La sesión sin recordar es solo de esta ventana; la recordada es de todas. */
+export const olvidarSesionDeLaVentana = (): void => {
+  try { sessionStorage.removeItem(CLAVE_SESION); } catch { /* nada que limpiar */ }
+};
+
 export const clearSession = (): void => {
   try { localStorage.removeItem(CLAVE_SESION); sessionStorage.removeItem(CLAVE_SESION); } catch { /* nada que limpiar */ }
 };

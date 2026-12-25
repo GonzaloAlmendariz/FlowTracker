@@ -10,10 +10,11 @@
  * IndexedDB de la app (espejo, comprobantes, avisos, sync entre aparatos). La
  * sesión se conserva sólo cuando se borra para ENTRAR con otra cuenta. */
 
+import { CLAVE_ESPEJO_POR_VACIAR } from "../data/dexie";
 import type { AccountSession } from "./session";
 
-/** Qué cuenta llenó el libro de este aparato. Se escribe tras cada
- *  sincronización buena; sin él (libro de antes de tener cuenta) el libro
+/** Qué cuenta llenó el libro de este aparato. Se escribe al empezar cada
+ *  sincronización; sin él (libro de antes de tener cuenta) el libro
  *  local se funde con la cuenta, que es lo que se quiere al crearla. */
 export const CLAVE_DUENO = "flowtracker.v3.owner";
 
@@ -66,6 +67,9 @@ export async function borrarDatosLocales({ conservarSesion = false, conservarFot
   const dueno = conservarFotos ? localStorage.getItem(CLAVE_DUENO) : null;
   for (const clave of clavesLocales(localStorage, { conservarSesion })) localStorage.removeItem(clave);
   if (dueno) localStorage.setItem(CLAVE_DUENO, dueno);
+  /* Si la base del espejo no llega a borrarse, al abrir devolvería este libro a
+     quien entre después: queda dicho que no se use (`hydrateFromDexie`). */
+  localStorage.setItem(CLAVE_ESPEJO_POR_VACIAR, "1");
   await Promise.all(BASES_LOCALES.filter((base) => !(dueno && base === BASE_FOTOS)).map(borrarBase));
 }
 

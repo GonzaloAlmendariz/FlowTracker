@@ -178,6 +178,8 @@ export interface MovementDraft {
   /** HH:MM, sólo si la persona la eligió. */
   time?: string;
   tags?: string;
+  /** Gasto propio, de la casa o a medias. Sin él, personal. */
+  alcance?: Alcance;
 }
 
 interface LecturaHecha { after: ReturnType<typeof afterExpense> | null; franja: Franja | null; fijoEncendido: boolean; cifras: CifraDespues[] }
@@ -533,6 +535,7 @@ function TransactionDialogBody({ leaving: closing = false, draft, open, categori
       setType(draft.type);
       setDescription(draft.description ?? "");
       setAmount(draft.amount ?? "");
+      if (draft.alcance && alcances.some(([value]) => value === draft.alcance)) { setAlcance(draft.alcance); setAlcanceElegido(true); }
       if (draft.categoryId) {
         setCategoryId(draft.categoryId);
         setCategoryGroupId(groupIdForCategory(draft.categoryId) || selectableCategoryGroups[0]?.id || "");

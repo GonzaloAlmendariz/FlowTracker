@@ -42,6 +42,7 @@ import { PersonalCycleTop, type HomeHouseActions } from "./PersonalCycle";
 import type { SimulateContext, SimulateGroup } from "./SimulateSpend";
 import { personalCycleView } from "../data/personalCycle";
 import { CardDebtSheet } from "./CardDebtSheet";
+import { RetakeSheet } from "./RetakeSheet";
 import { CashNowCard, RecentMovesPanel } from "./CashNow";
 import { FirstActions, FirstSteps, useFirstStepsStage } from "./FirstSteps";
 import { startingSteps } from "../data/firstSteps";
@@ -208,6 +209,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   const acct = key.startsWith("account:") ? accounts.find((a) => a.id === key.slice(8)) : undefined;
 
   // Una archivada con saldo no está entre las de Inicio: se abre en Cuentas.
+  const [ajustando, setAjustando] = useState<string | null>(null);
   const openAccount = (id: string) => { if (accounts.some((account) => account.id === id)) setKey(`account:${id}`); else { onNavigate("cuentas", "resumen"); pedirFicha(id); } };
 
   /* Las cifras de cabecera leen con el mismo lente que las lecturas de abajo
@@ -348,7 +350,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
           ahorro: { label: "Ver ahorro", run: () => onNavigate("plan", "metas") },
           junta: { label: "Ver en Ahorro", run: () => onNavigate("plan", "metas") }
         }}
-        detail={(id, close) => id === "cuentas" ? <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(account) => { close(); openAccount(account); }} />
+        detail={(id, close) => id === "cuentas" ? <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={(account) => { close(); openAccount(account); }} onAdjust={(account) => { close(); setAjustando(account); }} />
           : id === "movimientos" ? <RecentMovesPanel transactions={transactions ?? []} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
             onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />
           : id === "ahorro" ? savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />
@@ -369,7 +371,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
           : <>{avisos}{spending}</>}
         {short ? <>{resolver?.("resto")}{resumen}</> : <>{firstSteps
           ? <FirstSteps doc={doc} stage={firstSteps} today={today} />
-          : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={openAccount} />}
+          : <CashNowCard doc={doc} baseCurrency={BASE} today={today} onOpenAccount={openAccount} onAdjust={setAjustando} />}
         {starting && blank && <FirstActions doc={doc} steps={starting} hasHouse={house != null} onAdd={onAdd} onNavigate={onNavigate} onNotify={onNotify} />}
         {!blank && transactions && <RecentMovesPanel transactions={transactions} categories={categories} onEdit={onEdit} onDelete={onDelete} today={today}
           onSeeAll={(filter) => onNavigate("movimientos", filter)} onAdd={() => onAdd("expense")} />}
@@ -391,6 +393,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         </div>
       )}
       <div className="home-summary-body">{body}</div>
+      <RetakeSheet doc={doc} open={ajustando != null} only={ajustando ? { kind: "account", id: ajustando } : null} onClose={() => setAjustando(null)} onDone={onNotify} />
       {!starting && !(short && key === "all") && renderTask?.(key)}
     </div>
   );
