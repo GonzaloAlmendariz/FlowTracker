@@ -76,7 +76,7 @@ export function LoanRoute({ base, plan, extra, monthOf, m, name }: {
           const done = index < placed;
           const year = index === 0 || column.key.slice(0, 4) !== columns[index - 1]!.key.slice(0, 4) ? column.key.slice(0, 4) : "";
           return (
-            <div key={column.key} className={`deuda-columna ${index === active ? "is-read" : ""}`.trim()}>
+            <div key={column.key} className={`deuda-columna ${index === active ? "is-read" : ""} ${done || !running ? "" : "is-next"}`.replace(/\s+/g, " ").trim()}>
               <span className="deuda-tubo" style={{ "--orden": index } as CSSProperties}>
                 <i className="is-pago" style={{ transform: level(done ? column.start : running ? now : 0) }} />
                 <i className="is-saldo" style={{ transform: level(done ? column.end : running ? now : 0) }} />
@@ -88,7 +88,7 @@ export function LoanRoute({ base, plan, extra, monthOf, m, name }: {
         })}
       </div>
       <p className="ruta-leyenda">
-        <span><i className="is-debe" />Saldo</span><span><i className="is-abono" />{every === 1 ? "Reducción del mes" : `Reducción de ${every} meses`}</span>{extra && <span><i className="is-contorno" />Con la cuota actual</span>}
+        <span><i className="is-debe" />Saldo</span><span><i className="is-abono" />Reducción del saldo</span>{extra && <span><i className="is-contorno" />Con la cuota actual</span>}
       </p>
       {!reduced && <button type="button" className="button-secondary ciclo-repetir" onClick={play}><IconSync size={16} aria-hidden="true" />Repetir recorrido</button>}
     </div>

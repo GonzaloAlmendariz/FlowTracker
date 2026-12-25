@@ -45,7 +45,7 @@ export function AgreementRoute({ fromLabel, owedMinor, dues, m }: {
   return (
     <figure className="acuerdo-ruta" key={`${dues.length}:${owedMinor}`} data-muchos={dues.length > 40 || undefined}>
       <figcaption><span>{fromLabel}</span><b>{m(owedMinor)}</b></figcaption>
-      <div className="acuerdo-bandeja is-antes" aria-hidden="true"><i style={{ width: share(owedMinor) }} /></div>
+      <div className="acuerdo-bandeja is-antes" aria-hidden="true"><i style={{ left: 0, width: share(owedMinor) }} />{totalMinor > owedMinor && <i className="is-interes" style={{ left: share(owedMinor), width: share(totalMinor - owedMinor) }} />}</div>
       <p><span>{dues.length === 1 ? "Pago único" : `${dues.length} pagos`}</span><b>{m(totalMinor)}</b></p>
       <div className="acuerdo-bandeja" aria-hidden="true">
         {dues.map((due, index) => {
@@ -55,9 +55,10 @@ export function AgreementRoute({ fromLabel, owedMinor, dues, m }: {
         })}
         {totalMinor < owedMinor && <i className="is-descuento" style={{ left: share(totalMinor), width: share(owedMinor - totalMinor) }} />}
       </div>
-      <p className="ruta-leyenda" aria-hidden="true">
+      <p className="ruta-leyenda">
         {paid && <span><i className="is-pagado" />Pagado</span>}
         <span><i className="is-debe" />Por pagar</span>
+        {totalMinor > owedMinor && <span><i className="is-interes" />Intereses y cargos {m(totalMinor - owedMinor)}</span>}
         {totalMinor < owedMinor && <span><i className="is-descuento" />Descuento</span>}
       </p>
     </figure>
