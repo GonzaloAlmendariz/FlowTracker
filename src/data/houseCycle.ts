@@ -350,7 +350,7 @@ const readHouseCycle = (
             const own = ownSplitPart(m, cuotas[index], profileId, cycle);
             if (!own) {
               advancedMinor += cuotas[index];
-              if (afterDeposit(m)) afterDepositMinor += cuotas[index];
+              if (afterDeposit({ date: m.date, createdAt: m.inHouseSince ?? m.createdAt })) afterDepositMinor += cuotas[index];
             } else {
               advancedMinor += own.mine;
               owedBackMinor += own.others;
@@ -362,7 +362,7 @@ const readHouseCycle = (
         if (compareISO(m.date, asOf) > 0 || (forgivenBefore && compareISO(m.date, forgivenBefore) < 0)) continue;
         if (inWindow(m.date)) {
           advancedMinor += signed(m);
-          if (afterDeposit(m)) afterDepositMinor += signed(m);
+          if (afterDeposit({ date: m.date, createdAt: m.inHouseSince ?? m.createdAt })) afterDepositMinor += signed(m);
         } else if (inNextWindow(m.date)) nextCreditMinor += signed(m);
       } else if (m.kind === "transfer") {
         // La casa devolviéndole: sale de una cuenta de la casa hacia su perfil.

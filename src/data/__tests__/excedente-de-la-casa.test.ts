@@ -48,6 +48,13 @@ describe("el excedente en compras se descuenta de los próximos depósitos", () 
     expect(de(doc, "2027-02", "2027-01-05")).toMatchObject({ carriedMinor: 20_000, toDepositMinor: 100_000 });
   });
 
+  it("un gasto personal que pasó a la casa después del depósito cuenta desde que entró", () => {
+    const antes = compra("2026-12-27", "ana", 5_000);
+    const abono = deposito("2026-12-27", "ana", 120_000);
+    const pasado = { ...antes, inHouseSince: abono.createdAt + 1 } as Movement;
+    expect(de(casa([pasado, abono]), "2027-02", "2027-01-05")).toMatchObject({ carriedMinor: 5_000, toDepositMinor: 115_000 });
+  });
+
   it("un depósito mayor al previsto se queda en la cuenta común", () => {
     const doc = casa([compra("2026-12-27", "ana", 20_000), deposito("2026-12-30", "ana", 110_000)]);
     expect(de(doc, "2027-01", "2027-01-05")).toMatchObject({ overMinor: 10_000, carryOutMinor: 0 });

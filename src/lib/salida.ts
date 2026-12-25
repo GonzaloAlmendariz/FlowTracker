@@ -5,7 +5,7 @@
 // para que el CSS (`is-leaving`, 16-microinteracciones) lo baje y lo apague.
 // Sin animación (sistema o Ajustes › Apariencia) se va en el acto.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** Duración de las salidas: más cortas que las entradas (base 220). */
 export const SALIDA_MS = 200;
@@ -52,4 +52,44 @@ export function useEsperaAlConfirmar(): { pedir: () => void; lista: () => boolea
     return { pedir: () => { desde = performance.now(); }, lista: () => performance.now() - desde >= ESPERA_AL_CONFIRMAR_MS };
   });
   return espera;
+}
+
+/** Cuándo apareció una hoja o su pie, y dónde estaba el toque que lo trajo. */
+interface Aparicion { hora: number; x: number; y: number }
+/** Cuándo apareció lo que muestra cada pie. Una hoja que cambia de paso sin cerrarse
+ *  («Aportar» abre su formulario en la misma) deja «Guardar» donde estaba el botón
+ *  que se acaba de tocar. Lo anota `HojaPie`. */
+const pieDesde = new WeakMap<Element, Aparicion>();
+/** Dónde se tocó por última vez: lo que abre una hoja o cambia su paso. */
+let toque = { x: NaN, y: NaN };
+if (typeof document !== "undefined") document.addEventListener?.("pointerdown", (e) => { toque = { x: e.clientX, y: e.clientY }; }, { capture: true, passive: true });
+const aparecio = (): Aparicion => ({ hora: performance.now(), ...toque });
+export const anotarPieNuevo = (pie: Element): void => { pieDesde.set(pie, aparecio()); };
+/** Un segundo toque cae casi donde el primero. En otro sitio, es otra orden. */
+const CERCA_PX = 48;
+const esRepetido = (de: Aparicion | undefined, x: number, y: number): boolean =>
+  de != null && performance.now() - de.hora < ESPERA_AL_CONFIRMAR_MS && Math.hypot(x - de.x, y - de.y) < CERCA_PX;
+
+/** Una hoja recién abierta no guarda ni se cierra con el segundo toque de quien
+ *  la abrió, si cae en el mismo sitio, y mientras se va no vuelve a guardar: el
+ *  botón sigue bajo el mismo dedo y un doble clic registraba dos veces. Los
+ *  campos y el teclado (`detail` 0) responden desde que abre. */
+export function useToquesDeLaHoja(abierta: boolean): (event: { type: string; target: EventTarget; currentTarget: EventTarget; detail?: number; clientX?: number; clientY?: number; preventDefault: () => void; stopPropagation: () => void }) => void {
+  const desde = useRef<Aparicion>(undefined);
+  const estaba = useRef(false);
+  useLayoutEffect(() => {
+    if (abierta && !estaba.current) desde.current = aparecio();
+    estaba.current = abierta;
+  }, [abierta]);
+  return (event) => {
+    if (estaba.current) {
+      const tocado = event.target as Element;
+      const pie = (event.currentTarget as Element).querySelector(".detail-foot");
+      const { clientX = 0, clientY = 0 } = event;
+      if (event.type === "submit" || event.detail === 0 || !(esRepetido(desde.current, clientX, clientY) || esRepetido(pie ? pieDesde.get(pie) : undefined, clientX, clientY))) return;
+      if (!tocado.closest('button[type="submit"], .detail-foot button, .detail-scrim') && tocado !== event.currentTarget) return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  };
 }
